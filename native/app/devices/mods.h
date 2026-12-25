@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|weather|web, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|weather|web|morph, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -12,6 +12,7 @@
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "value.h"
+#include "devices/morph.h"
 #include "devices/sigil.h"
 #include "devices/vector_map.h"
 #include "devices/weather.h"
@@ -62,12 +63,15 @@ class ModulatorsView : public ui::View {
   SigilField* sigil() const { return fSigil; }   // of a Sigil that shows, else null
   WeatherField* weather() const { return fWeather; }  // of a Weather that shows, else null
   WebField* web() const { return fWeb; }          // of a Web that shows, else null
+  MorphField* morph() const { return fMorph; }    // of a Morph pad that shows, else null
   static bool wide(const fm::Value& mod);        // its controls need more room
   // its own dials are knobs too (song/mod_dials.h): what they draw, the hand on one (2 = its lane takes it), right click
   std::function<ui::DialLook(const std::string& pid)> lookOf;
   std::function<int(const std::string& pid, double n, int phase)> touch;
   std::function<void(const std::string& mod)> rainNotes;               // a Weather's drops as a clip; empty where a track takes no notes
   std::function<bool(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on; true: they are recorded
+  std::function<void(const char* label, const std::function<fm::Value(const fm::Value& tracks, int track)>& f)> editTrack;  // the track as f gives it back, one step to undo (null: nothing)
+  std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> knobMenu;
   void updateLooks(bool moving);
   bool dialsMove() const { return fMove; }       // after updateLooks: one that shows is moved by something
@@ -80,7 +84,7 @@ class ModulatorsView : public ui::View {
   void removePid(const std::string& pid);
   std::function<fm::Value()> tracks;       // the song's tracks: names of knobs, targets beyond the focused device, Sidechain sources
   static std::string modName(const fm::Value& mods, int i);                    // "LFO 1"
-  static std::vector<std::pair<std::string, std::string>> types();             // id, name
+  static std::vector<std::pair<std::string, std::string>> types(bool pad = false);  // id, name; pad: also the Morph pad, which no knob is linked to by hand
   std::function<void(const fm::Value& mods)> write;
   std::function<void()> onClose;
   std::string describe() const override { return "modulators"; }
@@ -123,6 +127,9 @@ class ModulatorsView : public ui::View {
   void buildWeb();
   void webNow();
   WebField* fWeb = nullptr;
+  void buildMorph();
+  void morphNow();                         // where the finger is heard
+  MorphField* fMorph = nullptr;
   bool fPulls = false;                     // the hand on a knot is recorded
   char fDraw = 0;                          // the shape of a Sigil that is drawn on
   std::vector<std::pair<std::string, ui::Dial*>> fKnobs;

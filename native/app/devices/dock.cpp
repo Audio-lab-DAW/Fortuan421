@@ -162,6 +162,7 @@ DevicesDock::DevicesDock() {
     return touch ? touch(pid, n, phase) : 0;
   };
   fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
+  fHost.modTrack = [this](const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) { flush(); if (editTrack && !onMaster()) editTrack(fTrack, label, f); };
   fHost.modPull = [this](const std::vector<std::string>& pids) { return pullKnobs && pullKnobs(pids); };
   fHost.modMenu = [this](const std::string& pid, SkPoint at, ui::MenuItem note) { modMenu(pid, at, std::move(note)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
@@ -356,6 +357,8 @@ DevicesDock::DevicesDock() {
   fMods->touch = fHost.modTouch;
   fMods->rainNotes = fHost.modNotes;
   fMods->pullKnobs = fHost.modPull;
+  fMods->editTrack = fHost.modTrack;
+  fMods->askName = [this](const std::string& t, const std::string& a, std::function<void(const std::string&)> f) { if (askName) askName(t, a, std::move(f)); };
   fMods->knobMenu = fHost.modMenu;
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)

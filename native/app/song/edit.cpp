@@ -1612,6 +1612,9 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (a.pids) a.pids->push_back(id);
     listed.push_back(id);
   }
+  for (size_t i = 0; i < tracks.size(); ++i)
+    if (kept((int)i))
+      if (const std::string c = morphChoices(T, (int)i, tempo.secOf(endBeat), endBeat, dialLane); !c.empty()) o += (o.size() > 1 ? "," : "") + c;
   sectionList(a, listed, o);
   return o + "]";
 }

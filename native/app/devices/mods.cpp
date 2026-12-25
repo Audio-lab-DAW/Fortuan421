@@ -30,7 +30,8 @@ struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
                           {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
                           {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},
-                          {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2}};  // colour: each kind of modulator keeps its own in every theme
+                          {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},
+                          {"morph", "Morph pad", 0xffff9ecb}};  // colour: each kind of modulator keeps its own in every theme
 const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
   return kTypes[0];
@@ -113,7 +114,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   fm::ObjBuilder m;
   m.set(fm::key("id"), Value::str(newId()));
   m.set(fm::key("type"), Value::str(type));
-  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : type == "sigil" ? song::sgDefaults("round") : type == "weather" ? song::wtDefaults("change") : type == "web" ? song::wbDefaults("rubber") : p.build());
+  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : type == "sigil" ? song::sgDefaults("round") : type == "weather" ? song::wtDefaults("change") : type == "web" ? song::wbDefaults("rubber") : type == "morph" ? song::mpDefaults() : p.build());
   m.set(fm::key("routes"), fm::emptyArr());
   if (!device.empty()) m.set(fm::key("dev"), Value::str(device));
   return m.build();
@@ -314,9 +315,9 @@ std::string ModulatorsView::modName(const Value& mods, int i) {
   return std::string(typeOf(mods.at((size_t)i).get("type").str()).name) + " " + std::to_string(i + 1);
 }
 
-std::vector<std::pair<std::string, std::string>> ModulatorsView::types() {
+std::vector<std::pair<std::string, std::string>> ModulatorsView::types(bool pad) {
   std::vector<std::pair<std::string, std::string>> o;
-  for (auto& t : kTypes) o.push_back({t.id, t.name});
+  for (auto& t : kTypes) if (pad || std::string_view(t.id) != "morph") o.push_back({t.id, t.name});
   return o;
 }
 
@@ -438,6 +439,7 @@ void ModulatorsView::put(const Value& m) {
   if (fSigil) fSigil->setMod(m);
   if (fWeather) fWeather->setMod(m);
   if (fWeb) fWeb->setMod(m);
+  if (fMorph) { fMorph->setMod(m); morphNow(); }
   if (write) write(fMods);
 }
 
@@ -480,6 +482,7 @@ void ModulatorsView::rebuild() {
   fSigil = nullptr;
   fWeather = nullptr;
   fWeb = nullptr;
+  fMorph = nullptr;
   fKnobs.clear();
   fBars.clear();
   if (fRoutes) fRoutes->clearChildren();
@@ -520,7 +523,7 @@ void ModulatorsView::rebuild() {
   }
   if (!fIn) {
   auto* addB = fTabs->add<Button>("\xEF\xBC\x8B Add modulator");
-  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil, Weather or Web";
+  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil, Weather, Web or Morph pad";
   addB->onClick = [this, addB] {
     std::vector<ui::MenuItem> items;
     for (auto& T : kTypes) items.push_back({T.name, [this, id = std::string(T.id)] { addMod(id); }});
@@ -545,7 +548,7 @@ void ModulatorsView::rebuild() {
   const ModType& T = typeOf(ty);
 
   if (vec) {
-    if (song::isSg(m)) buildSigil(); else if (song::isWt(m)) buildWeather(); else if (song::isWb(m)) buildWeb(); else buildVector();
+    if (song::isSg(m)) buildSigil(); else if (song::isWt(m)) buildWeather(); else if (song::isWb(m)) buildWeb(); else if (song::isMp(m)) buildMorph(); else buildVector();
     updateLooks(false);
     relayout();
     return;
@@ -879,7 +882,7 @@ void ModulatorsView::setTime(double beat, double sec) {
   if (fWeather) fWeather->setTime(beat, sec);
   if (fWeb) fWeb->setTime(beat, sec);
 }
-bool ModulatorsView::wide(const Value& m) { return song::isVm(m) || song::isSg(m) || song::isWt(m) || song::isWb(m); }
+bool ModulatorsView::wide(const Value& m) { return song::isVm(m) || song::isSg(m) || song::isWt(m) || song::isWb(m) || song::isMp(m); }
 
 // ---------------------------------------------------------------- its own dials are knobs
 std::string ModulatorsView::dialPid(const std::string& key) const {
@@ -919,6 +922,7 @@ void ModulatorsView::updateLooks(bool moving) {
     const DialLook l = lookOf(dialPid(key));
     b->setMoved(l.mod || (l.lane && l.on), l.lane && l.on ? l.v - b->value() : l.lo, l.lane && l.on ? l.v - b->value() : l.hi);
   }
+  morphNow();
 }
 void ModulatorsView::eachDial(const std::function<void(const std::string&, const View*)>& f) const {
   for (const View* v = this; v; v = v->parent()) if (v->hidden()) return;
