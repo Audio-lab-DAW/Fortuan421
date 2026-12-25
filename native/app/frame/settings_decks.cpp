@@ -120,7 +120,7 @@ class DeckPage : public View {
     fP.unobserve(fObs);
     if (Decks* d = decks::decksOf()) d->onChanged = nullptr, d->capture = nullptr;
   }
-  std::string describe() const override { return "Macro devices: the page"; }
+  std::string describe() const override { return "Macro devices…: the page"; }
   void wake(double) override {
     if (std::exchange(fAgain, false)) build();
     else if (std::exchange(fMoved, false)) {
@@ -132,18 +132,18 @@ class DeckPage : public View {
 
   // ---- what the picture asks
   const decks::Model& model() const { return *fModel; }
-  bool typing() const { return fModel->talk == decks::Talk::Typing; }
+  bool padTypes() const { return fModel->talk == decks::Talk::Typing; }
   bool finding() const { return fFind; }
   int page() const { return fSlotPage; }
   std::string at(int control, bool press = false) const {
-    if (!typing()) return decks::decksOf() ? layout().at(fSlotPage, control, press) : "";
+    if (!padTypes()) return decks::decksOf() ? layout().at(fSlotPage, control, press) : "";
     const CommandDef* c = control < (int)fKeys.size() ? commandOn(fKeys[(size_t)control]) : nullptr;
     return c ? "cmd:" + c->id : "";
   }
   Face face(int control) const {
     Decks* d = decks::decksOf();
     if (!d) return {};
-    return typing() ? d->actions().face(at(control)) : d->faceOf(*fModel, layout(), fSlotPage, control);
+    return padTypes() ? d->actions().face(at(control)) : d->faceOf(*fModel, layout(), fSlotPage, control);
   }
   std::string words(int control) const {  // "Dial 2: Zoom in and out, pressed: See all"
     Decks* d = decks::decksOf();
@@ -234,7 +234,7 @@ class DeckPage : public View {
   void give(int control, bool press, const std::string& id) {
     Decks* d = decks::decksOf();
     if (!d) return;
-    if (!typing()) {
+    if (!padTypes()) {
       if (!press && turns(control) != starts(id, "turn:") && !id.empty()) return;
       d->put(*fModel, {fSlotPage, control, press}, id);
     } else if (Registry* r = mouseKeysOf(); r && r->ownKey && control < (int)fKeys.size()) {
@@ -279,7 +279,7 @@ class DeckPage : public View {
     m.tip = a.what(id);
     if (f.icon) m.icon = [i = f.icon](SkCanvas* c, SkPoint p, SkColor col) { i(c, SkRect::MakeXYWH(p.x() - 7.5f, p.y() - 7.5f, 15, 15), col); };
     m.check = true;
-    m.checked = at(control, press) == id || (typing() && starts(id, "tool:") && at(control) == "cmd:" + std::string(id == "tool:marquee" ? "tool.range" : "tool." + id.substr(5)));
+    m.checked = at(control, press) == id || (padTypes() && starts(id, "tool:") && at(control) == "cmd:" + std::string(id == "tool:marquee" ? "tool.range" : "tool." + id.substr(5)));
     m.run = [this, control, press, id] { give(control, press, id); };
     return m;
   }
@@ -302,7 +302,7 @@ class DeckPage : public View {
       for (const char* id : s.ids) if (r && r->find(id)) k.push_back(choice(std::string("cmd:") + id, control, press));
       v.push_back(folder(s.name, std::move(k)));
     }
-    if (!typing()) {
+    if (!padTypes()) {
       k.clear();
       for (auto& [what, name] : {std::pair("select", "Select"), std::pair("mute", "Mute"), std::pair("solo", "Solo"), std::pair("arm", "Arm")}) {
         std::vector<Item> rows;
@@ -393,7 +393,7 @@ class DeckPage : public View {
     }
     PickRow ask;
     ask.label = fKeys.empty() ? "Another pad: find it by pressing its keys…" : "My macro pad";
-    ask.checked = typing();
+    ask.checked = padTypes();
     ask.run = [this] { if (readPad(fP.text("deck.pad")).empty()) find(true); else { fP.set("deck.show", Json(kPad)); again(); } };
     v.push_back(std::move(ask));
     for (const decks::Model& m : decks::models()) {
@@ -478,7 +478,7 @@ class DeckPage : public View {
     } else if (s.empty()) {
       const std::string what = std::any_of(fModel->controls.begin(), fModel->controls.end(), [](auto& c) { return c.part == Part::Dial; }) ? "Press a key or turn a dial" : "Press a key";
       s = here() && here()->link ? what + " of your device, or click it here, and choose what it does. Or drag something onto it from below"
-          : typing()             ? "Press a key of your pad with the pointer over the picture, or click it here, and choose what it does"
+          : padTypes()             ? "Press a key of your pad with the pointer over the picture, or click it here, and choose what it does"
                                  : "Click a key, and choose what it does. Or drag something onto it from below";
     }
     fLine->setText(s);
@@ -535,7 +535,7 @@ void DeckPage::build() {
   if (fShown != fModel->id) fSlotPage = 0;
   fShown = fModel->id;
   if (dev) fSlotPage = dev->page;
-  const int pages = D && !typing() ? layout().pages : 1;
+  const int pages = D && !padTypes() ? layout().pages : 1;
   fSlotPage = std::clamp(fSlotPage, 0, pages - 1);
 
   Card* c = add<Card>();
@@ -543,11 +543,11 @@ void DeckPage::build() {
   View* h = c->add<View>();
   h->row().gap(8);
   YGNodeStyleSetAlignItems(h->node(), YGAlignCenter);
-  h->add<Label>(typing() || dev ? "Your macro device" : "Macro devices", 2, Label::Ink, 600)->shrink(0);
-  h->add<Label>(typing() ? "A pad that types keys" : fModel->full(), 2, Label::Lab)->shrink(1);
+  h->add<Label>(padTypes() || dev ? "Your macro device" : "Macro devices", 2, Label::Ink, 600)->shrink(0);
+  h->add<Label>(padTypes() ? "A pad that types keys" : fModel->full(), 2, Label::Lab)->shrink(1);
   std::string said;
   bool good = false;
-  if (fFind || typing()) said = "";
+  if (fFind || padTypes()) said = "";
   else if (!fP.flag("deck.on")) said = "Macro devices are switched off below";
   else if (!dev) said = D && !D->devices().empty() ? "not connected" : "None is connected. Plug one in and it shows here by itself. You can already set this one up";
   else switch (dev->state) {
@@ -576,7 +576,7 @@ void DeckPage::build() {
     q->add<Button>("That's all of them", [this] { found(); });
     q->add<Button>("Start again", [this] { find(true); });
     q->add<Button>("Never mind", [this] { find(false); });
-  } else if (typing()) {
+  } else if (padTypes()) {
     View* q = c->add<View>();
     q->row().gap(8);
     q->add<Button>("Find it again…", [this] { find(true); })->quiet = true;
@@ -630,7 +630,7 @@ void DeckPage::build() {
 
 // ============================================================================================ the picture
 std::string DeckView::describe() const { return "Macro device: " + fPage.model().full(); }
-bool DeckView::keyIsButton(Key k, uint32_t, SkPoint) const { return fPage.typing() && k != Key::Escape && k != Key::Unknown; }
+bool DeckView::keyIsButton(Key k, uint32_t, SkPoint) const { return fPage.padTypes() && k != Key::Escape && k != Key::Unknown; }
 float DeckView::high() const { return fPage.model().h; }
 float DeckView::scale(float w) const {
   const decks::Model& m = fPage.model();
@@ -755,7 +755,7 @@ float DeckTray::place(float w) {
   if (std::any_of(cs.begin(), cs.end(), [](auto& c) { return c.part == Part::Key || c.part == Part::Button; })) {
     for (auto t : moreToolChoices()) put(std::string("tool:") + toolInfo(t).id);
     for (const char* id : {"transport.play", "transport.record", "transport.loop", "transport.metronome", "edit.undo", "edit.redo", "clip.duplicate", "clip.split", "edit.delete", "view.mixer", "view.noteEditor", "view.zoomAll", "track.mute", "track.solo"}) put(std::string("cmd:") + id);
-    if (!fPage.typing()) put("page:+");
+    if (!fPage.padTypes()) put("page:+");
     y += h + 10;
     x = 0;
   }
