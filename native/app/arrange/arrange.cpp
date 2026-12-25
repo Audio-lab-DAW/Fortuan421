@@ -431,7 +431,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std
     const PicMove from = picWas(row, start, len);
     fPicMove.on = false;
     if (fPiano) fPiano->alpha = 1;
-    if (fPicSaved) { fV = fPicView; roam(); fPicSaved = false; picLoopOn = false; hRestoreLoop(); fLoopBtn->setOn(fSong && fSong->loopOn); fRuler->invalidate(); }
+    if (fPicSaved) { fV = fPicView; roam(); fPicSaved = false; closeClipLoop(); }
     pianoRow = -1; picH = 0; picFp = 0; picClip.clear(); picAll.clear(); picRows.clear();
     if (was) refreshRows();
     if (row >= 0) picGo(row, start, len, from, false);
@@ -495,10 +495,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std
   updateRows();
   fV.y0 = rowTop(many > 1 ? picRows.front() : t) - kBand;
   // picLoop: the loop follows the clip while it is open (the engine's loop only; the song's own loop comes back on close)
-  picLoopOn = true; picLoopA = c.start; picLoopB = c.start + c.len;
-  hEngineLoop(true, c.start, c.start + c.len);
-  fLoopBtn->setOn(true);
-  fRuler->invalidate();
+  openClipLoop(c.start, c.start + c.len);
   roam();  // a clip at the song's start: room for the keys beside it
   viewChanged();
   picGo(t, c.start, c.len, from, true);
@@ -638,9 +635,8 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   int t = -1, ci = -1;
   if (clipId.empty() || !fSong || !fSong->findClip(clipId, t, ci)) {  // wzLeave: the view and the loop as they were
     if (!fWzSaved) return;
-    fV = fWzView; fWzSaved = false; picLoopOn = false; wzH = wzHo = 0; hRestoreLoop();
-    fLoopBtn->setOn(fSong && fSong->loopOn);
-    fRuler->invalidate();
+    fV = fWzView; fWzSaved = false; wzH = wzHo = 0;
+    closeClipLoop();
     updateRows();
     viewChanged();
     return;
@@ -682,10 +678,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   if (top + h + BAR > lane - 8) fV.y0 += top + h + BAR - lane + 8;
   if (rowTop(top0) < fV.y0) fV.y0 = rowTop(top0);
   // wzLoop: the loop follows the clip; the playhead goes to its start when stopped
-  picLoopOn = true; picLoopA = c0; picLoopB = c1;
-  hEngineLoop(true, c0, c1);
-  fLoopBtn->setOn(true);
-  fRuler->invalidate();
+  openClipLoop(c0, c1);
   if (!playing()) locate(c0);
   viewChanged();
 }
@@ -1308,15 +1301,7 @@ void ArrangeScreen::dropPlayhead() {
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
   if (fSong->liveOn) { hNotify("The Live page always loops. Choose its length in the bar above the tracks.", 0); return; }
-  if ((picOn() || fWzSaved || editingAudio()) && picLoopOn) {  // task WLP5c: the clip's loop goes off; the song's own loop comes back
-    picLoopOn = false;
-    hRestoreLoop();
-    fLoopBtn->setOn(fSong->loopOn);
-    refreshButtons();
-    fTimeline->invalidate();
-    fRuler->invalidate();
-    return;
-  }
+  if (clipLoop()) { setLoopNow(!picLoopOn, picLoopA, picLoopB); loopDone(); return; }
   double a = fSong->loopA, b = fSong->loopB;
   if (!(b > a)) { a = fSong->sigs.pos(fCursor).start; b = a + 16; }
   fSong->setLoop(!fSong->loopOn, a, b);
@@ -1330,16 +1315,54 @@ void ArrangeScreen::toggleLoop() {
 }
 void ArrangeScreen::loopTo(bool on, double a, double b) {
   if (!fSong || !(b > a) || fSong->liveOn) return;
+  if (clipLoop()) { setLoopNow(on, a, b); loopDone(); return; }
   fSong->setLoop(on, a, b);
-  hRestoreLoop();
-  bool now = false;
-  loopNow(now, a, b);
-  fLoopBtn->setOn(now);
+  loopShown();
   if (onSound) onSound();
   if (onSettle) onSettle();
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();
+}
+void ArrangeScreen::loopShown() {
+  hRestoreLoop();
+  bool on = false;
+  double a, b;
+  if (loopNow(on, a, b)) fLoopBtn->setOn(on);
+  fRuler->invalidate();
+  fTimeline->invalidate();
+  if (fPiano) fPiano->loopChanged();
+}
+void ArrangeScreen::setLoopNow(bool on, double a, double b) {
+  if (!fSong) return;
+  if (!clipLoop()) fSong->setLoop(on, a, b, true);
+  else if (b > a) { picLoopOn = on; picLoopA = a; picLoopB = b; picLoopDrawn = true; }
+  else picLoop = picLoopOn = false;  // taken away: the song's own again
+  loopShown();
+}
+void ArrangeScreen::loopDone() {
+  if (!clipLoop()) { fSong->endGesture(); edited(false); }
+  refreshButtons();
+}
+void ArrangeScreen::openClipLoop(double a, double b) {
+  picLoop = picLoopOn = true;
+  picLoopDrawn = false;
+  picLoopA = a;
+  picLoopB = b;
+  hEngineLoop(true, a, b);
+  loopShown();
+}
+void ArrangeScreen::closeClipLoop() {
+  picLoop = picLoopOn = picLoopDrawn = false;
+  loopShown();
+}
+bool ArrangeScreen::followClip(double a, double b) {
+  if (!clipLoop() || picLoopDrawn || !(b > a) || (picLoopA == a && picLoopB == b)) return false;
+  picLoopA = a;
+  picLoopB = b;
+  if (picLoopOn) hEngineLoop(true, a, b);
+  loopShown();
+  return true;
 }
 void ArrangeScreen::setBpm(double v) {
   if (!fSong) return;
@@ -2442,36 +2465,11 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   SkRect clip = c->getLocalClipBounds();
   const double b0 = v.x0 + clip.left() / v.ppb - 1, b1 = v.x0 + clip.right() / v.ppb + 1;
   // the loop band
-  float lx1 = 0, lx2 = 0;
-  bool lOn = false;
-  double lA = 0, lB = 0;
-  const bool hasLoop = S && fS->loopNow(lOn, lA, lB) && lB > lA;  // the clip's own loop while its notes or warp are open
-  if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
-  const bool on = hasLoop && lOn;
-  auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, light and dark equally wide (Ilja, 23 Dec)
-    if (xb <= xa) return;
-    double st = 1;
-    while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
-    while (st * v.ppb < 10) st *= 2;
-    st *= 1.24;  // each stripe 0.62 of the step
-    const float hw = float(st * v.ppb) / 4, bh = kRowA - 1;
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(xa, 0, xb, bh));
-    SkPath path;
-    const double g1 = v.x0 + (xb + bh) / v.ppb;
-    int n = 0;
-    for (double g = std::floor((v.x0 + xa / v.ppb) / st) * st; g <= g1 && n < 4000; g += st, ++n) {
-      const float gx = xOf(g);
-      path.moveTo(gx - hw, 0);
-      path.lineTo(gx + hw, 0);
-      path.lineTo(gx + hw - bh, bh);
-      path.lineTo(gx - hw - bh, bh);
-      path.close();
-    }
-    SkPaint p = fillP(pageC(SkColorSetARGB(12, 255, 255, 255)));
-    p.setAntiAlias(true);
-    c->drawPath(path, p);
-    c->restore();
+  const LoopSpan loop = loopSpan(fS, v.x0, v.ppb);  // the clip's own loop while its notes or warp are open
+  const float lx1 = loop.x1, lx2 = loop.x2;
+  const bool hasLoop = loop.has, on = loop.on;
+  auto hatch = [&](float xa, float xb) {
+    drawLoopHatch(c, xa, xb, 0, kRowA - 1, v.x0, v.ppb);
   };
   if (on) {  // only while looping is on; over the whole ruler, also over the track headers and before bar 1 (Ilja, 23 Dec)
     hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
@@ -2480,17 +2478,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   SkRect band = SkRect::MakeEmpty();
   if (hasLoop && lx2 > b.left() && lx1 < b.right()) {
     band = SkRect::MakeLTRB(lx1, 0.5f, std::max(lx1 + 2, lx2), kRowA - 1.5f);
-    const float r = std::min(markCorner(3), band.width() / 2);
-    SkPaint p = fillP(on ? kLoop : th.flat ? withAlpha(th.ink, 0.16f) : pageC(SkColorSetARGB(110, 150, 153, 162)));
-    p.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(band, r, r), p);
-    if (on && !th.flat && band.width() > 2 * r) c->drawRect(SkRect::MakeLTRB(band.left() + r, band.top(), band.right() - r, band.top() + 1), fillP(kLoopHi));
-    // the ends show that they can be dragged only under the mouse
-    for (int k = 1; k <= 2; ++k) {
-      if (fHover != k || band.width() < 12) continue;
-      const float ex = k == 1 ? band.left() + 3 : band.right() - 6;
-      for (int q = 0; q < 2; ++q) c->drawRect(SkRect::MakeXYWH(ex + q * 2, 4, 1, kRowA - 9), fillP(on ? withAlpha(kLoopInk, 0.7f) : withAlpha(SK_ColorWHITE, 0.6f)));
-    }
+    drawLoopBand(c, th, band, on, fHover);
   }
   // bar numbers: a line over the loop bar's whole height and the number beside it; the in-between numbers fade in as
   // there is room

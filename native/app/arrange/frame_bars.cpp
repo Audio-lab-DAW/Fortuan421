@@ -591,7 +591,7 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   song::Song* S = fS->song();
   const song::Section* sec = part();
   const bool named = S && !S->sections.empty();  // a song with parts: one form everywhere, so a drag past the last part moves nothing
-  const bool live = S && S->loopOn;
+  const bool live = loopSpan(fS, 0, 1).on;
   const SkColor grey = pageC(0xff7c8190);
   float left = 7, right = b.right() - 8;
   if (sec && look == Line) {  // a short line in its colour at the outer end
@@ -638,7 +638,7 @@ void LocatorLcd::paintFlat(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Song* S = fS->song();
   const song::Section* sec = part();
-  const bool live = S && S->loopOn;
+  const bool live = loopSpan(fS, 0, 1).on;
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(fEnd ? 1 : 3, 1), ctlCorner(4), ctlCorner(4)), fillP(shaded(th.strip)));
   c->drawRect(SkRect::MakeXYWH(fEnd ? b.right() - 1 : b.left(), 5, 1, b.height() - 10), fillP(shaded(th.line)));
   const float left = fEnd ? 10 : 14, right = b.right() - 6;
@@ -673,25 +673,23 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
-    const bool range = S->loopB > S->loopA;
-    fB0 = fEnd ? (range ? S->loopB : S->sigs.barEnd(S->endBeat)) : (range ? S->loopA : 0);
+    const LoopSpan L = loopSpan(fS, 0, 1);
+    fB0 = fEnd ? (L.has ? L.b : S->sigs.barEnd(S->endBeat)) : (L.has ? L.a : 0);
     return true;
   }
   if (e.kind == PointerEvent::Move && window() && window()->captured() == this) {
     const double bars = std::round((fY0 - p.y()) / 6);
-    double a = S->loopB > S->loopA ? S->loopA : 0, z = S->loopB > S->loopA ? S->loopB : S->sigs.barEnd(S->endBeat);
+    const LoopSpan now = loopSpan(fS, 0, 1);
+    double a = now.has ? now.a : 0, z = now.has ? now.b : S->sigs.barEnd(S->endBeat);
     const double L = S->sigs.at(fB0).barLen();  // a bar a step, at least one bar long
     if (fEnd) z = std::max(a + S->sigs.at(a).barLen(), fB0 + bars * L); else a = std::clamp(fB0 + bars * L, 0.0, std::max(0.0, z - L));
-    if (a != S->loopA || z != S->loopB) {
-      S->setLoop(S->loopOn, a, z, true);
-      fS->hRestoreLoop();
+    if (!now.has || a != now.a || z != now.b) {
+      fS->setLoopNow(now.on, a, z);
       invalidate();
-      fS->timeline()->invalidate();
-      fS->ruler()->invalidate();
     }
     return true;
   }
-  if (e.kind == PointerEvent::Up) { S->endGesture(); fS->edited(false); return true; }
+  if (e.kind == PointerEvent::Up) { fS->loopDone(); return true; }
   return false;
 }
 

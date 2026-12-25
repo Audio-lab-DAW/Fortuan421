@@ -25,6 +25,7 @@
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
 #include "arrange/song_edge.h"
+#include "arrange/loop_hand.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
 #include "arrange/visualizer.h"
@@ -179,7 +180,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void home();       // Go to start: the playhead and the view
   void stopPress();  // the Stop button and its key: stops; stopped already, twice quickly: back to the start
   void toggleLoop();
-  void loopTo(bool on, double a, double b);  // the song's loop around these beats
+  void loopTo(bool on, double a, double b);  // the loop around these beats, in one go
+  // what both rulers' loop does: the loop as shown (loopNow) goes there, part of a drag until loopDone(). b <= a: no loop.
+  // While a clip is open its own loop moves (no undo step, the song's loop stays as it is and comes back on close)
+  void setLoopNow(bool on, double a, double b);
+  void loopDone();
   void locate(double beat);   // the play position (plays from there when playing)
   // the playhead held by the mouse (ruler, Map; as in the web app): the song pauses while it is held and plays on from
   // where it is let go; it snaps to the grid (free = Alt or Shift: no snap)
@@ -1063,11 +1068,17 @@ class ArrangeScreen : public View, public ClipsHost {
   // the loop as shown and played: the song's own, or the open in-clip note editor's clip (task WLP5c, the page's picLoop)
   bool loopNow(bool& on, double& a, double& b) const {
     if (!fSong) return false;
-    if ((picOn() || fWzSaved || editingAudio()) && picLoopOn) { on = true; a = picLoopA; b = picLoopB; return true; }
+    if (clipLoop()) { on = picLoopOn; a = picLoopA; b = picLoopB; return true; }
     on = fSong->loopOn; a = fSong->loopA; b = fSong->loopB;
     return true;
   }
-  bool picLoopOn = false;
+  // an open clip (notes, warp, audio) has a loop of its own, around it at first; it follows the clip until it is drawn by hand
+  void loopShown();                       // the engine, the button and every ruler learn of it
+  bool clipLoop() const { return picLoop && (picOn() || fWzSaved || editingAudio()); }
+  void openClipLoop(double a, double b);
+  void closeClipLoop();                   // the song's own comes back
+  bool followClip(double a, double b);    // the clip's ends moved; true = its loop went along
+  bool picLoop = false, picLoopOn = false, picLoopDrawn = false;
   double picLoopA = 0, picLoopB = 0;
   bool hPress(const std::string& track, const std::string& scene) override;
   int hScene(const std::string& scene) override;
@@ -1851,7 +1862,7 @@ class ArrRuler : public View {
   static constexpr SkColor kLoop = 0xffd6a92e, kLoopHi = 0xffecc95c, kLoopInk = 0xff1d1604;  // Logic's yellow (Ilja, 23 Dec 2026), the same in every theme
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
-  bool drawingLoop() const { return fD == D::NewLoop; }
+  bool drawingLoop() const { return fHand.d == LoopHand::D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's marker and what it shows (arrange/playhead_live.cpp)
@@ -1881,11 +1892,11 @@ class ArrRuler : public View {
   // what a press on the ruler became: undecided (a click locates), a new loop (sideways), a zoom (up or down), an
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
   bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
-  enum class D { None, Pending, NewLoop, Zoom, EdgeA, EdgeB, Band } fD = D::None;
+  LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
+  bool fZoom = false;
   int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
-  double fLoopB0 = 0, fPpb0 = 0, fBeat0 = 0, fA0 = 0, fB0 = 0;
-  float fX0 = 0, fY0 = 0;
-  bool fMovedD = false;
+  double fPpb0 = 0;
+  float fY0 = 0;
 };
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom);
 
