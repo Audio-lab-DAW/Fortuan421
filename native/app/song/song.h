@@ -1070,6 +1070,7 @@ class Song {
   void readTempo();
   void settleParts(fm::Tx& t, bool all = false) const;
   void settleNow();
+  std::vector<fm::Value> cutAtSides(const fm::Value& clip) const;  // a recording of everything: a piece for the song and one for each part beside it
   bool fPartsRest = false;                                    // several edits in a row: the parts are looked after once, at the end
   double sidePlace(const fm::Value& root) const;              // where the next part beside the song goes
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;

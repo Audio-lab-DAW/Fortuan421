@@ -115,6 +115,7 @@ void Song::settleParts(fm::Tx& t, bool all) const {
   const std::vector<TimeSeg> segs{{0, from, 0}, {from, kSongEnd, from + d}};
   for (size_t i = 0; i < T.size(); ++i) {
     list(clipsP(i), T.at(i).get("clips"), "start");
+    if (const Value z = T.at(i).get("frz"); z.isObj()) list({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("frz")), Seg::key(K("clips"))}, z.get("clips"), "start");
     if (const Value tk = T.at(i).get("tk"); tk.isObj() && tk.get("a").isNum() && num(tk.get("a")) >= from - 1e-6)
       t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tk"))}, later(tk, "a"));
     if (const Value tv = relayVersions(T.at(i), segs); tv.isObj()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tv"))}, tv);
@@ -134,6 +135,24 @@ void Song::settleParts(fm::Tx& t, bool all) const {
     }
     if (!np.sameNode(PA)) t.set(rootKey("pauto"), np);
   }
+}
+
+std::vector<Value> Song::cutAtSides(const Value& clip) const {
+  std::vector<double> cuts;
+  for (const Section& s : sections) if (s.side) cuts.push_back(s.start);
+  std::sort(cuts.begin(), cuts.end());
+  std::vector<Value> r;
+  Value c = clip;
+  for (double b : cuts) {
+    const double at = b - num(c.get("start"));
+    if (at <= 0.01 || at >= num(c.get("len"), 4) - 0.01) continue;
+    Value l, rest;
+    cutClipBy(c, at, l, rest, tempo);
+    r.push_back(l);
+    c = rest;
+  }
+  r.push_back(c);
+  return r;
 }
 
 // the end of a drag: what settleParts would have done after each of its steps, once and in the same undo step

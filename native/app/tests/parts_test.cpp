@@ -150,6 +150,20 @@ void model(const std::string& dir) {
   const int e = S.addSection("Late", 60, 4);
   check(e >= 0 && S.sections[(size_t)e].side, "a section marked behind them is one of them");
 
+  // a track recorded as a whole (frozen, bounced): the song and every part beside it have a piece of their own
+  song::Song F;
+  F.openValue(songValue(), "frozen");
+  F.addSidePart("C", 8);
+  F.addSidePart("D", 4);
+  F.pasteClips({parse(clip("c1", 0, 8, 72, 1))}, {0}, F.sideFrom, 0);
+  const std::vector<float> tone(48000 * 18, 0.1f);  // 36 beats
+  const std::string buf = F.addAudio(tone, tone, 48000, err);
+  const std::string plain = clipsOf(F, 0);
+  check(!buf.empty() && F.freezeTrack(0, song::Song::Render::Post, buf, 0) && eq(F.sideFrom, 20) && clipsOf(F, 0) == "0.000+20.000 20.000+12.000 32.000+4.000",
+        "a frozen track is cut at the parts beside the song, they stay where they are: " + clipsOf(F, 0) + " " + err);
+  F.pasteClips({parse(clip("long", 0, 12, 48, 1))}, {0}, 12, 1);
+  check(eq(F.sideFrom, 32) && F.unfreezeTrack(0) && clipsOf(F, 0) == "0.000+4.000 4.000+8.000 32.000+8.000", "and its own clips come back where the part is by then: " + clipsOf(F, 0));
+
   // a lane does not run from the song into a part beside it
   song::Song L;
   L.openValue(songValue(",\"pauto\":{\"t:t1:vol\":[{\"b\":0,\"v\":0.2},{\"b\":8,\"v\":0.4}]}"), "lane");
