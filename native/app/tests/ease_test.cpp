@@ -881,7 +881,7 @@ void testSettingsMark(Rig& r) {
   r.settle(0.1);
   check(picture() != early && W.stats().framesDrawn == painted, "Settings button: while it moves nothing under it is painted again");
   r.settle(1.5);
-  check(!M.moving() && !r.app->needsFrame(r.now), "Settings button: still again once the line is out, also under the pointer");
+  check(!M.moving() && M.waves(), "Settings button: the line is out, and the wave runs while the pointer is there");
   const auto out = picture();
   check(gold(out) > 8, "Settings button: the gold line is there under the pointer");
   auto leftEdge = [&](const std::vector<SkColor>& v) {

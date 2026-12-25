@@ -303,6 +303,32 @@ Ilja's picks from 32 designs, 25 Dec 2026. One file draws them all, `native/app/
 - No timer and no layer: `SignRun` lets 30 pictures a second through, and only the sign's own small rectangle is drawn.
 - The input's level is the loudest of all its channels. Two tracks that record two inputs at once show the same level.
 
+## Moving buttons: the top row and the transport bar (every theme)
+
+Ilja's picks of round four, 25 Dec 2026: subtle, and moving only when there is a reason. `native/app/arrange/live_icons.{h,cpp}`
+draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp` says when they move.
+
+| Button | Picture | It moves |
+|---|---|---|
+| Settings | the logo (settings_mark.cpp) | the wave runs while the pointer is on it, and softly for 2.4 s about twice a minute |
+| Assistant | the axolotl | blinks, looks around, its gills wave: 2.8 s, three or four times a minute |
+| Keyboard window | hollow keys | a key fills while its note is held, from any keyboard or pad |
+| Low latency | solid bolt | two faint streaks every three seconds, only while the mode acts |
+| Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
+| Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |
+| Clock | T+ while the song stands, a moon round its planet while it plays (once in four bars) | the T becomes the planet and the + the moon, 0.7 s |
+| Messages | bell | rings once for a warning or an error; rings on only for `ui::kMustSee` (a song that could not be saved or loaded) until the list is opened |
+| Time Machine | clock with an arrow back | its hands run back once when the song changes, under the pointer, and when another version is picked in its window |
+| Snap | magnet | two pieces jump to it in 0.16 s when what is dragged snaps to another place |
+| Browser | books on a shelf | a book slides out while the Browser is open, a little under the pointer |
+| Archive | box | the lid lifts under the pointer; something goes in when a track or an automation is archived |
+
+- At rest there is no frame. What moves by itself waits on the platform (`Host::callLater`, `AppCore::nowAndThen`), never on
+  the frame clock (`wakeAt` keeps it awake), and not behind another app.
+- While Low latency mode acts, everything that only decorates stands still (`MovingButton::calm`). With Fewer animations all
+  of it does; keys, pen, moon and the open book still show.
+- `notify(text, ui::kMustSee)` is for the very few errors that cost work if nobody sees them. An error is kind 3.
+
 ## Windows, menus, dialogs and notices (step 4, the flat theme)
 
 - **One corner scale in code.** `markCorner(own)`, `ctlCorner(own)`, `cardCorner(own)` and `winCorner(own)`

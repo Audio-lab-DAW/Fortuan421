@@ -17,6 +17,9 @@
 #include "frame/controls.h"
 #include "frame/settings_tools.h"
 #include "arrange/loudness.h"
+#include "arrange/live_icons.h"
+#include "core/ui/notice_heard.h"
+#include "song/shape.h"
 #include "core/app_core.h"
 #include "core/ui/live_sign.h"
 #include "core/live_parts.h"
@@ -42,6 +45,8 @@ struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
+  double later = -1;
+  void callLater(double s) override { later = s; }
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
@@ -751,6 +756,195 @@ int main(int argc, char** argv) {
     r.frames(30);
     check(K->arm() == still, "stopped: it rests");
     r.press(mid(K));
+  }
+  {  // the buttons whose picture moves (live_icons.h, Ilja's picks of 25 Dec 2026): still, unless there is a reason
+    ui::Window& W = r.app->ui();
+    auto secs = [&](double s) { r.frames((int)std::lround(s * 60)); };
+    auto shot = [&](const char* name, const ui::View* v, float more = 6) { r.png(out + "/move-" + name + ".png", around(v, more)); };
+    r.away();
+    secs(2);
+    ui::ShelfButton* B = A->browserButton();
+    shot("top-rest", A->bellButton()->parent()->parent());
+    shot("bar-rest", A->transportRow(), 0);
+    check(B->out() == 0, "Browser: the book stands in the shelf");
+    r.app->frame().cmds.run("view.browser");
+    secs(0.5);
+    check(B->out() == 1, "Browser open: a book is out");
+    shot("browser-open", B);
+    r.app->frame().cmds.run("view.browser");
+    secs(0.8);
+    check(B->out() == 0, "Browser closed: it is back");
+    // Snap
+    ui::MagnetButton* G = A->magnetButton();
+    A->snapHold(true);
+    A->snapBeat(4.01, false);
+    check(!G->running(), "Snap: taken in the hand is no snap");
+    A->snapBeat(8.01, false);
+    check(G->running(), "Snap: at the next line a piece jumps to the magnet");
+    r.frames(7);
+    shot("snap", G);
+    secs(0.3);
+    A->snapBeat(8.02, false);
+    check(!G->running(), "Snap: over at once, and the same line is no new snap");
+    A->snapHold(false);
+    // Time Machine
+    ui::HistoryButton* H = A->historyButton();
+    check(H->left() == 0, "Time Machine: its hands stand");
+    S->setTrackValue(0, "pan", 0.31, false);
+    A->edited(false);
+    check(H->left() > 0, "Time Machine: a change of the song turns them back");
+    secs(0.4);
+    shot("time-machine", H);
+    secs(2);
+    check(H->left() == 0, "Time Machine: once round, then they stand");
+    r.rest(mid(H), 6);
+    check(H->left() > 0, "Time Machine: also under the pointer");
+    r.away();
+    secs(2);
+    A->undo();
+    secs(2);
+    // Messages
+    ui::BellButton* K = A->bellButton();
+    W.notify("A small confirmation", 1);
+    check(!K->running(), "Messages: a confirmation does not ring");
+    W.notify("Something to look at", 2);
+    check(K->running(), "Messages: a warning rings");
+    secs(0.25);
+    shot("bell", K);
+    secs(2);
+    check(!K->running(), "Messages: once");
+    W.notify("The song file could not be saved: a test", ui::kMustSee);
+    secs(6);
+    check(K->running(), "Messages: what must not be missed rings on");
+    const auto& hist = r.app->frame().notices.history();
+    check(hist.size() >= 2 && hist[0].kind == ui::kMustSee && hist[1].kind == 2, "Messages: both are in the list");
+    r.app->frame().cmds.run("view.notifications");
+    secs(2);
+    check(!K->running(), "Messages: the list was opened: it stops");
+    closeMenus();
+    while (!W.layers().empty()) W.closeLayer(W.layers().back());
+    secs(0.5);
+    // the keyboard window
+    ui::KeysButton* P = A->pianoButton();
+    const std::string tid = S->tracks[0].id;
+    check(P->shown() == 0, "Keyboard: no key is down");
+    for (int n : {60, 64, 66}) A->onPlayed(tid, n, 0.8f, true, 0);
+    check(P->shown() == (ui::KeysButton::keyOf(60) | ui::KeysButton::keyOf(64) | ui::KeysButton::keyOf(66)), "Keyboard: the keys of the held notes are down");
+    r.frames(4);
+    shot("keys", P);
+    secs(1);
+    check(P->shown() != 0, "Keyboard: as long as they are held");
+    for (int n : {60, 64, 66}) A->onPlayed(tid, n, 0, false, 0);
+    secs(0.3);
+    check(P->shown() == 0, "Keyboard: let go, they are up");
+    // the clock and the automation line
+    song::Pt a, z;
+    a.b = 0; a.v = 0.1; z.b = 8; z.v = 0.9;
+    const std::string pid = "t:" + tid + ":pan";
+    S->showLane(0, "p:" + pid, true);
+    S->setPoints(0, "p:" + pid, "", {a, z}, false, "a line");
+    A->selTrack = 0;
+    A->edited(false);
+    ui::CurveButton* U = A->curveButton();
+    ui::ArrClock* T = static_cast<ui::ArrClock*>(view("transport.clock"));
+    const auto rest = U->line();
+    check(T->orbit() == 0, "Clock: T+ while the song stands");
+    shot("clock-rest", T, 2);
+    A->play(0);
+    for (int i = 1; i <= 5; ++i) { r.frames(7); shot(("clock-" + std::to_string(i)).c_str(), T, 2); }
+    check(T->orbit() == 1, "Clock: the moon while it plays");
+    secs(2.4);
+    const double v = song::ptsAt(S->pauto[pid], A->beatNow(), 0);
+    check(U->line() != rest && std::fabs(U->line().back() - v) < 0.08 && !U->writing(), "Automation: the line is what plays (" + std::to_string(U->line().back()) + ", the song has " + std::to_string(v) + ")");
+    shot("auto-reads", U);
+    shot("bar-playing", A->transportRow(), 0);
+    A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+    A->touchParam(0, "vol", 0.4, 0);
+    for (int i = 0; i < 30; ++i) { A->touchParam(0, "vol", 0.4 + 0.5 * std::sin(i * 0.2), 1); r.frames(3); }
+    check(U->writing(), "Automation: a control is written down: a red pen");
+    shot("auto-writes", U->parent());
+    A->touchParam(0, "vol", 0.4, 2);
+    secs(0.3);
+    check(!U->writing(), "Automation: let go, the pen is a dot again");
+    shot("auto-armed", U->parent());
+    A->stop();
+    secs(1.2);
+    A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+    check(T->orbit() == 0, "Clock: T+ again");
+    // the metronome under the pointer
+    ui::MetroButton* N = A->metronomeButton();
+    const float still = N->arm();
+    r.rest(mid(N), 1);
+    float lo = 90, hi = -90;
+    for (int i = 0; i < 80; ++i) { r.frames(1); lo = std::min(lo, N->arm()); hi = std::max(hi, N->arm()); }
+    check(hi - lo > 45 && N->arm() == still, "Metronome: under the pointer it swings over and back once");
+    r.away();
+    // now and then
+    ui::AskButton* X = A->askButton();
+    ui::SettingsMark* Q = A->settingsMark();
+    double clock = 1000;
+    int looks = 0, waves = 0;
+    for (const double end = clock + 300; clock < end;) {
+      clock += A->nowAndThen(clock, true);
+      r.frames(1);
+      looks += X->stirs();
+      waves += Q->waves();
+      secs(4);
+      if (X->stirs() || Q->waves()) check(false, "now and then: it ends");
+    }
+    check(looks >= 13 && looks <= 22 && waves >= 6 && waves <= 12, "in five minutes the axolotl moves " + std::to_string(looks) + " times and the logo's wave " + std::to_string(waves));
+    X->stir();
+    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("axolotl-" + std::to_string(i)).c_str(), X, 2); }
+    secs(3);
+    Q->stir();
+    secs(1.1);
+    shot("logo-soft", Q, 3);
+    secs(3);
+    check(!Q->waves(), "Settings: the soft wave is over");
+    r.rest(mid(Q), 60);
+    check(Q->waves(), "Settings: under the pointer the wave runs");
+    shot("logo-hover", Q, 3);
+    r.away();
+    secs(1);
+    check(!Q->waves(), "Settings: the pointer gone, it stands");
+    check(r.frames(120) == 0, "nothing moves: not one frame in two seconds");
+    // Low latency
+    ui::BoltButton* Z = A->boltButton();
+    shot("bolt-off", Z);
+    r.host.later = -1;
+    A->setLatency(2);
+    check(Z->running() && r.host.later > 2 && r.host.later < 4, "Low latency: on, streaks pass the bolt, and the next ones wait on the platform's timer");
+    r.frames(20);
+    shot("bolt-on", Z);
+    secs(2);
+    check(!Z->running(), "Low latency: a short pass, then it stands");
+    int passes = 0;
+    looks = 0;
+    for (const double end = clock + 60; clock < end;) { clock += A->nowAndThen(clock, true); r.frames(1); passes += Z->running(); looks += X->stirs(); secs(1.5); }
+    check(passes > 10 && looks == 0, "Low latency: the bolt moves, the decoration does not");
+    A->setLatency(0);
+    secs(1);
+    // Fewer animations: the states show, nothing moves
+    ui::Tween::instant = true;
+    A->onPlayed(tid, 62, 0.8f, true, 0);
+    check(P->shown() == ui::KeysButton::keyOf(62), "Fewer animations: the key is down");
+    A->onPlayed(tid, 62, 0, false, 0);
+    check(P->shown() == 0, "Fewer animations: and up at once");
+    K->ring();
+    H->turn();
+    X->stir();
+    Q->stir();
+    check(!K->running() && H->left() == 0 && !X->stirs() && !Q->waves(), "Fewer animations: nothing moves");
+    ui::Tween::instant = false;
+    // Archive
+    auto* E = static_cast<ui::BoxButton*>(view("top.archive"));
+    if (E) {
+      r.rest(mid(E), 20);
+      shot("archive", E);
+      r.away();
+      secs(1);
+      check(!E->running(), "Archive: the lid is down again");
+    }
   }
   {  // the cartouche in the open song's tab (Ilja, 25 Dec 2026)
     A->setTabs({{"Night drive", false}, {"The big drop", true}, {"Sketch 12", false}}, 1);

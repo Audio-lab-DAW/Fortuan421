@@ -153,13 +153,13 @@ void MagnetButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink
   SkPaint line = round(ink, 4.6f);
   line.setStrokeCap(SkPaint::kButt_Cap);
   c->save();
-  c->translate(26, 24);
+  c->translate(26, 22);
   c->rotate(180);  // its poles look down, where the pieces come from
   c->drawPath(svg("M6.5 8V10.5a6.5 6.5 0 0 0 13 0V8M6.5 2V6M19.5 2V6"), line);
   c->restore();
   if (ran() < 0) return;
   const float u = std::clamp(ran() / (float)kJump, 0.f, 1.f), k = u * u;  // faster and faster, then it is there
-  for (float s : {-1.f, 1.f}) c->drawCircle(13 + s * way(11.5f, 6.5f, k), way(33, 24.4f, k), 2.1f, fillP(ink));
+  for (float s : {-1.f, 1.f}) c->drawCircle(13 + s * way(14, 6.5f, k), way(24.6f, 22.3f, k), 2.1f, fillP(ink));
 }
 
 // ============================================================================================ Time Machine
@@ -247,7 +247,7 @@ void KeysButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink
       SkRRect k;
       const float a = i == 0 ? 1.8f : 0.4f, b = i == 3 ? 1.8f : 0.4f;
       const SkVector rad[4] = {{a, a}, {b, b}, {b, b}, {a, a}};
-      k.setRectRadii(SkRect::MakeXYWH(i * key, 0, key, h + 1.2f), rad);
+      k.setRectRadii(SkRect::MakeXYWH(i * key, 0, key, h), rad);
       c->drawRRect(k, fillP(down));
     }
     const SkPaint line = round(ink, 1.1f);
@@ -308,7 +308,7 @@ void CurveButton::heard(double now, double v, bool writing) {
 }
 
 void CurveButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
-  const float left = std::round(r.centerX() - 15), top = r.top() + 2.2f, h = r.height() - 4.4f;
+  const float left = std::round(r.centerX() - 15), top = r.top() + 4.4f, h = r.height() - 6.6f;
   auto y = [&](size_t i) { return top + h * (1 - fY[i]); };
   SkPathBuilder p;
   p.moveTo(left, y(0));
@@ -320,7 +320,7 @@ void CurveButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor in
   if (fPen) {  // a pen that stands on the line's end
     SkAutoCanvasRestore ar(c, true);
     c->translate(end.x(), end.y());
-    c->scale(0.62f, 0.62f);
+    c->scale(0.54f, 0.54f);
     c->drawPath(svg("M0 0L1-5.500L9.500-14L13-10.500L4.500-2z"), fillP(red));
     return;
   }
@@ -372,9 +372,9 @@ void drawTimeSign(SkCanvas* c, const Ctx& x, const TimeSign& s, float k, float t
   const SkPoint moon{way(s.plus.x(), orbit.x(), go), way(s.plus.y(), orbit.y(), go) - s.r * 1.1f * std::sin(go * kPi)};
   const bool before = k < 1 || std::sin(a) > 0;  // nearer to us than the planet
   auto drawMoon = [&] {
-    const float arm = s.size * 0.27f * (1 - soft(k * 1.8f));
+    const float arm = s.size * 0.27f * (1 - soft(k * 1.5f));
     if (arm > 0.2f) {
-      const SkPaint p = round(amber, s.size * 0.15f);
+      const SkPaint p = round(amber, s.size * 0.12f);
       c->drawLine(moon.x() - arm, moon.y(), moon.x() + arm, moon.y(), p);
       c->drawLine(moon.x(), moon.y() - arm, moon.x(), moon.y() + arm, p);
     }
@@ -386,8 +386,8 @@ void drawTimeSign(SkCanvas* c, const Ctx& x, const TimeSign& s, float k, float t
     c->drawOval(SkRect::MakeLTRB(s.at.x() - rx, s.at.y() - ry, s.at.x() + rx, s.at.y() + ry), round(withAlpha(planet, 0.42f * soft(k * 2 - 1)), 1));
   }
   if (!before) drawMoon();
-  c->drawCircle(s.at, s.r * soft(k * 1.5f - 0.3f), fillP(planet));
-  if (const float t = 1 - soft(k * 2.2f); t > 0.02f) {  // the T goes into the planet
+  c->drawCircle(s.at, s.r * soft(k * 1.4f - 0.1f), fillP(planet));
+  if (const float t = 1 - soft(k * 1.5f); t > 0.02f) {  // the T goes into the planet
     const SkPoint rest{s.plus.x() - utf8::width(f, "T+") + utf8::width(f, "+") / 2 + wT / 2, s.plus.y()};
     SkAutoCanvasRestore ar(c, true);
     c->translate(way(s.at.x(), rest.x(), t), way(s.at.y(), rest.y(), t));

@@ -120,7 +120,7 @@ class BellButton : public MovingButton {
   bool again() override { return urgent && urgent(); }
 };
 
-// The keyboard window: four white and three black keys, hollow. A key fills and goes down while its note is held
+// The keyboard window: four white and three black keys, hollow. A key fills while its note is held
 class KeysButton : public MovingButton {
  public:
   explicit KeysButton(std::function<void()> click);
