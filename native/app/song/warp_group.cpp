@@ -114,6 +114,30 @@ Value Song::warpPtsValue(std::vector<WarpPt> w) {
 }
 
 // the grid line closest to a song beat; the lines start at every bar line (triplets and 5/8 bars stay on the bars)
+namespace {
+std::vector<WarpPt> marksOf(const Song& S, const Clip& c) { return c.warpOn && c.warp.size() >= 2 ? c.warp : S.plainWarp(c); }
+}  // namespace
+
+double Song::beatOfSecond(const Clip& c, double sec) const {
+  const std::vector<WarpPt> w = marksOf(*this, c);
+  if (w.size() < 2) return c.start;
+  size_t i = 1;
+  while (i + 1 < w.size() && w[i].s < sec) ++i;
+  const WarpPt &p = w[i - 1], &q = w[i];
+  const double k = q.s > p.s ? (sec - p.s) / (q.s - p.s) : 0;
+  return c.start - c.off + p.b + k * (q.b - p.b);
+}
+
+double Song::secondOfBeat(const Clip& c, double beat) const {
+  const std::vector<WarpPt> w = marksOf(*this, c);
+  if (w.size() < 2) return 0;
+  const double b = beat - c.start + c.off;
+  size_t i = 1;
+  while (i + 1 < w.size() && w[i].b < b) ++i;
+  const WarpPt &p = w[i - 1], &q = w[i];
+  return p.s + (q.b > p.b ? (b - p.b) / (q.b - p.b) : 0) * (q.s - p.s);
+}
+
 double Song::gridLine(double beat, double grid) const {
   if (grid <= 0) return beat;
   if (beat <= 0) return std::round(beat / grid) * grid;

@@ -255,7 +255,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
-    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the Grid button over the tracks"),
+    C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
     H("Following the playhead"),
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),

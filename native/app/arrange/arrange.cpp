@@ -2171,6 +2171,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, area().height()), fillP(x.th.accent));
   }
   paintCrosses(c, x);
+  paintSnapGuide(c, x);
   int ct, ck;
   if ((fG == G::ResizeR || fG == G::ResizeL || fG == G::StretchR || fG == G::StretchL) && measureLook.caliper && fS->fSong->findClip(fClipId, ct, ck)) {
     const song::Clip& k = fS->fSong->tracks[ct].clips[ck];

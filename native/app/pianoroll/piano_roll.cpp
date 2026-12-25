@@ -108,10 +108,11 @@ void PianoRoll::setTool(Tool t) {
   refreshBar();
 }
 
-double PianoRoll::snapB(double b, bool free) const {
+double PianoRoll::snapB(double b, bool free, bool fixed) const {
   if (free) return b;
   if (!snapHits().empty()) return nearestHit(b);
   if (snap <= 0) return b;
+  if (smart && !fixed) { const double st = gridNow(); return std::round(b / st) * st; }
   if (const song::Song* S = fS->song(); S && snap >= 4 && !S->sigs.flat()) return S->sigs.nearestBar(b + songOff()) - songOff();  // the song's bar lines
   return std::round(b / snap) * snap;
 }
@@ -1049,7 +1050,7 @@ void PrCanvas::drawGrid(SkCanvas* c, float y0, float y1, SkColor ink, bool lane)
   const float k = lane ? 0.6f : 1;
   const SkColor fine = withAlpha(ink, g.fine), beatC = withAlpha(ink, g.beat * k), barC = withAlpha(ink, g.bar * k), band = withAlpha(ink, g.band), row = withAlpha(ink, g.row);
   const double b0 = beatAt(KEYW), b1 = beatAt(W), off = fR->songOff();
-  double minor = fR->snapStep();
+  double minor = step() > 0 ? step() : 1 / 16.0;
   while (minor * ppb < (pic ? 6 : 9)) minor *= 2;
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   const double barPx = sigs.at(b0 + off).barLen() * ppb;
@@ -1119,6 +1120,7 @@ void PrCanvas::drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColo
 void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());
   drawToolMarks(c, x);
+  drawSnapGuide(c, x);
   if (chopN > 0) {
     SkRect r = SkRect::MakeEmpty();
     for (size_t i = 0; i < fR->notes.size() && i < fR->sel.size(); ++i) if (fR->sel[i] && mine(fR->notes[i])) r.join(noteRect(fR->notes[i]));
@@ -1184,7 +1186,8 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
 
 double PrCanvas::gridDrag(double from, double by) const {
   if (!fR->snapHits().empty()) return std::fabs(by) * ppb < 3 ? 0 : fR->nearestHit(from + by) - from;
-  return fR->snap > 0 ? std::round(by / fR->snap) * fR->snap : by;
+  const double st = step();
+  return st > 0 ? std::round(by / st) * st : by;
 }
 
 bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
@@ -1319,7 +1322,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     }
     // Draw, Paint, or a double-click with Select: new notes
     const bool paint = tool == T::Paint;
-    const double st = paint && R->opts.paintStep > 0 ? R->opts.paintStep : alt ? 0 : R->snap;
+    const double st = paint && R->opts.paintStep > 0 ? R->opts.paintStep : alt ? 0 : step();
     const double s0 = std::max(R->partAt(R->into).shift, st > 0 && !R->snapHits().empty() ? R->nearestHit(fB0) : st > 0 ? std::floor(fB0 / st + 1e-9) * st : fB0);
     std::fill(S.begin(), S.end(), 0);
     stampAt(s0, fPitch0, paint);
@@ -1382,7 +1385,9 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       case G::Move: {
         // steps of the grid from where the note was (a note off the grid keeps its offset); Alt (unless it copies), Cmd = free
         const bool offGrid = ((e.mods & kAlt) && !fCopy) || (e.mods & (kPrimary | kCtrl)) || (R->snap <= 0 && R->snapHits().empty());
-        double d = offGrid ? db : gridDrag(fBase[(size_t)fIdx].s, db);
+        const pr::Note& held = fBase[(size_t)fIdx];
+        guide = {};
+        double d = offGrid ? db : R->smart && R->snapHits().empty() ? smartDrag(held.s, db, held.s + held.l) : gridDrag(held.s, db);
         int dp = pitchAt(p.y()) - fPitch0, down = 0;
         const bool kit = R->drums();
         if (kit) {  // rows, not semitones; the outermost note stops them all
@@ -1405,6 +1410,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
           for (size_t i = 0; i < N.size(); ++i) if (S[i]) put(N[i]);
         }
         const int np = kit ? rowStep(fBase[fIdx].p, down) : std::clamp(fBase[fIdx].p + dp, 0, 127);
+        guide.b = np;
         if (pitchAt(p.y()) != fLastPitch) { fLastPitch = pitchAt(p.y()); R->hear({np}, (float)fBase[fIdx].v); }
         invalidate();
         break;
@@ -1414,7 +1420,9 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
         const bool offGrid = (e.mods & (kAlt | kPrimary | kCtrl)) || R->snap <= 0;
         const bool hits = !(e.mods & (kAlt | kPrimary | kCtrl)) && !R->snapHits().empty();
         const pr::Note& held = fBase[(size_t)fIdx];
-        const double sn = offGrid || hits ? 0 : R->snap, mn = sn > 0 ? sn : 1 / 32.0, d = hits ? gridDrag(fG == G::ResizeR ? held.s + held.l : held.s, db) : sn > 0 ? std::round(db / sn) * sn : db;
+        const double sn = offGrid || hits ? 0 : step(), mn = sn > 0 && !R->smart ? sn : 1 / 32.0, edge = fG == G::ResizeR ? held.s + held.l : held.s;
+        guide = {};
+        const double d = hits ? gridDrag(edge, db) : sn <= 0 ? db : R->smart ? smartDrag(edge, db, edge) : std::round(db / sn) * sn;
         if (fG == G::ResizeR && joinAt(p, 0)) break;  // its end on the next note: one note that slides there
         N = fBase;
         S = fSel0;
@@ -1432,7 +1440,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
         break;
       }
       case G::Paint: {
-        const double st = R->opts.paintStep > 0 ? R->opts.paintStep : (e.mods & kAlt) ? 0 : R->snap;
+        const double st = R->opts.paintStep > 0 ? R->opts.paintStep : (e.mods & kAlt) ? 0 : step();
         const bool hits = !R->snapHits().empty();
         const double b = beatAt(p.x()), s0 = st > 0 && hits ? R->nearestHit(b) : st > 0 ? std::floor(b / st + 1e-9) * st : b;
         const int pp = pitchAt(p.y());
@@ -1515,6 +1523,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     fChordHeld.clear();
     G g = fG;
     fG = G::None;
+    if (guide.on) { guide = {}; invalidate(); }
     if (fLastPitch >= 0 && g == G::Key) R->preview(fLastPitch, 0, false);
     if (g != G::Key) R->hearOff();
     fLastPitch = -1;

@@ -141,17 +141,6 @@ void fadesOffCmd(AppCore* ap) {
 
 // ---------------------------------------------------------------------------------------------------- hits
 
-// a second of the clip's recording, as a beat of the song
-double beatOfSecond(const song::Song& s, const song::Clip& c, double sec) {
-  std::vector<song::WarpPt> w = c.warpOn && c.warp.size() >= 2 ? c.warp : s.plainWarp(c);
-  if (w.size() < 2) return c.start;
-  size_t i = 1;
-  while (i + 1 < w.size() && w[i].s < sec) ++i;
-  const song::WarpPt &p = w[i - 1], &q = w[i];
-  const double k = q.s > p.s ? (sec - p.s) / (q.s - p.s) : 0;
-  return c.start - c.off + p.b + k * (q.b - p.b);
-}
-
 // where the playhead stops on its way with Alt + Left or Right: the hits of the audio clip (the selected one, else the
 // one under the playhead on the selected track), the clip edges of that track, the markers and the section starts
 // (at the join of two clips: the one on the side the playhead goes to)
@@ -176,7 +165,7 @@ std::vector<double> stops(Screen* a, song::Song* s, int dir, int* track) {
       std::vector<double> secs;
       ui::loudStarts(pk->second, a->wzSens, 0, secs);
       for (double x : secs) {
-        const double b = beatOfSecond(*s, *c, x);
+        const double b = s->beatOfSecond(*c, x);
         if (b > c->start + kEps && b < c->start + c->len - kEps) at.push_back(b);
       }
     }
@@ -337,7 +326,7 @@ std::string arrGrid(AppCore* ap) {
 void gridStep(AppCore* ap, int dir) {
   if (noteEditorHasKeys(*ap)) {
     ui::PianoRoll* p = ap->arrangement()->pianoRoll();
-    const double g = std::clamp((p->snap > 0 ? p->snap : 0.25) * (dir > 0 ? 0.5 : 2.0), 1 / 16.0, 4.0);
+    const double g = std::clamp((p->snap > 0 ? p->gridNow() : 0.25) * (dir > 0 ? 0.5 : 2.0), 1 / 16.0, 4.0);
     p->setSnap(g);
     say(ap, "Grid: " + gridName(g));
     return;
@@ -355,6 +344,7 @@ void gridTriplet(AppCore* ap) {
     const double g = p->snap > 0 ? p->snap : 0.25, l = std::log2(g * 3);
     const bool trip = std::fabs(l - std::round(l)) < 1e-6;
     const double n = trip ? g * 1.5 : g * 2 / 3;
+    if (p->smart) { p->setTriplet(!trip); say(ap, trip ? "Grid: Smart" : "Grid: Smart, triplets"); return; }
     p->setSnap(n);
     say(ap, "Grid: " + gridName(n));
     return;
@@ -368,6 +358,12 @@ void gridTriplet(AppCore* ap) {
 }
 
 void gridAdaptive(AppCore* ap, DawState& st) {
+  if (noteEditorHasKeys(*ap)) {
+    ui::PianoRoll* p = ap->arrangement()->pianoRoll();
+    p->setSmart(!p->smart);
+    say(ap, "Grid: " + (p->smart ? std::string("Smart") : gridName(p->snap)));
+    return;
+  }
   const std::string cur = arrGrid(ap);
   if (cur != "auto") { st.lastGrid = cur; setArrGrid(ap, "auto"); return; }
   setArrGrid(ap, st.lastGrid.empty() ? kFixedId[nearestFixed(ap->arrangement()->snapStep())] : st.lastGrid);
@@ -681,7 +677,7 @@ void installDawCommands(AppCore& app) {
   C("grid.widen", "Wider grid", "Edit", "grid snap coarser widen double", [ap] { gridStep(ap, -1); });
   C("grid.triplet", "Triplet grid on / off", "Edit", "grid snap triplet", [ap] { gridTriplet(ap); },
     [ap] { return tripOf(arrGrid(ap)) >= 0; });
-  C("grid.adaptive", "Adaptive grid (follows the zoom) on / off", "Edit", "grid snap adaptive fixed zoom", [ap, st] { gridAdaptive(ap, *st); },
+  C("grid.adaptive", "Smart snap (follows the zoom and what is there) on / off", "Edit", "grid snap smart adaptive fixed zoom magnetic", [ap, st] { gridAdaptive(ap, *st); },
     [ap] { return arrGrid(ap) == "auto"; });
 
   // ---- the note editor

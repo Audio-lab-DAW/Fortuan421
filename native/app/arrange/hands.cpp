@@ -403,6 +403,7 @@ bool ArrTimeline::cancelHand() {  // Esc while the scissors' line is out: nothin
   if (fG != G::Cut) return false;
   invalidate(cutRect().makeOutset(4, 4));
   fG = G::None;
+  fS->snapHold(false);
   return true;
 }
 

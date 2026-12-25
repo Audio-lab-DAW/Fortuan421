@@ -178,6 +178,11 @@ const std::vector<Tip>& all() {
        [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.4f)).to(clip(kVocal, 0, 0, 0, 20, 22)).drag(moved(60, 0), 1.4).wait(0.3).to(clip(kVocal, 0, 1, 0, -20, 22)).drag(moved(-50, 0), 1.2); },
        [](Screen& A) { return clipOf(A, kVocal, 0).fi > 0.5 && clipOf(A, kVocal, 0).fo > 0.5; }},
       // ---- tracks
+      {"clip.smartSnap", "Clips", "Let a clip find its place", "It holds to the grid, other clips, the playhead, the loop and markers. A line shows what it found. {Alt} places freely.",
+       {{0, Key::Unknown, "drag a clip"}}, kMid,
+       [](Screen& A) { A.view().ppb = 26; A.view().x0 = 4; A.song()->setClipEdges(clipOf(A, kVocal, 0).id, 2, 9.3, false); A.snapChanged(); A.edited(false); },
+       [](Act& a) { a.to(clip(kGuitar, 1, 0.3f, 0.6f)).drag(by(-4.65, 0), 2.2); },
+       [](Screen& A) { return is(clipOf(A, kGuitar, 1).start, 11.3) || is(clipOf(A, kGuitar, 0).start, 11.3); }},
       {"track.swipe", "Tracks", "Swipe over Mute, Solo or record", "Press one and drag over the other tracks: they all switch the same way, in one undo step.",
        {{0, Key::Unknown, "drag down over the buttons"}}, kMid, {},
        [](Act& a) { a.to(button(1, 0)).drag(button(3, 0), 1.4); },

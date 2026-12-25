@@ -42,10 +42,12 @@ void installArrangeCommands(AppCore& app) {
   P.define("arrange.snapEdges", Json(false));
   P.define("arrange.snapRelative", Json(false));
   P.define("arrange.snapDots", Json(true));
+  for (const char* id : {"arrange.snapSmartClips", "arrange.snapSmartPlaces", "arrange.snapSmartHit", "arrange.snapSmartKeep", "arrange.snapGuides"}) P.define(id, Json(true));
   P.define("arrange.gridAfter", Json("fade"));
   auto snapOptions = [ap, A] {
     auto& p = ap->frame().prefs;
-    A->setSnapOptions({p.flag("arrange.snapEdges"), p.flag("arrange.snapRelative"), p.flag("arrange.snapDots"), p.flag("look.gridTicks"), p.text("arrange.gridAfter")});
+    A->setSnapOptions({p.flag("arrange.snapEdges"), p.flag("arrange.snapRelative"), p.flag("arrange.snapDots"), p.flag("look.gridTicks"), p.text("arrange.gridAfter"),
+                       p.flag("arrange.snapSmartClips"), p.flag("arrange.snapSmartPlaces"), p.flag("arrange.snapSmartHit"), p.flag("arrange.snapSmartKeep"), p.flag("arrange.snapGuides")});
   };
   snapOptions();
   P.observe([snapOptions](const std::string& id) { if (id.rfind("arrange.snap", 0) == 0 || id == "look.gridTicks" || id == "arrange.gridAfter") snapOptions(); });

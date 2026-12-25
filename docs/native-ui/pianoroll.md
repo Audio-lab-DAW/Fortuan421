@@ -455,3 +455,13 @@ Ilja's picks 11, 20, 21, 22 and 27. Checks: `--only moves` (tests/note_moves_che
 ## Held keys (24 Dec 2026)
 A tool's key held lends the tool until it is let go, and Cmd / Ctrl+E held with Up / Down chops the selected notes into equal pieces
 (`ease/holds.cpp`; arrangement.md, "Quick moves of tools and mouse"). The plain cut of the notes happens when E is let go.
+
+## Smart snap (24 Dec 2026)
+
+- `pianoroll/note_snap.cpp`, sums in `arrange/smart_snap.h`. Grid > Smart is the default (`PianoRoll::smart`); a note value picked in
+  the menu switches it off, T keeps it (Smart T), DAW keys Cmd / Ctrl + 5 switches it on and off.
+- `PrCanvas::step()` is the grid in use at this zoom (1/4 to 1/64); drawing, new notes, moving, resizing, painting, slicing, slide points and
+  the selection box all ask it. `PianoRoll::snap` stays the note value for quantize, nudging, step input and lengths.
+- A dragged note also holds to the starts and ends of the notes in sight that stay (its own start or end), with a line between the two rows
+  (`PrCanvas::guide`). A note beside the grid gets both the line and its own timing. Straight up or down it keeps its place.
+- `pianoroll.state` keeps `smart`. A state from before with a grid other than 1/16 opens with that grid.

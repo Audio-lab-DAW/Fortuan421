@@ -367,7 +367,7 @@ void AppCore::wireSettings() {
   // ---- Look > Density, Clips and Arrangement grid (the background is the theme's: AppFrame::applyLook)
   auto look = [this] {
     auto& p = fFrame->prefs;
-    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
+    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4"), ui::songGridLook.fine};
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
