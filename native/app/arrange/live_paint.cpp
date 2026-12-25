@@ -21,31 +21,32 @@ void playArrow(SkCanvas* c, SkPoint m, float r, SkColor ink) {
   c->drawPath(p, fillP(ink));
 }
 
-// one see-through rectangle on each side, as high as the rows that share their part: a held track may be in another one
-void ArrTimeline::paintAway(SkCanvas* c, const Ctx& x, const SkRect& clip) {
-  const song::Song& S = *fS->fSong;
-  const SkPaint away = fillP(withAlpha(SK_ColorBLACK, x.th.light ? 0.10f : 0.26f));
-  float top = clip.top();
+LoopSpan roundSpan(const ArrangeScreen* A, double beat0, double ppb) {
+  LoopSpan L = loopSpan(A, beat0, ppb);
   double a = 0, b = 0;
-  if (!fS->liveSpan(a, b)) return;
-  auto shade = [&](double sa, double sb, float y0, float y1) {
+  if (A->liveSpan(a, b)) L = {true, true, a, b, float((a - beat0) * ppb), float((b - beat0) * ppb)};
+  return L;
+}
+
+// the hairlines at the ends of what goes round, behind the clips. In Live a held track has them at its own part
+void ArrTimeline::paintRound(SkCanvas* c, const LoopSpan& loop, const SkRect& clip) {
+  float top = clip.top();
+  auto lines = [&](const LoopSpan& L, float y0, float y1) {
     y0 = std::max(y0, clip.top());
     y1 = std::min(y1, clip.bottom());
-    if (y1 <= y0) return;
-    const float l = xOf(sa), r = xOf(sb);
-    if (l > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), y0, std::min(l, clip.right()), y1), away);
-    if (r < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(r, clip.left()), y0, clip.right(), y1), away);
+    if (y1 > y0) drawLoopLines(c, this, L, y0, y1);
   };
-  if (fS->livePlay().anyHeld() && fS->heldRow < 0)
-    for (size_t i = 0; i < S.tracks.size(); ++i) {
+  double a = 0, b = 0;
+  if (fS->fSong && fS->livePlay().anyHeld() && fS->heldRow < 0 && fS->liveSpan(a, b))
+    for (size_t i = 0; i < fS->fSong->tracks.size(); ++i) {
       double ta = 0, tb = 0;
       if (!fS->rowShown((int)i) || !fS->liveSpanOf((int)i, ta, tb) || (ta == a && tb == b)) continue;
       const float y0 = fS->fRowY[i] - fS->fV.y0, y1 = fS->rowEndShown((int)i) - fS->fV.y0;
-      shade(a, b, top, y0);
-      shade(ta, tb, y0, y1);
+      lines(loop, top, y0);
+      lines({true, true, ta, tb, xOf(ta), xOf(tb)}, y0, y1);
       top = std::max(top, y1);
     }
-  shade(a, b, top, clip.bottom());
+  lines(loop, top, clip.bottom());
 }
 
 bool ArrTimeline::heldAt(int t, float& px) const {

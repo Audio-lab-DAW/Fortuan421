@@ -1499,7 +1499,7 @@ class ArrTimeline : public View {
   struct PhRow { int track; float top, bottom; bool clip; };
   const std::vector<PhRow>& phRows() const;
   // Live (live_paint.cpp): what does not go round is a little darker; a held track's own thin playhead
-  void paintAway(SkCanvas* c, const Ctx& x, const SkRect& clip);
+  void paintRound(SkCanvas* c, const LoopSpan& loop, const SkRect& clip);
   void paintHeld(SkCanvas* c, const Ctx& x);
   bool heldAt(int track, float& x) const;
   std::map<std::string, LinePos> fHeldPos;
@@ -1899,9 +1899,9 @@ class ArrRuler : public View {
  public:
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
   static constexpr float kH = 35, kRowA = 16, kRowB = 30;
-  static constexpr SkColor kLoop = 0xffd6a92e, kLoopHi = 0xffecc95c, kLoopInk = 0xff1d1604;  // Logic's yellow (Ilja, 23 Dec 2026), the same in every theme
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
+  const LoopGlow& loopGlow() const { return fGlow; }
   bool drawingLoop() const { return fHand.d == LoopHand::D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -1929,19 +1929,20 @@ class ArrRuler : public View {
   mutable SkRect fOffR = SkRect::MakeEmpty();  // where the off-screen pointer was drawn
   bool fOffHot = false;
   double fTickT = -1, fRestT = -1;
-  bool fLoopDraw = false, fPhDrag = false;
+  bool fPhDrag = false;
   // what a press on the ruler became: undecided (a click locates), a new loop (sideways), a zoom (up or down), an
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
   bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
   bool fZoom = false;
-  int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
   int fPart = -1;  // the part whose name shows, with an arrow that plays it in Live
   void setPart(int i);
   void partAt(SkPoint p, int line);  // the pointer moved: on that part's line, or off the lines (-1)
   bool partArrow(SkPoint p) const { const SkRect q = partTag(fPart); return q.contains(p.x(), p.y()) && p.x() < q.left() + 22; }
   int fPartNext = -1;       // the part whose line the pointer rests on, before its name shows
   double fPartT = 0;
+  LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
+  void glowAt(int at);
   double fPpb0 = 0;
   float fY0 = 0;
 };
