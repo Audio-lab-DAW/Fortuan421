@@ -592,20 +592,20 @@ void LaneHand::paintTo(double b, double v) {
   std::vector<Pt> q;
   if (const std::vector<Pt>* p = points(fLine)) q = *p;
   // going back over the stroke cuts one of its lines: what is left of it, up to its next dot, is fitted again too
-  double far = b;
-  if (right && b < fHi - 1e-9) { if (auto i = past(q, b); i != q.end()) far = std::min(i->b, fHi); }
-  else if (!right && b > fLo + 1e-9) { if (auto i = from(q, b); i != q.begin()) far = std::max((i - 1)->b, fLo); }
+  double farEnd = b;
+  if (right && b < fHi - 1e-9) { if (auto i = past(q, b); i != q.end()) farEnd = std::min(i->b, fHi); }
+  else if (!right && b > fLo + 1e-9) { if (auto i = from(q, b); i != q.begin()) farEnd = std::max((i - 1)->b, fLo); }
   auto fit = [&](double x, double y, bool fromRight) { return song::fitFrom(std::vector<Pt>(from(fRaw, x), past(fRaw, y)), fromRight, kFitTol); };
   std::vector<Pt> L = fit(std::min(fAnchor, b), std::max(fAnchor, b), !right);
   if (L.size() > 2) fAnchor = right ? L[L.size() - 2].b : L[1].b;
   double l = L.front().b, r = L.back().b;
-  if (std::fabs(far - b) > 1e-9) {  // both lists have the pointer's dot
-    std::vector<Pt> R = fit(std::min(far, b), std::max(far, b), right);
+  if (std::fabs(farEnd - b) > 1e-9) {  // both lists have the pointer's dot
+    std::vector<Pt> R = fit(std::min(farEnd, b), std::max(farEnd, b), right);
     if (!right) std::swap(L, R);
     L.pop_back();
     L.insert(L.end(), R.begin(), R.end());
-    l = std::min(l, far);
-    r = std::max(r, far);
+    l = std::min(l, farEnd);
+    r = std::max(r, farEnd);
   }
   const auto i0 = from(q, l), i1 = past(q, r);
   if (i1 != i0 && std::fabs((i1 - 1)->b - r) < 1e-9) { L.back().c = (i1 - 1)->c; L.back().s = (i1 - 1)->s; }  // the line after it stays

@@ -119,7 +119,7 @@ class LaneHand {
   float xOf(double b) const;
   double beatAt(float x) const;
   int dotAt(const Line& l, const Place& P, SkPoint p, float r) const;
-  int segAt(const Line& l, const Place& P, SkPoint p, float near) const;       // the line between two dots under the pointer
+  int segAt(const Line& l, const Place& P, SkPoint p, float isNear) const;       // the line between two dots under the pointer
   int bendAt(const Line& l, const Place& P, SkPoint p) const;                  // its diamond
   const song::EnvPiece* pieceAt(const Place& P, double beat, int* idx = nullptr) const;
   song::EnvLayer* layer(const std::string& track, const std::string& key, const std::string& clip, const std::string& id) const;

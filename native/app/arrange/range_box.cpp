@@ -130,14 +130,14 @@ int RangeBox::part(SkPoint p) const {
   if (fPart || !rest(R) || !(fOn || R.lane) || R.r.width() < 24) return 0;
   const SkRect& r = R.r;
   if (!r.makeOutset(7, 6).contains(p.x(), p.y())) return 0;
-  auto near = [&](float x, float y) { return std::fabs(p.x() - x) <= 6 && std::fabs(p.y() - y) <= 6; };
+  auto isNear = [&](float x, float y) { return std::fabs(p.x() - x) <= 6 && std::fabs(p.y() - y) <= 6; };
   // narrow or low: the corners keep to their own half
   const int v = std::fabs(p.y() - r.top()) <= std::fabs(p.y() - r.bottom()) ? Top : Bottom;
   for (float x : {r.left(), r.right()})
-    if (near(x, v == Top ? r.top() : r.bottom())) return v | (x == r.left() ? Left : Right);
-  if (near(r.left(), r.centerY())) return Left;
-  if (near(r.right(), r.centerY())) return Right;
-  if (r.width() >= 60 && r.height() >= (R.lane ? 24 : 34) && near(r.centerX(), r.centerY())) return Mid;
+    if (isNear(x, v == Top ? r.top() : r.bottom())) return v | (x == r.left() ? Left : Right);
+  if (isNear(r.left(), r.centerY())) return Left;
+  if (isNear(r.right(), r.centerY())) return Right;
+  if (r.width() >= 60 && r.height() >= (R.lane ? 24 : 34) && isNear(r.centerX(), r.centerY())) return Mid;
   if (p.x() > r.left() + 6 && p.x() < r.right() - 6 && std::fabs(p.y() - (v == Top ? r.top() : r.bottom())) <= 4) return v;
   if (!R.lane && p.y() > r.top() + 6 && p.y() < r.bottom() - 6) {  // the whole side, not its middle alone
     if (std::fabs(p.x() - r.left()) <= 5) return Left;

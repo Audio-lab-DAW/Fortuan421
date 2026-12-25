@@ -535,7 +535,7 @@ void Push1::wantTurned(Want& w) {
     }
   };
   const bool volume = fTurned.id.rfind("hd:", 0) == 0 || fTurned.id == "ms";
-  auto near = [&](std::initializer_list<const char*> words, float none) {  // the same device's other dial
+  auto isNear = [&](std::initializer_list<const char*> words, float none) {  // the same device's other dial
     for (auto& id : knobParams()) if (const CParam q = fM.param(id); q.valid() && hasWord(q.name, words)) return (float)q.norm;
     return none;
   };
@@ -550,10 +550,10 @@ void Push1::wantTurned(Want& w) {
     for (int y = 0; y < 8; y++) for (int x = 2; x < 6; x++) lit(w, y * 8 + x, hue::Green, y + 1 == h ? fLv.info : y < h ? fLv.mark : 1);
   } else if (hasWord(p.name, {"cutoff", "freq", "filter", "reso"})) {
     const bool res = hasWord(p.name, {"reso"});
-    const float cut = 1.5f + (res ? near({"cutoff", "freq"}, .6f) : v) * 5.2f, q = res ? v : near({"reso"}, .4f);
+    const float cut = 1.5f + (res ? isNear({"cutoff", "freq"}, .6f) : v) * 5.2f, q = res ? v : isNear({"reso"}, .4f);
     curve([&](int x) { return x < cut - 1 ? 4.f : x < cut ? 4 + 3.6f * q : std::max(0.f, 5 - (x - cut) * 3.2f); }, hue::Cyan);
   } else if (hasWord(p.name, {"attack", "decay", "sustain", "release"})) {
-    auto of = [&](const char* n, float none) { return hasWord(p.name, {n}) ? v : near({n}, none); };
+    auto of = [&](const char* n, float none) { return hasWord(p.name, {n}) ? v : isNear({n}, none); };
     const float a = .3f + of("attack", .1f) * 2.2f, d = .4f + of("decay", .4f) * 1.8f, s = of("sustain", .6f) * 7 + .6f, r = .4f + of("release", .4f) * 2.6f, off = 7.6f - r;
     curve([&](int x) {
       const float u = x + .5f;
