@@ -163,5 +163,16 @@ inline std::vector<Pt> fitPts(const std::vector<Pt>& P, double a, double b, doub
   out.insert(out.end(), P.begin() + (long)i, P.end());
   return out;
 }
+// plain dots as few bent lines, found from one end to the other: while dots are added at the far end, the lines before the last stay
+inline std::vector<Pt> fitFrom(std::vector<Pt> S, bool fromRight, double tol) {
+  auto turn = [](std::vector<Pt>& p) {  // seen from the other side a bend is its opposite, and belongs to the line's other dot
+    std::reverse(p.begin(), p.end());
+    for (size_t i = 0; i < p.size(); ++i) { p[i].b = -p[i].b; p[i].c = i + 1 < p.size() ? -p[i + 1].c : 0; }
+  };
+  if (fromRight) turn(S);
+  S = fitPts(S, -1e9, 1e9, tol);
+  if (fromRight) turn(S);
+  return S;
+}
 
 }  // namespace fn::song
