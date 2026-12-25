@@ -312,7 +312,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     the arrangement. The Map is a switch beside it.
   - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
     section before it. Right-click = loop a section.
-  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
+  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): three upright sliders beside the master's left and right level (Ilja's pick, 25 Dec 2026; when they move: design-language.md, "Moving buttons"), four other looks in `look.mixerButton`; scroll = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
   - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn only while a key is held or sound comes into what Capture keeps (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
@@ -737,7 +737,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   for the last part of an island: with a part behind it (`BottomBar::stretchIsLast`) the bubble keeps its 40 points and
   the word takes the axolotl's place.
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
-  on and the song plays, moved by the playhead's own 30 steps a second). The number is big at rest; under the pointer it
+  on and the song plays, moved by the playhead's own 30 steps a second, and once under the pointer). The number is big at rest; under the pointer it
   gets smaller and − + and the ruler come (`TempoLcd::opened()`). Its three small decimals: controls.md, "Tempo".
 - **The metronome's menu** (Ilja, 24 Dec 2026; `arrange/metro_pop.cpp`, the click itself `cmds/metronome.h`): a
   right-click on the metronome opens it over the button (command `transport.metronomeMenu`). First only the everyday
@@ -875,6 +875,8 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain
   mouse with as many; it is kept for that mouse in `mouse.find.<number>`. There is no drop-down: a list with a search (`frame/pick_list.h`)
   is behind the "⋯", for mice and for keyboards (Ilja, 25 Dec 2026).
+  In it each brand stands together, its name stays on top while its mice scroll by; the buttons over it (All, Professional, Gaming,
+  Ball mice, Upright, Everyday, Trackpads) show one group (Ilja, 25 Dec 2026). The order and the groups are in `make.py` (`FIRST`, `OF_BRAND`, `OF_MOUSE`).
 - **The mice** (`mice/`). The drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); `known.py` adds the
   numbers of mice in use that have no drawing of their own, each with the one that comes closest. The light and shade are made in
   `mice.cpp`, the same for all, and painted once into a picture. The Solakaka E9 calls itself "2.4G Wireless mouse" on its dongle and

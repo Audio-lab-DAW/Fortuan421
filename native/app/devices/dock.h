@@ -231,6 +231,8 @@ class DevicesDock : public ui::View {
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
+  std::function<void(std::function<void(const std::string& sheet)>)> loadPicture;  // Canvas: a photo from a file, as its sheet
+  std::function<void(const std::string& path, std::function<void(const std::string&)> done)> soundFile;  // a sound file into the song: its id
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
   std::function<void(const std::string& trackId, const std::string& fxId)> rackWindow;  // a Rack's chains, devices and macros (rest/racks.cpp)
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
@@ -241,6 +243,7 @@ class DevicesDock : public ui::View {
   std::function<bool(const std::string& what)> castCan;
   std::function<bool(const std::string& trackId, int osc)> castBusy;
   std::function<void(const std::string& trackId, int osc, const std::string& path)> castFile;
+  bool canvasDrop(SkPoint win, const std::string& path);  // a photo or a sound file dropped on Canvas's picture
   bool castDrop(SkPoint win, const std::string& path);  // a sound file dropped on Ballistic's picture: the oscillator it shows plays it
   std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it
   std::function<const VoiceLive*(const std::string& trackId)> voice;  // Sing Synth, Mouth Kit, Cortex: what the microphone does

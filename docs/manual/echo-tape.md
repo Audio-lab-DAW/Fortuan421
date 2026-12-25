@@ -7,8 +7,9 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 ## In Fortuan (the native app, from 1.851)
 - The picture shows the sound and its echoes over the time: what the left side plays stands above the middle line, the right side's part below it. Short times get more room than long ones. Drag the first echo sideways for **Time** (with a note value it takes the note that lies nearest), the second one up and down for **Repeats**, the ring for **Swing**.
 - Under it is the tone: the first echo, and thinner the fourth, so you see how fast the repeats get dark. Drag its two points for **Cut low** and **Cut high**.
-- **Mode** has four ways: One echo, Two sides, Bounce, Pattern. In Two sides and Bounce the right side has its own point.
+- **Mode** has five ways: One echo, Two sides, Bounce, Pattern, Eight heads. In Two sides and Bounce the right side has its own point.
 - In **Pattern** the picture is the pattern: drag an echo sideways and up or down, double-click an empty place for a new one, double-click an echo to take it away (up to 16). The dashed line is where the pattern starts again: sideways it is the **Length**, up and down the **Repeats**. The preset group **Patterns** has six to start from.
+- In **Eight heads** the line in the middle is one loop of tape with eight heads on it. Drag a head sideways for its place and up or down for its level; double-click it to lift it off the tape or put it back. The small ring at a head is its tone (up is thinner, down is darker) and its side (left, right). **Loop length** says how long the loop is, up to 8 beats. **Comes round** says what is recorded again: the whole loop, or only what the heads play. The preset group **Eight heads** has six to start from.
 - **Empty the loop** silences what is still going round, useful when Repeats stands above 100 %.
 - Controls of the other modes are pale: they do nothing in this one.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.

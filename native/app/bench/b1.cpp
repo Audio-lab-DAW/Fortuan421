@@ -549,6 +549,8 @@ void B1Runner::beginStep(double now) {
     // the notification above): it takes its end shape at once
     for (auto& k : a->barControls())
       if (k.id == "transport.play" && k.view) static_cast<ui::PlayStop*>(k.view)->settle();
+    a->clock()->playing(false);
+    a->clock()->settle();  // and the moon's way back into the T+
   }
   else if (r.key == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
   if (it != fPorts.end() && it->second.start) it->second.start();
@@ -757,7 +759,7 @@ bool B1Runner::advance(double now) {
           fStage = Idle;
           if (a->playing()) a->stop();
           std::string msg = "Benchmark done · report in " + (outDirOverride.empty() ? reportDir() : outDirOverride);
-          fApp.ui().notify(msg, 4);
+          fApp.ui().notify(msg, 1);
           if (!fLastReport.empty()) fApp.host().setClipboardText(fLastReport);
           if (fQuit) { fApp.frame().shutdown(); fApp.host().quit(); }
           return false;

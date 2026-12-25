@@ -34,6 +34,10 @@ std::string lower(std::string s) {
 }
 }  // namespace
 
+const std::vector<Group>& groups() {
+  static const std::vector<Group> v = {{'P', "Professional"}, {'G', "Gaming"}, {'B', "Ball mice"}, {'U', "Upright"}, {'E', "Everyday"}, {'T', "Trackpads"}};
+  return v;
+}
 const Model* model(const std::string& id) {
   for (const Model& m : models()) if (id == m.id) return &m;
   return nullptr;

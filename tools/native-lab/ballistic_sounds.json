@@ -34,7 +34,10 @@
 {"k":-56,"name":"Bowed bell","inst":"rmat","preset":"m_bowbell","note":60,"hold":3,"secs":3,"group":"Bells and keys"},
 {"k":-58,"name":"Bowed plate","inst":"rmat","preset":"m_bowplate","note":60,"hold":3,"secs":3,"group":"Bells and keys"},
 {"k":-59,"name":"Bowed string","inst":"fila","preset":"m_bowpad","note":48,"hold":3,"secs":3,"group":"Strings","set":{"drift":0}},
-{"k":-60,"name":"Bowed bar","inst":"mlth","preset":"m_bowlead","note":48,"hold":3,"secs":3,"group":"Bells and keys"}
+{"k":-60,"name":"Bowed bar","inst":"mlth","preset":"m_bowlead","note":48,"hold":3,"secs":3,"group":"Bells and keys"},
+{"k":-62,"name":"Bowed glass","inst":"fila","preset":"glassbow","note":60,"hold":3,"secs":3,"group":"Bells and keys","set":{"drift":0}},
+{"k":-63,"name":"Sitar drone","inst":"fila","preset":"sitardrone","note":48,"hold":3,"secs":3,"group":"Strings","set":{"drift":0}},
+{"k":-64,"name":"Monk drone","inst":"growl","preset":"m_drone","note":48,"hold":3,"secs":3,"group":"Winds and voice"}
 ],"blends":[
 {"k":-13,"name":"Plucked voice","mix":{"a":-1,"b":-11,"m":0.7,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
 {"k":-14,"name":"Nasal clav","mix":{"a":-4,"b":-9,"m":0.6,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},

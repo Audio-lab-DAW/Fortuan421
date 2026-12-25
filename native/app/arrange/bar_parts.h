@@ -102,10 +102,17 @@ class MetroButton : public WebButton {
   void beatAt(double beat, bool swing);  // from the playhead's step, 30 a second at most: no frames of its own
   float arm() const { return fArm; }     // degrees from upright
   void paint(SkCanvas* c, const Ctx& x) override;
+  void hoverChanged() override;          // it swings over and back once
+  bool tick(double now) override;
+  void stilled() override { fHover = false; fArm = kRest; }
+  static constexpr double kOnce = 1.0;   // seconds for that swing
 
  private:
-  static constexpr float kRest = 28;
+  static constexpr float kRest = 28, kWide = 36;
+  void to(float a);
   float fArm = kRest;
+  bool fSwing = false, fHover = false;   // with the song; once, under the pointer
+  double fFrom = -1;
 };
 
 // the dark screen the metronome and the tempo stand in
@@ -119,7 +126,7 @@ class TempoBox : public View {
 class AskButton : public WebButton {
  public:
   static constexpr float kRest = 40, kOpen = 68;  // its width at rest and under the pointer
-  AskButton(const Icon* axolotl, std::function<void()> click);
+  explicit AskButton(std::function<void()> click);
   float shown() const;  // the width it shows now
   // The last part of its island: its room is kOpen and the bubble grows into it under the pointer. With a part behind it:
   // its room is kRest, the bubble keeps its size and the word takes the axolotl's place (no layout, nothing moves).
@@ -129,14 +136,18 @@ class AskButton : public WebButton {
   void paint(SkCanvas* c, const Ctx& x) override;
   void hoverChanged() override;
   bool tick(double now) override;
-  void stilled() override { fOpen.end(); }
+  void stilled() override { fOpen.end(); fMove = fDrawn = -1; fMoves = false; }
+  // the axolotl blinks, looks around and moves its gills once: a few times a minute (Ilja, 25 Dec 2026), never all the time
+  void stir();
+  bool stirs() const { return fMoves; }
   bool hitSelf(SkPoint p) const override { return p.x() <= shown() + 2; }
   std::string describe() const override { return "Ask the assistant"; }
 
  private:
-  const Icon* fIcon;
+  void animal(SkCanvas* c, float cy, SkColor ink) const;
   Glide fOpen;
-  double fNow = 0;
+  double fNow = 0, fMove = -1, fDrawn = -1;  // when the move began, and its last picture
+  bool fMoves = false;
   bool fGrows = true;
 };
 

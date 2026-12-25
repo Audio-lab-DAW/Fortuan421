@@ -30,6 +30,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "../engine/core/canvas_pic.h"
 #include "platform/fontmgr.h"
 #include "scene.h"
 #include "song/engine.h"
@@ -86,7 +87,7 @@ int main(int argc, char** argv) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--part") std::sscanf(argv[i + 1], "%d/%d", &part, &parts);
-    else if (a == "--only") only = argv[i + 1];  // "wheel": only the preset picker's checks of part 0
+    else if (a == "--only") only = argv[i + 1];  // "wheel": only the preset picker's checks of part 0, "canvas": Canvas's
     else if (a == "--wheel-inst") wheelInst = argv[i + 1];  // the instrument under the picker's checks, for pictures with long groups ("venom", "wtab")
   }
   { std::error_code ec; if (!part) fs::remove_all(out + "/state", ec); }  // own presets of an earlier run
@@ -162,7 +163,8 @@ int main(int argc, char** argv) {
         settle(0.05);
         app->pointer({PointerEvent::Up, x + dx, y + dy, 0, 1, 0});
         settle(0.6);  // the song takes a live move once it rests
-        check(fm::json::toText(before) != fm::json::toText(inst()), d.type + ": dragging '" + h.id + "' changes the song");
+        if (h.view) check(fm::json::toText(before) == fm::json::toText(inst()), d.type + ": dragging '" + h.id + "' leaves the song alone");
+        else check(fm::json::toText(before) != fm::json::toText(inst()), d.type + ": dragging '" + h.id + "' changes the song");
         ++drags;
       }
       if (d.presets.size() > 1) {
@@ -1329,6 +1331,139 @@ int main(int argc, char** argv) {
       unsetenv("AL_NULL_INPUT_HITS");
     }
 #endif
+    if (only.empty() || only == "canvas") {  // Canvas: paint, wipe, a photo and a sound dropped on the sheet, heard while it is painted, saved and opened again
+      const std::string file = out + "/canvas.421";
+      {
+        song::Song s;
+        Value I = fm::objWith(dev::newInst(*cat.inst("canvs")), fm::key("pic"), Value::str("@empty"));
+        I = fm::objWith(fm::objWith(I, fm::key("way"), Value::str("still")), fm::key("space"), Value::num(0));
+        s.openValue(songWith(I, 60), "Canvas");
+        std::string err;
+        check(s.save(file, err), "canvas: saved " + err);
+      }
+      check(openSong(file), "canvas: opens");
+      app->showArrangement(true);
+      app->showDevices(true);
+      app->arrangement()->selectTrack(0);
+      settle(0.5);
+      auto* S = app->arrangement()->song();
+      auto& E = app->arrangement()->engine();
+      auto inst = [&] { return S->value().get("tracks").at(0).get("inst"); };
+      auto text = [&](const char* k) { return std::string(inst().get(k).str()); };
+      auto pic = [&] { return app->devicesDock()->chain()->panel("inst")->picture(); };
+      auto png = [&](const char* n) { SkPixmap pm; SkFILEWStream f((out + "/" + n).c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); };
+      const SkRect r = pic()->winRect();
+      auto at = [&](float u, float v) { return SkPoint{r.left() + 24 + (r.width() - 24) * u, r.top() + (r.height() - 38) * (1 - v)}; };  // the sheet
+      auto line = [&](SkPoint a, SkPoint b, int steps) {
+        app->pointer({PointerEvent::Move, a.x(), a.y()});
+        app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+        for (int i = 1; i <= steps; ++i) { app->pointer({PointerEvent::Move, a.x() + (b.x() - a.x()) * i / steps, a.y() + (b.y() - a.y()) * i / steps, 0, 1, 0}); settle(0.04); }
+      };
+      auto up = [&](SkPoint b) { app->pointer({PointerEvent::Up, b.x(), b.y(), 0, 1, 0}); settle(0.6); };
+      auto sheet = [&] { al::canvas::Sheet q; al::canvas::open(text("pic").empty() ? "@421" : text("pic"), q.c.data()); return q; };
+      auto filled = [&](const al::canvas::Sheet& q) { int n = 0; for (uint8_t c : q.c) n += al::canvas::levelOf(c) > 0; return n; };
+      for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02);
+      auto level = [&] {
+        std::vector<std::pair<std::string, song::Meter>> m;
+        E.meters(m);
+        float k = 0;
+        for (int i = 0; i < 25; ++i) { settle(0.016); m.clear(); if (E.meters(m)) for (auto& [t, q] : m) if (t == "t1") k = std::max({k, (float)q.l, (float)q.r}); }
+        return k;
+      };
+      // a held note on an empty sheet is silent; the stroke is heard before the button is let go
+      E.note("t1", true, 60, 0.9);
+      const float none = level();
+      line(at(0, .5f), at(.999f, .5f), 12);
+      const float painted = level();
+      up(at(.999f, .5f));
+      check(none < 1e-4f && painted > 0.003f, "canvas: a stroke is heard while it is painted (" + std::to_string(none) + ", then " + std::to_string(painted) + ")");
+      al::canvas::Sheet one = sheet();
+      check(filled(one) > 512 && text("pic").rfind("C1", 0) == 0, "canvas: the stroke is in the song (" + std::to_string(filled(one)) + " places)");
+      int row = 0, best = 0;
+      for (int q = 0; q < al::canvas::H; ++q) if (al::canvas::levelOf(one.at(256, q)) > best) best = al::canvas::levelOf(one.at(256, q)), row = q;
+      check(std::abs(row - 96) <= 2, "canvas: it is where the pointer went, row " + std::to_string(row));
+      png("app-canvas-line.png");
+      check(app->arrangement()->undo(), "canvas: undo");
+      settle(0.3);
+      check(text("pic") == "@empty", "canvas: one stroke is one step back, also with a rest in it");
+      for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02);
+      settle(0.3);
+      const float after = level();
+      check(after < 1e-3f, "canvas: and it is silent again (" + std::to_string(after) + ")");
+      check(app->arrangement()->redo(), "canvas: redo");
+      settle(0.3);
+      check(filled(sheet()) == filled(one), "canvas: the stroke is there again");
+      // Wipe, a button under the sheet; Shift does the same for one stroke
+      line(at(.4f, .35f), at(.4f, .65f), 6);
+      up(at(.4f, .65f));
+      const int crossed = filled(sheet());
+      check(crossed > filled(one), "canvas: a second stroke");
+      const SkPoint wipe{r.left() + 4 + 42 + 20, r.bottom() - 12};
+      auto click = [&](SkPoint p) { app->pointer({PointerEvent::Move, p.x(), p.y()}); app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0}); app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0}); settle(0.4); };
+      const Value before = inst();
+      click(wipe);
+      check(fm::json::toText(before) == fm::json::toText(inst()), "canvas: the brush is no part of the song");
+      line(at(0, .5f), at(.999f, .5f), 12);
+      up(at(.999f, .5f));
+      check(filled(sheet()) < crossed - 400, "canvas: Wipe takes the paint away (" + std::to_string(crossed) + ", then " + std::to_string(filled(sheet())) + ")");
+      click({wipe.x() - 42, wipe.y()});
+      E.note("t1", false, 60, 0);
+      // a picture and a sound dropped on it
+      {
+        auto ps = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(320, 200));
+        ps->getCanvas()->clear(SK_ColorBLACK);
+        SkPaint w;
+        w.setColor(SK_ColorWHITE);
+        ps->getCanvas()->drawRect(SkRect::MakeXYWH(0, 50, 160, 20), w);
+        SkPixmap pm;
+        SkFILEWStream f((out + "/photo.png").c_str());
+        if (ps->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+      }
+      app->filesDropped({out + "/photo.png"}, at(.5f, .5f).x(), at(.5f, .5f).y());
+      settle(0.6);
+      al::canvas::Sheet ph = sheet();
+      check(al::canvas::levelOf(ph.at(120, 134)) > 25 && al::canvas::levelOf(ph.at(400, 134)) == 0 && al::canvas::levelOf(ph.at(120, 60)) == 0, "canvas: a photo becomes the picture, bright is loud");
+      png("app-canvas-photo.png");
+      app->filesDropped({out + "/notes.txt"}, at(.5f, .5f).x(), at(.5f, .5f).y());
+      settle(0.2);
+      check(filled(sheet()) == filled(ph), "canvas: any other file leaves it alone");
+      {
+        std::ofstream f(out + "/canvas-tone.wav", std::ios::binary);
+        const uint32_t n = 48000, bytes = n * 2, rate = 48000, by = 96000, sixteen = 16, all = 36 + bytes;
+        const uint16_t pcm = 1, ch = 1, al = 2, bits = 16;
+        auto w = [&](const void* p, size_t k) { f.write((const char*)p, (std::streamsize)k); };
+        w("RIFF", 4); w(&all, 4); w("WAVEfmt ", 8); w(&sixteen, 4); w(&pcm, 2); w(&ch, 2); w(&rate, 4); w(&by, 4); w(&al, 2); w(&bits, 2); w("data", 4); w(&bytes, 4);
+        for (uint32_t i = 0; i < n; ++i) { const int16_t v = (int16_t)(12000 * std::sin(i * 2 * 3.14159265 * 440 / 48000)); w(&v, 2); }
+      }
+      const dev::PicTool* clr = nullptr;
+      for (auto& t : *dev::instPic("canvs")->tools) if (t.id == "clr") clr = &t;
+      check(clr != nullptr, "canvas: there is a Clear");
+      app->devicesDock()->chain()->panel("inst")->runTool("clr");
+      settle(0.6);
+      check(filled(sheet()) == 0, "canvas: Clear empties the sheet");
+      app->filesDropped({out + "/canvas-tone.wav"}, at(.5f, .5f).x(), at(.5f, .5f).y());
+      for (int i = 0; i < 100 && text("buf").empty(); ++i) settle(0.05);
+      settle(0.5);
+      check(!text("buf").empty(), "canvas: a sound lies under the sheet");
+      for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02);
+      settle(0.5);
+      E.note("t1", true, 60, 0.9);
+      settle(0.2);
+      const float sound = level();
+      png("app-canvas-sound.png");
+      check(sound > 0.003f, "canvas: the sound is heard on an empty sheet (" + std::to_string(sound) + ")");
+      E.note("t1", false, 60, 0);
+      // saved and opened again: the same sheet, the same sound
+      line(at(.1f, .3f), at(.8f, .7f), 10);
+      up(at(.8f, .7f));
+      const std::string was = text("pic"), snd = text("buf");
+      std::string err;
+      check(S->save(file, err), "canvas: saved again " + err);
+      check(openSong(file), "canvas: opens again");
+      settle(0.5);
+      const Value I2 = app->arrangement()->song()->value().get("tracks").at(0).get("inst");
+      check(I2.get("pic").str() == was && I2.get("buf").str() == snd && was.size() > 40, "canvas: the picture and the sound come back");
+    }
     std::printf("     the app: %d grab points dragged, %d presets picked\n", drags, picks);
   }
 

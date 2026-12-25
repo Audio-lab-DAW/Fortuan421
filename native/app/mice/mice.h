@@ -23,6 +23,7 @@ struct Button {
 };
 struct Model {
   const char *id, *brand, *name;
+  const char* groups;                    // the groups it is shown in, a letter each: see groups() below
   const char* look;                      // body, panel, small buttons, light: "26272b 33343a 3c3d43 8a8d94"
   int w, h;                              // the box of its shapes
   std::vector<Button> buttons;
@@ -30,7 +31,7 @@ struct Model {
   std::vector<const char*> names;        // words the computer's name for it holds, all of one entry: "mx master 3s"
   int shape;                             // index into shapes(): many models share one
 };
-const std::vector<Model>& models();                 // by brand, the usual ones last
+const std::vector<Model>& models();                 // each brand together: the big ones, then A to Z, the ones without a brand last
 const std::vector<std::vector<Layer>>& shapes();
 struct Known {
   uint32_t id;       // vendor << 16 | product
@@ -39,6 +40,8 @@ struct Known {
 };
 const std::vector<Known>& knownMice();              // sorted by id
 
+struct Group { char letter; const char* name; };
+const std::vector<Group>& groups();                 // the groups to choose from over the list
 const Model* model(const std::string& id);          // nullptr = none
 const Model* modelOf(const MouseDevice& d);         // the drawing for a mouse that is plugged in; nullptr = none fits
 std::string nameOf(const Model& m);                 // "Logitech MX Master 3 and 3S"

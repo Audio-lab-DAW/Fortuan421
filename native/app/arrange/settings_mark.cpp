@@ -30,7 +30,7 @@ bool SettingsMark::moves() const {
 }
 
 void SettingsMark::turn() {
-  if (moves() || !moving()) return;
+  if (moves() || !(moving() || fWaves)) return;
   stilled();  // it may not move any more: what was moving ends where it was going
   overlayMoved();
 }
@@ -55,6 +55,26 @@ void SettingsMark::aim() {
 void SettingsMark::hoverChanged() {
   WebButton::hoverChanged();
   aim();
+  if (hovered() ? !moves() : !fWaves) return;
+  if (!fWaves) { fRun.jump(0); fPhase.rest(); }
+  fWaves = true;
+  fSoft = false;
+  fRun.start(running(), hovered() ? 1.f : 0.f, -1, 0.45);  // its first tick knows the time
+  animate();
+}
+
+void SettingsMark::stir() {
+  if (fWaves || moving() || !moves()) return;
+  fWaves = fSoft = true;
+  fSoftAt = -1;
+  fPhase.rest();
+  animate();
+}
+
+float SettingsMark::running() const {
+  if (!fWaves) return 0;
+  if (!fSoft) return ease(fRun.t0 < 0 ? fRun.from : fRun.at(fNow));
+  return fSoftAt < 0 ? 0 : 0.6f * std::sin((float)std::clamp((fNow - fSoftAt) / kStir, 0.0, 1.0) * 3.14159265f);
 }
 
 // Opening and closing a window lays the window out again: that is when Settings may have come or gone. Nothing asks in between.
@@ -79,13 +99,22 @@ bool SettingsMark::tick(double t) {
     for (Tween* w : {&fHover, &fPress}) if (w->t0 == fStamp && w->dur > 0) w->t0 += late;
     fPend = false;
   }
+  const bool lifts = moving();
   fNow = t;
-  overlayMoved();
-  return fHover.running(t) || fPress.running(t);
+  const bool still = !fHover.running(t) && !fPress.running(t);
+  bool step = false;
+  if (fWaves) {
+    if (fSoft && fSoftAt < 0) fSoftAt = t;
+    if (!fSoft && fRun.t0 < 0) fRun.t0 = t;
+    step = fPhase.step(t);
+    if (!moves() || (fSoft ? t >= fSoftAt + kStir : fRun.to == 0 && !fRun.running(t))) { fWaves = fSoft = false; step = true; }
+  }
+  if (lifts || step) overlayMoved();  // the wave alone: 30 pictures a second
+  return !still || fWaves;
 }
 
 void SettingsMark::stilled() {
-  fPend = false;
+  fPend = fWaves = fSoft = false;
   fHover.jump(fHover.to);
   fPress.jump(fPress.to);
 }
@@ -106,6 +135,8 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   k.mid = kPillLeft + (bounds().width() / 2 - 1 - kNudge * h) / k.unit;
   k.scale = 1 - 0.06f * press;
   k.waveWidth = 40;
+  k.run = running();
+  k.phase = (float)std::fmod(fPhase.turned() * 5, 2 * 3.14159265358979);
   drawFortuanLogo(c, bounds(), k);
   // Low latency mode (Ilja, 23 Dec 2026): a blue dot on the pill's upper right corner. A ring: on Auto, waiting. In a dark
   // ring of its own, so it reads on the pill and beside it.

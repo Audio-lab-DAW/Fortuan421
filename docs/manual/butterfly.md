@@ -48,6 +48,6 @@ the point back to where it began. The leash is short: a clean tone, exactly in t
 - **Volume** (`-24 to 12 dB`, starts at `0`)
 
 ## Presets
-**Default** (Init), **Short Leash** (Bass), **Torn Bass** (Bass), **Snarl** (Bass), **Still Air** (Sub bass), **Spiral Lead** (Lead), **Eye of the Storm** (Lead), **Silver Wire** (Lead), **Slow Weather** (Pad), **Folded Sky** (Pad), **Two Moons** (Pad), **Pinned** (Pluck), **Glasswing** (Pluck), **Moth Keys** (Keys), **Strange Bell** (Bell), **Silk Thread** (Strings), **Chrysalis Organ** (Organ), **Storm Brass** (Brass), **Stung** (Stab), **Flutter** (Arp), **Off the Leash** (Texture), **Swinging Rust** (Texture), **Let Go** (FX), **Hurricane** (FX).
+**Default** (Init), **Torn Bass** (Bass), **Still Air** (Sub bass), **Spiral Lead** (Lead), **Silver Wire** (Lead), **Slow Weather** (Pad), **Folded Sky** (Pad), **Two Moons** (Pad), **Glasswing** (Pluck), **Moth Keys** (Keys), **Strange Bell** (Bell), **Chrysalis Organ** (Organ), **Storm Brass** (Brass), **Stung** (Stab), **Flutter** (Arp), **Off the Leash** (Texture), **Swinging Rust** (Texture), **Let Go** (FX), **Hurricane** (FX).
 
 The picture is flown by the same formula as the sound, from where the engine's last cycle really began.

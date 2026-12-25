@@ -9,6 +9,7 @@ Step FX is a **16-step, song-locked multi-effect sequencer** that lets you chop,
 ## In Fortuan (the native app, from 1.851)
 - The four small signs beside the picture change the whole row at once: **Earlier** and **Later** move it one step along (what leaves at one end comes back at the other), **Random** makes another one, **Clear** takes all steps away. A right-click on the picture lists the same by name. Each is one step to undo.
 - A step moves together with its effect and its amount.
+- **Reverse can listen.** With **Reverse from** above its lowest place, a Reverse step only turns round where the piece before it has a peak over that level; quiet pieces play on as they are. **Reverse** chooses how the tape runs back: even, faster and faster (it is pulled into the next beat), slower and slower, or slow, fast, slow like a hand on a record. All of them take the same time.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
 ## The idea in one minute

@@ -27,7 +27,7 @@ CATALOG = os.path.join(HERE, '..', '..', 'native', 'app', 'devices', 'catalog.js
 TABLE = os.path.join(HERE, 'fx_preset_levels.json')
 MOST, AIM = 2.5, 1.5
 KEY = {**{t: 'out' for t in 'sat drive afilt filter2 ott hall clouds vocoder crush'.split()}, 'snps': 'level', 'rmat': 'lv', 'fila': 'lv', 'latt': 'gain'}
-QUIET = {'clouds': {'m-freeze-low': -3.5, 'm-freeze-high': -3.5}, 'snps': {'Calm drums': -4, 'calmdrums': -4}}
+QUIET = {'clouds': {'m-freeze-low': -3.5, 'm-freeze-high': -3.5}, 'filter2': {'msbp': -3.5}, 'snps': {'Calm drums': -4, 'calmdrums': -4}}
 
 
 def effects():

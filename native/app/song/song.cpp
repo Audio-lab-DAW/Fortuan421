@@ -1646,7 +1646,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       Value n = nodes.at(i), inst = n.get("inst");
       if (inst.isObj()) {
         const std::string kind = text(inst.get("preset"));
-        if (kind == "sampler" || kind == "emit" || kind == "vgrain")
+        if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");

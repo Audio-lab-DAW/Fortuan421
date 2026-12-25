@@ -454,7 +454,7 @@ bool Push1::message(const uint8_t* b, size_t n) {
     const float v = (c == 0xA0 ? d2 : d1) / 127.f;
     if (c == 0xA0) {
       if (auto it = fPlayed.find(d1); it != fPlayed.end())
-        for (int p : it->second.notes) fM.pressure(it->second.tracks[0], p, v);
+        for (int t : it->second.tracks) for (int p : it->second.notes) fM.pressure(t, p, v);
     } else {
       for (int t : playTracks()) fM.pressure(t, -1, v);
     }

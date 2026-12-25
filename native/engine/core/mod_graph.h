@@ -93,8 +93,9 @@ struct ModGraph {
     // starts again (mode 1). Without Live the song's own parts count (Lane::sp), 0 where there are none (alengine 1.85).
     // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route.
     // Weather (WEATHER): a small sky (weather.h), one of its values per route. Web (WEB): knots on elastic threads (web.h), one knot per route.
+    // Pressure (PRESS): how hard a pad or key of the track is pressed (the live 'press'), with a dead zone, a curve and a smoothing.
     // Morph (MORPH): a finger between up to five settings (morph.h): what it adds to one knob, or (val 1) the number of the closest one.
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TIDE = 8, WEATHER = 9, WEB = 10, PASS = 11, MORPH = 12, TYPES = 13 };
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TIDE = 8, WEATHER = 9, WEB = 10, PASS = 11, MORPH = 12, PRESS = 13, TYPES = 14 };
     // a source's dials that a lane or other sources move, in the order of dialNames()
     enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK,
            D_STO, D_RN, D_GU, D_DL, D_PX, D_PY, D_SW, D_HO, D_WI, D_PL, D_GK, D_GX, D_GY,
@@ -262,6 +263,12 @@ struct ModGraph {
         double v = s.lv.load(std::memory_order_relaxed); v += (t - v) * (1 - std::exp(-dt / std::max(0.1, t > v ? M.at : M.rl)));
         s.lv.store(v < 1e-6 ? 0 : v, std::memory_order_relaxed);
     }
+    // one quantum of a Pressure: x = the pressure now, 0..1. The first 4 % are a resting finger; sh: 0 soft (a light press goes far), 1 even, 2 firm
+    static void pressStep(const Src& M, SrcSt& s, double x, double dt) {
+        const double t = std::pow(std::max(0.0, std::min(1.0, (x - .04) / .96)), M.sh == 0 ? .6 : M.sh == 2 ? 1.7 : 1.0);
+        double v = s.lv.load(std::memory_order_relaxed); v += (t - v) * (1 - std::exp(-dt / std::max(0.1, M.rl / 3)));
+        s.lv.store(v < 1e-6 ? 0 : v, std::memory_order_relaxed);
+    }
     static double stateVal(const Src& M, const SrcSt& s) { const double v = s.lv.load(std::memory_order_relaxed); return (M.type == SIDE && M.inv ? -v : v) * M.amt; }
     // ---- the page's modulators, sample for sample the same formulas as its modVal (task MLF, task SLF) ----
     static double hsh(double k, double sd) { const double x = al::js::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
@@ -313,7 +320,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "tide" ? TIDE : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : T.s == "pass" ? PASS : T.s == "morph" ? MORPH : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "tide" ? TIDE : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : T.s == "pass" ? PASS : T.s == "morph" ? MORPH : T.s == "press" ? PRESS : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -436,7 +443,7 @@ struct ModGraph {
             for (auto& s : src) if (s.run && s.web == M.web) { M.run = s.run; break; }
             if (!M.run) { M.run = std::make_shared<web::Run>(); M.run->desk = web::desk(q["m"].str()); }
         }
-        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB || M.type == PASS || M.type == MORPH) M.runs = false;   // (they have no speed of their own)
+        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB || M.type == PASS || M.type == MORPH || M.type == PRESS) M.runs = false;   // (they have no speed of their own)
         M.pure = M.type == VMAP || M.type == MORPH || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type == WEB ? M.rt == 0 && M.push < 0 && M.per > 0 : (M.type <= STEPS || M.type == WEATHER || (M.type == TIDE && !M.stony())) && M.rt == 0 && M.per > 0);
         for (auto& D : M.moved) for (auto& r : D.L.routes) M.pure = M.pure && src[(size_t)r.src].pure;
         if (M.runs && M.rt == 0 && (M.per > 0 || M.type == SIGIL)) {

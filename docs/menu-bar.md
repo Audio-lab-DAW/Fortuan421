@@ -157,6 +157,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Resonant Matter `inst.rmat.add`
   - Starlings `inst.starl.add`
   - Butterfly `inst.bfly.add`
+  - Throat `inst.thrt.add`
+  - Canvas `inst.canvs.add`
+  - Carousel `inst.carou.add`
   - Topograph `inst.topo.add`
 - Track Presets… `track.presets`
 
@@ -198,6 +201,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Ceiba `fx.ceiba.add`
   - Crystal Forest `fx.obsid.add`
   - Serpent `fx.serp.add`
+  - Throat `fx.thrt.add`
   - Device from a File… `device.import`
 - Effect Rack
   - Put the Track's Effects in a Rack `fx.rack`

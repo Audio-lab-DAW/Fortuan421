@@ -21,6 +21,8 @@ class Notices {
   const std::vector<Entry>& history() const { return fHist; }
   int unread() const { return fUnread; }
   void clear() { fHist.clear(); fUnread = 0; }
+  void heard(const std::string& text, int kind);  // a card was shown: a warning or an error joins the list
+  bool urgent() const { return fUrgent; }         // one that must not be missed came, and the list was not opened since
   std::function<void(const std::string&)> announce;  // screen reader (platform layer)
   ui::View* openList(SkPoint at = {0, 0});  // 0, 0 = under its button; the bell: every notice, newest first, filter by kind
 
@@ -30,6 +32,7 @@ class Notices {
   std::vector<Entry> fHist;
   std::vector<std::string> fSeen;
   int fUnread = 0;
+  bool fUrgent = false;
 };
 
 // Accessibility basics: the tree a platform bridge (NSAccessibility, UI Automation) walks, built from the view tree's

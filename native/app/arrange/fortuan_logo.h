@@ -20,6 +20,8 @@ struct LogoLook {
   SkColor one = 0xfff5c84c;   // the single dot
   bool dots = false;          // four, two, one under the cartouche
   float drawn = 1;            // how much of the wave is drawn, from its left end (0 to 1)
+  float run = 0;              // the wave runs like sound instead of standing (0 to 1), and how far it has run
+  float phase = 0;
   float barOut = 0;           // the end line moved out to the right, in the logo's own units (the pill is 642 wide)
   float room = 0;             // room kept on the right for barOut, so that the logo's size does not change while it moves
   float scale = 1;            // times the size that fits

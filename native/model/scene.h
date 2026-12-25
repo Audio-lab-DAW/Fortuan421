@@ -127,7 +127,7 @@ inline bool songNotesFx(std::string_view t) {
         "colib",
         // G3 spectrum
         "tala",
-        "chim",
+        "chim", "dune",
         // G4 ringing and feedback
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
@@ -794,17 +794,25 @@ private:
         p = objWith(objWith(p, key("kp"), Value::num(kp)), key("kr"), Value::num(kr));
         if (src == "chords") return objWith(p, key("tl"), keystoneChords());
         if (src == "track") return objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
-        if (src == "fit") return objWith(p, key("tl"), ledByChords(kp, self));
+        if (src == "fit" || src == "bass") return objWith(p, key("tl"), ledByChords(kp, self, src == "bass"));
         return p;
+    }
+    // the root of the chord with the notes m: what the chord lane says there, else the note with a fifth (or a flat one) above it
+    int chordRoot(double beat, int m) const {
+        const Value A = S_.get("chords"); int r = -1;
+        for (size_t i = 0; i < A.size(); i++) { const Value c = A.at(i); const double b = numOr0(c.get("b")); if (std::fabs(b - beat) < 1e-6) r = (((int)numOr0(c.get("r"))) % 12 + 12) % 12; }
+        for (int fifth : {7, 6}) for (int q = 0; r < 0 && q < 12; q++) if ((m >> q & 1) && (m >> ((q + fifth) % 12) & 1) && (m >> ((q + 3) % 12) & 1 || m >> ((q + 4) % 12) & 1)) r = q;
+        for (int q = 0; r < 0 && q < 12; q++) if (m >> q & 1) r = q;
+        return r;
     }
     // the key led by the chord lane: at each chord the key without the notes a semitone above one of its notes, and in the bits
     // 12 to 23 the chord (engine/core/song_notes.h). A song without a key: the chord and the notes a whole tone above its own.
-    // An empty chord lane: the chords that the other tracks play
-    Value ledByChords(int kp, const std::string& self) const {
+    // An empty chord lane: the chords that the other tracks play. bass: the bits 24 to 27 say the chord's root + 1
+    Value ledByChords(int kp, const std::string& self, bool bass) const {
         const Value L = truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(kp, self); std::vector<Value> o; o.reserve(L.size());
         for (size_t i = 0; i + 1 < L.size(); i += 2) {
             const int m = (int)L.at(i + 1).num(), rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
-            o.push_back(L.at(i)); o.push_back(Value::num(m ? fit | m << 12 : 0));
+            o.push_back(L.at(i)); o.push_back(Value::num(m ? fit | m << 12 | (bass ? (chordRoot(numOr0(L.at(i)), m) + 1) << 24 : 0) : 0));
         }
         return makeArr(std::move(o));
     }

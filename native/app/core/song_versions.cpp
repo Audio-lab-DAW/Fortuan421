@@ -7,6 +7,7 @@
 #include <filesystem>
 
 #include "core/app_core.h"
+#include "arrange/live_icons.h"
 #include "devices/gauge.h"
 #include "json.h"
 
@@ -48,6 +49,7 @@ void AppCore::wireVersions() {
     h.song = versionsKey(*s);
     h.name = s->name;
     h.pending = [this] { song::Song* s = fArr->song(); return s && s->dirty() && s->versionSeq != s->store().seq(); };
+    h.moved = [this] { fArr->historyButton()->turn(); };
     h.snapNow = [this] { if (fFrame->keepVersion()) fUi.notify("Snapshot saved", 1); };
     h.restore = [this](const frame::Snapshot& v, const std::string& d) { goBack(v, d); };
     h.copy = [this](const frame::Snapshot& v, const std::string& d) { openVersion(v, d); };

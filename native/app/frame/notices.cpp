@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
+#include "core/ui/notice_heard.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -67,8 +68,17 @@ class BellView : public Box {
 };
 }  // namespace
 
+void Notices::heard(const std::string& text, int kind) {
+  if (kind < 2) return;
+  if (kind >= kMustSee) fUrgent = true;
+  if (!fHist.empty() && fHist.front().text == text && fHist.front().time == fWin.now()) return;  // post() has put it there
+  fHist.insert(fHist.begin(), {text, kind, true, fWin.now()});
+  if (fHist.size() > 100) fHist.pop_back();
+}
+
 View* Notices::openList(SkPoint at) {
   fUnread = 0;
+  fUrgent = false;
   if (at.isZero()) at = {fWin.size().width(), 28};  // under the bell, at the right end of the top bar
   return fWin.openLayer(std::make_unique<BellView>(*this), at, false, true);
 }

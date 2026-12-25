@@ -124,9 +124,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "srcT") return own || src != "track";
     return false;
   }
+  if (type == "delay" && (key == "blo" || key == "bhi" || key == "blv")) return text(s, "part", "all") != "band";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
+    if (key == "hit" || key == "curve") return text(s, "fx", "tape") != "rev";
+  }
+  if (type == "ftsf" && (key == "hit" || key == "curve")) {  // both belong to the Reverse steps
+    const auto it = s.nest.find("steps");
+    if (it != s.nest.end()) for (size_t i = 0; i < it->second.size(); ++i) if ((int)it->second.at(i).get("t").num() == 2) return false;
+    return true;
+  }
+  if (type == "pcard" && (key == "hit" || key == "curve" || key == "mode")) {  // the first two belong to Reverse, the last to Octave up
+    const auto it = s.nest.find("card");
+    if (it != s.nest.end()) for (size_t i = 0; i < it->second.size(); ++i) if ((int)it->second.at(i).num() & (key == "mode" ? 32 : 8)) return false;
+    return true;
   }
   if (type == "bnotes") {
     const std::string sync = text(s, "sync", "off"), mode = text(s, "bmode", "free");
@@ -174,7 +186,9 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");
     if (!sync.empty()) sync[0] = (char)std::tolower((unsigned char)sync[0]);
-    const bool two = m == "Two" || m == "Bounce", pat = m == "Pattern", free = sync == "free";
+    const bool two = m == "Two" || m == "Bounce", heads = m == "Heads", pat = heads || m == "Pattern", free = sync == "free";
+    if (key == "hfb" || (key.size() == 3 && key[0] == 'h' && key[2] >= '1' && key[2] <= '8')) return !heads;
+    if (key == "swing" || key == "pulse" || key == "patshape" || key == "patpan") if (heads) return true;
     if (key == "time") return pat || !free;
     if (key == "note") return pat || free;
     if (key == "sync" || key == "lean") return pat;
@@ -262,6 +276,42 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "flys") return value(s, "flya", 0) <= 0;
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
+  }
+  if (type == "carou") {
+    const std::string src = text(s, "src", "off");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "tun") return src != "off" || text(s, "fill", "all") == "keys";
+    if (key == "turn") return text(s, "step", "off") != "off";
+    if (key == "gap") return value(s, "pins", 2) < 1.5;
+    if (key == "size") return value(s, "case", 0) <= 0;
+    if (key == "whirl") return value(s, "width", 0) <= 0;
+    if (key.size() > 1 && key[1] >= '0' && key[1] <= '9') {
+      const int n = std::atoi(key.c_str() + 1);
+      if (key[0] == 'r' || key[0] == 'k') return n > std::lround(value(s, "pins", 2));
+      if (key[0] == 's') return n > std::lround(value(s, "strs", 8));
+    }
+  }
+  if (type == "canvs") {
+    const std::string src = text(s, "src", "off");
+    const bool still = text(s, "way", "on") == "still";
+    const bool held = text(s, "keys", "move") == "held";
+    if (key == "src") return held;
+    if (key == "root" || key == "scale") return held || src != "scale";
+    if (key == "srcT") return held || src != "track";
+    if (key == "line") return held || src != "off";
+    if (key == "secs") return still || text(s, "len", "4") != "off";
+    if (key == "len" || key == "pace" || key == "play") return still;
+    if (key == "rep") return still || text(s, "play", "note") == "song";
+    if (key == "snd") return text(s, "buf", "").empty();
+  }
+  if (type == "thrt") {
+    const double talk = value(s, "talk", 0);
+    if (key == "word" || key == "tsync" || key == "once" || key == "start") return talk <= 0 || (key == "once" && !s.inst && text(s, "start", "song") != "hits");
+    if (key == "trate") return talk <= 0 || text(s, "tsync", s.inst ? "off" : "1") != "off";
+    if (key == "dyn") return value(s, "copy", 0) <= 0;
+    if (key == "spread" || key == "width") return value(s, "sing", 1) < 1.5;
+    if (key == "vrate" || key == "vdel") return value(s, "vib", 0) <= 0;
   }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {

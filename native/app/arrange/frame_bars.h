@@ -53,6 +53,7 @@ class WebButton : public Button {
   bool stacked = false;
   SkColor tinyInk = 0xffa3a7b3;
   const Icon* icon() const { return fIcon; }
+  bool pictured = false;          // it draws its picture itself (picture() below; arrange/live_icons.h)
   void setIcon(const Icon* i) { if (i != fIcon) { fIcon = i; invalidate(); } }
   float textSize = 11;
   int textWeight = 600;
@@ -67,8 +68,13 @@ class WebButton : public Button {
   // (Ghost), or in a sunk row where the chosen one is a solid block (Well)
   enum Ground { Own, Ghost, Well };
   Ground ground = Own;
+  // the flat look: the face while on is a tint of its colour and not the solid colour, so that a red mark on it stays red
+  bool tinted = false;
   // the flat look: the edge that faces a lit neighbour catches its light, as one sharp line (the transport's group)
   bool catches = false;
+
+ protected:
+  virtual void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const;  // in the icon's place
 
  private:
   void flatPaint(SkCanvas* c, const Theme& th, bool on);
@@ -188,6 +194,11 @@ class ArrClock : public View {
   bool stacked() const { return fStacked; }
   std::function<void()> onBar;  // a click on the BAR box
   void set(double beat, const song::Song* song);
+  // T+ while the song stands; while it plays a moon goes round its planet, once in four bars, and the one becomes the other
+  void playing(bool on);
+  float orbit() const { return fOrbit.to; }
+  void settle() { fOrbit.end(); fOrbit.w.dur = 0; invalidate(); }  // the sign takes its end shape at once
+  void stilled() override { fOrbit.end(); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;  // rolls the tick strips toward the playhead (only while they still have a way to go)
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -204,6 +215,9 @@ class ArrClock : public View {
   // roll by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
   double fPrev = -1, fPend = 0, fPos = 0;
   float stripSpan() const { return std::max(2.5f, fCells * 2.5f); }  // one bar in points
+  double fBeat = 0, fNow = 0;
+  Glide fOrbit;
+  SkRect signRect() const;
   bool fStacked = false;
   View* fBarBox = nullptr;
   void stripRects(SkRect& a, SkRect& b) const;

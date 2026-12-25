@@ -50,6 +50,7 @@
 #include "dev_colib.h"   // Colibri
 #include "dev_bsig.h"    // Bad Signal
 #include "dev_pcard.h"   // Punch Card
+#include "dev_thrt.h"    // Throat
 // ---- end group Time ----
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
@@ -197,6 +198,9 @@ void registerCoreDevices() {
     deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
     deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal Forest, the glass that breaks when it is hit (dev_obsid.h)
     deviceRegistry()["serp"] = mk<serp::Serpent>();       // Serpent, a loop with effects inside it (dev_serp.h)
+    // ---- creative devices, group G5 ----
+    deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
+    // ---- end group G5 ----
     });
 }
 }  // namespace al

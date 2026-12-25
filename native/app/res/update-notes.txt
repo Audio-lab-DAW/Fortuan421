@@ -1,3 +1,17 @@
+v1.858 New instrument Carousel: a turning drum that plucks a ring of strings, bells, wood, skins or glass tuned to your chord, and bows them when it turns fast.
+v1.858 New instrument Canvas: paint a sound. Left to right is time, up is higher, bright is loud. Drop a photo on it to hear it, or a sound to paint over it.
+v1.858 New instrument and effect Throat: a voice that is built, not recorded. Drag tongue, lips and size, pick a word, or let any sound speak through it and copy a singer's mouth.
+v1.858 Pressing harder on an Ableton Push pad or a key now opens the instrument's filter, and the new Pressure modulator lets it move any other knob.
+v1.858 Echo Tape can play eight heads on one loop of tape, and Echo delay can repeat only the hats, the words or the crack of the snare.
+v1.858 Bad Signal has five sorts of bit crusher with dithering, which can come on hits, after hits, on off-beats or by luck.
+v1.858 Reverse in Step FX and Tape Stop can wait for loud hits, and can get faster or slower while it runs back.
+v1.858 Dune has a Glitter dial that makes your sound flash up as plucked tones on the beat, and Keystone's switch Key's notes is easy to hear now.
+v1.858 The six note devices have better presets: bass lines that follow the chords, a real drum beat in Fireflies, and accents in Colony and Metro.
+v1.858 Nine new effect presets move your drums in time, in Multi Shaper, Step FX, Black Hole, LFO Shaper and Auto Filter.
+v1.858 Ballistic has 9 more presets: bowed glass, a slow sitar, a monk choir, and more pads that move in the song's tempo.
+v1.858 The buttons at the top and on the transport bar come alive when something happens: the keyboard shows the notes you play, the record automation button draws the automation, a moon circles T+ while the song plays, and the Mixer button is three sliders that move with the Mixer's faders.
+v1.858 In the list of mice each brand now stands together, and buttons on top show only the professional, gaming, ball, upright or everyday mice, or the trackpads.
+v1.858 The ready-made theme Ilja is gone; whoever used it gets Dark.
 v1.857 Live has a Stage window: big buttons for the parts, and for each part its own macros, an XY pad and a Fill. What you move there while you record goes into the new song.
 v1.857 In Live each part can bring its own mix, Mutes and automation, macros can move by chance each round, and modulators can go by the part.
 v1.857 Live works on Push 1, with the parts of the song under the display and your tracks on the pads, and the new Set List plays several songs in a row for a show without a gap between them.

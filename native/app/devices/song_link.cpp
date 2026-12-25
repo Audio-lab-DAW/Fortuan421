@@ -481,6 +481,7 @@ bool liveText(const DeviceState& s, const std::string& key) {
   double v;
   if (gridNumber(s, key, name, v)) return true;
   if ((s.type == "ftrack" || s.type == "serp") && key == "ch" && s.nest.count(key)) return true;  // the knobs inside Serpent's loop, a Rack's levels, places, M and S (dev_rack.h takes the chains whole)
+  if (s.inst && s.type == "canvs" && key == "pic") return true;  // the sheet is heard while it is painted
   return s.inst && ((s.type == "crk" && key == "fd") || (s.type == "acen" && key == "c:abd"));  // Abduct: the note goes on while it pulls
 }
 

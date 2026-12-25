@@ -34,13 +34,32 @@ class PickRows : public View {
 
 class PickPanel : public Box {
  public:
-  PickPanel(const std::string& title, const std::string& hint, std::vector<PickRow> rows) : Box(Box::Panel2, 8, true), all(std::move(rows)), fTitle(title) {
+  PickPanel(const std::string& title, const std::string& hint, std::vector<PickRow> rows, std::vector<std::string> groups) : Box(Box::Panel2, 8, true), all(std::move(rows)), fTitle(title) {
     width(kW).padding(6).gap(6);
     outset = 10;
     View* h = add<Label>(title, 2, Label::Lab, 600);
     YGNodeStyleSetMargin(h->node(), YGEdgeLeft, 4);
     field = add<TextField>("", hint, kW - 12);
     field->onChange = [this](const std::string&) { sel = 0; y0 = 0; fill(); };
+    if (!groups.empty()) {
+      groups.insert(groups.begin(), "All");
+      View* g = add<View>();
+      g->row().gap(4).wrap();
+      for (size_t i = 0; i < groups.size(); ++i) {
+        Button* b = g->add<Button>(groups[i]);
+        b->height(22);
+        b->quiet = true;
+        b->onClick = [this, i, name = groups[i]] {
+          group = i ? name : "";
+          for (size_t k = 0; k < fGroups.size(); ++k) fGroups[k]->setOn(k == i);
+          sel = 0; y0 = 0;
+          fill();
+          window()->focus(field);  // typing and the arrows go on
+        };
+        fGroups.push_back(b);
+      }
+      fGroups[0]->setOn(true);
+    }
     list = add<PickRows>(this);
     YGNodeStyleSetFlexShrink(list->node(), 0);
     fill();
@@ -82,6 +101,7 @@ class PickPanel : public Box {
       for (size_t i = 0; i < all.size() && pickable.size() < (words.empty() ? all.size() : kMost); ++i) {
         const PickRow& r = all[i];
         if (r.found != found || (words.empty() && found)) continue;
+        if (!group.empty() && std::find(r.groups.begin(), r.groups.end(), group) == r.groups.end()) continue;
         const std::string hay = lower(r.label + " " + r.sub + " " + r.head);
         if (!std::all_of(words.begin(), words.end(), [&](const std::string& w) { return hay.find(w) != std::string::npos; })) continue;
         if (r.head != head) { head = r.head; if (!head.empty()) line(-1, head); }
@@ -96,6 +116,11 @@ class PickPanel : public Box {
     y0 = std::clamp(y0, std::max(0.f, l.top + l.h - kListH), sel == 0 ? 0 : std::max(0.f, l.top - kHead));
     list->invalidate();
   }
+  int headAt() const {  // the heading over the first row in view, once it has gone out of it; -1 = none
+    int h = -1;
+    for (size_t i = 0; i < lines.size() && lines[i].top < y0; ++i) if (lines[i].row < 0) h = (int)i;
+    return h;
+  }
   struct Line {
     int row;  // -1 = a heading
     std::string text;
@@ -104,6 +129,7 @@ class PickPanel : public Box {
   std::vector<PickRow> all;
   std::vector<Line> lines;
   std::vector<int> pickable;
+  std::string group;  // "" = all
   float height = 0, y0 = 0;
   int sel = 0;
   TextField* field = nullptr;
@@ -111,9 +137,11 @@ class PickPanel : public Box {
 
  private:
   std::string fTitle;
+  std::vector<Button*> fGroups;
 };
 
 int PickRows::rowAt(float y) const {
+  if (y < kHead && fP->headAt() >= 0) return -1;  // the heading that stays on top
   y += fP->y0;
   for (size_t i = 0; i < fP->lines.size(); ++i) if (y >= fP->lines[i].top && y < fP->lines[i].top + fP->lines[i].h) return (int)i;
   return -1;
@@ -136,7 +164,7 @@ void PickRows::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());
   const Theme& t = x.th;
   const float w = bounds().width();
-  if (fP->pickable.empty()) { textAt(c, x, "Nothing in the list by that name. Try another word.", 6, 18, 11, t.mut); return; }
+  if (fP->pickable.empty()) { textAt(c, x, fP->group.empty() ? "Nothing in the list by that name. Try another word." : "Nothing by that name in this group. Try All.", 6, 18, 11, t.mut); return; }
   const int marked = fP->pickable[(size_t)fP->sel];
   for (size_t i = 0; i < fP->lines.size(); ++i) {
     const auto& l = fP->lines[i];
@@ -160,6 +188,12 @@ void PickRows::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
     if (r.checked) c->drawCircle(w - 17, y + l.h / 2, 3, fillP(m ? t.onAccent : t.accent));
   }
+  if (const int h = fP->headAt(); h >= 0) {  // the brand stays in sight; the next one pushes it out
+    float y = 0;
+    for (size_t i = (size_t)h + 1; i < fP->lines.size(); ++i) if (fP->lines[i].row < 0) { y = std::min(0.f, fP->lines[i].top - fP->y0 - kHead); break; }
+    c->drawRect(SkRect::MakeXYWH(0, y, w - 6, kHead), fillP(t.flat ? t.panel : t.panel2));  // what the list stands on (Box::paint)
+    textAt(c, x, fP->lines[(size_t)h].text, 6, y + 16, 10.5f, t.mut, false, true);
+  }
   if (fP->height > kListH) {  // where the list stands
     const float bh = std::max(24.f, kListH * kListH / fP->height), by = (kListH - bh) * fP->y0 / (fP->height - kListH);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(w - 4, by, 3, bh), markCorner(1.5f), markCorner(1.5f)), fillP(withAlpha(t.ink, 0.25f)));
@@ -167,8 +201,8 @@ void PickRows::paint(SkCanvas* c, const Ctx& x) {
 }
 }  // namespace
 
-View* openPickList(Window& w, const std::string& title, const std::string& hint, std::vector<PickRow> rows, SkPoint at, View* from) {
-  auto v = std::make_unique<PickPanel>(title, hint, std::move(rows));
+View* openPickList(Window& w, const std::string& title, const std::string& hint, std::vector<PickRow> rows, SkPoint at, View* from, std::vector<std::string> groups) {
+  auto v = std::make_unique<PickPanel>(title, hint, std::move(rows), std::move(groups));
   TextField* f = v->field;
   View* l = w.openLayer(std::move(v), at);
   w.setMenuOf(l, from);

@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "fn_version.h"
+#include "arrange/live_icons.h"
+#include "core/ui/notice_heard.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
@@ -33,6 +35,7 @@
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
 #include "clipfx/install.h"
+#include "devices/canvas_paper.h"
 #include "devices/catalog.h"
 #include "devices/gauge.h"
 #include "devices/preset_wheel.h"
@@ -126,7 +129,7 @@ class SongHistory : public frame::HistoryModel {
 };
 
 // a device of songNotesFx (model/scene.h) that asks for the song's key: every source but its own scale and "any note"
-bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off"; }
+bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off" && src != "semi"; }
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
@@ -402,6 +405,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return o;
   };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
+  fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
+  fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {
+    this->host().openFileDialog([this, done = std::move(done)](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      std::string bytes;
+      frame::readFile(paths[0], &bytes);
+      const std::string sheet = dev::canvasPhoto(bytes);
+      if (sheet.empty()) fUi.notify("Could not read that picture: PNG and JPEG work", 3); else done(sheet);
+    });
+  };
   fDevices->hear = [this](const std::string& t, int p, bool on) {
     song::Song* s = fArr->song();
     const std::string to = s && fFiles2 && fFiles2->voice() ? fFiles2->voice()->target(*s, s->trackIndex(t)) : "";  // a Mouth Kit that plays another track
@@ -941,6 +954,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
   frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
   frame::axolotlHost().front = mark->front;
+  fArr->onNowAndThen = [this] { nowAndThen(); };
+  fArr->bellButton()->urgent = [this] { return fFrame->notices.urgent(); };
+  ui::noticeHeard = [this](const std::string& text, int kind) {
+    fFrame->notices.heard(text, kind);
+    if (kind >= 3) fArr->bellButton()->ring();  // an error; the many small warnings do not ring
+    if (kind >= ui::kMustSee) nowAndThen();  // it rings again until the list is opened
+  };
   mark->settingsOpen = [this] {
     for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;
     return false;
@@ -1310,6 +1330,7 @@ AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
+  ui::noticeHeard = nullptr;
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;
@@ -1362,7 +1383,19 @@ void AppCore::systemLookChanged() {
   applyRates();
 }
 
+// the moves that come by themselves (the assistant's axolotl, the logo's wave, the bolt of Low latency mode): the platform
+// calls back once when the next one is due, so waiting costs no frame. Behind another app nothing waits
+void AppCore::nowAndThen() {
+  const double clock = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  fMoveDue = 0;
+  if (fInBack || !fArr) return;
+  const double in = fArr->nowAndThen(clock, !fComfort->idle());
+  fMoveDue = clock + in;
+  fHost.callLater(in);
+}
+
 void AppCore::timeUp() {
+  if (fMoveDue > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() >= fMoveDue - 0.02) nowAndThen();
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
@@ -1372,6 +1405,7 @@ void AppCore::timeUp() {
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
+  if (shown && fComfort) nowAndThen();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (shown && fDecks) fDecks->front();
@@ -1846,6 +1880,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
     return false;
   };
+  if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
   if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
   for (const std::string& p : paths)
     if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }

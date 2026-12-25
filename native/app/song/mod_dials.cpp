@@ -79,8 +79,9 @@ const std::vector<ModDial>& modDials(const std::string& t) {
   static const std::vector<ModDial> pass = {{def("n", "Up to", "n", 2, 32, 4, false, true), "n"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
   static const std::vector<ModDial> morph = {{def("px", "Left and right", "x%", 0, 1, .5), "px"}, {def("py", "Up and down", "x%", 0, 1, .5), "py"},
                                              {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> prs = {{def("sm", "Smooth", "ms", 1, 500, 30, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
   static const std::vector<ModDial> none;
-  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "tide" ? tide : t == "weather" ? weather : t == "web" ? web : t == "morph" ? morph : t == "pass" ? pass : none;
+  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "tide" ? tide : t == "weather" ? weather : t == "web" ? web : t == "morph" ? morph : t == "pass" ? pass : t == "prs" ? prs : none;
 }
 const ModDial* modDial(const std::string& type, const std::string& key) {
   static const ModDial d{def("d", "Depth", "x%", -1, 1, .35), "od"}, c{def("c", "Centre", "x%", -1, 1, 0), "oc"}, s{def("s", "Ahead", "x%", 0, 1, 0), "ah"}, u{def("s", "Place", "x%", 0, 1, .5), "ah"};
@@ -96,7 +97,7 @@ bool modDialShows(const Value& m, const ModDial& d) {
   return d.notes ? syn : d.def.k == "hz" ? !syn : true;
 }
 std::string modTypeName(const std::string& t) {
-  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "tide" ? "Tide" : t == "weather" ? "Weather" : t == "web" ? "Web" : t == "morph" ? "Morph pad" : t == "pass" ? "Pass count" : "LFO";
+  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "tide" ? "Tide" : t == "weather" ? "Weather" : t == "web" ? "Web" : t == "morph" ? "Morph pad" : t == "pass" ? "Pass count" : t == "prs" ? "Pressure" : "LFO";
 }
 
 int modIndex(const Value& M, const std::string& id) {

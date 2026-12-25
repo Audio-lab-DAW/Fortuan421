@@ -133,10 +133,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   does so along the way (`card`: 16 numbers, a bit for each row from the top). "Print" makes a card by chance, "Copy code" and
   "Paste code" pass one on as 22 signs. Its report: the place on the card, the holes that work there, how many columns back the
   head reads, its speed, the level of the worked sound, the input's.
-  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, four sliders under it.
+  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, five sliders under it.
+  With Crush up the screen shows a wave as the crusher (`bad_bits.h`) makes it, and the sixteenths on which it is heard.
   "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
   has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the
-  level, then 32 bands of the codec (0 = left out).
+  level, then 32 bands of the codec (0 = left out), how much the crusher is heard, its clock in kHz, its bits, the bit turned round (-1: none), this bar's lucky sixteenths.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
@@ -184,6 +185,25 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (four or eight flights at once, `Pack`), shared by the sound and the picture, which draws the flight from the same start places. The leash
   pulls every cycle back with a crossfade that is a function of the note's phase, never of the sample grid: that keeps it clean. `drRead` tells the
   loudness, path, turns, heat, place and the state one cycle began with. The ear (View) goes round by the bottom of the picture.
+  **Throat** (`thrt`, `native/instruments/thrt.cpp`; the effect of the same type is `native/engine/core/dev_thrt.h`): the wave in a tube of 44 or 88
+  pieces (`tract.h`, with the clock of its own that makes every length exact), the folds (`glottis.h`), words and the weight of the tongue
+  (`mouth_words.h`), a singer's mouth read from their sound (`singer_ear.h`, used by the effect; the singer's track is its Sidechain). The picture of
+  both is `throatPaint`: it draws the widths of the tube that sounds. `drRead` tells the loudness, front, open, lips, tip, nose, squeeze, size, note and
+  voice; the effect also whether it copies.
+  **Canvas** (`canvs`, `inst_pics8.cpp`; `native/instruments/canvs.cpp`): the sheet is `al::canvas` (`native/engine/core/canvas_pic.h`): 512 columns of
+  192 rows, a loudness and a side for each place, as a short text (`pic`; `@name` is one of the 28 it can draw itself). The app paints with the engine's own
+  brush (`sheetStroke`), tells a playing engine thirty times a second (`liveText`, `instTextLive`: the track is not built anew) and keeps the drawn image
+  by its text. The brush itself (`hand()`) is no part of the song. A sound that was dropped in lies under it (`buf` in the song, `sfile` in the scene,
+  `canvas_sound.h`); a photo becomes a sheet in `canvasPhoto` (`canvas_paper.h`). `drRead`: 8 places of lines, 48 loudnesses from low to high, voices,
+  whether the sound is ready.
+- `inst_pics9.cpp`: **Carousel** (`carou`, group G4, 25 Dec 2026, Ilja's pick I1; `native/instruments/carou.cpp`, its things `carou_ring.h`). Dials, choices,
+  tips and presets stand in `tools/native-lab/creative_carousel.py` (after a merge conflict: take the other side's files, run creative_g5.py, then this).
+  How one key fills the ring and who stands where is `native/engine/core/carou_tune.h`, shared by the sound and the picture. Every thing is a bank of
+  ringing tones (closed form, no delay line), a bow is solved twice a sample. Where the pins stand is a function of the song's beat and the dials,
+  chance hangs on the count of the touch: an export sounds like the playback, from any bar. One step (`step`) sets the time of one place
+  as a note length, whatever the number of places, and wins over Turn. A Place at -13 is empty. `drRead` tells 32 numbers: places,
+  pins, rosin, where each of five pins stands (in places), then every place's note (0 none) and how loud it rings. The picture keeps the notes that
+  were played last, so a string you grab after the chord is the one you heard. From about 12 touches a second at one place the pins begin to bow by themselves.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
@@ -592,6 +612,14 @@ device goes to another track.
   own pattern is the list `pat` ([1/64 notes from the start, percent]); without one the engine plays four echoes and the
   picture shows those. The choice `mode` and the button `empty` (`"@kill"`: `DevicePanel::act` counts `kill` up, each new number
   empties the loop) come from `tools/native-lab/fx_controls_more.py`. `presetLike` looks past `kill`.
+- Echo Tape's mode `Heads` (dev_echotape.h, `readHeads`): eight heads read one loop, dials `hp1..8` (place, percent of the loop
+  `patlen`), `hl1..8` (level, 0 = lifted), `ht1..8` (darker or thinner), `hs1..8` (side); the choice `hfb` says whether the whole
+  loop or what the heads play comes round again. A mode change makes a 10 ms gap, because the lines are read elsewhere.
+- Echo delay's choice `part` = `band` lets only `blo` to `bhi` come back (dev_nb.h, `EchoBand`: elliptic high and low pass of the
+  sixth order, -40 dB half an octave out). The filter's own delay is taken off the echo time, so the repeats stay on the beat. `blv` lifts
+  the wet sound after the loop (a band is 20 to 40 dB under the whole sound), so it does not change how the repeats die away.
+- Step FX, Tape Stop and Punch Card share `tape_read.h`: `hit` (Reverse only from this level) and `curve` (even, faster, slower,
+  pulled). Presets of all of these: `tools/native-lab/creative_time.py`.
 - Vector Delay's dots are moved by the effect's own class at 2 kHz without sound (`inst_sound_echo.cpp`). `x0..y1`, `ex` and `ey` have
   no dial: the picture sets them, and `DeviceState::apply` lets a preset put them back (`onPicture` in `catalog.cpp`).
 - `InstPic::song`: an effect's picture that moves while the song runs. `DevicePanel::setBeat` gives it the beat
@@ -721,7 +749,7 @@ device goes to another track.
 - **Chimera** (`chim`, `core/dev_chim.h`, picture `fx_pics_chim.cpp`): takes this sound and a second one apart into colour, rhythm and notes and mixes each of the three on its own. The head of the file says how, and what it was compared with. The second sound is another track (`p.tiles` "track" and the sidechain row, `p.sc.src`) or one of seven built-in animals: parts and what they play in eight beats stand in `ANIMALS` of `creative_spectrum.py` and go into `chim_sets.inc`. They play on the song's beat, in the notes that `src` names. A new animal: an entry there, a choice in `chimera()`, a shape in `ChimBox::second()`.
 - Its Notes dial moves each line of the one sound to its line in the other ("Gliding") or cross-fades ("Fading"). Late by 76 ms (Quick 41), with Fading 55 (30), and it says so.
 - **Keystone the other way round** (`kstone`, `side` = "out"): the mask over the spectrum is turned round, and from E1 to G4, where it cannot part two neighbours, the notches of `core/key_out.h` do it. A dial from -100 to 100 instead of the switch would have changed the automation of Strength in songs that exist (lanes hold 0 to 1).
-- **Dune** (`dune`, `core/dev_dune.h`, picture `fx_pics_dune.cpp`): every line of the spectrum is a grain that is followed from frame to frame and can be sieved out, left to trail, blown and sorted. The head of the file says how, and what it was compared with. A trail is a pure tone of its own at the pitch the line's phase told, so it stays in tune for as long as you like. With all dials at rest the sound comes back as it was. Late by 64 ms (Quick 32), and it says so.
+- **Dune** (`dune`, `core/dev_dune.h`, picture `fx_pics_dune.cpp`): every line of the spectrum is a grain that is followed from frame to frame and can be sieved out, left to trail, blown and sorted. The head of the file says how, and what it was compared with. A trail is a pure tone of its own at the pitch the line's phase told, so it stays in tune for as long as you like. **Glitter** (after Ilja's marks: none of the first 17 presets was good) turns the trails into short plucked tones, three at a step and five on a beat, laid sample by sample so they start on the beat; which grains flash is a throw of the dice that is the same every 32 steps. Tuning, Pitch, Width and Keep lows came with it; at 0 they change nothing. With all dials at rest the sound comes back as it was. Late by 64 ms (Quick 32), and it says so.
 - Its picture: the ridges are the sound that is laid (48 bands of drRead), the newest in front; the sun is Wind and Trails, the line across is Sift.
 
 ## Not done yet

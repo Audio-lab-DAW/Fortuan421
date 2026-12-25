@@ -1,4 +1,6 @@
 #include "arrange/bar_parts.h"
+#include "arrange/live_icons.h"
+#include "include/core/SkPathUtils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -129,9 +131,11 @@ BottomBar::Room BottomBar::wantRoom() const {
   }
   for (int i = 0; i < 3; ++i) if (n[i] > 1) w[i] += kRowGap * (n[i] - 1);
   const float own = alone ? floater->frame().width() + kRowGap : 0, after = alone ? kFloat : 0;
-  const float W = bounds().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
-  if (free <= 2 * kJoin + after) return {kJoin, after};
-  const float room = std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
+  // the room it has, not the wider one it is laid out in while it is drawn smaller as a whole: with that one the gap kept the
+  // width that made it too wide, and the bar stayed small after the window was wide enough again
+  const float W = frame().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
+  const bool tight = free <= 2 * kJoin + after;  // the least room; a part that floats stands in the middle of that too
+  const float room = tight ? kJoin + after : std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
   if (!alone) return {room, 0};
   const float slack = stretchy && stretchRest > 0 && stretchIsLast() ? std::max(0.f, stretchy->frame().width() - stretchRest) : 0;
   // in one bar the open bubble may come close to it; two panes of glass keep apart
@@ -330,11 +334,35 @@ MetroButton::MetroButton(std::function<void()> click) : WebButton("", nullptr, s
   width(26);
 }
 
-void MetroButton::beatAt(double beat, bool swing) {
-  const float a = swing ? 26 * (float)std::cos(beat * 3.14159265358979) : kRest;  // at each beat it is at one end, as a real one
-  if (std::fabs(a - fArm) < 1) return;
+void MetroButton::to(float a) {
+  if (std::fabs(a - fArm) < 1 && a != kRest) return;
+  if (a == fArm) return;
   fArm = a;
   invalidate();
+}
+
+void MetroButton::beatAt(double beat, bool swing) {
+  if (!swing && !fSwing) return;  // it stands, or it swings once under the pointer
+  fSwing = swing;
+  if (swing) fHover = false;
+  to(swing && !Tween::instant ? kWide * (float)std::cos(beat * 3.14159265358979) : kRest);  // at each beat it is at one end, as a real one
+}
+
+void MetroButton::hoverChanged() {
+  WebButton::hoverChanged();
+  if (!hovered() || fSwing || fHover || Tween::instant || !window()) return;
+  fHover = true;
+  fFrom = -1;
+  animate();
+}
+
+bool MetroButton::tick(double now) {
+  if (!fHover) return false;
+  if (fFrom < 0) fFrom = now;
+  const double u = (now - fFrom) / kOnce;
+  if (u >= 1) { fHover = false; to(kRest); return false; }
+  to(kRest * (float)std::cos(u * 2 * 3.14159265358979));
+  return true;
 }
 
 void MetroButton::paint(SkCanvas* c, const Ctx& x) {
@@ -356,10 +384,26 @@ void MetroButton::paint(SkCanvas* c, const Ctx& x) {
   p.setStrokeCap(SkPaint::kRound_Cap);
   p.setStrokeJoin(SkPaint::kRound_Join);
   const float ox = std::round(b.centerX() - 8), oy = std::round(b.centerY() - 8);
-  const SkPoint body[4] = {{ox + 6, oy + 2.5f}, {ox + 10, oy + 2.5f}, {ox + 12.6f, oy + 13.5f}, {ox + 3.4f, oy + 13.5f}};
-  c->drawPath(SkPath::Polygon({body, 4}, true), p);
-  const float a = fArm * 3.14159265f / 180, len = 8.4f;
-  c->drawLine(ox + 8, oy + 11, ox + 8 + len * std::sin(a), oy + 11 - len * std::cos(a), p);
+  // a case with a solid foot; the arm carries a weight and swings out over both sides of it (Ilja's pick C1, 25 Dec 2026)
+  const float a = fArm * 3.14159265f / 180, len = 10.2f;
+  const SkPoint foot{ox + 8, oy + 11}, dir{std::sin(a), -std::cos(a)}, tip = foot + dir * len;
+  const SkPoint body[4] = {{ox + 5.7f, oy + 1.6f}, {ox + 10.3f, oy + 1.6f}, {ox + 13.4f, oy + 14.2f}, {ox + 2.6f, oy + 14.2f}};
+  {
+    SkAutoCanvasRestore ar(c, true);  // the case leaves room for the arm, so the two lines stay apart
+    SkPaint gap = p;
+    gap.setStrokeWidth(4.2f);
+    SkPathBuilder line;
+    line.moveTo(foot);
+    line.lineTo(tip);
+    c->clipPath(skpathutils::FillPathWithPaint(line.detach(), gap), SkClipOp::kDifference, true);
+    c->drawPath(SkPath::Polygon({body, 4}, true), p);
+  }
+  const SkPoint solid[4] = {{ox + 3.6f, oy + 10.4f}, {ox + 12.4f, oy + 10.4f}, {ox + 13.4f, oy + 14.2f}, {ox + 2.6f, oy + 14.2f}};
+  SkPaint fill = p;
+  fill.setStyle(SkPaint::kFill_Style);
+  c->drawPath(SkPath::Polygon({solid, 4}, true), fill);
+  c->drawLine(foot, tip, p);
+  c->drawCircle(foot + dir * 6.6f, 1.95f, fill);
 }
 
 TempoBox::TempoBox() {
@@ -374,7 +418,7 @@ void TempoBox::paint(SkCanvas* c, const Ctx&) { drawLcd(c, bounds()); }
 
 // ============================================================================================ the assistant's speech bubble
 
-AskButton::AskButton(const Icon* axolotl, std::function<void()> click) : WebButton("Ask", nullptr, std::move(click)), fIcon(axolotl) {
+AskButton::AskButton(std::function<void()> click) : WebButton("Ask", nullptr, std::move(click)) {
   showText = false;
   width(kOpen);
 }
@@ -393,12 +437,31 @@ void AskButton::hoverChanged() {
   invalidate();
 }
 
+void AskButton::stir() {
+  if (Tween::instant || fMoves || !window() || hovered()) return;
+  fMoves = true;
+  fMove = fDrawn = -1;
+  animate();
+}
+
 bool AskButton::tick(double now) {
   fNow = now;
-  const bool run = fOpen.step(now);
-  invalidate();
-  if (moved && fGrows) moved();  // only a bubble that grows changes its island
-  return run;
+  const bool opens = fOpen.pend || fOpen.w.dur > 0, run = fOpen.step(now);
+  if (!run) fOpen.w.dur = 0;
+  if (fMoves) {
+    if (fMove < 0) fMove = now;
+    if (now - fMove >= kAxolotlMove) { fMoves = false; fMove = -1; invalidate(); }
+    else if (fDrawn < 0 || now - fDrawn >= 0.030) { fDrawn = now; invalidate(SkRect::MakeXYWH((kRest - 23) / 2, 0, 23, bounds().height())); }
+  }
+  if (opens) {
+    invalidate();
+    if (moved && fGrows) moved();  // only a bubble that grows changes its island
+  }
+  return run || fMoves;
+}
+
+void AskButton::animal(SkCanvas* c, float cy, SkColor ink) const {  // its drawing sits a little low in its box
+  drawAxolotl(c, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), ink, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
 }
 
 void AskButton::paint(SkCanvas* c, const Ctx& x) {
@@ -416,15 +479,15 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));
   SkColor ink = calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));
   if (!enabled()) ink = withAlpha(ink, 0.4f);
-  const SkColor animal = x.th.flat && enabled() ? x.th.ink : ink;  // white (Ilja, 24 Dec 2026), the theme's writing colour: dark on a light theme
+  const SkColor white = x.th.flat && enabled() ? x.th.ink : ink;  // white (Ilja, 24 Dec 2026), the theme's writing colour: dark on a light theme
   const float cy = (top + bottom) / 2;
   const SkFont f = x.text.inter(600, 11.5f);
   if (!fGrows) {  // the word takes the axolotl's place
-    if (fIcon && t < 0.98f) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), withAlpha(animal, 1 - t));
+    if (t < 0.98f) animal(c, cy, withAlpha(white, 1 - t));
     if (t > 0.02f) utf8::draw(c, "Ask", std::round((kRest - utf8::width(f, "Ask")) / 2), cy + 4, f, fillP(withAlpha(pageC(0xfff4f6ff), t)));
     return;
   }
-  if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), animal);  // its drawing sits a little low in its box
+  animal(c, cy, white);
   if (t > 0.02f) {
     c->save();
     c->clipRect(SkRect::MakeLTRB(0, top, w - 4, bottom));

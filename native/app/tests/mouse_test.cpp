@@ -292,6 +292,13 @@ void testMice() {
       if (p.at(box, s) != (int)b) { ++bad; std::printf("  %s: %s is not where its line ends (%d)\n", m.id, m.buttons[b].name, p.at(box, s)); }
     }
   }
+  std::set<std::string> brands;
+  std::string brand, apart, none;
+  for (const mice::Model& m : mice::models()) {
+    if (m.brand != brand && !brands.insert(brand = m.brand).second) apart += " " + brand;
+    if (!*m.groups) none += std::string(" ") + m.id;
+  }
+  check(apart.empty() && none.empty(), "Mice: each brand stands together and each mouse has a group" + apart + none);
   check(!twice && ids.size() >= 150, "Mice: " + std::to_string(ids.size()) + " of them, each id once");
   check(!bad, "Mice: each of the " + std::to_string(spots) + " buttons is hit where its line ends");
   auto name = [](uint16_t v, uint16_t p, const char* n) { const mice::Model* m = mice::modelOf({v, p, n}); return std::string(m ? m->id : ""); };
@@ -536,6 +543,17 @@ void testPage(Rig& R) {
   check(p.text("mouse.find.12345678").rfind("superlight", 0) == 0 && R.layer("Mouse: Logitech G Pro X Superlight"), "List: a mouse by its name: " + p.text("mouse.find.12345678"));
   R.click("⋯");
   R.shot("list-all");
+  R.click("Ball mice");
+  R.settle(.1);
+  R.shot("list-ball");
+  type("mx");
+  R.shot("list-ball-mx");
+  R.tap(Key::Enter);
+  R.settle();
+  check(p.text("mouse.find.12345678").rfind("mx-ergo", 0) == 0, "List: with Ball mice, MX is the MX Ergo and no other: " + p.text("mouse.find.12345678"));
+  R.click("⋯");
+  R.click("Ball mice");
+  R.click("All");
   type("rx 250");
   R.shot("list-known");
   R.tap(Key::Enter);

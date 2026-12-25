@@ -13,6 +13,9 @@
 //   glide 5..1500 ms (0 or missing: the machine's)  age 0..100 %  drive -12..18 dB  level -24..12 dB
 //   pat [[step, level %], ...] (step in 1/64 notes, up to 16 taps)  patlen 1..8 beats  patshape 'Flat' | 'Decay' | 'Rise' |
 //   'Swell' | 'Dip' | 'Cluster'   patpan 'Alternate' | 'Centre' | 'Wide' | 'Pairs' | 'Sweep right' | 'Sweep left' | 'Scatter'
+//   mode 'Heads' (25 Dec 2026): eight heads on one stereo loop of patlen beats. For the heads 1 to 8: hp1.. place (1..100 % of
+//   the loop), hl1.. level (0: lifted off the tape), ht1.. tone (-100..100: under 0 the top goes, over 0 the bass), hs1.. side
+//   (-100..100).  hfb 'loop' (the whole loop comes round again) | 'heads' (what the heads play is recorded again)
 //   kill (a number: each new value empties the loop with a 10 ms fade)
 //
 // Swing and Pulse (step 2, research 3.8): every second echo comes later (Swing +) or earlier (shuffle, -) by Swing x time / 3
@@ -33,6 +36,7 @@
 #pragma once
 #include "device.h"
 #include "../../dsp/al_dsp.h"
+#include "../../dsp/al_fracdelay.h"
 #include <array>
 #include <cctype>
 
@@ -42,7 +46,7 @@ namespace et {
 using namespace al::dsp;
 
 enum Kind { kNone, kTape, kTube, kClip, kPump };
-enum Mode { One, Two, Bounce, Pattern };
+enum Mode { One, Two, Bounce, Pattern, Heads };
 enum Shape { Sine, Tri, Square, Walk, Hold };
 
 // the machines (research 3.10; our names, the user's picks: all seven in the first version)
@@ -104,6 +108,50 @@ struct Line {
         if (!fading) return d.read(cur + off);
         const double a = std::cos(xf * kPi * 0.5), b = std::sin(xf * kPi * 0.5);
         return a * d.read(from + off) + b * d.read(to + off);
+    }
+};
+
+// dsp::fracRead for two tracks at once, from 8 frames ago on
+inline void fracRead2(const FracKernel& K, const float* l, const float* r, int mask, int w, double d, double& a, double& b) {
+    const double rp = (double)w - d, fl = std::floor(rp), pf = (rp - fl) * FracKernel::PH; const int p = (int)pf; const float u = (float)(pf - p);
+    const float* x = &K.t[p * FracKernel::TAPS]; const float* y = x + FracKernel::TAPS; const int s = (int)fl - (FracKernel::HALF - 1);
+    float h[FracKernel::TAPS], A = 0, B = 0; for (int j = 0; j < FracKernel::TAPS; j++) h[j] = x[j] + (y[j] - x[j]) * u;
+    if (s >= 0 && s + FracKernel::TAPS - 1 <= mask) for (int j = 0; j < FracKernel::TAPS; j++) { A += h[j] * l[s + j]; B += h[j] * r[s + j]; }
+    else for (int j = 0; j < FracKernel::TAPS; j++) { const int i = (s + j) & mask; A += h[j] * l[i]; B += h[j] * r[i]; }
+    a = A; b = B;
+}
+
+// One of the eight heads. A small way it slides along the tape, a long one is a hand-over of 40 ms; its tone is one dial: a low
+// pass that comes down from the top, or a high pass that comes up from the bottom.
+struct Head {
+    double cur = 0, from = 0, to = 0, xf = 1; bool fading = false;
+    double lev = 0, side = 0, tone = 0, toneAt = 1e9, wLev = 0, wSide = 0, wTone = 0, gl = 1, gr = 1, sideAt = 1e9, wet = 0; bool toned = false, wants = false;
+    Svf lo[2], hi[2];
+    void snap(double t) { cur = t; fading = false; lev = wLev; side = wSide; tone = wTone; toneAt = sideAt = 1e9; }
+    void step(double target, double inc, double k) {
+        if (fading) { xf += inc; if (xf >= 1) { fading = false; cur = to; } }
+        else if (cur != target) {
+            if (std::fabs(target - cur) > 400) { fading = true; from = cur; to = target; xf = 0; }
+            else { cur += clampd((target - cur) * .002, -1.0 / 3, 1.0 / 3); if (std::fabs(cur - target) < 1e-4) cur = target; }
+        }
+        auto go = [k](double& v, double w) { if (v != w) { v += (w - v) * k; if (std::fabs(v - w) < 1e-6) v = w; } };
+        go(lev, wLev); go(side, wSide); go(tone, wTone);
+        if (toned) { wet += wants ? k : -k; if (wet >= 1) wet = 1; else if (wet <= 0) { wet = 0; toned = false; } }
+        if (side != sideAt) { sideAt = side; const double a = (side + 1) * kPi * .25; gl = std::cos(a) * kSqrt2; gr = std::sin(a) * kSqrt2; }
+    }
+    static constexpr double kSqrt2 = 1.4142135623730951;
+    bool lifted() const { return lev <= 0 && wLev <= 0; }
+    double shape(int k, double x) {   // the tone; the filters start from the sound itself, so it comes on without a tick
+        if (!toned) return x;
+        return x + wet * (hi[k].tickMode(lo[k].tickMode(x, Svf::LP), Svf::HP) - x);
+    }
+    void setTone(double sr, double l, double r) {
+        if (tone == toneAt) return;
+        wants = tone != 0 || wTone != 0;
+        if (wants && !toned) for (int k = 0; k < 2; k++) { lo[k].reset(); hi[k].reset(); lo[k].ic2 = k ? r : l; }
+        toned = toned || wants; toneAt = tone;
+        const double fl = 20000 * std::pow(250.0 / 20000, clampd(-tone, 0, 1)), fh = 10 * std::pow(400.0, clampd(tone, 0, 1));
+        for (int k = 0; k < 2; k++) { lo[k].set(fl, .707, sr, Svf::LP); hi[k].set(fh, .707, sr, Svf::HP); }
     }
 };
 
@@ -187,7 +235,10 @@ struct EchoTape : Processor {
     }
     void readSettings() {
         const std::string m = str("mode", "One");
-        mode = m == "Two" ? Two : m == "Bounce" ? Bounce : m == "Pattern" ? Pattern : One;
+        // another way of working begins in a gap of the echo: 10 ms down, then up again
+        const Mode now = m == "Two" ? Two : m == "Bounce" ? Bounce : m == "Pattern" ? Pattern : m == "Heads" ? Heads : One;
+        if (first || gap <= 0) mode = now;
+        gapping = mode != now;
         machI = machIndex(str("mach", "Loop"));
         const Machine& M = kMach[machI];
         xfadeMode = M.xfade || syncStr() != "Free";
@@ -201,9 +252,13 @@ struct EchoTape : Processor {
             patBeats = clampd(p.nnNum("patlen", 2), 1, 8);
             tgt[0] = tgt[1] = patBeats * 60.0 / std::max(20.0, double(c.bpm)) * sr;   // the loop repeats the whole pattern
             readPattern();
+        } else if (mode == Heads) {
+            patBeats = clampd(p.nnNum("patlen", 2), 1, 8);
+            tgt[0] = tgt[1] = patBeats * 60.0 / std::max(20.0, double(c.bpm)) * sr;
+            readHeads();
         } else { tgt[0] = t0 * sr; tgt[1] = secsFor(1) * sr; }
         const double lo = std::max(0.0015 * sr, kOs + 4.0);
-        for (auto& t : tgt) t = clampd(t, lo, std::min(sr * 4.0, ln[0].d.buf.size() - 64.0));
+        for (auto& t : tgt) t = clampd(t, lo, std::min(mode == Pattern || mode == Heads ? 1e9 : sr * 4.0, ln[0].d.buf.size() - 256.0));   // a loop of 8 beats is longer than 4 s in a slow song
         // Swing: the parity shifts (research 3.8); s = Swing x the echo time / 3
         for (int k = 0; k < 2; k++) { tgtE[k] = tgt[k]; wantIn[k] = wantFb[k] = 0; }
         if (mode == One || mode == Two) {
@@ -237,6 +292,19 @@ struct EchoTape : Processor {
             first = false;
         }
     }
+    void readHeads() {
+        static const double P[8] = {12.5, 25, 37.5, 50, 62.5, 75, 87.5, 100}, G[8] = {0, 0, 100, 0, 0, 80, 0, 60};   // three heads down: 3, 6 and 8
+        static const char* K[4][8] = {{"hp1", "hp2", "hp3", "hp4", "hp5", "hp6", "hp7", "hp8"}, {"hl1", "hl2", "hl3", "hl4", "hl5", "hl6", "hl7", "hl8"},
+                                      {"ht1", "ht2", "ht3", "ht4", "ht5", "ht6", "ht7", "ht8"}, {"hs1", "hs2", "hs3", "hs4", "hs5", "hs6", "hs7", "hs8"}};
+        headsBack = str("hfb", "loop") == "heads";
+        for (int h = 0; h < 8; h++) {
+            headAt[h] = clampd(p.nnNum(K[0][h], P[h]), 1, 100) / 100;
+            head[h].wLev = clampd(p.nnNum(K[1][h], G[h]), 0, 100) / 100;
+            head[h].wTone = clampd(p.nnNum(K[2][h], 0), -100, 100) / 100;
+            head[h].wSide = clampd(p.nnNum(K[3][h], 0), -100, 100) / 100;
+        }
+    }
+    double headAt[8] = {0}, backMix = 0, gap = 1; bool gapping = false;
     // Drag 0..100 % -> peak speed deviation (research 3.3): 0.15 % at 30 %, 1.5 % at 100 %, linear to 0 below 30 %
     static double dragEps(double d) { return d < 30 ? 0.0015 * d / 30 : 0.0015 * std::pow(10.0, (d - 30) / 70); }
     void readPattern() {
@@ -369,6 +437,13 @@ struct EchoTape : Processor {
         const bool wantSplit = (mode == One || mode == Two) && (swingT != 0 || sPulse.target != 0 || sPulse.v != 0 || pIn[0] > 1e-3 || pIn[1] > 1e-3 || pFb[0] > 1e-3 || pFb[1] > 1e-3);
         if (wantSplit && !split) for (int k = 0; k < 2; k++) if (eLeft[k] <= 0) { lnE[k].d.reset(); vE[k].reset(); dfLoopE[k].reset(); lnE[k].cur = tgtE[k]; lnE[k].fading = false; }
         split = wantSplit;
+        const dsp::FracKernel& FK = dsp::FracKernel::get();
+        if (mode == Heads) {
+            for (int k = 0; k < 2; k++) lnE[k].cur = tgt[k];   // vE filters what the heads play: Bucket's low pass follows the loop's length
+            if (!headsWere) for (int h = 0; h < 8; h++) head[h].snap(headAt[h] * tgt[0]);
+        }
+        headsWere = mode == Heads;
+        const double headInc = 1.0 / (0.04 * sr), headK = 1 - tauCoef(0.006, sr);
         const double pc = 1 - tauCoef(0.03, sr);   // the parity shifts glide (30 ms, at most a third of a sample per sample)
         for (int i = 0; i < n; i++) {
             const double rep = tk(sRep), blend = tk(sBlend), warm = tk(sWarm), heat = tk(sLheat), oheat = tk(sOheat);
@@ -420,6 +495,39 @@ struct EchoTape : Processor {
                 fb = limit(v[0].dc.tick(fb * rep));
                 const double w = recordSide(0, 0.5 * (xl + xr) * drive + fb + hissIn(age, hissBase), kd, warm, heat, inLev) * killStep(0);
                 ln[0].d.push(w); ln[1].d.push(0);
+            } else if (mode == Heads) {
+                double sum[2] = {0, 0}, put[2] = {0, 0}, all = 0;
+                const bool tones = --headTick <= 0; if (tones) headTick = 16;
+                const double least = kOs + 2.0, most = ln[0].d.buf.size() - 40.0;
+                // both tracks run on one tape, so one wobble moves both, unless Drag stereo pulls them apart
+                auto rd = [&](double d, double& l, double& r) {
+                    const float *bl = ln[0].d.buf.data(), *br = ln[1].d.buf.data(); const int mask = (int)ln[0].d.mask, w0 = (int)ln[0].d.w, w1 = (int)ln[1].d.w;
+                    const double a = clampd(d + off[0], least, most) - kOs;
+                    if (link != 0 || w0 != w1 || a < 8) { l = dsp::fracRead(FK, bl, mask, w0, a); r = dsp::fracRead(FK, br, mask, w1, clampd(d + off[link != 0 ? 1 : 0], least, most) - kOs); return; }
+                    fracRead2(FK, bl, br, mask, w0, a, l, r);
+                };
+                for (int h = 0; h < 8; h++) {
+                    Head& H = head[h]; H.step(headAt[h] * tgt[0], headInc, headK);
+                    if (H.lifted()) continue;
+                    double s[2];
+                    if (H.fading) { const double a = std::cos(H.xf * kPi * .5), b = std::sin(H.xf * kPi * .5); double p0, p1, q0, q1; rd(H.from, p0, p1); rd(H.to, q0, q1); s[0] = a * p0 + b * q0; s[1] = a * p1 + b * q1; }
+                    else rd(H.cur, s[0], s[1]);
+                    if (tones) H.setTone(sr, s[0], s[1]);
+                    for (int k = 0; k < 2; k++) s[k] = H.shape(k, s[k]) * H.lev;
+                    all += H.lev; put[0] += s[0]; put[1] += s[1];
+                    const double off1 = std::fabs(H.side), m = .5 * (s[0] + s[1]) * off1;   // a head far to one side plays both tracks there
+                    sum[0] += ((1 - off1) * s[0] + m) * H.gl; sum[1] += ((1 - off1) * s[1] + m) * H.gr;
+                }
+                y[0] = loopFilterV(vE[0], sum[0], open); y[1] = loopFilterV(vE[1], sum[1], open);
+                const double g = 1 / std::max(1.0, all), hs = hissIn(age, hissBase), ks = killStep(0);
+                backMix = clampd(backMix + (headsBack ? headInc : -headInc), 0, 1);
+                for (int k = 0; k < 2; k++) {
+                    double fb = backMix < 1 ? (1 - backMix) * ln[k].read(-kOs + off[k]) : 0.0; fb += backMix * put[k] * g;
+                    fb = loopFilter(k, fb, open);
+                    if (smearLoop || M.smearLoop > 0) fb = dfLoop[k].tick(fb, ssize, std::min(1.0, smearLoop ? smear : 0.0) + M.smearLoop, sr, k * .37);
+                    fb = limit(v[k].dc.tick(fb * rep));
+                    ln[k].d.push(recordSide(k, (k ? xr : xl) * drive + fb + hs, kd, warm, heat, inLev) * ks);
+                }
             } else {
                 double r0 = loopFilter(0, ln[0].read(-kOs + off[0]), open), r1 = loopFilter(1, ln[1].read(-kOs + off[1]), open);
                 if (smearLoop || M.smearLoop > 0) {
@@ -479,7 +587,8 @@ struct EchoTape : Processor {
             if (duck > 0) { const double e = clampd((gainToDb(inLev) + 40) / 30, 0, 1); duckEnv = e; const double g = dbToGain(-12 * duck * e); wl *= g; wr *= g; }
             wl = safe(wl); wr = safe(wr);
             if (blend != blendAt) { blendAt = blend; bS = std::sin(blend * kPi * 0.5); bC = std::cos(blend * kPi * 0.5); }
-            const double ga = bS * level * (killLeft > 0 ? killOut() : 1.0), gd = bC;
+            if (gapping || gap < 1) gap = clampd(gap + (gapping ? -1.0 : 1.0) / killLen, 0, 1);
+            const double ga = bS * level * (killLeft > 0 ? killOut() : 1.0) * gap, gd = bC;
             double ol = gd * xl + ga * wl, orr = gd * xr + ga * wr;
             if (!std::isfinite(ol) || !std::isfinite(orr)) { emergency(); ol = gd * xl; orr = gd * xr; }
             outPeak = std::max(outPeak, std::max(std::fabs(wl), std::fabs(wr)));
@@ -492,6 +601,7 @@ struct EchoTape : Processor {
         lastPeak = outPeak; outPeak = 0;
     }
     static double tk(Smoother& x) { return x.moving() ? x.tick() : x.v; }
+    Head head[8]; bool headsBack = false, headsWere = false; int headTick = 0;
     double lastPeak = 0, lcHz = -1, hcHz = -1, offA[2] = {0, 0}, offB[2] = {0, 0}; int ctl = 0; double blendAt = -1, bS = 0, bC = 1;
     static double safe(double x) { const double a = std::fabs(x); return a <= 0.7 ? x : std::copysign(0.7 + 0.3 * std::tanh((a - 0.7) / 0.3), x); }
     double hissIn(double age, double base) {

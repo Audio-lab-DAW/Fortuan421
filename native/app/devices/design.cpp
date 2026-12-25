@@ -44,15 +44,17 @@ const Line kLines[] = {
      "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel | ~Output: mix*"},
     // ---- echoes
     {"delay", false,
-     "Echo: feedback! + time* diff / c:sync | Tone: lowcut [] highcut | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
      "Echo: feedback! + time* diff / c:sync | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
-     "Echo > Machine: c:mode / c:mach / c:empty | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
+     "Echo > Machine: c:mode / c:mach / c:hfb / c:empty | Echo: c:sync / c:note / rep! + time* glide / patlen= | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
      " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* lean | Cross feed: xfeed* xbias"
-     " || Pattern > Rhythm: c:patshape / c:patpan / patlen= swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
+     " || Pattern > Rhythm: c:patshape / c:patpan / swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"
+     " || Heads > Place, 1 to 4: hp1= hp2= hp3= hp4= | Place, 5 to 8: hp5= hp6= hp7= hp8= | Level, 1 to 4: hl1= hl2= hl3= hl4= | Level, 5 to 8: hl5= hl6= hl7= hl8="
+     " || Head tone > Tone, 1 to 4: ht1= ht2= ht3= ht4= | Tone, 5 to 8: ht5= ht6= ht7= ht8= | Side, 1 to 4: hs1= hs2= hs3= hs4= | Side, 5 to 8: hs5= hs6= hs7= hs8="},
     {"vdelay", false,
      "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix*"
      " || Field > Motion: c:mot | Forces: grav* mag / cen drag | Flow: flow* det dri | Particles: mass* rm / chg kick seed"
@@ -138,6 +140,24 @@ const Line kLines[] = {
      "Path > Leash: c:path / chaos! + place* heat* | Cycle: c:turns / seam* view | Flight: c:flys / flya* flyr / penv | Many: uni* det* / spread width | ~Output: gain*"
      " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
      " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
+    {"carou", true,                                     // tools/native-lab/creative_carousel.py
+     "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
+     " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
+     " || Pins > Pin 1: r1! + k1 | Pin 2: r2! + k2 | Pin 3: r3! + k3 | Pin 4: r4! + k4 | Pin 5: r5! + k5 | Way round: c:dir / c:start"
+     " || Places > Places: c:fill | One to six: s1 s2 s3 / s4 s5 s6 | Seven to twelve: s7 s8 s9 / s10 s11 s12 | Room: space! + width* whirl | Tune: tune= fine="},
+    {"thrt", true,
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | ~Output: gain*"
+     " || Words > Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
+     " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
+     " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
+    {"canvs", true,
+     "Picture > Sheet: c:pic / c:@tools | Line: c:len c:way / c:play c:rep / pace! secs pos | Rows: c:src c:root c:scale c:srcT / low range | ~Output: gain*"
+     " || Paint > Colour: col! / tilt cut* | Strokes: soft* / line contr focus | Ring: ring* pluck | Life: drift* / rough vib"
+     " || Play > Keys: c:keys / vsens* | Envelope: att* rel* | Sound in it: c:buf / snd! | Level: even / seed= | Room: space! / width | Tune: tune= fine="},
+    {"thrt", false,
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls | ~Output: mix* / gain"
+     " || Moves > Word: c:word c:tsync / c:start c:once / talk! trate | Follows: loud* / copy* dyn | Way: slide"
+     " || Sound > Going in: drive! / breath | Low end: lows* | Sides: wide*"},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},
@@ -146,7 +166,7 @@ const Line kLines[] = {
     {"ftms", false,
      "Curve: c:tg / depth! + soft phase | c:@tools | Targets: c:on_flt c:on_pan / c:on_wid c:on_crs / res | Grid: c:cyc / c:snap / c:smooth"},
     {"ftsf", false,
-     "Step: c:div | ~Output: mix! | c:@tools"},
+     "Step: c:div | Reverse: c:curve / hit | ~Output: mix! | c:@tools"},
     // ---- note effects
     {"arp", false,
      "Pattern: c:style c:rate c:@tools | Notes: gate! + oct* swing len"},
@@ -198,13 +218,13 @@ const Line kLines[] = {
      " || Head 4 > Reads: c:on4 / c:sp4 / c:dir4 | Height: up4! / c:mir4 | Start: c:wait4 / lv4*"},
     {"colny", false,
      "Life > Life: c:life / c:ret / c:@tools | Reads: c:rate / c:dir / len= | Notes: voices! + gate* / c:tie | Height: c:by / oct="
-     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* fade swing | Plays: c:play"},
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* acc fade swing | Plays: c:play"},
     {"nhab", false,
      "Habit > Habit: habit! | Ring: c:rate / steps= / gate* | Notes: range* rests long | Height: oct="
      " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
     {"nmet", false,
      "Trains > Trains: trains! + chg* | Time: c:rate / c:again / gate | Lines: c:l1 c:l2 / c:l3 c:l4 | Height: c:spread / oct="
-     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* acc swing | Chance: seed= / c:play"},
     {"nffl", false,
      "Together > Together: tog! | Speed: c:rate / diff* | Crowd: num* / c:place | Plays: c:kit / oct="
      " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* gate | Chance: seed= / c:play"},
@@ -261,7 +281,7 @@ const Line kLines[] = {
     {"prism", false,
      "Prism: amt! + pitch* spread* / fb tone | Sweep: c:dir / c:sync / c:band | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Pattern: c:@tools"},
+     "Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit | Pattern: c:@tools"},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
@@ -291,7 +311,7 @@ const Line kLines[] = {
     {"chim", false,
      "Melt: c:tiles / colour! + rhythm! | Notes: note! / c:meet | Notes from: c:src / c:root / c:scale / c:srcT | Animal: size* breath / detail smooth | Detail: keep= / c:resp | ~Output: mix*"},
     {"dune", false,
-     "Sand: sift! + trails! / wind* + slide* | Shadows: c:hold / drift damp | Detail: c:resp / hits | ~Output: mix*"},
+     "Sand: sift! + trails! / wind* + slide* | Glitter: glit! + pitch* / c:beat | Notes: c:tune / c:src / c:root / c:scale / c:srcT | Shadows: c:hold / drift damp / hits width | Detail: keep= / c:resp | ~Output: mix*"},
     // ---- end G3
     // ---- group Ringing and feedback
     {"ceiba", false,
@@ -390,7 +410,9 @@ const Line kLines[] = {
     {"pcard", false,
      "Card: c:step c:roll / tears! slack! | Card tools: c:@tools | ~Output: mix*"
      " || More > Holes: c:row c:mode / skip seed | Reverse: c:curve / hit"},
-    {"bsig", false, "Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold | ~Output: mix*"},
+    {"bsig", false,
+     "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
+     " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

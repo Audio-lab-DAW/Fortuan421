@@ -77,7 +77,7 @@ public:
     // sample (0 to 1). Adds the room's answer times ret to L and R.
     void process(const double* send, const double* ret, float* L, float* R, int n) {
         if (idle_ >= restIn_ && rg_.sleeping()) {      // at rest: stays there until sound comes with the knob open
-            int k = 0; while (k < n && (send[k] == 0 || ret[k] <= 1e-7)) k++;
+            int k = 0; while (k < n && (send[k] == 0 || ret[k] <= 1e-7)) { if (send[k] != 0) door_ = 0; k++; }   // a note held while Space is at 0: the door is shut, or opening it clicks
             if (k == n) return;
         }
         double cl[kChunk], cr[kChunk]; float x[kChunk], wl[kChunk], wr[kChunk];

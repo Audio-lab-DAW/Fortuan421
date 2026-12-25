@@ -189,6 +189,9 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.86 (25 Dec): the modulator Pressure (core/mod_graph.h, PRESS); the instruments Carousel, Throat and Canvas (canvas_sound.h: a
+//   sound under the sheet, "liveText": the sheet while it is painted) and the effect Throat; Echo Tape's eight heads, Echo delay on one band,
+//   Reverse on loud hits, Bad Signal's crushers, Dune's Glitter.
 // alengine 1.85 (25 Dec): each part of Live with its own mix: a modulator can start again with the part ("rt":3; no rate = once a part)
 //   or count its rounds ("t":"pass"), a part's knobs can pick a value each round (the pass is al::partPass of the part and its round);
 //   without Live "sp" says where the song's parts are (core/mod_graph.h, core/rand_range.h).

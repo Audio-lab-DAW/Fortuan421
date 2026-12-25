@@ -28,7 +28,7 @@ constexpr double kPi = 3.14159265358979323846;
 
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
-                          {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
+                          {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a}, {"prs", "Pressure", 0xffa3e05a},  // colour: as below
                           {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},  // colour: as below
                           {"tide", "Tide", 0xff5fd0e6}, {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},  // colour: as below
                           {"morph", "Morph pad", 0xffff9ecb}, {"pass", "Pass count", 0xffff9f68}};  // colour: each kind of modulator keeps its own in every theme
@@ -55,6 +55,8 @@ double num(const Value& o, const char* k, double d) { Value v = o.get(k); return
 bool flag(const Value& o, const char* k, bool d) { Value v = o.get(k); return v.isBool() ? v.boolean() : v.isNum() ? v.num() != 0 : d; }
 
 uint32_t hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16; return x; }
+
+double pressCurve(int feel, double x) { return std::pow(std::clamp(x, 0.0, 1.0), feel == 1 ? .6 : feel == 3 ? 1.7 : 1.0); }
 
 // the modulator's value 0..1 at phase t (cycles); a picture, not the engine (which runs the real ones)
 double shapeAt(const Value& m, double t) {
@@ -95,6 +97,7 @@ double shapeAt(const Value& m, double t) {
     if (ms < a + d + 400) return s;
     return s * std::max(0.0, 1 - (ms - a - d - 400) / std::max(1.0, r));
   }
+  if (ty == "prs") return pressCurve((int)num(p, "cv", 2), f);  // a finger pressing harder and harder
   // side: a kick pumping (fast attack, release)
   double rl = num(p, "rl", 120) / 500.0;
   double v = std::exp(-std::fmod(f * 4, 1.0) / std::max(0.02, rl));
@@ -115,6 +118,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   else if (type == "pass") { set("n", Value::num(4)); set("mode", Value::num(0)); set("amt", Value::num(1)); }
   else if (type == "env") { set("a", Value::num(10)); set("d", Value::num(200)); set("s", Value::num(.6)); set("r", Value::num(300)); }
   else if (type == "side") { set("src", Value::str("")); set("at", Value::num(5)); set("rl", Value::num(120)); set("inv", Value::boolean(true)); set("th", Value::num(-40)); }
+  else if (type == "prs") { set("cv", Value::num(2)); set("sm", Value::num(30)); set("amt", Value::num(1)); }
   else {
     set("n", Value::num(16)); set("sync", Value::num(1)); set("gl", Value::num(.2)); set("v2", Value::num(1));
     std::vector<Value> st;
@@ -208,7 +212,7 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   }
   SkPath path;
   const int N = mod.get("type").str() == "pass" ? 400 : 120;
-  double cycles = mod.get("type").str() == "env" || mod.get("type").str() == "pass" ? 1 : 2;
+  double cycles = mod.get("type").str() == "env" || mod.get("type").str() == "prs" || mod.get("type").str() == "pass" ? 1 : 2;
   double ph = num(mod.get("p"), "ph", 0);
   for (int i = 0; i <= N; ++i) {
     double t = i / double(N) * cycles * (cycles == 1 ? 0.9999 : 1) + ph;
@@ -699,6 +703,24 @@ void ModulatorsView::rebuild() {
     dial("s", "Sustain", 0, 1, .6, false, pct);
     dial("r", "Release", 1, 8000, 300, true, ms);
     dial("amt", "Amount", 0, 1, 1, false, pct);
+  } else if (ty == "prs") {
+    dial("sm", "Smooth", 1, 500, 30, true, ms);
+    dial("amt", "Amount", 0, 1, 1, false, pct);
+    static const char* feels[] = {"Even", "Soft", "Even", "Firm"};  // (0: the old app's "as in Settings")
+    const int feel = std::clamp((int)num(P, "cv", 2), 0, 3);
+    auto* b = top->add<Button>(std::string(feels[feel]) + "  \xE2\x96\xBE");
+    b->tip = "How hard a pad or key has to be pressed";
+    b->onClick = [this, b, feel] {
+      std::vector<ui::MenuItem> items;
+      for (int i = 1; i < 4; ++i) {
+        ui::MenuItem m{feels[i], [this, i] { setP("cv", Value::num(i)); later(); }};
+        m.check = true;
+        m.checked = i == (feel ? feel : 2);
+        items.push_back(m);
+      }
+      const SkRect r = b->winRect();
+      if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    };
   } else {
     dial("th", "Threshold", -60, 0, -40, false, [](double v) { return std::to_string((int)std::lround(v)) + " dB"; });
     dial("at", "Attack", 0.1, 200, 5, true, ms);

@@ -14,7 +14,7 @@
 4 arrange/clip_tabs.cpp
 1 arrange/controls.cpp
 5 arrange/fortuan_logo.h
-30 arrange/frame_bars.cpp
+29 arrange/frame_bars.cpp
 3 arrange/frame_bars.h
 2 arrange/hands.cpp
 17 arrange/hdr_layout.cpp
@@ -83,7 +83,7 @@
 7 devices/inst_pics6.cpp
 6 devices/inst_pics_kit.h
 2 devices/macros.cpp
-7 devices/mods.cpp
+5 devices/mods.cpp
 8 devices/mouth_kit.cpp
 10 devices/panel.cpp
 1 devices/panel.h

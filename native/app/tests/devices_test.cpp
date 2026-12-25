@@ -123,10 +123,11 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
-  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands
-    std::vector<float> r(40, 1.f);
+  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands; the crusher, its clock, its bits, a wrong bit
+    std::vector<float> r(45, 1.f);
     r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
     for (size_t i = 0; i < 32; ++i) r[8 + i] = (i * 7 + (size_t)(t * 20)) % 5 > 1;
+    r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1; r[44] = 0x6c8c;
     return r;
   }
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
@@ -175,6 +176,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   if (type == "obsid") return {quiet ? 0 : lin, (float)std::floor(t * 3), .8f, 5, quiet ? 0 : lin * .3f, quiet ? 0.f : .6f};  // what goes in, hits so far, the last one, its pieces, the glass, how much is taken away
+  if (type == "thrt") return {quiet ? 0.f : .2f * (1 - w), w, 1 - w, .5f, 0, 0, 0, 17, 0, 1, 0};  // how loud, then the mouth: tongue, lips, tip, nose, squeeze, size
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -316,7 +318,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 46 && n == 2033, "instrument presets: 2033 in 46 instruments");
+  check(with == 49 && n == 2089, "instrument presets: 2089 in 49 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -368,6 +370,44 @@ static void instSettings() {
   const fm::Value fv = instValue(fm::Value(), f), cv = instValue(fm::Value(), c);
   check(fv.get("alg").isNum() && fv.get("alg").num() == 3 && cv.get("oc").isNum() && cv.get("oc").num() == -1 && cv.get("wv").str() == "sq" && cv.get("rtg").isBool() && cv.get("rtg").boolean(),
         "FM6's Algorithm and the Fractal's Octave are numbers in the song, Sound is a word, Restart is on or off");
+  {  // Carousel: every place that has a note can be pulled, at every size of the picture; all the way down it is empty and can be pulled up again
+    const DeviceDef& cd = of("carou");
+    const InstPic* wheel = instPic("carou");
+    bool inside = wheel && wheel->handles && wheel->move, named = true;
+    for (size_t i = 0; inside && i < cd.presets.size(); ++i)
+      for (float height : {150.f, 202.f, 320.f}) {
+        DeviceState w = DeviceState::fresh(cd, "wheel");
+        w.apply(cd, cd.presets[i]);
+        const SkSize z = SkSize::Make(wheel->width, height);
+        std::vector<PicHandle> h;
+        wheel->handles(cd, w, z, PicUi(), h);
+        const size_t want = 2 + (w.s["fill"] == "keys" ? 3 : (size_t)std::lround(w.v.count("strs") ? w.v["strs"] : 8));
+        named = named && h.size() == want;
+        for (auto& q : h) inside = inside && q.x > 6 && q.x < z.width() - 6 && q.y > 6 && q.y < z.height() - 6;
+      }
+    check(inside && named, "Carousel: every place, the pins and the turning can be taken hold of in every preset");
+    DeviceState w = DeviceState::fresh(cd, "wheel");
+    const SkSize z = SkSize::Make(wheel->width, 202);
+    auto grab = [&](const char* id) { std::vector<PicHandle> h; wheel->handles(cd, w, z, PicUi(), h); for (auto& q : h) if (q.id == id) return q; return PicHandle(); };
+    PicHandle p3 = grab("s3");
+    p3.set(w, {p3.x, p3.y - 12}, {0, -12});
+    const double up = w.v["s3"];
+    const float higher = grab("s3").y;
+    grab("s3").set(w, {0, 0}, {0, 400});
+    const bool empty = w.v["s3"] == -13 && grab("s3").tag == "Place 3: empty";
+    grab("s3").set(w, {0, 0}, {0, -400});
+    check(up > 0 && std::fabs(higher - (p3.y - 12)) < 3 && empty && w.v["s3"] == 12, "Carousel: a string follows the hand, all the way down its place is empty");
+    w.s["step"] = "1/8";
+    PicHandle beat = grab("turn");
+    beat.set(w, {0, 0}, {28, 0});
+    const bool noted = beat.keys == std::vector<std::string>{"c:step"} && w.s["step"] == "1/16" && w.v["turn"] == DeviceState::fresh(cd, "w").v["turn"] && grab("turn").x > beat.x + 10 && vshape::idle("carou", w, "turn");
+    w.s["step"] = "off";
+    check(noted && !vshape::idle("carou", w, "turn"), "Carousel: with One step the drum goes from note to note and Turn has nothing to say");
+    const float slow = grab("turn").x;
+    w.v["turn"] = 40;
+    check(grab("turn").x > slow + 60 && grab("turn").tag.find("bows") != std::string::npos && vshape::idle("carou", w, "r3") && !vshape::idle("carou", w, "r2") && vshape::idle("carou", w, "s9") && !vshape::idle("carou", w, "space"),
+          "Carousel: turned fast it bows; pins and places that are not there have no dials to turn");
+  }
   // the picture shows the chosen algorithm
   auto points = [&](const char* alg) {
     f.s["alg"] = alg;
@@ -458,6 +498,20 @@ static void touchPictures(const std::string& out) {
         const int at = handleAt(now, {h->x, y});
         // two points can lie on each other (a pulse with no edge); the mouse then takes one of them
         if (at < 0 || now[at].id != h->id) { check(at >= 0, tag + ": " + h->id + " can be reached"); continue; }
+        if (h->view) {  // a brush: it moves, and the song hears nothing of it
+          const SkPoint a{b.left() + h->x, b.top() + y};
+          const std::string id = h->id;
+          const float x0 = h->x;
+          float away = 0;
+          sent.clear();
+          for (float dx : {-24.f, 24.f}) {
+            r.drag(a, {a.x() + dx, a.y()});
+            r.frame();
+            for (auto& q : pv->handles()) if (q.id == id) away = std::max(away, std::abs(q.x - x0));
+          }
+          check(away > 2 && sent.empty(), tag + ": " + id + " moves and is no part of the song");
+          continue;
+        }
         bool moved = false, told = true;
         auto t0 = std::chrono::steady_clock::now();
         int frames = 0;
@@ -1531,6 +1585,16 @@ int main(int argc, char** argv) {
           want += (i ? "," : "") + std::to_string((int)lane.at(i).num()) + "," + std::to_string(m ? (m | (2906 & ~rubs)) | m << 12 : 0);
         }
         check(notesOf(R"("src":"fit")", kE) == "2906 4 " + want, "Song notes: the key led by the chord lane (" + want + ")");
+        fm::Value f;  // for a bass the same, and the root of each chord with it
+        std::string e, roots, rest;
+        fm::json::read(R"({"id":"w1","type":"colny","on":true,"p":{"src":"bass"}})", f, e);
+        const fm::Value l = sceneP(f, kE).get("tl");
+        for (size_t i = 0; i + 1 < l.size(); i += 2) {
+          const int m = (int)l.at(i + 1).num();
+          rest += (i ? "," : "") + std::to_string((int)l.at(i).num()) + "," + std::to_string(m & 0xFFFFFF);
+          roots += std::to_string((m >> 24) - 1) + " ";
+        }
+        check(rest == want && roots == "9 0 -1 7 -1 ", "Song notes: for a bass the root of every chord too (" + roots + ")");
       }
       {  // no chord lane: the chords the other tracks play (a pad A minor, F; a bass G alone, B D above it are the key's; then nobody), the drums and the track itself not heard
         fm::Value S;
@@ -1823,6 +1887,30 @@ int main(int argc, char** argv) {
         const bool one = vshape::idle("etape", i1, "timeR") && vshape::idle("etape", i1, "patlen") && !vshape::idle("etape", i1, "time") && vshape::idle("etape", i1, "note");
         i1.s["mode"] = "Pattern";
         check(one && vshape::idle("etape", i1, "time") && !vshape::idle("etape", i1, "patlen"), "Echo Tape: the settings of the other modes are drawn pale");
+        // ---- Echo Tape, eight heads
+        DeviceState hd = DeviceState::fresh(et, "t");
+        hd.s["mode"] = "Heads";
+        for (int k = 1; k <= 8; ++k) hd.v["hl" + std::to_string(k)] = 10 * k;
+        check(grabs(et, hd, "Eight heads") >= 16, "Echo Tape: each of the eight heads is grabbed for its place, level, tone and side");
+        const std::optional<PicHandle> h4 = has(et, hd, "h4");
+        ks2.clear();
+        const bool up = h4 && tape->twice(et, hd, box, {h4->x, h4->y}, ks2) && ks2 == std::vector<std::string>{"hl4"} && hd.v["hl4"] == 0 && has(et, hd, "h4") && !has(et, hd, "t4");
+        check(up && tape->twice(et, hd, box, {h4->x, h4->y}, ks2) && hd.v["hl4"] == 80 && has(et, hd, "t4"), "Echo Tape: a double-click lifts a head off the tape and puts it back");
+        check(!vshape::idle("etape", hd, "hp4") && !vshape::idle("etape", hd, "patlen") && vshape::idle("etape", hd, "swing") && vshape::idle("etape", i1, "hp4"), "Echo Tape: the dials of the heads are pale in the other modes");
+        // ---- Echo delay, only a band
+        const DeviceDef& ec = *Catalog::get().fx("delay");
+        const InstPic* echo = fxPic("delay");
+        DeviceState eb = DeviceState::fresh(ec, "t");
+        check(echo && echo->twice && !has(ec, eb, "blo") && vshape::idle("delay", eb, "blo") && vshape::idle("delay", eb, "bhi"), "Echo delay: everything comes back at first");
+        float stripY = -1;
+        ks2.clear();
+        for (float y = box.height(); echo && echo->twice && y > 0 && stripY < 0; y -= 2) if (echo->twice(ec, eb, box, {box.width() / 2, y}, ks2)) stripY = y;
+        check(stripY > 0 && eb.s["part"] == "band" && ks2.size() == 3 && std::fabs(eb.v["bhi"] / eb.v["blo"] - 2.82) < .05 && has(ec, eb, "blo") && has(ec, eb, "bhi") && !vshape::idle("delay", eb, "blo"),
+              "Echo delay: a double-click in the strip lets only an octave and a half come back");
+        check(grabs(ec, eb, "only a band") >= 2, "Echo delay: the two edges of the band are grabbed");
+        if (const auto lo = has(ec, eb, "blo")) lo->set(eb, {box.width() * 2, lo->y}, {box.width() * 2, 0});
+        check(eb.v["blo"] < eb.v["bhi"], "Echo delay: the edges do not pass each other");
+        check(stripY > 0 && echo->twice(ec, eb, box, {box.width() / 2, stripY}, ks2) && eb.s["part"] == "all", "Echo delay: a second double-click lets everything come back");
         // ---- Vector Delay
         const DeviceDef& vd = *Catalog::get().fx("vdelay");
         const InstPic* vec = fxPic("vdelay");

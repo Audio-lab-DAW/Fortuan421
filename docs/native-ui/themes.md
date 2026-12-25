@@ -35,7 +35,7 @@ The setting `look.theme` holds the id of a saved theme or a code.
 ## The saved themes
 
 - **Dark** (default), **Light** (a bright room), **High contrast** (weak eyes, a bad screen, a projector), **Stage**
-  (black, dim writing, for a dark room and OLED screens), **Ilja**.
+  (black, dim writing, for a dark room and OLED screens).
 - **Like other software**: Live, Logic, FL Studio, Cubase, Bitwig, REAPER, Pro Tools. Colours only, no copied shapes. They
   bring their own colours for new tracks; "Also recolour the tracks" gives them to the tracks that are there.
 - **More** (folded away): the colours of the themes from before, under their old ids, so a setting of an earlier version
