@@ -12,6 +12,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
+#include "arrange/mouse_tools.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
@@ -21,6 +22,7 @@
 #include "core/ui/resources.h"
 #include "core/ui/anim.h"
 #include "frame/axolotl.h"
+#include "frame/settings_mouse.h"
 #include "files/files.h"
 #include "json.h"
 #include "devices/mods.h"
@@ -511,8 +513,10 @@ void AppCore::wireSettings() {
   fArr->controlsPage();
   fArr->applyControls();
   fArr->loadTools();
+  frame::mouseToolsOf() = fArr;
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
+    if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));
     // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
     auto& p = fFrame->prefs;
     if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));

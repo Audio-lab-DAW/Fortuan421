@@ -34,7 +34,7 @@ ArrTimeline::BlendPlace ArrTimeline::blendPlace(int ti, int a, int b) const {
 }
 // calls f for every border of two clips that touch or blend, of the track's clips within a few points of x (or of the clip `only`)
 void ArrTimeline::eachBlend(int ti, float x, const std::string& only, const std::function<void(int, int)>& f) const {
-  if (fS->tool != ArrangeScreen::Tool::Pointer) return;
+  if (fS->toolShown() != ArrangeScreen::Tool::Pointer) return;
   const std::vector<song::Clip>& cs = fS->fSong->tracks[(size_t)ti].clips;
   const double b0 = beatAt(x - 6), b1 = beatAt(x + 6), wide = 27 / fS->fV.ppb;
   auto usable = [&](const song::Clip& k) { return !k.midi && !k.held && k.len > wide && k.id != fS->warpClip && !fS->picHas(k.id); };

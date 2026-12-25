@@ -1665,6 +1665,11 @@ void Window::pointer(const PointerEvent& in) {
   updateHint();
 }
 
+static PointerEvent eventFor(const View* v, PointerEvent e) {
+  if (e.button > 2 && !v->sideButtons()) e.button = 2;
+  return e;
+}
+
 void Window::route(const PointerEvent& in) {
   PointerEvent e = in;
   e.x /= fTheme.zoom;
@@ -1691,7 +1696,7 @@ void Window::route(const PointerEvent& in) {
   fMove = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
-    c->pointer(e, c->toLocal(p));
+    c->pointer(eventFor(c, e), c->toLocal(p));
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
       View* layer = nullptr;
@@ -1749,7 +1754,7 @@ void Window::route(const PointerEvent& in) {
     bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
-      if (v->fEnabled && v->pointer(e, v->toLocal(p))) {
+      if (v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p))) {
         fCapture = View::alive(v) ? v : nullptr;
         grab = false;
         break;

@@ -46,6 +46,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
@@ -1261,6 +1262,7 @@ AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;
+  frame::mouseToolsOf() = nullptr;
   dev::gauges().onReset = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers

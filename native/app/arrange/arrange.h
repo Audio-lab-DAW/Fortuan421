@@ -127,6 +127,7 @@ struct BarControl {
   float width = 0;      // its share of its button group
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
+  bool gone = false;    // not there at all now: the button of a tool that was not added
   bool named = false;   // it shows a name of the user's
   bool off = false;     // not on the bar until the user puts it there (ui.hide.<id> = 0)
 };
@@ -348,6 +349,30 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- editing (stage 7)
   enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu, Listen };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
+  // ---- more mouse tools (arrange/mouse_tools.h): one on a key held with a click, or on another mouse button; none until the
+  // user adds them. What has to be pressed: the keys, and the button (0 left, 1 right, 2 middle, 3 and up the side buttons)
+  struct MouseTrigger {
+    uint32_t mods = 0;
+    int button = 0;
+    bool operator==(const MouseTrigger&) const = default;
+  };
+  struct MouseTool {
+    MouseTrigger on;
+    Tool tool = Tool::Marquee;
+    std::string note;  // the note editor's tool: "" = the one that does the same there, "-" = none, else its id
+    bool operator==(const MouseTool&) const = default;
+  };
+  const std::vector<MouseTool>& moreTools() const { return fMore; }
+  void setMoreTools(std::vector<MouseTool> t);        // and into the settings
+  int moreFor(uint32_t mods, int button) const;       // the one on this press, -1 = none
+  void moreDown(int i);                               // it is in the hand: a press with it began (-1: it is over)
+  void moreHeld(int i);                               // its keys are held over the tracks or the notes
+  int moreLit() const { return fMoreDown >= 0 ? fMoreDown : fMoreHeld; }  // the one in use now
+  int moreShown() const;                              // the one the fourth button shows: in use now, else used last
+  Tool toolNow() const { return fMoreDown >= 0 ? fMore[(size_t)fMoreDown].tool : tool; }   // what the press in the hand does
+  Tool toolShown() const { return moreLit() >= 0 ? fMore[(size_t)moreLit()].tool : tool; }  // what a press would do now
+  void moreMenu(int button, View* at);                // the menu of the third (0) or the fourth (1) button
+  std::vector<MenuItem> moreItems(int i);             // what can be changed about one of them
   // ---- quick moves that last as long as a key or the mouse is held (arrange/quick.cpp; the keys: ease/holds.cpp)
   bool hearClip(const std::string& id, double beat);  // only this clip, from there; false = not now
   void hearEnd();                                     // the song, its playhead and the transport as they were
@@ -441,7 +466,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setToolRight(Tool t);
   int dragMode = 0;                   // a dropped clip on another: 0 Overlap, 1 No overlap, 2 X-fade, 3 Shuffle
   void setDragMode(int m);
-  void loadTools();                   // right tool and drag mode from the settings
+  void loadTools();                   // right tool, added tools and drag mode from the settings
   void toolItems(std::vector<MenuItem>& items, bool right);
   void dragModeMenu(View* at);
   bool glueNext(int track, const std::string& id);
@@ -1406,6 +1431,13 @@ class ArrangeScreen : public View, public ClipsHost {
   CpuMeter* fCpu = nullptr;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
+  std::vector<MouseTool> fMore;        // the added mouse tools (mouse_tools.cpp)
+  int fMoreDown = -1, fMoreHeld = -1;  // in the hand; its keys are held
+  int fMoreLast = -1;                  // the one used last: the fourth button stays on it
+  Button* fMoreBtn[2] = {nullptr, nullptr};
+  void moreButtons();                  // the third and the fourth button: there or not, how wide
+  void moreRedraw();
+  void paintMore(SkCanvas* c, const Ctx& x, const SkRect& r, int k) const;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;
   Button* fKeysB = nullptr;
@@ -1510,7 +1542,16 @@ class ArrTimeline : public View {
   WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
   void hoverPiece(SkPoint p, uint32_t mods);
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
-  void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
+  void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
+  bool sideButtons() const override { return true; }
+  bool press(const PointerEvent& e, SkPoint p);      // pointer() with an added tool's keys and button taken off it
+  int moreAt(SkPoint p, uint32_t mods, int button) const;  // the added tool a press here has, -1 = none
+  void moreHover(SkPoint p, uint32_t mods);
+  std::string plainHint(SkPoint p) const;            // hintAt() before the added tools' keys are put in
+ public:
+  void moreChanged();                                // another tool is shown: the hands on the clip under the pointer come or go
+ private:
+  uint32_t fMoreMods = 0;                            // the keys that called the tool in the hand
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
   float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
   void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);

@@ -3,6 +3,7 @@
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
@@ -798,6 +799,7 @@ class SettingsView : public Box {
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, old);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
+      else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") addMousePage(c, fPrefs);
       else if (t.id == "look" && fSub == 0) addThemePage(c, fPrefs, line);
       else {
         // every other page in the shape of Mixer channels: a strip of small pictures down the left of each section

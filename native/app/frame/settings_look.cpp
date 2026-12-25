@@ -203,7 +203,7 @@ std::string tabAbout(const std::string& tab) {
       {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
       {"midi", "Count-in and metronome, capture, controllers"},
       {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
-      {"arrange", "Snap, zoom and scroll, the playhead"},
+      {"arrange", "Snap, zoom and scroll, the playhead, the mouse tools"},
       {"project", "Copies that keep your songs safe"},
       {"export", "The file you get when you export a song"},
       {"performance", "How much drawing and sound may cost"},

@@ -3,6 +3,7 @@
 #include "arrange/float_glass.h"
 #include "core/live_parts.h"
 #include "arrange/frame_bars.h"
+#include "arrange/mouse_tools.h"
 
 #include <algorithm>
 #include <cctype>
@@ -370,6 +371,19 @@ std::vector<MenuItem> menuOf(std::initializer_list<std::pair<const char*, std::f
 }  // namespace
 
 // ============================================================================================ drawing helpers
+
+const Icon& chevronIcon() { return kChevron; }
+void drawToolIcon(SkCanvas* c, ArrangeScreen::Tool t, const SkRect& r, SkColor col) { drawIcon(c, toolIcon(t), r, col); }
+
+void drawMouse(SkCanvas* c, const SkRect& r, int button, SkColor col) {
+  static const Icon kPlain{10, {kMouseL.parts[0]}};
+  drawIcon(c, button == 0 ? kMouseL : button == 1 ? kMouseR : kPlain, r, col);
+  if (button < 2) return;
+  const float k = r.width() / 10;
+  auto bar = [&](float x, float y, float w, float h) { c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left() + x * k, r.top() + y * k, w * k, h * k), w * k / 2, w * k / 2), fillP(col)); };
+  if (button == 2) bar(3.9f, 2.4f, 2.2f, 4.2f);                    // the wheel
+  else bar(-1.4f, button % 2 ? 7.6f : 4.2f, 1.7f, 2.9f);           // at its side: the lower one is the back button
+}
 
 void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col) {
   c->save();
@@ -1369,6 +1383,16 @@ void ArrangeScreen::buildFloats() {
   fToolBtn->tip = "Left-click tool: Pointer. Scissors is also on C";
   fToolR = pick(true);
   fToolR->tip = "Right-click tool: Menu";
+  // the added tools (mouse_tools.cpp): the third button is the first of them, the fourth the second, or, with more, the one used last
+  for (int k = 0; k < 2; ++k) {
+    auto* b = gt->add<WebButton>("", nullptr);
+    b->grow();
+    b->extra = [this, k](SkCanvas* c, const Ctx& x, const SkRect& r) { paintMore(c, x, r, k); };
+    b->onFn = [this, k] { const int i = moreLit(); return i >= 0 && (k == 0 ? i == 0 : i > 0); };  // solid only while it is held
+    b->onClick = b->onRightClick = [this, k, b] { moreMenu(k, b); };
+    b->menuMark = false;
+    fMoreBtn[k] = b;
+  }
   // Follow, last: the view goes with the playhead. While it waits, because you moved the view, a click brings the view back
   WebGroup* gf = group(fTools, 32);
   auto* fol = gf->add<WebButton>("", &kFollow, [this] { if (followRests()) jumpToPlayhead(); else setFollow(!follow); });
@@ -1391,6 +1415,10 @@ void ArrangeScreen::buildFloats() {
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
   barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
   barControl("top.toolRight", "Right-click tool", fToolR, 52.5f, false, fToolR, true);
+  barControl("top.tool3", "Third mouse tool", fMoreBtn[0], 52.5f, false, fMoreBtn[0], true);
+  barControl("top.tool4", "Fourth mouse tool", fMoreBtn[1], 52.5f, false, fMoreBtn[1], true);
+  for (Button* b : fMoreBtn) b->setHidden(true);
+  for (auto& k : fBarControls) if (k.view == fMoreBtn[0] || k.view == fMoreBtn[1]) k.gone = true;  // until a tool is added
   for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
 }
 

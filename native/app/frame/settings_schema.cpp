@@ -286,6 +286,8 @@ std::vector<SettingTab> build() {
     T("arrange.phSkim", "Faint line under the pointer", true, "In the ruler: where a click would put the playhead", "playhead skimmer hover"),
     T("arrange.phActions", "Quick actions on the marker", true, "Rest the pointer on the marker: split, new song part, loop start and end. A right-click on the playhead has them by name", "playhead split loop menu"),
     T("arrange.phStreak", "Streak after a jump", true, "A short streak from the old place to the new one", "playhead jump locate"),
+    H("Mouse tools"),  // Settings > Arrange > Mouse tools draws them itself (frame/settings_mouse.cpp)
+    A("tool.more", "Mouse tools…", "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like", "Open", "third tool command click middle button scissors marquee pointer eraser left right"),
     H("Time clock"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
