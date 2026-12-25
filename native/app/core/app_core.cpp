@@ -338,7 +338,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       return;
     }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
+    s->label(std::string(k) == "trimIn" ? "Where the Gain sits" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
   };
@@ -1259,6 +1259,15 @@ void AppCore::wireStrip() {
     s->setSendPre(ti, ret, true);
     fArr->edited(true);
   };
+  p->onOwn = [this, track](const char* key, double v, int phase) {  // its own Gain and Width, in the same way
+    const song::Track* t = track();
+    if (!t) return;
+    const std::string pid = "t:" + t->id + ":" + key;
+    if (phase == 0 || phase == 3) fArr->noteKnob(pid);
+    if (phase == 0) fArr->holdKnob(pid, true);
+    if (phase) fArr->turnKnob(pid, std::string(key) == "gain" ? (v + 24) / 48 : v / 200);
+    if (phase == 2) fArr->holdKnob(pid, false);
+  };
   p->onSendPre = [this, at](const std::string& ret, bool pre) { if (song::Song* s = fArr->song()) { s->setSendPre(at(), ret, pre); fArr->edited(true); } };
   p->onSendOff = [this, at](const std::string& ret) { if (song::Song* s = fArr->song()) { s->removeSend(at(), ret); fArr->edited(true); } };
   p->onOut = [this, at](SkPoint q) { fArr->mixer()->outputMenu(at(), q); };
@@ -1271,6 +1280,18 @@ void AppCore::wireStrip() {
   p->onArmMenu = [this, at](SkPoint q) { if (fArr->onArmMenu) fArr->onArmMenu(at(), q); };
   static constexpr ui::MixerStrip::Part kChecks[] = {ui::MixerStrip::Mono, ui::MixerStrip::Dim, ui::MixerStrip::Swap};
   p->checkOn = [this](int i) { return fArr->mixer()->checkOn && fArr->mixer()->checkOn(kChecks[i]); };
+  p->even = [this, track] { const song::Track* t = track(); return t && fArr->song()->even.count(t->id) > 0; };
+  p->onEven = [this, track] {
+    const song::Track* t = track();
+    song::Song* s = fArr->song();
+    if (!t) return;
+    const bool on = !s->even.count(t->id);
+    const std::vector<double> was = s->liveVols();
+    s->setEven(t->id, on);
+    for (const char* v : {"a", "b"}) fEvenDone.erase(t->id + v);
+    fArr->levelsNow(was);
+    if (on) fUi.notify(fArr->playing() ? "Same loudness: listening to what the devices add" : "Same loudness is on. It listens while the song plays", 1);
+  };
   p->onCheck = [this](int i) { if (fArr->mixer()->toggleCheck) { fArr->mixer()->toggleCheck(kChecks[i]); fArr->mixer()->valuesChanged(); } };
   fDevices->turnsDown = [this](const std::string& fx) { return fArr->signKind(fx) == song::Sign::Down; };
 }
@@ -1323,7 +1344,42 @@ void AppCore::feedLevels() {
   if (of.empty() || slot == fLevelSlot) return;
   fLevelSlot = slot;
   if (!e.deviceLevels(fLevels)) return;
-  for (auto& l : fLevels) fDevices->setLevel(of, l.id, {l.peak, l.louder, l.in, l.out});
+  for (auto& l : fLevels) {
+    fDevices->setLevel(of, l.id, {l.peak, l.louder, l.in, l.out});
+    if (l.id == "inst" && of == fDevices->trackId()) fDevices->strip()->source(l.out, l.peak);
+  }
+  evenStep(of, fUi.now());
+}
+
+// "=" on the channel panel: the version that plays is heard, what goes into its devices against what comes out. It is
+// matched after half a second, better after three, and stays as it is after seven, so a quiet part does not pump. New
+// settings in a device: heard again.
+void AppCore::evenStep(const std::string& of, double t) {
+  song::Song* s = fArr->song();
+  const auto it = s ? s->even.find(of) : decltype(s->even.find(of)){};
+  if (!s || it == s->even.end() || it->second.dry || !fArr->playing()) { fEven.t0 = -1; return; }
+  const int v = it->second.b;
+  const fm::Value F = s->trackValue(s->trackIndex(of)).get("fx");
+  const std::string id = of + (v ? "b" : "a");
+  if (const auto d = fEvenDone.find(id); d != fEvenDone.end() && d->second.sameNode(F)) return;
+  if (fEven.t0 < 0 || fEven.track != of || fEven.v != v || !fEven.fx.sameNode(F)) { fEven = {}; fEven.track = of; fEven.v = v; fEven.fx = F; fEven.t0 = t; return; }
+  if (t - fEven.t0 < 1.2) return;  // the levels are about a second long: until now they told of what played before
+  auto level = [&](std::string_view q) -> const song::Engine::DeviceLevel* { for (auto& l : fLevels) if (l.id == q) return &l; return nullptr; };
+  const auto* in = level(fm::scene::kFrontFx);
+  if (!in) in = level("inst");
+  const song::Engine::DeviceLevel* out = nullptr;
+  for (size_t i = F.size(); i-- > 0 && !out;) if (fm::scene::fxInScene(F.at(i), false)) out = level(F.at(i).get("id").str());
+  if (!in || !out || in->out < -70 || out->out < -70) return;  // nothing plays now
+  fEven.in += std::pow(10, in->out / 10);
+  fEven.out += std::pow(10, out->out / 10);
+  static constexpr int kAt[] = {15, 90, 210};  // 30 a second
+  if (++fEven.n < kAt[fEven.told]) return;
+  const double db = std::clamp(-10 * std::log10(fEven.out / fEven.in), -18.0, 18.0);
+  if (++fEven.told == 3) fEvenDone[id] = F;
+  if (std::fabs(db - it->second.db[v]) < 0.2) return;
+  const std::vector<double> was = s->liveVols();
+  it->second.db[v] = db;
+  fArr->levelsNow(was);
 }
 
 // the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)

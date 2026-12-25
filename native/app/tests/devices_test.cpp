@@ -2898,6 +2898,7 @@ int main(int argc, char** argv) {
         tracks = fm::makeArr(std::move(xs));
         dock->setTracks(tracks);
       };
+      st->onOwn = [&](const char* k, double v, int phase) { if (phase >= 2) dock->trackKey(1, std::string(k) == "gain" ? "trim" : k, fm::Value::num(v)); };
       dock->toggleTrack = [&](int t, const char* k) { toggles.push_back(std::to_string(t) + k); };
       SkRect sr = st->winRect();
       check(st->describe() == "track strip Bass" && sr.left() < ps[0]->winRect().left() && sr.height() > 200,

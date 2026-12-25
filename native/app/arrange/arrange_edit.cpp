@@ -395,7 +395,7 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
       if (on) showKnobLane(pid);
       else if (fSong->showLane(ti, key, false)) edited(false);
     };
-    if (k.kind == song::Knob::Vol || k.kind == song::Knob::Pan) { out.push_back(m); continue; }
+    if (k.kind == song::Knob::Vol || k.kind == song::Knob::Pan || k.kind == song::Knob::Own) { out.push_back(m); continue; }
     if (k.kind == song::Knob::Send) { m.label = k.label.substr(std::string("Send to ").size()); sends.kids.push_back(m); continue; }
     const std::string id = k.kind == song::Knob::Mod ? k.pid.substr(0, k.pid.size() - k.key.size()) : k.pid.substr(0, k.pid.rfind(':'));
     if (id != dev) {

@@ -180,7 +180,7 @@ static void quiesce() {
 }
 
 // task NB, live knobs: {"cmd":"params","seq":N,"list":"[...]"} (the list as JSON text: commands are flat objects). Each entry:
-// {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"(the master)|"fx"|"inst","v":<number>,"i":<the scene's fx index>,"p":{...}}.
+// {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"(the master)|"fx"|"inst","v":<number>,"i":<the scene's fx index> (or "d":"<the device's id>"),"p":{...}}.
 // Resolved here against the playing project, applied by the device's thread at its next callback. Unknown nodes or
 // devices are named in the answer (the page then sends the whole project again).
 static std::string queueParams(const std::string& list, uint64_t seq) {
@@ -199,9 +199,9 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
         else if ((k == "panl" || k == "panr") && !mst) { pm.kind = k == "panl" ? PK_PANL : PK_PANR; pm.v = e["v"].num(k == "panl" ? -1 : 1); }   // split stereo pan
         else if (k == "gain" && mst) { pm.kind = PK_MASTER; pm.v = e["v"].num(1); }
         else if (k == "fx") {
-            const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[pm.node].fxMap; const int i = (int)e["i"].num(-1);
-            if (i < 0 || i >= (int)mp.size() || mp[i] < 0 || e["p"].t != JValue::Object) { miss += (miss.empty() ? "" : ",") + jstr(id + " fx " + std::to_string(i)); continue; }
-            pm.kind = PK_FX; pm.slot = mp[i]; pm.p = e["p"];
+            const std::string d = e["d"].str(); const int i = (int)e["i"].num(-1), sl = fxSlot(g, pm.node, d, i);
+            if (sl < 0 || e["p"].t != JValue::Object) { miss += (miss.empty() ? "" : ",") + jstr(id + " fx " + (d.empty() ? std::to_string(i) : d)); continue; }
+            pm.kind = PK_FX; pm.slot = sl; pm.p = e["p"];
         }
         else if (k == "inst" && !mst && g->nodes[pm.node].inst && e["p"].t == JValue::Object) { pm.kind = PK_INST; pm.p = e["p"]; }
         else if (k == "send" && !mst) {   // task NB send lanes: {"n":"<return>","k":"send","from":"<track>","v":level}
@@ -219,6 +219,6 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
 }
 
 // task NB, automation in the engine: {"cmd":"auto","list":"[...]"} replaces every lane. A lane:
-// {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"|"fx"|"inst"|"send"(0.45: "n" the return, "from" the sending track),"i":<the scene's fx index>,"key":"<knob>",
+// {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"|"fx"|"inst"|"send"(0.45: "n" the return, "from" the sending track),"i":<the scene's fx index> (or "d":"<the device's id>"),"key":"<knob>",
 //  "pts":[beat,value,curve, ...] (values 0..1 as the page draws them, curve as the page's crvF), "map":[raw at 0, ..., raw at 1]
 // (the knob's own scale sampled evenly: the page's spec.v, so the engine needs no table of scales)}.

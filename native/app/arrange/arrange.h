@@ -1017,6 +1017,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void rowLookChanged(int track, bool clipsToo);  // a track's header (and its row of clips) shows something else: redraw only that
   // after Mute / Solo: the tracks' levels go to the engine as live values (was, wasHeard = Song::liveVols and heard before)
   void sendLevels(const std::vector<double>& was, const std::vector<char>& wasHeard);
+  void levelsNow(const std::vector<double>& was);  // the match of a compare changed: the levels that differ from `was` (Song::liveVols)
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio

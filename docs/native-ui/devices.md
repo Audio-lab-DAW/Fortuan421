@@ -496,7 +496,19 @@ Ilja: "a little bit more clean and simple, but also have more features at the sa
 - **Sends** go through `ArrangeScreen::turnKnob` like a controller's, so lanes, Touch / Latch and a send's first connection
   work as elsewhere. The two rows are the sends in use first, then the song's other returns; the menu brings another one.
 - **Dots** are automation as on the dials: red = a lane moves it, a ring = its lane is off, a click shows the lane.
-- **Auto gain** hears three seconds of sound and sets Gain once: -18 dB on average, no peak over -6 dB.
+- **Gain and Width** are knobs like any other (`Knob::Own`, `t:<track>:gain`, `t:<track>:width`): live in the hand, with lanes,
+  modulators and MIDI learn. For the engine they are two `util` devices of the scene, found by their ids and not by their place:
+  `@in` before the devices (the Gain; `"front"` in `scene_load.h`) and `@own` behind them (Width, phase, Bass mono). At rest,
+  with nothing moving them, neither is there (`Builder::ownBefore`, `ownBehind`); the first turn loads the scene again, as a
+  closed send does (`Song::sendLinks`).
+- **Where the Gain sits** (GP1): before the devices, so it drives them. A song from before 1.859 that uses its Gain keeps it
+  behind them and sounds the same (`trim` without `trimIn`, `Builder::gainFront`); the Gain's right-click menu moves it. A
+  freeze with the effects has the Gain before them in the recording.
+- **Same loudness** (`=`, `Song::even`): each version is turned by what its devices add, so Dry, A and B are judged by their
+  sound. It is heard while the version plays (`AppCore::evenStep`, the levels at the devices): matched after half a second,
+  final after seven. Only what you hear: not in the song, an undo step or an export.
+- **Auto gain** hears three seconds of sound and sets Gain once: -18 dB on average, no peak over -6 dB. Before the devices it
+  hears what goes into them, else the track behind its fader, with the fader taken out.
 - The app's side is `AppCore::wireStrip`.
 
 ## Devices dock (`dock.h`, `song_link.h`)

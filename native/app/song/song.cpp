@@ -502,6 +502,26 @@ void Song::commitRoot(const Value& R, const char* label) {
   tx.commit();
 }
 
+void Song::setEven(const std::string& id, bool on) {
+  if (!on) { even.erase(id); return; }
+  even[id];
+  readEven();
+}
+void Song::readEven() {
+  if (even.empty()) return;
+  const Value T = value().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i)
+    if (auto e = even.find(text(T.at(i).get("id"))); e != even.end()) {
+      e->second.b = text(T.at(i).get("fxAB").get("cur")) == "b";
+      e->second.dry = fm::scene::truthy(T.at(i).get("fxByp"));
+    }
+}
+double Song::fairGain(const std::string& id) const {
+  const auto f = fair.find(id);
+  const auto e = even.find(id);
+  return (f == fair.end() ? 1 : f->second.gain) * (e == even.end() || e->second.dry ? 1 : std::pow(10, e->second.db[e->second.b] / 20));
+}
+
 double Song::vcaGain(const Track& t) const {
   const double f = fairGain(t.id);
   if (t.vca.empty()) return f;
@@ -807,6 +827,7 @@ void Song::rebuild() {
     for (auto& t : tracks) if (t.id == it->first) for (auto& f : t.fx) off = off || (f.id == it->second.fx && !f.on);
     it = off ? std::next(it) : fair.erase(it);
   }
+  readEven();
 }
 
 void Song::setTrackKey(int track, const char* key, Value v) {
@@ -1308,13 +1329,13 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
   const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
   Value sc = sceneFrom(playSides ? now : withoutSides(now), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
-  if (fair.empty() && mpeTracks.empty()) return sc;
+  if (fair.empty() && even.empty() && mpeTracks.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
     Value n = N.at(i);
     if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(8));  // the most the engine has
-    const double g = fair.empty() ? 1 : fairGain(std::string(n.get("id").str()));
+    const double g = fair.empty() && even.empty() ? 1 : fairGain(std::string(n.get("id").str()));
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }
@@ -1404,7 +1425,8 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     }
     if (!member && !(P.fx && P.level)) {
       t = fm::objWith(fm::objWith(t, fm::key("vol"), Value::num(1)), fm::key("pan"), Value::num(0));
-      for (const char* k : {"split", "sends", "vca", "trim", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
+      for (const char* k : {"split", "sends", "vca"}) t = fm::objWithout(t, fm::key(k));
+      t = fm::objWith(t, fm::key("ownLive"), Value::str(!P.fx || !fm::scene::Builder::gainFront(t) ? "all" : "behind"));  // (a Gain before the effects is a part of their sound)
     }
     if (!P.clips.empty()) {
       std::vector<Value> cl;
