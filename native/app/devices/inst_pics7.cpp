@@ -1,8 +1,9 @@
-// Fortuan Native: the own pictures of group G5, the creative instruments (25 Dec 2026; see inst_pics.h): Starlings.
+// Fortuan Native: the own pictures of group G5, the creative instruments (25 Dec 2026; see inst_pics.h): Starlings, Butterfly.
 #include <array>
 
 #include "core/note_name.h"
 #include "devices/inst_pics_kit.h"
+#include "../engine/core/chaos.h"
 #include "../engine/core/flock.h"
 
 namespace fn::dev {
@@ -151,6 +152,168 @@ bool skyPress(const DeviceDef& d, const DeviceState& s, SkSize z, SkPoint p, Pic
 }
 double skyTail(const DeviceDef& d, const DeviceState& s) { return std::min(12., V{d, s}("rel", 1.8) * 1.2); }
 
+
+// ================================================================================================= Butterfly: the path itself, from where the cycle begins
+constexpr SkColor kFlyGround = 0xff160d1c, kFlyInk = 0xffffd3ea;
+namespace ch = al::chaos;
+using Flight = ch::State<double>;
+
+struct Air {                                            // where the path stands in the picture
+  float w, h, base, cx, cy, r;
+  bool hangs;                                           // the pendulum hangs down, the others stand up
+  Air(SkSize z, int path) : w(z.width()), h(z.height()), base(z.height() - 22), cx(w / 2), cy(base / 2 + 2), r(std::min(w * .4f, base * .43f)), hangs(path == ch::Pendulum) {}
+  SkPoint at(double u, double v) const { return {cx + (float)u * r * 1.12f, cy + (float)(hangs ? v : -v) * r}; }
+  float t0() const { return 58; }
+  float t1() const { return w - 40; }
+};
+int pathOf(const V& v) { const std::string p = v.text("path", "fly"); return p == "spiral" ? 1 : p == "pend" ? 2 : 0; }
+int turnsOf(const V& v) { return (int)clampd(std::atoi(v.text("turns", "1").c_str()), 1, 6); }
+template <int P> void flyOn(SkPathBuilder& b, const Air& A, Flight s, int turns, const ch::Climate& c, Flight* end) {
+  const int n = turns * 56;
+  const double k = c.k, sc = c.scale, dt = c.turn / 56;
+  for (int i = 0; i <= n; ++i) {
+    double u, v;
+    ch::seen<P, double>(s, k, sc, u, v);
+    if (!(std::fabs(u) + std::fabs(v) < 20)) break;     // it flew away
+    const SkPoint q = A.at(u, v);
+    if (i) b.lineTo(q); else b.moveTo(q);
+    if (i < n) s = ch::rk4<P, double>(s, dt, k);
+  }
+  if (end) *end = s;
+}
+SkPath flight(const Air& A, int path, const Flight& from, int turns, double heat, Flight* end = nullptr) {
+  SkPathBuilder b;
+  const ch::Climate c = ch::climate(path, heat);
+  if (path == 0) flyOn<0>(b, A, from, turns, c, end);
+  else if (path == 1) flyOn<1>(b, A, from, turns, c, end);
+  else flyOn<2>(b, A, from, turns, c, end);
+  return b.detach();
+}
+Flight startOf(int path, double place, double heat) {
+  const ch::State<float> s = ch::Places::get().start(path, place, ch::climate(path, heat));
+  return {s.a, s.b, s.c, s.d};
+}
+SkPoint seenAt(const Air& A, int path, const Flight& s, double heat) {
+  const ch::Climate c = ch::climate(path, heat);
+  const double k = c.k, sc = c.scale;
+  double u, v;
+  if (path == 0) ch::seen<0, double>(s, k, sc, u, v);
+  else if (path == 1) ch::seen<1, double>(s, k, sc, u, v);
+  else ch::seen<2, double>(s, k, sc, u, v);
+  return A.at(u, v);
+}
+SkPoint earAt(const Air& A, double view, double off) {  // the side the path is heard from
+  const double t = (view + off) * 3.14159265;
+  return {A.cx + (float)std::cos(t) * A.r * 1.28f, A.cy - (A.hangs ? -1 : 1) * (float)std::sin(t) * A.r * 1.08f};
+}
+void pendulum(SkCanvas* c, const Air& A, const Flight& s, float alpha) {
+  const SkPoint o = A.at(0, 0), m = A.at(.5 * std::sin(s.a), .5 * std::cos(s.a)), e = A.at(.5 * (std::sin(s.a) + std::sin(s.b)), .5 * (std::cos(s.a) + std::cos(s.b)));
+  SkPaint p = stroke(white(alpha), 2);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawLine(o, m, p);
+  c->drawLine(m, e, p);
+  c->drawCircle(o, 2.5f, fill(white(alpha)));
+  c->drawCircle(m, 4, fill(white(alpha)));
+}
+void glowing(SkCanvas* c, const SkPath& p, SkColor col, float alpha) {  // two strokes in place of a blur
+  c->drawPath(p, stroke(withAlpha(col, alpha * .18f), 5));
+  c->drawPath(p, stroke(withAlpha(mix(col, kFlyInk, .35f), alpha), 1.4f));
+}
+void flyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  const int path = pathOf(v), turns = turnsOf(v);
+  const Air A(z, path);
+  const double heat = v("heat", 40) / 100, place = v("place", 20) / 100, chaos = v("chaos") / 100;
+  c->drawRect(SkRect::MakeSize(z), fill(wellGround(kFlyGround)));
+  // the sky it can fly in: twelve turns of the free path
+  const SkPath all = memo<SkPath>(fmt("bfly|%d|%.3f|%.0f|%.0f", path, heat, z.width(), z.height()), [&] { return flight(A, path, startOf(path, 0, heat), 12, heat); });
+  c->drawPath(all, stroke(withAlpha(a.col, a.thumb ? .2f : .13f), 1));
+  const Flight s0 = startOf(path, place, heat);
+  if (!a.under) {                                       // what one cycle of the note flies, and what the next ones make of it
+    const double loose = std::pow(chaos, 1.6);
+    Flight s = s0, e{};
+    std::vector<SkPath> rounds;
+    for (int i = 0; i < (loose > 0 ? 6 : 1); ++i) {
+      rounds.push_back(flight(A, path, s, turns, heat, &e));
+      auto pull = [&](double q, double w) { const double g = (q - w) * loose; return std::isfinite(g) && std::fabs(g) < 1e3 ? w + g : w; };
+      s = {pull(e.a, s0.a), pull(e.b, s0.b), pull(e.c, s0.c), pull(e.d, s0.d)};
+    }
+    for (size_t i = rounds.size(); i-- > 1;) c->drawPath(rounds[i], stroke(withAlpha(a.col, .42f - .055f * (float)i), 1));
+    glowing(c, rounds[0], a.col, .95f);
+    if (path == ch::Pendulum && !a.thumb) pendulum(c, A, s0, .5f);
+  }
+  if (a.thumb) return;
+  // from both sides it is heard: left and right
+  const double view = v("view") / 100, side = v("width", 40) / 100 * (v("uni", 1) > 1.5 ? .5 : .85) / 3.14159265;
+  for (int q = -1; q <= 1; q += 2) {
+    const SkPoint e = earAt(A, view, q * side);
+    c->drawCircle(e, 2.5f, fill(white(.5f)));
+    if (side > .03) text(c, a, q < 0 ? "R" : "L", e.x() + (e.x() - A.cx) * .06f, e.y() + (e.y() - A.cy) * .09f + 3, white(.5f), 9, 1);
+  }
+  const float y = A.base + 11, x = A.t0() + (A.t1() - A.t0()) * (float)chaos;
+  hline(c, A.base, 0, z.width(), stroke(white(.1f), 1));
+  text(c, a, "On the leash", 10 - 4, y + 3, white(.55f), 9);
+  text(c, a, "Free", z.width() - 8, y + 3, white(.55f), 9, 2);
+  hline(c, y, A.t0() + 8, A.t1(), stroke(white(.22f), 1.5f));
+  hline(c, y, A.t0() + 8, std::max(A.t0() + 8, x), stroke(a.col, 1.5f));
+}
+struct Rounds { std::vector<std::pair<Flight, double>> was; double seen = -1; };
+void flyMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the engine's own cycles: each path from where it really began
+  const Heard& H = *a.heard;
+  if (H.report.empty()) return;
+  const int path = (int)clampd(H.rep(1), 0, 2), turns = (int)clampd(H.rep(2), 1, 6);
+  const double heat = clampd(H.rep(3), 0, 1);
+  const float loud = (float)clampd(H.rep(0), 0, 1);
+  const Air A(z, path);
+  if (!H.kept) H.kept = std::make_shared<Rounds>();
+  Rounds& K = *std::static_pointer_cast<Rounds>(H.kept);
+  const Flight s{H.rep(5), H.rep(6), H.rep(7), H.rep(8)};
+  if (K.was.empty() || K.was.back().first.a != s.a || K.was.back().first.b != s.b) { K.was.push_back({s, H.now}); if (K.was.size() > 5) K.was.erase(K.was.begin()); }
+  const float lit = .2f + .8f * std::sqrt(loud);
+  for (size_t i = 0; i + 1 < K.was.size(); ++i) {
+    const float old = (float)clampd(1 - (H.now - K.was[i + 1].second) / .25, 0, 1);
+    if (old > .02f) c->drawPath(flight(A, path, K.was[i].first, turns, heat), stroke(withAlpha(a.col, .45f * old * lit), 1));
+  }
+  glowing(c, flight(A, path, s, turns, heat), a.col, lit);
+  Flight now = s;                                       // a point that flies the same path slowly enough to see
+  const double go = std::fmod(H.now * .55, 1.0) * turns;
+  const int whole = (int)go;
+  if (whole > 0) flight(A, path, s, whole, heat, &now);
+  const ch::Climate cl = ch::climate(path, heat);
+  const int n = (int)((go - whole) * 56);
+  const double k = cl.k, dt = cl.turn / 56;
+  for (int i = 0; i < n; ++i) now = path == 0 ? ch::rk4<0, double>(now, dt, k) : path == 1 ? ch::rk4<1, double>(now, dt, k) : ch::rk4<2, double>(now, dt, k);
+  if (path == ch::Pendulum) pendulum(c, A, now, .3f + .5f * loud);
+  const SkPoint p = seenAt(A, path, now, heat);
+  if (p.isFinite()) c->drawCircle(p, 3.5f, fill(white(lit)));
+}
+void flyHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  const int path = pathOf(v);
+  const Air A(z, path);
+  const double heat = v("heat", 40) / 100, place = v("place", 20), chaos = v("chaos"), view = v("view") / 100;
+  const SkPoint p = seenAt(A, path, startOf(path, place / 100, heat), heat);
+  o.push_back(handle("place", p.x(), p.y(), kFlyInk, "Place " + pct(place), {"place"}, [=](DeviceState& s, SkPoint q, SkPoint) {  // the nearest point of the path, rather one that isn't far along
+    double best = 1e18, at = place;
+    for (int i = 0; i <= 380; ++i) {
+      const double t = i / 380.;
+      const SkPoint e = seenAt(A, path, startOf(path, t, heat), heat) - q;
+      const double far1 = e.x() * e.x() + e.y() * e.y() + 900 * std::fabs(t - place / 100);
+      if (far1 < best) { best = far1; at = t * 100; }
+    }
+    s.v["place"] = std::round(at * 10) / 10;
+  }));
+  const float per = 100 / (A.t1() - A.t0() - 8);
+  o.push_back(handle("chaos", A.t0() + 8 + (float)chaos / per, A.base + 11, kFlyInk, "Chaos " + pct(chaos), {"chaos"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["chaos"] = clampd(std::round(chaos + q.x() * per), 0, 100); }));
+  const SkPoint e = earAt(A, view, 0);
+  o.push_back(handle("view", e.x(), e.y(), kWarm, "View " + pct(view * 100), {"view"}, [=](DeviceState& s, SkPoint q, SkPoint) {
+    double t = std::atan2((double)(A.cy - q.y()) * (A.hangs ? -1 : 1) / 1.08, (double)(q.x() - A.cx) / 1.28) / 3.14159265;
+    if (t < 0) t += t < -.5 ? 1 : 0;
+    s.v["view"] = std::round(clampd(t, 0, 1) * 100);
+  }));
+}
+double flyTail(const DeviceDef& d, const DeviceState& s) { return std::min(12., V{d, s}("rel", .3) * 1.2); }
+
 }  // namespace
 
 void addPics7(std::map<std::string, InstPic>& o) {
@@ -161,6 +324,13 @@ void addPics7(std::map<std::string, InstPic>& o) {
   st.press = skyPress;
   st.move = skyMove;
   st.tail = skyTail;
+
+  InstPic& fl = o["bfly"];
+  fl.width = 320;
+  fl.paint = flyPaint;
+  fl.handles = flyHandles;
+  fl.move = flyMove;
+  fl.tail = flyTail;
 }
 
 }  // namespace fn::dev

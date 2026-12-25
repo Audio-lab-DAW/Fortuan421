@@ -88,6 +88,52 @@ DEVICES['starl'] = dict(
     ])
 
 
+# ------------------------------------------------------------------------------------------------- Butterfly
+SYNC = [('off', 'Free'), ('8', '8 bars'), ('4', '4 bars'), ('2', '2 bars'), ('1', '1 bar'), ('1/2', '1/2'), ('1/4', '1/4'), ('1/8', '1/8'), ('1/16', '1/16')]
+DEVICES['bfly'] = dict(
+    name='Butterfly', group='Synths', color='#ff6fb5',
+    desc='A synth that runs on chaos, on a leash. A point flies along the famous butterfly, a folded spiral or a double pendulum, and every cycle of the note pulls it back: short, a clean tone in tune; longer, it growls, tears and flies free.',
+    p=[dial('chaos', 'Chaos', 0, 100, 0, '%'), dial('place', 'Place', 0, 100, 20, '%'), dial('heat', 'Heat', 0, 100, 40, '%'), dial('seam', 'Seam', 0, 100, 15, '%'),
+       dial('view', 'View', 0, 100, 0, '%'), dial('penv', 'Place sweep', -100, 100, 0, '%'), dial('flyr', 'Fly rate', .02, 12, .2, 'Hz', 1), dial('flya', 'Fly', 0, 100, 0, '%'),
+       dial('uni', 'Unison', 1, 7, 1, 'n'), dial('det', 'Detune', 0, 60, 12, 'ct'), dial('spread', 'Spread', 0, 100, 10, '%'), dial('width', 'Width', 0, 100, 40, '%'),
+       dial('drive', 'Drive', 0, 100, 0, '%'), dial('cut', 'Bright', 30, 20000, 6000, 'Hz', 1), dial('res', 'Resonance', 0, 100, 10, '%'), dial('ktrk', 'Key track', 0, 100, 40, '%'),
+       dial('fenv', 'Sweep', -100, 100, 0, '%'), dial('fdec', 'Sweep time', .01, 10, .5, 's', 1), dial('att', 'Attack', .001, 10, .005, 's', 1), dial('dec', 'Decay', .01, 10, .6, 's', 1),
+       dial('sus', 'Sustain', 0, 100, 80, '%'), dial('rel', 'Release', .01, 15, .3, 's', 1), dial('sub', 'Ground', 0, 100, 0, '%'), dial('glide', 'Glide', 0, 4, 0, 's'),
+       dial('space', 'Space', 0, 100, 15, '%'), dial('vsens', 'Velocity', 0, 100, 50, '%'), dial('tune', 'Tune', -24, 24, 0, 'st'), dial('fine', 'Fine', -100, 100, 0, 'ct'),
+       dial('gain', 'Volume', -24, 12, 0, 'dB')],
+    sel=[choice('path', 'Path', [('fly', 'Butterfly'), ('spiral', 'Spiral'), ('pend', 'Pendulum')], 'fly'),
+         choice('turns', 'Turns', [(n, n) for n in ('1', '2', '3', '4', '6')], '1'),
+         choice('ft', 'Filter', [('lp24', 'Low-pass 24'), ('lp12', 'Low-pass 12'), ('bp', 'Band-pass'), ('hp', 'High-pass')], 'lp24'),
+         choice('flys', 'Fly in time', SYNC, 'off'), choice('subo', 'Ground at', [('0', 'The note'), ('1', '1 octave down'), ('2', '2 octaves down')], '1'),
+         choice('play', 'Play', [('poly', 'Chords'), ('mono', 'One note, legato')], 'poly')],
+    presets=[
+        ('init', 'Default', 'Init', {}),
+        ('shortleash', 'Short Leash', 'Bass', dict(turns='2', place=12, chaos=8, drive=25, cut=260, res=18, fenv=42, fdec=.12, att=.001, dec=.09, sus=0, rel=.05, sub=60, space=0, width=10, seam=10, play='mono')),
+        ('tornbass', 'Torn Bass', 'Bass', dict(turns='3', place=46, chaos=34, heat=60, drive=70, cut=900, res=22, fenv=25, fdec=.18, att=.001, dec=.11, sus=0, rel=.06, sub=70, space=4, width=35, seam=6)),
+        ('snarl', 'Snarl', 'Bass', dict(path='pend', turns='4', place=30, chaos=14, heat=75, drive=55, cut=520, res=48, fenv=55, fdec=.09, att=.001, dec=.1, sus=0, rel=.05, sub=55, space=0, width=20, seam=8, penv=35)),
+        ('stillair', 'Still Air', 'Sub bass', dict(path='spiral', place=8, heat=0, seam=60, cut=140, res=0, ktrk=60, att=.002, dec=.14, sus=20, rel=.06, sub=100, subo='0', space=0, width=0, fenv=15, fdec=.04)),
+        ('spirallead', 'Spiral Lead', 'Lead', dict(path='spiral', turns='3', place=34, chaos=10, heat=55, uni=3, det=11, spread=16, drive=20, cut=2400, res=20, fenv=22, fdec=.3, dec=.5, sus=80, rel=.22, sub=28, glide=.05, space=24, width=55, play='mono')),
+        ('stormlead', 'Eye of the Storm', 'Lead', dict(turns='2', place=62, chaos=26, heat=68, drive=48, cut=3800, res=12, dec=.6, sus=85, rel=.25, sub=30, glide=.08, space=28, width=70, flya=14, flyr=4.6, play='mono')),
+        ('silverwire', 'Silver Wire', 'Lead', dict(path='pend', turns='1', place=18, heat=35, uni=5, det=17, spread=22, cut=3000, res=8, fenv=18, fdec=.4, att=.012, dec=.6, sus=78, rel=.3, sub=24, space=32, width=90)),
+        ('weather', 'Slow Weather', 'Pad', dict(turns='2', place=40, uni=5, det=14, spread=35, flya=30, flyr=.07, seam=40, cut=1300, res=6, att=.9, dec=2, sus=90, rel=2.8, sub=22, space=55, width=90, chaos=6)),
+        ('foldedsky', 'Folded Sky', 'Pad', dict(path='spiral', turns='4', place=55, heat=30, uni=4, det=10, spread=28, flya=22, flyr=.11, seam=55, cut=2000, res=12, fenv=-20, fdec=3, att=1.4, dec=2, sus=92, rel=3.4, sub=18, space=60, width=100)),
+        ('twomoons', 'Two Moons', 'Pad', dict(path='pend', turns='2', place=70, heat=20, uni=7, det=20, spread=45, flya=26, flyr=.05, seam=70, cut=800, res=10, att=.6, dec=2, sus=88, rel=2.4, sub=30, space=48, width=80, view=35)),
+        ('pinned', 'Pinned', 'Pluck', dict(turns='3', place=25, cut=700, res=24, fenv=58, fdec=.11, att=.001, dec=.22, sus=0, rel=.09, sub=18, space=14, width=60, penv=30, uni=2, det=7, spread=12)),
+        ('glasswing', 'Glasswing', 'Pluck', dict(path='spiral', turns='1', place=74, heat=10, seam=35, cut=4200, res=6, fenv=35, fdec=.2, att=.001, dec=.42, sus=0, rel=.25, sub=12, space=34, width=90, uni=3, det=6, spread=8, tune=12)),
+        ('mothkeys', 'Moth Keys', 'Keys', dict(path='pend', turns='1', place=8, heat=12, seam=45, cut=1500, res=4, fenv=30, fdec=.5, att=.002, dec=1.8, sus=14, rel=.35, sub=22, space=24, width=50, uni=2, det=5, spread=6, vsens=75)),
+        ('strangebell', 'Strange Bell', 'Bell', dict(turns='6', place=83, heat=70, view=48, seam=24, cut=7000, res=0, fenv=20, fdec=.8, att=.001, dec=2.6, sus=0, rel=1.6, sub=0, space=48, width=85, penv=-25, drive=0)),
+        ('silkthread', 'Silk Thread', 'Strings', dict(turns='1', place=52, uni=7, det=16, spread=24, seam=18, cut=2700, res=4, att=.22, dec=1, sus=92, rel=.8, sub=10, space=44, width=95, flya=8, flyr=5.2)),
+        ('chrysalis', 'Chrysalis Organ', 'Organ', dict(path='spiral', turns='2', place=5, heat=0, seam=80, cut=5200, res=0, att=.006, dec=.1, sus=100, rel=.08, sub=45, space=30, width=60, uni=2, det=4, spread=4, flya=6, flyr=6.4)),
+        ('stormbrass', 'Storm Brass', 'Brass', dict(turns='1', place=30, chaos=5, heat=58, uni=3, det=9, spread=10, drive=30, cut=700, res=10, fenv=42, fdec=1.2, att=.04, dec=.9, sus=80, rel=.2, sub=20, space=26, width=60)),
+        ('stung', 'Stung', 'Stab', dict(path='pend', turns='3', place=60, chaos=12, heat=55, uni=4, det=18, spread=30, drive=35, cut=1100, res=26, fenv=50, fdec=.22, att=.001, dec=.38, sus=0, rel=.18, sub=24, space=52, width=100)),
+        ('flutter', 'Flutter', 'Arp', dict(turns='4', place=15, cut=1600, res=30, fenv=34, fdec=.08, att=.001, dec=.14, sus=0, rel=.07, sub=10, space=30, width=80, flya=70, flys='1', seam=20, uni=2, det=8, spread=40)),
+        ('offleash', 'Off the Leash', 'Texture', dict(chaos=100, heat=45, uni=5, det=30, spread=100, cut=1800, res=15, att=.8, dec=2, sus=90, rel=3, space=65, width=100, tune=-12)),
+        ('rust', 'Swinging Rust', 'Texture', dict(path='pend', turns='6', chaos=62, heat=90, uni=3, det=40, spread=80, drive=40, cut=1200, res=38, ft='bp', att=.5, dec=2, sus=95, rel=2.5, space=50, width=100, flya=60, flyr=.09)),
+        ('letgo', 'Let Go', 'FX', dict(path='spiral', turns='6', chaos=45, heat=85, place=0, penv=100, fdec=4, drive=60, cut=400, fenv=80, res=35, uni=5, det=24, spread=60, att=.02, dec=3, sus=70, rel=1.5, sub=30, space=55, width=100)),
+        ('hurricane', 'Hurricane', 'FX', dict(turns='6', chaos=80, heat=100, ft='hp', cut=300, res=30, fenv=45, fdec=6, uni=7, det=60, spread=100, drive=30, att=1.5, dec=3, sus=90, rel=2, space=60, width=100, flya=100, flyr=.3)),
+    ])
+
+
 # ------------------------------------------------------------------------------------------------- upgrade U2: the motion Flock of the Vector devices
 # (native/engine/core/flock.h): the third choice of Motion, and presets that show it. Each starts from one that was there.
 FLOCK_CHOICE = ['k', 'Flock']

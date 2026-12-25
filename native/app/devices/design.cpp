@@ -134,6 +134,10 @@ const Line kLines[] = {
      "Flock > Flight: c:sky / tog! + rest* rng | Landing: c:lsync / c:start / land* glide | Birds: birds* oct / det vib | Chord: c:src / c:play / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Colour: tone! + vary | Filter: cut* res / fenv fdec | Voice: vox / vow | Layers: air= sub= | Envelope: att ^ dec / sus rel | Hand: vsens= leave="
      " || Place > Room: space! + depth* width | Hawk: hk* / hx hy | Tune: tune= fine= seed="},
+    {"bfly", true,
+     "Path > Leash: c:path / chaos! + place* heat* | Cycle: c:turns / seam* view | Flight: c:flys / flya* flyr / penv | Many: uni* det* / spread width | ~Output: gain*"
+     " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
+     " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},
