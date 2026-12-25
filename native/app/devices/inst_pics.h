@@ -132,9 +132,11 @@ bool penMove(const DeviceDef& d, DeviceState& s, PicUi& u, SkSize z, SkPoint p, 
 bool penUp(const DeviceDef& d, DeviceState& s, PicUi& u, std::vector<std::string>& keys);
 bool penReset(const DeviceDef& d, DeviceState& s, const PicUi& u, std::vector<std::string>& keys);
 
-// the song's tempo, for pictures drawn in note lengths (Psy Bass, Fractal)
-void setPicTempo(double bpm);
+// the song's tempo, for pictures drawn in note lengths (Psy Bass, Fractal) and dials held to one (note_lengths.h); moves: the
+// song has tempo changes, and this is its first tempo
+void setPicTempo(double bpm, bool moves = false);
 double picTempo();
+bool picTempoMoves();
 // the song's key (-1 = none), for the Sing Synth's picture
 void setPicKey(int root, const std::string& scale);
 int picKeyRoot();                 // the song's key as pictures see it: -1 = the song has none

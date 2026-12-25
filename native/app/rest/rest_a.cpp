@@ -270,7 +270,7 @@ void installA(AppCore& app, Reg& C) {
   tog("midi.mpe", "MPE input on or off", "Edit", "mpe polyphonic expression", "midi.mpe", false,
       "MPE input is on: every finger bends and presses its own note (channels 2 to 16)", "MPE input is off");
   tog("view.midiio", "MIDI In / Out display on or off", "View", "midi in out activity display", "view.midiio", true,
-      "MIDI In / Out display is on", "MIDI In / Out display is off");
+      "MIDI In / Out display is on: two small lights in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,
       "Loop recording of notes: every pass goes into one take (overdub)", "Loop recording of notes: every pass becomes its own take lane");
   // core/app_settings.cpp tells the engine

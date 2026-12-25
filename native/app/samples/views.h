@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
 #include "devices/browser_columns.h"
 #include "devices/browser_list.h"
@@ -27,6 +28,7 @@ class SampleHost {
   // Preview: rate = playback rate for the song's tempo (1 = as recorded). false = no preview voice (why says so).
   virtual bool preview(const Sample& s, double rate, std::string* why) = 0;
   virtual void stopPreview() {}
+  virtual int sounding() { return -1; }  // the number of the sound heard now, -1 = none
   // To a track: the sample as an audio clip on the selected track at the playhead. false + why when it cannot.
   virtual bool insert(const Sample& s, std::string* why) = 0;
   // To Sampler: the sample on every key of a new Sampler track. false + why when it cannot.
@@ -53,6 +55,9 @@ class SampleBrowser : public ui::View {
   std::vector<std::string> shownPaths() const;
   bool similarMode() const { return !fSimTo.empty() || fSimSong; }
   void previewSelected();
+  const ui::HeardSound& heard() const { return fHeard; }  // its row shows a turning cassette before the name
+  bool tick(double now) override;
+  void stilled() override { fHeard.stop(); }
   void insertSelected();
   void samplerSelected();
   bool songTempo = true;  // preview at the song's tempo
@@ -105,6 +110,8 @@ class SampleBrowser : public ui::View {
   ui::ScrollView* fCardScroll = nullptr;
   dev::BrowseList* fCards = nullptr;
   dev::ColumnsView* fColumns = nullptr;
+  ui::HeardSound fHeard;
+  void heardRow(bool all);  // draws its row again, or only the cassette in it
 };
 
 // opens the Sample browser window (a layer)

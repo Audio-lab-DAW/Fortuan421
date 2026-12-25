@@ -31,6 +31,7 @@ struct BrowseItem {
   std::string name, sub;           // sub: the device of a preset, what a sample is
   std::string group;               // Preset: its sound group
   std::string find;                // lower case, what a search looks through
+  std::string raw;                 // a plug-in's preset: its own name, when it is shown with a tidier one
   std::string peaks;               // Sound: its small wave
   bool fav = false;
   unsigned tags = 0;               // tagBit()s

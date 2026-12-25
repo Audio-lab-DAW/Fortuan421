@@ -18,6 +18,7 @@
 #include "devices/panel.h"
 #include "devices/pictures.h"
 #include "devices/plug_pics.h"
+#include "devices/plug_presets.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
@@ -44,7 +45,7 @@ std::string joined(const std::vector<std::string>& v) {
   for (auto& w : v) s += (s.empty() ? "" : " ") + w;
   return s;
 }
-int presetsIn(const DeviceDef& d) { return (int)d.presets.size(); }  // (one place: what the views count)
+int presetsIn(const DeviceDef& d) { return (int)presetCount(d); }
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr const char* kSay = " \xC2\xB7 ";
@@ -993,7 +994,8 @@ void BrowserDrawer::info() {
     const BrowseItem* it = pageMode() ? nullptr : current();
     fPane->show(previewOf(it));
     std::string t;
-    if (it) t = it->name + (it->sub.empty() ? "" : kSay + it->sub) + (it->group.empty() ? "" : kSay + it->group) + kSay;
+    if (it) t = it->name + (it->sub.empty() ? "" : kSay + it->sub) + (it->group.empty() ? "" : kSay + it->group) + kSay +
+                (it->raw.empty() ? "" : "its own name: " + it->raw + kSay);
     if (changing()) t += "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.";
     else if (fAskOn) t += "Double-click to add a track with it. Esc closes this without adding one.";
     else t += "Double-click to use it on the selected track. Right-click for favourite and colour tags.";
@@ -1315,9 +1317,10 @@ BrowseItem BrowserDrawer::itemOf(const DeviceDef& d) const {
 // every preset of every device the Browser offers, in the catalog's order. Groups that differ only by an s ("Pad", "Pads")
 // are one here
 void BrowserDrawer::makePresets() {
-  if (!fAll.empty() && fAllV == Catalog::pluginsVersion()) return;
+  if (!fAll.empty() && fAllV == Catalog::pluginsVersion() && fAllP == plugPresetsVersion()) return;
   fAll.clear();
   fAllV = Catalog::pluginsVersion();
+  fAllP = plugPresetsVersion();
   std::map<std::string, std::string> same;
   auto group = [&](const std::string& g) -> std::string {
     if (g.empty()) return "Other";
@@ -1329,7 +1332,7 @@ void BrowserDrawer::makePresets() {
   for (bool inst : {true, false})
     for (auto& g : Catalog::get().groups(inst))
       for (const DeviceDef* d : g.items) {
-        auto put = [&](const std::string& id, const std::string& name, const std::string& folder) {
+        auto put = [&](const std::string& id, const std::string& name, const std::string& folder, const std::string& raw = "") {
           BrowseItem it;
           it.kind = BrowseItem::Preset;
           it.def = d;
@@ -1338,11 +1341,13 @@ void BrowserDrawer::makePresets() {
           it.name = name;
           it.sub = d->name;
           it.group = folder;
-          it.find = lower(name + " " + d->name + " " + folder + " " + g.name);
+          it.find = lower(name + " " + d->name + " " + folder + " " + g.name + (raw.empty() ? "" : " " + raw));
+          it.raw = raw;
           fAll.push_back(std::move(it));
         };
         if (ownNames) for (auto& n : ownNames(*d)) put(kOwnPreset + n, n, "My presets");
         for (auto& p : d->presets) if (p.twin < 0) put(p.id, p.name, group(p.folder));
+        if (d->plug()) for (auto& p : plugPresets(d->type)) put(p.id, p.name, group(p.folder), p.raw);
       }
 }
 
@@ -1778,7 +1783,7 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
   items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it] { useItem(it, true); }});
-  if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.kind != BrowseItem::Saved && it.def->inst && onHear && !it.def->plug())
+  if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.kind != BrowseItem::Saved && it.def->inst && onHear && (!it.def->plug() || !it.preset.empty()))
     items.push_back({"Listen", [this, it] { if (it.kind == BrowseItem::Sound) sounds.hear(it.path); else onHear(*it.def, it.preset); }});
   items.push_back({"-"});
   ui::MenuItem f{it.fav ? "Take out of Favourites" : "Add to Favourites", [this, it] { favItem(it, !it.fav); }};
@@ -1802,7 +1807,7 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
       clearSearch();
       showTab(Presets);
     }});
-  } else if (it.kind == BrowseItem::Device && !it.def->presets.empty()) {
+  } else if (it.kind == BrowseItem::Device && presetCount(*it.def)) {
     items.push_back({"-"});
     items.push_back({"Show its presets", [this, d = it.def] {
       fKind = d->inst ? 1 : 2;

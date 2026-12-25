@@ -41,6 +41,7 @@ struct FilesHost {
   std::function<std::vector<std::string>()> sampleFolders;  // the sample library's
   std::function<void(const std::string& path)> hear;
   std::function<void()> hush;
+  std::function<int()> sounding;                            // the number of the sound heard now, -1 = none
   std::function<bool()> listen;                             // one click plays a sound
   std::function<void(bool)> setListen;
   std::function<void(const std::string& path)> addAudio;    // on the selected track, at the playhead
@@ -82,6 +83,8 @@ class FilesPage : public ui::View {
   struct Row { int kind = 0; std::string name, info, path, id; int depth = 0; bool open = false, folds = false; };
   enum { Folder, Audio, Song, Track, Note };
   std::vector<Row> rows() const;
+  std::string heardPath() const;  // the sound that shows the cassette now (tests)
+  double heardTurned() const;
   int rowOf(const std::string& name, int kind = -1) const;  // -1 = not in sight
   SkRect rowRect(int row) const;            // window points
   SkPoint foldAt(int row) const;            // its arrow, window points

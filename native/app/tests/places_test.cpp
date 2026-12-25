@@ -261,6 +261,27 @@ void whole(const std::string& out) {
   const int played = a.arr()->engine().previewsPlayed;
   a.click(a.at(a.row("kick")));
   check(P->selected() == a.row("kick") && a.arr()->engine().previewsPlayed == played + 1, "one click on a sound plays it");
+  {  // the sound that is heard shows a turning cassette (Ilja, 25 Dec 2026)
+    song::Engine& e = a.arr()->engine();
+    check(P->heardPath().empty(), "no sound is heard: no cassette");
+    e.testSounds = true;
+    a.click(a.at(a.row("snare 2")));
+    a.settle(0.2);
+    const double t0 = P->heardTurned();
+    a.png("02-heard-a.png");
+    a.settle(0.5);
+    check(P->heardPath().find("snare 2") != std::string::npos && P->heardTurned() > t0 + 0.3, "a sound that is heard: its cassette turns");
+    a.png("02-heard-b.png");
+    ui::Tween::instant = true;
+    const double t1 = P->heardTurned();
+    a.settle(0.3);
+    check(!P->heardPath().empty() && P->heardTurned() == t1, "Fewer animations: the cassette stands");
+    ui::Tween::instant = false;
+    e.testSounds = false;
+    a.settle(0.3);
+    check(P->heardPath().empty(), "the sound is over: its picture is back");
+    a.click(a.at(a.row("kick")));
+  }
   a.png("02-folder-open.png");
 
   // ---- a sound onto a track

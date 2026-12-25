@@ -5,7 +5,7 @@
 24 ai/stems.cpp
 47 arrange/analyser.cpp
 4 arrange/arrange.cpp
-5 arrange/arrange.h
+2 arrange/arrange.h
 15 arrange/arrange_edit.cpp
 1 arrange/audio_bar.cpp
 1 arrange/auto_editor.cpp
@@ -83,7 +83,7 @@
 7 devices/inst_pics6.cpp
 6 devices/inst_pics_kit.h
 2 devices/macros.cpp
-8 devices/mods.cpp
+7 devices/mods.cpp
 8 devices/mouth_kit.cpp
 10 devices/panel.cpp
 1 devices/panel.h
@@ -107,8 +107,8 @@
 1 frame/settings.cpp
 10 frame/settings_layout.cpp
 16 frame/settings_look.cpp
-18 frame/settings_pics.cpp
-20 frame/settings_playhead.cpp
+15 frame/settings_pics.cpp
+17 frame/settings_playhead.cpp
 6 frame/splash.cpp
 17 frame/time_machine.cpp
 72 frame/updater.cpp

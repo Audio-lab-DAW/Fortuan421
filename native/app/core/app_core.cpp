@@ -2,6 +2,7 @@
 #include "fn_version.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
+#include "arrange/loop_hand.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
@@ -25,6 +26,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -58,6 +60,7 @@
 #include "similar/install.h"
 #include "json.h"
 #include "pf421.h"
+#include "scene.h"
 
 namespace fn {
 
@@ -119,11 +122,17 @@ class SongHistory : public frame::HistoryModel {
   ui::ArrangeScreen* fA;
 };
 
+// a device of songNotesFx (model/scene.h) that asks for the song's key: every source but its own scale and "any note"
+bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off"; }
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
-  if (f.get("type").str() != "kstone") return false;
+  if (fm::scene::songNotesFx(f.get("type").str())) return songNotesInKey(f.get("p"));
   const fm::Value p = f.get("p");
+  // Tide: its bands on the song's notes; Tide Notes: its melody
+  if (f.get("type").str() == "tide") return !p.get("src").str().empty() && p.get("src").str() != "even";
+  if (f.get("type").str() == "ntide") return p.get("src").str() != "held" && p.get("src").str() != "off";
+  if (f.get("type").str() != "kstone") return false;
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
 }
@@ -137,6 +146,7 @@ bool usesProjectKey(const song::Song& s) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
+    if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
@@ -307,11 +317,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(act != 'c');
   };
   fDevices->toggleTrack = [this](int t, const char* k) {
-    fArr->toggleTrack(t, k);
+    fArr->pressFlag(*k == 'm' ? ui::ArrangeScreen::Flag::Mute : ui::ArrangeScreen::Flag::Solo, {t}, std::string_view(k) == "soloOther");
     if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->shown()));
   };
   fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
-  fDevices->record = [this] { fFrame->cmds.run("rec.arm"); };
+  fDevices->record = [this](bool other) { fFrame->cmds.run(other ? "rec.armOther" : "rec.arm"); };
   fDevices->armed = [this] { song::Song* s = fArr->song(); return s && fDevTrack >= 0 && fDevTrack < (int)s->tracks.size() && fArr->armed(s->tracks[(size_t)fDevTrack].id); };
   fDevices->selectTrack = [this](int t) { showDevices(true); if (isMasterAt(t)) fArr->selectMaster(); else fArr->selectTrack(t); };
   fDevices->changeStep = [this, from = std::make_shared<size_t>(0)](int phase) {  // Change: one undo step for the whole visit
@@ -402,9 +412,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
+    dev::setPicTempo(s->bpm, s->tempo.on());  // Psy Bass and Fractal draw note lengths, dials are held to them
     fDevices->setTracks(dev::tracksAndMaster(s->shown()));
     plugBases();
-    dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     const fm::Value key = s->value().get("prKey");
     const int keyWas = dev::picKeyRoot();
     const std::string scaleWas = dev::picKeyScale();
@@ -522,6 +532,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
                                [this] {
                                  fArr->phLook = frame::playheadLook(fFrame->prefs);
+                                 const SkColor was = ui::loopCol();
+                                 ui::setLoopColour(fFrame->prefs.text("arrange.loopColor"));
+                                 if (was != ui::loopCol()) fUi.invalidateAll();
                                  fArr->playheadLookChanged();
                                }});
   dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };
@@ -704,7 +717,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (const ctl::Mapping* m = maps.of(pid))
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
-  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
+  setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -1318,6 +1332,7 @@ void AppCore::timeUp() {
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
+  if (fDecks) fDecks->timeUp();
 }
 
 void AppCore::appShown(bool shown) {
@@ -1325,6 +1340,7 @@ void AppCore::appShown(bool shown) {
   fInBack = !shown;
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
+  if (shown && fDecks) fDecks->front();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
 }
@@ -1558,10 +1574,25 @@ void AppCore::browserSounds() {
   B->marksChanged();
 }
 
+void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
+  fDecks.reset();
+  decks::Actions::App a;
+  a.cmds = &fFrame->cmds;
+  a.model = fCtlModel.get();
+  a.follow = &fCtl->hub().follow();
+  a.arr = fArr;
+  a.notes = [this] { return ease::noteEditorHasKeys(*this); };
+  a.now = [] { return decks::Decks::clock(); };
+  fDecks = std::make_unique<decks::Decks>(*fFrame, fUi, std::move(a), std::move(s), [this] { fHost.wakeFromThread(); }, [this](const std::string& name) { return fHost.programRuns(name); }, [this](double s) { fHost.callLater(s); });
+  decks::decksOf() = fDecks.get();
+}
+
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
+  if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fPresets) fPresets->pump();
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }
