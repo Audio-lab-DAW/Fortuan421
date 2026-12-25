@@ -1,6 +1,7 @@
 // Fortuan Native (task RECB): Record (see files.h). Audio takes come from 421Thalamus as files; notes from the Capture
 // path (midiwin::Hub::onNote) into NoteRec. No timer of its own: while recording, one wake of the window's frame clock
 // about 20 times a second moves the picture of the take (only the new slice repaints) and follows the loop.
+#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -408,8 +409,9 @@ double FileServices::fixedSeconds(double from) const {
 void FileServices::startNotes() {
   song::Song& s = *fArr->song();
   const double from = fArr->playing() ? fArr->beatNow() : fArr->cursor();
-  fNotes.begin(from, s.loopOn, s.loopA, s.loopB);
-  fLoopOn = s.loopOn; fLoopA = s.loopA; fLoopB = s.loopB; fTakes = 0;
+  if (!fPiece) { fLoopOn = s.loopOn; fLoopA = s.loopA; fLoopB = s.loopB; }
+  fNotes.begin(from, fLoopOn, fLoopA, fLoopB);
+  fTakes = 0;
   if (fPunch) fNotes.punch(fLoopA, fLoopB);
   fPass = 0;
   if (fArr->playing()) fArr->engine().heardBeat(0, &fPass);
@@ -489,14 +491,20 @@ void FileServices::toggleRecord() {
   if (fArr->pianoRoll()) { fNotes.q = fArr->pianoRoll()->q; fNotes.snap = fArr->pianoRoll()->snapStep(); }
   e.refreshLatency();
   // punch: only the part between the locators is kept; playing starts before it (a bar, when the cursor is past it)
-  fPunch = punching();
-  if (fPunch && !fArr->playing() && fArr->cursor() >= s.loopB - 1e-6) fArr->locate(std::max(0.0, s.loopA - 4));
+  fPiece = recInput.empty() && !recNewTrack && fArr->recordPiece(fLoopA, fLoopB);
+  fPunch = fPiece || punching();
+  if (fPiece) {  // only the marquee: from a bar before it, and the loop waits
+    fLoopOn = false;
+    fArr->restLoop(true);
+    if (!fArr->playing() || fArr->beatNow() >= fLoopA) fArr->locate(std::max(0.0, fLoopA - s.sigs.at(fLoopA).barLen()));
+  }
+  if (fPunch && !fPiece && !fArr->playing() && fArr->cursor() >= s.loopB - 1e-6) fArr->locate(std::max(0.0, s.loopA - 4));
   auto go = [this] {
     fRec = RecOn;
     startNotes();
     if (!fArr->playing()) fArr->play(fArr->cursor());
     const std::string key = fFrame.cmds.keyText("transport.record");
-    fWin.notify("Recording…" + (key.empty() ? "" : " press " + key + " again to stop"), 2);
+    fWin.notify(std::string(fPiece ? "Recording only the marquee…" : "Recording…") + (key.empty() ? "" : " press " + key + " again to stop"), 2);
     fWin.wakeAt(fTick.get(), fWin.now() + 0.05);
   };
   if (fRecAudio.empty()) {
@@ -522,6 +530,7 @@ void FileServices::toggleRecord() {
         return;
       }
       fRec = RecOff;
+      if (std::exchange(fPiece, false)) fArr->restLoop(false);
       recChanged();
       fWin.notify("Recording did not start. " + why, 3);
       if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
@@ -592,6 +601,7 @@ void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string
 
 void FileServices::endRecord(int takes, int first, const std::string& err) {
   fRec = RecOff;
+  if (std::exchange(fPiece, false)) fArr->restLoop(false);
   recChanged();
   if (!fWasPlaying && fArr->playing()) { if (fDiscard) fArr->stop(); else fArr->pressStop(); }
   song::Song* s = fArr->song();
@@ -675,7 +685,7 @@ void FileServices::recTick() {
   const double b = fArr->engine().heardBeat(0, &pass);
   if (!std::isfinite(b)) return;
   if (fPunch && !fLoopOn && s->tempo.span(fLoopB, b) > 0.35) {  // past the punch out (and the input's delay): done, the song plays on
-    fWasPlaying = true;
+    fWasPlaying = !fPiece || fWasPlaying;
     toggleRecord();
     return;
   }
@@ -693,7 +703,7 @@ void FileServices::recTick() {
     writePass(false);
     fDrawnTo = s->loopA;
     tl->invalidate();
-  } else if (s->loopOn && fNotes.pending() && b < s->loopB && s->tempo.span(b, s->loopB) < 0.35) {
+  } else if (s->loopOn && !fPiece && fNotes.pending() && b < s->loopB && s->tempo.span(b, s->loopB) < 0.35) {
     writePass(false);  // in time for the next pass
   }
   // the picture: the slice the playhead went over
@@ -710,7 +720,7 @@ void FileServices::recTick() {
 }
 
 void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
-  if (punching()) {  // the punch range: a red line on each side
+  if (punching() && !fPiece) {  // the punch range: a red line on each side
     SkPaint edge;
     edge.setColor(SkColorSetARGB(200, 255, 90, 90));
     for (double b : {fArr->song()->loopA, fArr->song()->loopB}) {

@@ -12,6 +12,7 @@
 #include <functional>
 #include <thread>
 
+#include "arrange/range_box.h"
 #include "arrange/auto_editor.h"
 #include "arrange/live_icons.h"
 #include "core/live_parts.h"
@@ -1226,6 +1227,7 @@ ArrTimeline::ArrTimeline(ArrangeScreen* s) : edge(s, this), fS(s), fHand(std::ma
 ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;
+  fS->box()->line(-1);
   fHand->hover({-1, -1}, ArrHit());
   fHand->nearFolded({-1, -1}, ArrHit());
   int a, b;  // the clip the pointer was on: its edge marks go, its automation lines come back
@@ -1265,6 +1267,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   const bool free = e.mods & kAlt;  // no snap while it is held
   if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
+  if (e.kind == PointerEvent::Move) {
+    const bool tool = fS->toolShown() == ArrangeScreen::Tool::Marquee && !S->liveOn && p.x() >= xOf(0);
+    fS->box()->line(tool && (fG == G::None || fG == G::Range) && !fRangeG && !fS->box()->held() ? p.x() : -1);
+    if (fG == G::None && fS->box()->lines()) fS->box()->walk();
+  }
   if (fG == G::None && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
@@ -1284,6 +1291,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (e.kind != PointerEvent::Down && fS->box()->held()) return fS->box()->drag(e, p);
   if (e.kind != PointerEvent::Down && quickDrag(e, p, free)) return true;
   if (fG == G::Playhead) {
     if (e.kind == PointerEvent::Move) fS->dragPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
@@ -1312,13 +1320,40 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (quickDown(e, p)) return true;
-    if (fS->range.on() && fHand->boxPress(e, p)) return true;  // the box around an automation curve
+    if (fS->range.on() && fS->box()->press(e, p)) return true;  // the handles of a marquee
+    fHold = fAllRows = false;
+    fHoldP = p;
+    const ArrangeScreen::Tool now = fS->toolNow();
+    if (e.button == 0 && p.y() < kStrip && !S->liveOn && (now == ArrangeScreen::Tool::Marquee || (now == ArrangeScreen::Tool::Pointer && !e.mods))) {  // the strip along the top: all tracks
+      if (!(fRangeAdd = (e.mods & kShift) && fS->addRange())) fS->setRange({});
+      fS->select({}, false);
+      fAllRows = true;
+      fG = G::Range;
+      return true;
+    }
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->toolNow() == ArrangeScreen::Tool::Marquee && e.button == 0) {
+      if (e.clicks >= 2 && !e.mods) {  // the whole phrase under the pointer
+        int lane = -1;
+        const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
+        ArrangeScreen::Range r;
+        fG = G::None;
+        if (t >= 0 && fS->phraseAt(beatAt(p.x()), t, lane, r.a, r.b)) {
+          r.top = r.bottom = S->tracks[(size_t)t].id + "|" + (lane >= 0 ? S->tracks[(size_t)t].lanes[(size_t)lane].key : "");
+          fS->setRange(r);
+        } else if (window()) window()->notify("It is silent here: double-click on a sound, a melody or a curve to take the whole phrase.", 0);
+        return true;
+      }
       fRangeAdd = (e.mods & kShift) && fS->addRange();  // Shift: one more beside the ranges there are
       fS->select({}, false);
       fG = G::Range;
+      return true;
+    }
+    if (now == ArrangeScreen::Tool::Lasso && e.button == 0) {
+      fS->select({}, false);
+      fLasso = {p};
+      fG = G::Lasso;
       return true;
     }
     ArrHit h = hitAt(p);
@@ -1582,7 +1617,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       else fHandHit = -1;
     }
     fS->snapHand(handTrack(p), fHandHit);
-    if (fRangeG) return rangeDrag(e, p);
+    if (fRangeG) {
+    const bool r = rangeDrag(e, p);
+    if (!fRangeG) fS->box()->changed();  // let go: its numbers come back
+    return r;
+  }
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     if (!fMoved && fG == G::Move && !fCopy && S->held(fClipId)) fG = G::Held;
     if (!fMoved && fG == G::Held) fS->heldNote();
@@ -1610,7 +1649,14 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       if (rg && fG != G::Range) { invalidate(fBox.makeOutset(2, 2)); fBox = SkRect::MakeEmpty(); fS->select({}, false); fG = G::Range; fRangeAdd = (e.mods & kShift) && fS->addRange(); if (!fRangeAdd) fS->setRange({}); }
       if (!rg && fG == G::Range) { if (std::exchange(fRangeAdd, false)) fS->dropRange(); else fS->setRange({}); fG = G::Marquee; }
     }
+    if (fG == G::Range || fG == G::Marquee || fG == G::Lasso) holdMove(p);
     if (fG == G::Range) { drawRange(p, e.mods); return true; }
+    if (fG == G::Lasso) {
+      if (!fHold && std::hypot(p.x() - fLasso.back().x(), p.y() - fLasso.back().y()) >= 2) fLasso.push_back(p);
+      invalidate();
+      fS->box()->walk();
+      return true;
+    }
     switch (fG) {
       case G::Hook: {
         int a, bb;
@@ -1801,7 +1847,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   }
 
   if (e.kind == PointerEvent::Up) {
-    if (fRangeG) return rangeDrag(e, p);
+    if (fRangeG) {
+    const bool r = rangeDrag(e, p);
+    if (!fRangeG) fS->box()->changed();  // let go: its numbers come back
+    return r;
+  }
     G g = fG;
     fG = G::None;
     if (g == G::WarpPiece) hoverPiece(p, e.mods);
@@ -1829,11 +1879,13 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         return true;
       }
     }
+    if (g == G::Lasso) { lassoEnd(); fS->box()->walk(); return true; }
     if (g == G::Range) {  // a click with the Range tool: no range
       const bool added = std::exchange(fRangeAdd, false);
       if (added && (!fMoved || !fS->range.on() || fS->rangeNarrow())) fS->dropRange();  // nothing drawn: the others stay as they were
       else if (!fMoved) fS->setRange({});
       else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line
+      fS->box()->changed();  // it stands: its numbers come
       return true;
     }
     if (g == G::Hook) {

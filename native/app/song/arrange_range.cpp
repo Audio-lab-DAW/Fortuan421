@@ -12,6 +12,7 @@
 #include "json.h"
 #include "scene.h"
 #include "song/arrange_time.h"
+#include "song/range_work.h"
 
 namespace fn::song {
 using fm::Seg;
@@ -49,40 +50,7 @@ int shifted(const Song& s, int track, int d) {  // -1 = there is no such track
 }
 bool strip(const std::string& pid, const std::string& tid) { return pid == "t:" + tid + ":vol" || pid == "t:" + tid + ":pan"; }
 
-// the song's clips and lanes while one edit works on them
-struct Work {
-  const Song& s;
-  Value root;
-  std::map<int, std::vector<Value>> cl;
-  std::map<std::string, std::vector<Pt>> pa;
-  std::map<int, std::set<std::string>> show;
-  Work(const Song& song, const Value& r) : s(song), root(r) {}
-  std::vector<Value>& clips(int t) {
-    auto it = cl.find(t);
-    if (it == cl.end()) it = cl.emplace(t, items(root.get("tracks").at(t).get("clips"))).first;
-    return it->second;
-  }
-  std::vector<Pt>& lane(const std::string& pid) {
-    auto it = pa.find(pid);
-    if (it == pa.end()) { auto p = s.pauto.find(pid); it = pa.emplace(pid, p == s.pauto.end() ? std::vector<Pt>() : p->second).first; }
-    return it->second;
-  }
-  void write(fm::Tx& t) {
-    for (auto& [ti, c] : cl) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(std::vector<Value>(c)));
-    if (!pa.empty()) {
-      Value PA = root.get("pauto").isObj() ? root.get("pauto") : fm::emptyObj();
-      for (auto& [pid, p] : pa) if (!p.empty() || PA.find(pid)) PA = with(PA, pid.c_str(), pointsValue(p));
-      t.set({Seg::key(K("pauto"))}, PA);
-    }
-    for (auto& [ti, keys] : show) {  // a lane that got something is shown
-      std::vector<Value> L = items(root.get("tracks").at(ti).get("lanes"));
-      bool any = false;
-      for (const std::string& k : keys)
-        if (std::none_of(L.begin(), L.end(), [&](const Value& v) { return text(v) == k; })) { L.push_back(Str(k)); any = true; }
-      if (any) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("lanes"))}, fm::makeArr(std::move(L)));
-    }
-  }
-};
+using Work = RangeWork;
 
 // the track's clips laid out anew; locked ones stay as they are
 void relayFree(Work& w, int t, const std::vector<TimeSeg>& segs) {
@@ -98,13 +66,53 @@ void tellHeld(const Song& s, const std::vector<RangeSel>& rs) {
     for (const Clip& c : s.tracks[(size_t)t].clips) if (c.held && c.start < r.b - 1e-6 && c.start + c.len > r.a + 1e-6) { if (Song::onHeld) Song::onHeld(); return; }
 }
 
-void clear(Work& w, const RangeSel& r) {
+}  // namespace
+
+std::string textOf(const Value& v) { return text(v); }
+
+std::vector<Value>& RangeWork::clips(int t) {
+  auto it = cl.find(t);
+  if (it == cl.end()) it = cl.emplace(t, items(root.get("tracks").at(t).get("clips"))).first;
+  return it->second;
+}
+
+std::vector<Pt>& RangeWork::lane(const std::string& pid) {
+  auto it = pa.find(pid);
+  if (it == pa.end()) { auto p = base->find(pid); it = pa.emplace(pid, p == base->end() ? std::vector<Pt>() : p->second).first; }
+  return it->second;
+}
+
+void RangeWork::write(fm::Tx& t) {
+  for (auto& [ti, c] : cl) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(std::vector<Value>(c)));
+  if (!pa.empty()) {
+    Value PA = root.get("pauto").isObj() ? root.get("pauto") : fm::emptyObj();
+    for (auto& [pid, p] : pa) if (!p.empty() || PA.find(pid)) PA = with(PA, pid.c_str(), pointsValue(p));
+    t.set({Seg::key(K("pauto"))}, PA);
+  }
+  for (auto& [ti, keys] : show) {  // a lane that got something is shown
+    std::vector<Value> L = items(root.get("tracks").at(ti).get("lanes"));
+    bool any = false;
+    for (const std::string& k : keys)
+      if (std::none_of(L.begin(), L.end(), [&](const Value& v) { return text(v) == k; })) { L.push_back(Str(k)); any = true; }
+    if (any) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("lanes"))}, fm::makeArr(std::move(L)));
+  }
+}
+
+void RangeWork::follow(const RangeSel& r, double from, double by) {
+  const std::vector<TimeSeg> segs = {{0, from, 0}, {from, kSongEnd, from + by}};
+  for (int t : r.tracks) relayFree(*this, t, segs);
+  for (const std::string& p : r.pids) if (auto& l = lane(p); !l.empty()) l = relayPoints(l, segs);
+}
+
+void RangeWork::clear(const RangeSel& r) {
+  RangeWork& w = *this;
   const std::vector<TimeSeg> hole = {{0, r.a, 0}, {r.b, kSongEnd, r.b}};
   for (int t : r.tracks) relayFree(w, t, hole);
   for (const std::string& p : r.pids) { auto& l = w.lane(p); l = relayPoints(l, hole); }
 }
 
-RangeData take(Work& w, const RangeSel& r, bool held = true) {  // held: the locked clips too (a copy)
+RangeData RangeWork::take(const RangeSel& r, bool held) {
+  RangeWork& w = *this;
   RangeData d;
   d.len = r.b - r.a;
   const std::vector<TimeSeg> in = {{r.a, r.b, 0, true}};
@@ -125,7 +133,8 @@ RangeData take(Work& w, const RangeSel& r, bool held = true) {  // held: the loc
   return d;
 }
 
-void put(Work& w, const RangeData& d, double at, int dt) {
+void RangeWork::put(const RangeData& d, double at, int dt) {
+  RangeWork& w = *this;
   std::set<std::string> ids, chains;  // ids in use anywhere: a piece that comes back alone keeps its own
   for (size_t i = 0; i < w.s.tracks.size(); ++i) for (const Value& c : w.clips((int)i)) { ids.insert(text(c.get("id"))); chains.insert(text(c.get("rg"))); chains.insert(text(c.get("tie"))); }
   std::map<std::string, std::string> rg;
@@ -160,8 +169,6 @@ void put(Work& w, const RangeData& d, double at, int dt) {
     dst = layPoints(dst, l.pts, at, d.len);
   }
 }
-}  // namespace
-
 std::vector<Pt> layLane(const std::vector<Pt>& dst, const std::vector<Pt>& piece, double len, double at, double holeA, double holeB) {
   constexpr double kFar = 1e6;  // a second time line behind the song's: the piece lies there while both are joined
   if (piece.empty()) return dst;
@@ -215,7 +222,7 @@ std::vector<RangeSel> rangesApart(const std::vector<RangeSel>& in) {
 
 RangeData Song::copyRange(const RangeSel& r) const {
   Work w(*this, value());
-  return r.b > r.a ? take(w, r) : RangeData();
+  return r.b > r.a ? w.take(r) : RangeData();
 }
 
 std::vector<RangeData> Song::copyRanges(const std::vector<RangeSel>& in) const {
@@ -226,7 +233,7 @@ std::vector<RangeData> Song::copyRanges(const std::vector<RangeSel>& in) const {
   for (const RangeSel& r : rs) a = std::min(a, r.a);
   for (const RangeSel& r : rs) {
     if (r.b <= r.a) continue;
-    RangeData d = take(w, r);
+    RangeData d = w.take(r);
     if (d.empty()) continue;
     d.at = r.a - a;
     out.push_back(std::move(d));
@@ -241,7 +248,7 @@ bool Song::clearRanges(const std::vector<RangeSel>& rs, const char* label) {
   Work w(*this, t.root());
   bool any = false;
   const std::vector<RangeSel> apart = rangesApart(rs);
-  for (const RangeSel& r : apart) if (r.b > r.a && (!r.tracks.empty() || !r.pids.empty())) { clear(w, r); any = true; }
+  for (const RangeSel& r : apart) if (r.b > r.a && (!r.tracks.empty() || !r.pids.empty())) { w.clear(r); any = true; }
   if (!any) return false;
   tellHeld(*this, apart);
   w.write(t);
@@ -266,7 +273,7 @@ bool Song::pasteRanges(const std::vector<RangeData>& ds, double at, int dt, cons
   for (const RangeData& d : ds) if (d.empty() || !rangeFits(d, dt)) return false;
   fm::Tx t = tx(label, false);
   Work w(*this, t.root());
-  for (const RangeData& d : ds) put(w, d, std::max(0.0, at + d.at), dt);
+  for (const RangeData& d : ds) w.put(d, std::max(0.0, at + d.at), dt);
   w.write(t);
   return t.commit();
 }
@@ -286,14 +293,14 @@ bool Song::moveRanges(const std::vector<RangeSel>& in, double by, int dt, bool c
   std::vector<std::pair<RangeData, double>> lifted;
   for (const RangeSel& r : rs) {
     if (r.b <= r.a) return false;
-    RangeData d = take(w, r, copy);  // a locked clip stays where it is, a copy of it may go
+    RangeData d = w.take(r, copy);  // a locked clip stays where it is, a copy of it may go
     if (d.empty()) continue;
     if (!rangeFits(d, dt)) return false;
     lifted.push_back({std::move(d), r.a + by});
   }
   if (lifted.empty()) return false;
-  if (!copy) for (const RangeSel& r : rs) clear(w, r);
-  for (const auto& [d, at] : lifted) put(w, d, at, dt);
+  if (!copy) for (const RangeSel& r : rs) w.clear(r);
+  for (const auto& [d, at] : lifted) w.put(d, at, dt);
   w.write(t);
   return t.commit();
 }
@@ -378,7 +385,7 @@ bool Song::openRangeStretch(const RangeSel& r, RangeStretch& s) const {
   s.clips.b = r.b;
   s.clips.least = std::max(s.clips.least, std::min(1.0, 1 / 16.0 / (r.b - r.a)));
   Work w(*this, value());
-  for (RangeData::Lane& l : take(w, r).lanes) {
+  for (RangeData::Lane& l : w.take(r).lanes) {
     s.lanes[l.pid] = w.lane(l.pid);
     s.inner[l.pid] = std::move(l.pts);
   }

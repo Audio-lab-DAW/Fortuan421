@@ -22,7 +22,8 @@ const std::vector<ToolInfo>& arrangeTools() {
       {Tool::Eraser, "eraser", "Eraser", "Click a clip to delete it"},
       {Tool::Mute, "mute", "Mute", "Click a clip to mute or unmute it"},
       {Tool::Fade, "fade", "Fade", "Drag on an audio clip: fade in on its first half, fade out on its second"},
-      {Tool::Marquee, "marquee", "Marquee", "Drag a box over clips on several tracks"},
+      {Tool::Marquee, "marquee", "Marquee", "Drag over tracks and time. Double-click: the whole phrase. Then pull its handles"},
+      {Tool::Lasso, "lasso", "Lasso", "Draw a loose shape around notes or automation dots, then pull its handles"},
       {Tool::Warp, "warp", "Warp", "Drag the hits of an audio clip"},
       {Tool::Pitch, "pitch", "Pitch", "Retune the notes of an audio clip"},
       {Tool::Listen, "listen", "Listen", "Press on a clip: hear only that one. Drag on the ruler: hear the song under the pointer"},
@@ -167,6 +168,12 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   if (tool == Tool::Marquee) {
     fS->select({}, false);  // the Marquee tool draws a time range over the tracks (range.cpp)
     fG = G::Range;
+    return true;
+  }
+  if (tool == Tool::Lasso) {
+    fS->select({}, false);
+    fLasso = {p};
+    fG = G::Lasso;
     return true;
   }
   if (tool == Tool::Pencil) {

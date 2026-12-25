@@ -10,6 +10,7 @@
 #include <string>
 #include <tuple>
 
+#include "arrange/range_box.h"
 #include "arrange/lane_hand.h"
 #include "arrange/lane_list.h"
 #include "core/app_core.h"
@@ -793,10 +794,10 @@ int main(int argc, char** argv) {
     check(app.frame().cmds.run("auto.curve"), "the command opens its menu");
     pick("Stronger");
     check(about(at(12), 0.62, 0.002) && about(at(8.001), 0.38, 0.002), "Stronger " + say(pts()));
-    check(hand.boxDo("tiltUp") && at(15.9) > at(8.1) + 0.08, "Tilt up");
-    check(hand.boxDo("shorter") && about(A->range.b, 12, 0.001), "Half as long");
+    check(A->box()->doOp("tiltUp") && at(15.9) > at(8.1) + 0.08, "Tilt up");
+    check(A->box()->doOp("shorter") && about(A->range.b, 12, 0.001), "Half as long");
     A->setRange({});
-    check(!hand.boxDo("stronger"), "without a range it says what to do first");
+    check(!A->box()->doOp("stronger"), "without a range it says what to do first");
     set(hill);
     click(X(8), Y(0.4));
     click(X(16), Y(0.4), 0, kShift);

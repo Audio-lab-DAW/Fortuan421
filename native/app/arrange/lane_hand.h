@@ -24,6 +24,7 @@
 #include "arrange/lane_box.h"
 #include "song/auto_colours.h"
 
+namespace fn::song { struct RangeShape; }
 namespace fn::ui {
 
 class LaneHand {
@@ -43,8 +44,7 @@ class LaneHand {
   // true = the event was for a lane. pan: set when a press on a lane's empty background should move the view
   bool pointer(const PointerEvent& e, SkPoint p, const ArrHit& h, bool* pan);
   bool active() const { return fG != G::None; }
-  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim || fG == G::Random || (fG == G::Shape && (fBoxPart & 3)); }
-  bool sideways() const { return fG == G::Shape && !(fBoxPart & 3); }  // for the pointer's shape
+  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim || fG == G::Random; }
   void hover(SkPoint p, const ArrHit& h);
   bool key(const KeyEvent& e);
 
@@ -87,20 +87,24 @@ class LaneHand {
   void bypass(const std::set<EnvSel>& which);
   bool handleAt(int track, int lane, SkPoint* at) const;  // where the trim handle of the hovered line is (false = none shown)
 
-  // the box around the piece of a curve in the time range (lane_box.cpp). part: 1 top, 2 bottom, 4 left, 8 right, two = a corner
-  int boxPart(SkPoint p) const;                 // what of it lies under the pointer, 0 = nothing
-  bool boxPress(const PointerEvent& e, SkPoint p);
-  bool boxDo(const std::string& op);            // stronger, weaker, tiltUp, tiltDown, longer, shorter
-  bool boxSelected();                           // the range from the first to the last selected dot
+  // the piece of a curve in a time range on one lane (lane_box.cpp); its handles are arrange/range_box.h
+  bool boxSpan(SkRect& r, float& unit, double& lo, double& hi) const;  // the box around it, the points from 0 to 100 %, its values
+  SkRect pickBox() const { return fBox; }       // the box around dots or envelopes while it is drawn
   SkRect boxRect() const;                       // in the timeline; empty = there is none
-  void drawBox(SkCanvas* c, const Ctx& x);
+  bool boxSelected();                           // the range from the first to the last selected dot
+  bool envLane() const;                         // it is on a clip envelope: that one is written here
+  bool envOpen();
+  void envRoom(double& lo, double& hi) const;   // song beats: how far the piece can reach
+  void envSpan(double& lo, double& hi) const;   // its values when it was opened
+  void envPut(const song::RangeShape& s);
+  void envDone(const char* label, bool keep);
   void drawTip(SkCanvas* c, const Ctx& x);
   // the selected dots' random range, 0 = off
   bool randomDots(double r);
   std::vector<MenuItem> randomItems();
 
  private:
-  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge, Shape, Random };
+  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge, Random };
   // where a lane is now
   struct Place { int track = -1, lane = -1; float top = 0, h = 0; bool param = true; const song::Lane* L = nullptr; };
   Place place(const std::string& track, const std::string& key) const;
@@ -145,10 +149,7 @@ class LaneHand {
   void envsMenu(SkPoint at);
   void editEnv(const EnvSel& s, const char* label, const std::function<void(song::Clip&, song::EnvLayer&)>& f);
   void boxSelect();
-  bool boxAt(Line& l, Place& P, BoxShape& s) const;
-  void boxCorners(const Line& l, const Place& P, const BoxShape& s, SkPoint q[4]) const;  // from the top left, clockwise
-  void boxDrag(const PointerEvent& e, SkPoint p);
-  void boxDrop();
+  bool boxAt(Line& l, Place& P, double& a, double& z) const;
   void randomPress(int dot);
   void randomDrag(SkPoint p);
   // a parameter lane's dots as this pass plays them, and the bars from their lowest to their highest value
@@ -190,9 +191,7 @@ class LaneHand {
   struct Land { bool on = false; std::string clip; double s = 0, e = 0, shift = 0; int track = -1; SkRect r = SkRect::MakeEmpty(); } fLand;
   SkRect fBox = SkRect::MakeEmpty();
   bool fBoxEnv = false;
-  BoxShape fShape;          // the box in the hand
-  int fBoxPart = 0;
-  SkPoint fBoxP{0, 0};
+  double fEnvA = 0, fEnvZ = 0;  // the piece envOpen() took
   std::set<EnvSel> fEnv0;
   double fSent = 0;
 };
