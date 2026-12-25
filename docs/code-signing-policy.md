@@ -1,6 +1,6 @@
 # Code signing policy
 
-**State:** the Windows program is not signed yet. Fortuan is preparing an application to the SignPath Foundation, which signs open-source
+**State:** the copy in the Microsoft Store is signed by Microsoft. The Windows program on the Releases page is not signed yet. Fortuan is preparing an application to the SignPath Foundation, which signs open-source
 programs for free. Once it is accepted, this applies to every signed release:
 
 > Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
