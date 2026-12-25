@@ -64,11 +64,50 @@ struct EchoAp {
         return x;
     }
 };
+// The band of the sound that the Echo repeats: a high pass and a low pass, each an elliptic filter of the 6th order (0.1 dB
+// ripple inside, 60 dB outside, reached two thirds of an octave away). Three state-variable sections a side with their zeros,
+// so an edge can be pulled while it plays. No ring before a hit, as a linear-phase filter of that slope has.
+struct EchoBand {
+    struct Cut { Svf s[3]; double z[3] = {}, gain = 1; } hp[2], lp[2];
+    static constexpr double W[3] = {.5928033164, .8867844712, 1.0490940687}, QF[3] = {.6137826952, 1.5801782647, 6.3316372113}, Z[3] = {5.3016992377, 2.0566596333, 1.5902508092};
+    void set(double lo, double hi, double sr) {
+        auto one = [](Svf& s, double g, double q) { s.g = g; s.k = 1 / q; s.a1 = 1 / (1 + g * (g + s.k)); s.a2 = g * s.a1; s.a3 = g * s.a2; };
+        const double gl = std::tan(3.14159265358979 * clampd(lo, 10, sr * .45) / sr), gh = std::tan(3.14159265358979 * clampd(hi, 20, sr * .45) / sr);
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) {
+            one(hp[k].s[i], gl / W[i], QF[i]); one(lp[k].s[i], gh * W[i], QF[i]);
+            const double r = Z[i] / W[i]; hp[k].z[i] = lp[k].z[i] = 1 / (r * r);
+        }
+    }
+    static constexpr double RIPPLE = .988553095;   // 0.1 dB: an even order starts at the bottom of its ripple
+    double tick(int c, double x) {
+        for (int i = 0; i < 3; i++) { Svf& s = hp[c].s[i]; s.tick(x); x = s.hp + hp[c].z[i] * s.lp; }
+        for (int i = 0; i < 3; i++) { Svf& s = lp[c].s[i]; s.tick(x); x = s.lp + lp[c].z[i] * s.hp; }
+        return x * RIPPLE * RIPPLE;
+    }
+    void clear() { for (auto* c : {hp, lp}) for (int k = 0; k < 2; k++) for (Svf& s : c[k].s) s.reset(); }
+    // how late the middle of the band comes, in frames
+    double late(double lo, double hi, double sr) const {
+        const double w = 2 * 3.14159265358979 * std::sqrt(lo * hi) / sr, d = 1e-4;
+        auto arg = [&](double q) {   // the phase, from the sections' analogue form at the warped frequency
+            const double t = std::tan(q / 2); double a = 0;
+            for (int i = 0; i < 3; i++) { const Svf &h = hp[0].s[i], &l = lp[0].s[i]; a -= std::atan2(h.k * h.g * t, h.g * h.g - t * t) + std::atan2(l.k * l.g * t, l.g * l.g - t * t); }
+            return a;
+        };
+        double g = -(arg(w + d) - arg(w - d)); while (g > 3) g -= 2 * 3.14159265358979; while (g < -3) g += 2 * 3.14159265358979;
+        return std::max(0.0, g / (2 * d));
+    }
+};
+
 struct Echo : Processor {
     RenderContext& c; DelayLine d[2]; Svf hp[2], lp[2]; Smoother tm, fb, wet; double lc = -1, hc = -1; bool first = true;
     EchoAp ap[2]; double da = 0, env = 0, dg = 1;
+    // Only a band comes back (25 Dec 2026): what goes in passes the band once, on a line of its own that is read earlier by the
+    // time the filter takes, so the repeats stay in time. bm: 0 all of the sound, 1 the band alone
+    EchoBand eb; DelayLine bd[2]; Smoother bLo, bHi, lift; double bm = 0, early = 0, earlyTo = 0; int bandTick = 0; long rest = 0; bool fresh = true;
     explicit Echo(RenderContext& cx) : c(cx) {
         for (auto& x : d) x.allocate((size_t)(cx.sampleRate * 4.2));
+        for (auto& x : bd) x.allocate((size_t)(cx.sampleRate * 4.2));
+        bLo.setTime(15, cx.sampleRate); bHi.setTime(15, cx.sampleRate); lift.setTime(20, cx.sampleRate);
         tm.setTime(60, cx.sampleRate); fb.setTime(20, cx.sampleRate); wet.setTime(20, cx.sampleRate);
         static const double ML[4] = {4.1, 6.3, 9.7, 13.9}, MR[4] = {4.7, 7.1, 10.9, 15.1};
         ap[0].init(ML, cx.sampleRate); ap[1].init(MR, cx.sampleRate);
@@ -88,25 +127,49 @@ struct Echo : Processor {
         tm.set(secs * sr); fb.set(f); wet.set(w);
         if (first) { tm.snap(secs * sr); fb.snap(f); wet.snap(w); first = false; }
         const bool ping = p.truthy("ping");
+        const bool band = p.at("part").t == JValue::String && p.at("part").s == "band";
+        const double b0 = clampd(p.nnNum("blo", 300), 20, 16000), b1 = std::max(b0 * 1.12, clampd(p.nnNum("bhi", 3400), 40, 20000)), bStep = 1 / (.02 * sr);   // never narrower than two semitones
+        bLo.set(std::log(b0)); bHi.set(std::log(b1));
+        lift.set(std::pow(10, clampd(p.nnNum("blv", 12), 0, 30) / 20));   // a band is a small part of the sound: its echoes are raised, after the loop
+        if (band && bm <= 0) { bLo.snap(bLo.target); bHi.snap(bHi.target); lift.snap(lift.target); bandTick = 0; eb.clear(); if (fresh) bm = 1; }
+        fresh = false;
         const double dif = clampd(p.nnNum("diff", 0), 0, 100) / 100, duck = clampd(p.nnNum("duck", 0), 0, 100) / 100;
         const double ca = std::exp(-1 / (.003 * sr)), cr = std::exp(-1 / (.25 * sr)), cg = std::exp(-1 / (.002 * sr));
         for (int i = 0; i < n; i++) {
             const double D = tm.tick(), g = fb.tick(), m0 = wet.tick();
-            double yl = lp[0].tickMode(hp[0].tickMode(d[0].read(D), Svf::HP), Svf::LP);
-            double yr = lp[1].tickMode(hp[1].tickMode(d[1].read(D), Svf::HP), Svf::LP);
+            double rl = d[0].read(D), rr = d[1].read(D);
+            if (band || bm > 0 || rest > 0) {
+                if (bandTick-- <= 0) {
+                    const bool moves = bLo.moving() || bHi.moving(); bandTick = moves ? 15 : 255; const double l = std::exp(bLo.tick()), h = std::exp(bHi.tick());
+                    if (moves) for (int q = 0; q < 15; q++) { bLo.tick(); bHi.tick(); }
+                    eb.set(l, h, sr); earlyTo = eb.late(l, h, sr); if (bm <= 0) early = earlyTo;
+                }
+                early += clampd(earlyTo - early, -.25, .25);
+                rl += bd[0].read(std::max(1.0, D - early)); rr += bd[1].read(std::max(1.0, D - early));
+                rest = band || bm > 0 ? (long)(4.2 * sr) : rest - 1;
+            }
+            double yl = lp[0].tickMode(hp[0].tickMode(rl, Svf::HP), Svf::LP);
+            double yr = lp[1].tickMode(hp[1].tickMode(rr, Svf::HP), Svf::LP);
             if (dif > 0 || da > 1e-6) {   // Diffusion (0 and settled: the old path, untouched)
                 da += (dif - da) * .002; if (dif == 0 && da < 1e-6) { da = 0; ap[0].clear(); ap[1].clear(); }
                 yl = (1 - da) * yl + da * ap[0].tick(yl); yr = (1 - da) * yr + da * ap[1].tick(yr);
             }
             double m = m0;
+            if (bm > 0) m *= 1 + (lift.tick() - 1) * bm;
             if (duck > 0 || dg < .99999) {   // Duck on the wet output
                 const double pk = std::max(std::fabs((double)L[i]), std::fabs((double)R[i]));
                 env = pk > env ? env * ca + pk * (1 - ca) : env * cr + pk * (1 - cr);
                 const double t = 1 - duck * std::min(1.0, env * 3); dg = t + (dg - t) * cg; m *= dg;
             } else { env = 0; dg = 1; }
-            double inl, inr;
-            if (ping) { inl = 0.5 * (L[i] + R[i]) + g * yr; inr = g * yl; }       // the repeats bounce left, right, left
-            else { inl = L[i] + g * yl; inr = R[i] + g * yr; }
+            double inl, inr, xl = L[i], xr = R[i];
+            if (band || bm > 0 || rest > 0) {
+                bm = clampd(bm + (band ? bStep : -bStep), 0, 1);
+                double wl = 0, wr = 0;
+                if (bm > 0) { const double q = ping ? .5 * (xl + xr) : xl; wl = bm * eb.tick(0, q); wr = ping ? 0 : bm * eb.tick(1, xr); }
+                bd[0].push(sat::soft(wl * 0.8) / 0.8); bd[1].push(sat::soft(wr * 0.8) / 0.8); xl *= 1 - bm; xr *= 1 - bm;
+            }
+            if (ping) { inl = 0.5 * (xl + xr) + g * yr; inr = g * yl; }       // the repeats bounce left, right, left
+            else { inl = xl + g * yl; inr = xr + g * yr; }
             d[0].push(sat::soft(inl * 0.8) / 0.8); d[1].push(sat::soft(inr * 0.8) / 0.8);   // linear below about -2 dBFS
             oL[i] = (float)(L[i] + m * yl);
             oR[i] = (float)(R[i] + m * yr);

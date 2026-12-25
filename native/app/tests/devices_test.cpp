@@ -123,10 +123,11 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
-  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands
-    std::vector<float> r(40, 1.f);
+  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands; the crusher, its clock, its bits, a wrong bit
+    std::vector<float> r(45, 1.f);
     r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
     for (size_t i = 0; i < 32; ++i) r[8 + i] = (i * 7 + (size_t)(t * 20)) % 5 > 1;
+    r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1; r[44] = 0x6c8c;
     return r;
   }
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
@@ -1886,6 +1887,30 @@ int main(int argc, char** argv) {
         const bool one = vshape::idle("etape", i1, "timeR") && vshape::idle("etape", i1, "patlen") && !vshape::idle("etape", i1, "time") && vshape::idle("etape", i1, "note");
         i1.s["mode"] = "Pattern";
         check(one && vshape::idle("etape", i1, "time") && !vshape::idle("etape", i1, "patlen"), "Echo Tape: the settings of the other modes are drawn pale");
+        // ---- Echo Tape, eight heads
+        DeviceState hd = DeviceState::fresh(et, "t");
+        hd.s["mode"] = "Heads";
+        for (int k = 1; k <= 8; ++k) hd.v["hl" + std::to_string(k)] = 10 * k;
+        check(grabs(et, hd, "Eight heads") >= 16, "Echo Tape: each of the eight heads is grabbed for its place, level, tone and side");
+        const std::optional<PicHandle> h4 = has(et, hd, "h4");
+        ks2.clear();
+        const bool up = h4 && tape->twice(et, hd, box, {h4->x, h4->y}, ks2) && ks2 == std::vector<std::string>{"hl4"} && hd.v["hl4"] == 0 && has(et, hd, "h4") && !has(et, hd, "t4");
+        check(up && tape->twice(et, hd, box, {h4->x, h4->y}, ks2) && hd.v["hl4"] == 80 && has(et, hd, "t4"), "Echo Tape: a double-click lifts a head off the tape and puts it back");
+        check(!vshape::idle("etape", hd, "hp4") && !vshape::idle("etape", hd, "patlen") && vshape::idle("etape", hd, "swing") && vshape::idle("etape", i1, "hp4"), "Echo Tape: the dials of the heads are pale in the other modes");
+        // ---- Echo delay, only a band
+        const DeviceDef& ec = *Catalog::get().fx("delay");
+        const InstPic* echo = fxPic("delay");
+        DeviceState eb = DeviceState::fresh(ec, "t");
+        check(echo && echo->twice && !has(ec, eb, "blo") && vshape::idle("delay", eb, "blo") && vshape::idle("delay", eb, "bhi"), "Echo delay: everything comes back at first");
+        float stripY = -1;
+        ks2.clear();
+        for (float y = box.height(); echo && echo->twice && y > 0 && stripY < 0; y -= 2) if (echo->twice(ec, eb, box, {box.width() / 2, y}, ks2)) stripY = y;
+        check(stripY > 0 && eb.s["part"] == "band" && ks2.size() == 3 && std::fabs(eb.v["bhi"] / eb.v["blo"] - 2.82) < .05 && has(ec, eb, "blo") && has(ec, eb, "bhi") && !vshape::idle("delay", eb, "blo"),
+              "Echo delay: a double-click in the strip lets only an octave and a half come back");
+        check(grabs(ec, eb, "only a band") >= 2, "Echo delay: the two edges of the band are grabbed");
+        if (const auto lo = has(ec, eb, "blo")) lo->set(eb, {box.width() * 2, lo->y}, {box.width() * 2, 0});
+        check(eb.v["blo"] < eb.v["bhi"], "Echo delay: the edges do not pass each other");
+        check(stripY > 0 && echo->twice(ec, eb, box, {box.width() / 2, stripY}, ks2) && eb.s["part"] == "all", "Echo delay: a second double-click lets everything come back");
         // ---- Vector Delay
         const DeviceDef& vd = *Catalog::get().fx("vdelay");
         const InstPic* vec = fxPic("vdelay");

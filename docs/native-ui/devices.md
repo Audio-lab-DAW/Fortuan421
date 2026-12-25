@@ -133,10 +133,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   does so along the way (`card`: 16 numbers, a bit for each row from the top). "Print" makes a card by chance, "Copy code" and
   "Paste code" pass one on as 22 signs. Its report: the place on the card, the holes that work there, how many columns back the
   head reads, its speed, the level of the worked sound, the input's.
-  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, four sliders under it.
+  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, five sliders under it.
+  With Crush up the screen shows a wave as the crusher (`bad_bits.h`) makes it, and the sixteenths on which it is heard.
   "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
   has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the
-  level, then 32 bands of the codec (0 = left out).
+  level, then 32 bands of the codec (0 = left out), how much the crusher is heard, its clock in kHz, its bits, the bit turned round (-1: none), this bar's lucky sixteenths.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
@@ -611,6 +612,14 @@ device goes to another track.
   own pattern is the list `pat` ([1/64 notes from the start, percent]); without one the engine plays four echoes and the
   picture shows those. The choice `mode` and the button `empty` (`"@kill"`: `DevicePanel::act` counts `kill` up, each new number
   empties the loop) come from `tools/native-lab/fx_controls_more.py`. `presetLike` looks past `kill`.
+- Echo Tape's mode `Heads` (dev_echotape.h, `readHeads`): eight heads read one loop, dials `hp1..8` (place, percent of the loop
+  `patlen`), `hl1..8` (level, 0 = lifted), `ht1..8` (darker or thinner), `hs1..8` (side); the choice `hfb` says whether the whole
+  loop or what the heads play comes round again. A mode change makes a 10 ms gap, because the lines are read elsewhere.
+- Echo delay's choice `part` = `band` lets only `blo` to `bhi` come back (dev_nb.h, `EchoBand`: elliptic high and low pass of the
+  sixth order, -40 dB half an octave out). The filter's own delay is taken off the echo time, so the repeats stay on the beat. `blv` lifts
+  the wet sound after the loop (a band is 20 to 40 dB under the whole sound), so it does not change how the repeats die away.
+- Step FX, Tape Stop and Punch Card share `tape_read.h`: `hit` (Reverse only from this level) and `curve` (even, faster, slower,
+  pulled). Presets of all of these: `tools/native-lab/creative_time.py`.
 - Vector Delay's dots are moved by the effect's own class at 2 kHz without sound (`inst_sound_echo.cpp`). `x0..y1`, `ex` and `ey` have
   no dial: the picture sets them, and `DeviceState::apply` lets a preset put them back (`onPicture` in `catalog.cpp`).
 - `InstPic::song`: an effect's picture that moves while the song runs. `DevicePanel::setBeat` gives it the beat

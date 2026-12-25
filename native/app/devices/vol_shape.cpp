@@ -124,9 +124,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "srcT") return own || src != "track";
     return false;
   }
+  if (type == "delay" && (key == "blo" || key == "bhi" || key == "blv")) return text(s, "part", "all") != "band";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
+    if (key == "hit" || key == "curve") return text(s, "fx", "tape") != "rev";
+  }
+  if (type == "ftsf" && (key == "hit" || key == "curve")) {  // both belong to the Reverse steps
+    const auto it = s.nest.find("steps");
+    if (it != s.nest.end()) for (size_t i = 0; i < it->second.size(); ++i) if ((int)it->second.at(i).get("t").num() == 2) return false;
+    return true;
+  }
+  if (type == "pcard" && (key == "hit" || key == "curve" || key == "mode")) {  // the first two belong to Reverse, the last to Octave up
+    const auto it = s.nest.find("card");
+    if (it != s.nest.end()) for (size_t i = 0; i < it->second.size(); ++i) if ((int)it->second.at(i).num() & (key == "mode" ? 32 : 8)) return false;
+    return true;
   }
   if (type == "bnotes") {
     const std::string sync = text(s, "sync", "off"), mode = text(s, "bmode", "free");
@@ -174,7 +186,9 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");
     if (!sync.empty()) sync[0] = (char)std::tolower((unsigned char)sync[0]);
-    const bool two = m == "Two" || m == "Bounce", pat = m == "Pattern", free = sync == "free";
+    const bool two = m == "Two" || m == "Bounce", heads = m == "Heads", pat = heads || m == "Pattern", free = sync == "free";
+    if (key == "hfb" || (key.size() == 3 && key[0] == 'h' && key[2] >= '1' && key[2] <= '8')) return !heads;
+    if (key == "swing" || key == "pulse" || key == "patshape" || key == "patpan") if (heads) return true;
     if (key == "time") return pat || !free;
     if (key == "note") return pat || free;
     if (key == "sync" || key == "lean") return pat;
