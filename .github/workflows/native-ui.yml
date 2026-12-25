@@ -589,6 +589,12 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
+      - name: Free space (the Mac mini's disk is small)
+        if: github.event_name == 'workflow_dispatch' && inputs.machine == 'own'
+        run: |
+          rm -rf "$GITHUB_WORKSPACE"/{build-arm64,build-x64,nui-out,upd,upd-net,upd-pkg} "$GITHUB_WORKSPACE"/Fortuan-Native-mac-universal.zip
+          F=$(df -m "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}'); echo "free: $F MB"
+          [ "$F" -ge 8000 ] || { echo "::error title=Mac disk::only $F MB free, 8000 needed"; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
         run: |
@@ -690,6 +696,11 @@ jobs:
             nui-out/window
             machine.txt
           retention-days: 14
+      - name: Remove this build from the Mac mini (the results are already uploaded)
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.machine == 'own'
+        run: |
+          rm -rf build-arm64 build-x64 build-arm64.txt build-x64.txt cmake-arm64.txt cmake-x64.txt nui-out upd upd-net upd-pkg Fortuan-Native-mac-universal.zip "$RUNNER_TEMP/vst3sdk"
+          df -m . | tail -1
 
   # A check on the Mac mini while somebody works on it: compiles for Apple Silicon and runs only what opens no window and plays
   # nothing. The same safety lock as above. Its build is removed again at the end (the disk is small).
