@@ -41,6 +41,15 @@ void FileServices::installSound() {
     fs::create_directories(dir, ec);
     return dir;
   };
+  b.play = [this](const std::string& path) {
+    Pcm a;
+    std::string err;
+    if (!readAudio(path, a, err) || a.L.empty()) return false;
+    fArr->engine().previewStop();  // one at a time
+    fArr->engine().preview(a.L, a.R, a.sr, 1.f);
+    return true;
+  };
+  b.stopPlay = [this] { fArr->engine().previewStop(); };
   b.notify = [this](const std::string& m, int kind) { fWin.notify(m, kind); };
   b.chosen = [this](SoundBuffer::Source s) { fFrame.prefs.set("capture.sound", Json(s == SoundBuffer::Mix ? "mix" : s == SoundBuffer::Input ? "in" : "off")); };
   b.place = [this](const SoundBuffer::Part& p, int track, double at) { return placeSound(p, track, at); };

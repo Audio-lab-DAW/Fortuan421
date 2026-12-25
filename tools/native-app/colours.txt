@@ -114,7 +114,6 @@
 18 keyboard/key_piano.cpp
 9 keyboard/mini_push.cpp
 1 midiwin/chord_sets_page.cpp
-6 midiwin/windows.cpp
 1 mixer/compare.cpp
 19 mixer/console.cpp
 84 mixer/fader_looks.cpp

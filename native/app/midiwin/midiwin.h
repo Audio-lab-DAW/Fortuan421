@@ -80,6 +80,7 @@ class Hub {
   };
   Tempo tempoOf(const std::vector<uint64_t>& ids) const;
   void pickTempo(const std::vector<uint64_t>& ids, Beat b);  // remembered for these notes (by the oldest of them)
+  int tempoPicks = 0;  // grows with every pick
   // the notes as a clip: on the beat found in them where there is one; setBpm is filled in for a song without clips
   CapturedClip clipOf(const std::vector<uint64_t>& ids, bool atPlayhead);
 
@@ -135,7 +136,7 @@ class Hub {
 Hub& hub();  // the app's one hub
 
 // ---- windows (layers of the window; each returns the layer)
-ui::View* openCapture(ui::Window& w, Hub& h);            // lanes of phrases on one scrolling timeline: grab one onto a track
+ui::View* openCapture(ui::Window& w, Hub& h);            // what was played and heard as clips: drag one onto a track (capture_window.cpp)
 ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the phrases, newest first; Place at the playhead / where played
 ui::View* captureMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's ck() menu
 std::vector<ui::MenuItem> captureItems(ui::Window& w, Hub& h);     // its entries (the Capture window's gear shows them)
