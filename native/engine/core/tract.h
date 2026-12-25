@@ -140,6 +140,7 @@ struct Tube {
         if (t3 > 0) { nose = true; still = 0; } else if (nose && (still += steps) > rate * .25) { nose = false; std::memset(NP, 0, sizeof NP); std::memset(NQ, 0, sizeof NQ); nx = ny = 0; }
         first = false;
     }
+    void hold() { if (moving) std::memset(dk, 0, sizeof dk); moving = false; dl = {0, 0, 0}; dA = ds1 = ds2 = ds3 = 0; }   // it is as it should be
     // one step: `in` goes in at the vocal folds, `back` is how much they throw back (about .95 closed, less open), `hiss` is what the air does at the
     // narrowest place. What comes out is the flow at the lips and the nostrils
     inline __attribute__((always_inline)) float step(float in, float back, float hiss) {
