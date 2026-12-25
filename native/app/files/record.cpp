@@ -351,7 +351,7 @@ bool FileServices::punching() const {
 void FileServices::recChanged() {
   if (onRecording) onRecording();
   if (fArr) fArr->frameStateChanged();  // the Record button
-  if (fRec == RecOff && fArr) { fArr->recLevels({}); fInLevel = 0; }
+  if (fRec == RecOff && fArr) { fArr->recLevels({}); fInLevel = 0; fLevelAsked = false; }
   if (fRec == RecOff) syncEarly();  // the first recording may have brought the microphone's permission
 }
 
