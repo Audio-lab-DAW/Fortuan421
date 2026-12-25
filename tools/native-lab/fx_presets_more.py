@@ -538,16 +538,13 @@ MOVERS = {
   ('m-crush-332', 'Crush|Crush on a 3-3-2 rhythm', dict(cyc='1/2', tg='crs', on_flt=False, on_pan=False, on_wid=False, on_crs=True, pts_crs=stairs(0, .6, .6, 0, .6, .6, 0, .6), smooth=False, soft=2, depth=100)),
   ('m-dip-crush', 'Combined|Filter dips on the beat, crush off it', dict(cyc='1/4', tg='flt', on_flt=True, on_pan=False, on_wid=False, on_crs=True, pts_flt=line((0, .35, .4), (.5, 1, 0), (1, 1, 0)), pts_crs=stairs(0, .5), smooth=False, soft=3, res=3, depth=100)),
   ('m-steps-filter', 'Filter|Filter jumps in eight steps, 1 bar', dict(cyc='1', tg='flt', on_flt=True, on_pan=False, on_wid=False, on_crs=False, pts_flt=stairs(1, .55, .8, .4, 1, .65, .45, .75), smooth=False, soft=4, res=4, depth=100)),
-  ('m-crush-five', 'Crush|Crush on five of sixteen, 1 bar', dict(cyc='1', tg='crs', on_flt=False, on_pan=False, on_wid=False, on_crs=True, pts_crs=stairs(0, 0, 0, .65, 0, 0, .65, 0, 0, .65, 0, 0, .65, 0, 0, .8), smooth=False, soft=2, depth=100)),
   ('m-filter-shuffle', 'Filter|Filter jumps on sixteenths, 1 bar', dict(cyc='1', tg='flt', on_flt=True, on_pan=False, on_wid=False, on_crs=False, pts_flt=stairs(1, .5, .7, .35, 1, .45, .3, .75, 1, .6, .35, .8, .5, 1, .4, .6), smooth=False, soft=3, res=3, depth=100)),
   ('m-crush-pan', 'Combined|Crushed answers from left and right', dict(cyc='1/2', tg='crs', on_flt=False, on_pan=True, on_wid=False, on_crs=True, pts_crs=stairs(0, .6, 0, .6), pts_pan=stairs(.5, .12, .5, .88), smooth=False, soft=3, depth=100)),
-  ('m-shut-332', 'Combined|Filter shuts on a 3-3-2, crushed while shut', dict(cyc='1/2', tg='flt', on_flt=True, on_pan=False, on_wid=False, on_crs=True, pts_flt=stairs(1, 1, .4, 1, 1, .4, 1, .4), pts_crs=stairs(0, 0, .5, 0, 0, .5, 0, .5), smooth=False, soft=3, res=3, depth=100)),
  ],
  'ftsf': [
   ('m-shuffle-back', 'Reverse and gate|Reverse and stutter in turns', dict(div='16', mix=100, steps=steps(s3=(2, 1), s6=(1, .5), s7=(1, .5), s11=(2, 1), s13=(1, .7), s14=(1, .7), s15=(2, 1)))),
   ('m-triplet-fill', 'Stutters|Stutters that speed up, last half', dict(div='16', mix=100, steps=steps(s8=(1, .2), s9=(1, .2), s10=(1, .4), s11=(1, .4), s12=(1, .7), s13=(1, .7), s14=(1, 1), s15=(1, 1)))),
   ('m-crush-rev', 'Crush and mix|Crushed answers, reversed ends', dict(div='16', mix=100, steps=steps(s2=(4, .5), s3=(4, .7), s6=(4, .5), s7=(2, 1), s10=(4, .5), s11=(4, .7), s14=(4, .8), s15=(2, 1)))),
-  ('m-back-long', 'Reverse and gate|Reverse answers over two bars', dict(div='8', mix=100, steps=steps(s3=(2, 1), s6=(1, .6), s7=(2, 1), s11=(2, 1), s13=(4, .6), s14=(1, .8), s15=(2, 1)))),
   ('m-crush-gate', 'Crush and mix|Crushed and cut in turns', dict(div='16', mix=100, steps=steps(s1=(3, 1), s3=(4, .6), s5=(3, 1), s6=(4, .6), s9=(3, 1), s11=(4, .8), s13=(3, 1), s14=(4, .6), s15=(2, 1)))),
   ('m-rev-pairs', 'Reverse and gate|Reversed pairs before every beat', dict(div='16', mix=100, steps=steps(s2=(4, .5), s3=(2, 1), s6=(2, 1), s7=(2, 1), s10=(4, .5), s11=(2, 1), s14=(2, 1), s15=(1, .9)))),
  ],
@@ -570,9 +567,6 @@ MOVERS = {
  ],
  'afilt': [   # both MS-20 filters were rated great on drums; here the filter moves with the song
   ('m-ms20-eighths', 'Rhythm|MS-20 chop, eighths', dict(type='ms20', freq=650, res=11, drive=30, lamt=65, lsync='1/8', lshape='sawtooth', env=0, mix=100, out=-7.5)),
-  ('m-ms20-dotted', 'Rhythm|MS-20 scream, dotted eighths', dict(type='ms20', freq=800, res=14, drive=35, lamt=55, lsync='1/8 dotted', lshape='triangle', env=0, mix=100, out=-8.5)),
-  ('m-ms20-bark-beat', 'Rhythm|MS-20 bark that opens over a bar', dict(type='ms20', freq=420, res=10, drive=25, lamt=45, lsync='1 bar', lshape='sawtooth', env=55, erel=45, mix=100, out=-7.5)),
-  ('m-diode-steps', 'Rhythm|Diode filter, two steps a beat', dict(type='diode', freq=700, res=10, drive=30, lamt=60, lsync='1/4', lshape='square', env=25, erel=60, mix=100, out=0)),
  ],
  'prism': [
   ('m-laser-low', 'Lasers|Long laser, low with an echo', dict(amt=256, band='All', dir='Down', fb=45, mix=100, pitch=420, sdepth=2, spread=70, sync='Off', tone=9000, trans=0, xhi=3000, xlo=150)),
