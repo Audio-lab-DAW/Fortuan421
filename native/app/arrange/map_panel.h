@@ -193,6 +193,7 @@ class ArrMapPanel : public View {
   MapPane *fSplitL = nullptr, *fSplitR = nullptr;
   float fFrom[5] = {};
   float fUnderTab = 0;
+  float fForW = 0, fSongW = 170;  // the Map's width the pictures were measured for, and what the song asked for then
   bool fResize = false, fAtTop = false, fEdgeHot = false, fWillHide = false;
   float fY0 = 0, fH0 = 0;
 };

@@ -62,7 +62,7 @@ class MapToggle : public View {
     if (e.kind == PointerEvent::Up && bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
     return true;
   }
-  std::string describe() const override { return fLabel; }
+  std::string describe() const override { return fLabel + " in the Map"; }
 
  private:
   std::string fLabel;
@@ -447,7 +447,10 @@ void ArrMapPanel::place() {
 }
 
 void ArrMapPanel::widths(float song) {
+  fSongW = song;
   const bool flex = !fOff[1] || !fOff[2];  // the wave and the spectrum take what the others leave
+  const float most = bounds().width() * (fSize[0] > 1 ? 0.75f : 0.46f);  // its basis too: only then the others shrink as they should
+  if (flex && most > 0) song = std::min(song, most / std::max(0.05f, fSize[0]));
   for (int i = 0; i < 5; ++i) {
     YGNodeRef n = fPanes[(size_t)i]->node();
     const bool fixed = i == 0 || i > 2;
@@ -546,7 +549,13 @@ void ArrMapPanel::splitDone() {
   keep();
 }
 
-void ArrMapPanel::laidOut() { rowsClearOfTab(); }
+void ArrMapPanel::laidOut() {
+  if (bounds().width() != fForW) {
+    fForW = bounds().width();
+    widths(fSongW);
+  }
+  rowsClearOfTab();
+}
 
 void ArrMapPanel::clearOfTab(float under) {
   if (under == fUnderTab) return;
@@ -566,7 +575,8 @@ void ArrMapPanel::rowsClearOfTab() {
     const bool under = fUnderTab > 0 && x0 + 3 + rowW > a && x0 < z, beside = under && z - x0 + rowW + 6 < W;
     const float left = beside ? std::max(3.f, z - x0) : 3, y = under && !beside ? low : 2;
     if (p->id == 'O' && fSong->rowRight != left + rowW) { fSong->rowRight = left + rowW; fSong->invalidate(); }
-    const float room = panelHeight - kEdge >= 74 ? y + 16 : 0;  // the wave stands under its row
+    // the wave stands under its row, which takes a second line in a narrow picture
+    const float rowH = YGNodeLayoutGetHeight(p->chips->node()), high = panelHeight - kEdge, room = high < 74 ? 0 : y + (rowH > 20 && high > 90 ? rowH : 14) + 2;
     auto put = [&other](View* v, YGEdge e, float to) {
       const YGValue was = YGNodeStyleGetPosition(v->node(), e);
       if (was.unit == YGUnitPoint && was.value == to) return;

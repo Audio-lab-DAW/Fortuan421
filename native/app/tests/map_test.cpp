@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
   auto drag = [&](SkPoint a, SkPoint b) {
     ptr(PointerEvent::Move, a);
     ptr(PointerEvent::Down, a);
-    for (int i = 1; i <= 12; ++i) { ptr(PointerEvent::Move, {a.x() + (b.x() - a.x()) * (float)i / 12, a.y() + (b.y() - a.y()) * (float)i / 12}); frame(); frame(); if (getenv("DBG")) std::printf("  %g %s\n", M->pane('W')->winRect().width(), M->state().c_str()); }
+    for (int i = 1; i <= 12; ++i) { ptr(PointerEvent::Move, {a.x() + (b.x() - a.x()) * (float)i / 12, a.y() + (b.y() - a.y()) * (float)i / 12}); frame(); frame(); }
     ptr(PointerEvent::Up, b);
     settle(0.3);
   };
@@ -314,6 +314,15 @@ int main(int argc, char** argv) {
     M->applyState(usual);
     settle(0.3);
     check(std::fabs(M->pane('O')->winRect().width() - o0) < 2 && std::fabs(M->pane('W')->winRect().width() - w0) < 2, "Normal widths brings them back");
+    away();
+    settle(0.3);
+    {
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      const SkRect q = M->pane('O')->winRect();
+      const SkColor k = pm.getColor(int((q.right() - 1.5f) * K), int((q.centerY() + 8) * K));
+      check(SkColorGetB(k) < SkColorGetR(k) + 60, "no line stays lit once the pointer is gone (hot " + std::to_string(M->pane('O')->split->hovered()) + ")");
+    }
     // pictures left out
     M->show('F', false);
     M->show('S', false);
@@ -391,7 +400,6 @@ int main(int argc, char** argv) {
     play(true);
     away();
     settle(3);
-    if (getenv("DBG")) for (char k : std::string("OWFSL")) std::printf("%c split hot %d\n", k, M->pane(k)->split->hovered());
     shot("reference");
     check(M->state().find("ref:1") != std::string::npos, "it is kept");
     app.frame().cmds.run("ref.line");

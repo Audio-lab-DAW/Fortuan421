@@ -96,11 +96,12 @@ float ArrOverview::contentY(float my) const {
   return n ? fS->fRowY[n] : 0;
 }
 
+namespace { constexpr float kEdgeBox = 15; }  // a view past the song's end: its box waits here, clear of the line that sizes the picture
 SkRect ArrOverview::viewBox() const {
   const ArrView& v = fS->fV;
   const Geo g = geo();
   const float w = bounds().width(), h = g.end;
-  const float x0 = std::clamp(xOf(v.x0), 0.f, std::max(0.f, w - 8)), x1 = std::clamp(xOf(v.x0 + fS->timelineWidth() / v.ppb), x0 + 8, std::max(x0 + 8, w));
+  const float x0 = std::clamp(xOf(v.x0), 0.f, std::max(0.f, w - kEdgeBox)), x1 = std::clamp(xOf(v.x0 + fS->timelineWidth() / v.ppb), x0 + 8, std::max(x0 + 8, w));
   if (!clipsOn) return SkRect::MakeLTRB(x0, g.clipsA - 1, x1, h);  // no tracks to choose from: time alone
   const float y0 = std::clamp(mapY(v.y0), g.clipsA - 1, std::max(g.clipsA - 1, h - 8)), y1 = std::clamp(mapY(v.y0 + fS->fTimeline->frame().height()), y0 + 8, std::max(y0 + 8, h));
   return SkRect::MakeLTRB(x0, y0, x1, y1);
@@ -110,7 +111,7 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
   const SkRect b = viewBox();
   const float t = 8;
   if (!b.makeOutset(t, t).contains(p.x(), p.y())) return Grab::Out;
-  if (xOf(fS->fV.x0) > bounds().width() - 8) return Grab::Move;  // the view is past the Map's end: the box waits at the edge
+  if (xOf(fS->fV.x0) > bounds().width() - kEdgeBox) return Grab::Move;  // the view is past the Map's end: the box waits at the edge
   if (!clipsOn) return p.x() < b.left() + std::min(t, b.width() / 4 + 1) ? Grab::Left : p.x() > b.right() - std::min(t, b.width() / 4 + 1) ? Grab::Right : Grab::Move;
   const float l = std::fabs(p.x() - b.left()), r = std::fabs(p.x() - b.right()), u = std::fabs(p.y() - b.top()), d = std::fabs(p.y() - b.bottom());
   // a small box keeps a middle to move it by
@@ -225,7 +226,7 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
     switch (fGrab) {
       case Grab::Move:
         v.x0 = fStart.x0;
-        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, 0.0, std::max(0.0, beatAt(bounds().width() - 8))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
+        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, 0.0, std::max(0.0, beatAt(bounds().width() - kEdgeBox))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
         if (clipsOn && std::fabs(p.y() - fP0.y()) >= 1) v.y0 = contentY(std::max(geo().clipsA, fMapY0) + p.y() - fP0.y());
         else v.y0 = fStart.y0;
         break;

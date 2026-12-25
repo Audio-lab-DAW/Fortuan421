@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"

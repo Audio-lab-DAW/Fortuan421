@@ -130,7 +130,7 @@ void MapStereo::paintAgree(SkCanvas* c, const Ctx& x) {
   textAt(c, x, "\u2212", x0 - 1, b.bottom() - 3, 9, x.th.lab, true);
   rightText(c, x, "+", x0 + w + 1, b.bottom() - 3, 9, x.th.lab);
   if (fLv <= 0) return;
-  c->drawRect(SkRect::MakeXYWH(at - 1.5f, y - 4, 3, 9), fillP(mono && fCorr >= 0 ? x.th.ink : phaseColor(fCorr)));
+  c->drawRect(SkRect::MakeXYWH(at - 1.5f, y - 4, 3, 9), fillP(mono ? x.th.ink : phaseColor(fCorr)));
   const std::string t = (fCorr >= 0.005f ? "+" : "") + numText(fCorr, 2);
   textAt(c, x, t, std::round(x0 + (w - textW(x, t, 9, true)) / 2), b.bottom() - 3, 9, fCorr < 0 ? kBad : x.th.lab, true);
 }
@@ -149,7 +149,7 @@ void MapStereo::paint(SkCanvas* c, const Ctx& x) {
   }
   paintAgree(c, x);
   const SkRect r = box();
-  const SkColor col = mono && fCorr >= 0 ? kGrey : phaseColor(fCorr);
+  const SkColor col = mono ? kGrey : phaseColor(fCorr);
   const float cx = std::round(r.centerX());
   if (style == Shape) {
     const float ry = std::min(r.height() / 2 - 1, r.width() * 0.55f), cy = r.centerY(), rx = std::min(r.width() / 2 - 2, ry * 1.4f);

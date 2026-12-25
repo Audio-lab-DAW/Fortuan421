@@ -421,13 +421,13 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
   }
   if (b.height() >= 34) {
     if (!fLive && fSongT.chunks.empty()) {
-      const char* e = "Play the song to draw its wave";
+      const char* e = b.width() > 170 ? "Play the song to draw its wave" : "Play to draw it";
       SkFont g = f;
       g.setSize(11);
       const float ew = utf8::width(g, e);
       // under the row of switches, which takes a second line in a narrow pane; no room there: no hint
       const float y = std::max(b.centerY() - 4, switches ? switches->frame().bottom() - frame().top() + 11 : 0);
-      if (y <= b.height() - 5) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      if (y <= b.height() - 5 && ew < b.width() - 8) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
     }
   }
 }

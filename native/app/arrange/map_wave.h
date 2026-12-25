@@ -125,15 +125,10 @@ class MapSpectrum : public View {
   void sources(const std::vector<Source>& s);
   void feed(const std::string& id, const std::vector<int16_t>& s, int channels, double rate, double now);
   void clear();
-  std::function<void(SkPoint)> onMenu;  // right click
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
   void stilled() override { fTicking = false; }
-  bool pointer(const PointerEvent& e, SkPoint p) override {
-    if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
-    onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
-    return true;
-  }
+  bool hitSelf(SkPoint) const override { return false; }  // the pane takes the pointer
   std::string describe() const override { return "spectrum"; }
   // tests
   struct Peak { double hz; float db; std::string name; };
