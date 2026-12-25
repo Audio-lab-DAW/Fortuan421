@@ -22,6 +22,8 @@
 #include "song/env_layers.h"
 #include "song/shape.h"
 
+#include "low_clip_checks.h"
+
 namespace fs = std::filesystem;
 using namespace fn;
 using song::Pt;
@@ -886,6 +888,7 @@ int main(int argc, char** argv) {
     check(S->sceneJson(48000, "").find("\"vol\":[[0,") != std::string::npos, "and it goes along with the clip");
     shot("random-envelope");
   }
+  lowClipChecks(app, out, now, W, H, pad, key, settle, check);
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "ok", gFails);
   return gFails ? 1 : 0;
 }

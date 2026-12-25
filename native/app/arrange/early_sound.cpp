@@ -32,7 +32,7 @@ void ArrTimeline::drawEarly(SkCanvas* c, const Ctx& x, int ti, int ci, float y, 
   c->save();
   c->clipRect(r);
   c->drawRect(r, fillP(withAlpha(ink, 0.14f)));
-  const SkRect body = SkRect::MakeLTRB(r.left(), r.top() + kClipHead, r.right(), r.bottom());
+  const SkRect body = clipBody(r);
   if (body.height() > 3) {  // the wave as the clip would show it: for this moment the clip is its early part
     song::Clip& k = t.clips[(size_t)ci];
     const song::Clip was = k;

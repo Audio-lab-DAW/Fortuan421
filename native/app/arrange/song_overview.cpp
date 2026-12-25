@@ -750,7 +750,7 @@ void SongOverview::drawRows(SkCanvas* c, const Ctx& x, const Geo& g, const SkRec
       const song::Clip& k = t.clips[j];
       if (k.start + k.len < b0 || k.start > b1) continue;
       if (h >= 7) tl->drawClip(c, x, r.track, (int)j, y, h);
-      else ArrTimeline::clipFace(c, th, SkRect::MakeLTRB(tl->xOf(k.start), y + 0.5f, std::max(tl->xOf(k.start) + 1, tl->xOf(k.start + k.len) - 0.5f), y + h - 0.5f), t, k, fS->sel.count(k.id) > 0);
+      else ArrTimeline::clipFace(c, th, SkRect::MakeLTRB(tl->xOf(k.start), y + 0.5f, std::max(tl->xOf(k.start) + 1, tl->xOf(k.start + k.len) - 0.5f), y + h - 0.5f), t, k, fS->sel.count(k.id) > 0, 0);
     }
     const float lane = r.lanes ? (at[i].h - h) / r.lanes : 0;
     for (int l = 0; l < r.lanes; ++l) {
