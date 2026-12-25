@@ -514,6 +514,7 @@ void AppCore::wireSettings() {
   fArr->applyControls();
   fArr->loadTools();
   frame::mouseToolsOf() = fArr;
+  frame::mouseKeysOf() = &fFrame->cmds;
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
     if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));

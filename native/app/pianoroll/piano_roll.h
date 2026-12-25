@@ -608,6 +608,7 @@ class PrCanvas : public View {
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool sideButtons() const override { return true; }
+  bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { PianoRoll::Tool t; return !busy() && moreAt(p, mods, kKeyButton + (int)k, t) >= 0; }
   void keysChanged(SkPoint p, uint32_t mods) override { if (!busy()) moreHover(p, mods); }
   void hoverChanged() override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

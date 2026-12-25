@@ -139,7 +139,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp
-  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/keyboard_pic.cpp frame/settings_theme.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/keyboard_pic.cpp mice/mice.cpp mice/mice_data.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
@@ -430,6 +430,12 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_quick_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_mouse_test tests/mouse_test.cpp)  # more mouse tools, their settings page, the pictures of mice and keyboards
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_mouse_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_mouse_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_clip_menu_test tests/clip_menu_test.cpp)
   if(FN_ENGINE)
     target_link_libraries(fortuan_native_clip_menu_test PRIVATE fn_engine_check)
@@ -667,6 +673,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME midiwin COMMAND fortuan_native_midiwin_test --out ${CMAKE_BINARY_DIR}/midiwin-out)
   add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
   add_test(NAME quick COMMAND fortuan_native_quick_test --out ${CMAKE_BINARY_DIR}/quick-out)
+  add_test(NAME mouse COMMAND fortuan_native_mouse_test --out ${CMAKE_BINARY_DIR}/mouse-out)
   add_test(NAME groove COMMAND fortuan_native_groove_test --out ${CMAKE_BINARY_DIR}/groove-out)
   add_test(NAME clip_menu COMMAND fortuan_native_clip_menu_test --out ${CMAKE_BINARY_DIR}/clip-menu-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)

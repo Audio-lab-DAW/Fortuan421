@@ -1544,6 +1544,7 @@ class ArrTimeline : public View {
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
   bool sideButtons() const override { return true; }
+  bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { return fG == G::None && moreAt(p, mods, kKeyButton + (int)k) >= 0; }
   bool press(const PointerEvent& e, SkPoint p);      // pointer() with an added tool's keys and button taken off it
   int moreAt(SkPoint p, uint32_t mods, int button) const;  // the added tool a press here has, -1 = none
   void moreHover(SkPoint p, uint32_t mods);
