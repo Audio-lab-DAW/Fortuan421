@@ -106,6 +106,7 @@ int miniPushAppChecks(const std::string& out) {
   if (!p || !P) return gFails;
   p->still = true;
   wait();
+  for (int i = 0; i < 200 && p->moving(); ++i) wait(20);  // a picture that began before that still runs to its end over the pads
   int inst = 0;
   while (inst < (int)S->tracks.size() && (!hub.model().tracks()[inst].inst || hub.model().tracks()[inst].drum || S->tracks[inst].name.find("Drum") == 0)) ++inst;
   A->edited(true);

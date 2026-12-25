@@ -170,6 +170,8 @@ int pushWindowChecks(const std::string& out) {
     std::string bad;
     for (int i = 0; i < pic::kPages; i++) {
       const float x = where->bounds().width() - 8 * 47 + (i % 8) * 47 + 20, y = (i / 8) * 48 + 20;
+      const SkRect wr = where->winRect();  // while the Mixer opens, its cover lies over everything for a moment
+      until([&] { return app->ui().viewAt({wr.left() + x * where->winScale(), wr.top() + y * where->winScale()}) == where; });
       click(where, {x, y});
       const bool ok = i == pic::Metro ? app->controllers()->hub().model().metronome() : i == pic::Device ? p->deviceDials() : p->pageNow() == (pic::Id)i;
       if (ok) went++; else bad += std::string(" ") + pic::info((pic::Id)i).name + " (" + p->pageName() + ")";
