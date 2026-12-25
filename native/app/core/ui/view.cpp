@@ -1878,8 +1878,14 @@ bool Window::keyButton(const KeyEvent& e) {
     }
     return true;  // the key repeats while it is held
   }
-  if (!e.down || e.repeat || e.key == Key::Unknown || keyCapture || fCapture || keyLayer() || (fFocus && View::alive(fFocus) && fFocus->typing())) return false;
-  if (!fHover || !View::alive(fHover) || !fHover->keyIsButton(e.key, e.mods, fHover->toLocal(fPtr))) return false;
+  if (!e.down || e.repeat || e.key == Key::Unknown || keyCapture || fCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return false;
+  if (!fHover || !View::alive(fHover)) return false;
+  if (View* top = keyLayer()) {  // under an open menu or window the keys are not for what the pointer rests on
+    View* v = fHover;
+    while (v && v != top) v = v->parent();
+    if (!v) return false;
+  }
+  if (!fHover->keyIsButton(e.key, e.mods, fHover->toLocal(fPtr))) return false;
   press(PointerEvent::Down);
   fKeyHand = e.key;
   return true;

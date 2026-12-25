@@ -1,9 +1,13 @@
-// Fortuan Native: Settings > Shortcuts > Mouse tools (Ilja, 25 Dec 2026: "I like the mouse and keys ... make it look like the actual
-// mouse. And then you can put those tools on there. And under that, have a keyboard"). The user's own mouse with a tool on each
-// of its buttons, and under it their own keyboard: a key that is held (or clicked in the picture) gives every button of the
-// mouse another tool, a letter picks a tool up. The mouse is found by itself (Host::mice, mice/mice.h) or chosen from the list.
-// The added tools are the setting "arrange.mouseTools" (arrange/mouse_tools.h), the mouse is "mouse.model" ("" = the one that is
-// plugged in), what its buttons send "mouse.map.<model>", the keyboard "keys.layout".
+// Fortuan Native: Settings > Shortcuts > Mouse tools (Ilja, 25 Dec 2026: "I like the mouse and keys ... make it look like the
+// actual mouse. And then you can put those tools on there. And under that, have a keyboard"; "find the button that you want by
+// hovering over that pad, pressing the macro key that you want it to bind to, and then you can pick the tool"). The user's own
+// mouse, a row of tools, and their own keyboard. Pressing any button or key over its picture opens its tools; a tool can also be
+// dragged there. A key that is held (or clicked in the picture) gives every button of the mouse another tool.
+// The mouse is found by itself (Host::mice, mice/mice.h). One that nobody knows is asked for: each of its buttons is pressed
+// once, and the plain mouse with as many buttons is shown (the finder). A list with a search is behind the "⋯" button.
+// Settings: the added tools "arrange.mouseTools" (arrange/mouse_tools.h); "mouse.find.<number>" the picture chosen or found for
+// the mouse with that number, "mouse.model" the one chosen where the computer names no mouse; "mouse.map.<model or number>"
+// what its buttons send; the keyboard "keys.layout".
 #pragma once
 #include <functional>
 #include <map>
@@ -23,10 +27,23 @@ std::function<void()> addMousePage(ui::View* page, Prefs& p);  // call the answe
 // Settings, open on that page
 ui::View* openMouseSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {});
 
-// what the buttons of a model send where that is not what the model says: "5=b6;7=key.F13". By the picture's button
+// what the buttons of a mouse send where that is not what its model says: "5=b6;7=key.F13;8=none". By the picture's button
 std::map<int, int> readButtonMap(const std::string& text);
 std::string writeButtonMap(const std::map<int, int>& m);
-// the mouse to show: the chosen one, else the one that is plugged in, else a plain one. `said` = the words beside its name
-const mice::Model& mouseInUse(Host& host, const Prefs& p, std::string* said = nullptr);
+
+struct MouseNow {
+  const mice::Model* model = nullptr;  // the picture to show
+  std::string name, said;              // "Logitech MX Master 3", "plugged in now"
+  std::string find, map;               // the settings that hold its picture and its buttons
+  std::string number;                  // the plugged in mouse, "046db034"; "" = the computer names none
+  bool unknown = false;                // it is plugged in, but nobody knows it: the finder asks
+  bool chosen = false;                 // by the user, or by the finder
+  bool asking = false;                 // a receiver is still being asked: look again in a moment
+};
+MouseNow mouseNow(Host& host, const Prefs& p);
+
+SkRect toolPlate(ui::View* row, ui::ArrangeScreen::Tool t);  // where a tool stands in the row "Tools to drag" (for tests)
+// every keyboard to choose from, with a search; it sets "keys.layout"
+ui::View* openKeyboardList(ui::Window& w, Prefs& p, SkPoint at, ui::View* from);
 
 }  // namespace fn::frame

@@ -27,6 +27,7 @@
 #include "mice/mice.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "platform/logi_receiver.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -183,7 +184,7 @@ void testSetting() {
   check(back("left=scissors").empty() && back("right=mute").empty(), "Setting: a plain left or right click can't have an added tool");
   check(back("mod+left=marquee;mod+left=mute") == "mod+left=marquee", "Setting: one tool for one press");
   check(back("nonsense;mod+=x;b99=mute;key.=mute;middle=mute") == "middle=mute", "Setting: what can't be read is left out");
-  check(frame::writeButtonMap(frame::readButtonMap("5=b6;7=key.F13")) == "5=b6;7=key.F13" && frame::readButtonMap("x=b6;=b6;5=").empty(), "Setting: what a mouse's buttons send");
+  check(frame::writeButtonMap(frame::readButtonMap("5=b6;7=key.F13")) == "5=b6;7=key.F13" && frame::writeButtonMap(frame::readButtonMap("4=none;6=middle")) == "4=none;6=middle" && frame::readButtonMap("x=b6;=b6;5=").empty(), "Setting: what a mouse's buttons send");
 }
 
 void testTracks(Rig& R) {
@@ -291,7 +292,7 @@ void testMice() {
       if (p.at(box, s) != (int)b) { ++bad; std::printf("  %s: %s is not where its line ends (%d)\n", m.id, m.buttons[b].name, p.at(box, s)); }
     }
   }
-  check(!twice && ids.size() > 70, "Mice: " + std::to_string(ids.size()) + " of them, each id once");
+  check(!twice && ids.size() >= 150, "Mice: " + std::to_string(ids.size()) + " of them, each id once");
   check(!bad, "Mice: each of the " + std::to_string(spots) + " buttons is hit where its line ends");
   auto name = [](uint16_t v, uint16_t p, const char* n) { const mice::Model* m = mice::modelOf({v, p, n}); return std::string(m ? m->id : ""); };
   check(name(0x046d, 0xb034, "") == "mx-master-3", "Mice: found by its Bluetooth number");
@@ -299,7 +300,56 @@ void testMice() {
   check(name(0x1234, 0x5678, "E9 PRO") == "e9", "Mice: the Solakaka E9 by its name");
   check(name(0x05ac, 0x0323, "Magic Mouse") == "magic-mouse", "Mice: Apple's Magic Mouse");
   check(name(0x1234, 0x5678, "USB Optical Mouse").empty(), "Mice: an unknown one is not taken for another");
-  check(mice::manyMice({0x046d, 0xc52b, "USB Receiver"}), "Mice: a Logitech receiver does not say which mouse it is");
+  // mice without a drawing of their own: the name they are sold by, on the drawing that comes closest
+  int wrong = 0;
+  uint32_t last = 0;
+  for (const mice::Known& k : mice::knownMice()) {
+    wrong += k.id <= last || k.model < 0 || k.model >= (int)mice::models().size() || !*k.name || usb.count(k.id);
+    last = k.id;
+  }
+  check(!wrong && mice::knownMice().size() > 400, "Mice: " + std::to_string(mice::knownMice().size()) + " more are known by their number");
+  // the finder
+  auto plain = [](std::vector<int> codes) {
+    std::vector<int> sends;
+    const mice::Model& m = mice::modelFor(codes, &sends);
+    for (int c : codes) if (std::find(sends.begin(), sends.end(), c) == sends.end()) return std::string("lost a button");
+    return std::string(m.id);
+  };
+  const int f13 = ui::kKeyButton + (int)Key::F13;
+  check(plain({0, 1, 2}) == "generic-3" && plain({0, 1, 2, 3, 4}) == "generic-5" && plain({1, 0, 2, 4, 3, 5}) == "generic-6" && plain({0, 1, 2, 3, 4, 5, 6, f13}) == "generic-8" &&
+            plain({0, 1, 2, 3, 4, f13, f13 + 1, f13 + 2, f13 + 3}) == "generic-12",
+        "Mice: the finder takes the plain mouse with as many buttons, and every button has its place");
+}
+
+// a Logitech receiver with a mouse, a keyboard and a mouse that is switched off
+void testReceiver() {
+  using namespace platform;
+  int asked = 0;
+  auto ask = [&](const HidQuestion& q) {
+    ++asked;
+    HidAnswer a(20, 0);
+    a[0] = 0x11; a[1] = q[1]; a[2] = q[2]; a[3] = q[3]; a[4] = q[4];
+    const HidAnswer no{0x10, q[1], 0x8f, q[2], q[3], 0x03, 0};
+    if (q[1] != 0xff) return q[1] == 1 ? HidAnswer{0x10, 1, 0x8f, 0x00, 0x1a, 0x08, 0} : HidAnswer{0x11, q[1], 0x00, 0x1a, 4, 5, 0x5a};
+    const int what = q[4];
+    if (what >= 0x20 && what <= 0x22) {
+      const uint16_t p[] = {0x4051, 0x405c, 0x4082};
+      a[4 + 3] = uint8_t(p[what - 0x20] >> 8), a[4 + 4] = uint8_t(p[what - 0x20]), a[4 + 7] = what == 0x21 ? 1 : 2;
+      return a;
+    }
+    if (what == 0x40 || what == 0x42) {
+      const std::string n = what == 0x40 ? "M510" : "Wireless Mouse";
+      a[5] = (uint8_t)n.size();
+      for (size_t i = 0; i < n.size(); ++i) if (6 + i < a.size()) a[6 + i] = (uint8_t)n[i];
+      return a;
+    }
+    return no;
+  };
+  const auto m = pairedMice(ask);
+  check(m.size() == 2 && m[0].product == 0x4082 && m[1].name == "M510", "Receiver: its two mice without the keyboard, the one that is switched on first");
+  check(!m.empty() && mice::modelOf(m[0]) && std::string(mice::modelOf(m[0])->id) == "mx-master-3", "Receiver: it is an MX Master 3, by the number it has on the receiver");
+  check(pairedMice([](const HidQuestion&) { return HidAnswer(); }).empty(), "Receiver: one that says nothing has no mice");
+  check(logiReceiver(0x046d, 0xc548) && !logiReceiver(0x046d, 0xc077), "Receiver: a Bolt one is a receiver, a plain mouse is not");
 }
 
 void testKeyboards() {
@@ -318,8 +368,9 @@ void testKeyboards() {
   const KeyboardInfo be = frame::keyboardInUse(h, p);
   check(be.shape == KeyboardInfo::Iso && frame::keyAtPlace(be, 14) == Key::A && frame::keyAtPlace(be, 26) == Key::Q && frame::keyAtPlace(be, 37) == Key::W && frame::capText(be, 3) == "É",
         "Keyboards: a Belgian one has A, Q and W where AZERTY has them, and prints É");
-  ui::KeyboardPic pic(be);
-  check(pic.capOfMod(kShift).width() < pic.capOfMod(kShift).height() * 3, "Keyboards: its left Shift is the short one");
+  KeyboardInfo mx = be;
+  mx.device = "MX MCHNCL M";
+  check(frame::keyboardName(mx) == "Logitech MX Mechanical Mini" && frame::keyboardName(be).empty(), "Keyboards: called by the name it is sold by");
 }
 
 void testPage(Rig& R) {
@@ -327,10 +378,10 @@ void testPage(Rig& R) {
   give(R, "");
   auto& p = R.app->frame().prefs;
   p.set("keys.layout", frame::Json(std::string("be")));
-  R.host.plugged = {{0x1234, 0x0001, "E9 PRO"}};
+  R.host.plugged = {{0x05ac, 0x0324, "Magic Trackpad"}, {0x04f3, 0x026f, "2.4G Wireless mouse"}};
   R.app->frame().cmds.run("tool.more");
   R.settle();
-  check(R.layer("Mouse: Solakaka E9") != nullptr, "Page: the plugged in E9 is on it");
+  check(R.layer("Mouse: Solakaka E9") != nullptr, "Page: the plugged in E9 is on it, not the trackpad beside it");
   R.shot("page-e9");
   R.host.plugged = {{0x046d, 0xb034, "MX Master 3S"}};
   R.settle(2.5);
@@ -338,77 +389,175 @@ void testPage(Rig& R) {
   check(m != nullptr, "Page: another mouse is plugged in, the picture follows");
   check(R.layer("Keyboard: AZERTY, Belgian") != nullptr, "Page: the keyboard is the AZERTY one");
   if (!m) return;
-  const mice::Model& M = *mice::model("mx-master-3");
+  auto keys = [&] { return static_cast<ui::KeyboardPic*>(R.layer("Keyboard: ")); };
+  auto middle = [](ui::View* v, SkRect r) { r.offset(v->winRect().left(), v->winRect().top()); return SkPoint{r.centerX(), r.centerY()}; };
+  check(keys()->capOfMod(kShift).width() < keys()->capOfMod(kShift).height() * 1.6f, "Page: with the short left Shift of a European keyboard");
+  std::string shown = "mx-master-3";
   auto spot = [&](int b) {  // the button in the picture
     ui::View* v = R.layer("Mouse: ");
-    const mice::Picture pic(M);
+    const mice::Picture pic(*mice::model(shown));
     const SkRect r = v->winRect();
     const float side = std::min(176.f, r.width() * 0.29f) + 26;
     SkPoint s = pic.spot(SkRect::MakeLTRB(side, 14, r.width() - side, r.height() - 22), b);
     return SkPoint{s.x() + r.left(), s.y() + r.top()};
   };
+  auto pad = [&] { const SkRect r = R.layer("Mouse: ")->winRect(); return SkPoint{r.centerX(), r.bottom() - 26}; };  // on the picture, on no button of it
   auto text = [&] { return p.text(kSet); };
-  SkPoint s = spot(2);
+  auto pull = [&](SkPoint a, SkPoint b) { R.drag(a.x(), a.y(), b.x(), b.y()); R.settle(.1); };
+  auto chip = [&](T t) { auto* v = R.layer("Tools to drag"); return middle(v, frame::toolPlate(v, t)); };
+  const std::string map = "mouse.map.mx-master-3";
+
+  // press it over the picture, choose
+  SkPoint s = pad();
+  R.hit(s.x(), s.y(), 2);
+  check(R.click("Scissors") && text() == "middle=scissors", "Page: the wheel is pressed over the picture, its tools open there: " + text());
+  R.hit(s.x(), s.y(), 1);
+  check(R.click("Eraser") && R.A->toolRight == T::Eraser, "Page: a right click there is about the right button");
+  R.A->setToolRight(T::Menu);
+  s = spot(3);
   R.hit(s.x(), s.y());
-  check(R.click("Scissors") && text() == "middle=scissors", "Page: a click on the wheel opens the tools, Scissors sits on it: " + text());
+  check(R.click("Mute") && text() == "middle=scissors;b4=mute", "Page: a click on a button in the picture does the same: " + text());
   // a key held over the mouse
   s = spot(0);
   R.at(PointerEvent::Move, s.x(), s.y(), kPrimary);
   R.shot("page-held");
   R.hit(s.x(), s.y(), 0, kPrimary);
-  check(R.click("Marquee") && text() == "middle=scissors;mod+left=marquee", "Page: with Cmd/Ctrl held the left button gets one more: " + text());
+  check(R.click("Marquee") && text() == "middle=scissors;b4=mute;mod+left=marquee", "Page: with Cmd/Ctrl held the left button gets one more: " + text());
   // a modifier clicked on the keyboard
-  auto* K = static_cast<ui::KeyboardPic*>(R.layer("Keyboard: "));
-  SkRect k = K->capOfMod(kAlt);
-  k.offset(K->winRect().left(), K->winRect().top());
-  R.hit(k.centerX(), k.centerY());
+  SkPoint k = middle(keys(), keys()->capOfMod(kAlt));
+  R.hit(k.x(), k.y());
   s = spot(0);
   R.hit(s.x(), s.y());
-  check(R.click("Eraser") && text() == "middle=scissors;mod+left=marquee;alt+left=eraser", "Page: a click on Alt in the picture holds it: " + text());
+  check(R.click("Eraser") && text().find("alt+left=eraser") != std::string::npos, "Page: a click on Alt in the picture holds it: " + text());
   R.shot("page-mx");
-  R.hit(k.centerX(), k.centerY());
-  // a button Fortuan doesn't know: click it, press it
-  s = spot(6);
-  R.hit(s.x(), s.y());
-  check(R.app->ui().keyCapture, "Page: the button behind the wheel waits to be pressed");
-  R.hit(s.x(), s.y(), 5);
-  check(p.text("mouse.map.mx-master-3") == "6=b6" && !R.app->ui().keyCapture, "Page: it is known after one press: " + p.text("mouse.map.mx-master-3"));
-  s = spot(5);
-  R.hit(s.x(), s.y());
+  R.hit(k.x(), k.y());
+
+  // a button that sends a key, never heard of before: it takes the first free place and its tools open
+  give(R, "");
+  p.set(map, frame::Json(std::string()));
+  R.settle();
+  s = pad();
+  R.at(PointerEvent::Move, s.x(), s.y());
   R.tap(Key::F13);
-  check(p.text("mouse.map.mx-master-3") == "5=key.F13;6=b6", "Page: one that sends a key too: " + p.text("mouse.map.mx-master-3"));
-  R.hit(s.x(), s.y());
-  check(R.click("Mute") && text().find("key.F13=mute") != std::string::npos, "Page: and it takes a tool: " + text());
-  // the other way round: a press nobody knows, then a click on the picture
-  R.hit(s.x(), s.y(), 7);
+  R.settle(.1);
+  check(p.text(map).find("=key.F13") == 1, "Page: a button that sends F13 finds its place by one press: " + p.text(map));
+  R.shot("page-press");
+  check(R.click("Glue") && text() == "key.F13=glue", "Page: and has its tool with one click: " + text());
+  // it was another one: say which
+  const std::string first = p.text(map).substr(0, 1);
+  s = pad();
+  R.at(PointerEvent::Move, s.x(), s.y());
+  R.tap(Key::F13);
+  R.settle(.1);
+  R.click("This is another button of my mouse…");
   s = spot(4);
   R.hit(s.x(), s.y());
-  check(p.text("mouse.map.mx-master-3").find("4=b8") == 0, "Page: a press first, then the button in the picture: " + p.text("mouse.map.mx-master-3"));
-  // a letter
-  K = static_cast<ui::KeyboardPic*>(R.layer("Keyboard: "));
-  k = K->capOf(Key::K);
-  k.offset(K->winRect().left(), K->winRect().top());
-  R.hit(k.centerX(), k.centerY());
-  R.click("Fade");
-  const frame::CommandDef* c = R.app->frame().cmds.keyed("arrange", Key::K, 0);
-  check(c && c->id == "tool.fade", "Page: a letter on the keyboard picks a tool up");
-  R.shot("page-all");
-  // taking one away
-  s = spot(2);
+  check(p.text(map).find("4=key.F13") != std::string::npos && p.text(map).find(first + "=b5") != std::string::npos, "Page: it was another button, the two change places: " + p.text(map));
+  R.tap(Key::Escape);
+  p.set(map, frame::Json(std::string()));
+  // the other way round: a button in the picture that is not known yet, then the press
+  R.settle();
+  int blank = -1;
+  for (int b = 0; b < (int)mice::model(shown)->buttons.size(); ++b) if (*mice::model(shown)->buttons[(size_t)b].name && mice::model(shown)->buttons[(size_t)b].code < 0) blank = b;
+  s = spot(blank);
   R.hit(s.x(), s.y());
-  check(R.click("Take the tool away") && text().find("middle") == std::string::npos, "Page: a tool is taken away again: " + text());
-  // the list of mice
-  p.set("mouse.model", frame::Json(std::string("g502")));
+  check(R.layer("Now press ") != nullptr, "Page: a button that isn't known yet asks to be pressed");
+  R.hit(s.x(), s.y(), 7);
+  check(p.text(map) == std::to_string(blank) + "=b8" && R.click("Fade") && text() == "key.F13=glue;b8=fade", "Page: pressed, known, a tool on it: " + p.text(map) + ", " + text());
+
+  // dragging
+  give(R, "");
+  pull(chip(T::Scissors), spot(2));
+  check(text() == "middle=scissors", "Page: a tool dragged onto the wheel: " + text());
+  pull(chip(T::Mute), middle(keys(), keys()->capOfMod(kShift)));
+  check(text() == "middle=scissors;shift+left=mute", "Page: one dragged onto Shift is Shift + click: " + text());
+  pull(chip(T::Pencil), spot(0));
+  check(R.A->tool == T::Pencil, "Page: one dragged onto the left button is the left tool");
+  R.A->setTool(T::Pointer);
+  pull(spot(2), spot(3));
+  check(text().find("b4=scissors") != std::string::npos && text().find("middle") == std::string::npos, "Page: a tool dragged from the wheel to a side button moves: " + text());
+  s = spot(3);
+  R.press(s.x(), s.y());
+  for (int i = 1; i < 6; ++i) R.at(PointerEvent::Move, s.x() + 30.f * (float)i, s.y() + 10);
+  R.shot("page-drag");
+  R.at(PointerEvent::Up, chip(T::Glue).x(), chip(T::Glue).y());
+  check(text() == "shift+left=mute", "Page: dropped beside everything it is gone: " + text());
+  // the keyboard: press a key over it, or drop a tool on a letter
+  k = middle(keys(), keys()->capOf(Key::K));
+  R.at(PointerEvent::Move, k.x(), k.y() + 2);
+  R.tap(Key::J);
+  R.settle(.1);
+  R.shot("page-key");
+  R.click("Fade");
+  const frame::CommandDef* c = R.app->frame().cmds.keyed("arrange", Key::J, 0);
+  check(c && c->id == "tool.fade", "Page: J pressed over the keyboard, Fade is on J");
+  pull(chip(T::Glue), middle(keys(), keys()->capOf(Key::K)));
+  c = R.app->frame().cmds.keyed("", Key::K, 0);
+  check(c && c->id == "tool.glue", "Page: Glue dropped on K, Glue is on K" + (c ? ": " + c->id : std::string()));
+  R.shot("page-all");
+
+  // a mouse nobody knows: the finder
+  give(R, "");
+  R.host.plugged = {{0x1234, 0x5678, "USB Optical Mouse"}};
+  R.settle(2.5);
+  check(R.layer("Mouse: Two buttons and a wheel") && R.layer("That's all of them"), "Finder: an unknown mouse is asked for by itself");
+  s = pad();
+  for (int b : {0, 1, 2, 3, 4}) R.hit(s.x(), s.y(), b);
+  R.shot("finder");
+  check(R.layer("Mouse: With two side buttons") != nullptr, "Finder: after five buttons it is the mouse with two side buttons");
+  R.tap(Key::F14);
+  R.settle(.1);
+  R.hit(s.x(), s.y(), 0);
+  R.click("That's all of them");
   R.settle();
-  check(R.layer("Mouse: Logitech G502") != nullptr, "Page: a mouse chosen from the list goes before the one that is plugged in");
-  R.shot("page-g502");
-  p.set("mouse.model", frame::Json(std::string("naga")));
+  check(p.text("mouse.find.12345678") == "generic-6|USB Optical Mouse" && R.layer("Mouse: With side buttons and a DPI button") && !R.layer("That's all of them"), "Finder: with a sixth, one more: " + p.text("mouse.find.12345678"));
+  s = pad();
+  R.at(PointerEvent::Move, s.x(), s.y());
+  R.tap(Key::F14);
+  R.settle(.1);
+  check(R.click("Scissors") && text() == "key.F14=scissors", "Finder: and that one takes a tool: " + text());
+  R.hit(s.x(), s.y(), 5);
+  check(p.text("mouse.find.12345678").rfind("generic-8", 0) == 0 && p.text("mouse.map.12345678").find("key.F14") != std::string::npos, "Finder: a button that was forgotten is added later: " + p.text("mouse.find.12345678") + " " + p.text("mouse.map.12345678"));
+  R.tap(Key::Escape);
+  R.host.plugged = {{0x046d, 0xb034, "MX Master 3S"}};
+  R.settle(2.5);
+  check(R.layer("Mouse: Logitech MX Master 3") != nullptr, "Finder: the known mouse again is itself again");
+  R.host.plugged = {{0x1234, 0x5678, "USB Optical Mouse"}};
+  R.settle(2.5);
+  check(R.layer("Mouse: With eight buttons") && !R.layer("That's all of them"), "Finder: and the found one is remembered");
+
+  // the list behind the dots
+  R.click("⋯");
+  auto type = [&](const std::string& t) { R.app->text({t}); R.settle(.1); };
+  type("superlight");
+  R.shot("list");
+  R.tap(Key::Enter);
   R.settle();
+  check(p.text("mouse.find.12345678").rfind("superlight", 0) == 0 && R.layer("Mouse: Logitech G Pro X Superlight"), "List: a mouse by its name: " + p.text("mouse.find.12345678"));
+  R.click("⋯");
+  R.shot("list-all");
+  type("rx 250");
+  R.shot("list-known");
+  R.tap(Key::Enter);
+  R.settle();
+  check(p.text("mouse.find.12345678").find("|Logitech RX 250") != std::string::npos, "List: one without a drawing of its own keeps its name: " + p.text("mouse.find.12345678"));
+  R.click("⋯");
+  type("find it");
+  R.tap(Key::Enter);
+  R.settle();
+  check(R.layer("That's all of them") != nullptr, "List: the finder can be asked for");
+  R.click("Never mind");
+  R.settle();
+  check(!R.layer("That's all of them"), "List: and left again");
+
+  R.host.plugged = {{0x1532, 0x0067, "Razer Naga Trinity"}};
+  R.settle(2.5);
   R.shot("page-naga");
+  R.host.plugged = {{0x04f3, 0x026f, "2.4G Wireless mouse"}};
   p.set("look.theme", frame::Json(std::string("light")));
-  R.settle();
+  R.settle(2.5);
   R.shot("page-light");
-  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools page")) { R.app->ui().closeLayer(l); break; }
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
   R.settle();
 }
 }  // namespace
@@ -423,6 +572,7 @@ int main(int argc, char** argv) {
   ease::holdClock = [] { return gClock; };
   testSetting();
   testMice();
+  testReceiver();
   testKeyboards();
   {
     Rig R(gOut + "/app");
