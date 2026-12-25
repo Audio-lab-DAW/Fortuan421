@@ -71,7 +71,7 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
             for (auto& q : e["mods"].a) {
                 const double d = q["d"].num(0); const int i = std::isfinite(d) ? S->addSource(q, place, g->ctx.lineBpm()) : -1;
                 if (i < 0) { bad(id + " " + k + " modulator"); continue; }
-                if (!w.empty() && S->src[(size_t)i].type >= ModGraph::SIGIL) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
+                if (const int ty = S->src[(size_t)i].type; !w.empty() && (ty == ModGraph::SIGIL || ty == ModGraph::TIDE || ty == ModGraph::WEATHER)) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
                 L.routes.push_back({i, d});
             }
             if (!w.empty() && !L.routes.empty()) L.watch = modWatch(w, true);

@@ -29,7 +29,9 @@ constexpr double kPi = 3.14159265358979323846;
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
                           {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
-                          {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e}, {"tide", "Tide", 0xff5fd0e6}};  // colour: each kind of modulator keeps its own in every theme
+                          {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},  // colour: as the line below says
+                          {"tide", "Tide", 0xff5fd0e6},  // colour: as the line below says
+                          {"weather", "Weather", 0xff7cc4e8}};  // colour: each kind of modulator keeps its own in every theme
 const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
   return kTypes[0];
@@ -112,7 +114,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   fm::ObjBuilder m;
   m.set(fm::key("id"), Value::str(newId()));
   m.set(fm::key("type"), Value::str(type));
-  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : type == "sigil" ? song::sgDefaults("round") : type == "tide" ? song::tmDefaults("swell") : p.build());
+  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : type == "sigil" ? song::sgDefaults("round") : type == "weather" ? song::wtDefaults("change") : type == "tide" ? song::tmDefaults("swell") : p.build());
   m.set(fm::key("routes"), fm::emptyArr());
   if (!device.empty()) m.set(fm::key("dev"), Value::str(device));
   return m.build();
@@ -436,6 +438,7 @@ void ModulatorsView::put(const Value& m) {
   if (fField) fField->setMod(m);
   if (fSigil) fSigil->setMod(m);
   if (fTide) fTide->setMod(m);
+  if (fWeather) fWeather->setMod(m);
   if (write) write(fMods);
 }
 
@@ -477,6 +480,7 @@ void ModulatorsView::rebuild() {
   fField = nullptr;
   fSigil = nullptr;
   fTide = nullptr;
+  fWeather = nullptr;
   fKnobs.clear();
   fBars.clear();
   if (fRoutes) fRoutes->clearChildren();
@@ -517,7 +521,7 @@ void ModulatorsView::rebuild() {
   }
   if (!fIn) {
   auto* addB = fTabs->add<Button>("\xEF\xBC\x8B Add modulator");
-  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil or Tide";
+  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil, Tide or Weather";
   addB->onClick = [this, addB] {
     std::vector<ui::MenuItem> items;
     for (auto& T : kTypes) items.push_back({T.name, [this, id = std::string(T.id)] { addMod(id); }});
@@ -542,7 +546,7 @@ void ModulatorsView::rebuild() {
   const ModType& T = typeOf(ty);
 
   if (vec) {
-    if (song::isSg(m)) buildSigil(); else if (song::isTm(m)) buildTide(); else buildVector();
+    if (song::isSg(m)) buildSigil(); else if (song::isTm(m)) buildTide(); else if (song::isWt(m)) buildWeather(); else buildVector();
     updateLooks(false);
     relayout();
     return;
@@ -874,8 +878,9 @@ void ModulatorsView::setTime(double beat, double sec) {
   if (fField) fField->setSec(sec);
   if (fSigil) fSigil->setTime(beat, sec);
   if (fTide) fTide->setTime(beat, sec);
+  if (fWeather) fWeather->setTime(beat, sec);
 }
-bool ModulatorsView::wide(const Value& m) { return song::isVm(m) || song::isSg(m) || song::isTm(m); }
+bool ModulatorsView::wide(const Value& m) { return song::isVm(m) || song::isSg(m) || song::isTm(m) || song::isWt(m); }
 
 // ---------------------------------------------------------------- its own dials are knobs
 std::string ModulatorsView::dialPid(const std::string& key) const {

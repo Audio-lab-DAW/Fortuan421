@@ -90,6 +90,8 @@ struct DeviceHost {
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
   std::function<int(const std::string& pid, double n, int phase)> modTouch;
+  std::function<void(const std::string& mod)> modNotes;                     // its drops as notes (Weather)
+  std::function<bool(const std::vector<std::string>& pids)> modPull;  // several of them in one hand
   std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> modMenu;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
