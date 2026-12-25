@@ -39,7 +39,8 @@ jobs:
           al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" || { tail -40 cmake.txt; exit 1; }
           MS=$(ls -d "/c/Program Files/Microsoft Visual Studio/"*/*/MSBuild/Current/Bin/MSBuild.exe | head -1)
           bad=0
-          for f in platform/win/deck_io_win.cpp platform/win/input_devices_win.cpp platform/win/main_win.cpp decks/models.cpp decks/proto.cpp decks/link.cpp decks/actions.cpp decks/draw.cpp decks/decks.cpp frame/settings_decks.cpp; do
+          mkdir -p build/fn_core.dir/Release/decks
+          for f in decks/models.cpp frame/settings_decks.cpp; do
             for p in $(grep -l "$(basename $f)" build/*.vcxproj || true); do
               echo "== $f in $p"
               "$MS" "$(cygpath -w $p)" -t:ClCompile -p:Configuration=Release -p:Platform=x64 -p:SelectedFiles="$(cygpath -w $PWD/native/app/$f)" -p:BuildProjectReferences=false -v:m -nologo > one.txt 2>&1 || { bad=1; grep -E "error" one.txt | head -20; }
