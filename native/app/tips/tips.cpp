@@ -148,10 +148,14 @@ void openGrooves(Screen& A) {
     bass.push_back(note(k * 0.5 + late, 0.34, k % 8 == 7 ? 45 : k < 8 ? 33 : 29, k % 2 ? 0.5 : 0.95));
     for (int p : {57, 60, 64}) chords.push_back(note(k * 0.5, 0.3, p, 0.8));
   }
+  const std::string was = clipOf(A, kStraight, 0).id;
+  S->deleteClips({was});
+  S->addMidiClip(kStraight, 0, 8);  // both from the start: their left ends stay in sight beside the window
   S->setClipNotes(clipOf(A, kLoose, 0).id, bass, false);
   S->setClipNotes(clipOf(A, kStraight, 0).id, chords, false);
   A.edited(false);
   A.view().ppb = 40;
+  A.setTrackScale(0.65f);
   A.viewChanged();
   auto w = rest::grooveWindow({&A, {}, {}});
   gGrooves = w.get();
@@ -343,7 +347,7 @@ const std::vector<Tip>& all() {
       {"clip.groove", "Clips", "Give a clip the feel of another", "Right-click a clip, Groove, Extract groove: its timing and accents are kept. Then click it for any other clip.",
        {{0, Key::Unknown, "right-click a clip, Groove"}}, kTall, openGrooves,
        [](Act& a) {
-         a.click(clip(kLoose, 0, 0.3f, 0.6f)).wait(0.3).click(words("Extract groove")).wait(0.9).click(clip(kStraight, 0, 0.3f, 0.6f)).wait(0.4).click(words("Bass")).wait(0.8);
+         a.click(clip(kLoose, 0, 0, 0.6f, 40)).wait(0.3).click(words("Extract groove")).wait(0.9).click(clip(kStraight, 0, 0, 0.6f, 40)).wait(0.4).click(words("Bass")).wait(0.8);
        },
        [](Screen& A) { const song::Clip& c = clipOf(A, kStraight, 0); return c.groove && c.groove->moves() && c.groove->name == "Bass"; }, "groove.extract"},
       {"clip.grooveAmount", "Clips", "More or less groove", "Drag Timing in the Groove window. Before and After let you compare, and nothing is lost: it comes off again at any time.",
@@ -355,7 +359,7 @@ const std::vector<Tip>& all() {
          rest::putGroove(rest::GrooveHost{&A, {}, {}}, {clipOf(A, kStraight, 0).id}, g);
          pick(A, {{kStraight, 0}});
        },
-       [](Act& a) { a.to(words("Slider")).drag(moved(-26, 0), 1.4).wait(0.6).click(words("Before")).wait(1.0).click(words("After")); },
+       [](Act& a) { a.to(words("Slider")).to(moved(28, 0), 0.2).drag(moved(-34, 0), 1.4).wait(0.6).click(words("Before")).wait(1.0).click(words("After")); },
        [](Screen& A) { const song::Clip& c = clipOf(A, kStraight, 0); return c.groove && c.grooveSet.timing < 0.9 && c.grooveSet.timing > 0.1 && !c.grooveSet.off; }, "groove.window"},
       {"clip.lineUp", "Clips", "Line up a second voice", "Right-click it, Line up with the lead: every word goes onto the same word of the lead. How tight is up to you.",
        {{0, Key::Unknown, "right-click a clip, Line up"}}, kTall, openLineUp,
@@ -501,7 +505,7 @@ const std::vector<Tip>& all() {
        },
        [](Screen& A) { return std::exchange(gHeard, false) && !A.scrubbing().on && std::fabs(A.beatNow() - 8) < 0.3; }},
       {"clip.tempoFollow", "Time", "The tempo follows your playing", "Played without a click? Right-click the clip: Fortuan finds the beats and puts its bars onto them. The sound stays.",
-       {{0, Key::Unknown, "right-click a clip, Tempo follow"}}, kTall, openFollow,
+       {{0, Key::Unknown, "right-click a clip, Make the tempo follow"}}, kTall, openFollow,
        [](Act& a) { a.wait(1.2).click(words("Keep")).wait(1.4); },
        [](Screen& A) { return A.song()->tempo.pts.size() > 3; }, "clip.tempoFollow"},
       {"time.loop", "Time", "Loop what is selected", "Pick a clip or a stretch of time: one key puts the loop around it.",
