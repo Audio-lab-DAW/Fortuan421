@@ -48,7 +48,7 @@ SkPath beadPath(float x, float y, float w, float h) {  // two cones, foot to foo
 void beads(SkCanvas* c, const PicArgs& a, const AbacBox& M, const float* loud) {
   for (int k = 0; k < kRods; ++k) {
     const float e = loud ? loud[k] : 0, x = M.x(k), y = M.y(M.bead[k]);
-    const float w = std::min(11.5f, M.W * .4f) + 2 * e, h = 6.5f + 1.5f * e;
+    const float w = std::min(11.5f, M.W * .37f) + 2 * e, h = 6.5f + 1.5f * e;
     if (M.late[k] != M.bead[k]) c->drawPath(beadPath(x, M.y(M.late[k]), w * .8f, h * .8f), stroke(withAlpha(kRod[k], .7f), 1));  // where Lift lets it be
     c->drawPath(beadPath(x, y, w, h), fill(kRod[k]));
     if (e > .02f) c->drawPath(beadPath(x, y, w, h), fill(white(.6f * e)));
