@@ -49,9 +49,9 @@ void LiveRow::sync() {
     S->nameParts();
     for (int i : S->partOrder()) fIds.push_back(S->sections[(size_t)i].id);
   }
-  fX = std::clamp(fX, 0.f, most());
+  fX = std::clamp(fX, 0.f, bounds().width() > kLeast ? most() : 0.f);
   const std::string& now = fS->livePlay().part();
-  if (now != fPlaying) {
+  if (now != fPlaying && bounds().width() > kLeast) {  // (before it is laid out there is nothing to bring into sight)
     fPlaying = now;
     for (int n = 0; n < count(); ++n) if (fIds[(size_t)n] == now) reveal(n);
   }
