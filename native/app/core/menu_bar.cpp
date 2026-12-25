@@ -161,6 +161,7 @@ const BarLine kBar[] = {
     item("Eraser Tool", "tool.eraser"),
     item("Fade Tool", "tool.fade"),
     item("Marquee Tool (Time Range)", "tool.range"),
+    item("Lasso Tool", "tool.lasso"),
     item("Scissors Tool", "tool.scissors"),
     item("Listen Tool", "tool.listen"),
     item("Warp Tool", "wz.tool"),

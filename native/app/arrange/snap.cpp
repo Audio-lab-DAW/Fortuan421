@@ -229,7 +229,7 @@ void ArrangeScreen::guideTo(SnapGuide g) const {
 int ArrTimeline::handTrack(SkPoint p) const {
   int a, b;
   if (fG == G::Move) return fS->trackAtY(p.y() + fS->fV.y0);
-  if (fG == G::Cut || fG == G::Range || fG == G::Marquee) return -1;
+  if (fG == G::Cut || fG == G::Range || fG == G::Marquee || fG == G::Lasso) return -1;
   return fS->fSong && fS->fSong->findClip(fClipId, a, b) ? a : -1;
 }
 

@@ -247,7 +247,7 @@ class FileServices {
   song::Song* fRecSong = nullptr;                 // the song it goes into
   bool fWasPlaying = false, fHeardPlay = false;   // it played before Record; playback has begun since
   int fPass = 0, fTakes = 0;
-  bool fLoopOn = false, fPunch = false;
+  bool fLoopOn = false, fPunch = false, fPiece = false;  // fPiece: only the marquee is recorded, fLoopA..fLoopB
   // a recording with a fixed length (prefs rec.fixed, rec.fixedBars): how many beats after its start it ends, 0 = open
   double fFixLen = 0, fFixFrom = 0;
   int fFixPass = 0;             // the loop's pass it began in

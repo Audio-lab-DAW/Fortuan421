@@ -1,5 +1,6 @@
 // Fortuan Native: automation by hand. See lane_hand.h.
 #include "arrange/lane_hand.h"
+#include "arrange/range_box.h"
 
 #include <algorithm>
 #include <cmath>
@@ -726,7 +727,6 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
       boxSelect();
       return;
     }
-    case G::Shape: boxDrag(e, p); return;
     case G::Random: randomDrag(p); return;
     case G::Env:
     case G::Edge: envDrag(e, p); return;
@@ -1011,7 +1011,6 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
       if (P.L) touch(fPT, fPK);
       return;
     }
-    case G::Shape: boxDrop(); return;
     case G::Random:
       if (moved) { const std::vector<int> d = fTrIdx; commit(fLine, "Random range"); select(fLine, d); }
       fTrIdx.clear();
@@ -1710,8 +1709,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
 void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   if (!fBox.isEmpty()) {
-    c->drawRect(fBox, fillP(withAlpha(th.accent, 0.12f)));
-    c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(th.accent, 0.8f)));
+    RangeBox::pickBox(c, x, fBox);
     if (fBox.width() >= 60 && fBox.height() >= 14) textAt(c, x, fBoxEnv ? "Envelopes" : "Dots", fBox.left() + 5, fBox.top() + 12, 10, th.ink);
   }
   drawTip(c, x);

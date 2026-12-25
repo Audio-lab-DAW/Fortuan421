@@ -1,5 +1,5 @@
 // Fortuan Native: two gestures on automation lanes (LaneHand, arrange/lane_hand.h):
-//   - the box around the piece of a curve inside a time range on one lane (lane_box.h)
+//   - the piece of a curve inside a time range on one lane, for the handles around it (arrange/range_box.h)
 //   - the random range of a dot (Cmd+Option-drag, song/auto_random.h): a bar from its lowest to its highest value
 // Nothing here runs by itself: the lane redraws while something is held, and once a pass when random dots pick again.
 #include "arrange/lane_box.h"
@@ -10,9 +10,9 @@
 #include "arrange/auto_shapes.h"
 #include "arrange/draw_util.h"
 #include "arrange/lane_hand.h"
-#include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "song/auto_random.h"
+#include "song/range_shape.h"
 #include "song/shape.h"
 
 namespace fn::ui {
@@ -46,53 +46,38 @@ std::vector<Pt> after(const std::vector<Pt>& p, double at, double to) {
 }
 }  // namespace
 
-bool boxOf(const std::vector<Pt>& p, double a, double z, BoxShape& s) {
-  if (p.empty() || z - a < 1e-3) return false;
-  const std::vector<Pt> in = pieceOf(p, a, z);
-  const auto [lo, hi] = std::minmax_element(in.begin(), in.end(), [](const Pt& x, const Pt& y) { return x.v < y.v; });
-  s = BoxShape();
-  s.a = s.a1 = a;
-  s.z = s.z1 = z;
-  s.lo = s.b0 = s.b1 = lo->v;
-  s.hi = s.t0 = s.t1 = hi->v;
-  return true;
+std::vector<Pt> boxPiece(const std::vector<Pt>& p, double a, double z) {
+  if (p.empty()) return {};
+  std::vector<Pt> r = pieceOf(p, a, z);
+  for (Pt& q : r) q.b -= a;
+  return r;
 }
 
-std::vector<Pt> boxApply(const std::vector<Pt>& p, const BoxShape& s, double from, double to) {
-  if (p.empty() || s.still()) return p;
-  std::vector<Pt> in = pieceOf(p, s.a, s.z);
-  for (Pt& q : in) {
-    const double u = std::clamp((q.b - s.a) / (s.z - s.a), 0.0, 1.0);
-    const double T = s.t0 + (s.t1 - s.t0) * u, B = s.b0 + (s.b1 - s.b0) * u;
-    const double f = s.flat() ? (s.fromTop ? 1.0 : 0.0) : (q.v - s.lo) / (s.hi - s.lo);
-    q.v = std::clamp(B + f * (T - B), 0.0, 1.0);
-    if (q.r > 0 && !s.flat()) q.r = std::min(1.0, q.r * std::fabs(T - B) / (s.hi - s.lo));
-    q.b = s.a1 + (s.z1 - s.a1) * u;
-  }
-  std::vector<Pt> r = before(p, std::min(s.a, s.a1), from);
+std::vector<Pt> boxLay(const std::vector<Pt>& p, std::vector<Pt> in, double a, double z, double a1, double z1, double from, double to) {
+  if (p.empty() || in.empty()) return p;
+  for (Pt& q : in) q.b += a1;
+  std::vector<Pt> r = before(p, std::min(a, a1), from);
   // two dots in one place are one: the later one knows the line that goes on from there
   auto join = [&](Pt q) {
     if (!r.empty() && std::fabs(r.back().b - q.b) < kEps && std::fabs(r.back().v - q.v) < 1e-9 && std::fabs(r.back().r - q.r) < 1e-9) r.pop_back();
     r.push_back(std::move(q));
   };
-  if (s.a1 > s.a + kEps) join(dotOf(s.a, in.front().v));
+  if (a1 > a + kEps) join(dotOf(a, in.front().v));
   const double end = in.back().v;
   for (Pt& q : in) join(std::move(q));
-  if (s.z1 < s.z - kEps) join(dotOf(s.z, end));
-  for (Pt& q : after(p, std::max(s.z, s.z1), to)) join(std::move(q));
+  if (z1 < z - kEps) join(dotOf(z, end));
+  for (Pt& q : after(p, std::max(z, z1), to)) join(std::move(q));
   return r;
 }
 
-// ================================================================================================ the box on screen
+// ================================================================================================ the piece on screen
 
 namespace {
-constexpr float kRoom = 7;      // the box stands this far off the curve, so its corners do not cover the dots
-constexpr float kHandle = 3.5f; // half a handle
-enum { kTop = 1, kBottom = 2, kLeft = 4, kRight = 8 };
-}  // namespace
+constexpr float kRoom = 7;  // the box stands this far off the curve, so its corners do not cover the dots
+}
 
 // the line the box is around: a range on one automation lane, over a curve
-bool LaneHand::boxAt(Line& l, Place& P, BoxShape& s) const {
+bool LaneHand::boxAt(Line& l, Place& P, double& a, double& z) const {
   const ArrangeScreen::Range& R = fS->range;
   const size_t bar = R.top.find('|');
   if (!R.on() || R.top != R.bottom || bar == std::string::npos || bar + 1 >= R.top.size()) return false;
@@ -104,154 +89,83 @@ bool LaneHand::boxAt(Line& l, Place& P, BoxShape& s) const {
   double lo, hi;
   range(l, lo, hi);
   const double o = origin(l);
-  return boxOf(*p, std::max(R.a - o, lo), std::min(R.b - o, hi), s);
+  a = std::max(R.a - o, lo);
+  z = std::min(R.b - o, hi);
+  return z - a > 1e-3;
 }
 
-void LaneHand::boxCorners(const Line& l, const Place& P, const BoxShape& s, SkPoint q[4]) const {
-  const double o = origin(l);
-  const float x0 = xOf(o + s.a1), x1 = xOf(o + s.z1), t = P.top + inset(P.param) + 1.5f, b = P.top + P.h - 1.5f;
-  auto y = [&](double v, float d) { return std::clamp(yOf(v, P.top, P.h, P.param) + d, t, b); };
-  const float up = s.t0 + s.t1 >= s.b0 + s.b1 ? kRoom : -kRoom;  // pulled through itself: the top is below
-  q[0] = {x0, y(s.t0, -up)};
-  q[1] = {x1, y(s.t1, -up)};
-  q[2] = {x1, y(s.b1, up)};
-  q[3] = {x0, y(s.b0, up)};
-}
-
-int LaneHand::boxPart(SkPoint p) const {
+bool LaneHand::boxSpan(SkRect& r, float& unit, double& lo, double& hi) const {
   Line l;
   Place P;
-  BoxShape s;
-  if (fG != G::None || !boxAt(l, P, s)) return 0;
-  SkPoint q[4];
-  boxCorners(l, P, s, q);
-  const SkRect r = SkRect::MakeLTRB(q[0].x(), q[0].y(), q[1].x(), q[2].y());
-  if (r.width() < 24 || !r.makeOutset(6, 5).contains(p.x(), p.y())) return 0;
-  auto on = [&](float x, float y) { return std::fabs(p.x() - x) <= 6 && std::fabs(p.y() - y) <= 5; };
-  if (on(r.left(), r.top())) return kTop | kLeft;
-  if (on(r.right(), r.top())) return kTop | kRight;
-  if (on(r.left(), r.bottom())) return kBottom | kLeft;
-  if (on(r.right(), r.bottom())) return kBottom | kRight;
-  if (on(r.left(), r.centerY())) return kLeft;
-  if (on(r.right(), r.centerY())) return kRight;
-  if (p.x() > r.left() + 6 && p.x() < r.right() - 6) {
-    if (std::fabs(p.y() - r.top()) <= 4) return kTop;
-    if (std::fabs(p.y() - r.bottom()) <= 4) return kBottom;
+  double a, z;
+  if (!boxAt(l, P, a, z)) return false;
+  lo = 1;
+  hi = 0;
+  for (const Pt& q : pieceOf(*points(l), a, z)) { lo = std::min(lo, q.v); hi = std::max(hi, q.v); }
+  const double o = origin(l);
+  const float t = P.top + inset(P.param) + 1.5f, b = P.top + P.h - 1.5f;
+  r = SkRect::MakeLTRB(xOf(o + a), std::clamp(yOf(hi, P.top, P.h, P.param) - kRoom, t, b), xOf(o + z), std::clamp(yOf(lo, P.top, P.h, P.param) + kRoom, t, b));
+  // a flat piece gets a box as well that has room for the dot in the middle
+  if (const float want = std::min(40.f, b - t); r.height() < want) {
+    r.fTop = std::clamp(r.centerY() - want / 2, t, b - want);
+    r.fBottom = r.fTop + want;
   }
-  return 0;
+  unit = std::max(1.f, P.h - inset(P.param) - 8);
+  return true;
 }
 
 SkRect LaneHand::boxRect() const {
-  Line l;
-  Place P;
-  BoxShape s;
-  if (!boxAt(l, P, s)) return SkRect::MakeEmpty();
-  SkPoint q[4];
-  boxCorners(l, P, s, q);
-  return SkRect::MakeLTRB(q[0].x(), q[0].y(), q[1].x(), q[2].y());
+  SkRect r;
+  float unit;
+  double lo, hi;
+  return boxSpan(r, unit, lo, hi) ? r : SkRect::MakeEmpty();
 }
 
-bool LaneHand::boxPress(const PointerEvent& e, SkPoint p) {
-  if (e.button != 0) return false;
-  const int part = boxPart(p);
-  if (!part) return false;
+// ---- a marquee on a clip envelope: the envelope is written here, the change comes from the handles
+bool LaneHand::envLane() const {
+  Line l;
   Place P;
-  boxAt(fLine, P, fShape);
+  double a, z;
+  return boxAt(l, P, a, z) && !l.param();
+}
+
+bool LaneHand::envOpen() {
+  Place P;
+  if (!envLane() || !boxAt(fLine, P, fEnvA, fEnvZ)) return false;
   fPT = fLine.track;
   fPK = fLine.key;
   fPts0 = *points(fLine);
   fOrg = origin(fLine);
-  fP0 = fPN = fBoxP = p;
-  fMoved = false;
-  fBoxPart = part;
-  fShape.fromTop = part & kTop;
   if (any()) clearSelection();
-  fG = G::Shape;
-  touch(fPT, fPK);
   return true;
 }
 
-void LaneHand::boxDrag(const PointerEvent& e, SkPoint p) {
-  const Place P = place(fPT, fPK);
-  if (!P.L) return;
-  BoxShape& s = fShape;
-  const bool both = e.mods & kAlt, fine = e.mods & kShift;
-  double lo, hi;
+void LaneHand::envRoom(double& lo, double& hi) const {
   range(fLine, lo, hi);
-  char t[32];
-  if (fBoxPart == kLeft || fBoxPart == kRight) {  // a side: time, on the grid (Shift: off it)
-    const double least = 1 / 16.0, at = fS->snapBeat(beatAt(p.x()), fine) - fOrg;
-    const double d = fBoxPart == kLeft ? s.a - at : at - s.z;  // how much longer on this side
-    s.a1 = s.a;
-    s.z1 = s.z;
-    if (fBoxPart == kLeft || both) s.a1 = std::max(lo, s.a - d);
-    if (fBoxPart == kRight || both) s.z1 = std::min(hi, s.z + d);
-    if (both && s.z1 - s.a1 < least) { const double m = (s.a + s.z) / 2; s.a1 = m - least / 2; s.z1 = m + least / 2; }
-    else if (fBoxPart == kLeft) s.a1 = std::min(s.a1, s.z1 - least);
-    else s.z1 = std::max(s.z1, s.a1 + least);
-    std::snprintf(t, sizeof t, "%d%%", (int)std::lround(100 * (s.z1 - s.a1) / (s.z - s.a)));
-    ArrangeScreen::Range r = fS->range;
-    r.a = fOrg + s.a1;
-    r.b = fOrg + s.z1;
-    fS->setRange(r, true);
-  } else {  // up and down (Shift: ten times finer)
-    const float span = std::max(1.f, P.h - inset(P.param) - 8);
-    const double d = (fBoxP.y() - p.y()) / span * (fine ? 0.1 : 1);
-    double &l = fBoxPart & kTop ? s.t0 : s.b0, &r = fBoxPart & kTop ? s.t1 : s.b1;    // the side that is held
-    double &ol = fBoxPart & kTop ? s.b0 : s.t0, &o2 = fBoxPart & kTop ? s.b1 : s.t1;  // and the one across
-    auto add = [](double& v, double by) { v = std::clamp(v + by, 0.0, 1.0); };
-    if (fBoxPart & kLeft) { add(l, d); if (both) add(r, -d); }
-    else if (fBoxPart & kRight) { add(r, d); if (both) add(l, -d); }
-    else { add(l, d); add(r, d); if (both) { add(ol, -d); add(o2, -d); } }
-    const double was = fBoxPart & kTop ? s.hi : s.lo;
-    if (!(fBoxPart & (kLeft | kRight)) && !s.flat()) std::snprintf(t, sizeof t, "\xC3\x97%.2f", (s.t0 - s.b0) / (s.hi - s.lo));
-    else std::snprintf(t, sizeof t, "%+d%%", (int)std::lround(((fBoxPart & kLeft ? l : r) - was) * 100));
-  }
-  fBoxP = p;
-  fTip = t;
-  put(fLine, boxApply(fPts0, s, lo, hi));
+  lo += fOrg;
+  hi += fOrg;
 }
 
-void LaneHand::boxDrop() {
-  const bool side = fBoxPart == kLeft || fBoxPart == kRight, corner = !side && (fBoxPart & (kLeft | kRight));
-  fBoxPart = 0;
-  if (fMoved && !fShape.still()) commit(fLine, side ? "Stretch automation" : corner ? "Tilt automation" : "Scale automation");
+void LaneHand::envSpan(double& lo, double& hi) const {
+  lo = 1;
+  hi = 0;
+  for (const Pt& q : pieceOf(fPts0, fEnvA, fEnvZ)) { lo = std::min(lo, q.v); hi = std::max(hi, q.v); }
+}
+
+void LaneHand::envPut(const song::RangeShape& s) {
+  double lo, hi, from, to;
+  envSpan(lo, hi);
+  range(fLine, from, to);
+  const double a1 = std::max(from, s.a1 - fOrg), z1 = std::min(to, s.b1 - fOrg);
+  song::RangeShape q = s;
+  q.a = fEnvA; q.b = fEnvZ; q.a1 = a1; q.b1 = z1;
+  put(fLine, q.still() ? fPts0 : boxLay(fPts0, song::shapePts(boxPiece(fPts0, fEnvA, fEnvZ), q, lo, hi), fEnvA, fEnvZ, a1, z1, from, to));
+}
+
+void LaneHand::envDone(const char* label, bool keep) {
+  if (keep) commit(fLine, label);
   else put(fLine, fPts0);
   touch(fPT, fPK);
-}
-
-bool LaneHand::boxDo(const std::string& op) {
-  Line l;
-  Place P;
-  BoxShape s;
-  auto say = [&](const char* t) { if (fT->window()) fT->window()->notify(t, 2); return false; };
-  if (fG != G::None) return false;
-  if (!boxAt(l, P, s)) return say("Select a time range on one automation lane first: right-drag in the lane with Shift held.");
-  double lo, hi;
-  range(l, lo, hi);
-  const double h = s.hi - s.lo;
-  const char* label = "Scale automation";
-  if (op == "stronger" || op == "weaker") {
-    if (s.flat()) return say("This piece is flat: there is nothing to make stronger or weaker.");
-    const double d = h * (op == "stronger" ? 0.1 : -0.1);
-    s.t0 = s.t1 = std::min(1.0, s.hi + d);
-    s.b0 = s.b1 = std::max(0.0, s.lo - d);
-  } else if (op == "tiltUp" || op == "tiltDown") {  // the right end goes up or down, the left one the other way
-    const double d = op == "tiltUp" ? 0.05 : -0.05;
-    auto v = [](double x) { return std::clamp(x, 0.0, 1.0); };
-    s.t0 = v(s.hi - d); s.b0 = v(s.lo - d);
-    s.t1 = v(s.hi + d); s.b1 = v(s.lo + d);
-    label = "Tilt automation";
-  } else if (op == "longer" || op == "shorter") {
-    s.z1 = std::min(hi, s.a + std::max(1 / 16.0, (s.z - s.a) * (op == "longer" ? 2 : 0.5)));
-    label = "Stretch automation";
-  } else return false;
-  if (s.still()) return false;
-  if (any()) clearSelection();
-  put(l, boxApply(*points(l), s, lo, hi));
-  commit(l, label);
-  if (s.z1 != s.z) { ArrangeScreen::Range r = fS->range; r.a = origin(l) + s.a1; r.b = origin(l) + s.z1; fS->setRange(r, true); }
-  return true;
 }
 
 bool LaneHand::boxSelected() {
@@ -270,38 +184,9 @@ bool LaneHand::boxSelected() {
   return true;
 }
 
-void LaneHand::drawBox(SkCanvas* c, const Ctx& x) {
-  Line l;
-  Place P;
-  BoxShape s;
-  if (fG == G::Shape) { l = fLine; P = place(fPT, fPK); s = fShape; if (!P.L) return; }
-  else if (!boxAt(l, P, s)) return;
-  SkPoint q[4];
-  boxCorners(l, P, s, q);
-  if (q[1].x() - q[0].x() < 24) return;
-  const SkColor col = x.th.accent, in = x.th.flat ? x.th.well : x.th.chrome;
-  SkPaint line = lineP(col, 1.2f);
-  line.setAntiAlias(true);
-  c->drawPath(SkPath::Polygon({q, 4}, true), line);
-  auto knob = [&](float px, float py, bool held) {
-    const SkRect r = SkRect::MakeLTRB(px - kHandle, py - kHandle, px + kHandle, py + kHandle);
-    c->drawRect(r, fillP(held ? col : in));
-    c->drawRect(r, line);
-  };
-  const int h = fG == G::Shape ? fBoxPart : 0;
-  knob(q[0].x(), q[0].y(), h == (kTop | kLeft));
-  knob(q[1].x(), q[1].y(), h == (kTop | kRight));
-  knob(q[2].x(), q[2].y(), h == (kBottom | kRight));
-  knob(q[3].x(), q[3].y(), h == (kBottom | kLeft));
-  knob((q[0].x() + q[1].x()) / 2, (q[0].y() + q[1].y()) / 2, h == kTop);
-  knob((q[2].x() + q[3].x()) / 2, (q[2].y() + q[3].y()) / 2, h == kBottom);
-  knob(q[0].x(), (q[0].y() + q[3].y()) / 2, h == kLeft);
-  knob(q[1].x(), (q[1].y() + q[2].y()) / 2, h == kRight);
-}
-
-// what the hand does now, beside the pointer (box and random range)
+// what the hand does now, beside the pointer (the random range)
 void LaneHand::drawTip(SkCanvas* c, const Ctx& x) {
-  if ((fG != G::Shape && fG != G::Random) || fTip.empty()) return;
+  if (fG != G::Random || fTip.empty()) return;
   const Place P = place(fPT, fPK);
   if (!P.L) return;
   const float w = textW(x, fTip, 10) + 8, px = fPN.x() + 12 + w < fT->area().right() ? fPN.x() + 12 : fPN.x() - 12 - w;
