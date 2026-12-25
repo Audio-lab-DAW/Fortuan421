@@ -238,6 +238,7 @@ std::vector<SettingTab> build() {
     N("midi.capLength", "Capture window keeps", 60, 30, 300, 30, " s"),
     H("Controllers"),
     T("midi.push1", "Use a Push 1 when it is connected", true, "", "ableton controller"),
+    T("midi.pushWindow", "Push window opens when a Push is switched on", true, "", "ableton controller show"),
     C("midi.padBrightness", "Push pads brightness", "high", {"low|Low", "medium|Medium", "high|High"},
       "Played pads and Chord Match shades keep their own brightness"),
     C("midi.pushHold", "Push hold time (Repeat, Scales, Quantize)", "180", {"100|100 ms", "140|140 ms", "180|180 ms", "250|250 ms", "350|350 ms"},

@@ -13,8 +13,9 @@ static const FxCat kFxCats[] = {
   {"More", {"prism"}},
   // creative devices, group Time
   {"Time & glitch", {"abac"}},
+  {"Spectrum", {"tala"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba"}},
+  {"Ringing & feedback", {"ceiba", "obsid"}},
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
@@ -25,6 +26,7 @@ static const FxDef kFxDefs[] = {
   {"blur", "Blur", "Blur", {{"size", 0.35}, {"blur", 70.0}, {"hold", 40.0}, {"tone", 5000.0}, {"mix", 40.0}}},
   {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
+  {"obsid", "Obsidian", "Obsid", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},
@@ -88,6 +90,7 @@ static const FxDef kFxDefs[] = {
   {"shaper", "LFO Shaper", "LFOShp", {}},
   {"side", "Sidechain", "SideCh", {{"depth", 80.0}, {"shape", 45.0}, {"punch", 0.0}, {"sustain", 0.0}}},
   {"spec", "Spectrum", "Spectrm", {}},
+  {"tala", "Talavera", "Talavra", {}},
   {"tdelay", "Timeless delay", "TmlsDly", {{"time", 0.375}, {"feedback", 45.0}, {"mix", 28.0}, {"lowcut", 180.0}, {"highcut", 4500.0}, {"drive", 35.0}, {"wow", 30.0}, {"rate", 0.6}, {"width", 60.0}}},
   {"tide", "Tide", "Tide", {}},
   {"trans", "Transient Shaper", "TrnShp", {}},
