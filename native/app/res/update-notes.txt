@@ -1,11 +1,28 @@
+v1.855 Recordings start before you pressed Record: an armed audio track keeps its last 30 seconds, so pull the new clip's left edge to bring them in, or choose Keep what was just played. The new triangle on an effect, Difference, plays only what that effect changes.
+v1.855 Create, Insert Silence: type how much in bars, beats or seconds and where, and everything after it moves later. Right-click a section to cut, copy, paste, duplicate or delete its time.
+v1.855 Right-click a clip you played freely and choose Make the tempo follow this clip: the song's bars go onto your playing. Line up with the lead pulls a second voice onto the lead, word by word. Volume envelopes on audio clips now also play in songs with tempo changes.
+v1.855 Right-click a clip to extract its groove and put it on other clips. A window shows what it changed, and it comes off again at any time.
+v1.855 A section of the song can have a mix of its own: right-click it and choose Use this mix here. Volume, pan, sends, Mute and effects glide there when the song plays into it, in exports too.
+v1.855 The grid is Smart now: it follows the zoom, and clips also hold to other clips, the playhead, the loop, markers and a recording's first hit, with a line that shows what they found. Notes in the note editor find each other too; the Grid menu has the switches.
+v1.855 Edit, Song Key: drag one number and the whole song moves to another key, with its chords. Drums and audio stay unless you tick them. Right-click a MIDI clip, Split into tracks: each voice of the chords, or each drum, on a track of its own.
+v1.855 The loop button is new: yellow like the loop in the ruler, its face fills as the loop plays and its arrow goes round once a bar.
 v1.855 Only one Fortuan on your Mac: older copies in Applications go to the Trash by themselves. Help, Revert to Older Version is a menu now: pick a version, press one button.
+v1.855 Presets open as a small, clean list that grows out of the preset box, with every group on top, and the similar button has arrows to go back and on.
+v1.855 Ballistic has 8 more presets, among them Held Voice in eighths of the song's tempo, a voice that moves in steps and a bowed bell, and 8 more sounds to blend.
+v1.855 18 new presets: filtered and dub stabs, and effects for drums.
 v1.855 Effect presets no longer jump in loudness when you try them one after another. Drive and Auto Filter have an Output dial.
 v1.855 The arrow that shows where Play starts is easier to see and no longer lies over the times on the ruler.
-v1.855 Tips shows five more functions: versions of a track, shaping a curve with a box, dots that change by themselves, velocity on the note, and arpeggios.
+v1.855 Tips shows 44 functions now, also versions of a track, crossfades, tied clips, renaming several, screens, notes and the song key.
+v1.855 Right-click the Low latency button to change the buffer size and to switch Reduced latency when monitoring on or off.
+v1.855 The Controls button over the tracks is gone. Right-click a track and choose Customise track controls, low in the menu.
+v1.855 The assistant's axolotl in the bar is white.
+v1.855 The Arrange / Clips / Live switch and the loop dock are put away for now, while the live section is designed anew. Your songs keep their loops and clips.
 v1.854 To repeat a clip, pull its lit top corner; nothing sticks out of the clip any more. A repeated clip looks like one clip, with a small notch where it starts again and the number of repeats at its end.
 v1.854 Hold Shift to draw several time ranges, then delete, move or copy all of them at once. Shift and drag a range's edge stretches everything in it. Cmd+Down and Cmd+Up (Ctrl on Windows) play the next or previous take there.
 v1.854 Performance impact in the Mixer: every channel shows how much of the processor it needs, which device needs the most, and a bar to compare them. Click it for the whole list and Freeze. The new arrow beside CPU switches it on and has the heaviest tracks and all settings that matter for the load.
 v1.854 Playing and singing now has the shortest delay by itself: the track you record or listen to waits for no other track, and the sound card's buffer gets small meanwhile. Rest the pointer on a device's name to see its delay. A new Compressor, OTT, Multiband Dynamics or Transient Shaper adds none. In songs you already have they sound as before; turn Look-ahead to 0 to take the delay out there too.
+v1.854 Clips take their automation along when you move or copy them. Drag an edge, a fade or the gain of one of several selected clips and all of them change. Pull the dot between two audio clips for a crossfade. Shift+G ties clips together, a right-click locks one, and Shift+Option+Cmd-drag (Shift+Alt+Ctrl) rotates what is in a clip.
+v1.854 Rename with several tracks or clips selected names them all at once. Tracks and clips can carry a note: right-click, Add a note. Option+Shift+1 to 9 (Alt+Shift) keeps what the window shows, Option+1 to 9 (Alt) brings it back. Option+R (Alt+R) does the last edit again on what is selected now.
 v1.854 Tips, in Tutorial mode: every shortcut with its keys and a moving example, played on a small real Fortuan.
 v1.854 Click the names of several devices (with Shift or Cmd, Ctrl on Windows) and press Cmd+G to group them, or right-click. The floppy disk on a group saves the chain in your library, and so does dragging it there. The Browser's new Library tab holds your chains, presets, tracks and channels; they are files in Music/Fortuan/User Library.
 v1.854 Hold a tool's key to use that tool for a moment. Hold Y and press a clip to hear only it, or pull on the ruler to scrub. Keep Cmd+E (Ctrl+E) held and press Up to chop into equal pieces. Drag with the Pencil to paint copies. Hold Z and drag a box to zoom.

@@ -110,6 +110,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
+| Performance impact in the Mixer |  | `mixer.impact` |
 | Cortex models (download real instruments)… |  | `inst.cortex.models` |
 | Follow the playhead | Cmd/Ctrl+Shift+F | `view.follow` |
 | Song overview | Cmd/Ctrl+Alt+O / Shift+O | `view.overview` |
@@ -297,6 +298,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clip launcher: capture the selection as a scene |  | `ses.capture` |
 | Add a section at the playhead… |  | `arr.secAdd` |
 | Rename the section at the playhead… |  | `arr.secRename` |
+| Mix of its own in the section at the playhead, as it is now |  | `arr.secMix` |
+| Mix of the song again in the section at the playhead |  | `arr.secMixOff` |
 | Add a marker at the playhead |  | `arr.marker` |
 | Insert several bars at the playhead… |  | `arr.insertSeveral` |
 | Rename the selected track |  | `track.rename` |
@@ -338,12 +341,16 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Scale, tilt or stretch the automation curve in the range |  | `auto.curve` |
 | Put a box around the selected automation dots |  | `auto.box` |
 | Random range of the selected automation dots |  | `auto.random` |
+| Make the tempo follow this clip… |  | `clip.tempoFollow` |
+| Line up with the lead… |  | `clip.lineUp` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Bounce | Cmd/Ctrl+B (arrangement) | `edit.bounce` |
 | Paste as audio | Cmd/Ctrl+Alt+V (arrangement) | `edit.pasteAudio` |
+| Move the whole song to another key… |  | `song.key` |
+| Split the selected clips into tracks, by voice or by drum… |  | `clip.splitVoices` |
 | Start me a loop |  | `project.startLoop` |
 | Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
 | Scissors tool on / off | 5 (arrangement) | `tool.scissors` |
@@ -770,4 +777,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-664 commands.
+689 commands.

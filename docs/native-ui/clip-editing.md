@@ -196,5 +196,57 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Several tracks at once: one clip on each, one undo step.
 - Test: `fortuan_native_clip_menu_test --engine --only join`.
 
+## Clips on the move (24 Dec 2026, numbers 1, 2, 8, 9, 16 and 24 of the advanced gestures)
+Test: `fortuan_native_clip_menu_test --only moves`.
+
+**Automation goes with the clip** (`song/lane_carry.cpp`). Move, copy, duplicate, cut and paste take the lanes under a clip along.
+- `carryFrom` keeps the song as it was before the drag, `carryLanes` compares the clips with it at every step and works the lanes out from that song. So nothing adds up on the way, the drag modes are covered (Shuffle pushes clips with their automation), and a drag that comes back leaves no trace. A new edit that moves clips calls both.
+- Where the clip was, the line runs straight from edge to edge. A lane whose dots all lie under the clip moves whole. Delete leaves the automation, Cut takes it out.
+- On another track volume, pan and sends go along; an empty lane there plays the track's own level around the piece. A device's lane stays, and `lanesLeft()` lets the arrangement say so.
+- "Lock automation to the song" (`auto.stay`, saved as `autoStay`) keeps every lane in place. It is off in a new song. A copied clip carries its lanes as `_a`, only on the clipboard. Copies painted with the Pencil (`song/pieces.cpp`) bring no automation yet.
+
+**Tied clips** (`song/clip_hold.cpp`): `clip.tie` is an id the clips share. `ArrangeScreen::select` adds the others, so every command on the selection works on all of them. Whatever makes copies gives them a new tie (`copied()` in edit.cpp, `put` in arrange_range.cpp, track_ops.cpp).
+
+**Locked clips**: `clip.lock`; `Clip::held` is that, or being tied to a locked one. The song's own edits refuse it (`freeOf`, `held`) and `Song::onHeld` tells the user, so a new edit that moves, trims, cuts or deletes clips must ask too. Notes, name, colour and mute stay open. Inserting or deleting time for the whole song moves locked clips with everything else.
+
+**Rotate** (`song/rotate.cpp`): notes, controllers, envelopes and the gain line go round while the hand moves. A recording is drawn in two parts meanwhile; on release its two halves are written into a new recording in their new order, with the warp markers. That recording holds only what the clip plays, so it cannot be made longer afterwards (Undo brings the old one back). Clips with pitch edits, spectral edits or slices must be bounced first. All repeats of a clip turn together.
+
+**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +6 dB) is back in step when the hand comes back. A repeated clip counts as one: every repeat gets the new length and the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle resets only that one.
+
+**A crossfade at the border** (`arrange/clip_blend.cpp`, `song/blend.cpp`): where two audio clips touch, a dot sits on the border just under the name strip. Pulled to a side, both clips play on past the border as far as their recordings go and blend over what they share. The two ends of a crossfade make it longer or shorter on both sides, its middle moves it (on the grid, Alt: off it), its dot bends both fades, a double-click on an end removes it. Overlapping clips count as a crossfade only when both fades are as long as the overlap (`Song::blends`). A repeat that gets a crossfade becomes a clip of its own. The same without the mouse: Crossfade in the clip's menu, `clip.fade`.
+
 ## Chop, copies and hearing one clip (24 Dec 2026)
 Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".
+
+## Grooves (24 Dec 2026)
+
+Right-click a clip, Groove, Extract groove: how early, late, loud and soft it plays, from its notes or from the hits in its audio.
+Another clip gets it from the same menu or with a click in the Groove window. Code: `song/groove.*` (reading, places, storing),
+`rest/groove_window.*` (window, menu, commands), `arrange/clip_groove.cpp` (what the clip shows).
+
+- **Nothing to commit.** A groove is a setting of the clip. The notes and the hits really stand where it puts them, so the note
+  editor, the sound, exports and copies all agree; each one keeps where it came from (`n.gr`, `warp.pts[i].o`). Timing, Accents,
+  Before / After and Take it off work at any time later, also in a song that was saved and opened.
+- A note dragged by whole 1/16 keeps its way back; one that was quantized or put somewhere else by hand is at its own place there.
+  Notes drawn in a clip with a groove follow it at once (`PianoRoll::followGroove`). Stretching a clip takes the setting off and leaves
+  the notes where they are.
+- A groove has 1, 2 or 4 bars: one bar when the bars nowhere differ by more than a tenth of a 1/16. A 1/16 nobody played is filled in from
+  the same place of the other beats and drawn hollow. It counts from the bar the clip starts in.
+- Notes further than 0.3 of a 1/16 from their place (triplets, flams) are left alone. Three pitches and more in one 1/16 are a chord
+  and stay strummed as they were.
+- Audio: the groove is the clip's Quantize with other lines (`Song::quantizedWarp`). A clip without warp gets hit markers first and
+  loses them again with the groove. Audio that does not follow the song's tempo is refused, in words. Accents are for notes only.
+- The picture: thin lines = the straight grid, blocks = the groove, orange = earlier, blue = later (as in Quantize). Under it the clips on
+  the same lines, before as an outline or a grey wave, now filled. Less than 3 ms counts as in place: nobody hears it.
+- On the clip: the groove's sign and name in the name strip and, zoomed in, a mark for each note or hit that moved.
+- `S.grooves` is the older groove pool of the note editor's Feel window. It reads the first bar of a longer groove.
+- Test: `fortuan_native_groove_test --out DIR --engine` (also measures the swing in what 421Thalamus plays).
+
+## Split into tracks (24 Dec 2026)
+
+`clip.splitVoices`, in the right-click menu of a MIDI clip, for all selected MIDI clips (song/voice_split.h, rest/voice_window.cpp).
+
+- Per voice: the top note of what sounds goes to High, the lowest to Low, those between move as little as they can. Notes struck within 0.12 beats belong together, a shorter overlap is legato, a held note keeps its voice. As many voices as sound at once (up to 6), or fewer.
+- Per drum: a track per key, named by its pad. Offered first on drum tracks.
+- The new tracks lie below, each a copy of the track with its instrument, effects and automation. The first clips stay muted, or go; the choice is kept (`clip.splitVoices.first`).
+- Step clips become notes, linked copies are linked again voice by voice, takes and versions stay with the first track. One undo step. Frozen tracks are left out.

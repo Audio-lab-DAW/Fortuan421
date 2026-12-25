@@ -25,6 +25,7 @@
 #include "json.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/rest_util.h"
+#include "timing/timing_util.h"
 #include "scene.h"
 #include "song/launcher.h"
 #include "song/song.h"
@@ -214,7 +215,7 @@ bool renderTestNote(AppCore& app, int track, const std::string& name) {
   fs::create_directories(work);
   song::Engine::BounceJob j;
   j.scene = fm::json::toText(sc);
-  { song::Song::AutoArgs a; a.only = {tid}; j.autoList = S->autoListJson(a); }
+  { song::Song::AutoArgs a; a.only = {tid}; a.sections = false; j.autoList = S->autoListJson(a); }
   j.out = work + "/" + tid + "-c4.wav";
   j.from = 0;
   j.to = 4;
@@ -311,7 +312,7 @@ void installA(AppCore& app, Reg& C) {
       if (S->loopOn) a->toggleLoop();
       a->setSkip(x0, x1);
     });
-  // task WLP: the Controls menu over the track headers
+  // task WLP: which parts the track headers show
   tog("hdr.picture", "Show header picture", "View", "controls track header icon", "arrange.hdr.picture", true, "Track pictures are shown",
       "Track pictures are hidden", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrPicture, on); });
   tog("hdr.volume", "Show header volume", "View", "controls track header fader", "arrange.hdr.volume", true, "Track volumes are shown",
@@ -473,6 +474,7 @@ void installA(AppCore& app, Reg& C) {
   });
 
   installClips(app, C);
+  timing::install(app, C);  // the tempo follows a clip, line up with the lead
 }
 
 }  // namespace fn::rest

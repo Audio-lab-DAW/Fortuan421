@@ -64,6 +64,8 @@ static int stDevices(Chain& oc, Chain& nc, const std::vector<int>& slot, int nod
         std::swap(a, b);   // now b is the playing device, a the new one (or its stand-in)
         if (!b.hold) b.hold = std::static_pointer_cast<void>(ghost);
         std::swap(a.params, b.params);   // the kept device says what it was (re)set to
+        if (!b.gate.used && a.gate.used) { std::swap(a.gate, b.gate); b.gate.now = 1.f; }   // it gets a switch: it was on until now
+        else if (b.gate.used) b.gate.goal = a.gate.used ? a.gate.goal : 1.f;
         if (diff && !none) { Eng::ParMsg m; m.node = node; m.kind = PK_FX; m.slot = (int)k; m.p = b.params; msgs.push_back(std::move(m)); }
         Processor& pr = b.dev->proc(); pr.keyL = nullptr; pr.keyR = nullptr;   // the old graph's sidechain sound; this graph sets its own each quantum
         pr.auxL = nullptr; pr.auxR = nullptr;
@@ -260,6 +262,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
     E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
     tbAlloc(); tbResolveDecl();   // task NB H26
+    dfCarry();   // the device whose difference is listened to
     E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
     E.source = 4; E.stSwap = false;
     const double swapUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - tq).count();   // task SM: how long the device's thread was off

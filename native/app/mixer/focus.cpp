@@ -241,7 +241,7 @@ void FocusPane::build() {
   const bool mast = fTrack < 0;
   const std::vector<song::Fx>& fx = mast ? S->masterFx : S->tracks[(size_t)fTrack].fx;
   const std::string pre = "f:" + fId + ":";
-  const fm::Value T = mast ? song::knobTracks(S->value(), pre + "x:y") : S->value().get("tracks");
+  const fm::Value T = mast ? song::knobTracks(S->shown(), pre + "x:y") : S->shown().get("tracks");
   const std::vector<song::Knob> knobs = song::knobsOf(T, mast ? (int)T.size() - 1 : fTrack);
   for (const song::Fx& f : fx) {
     Fx e;
@@ -347,7 +347,7 @@ void FocusPane::values() {
   fFxOf = now;
   fEqPic = nullptr;
   fm::Value T = fTrack < 0 ? fm::Value() : S->trackValue(fTrack);
-  if (fTrack < 0) { const fm::Value all = dev::tracksAndMaster(S->value()); T = all.at(all.size() - 1); }
+  if (fTrack < 0) { const fm::Value all = dev::tracksAndMaster(S->shown()); T = all.at(all.size() - 1); }
   for (const dev::DeviceState& d : dev::devicesOfTrack(T))
     for (Fx& f : fFx) if (f.id == d.id && d.type == "eq") { f.bands = d.bands; f.moves.resize(d.bands.size(), 0); }
   if (fEqOn) invalidate(fPic);

@@ -47,6 +47,20 @@ Full redraw 16-23 ms (CPU raster; GPU is far less). Playing frame median 1.1-1.3
   multiplies member volume by the VCA gain; moving the VCA slider sends live params.
 - **Snapshots** (header Snapshots): save/recall/update/delete, with ticks for levels, pan, mute and solo, sends,
   inserts. Same `S.snaps` format as the page.
+- **A mix of its own for a section** (`song/section_mix.{h,cpp}`, `arrange/section_mixes.cpp`): `S.sections[i].mix` names a
+  snapshot, `S.mixFade` is the fade in bars (0 to 1, a sixteenth when it is not there). While the playhead is in the section
+  volume, pan, sends, Mute, Solo, the Master's level and the effects' switches and dials stand as the snapshot has them.
+  Ways in: right-click a section, "Use this mix here"; `arr.secMix`, `arr.secMixOff`; "Use in…" in the Snapshots window.
+  - Sound: `Song::autoListJson` lowers the mixes into steps of the engine's list of lanes, so playing, exports, stems and
+    bounces are the same. A lane that rules wins; only a Mute of the section still silences its track. An effect that is not on
+    in every mix carries `f.sx` and gets a gate in the engine (`ChainSlot::Gate`, core/graph.h; the list's knob is `@on`).
+  - Read `Song::shown()` (not `value()`) for what a fader or a dial shows; the typed copy (`tracks`, `masterDb`) is the shown mix
+    too. `value()` is the song's own. Write through the song's setters: `Song::putMix` puts it into the mix that shows.
+  - Not in it: instruments, routing, the Master's effects, settings that are names or lists (a filter's type, an EQ's bands),
+    plug-ins' dials, before / after the fader of a send, whether a pan is split (its two places are in the mix), the switches of
+    devices that change notes, what the assistant writes (it changes the song's own mix). Tracks and effects added
+    after the snapshot stand as in the song. The Live page plays without section mixes.
+  - Test: `fortuan_native_section_mix_test` (with the engine built it also listens to exports).
 - **Routing map** (header Routing): tracks left, groups and returns in the middle, Master right; lines for outputs,
   dashed for sends. Drag a track name onto a target to re-route.
 - **Headroom guard** (header Guard, `mix.guardToggle`, `mix.guardReset`): when the master peak goes over -1 dB it

@@ -94,6 +94,11 @@ int main(int argc, char** argv) {
     words &= ids.insert(t.id).second && std::string(t.title).size() <= 44 && std::string(t.text).size() <= 130 && !t.caps.empty() && t.proof;
     if (t.command) words &= app.frame().cmds.find(t.command) != nullptr;
   }
+  std::set<std::string> areas;
+  bool grouped = true;
+  for (size_t i = 0; i < tips::all().size(); ++i)
+    if (const std::string at = tips::all()[i].area; !i || at != tips::all()[i - 1].area) grouped &= areas.insert(at).second;
+  check(grouped, "the tips of an area stand together, so the list names every area once");
   check(words, "every tip has its own id, short words, keys and a proof, and its command exists");
   A->toggleTutorial();
   settle(0.2);

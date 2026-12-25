@@ -46,6 +46,7 @@ struct HearOne;
 struct ScrubSound;
 class ArrangeScreen;
 class FloatHolder;
+class NoteMarks;
 
 // where the view is: shared by the ruler, timeline, headers and overview
 struct ArrView {
@@ -59,9 +60,10 @@ struct ArrView {
 
 // what the pointer is over in the timeline (stage 7)
 struct ArrHit {
-  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain } zone = None;
+  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain, Blend, BlendL, BlendR, BlendMid, BlendCurve } zone = None;
   int track = -1, clip = -1, lane = -1, marker = -1;
   std::string clipId;
+  std::string blend[2];  // Blend...: the two clips at the border
 };
 
 class ArrangeScreen;
@@ -107,8 +109,8 @@ class SettingsMark;
 class BarShelf;
 class ShelfGrip;
 class MapHandle;
-class DockGrip;
 class MetroButton;
+class LoopButton;
 class MixerPanel;
 class CaptureButton;
 class AutoEditor;
@@ -263,12 +265,14 @@ class ArrangeScreen : public View, public ClipsHost {
   MapHandle* mapHandle() const { return fMapHandle; }
   View* topRow() const { return fTopRow; }  // the song tabs and the app window's own buttons
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
-  DockGrip* dockGrip() const { return fDockGrip; }
   MetroButton* metronomeButton() const { return fMetro; }
+  LoopButton* loopSign() const { return fLoopSign; }  // the same button as loopButton()
+  void loopSignTo(double beat, bool looping);        // where the song is in the loop, for its picture
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
   void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
   std::vector<MenuItem> latencyItems();           // Low latency mode: on or off, and when
+  std::vector<MenuItem> latencyMenu();            // the Low latency button's right-click: that, the buffer size and reduced latency when monitoring
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
@@ -330,6 +334,15 @@ class ArrangeScreen : public View, public ClipsHost {
   float playFlash() const { return fPlayFlash; }
   std::function<void()> onSamples;                       // the Browser button: the devices dock's browser
   void soundChanged(bool reload);
+  // sections.cpp / section_mixes.cpp
+  void useMixHere(int section);            // the mix as it is becomes this section's own
+  void tieMix(int section, const std::string& snapshot);  // "" = no mix of its own
+  std::vector<MenuItem> sectionMixItems(int section);
+  bool ownMix(int section) const;
+  void refreshMaster();                    // its window, when it is open
+  void holdMaster(double gain, bool stay = false);  // the Master's fader is in the hand: the sections leave it alone
+  bool guardMoved();                       // the headroom guard turned the Master down: true = the sections' steps take it along
+  double mixValue(const std::string& pid, double stored) const;  // the knob where the sections have it now, fades too
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
@@ -463,7 +476,6 @@ class ArrangeScreen : public View, public ClipsHost {
   // play position), `single` = this track alone although several are selected. emptyMenu: under the last track
   void trackMenu(int track, SkPoint at, double beat = -1, bool single = false);
   void emptyMenu(SkPoint at);
-  void controlsMenu(SkPoint at);                       // which parts every track header shows
   struct TrackMenu { std::vector<MenuItem> top, end; bool several = false; };
   std::function<TrackMenu(int track, double beat, bool single, SkPoint at)> trackMenuFill;
   std::function<std::vector<MenuItem>()> emptyMenuFill;
@@ -478,6 +490,15 @@ class ArrangeScreen : public View, public ClipsHost {
   void endNameEdit();                                // keeps what was typed
   void trackColor(int track, SkPoint at, bool members = false);  // the colour pop-up; members = a group and all in it
   View* nameField() const { return fNameField; }
+  // Rename several (arrange/rename_many.cpp): the names the open window would give, by track or clip id. Shown in place of the
+  // real ones while the user types; the song changes once, when the window is confirmed
+  std::map<std::string, std::string> namePreview;
+  const std::string& shownName(const std::string& id, const std::string& name) const {
+    if (namePreview.empty()) return name;
+    auto it = namePreview.find(id);
+    return it == namePreview.end() ? name : it->second;
+  }
+  std::shared_ptr<NoteMarks> noteMarks;              // the marks of tracks and clips with a note (arrange/notes_mark.h)
   void laneMenu(int track, int lane, SkPoint at);
   // task RECB: take lanes (arrange/take_lanes.cpp; the song edits are in arrange/takes.h)
   struct TakeRow {  // one take of one set, as its lane draws it
@@ -570,10 +591,16 @@ class ArrangeScreen : public View, public ClipsHost {
   bool recording() const { return fRec.active; }  // the open Automation editor (null when closed)
   double snapBeat(double b, bool free) const;   // to the Snap grid, or a clip edge near it (free: no snap)
   double snapStep() const;
+  double landBeat(double b);  // where something dragged in from outside lands
   double gridBeat(double b) const;               // the grid alone: bars follow the time signatures
   double barNear(double b) const { return fSong ? fSong->sigs.nearestBar(b) : std::round(std::max(0.0, b) / 4) * 4; }
   double snapMove(double start, double d, double len, bool free) const;  // where a moved clip starts (task W1-C, snap.cpp)
   void snapHold(bool on, bool loop = true);     // a drag begins / ends: the clip edges are listed once; loop = the loop's too
+  bool snapSmart() const { return snapChoice(snap).beats == -1; }
+  void snapHand(int track, double hit = -1) { fSnapRow = track; fSnapHit = hit; }  // whose row the hand is on; a moved recording's first hit, beats after its start
+  double firstHitOf(const song::Clip& c) const;  // that hit, -1 = none
+  struct SnapGuide { double at = 0; float y0 = 0, y1 = 0; std::string word; bool on = false; };
+  const SnapGuide& snapGuide() const { return fGuide; }  // the line to what the thing in the hand holds to
   SnapOptions snapOpt;
   void setSnapOptions(const SnapOptions& o);
   void snapChanged();                           // the Grid button shows the choice
@@ -730,6 +757,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onAutoChanged;              // a line of automation was drawn or taken away: the devices' dials look at their lanes again
+  std::function<void()> onSelection;                // other clips are selected (the Groove window follows)
+  std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -752,6 +781,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& track, std::function<void(bool)> started)> soundStart;
   std::function<void(std::function<void(SlotSound&&)>)> soundStop;
   std::function<void(int track, SkPoint at)> onArmMenu;     // right-click on a record button
+  std::function<void()> onSaved;  // the user saved the song
   std::function<void(SkCanvas*, const SkRect& area)> recordOver;  // the running take, over the timeline
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
   void played(const std::string& track, int p, float v, bool on, double age);
@@ -762,7 +792,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
   bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
   void setCollapsed(bool on);
-  // task WLP: what the track headers show (the corner's Controls menu; prefs arrange.hdr.*)
+  // task WLP: what the track headers show (the commands hdr.*; prefs arrange.hdr.*)
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
@@ -815,6 +845,14 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const std::string& name, const std::string& buf)> sampleToSampler;  // a sound of the song on a new Sampler track
   // joins audio that is not one recording end to end by rendering it, and the rest of `all` in the same undo step (rest/bounce.cpp)
   std::function<bool(const std::vector<std::string>& render, const std::vector<std::string>& all)> glueAudio;
+  // ---- clip_marks.cpp
+  void tieSelection();             // ties the selected clips together, or takes the tie off
+  void lockSelection();            // locks them, or unlocks them when all are locked
+  void rotateSelection(int dir);   // what is in them goes round by a step of the grid
+  bool turnClips(const song::Song::Turn& t, double d, size_t steps);
+  void deselect(const std::string& id);  // with all it is tied to
+  void heldNote();                 // a locked clip was to change: why it does not
+  void lanesNote();                // automation that stayed behind on the old track
   const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
   std::function<void(SkCanvas*, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
@@ -931,6 +969,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeCopy(bool cut);
   bool rangePaste();
   bool pasteOrigin();                            // the copied range or clips where they were copied: the same time, the same tracks
+  void keepTimeMarks(double a, double b);        // after rangeCopy: what Paste time brings along besides clips and automation
+  bool pasteTimeMarks(double at);
   double rangeClipLen() const;                   // how long the copied range is, in beats (0 = no range was copied last)
   bool rangeDelete();
   bool rangeDuplicate();
@@ -946,7 +986,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void addMarkerAt(double beat);
   void renameMarker(const std::string& id);
   void markerMenu(const std::string& id, SkPoint at);
-  void askInsertBars(double beat);
+  void askInsertBars(double beat);               // the Insert silence window at the bar line closest to the beat
+  void askSilence();                             // ... at the range, else at the playhead (arrange/silence.cpp)
+  void askSilence(double beat, const std::string& place);
+  void timeOfSection(double a, double b, const char* command);  // Cut or Copy time for a..b instead of the drawn range
   void loopRange(double a, double b);
   void loopSection(int i);  // loops it, or ends that loop
   bool sectionLooped(int i) const;
@@ -983,6 +1026,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
   void setDock(bool on);                        // the button: the song remembers it
+  void slideDock(bool on);                         // the same by hand (the Dock button, the menus): in one movement
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
   bool dockOpen() const { return fDockOpen; }  // its button is on; off = no scroll or drag brings it back
   void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
@@ -1148,15 +1192,23 @@ class ArrangeScreen : public View, public ClipsHost {
   void syncSectionRow();
   std::vector<song::RangeData> fRangeClip;  // the copied ranges; empty = clips were copied last
   int fRangeClipTop = 0;
+  song::TimeMarks fTimeMarks;                    // Cut and Copy time: the sections, chords and markers that were in it
   double fRangeClipAt = 0;                       // the beat it was copied from
   void rangeShift(int dTracks);
   void rangeRedraw();
   void stretchMenu(std::vector<MenuItem>& out);
   bool takesInRanges() const;
-  bool snapMagnet(double b, double* to) const;
-  std::vector<double> snapEdges() const;
-  std::vector<double> fSnapEdges;
+  const SnapSpot* snapMagnet(double b, double most) const;  // the nearest place that pulls, within `most` beats
+  std::vector<SnapSpot> snapSpots() const;
+  double smartLine(double b) const;
+  double smartMove(double start, double d, double len) const;
+  double snapFound(double at, const SnapSpot* to, double line, const std::string& word = {}) const;
+  void guideTo(SnapGuide g) const;
+  mutable std::vector<SnapSpot> fSpots;
+  mutable SnapGuide fGuide;
   bool fSnapHeld = false, fSnapLoop = true;
+  int fSnapRow = -1;
+  double fSnapHit = -1;
   void needSectionRow();
   View* fNameField = nullptr;
   ClipsView* fClipsV = nullptr;
@@ -1207,6 +1259,15 @@ class ArrangeScreen : public View, public ClipsHost {
   bool clipWrite(int track, const std::string& k, double v, int phase);
   void clipWritePut();
   void clipWriteEnd();
+  // a mix of its own for a section (section_mixes.cpp): the screen, the faders and a standing engine follow the playhead
+  void mixFollows();                       // the playhead or the song moved
+  void mixGlide();                         // the faders between two mixes, while the song plays
+  void sendSectionMix(bool again = false); // a standing song's lanes rest: its mix goes as plain values
+  void holdMix(const std::string& pid, double v);  // a knob the sections move is in the hand: they leave it alone
+  std::string fMixHeld, fMixSent, fMixTold;        // that knob; what the engine has; the mix a notice named already
+  double fMixHeldV = 0, fMixHeldAt = 0;
+  unsigned fMixWrites = 0;
+  bool fMixPush = false, fMixGlides = false;
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine
@@ -1304,21 +1365,17 @@ class ArrangeScreen : public View, public ClipsHost {
   FloatHolder* fFoot = nullptr;
   void setFoot(float h);
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
-  void placeDockGrip();                            // after a layout, a scroll or a zoom
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
-  void slideDock(bool on);                         // the grip's click: the dock comes or goes in one movement
-  void dragDock(int phase, float dx);
   void stepDockSlide(double t);
   struct { bool on = false, open = false; double from = 0, to = 0, t0 = -1; } fDockSlide;
-  double fDockDrag = 0;                            // where the view stood when the drag on the grip began
   std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
   MapHandle* fMapHandle = nullptr;
-  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(), dock = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
-  DockGrip* fDockGrip = nullptr;
+  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
   MetroButton* fMetro = nullptr;
+  LoopButton* fLoopSign = nullptr;
   Button* fAutoMode = nullptr;
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
@@ -1387,6 +1444,7 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
+  void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -1445,6 +1503,8 @@ class ArrTimeline : public View {
   bool warpView(const song::Clip& k) const;  // the Warp tool shows this clip's markers and grid
   sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
+  bool earlySpan(int ti, int ci, double& a, double& b) const;  // sound from before Record that shows left of a clip (early_sound.cpp)
+  void drawEarly(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   // Shift in the warp view (Ilja, 13 Dec): the piece between two markers lights up under the pointer and slides with both of them
   struct WarpPiece { std::string clipId; int k = -1; bool operator==(const WarpPiece&) const = default; } fPiece;  // k = its left marker
   WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
@@ -1452,12 +1512,15 @@ class ArrTimeline : public View {
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
+  float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
+  void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
   void warpLines(const song::Clip& k, const SkRect& r, double step, const std::function<void(float, int)>& f) const;
   // ---- clip_tabs.cpp: a clip's colours, and the repeat tabs and resize lines at the ends of the clip under the pointer
   static constexpr float kClipHead = 15;  // the name strip
   static SkColor clipBase(const Theme& th, const song::Track& t, const song::Clip& k);
   struct Ends { int first = -1, last = -1; SkRect l, r; float size = 0; };  // the end clips of a clip or a chain, and the size of its lit corners
   bool endsOf(int track, int clip, Ends& e) const;       // false: too small for lit corners
+  SkRect wholeRect(int ti, int ci) const;                // a clip's box; of a repeated clip from its first to its last repeat
   float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
   static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
   static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? kClipHead + 7 : 5); }
@@ -1513,7 +1576,7 @@ class ArrTimeline : public View {
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
   enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
-                 Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip } fG = G::None;
+                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip } fG = G::None;
   // ---- quick.cpp
   bool quickDown(const PointerEvent& e, SkPoint p);
   bool quickDrag(const PointerEvent& e, SkPoint p, bool free);
@@ -1529,6 +1592,33 @@ class ArrTimeline : public View {
   bool fSlipRange = false, fSlipOpen = false;  // only the part in the time range (cut out when the drag begins) · fSlip is filled
   bool slipOpen();
   void slipDrop();
+  // ---- clip_marks.cpp: Shift+Alt+Cmd-drag rotates what is in the clips; G::Held = a drag on a locked clip
+  static bool turnKey(uint32_t mods) { return slipKey(mods) && (mods & kPrimary); }
+  song::Song::Turn fTurn;
+  double fTurnBy = 0;
+  void turnTo(double d);
+  void turnDrop();
+  bool turning(const song::Clip& k, double* d = nullptr, double* a = nullptr, double* len = nullptr) const;
+  std::vector<std::string> inRange(const song::RangeSel& r) const;
+  void landed();
+  void copiesOfHeld(std::vector<song::Song::ClipMove>& m);
+  void drawMarks(SkCanvas* c, const song::Clip& k, const SkRect& r) const;
+  // ---- clip_blend.cpp: one drag for all selected clips, and the crossfade at the border of two
+  song::Song::Group fGroup;
+  bool fGroupOn = false;                     // the edge, fade, bend or gain in the hand counts for all of fGroup
+  double fGain0 = 0;
+  bool groupOpen(const std::string& id);
+  song::Song::Blend fBlend;
+  ArrHit::Zone fBlendZone = ArrHit::None;
+  bool fBlendTold = false;
+  struct BlendPlace { float l = 0, r = 0, top = 0, bottom = 0; SkPoint dot{0, 0}; };  // l = r: a border without a crossfade
+  BlendPlace blendPlace(int track, int a, int b) const;
+  void eachBlend(int track, float x, const std::string& only, const std::function<void(int, int)>& f) const;
+  bool blendAt(int track, SkPoint p, ArrHit* h) const;
+  bool blendDown(const ArrHit& h);
+  void blendDrag(SkPoint p, bool free);
+  bool blendReset(const ArrHit& h);
+  void drawBlends(SkCanvas* c, const Ctx& x, int track) const;
   double fEdge0 = 0;                         // where the pulled edge was
   bool fStretchSel = false;                  // the pressed clip was selected: all selected ones are stretched
   int fSegIdx = -1;
@@ -1563,6 +1653,8 @@ class ArrTimeline : public View {
   void wheelStart();
   int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
   int ghostRow(SkPoint p) const;
+  int handTrack(SkPoint p) const;  // whose row a drag is on (snap.cpp)
+  double fHandHit = -1;            // a moved recording's first hit, beats after its start
   void drawGhost(SkCanvas* c, const Ctx& x);
   void dropGhost();
   std::string fClipId;
@@ -1643,6 +1735,8 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect nameRect(int track) const;
+  int noteAt(SkPoint p) const;
+  bool fNotePress = false;
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)
   float boxLeft(int track) const { return contentX(track) - 2; }
   SkRect iconRect(int track) const;                // the instrument picture box
@@ -1738,15 +1832,14 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(168); height(24); }
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(86); height(24); }
   bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
   void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(82 + which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
-  SkRect controls() const { return SkRect::MakeXYWH(0, 2, 76, 20); }  // which parts the headers show
+  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
 
  private:
   ArrangeScreen* fS;

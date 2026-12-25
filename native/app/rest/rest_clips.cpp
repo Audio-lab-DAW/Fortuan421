@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "core/live_parts.h"
 #include "edits.h"
 #include "files/audio.h"
 #include "frame/frame.h"
@@ -23,6 +24,7 @@
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/groove_window.h"
 #include "scene.h"
 #include "song/launcher.h"
 #include "core/ui/value_table.h"
@@ -544,6 +546,19 @@ void installClips(AppCore& app, Reg& C) {
   ui::ArrangeScreen* A = app.arrangement();
   AppCore* ap = &app;
 
+  // grooves (groove_window.h)
+  installGroove(app);
+  auto picked = [ap]() -> std::vector<std::string> {
+    if (!songOf(*ap)) { needSong(*ap); return {}; }
+    auto s = ap->arrangement()->selected();
+    if (s.empty()) ap->ui().notify("Select a clip first.", 2);
+    return s;
+  };
+  C("groove.extract", "Extract groove from the selected clip", "Edit", "groove swing feel template pool shuffle", [ap, picked] { if (const auto s = picked(); !s.empty()) extractGroove(*ap, s[0]); });
+  C("groove.window", "Groove window", "Edit", "groove pool swing feel apply shuffle", [ap] { openGroove(*ap); });
+  C("groove.onOff", "Groove on or off (selected clips)", "Edit", "groove bypass before after compare", [ap, picked] { if (const auto s = picked(); !s.empty() && !grooveOnOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
+  C("groove.remove", "Take the groove off the selected clips", "Edit", "groove remove undo straight", [ap, picked] { if (const auto s = picked(); !s.empty() && !takeGrooveOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
+
   // linked clips
   C("clip.linkedDup", "Duplicate as linked copy", "Edit", "linked duplicate alias ghost copy", [ap] {
     ui::ArrangeScreen* a = ap->arrangement();
@@ -568,6 +583,27 @@ void installClips(AppCore& app, Reg& C) {
     ap->arrangement()->edited(false);
     ap->ui().notify(n == 1 ? "The clip is unique now: its edits stay its own." : std::to_string(n) + " clips are unique now.", 0);
   });
+  // ties, locks, rotating, and automation that follows the clips (song/clip_hold.cpp, song/rotate.cpp, song/lane_carry.cpp)
+  song::Song::onHeld = [ap] { if (ap->arrangement()) ap->arrangement()->heldNote(); };
+  auto one = [ap](auto f) {  // the first selected clip, for the check marks
+    song::Song* S = songOf(*ap);
+    const auto sel = ap->arrangement()->selected();
+    int t, k;
+    return S && !sel.empty() && S->findClip(sel[0], t, k) && f(S->tracks[(size_t)t].clips[(size_t)k]);
+  };
+  C("clip.tie", "Tie the selected clips together (again: untie)", "Edit", "tie untie group clips together link bind", [ap] { ap->arrangement()->tieSelection(); },
+    [one] { return one([](const song::Clip& c) { return c.tied; }); });
+  C("clip.lock", "Lock the selected clips (again: unlock)", "Edit", "lock unlock clip protect freeze position", [ap] { ap->arrangement()->lockSelection(); },
+    [one] { return one([](const song::Clip& c) { return c.held; }); });
+  C("clip.rotateLater", "Rotate what is in the clip later by a step", "Edit", "rotate shift content wrap around loop notes audio right", [ap] { ap->arrangement()->rotateSelection(1); });
+  C("clip.rotateEarlier", "Rotate what is in the clip earlier by a step", "Edit", "rotate shift content wrap around loop notes audio left", [ap] { ap->arrangement()->rotateSelection(-1); });
+  C("auto.stay", "Lock automation to the song (moving a clip leaves it in place)", "Edit", "lock envelopes automation follows clips move with clip", [ap] {
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    if (!S->setAutoStays(!S->autoStays())) return;
+    ap->arrangement()->edited(false);
+    ap->ui().notify(S->autoStays() ? "Automation is locked to the song: it stays in place when clips move." : "Automation follows the clips: it moves, copies and pastes with them.", 0);
+  }, [ap] { song::Song* S = songOf(*ap); return S && S->autoStays(); });
   C("clip.dragCopy", "Duplicate clips: start dragging with Shift held", "Edit", "copy drag shift alt duplicate",
     [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
@@ -623,23 +659,25 @@ void installClips(AppCore& app, Reg& C) {
     for (auto& g : rec->segs) if (g.track == track && g.b < 0) g.b = beat;
     if (!scene.empty()) rec->segs.push_back({track, scene, beat, -1});
   };
-  C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    rec->armed = !rec->armed;
-    if (rec->armed) {
-      rec->segs.clear();
-      // what plays now counts from here
-      if (song::Song* S = songOf(*ap))
-        for (auto& t : S->tracks)
-          if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
-      rec->wasPlaying = a->playing();
-      watch->animate();
-      ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
-    } else {
-      if (a->playing()) watch->finish(a->beatNow());
-      ap->ui().notify("Record to arrangement is off", 0);
-    }
-  }, [rec] { return rec->armed; });
+  if (liveParts) {  // put away with the Clips view and the loop dock, where its buttons are (core/live_parts.h)
+    C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
+      ui::ArrangeScreen* a = ap->arrangement();
+      rec->armed = !rec->armed;
+      if (rec->armed) {
+        rec->segs.clear();
+        // what plays now counts from here
+        if (song::Song* S = songOf(*ap))
+          for (auto& t : S->tracks)
+            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
+        rec->wasPlaying = a->playing();
+        watch->animate();
+        ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
+      } else {
+        if (a->playing()) watch->finish(a->beatNow());
+        ap->ui().notify("Record to arrangement is off", 0);
+      }
+    }, [rec] { return rec->armed; });
+  }
 }
 
 // ---------------------------------------------------------------- the whole part
@@ -649,8 +687,8 @@ const std::vector<std::string>& ids() {
     "sq.cleanAll", "sq.classicAll", "lt.nudgeEarly", "lt.nudgeLate", "lt.nudgeReset", "inst.acen.setB", "inst.acen.ab", "inst.quasar.setB",
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
-    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
-    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "fx.fair", "fx.fairOff", "ses.record",
+    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.tie", "clip.lock", "clip.rotateLater", "clip.rotateEarlier", "auto.stay", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
+    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "song.key", "clip.splitVoices", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
@@ -685,6 +723,8 @@ void install(AppCore& app) {
   installPitch(app, C);
   installClipMenu(app);
   installBounce(app, C);
+  installSongKey(app, C);
+  installVoices(app, C);
   installSync(app, C);
   installRecComputer(app, C);
 }

@@ -16,6 +16,7 @@
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "ease/ease.h"
 #include "frame/axolotl.h"
 #include "frame/splash.h"
@@ -146,16 +147,13 @@ void testKeys(Rig& r) {
   check(A->song()->tracks[0].clips.size() == 3, "Keys: Cmd/Ctrl+D duplicates the clip through the registry");
   r.key(Key::Z, kPrimary);
   check(A->song()->tracks[0].clips.size() == 2, "Keys: Cmd/Ctrl+Z takes it back once");
+  // Tab opened the Clips view, which is put away for now (core/live_parts.h): the key is free and the arrangement stays
   r.key(Key::Tab);
-  check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Keys: Tab shows the Clips view");
-  r.key(Key::Tab);
-  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: Tab again shows the arrangement");
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: Tab leaves the arrangement where it is");
   r.key(Key::K, kPrimary);
   r.key(Key::Escape);
   r.key(Key::Tab);
-  check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Keys: the first Tab after Cmd+K and Esc shows the Clips view");
-  r.key(Key::Tab);
-  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: and the next one goes back");
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: also after Cmd+K and Esc");
   // the second keys everybody knows, and every key the menus show
   A->locate(2);
   A->select({"c1"}, false);
@@ -345,6 +343,7 @@ void testDawKeys(Rig& r) {
   };
   int bad = 0;
   for (const K& k : table) {
+    if (!fn::liveParts && std::string(k.id) == "view.clips") continue;  // put away for now (core/live_parts.h); its key waits in the list
     const frame::CommandDef* c = R.find(k.id);
     // the text as Windows shows it, on every computer: the Mac's Cmd is this table's Ctrl
     std::string have;
@@ -747,11 +746,14 @@ void testHints(Rig& r) {
   click();
   // the launcher over the arrangement: the hint goes with the view, without a move of the mouse
   at(in(T, {c.centerX(), c.bottom() - 12}));
-  r.app->frame().cmds.run("view.clips");
-  r.settle();
-  check(A->hintLine()->hint().empty(), "Hints: gone with the view they spoke of");
-  r.app->frame().cmds.run("view.clips");
-  r.settle();
+  {
+    fn::WithLiveParts parts;  // the Clips view is put away for now (core/live_parts.h)
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    r.settle();
+    check(A->hintLine()->hint().empty(), "Hints: gone with the view they spoke of");
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    r.settle();
+  }
   // the tooltip shows the key the command has now
   frame::Registry& R = r.app->frame().cmds;
   View* play = A->playButton();
@@ -1217,9 +1219,12 @@ void testEmpty(const std::string& out, const std::string& tmp) {
   r.shot("empty-notes");
   check(!A->pianoRoll()->canvas()->emptyHint.empty(), "Empty places: the note editor says how to make a note");
   A->pianoRoll()->close();
-  r.app->frame().cmds.run("view.clips");
-  r.settle();
-  r.shot("empty-launcher");
+  {
+    fn::WithLiveParts parts;  // the Clips view is put away for now (core/live_parts.h)
+    r.app->arrangement()->setMode(ui::ArrangeScreen::Mode::Clips);
+    r.settle();
+    r.shot("empty-launcher");
+  }
 }
 
 // the shortcuts window: click a key, press a new one (the old app's Settings > Keyboard shortcuts)
@@ -1253,7 +1258,7 @@ void testKeyWindow(Rig& r) {
   bool gone = false;
   for (auto& it : AppCore::menuItems(r.app->menusNow())) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
-  // the menu bar: File, Edit, Track, Clip, Transport, Mix, View, Window, Help, the same list on the Mac and on Windows
+  // the menu bar: File, Edit, Create, Track, Clip, Transport, Mix, View, Window, Help, the same list on the Mac and on Windows
   int byId = 0, dead = 0, dead2 = 0, twice = 0, taken = 0;
   Command mixerItem = Command::None;
   const std::vector<Menu> bar = AppCore::menus(), now = r.app->menusNow();
@@ -1280,8 +1285,8 @@ void testKeyWindow(Rig& r) {
   }
   std::vector<std::string> titles;
   for (auto& m : bar) titles.push_back(m.title);
-  check(titles == std::vector<std::string>{"File", "Edit", "Track", "Clip", "Transport", "Mix", "View", "Window", "Help"},
-        "Menu bar: File, Edit, Track, Clip, Transport, Mix, View, Window, Help");
+  check(titles == std::vector<std::string>{"File", "Edit", "Create", "Track", "Clip", "Transport", "Mix", "View", "Window", "Help"},
+        "Menu bar: File, Edit, Create, Track, Clip, Transport, Mix, View, Window, Help");
   const bool mixer = R.find("view.mixer")->checked && R.find("view.mixer")->checked();
   r.app->command(mixerItem);  // Mix > Mixer
   r.settle();
@@ -1297,7 +1302,7 @@ void testKeyWindow(Rig& r) {
                          "project.openAutosave", "project.saveTemplate", "app.settings", "edit.undo", "edit.redo", "clip.duplicate", "clip.split",
                          "clip.glue", "view.hud", "view.arrangement", "view.themeNext", "app.palette", "view.performance", "help.benchmark",
                          "help.benchmarkTrace", "view.zoomIn", "view.zoomOut", "view.zoomReset", "view.fullScreen", "help.checkUpdates",
-                         "view.mixer", "view.devices", "view.map", "view.noteEditor", "view.clips", "view.samples", "view.keyboard", "view.follow",
+                         "view.mixer", "view.devices", "view.map", "view.noteEditor", "view.samples", "view.keyboard", "view.follow",
                          "view.focus", "view.night", "help.lessons", "help.shortcuts", "help.whatsNew", "help.showFolder"}) {
     bool there = false;
     for (auto& it : AppCore::menuItems(bar)) { const char* x = AppCore::menuCommand(it.cmd); there |= x && std::string(x) == id; }

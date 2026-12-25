@@ -389,7 +389,7 @@ void PrCanvas::dotTo(SkPoint p, uint32_t mods) {
     if (std::fabs(dx) > 4) fDotTime = true;
     if (fDotTime && q0.t > 0 && q0.t < 1) {
       double b = was.s + q0.t * was.l + dx / ppb;
-      double step = (mods & kAlt) ? 0 : R->snap;
+      double step = (mods & kAlt) ? 0 : this->step();
       while (step > was.l / 4 + 1e-9) step /= 2;  // a point needs places inside its note
       if (step > 0) b = std::round(b / step) * step;
       const double gap = std::min(0.01, 1 / 128.0 / was.l);

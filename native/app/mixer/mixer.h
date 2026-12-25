@@ -653,6 +653,7 @@ class MixerPanel : public View {
   void scrollStrips(float dx);  // the row of strips follows a drag on empty space
   View* openVca();
   View* openSnapshots();
+  void stripMoved(int track);                  // its fader or pan glides between two sections' mixes (-1 = the Master)
   View* openRouting();
   void setGuard(bool on);
   void resetGuard();

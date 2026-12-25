@@ -100,7 +100,6 @@ void ArrangeScreen::toggleHdrWindow() {
     fHdrWin = window()->openLayer(std::move(v), {right ? std::max(4.f, h.left() - kW - 10) : h.right() + 10, h.top() + 8}, false, false);
     window()->focus(fHdrWin);
   }
-  fCorner->invalidate();
 }
 
 // ---------------------------------------------------------------------------------------------------- the window

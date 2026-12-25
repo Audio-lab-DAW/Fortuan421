@@ -180,7 +180,7 @@ fm::Value Song::clipValue(const std::string& id) const {
 }
 fm::Value Song::trackValue(int ti) const {
   if (ti < 0 || ti >= (int)tracks.size()) return Value();
-  return value().get("tracks").at(ti);
+  return shown().get("tracks").at(ti);  // with the mix of the section the playhead is in
 }
 
 std::string Song::addMidiClip(int ti, double start, double len, const char* label) {

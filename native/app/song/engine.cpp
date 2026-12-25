@@ -18,7 +18,8 @@ namespace fn::song {
 namespace {
 EngineFactory gFactory = nullptr;
 bool gSimMeters = false;
-double gSimTake = 1;
+double gSimTake = 1, gSimEarly = 0;
+std::function<void(const std::string&)> gSimLines;
 std::function<void(const std::string&, double, al::mm::Result&)> gSimMeasure;
 
 // the node ids of a scene: every {"id":"..","kind":".." object
@@ -388,6 +389,19 @@ class SimEngine : public Engine {
     fLater.push_back([done, ok] { done(ok, ok ? "\"ok\":true" : "\"ok\":false,\"error\":\"cannot write\""); });
   }
   double bounceProgress() const override { return 1; }
+  void send(const std::string& line, std::function<void(const std::string&)> done) override {
+    const bool early = line.find("\"cmd\":\"early\"") != std::string::npos;
+    if (!early && line.find("\"cmd\":\"difference\"") == std::string::npos) { Engine::send(line, std::move(done)); return; }
+    if (gSimLines) gSimLines(line);
+    std::string takes;
+    if (early && line.find("\"keep\"") != std::string::npos) {  // one take for the first track, as the engine answers
+      auto part = [&](const char* k) { const size_t a = line.find(k); if (a == std::string::npos) return std::string(); const size_t b = a + std::strlen(k); return line.substr(b, line.find_first_of("\\\"", b) - b); };
+      const std::string path = part("\"dir\":\"") + "/kept.wav";
+      toneWav(path, 3, 48000);
+      takes = ",\"takes\":[{\"id\":\"" + part("\\\"id\\\":\\\"") + "\",\"path\":\"" + jsonPath(path) + "\",\"frames\":144000,\"rate\":48000}]";
+    }
+    if (done) fLater.push_back([done, takes] { done("{\"ok\":true" + takes + "}"); });
+  }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
     fRecTracks = tracks;
     fRecDir = dir;
@@ -406,10 +420,11 @@ class SimEngine : public Engine {
       at += 6;
       size_t e = fRecTracks.find('"', at);
       std::string id = fRecTracks.substr(at, e - at), path = fRecDir + "/take-" + std::to_string(k++) + ".wav";
-      toneWav(path, gSimTake, 48000);
+      const double pre = gSimEarly > 0 && fRecTracks.find("\"early\":true") != std::string::npos ? gSimEarly : 0;
+      toneWav(path, gSimTake + pre, 48000);
       char b[64];
       std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
-      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)(gSimTake * 48000)) + ",\"rate\":48000}";
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)((gSimTake + pre) * 48000)) + ",\"pre\":" + std::to_string((int)(pre * 48000)) + ",\"rate\":48000}";
     }
     fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
   }
@@ -437,6 +452,7 @@ class SimEngine : public Engine {
 std::unique_ptr<Engine> makeSimEngine() { return std::make_unique<SimEngine>(); }
 void setSimMeters(bool on) { gSimMeters = on; }
 void setSimTakeSeconds(double s) { gSimTake = s; }
+void setSimEarly(double s, std::function<void(const std::string&)> lines) { gSimEarly = s; gSimLines = std::move(lines); }
 void setSimMeasure(std::function<void(const std::string&, double, al::mm::Result&)> f) { gSimMeasure = std::move(f); }
 void setEngineFactory(EngineFactory f) { gFactory = f; }
 std::unique_ptr<Engine> makeEngine() { return gFactory ? gFactory() : makeSimEngine(); }

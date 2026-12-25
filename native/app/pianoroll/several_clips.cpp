@@ -202,6 +202,18 @@ bool PianoRoll::writeParts(const char* label, bool live) {
   return any;
 }
 
+void PianoRoll::followGroove() {  // notes just drawn or pasted in a clip with a groove (song/groove.h)
+  song::Song* S = fS->song();
+  if (!several()) { S->grooveNew(clipId, notes); return; }
+  for (size_t i = 0; i < parts.size(); ++i) {
+    std::vector<pr::Note> ns;
+    std::vector<size_t> at;
+    for (size_t k = 0; k < notes.size(); ++k) if (notes[k].part == (int)i) { ns.push_back(notes[k]); ns.back().s -= parts[i].shift; at.push_back(k); }
+    S->grooveNew(parts[i].clipId, ns);
+    for (size_t k = 0; k < at.size(); ++k) { notes[at[k]] = ns[k]; notes[at[k]].s += parts[i].shift; }
+  }
+}
+
 std::pair<double, double> PianoRoll::span() const {
   if (parts.empty()) return {clipOff, clipOff + clipLen};
   double a = parts[0].from(), z = a + parts[0].len;

@@ -16,6 +16,7 @@
 #include "clipfx/model.h"
 #include "clipfx/tools.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
 #include "midiwin/midiwin.h"
@@ -218,6 +219,7 @@ int main(int argc, char** argv) {
     }
     if (placed) {  // the same drop on the Live page beside the song: onto the page, not into the song, one undo step a file
       ui::LoopDock* K = A->dock();
+      fn::WithLiveParts parts;  // the loop dock is put away for now (core/live_parts.h)
       K->showPage(true);
       A->setDock(true);
       A->view().y0 = std::max(0.f, A->rowTop(target) - 100);

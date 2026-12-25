@@ -22,7 +22,7 @@ bool flag(const Value& o, const char* k) { const Value v = o.get(k); return v.is
 bool ArrangeScreen::macroLinked(const std::string& pid) const {
   if (!fSong) return false;
   if (!fLearn.item.empty()) return true;
-  const Value T = fSong->value().get("tracks");
+  const Value T = fSong->shown().get("tracks");
   for (size_t t = 0; t < T.size(); ++t) {
     const Value L = T.at(t).get("macro").get("items");
     for (size_t i = 0; i < L.size(); ++i) {
@@ -114,7 +114,7 @@ void ArrangeScreen::macroTouched(const song::Knob& k, double n, int phase) {
     return;
   }
   if (phase != 1 && phase != 3) return;
-  const Value T = fSong->value().get("tracks");
+  const Value T = fSong->shown().get("tracks");
   for (size_t t = 0; t < T.size(); ++t) {
     const Value M = T.at(t).get("macro"), L = M.get("items");
     for (size_t i = 0; i < L.size(); ++i) {

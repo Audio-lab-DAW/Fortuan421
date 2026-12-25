@@ -123,6 +123,7 @@ bool ArrangeScreen::glueNext(int track, const std::string& id) {
 }
 bool ArrangeScreen::glueIds(const std::vector<std::string>& ids) {
   const song::Song::JoinPlan p = fSong->joinPlan(ids);
+  for (const std::string& id : p.ids) if (fSong->held(id)) { heldNote(); return false; }
   if (!p.render.empty() && glueAudio) return glueAudio(p.render, p.ids);  // other recordings, or gaps between them: rendered into one clip
   if (!p.ids.empty() && fSong->glueClips(p.ids)) {
     std::vector<std::string> left;
@@ -147,6 +148,7 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   if (tool == Tool::Scissors && !right) return false;  // the left button's scissors are the timeline's own
   if (tool == Tool::Scissors) {  // the same line to pull over the tracks as the left button's
     fG = G::Cut;
+    fS->snapHold(true);
     fCutY1 = p.y();
     fCutBeat = std::max(0.0, fS->snapBeat(beatAt(p.x()), free));
     cutLine(p, free);
@@ -167,11 +169,10 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   const std::string id = c.id;
   switch (tool) {
     case Tool::Eraser:
-      fS->sel.erase(id);
-      if (S->deleteClips({id})) fS->edited(true);
+      if (S->deleteClips(S->tiedTo(id))) { fS->deselect(id); fS->edited(true); }
       return true;
     case Tool::Mute:
-      if (S->muteClips({id})) fS->edited(true);
+      if (S->muteClips(S->tiedTo(id))) fS->edited(true);
       return true;
     case Tool::Glue:
       fSlide = {id};
@@ -184,6 +185,8 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
       const SkRect r = clipRect(h.track, h.clip);
       fClipId = id;
       fOrig = {{id, c.start, c.len, c.fi, c.fo, h.track}};
+      fStretchSel = fS->sel.count(id) > 0;
+      groupOpen(id);
       fG = p.x() < r.centerX() ? G::FadeIn : G::FadeOut;
       return true;
     }

@@ -12,7 +12,6 @@
 #include "json.h"
 #include "scene.h"
 #include "song/arrange_time.h"
-#include "song/shape.h"
 
 namespace fn::song {
 using fm::Seg;
@@ -33,7 +32,6 @@ std::vector<Value> items(const Value& a) {
   for (size_t i = 0; i < a.size(); ++i) r.push_back(a.at(i));
   return r;
 }
-constexpr double kFar = 1e6;  // a second time line behind the song's: the pasted lane piece lies there while both are joined
 
 // tracks a range can move over: what the eye sees, without groups and returns
 std::vector<int> openTracks(const Song& s) {
@@ -86,24 +84,40 @@ struct Work {
   }
 };
 
+// the track's clips laid out anew; locked ones stay as they are
+void relayFree(Work& w, int t, const std::vector<TimeSeg>& segs) {
+  std::vector<Value> held, open;
+  for (const Value& v : w.clips(t)) (w.s.held(text(v.get("id"))) ? held : open).push_back(v);
+  open = relayClips(open, segs);
+  open.insert(open.end(), held.begin(), held.end());
+  w.clips(t) = std::move(open);
+}
+// a locked clip in the range: this edit leaves it alone, and the user hears why
+void tellHeld(const Song& s, const std::vector<RangeSel>& rs) {
+  for (const RangeSel& r : rs) for (int t : r.tracks)
+    for (const Clip& c : s.tracks[(size_t)t].clips) if (c.held && c.start < r.b - 1e-6 && c.start + c.len > r.a + 1e-6) { if (Song::onHeld) Song::onHeld(); return; }
+}
+
 void clear(Work& w, const RangeSel& r) {
   const std::vector<TimeSeg> hole = {{0, r.a, 0}, {r.b, kSongEnd, r.b}};
-  for (int t : r.tracks) { auto& c = w.clips(t); c = relayClips(c, hole); }
+  for (int t : r.tracks) relayFree(w, t, hole);
   for (const std::string& p : r.pids) { auto& l = w.lane(p); l = relayPoints(l, hole); }
 }
 
-RangeData take(Work& w, const RangeSel& r) {
+RangeData take(Work& w, const RangeSel& r, bool held = true) {  // held: the locked clips too (a copy)
   RangeData d;
   d.len = r.b - r.a;
   const std::vector<TimeSeg> in = {{r.a, r.b, 0, true}};
-  for (int t : r.tracks) d.rows.push_back({t, w.s.tracks[t].kind == "audio", relayClips(w.clips(t), in)});
+  for (int t : r.tracks) {
+    std::vector<Value> c = w.clips(t);
+    if (!held) c.erase(std::remove_if(c.begin(), c.end(), [&](const Value& v) { return w.s.held(text(v.get("id"))); }), c.end());
+    for (Value& v : c) if (v.find("lock")) v = fm::objWithout(v, K("lock"));  // a copy is open
+    d.rows.push_back({t, w.s.tracks[t].kind == "audio", relayClips(c, in)});
+  }
   for (const std::string& pid : r.pids) {
     const std::vector<Pt>& src = w.lane(pid);
     if (src.empty()) continue;
-    std::vector<Pt> p = relayPoints(src, in);
-    Pt x;
-    if (p.empty() || p.front().b > 1e-6) { x.b = 0; x.v = ptsAt(p, 0, 0); p.insert(p.begin(), x); }
-    if (p.back().b < d.len - 1e-6) { x.b = d.len; x.v = p.back().v; p.push_back(x); }
+    std::vector<Pt> p = takePoints(src, r.a, r.b);
     int ti = -1;
     for (size_t i = 0; i < w.s.tracks.size(); ++i) if (pid.rfind("t:" + w.s.tracks[i].id + ":", 0) == 0) ti = (int)i;
     d.lanes.push_back({ti, pid, std::move(p)});
@@ -112,9 +126,8 @@ RangeData take(Work& w, const RangeSel& r) {
 }
 
 void put(Work& w, const RangeData& d, double at, int dt) {
-  const double z = at + d.len;
   std::set<std::string> ids, chains;  // ids in use anywhere: a piece that comes back alone keeps its own
-  for (size_t i = 0; i < w.s.tracks.size(); ++i) for (const Value& c : w.clips((int)i)) { ids.insert(text(c.get("id"))); chains.insert(text(c.get("rg"))); }
+  for (size_t i = 0; i < w.s.tracks.size(); ++i) for (const Value& c : w.clips((int)i)) { ids.insert(text(c.get("id"))); chains.insert(text(c.get("rg"))); chains.insert(text(c.get("tie"))); }
   std::map<std::string, std::string> rg;
   for (const RangeData::Row& row : d.rows) {
     const int t = shifted(w.s, row.track, dt);
@@ -128,6 +141,10 @@ void put(Work& w, const RangeData& d, double at, int dt) {
         if (!rg.count(ch)) rg[ch] = chains.count(ch) ? fm::edits::newId() : ch;
         v = with(v, "rg", Str(rg[ch]));
       }
+      if (const std::string q = text(v.get("tie")); !q.empty()) {  // copies are tied to each other, not to where they came from
+        if (!rg.count(q)) rg[q] = chains.count(q) ? "tie" + fm::edits::newId() : q;
+        v = with(v, "tie", Str(rg[q]));
+      }
       c.push_back(v);
     }
   }
@@ -140,12 +157,13 @@ void put(Work& w, const RangeData& d, double at, int dt) {
       w.show[t].insert("p:" + pid);
     }
     std::vector<Pt>& dst = w.lane(pid);
-    dst = layLane(dst, l.pts, d.len, at, at, z);
+    dst = layPoints(dst, l.pts, at, d.len);
   }
 }
 }  // namespace
 
 std::vector<Pt> layLane(const std::vector<Pt>& dst, const std::vector<Pt>& piece, double len, double at, double holeA, double holeB) {
+  constexpr double kFar = 1e6;  // a second time line behind the song's: the piece lies there while both are joined
   if (piece.empty()) return dst;
   const double z = at + len;
   std::vector<Pt> all = dst;
@@ -222,8 +240,10 @@ bool Song::clearRanges(const std::vector<RangeSel>& rs, const char* label) {
   fm::Tx t = tx(label, false);
   Work w(*this, t.root());
   bool any = false;
-  for (const RangeSel& r : rangesApart(rs)) if (r.b > r.a && (!r.tracks.empty() || !r.pids.empty())) { clear(w, r); any = true; }
+  const std::vector<RangeSel> apart = rangesApart(rs);
+  for (const RangeSel& r : apart) if (r.b > r.a && (!r.tracks.empty() || !r.pids.empty())) { clear(w, r); any = true; }
   if (!any) return false;
+  tellHeld(*this, apart);
   w.write(t);
   return t.commit();
 }
@@ -262,17 +282,18 @@ bool Song::moveRanges(const std::vector<RangeSel>& in, double by, int dt, bool c
   if (rs.empty() || (std::fabs(by) < 1e-9 && dt == 0)) return false;
   fm::Tx t = tx(copy ? (rs.size() > 1 ? "Copy ranges" : "Copy range") : rs.size() > 1 ? "Move ranges" : "Move range", false);
   Work w(*this, t.root());
-  std::vector<std::pair<RangeData, double>> held;
+  if (!copy) tellHeld(*this, rs);
+  std::vector<std::pair<RangeData, double>> lifted;
   for (const RangeSel& r : rs) {
     if (r.b <= r.a) return false;
-    RangeData d = take(w, r);
+    RangeData d = take(w, r, copy);  // a locked clip stays where it is, a copy of it may go
     if (d.empty()) continue;
     if (!rangeFits(d, dt)) return false;
-    held.push_back({std::move(d), r.a + by});
+    lifted.push_back({std::move(d), r.a + by});
   }
-  if (held.empty()) return false;
+  if (lifted.empty()) return false;
   if (!copy) for (const RangeSel& r : rs) clear(w, r);
-  for (const auto& [d, at] : held) put(w, d, at, dt);
+  for (const auto& [d, at] : lifted) put(w, d, at, dt);
   w.write(t);
   return t.commit();
 }
@@ -280,6 +301,8 @@ bool Song::moveRanges(const std::vector<RangeSel>& in, double by, int dt, bool c
 bool Song::rippleRange(const RangeSel& r, double at) {
   const std::vector<TimeSeg> segs = blockSegs(r.a, r.b, std::max(0.0, at), false);
   if (r.b <= r.a || segs.empty()) return false;
+  for (int k : r.tracks)  // everything behind it moves up: not with a locked clip there
+    for (const Clip& c : tracks[(size_t)k].clips) if (c.held && c.start + c.len > std::min(r.a, at) + 1e-6 && c.start < std::max(r.b, at) - 1e-6) { if (onHeld) onHeld(); return false; }
   fm::Tx t = tx("Move range and close the gap", false);
   Work w(*this, t.root());
   for (int k : r.tracks) { auto& c = w.clips(k); c = relayClips(c, segs); }
@@ -290,11 +313,11 @@ bool Song::rippleRange(const RangeSel& r, double at) {
 
 bool Song::cutAcross(const std::vector<int>& on, double at) {
   bool any = false;
-  for (int k : on) for (const Clip& c : tracks[k].clips) any = any || (at > c.start + 0.01 && at < c.start + c.len - 0.01);
+  for (int k : on) for (const Clip& c : tracks[k].clips) any = any || (!c.held && at > c.start + 0.01 && at < c.start + c.len - 0.01);
   if (!any) return false;
   fm::Tx t = tx("Cut", false);
   Work w(*this, t.root());
-  for (int k : on) { auto& c = w.clips(k); c = relayClips(c, {{0, at, 0}, {at, kSongEnd, at}}); }
+  for (int k : on) relayFree(w, k, {{0, at, 0}, {at, kSongEnd, at}});
   w.write(t);
   return t.commit();
 }
@@ -307,7 +330,7 @@ bool Song::splitRanges(const std::vector<RangeSel>& rs) {
   bool any = false;
   for (const RangeSel& r : rangesApart(rs)) {
     if (r.b <= r.a) continue;
-    for (int k : r.tracks) { auto& c = w.clips(k); c = relayClips(c, {{0, r.a, 0}, {r.a, r.b, r.a}, {r.b, kSongEnd, r.b}}); any = true; }
+    for (int k : r.tracks) { relayFree(w, k, {{0, r.a, 0}, {r.a, r.b, r.a}, {r.b, kSongEnd, r.b}}); any = true; }
   }
   if (!any) return false;
   w.write(t);
@@ -325,9 +348,8 @@ bool Song::muteRanges(const std::vector<RangeSel>& in) {
   for (const RangeSel& r : rs) {
     if (r.b <= r.a) continue;
     for (int k : r.tracks) {
-      auto& c = w.clips(k);
-      c = relayClips(c, {{0, r.a, 0}, {r.a, r.b, r.a}, {r.b, kSongEnd, r.b}});
-      for (const Value& v : c) if (inside(r, v)) { any = true; all = all && fm::scene::truthy(v.get("mute")); }
+      relayFree(w, k, {{0, r.a, 0}, {r.a, r.b, r.a}, {r.b, kSongEnd, r.b}});
+      for (const Value& v : w.clips(k)) if (inside(r, v)) { any = true; all = all && fm::scene::truthy(v.get("mute")); }
     }
   }
   if (!any) return false;
@@ -347,7 +369,7 @@ bool Song::openRangeStretch(const RangeSel& r, RangeStretch& s) const {
   for (int t : r.tracks) {
     std::vector<Value>& rest = s.rest[t];
     for (const Clip& c : tracks[(size_t)t].clips) {
-      if (c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) in.push_back(c.id);
+      if (!c.held && c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) in.push_back(c.id);  // a locked one stays as it is
       else rest.push_back(clipValue(c.id));
     }
   }
@@ -360,6 +382,7 @@ bool Song::openRangeStretch(const RangeSel& r, RangeStretch& s) const {
     s.lanes[l.pid] = w.lane(l.pid);
     s.inner[l.pid] = std::move(l.pts);
   }
+  if (s.ok()) tellHeld(*this, {r});
   return s.ok();
 }
 
@@ -371,7 +394,10 @@ bool Song::stretchRange(const RangeStretch& s, double k, bool left, bool live) {
   fm::Tx t = tx("Stretch range", live);
   Work w(*this, t.root());
   for (const auto& [ti, rest] : s.rest) {
-    std::vector<Value> c = holeB - holeA > b - a + 1e-9 ? relayClips(rest, {{0, holeA, 0}, {holeB, kSongEnd, holeB}}) : rest;
+    std::vector<Value> c, locked;
+    for (const Value& v : rest) (held(text(v.get("id"))) ? locked : c).push_back(v);
+    if (holeB - holeA > b - a + 1e-9) c = relayClips(c, {{0, holeA, 0}, {holeB, kSongEnd, holeB}});
+    c.insert(c.end(), locked.begin(), locked.end());
     for (const Value& v : w.clips(ti)) if (const auto it = now.find(text(v.get("id"))); it != now.end()) c.push_back(it->second);
     w.clips(ti) = std::move(c);
   }
