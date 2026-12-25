@@ -305,10 +305,17 @@ int main(int argc, char** argv) {
   const SkRect rw = A->ruler()->winRect();
   const float lx = rw.left() + (float)((36 - A->view().x0) * A->view().ppb);
   a.ev(PointerEvent::Move, {lx, rw.bottom() - 2});
-  const SkRect tag = A->ruler()->partTag(S->sectionAt(36));
+  a.settle(0.05);
+  a.click({lx + 40, rw.top() + 24});
+  check(L.waiting().empty(), "passing a part's line on the way to the ruler: a click there is the playhead's");
+  a.settle(0.3);
+  const float ox = rw.left() + (float)((52 - A->view().x0) * A->view().ppb);
+  a.ev(PointerEvent::Move, {ox, rw.bottom() - 2});
+  a.settle(0.3);
+  const SkRect tag = A->ruler()->partTag(S->sectionAt(52));
   a.png("ruler-name.png");
   a.click({rw.left() + tag.left() + 10, rw.top() + tag.centerY()});
-  check(L.waiting() == S->sections[(size_t)S->sectionAt(36)].id, "the same in the ruler: the part waits");
+  check(L.waiting() == S->sections[(size_t)S->sectionAt(52)].id, "the same in the ruler: the part waits");
 
   // ---- many parts in a narrow window: the row scrolls, the playing one is in sight
   for (int k = 0; k < 14; ++k) a.app->frame().cmds.run("live.new.4");

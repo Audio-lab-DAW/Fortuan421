@@ -970,6 +970,7 @@ void PrCanvas::playheadTo(double cb) {
 }
 
 void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
+  loopOverlay(c, x);
   if (fR->inClip) return;  // the arrangement's own line runs through (PianoRoll::covers)
   const float px = xOf(fPlayB);
   if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(withAlpha(x.th.ink, 0.72f)));
@@ -1004,7 +1005,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, dark ? 0.25f : 0.1f)));
   drawGlideRows(c, x);
   drawGrid(c, RUL, gb, line, false);
-  drawLoopEnds(c, RUL, gb, dark);
+  drawLoopEnds(c, RUL, gb);
   drawHits(c, RUL, gb);
   drawStep(c, RUL, gb);
   drawWaveBehind(c, gb);
@@ -1350,10 +1351,11 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move) {
     if (fG == G::None) {
-      if (const int h = loopHotAt(p); h != fLoopHot) { fLoopHot = h; invalidate(); }
+      const int end = loopHotAt(p);
+      glowAt(end ? end : !R->slotClip && p.x() >= KEYW && p.y() >= RUL0 && p.y() < LOOPB && LoopHand::inBand(loopSpanHere(), p.x()) ? 3 : 0);
       return false;
     }
-    if (fG == G::Loop) { loopMove(p, e.mods); return true; }
+    if (fG == G::Loop) { loopMove(p, e.mods); glowAt(fLoop.hot()); return true; }
     const float dxp = p.x() - fP0.x(), dyp = p.y() - fP0.y();
     if (!fMoved && std::fabs(dxp) < 3 && std::fabs(dyp) < 3 && fG != G::VelLane && fG != G::Cc && fG != G::Paint && fG != G::Erase && fG != G::Press && fG != G::Listen && fG != G::Mute) return true;
     fMoved = true;

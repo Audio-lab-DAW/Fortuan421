@@ -78,7 +78,7 @@ class PlayStop : public WebButton {
   double fNow = 0;
 };
 
-// The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a face in the yellow of the
+// The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a face in the colour of the
 // ruler's loop. While the song plays inside the loop the face darkens from the left as far as the pass has come, and the
 // arrow runs round the sign, one turn a bar.
 class LoopButton : public WebButton {

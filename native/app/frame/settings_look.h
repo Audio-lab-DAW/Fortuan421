@@ -67,10 +67,12 @@ class SegRow : public ui::View {
   std::function<void(const std::string&)> fPick;
 };
 
-// Settings in the shape of a Mixer channel (Ilja, 23 Dec 2026: "one visual on one side and all the toggles on the other
-// side"): a section is one strip down its left side with a small picture for every row, a thin line from each picture to its
-// name, and the control at the right end. settings_visual.cpp.
-constexpr float kStripW = 42, kStripGap = 16, kRowH = 26;
+// The rows of the Settings pages (settings_visual.cpp): the small picture at the left, the name beside it, the control behind
+// the column of names. What belongs together is the ROW: a line runs from the picture to the right edge between any two
+// rows, and nothing is drawn around the pictures alone (Ilja, 25 Dec 2026: with "a box around every icon together as a
+// group, it's hard to see which icon is which with what text and what toggle").
+// kStripW = the room of the picture, kStripGap = from there to the name (the ↺ of a changed row stands in it).
+constexpr float kStripW = 42, kStripGap = 16, kRowH = 30;
 // The names of a column of sections stand in one column of their own, as wide as the longest of them, and every control
 // begins right behind it (Ilja, 24 Dec 2026: the controls at the far right edge were "way too far from the text", "a lot of
 // work for your eye to go from left to right the whole time"; Live's and Bitwig's settings are built the same way: a column

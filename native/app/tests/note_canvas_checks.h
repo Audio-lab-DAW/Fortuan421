@@ -176,6 +176,9 @@ void noteCanvasChecks(T t) {
     check(S->store().undoSteps().size() == steps + 1, "drawing it is one undo step");
     check(A->loopButton()->on(), "the loop button lights up");
     shot("canvas-loop");
+    app.pointer({PointerEvent::Move, bx(3) - 2, ly});
+    settle(0.4);
+    shot("canvas-loop-end");
     drag(bx(3) - 2, ly, bx(2) - 2, ly);
     check(loopIs(true, 1, 2), "its end can be pulled" + loopSays());
     drag(bx(1) + 2, ly, bx(0) + 2, ly);

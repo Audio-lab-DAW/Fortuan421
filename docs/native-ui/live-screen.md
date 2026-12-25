@@ -8,7 +8,7 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
 - **The Live button** (`transport.live`, `ArrangeScreen::liveButton()`) in the transport bar beside Low latency: three parts, the middle
   one plays. Click = `live.on`, right-click = `liveItems()`: when a part takes over, Zoom to the playing part, Low latency while Live is on.
 - **The row of parts** (`LiveRow`, arrange/live_row.*) above the ruler, only while Live is on, 44 points high. One button a part: its colour,
-  name, bars (or when it takes over), its number key. A yellow edge and a line along the foot = it plays; a dashed blue edge = it waits; a
+  name, bars (or when it takes over), its number key. A edge in the loop's colour and a line along the foot = it plays; a dashed blue edge = it waits; a
   dashed grey edge = it stands beside the song. Click = play it. A part of the song answers the press, one beside the song the release,
   because it can be dragged down into the song (`Song::sideIntoSong`). Plus = a new empty part of 4, 8 or 16 bars, or a copy of the playing
   one. Right-click = `partMenu`: how often it plays and what comes then, name, colour, length, copy, remove.
@@ -16,9 +16,11 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
 - **Left of the row** (`LiveCell`) the word "Live" and when a part takes over; a click opens `liveMenu`.
 - **Hold** (`HoldCol`): one button a track in a column between the headers and the arrangement. It is the gap of 4 points while Live is
   off and 52 wide in Live, so nothing is covered. Returns have none. A held track shows its own thin playhead (`ArrTimeline::paintHeld`).
-- **In the tracks** what does not go round is a little darker (`ArrTimeline::paintAway`, each held track in its own part). **In the ruler** the
+- **In the tracks** two hairlines in the loop's colour stand at the ends of the playing part, behind the clips; a held track has them at its
+  own part (`ArrTimeline::paintRound`). No shade over the rest, as for the loop (Ilja, 25 December 2026). **In the ruler** the
   loop's band is the playing part; it can't be dragged there, a click still moves the playhead. The song's own loop rests.
-- **On a part's name** in the row of sections, and on its coloured line in the ruler, the pointer brings a play arrow: Live from that part.
+- **On a part's name** in the row of sections the pointer brings a play arrow: Live from that part. In the ruler the name with its arrow comes
+  when the pointer rests on the part's coloured line for 0.2 s; only the arrow starts Live, a click beside it moves the playhead.
 - **Keys**: Shift+L = Live (L alone is the loop and stays that). 1 to 9 = the parts while Live is on, not while something is
   typed or the note editor has the keyboard (`AppCore::partKey`).
 

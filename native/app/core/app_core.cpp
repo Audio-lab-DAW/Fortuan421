@@ -2,6 +2,7 @@
 #include "fn_version.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
+#include "arrange/loop_hand.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
@@ -524,6 +525,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
                                [this] {
                                  fArr->phLook = frame::playheadLook(fFrame->prefs);
+                                 const SkColor was = ui::loopCol();
+                                 ui::setLoopColour(fFrame->prefs.text("arrange.loopColor"));
+                                 if (was != ui::loopCol()) fUi.invalidateAll();
                                  fArr->playheadLookChanged();
                                }});
   dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };

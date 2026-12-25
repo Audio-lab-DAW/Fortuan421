@@ -163,7 +163,7 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
     if (end - left > 24) textAt(c, x, cutTo(x, under(n), 10, end - left), left, q.top() + 27, 10, wait ? th.accent : now ? th.ink : th.lab);
     c->restore();
     if (now) {
-      SkPaint e = lineP(ArrRuler::kLoop, 1.5f);
+      SkPaint e = lineP(loopCol(), 1.5f);
       e.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), e);
     } else if (wait) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), partDashes(th.accent, 1.5f));
@@ -215,7 +215,7 @@ void LiveRow::paintOverlay(SkCanvas* c, const Ctx&) {
     const float to = LinePos::snap(this, q.left() + float(std::clamp((fS->beatNow() - a) / (z - a), 0.0, 1.0)) * q.width());
     c->save();
     c->clipRect(in);
-    c->drawRect(SkRect::MakeLTRB(q.left(), q.bottom() - 4, to, q.bottom() - 2), fillP(ArrRuler::kLoop));
+    c->drawRect(SkRect::MakeLTRB(q.left(), q.bottom() - 4, to, q.bottom() - 2), fillP(loopCol()));
     c->restore();
   }
 }
