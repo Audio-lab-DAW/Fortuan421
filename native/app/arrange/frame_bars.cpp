@@ -1348,7 +1348,7 @@ void ArrangeScreen::buildFloats() {
   auto pick = [&](bool right) {
     auto* b = gt->add<WebButton>("", nullptr);
     b->first = !right;
-    b->grow();
+    b->grow(52.5f);  // beside an added tool's button, which is as wide as its key is long
     b->extra = [this, right](SkCanvas* c, const Ctx&, const SkRect& r) {
       const bool on = right ? toolRight != Tool::Menu : tool != Tool::Pointer;
       const float x = r.left() + (right ? 2 : 1);

@@ -774,6 +774,7 @@ const std::map<std::string, std::string>& briefs() {
       {"theme.fromPicture", "From a picture"},
       {"look.gridBright", "Line brightness"},
       {"arrange.clock", "Shows"},
+      {"capture.sound", "Capture keeps"},
       {"audio.armSetup", "Recording when I arm"},
       {"audio.setupAuto", "Fill Recording setup"},
       {"audio.unplug", "When unplugged"},

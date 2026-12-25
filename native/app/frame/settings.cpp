@@ -692,6 +692,7 @@ class SettingsView : public Box {
       else wakeAt(fUndoUntil);
     }
     liveRows();
+    if (fPlaced) std::exchange(fPlaced, nullptr)();
   }
   void select(int i) {
     fTab = i;
@@ -802,7 +803,10 @@ class SettingsView : public Box {
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, line);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
-      else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") addMousePage(c, fPrefs);
+      else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") {
+        fPlaced = addMousePage(c, fPrefs);
+        if (window()) std::exchange(fPlaced, nullptr)();
+      }
       else if (t.id == "keys" && (subs.empty() || subs[fSub] == "Keys")) fKeys = addKeysPage(c, fPrefs, line, keySay());
       else if (t.id == "look" && fSub == 0) addThemePage(c, fPrefs, line);
       else {
@@ -900,6 +904,7 @@ class SettingsView : public Box {
     fCard = nullptr;
   }
   Prefs& fPrefs;
+  std::function<void()> fPlaced;  // the page waits for its window (addMousePage)
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;

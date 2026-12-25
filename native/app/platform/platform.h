@@ -163,6 +163,7 @@ enum class WindowPart : uint8_t { None, Drag, Minimize, Maximize, Close };
 struct MouseDevice {
   uint16_t vendor = 0, product = 0;  // USB or Bluetooth ids
   std::string name;                  // what it calls itself
+  bool asking = false;               // a receiver that is being asked which mouse is its own: look again in a moment
   bool operator==(const MouseDevice&) const = default;
 };
 // The keyboard in use: its shape, and what each key writes without Shift. By place: 1..46 as KeyEvent::pos, 47 the \ key of
@@ -170,6 +171,7 @@ struct MouseDevice {
 struct KeyboardInfo {
   enum Shape : uint8_t { Unknown, Ansi, Iso, Jis } shape = Unknown;
   std::string name;       // "Belgian", "" = the computer does not say
+  std::string device;     // what the keyboard calls itself: "MX MCHNCL M"
   std::string label[49];  // UTF-8; empty = unknown
   bool operator==(const KeyboardInfo&) const = default;
 };
@@ -177,7 +179,7 @@ struct KeyboardInfo {
 class Host {
  public:
   virtual ~Host() = default;
-  // the mice and the keyboard, for Settings > Arrange > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
+  // the mice and the keyboard, for Settings > Shortcuts > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
   virtual std::vector<MouseDevice> mice() { return {}; }
   virtual KeyboardInfo keyboard() { return {}; }
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh

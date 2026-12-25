@@ -239,12 +239,17 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     for (auto& [id, name] : keyboardLayouts()) boards.push_back(id + "|" + name);
     R m; m.kind = R::Action; m.id = "view.commandsTab"; m.label = "Macros and my own toolbar"; m.hint = "Several commands as one, with a key of its own, and buttons of your own in the transport bar";
     m.keywords = "workshop commands macros my toolbar buttons chain"; m.options = {"Open…"};
+    R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
+    tools.hint = "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like";
+    tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
     t.push_back({"keys", "Shortcuts", {
       H("Your keyboard"),
       C("keys.set", "Shortcuts like", "fortuan", sets, "The keys of the program you know, on the Mac and on Windows. Keys you set yourself stay as they are",
         "keyboard shortcuts keys hotkeys daw other program switch from ableton live bitwig cubase fl studio logic pro tools reaper reason studio one"),
       C("keys.layout", "Keyboard", "", boards, "What is printed on your keys. Choose it here when the picture shows other letters than your keyboard", "keyboard shortcuts layout qwerty azerty qwertz language letters"),
       m,
+      H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
+      tools,
     }});
   }
 }
