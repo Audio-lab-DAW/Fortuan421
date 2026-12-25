@@ -12,6 +12,8 @@ the 128 a quantum has, so nearly every seam lies inside one.
   - "stop": everything rests at the part's end; leaving goes on with the song; the clock says part, round and beat
   - an edit (a track more) while Live runs and a track is held: same sound
   - a recording cut in the middle leaves no step
+  - lanes and modulators follow the part that sounds on each track: a value per part, gliding in when asked, a ramp once a part, the
+    count of rounds; a track behind an Arpeggiator plays on; a track with reduced latency stays in time; a held key sounds on
 """
 import json, os, re, subprocess, sys, tempfile, threading, time
 import numpy as np
@@ -149,10 +151,44 @@ def soft():
     L = Live("soft", False, TAPE); L.start("D", "E", at=[6.4]); L.taken(); L.send("E"); time.sleep(1.6); rec, st = L.end()
     a = int(np.argmax(np.abs(rec).max(1) > 1e-9)); d = np.abs(np.diff(rec[a + 100:a + int(2 * SR)], axis=0)).max(); check(0 < d < 0.02, "a recording cut in the middle leaves no step", {"biggestStep": round(float(d), 4)})
 
-jobs = [(f, (two,)) for f in (order, held, bars, edit, many) for two in (False, True)] + [(soft, ())]
+def levels(x, ch, n=8):   # the level of every eighth of a beat from the first sound on
+    a = int(np.argmax(np.abs(x).max(1) > 1e-9)); w = FPB // n; m = (len(x) - a) // w; return np.sqrt((x[a:a + m * w, ch].reshape(m, w) ** 2).mean(1))
+def lanes(two):
+    tag = "two buffers: " if two else "one path: "; one = os.path.join(out, "one.wav"); write_wav(one, np.ones(SR * 12, dtype="<f4"))
+    s = {"sr": SR, "quantum": 128, "bpm": 120, "frames": SR * 20, "master": 1, "masterFx": [], "nodes": [{"id": k, "kind": "audio", "vol": 1, "pan": p, "fx": [], "aclips": [{"file": one, "at": 0, "off": 0, "dur": 12, "gain": 0.5}]} for k, p in (("l", -1), ("r", 1))], "inputs": {"@master": [{"from": "l"}, {"from": "r"}]}}
+    p = os.path.join(out, "one.json"); json.dump(s, open(p, "w")); step = [0, .2, 0, 4, .2, 0, 4, .8, 0, 16, .8, 0, 16, .5, 0, 24, .5, 0]
+    def run(name, auto, glide=0, hold=0):
+        L = Live(name + str(two), two, p); a = L.E.cmd(cmd="auto", list=json.dumps(auto)); L.start("A", "C", **{"pass": 2, "glide": glide}); time.sleep(0.5); L.hold = [{"n": "r", "a": 0, "b": 4}] if hold else []; L.send("A", "C", **{"pass": 2, "glide": glide})
+        ok = L.taken(); L.send("C"); time.sleep(2); x, st = L.end(); return levels(x, 0), levels(x, 1), ok and not a.get("missing")
+    vol = lambda n, **k: dict({"n": n, "k": "vol", "map": [0, 1]}, **k)
+    a, b, ok = run("steps", [vol("l", pts=step), vol("r", pts=step)], 0, 1); k = a[4] / .2
+    check(ok and np.allclose(a[1:63] / k, .2, atol=.01) and np.allclose(a[65:84] / k, .5, atol=.01) and np.allclose(b[1:84] / k, .2, atol=.02), tag + "a value per part comes on the seam, the held track keeps its part's", {"at": [round(float(v / k), 2) for v in a[60:68]], "held": [round(float(v / k), 3) for v in b[24:84:2]]})
+    a, b, ok = run("glide", [vol("l", pts=step, part=1), vol("r", pts=step)], 2); k = a[4] / .2
+    check(ok and np.allclose(a[64:80] / k, .2 + .3 * (np.arange(16) + .5) / 16, atol=.015) and np.allclose(b[65:84] / k, .5, atol=.01), tag + "a value that belongs to the part glides in over 2 beats", {"at": [round(float(v / k), 2) for v in a[62:82:2]]})
+    ramp = {"t": "lfo", "sh": 2, "uni": 1, "rt": 3, "per": 0, "amt": 1, "d": .8}; cnt = {"t": "pass", "n": 3, "mode": 0, "amt": 1, "d": .8}
+    a, b, ok = run("mods", [vol("l", pts=[], b=.1, mods=[ramp]), vol("r", pts=[], b=.1, mods=[cnt])]); k = a[31] / (.1 + .8 * 31.5 / 32)
+    r = lambda n: .1 + .8 * (np.arange(n) + .5) / n
+    check(ok and np.allclose(np.r_[a[:64], a[64:80]] / k, np.r_[r(32), r(32), r(24)[:16]], atol=.02), tag + "a ramp rises once a part, over 4 and over 3 beats", {"at": [round(float(v / k), 2) for v in a[::8]]})
+    check(np.allclose(b[1:31] / k, .1, atol=.02) and np.allclose(b[33:63] / k, .5, atol=.02) and np.allclose(b[65:80] / k, .1, atol=.02), tag + "the count of rounds steps up, and starts again with another part", {"at": [round(float(v / k), 2) for v in b[::8]]})
+
+def keys(two):
+    tag = "two buffers: " if two else "one path: "; click = os.path.join(out, "click.wav"); write_wav(click, np.r_[1.0, np.zeros(4799)].astype("<f4")); H = 9600
+    n = [note(60, b + .25, .2) for b in range(0, 24)]; s = {"sr": SR, "quantum": 128, "bpm": 120, "frames": SR * 20, "master": 1, "masterFx": [], "nodes": [
+        {"id": "a", "kind": "midi", "vol": 1, "pan": -1, "fx": [], "delay": H, "inst": {"preset": "acid"}, "clips": [{"s": 0, "l": 24, "off": 0, "notes": n}]},
+        {"id": "b", "kind": "audio", "vol": 1, "pan": 1, "fx": [], "delay": 0, "aclips": [{"file": click, "at": b + .25, "off": 0, "dur": .1, "gain": 1} for b in range(24)]}], "inputs": {"@master": [{"from": "a"}, {"from": "b"}]}}
+    p = os.path.join(out, "wait.json"); json.dump(s, open(p, "w")); L = Live("wait%d" % two, two, p); L.E.cmd(cmd="played", ids='["a"]')
+    L.start("A", "C", **{"pass": 2}); time.sleep(.5); low = L.E.cmd(cmd="status").get("low"); ok = L.taken(); L.send("C", "B", at=[18]); ok &= L.taken(); L.send("B"); time.sleep(1.5); x, st = L.end()
+    def on(ch, lv): y = np.abs(x[:, ch]) > lv; i = np.nonzero(y)[0]; return i[np.r_[True, np.diff(i) > 6000]]
+    o, c = on(0, .005), on(1, .3); d = [int(min(o - v, key=abs)) for v in c[1:-1]] if len(o) and len(c) > 12 else [9e9]
+    check(ok and low == 1 and len(c) >= 12 and max(d) - min(d) <= 70 and abs(d[0] - H) < 200 and calm(st), tag + "a track that is heard at once stays in time over the seams, no note lost", {"low": low, "clicks": len(c), "off": d})
+    s = json.load(open(SONG)); s["nodes"][0]["fx"] = [{"type": "arp", "id": "x", "p": {}}]; p = os.path.join(out, "arp.json"); json.dump(s, open(p, "w")); L = Live("arp%d" % two, two, p); L.hold = []; L.start("A", "C", **{"pass": 2}); time.sleep(.5)
+    L.E.cmd(cmd="live", n="hits", t="on", p=90, v=.9, req=1); ok = L.taken(); L.send("C"); time.sleep(1); h = L.E.cmd(cmd="status").get("live", {}); L.E.cmd(cmd="live", n="hits", t="off", p=90, req=1); time.sleep(.6); x, st = L.end()
+    check(ok and calm(st) and np.abs(x[-SR:-SR // 4]).max() > .001 and h.get("held", 1) == 1, tag + "an Arpeggiator and a key held over a seam: both play on, nothing hangs", {"live": h})
+
+jobs = [(f, (two,)) for f in (order, held, bars, edit, many, lanes, keys) for two in (False, True)] + [(soft, ())]
 only = os.environ.get("ONLY")
-for i in range(0, len(jobs), 3):   # three engines at a time
-    T = [threading.Thread(target=f, args=a) for f, a in jobs[i:i + 3] if not only or f.__name__ in only.split(",")]
+for i in range(0, len(jobs), 4):   # four engines at a time
+    T = [threading.Thread(target=f, args=a) for f, a in jobs[i:i + 4] if not only or f.__name__ in only.split(",")]
     for x in T: x.start()
     for x in T: x.join()
 bad = [w for ok, w in results if not ok]; print("nb_parts_check: %d checks, %d failed" % (len(results), len(bad))); sys.exit(1 if bad or not results else 0)
