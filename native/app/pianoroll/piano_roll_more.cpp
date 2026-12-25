@@ -15,6 +15,7 @@
 #include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
 #include "pianoroll/select_box.h"
+#include "song/knobs.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -754,7 +755,8 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
       if (id.empty()) return;
       unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0;
       std::string nm = S->tracks[ti].name;
-      bool drums = nm.find("rum") != std::string::npos || nm.find("Kit") != std::string::npos || nm.find("kick") != std::string::npos;
+      const std::string kind(S->trackValue(ti).get("inst").get("preset").str());
+      const bool drums = song::playsAsKit(kind, nm) || kind == "kick" || kind == "perc" || nm.find("kick") != std::string::npos;
       pr::Steps s = pr::newSteps(drums, root, mask);
       Value sv = pr::stepsValue(s);
       S->editClip(id, "Add step sequencer clip", [&](Value& c) { c = with(with(c, "steps", sv), "name", Value::str("Steps")); return true; });

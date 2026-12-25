@@ -301,6 +301,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate the section at the playhead |  | `arr.secDup` |
 | Mute the selected track |  | `track.mute` |
 | Solo the selected track | S | `track.solo` |
+| Solo the selected track: add it, or only it |  | `track.soloOther` |
 | Solo only the selected tracks, and back |  | `track.soloOnly` |
 | Clear every solo |  | `track.clearSolos` |
 | Group the selected tracks | Cmd/Ctrl+G | `track.group` |
@@ -324,6 +325,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
 | More mouse tools… |  | `tool.more` |
+| Macro devices… |  | `deck.page` |
 | New empty version of the track |  | `track.versionNew` |
 | New version of the track as a copy |  | `track.versionCopy` |
 | Next version of the track |  | `track.versionNext` |
@@ -517,11 +519,20 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Resonant Matter track (the physical instrument) |  | `inst.rmat.add` |
 | Add a Topograph track (the physical instrument) |  | `inst.topo.add` |
 | Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
+| Add a Starlings track (a flock of tones) |  | `inst.starl.add` |
+| Add a Butterfly track (a synth that runs on chaos) |  | `inst.bfly.add` |
 | Add Black Hole to the selected track |  | `fx.blackHole.add` |
 | Add Filament to the selected track |  | `fx.fila.add` |
 | Add Lattice to the selected track |  | `fx.latt.add` |
 | Add Prism to the selected track |  | `fx.prism.add` |
 | Add Tide to the selected track |  | `fx.tide.add` |
+| Add Abacus to the selected track |  | `fx.abac.add` |
+| Add Colibri to the selected track |  | `fx.colib.add` |
+| Add Bad Signal to the selected track |  | `fx.bsig.add` |
+| Add Punch Card to the selected track |  | `fx.pcard.add` |
+| Add Ceiba to the selected track |  | `fx.ceiba.add` |
+| Add Crystal Forest to the selected track |  | `fx.obsid.add` |
+| Add Serpent to the selected track |  | `fx.serp.add` |
 | Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
 | Add a device from a file |  | `device.import` |
 
@@ -563,6 +574,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Record | F9 / Shift+R | `transport.record` |
 | Arm the selected track for recording | C | `rec.arm` |
+| Arm the selected track: add it, or only it |  | `rec.armOther` |
 | Stop recording and throw the take away |  | `rec.discard` |
 | Keep what was just played or sung (armed audio tracks) |  | `rec.keepPlayed` |
 | Disarm all tracks |  | `rec.disarmAll` |
@@ -675,7 +687,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Command | Key | Id |
 |---|---|---|
 | Audio Clip device |  | `clip.device` |
-| Strip silence… |  | `clip.stripSilence` |
+| Remove silence… |  | `clip.stripSilence` |
 | Bounce in place… |  | `clip.bounce` |
 | Consolidate… |  | `clip.consolidate` |
 | Slice to drum pads |  | `clip.toDrumPads` |
@@ -694,6 +706,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: play part 7 |  | `live.part.7` |
 | Live: play part 8 |  | `live.part.8` |
 | Live: play part 9 |  | `live.part.9` |
+| Live: Stage window, large part buttons, countdown, macros and pad |  | `live.stage` |
+| Live: the Fill on or off, off by itself at the next part |  | `live.fill` |
 | Live: the next part |  | `live.next` |
 | Live: the part before |  | `live.prev` |
 | Live: stay in this part |  | `live.cancel` |
@@ -711,7 +725,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: this part plays 1 time, then the next |  | `live.times.1` |
 | Live: this part plays 2 times, then the next |  | `live.times.2` |
 | Live: this part plays 4 times, then the next |  | `live.times.4` |
+| Live: the set list, several songs in a row for a show |  | `set.list` |
+| Live: the next song of the set | Shift+N | `set.next` |
+| Live: the song before in the set |  | `set.prev` |
+| Live: add this song to the set list |  | `set.addSong` |
 | Live: stop after this part instead of the next one |  | `live.thenStop` |
+| Live: store the mix in this part |  | `live.mix.store` |
+| Live: choose the knobs this part holds |  | `live.mix.choose` |
 | Live: record what you play as a new song |  | `live.record` |
 | Live: record layers into the part, one a round |  | `live.layers` |
 | Live: make a song of what was just played |  | `live.keep` |
@@ -844,4 +864,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-760 commands.
+780 commands.
