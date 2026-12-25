@@ -474,6 +474,7 @@ void BrowserDrawer::setSlim(bool on) {
   }
   fPill->setHidden(on);
   if (fPill->rowRoom) fPill->rowRoom->setHidden(on);
+  if (ui::View::alive(fPill->lead)) fPill->lead->setHidden(on);  // beside the song the tabs need the whole row
   fSideBtns->setHidden(!on);
   fGap->setHidden(on);
   fBar->gap(on ? 0 : 6);

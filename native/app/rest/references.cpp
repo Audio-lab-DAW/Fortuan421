@@ -877,7 +877,7 @@ void installRefs(AppCore& app, Reg& C) {
     const Run& r = run();
     RefWin::remove(*ap, std::clamp(r.act >= 0 ? r.act : r.last, 0, (int)refs.size() - 1));
   });
-  C("ref.line", "Reference song as a thin line in the Map", "View", "reference line spectrum map compare shape", [ap] {
+  C("ref.line", "Map: reference song as a line", "View", "reference line spectrum map compare shape", [ap] {
     ui::ArrMapPanel* M = ap->arrangement()->mapPanel();
     M->setRefLine(!M->refLine);
     const song::Song* S = songOf(*ap);
