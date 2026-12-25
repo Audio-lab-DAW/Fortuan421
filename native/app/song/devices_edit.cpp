@@ -159,6 +159,7 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
     return fm::objWith(fm::objWith(r, fm::key("a"), Value::num(m.norm(num(r, "a", 0)))), fm::key("b"), Value::num(m.norm(num(r, "b", 1))));
   };
   fm::Tx t = tx(label, false);
+  const Value before = t.root();  // still with the old device: the names and colours of its lanes
   if (id != "inst") putMix(t, track, "fx", swapIn(shown().get("tracks").at((size_t)track).get("fx")));  // (the same device with other settings: into the section's mix)
   const Value R = t.root(), T = R.get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
@@ -214,7 +215,7 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
     for (uint32_t i = 0; i < o->size(); ++i) {
       const std::string pid = fm::keyText(o->keyAt(i));
       if (pid.rfind(head, 0) != 0 || to.count(pid) || (names.isObj() && names.find(pid))) continue;
-      if (const Knob k = findKnob(T, pid)) names = fm::objWith(names.isObj() ? names : fm::emptyObj(), o->keyAt(i), Value::str(tracks[(size_t)track].name + " \xC2\xB7 " + k.name()));
+      if (const Knob k = findKnob(before.get("tracks"), pid)) names = fm::objWith(names.isObj() ? names : fm::emptyObj(), o->keyAt(i), Value::str(tracks[(size_t)track].name + " \xC2\xB7 " + k.name()));
     }
   for (const char* key : {"pauto", "pautoL", "pautoOff"}) {
     const Value O = std::string(key) == "pautoL" ? names : R.get(key);
@@ -225,7 +226,7 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
     if (O.isObj() && !n.sameNode(R.get(key))) t.set({Seg::key(fm::key(key))}, n);
   }
   Value AC = R.get("acol");
-  for (const auto& [id, c] : autoColours(R))  // a lane that goes to the new knob keeps its colour
+  for (const auto& [id, c] : autoColours(before))  // a lane that goes to the new knob keeps its colour
     if (auto it = name.find(id); it != name.end()) {
       char h[8];
       std::snprintf(h, sizeof h, "#%06x", c & 0xffffffu);
