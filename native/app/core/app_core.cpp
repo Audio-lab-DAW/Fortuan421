@@ -35,6 +35,7 @@
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
 #include "clipfx/install.h"
+#include "devices/canvas_paper.h"
 #include "devices/catalog.h"
 #include "devices/gauge.h"
 #include "devices/preset_wheel.h"
@@ -128,7 +129,7 @@ class SongHistory : public frame::HistoryModel {
 };
 
 // a device of songNotesFx (model/scene.h) that asks for the song's key: every source but its own scale and "any note"
-bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off"; }
+bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off" && src != "semi"; }
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
@@ -404,6 +405,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return o;
   };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
+  fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
+  fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {
+    this->host().openFileDialog([this, done = std::move(done)](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      std::string bytes;
+      frame::readFile(paths[0], &bytes);
+      const std::string sheet = dev::canvasPhoto(bytes);
+      if (sheet.empty()) fUi.notify("Could not read that picture: PNG and JPEG work", 3); else done(sheet);
+    });
+  };
   fDevices->hear = [this](const std::string& t, int p, bool on) {
     song::Song* s = fArr->song();
     const std::string to = s && fFiles2 && fFiles2->voice() ? fFiles2->voice()->target(*s, s->trackIndex(t)) : "";  // a Mouth Kit that plays another track
@@ -1869,6 +1880,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
     return false;
   };
+  if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
   if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
   for (const std::string& p : paths)
     if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }

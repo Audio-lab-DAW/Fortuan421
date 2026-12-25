@@ -1,255 +1,318 @@
-// Fortuan Native: the own picture of Carousel (25 Dec 2026, Ilja's pick I1; see inst_pics.h): the ring with its things standing on it, as
-// high as their notes, and the pins that turn inside. The ring's tuning is the engine's own (engine/core/carou_tune.h).
-#include <array>
+// Fortuan Native: Canvas's picture, the sheet you paint on (group G5, 25 Dec 2026; see inst_pics.h, canvas_paper.h).
+//
+// The sheet is an image that is made anew only when its text changed. While it plays, lines go over it and what they touch lights up: a few boxes,
+// nothing of the sheet is drawn again.
+#include "devices/canvas_paper.h"
 
+#include <cctype>
+#include <chrono>
+
+#include "../engine/core/canvas_pic.h"
 #include "core/note_name.h"
 #include "devices/inst_pics_kit.h"
-#include "../engine/core/carou_tune.h"
+#include "files/files.h"
+#include "include/core/SkBitmap.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkSurface.h"
 
 namespace fn::dev {
 using namespace pic;
+namespace cv = al::canvas;
 
 namespace {
-constexpr SkColor kWheelGround = 0xff18120e, kWheelInk = 0xffffe6cc, kPinInk = 0xffffffff;  // colour: a dim workshop and what the light falls on, the same picture in every theme (the ground goes through wellGround)
-constexpr int kMost = al::carou::kPlaces, kArms = 5;
-constexpr double kRound = 6.283185307;
-enum Stuff { String, Comb, Bell, Wood, Skin, Glass };
+constexpr SkColor kSheet = 0xff0c0e13, kInkLow = 0xff4a2a16, kInkMid = 0xffffa63c, kInkHigh = 0xfffff3d8, kLeft = 0xffff5d4a, kRight = 0xff58c8ff;  // colour: the paint, how loud and from which side, the same picture in every theme (the ground goes through wellGround)
+constexpr float kTwin = 26;  // the show / hide button covers this much of the picture's top right corner
 
-struct Ring {                                           // where everything stands: a ring seen from a little above
-  float w, h, base, cx, cy, rx, ry;
-  int places;
-  explicit Ring(SkSize z, int s) : w(z.width()), h(z.height()), base(z.height() - 22), cx(w / 2), cy(base * .7f), rx(std::min(w * .42f, base * 1.05f)), ry(base * .17f), places(s) {}
-  // place p (0 .. places) goes round as it does for the ear: right first, the front is nearest. The bit more than the middle keeps front and back from hiding each other
-  double turn(double p) const { return (p + .625) / places * kRound; }
-  SkPoint foot(double p, float r = 1) const { return {cx + (float)std::sin(turn(p)) * rx * r, cy + (float)std::cos(turn(p)) * ry * r}; }
-  float size(double p) const { return 1 + .16f * (float)std::cos(turn(p)); }   // what stands in front is larger
-  float tall() const { return base * .47f; }
-  float t0() const { return 52; }
-  float t1() const { return w - 48; }
+// how the next stroke is painted. One brush for every Canvas, kept while the app runs: it is no part of the song
+struct Hand { double size = 3, loud = 85, side = 0; bool wipe = false; };
+Hand& hand() { static Hand h; return h; }
+
+struct Paper {
+  float w, h, x0 = 24, y0 = 0, x1, y1, rule;           // the sheet, and the line with the bars under it
+  explicit Paper(SkSize z) : w(z.width()), h(z.height()), x1(z.width()), y1(z.height() - 38), rule(z.height() - 25) {}
+  SkRect sheet() const { return SkRect::MakeLTRB(x0, y0, x1, y1); }
+  double col(float x) const { return (x - x0) / (x1 - x0) * cv::W; }
+  double row(float y) const { return (y1 - y) / (y1 - y0) * cv::H; }
+  float x(double u) const { return x0 + (x1 - x0) * (float)u; }
+  float y(double r) const { return y1 - (y1 - y0) * (float)(r / cv::H); }
+  // the brush's three sliders under it
+  float sx0(int i) const { return 98 + (w - 104) / 3 * (float)i + 34; }
+  float sx1(int i) const { return 98 + (w - 104) / 3 * (float)(i + 1) - 14; }
+  float sy() const { return h - 12; }
+  SkRect mode(int i) const { return SkRect::MakeXYWH(4 + 42 * (float)i, h - 21, 40, 17); }
 };
-struct Tuning {                                         // the note of every place before it is tuned by hand (0: none), and how far it is tuned
-  std::array<int, kMost> note{}, by{};
-  int low = 48, span = 24;
-  bool empty(int i) const { return note[(size_t)i] <= 0 || by[(size_t)i] < -12; }
-  int heard(int i) const { return note[(size_t)i] + by[(size_t)i]; }
-  float up(int i) const { return (float)clampd(.34 + .66 * (heard(i) - low) / span, .1, 1.12); }  // of Ring::tall
-};
-int placesOf(const V& v) { return (int)clampd(std::lround(v("strs", 8)), 3, kMost); }
-int pinsOf(const V& v) { return (int)clampd(std::lround(v("pins", 2)), 1, kArms); }
-Stuff stuffOf(const V& v, int i) {
-  auto is = [&](const std::string& s) { return s == "comb" ? Comb : s == "bell" ? Bell : s == "wood" ? Wood : s == "skin" ? Skin : s == "glass" ? Glass : String; };
-  const std::string b = v.text("mat2", "same");
-  return is((i & 1) && b != "same" ? b : v.text("mat", "string"));
+
+std::string textOf(const DeviceState& s) { auto it = s.s.find("pic"); return it == s.s.end() || it->second.empty() ? "@421" : it->second; }
+bool hasSound(const V& v) { return !v.text("buf", "").empty(); }
+
+// the last sheets that were drawn, by their text
+struct Drawn { std::string text; SkColor ground = 0; cv::Sheet sheet; sk_sp<SkImage> img; long used = 0; };
+SkColor paint(uint8_t cell) {
+  const float v = (float)cv::levelOf(cell) / 31, s = (float)cv::sideOf(cell) / 3;
+  const SkColor c = v < .6f ? ui::mix(kInkLow, kInkMid, v / .6f) : ui::mix(kInkMid, kInkHigh, (v - .6f) / .4f);
+  return s == 0 ? c : ui::mix(c, ui::mix(kInkLow, s < 0 ? kLeft : kRight, std::min(1.f, .25f + v)), .7f * std::fabs(s));
 }
-std::string dialOf(int i) { return "s" + std::to_string(i + 1); }
-// what the notes hang on: while these stay, the picture may go on showing the notes that were played last
-std::string tuningKey(const V& v) { return fmt("%d|%d|", placesOf(v), (int)std::lround(v("reach", 2))) + v.text("tun", "pentmin") + "|" + v.text("ord", "up") + "|" + v.text("fill", "all"); }
-struct Last { std::string key; std::array<int, kMost> note{}; };
-std::map<std::string, Last>& lasts() { static std::map<std::string, Last> m; return m; }
-Tuning tuningOf(const V& v) {
-  Tuning T;
-  const int n = placesOf(v);
-  for (int i = 0; i < n; ++i) T.by[(size_t)i] = (int)std::lround(v(dialOf(i).c_str()));
-  const auto it = lasts().find(v.s.id);
-  if (it != lasts().end() && it->second.key == tuningKey(v)) T.note = it->second.note;
-  else {                                                // nothing was played yet: C3 alone, or a chord where every key has its own place
-    const int tun = al::carou::tuningOf(v.text("tun", "pentmin").c_str()), ord = al::carou::orderOf(v.text("ord", "up").c_str()), reach = 12 * (int)std::lround(v("reach", 2));
-    if (v.text("fill", "all") == "keys") {
-      static const int kCall[3] = {48, 55, 64};
-      for (int i = 0; i < 3; ++i) T.note[(size_t)(n > 3 ? i * n / 3 : i)] = kCall[al::carou::seat(ord, i, 3)];
-    } else for (int i = 0; i < n; ++i) T.note[(size_t)i] = 48 + al::carou::ofOne(tun, al::carou::seat(ord, i, n), reach);
+void colour(Drawn& d) {
+  SkPMColor ink[256];
+  for (int i = 0; i < 256; ++i) ink[i] = i == 0 ? 0 : cv::levelOf((uint8_t)i) == 0 ? SkPreMultiplyColor(d.ground) : SkPreMultiplyColor(ui::mix(d.ground, paint((uint8_t)i), .35f + .65f * (float)cv::levelOf((uint8_t)i) / 31));
+  SkBitmap b;
+  b.allocPixels(SkImageInfo::MakeN32Premul(cv::W, cv::H));
+  for (int r = 0; r < cv::H; ++r) {
+    SkPMColor* o = b.getAddr32(0, cv::H - 1 - r);
+    const uint8_t* q = &d.sheet.c[(size_t)r * cv::W];
+    for (int x = 0; x < cv::W; ++x) o[x] = ink[q[x]];
   }
-  int lo = 999, hi = 0;
-  for (int q : T.note) if (q > 0) { lo = std::min(lo, q); hi = std::max(hi, q); }
-  if (hi > 0) { T.low = lo; T.span = std::max(24, hi - lo); }
-  return T;
+  b.setImmutable();
+  d.img = b.asImage();
+}
+Drawn& drawn(const std::string& text, const cv::Sheet* made = nullptr) {
+  static std::vector<Drawn> kept;
+  static long uses = 0;
+  const SkColor ground = wellGround(kSheet);
+  for (Drawn& d : kept) if (d.text == text && d.ground == ground) { d.used = ++uses; return d; }
+  if (kept.size() < 40) kept.emplace_back();            // as many as a browser page or the preset list shows
+  Drawn* d = &kept.back();
+  if (!d->text.empty()) for (Drawn& q : kept) if (q.used < d->used) d = &q;
+  d->text = text; d->ground = ground; d->used = ++uses;
+  if (made) d->sheet = *made; else cv::open(text, d->sheet.c.data());
+  colour(*d);
+  return *d;
 }
 
-// one thing of the ring: its post, and what stands on it. loud 0..1: how much it swings now
-void thing(SkCanvas* c, const Ring& R, int i, Stuff what, float up, SkColor col, float loud, double now, bool thumb) {
-  const SkPoint f = R.foot(i);
-  const float s = R.size(i), y = f.y() - R.tall() * up * s, lit = std::min(1.f, .55f + .3f * (s - .84f) / .32f + loud);
-  const SkColor ink = withAlpha(ui::mix(col, kWheelInk, std::min(1.f, .25f + .9f * loud)), lit);
-  const float sway = loud > .02f ? 3.6f * std::sqrt(loud) : 0;
-  if (what == String) {
-    if (sway > .3f) {                                   // the room it swings in, and where it is just now
-      SkPathBuilder b;
-      const float m = (f.y() + y) / 2;
-      b.moveTo(f.x(), f.y()).quadTo(f.x() - 2 * sway, m, f.x(), y).quadTo(f.x() + 2 * sway, m, f.x(), f.y()).close();
-      c->drawPath(b.detach(), fill(withAlpha(col, .34f)));
-      SkPathBuilder l;
-      l.moveTo(f.x(), f.y()).quadTo(f.x() + 2 * sway * (float)std::sin(now * 41 + i * 1.7), m, f.x(), y);
-      c->drawPath(l.detach(), stroke(ink, 1.5f * s));
-    } else c->drawLine(f.x(), f.y(), f.x(), y, stroke(ink, 1.5f * s));
-    c->drawCircle(f.x(), y, 2.6f * s, fill(ink));
-  } else {
-    const float x = f.x() + (what == Comb ? sway * .6f * (float)std::sin(now * 47 + i) : 0), k = (thumb ? 1.25f : 1) * s;
-    if (loud > .02f) c->drawCircle(x, y, (8 + 7 * std::sqrt(loud)) * k, fill(withAlpha(col, .22f * std::sqrt(loud))));
-    if (what == Comb) {                                 // a steel tooth
-      SkPathBuilder b;
-      b.moveTo(f.x() - 2.6f * k, f.y()).lineTo(x - 2.6f * k, y).lineTo(x + 2.6f * k, y).lineTo(f.x() + 2.6f * k, f.y()).close();
-      c->drawPath(b.detach(), fill(ink));
-    } else {
-      c->drawLine(f.x(), f.y(), f.x(), y, stroke(withAlpha(col, .45f * lit), 1.2f));
-      if (what == Bell) {
-        SkPathBuilder b;
-        b.moveTo(x - 6.5f * k, y + 5 * k).quadTo(x - 4 * k, y + 2 * k, x - 3.6f * k, y - 2 * k).quadTo(x, y - 9 * k, x + 3.6f * k, y - 2 * k).quadTo(x + 4 * k, y + 2 * k, x + 6.5f * k, y + 5 * k).close();
-        c->drawPath(b.detach(), fill(ink));
-        c->drawCircle(x, y + 6.4f * k, 1.6f * k, fill(ink));
-      } else if (what == Wood) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x - 8 * k, y - 2.6f * k, 16 * k, 5.2f * k), 2, 2), fill(ink));
-      else if (what == Skin) {
-        c->drawRect(SkRect::MakeXYWH(x - 7 * k, y, 14 * k, 6 * k), fill(withAlpha(ui::mix(col, wellGround(kWheelGround), .45f), lit)));
-        c->drawOval(SkRect::MakeXYWH(x - 7 * k, y + 3.2f * k, 14 * k, 5.6f * k), fill(withAlpha(ui::mix(col, wellGround(kWheelGround), .45f), lit)));
-        c->drawOval(SkRect::MakeXYWH(x - 7 * k, y - 2.8f * k, 14 * k, 5.6f * k), fill(ink));
-      } else {                                          // a glass: its bowl, open above
-        SkPathBuilder b;
-        b.moveTo(x - 5.5f * k, y - 5 * k).quadTo(x - 6 * k, y + 5 * k, x, y + 5.5f * k).quadTo(x + 6 * k, y + 5 * k, x + 5.5f * k, y - 5 * k);
-        const SkPath p = b.detach();
-        c->drawPath(p, fill(withAlpha(col, .28f * lit)));
-        c->drawPath(p, stroke(ink, 1.4f));
-        c->drawOval(SkRect::MakeXYWH(x - 5.5f * k, y - 6.4f * k, 11 * k, 2.8f * k), stroke(ink, 1));
-      }
-    }
-  }
-}
-struct Now {                                            // what the ring does: standing still, or as the engine tells it
-  int pins = 2;
-  float rosin = 0;
-  std::array<double, kArms> at{};
-  std::array<float, kMost> loud{}, up{};
-};
-void wheel(SkCanvas* c, const PicArgs& a, const V& v, const Ring& R, const Tuning& T, const Now& N, double now) {
-  auto side = [&](bool front) {
-    for (int i = 0; i < R.places; ++i) {
-      if ((std::cos(R.turn(i)) > 0) != front) continue;
-      const SkPoint f = R.foot(i);
-      if (T.empty(i)) { c->drawCircle(f.x(), f.y(), 2.2f, stroke(withAlpha(a.col, .4f), 1)); continue; }
-      thing(c, R, i, stuffOf(v, i), N.up[(size_t)i], a.col, N.loud[(size_t)i], now, a.thumb);
-      if (front && !a.thumb) text(c, a, noteName(T.heard(i)), f.x(), f.y() + 11, withAlpha(kWheelInk, .5f + .5f * std::min(1.f, 2 * N.loud[(size_t)i])), 9, 1);
-    }
-  };
-  side(false);
-  // the works: an arm for every pin, and the rosin that melts them into one
-  if (N.rosin > .02f) c->drawOval(SkRect::MakeLTRB(R.cx - R.rx * .9f, R.cy - R.ry * .9f, R.cx + R.rx * .9f, R.cy + R.ry * .9f), fill(withAlpha(a.col, .2f * N.rosin)));
-  SkPaint arm = stroke(withAlpha(ui::mix(a.col, kWheelInk, .4f), .85f), 2.2f);
-  arm.setStrokeCap(SkPaint::kRound_Cap);
-  for (int q = 0; q < N.pins; ++q) {
-    const SkPoint e = R.foot(N.at[(size_t)q], .92f);
-    c->drawLine(R.cx, R.cy, e.x(), e.y(), arm);
-    c->drawCircle(e, 3.4f - .3f * (float)q, fill(kPinInk));
-  }
-  c->drawOval(SkRect::MakeLTRB(R.cx - 9, R.cy - 4.5f, R.cx + 9, R.cy + 4.5f), fill(a.col));
-  side(true);
-}
-Now still(const V& v, const Ring& R, const Tuning& T) {
-  Now N;
-  N.pins = pinsOf(v);
-  N.rosin = (float)v("rub") / 100;
-  const int gap = (int)std::lround(v("gap", 3));
-  for (int q = 0; q < kArms; ++q) N.at[(size_t)q] = (q * gap) % R.places;
-  for (int i = 0; i < R.places; ++i) N.up[(size_t)i] = T.up(i);
-  return N;
-}
-double slowness(double turn) { return clampd(std::log(turn / .05) / std::log(64 / .05), 0, 1); }
-double turning(const V& v) {                            // rounds a bar: Turn's, or as One step has it
-  const double beats = noteBeats(v.text("step", "off"));
-  return beats > 0 ? 4 / (beats * placesOf(v)) : v("turn", .5);
-}
-double touches(const V& v) {                            // a beat, of every pin together
-  double n = 0;
-  for (int q = 0; q < pinsOf(v); ++q) n += turning(v) / 4 * placesOf(v) * v(fmt("r%d", q + 1).c_str(), 1) / (1 + std::lround(v(fmt("k%d", q + 1).c_str())));
-  return n;
-}
-void wheelPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
-  const Ring R(z, placesOf(v));
-  c->drawRect(SkRect::MakeSize(z), fill(wellGround(kWheelGround)));
-  c->drawOval(SkRect::MakeLTRB(R.cx - R.rx, R.cy - R.ry, R.cx + R.rx, R.cy + R.ry), stroke(withAlpha(a.col, .55f), a.thumb ? 2 : 1.6f));
-  if (!a.under) {
-    const Tuning T = tuningOf(v);
-    wheel(c, a, v, R, T, still(v, R, T), 0);
+  const SkColor ground = wellGround(kSheet);
+  c->drawRect(SkRect::MakeSize(z), fill(ground));
+  const SkSamplingOptions soft(SkFilterMode::kLinear, SkMipmapMode::kLinear);
+  if (a.thumb) { c->drawImageRect(drawn(textOf(a.s)).img, SkRect::MakeSize(z), soft); return; }
+  const Paper P(z);
+  const SkRect S = P.sheet();
+  const double low = v("low", 24), range = v("range", 96);
+  // the octaves, so the eye finds a note
+  for (int n = (int)std::ceil(low / 12) * 12; n < low + range; n += 12) {
+    const float y = P.y((n - low) / range * cv::H + .5);
+    hline(c, y, P.x0, P.x1, stroke(white(.07f), 1));
+    if (y > 14 && y < P.y1 - 12) text(c, a, noteName(n), P.x0 - 5, y + 3, white(.45f), 9, 2);
   }
-  if (a.thumb) return;
-  const float y = R.base + 11, x = R.t0() + (R.t1() - R.t0()) * (float)slowness(turning(v));
-  hline(c, R.base, 0, z.width(), stroke(white(.1f), 1));
-  text(c, a, "Plucks", 10, y + 3, white(.55f), 9);
-  text(c, a, "Bows", z.width() - 10, y + 3, white(.55f), 9, 2);
-  hline(c, y, R.t0(), R.t1(), stroke(white(.22f), 1.5f));
-  hline(c, y, R.t0(), x, stroke(a.col, 1.5f));
+  // where the sound in it is loud; paint and wiped places cover it
+  if (hasSound(v)) if (const sk_sp<SkImage> s = soundPicture(v.text("buf", ""))) {
+    auto up = [&](double hz) { return (69 + 12 * std::log2(hz / 440) - low) / range * cv::H; };
+    SkPaint p;
+    p.setAlphaf(.5f);
+    p.setBlendMode(SkBlendMode::kPlus);
+    c->save();
+    c->clipRect(S);
+    c->drawImageRect(s, SkRect::MakeLTRB(P.x0, P.y(up(16000)), P.x1, P.y(up(40))), soft, &p);
+    c->restore();
+  }
+  c->drawImageRect(drawn(textOf(a.s)).img, S, soft);
+  // the bars
+  const std::string len = v.text("len", "4");
+  const int bars = std::atoi(len.c_str());
+  const int cells = len == "1/4" ? 4 : len == "1/2" ? 8 : bars >= 8 ? bars : bars >= 1 ? bars * 4 : 8;
+  for (int i = 0; i <= cells; ++i) {
+    const bool strong = i % 4 == 0;
+    vline(c, std::min(P.x((double)i / cells), P.x1 - 1), P.y1 + 1, P.y1 + (strong ? 7 : 4), stroke(white(strong ? .4f : .2f), 1));
+    if (strong && i < cells) vline(c, P.x((double)i / cells), P.y0, P.y1, stroke(white(.05f), 1));
+  }
+  hline(c, P.y1, 0, z.width(), stroke(white(.12f), 1));
+  hline(c, P.rule, 0, z.width(), stroke(white(.08f), 1));
+  if (v.text("way", "on") == "still") vline(c, P.x(v("pos") / 100), P.y0, P.y1, stroke(white(.5f), 1));
+  // the brush
+  const Hand& B = hand();
+  for (int i = 0; i < 2; ++i) {
+    const bool on = (i == 1) == B.wipe;
+    if (on) c->drawRRect(cornered(P.mode(i), 3), fill(withAlpha(a.col, .22f)));
+    text(c, a, i ? "Wipe" : "Paint", P.mode(i).centerX(), P.sy() + 3.5f, on ? a.col : white(.55f), 10, 1);
+  }
+  static const char* const kName[3] = {"Size", "Loud", "Side"};
+  const double at[3] = {std::sqrt((B.size - 1) / 39), B.loud / 100, B.side / 6 + .5};
+  for (int i = 0; i < 3; ++i) {
+    const float x0 = P.sx0(i), x1 = P.sx1(i), x = x0 + (x1 - x0) * (float)at[i], dim = B.wipe && i ? .4f : 1;
+    text(c, a, kName[i], x0 - 8, P.sy() + 3.5f, white(.55f * dim), 9, 2);
+    hline(c, P.sy(), x0, x1, stroke(white(.2f * dim), 1.5f));
+    if (i == 2) vline(c, (x0 + x1) / 2, P.sy() - 3, P.sy() + 3, stroke(white(.3f * dim), 1));
+    c->drawLine(i == 2 ? (x0 + x1) / 2 : x0, P.sy(), x, P.sy(), stroke(withAlpha(a.col, dim), 1.5f));
+  }
 }
-struct Turned { std::array<float, kMost> up{}; int places = 0; };
-void wheelMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the engine's own ring: who rings, where every pin is
+
+void sheetMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the lines where the engine has them, and the tones they touch
+  const Heard& E = *a.heard;
+  if (E.report.size() < 57) return;
   V v{a.d, a.s};
-  const Heard& H = *a.heard;
-  const Ring R(z, placesOf(v));
-  if (H.report.empty() || (int)std::lround(H.rep(0)) != R.places) { const Tuning T = tuningOf(v); wheel(c, a, v, R, T, still(v, R, T), 0); return; }
-  Tuning T;
-  Last L{tuningKey(v), {}};
-  bool any = false;
-  for (int i = 0; i < R.places; ++i) {
-    T.by[(size_t)i] = (int)std::lround(v(dialOf(i).c_str()));
-    const int n = (int)std::lround(H.rep(8 + (size_t)i));
-    if (n > 0) { L.note[(size_t)i] = n - T.by[(size_t)i]; any = true; }
+  const Paper P(z);
+  const bool free = v.text("src", "off") == "off" && v.text("keys", "move") != "held";
+  const double low = v("low", 24), range = v("range", 96);
+  float x[8];
+  int n = 0;
+  for (int i = 0; i < 8; ++i) if (E.rep(i) >= 0) x[n++] = P.x(clampd(E.rep(i), 0, 1));
+  if (!n) return;
+  float top = 1e-4f;
+  for (int i = 0; i < 48; ++i) top = std::max(top, (float)E.rep(8 + i));
+  c->save();
+  c->clipRect(P.sheet());
+  SkPathBuilder lit[3];
+  const float tall = free ? (P.y1 - P.y0) / 48 : (float)(4 / range) * (P.y1 - P.y0);
+  for (int i = 0; i < 48; ++i) {
+    const float k = (float)E.rep(8 + i) / top, y = free ? P.y(i * 4 + 4) : P.y((i * 4 + 3.5 - low) / range * cv::H);
+    if (k < .02f || y < P.y0 - 8 || y > P.y1) continue;
+    for (int j = 0; j < n; ++j) lit[k > .5f ? 2 : k > .15f ? 1 : 0].addRect(SkRect::MakeXYWH(x[j] - (3 + 5 * k), y, 6 + 10 * k, tall));
   }
-  if (any) lasts()[a.s.id] = L;                         // after the last key it stays as it was played
-  T = tuningOf(v);
-  Now N;
-  N.pins = (int)clampd(std::lround(H.rep(1)), 1, kArms);
-  N.rosin = (float)clampd(H.rep(2), 0, 1);
-  for (int q = 0; q < kArms; ++q) N.at[(size_t)q] = H.rep(3 + (size_t)q);
-  if (!H.kept) H.kept = std::make_shared<Turned>();
-  Turned& K = *std::static_pointer_cast<Turned>(H.kept);
-  const bool fresh = K.places != R.places;
-  K.places = R.places;
-  for (int i = 0; i < R.places; ++i) {
-    const float u = T.up(i);
-    K.up[(size_t)i] = fresh ? u : K.up[(size_t)i] + (u - K.up[(size_t)i]) * .45f;   // a new chord: they slide there
-    N.up[(size_t)i] = K.up[(size_t)i];
-    N.loud[(size_t)i] = (float)clampd(H.rep(20 + (size_t)i), 0, 1);
-  }
-  wheel(c, a, v, R, T, N, H.now);
+  static const float kA[3] = {.12f, .24f, .42f};
+  for (int i = 0; i < 3; ++i) c->drawPath(lit[i].detach(), fill(withAlpha(kInkHigh, kA[i])));
+  for (int j = 0; j < n; ++j) playline(c, x[j] - .75f, P.y0, P.y1, j ? .4f : .85f);
+  c->restore();
 }
-void wheelHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+
+void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
-  const Ring R(z, placesOf(v));
-  const Tuning T = tuningOf(v);
-  const float per = 100 / (R.t1() - R.t0());
-  const double turn = turning(v), at = slowness(turn), many = touches(v) * std::max(20., picTempo()) / 60, each = many / placesOf(v);
-  const std::string step = v.text("step", "off"), says = each > 20 ? std::string("bows") : fmt(many < 10 ? "%.1f touches a second" : "%.0f touches a second", many);
-  if (step != "off") {                                  // in time: the point goes from note to note, the slowest left
-    static const char* const kStep[] = {"1/2", "1/4", "1/8 dotted", "1/8", "1/8 triplet", "1/16", "1/16 triplet", "1/32"};
-    int n = 0;
-    while (n < 7 && step != kStep[n]) ++n;
-    o.push_back(handle("turn", R.t0() + (float)at * 100 / per, R.base + 11, kWheelInk, "One step " + step + ", " + says, {"c:step"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.s["step"] = kStep[(int)clampd(n + std::round(q.x() / 14), 0, 7)]; }));
-  } else o.push_back(handle("turn", R.t0() + (float)at * 100 / per, R.base + 11, kWheelInk, fmt(turn < 10 ? "Turn %.2f, " : "Turn %.0f, ", turn) + says, {"turn"}, [=](DeviceState& s, SkPoint, SkPoint q) {
-    const double t = .05 * std::pow(64 / .05, clampd(at + q.x() * per / 100, 0, 1));
-    s.v["turn"] = t < 1 ? std::round(t * 100) / 100 : t < 10 ? std::round(t * 20) / 20 : std::round(t * 2) / 2;
-  }));
-
-  const double pins = pinsOf(v);
-  o.push_back(handle("pins", R.cx, R.cy, kPinInk, fmt("Pins %.0f", pins), {"pins"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["pins"] = clampd(std::round(pins - q.y() / 14), 1, kArms); }));
-  for (int i = 0; i < R.places; ++i) {                  // the nearest ones last, so they are taken first
-    const SkPoint f = R.foot(i);
-    const float one = R.tall() * R.size(i) * .66f / (float)T.span;
-    const int by = T.by[(size_t)i];
-    const bool none = T.empty(i);
-    const std::string key = dialOf(i);
-    if (T.note[(size_t)i] <= 0) continue;               // no key stands here
-    PicHandle h = handle(key, f.x(), none ? f.y() : f.y() - R.tall() * T.up(i) * R.size(i), kWheelInk, fmt("Place %d: ", i + 1) + (none ? std::string("empty") : noteName(T.heard(i)) + (by ? fmt(" (%+d)", by) : std::string())), {key},
-                         [=](DeviceState& s, SkPoint, SkPoint q) { s.v[key] = clampd(std::round(by - q.y() / one), -13, 12); });
-    o.push_back(std::move(h));
-  }
+  const Paper P(z);
+  const double pos = v("pos"), low = v("low", 24), range = v("range", 96), semi = range / (P.y1 - P.y0);
+  o.push_back(handle("pos", P.x(pos / 100), P.y1 + 5, kInkHigh, (v.text("way", "on") == "still" ? "Stands at " : "Starts at ") + pct(pos), {"pos"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["pos"] = clampd(std::round((pos + q.x() / (P.x1 - P.x0) * 100) * 2) / 2, 0, 100); }));
+  o.back().reach = 10;
+  o.push_back(handle("top", 11, 9, kInkHigh, "Highest " + noteName((int)std::lround(low + range)), {"range"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["range"] = clampd(std::round(range - q.y() * std::max(.25, semi)), 12, 120); }));
+  o.back().reach = 9;
+  o.push_back(handle("low", 11, P.y1 - 7, kInkHigh, "Lowest " + noteName((int)std::lround(low)), {"low"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["low"] = clampd(std::round(low - q.y() * std::max(.25, semi)), 12, 84); }));
+  o.back().reach = 9;
+  const Hand B = hand();
+  auto slider = [&](int i, const char* id, double at, const std::string& tag, std::function<void(double)> to) {
+    const float x0 = P.sx0(i), x1 = P.sx1(i);
+    PicHandle q = handle(id, x0 + (x1 - x0) * (float)at, P.sy(), i == 0 ? kInkHigh : i == 1 ? kInkMid : B.side < 0 ? kLeft : B.side > 0 ? kRight : kInkMid, tag, {}, [=](DeviceState&, SkPoint, SkPoint q) { to(clampd(at + q.x() / (x1 - x0), 0, 1)); });
+    q.view = true;                                      // the brush: the song hears nothing of it until it paints
+    o.push_back(std::move(q));
+  };
+  slider(0, "size", std::sqrt((B.size - 1) / 39), fmt("Brush %.0f rows", B.size), [](double t) { hand().size = std::round(1 + 39 * t * t); });
+  slider(1, "loud", B.loud / 100, fmt("Paints at %.0f dB", (std::max(1., std::round(B.loud * .31)) - 31) * 1.5), [](double t) { hand().loud = std::round(t * 100); });
+  slider(2, "side", B.side / 6 + .5, B.side == 0 ? "Paints in the middle" : fmt(B.side < 0 ? "Paints %.0f%% left" : "Paints %.0f%% right", std::fabs(B.side) * 33.4), [](double t) { hand().side = std::round(t * 6 - 3); });
 }
-double wheelTail(const DeviceDef& d, const DeviceState& s) { return std::min(12., V{d, s}("rel", .6) * 1.2); }
+bool sheetTap(const DeviceDef&, DeviceState&, SkSize z, SkPoint p, std::vector<std::string>&) {  // Paint or Wipe
+  const Paper P(z);
+  for (int i = 0; i < 2; ++i) if (P.mode(i).makeOutset(2, 3).contains(p.x(), p.y())) { hand().wipe = i == 1; return true; }
+  return false;
+}
+bool onSheet(SkSize z, SkPoint p) { return Paper(z).sheet().contains(p.x(), p.y()); }
+
+// ---- a stroke
+struct Stroke { cv::Sheet sheet; SkPoint last{0, 0}; double told = 0, seen = 0; bool on = false; };
+Stroke& now() { static Stroke s; return s; }
+double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+bool write(DeviceState& s, const cv::Sheet& q) {
+  std::string t = cv::encode(q);
+  if (t == textOf(s)) return false;
+  drawn(t, &q);
+  s.s["pic"] = std::move(t);
+  return true;
+}
+
+double sheetTail(const DeviceDef& d, const DeviceState& s) { V v{d, s}; return std::min(16., (v("rel", .4) + v("ring", 0)) * 1.2); }
+
+const std::vector<PicTool> kTools = {{"photo", "Photo\xE2\x80\xA6", "a photo or a drawing becomes the picture"}, {"sound", "Sound\xE2\x80\xA6", "a sound lies under the picture: paint over it, wipe parts of it out"},
+                                     {"rev", "Reverse", "right becomes left"}, {"inv", "Upside down", "high becomes low"}, {"clr", "Clear", "an empty sheet"}};
+bool sheetTool(const DeviceDef&, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
+  if (id == "clr") {
+    if (textOf(s) == "@empty") return false;
+    s.s["pic"] = "@empty";
+  } else {
+    const cv::Sheet q = drawn(textOf(s)).sheet;
+    cv::Sheet o;
+    for (int r = 0; r < cv::H; ++r) for (int x = 0; x < cv::W; ++x) o.at(x, r) = id == "rev" ? q.at(cv::W - 1 - x, r) : q.at(x, cv::H - 1 - r);
+    if (!write(s, o)) return false;
+  }
+  keys.push_back("pic");
+  return true;
+}
 }  // namespace
 
+bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std::vector<std::string>& keys) {
+  Stroke& S = now();
+  const Paper P(z);
+  if (phase == 0) { S.sheet = drawn(textOf(s)).sheet; S.last = p; S.on = true; S.told = 0; }
+  if (!S.on) return false;
+  S.seen = clockNow();
+  if (phase < 2) {
+    const Hand& B = hand();
+    cv::Brush b;
+    b.size = B.size;
+    b.level = (int)clampd(std::round(B.loud * .31), 1, 31);
+    b.side = (int)B.side;
+    b.wipe = B.wipe != wipe;                            // Shift does the other of the two
+    b.soft = B.size >= 4;
+    b.flat = ((P.y1 - P.y0) / cv::H) / ((P.x1 - P.x0) / cv::W);
+    cv::stroke(S.sheet.c.data(), P.col(S.last.x()), P.row(S.last.y()), P.col(p.x()), P.row(p.y()), b);
+    auto it = s.s.find("buf");
+    if (b.wipe && (it == s.s.end() || it->second.empty())) for (uint8_t& q : S.sheet.c) if (q == cv::kWiped) q = 0;  // nothing lies under it
+    S.last = p;
+  }
+  if (!write(s, S.sheet) && phase < 2) return false;
+  if (phase == 2) S.on = false;
+  const double t = clockNow();
+  if (phase == 1 && t - S.told < .03) return false;     // the engine hears of it thirty times a second, and at the end
+  S.told = t;
+  keys.push_back("pic");
+  return true;
+}
+
+bool sheetHeld() { return now().on && clockNow() - now().seen < 20; }  // (a panel that went away under the hand never lets go)
+
 void addPics8(std::map<std::string, InstPic>& o) {
-  InstPic& w = o["carou"];
-  w.width = 340;
-  w.paint = wheelPaint;
-  w.handles = wheelHandles;
-  w.move = wheelMove;
-  w.tail = wheelTail;
+  InstPic& q = o["canvs"];
+  q.width = 460;
+  q.paint = sheetPaint;
+  q.handles = sheetHandles;
+  q.tap = sheetTap;
+  q.paper = onSheet;
+  q.move = sheetMove;
+  q.tail = sheetTail;
+  q.tools = &kTools;
+  q.tool = sheetTool;
+}
+
+// ------------------------------------------------------------------------------------------------- a photo
+bool canvasPhotoFile(const std::string& path) {
+  const size_t dot = path.rfind('.');
+  std::string e = dot == std::string::npos ? "" : path.substr(dot);
+  for (char& c : e) c = (char)std::tolower((unsigned char)c);
+  return e == ".png" || e == ".jpg" || e == ".jpeg";
+}
+
+std::string canvasPhoto(const std::string& bytes) {
+  sk_sp<SkImage> im = files::decodePicture(bytes);
+  if (!im) return "";
+  sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(cv::W, cv::H));
+  if (!surf) return "";
+  surf->getCanvas()->clear(SK_ColorTRANSPARENT);
+  surf->getCanvas()->drawImageRect(im, SkRect::MakeWH(cv::W, cv::H), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+  SkBitmap b;
+  b.allocPixels(SkImageInfo::Make(cv::W, cv::H, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
+  if (!surf->readPixels(b, 0, 0)) return "";
+  const size_t n = (size_t)cv::W * cv::H;
+  std::vector<float> light(n), warm(n);
+  int hist[256] = {};
+  double edge = 0;
+  int edges = 0;
+  for (int y = 0; y < cv::H; ++y) for (int x = 0; x < cv::W; ++x) {
+    const uint8_t* q = (const uint8_t*)b.getAddr(x, y);
+    const size_t i = (size_t)(cv::H - 1 - y) * cv::W + (size_t)x;
+    const float A = q[3] / 255.f, r = q[0] / 255.f, g = q[1] / 255.f, u = q[2] / 255.f;
+    light[i] = (.2126f * r + .7152f * g + .0722f * u) * A;
+    warm[i] = (u - r) * A;                              // cool stands right
+    ++hist[(int)(light[i] * 255)];
+    if (x < 12 || y < 6 || x >= cv::W - 12 || y >= cv::H - 6) { edge += light[i]; ++edges; }
+  }
+  const bool paper = edge / edges > .62;                // dark lines on a light sheet: the lines are the sound
+  int a = 0, z = 255;
+  for (int sum = 0; a < 255 && (sum += hist[a]) < (int)n / 50; ++a) {}
+  for (int sum = 0; z > a && (sum += hist[z]) < (int)n / 200; --z) {}
+  const float lo = a / 255.f, span = std::max(.05f, (z - a) / 255.f);
+  cv::Sheet s;
+  for (size_t i = 0; i < n; ++i) {
+    float k = std::min(1.f, std::max(0.f, (light[i] - lo) / span));
+    if (paper) k = 1 - k;
+    const int level = k < .1f ? 0 : 2 * (int)std::lround(15.5f * std::pow(k, .8f));  // 3 dB apart: the song stays small
+    s.c[i] = cv::cell(std::min(31, level), (int)std::lround(3 * std::min(1.f, std::max(-1.f, warm[i] * 2.2f))));
+  }
+  return cv::encode(s);
 }
 
 }  // namespace fn::dev

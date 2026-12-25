@@ -1,5 +1,5 @@
 // Carousel's ring: how one key fills it and who stands where. Shared by the sound (native/instruments/carou.cpp) and the picture
-// (native/app/devices/inst_pics8.cpp).
+// (native/app/devices/inst_pics9.cpp).
 #pragma once
 #include <cstring>
 

@@ -228,7 +228,7 @@ const std::vector<std::string>& moreCommandIds() {
     "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
-    "inst.starl.add", "inst.bfly.add",  // group G5
+    "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
     "inst.carou.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
@@ -674,6 +674,8 @@ void installMoreCommands(AppCore& app) {
   C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
+  C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
+  C("inst.canvs.add", "Add a Canvas track (paint the sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
       if (!songOf(*ap)) { needSong(*ap); return; }
@@ -681,6 +683,7 @@ void installMoreCommands(AppCore& app) {
       else ap->ui().notify("Select a track first", 0);
     };
   };
+  C("fx.thrt.add", "Add Throat to the selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
   C("fx.blackHole.add", "Add Black Hole to the selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to the selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to the selected track", "Insert", "lattice", fxAdd("latt"));

@@ -75,6 +75,8 @@ static const FxDefault kFxDefaults[] = {
     {"obsid", "force", 60}, {"obsid", "brittle", 60}, {"obsid", "shards", 90}, {"obsid", "pieces", 5}, {"obsid", "freeze", 40}, {"obsid", "turn", 10}, {"obsid", "steps", 30}, {"obsid", "ring", 35}, {"obsid", "ringt", 0.6}, {"obsid", "glass", 90}, {"obsid", "spread", 70}, {"obsid", "fly", 0}, {"obsid", "flyt", 2}, {"obsid", "whole", 110}, {"obsid", "mix", 100}, {"obsid", "out", 0},
     {"serp", "len", 180}, {"serp", "note", 45}, {"serp", "glide", 80}, {"serp", "bite", 70}, {"serp", "climb", 0}, {"serp", "step", 0}, {"serp", "venom", 30}, {"serp", "shade", 40}, {"serp", "thin", 30}, {"serp", "wide", 20}, {"serp", "duck", 0}, {"serp", "mix", 40}, {"serp", "out", 0},
     // end G4
+    // creative devices, group G5 (written by hand)
+    {"thrt", "front", 15}, {"thrt", "open", 90}, {"thrt", "lips", 60}, {"thrt", "tip", 0}, {"thrt", "nose", 0}, {"thrt", "sqz", 0}, {"thrt", "size", 16.9}, {"thrt", "walls", 15}, {"thrt", "slide", 40}, {"thrt", "talk", 0}, {"thrt", "trate", 1}, {"thrt", "loud", 0}, {"thrt", "copy", 0}, {"thrt", "dyn", 0}, {"thrt", "drive", 20}, {"thrt", "breath", 10}, {"thrt", "lows", 60}, {"thrt", "wide", 20}, {"thrt", "mix", 100}, {"thrt", "gain", 0},
     {nullptr, nullptr, 0}
 };
 }  // namespace al

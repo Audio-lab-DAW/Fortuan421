@@ -1244,6 +1244,7 @@ const InstPic* instPic(const std::string& type) {
     addPics6(o);
     addPics7(o);
     addPics8(o);
+    addPics9(o);
     return o;
   }();
   auto it = m.find(type);

@@ -17,7 +17,8 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   latt.cpp   # task LTC: Lattice (latt), the mass-spring grid
   mlth.cpp   # task MLT: Monolith (mlth), exciter into modal bands and a waveguide object
   topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
-  starl.cpp bfly.cpp carou.cpp   # 25 Dec 2026, creative instruments (G5): Starlings (starl)
+  starl.cpp bfly.cpp thrt.cpp canvs.cpp   # 25 Dec 2026, the creative instruments of group G5
+  carou.cpp   # and of group G4: Carousel (carou)
   piano.cpp   # task PNO: Piano (pno), the modelled acoustic piano
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument
   synapse.cpp)   # task RV-E1: Synapse (snps), the RAVE-style neural device

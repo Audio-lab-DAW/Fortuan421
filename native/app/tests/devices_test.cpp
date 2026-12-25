@@ -175,6 +175,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   if (type == "obsid") return {quiet ? 0 : lin, (float)std::floor(t * 3), .8f, 5, quiet ? 0 : lin * .3f, quiet ? 0.f : .6f};  // what goes in, hits so far, the last one, its pieces, the glass, how much is taken away
+  if (type == "thrt") return {quiet ? 0.f : .2f * (1 - w), w, 1 - w, .5f, 0, 0, 0, 17, 0, 1, 0};  // how loud, then the mouth: tongue, lips, tip, nose, squeeze, size
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -316,7 +317,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 47 && n == 2058, "instrument presets: 2058 in 47 instruments");
+  check(with == 49 && n == 2089, "instrument presets: 2089 in 49 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -496,6 +497,20 @@ static void touchPictures(const std::string& out) {
         const int at = handleAt(now, {h->x, y});
         // two points can lie on each other (a pulse with no edge); the mouse then takes one of them
         if (at < 0 || now[at].id != h->id) { check(at >= 0, tag + ": " + h->id + " can be reached"); continue; }
+        if (h->view) {  // a brush: it moves, and the song hears nothing of it
+          const SkPoint a{b.left() + h->x, b.top() + y};
+          const std::string id = h->id;
+          const float x0 = h->x;
+          float away = 0;
+          sent.clear();
+          for (float dx : {-24.f, 24.f}) {
+            r.drag(a, {a.x() + dx, a.y()});
+            r.frame();
+            for (auto& q : pv->handles()) if (q.id == id) away = std::max(away, std::abs(q.x - x0));
+          }
+          check(away > 2 && sent.empty(), tag + ": " + id + " moves and is no part of the song");
+          continue;
+        }
         bool moved = false, told = true;
         auto t0 = std::chrono::steady_clock::now();
         int frames = 0;

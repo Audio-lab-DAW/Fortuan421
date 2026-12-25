@@ -16,12 +16,14 @@ static const FxCat kFxCats[] = {
   {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
+  {"Voice & mouth", {"thrt"}},  // group G5
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
   {"colib", "Colibri", "Colibri", {}},
   {"bsig", "Bad Signal", "BadSig", {}},
   {"pcard", "Punch Card", "Punch", {}},
+  {"thrt", "Throat", "Throat", {}},  // group G5
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},

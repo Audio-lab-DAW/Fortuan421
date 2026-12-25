@@ -143,6 +143,19 @@ const Line kLines[] = {
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
      " || Pins > Pin 1: r1! + k1 | Pin 2: r2! + k2 | Pin 3: r3! + k3 | Pin 4: r4! + k4 | Pin 5: r5! + k5 | Way round: c:dir / c:start"
      " || Places > Places: c:fill | One to six: s1 s2 s3 / s4 s5 s6 | Seven to twelve: s7 s8 s9 / s10 s11 s12 | Room: space! + width* whirl | Tune: tune= fine="},
+    {"thrt", true,
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | ~Output: gain*"
+     " || Words > Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
+     " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
+     " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
+    {"canvs", true,
+     "Picture > Sheet: c:pic / c:@tools | Line: c:len c:way / c:play c:rep / pace! secs pos | Rows: c:src c:root c:scale c:srcT / low range | ~Output: gain*"
+     " || Paint > Colour: col! / tilt cut* | Strokes: soft* / line contr focus | Ring: ring* pluck | Life: drift* / rough vib"
+     " || Play > Keys: c:keys / vsens* | Envelope: att* rel* | Sound in it: c:buf / snd! | Level: even / seed= | Room: space! / width | Tune: tune= fine="},
+    {"thrt", false,
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls | ~Output: mix* / gain"
+     " || Moves > Word: c:word c:tsync / c:start c:once / talk! trate | Follows: loud* / copy* dyn | Way: slide"
+     " || Sound > Going in: drive! / breath | Low end: lows* | Sides: wide*"},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},

@@ -67,6 +67,7 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  std::function<void(std::function<void(const std::string& sheet)> done)> loadPicture;  // Canvas: a photo from a file, as its sheet (canvas_paper.h)
   // Cortex: its Train page, the models made there (id, name), and one of them for the choice `key` ("ma".."md")
   std::function<const TrainLive*()> train;
   std::function<void(const DeviceState&, TrainAsk, const std::string& text)> trainAsk;
@@ -250,7 +251,7 @@ class PictureView : public ui::View {
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
-  bool fPen = false, fHeard = false;
+  bool fPen = false, fPaper = false, fHeard = false;  // fPaper: a stroke on Canvas's sheet
   int fHeardPitch = 36;
   int fStep = -1, fStepTr = 0;  // the step under the drag, its transpose when it began
   bool fTrans = false;
@@ -395,6 +396,8 @@ class DevicePanel : public ui::View {
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
+  void canvasPut(const char* key, const std::string& text);  // Canvas: another sheet ("pic") or the sound in it ("buf"), one undo step
+  void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
   void showRemotes(bool on);
   bool remotesOpen() const { return fRcOpen; }
@@ -492,7 +495,7 @@ class DevicePanel : public ui::View {
   bool holds(const std::string& when) const;           // does the setting say so now?
   bool parted(const View* v) const;                    // it stands in a group that does not show now
   void act(const ChoiceDef& ch);
-  void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
+  void canvasFile(bool photo);
   void toolsMenu(SkPoint at);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;

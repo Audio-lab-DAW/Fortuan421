@@ -562,6 +562,11 @@ def _serp():   # a snake that bites its tail: thinner and paler towards the tail
         out.append(S(f"M{n(x)} {n(y)}L{n(x2)} {n(y2)}", 7.5 - 5.5 * i / N, C, round(1 - .6 * i / N, 2)))
     return out + [F("M44 11C45 6 53 5 62 8L51 12Z"), F("M44 12C45 19 52 19 60 17L51 12Z"), D(50, 9.5, 1.2, INK)]
 P["serp"] = _serp()
+# creative devices, group G5
+def _thrt():
+    lip = "M14 30C26 11 42 8 52 15C62 8 78 11 90 30C78 48 64 53 52 53C40 53 26 48 14 30ZM24 30C36 39 44 42 52 42C60 42 68 39 80 30C68 22 60 21 52 25C44 21 36 22 24 30Z"
+    return grid() + [F(lip, C, 1), F("M34 35.500C40 30.500 46 30 52 32C58 30 64 30.500 70 35.500C64 40 58 42 52 42C46 42 40 40 34 35.500Z", INK, .8)]
+P["thrt"] = _thrt()
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -668,6 +673,8 @@ L = {
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
     "obsid": [ls("M12 12L9.5 8.5L5 4M12 12l3-4L20 5.5M12 12l5 2.5 2.5 5M12 12l-1.5 4.5L12 21M12 12l-4.5.5L3 15", 2.2), ld(12, 12, 2.5, 1)],
     "serp": [ls("M9.5 5C5.5 6.2 3 9.5 3 13c0 4.7 4 8 9 8s9-3.5 9-8c0-2.3-1.1-4.2-2.7-5.6", 2.8), lf("M8.5 5.5C9.5 1.5 14 1.5 18 3.5L12.5 5.7L16.5 9C12.5 9.8 8.8 9 8.5 5.5Z", 1)],
+    # creative devices, group G5
+    "thrt": [lf("M2.5 12C6 6 9.5 5 12 7.2C14.5 5 18 6 21.5 12C18 17.500 15 19 12 19C9 19 6 17.500 2.5 12ZM6.2 12C9 14.6 10.500 15.2 12 15.2C13.5 15.2 15 14.6 17.8 12C15 10 13.5 10 12 11C10.500 10 9 10 6.2 12Z")],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

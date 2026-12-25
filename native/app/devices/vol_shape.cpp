@@ -278,6 +278,27 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
       if (key[0] == 's') return n > std::lround(value(s, "strs", 8));
     }
   }
+  if (type == "canvs") {
+    const std::string src = text(s, "src", "off");
+    const bool still = text(s, "way", "on") == "still";
+    const bool held = text(s, "keys", "move") == "held";
+    if (key == "src") return held;
+    if (key == "root" || key == "scale") return held || src != "scale";
+    if (key == "srcT") return held || src != "track";
+    if (key == "line") return held || src != "off";
+    if (key == "secs") return still || text(s, "len", "4") != "off";
+    if (key == "len" || key == "pace" || key == "play") return still;
+    if (key == "rep") return still || text(s, "play", "note") == "song";
+    if (key == "snd") return text(s, "buf", "").empty();
+  }
+  if (type == "thrt") {
+    const double talk = value(s, "talk", 0);
+    if (key == "word" || key == "tsync" || key == "once" || key == "start") return talk <= 0 || (key == "once" && !s.inst && text(s, "start", "song") != "hits");
+    if (key == "trate") return talk <= 0 || text(s, "tsync", s.inst ? "off" : "1") != "off";
+    if (key == "dyn") return value(s, "copy", 0) <= 0;
+    if (key == "spread" || key == "width") return value(s, "sing", 1) < 1.5;
+    if (key == "vrate" || key == "vdel") return value(s, "vib", 0) <= 0;
+  }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }
