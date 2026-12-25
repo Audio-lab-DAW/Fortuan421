@@ -175,6 +175,11 @@ void opsChecks() {
     size_t used = 0;
     check(ok && readNote("Bb2 soft", kSampleMiddleC, &used) == 46 && used == 3 && readNote("C3", kEngineMiddleC) == 60 && !readNote("H3") && !readNote("C") && !readNote(""),
           "each name reads back as its note, sample packs count one octave higher");
+    gMiddleC = 4;  // Settings, Look, Middle C is called C4
+    ok = pr::noteName(60) == "C4" && pr::noteName(0) == "C-1" && readNote("C3", kEngineMiddleC) == 60 && readNote("C4", kSampleMiddleC) == 60;
+    for (int n = 0; n < 128; ++n) ok = ok && readNote(noteName(n)) == n;
+    gMiddleC = kMiddleC;
+    check(ok, "called C4: every name moves, the files and the engine keep theirs");
   }
   {  // the chord lane: chords heard, notes fitted, Chord Match's easy notes
     auto mk = [](double s, double l, int p) { pr::Note n; n.s = s; n.l = l; n.p = p; n.v = 0.8; return n; };
@@ -2069,7 +2074,7 @@ int main(int argc, char** argv) {
     shot("pianoroll-chord-lane");
     size_t layers = app.ui().layers().size();
     SkRect cr = C->winRect();
-    float cy = cr.top() + (ui::PrCanvas::RUL0 + ui::PrCanvas::RUL) / 2;
+    float cy = cr.top() + (ui::PrCanvas::LOOPB + ui::PrCanvas::RUL) / 2;
     click(cr.left() + R->canvas()->KEYW + 30, cy, 1);
     check(app.ui().layers().size() == layers + 1, "right-click on the chord lane opens its menu");
     key(Key::Escape);

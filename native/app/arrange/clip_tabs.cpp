@@ -114,7 +114,7 @@ float ArrTimeline::cornerSize(const SkRect& whole) const {
 }
 
 bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
-  if (fS->tool != ArrangeScreen::Tool::Pointer) return false;
+  if (fS->toolShown() != ArrangeScreen::Tool::Pointer) return false;
   const std::vector<song::Clip>& cs = fS->fSong->tracks[(size_t)ti].clips;
   const double b = beatAt(p.x()), reach = 24 / fS->fV.ppb;
   bool bestSel = false;
@@ -149,7 +149,7 @@ bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
 
 bool ArrTimeline::tabsFor(int& ti, int& ci) const {
   const song::Song* S = fS->fSong.get();
-  if (!S || fS->tool != ArrangeScreen::Tool::Pointer) return false;
+  if (!S || fS->toolShown() != ArrangeScreen::Tool::Pointer) return false;
   const bool pull = fG == G::Repeat || fG == G::RepeatL || fG == G::ChainR || fG == G::ChainL;
   if (!pull && fG != G::None && fG != G::ResizeR && fG != G::ResizeL && fG != G::StretchR && fG != G::StretchL) return false;  // nothing at the ends while a clip moves
   if (!pull && (fHover.zone == ArrHit::None || fHover.zone == ArrHit::Lane)) return false;

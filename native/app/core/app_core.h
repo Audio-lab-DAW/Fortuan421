@@ -17,6 +17,7 @@
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
+#include "decks/decks.h"
 #include "frame/frame.h"
 #include "frame/update_install.h"
 #include "ai/ai.h"
@@ -40,6 +41,8 @@ namespace rest { class AutoFreeze; }
 namespace plug { class PicKeeper; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
+namespace dev { class DragMark; }
+namespace ui { class StashPage; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -141,9 +144,19 @@ class AppCore {
   void placesDrag(const places::Drag& d, int phase, SkPoint win);  // 1 it moves, 2 let go, 3 given up
   void soundDrag(const std::string& path, const std::string& name, int phase, SkPoint win);  // a sample out of the Samples tab or a list
   void hearFile(const std::string& path);  // through 421Thalamus's preview voice
+  // the Browser's Stash tab (core/app_stash.cpp): clips kept out of the song
+  struct StashTab;
+  std::shared_ptr<StashTab> fStash;
   // the Browser's Splice tab (core/app_splice.cpp)
   struct SpliceTab;
   std::shared_ptr<SpliceTab> fSplice;
+  void browserStash();
+  void dropBrowserStash();
+  ui::StashPage* stashPage() const;
+  int stashClips(const std::vector<std::string>& ids, bool copy);  // clips of the song into the Stash (copy: they stay in the song); how many
+  bool carryToStash(const std::vector<std::string>& ids, int phase, SkPoint win, bool copy);  // see ArrangeScreen::onCarryOut
+  void stashDrag(const std::string& id, int phase, SkPoint win, bool keep);  // 1 it moves, 2 let go, 3 given up
+  dev::DragMark* stashMark(bool on);
   void browserSplice();
   void dropBrowserSplice();
   void splicePump();
@@ -151,7 +164,7 @@ class AppCore {
   splice::Client* spliceClient() const;
   places::FilesPage* filesPage() const;
   places::Scanner* placesScanner() const;
-  bool placeSound(const std::string& path, int track, double beat, bool livePage);  // a clip on that track (not an audio track: on a new one under it)
+  bool placeSound(const std::string& path, int track, double beat);  // a clip on that track (not an audio track: on a new one under it)
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
@@ -196,6 +209,8 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  decks::Decks* decks() { return fDecks.get(); }
+  void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -208,6 +223,7 @@ class AppCore {
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();
+  void midiLightsPlace();  // the MIDI In / Out lights stand in the bar while a MIDI device is on
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
@@ -376,6 +392,7 @@ class AppCore {
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
+  std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

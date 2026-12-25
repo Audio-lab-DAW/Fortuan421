@@ -237,45 +237,46 @@ linked engine and checks the scene plays the render.
 ## The live parts are put away for now (Ilja, 25 Dec 2026)
 
 Ilja: "Remove the arrange clips and live switch on the top left ... And also for now, remove the loop dock. We will rethink
-that as well." The live section is being designed anew, so the parts are hidden, not deleted. One switch does it:
+that as well." The live section is being designed anew, so the views are hidden, not deleted. The loop dock and the clip dock
+are gone for good since then (Ilja, 25 Dec: "remove the loop.doc button and let's have it inside of the browser"): clips kept
+out of the song are in the Browser's Stash tab (devices.md, "The Stash tab"). One switch hides the rest:
 `fn::liveParts` in `native/app/core/live_parts.h`, false for now. While it is false:
 
-- No Arrange / Clips / Live switch over the ruler and no loop dock button beside the Browser. Customise the buttons does not
+- No Arrange / Clips / Live switch over the ruler. Customise the buttons does not
   offer them, and its row "Over the time ruler" is gone with them.
-- `ArrangeScreen::setMode` keeps the arrangement, and `setDock`, `openDock` and `slideDock` keep the dock shut. So a saved
+- `ArrangeScreen::setMode` keeps the arrangement. So a saved
   screen that was made in Clips or Live, or a call from anywhere else, cannot lead there.
 - The commands `view.clips`, `view.live`, `ses.panel`, `ses.record`, `ses.fromSections`, `ses.capture` and `ses.layOut` are
   not made (no key, not in the palette, not in the list of keys). Tab is free. `view.arrangement`, `ses.back` (F10) and
   `ses.stopAll` stay: a Push or a grid controller can still start clips, and these are the way back.
 - The menu bar has no Clips View, Live View or Clip Launcher submenu (`barLines()` in core/menu_bar.cpp leaves them out), a
-  clip's menu has no Copy to Live, Copy to the Clips view or Park in the loop dock, and Settings has no "Stage in the Live
-  view" and no "Grid in the loop dock". The About window marks the Clip view as coming soon.
-- A song keeps its scenes, its loops in the dock, its Live pages and its note whether the dock was open. It opens in the
-  arrangement with the dock shut, and saving it changes none of that.
+  clip's menu has no Copy to Live, or Copy to the Clips view, and Settings has no "Stage in the Live view". The About window marks the Clip view as coming soon.
+- A song keeps its scenes, its docked loops (scenes with the flag `dock`), its Live pages and its note whether the dock was open. It opens in the
+  arrangement, and saving it changes none of that.
 - Not touched: the Push's and the grid controllers' Session mode, and the DAWproject import of launcher clips.
 
 To bring them back, set `liveParts` to true: nothing else was changed. The buttons, the commands, the menu bar and the
 Settings rows read it once while they are made, so a test of these parts sets it first thing in `main()` (clips, theme,
 ngp3, ngp7) or holds a `fn::WithLiveParts` around the lines that need it. `fortuan_native_bar_test --live-parts 1` runs the
-checks of the switch and of the dock's button; without it, bar_test checks that every way in is shut.
+checks of the switch; without it, bar_test checks that every way in is shut.
 
-Everything below about the Clips view, the loop dock, the Live view and the switch describes those parts as they are in the
+Everything below about the Clips view, the Live view and the switch describes those parts as they are in the
 code, behind that switch.
 
-## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
+## Stage 11: Clips view, Live view, Latency (task NUI11)
 
-- Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view, the loop dock and Push all show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
+- Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view and Push show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
 - Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back, follow actions, launch modes (Trigger / Toggle / Hold), legato, own quantise. Each launch sends the whole plan of the track (what plays now up to the launch point, then the launched clip) with `Engine::launch` = the 'clips' command, which waits for the beat; a newer plan replaces a waiting one. Note and audio slots. When the engine answers `reload` the screen reloads and the launches are sent again.
-- One menu (clips/slot_menu.{h,cpp}): `slotRules` = click, start, quantise, after it has played, by chance, length; the Clips view and the dock both use it, so a new rule goes there once. `slotToLive` / `Song::slotsToLive` copies a slot or a scene onto the current Live page, repeated to its end; "Make a scene of this page" goes the other way. "Show in the loop dock" and "Show in the Clips view" jump between the two.
+- One menu (clips/slot_menu.{h,cpp}): `slotRules` = click, start, quantise, after it has played, by chance, length. `slotToLive` / `Song::slotsToLive` copies a slot or a scene onto the current Live page, repeated to its end; "Make a scene of this page" goes the other way.
 - Time signatures: launch points, follow actions, take lengths, Live pages and length menus use `Song::barBeats()` / `SigMap`, never 4.
 - Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid + clip box; select, drag, keyboard, menus, scenes from sections, Capture, Record to song). A double-click on a slot opens its notes in the piano roll.
 - Record into slots (clips/slot_rec.{h,cpp}): a click on the red dot of an empty slot (its track armed) plays an empty clip there from the next launch point; what comes through `ArrangeScreen::noteTap` lands in it. Record: Open / 1 / 2 / 4 / 8 bars; the notes are written 0.15 s before the end, so the next pass starts with them. Overdub adds notes to the clip an armed track plays. Tests feed `midiwin::hub().onNote`. Sound (an armed audio track, files/slot_sound.cpp): the app's recorder runs from the click on; the take is cut from the launch point (which passes of the song's loop count, see `SlotRec::take`), gets 2 ms fades, becomes an audio slot and plays on in phase (`Launcher::launchAt`). A second click ends an Open take at the next bar line; before it begins it drops the take.
-- Loop dock and clip dock (native/app/arrange/loop_dock.{h,cpp}): no view of its own, it is part of `ArrTimeline`. The loops lie at negative beats left of the song start at their real length (longer than 16 bars: folded, with a tag that says the real length), the clip dock (`Song::shelf`, parked clips) above the first track (folded from 8 bars). Click = launch / hand back, drag = move between song, loop dock and clip dock (one undo step), a track with more loops than fit shows the playing ones, the docked ones and the first others, and "+N" (a click opens the Clips view), double-click a parked clip = listen, right-click = menus, ruler = play all, record dot, 1 2 4 8 bars. Looping envelopes (arrange/dock_env.cpp, song/env_loop.cpp): `clip.envLoop[key]` = an envelope's own length in beats, drawn as a strip under the loop; the engine gets every repeat with its own part written out as plain dots, and so does a copy laid into the song. The lines over playing loops are drawn in the timeline's overlay, so a frame of play repaints nothing.
-- Live (song/live.cpp, arrange/live_page.cpp, `LiveView` = its bar): pages of 1 to 64 bars with their own clips, `S.live` as the web app kept it. While Live is shown the tracks hold the page's clips (`Song::showLive`, a change without an undo step) and the song's wait in `live.song`, so every tool of the arrangement edits the page; `ArrangeScreen::syncLive` puts the right set in place after undo or a restore. `Song::sceneFrom` cuts what plays at the page end. 8 pads per track are drawn under the clips, the playing pads in the timeline's overlay. A new length or page waits for the pass end while playing. "Copy to Live" is in the clip menu. Beside the song (arrange/dock_page.cpp) the space left of bar 1 shows the current page at its own zoom, or the loops (`LoopDock::page`, in the dock's menu): drag a clip on the page, to the song or from it (copies), double-click opens Live.
-- Grids outside the song: Settings `arrange.gridDock` (left of the start) and `arrange.gridAfter` (after the end), also in the Grid menu.
-- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
+- The loop dock and the clip dock are gone (25 Dec 2026). A song keeps the loops it has in the dock: slots of a scene with the flag `dock`, which the Push and the grid controllers can still start. Looping envelopes (song/env_loop.cpp): `clip.envLoop[key]` = an envelope's own length in beats; the engine gets every repeat with its own part written out as plain dots, and so does a copy laid into the song. What is left at the song start is `SongEdge` (arrange/song_edge.{h,cpp}): the notch that lights while a track plays a launched clip (a click hands the track back to the song), the grid after the song's end, and a clip dragged in from the small Push window.
+- Live (song/live.cpp, arrange/live_page.cpp, `LiveView` = its bar): pages of 1 to 64 bars with their own clips, `S.live` as the web app kept it. While Live is shown the tracks hold the page's clips (`Song::showLive`, a change without an undo step) and the song's wait in `live.song`, so every tool of the arrangement edits the page; `ArrangeScreen::syncLive` puts the right set in place after undo or a restore. `Song::sceneFrom` cuts what plays at the page end. 8 pads per track are drawn under the clips, the playing pads in the timeline's overlay. A new length or page waits for the pass end while playing. "Copy to Live" is in the clip menu.
+- The grid after the song's end: Settings `arrange.gridAfter`.
+- Arrange screen: Arrangement / Clips / Live buttons + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
 - Test: `fortuan_native_clips_test` (ctest clips) with real pointer events and a recording engine; `fortuan_native_play_test` launches a note slot and an audio slot in the real engine.
-- Not done (later): scene tempo; devices on clips inside slots; editing an audio slot in place (place it in the song); a scene made of a Live page holds one sound per audio track; loops longer than 16 x 4 beats fold in the dock whatever the time signature.
+- Not done (later): scene tempo; devices on clips inside slots; editing an audio slot in place (place it in the song); a scene made of a Live page holds one sound per audio track.
 
 ## The web app's frame (task WLP stream 1, 21 Dec 2026)
 
@@ -287,22 +288,33 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **The top as in Logic Pro** (Ilja, 23 Dec 2026): the tab bar, the corner and the ruler are one flat grey bar, lighter than the tracks;
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
-- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
-  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines (light and dark equally wide) beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
-  each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
+- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is there
+  too (see "The loop" below). Then the time (m:ss), then
+  each section as a line in its colour.
+- **The loop** (Ilja's pick, 25 Dec 2026; drawn and dragged in `arrange/loop_hand.{h,cpp}`, shared with the note editor):
+  - A soft band (20 % of its colour) that fills (60 %) as far as the pass has come, a flag of 6 points and a line of 1 point
+    at each end, no line along the top. Off: the same shapes in grey.
+  - Beside it, to both ends of the ruler and only while looping is on: stripes of 5 and 5 points at 45 degrees, white at
+    1.25 %, and numbers and bar lines at 55 % (`kLoopAway`).
+  - Over the tracks no shade at all, only a hairline at each end, behind the clips.
+  - An end under the pointer or in the hand turns white, folds out a second flag and draws its line over the clips through
+    all tracks (`LoopGlow`, an eighth of a second). It moves only then; the line and the filled part are drawn in the overlays,
+    so a playing loop repaints nothing.
+  - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
+    hairlines, the loop button, the song overview's line and the playhead inside the loop.
+  - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
   bar, nor on the top bar and the tools over the tracks (23 Dec): `WebButton::lit` is off unless a window sets it; a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
   - **Views**: Arrange / Clips / Live is a switch of three, one is always on and solid blue; a second click on Clips or Live goes back to
-    the arrangement. The loop dock and the Map are switches beside it. The dock opens only by its own switch
-    (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.
+    the arrangement. The Map is a switch beside it.
   - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
     section before it. Right-click = loop a section.
   - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
-  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none.
+  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn while notes come in (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
@@ -380,7 +392,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Nothing is read back from the screen and nothing is repainted. While recording it is weaker: red stays red. The note
   editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
-  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
+  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); the loop's colour inside the loop and a hollow marker at the
   loop's start in the last two beats before the jump back (`phLoopLook`); a small solid arrow where Play starts
   from, on the ruler's lower edge under the times, never on them (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
   with the bars to it when it is out of sight, a click shows it (`phOffscreen`).
@@ -541,6 +553,12 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   press, `swipeOver(the tracks passed by now)` at every move, `swipeEnd` at the release. The state from before is kept, so a track that is
   left again is as it was. A track counts from the edge of its button on (`ArrHeaders::swipeAt`, `MixerPanel::passed`), so a hand that
   shakes takes no other track along. At the list's top or bottom edge it runs along. Only the levels go to the engine, as for one click.
+- **One track at a time** (Ilja, 25 Dec 2026, as in Ableton Live): a click on Solo or record takes the others off (`pressFlag`; settings
+  `arrange.soloOne`, `arrange.armOne`, both on). Cmd / Ctrl held is the opposite: the track is added, or with the setting off the others
+  go. On one of several that are on, only that one is left. On one of several selected tracks it is about all of them (Shift: only the
+  one under the pointer). Moved on while held, the tracks passed are added. The same in the headers, the Mixer, beside the devices, the
+  commands (`track.solo`, `track.soloOther`, `rec.arm`, `rec.armOther`), the track menu and the controllers (Push, Mackie, HUI: Shift is
+  the opposite). `toggleTrack` stays the plain switch for the app's own use: lessons, tips, benchmark, the assistant.
 - **Alt-click on Solo**: only this track is soloed (all the selected ones, when it is one of them); again: the solos from before
   (`soloOnly`; command `track.soloOnly`). From one Alt-click to the next the first solos stay the ones to go back to.
 - **Volume and pan of several selected tracks**: a volume moves the others by the same dB, a pan by the same way, each as far as it can go
@@ -548,6 +566,24 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   the one in the hand. A volume or pan lane of one that goes along is turned off, as for the one in the hand; while that one is written as
   automation the others stay where they are, because one knob at a time can be written. The Mixer has the same for its pans and sends
   (`MixerPanel::linkStart`, `linkMove`); a send that a selected channel did not have yet is made.
+
+## Stop, clip edges and new clips (Ilja, 25 Dec 2026)
+
+Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`habits`).
+
+- **After Stop, Play goes on from** (`arrange.stop`): where it started (as always, the standard) or where it stopped. `pressStop()` is Stop
+  as a person presses it and moves the start mark when the setting says so; `stop()` is for the app's own reasons and leaves it alone.
+- **Short fades at clip edges** (`arrange.edgeFades`, on): new audio clips get a mark (`c.ef`: 1, or 2 for a recording). `Edges` in
+  `song/song.cpp` works out the fades when the scene is made: 2 ms in, 5 ms out, only where the clip cuts into its recording. None where
+  the next clip goes on in the same recording (a split) or a loop comes round to its start, and none at a file's own beginning, so a kick
+  keeps its attack. Songs from before have no mark and sound as they did; the clip menu has "Short fades at the edges" for them.
+- **New clips warp by themselves** (`arrange.autoWarp`, off): `timing/auto_warp.*`, called where a file becomes a clip (`placePcm`,
+  `placeSound`, the sample browser's insert). The tempo comes from the name, else from the sound; loops up to 40 s are cut to whole beats,
+  longer recordings need one steady tempo and begin on their first beat. Half and double are chosen by the song's tempo. Without a steady
+  beat nothing happens. Recordings made in the song are not warped.
+- **Bit depth of recordings** (`rec.bits`, 24): `Song::addRecording`. 16 with triangular dither, 32 as floating point (`f32z` in the file).
+- **Middle C is called** (`look.middleC`, C3): `middleC()` in `core/note_name.h`. Only what is shown and typed changes; sample file names
+  and the names the engine reads keep theirs.
 
 ## Solo lamp and too-loud marks
 
@@ -571,10 +607,9 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
 
 - To the right the view moves freely at every zoom: `ArrangeScreen::viewChanged` only stops it `kPastEnd` (10,000 bars) after the
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
-- To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
+- To the left there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
-  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only its button, a menu or a command opens the loop dock
-  (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there: a press moves the view.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 
@@ -595,7 +630,7 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   space around the song. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
   or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
   may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
-  editor is open in a clip, and not before bar 1 while the loop dock is open.
+  editor is open in a clip.
 - `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
   takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
   they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.
@@ -683,7 +718,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
   Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
 - **The loop button** (`LoopButton`; Ilja's picks 4 and 15 out of 24, 25 Dec 2026): one flat, wide loop that runs into its
-  own arrow. While the loop is on its face has the yellow of the ruler's loop. While the song plays inside the loop the
+  own arrow. While the loop is on its face has the colour of the ruler's loop. While the song plays inside the loop the
   face darkens from the left as far as the pass has come, and the arrow runs round the sign, one turn a bar (a whole
   number of turns in a pass, so nothing jumps when the song goes back). Stopped, before the loop or behind it the sign is
   at rest. It is drawn with the bar's numbers, 30 times a second at most, and only when it moved half a point; with
@@ -701,6 +736,29 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
   on and the song plays, moved by the playhead's own 30 steps a second). The number is big at rest; under the pointer it
   gets smaller and − + and the ruler come (`TempoLcd::opened()`). Its three small decimals: controls.md, "Tempo".
+- **The metronome's menu** (Ilja, 24 Dec 2026; `arrange/metro_pop.cpp`, the click itself `cmds/metronome.h`): a
+  right-click on the metronome opens it over the button (command `transport.metronomeMenu`). First only the everyday
+  part: Metronome on, Volume, Sound (Click, Wood, Beep, Sticks, Bell; each is heard when chosen), Count-in bars (Off, 1
+  to 4: `midi.countIn` and `midi.countBars` behind one row) and the Tap tempo pad. **Advanced** opens the rest in a
+  second column to the right; the everyday column never moves (the menu grows right and upwards from its lower left
+  corner), and whether it stood open is kept (`midi.clickAdvanced`). Advanced, in small groups: Click while (Playing,
+  Recording, Count-in), Count-in before (playing and recording, or recording only: `midi.countWhen`), Beat (clicks
+  between the beats: none, 1/8, triplets, 1/16; the accents of the bar at the playhead as one block a beat: a click
+  goes accent, beat, soft, silent, a right-click brings the usual ones back; every time signature keeps its own,
+  `midi.clickPattern` "7/8=2110110"), Levels (accent, beat, between, pitch), Practice (silent bars after every 1 to 8
+  bars), Tap tempo (whole BPM only), Reset, and "Button on the bar" (hide, move, customise: what the button's
+  right-click held before). Every row is a setting of Settings › Record and MIDI › Count-in and metronome, so both
+  places show the same; the open menu follows a change made elsewhere (`ArrangeScreen::metroSync`). No clock: a tap
+  flashes the pad for a quarter second, the second column fades in once, at rest it asks for no frame.
+  Left out on purpose: a MIDI click, own sound files, an output of its own, a count-in in another time signature.
+- **Tap tempo**: one command (`transport.tapTempo`, `cmds::TapTempo`): up to 8 taps count, a pause of 2 s or a tap far
+  off the others starts anew, 20 to 300 BPM, whole BPM unless `midi.tapWhole` is off. Three ways in: the pad in the
+  metronome's menu (shows the tempo on itself), the first row of the tempo's right-click menu (`keep`: the menu stays
+  open, every click is a tap, the tempo beside it shows the result; no window of its own), and a key or a controller
+  (one notice, written anew by every tap).
+- **The click in the engine**: four levels ("at":"beat:level"): 2 accent (`hi`), 1 beat (`lo`), 3 soft (`s3`), 4 between
+  the beats (`s4`); `s3` and `s4` are sent only when used, so a plain metronome sends what it always sent (alengine 1.78,
+  `native/engine/mix/pw_click.h`, `np_cin.h`). The level alone goes as `{"cmd":"click","gain":g}`.
 - **BAR and T+** (PT4): each number has its name under it (bar, beat, 16th, tick; h, min, sec, ms), the tick strips scroll
   while the song plays as before. Short of room they stack: BAR over T+ (PT2, `ArrClock::setStacked`).
 - **Automation** is one pill of up to three parts (AU2, `AutoPill`), each an icon over a very small name. A part is there
@@ -742,12 +800,6 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- (Put away for now with the dock, see "The live parts are put away for now".) **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
-  as quiet as Undo, blue while the dock is in view. The same click opens and closes the dock, wherever the song and the
-  tracks are scrolled to. Nothing of it lies on the tracks. Before that it was a word on the transport bar and then a grip
-  at the tracks' left edge; both were too much in the way for Ilja, so do not bring them back. The dock is a place left of
-  bar 1, so the view glides there in a fifth of a second (`slideDock`, `stepDockSlide`; fewer animations: no glide). The
-  dock's own right-click menu has "Close the loop dock". Scrolling never opens it.
 - **The Spectrum's button** (`MapCorner`; Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to find and
   click"): 26 x 20 in the Map's lower left corner, away from the Map's tab and the playhead. Faint at rest, clear while the
   pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the
@@ -788,6 +840,45 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 - **Scrub.** With the Listen tool on the ruler, the playhead or empty ground. The song is rendered in the background in stretches of
   10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
   sound waits for the first stretch. Option-drag on the playhead stays "off the grid".
+
+## More mouse tools (25 Dec 2026)
+
+Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
+are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command `tool.more`, also in the tool buttons' menus).
+
+- **What has a tool.** A held key with the left or right button, or another button of the mouse, with or without a key. The setting
+  `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser` (after the `/`: the note editor's
+  tool, `-` = none there; without it the one that does the same). Code: `arrange/mouse_tools.{h,cpp}`.
+- **One press.** `ArrTimeline::pointer` and `PrCanvas::pointer` take the tool's keys and button off the event until it is let go, so the tool
+  works as on the left button. `ArrangeScreen::tool` stays the left tool; ask `toolNow()` for what the press in the hand does and
+  `toolShown()` for what a press would do. A new tool or move has to ask one of these two, never `tool`.
+- **Where.** On clips and on empty ground of the tracks, in the note editor on the notes. On automation lines, in the ruler, in a selected time
+  range and in an open editor on a clip the keys keep their job (`moreAt`).
+- **The bar.** Two buttons, a third with one added tool, a fourth with two. With more, the fourth shows the added tool in use, else the one
+  used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
+- **Side buttons.** A view that wants them says `sideButtons()`; every other view gets them as the middle button. Many mice send keys of the
+  keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
+  press where the pointer's view says `keyIsButton`, unless a window or menu over that view is open. Everywhere else it stays a key.
+- **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, a row of tools,
+  their keyboard. The pictures are pads: with the pointer over one, any button of the real mouse or any key opens its tools right there.
+  A tool can also be dragged from the row onto a button, a letter (the command's ordinary shortcut) or a modifier (that key and a click);
+  dragged from one button to another it moves, dropped beside everything it is gone. A key held, or clicked in the picture, shows the mouse
+  with that key. A press that no button of the picture sends takes the next free one (`mouse.map.<model or number>`), and its menu can say
+  that it was another one.
+- **Which mouse** (`mouseNow`). `Host::mice()` says what is plugged in; `mice::modelOf` finds the drawing by USB or Bluetooth number, then by
+  name; a trackpad comes last. A Logitech receiver is asked which mouse is its own (`platform/logi_receiver.{h,cpp}`, HID++, only questions,
+  on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain
+  mouse with as many; it is kept for that mouse in `mouse.find.<number>`. There is no drop-down: a list with a search (`frame/pick_list.h`)
+  is behind the "⋯", for mice and for keyboards (Ilja, 25 Dec 2026).
+- **The mice** (`mice/`). The drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); `known.py` adds the
+  numbers of mice in use that have no drawing of their own, each with the one that comes closest. The light and shade are made in
+  `mice.cpp`, the same for all, and painted once into a picture. The Solakaka E9 calls itself "2.4G Wireless mouse" on its dongle and
+  "E9 BT1" on Bluetooth; its thumb keys send the digits 0 to 6 unless its own program changed them.
+- **The keyboard** (`frame/keyboard_pic.{h,cpp}`). `Host::keyboard()` gives the shape (American, European, Japanese), the letters and what the
+  keyboard calls itself; the pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what
+  stands on a key.
+- Test: `fortuan_native_mouse_test --out DIR`.
+- Stream Decks, Loupedecks and other macro devices have a page of their own beside it: [macro-devices.md](macro-devices.md).
 
 ## Song key (24 Dec 2026)
 

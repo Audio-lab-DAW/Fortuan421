@@ -20,6 +20,8 @@
 #include "files/audio.h"
 #include "files/files.h"
 #include "zip.h"
+#include "midiwin/midiwin.h"
+#include "midiwin/sound.h"
 #include "frame/frame.h"
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
@@ -168,7 +170,7 @@ void testSchema(const std::string& out) {
       {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
       {"export", "Preset"}, {"export", "True-peak ceiling"}, {"export", "Tail (reverb and delay ring-out)"}, {"export", "Dither"},
       {"performance", "Lightest look"}, {"performance", "Frame limit"},
-      {"general", "Keyboard shortcuts"}, {"general", "What is new"}, {"layout", "Customise the buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
+      {"keys", "Shortcuts like"}, {"keys", "Keyboard"}, {"general", "What is new"}, {"layout", "Customise the buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
       {"performance", "Processing threads"}, {"look", "Grid after the song end"}};
   int found = 0;
   for (auto& w : want) {
@@ -218,7 +220,7 @@ void testSchema(const std::string& out) {
   check(hit("count-in", "midi.countBars") && hit("count-in", "midi.clickCount"), "Search: 'count-in' finds the Record and MIDI rows");
   check(hit("true-peak", "export.ceiling"), "Search: 'true-peak' finds the export ceiling");
   check(hit("pinch", "arrange.pinch"), "Search: 'pinch' finds Arrange › Trackpad pinch zooms");
-  check(hit("shortcuts", "help.shortcuts") && hit("update notes", "help.whatsNew"), "Search: the new windows have rows");
+  check(hit("shortcuts", "keys.set") && hit("azerty", "keys.layout") && hit("macros", "view.commandsTab") && hit("update notes", "help.whatsNew"), "Search: the new windows have rows");
   check(tabOf("performance.lightest") && tabOf("performance.lightest")->id == "performance", "Search: rows keep their tab");
 }
 
@@ -260,6 +262,19 @@ void testApplied(const std::string& out) {
   check(!o.fx && !o.picture && o.stripW == 120 && o.sendPre, "Mixer: rows change the strips");
   o.sends = true; A->mixer()->optsChanged();
   check(P.flag("mixer.showSends") && P.text("mixer.picture") == "0" && P.number("mixer.stripPx") == 120, "Mixer: its own menu writes the rows");
+  // what only menus and small windows had before (25 Dec 2026)
+  P.set("arrange.sections", Json(true)); P.set("arrange.tempoLane", Json(true)); P.set("arrange.autozoom", Json(true));
+  check(A->sectionRowOn && A->autoZoom && P.flag("arrange.tempoLane"), "Arrange: the section strip, the tempo lane and the tall selected track follow their rows");
+  P.reset("arrange.sections"); P.reset("arrange.tempoLane"); P.reset("arrange.autozoom");
+  check(!A->sectionRowOn && !A->autoZoom, "and go again");
+  P.set("automation.mode", Json("touch")); P.set("automation.glide", Json("500")); P.set("automation.simplify", Json(false));
+  check(A->autoMode == ui::ArrangeScreen::AutoRec::Touch && A->autoGlideMs == 500 && !A->autoSimplify, "Recording automation: the rows reach the arrangement");
+  P.reset("automation.mode"); P.reset("automation.glide"); P.reset("automation.simplify");
+  check(A->autoMode == ui::ArrangeScreen::AutoRec::Write && A->autoSimplify, "and go back");
+  P.set("arrange.snapEdges", Json(true)); check(A->snapOpt.edges, "Snap to clip edges"); P.reset("arrange.snapEdges");
+  P.set("capture.sound", Json("off")); check(midiwin::hub().sound.source() == midiwin::SoundBuffer::Off, "Capture keeps no sound");
+  P.reset("capture.sound"); check(P.text("capture.sound") == "mix", "and is asked for the mix again");
+  check(settingChoices()["project.newTemplate"].size() > builtinTemplates().size(), "New songs: every template can be chosen");
   P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
   P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
   P.set("look.reduceMotion", Json(false));
@@ -1278,8 +1293,8 @@ void testWindows(const std::string& out) {
   }
 
   r.fr().cmds.run("help.shortcuts");
-  check(r.layers() == 1 && r.findAny("Keyboard shortcuts") != nullptr, "Keys: window opens");
-  check(r.findAny(r.fr().cmds.find("clip.fade")->title) != nullptr, "Keys: lists Create fade or crossfade");
+  check(r.layers() == 1 && r.findAny("List of shortcuts") != nullptr && r.findAny("Shortcuts page") != nullptr, "Keys: Settings opens on Shortcuts");
+  check(r.findAny(r.fr().cmds.find("clip.fade")->title + ": " + r.fr().cmds.keysText("clip.fade")) != nullptr, "Keys: lists Create fade or crossfade");
   double msKeys = r.shot("keys");
   r.closeAll();
 
@@ -1653,7 +1668,7 @@ void testPages(const std::string& out) {
   r.app->newSong("");
   r.settle(0.3);
   auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
-  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0, apart = 0, beside = 0, twoLines = 0;
+  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0, apart = 0, beside = 0, twoLines = 0, crooked = 0;
   double slowest = 0;
   std::set<std::string> rowNames;
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.kind != SettingRow::Header) rowNames.insert(row.label);
@@ -1701,6 +1716,8 @@ void testPages(const std::string& out) {
               if (kids[i].get() != n->parent()) continue;
               const float gap = kids[i + 1]->winRect().left() - n->winRect().right();
               ++beside;
+              // name and control of a row stand at one height (Ilja, 25 Dec 2026: "it's hard to see at which height everything is")
+              if (const float off = std::fabs(kids[i + 1]->winRect().centerY() - n->winRect().centerY()); off > 1.01f) { ++crooked; std::printf("     name and control not at one height on %s: %s (%.1f points)\n", t.id.c_str(), d.c_str(), off); }
               if (n->winRect().height() > 24) { ++twoLines; std::printf("     a name on two lines on %s: %s (give it a short name: briefs() in settings_pics.cpp)\n", t.id.c_str(), d.c_str()); }
               if (gap > 12.5f || gap < -0.5f || n->winRect().width() > kNameMost + 1) { ++apart; std::printf("     control not right behind its name on %s: %s (%.1f points away, name %.1f wide)\n", t.id.c_str(), d.c_str(), gap, n->winRect().width()); }
             }
@@ -1808,6 +1825,7 @@ void testPages(const std::string& out) {
   check(cut == 0, "Pages in pictures: no name or value is cut short");
   check(moving == 0, "Pages in pictures: every page comes to rest, no frame is asked for while nothing moves");
   check(apart == 0 && beside > 150, "Pages in pictures: every control stands right behind the column of names (" + std::to_string(beside) + " rows)");
+  check(crooked == 0, "Pages in pictures: the name and the control of every row stand at one height");
   check(twoLines == 0, "Pages in pictures: every name of a row stands on one line at the full window");
   {  // the size of everything is the first row of the first tab, above all others (Ilja, 24 Dec 2026)
     const auto& first = settingsSchema().front();

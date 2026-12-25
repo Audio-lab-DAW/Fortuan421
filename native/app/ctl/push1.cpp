@@ -430,7 +430,7 @@ bool Push1::message(const uint8_t* b, size_t n) {
   } else if (c == 0x90 || c == 0x80) {
     touch(d1, c == 0x90 && d2 > 0);
   } else if (c == 0xA0 || c == 0xD0) {
-    if (fO.pressure == 0) return true;
+    if (fO.pressure == 0 || !fHub.pressure()) return true;
     const float v = (c == 0xA0 ? d2 : d1) / 127.f;
     if (c == 0xA0) {
       if (auto it = fPlayed.find(d1); it != fPlayed.end())
@@ -899,10 +899,10 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
   }
   else if (action == "tarm" && there) {  // Mute and Solo turn the arm buttons into mute or solo buttons
     if (fRow == 1) fM.setMute(t, !ts[t].mute);
-    else if (fRow == 2) fM.setSolo(t, !ts[t].solo);
-    else fM.setArm(t, !ts[t].arm);
+    else if (fRow == 2) fM.pressSolo(t, fShift);
+    else fM.pressArm(t, fShift);
   } else if (action == "tmute" && there) fM.setMute(t, !ts[t].mute);
-  else if (action == "tsolo" && there) fM.setSolo(t, !ts[t].solo);
+  else if (action == "tsolo" && there) fM.pressSolo(t, fShift);
   else if (action == "tstop" && there) fM.stopTrack(t);
   else if (action == "tempoUp" || action == "tempoDn") fM.setBpm(std::clamp(fM.bpm() + (action == "tempoUp" ? 1 : -1), 20.0, 999.0));
   else if (action == "stopall") {

@@ -1135,7 +1135,7 @@ void testMoving(const std::string& out) {
     // every other window
     for (const char* id : {"help.assistant", "note.generate", "ni.mixCheck", "audio.splitStems", "audio.voiceAi", "smp.panel", 
                            "inst.cortex.models", "ctl.mappings", "view.push", "plugins.list", "view.performance", "view.cpu", "mix.whereClipped", "app.palette",
-                           "help.shortcuts", "help.whatsNew", "app.about", "edit.undoHistory", "file.export", 
+                           "help.whatsNew", "app.about", "edit.undoHistory", "file.export", 
                            "capture.history", "view.chordMemory", "project.timeMachine"}) {
       if (!r.fr().cmds.find(id)) { std::printf("     (no command %s)\n", id); continue; }
       r.closeAll();

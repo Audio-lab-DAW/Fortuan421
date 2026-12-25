@@ -35,6 +35,7 @@ struct Icon {
   std::vector<IconPart> parts;
 };
 void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col);
+const Icon& chevronIcon();  // the small arrow of a button with a list
 
 // a button drawn in the page's look (its label child stays hidden; Button keeps clicks, keys, tips and on/off)
 class WebButton : public Button {
@@ -231,6 +232,23 @@ class CpuMeter : public Button {
   int fV = -1, fLeft = 0;
   bool fOnArrow = false, fHotArrow = false;
   double fAt = -1;
+};
+
+// MIDI In / Out Display (Settings > Record and MIDI): two small words with a light each. In: a message came from a keyboard or
+// controller. Out: one went to a control surface, or the MIDI clock runs. Drawn again only when a light goes on or off.
+class MidiLights : public Button {
+ public:
+  static constexpr float kW = 40, kLit = 0.14f;  // seconds a light stays on after the last message
+  MidiLights() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  void light(bool out);
+  bool lit(bool out) const { return fOn[out]; }
+  void wake(double now) override;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "MIDI In / Out lights"; }
+
+ private:
+  double fAt[2] = {-10, -10};
+  bool fOn[2] = {false, false};
 };
 
 // One row of the Map's switches (Ilja, 23 Dec 2026): not to be seen until the pointer is on it or near it. It keeps its room

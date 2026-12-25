@@ -417,7 +417,7 @@ bool oscApply(AppCore& app, const std::string& addr, double v) {
   if (addr == "/play") { if (!A->playing()) R.run("transport.play"); return true; }
   if (addr == "/stop") { R.run("transport.stop"); return true; }
   if (addr == "/record") { R.run("transport.record"); return true; }
-  if (addr == "/loop") { if ((v > 0.5) != (A->song() && A->song()->loopOn)) R.run("transport.loop"); return true; }
+  if (addr == "/loop") { bool on = false; double a, b; if (A->loopNow(on, a, b) && (v > 0.5) != on) R.run("transport.loop"); return true; }
   song::Song* S = songOf(app);
   if (!S) return false;
   if (addr == "/tempo") { S->setBpm(std::clamp(v, 20.0, 999.0)); A->edited(true); return true; }

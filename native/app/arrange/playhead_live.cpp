@@ -98,15 +98,11 @@ void ArrangeScreen::phAction(int i) {
   song::Song* S = fSong.get();
   const double b = fBeat;
   auto loopTo = [&](double a, double z) {
-    S->setLoop(true, a, z, true);
-    hRestoreLoop();
-    loopButton()->setOn(true);
-    fRuler->invalidate();
-    fTimeline->invalidate();
-    S->endGesture();
-    edited(false);
+    setLoopNow(true, a, z);
+    loopDone();
   };
   const double bar = std::max(1.0, S->sigs.pos(std::max(0.0, b)).len);
+  const LoopSpan L = loopSpan(this, 0, 1);
   switch (i) {
     case 0: {  // split here: what is selected, else the clips of the current track
       std::vector<std::string> ids = selected();
@@ -117,8 +113,8 @@ void ArrangeScreen::phAction(int i) {
       break;
     }
     case 1: addSectionAt(b); break;
-    case 2: loopTo(b, S->loopB > b + 1e-6 ? S->loopB : b + 4 * bar); break;  // the end stays where it is when it lies ahead
-    case 3: if (b > 1e-6) loopTo(S->loopB > S->loopA && S->loopA < b - 1e-6 ? S->loopA : std::max(0.0, b - 4 * bar), b); break;
+    case 2: loopTo(b, L.b > b + 1e-6 ? L.b : b + 4 * bar); break;  // the end stays where it is when it lies ahead
+    case 3: if (b > 1e-6) loopTo(L.has && L.a < b - 1e-6 ? L.a : std::max(0.0, b - 4 * bar), b); break;
     default: break;
   }
 }
@@ -223,11 +219,11 @@ const std::vector<ArrTimeline::PhRow>& ArrTimeline::phRows() const {
 
 SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
-  if (!fS->fSong || fS->fSong->liveOn || dock.linesMove()) return a;
+  if (!fS->fSong || fS->fSong->liveOn) return a;
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
-  if (fS->phFx.wide() || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
+  if (fS->phFx.wide() || fS->fRuler->loopGlow().ends() || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
   const float px = xOf(fS->fBeat), w = 10 + L.width;
   SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + w, a.bottom());
   return r.intersect(a) ? r : SkRect::MakeEmpty();
@@ -237,7 +233,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   song::Song* S = fS->fSong.get();
   const bool live = S->liveOn;
-  if (live) paintLivePlaying(c, x); else dock.paintOverlay(c);
+  if (live) paintLivePlaying(c, x);
   const ph::Look& L = fS->phLook;
   const ArrangeScreen::PhFx& F = fS->phFx;
   const ph::Now n = fS->phNow();
@@ -245,6 +241,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   const float h = ar.height(), px = LinePos::snap(this, xOf(fS->fBeat));
   const SkColor base = ph::baseColor(x.th, L);
   if (!live) {
+    if (fS->fRuler->loopGlow().ends()) drawLoopReach(c, this, loopSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fRuler->loopGlow(), 0, h);  // the end in the hand, through all tracks
     if (L.wash && n.play > 0.01f) {  // what has played since Play: from where it began, or from the loop's start after a jump back.
       // One plain rectangle in the overlay: nothing under it is painted again (on a graphics card it costs nothing to speak of)
       const double from = fS->fCursor <= fS->fBeat ? fS->fCursor : (S->loopOn && S->loopB > S->loopA && fS->fBeat >= S->loopA ? S->loopA : 0);
@@ -336,6 +333,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   const bool seen = px >= area().left() - 8 && px <= area().right() + 8, live = S->liveOn;
   fOffR.setEmpty();
   if (!live) {
+    drawLoopFill(c, x.th, this, loopSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fBeat, 0, R.a - 1);  // how far the pass has come
     if (n.rec) ph::recStrip(c, R, std::max(0.f, X(fS->phRecFrom())), std::min(W, px));  // what is recorded so far
     if (L.streak && F.jumpT >= 0) ph::streak(c, base, R, X(F.jumpFrom), X(F.jumpTo), 1 - float((x.now - F.jumpT) / ArrangeScreen::kPhStreak));
     // where Play starts from, when the playhead is somewhere else
@@ -381,7 +379,7 @@ bool ArrRuler::tick(double now) {
   ArrangeScreen::PhFx& F = fS->phFx;
   const float dt = fTickT >= 0 ? float(std::clamp(now - fTickT, 0.0, 0.05)) : 0.016f;
   fTickT = now;
-  bool busy = false, changed = false;
+  bool busy = false, changed = false, glows = false;
   auto ease = [&](float& v, float to, float rate) {
     if (v == to) return;
     v = Tween::instant ? to : to > v ? std::min(to, v + dt * rate) : std::max(to, v - dt * rate);
@@ -391,6 +389,8 @@ bool ArrRuler::tick(double now) {
   ease(F.play, fS->playing() || fS->fStarting ? 1.f : 0.f, 7);
   ease(F.grab, F.grabOn ? 1.f : 0.f, 9);
   ease(F.act, F.actOpen ? 1.f : 0.f, 8);
+  busy = fGlow.step(dt, glows) || busy;
+  if (glows) { invalidate(SkRect::MakeLTRB(area().left(), 0, area().right(), kRowA)); changed = true; }
   if (F.jumpT >= 0) {
     if (now - F.jumpT >= ArrangeScreen::kPhStreak) F.jumpT = -1; else busy = true;
     changed = true;
@@ -410,11 +410,17 @@ bool ArrRuler::tick(double now) {
   return busy;
 }
 
+void ArrRuler::glowAt(int at) {
+  if (at == fGlow.at) return;
+  fGlow.at = at;
+  fS->phKick();
+}
+
 void ArrRuler::wake(double now) {
   ArrangeScreen::PhFx& F = fS->phFx;
   if (fRestT < 0 || now + 1e-3 < fRestT) return;
   fRestT = -1;
-  if (!fS->phLook.actions || !F.grabOn || fPhDrag || fD != D::None || fS->fPhHeld || F.actOpen) return;
+  if (!fS->phLook.actions || !F.grabOn || fPhDrag || fHand.d != LoopHand::D::None || fZoom || fS->fPhHeld || F.actOpen) return;
   F.actOpen = true;
   fS->phKick();
 }
@@ -436,7 +442,7 @@ bool ArrRuler::phPointer(const PointerEvent& e, SkPoint p) {
   ArrangeScreen::PhFx& F = fS->phFx;
   const ph::Look& L = fS->phLook;
   if (e.kind == PointerEvent::Leave) { phLeave(); return false; }
-  if (fPhDrag || fD != D::None) {  // a drag is on: nothing hovers
+  if (fPhDrag || fHand.d != LoopHand::D::None || fZoom) {  // a drag is on: nothing hovers
     if (F.skim >= 0 || F.actOpen) { F.skim = -1; F.actOpen = false; F.actHot = -1; fS->phKick(); fS->playheadLookChanged(); }
     return false;
   }

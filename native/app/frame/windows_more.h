@@ -1,7 +1,6 @@
 // Fortuan Native (task NGP, worker "settings"): the small frame windows the stage 14 PR left out, and the wiring of the
 // Settings rows whose native code exists. One call from AppCore (installMore) registers the commands in the frame
 // Registry (so menus, the palette and Settings' Action rows run them) and the Prefs observers.
-//   - Keyboard shortcuts (#ovKeys): every key of the command Registry, by group, with a search field and conflicts.
 //   - CPU and frame box (#cpuPop): fps, UI ms, load and dropped frames of the last seconds (PerfRecorder), engine lines.
 //   - What is new (#uywM): desktop/update-notes.txt, compiled in, newest first.
 #pragma once
@@ -10,6 +9,7 @@
 #include <vector>
 
 #include "frame/frame.h"
+#include "frame/settings_keys.h"  // the keyboard shortcuts were a window here; now a tab of Settings
 
 namespace fn::frame {
 
@@ -22,14 +22,6 @@ struct MoreHooks {
 };
 void installMore(AppFrame& f, MoreHooks h);
 std::string snapForArrangement(const std::string& settingValue);  // "bar" -> "1 bar", "off" -> "Off", "1/8" -> "1/8"
-
-// ---- keyboard shortcuts
-struct KeyRow {
-  std::string group, title, keys, id;
-  bool conflict = false;  // another command has the same key
-};
-std::vector<KeyRow> keyRows(const Registry& r, const std::string& query = "");  // grouped, in registration order
-ui::View* openKeys(ui::Window& w, Registry& r, std::function<void()> openSettings);
 
 // ---- CPU and frame box
 struct CpuNumbers {

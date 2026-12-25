@@ -138,8 +138,8 @@ class FileServices {
   // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)
   void importSample(std::function<void(const std::string& id)> done);
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
-  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage = false);  // task NGP2: a drop on a track row (or on the Live page beside the song)
-  std::string placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err, bool livePage = false);  // the clip's id, "" = failed
+  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
+  std::string placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err);  // the clip's id, "" = failed
   bool readForSong(const std::string& path, Pcm& p, std::string& err);
   // asks what to do with the files first (rest/add_audio.cpp); not set = they are placed as they are
   std::function<void(std::vector<std::string> paths, int track, double beat)> addAudio;
@@ -169,6 +169,8 @@ class FileServices {
   std::string earlyLine() const { return fEarlySent; }  // tests
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
+  // tests: what the input would say, 0..1; below 0 = ask the engine
+  float testInput = -1;
   bool recording() const { return fRec != RecOff; }
   bool fDiscard = false;  // the recording that ends now is thrown away (rec.discard)
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
@@ -208,6 +210,9 @@ class FileServices {
   void slotSoundStart(const std::string& track, std::function<void(bool)> started);  // slot_sound.cpp
   void slotSoundStop(std::function<void(ui::SlotSound&&)> done);
   bool fSlotSound = false;                        // the recorder works for a slot of the Clips view
+  void recSigns();                      // the level of every track that records, for its header
+  bool fLevelAsked = false;
+  float fInLevel = 0;
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);
