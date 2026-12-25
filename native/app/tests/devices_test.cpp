@@ -1384,6 +1384,17 @@ int main(int argc, char** argv) {
       check(steps(kc.get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && kc.get("kp").num() == 2906, ("Keystone: the chord lane's chords one after the other, with the gap (" + steps(kc.get("tl")) + ")").c_str());
       check(steps(kt.get("tl")) == "4,17,5,144,6,0", ("Keystone: a track's notes as they sound, without muted notes and clips and what the clip cuts off (" + steps(kt.get("tl")) + ")").c_str());
       check(kn.get("tl").size() == 0 && kn.get("kp").num() == 2906, "Keystone: no track picked yet: the song's key");
+      // every device of scene::songNotesFx gets the same notes from the scene, with the key's root (engine/core/song_notes.h)
+      auto notesOf = [&](const std::string& p, const char* key) {
+        fm::Value f;
+        std::string e;
+        fm::json::read(R"({"id":"w1","type":"colny","on":true,"p":{)" + p + "}}", f, e);
+        const fm::Value q = sceneP(f, key);
+        return std::to_string((int)q.get("kp").num()) + " " + std::to_string((int)q.get("kr").num()) + " " + steps(q.get("tl"));
+      };
+      check(notesOf("", kE) == "2906 4 " && notesOf("", "none") == "4095 -1 ", ("Song notes: the song's key, or every note without one (" + notesOf("", kE) + ")").c_str());
+      check(notesOf(R"("src":"scale","root":"2","scale":"minor pentatonic")", kE) == "677 2 " && notesOf(R"("src":"off")", kE) == "4095 -1 ", "Song notes: an own scale; any note");
+      check(notesOf(R"("src":"chords")", kE) == "2906 4 " + steps(kc.get("tl")) && notesOf(R"("src":"track","srcT":"n")", kE) == "2906 4 " + steps(kt.get("tl")), "Song notes: the chord lane and a track, as Keystone has them");
       // one from a song of an older version: the engine never got a key and kept the notes of C major
       const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();
       const DeviceState ko = first(kOld);

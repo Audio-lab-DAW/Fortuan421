@@ -102,7 +102,7 @@ Value moveDevices(const Value& list, int d, bool onlyKeystone) {
     if (!p.isObj()) return f;
     auto root = [&](const char* k) { return with(f, "p", with(p, k, stepKey(p.get(k), d))); };
     const std::string scale = text(p.get("scale"));
-    if (ty == "kstone") return text(p.get("src")) == "scale" ? root("root") : f;
+    if (ty == "kstone" || fm::scene::songNotesFx(ty)) return text(p.get("src")) == "scale" ? root("root") : f;
     if (ty == "ftrack") {
       const Value ch = p.get("chains");
       const Value now = each(ch, [&](const Value& c) { const Value x = c.get("fx"), y = moveDevices(x, d, onlyKeystone); return y.sameNode(x) ? c : with(c, "fx", y); });
