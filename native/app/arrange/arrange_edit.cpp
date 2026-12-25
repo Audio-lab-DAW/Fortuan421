@@ -3100,6 +3100,18 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   if (phase == 2) { fMixer->alongEnd(ti); fSong->endGesture(); refreshButtons(); pushAuto(); if (onMix) onMix(); }
 }
 
+namespace {
+// the hand on a Web's knot (song/web.h): a number that jumps, and is 0 wherever nothing is written
+bool isHand(const std::string& pid) { return pid.size() > 3 && pid.compare(0, 2, "m:") == 0 && pid.compare(pid.size() - 3, 3, ":gk") == 0; }
+}  // namespace
+
+bool ArrangeScreen::pullKnobs(const std::vector<std::string>& pids) {
+  fPull = {pids.begin(), pids.end()};
+  if (!fSong || pids.empty() || !playing()) return false;
+  const song::Knob k = song::findKnob(fSong->shown().get("tracks"), pids[0]);
+  return k && writesAuto(k.ti);
+}
+
 ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase) {
   if (!fSong) return Touched::Free;
   const song::Knob k = song::findKnob(fSong->shown().get("tracks"), id);
@@ -3129,6 +3141,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
       fRec.last = v;
       auto it = fSong->pauto.find(id);
       if (it != fSong->pauto.end()) fRec.old = it->second;
+      if (fRec.old.empty() && isHand(id)) fRec.old.push_back(song::Pt());
       if (!fRec.old.empty()) {  // punch in from the old line
         song::Pt a; a.b = std::max(0.0, fRec.b0 - 1e-3); a.v = song::ptsAt(fRec.old, a.b, v);
         fRec.pts.push_back(a);
@@ -3215,7 +3228,7 @@ void ArrangeScreen::recFinish(double beat) {
   std::vector<song::Pt> pts = autoSimplify ? song::fitPts(fRec.pts, -1e9, 1e9, 0.01) : fRec.pts;
   double gEnd = p.b;
   if (!fRec.old.empty()) {  // glide back to the old line
-    song::Pt g; g.b = p.b + (autoMode == AutoRec::Touch ? autoGlideMs : 0) / 1000.0 * fSong->bpm / 60.0; g.v = song::ptsAt(fRec.old, g.b, p.v);
+    song::Pt g; g.b = p.b + (isHand(fRec.id) ? 1 : autoMode == AutoRec::Touch ? autoGlideMs : 0) / 1000.0 * fSong->bpm / 60.0; g.v = song::ptsAt(fRec.old, g.b, p.v);
     pts.push_back(g);
     gEnd = g.b;
   }

@@ -620,7 +620,8 @@ class ArrangeScreen : public View, public ClipsHost {
   enum class Touched { Free, Moved, Written };
   Touched touchKnob(const std::string& pid, double n, int phase);
   // one pull of the hand moves several knobs (a point in a plane): said before the first touch, all their lanes are written together
-  void pullKnobs(const std::vector<std::string>& pids) { fPull = {pids.begin(), pids.end()}; }
+  // Returns whether the song records them now
+  bool pullKnobs(const std::vector<std::string>& pids);
   // the Mixer's Throw (arrange/throw.cpp): the selected track sends into a return for as long as it is held; while the
   // song plays the throw is written on the track's send lane. One undo step.
   bool throwDown(const std::string& ret);

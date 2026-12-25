@@ -117,7 +117,7 @@ class DevicesDock : public ui::View {
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
   std::function<void(int track, const std::string& mod)> rainNotes;       // a Weather's drops as a clip
-  std::function<void(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on
+  std::function<bool(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on; true: they are recorded
   std::function<ui::DialLook(const std::string& pid)> look;
   std::function<double(double beat)> seconds;  // the song's seconds at a beat
   std::function<void(const std::string& pid)> showLane;

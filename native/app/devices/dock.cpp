@@ -162,7 +162,7 @@ DevicesDock::DevicesDock() {
     return touch ? touch(pid, n, phase) : 0;
   };
   fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
-  fHost.modPull = [this](const std::vector<std::string>& pids) { if (pullKnobs) pullKnobs(pids); };
+  fHost.modPull = [this](const std::vector<std::string>& pids) { return pullKnobs && pullKnobs(pids); };
   fHost.modMenu = [this](const std::string& pid, SkPoint at, ui::MenuItem note) { modMenu(pid, at, std::move(note)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
   static auto kind = [](const DeviceState& s) { return s.type == "vst3" ? plugKind(s) : s.type; };

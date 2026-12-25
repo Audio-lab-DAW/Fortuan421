@@ -243,7 +243,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       return;
     }
   };
-  fDevices->pullKnobs = [this](const std::vector<std::string>& pids) { fArr->pullKnobs(pids); };
+  fDevices->pullKnobs = [this](const std::vector<std::string>& pids) { return fArr->pullKnobs(pids); };
   fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
   fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
   fDevices->learnMacro = [this](int t, const std::string& id) { fArr->learnMacro(t, id); };
