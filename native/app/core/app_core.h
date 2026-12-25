@@ -103,6 +103,7 @@ class AppCore {
   void windowButton(WindowPart hot, bool down);  // the pointer is over / pressing one of the buttons drawn here
   void appShown(bool shown);
   void timeUp();  // Host::callLater
+  void nowAndThen();  // the buttons that move by themselves a few times a minute
   void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
@@ -286,6 +287,7 @@ class AppCore {
   void noteSession();           // the open song, its kept copy and the view, for the next start
   double fFrameLimit = 0, fDrawnAt = -1;
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
+  double fMoveDue = 0;      // when nowAndThen() has something to do; 0 = nothing waits
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
   // the Time Machine (core/song_versions.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one

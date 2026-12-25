@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "fn_version.h"
+#include "arrange/live_icons.h"
+#include "core/ui/notice_heard.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
@@ -938,6 +940,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
   frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
   frame::axolotlHost().front = mark->front;
+  fArr->onNowAndThen = [this] { nowAndThen(); };
+  fArr->bellButton()->urgent = [this] { return fFrame->notices.urgent(); };
+  ui::noticeHeard = [this](const std::string& text, int kind) {
+    fFrame->notices.heard(text, kind);
+    if (kind >= 2) fArr->bellButton()->ring();
+  };
   mark->settingsOpen = [this] {
     for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;
     return false;
@@ -1306,6 +1314,7 @@ AppCore::~AppCore() {
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
+  ui::noticeHeard = nullptr;
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;
@@ -1358,7 +1367,19 @@ void AppCore::systemLookChanged() {
   applyRates();
 }
 
+// the moves that come by themselves (the assistant's axolotl, the logo's wave, the bolt of Low latency mode): the platform
+// calls back once when the next one is due, so waiting costs no frame. Behind another app nothing waits
+void AppCore::nowAndThen() {
+  const double clock = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  fMoveDue = 0;
+  if (fInBack || !fArr) return;
+  const double in = fArr->nowAndThen(clock, !fComfort->idle());
+  fMoveDue = clock + in;
+  fHost.callLater(in);
+}
+
 void AppCore::timeUp() {
+  if (fMoveDue > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() >= fMoveDue - 0.02) nowAndThen();
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
@@ -1368,6 +1389,7 @@ void AppCore::timeUp() {
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
+  if (shown && fComfort) nowAndThen();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (shown && fDecks) fDecks->front();

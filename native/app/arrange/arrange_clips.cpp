@@ -24,8 +24,7 @@ void ArrangeScreen::layoutMode() {
   modesScroll();
   fModeTools->invalidate();
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
-  fLatBtn->setOn(latencyActive());
-  if (fMark) fMark->overlayMoved();  // its blue dot: Low latency mode
+  lowLatencyShows();
   frameStateChanged();
 }
 

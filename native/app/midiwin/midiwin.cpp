@@ -460,6 +460,11 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
       }
       return out;
     };
+    arr->heldNotes = [&h] {
+      std::vector<int> v;
+      for (const PlayedNote& n : h.ring.openNotes(h.now())) v.push_back(n.p);
+      return v;
+    };
     h.onChanged = [arr, alive = std::weak_ptr<bool>(arr->captureButton()->alive)] { if (!alive.expired()) arr->captureChanged(); };
     // task NGP2: Chord Match's pads (window and Push) sound on the track's instrument through 421Thalamus's live notes
     if (!h.noteOut)

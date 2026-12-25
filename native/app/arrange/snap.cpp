@@ -1,6 +1,7 @@
 // Fortuan Native (task W1-C): snap (see snap.h; the sums of Smart are in smart_snap.h). Nothing runs until something is dragged; the
 // list of places that pull is made once per drag.
 #include "arrange/snap.h"
+#include "arrange/live_icons.h"
 
 #include <algorithm>
 #include <cmath>
@@ -47,6 +48,7 @@ double ArrangeScreen::snapStep() const {
 void ArrangeScreen::snapHold(bool on, bool loop) {
   fSnapHeld = on;
   fSnapLoop = loop;
+  fMagnet->letGo();
   fSpots.clear();
   if (on) fSpots = snapSpots();
   else { fSnapRow = -1; fSnapHit = -1; guideTo({}); }
@@ -193,6 +195,7 @@ double ArrangeScreen::firstHitOf(const song::Clip& c) const {
 
 double ArrangeScreen::snapFound(double at, const SnapSpot* to, double line, const std::string& word) const {
   if (!fSnapHeld) return at;
+  fMagnet->snapped(at);
   if (!to && word.empty()) { guideTo({}); return at; }
   SnapGuide g{line, 0, 0, word.empty() && to ? to->word : word, true};
   auto top = [&](int t) { return rowTop(t) - fV.y0; };

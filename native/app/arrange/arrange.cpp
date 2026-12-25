@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "core/parts_live.h"
+#include "core/ui/notice_heard.h"
 #include "core/ui/win_tab.h"
 #include "core/ui/label_text.h"
 #include "files/audio.h"
@@ -926,7 +927,7 @@ void ArrangeScreen::reloadEngine() {
     hearLoaded();
     if (size_t p = res.find("\"rate\":"); ok && p != std::string::npos) dev::setSoundRate(std::atof(res.c_str() + p + 7));
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + utf8::cut(res, 120));
-    if (!ok && window()) window()->notify("421Thalamus could not load the song: " + utf8::cut(res, 200), 3);
+    if (!ok && window()) window()->notify("421Thalamus could not load the song: " + utf8::cut(res, 200), kMustSee);
     if (fReloadAgain) { fReloadAgain = false; reloadEngine(); }
   });
   wake();
@@ -1538,7 +1539,9 @@ bool ArrangeScreen::tick(double now) {
     // only move the playhead
     const bool numbers = !pl || (now - fLastMeterT >= 1 / 30.0 && onBeat);
     if (numbers) {
+      fClock->playing(pl);
       fClock->set(b, fSong.get());
+      curveStep(b, now);
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
       tabSignTo(b, now, pl);

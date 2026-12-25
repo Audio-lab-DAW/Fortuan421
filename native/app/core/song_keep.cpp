@@ -12,6 +12,7 @@
 #include <filesystem>
 
 #include "core/app_core.h"
+#include "core/ui/notice_heard.h"
 
 #include <atomic>
 #include <thread>
@@ -103,7 +104,7 @@ bool AppCore::keepSong(song::Song& song) {
   std::string err;
   const fs::path file = dir / u8(s->keepId + ".421");
   if (!s->saveCopy(str(file), err)) {
-    fUi.notify("Your unsaved work could not be kept: " + err + ". Save the song yourself first (Ctrl or Cmd + S).", 3);
+    fUi.notify("Your unsaved work could not be kept: " + err + ". Save the song yourself first (Ctrl or Cmd + S).", ui::kMustSee);
     return false;
   }
   Json j = Json::object();
@@ -362,7 +363,7 @@ void AppCore::songTick(bool leaving) {
   if (fFileSaveT < 0) fFileSaveT = t;
   if (p.flag("project.saveFile") && !s->path.empty() && t - fFileSaveT >= 600) {
     std::string err;
-    if (!s->save("", err)) fUi.notify("The song file could not be saved: " + err, 3);
+    if (!s->save("", err)) fUi.notify("The song file could not be saved: " + err, ui::kMustSee);
     fFileSaveT = t;
     showTabs();
   }

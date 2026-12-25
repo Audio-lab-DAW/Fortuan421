@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "arrange/auto_editor.h"
+#include "arrange/live_icons.h"
 #include "core/live_parts.h"
 #include "arrange/arrange.h"
 #include "arrange/notes_mark.h"
@@ -146,6 +147,8 @@ void ArrangeScreen::refreshButtons() {
     fBackBtn->setOn(off > 0);
     fBackBtn->invalidate();
   }
+  historySeen();
+  static_cast<BoxButton*>(fArchBtn)->holds(fSong->arch.size());
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
   fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
   frameStateChanged();

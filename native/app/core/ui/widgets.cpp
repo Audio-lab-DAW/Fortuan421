@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 4): see widgets.h.
 #include "core/ui/widgets.h"
+#include "core/ui/notice_heard.h"
 #include "core/ui/materials.h"
 #include "core/ui/menu_icons.h"
 
@@ -2284,7 +2285,8 @@ std::unique_ptr<View> makeTooltip(const std::string& text) {
   return t;
 }
 std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) {
-  auto t = std::make_unique<Toast>(text, kind, std::move(buttons), seconds);
+  if (noticeHeard) noticeHeard(text, kind);
+  auto t = std::make_unique<Toast>(text, std::min(kind, 3), std::move(buttons), seconds);
   t->movable = false;
   return t;
 }

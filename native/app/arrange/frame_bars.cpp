@@ -5,6 +5,7 @@
 #include "core/parts_live.h"
 #include "arrange/live_row.h"
 #include "arrange/frame_bars.h"
+#include "arrange/live_icons.h"
 #include "arrange/mouse_tools.h"
 
 #include <algorithm>
@@ -39,8 +40,6 @@ namespace {
 
 // ---------------------------------------------------------------------------------------------- the page's icons
 const Icon kSamples{16, {{"M2 8v0M4.4 5.5v5M6.8 3v10M9.2 6v4M11.6 4.5v7M14 7.2v1.6", 1.5f}}};
-const Icon kBrowser{16, {{"M2.5 3v10M5.5 3v10M8.5 3.4l3.6 9.4", 1.6f}}};  // books on a shelf
-const Icon kMagnet{16, {{"M4.3 3v5.6a3.7 3.7 0 0 0 7.4 0V3", 3.2f}}};
 const Icon kOverlap{16, {{"M3 2.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f},
                          {"M8 6.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f}}};
 const Icon kChevron{10, {{"M2.5 4l2.5 2.5L7.5 4", 1.4f}}};
@@ -60,17 +59,10 @@ const Icon kMarqueeTool{16, {{"M8 1.5v13M1.5 8h13M4.5 4.5h7v7h-7z", 1.4f}}};
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
-const Icon kTime{16, {{"M2.6 8A5.4 5.4 0 1 0 4.2 4.2", 1.6f}, {"M1.8 2.6v2.6h2.6", 1.6f}, {"M8 5v3.2l2.1 1.4", 1.6f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
-const Icon kBell{20, {{"M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 17.5h3", 1.6f}}};
 // an automation line and an arrow back to it
 const Icon kBackAuto{16, {{"M2 13l3.5-4 3 2L14 5", 1.7f}, {"M9.5 2.5H4.5a2 2 0 0 0 0 4H6", 1.5f}, {"M7.8 .8 9.8 2.5 7.8 4.2", 1.5f}}};
 const Icon kAuto{16, {{"M2 12l3.5-5 3 3L14 3", 1.7f}}};
-const Icon kArchive{16, {{"M2 3.5h12v3H2zM3 6.5v6.5h10V6.5M6.5 9h3", 1.4f}}};
-const Icon kAxolotl{20, {{"M5.3 9.6Q3.5 8.3 3.4 6.1M4.8 11.3Q2.7 10.9 1.7 9.2M5.3 13.2Q3.3 13.9 2 13M14.7 9.6Q16.5 8.3 16.6 6.1M15.2 11.3Q17.3 10.9 18.3 9.2M14.7 13.2Q16.7 13.9 18 13", 1.4f},
-                         {"M15.2 11.4a5.2 3.9 0 1 1-10.4 0a5.2 3.9 0 1 1 10.4 0z", 1.6f},
-                         {"M8.75 10.9a.85 .85 0 1 1-1.7 0a.85 .85 0 1 1 1.7 0zM12.95 10.9a.85 .85 0 1 1-1.7 0a.85 .85 0 1 1 1.7 0z", 0},
-                         {"M8.8 12.9q1.2.7 2.4 0", 1.1f}}};
 const Icon kLocL{16, {{"M3 2h2v12H3zM5 2l8 0-8 6z", 0}}};
 const Icon kLocR{16, {{"M11 2h2v12h-2zM11 2H3l8 6z", 0}}};
 const Icon kHome{16, {{"M3.5 3v10M12.5 3.5 6 8l6.5 4.5z", 1.6f}}};
@@ -79,16 +71,12 @@ const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
 const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
                       {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
-const Icon kPianoKeys{16, {{"M3.1 2.5h9.8a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H3.1a1.6 1.6 0 0 1-1.6-1.6V4.1a1.6 1.6 0 0 1 1.6-1.6z", 1.3f}, {"M5.8 3v10M10.2 3v10", 1.1f},
-                          {"M4.5 3h2.6v5.6H4.5zM8.9 3h2.6v5.6H8.9z", 0}}};
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
 const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 // the bar's switches as icons (Ilja, 24 Dec 2026)
 const Icon kLiveParts{16, {{"M1.8 5.2h3v5.6h-3zM11.2 5.2h3v5.6h-3z", 1.2f}, {"M6.5 5.2h3v5.6h-3z", 0}}};                      // Live: three parts, the middle one plays
-const Icon kBolt{16, {{"M9.3 1.8 3.8 9h3.9l-1 5.2L12.2 7H8.3z", 1.4f}}};                                   // Low latency mode
-const Icon kAutoCurve{16, {{"M1.6 11.2c2.6 0 2.8-6.6 5.4-6.6 1.5 0 2.1 1.5 2.8 2.9", 1.6f}}};             // Record automation: a lane; its red ring is drawn on it
 const Icon kModeWrite{16, {{"M3 13l.9-3.3 6.9-6.9 2.4 2.4-6.9 6.9z", 1.4f}, {"M9.4 4.2l2.4 2.4", 1.4f}}};  // a pen: it writes all the time
 const Icon kModeTouch{16, {{"M9.6 8a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z", 0}, {"M4.6 11.6a5 5 0 0 1 0-7.2M11.4 4.4a5 5 0 0 1 0 7.2", 1.4f}}};  // a touch: only while held
 const Icon kModeLatch{16, {{"M4.3 7.4h7.4v5.6H4.3z", 1.4f}, {"M5.9 7.4V5.5a2.1 2.1 0 0 1 4.2 0v1.9", 1.4f}}};  // a lock: it keeps the last value
@@ -532,7 +520,14 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   if (style == Seg && !first && ground == Own) c->drawRect(SkRect::MakeXYWH(b.left(), b.top(), 1, b.height()), fillP(shaded(th.panel)));
 }
 
-SkColor WebButton::flatOn(const Theme& th) const { return SkColorSetA(litColor(th, litTop), 255); }
+SkColor WebButton::flatOn(const Theme& th) const {
+  const SkColor own = SkColorSetA(litColor(th, litTop), 255);
+  return tinted ? mix(own, shaded(th.strip), 0.24f) : own;
+}
+
+void WebButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) const {
+  if (fIcon) drawIcon(c, *fIcon, r, ink);
+}
 
 void WebButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
@@ -575,17 +570,17 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
 // its icon and words
 void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   const SkRect b = bounds();
-  const bool flat = x.th.flat, solid = flat && on && style != Lcd;
+  const bool flat = x.th.flat, solid = flat && on && style != Lcd, art = fIcon || pictured;
   const SkColor onCol = solid ? inkOn(flatOn(x.th)) : onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
   // flat: writing on a bar is the label grey and comes up to the text's own under the pointer; a colour of its own stays
   const bool quiet = flat && !on && chroma(ink) < 40;
   const SkColor quietInk = hovered() || ground == Own ? x.th.ink : x.th.lab;
   SkColor ic = calmC(on && (onInk || solid) ? onCol : quiet ? quietInk : pageC(ink));
   if (!enabled()) ic = withAlpha(ic, 0.4f);
-  if (stacked && fIcon) {
+  if (stacked && art) {
     if (extra) extra(c, x, b);
     const float cx = b.centerX();
-    drawIcon(c, *fIcon, SkRect::MakeXYWH(std::round(cx - 7), b.centerY() - 12, 14, 14), ic);
+    picture(c, x, SkRect::MakeXYWH(std::round(cx - 7), b.centerY() - 12, 14, 14), ic);
     if (const std::string& name = fLabel->text(); !name.empty()) {
       const SkFont tf = x.text.inter(600, 7.5f);
       SkColor tc = on && (onInk || solid) ? onCol : flat ? x.th.lab : calmC(pageC(tinyInk));
@@ -597,13 +592,13 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   std::string t = showText ? fLabel->text() : std::string();
   const SkFont f = x.text.inter(flat && !solid ? 400 : textWeight, textSize);
   float tw = t.empty() ? 0 : utf8::width(f, t);
-  const float is = fIcon ? 15.f : 0, gap = fIcon && !t.empty() ? 5.f : 0, cw = chevron ? 13.f : 0;
+  const float is = art ? 15.f : 0, gap = art && !t.empty() ? 5.f : 0, cw = chevron ? 13.f : 0;
   float total = is + gap + tw + cw;
   float x0 = std::round(b.centerX() - total / 2);
   if (extra) extra(c, x, b);
-  if (fIcon) { drawIcon(c, *fIcon, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic); x0 += is + gap; }
+  if (art) { picture(c, x, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic); x0 += is + gap; }
   if (!t.empty()) {
-    SkColor tc = fIcon && !flat ? calmC(pageC(textInk)) : ic;
+    SkColor tc = art && !flat ? calmC(pageC(textInk)) : ic;
     if (!enabled()) tc = withAlpha(tc, 0.4f);
     utf8::draw(c, t, x0, b.centerY() + textSize * 0.36f, f, fillP(tc));
     x0 += tw;
@@ -951,8 +946,19 @@ void ArrClock::stripRects(SkRect& a, SkRect& b) const {
   b = fStacked ? a : SkRect::MakeLTRB(kBarW + kBetween + 7, h - 6, kWide - 7, h - 2);  // stacked: one strip for both
 }
 
-bool ArrClock::tick(double) {
-  if (std::fabs(fPend) < 0.05) { fPos = std::fmod(fPos + fPend + stripSpan(), stripSpan()); fPend = 0; return false; }
+void ArrClock::playing(bool on) {
+  if (fOrbit.aim(on ? 1.f : 0.f, 0.7)) animate();
+}
+
+SkRect ArrClock::signRect() const { return fStacked ? SkRect::MakeLTRB(3, 13, 30, 27) : SkRect::MakeXYWH(kBarW + kBetween + 2, 1, 32, 24); }
+
+bool ArrClock::tick(double now) {
+  fNow = now;
+  const bool turns = fOrbit.pend || fOrbit.w.dur > 0;
+  bool more = fOrbit.step(now);
+  if (!more) fOrbit.w.dur = 0;
+  if (turns) invalidate(signRect());
+  if (std::fabs(fPend) < 0.05) { fPos = std::fmod(fPos + fPend + stripSpan(), stripSpan()); fPend = 0; return more; }
   const double st = std::clamp(fPend * 0.22, -3.0, 3.0);
   fPend -= st;
   fPos = std::fmod(fPos + st + stripSpan(), stripSpan());
@@ -965,6 +971,7 @@ bool ArrClock::tick(double) {
 
 void ArrClock::set(double beat, const song::Song* S) {
   beat = std::max(0.0, beat);
+  fBeat = beat;
   const bool flat = !S || S->sigs.flat();
   std::string a = barsText(beat, flat ? nullptr : &S->sigs), t = clockText(S ? S->tempo.secOf(beat) : beat / 2, fFormat);
   int six = int(std::fmod(beat, 4) * 4), cells = 16, per = 4;
@@ -1021,11 +1028,12 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   const bool flat = x.th.flat;
   const SkColor amber = flat ? x.th.warn : pageC(0xfff5a742), word = flat ? x.th.mut : pageC(0xff7c8190), mark = flat ? x.th.dis : pageC(0xff5d6270), ink = lcdInk(x.th);
   const SkFont num = x.text.inter(600, 12.5f);
+  const float turn = Tween::instant ? 0 : (float)std::fmod(fBeat / 16, 1.0);  // once round in four bars
   if (fStacked) {  // PT2: one box, the bars on top and the time under them
     drawLcd(c, SkRect::MakeWH(kStack, b.height()));
     const SkFont lab = x.text.inter(flat ? 600 : 700, 7.5f);
     utf8::draw(c, "BAR", 8, 12, lab, fillP(amber));
-    utf8::draw(c, "T+", 8, 22.5f, lab, fillP(amber));
+    drawTimeSign(c, x, {{16.5f, 19.8f}, {8 + utf8::width(lab, "T+") - utf8::width(lab, "+") / 2, 22.5f - 7.5f * 0.36f}, 3.1f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
     utf8::drawDigits(c, fBars, kStack - 9 - utf8::digitsWidth(num, fBars), 12.5f, num, fillP(ink));
     const SkFont tf = x.text.inter(600, 10);
     utf8::drawDigits(c, fTime, kStack - 9 - utf8::digitsWidth(tf, fTime), 22.5f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
@@ -1051,7 +1059,8 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
     static const char* const kBarWords[] = {"bar", "beat", "16th", "tick"};
     static const float kBarWide[] = {27, 17, 17, 27};
     row(11, fBars, kBarWords, kBarWide, 4);
-    utf8::draw(c, "T+", tm.left() + 9, 14, x.text.inter(flat ? 600 : 700, 9.5f), fillP(amber));
+    const SkFont tf = x.text.inter(flat ? 600 : 700, 9.5f);
+    drawTimeSign(c, x, {{tm.left() + 18, 12.5f}, {tm.left() + 9 + utf8::width(tf, "T+") - utf8::width(tf, "+") / 2, 14 - 9.5f * 0.36f}, 4.4f, 9.5f}, fOrbit.at(fNow), turn, amber, ink);
     // hours, minutes, seconds and milliseconds; minutes first without hours; frames with timecode
     static const char* const kHms[] = {"h", "min", "sec", "ms"}, * const kMs[] = {"min", "sec", "ms"}, * const kTc[] = {"h", "min", "sec", "fr"};
     static const float kHmsWide[] = {18, 18, 18, 25}, kMsWide[] = {25, 18, 25}, kTcWide[] = {18, 18, 18, 18};
@@ -1263,7 +1272,8 @@ void ArrangeScreen::buildTopBar() {
   };
   // the Browser (the devices dock's drawer: instruments, effects, presets, samples, favourites and tags)
   WebGroup* gs = group(83);
-  auto* smp = gs->add<WebButton>("Browser", &kBrowser, [this] { if (onSamples) onSamples(); });
+  auto* smp = fShelfB = gs->add<ShelfButton>("Browser", [this] { if (onSamples) onSamples(); });
+  smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
   smp->first = true;
   smp->grow();
   smp->tip = "Browser: instruments, effects, every preset, your samples, the Stash with clips you keep out of the song, your favourites and colour tags";
@@ -1298,7 +1308,7 @@ void ArrangeScreen::buildTopBar() {
   re->onRightClick = steps(re, 1);
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
-  auto* tm = gm->add<WebButton>("", &kTime, [this] { if (onTimeMachine) onTimeMachine(); });
+  auto* tm = fHistB = gm->add<HistoryButton>([this] { if (onTimeMachine) onTimeMachine(); });
   tm->onRightClick = steps(tm, -1);
   tm->first = true;
   tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
@@ -1321,12 +1331,12 @@ void ArrangeScreen::buildTopBar() {
              {r.right() - 180, r.bottom() + 2});
   };
   WebGroup* gb = group(32);
-  auto* bell = gb->add<WebButton>("", &kBell, [this] { if (runCmd) runCmd("view.notifications"); });
+  auto* bell = fBell = gb->add<BellButton>([this] { if (runCmd) runCmd("view.notifications"); });
   bell->first = true;
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : {smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : std::initializer_list<WebButton*>{smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 81, false, smp, true);
@@ -1387,7 +1397,7 @@ void ArrangeScreen::buildFloats() {
   };
   fCorner = fHeadTools->add<ArrCorner>(this);
   WebGroup* ga = group(fHeadTools, 42);
-  auto* arch = ga->add<WebButton>("", &kArchive, [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
+  auto* arch = ga->add<BoxButton>([this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
   fArchBtn = arch;
   arch->first = true;
   arch->grow();
@@ -1425,8 +1435,8 @@ void ArrangeScreen::buildFloats() {
   gv->setHidden(!liveParts);  // the switch is put away with its views (core/live_parts.h)
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
-  fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
-  auto* snapB = static_cast<WebButton*>(fSnapBtn);
+  auto* snapB = fMagnet = gg->add<MagnetButton>("Grid");
+  fSnapBtn = snapB;
   snapB->first = true;
   snapB->chevron = true;
   snapB->grow();
@@ -1553,7 +1563,7 @@ void ArrangeScreen::buildBottom() {
   logo->onRightClick = [this, logo] { logoMenu(logo); };
   logo->lowLatency = [this] { return latency == 0 ? 0 : latencyActive() ? 2 : 1; };
   // the assistant: a speech bubble with the axolotl in it, bigger than before; under the pointer it says "Ask"
-  auto* ai = bar->add<AskButton>(&kAxolotl, [this] { if (runCmd) runCmd("help.assistant"); });
+  auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
   ai->height(30);
   ai->tip = "Ask Axolotl, the assistant";
@@ -1580,8 +1590,8 @@ void ArrangeScreen::buildBottom() {
   auto* kb = gk->add<View>();
   kb->row().alignItems(3).grow();
   kb->tip = "Computer keyboard piano";
-  auto half = [&](const Icon* ic, const char* command, const char* tip) {
-    auto* b = kb->add<WebButton>("", ic, [this, command] { if (runCmd) runCmd(command); frameStateChanged(); });
+  auto half = [&](WebButton* b, const char* command, const char* tip) {
+    b->onClick = [this, command] { if (runCmd) runCmd(command); frameStateChanged(); };
     b->grow();
     b->onInk = 0xff4cc9f0;
     b->onFn = [this, command] { return cmdOn && cmdOn(command); };
@@ -1589,9 +1599,10 @@ void ArrangeScreen::buildBottom() {
     b->cmd = command;
     return b;
   };
-  auto* kbPlay = half(&kKeys, "keyboard.play", "Play notes with the computer's keyboard: on or off, also while the window is hidden");
+  auto* kbPlay = half(kb->add<WebButton>("", &kKeys), "keyboard.play", "Play notes with the computer's keyboard: on or off, also while the window is hidden");
   kbPlay->first = true;
-  auto* kbWin = half(&kPianoKeys, "view.keyboard", "Show or hide the keyboard piano window");
+  fKeysLit = kb->add<KeysButton>(nullptr);
+  auto* kbWin = half(fKeysLit, "view.keyboard", "Show or hide the keyboard piano window");
   fKeysB = kbWin;
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
@@ -1714,19 +1725,15 @@ void ArrangeScreen::buildBottom() {
   back->onFn = [] { return true; };  // it only shows while it has something to bring back
   back->litTop = 0xffffaa3c;
   back->ink = back->onInk = back->textInk = 0xff17120a;
-  auto* ar = ga->arm = ga->add<WebButton>("Auto", &kAutoCurve, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
+  auto* ar = ga->arm = fCurve = ga->add<CurveButton>("Auto", [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
   fRecBtn = ar;
   ar->stacked = true;
   ar->ink = 0xffdcdee6;
   ar->onInk = 0xffffb3b3;
   ar->litTop = SkColorSetARGB(60, 255, 90, 90);
-  // a lane with a red ring at its end: ready. A red dot and "Writing": every control moved while the song plays is written down
-  ar->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
-    const bool on = autoRec != AutoRec::Off;
-    SkPaint dot = fillP(on && flatLook() ? inkOn(0xffff5a5a) : calmC(pageC(0xffff5a5a)));  // the flat look: the whole button is red then
-    if (!on) { dot.setStroke(true); dot.setStrokeWidth(1.4f); }
-    c->drawCircle(std::round(b.centerX() - 7) + 11.4f, b.centerY() - 12 + 9.6f, on ? 2.9f : 2.3f, dot);
-  };
+  // the automation that plays now, with a red ring at its end: ready. A red dot and "Writing": every control moved while the
+  // song plays is written down, and while that happens the dot is a red pen (Ilja, 25 Dec 2026)
+  ar->tinted = true;
   ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
   ar->onRightClick = [this, ar] {
     std::vector<MenuItem> items = autoMenuItems();
@@ -1784,8 +1791,7 @@ void ArrangeScreen::buildBottom() {
   // Spectrum and Low latency mode: icons with their names in very small text. They stand on the bar
   // (Ilja, 24 Dec 2026); Settings > Look can send them to the second row.
   WebGroup* gs = group(50 + 64 + 2);
-  auto chip = [&](const char* text, const Icon* ic, float w, std::function<void()> f) {
-    auto* b = gs->add<WebButton>(text, ic, std::move(f));
+  auto dress = [](WebButton* b, float w) {
     b->stacked = true;
     b->width(w);
     b->height(26);
@@ -1793,12 +1799,14 @@ void ArrangeScreen::buildBottom() {
     b->onInk = 0xff8fb8ff;
     return b;
   };
+  auto chip = [&](const char* text, const Icon* ic, float w, std::function<void()> f) { return dress(gs->add<WebButton>(text, ic, std::move(f)), w); };
   auto* sp = chip("Spectrum", &kSpectrum, 50, [this] { toggleSpectrum(); });
   fSpecBtn = sp;
   sp->first = true;
   sp->onFn = [this] { return analysers.isOpen(); };
   sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Also in the Map's menu";
-  auto* lat = chip("Low latency", &kBolt, 64, nullptr);
+  fBolt = gs->add<BoltButton>("Low latency", nullptr);
+  auto* lat = dress(fBolt, 64);
   fLatBtn = lat;
   lat->menuMark = false;  // its name takes the corner; the tip tells of the right-click
   lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Right-click: when it acts, the buffer size, and reduced latency when monitoring";
@@ -1995,7 +2003,12 @@ void ArrangeScreen::mixerLook(const std::string& id) {
   if (fTransport) fTransport->relayout();
 }
 
-void ArrangeScreen::captureChanged() { fCapture->refresh(); }
+void ArrangeScreen::captureChanged() {
+  fCapture->refresh();
+  uint32_t keys = 0;
+  if (heldNotes) for (int p : heldNotes()) keys |= KeysButton::keyOf(p);
+  fKeysLit->hold(keys);
+}
 
 // right-click on the loop's start or end: every part of the song, the looped one ticked
 void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {

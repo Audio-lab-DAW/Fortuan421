@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 16): see files.h.
 #include "files/files.h"
+#include "core/ui/notice_heard.h"
 #include "pianoroll/midi_file.h"
 
 #include <algorithm>
@@ -939,7 +940,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     if (fs::path(p).extension() != ".421") p += ".421";
     std::string err;
     song::Song& s = *fArr->song();
-    if (!s.save(p, err)) { fWin.notify("Could not save: " + err, 3); if (done) done(false); return; }
+    if (!s.save(p, err)) { fWin.notify("Could not save: " + err, ui::kMustSee); if (done) done(false); return; }
     s.name = fs::path(p).stem().string();
     if (onSavedAs) onSavedAs();
     fFrame.session.project = p;

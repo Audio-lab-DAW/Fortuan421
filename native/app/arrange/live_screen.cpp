@@ -68,8 +68,7 @@ void ArrangeScreen::livePartsChanged() {
   if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
   if (fLiveBtn) fLiveBtn->setOn(on);
   if (fLatBtn && fLatBtn->on() != latencyActive()) {  // Low latency goes with Live
-    fLatBtn->setOn(latencyActive());
-    if (fMark) fMark->overlayMoved();  // its blue dot
+    lowLatencyShows();
     fTimeline->dropPictures();
   }
   // the view goes to the part when it starts to play, not at every note that is edited in it
