@@ -609,7 +609,6 @@ class PrCanvas : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool tick(double now) override;   // the loop's ends light up
-  void hoverChanged() override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
