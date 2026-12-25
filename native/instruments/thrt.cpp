@@ -27,7 +27,7 @@ namespace al {
 namespace inst {
 namespace {
 
-constexpr int CMAX = 128, NV = 8, VOICES = 6, SING = 5, RING = 512;
+constexpr int CMAX = 128, NV = 8, VOICES = 6, CHOIR = 5, RING = 512;
 
 enum K { FRONT, OPEN, LIPS, TIP, NOSE, SQZ, SIZE, WALLS, SLIDE, KEYF, PRESS, VOICE, BREATH, RASP, HUMAN, VIB, VRATE, VDEL, SINGERS, SPREAD, WIDTH, TALK, TRATE, CUT, SUB, ATT, DEC, SUS, REL, GLIDE, SCOOP, SPACE, VSENS, SEED, TUNE, FINE, GAIN, kN };
 struct Glide { double v = 0, t = 0; void go(double c) { v = t + (v - t) * c; if (std::fabs(v - t) < 1e-9) v = t; } };
@@ -44,17 +44,17 @@ struct Singer {
 struct Voice {
     bool on = false, rel = false, kill = false; int key = 60; double vel = .8; unsigned long born = 0;
     double t = 0, L = 1, killG = 1, note = 60, noteT = 60, size = 17, press = .4, breath = 0, rasp = 0, amp = 0, hiss = 0; bool fresh = true;
-    int nSing = 1, sect = tract::NS; bool light = false; tract::Limbs limbs; Singer s[SING]; uint32_t seed = 1;
+    int nSing = 1, sect = tract::NS; bool light = false; tract::Limbs limbs; Singer s[CHOIR]; uint32_t seed = 1;
     double f1[2][2] = {}, g = 0, subPh = 0, subInc = 0, subG = 0, out = 0; int pos = CMAX; float oL[CMAX] = {}, oR[CMAX] = {};
 
     double sizeNow(const Now& N) const { return dsp::clamp(N.v[SIZE] * std::exp2(-(note - 57) / 12 * N.v[KEYF] / 100), 4, 60); }
     void begin(const Now& N, int ky, double vl, unsigned long b, double fromNote) {
         on = true; rel = kill = false; key = ky; vel = vl; born = b; t = 0; killG = 1; noteT = ky; note = fromNote - N.v[SCOOP]; if (N.v[SCOOP] == 0) note = fromNote; pos = CMAX; fresh = true; limbs.first = true;
         L = 1; amp = 0; subPh = subInc = subG = 0; std::memset(f1, 0, sizeof f1); seed = tract::dice((uint32_t)b * 2654435761u + (uint32_t)N.v[SEED]);
-        nSing = std::max(1, std::min(SING, (int)std::lround(N.v[SINGERS]))); size = sizeNow(N); press = N.v[PRESS] / 100;
+        nSing = std::max(1, std::min(CHOIR, (int)std::lround(N.v[SINGERS]))); size = sizeNow(N); press = N.v[PRESS] / 100;
         // one or two singers: 44 pieces at twice the rate (the tube's clock between 73 and 150 kHz). A choir: half as many at half the rate, a quarter of the work each
         light = nSing > 2; sect = light ? (size < 17.5 ? tract::NS / 2 : size > 35 ? tract::NS * 2 : tract::NS) : size < 10.5 ? tract::NS / 2 : size > 21 ? tract::NS * 2 : tract::NS;
-        static const double off[SING][SING] = {{0}, {-1, 1}, {0, -1, 1}, {-.4, .4, -1, 1}, {0, -.55, .55, -1, 1}};
+        static const double off[CHOIR][CHOIR] = {{0}, {-1, 1}, {0, -1, 1}, {-.4, .4, -1, 1}, {0, -.55, .55, -1, 1}};
         for (int i = 0; i < nSing; i++) {
             Singer& q = s[i]; q.tube.begin(sect); q.half.reset(); std::memset(q.ring, 0, sizeof q.ring); q.w = 0; q.rd = 0; q.had = 0; q.on = true; q.r.s = tract::dice(seed + (uint32_t)i * 77 + 5) | 1; q.cyc = 0; q.lp = q.hp = 0; q.rasp = 0; q.back = .95;
             q.ph = nSing == 1 ? .3 : std::fabs(q.r.uni()); q.inc = 0; q.vph = std::fabs(q.r.uni()) * (i > 0); q.drift = q.driftT = q.r.uni(); q.jit = 0; q.amp = 1;
@@ -97,7 +97,7 @@ struct Voice {
         for (int i = 0; i < CT; i++) { q.had -= r; oneOut[i] = FK.read(q.ring, RING - 1, q.w, q.had); }
     }
     static double COS(double turns) { return std::cos(dsp::TAU * turns); }
-    double hiss_[SING] = {};
+    double hiss_[CHOIR] = {};
 
     void tick(const Now& N) {
         const int CT = N.ct; pos = CMAX - CT; const double dt = CT / N.sr;
