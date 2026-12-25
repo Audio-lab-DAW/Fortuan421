@@ -238,6 +238,7 @@ const BarLine kBar[] = {
     item("Lattice", "fx.latt.add"),
     item("Prism", "fx.prism.add"),
     item("Synapse", "fx.snps.add"),
+    item("Tide", "fx.tide.add"),
     line(),
     item("Device from a File…", "device.import"),
     end(),

@@ -270,6 +270,12 @@ void FileServices::installRecord() {
     }
     if (on) fNotes.noteOn(track, p, v, beat, pass); else fNotes.noteOff(track, p, beat, pass);
   };
+  fArr->onPlayedExpr = [this](const std::string& track, int p, bool bend, float v, double age) {
+    if (fRec != RecOn || std::find(fRecNotes.begin(), fRecNotes.end(), track) == fRecNotes.end()) return;
+    auto* sink = midiwin::hub().sink;
+    int pass = 0;
+    if (sink) { const double beat = sink->heard(age, &pass); fNotes.expr(track, p, bend, v, beat, pass); }
+  };
   auto C = [this](const char* id, const char* title, const char* kw, std::function<void()> run, std::function<bool()> on = nullptr) {
     frame::CommandDef d;
     d.id = id; d.title = title; d.group = "Transport"; d.keywords = kw; d.run = std::move(run); d.checked = std::move(on);
@@ -345,6 +351,7 @@ void FileServices::uninstallRecord() {
   midiwin::hub().keepInput = nullptr;
   if (!fArr) return;
   fArr->onArmed = nullptr;
+  fArr->onPlayedExpr = nullptr;
   fArr->onArmMenu = nullptr;
   fArr->recordOver = nullptr;
   fArr->takeRunning = nullptr;

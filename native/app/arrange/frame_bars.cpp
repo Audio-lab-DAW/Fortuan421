@@ -1039,6 +1039,38 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(a, fillP(ac));
 }
 
+void MidiLights::light(bool out) {
+  if (!window() || hidden()) return;
+  fAt[out] = window()->now();
+  if (fOn[out]) return;  // the wake that is due puts it out, or asks again
+  fOn[out] = true;
+  invalidate();
+  wakeAt(fAt[out] + kLit);
+}
+
+void MidiLights::wake(double now) {
+  double due = -1;
+  for (int i = 0; i < 2; ++i) {
+    if (!fOn[i]) continue;
+    const double at = fAt[i] + kLit;
+    if (now >= at - 0.002) { fOn[i] = false; invalidate(); }
+    else due = due < 0 ? at : std::min(due, at);
+  }
+  if (due > 0) wakeAt(due);
+}
+
+void MidiLights::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const bool flat = x.th.flat, hot = hovered();
+  const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
+  const SkFont f = x.text.inter(flat ? 400 : 500, 10);
+  for (int i = 0; i < 2; ++i) {
+    const float y = b.centerY() + (i ? 6.5f : -6.5f);
+    utf8::draw(c, i ? "Out" : "In", 6, y + 3.5f, f, fillP(fOn[i] ? (flat ? x.th.ink : pageC(0xffffffff)) : quiet));
+    c->drawCircle(b.right() - 8, y, 2.6f, fillP(fOn[i] ? pageC(0xff3ecf8e) : withAlpha(quiet, 0.35f)));
+  }
+}
+
 bool CpuMeter::pointer(const PointerEvent& e, SkPoint p) {
   const bool on = arrowRect().contains(p.x(), p.y());
   if (on != fHotArrow) { fHotArrow = on; invalidate(); }
@@ -1670,6 +1702,10 @@ void ArrangeScreen::buildBottom() {
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
   lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
   fCpu->onRightClick = fCpu->onArrow = [this] { cpuMenu(); };
+  // MIDI In / Out Display: there while a MIDI device is on (AppCore says so), its switch is view.midiio
+  fMidiLights = bar->add<MidiLights>();
+  fMidiLights->tip = "MIDI In / Out: a light when a keyboard or controller sends something, and when Fortuan sends MIDI to a control surface or as clock. Click for Controllers and MIDI mappings";
+  fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
   // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
   fShelfOwn = std::make_unique<BarShelf>();
@@ -1787,6 +1823,7 @@ void ArrangeScreen::buildBottom() {
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
+  away({fMidiLights}, MidiLights::kW + 4);
   away({fCpu}, CpuMeter::kWide + 4);
   away({gl}, 54);
   away({gk}, 62);
@@ -1799,7 +1836,7 @@ void ArrangeScreen::buildBottom() {
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
   //   right: the keyboard piano first, then Low latency mode, CPU
-  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fCpu});
+  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1826,17 +1863,19 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
   barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
+  barControl("transport.midi", "MIDI In / Out lights", fMidiLights, MidiLights::kW, false, fMidiLights);
   barControl("transport.performance", "performance meter", fCpu, CpuMeter::kWide, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
   barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
+  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
-  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
+  for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
   gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
   lat->first = true;
   ga->sync(true);
