@@ -17,11 +17,17 @@
 // Reso, Filter env (its depth), Sub, Noise, Sustain, Level, og. Attack, Decay, Release and Env time reach the next
 // note (as in the app). Pitch bend and the mod wheel as the other built-in instruments (instrument.h); velocity
 // scales the level. 24 voices, a 25th note takes the oldest after a 3 ms fade.
+//
+// 25 Dec 2026, all off (0) by default, and then the sound is bit for bit as before:
+//   Spread position / Spread cutoff: each unison voice reads the table at its own place and has a filter of its own, spread
+//   evenly round the dials (100 %: the whole table, three octaves each way); Steps in key: the unison voices play notes of the
+//   song's key (song_notes.h) that many notes apart, Direction around, above or below the one that is played.
 #include <array>
 #include <cmath>
 #include <memory>
 #include <mutex>
 #include "../dsp/al_dsp.h"
+#include "../engine/core/song_notes.h"
 #include "instrument.h"
 #include "wt_tables.h"
 
@@ -67,7 +73,9 @@ public:
             {"cut", "Cutoff", "Hz", 60, 18000, 6000}, {"res", "Reso", "", .1, 15, 1}, {"fenv", "Filter env", "%", 0, 100, 0},
             {"sub", "Sub", "%", 0, 100, 0}, {"noise", "Noise", "%", 0, 100, 0}, {"a", "Attack", "s", .001, 4, .01},
             {"d", "Decay", "s", .01, 4, .3}, {"s", "Sustain", "x%", 0, 1, .7}, {"r", "Release", "s", .01, 6, .3},
-            {"gain", "Level", "x%", 0, 1, .5}, {"og", "Output", "dB", -24, 12, 0, false}};
+            {"gain", "Level", "x%", 0, 1, .5}, {"og", "Output", "dB", -24, 12, 0, false},
+            {"spos", "Spread position", "%", -100, 100, 0, false}, {"scut", "Spread cutoff", "%", -100, 100, 0, false},   // these four with Voices above 1
+            {"ust", "Steps in key", "", 0, 7, 0, false}, {"usd", "Direction", "", 0, 2, 0, false}};
         return P;
     }
     void setText(const std::string& key, const std::string& v) override {
@@ -80,9 +88,11 @@ public:
         // task NI: the project's own table for wt 'u<k>' (S.wtu record), sent by the page as "_wtu": {k, a, b}
         const JValue& u = o["_wtu"];
         if (u.t == JValue::Object) { user_ = userTable(u); userK_ = "u" + std::to_string((long long)u["k"].num(-1)); }
+        Params q; q.v = o; notes_.read(q);
         Instrument::setJson(o);
         pick();
     }
+    void songBeat(double beat, double bpf, bool) override { beat_ = beat; bpf_ = bpf; }
 
 protected:
     void pick() {
@@ -96,14 +106,15 @@ protected:
     }
     void reset() override {
         for (V& v : v_) v.on = false;
-        for (dsp::Smoother* s : {&pos_, &lfr_, &lam_, &pen_, &uni_, &det_, &wid_, &cut_, &res_, &fen_, &sub_, &noi_, &sus_, &gain_, &og_}) s->setTime(6, sr_);
+        for (dsp::Smoother* s : {&pos_, &lfr_, &lam_, &pen_, &uni_, &det_, &wid_, &cut_, &res_, &fen_, &sub_, &noi_, &sus_, &gain_, &og_, &spo_, &scu_}) s->setTime(6, sr_);
         settle();
-        age_ = 0; k_ = 0; seed_ = 1;
+        age_ = 0; k_ = 0; seed_ = 1; beat_ = 0; cK_ = std::exp(-16 / (.003 * sr_));
     }
     void settle() override {
         pos_.snap(p("pos")); lfr_.snap(p("lfoRate")); lam_.snap(p("lamt")); pen_.snap(p("penv")); uni_.snap(p("uni")); det_.snap(p("det"));
         wid_.snap(p("width")); cut_.snap(p("cut")); res_.snap(p("res")); fen_.snap(p("fenv")); sub_.snap(p("sub")); noi_.snap(p("noise"));
         sus_.snap(p("s")); gain_.snap(p("gain")); og_.snap(std::pow(10.0, p("og") / 20));
+        spo_.snap(p("spos")); scu_.snap(p("scut")); steps_ = (int)std::lround(p("ust")); way_ = (int)std::lround(p("usd"));
     }
     void changed(const std::string& key) override {
         const double x = p(key);
@@ -112,6 +123,7 @@ protected:
         else if (key == "width") wid_.set(x); else if (key == "cut") cut_.set(x); else if (key == "res") res_.set(x);
         else if (key == "fenv") fen_.set(x); else if (key == "sub") sub_.set(x); else if (key == "noise") noi_.set(x);
         else if (key == "s") sus_.set(x); else if (key == "gain") gain_.set(x); else if (key == "og") og_.set(std::pow(10.0, x / 20));
+        else if (key == "spos") spo_.set(x); else if (key == "scut") scu_.set(x); else if (key == "ust") steps_ = (int)std::lround(x); else if (key == "usd") way_ = (int)std::lround(x);
     }
     void onNoteOn(int pitch, double vel) override {
         V* slot = nullptr; int live = 0;
@@ -158,6 +170,7 @@ protected:
             const double pos = pos_.tick(), lfr = lfr_.tick(), lam = lam_.tick(), pen = pen_.tick(), nu = uni_.tick(), det = det_.tick();
             const double wid = wid_.tick(), cut = cut_.tick(), res = res_.tick(), fen = fen_.tick(), sub = sub_.tick(), noi = noi_.tick();
             const double sus = sus_.tick(), g = gain_.tick() * .7 * og_.tick();
+            const double spo = spo_.tick(), scu = scu_.tick();
             const bool coef = (k_++ & 15) == 0;
             const double pm = pitchMod(sr_);
             // lowpass and highpass: the resonance in dB as the app's filter (10^(res/20)); bandpass: res as its Q
@@ -181,6 +194,9 @@ protected:
                     double fc = cut * (1 + fen / 100 * 4 * v.fe);
                     fc = dsp::clampd(std::min(fc, std::max(cut, 18000.0)), 20, 20000);
                     v.fl.set(fc, q, sr_); v.fr.set(fc, q, sr_);
+                    if (scu != 0 && !v.own) { v.own = true; v.ownX = v.n == 0 ? 1 : 0; }   // from here on each unison voice has a filter, for as long as the note lasts
+                    if (v.own) for (int k = 0; k < kUni; k++) v.fk[k].set(dsp::clampd(fc * std::exp2(scu / 100 * 3 * place(k, nuG)), 20, std::min(20000.0, sr_ * .45)), q, sr_);
+                    if (steps_ > 0 || v.keyed) inKey(v, nHi, i);
                 }
                 v.fe *= v.cF;
                 v.ps = dsp::clampd(v.ps + v.psInc, 0, 1);
@@ -190,21 +206,29 @@ protected:
                     v.wfr = fp - fi; v.tA = v.tab->at(fi, v.lv); v.tB = v.tab->at(fi + 1, v.lv);
                 }
                 const double f = v.f0 * pm;
-                double sl = 0, sr2 = 0;
+                double sl = 0, sr2 = 0, ol = 0, or_ = 0;
+                if (v.own && v.ownX < 1) v.ownX = std::min(1.0, v.ownX + 1 / (.01 * sr_));
                 for (int k = 0; k < kUni; k++) {
                     if (v.w[k] <= 0) continue;
-                    const double sp = nuG <= 1.0001 ? 0 : dsp::clampd(k / (nuG - 1) * 2 - 1, -1, 1);
-                    const double inc = f * std::exp2((sp * det + v.jit[k]) / 1200.0) / sr_;
+                    const double sp = place(k, nuG);
+                    const double inc = f * std::exp2((sp * det + v.jit[k] + (v.keyed ? v.ks[k] * 100 : 0)) / 1200.0) / sr_;
                     const double t = v.ph[k];
-                    const double a = cubic(v.tA, t), b = cubic(v.tB, t), x = (a + (b - a) * v.wfr) * v.w[k];
+                    const float *tA = v.tA, *tB = v.tB; double wfr = v.wfr;
+                    if (spo != 0 || v.keyed) {   // its own place in the table, its own level of it
+                        const double fp = dsp::clampd(v.ps + spo / 100 * .5 * sp, 0, 1) * (WTF - 1); const int fi = std::min(WTF - 2, (int)fp), l = v.keyed ? v.lk[k] : v.lv;
+                        wfr = fp - fi; tA = v.tab->at(fi, l); tB = v.tab->at(fi + 1, l);
+                    }
+                    const double a = cubic(tA, t), b = cubic(tB, t); double x = (a + (b - a) * wfr) * v.w[k];
                     double ph = t + inc; ph -= std::floor(ph); v.ph[k] = ph;
                     const double pan = sp * wid / 100, ang = (pan + 1) * dsp::kPi / 4, m = 1.1 / std::sqrt(nuG);
+                    if (v.own) { const double y = v.fk[k].tickMode(x * v.ownX, ft_); ol += y * std::cos(ang) * m; or_ += y * std::sin(ang) * m; x *= 1 - v.ownX; }
                     sl += x * std::cos(ang) * m; sr2 += x * std::sin(ang) * m;
                 }
                 if (noi > 1e-4) { const double nz = v.noise.next() * noi / 100 * .5; sl += nz; sr2 += nz; }
                 if (sub > 1e-4) { const double s = std::sin(dsp::kTau * v.sph) * sub / 100 * .8; sl += s; sr2 += s; }
                 v.sph += f * .5 / sr_; if (v.sph >= 1) v.sph -= 1;
-                const double yl = v.fl.tickMode(sl, ft_), yr = v.fr.tickMode(sr2, ft_);
+                double yl = v.fl.tickMode(sl, ft_), yr = v.fr.tickMode(sr2, ft_);
+                if (v.own) { yl += ol; yr += or_; }
                 if (v.relAt && v.n >= v.nA + v.n5) { v.relAt = false; v.rel = true; }
                 // amp: a straight attack, then toward Sustain; the release from wherever it is
                 if (!v.rel && v.n < v.nA) v.e += v.pk / v.nA;
@@ -223,6 +247,7 @@ protected:
             }
             L[i] = (float)(outL * g); R[i] = (float)(outR * g);
         }
+        beat_ += n * bpf_;
     }
 
 private:
@@ -232,16 +257,34 @@ private:
         bool on = false, rel = false, relAt = false; int pitch = 0, fade = 0, fadeN = 0, tail = 0, tailN = 1, lv = 0; long n = 0, nA = 1, n5 = 240, relN = 0, relEnd = 0; unsigned long born = 0;
         double pk = 0, e = 0, f0 = 440, cD = 0, cR = 0, fe = 1, cF = 0, pe = 0, peUp = 0, cP = 0, lph = 0, sph = 0, wfr = 0, ps = 0, psInc = 0;
         double w[kUni] = {0}, jit[kUni] = {0}, ph[kUni] = {0};
+        bool own = false, keyed = false; double ownX = 0, ks[kUni] = {0}; int lk[kUni] = {0}; dsp::Svf fk[kUni];   // a filter for each unison voice; unison in key: semitones, table level
         std::shared_ptr<const Table> tab; const float* tA = nullptr; const float* tB = nullptr;
         dsp::Svf fl, fr; dsp::Noise noise;
     };
+    static double place(int k, double n) { return n <= 1.0001 ? 0 : dsp::clampd(k / (n - 1) * 2 - 1, -1, 1); }   // where a unison voice stands, -1 to 1
+    // unison in key: the voice in the middle plays the note, the others stand steps_ notes of the key further out each
+    void inKey(V& v, int n, int i) {
+        const uint16_t mask = notes_.at(beat_ + i * bpf_); bool any = steps_ > 0;
+        for (int k = 0; k < kUni; k++) {
+            const int c = (n - 1) / 2, r = k > c ? 2 * (k - c) - 1 : 2 * (c - k), q = (k >= n ? 0 : way_ == 1 ? r : way_ == 2 ? -r : r & 1 ? (r + 1) / 2 : -(r / 2)) * steps_;
+            double to = 0;
+            if (k >= n && steps_ > 0) to = v.ks[k];   // it fades out where it is
+            else if (q) { to = SongNotes::walk(v.pitch, q, mask) - v.pitch; while (to > 36) to -= 12; while (to < -24) to += 12; }
+            v.ks[k] = v.n == 0 || std::fabs(to - v.ks[k]) < 1e-3 ? to : to + (v.ks[k] - to) * cK_;   // the chord went on: over in about 10 ms
+            const double mh = std::floor(sr_ * .5 / (v.f0 * std::exp2((det_.target + 2) / 1200.0 + kBendSt / 12.0 + std::max(to, v.ks[k]) / 12)));
+            int lv = 0; while (lv < 8 && (256 >> lv) > mh) lv++;
+            v.lk[k] = lv; any = any || v.ks[k] != 0;
+        }
+        v.keyed = any;
+    }
     // a small fixed detune per unison oscillator (+-1 cent, as the app's), the same every render
     double jitter() { seed_ = seed_ * 1664525u + 1013904223u; return ((seed_ >> 8) & 0xFFFF) / 65535.0 * 2 - 1; }
     V v_[kPoly + 4];
     std::string wt_ = "basic", userK_;
     std::shared_ptr<const Table> tab_, user_;
     dsp::Svf::Mode ft_ = dsp::Svf::LP;
-    dsp::Smoother pos_, lfr_, lam_, pen_, uni_, det_, wid_, cut_, res_, fen_, sub_, noi_, sus_, gain_, og_;
+    dsp::Smoother pos_, lfr_, lam_, pen_, uni_, det_, wid_, cut_, res_, fen_, sub_, noi_, sus_, gain_, og_, spo_, scu_;
+    SongNotes notes_; double beat_ = 0, bpf_ = 0, cK_ = 0; int steps_ = 0, way_ = 0;
     unsigned long age_ = 0; unsigned k_ = 0; uint32_t seed_ = 1;
 };
 
