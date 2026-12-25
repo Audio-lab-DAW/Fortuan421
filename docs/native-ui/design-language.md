@@ -221,8 +221,8 @@ Built 24 December from the drawing on the review page. Other themes keep their s
   `litColor(theme, litTop)`, with `inkOn` for the writing, so an old blue is the accent and the loop stays violet.
 - **Light**: only the transport's own buttons (`WebButton::catches`) catch the light of a lit neighbour, on the edge that
   faces it, as in the drawing. The top row and the tools over the tracks stay plain (Ilja, 23 December).
-- **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The yellow loop with
-  the diagonal lines beside it stays; while looping is off it is a quiet grey.
+- **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The loop is
+  a soft band in its own colour with very faint diagonal lines beside it (arrangement.md, "The loop").
 - **Loop ends**: no box. The part's name in its own colour with the mark chosen in Settings, the position under it;
   "Loop start" and "Loop end" where the loop begins or ends outside every part.
 - **Read-outs** (`drawLcd`): the `display` grey and nothing else. Numbers in the text colour, words in the muted grey,
@@ -277,6 +277,31 @@ Only the flat theme changes; every button, sign and moving line of the other the
 - **Automation lanes** are wells: the theme's `display` over the track. Writing on a lit name bar is `inkOn` of its colour.
 - **Keyboard piano**: window corner 4, held keys and roots in the accent, keys in the theme's greys; the drum pads keep a
   colour a kind. **Small Push panel**: the pads show the Push's own lights; the buttons beside them are square.
+
+## Moving signs: something plays, records or is being made (every theme)
+
+Ilja's picks from 32 designs, 25 Dec 2026. One file draws them all, `native/app/core/ui/live_sign.{h,cpp}`; a new sign joins it.
+
+| Where | Sign | It shows |
+|---|---|---|
+| Browser (Files, Samples, Splice) | Cassette, in the row of the sound that is heard | turns until the sound is over (`HeardSound`, `song::Engine::soundingPreview`) |
+| The open song's tab | Cartouche | turns while the song plays; its tape is wound as far as the song is. Always there, so no tab moves at Play |
+| Capture | Reel and roller, beside the small picture of the notes | turns only while Capture takes something in: a key is held, or sound over -54 dBFS comes into what it keeps (the mix or the input) |
+| Export window | Cartouche, 32 high (`SignView`) | its tape winds from left to right with the progress |
+| Split into stems | Prism | one colour after the other comes out with the progress; the dish while the model is downloaded |
+| Track header, freezing | Ice crystal, in the picture box as the microphone below | grows with the progress until the track is frozen (`ArrangeScreen::making`) |
+| Track header, bouncing (Bounce, Bounce in place, Consolidate, Join) and the Bounce window | Record press | works until the bounce is there |
+| Look for plug-ins (Settings, the Plug-ins window, the browser) | Radar | sweeps while it looks |
+| Downloads (a new version, the stem and voice models, the models of Cortex) | Satellite dish | fills up with the download |
+| Assistant | Newton's cradle, beside "thinking…" | swings until the answer is there |
+| Convert to MIDI | Piano roll | its paper runs while it listens |
+| Mastering page (album) | Record player | turns while the album is made |
+| Track header | Microphone in the record colour, in the picture box while the track records (before the name where a layout has no picture) | fills with the level: the input's for sound, the track's own meter for notes |
+
+- A window's sign is hidden until its work begins: `SignView::work(sign, how far)`, then `rest()`. Every `rest::Sheet` has one before its note.
+- A sign stands still when nothing runs. With Fewer animations nothing turns; level and progress still show.
+- No timer and no layer: `SignRun` lets 30 pictures a second through, and only the sign's own small rectangle is drawn.
+- The input's level is the loudest of all its channels. Two tracks that record two inputs at once show the same level.
 
 ## Windows, menus, dialogs and notices (step 4, the flat theme)
 

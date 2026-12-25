@@ -223,7 +223,7 @@ void CtlPanel::devices() {
       fIn->add<Label>("Faders: levels of 8 tracks and the master. Knobs: pan; Plug-in: the selected device. Rec, Solo, Mute, Select per track; Bank and "
                  "Channel move the 8 tracks; transport, the wheel (Shift: bars), Undo (Shift: redo), Save; arrows: track and device.", 1, Label::Mut)->lines(3);
     else if (profile == "grid")
-      fIn->add<Label>("8 tracks across, the clip launcher's scenes down. A pad starts its clip, the buttons on the right a whole scene, the arrows move the grid. "
+      fIn->add<Label>("8 tracks across, the parts of the song down. A pad or the button on its right plays that part in Live, the arrows move the grid. "
                  "Launchpad: Keys and Drums play notes. APC: faders on the 8 levels, Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
     if (!d->halt.empty()) {
       fHalt = d->halt == "loop" ? "Stopped: what Fortuan sent came straight back (a MIDI loop). Turn the device on again to retry."

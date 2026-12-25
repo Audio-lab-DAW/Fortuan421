@@ -16,10 +16,12 @@ namespace fn::ctl {
 
 namespace {
 constexpr float kTop = 0;  // the Push fills its window: its pill floats above it
-constexpr float kW = 720, kH = 512;
+constexpr float kW = 720, kH = 546;
 constexpr float kLcdX = 12, kLcdY = 12, kLcdW = 696, kLineH = 19;
-constexpr float kPadX = 132, kPadY = 150, kPad = 52, kPadH = 38, kGap = 6;
-constexpr float kRowY1 = 104, kRowY2 = 126, kRowH = 16;
+constexpr float kPadX = 132, kPadY = 184, kPad = 52, kPadH = 38, kGap = 6;
+constexpr float kRowY1 = 138, kRowY2 = 160, kRowH = 16;
+constexpr float kTabY = 105, kTabH = 26, kTabGap = 6, kTabW = (kLcdW - 3 * kTabGap) / 4;  // under the display: what it shows
+constexpr const char* kTabNames[] = {"Arpeggiator", "Scales", "Chords", "Chord Match"};
 constexpr float kRateX = kPadX + 8 * kPad + 7 * kGap + 12;  // 602
 constexpr float kLeftX = 12, kLeftW = 108, kKeyH = 28;
 constexpr float kRightX = kRateX + 52 + 8;
@@ -53,10 +55,11 @@ SkColor pushButtonColor(int cc, uint8_t v) {
 
 // the LCD: amber cells on a dark glass, four blocks of 17
 void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x) {
+  const SkColor amber = SkColorSetRGB(255, 186, 72), glass = SkColorSetRGB(24, 20, 10);
   const float lh = (lcd.height() - 10) / 4;
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(SkColorSetRGB(24, 20, 10));
+  p.setColor(glass);
   c->drawRRect(SkRRect::MakeRectXY(lcd, ui::ctlCorner(4), ui::ctlCorner(4)), p);
   const float cw = lcd.width() / 68.f;
   SkFont f = x.text.typewriter();  // the display's own cells: a typewriter face
@@ -64,12 +67,19 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
   for (int l = 0; l < 4; l++) {
     const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string("                  No Push 1 connected") : std::string());
     const float y0 = lcd.top() + 5 + l * lh;
+    const auto spans = p1::selSpans(s, ps && ps->wideLines());  // what is chosen: a lit bar with dark letters
+    auto chosen = [&](int i) { for (auto [at, w] : spans) if (i >= at && i < at + w) return true; return false; };
     for (int i = 0; i < 68; i++) {
       const float cx = lcd.left() + i * cw;
       p.setColor(SkColorSetARGB(18, 255, 190, 80));  // the faint LCD cell
       c->drawRect(SkRect::MakeXYWH(cx + .5f, y0 + 1, cw - 1, lh - 2), p);
       const unsigned char ch = i < (int)s.size() ? (unsigned char)s[i] : ' ';
-      p.setColor(SkColorSetRGB(255, 186, 72));
+      p.setColor(amber);
+      if (chosen(i)) {
+        c->drawRect(SkRect::MakeXYWH(cx, y0 + 1, cw, lh - 2), p);
+        p.setColor(glass);
+        if (ch == 127) continue;
+      }
       if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kEmptyGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + lh / 2 - .5f, cw - 2, 1), p);
@@ -130,6 +140,28 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
     if (label) utf8::draw(c, label, r.left() + 4, r.bottom() - 5, small, p);
     else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(3, 4), ui::markCorner(2), ui::markCorner(2)), p);
   };
+  // the tabs: a switch at the left, the name shows its page on the Push
+  SkFont name = x.text.ui();
+  name.setSize(12);
+  const SkColor padDark = SkColorSetRGB(40, 40, 44);
+  for (int i = 0; i < 4; i++) {
+    const SkRect r = SkRect::MakeXYWH(kLcdX + i * (kTabW + kTabGap), kTabY, kTabW, kTabH);
+    const bool shown = ps && ps->tab() == i, on = ps && ps->tabOn((Push1::Tab)i);
+    p.setColor(shown ? padDark : pushButtonColor(p1::Shift, 0));
+    c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(4), ui::ctlCorner(4)), p);
+    if (shown) {
+      p.setColor(pushButtonColor(p1::Shift, p1::kLit));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left() + 30, r.bottom() - 3, r.width() - 40, 2), 1, 1), p);
+    }
+    p.setColor(on ? rgbColor(p1::rgbOf(p1::kPadGreen)) : pushButtonColor(p1::Shift, p1::kDim));
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.6f);
+    c->drawArc(SkRect::MakeXYWH(r.left() + 10, r.centerY() - 5, 10, 10), -50, 280, false, p);
+    c->drawLine(r.left() + 15, r.centerY() - 7, r.left() + 15, r.centerY() - 1, p);
+    p.setStyle(SkPaint::kFill_Style);
+    p.setColor(pushButtonColor(p1::Shift, shown ? p1::kFull : p1::kLit));
+    utf8::draw(c, kTabNames[i], r.left() + 32, r.centerY() + 4, name, p);
+  }
   for (int i = 0; i < 8; i++) {
     const float bx = kPadX + i * (kPad + kGap);
     key(SkRect::MakeXYWH(bx, kRowY1, kPad, kRowH), p1::Row1 + i, nullptr);
@@ -141,7 +173,7 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
     for (int xx = 0; xx < 8; xx++) {
       const SkRect r = SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH);
       const uint8_t v = ps ? ps->pad(y * 8 + xx) : 0;
-      p.setColor(SkColorSetRGB(40, 40, 44));
+      p.setColor(padDark);
       c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(4), ui::ctlCorner(4)), p);
       if (v && v != 255) {
         p.setColor(rgbColor(p1::rgbOf(v)));
@@ -165,6 +197,15 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
 
 PushView::Hit PushView::hitAt(SkPoint pt) const {
   pt.fY -= kTop;
+  for (int i = 0; i < 4; i++) {
+    const SkRect r = SkRect::MakeXYWH(kLcdX + i * (kTabW + kTabGap), kTabY, kTabW, kTabH);
+    if (r.contains(pt.x(), pt.y())) return {pt.x() < r.left() + 28 ? 3 : 2, i};
+  }
+  if (const SkRect r = SkRect::MakeXYWH(kLcdX, kLcdY, kLcdW, kLineH * 4 + 10); r.contains(pt.x(), pt.y())) {
+    const Push1* ps = push();
+    const bool ninth = ps && (ps->tab() >= 0 && ps->tab() < 3) && pt.x() > r.left() + r.width() * .75f && pt.y() > r.top() + 5 + 3 * kLineH;
+    return {4, ninth ? 8 : std::clamp((int)((pt.x() - r.left()) / (r.width() / 8)), 0, 7)};
+  }
   for (int y = 0; y < 8; y++)
     for (int xx = 0; xx < 8; xx++)
       if (SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH).contains(pt.x(), pt.y()))
@@ -202,15 +243,35 @@ bool PushView::pointer(const PointerEvent& e, SkPoint local) {
     fDown = h;
     if (fDown.kind == 0) ps->mirrorPad(fDown.i, true, 100);
     else if (fDown.kind == 1) ps->mirrorButton(fDown.i, true);
+    else if (fDown.kind == 2) ps->showTab((Push1::Tab)fDown.i);
+    else if (fDown.kind == 3) ps->switchTab((Push1::Tab)fDown.i);
+    else if (fDown.kind == 4) { fAt = local; ps->mirrorTouch(fDown.i, true); }
+    if (fDown.kind == 2 || fDown.kind == 3) invalidate();
     return fDown.kind >= 0;
+  }
+  if (e.kind == PointerEvent::Move && fDown.kind == 4) {  // up or to the right = more
+    const int n = (int)((local.x() - fAt.x() - (local.y() - fAt.y())) / 3);
+    if (n) { fAt = local; ps->mirrorTurn(fDown.i, n); }
+    return true;
   }
   if (e.kind == PointerEvent::Up && fDown.kind >= 0) {
     if (fDown.kind == 0) ps->mirrorPad(fDown.i, false);
-    else ps->mirrorButton(fDown.i, false);
+    else if (fDown.kind == 1) ps->mirrorButton(fDown.i, false);
+    else if (fDown.kind == 4) ps->mirrorTouch(fDown.i, false);
     fDown = {};
     return true;
   }
   return fDown.kind >= 0;
+}
+
+bool PushView::scroll(const ScrollEvent& e, SkPoint local) {
+  Push1* ps = push();
+  const Hit h = hitAt(local);
+  if (!ps || h.kind != 4) return false;
+  fWheel += e.precise ? e.dy / 4 : e.dy / 8;
+  const int n = (int)fWheel;
+  if (n) { fWheel -= n; ps->mirrorTurn(h.i, n); }
+  return true;
 }
 
 ui::View* openPushWindow(ui::Window& w, Hub& hub) {

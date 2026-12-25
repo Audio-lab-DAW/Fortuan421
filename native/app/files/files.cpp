@@ -13,6 +13,7 @@
 
 #include "arrange/arrange.h"
 #include "clips/clips.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
@@ -32,6 +33,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "timing/auto_warp.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
@@ -647,7 +649,12 @@ class ExportPanel : public Box {
     fWave->setHidden(true);
     fCheck = add<View>();
     fCheck->gap(2);
-    fStatus = add<Label>("", 2, Label::Lab);
+    View* now = add<View>();
+    now->row().alignItems(1).gap(12);
+    fSign = now->add<ui::SignView>(ui::Sign::Cartouche, 32);  // its tape winds from left to right with the export
+    fSign->setHidden(true);
+    fStatus = now->add<Label>("", 2, Label::Lab);
+    fStatus->shrink(1);
     View* row = add<View>();
     row->row().alignItems(1).gap(8);
     row->add<View>()->grow();
@@ -681,18 +688,25 @@ class ExportPanel : public Box {
     fAgain->tip = "Once more with these choices, as the next version";
     fSun->setHidden(!fFr.prefs.flag("look.sunrise"));
     fStatus->setText(fEx.status());
+    fSign->setHidden(false);
+    fSign->value(0);
+    fSign->run(true);
     animate();
   }
   bool tick(double now) override {
     fEx.poll();
     if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
     if (!fSun->hidden()) fSun->step();
+    if (fEx.busy()) fSign->value((float)fEx.progress());
     if (fEx.busy()) {
       if (now - fWaveT > 0.1 && fEx.wave().read()) { fWaveT = now; fWave->invalidate(); }
       return true;
     }
     fClose->setText("Close");
     fSun->setHidden(true);
+    fSign->run(false);
+    if (fEx.ok()) fSign->value(1);  // wound to the end: it is done
+    else fSign->setHidden(true);
     return false;
   }
   bool key(const KeyEvent& e) override {
@@ -700,6 +714,7 @@ class ExportPanel : public Box {
     return false;
   }
   Label* status() const { return fStatus; }
+  ui::SignView* sign() const { return fSign; }
 
  private:
   frame::AppFrame& fFr;
@@ -712,6 +727,7 @@ class ExportPanel : public Box {
   Label* fStatus;
   Button *fClose, *fStart, *fAgain;
   WaveView* fWave;
+  ui::SignView* fSign;
   SunView* fSun;
   double fWaveT = 0;
 };
@@ -937,15 +953,15 @@ bool FileServices::placeAudio(const std::string& path, std::string& err) {
   return fArr ? placeAudioAt(path, fArr->selTrack, fArr->cursor(), err) : (err = "no song is open", false);
 }
 
-bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage) {
+bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err) {
   if (!fArr || !fArr->song()) { err = "no song is open"; return false; }
   Pcm p;
-  return loadForSong(path, p, err) && !placePcm(p, fs::path(path).stem().string(), track, beat, err, livePage).empty();
+  return loadForSong(path, p, err) && !placePcm(p, fs::path(path).stem().string(), track, beat, err).empty();
 }
 
 bool FileServices::readForSong(const std::string& path, Pcm& p, std::string& err) { return loadForSong(path, p, err); }
 
-std::string FileServices::placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err, bool livePage) {
+std::string FileServices::placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err) {
   if (!fArr || !fArr->song()) { err = "no song is open"; return ""; }
   song::Song& s = *fArr->song();
   std::string buf = s.addAudio(p.L, p.R, p.sr, err);
@@ -954,7 +970,7 @@ std::string FileServices::placePcm(const Pcm& p, const std::string& name, int tr
   const size_t steps = s.history().undoSteps().size();
   std::string id = s.addAudioClip(track, buf, beat, name, &t);
   if (id.empty()) { err = "the clip could not be added"; return ""; }
-  if (livePage && s.songClipToLivePage(id, beat)) s.squashSince(steps, "Add audio to Live");
+  if (fArr->autoWarp) timing::warpNewClip(s, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   return id;

@@ -1,6 +1,7 @@
 // Fortuan Native (task EASE): the hint line's words for the drawn screens (arrangement, note editor, Mixer): what a press
 // or a drag does here, then the keys that change it. Where a screen says nothing, the words of Tutorial mode are used.
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <tuple>
 
@@ -50,6 +51,34 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
       }
     }
     out.push_back({names + rest, need != 0 && (mods & (kShift | kPrimary | kAlt)) == need});
+    if (e == hint.size()) break;
+    i = e + sep.size();
+  }
+  return out;
+}
+
+// the keys of an added mouse tool do that tool here, and no longer what the line says about them
+std::string withAdded(const std::string& hint, const std::function<std::string(uint32_t)>& toolOf) {
+  static const std::string sep = " · ";
+  std::string out;
+  for (size_t i = 0; i <= hint.size();) {
+    const size_t e = std::min(hint.find(sep, i), hint.size());
+    std::string part = hint.substr(i, e - i);
+    uint32_t keys = 0;
+    size_t at = 0;
+    for (bool more = true; more;) {
+      more = false;
+      for (auto [word, bit] : {std::pair{std::string("Shift"), (uint32_t)kShift}, std::pair{std::string("Mod"), (uint32_t)kPrimary}, std::pair{std::string("Alt"), (uint32_t)kAlt}}) {
+        const size_t z = at + word.size();
+        if (part.compare(at, word.size(), word) != 0 || z >= part.size() || (part[z] != '+' && part[z] != ':')) continue;
+        keys |= bit;
+        more = part[z] == '+';
+        at = z + 1;
+        break;
+      }
+    }
+    if (const std::string t = at && part[at - 1] == ':' ? toolOf(keys) : ""; !t.empty()) part = part.substr(0, at) + " " + t + " tool";
+    out += (out.empty() ? "" : sep) + part;
     if (e == hint.size()) break;
     i = e + sep.size();
   }
@@ -109,8 +138,17 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
 // ---- the arrangement's clips and lanes
 
 std::string ArrTimeline::hintAt(SkPoint p) const {
+  const std::string hint = plainHint(p);
+  if (fS->moreTools().empty() || fS->moreLit() >= 0) return hint;
+  return withAdded(hint, [&](uint32_t keys) {
+    const int i = moreAt(p, keys, 0);
+    return i < 0 ? std::string() : std::string(toolInfo(fS->moreTools()[(size_t)i].tool).name);
+  });
+}
+
+std::string ArrTimeline::plainHint(SkPoint p) const {
   const song::Song* S = fS->song();
-  if (!S || p.x() < xOf(0)) return {};  // left of the song: the loop dock
+  if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
   if (fS->range.on())
     if (const int part = fHand->boxPart(p)) {
@@ -126,10 +164,11 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   }
   if (fS->chopDrag) return "Drag up or down, or press Up and Down: how many pieces";
   if (fS->zoomKey || fS->zoomOnce) return "Drag a box: zoom to it, in time and height · X: zoom back";
-  if (fS->tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
-  if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
-  if (h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
-  const T tool = fS->tool;
+  const T tool = fS->toolShown();
+  const bool added = fS->moreLit() >= 0 && tool != T::Pointer;
+  if (tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
+  if (!added && h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   if (fS->range.on() && !fS->rangeNarrow()) {
     const int z = rangeZone(p);
     if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Right-click: menu";
@@ -223,7 +262,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (in(laneButton(t, lane, 1).makeOutset(2, 2))) return "Remove or archive this automation";
     return "Automation lane · Right-click: menu";
   }
-  static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "Solo · Drag over other tracks: switch them too · Alt: only this track, and back", "Record arm · Armed tracks record what comes in or what you play · Drag over other tracks: switch them too", "Devices · Show this track's instrument and effects",
+  static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "", "", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
   if (const int v = versionAt(t, p); v >= 0) {
@@ -231,7 +270,11 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (versionRects(t).one) return ArrangeScreen::versionName(T, T.version) + " of " + std::to_string(T.versions.size()) + " · Click: the list of this track's versions";
     return ArrangeScreen::versionName(T, v) + (v == T.version ? " · It plays" : " · Click: play this version of the track") + " · Right-click: new, rename, delete";
   }
-  if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
+  if (const int b = buttonAt(t, p); b == 1)
+    return "Solo · Mod: " + std::string(fS->soloOne ? "keep the other solos" : "only this track") + " · Drag over other tracks: switch them too · Alt: only this track, and back";
+  else if (b == 2)
+    return "Record arm · Armed tracks record what comes in or what you play · Mod: " + std::string(fS->armOne ? "keep the others armed" : "only this track") + " · Drag over other tracks: switch them too";
+  else if (b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
   const std::string of = fS->severalTracks(t).empty() ? "" : " of the " + std::to_string(fS->severalTracks(t).size()) + " selected tracks · Mod: only this one";
   if (in(volRect(t))) return "Volume" + of + " · Drag sideways · Shift: fine · Double-click: 0 dB";
@@ -260,6 +303,7 @@ std::string ArrSectionRow::hintAt(SkPoint p) const {
   G zone = G::None;
   const int i = sectionHit(p, &zone);
   if (i < 0) return "Drag: mark a section · Double-click: 8 bars · Right-click: menu";
+  if (playMark(i).contains(p.x(), p.y())) return "Click: Live from this part";
   if (mixMark(i).contains(p.x(), p.y())) return "This section has a mix of its own · Click: change it";
   if (zone != G::Block) return "Drag: move this edge";
   return "Click: loop this section · Drag: move it with its music · Alt: a copy · Mod: the label alone · Double-click: rename · Right-click: menu, a mix of its own";
@@ -276,11 +320,11 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
-  if (S->loopB > S->loopA) {
-    const float a = x(S->loopA), b = x(S->loopB);
-    if (std::fabs(p.x() - a) <= 8 || std::fabs(p.x() - b) <= 8) return "Drag: move this end of the loop · Alt: off the grid";
-    if (p.y() < kRowA + 2 && p.x() > a && p.x() < b) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
-  }
+  if (partArrow(p)) return "Click: Live from this part · Right-click: section menu";
+  if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
+  const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
+  if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";
+  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move the playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }
@@ -288,6 +332,15 @@ std::string ArrRuler::hintAt(SkPoint p) const {
 // ---- the note editor
 
 std::string PrCanvas::hintAt(SkPoint p) const {
+  const std::string hint = plainHint(p);
+  if (fR->screen()->moreTools().empty() || fR->shownAdded() >= 0) return hint;
+  return withAdded(hint, [&](uint32_t keys) {
+    PianoRoll::Tool t;
+    return moreAt(p, keys, 0, t) < 0 ? std::string() : std::string(PianoRoll::toolName(t));
+  });
+}
+
+std::string PrCanvas::plainHint(SkPoint p) const {
   const bool keys = p.x() < KEYW;
   if (foldCorner().contains(p.x(), p.y())) return "Fold: only the rows that hold notes";
   if (waveBtn().contains(p.x(), p.y())) return "See how the clip sounds, behind or inside its notes";
@@ -300,7 +353,12 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (p.y() < RUL && !keys) {
     for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
     if (p.y() < RUL0 && part >= 0) return "Click: move the playhead · Shift-click: not this clip any more";
-    return p.y() < RUL0 ? "Click: move the playhead" : "Click: move the playhead · Right-click: chords";
+    if (p.y() < RUL0) return "Click: move the playhead";
+    if (!fR->slotClip && p.y() < LOOPB) {
+      if (loopHotAt(p)) return "Drag: move this end of the loop · Alt: off the grid";
+      if (LoopHand::inBand(loopSpanHere(), p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
+    }
+    return "Click: move the playhead · Drag sideways: new loop · Double-click: play from here · Right-click: chords";
   }
   if (keys && fR->drums() && p.y() < gridBottom()) return padHint(p);
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";
@@ -319,7 +377,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
   if (int n; glideDotAt(p, &n) >= 0) return "Drag: another row, or how long it slides · Shift: between the rows · Off the note, or right-click: remove";
-  switch (fR->tool) {
+  switch (fR->toolShown()) {
     case T::Slide: return hit < 0 ? "Draw into a note: it slides up or down to its pitch" : "Draw out of the note: it slides there · On to the next note: they join · Shift: between the rows · Double-click: a point";
     case T::Hand: if (hit < 0) return "Drag: move the view · Shift: select notes"; break;
     case T::Erase: return "Click or drag: remove notes";
@@ -336,8 +394,8 @@ std::string PrCanvas::hintAt(SkPoint p) const {
     if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge it off the grid · Double-click: a point to slide to · Shift: copy, or the wheel by grid steps · Mod: off the grid · Mod+Alt: velocity · Right-click: delete or menu";
     return "Drag: move · Double-click: a point to slide to · Shift: copy, or add to the selection · Mod: off the grid · Mod+Alt: velocity · Right-click: delete or menu";
   }
-  if (fR->tool == T::Paint) return "Drag: paint notes · Alt: off the grid · Mod: select notes";
-  if (fR->tool == T::Draw) return "Click: new note, drag to place it · Alt: off the grid · Mod: select notes · Right-drag: select";
+  if (fR->toolShown() == T::Paint) return "Drag: paint notes · Alt: off the grid · Mod: select notes";
+  if (fR->toolShown() == T::Draw) return "Click: new note, drag to place it · Alt: off the grid · Mod: select notes · Right-drag: select";
   return "Drag: select notes · Double-click: new note · Right-click: menu";
 }
 
@@ -351,7 +409,7 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       if (slim()) return "Volume · Click: show this channel · Drag up or down · Shift: fine · Right-click: menu";
       return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
     case Mute: return "Mute · Drag over other channels: switch them too";
-    case Solo: return "Solo · Drag over other channels: switch them too · Alt: only this one, and back";
+    case Solo: return "Solo · Mod: " + std::string(fP->screen()->soloOne ? "keep the other solos" : "only this one") + " · Drag over other channels: switch them too · Alt: only this one, and back";
     case Pan:
       return "Pan" + of + (trk() && trk()->split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
                                                  : " · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan");

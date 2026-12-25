@@ -40,6 +40,7 @@ const std::vector<DeviceFamily>& families() {
           {"conv", "Real spaces", "Eight spaces as a real room answers, or your own recording of one"},
           {"kstone", "In key", "A big reverb that keeps only the notes of the song key or the chord"}}},
       {"Step FX", false, {
+          {"pcard", "Punch card", "Holes in a card: back, reverse, half speed, octave up, roll, silence, one on top of the other"},
           {"ftsf", "Steps", "An effect per step of the bar"},
           {"tstop", "Tape Stop", "Tape stop, half speed, reverse and stutter"}}},
       {"Meter", false, {
@@ -210,7 +211,7 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
   if (const fm::ObjRep* r = old.obj())  // what else the slot keeps
     for (uint32_t i = 0; i < r->size(); ++i) {
       const std::string k = fm::keyText(r->keyAt(i));
-      if (k != "id" && k != "type" && k != "on" && k != "p" && k != "rc") out = fm::objWith(out, r->keyAt(i), r->valAt(i));
+      if (k != "id" && k != "type" && k != "on" && k != "p" && k != "rc" && k != "noteLen") out = fm::objWith(out, r->keyAt(i), r->valAt(i));
     }
   return out;
 }

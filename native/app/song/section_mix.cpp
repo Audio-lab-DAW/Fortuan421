@@ -321,6 +321,7 @@ void Song::takeMix() {
     for (size_t j = 0; j < k.fx.size() && j < F.size(); ++j) k.fx[j].on = onOf(F.at(j));
   }
   masterDb = std::clamp(num(S.get("master"), 0), -60.0, 6.0);
+  mutesOver();
   ++version;
 }
 
@@ -330,6 +331,12 @@ void Song::takeMix() {
 // that shows goes into it, the rest into the song.
 void Song::putMix(fm::Tx& x, int track, const char* key, Value v) {
   const std::string k(key);
+  if (k == "mute" && track >= 0 && track < (int)tracks.size())  // the part that plays holds this Mute: it goes in there
+    if (const int i = heardPart(tracks[(size_t)track].id); i >= 0 && partMix(i).mutes.count(tracks[(size_t)track].id)) {
+      const fm::Path at{Seg::key(K("sections")), Seg::idx((uint32_t)i), Seg::key(K("snap"))};
+      x.set(at, fm::objWith(x.root().get("sections").at((size_t)i).get("snap"), fm::key(partMutePid(tracks[(size_t)track].id)), Value::num(flag(v))));
+      return;
+    }
   const fm::Path own = track < 0 ? fm::Path{Seg::key(K(key))} : fm::Path{Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K(key))};
   int at = -1;
   const Value root = x.root();
@@ -615,7 +622,7 @@ void Song::sectionList(const AutoArgs& a, const std::vector<std::string>& listed
   if (!P || !a.sections) return;
   const Value T = value().get("tracks");
   for (const MixPlan::Var& q : P.vars) {
-    if (std::count(listed.begin(), listed.end(), q.pid) || (a.held == q.pid && !a.held.empty())) continue;
+    if (std::count(listed.begin(), listed.end(), q.pid) || (a.held == q.pid && !a.held.empty()) || a.along.count(q.pid)) continue;
     std::string head;
     std::vector<double> v = q.v, map;
     bool fade = true;

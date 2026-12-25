@@ -57,6 +57,8 @@ void say(const std::string& line);   // an event line through the same writer (a
 bool scannerChild(int argc, char** argv, int& code);
 // A picture of a plug-in's window, taken in such a child (engine/plug/plug_snap.h); waits for it, so call it on a worker.
 bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped);
+// The names of a plug-in's own presets, read in such a child into a file (plugPresets there); waits as well.
+bool plugPresetNames(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped);
 // Before start(): the VST3 host, the plug-in windows' key and size events (as lines), the program's own path (scanner child).
 void init(const char* argv0);
 // On the Mac the main thread must run the plug-in windows: body runs on a thread and its code ends the process there.
@@ -160,6 +162,25 @@ Position position();        // atomics only: any thread, any time
 // which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of
 // automation dots with a random range follow from it. Any thread
 uint32_t pass();
+// Live with parts (parts/live.inc has the text and the rules): the whole state in one text, as {"cmd":"parts","list":".."}; the answer's
+// body. partsNow: what is heard at steady-clock time ns (0: now): the part by the app's number, how many times it plays now, the beat;
+// tick: beats since Live runs (it never jumps); rest: a rule said stop. made: the part that is rendered now, a little ahead of the ear.
+// partHeld: the beat a held track is heard at, by partsNow's tick (false: not held). Both from any thread, no waiting for a command
+struct PartsNow { bool on = false, rest = false; uint32_t id = 0, pass = 0, made = 0; double beat = 0, tick = 0; };
+std::string parts(const std::string& state);
+PartsNow partsNow(long long ns = 0);
+bool partHeld(const std::string& track, double tick, double& beat);
+bool partHeldRound(const std::string& track, double tick, uint32_t& no, uint32_t& round);   // which part (its number) and which round of it
+// Live's set list: the next song without a gap (parts/setlist.inc has the whole story). setPrepare loads it beside the one that plays:
+// its scene, its automation list ('auto') and its parts ('parts': the part it starts with). When the song that plays comes to rest at
+// a waiting part {"id":id,"stop":1}, the next one starts at that sample by itself; setNext then says Plays, and setTake (within a
+// second) puts it in the place of the old song, which rings out. From then on every call means the new song. Prepared again: the one
+// before is dropped. clash: it shares a plug-in with the song that plays and can only be loaded after it. setNext: any thread.
+struct SetNext { enum State { None, Loading, Ready, Failed, Plays, Taken } state = None; uint32_t id = 0; bool clash = false; std::string why; };
+void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id);
+void setDrop();
+SetNext setNext();
+std::string setTake(uint32_t id);
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).

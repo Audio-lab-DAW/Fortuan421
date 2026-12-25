@@ -3,6 +3,7 @@
 // and holds one audio clip, its recording; t.fx then has only the effects that stay live.
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <ctime>
 #include <map>
 #include <set>
@@ -13,6 +14,7 @@
 #include "scene.h"
 #include "song/auto_colours.h"
 #include "song/engine.h"
+#include "song/knobs.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -40,13 +42,13 @@ fm::Path tracksP() { return {Seg::key(K("tracks"))}; }
 std::string rid() { return fm::edits::newId(); }
 
 using IdMap = std::map<std::string, std::string>;
-// "t:<track>:..." and "p:t:<track>:..." ids of automation lanes: every part that is a copied id becomes the copy's
+// "t:<track>:..." and "p:t:<track>:..." ids of automation lanes and what a modulator moves: every part that is a copied id becomes the copy's
 std::string mapParam(const std::string& s, const IdMap& m) {
-  if (s.rfind("t:", 0) != 0 && s.rfind("p:", 0) != 0) return s;
+  if (s.size() < 3 || s[1] != ':' || !std::strchr("tpifm", s[0])) return s;
   std::string out, part;
   auto flush = [&] { auto it = m.find(part); out += it == m.end() ? part : it->second; part.clear(); };
   for (char ch : s) {
-    if (ch == ':' || ch == '-' || ch == '.') { flush(); out += ch; }
+    if (ch == ':' || ch == '-' || ch == '.' || ch == '@') { flush(); out += ch; }
     else part += ch;
   }
   flush();
@@ -190,7 +192,7 @@ std::vector<std::string> Song::duplicateTracks(const std::vector<int>& ts) {
       for (uint32_t i = 0; i < o->size(); ++i) {
         const std::string k = fm::Keys::get().text(o->keyAt(i));
         bool ours = false;
-        for (int b : B) ours |= k.rfind("t:" + text(T.at(b).get("id")) + ":", 0) == 0;
+        for (int b : B) ours |= pidTrack(k) == text(T.at(b).get("id"));  // its devices' and modulators' lanes too
         if (ours) *P = fm::objWith(*P, fm::key(mapParam(k, m)), o->valAt(i));
       }
     }
@@ -348,7 +350,7 @@ int Song::liveFxFrom(int ti, Render mode, int upto) const {
 
 double Song::trackTail(int ti, Render mode) const {
   double tail = 1;
-  static const char* const wet[] = {"reverb", "hall", "delay", "conv", "blur", "vocoder", "comb", "clouds"};
+  static const char* const wet[] = {"reverb", "hall", "delay", "conv", "blur", "vocoder", "comb", "clouds", "tide"};
   static const std::set<std::string> exact = {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys", "plant"};
   for (int b : trackBlock(ti)) {
     const Value t = trackValue(b), I = t.get("inst");
@@ -414,7 +416,7 @@ bool Song::freezeTrack(int ti, Render mode, const std::string& buf, double gainD
     const Value F = t.get("fx");
     for (size_t i = 0; i < F.size(); ++i) if ((int)i >= cut && !isMidiFx(F.at(i))) live.push_back(F.at(i));
     t = with(t, "frz", z.build());
-    t = with(t, "clips", fm::makeArr({recordingClip(text(t.get("name")) + " (frozen)", buf, beatsFor(0, secs), secs, gainDb)}));
+    t = with(t, "clips", fm::makeArr(cutAtSides(recordingClip(text(t.get("name")) + " (frozen)", buf, beatsFor(0, secs), secs, gainDb))));
     t = with(t, "fx", fm::makeArr(std::move(live)));
   });
 }
@@ -464,7 +466,7 @@ bool Song::placeBounce(int ti, const std::string& buf, double gainDb, std::strin
   n.set(K("solo"), Value::boolean(false));
   n.set(K("fx"), fm::emptyArr());
   for (const char* k : {"split", "grp", "out", "ltNg"}) if (o.find(k)) n.set(K(k), o.get(k));  // it sits and plays where the original does
-  n.set(K("clips"), fm::makeArr({recordingClip(name + " bounce", buf, beatsFor(0, secs), secs, gainDb)}));
+  n.set(K("clips"), fm::makeArr(cutAtSides(recordingClip(name + " bounce", buf, beatsFor(0, secs), secs, gainDb))));
   const int last = trackBlock(ti).back();
   std::vector<Value> out;
   for (size_t i = 0; i < T.size(); ++i) {

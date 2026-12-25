@@ -52,6 +52,8 @@ const KeyLine kKeys[] = {
     {"ses.back", Key::F10, 0, ""},
     {"transport.metronome", Key::O, 0, ""},
     {"transport.loop", Key::L, 0, ""},
+    {"live.on", Key::L, kShift, ""},  // Live; while it is on 1 to 9 play the parts (AppCore::key)
+    {"set.next", Key::N, kShift, ""},
     {"loop.selection", Key::L, P, ""},
     {"loop.select", Key::L, PS, ""},
     {"transport.capture", Key::C, PS, ""},
@@ -196,7 +198,6 @@ const KeyLine kKeys[] = {
 // more keys of the same commands: Bitwig's key where Live's is the first, and the keys Fortuan had before this table
 const KeyLine kSecond[] = {
     {"transport.record", Key::R, kShift, ""},
-    {"transport.loop", Key::L, kShift, ""},
     {"clip.split", Key::S, kShift, ""},
     {"track.newAudio", Key::A, PS, ""},
     {"track.newInstrument", Key::I, PS, ""},
@@ -408,6 +409,8 @@ void installKeys(AppCore& app) {
   C("view.browser", "Browser on / off", "View", "instruments effects presets samples favourites tags drawer", [A] { if (A->onSamples) A->onSamples(); }, browsing);
   C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Samples); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->samplesMode(); });
+  C("view.stash", "Stash on / off", "View", "stash clips kept out of the song parked browser shelf", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Stash); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Stash; });
   C("view.presets", "All presets on / off", "View", "preset browser search sounds", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Presets); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets; });
   C("view.library", "Your library on / off", "View", "user library saved device chains presets tracks browser", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Library); },

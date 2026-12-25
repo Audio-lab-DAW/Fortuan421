@@ -17,6 +17,7 @@
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
+#include "decks/decks.h"
 #include "frame/frame.h"
 #include "frame/update_install.h"
 #include "ai/ai.h"
@@ -37,11 +38,15 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
-namespace plug { class PicKeeper; }
+namespace plug { class PicKeeper; class PresetKeeper; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
+namespace dev { class DragMark; }
+namespace ui { class StashPage; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
+
+class SetList;
 
 class AppCore {
  public:
@@ -80,6 +85,8 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
+  bool partKey(const KeyEvent& e);  // Live: 1 to 9
+  bool fFillKey = false;  // key 0 is down: Live's Fill
   // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
@@ -141,9 +148,19 @@ class AppCore {
   void placesDrag(const places::Drag& d, int phase, SkPoint win);  // 1 it moves, 2 let go, 3 given up
   void soundDrag(const std::string& path, const std::string& name, int phase, SkPoint win);  // a sample out of the Samples tab or a list
   void hearFile(const std::string& path);  // through 421Thalamus's preview voice
+  // the Browser's Stash tab (core/app_stash.cpp): clips kept out of the song
+  struct StashTab;
+  std::shared_ptr<StashTab> fStash;
   // the Browser's Splice tab (core/app_splice.cpp)
   struct SpliceTab;
   std::shared_ptr<SpliceTab> fSplice;
+  void browserStash();
+  void dropBrowserStash();
+  ui::StashPage* stashPage() const;
+  int stashClips(const std::vector<std::string>& ids, bool copy);  // clips of the song into the Stash (copy: they stay in the song); how many
+  bool carryToStash(const std::vector<std::string>& ids, int phase, SkPoint win, bool copy);  // see ArrangeScreen::onCarryOut
+  void stashDrag(const std::string& id, int phase, SkPoint win, bool keep);  // 1 it moves, 2 let go, 3 given up
+  dev::DragMark* stashMark(bool on);
   void browserSplice();
   void dropBrowserSplice();
   void splicePump();
@@ -151,16 +168,18 @@ class AppCore {
   splice::Client* spliceClient() const;
   places::FilesPage* filesPage() const;
   places::Scanner* placesScanner() const;
-  bool placeSound(const std::string& path, int track, double beat, bool livePage);  // a clip on that track (not an audio track: on a new one under it)
+  bool placeSound(const std::string& path, int track, double beat);  // a clip on that track (not an audio track: on a new one under it)
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
+  SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
   bool newSong(const std::string& templateKey, double bpm = 120);
   // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
   int tab() const { return fTab; }
   int tabCount() const { return (int)fTabs.size(); }
+  std::string tabName(int i) const;
   bool noSong() const { return fNoSong; }  // the last tab was closed: a plain grey window until a song is made or opened
   bool openInNewTab(std::unique_ptr<song::Song> s);
   bool switchTab(int i);
@@ -196,6 +215,8 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  decks::Decks* decks() { return fDecks.get(); }
+  void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -208,6 +229,7 @@ class AppCore {
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();
+  void midiLightsPlace();  // the MIDI In / Out lights stand in the bar while a MIDI device is on
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
@@ -225,6 +247,7 @@ class AppCore {
     ui::ArrView view;
     double cursor = 0;
     int track = 0;
+    bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
   std::vector<SongTab> fTabs;
   int fTab = 0;
@@ -238,7 +261,13 @@ class AppCore {
   void wireTabs();
   void noteTab();
   void showTabs();
-  void lookBack(const SongTab& t);
+  void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
+  friend class SetList;
+  std::unique_ptr<SetList> fSet;
+  // a song of the set list, on screen: read already (own), waiting in a tab, or now = the engine plays it
+  void showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab, const ui::ArrangeScreen::Adopted* now);
+  bool openSetSong(const std::string& path, std::unique_ptr<song::Song> own, std::string& err);
+  void leaveSetTab(int i);             // the tab of the song before
   bool inNewTab(const std::function<bool()>& open, bool blank = false);
   bool loadTab(const SongTab& t, std::string& err);
   std::string tabFile(const SongTab& t, bool& kept) const;       // the file a tab is read from; "" = it is not there any more
@@ -248,6 +277,13 @@ class AppCore {
   struct Reading;                                                  // reopenStep: the file being read on another thread
   std::shared_ptr<Reading> fReading;  // (shared: its type is known in song_keep.cpp only)
   void renameTab(int i);
+  // core/live_takes.cpp: songs made of what was played in Live. Each is a tab at once; its file is written when nothing plays
+  // (writing a big song takes a moment), at the latest when its tab is opened or the song it came from goes
+  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; };
+  std::vector<LiveTake> fLiveTakes;
+  std::string addLiveTake(fm::Value root);
+  bool writeLiveTakes(const song::Song* from = nullptr);  // null = all; false = one could not be written
+  void wireLiveTakes();
   bool openCopy(const std::string& file, const std::string& name);
   void saveACopy();
   void openBackupMenu();
@@ -341,6 +377,7 @@ class AppCore {
   std::map<std::string, SkPoint> fPlugAt;  // where a window stood when it went: it comes back there
   class ScanClock;
   plug::PicKeeper* fPics = nullptr;  // the plug-ins' pictures; a view of the window
+  plug::PresetKeeper* fPresets = nullptr;  // their presets; the same
   bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
   void wirePlugs(bool atStart);
@@ -376,6 +413,7 @@ class AppCore {
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
+  std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

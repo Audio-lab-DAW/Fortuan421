@@ -1,6 +1,6 @@
 // Fortuan Native: the whole song to another key (number 36 of the shortcuts list, 24 Dec 2026). Every note of the tracks that
 // take part moves by the same number of half steps, wherever it is kept (clips, their versions and takes, step clips, the
-// Clips view, the Live pages, the clip dock, archived tracks), and with them the chord lane, the song's key, and the devices of
+// Clips view, the Live pages, the Stash, archived tracks), and with them the chord lane, the song's key, and the devices of
 // those tracks that hold a key of their own. Drums, casts and slices stay: there a note is a sound, not a pitch.
 #pragma once
 #include <map>

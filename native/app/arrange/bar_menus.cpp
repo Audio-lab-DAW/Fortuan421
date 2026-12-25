@@ -117,7 +117,7 @@ void ArrangeScreen::applyControls() {
   buildExtras();
   std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
   for (auto& k : fBarControls) {
-    const bool hide = controlHidden(k);
+    const bool hide = k.gone || controlHidden(k);
     const std::string name = pref("ui.name." + k.id);
     k.view->setHidden(hide);
     float w = k.width;
@@ -374,7 +374,7 @@ void ArrangeScreen::logoMenu(View* at) {
   addControlItems(v, "transport.logo");
   MenuItem back = entry("Show again", {});
   for (auto& k : fBarControls)
-    if (controlHidden(k)) back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
+    if (!k.gone && controlHidden(k)) back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
   if (!back.kids.empty()) v.push_back(back);
   addCmd(v, "Customise the buttons…", "view.controls");
   openBarMenu(at, std::move(v));

@@ -26,11 +26,12 @@ Behaviour taken from the web tasks CDV, CSL, CDX, CDS and the clip edit windows 
 - `slices.*`: cuts by hits / grid (`gr` beats) / bars (`n` bars), play order `p:[{i,r,x,m,st,g}]`, shuffle (seed, amount),
   the render (1 ms in, 4 ms out per piece) and To drum pads (a new drum track with 16 `smp` pads on the clip's buffer and a
   MIDI clip playing them in the play order, as the page's ftSlMake 'pads').
-- `tools.*`: Strip silence, Bounce in place, Consolidate, Commit / Uncommit (`c.cdu`), Copy chain / Paste.
+- `silence.*`, `kind.*`, `silence_win.cpp`: Remove silence (below).
+- `tools.*`: Bounce in place, Consolidate, Commit / Uncommit (`c.cdu`), Copy chain / Paste.
 - `model.h` + `song_model.cpp`: the small model interface and its adapter over `song::Song` (edits are store transactions, so
   each is one undo step; drags are one step).
-- `panel.*`: the Audio Clip device panel (picture left; tabs Clip / Fades / Warp / Slices / Clip FX), Strip silence and Bounce
-  windows. `install.*`: one call from AppCore: commands `clip.device`, `clip.stripSilence`, `clip.bounce`, `clip.consolidate`,
+- `panel.*`: the Audio Clip device panel (picture left; tabs Clip / Fades / Warp / Slices / Clip FX) and the Bounce
+  window. `install.*`: one call from AppCore: commands `clip.device`, `clip.stripSilence`, `clip.bounce`, `clip.consolidate`,
   `clip.toDrumPads` (group Clip, in the palette), clip right-click entries (Audio Clip device…, Edit audio ▸), the gain line drawn
   on the clips in the arrangement.
 
@@ -45,7 +46,7 @@ call to add audio to the file): saving keeps the clip pointing at the new buffer
 
 ## Numbers (headless, Linux, 4 cores shared)
 Render of a 4 s stereo clip at +3 st: about 70-100 ms on the worker. UI per full frame (CPU raster 1280x800, everything
-redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15 ms. The whole test runs in about 2 s.
+redrawn): panel 6-8 ms, Slices tab 7-10 ms, Remove silence / Bounce windows 11-15 ms. The whole test runs in about 2 s.
 
 ## Not done
 - Gain line editing on the clip itself (it is drawn there; edited in the panel's picture). Even out phrases, Spread tab.
@@ -57,7 +58,7 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 - Bounced / committed audio is not written into the .421 (see above).
 
 Parity ids covered: `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc` (without the Pitch Editor),
-`behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (strip silence, consolidate, bounce in place;
+`behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (remove silence, consolidate, bounce in place;
 split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 
 ## The clip's right-click menu
@@ -96,11 +97,28 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - A chain is selected, moved and deleted as one; notes and envelopes edited in one repeat change in all (`link`).
 - Menu: "Make this repeat a single clip" (`unlockRepeat`) and "Make all repeats separate clips" (`unchainClips`).
 
-## Strip silence
+## Remove silence
 
-- `stripRead` reads the clips' loudness once (warped clips as warped), `stripKeep` finds the parts that stay, `stripApply` cuts them
-  through `Song::keepParts` in one undo step. Every part keeps its piece of the envelopes, the outer ends keep their fades.
-- The window works on all selected audio clips and shows the first one: red goes, bright stays, yellow is the threshold.
+Designed with Ilja in three rounds, 24 and 25 Dec 2026 (it was a small "Strip silence" window; the command keeps its id `clip.stripSilence`).
+
+- **Live.** While the window is open its result is in the song: the parts are real clips, they move up, get quieter or fall apart in the
+  arrangement and play like that. `Song::tryClips` (`song/try_clips.cpp`) lays them anew from the clips as they were with every change,
+  in one undo step (`Store::redoStep`). A mute, a fader or another clip changed meanwhile is a step of its own on top and stays.
+  The X and Escape take it back without a trace (`dropTry`, `Store::dropStep`); undo while it is open does so too and closes it. When the
+  user takes one of its parts in the hand, the window closes and the parts stay.
+- **What it is** is heard when it opens (`kindOf` in `kind.*`): vocals, drums, speech or an instrument, from 20 marks (pitch, how steady
+  it stands, hisses, how sounds start and die away) with learned weights, plus words in the clip's and the track's name. Learned on clean
+  stems and speech; 93 of 100 right on songs it had not heard. The kind sets every value, also the two without a control: the second,
+  lower threshold at which a sound ends (`hyst`) and the shortest sound (`min`). The threshold is found from the loudness (`silenceThreshold`).
+- **The window** (`silence_win.cpp`): one picture of one pause, and a line from each control to its part. The sound's end always stands at a
+  quarter and the next start at three quarters. A longer pause is folded. The line and the two cuts can be dragged there.
+- **Six results** (`silencePlan`): Cut out, Close gaps (automation under the parts comes along), Trim ends, Only split, Turn down (points on the
+  clip's gain line, on top of the ones it has), Only pauses. Cuts get a short fade; the clip's own ends keep theirs.
+- **On the clips** (`ArrangeScreen::clipWork`): the window draws them while it is open, on a dB scale with the threshold as a line to drag; a click
+  keeps a part or lets it go.
+- Several clips: "Same cuts" reads them together, for one take on several microphones. It is on when they start together on different tracks.
+- Left out: clips that play reversed or in slices (bounce them first), locked clips.
+- The window's Play plays the clips alone: the result, what goes, or the original, going on from the same place.
 
 ## The Spectrum window (`spectral/view.cpp`)
 
@@ -203,7 +221,7 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 - `carryFrom` keeps the song as it was before the drag, `carryLanes` compares the clips with it at every step and works the lanes out from that song. So nothing adds up on the way, the drag modes are covered (Shuffle pushes clips with their automation), and a drag that comes back leaves no trace. A new edit that moves clips calls both.
 - Where the clip was, the line runs straight from edge to edge. A lane whose dots all lie under the clip moves whole. Delete leaves the automation, Cut takes it out.
 - On another track volume, pan and sends go along; an empty lane there plays the track's own level around the piece. A device's lane stays, and `lanesLeft()` lets the arrangement say so.
-- "Lock automation to the song" (`auto.stay`, saved as `autoStay`) keeps every lane in place. It is off in a new song. A copied clip carries its lanes as `_a`, only on the clipboard. Copies painted with the Pencil (`song/pieces.cpp`) bring no automation yet.
+- "Lock automation to the song" (`auto.stay`, saved as `autoStay`) keeps every lane in place. It is off in a new song. A copied clip carries its lanes as `_a`, only on the clipboard. Copies painted with the Pencil (`layCopies` in `song/pieces.cpp`) bring theirs too.
 
 **Tied clips** (`song/clip_hold.cpp`): `clip.tie` is an id the clips share. `ArrangeScreen::select` adds the others, so every command on the selection works on all of them. Whatever makes copies gives them a new tie (`copied()` in edit.cpp, `put` in arrange_range.cpp, track_ops.cpp).
 

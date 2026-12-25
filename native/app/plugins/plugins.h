@@ -18,9 +18,11 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
+#include "devices/plug_presets.h"
 #include "frame/json.h"
 #include "song/engine.h"
 
@@ -67,7 +69,8 @@ struct Param {
 struct PresetRef {
   int i = 0;
   std::string name;
-  bool file = false;  // a .vstpreset file (else the plug-in's program list)
+  bool file = false;  // a preset file (else the plug-in's program list)
+  std::string ref;    // its name from start to start (host/plugin_api.h presetRefs); a device's preset id
 };
 struct Value { uint32_t id; double v; std::string text; };
 struct Loaded {  // pluglist entry: an instance of the open song
@@ -114,10 +117,10 @@ class PluginHost {
   bool araClips() const { return fAra; }
 
   void loaded(std::function<void(std::vector<Loaded>, std::string err)> done);
-  void params(const std::string& key, std::function<void(std::vector<Param>, std::vector<PresetRef>, std::string err)> done);
+  void params(const std::string& key, std::function<void(std::vector<Param>, std::vector<PresetRef>, std::string err, std::string cameWith)> done);  // cameWith: the preset its device was made with, "" = none
   void set(const std::string& key, uint32_t id, double v, std::function<void(std::vector<Value>)> done = {});
   void values(const std::string& key, std::function<void(std::vector<Value>, bool all)> done);
-  void preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string err)> done);
+  void preset(const std::string& key, const std::string& ref, std::function<void(std::vector<Value>, std::string err)> done);
   std::function<double(const std::string& key)> zoomOf;             // the size its window had last (the song keeps it), 0 = its own
   std::function<void(const std::string& key, double z)> keepZoom;
   // how the user wants a plug-in's window, by its name, in every song: {z: zoom, drag: "zoom", w, h: its size at 100 %}
@@ -130,6 +133,7 @@ class PluginHost {
   std::function<void(const std::string& name, const Json& look)> keepLook;
   void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
   void load(const std::string& key, const std::string& state, std::function<void(std::string err)> done);  // all its settings at once
+  static constexpr const char* kListenKey = "listen";  // the instance a click in the Browser is heard through: it is in no song
   // editor: action open|close|frame|size|zoom|behind|front|app (the engine's "editor" command); args add x,y,w,h,show,zoom,...
   void editor(const std::string& key, const std::string& action, Json args, std::function<void(const Json&)> done = {});
 
@@ -196,6 +200,7 @@ class PluginHost {
 std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::string>& formats = {}, bool every = false);
 dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
                          const std::vector<PresetRef>& presets);
+void takePresets(dev::DeviceDef& d, const std::vector<dev::PlugPreset>& v);  // those it does not have yet
 std::string groupOf(const std::string& paramName, const std::vector<std::string>& names);
 
 // ---- Remote Controls: pages of 8 dials, each mapped to a parameter id (-1 = empty) ----------------------------------------
@@ -345,6 +350,7 @@ class PluginsWindow : public ui::View {
   void rebuild(const std::vector<Loaded>& loaded, const std::string& err);
   PluginHost& fH;
   ui::Button* fScanBtn;
+  ui::SignView* fRadar;
   ui::Label* fInfo;
   ui::ScrollView* fScroll;
 };

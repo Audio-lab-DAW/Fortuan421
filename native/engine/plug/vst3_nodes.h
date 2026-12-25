@@ -11,6 +11,9 @@
 namespace al {
 void vst3Install();                 // fills plugHooks()
 void vst3BeginLoad();               // before a project load: marks every cached instance unused
+void vst3Ahead(bool on);            // the next song of a set, loaded beside the one that plays (parts/setlist.inc)
+bool vst3AheadClash();
+void vst3AheadOver(bool take);
 int vst3Sweep();                    // after the swap: lets go of instances the new project does not use
 std::string vst3TakeLog();          // JSON array: what was loaded, states not taken
 std::string vst3StateJson(const std::string& key, bool all = false);   // "states":{key:{state,latency}} (every instance when key is ""; without all, only those that changed)
@@ -44,7 +47,7 @@ std::string vst3ParamsJson(const std::string& key);
 std::string vst3LoadJson(const std::string& key, const std::string& state);
 std::string vst3SetJson(const std::string& key, bool hasId, double id, double v, const std::string& list);
 std::string vst3ValsJson(const std::string& key);
-std::string vst3PresetJson(const std::string& key, int index);
+std::string vst3PresetJson(const std::string& key, int index, const std::string& ref = "");
 // task ARA (docs/ara-plan.md): {"cmd":"ara"} (save, load, select, notes) and the ARA plug-ins' reports a few times a second
 std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, const std::string& clip);
 std::vector<std::string> vst3AraPump(bool timer);

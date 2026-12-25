@@ -20,10 +20,16 @@ using fm::Value;
 
 namespace {
 constexpr int kRows = 3;
-constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540;
+constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540, kSigilW = 700, kTideW = 800, kWeatherW = 850, kWebW = 740, kMorphW = 560;
 const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps, smooth or slow drift",
                       "4 to 16 steps you draw, in time with the song", "Opens and closes with the notes on this track",
-                      "Follows the level of another track (ducking, pumping)", "Moving particles: up to 8 controls each follow one particle"};
+                      "Follows the level of another track (ducking, pumping)", "Moving particles: up to 8 controls each follow one particle",
+                      "A dot that travels along a shape, also one you draw: up to 8 controls follow it",
+                      "Water with floats: every wave lifts up to 8 controls, notes and hits throw stones in",
+                      "A small sky with a forecast: wind, warmth, pressure and rain move up to 8 controls together",
+                      "Knots on elastic threads: pull one and up to 16 controls swing together",
+                      "Up to five settings of this device as dots on a pad: one finger glides between them",
+                      "Counts how often a part of the song has come round, up to the number you set"};
 
 void face(SkCanvas* c, const SkRect& r, SkColor fill, SkColor line) {
   SkPaint p;
@@ -56,9 +62,10 @@ class DeviceMods::Slot : public View {
     YGNodeStyleSetMargin(map->node(), YGEdgeLeft, 16);
     map->lit = ModulatorsView::colorOf(fM);
     map->on = true;
+    map->setHidden(fM.get("type").str() == "morph");   // (a Morph pad takes its dials from the dots)
   }
   void setMod(const Value& m) { if (!fM.sameNode(m)) { fM = m; invalidate(); } }
-  void beat() { if (song::modOff(fM)) return; if (song::isVm(fM) || song::modCycles(fM, 0) >= 0) invalidate(wave()); }
+  void beat() { if (song::modOff(fM)) return; if (fM.get("type").str() != "pass" && (ModulatorsView::wide(fM) || song::modCycles(fM, 0) >= 0)) invalidate(wave()); }
   std::string describe() const override { return fM.isNull() ? "add a modulator" : "modulator " + fName; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button != 0) return false;
@@ -84,6 +91,11 @@ class DeviceMods::Slot : public View {
     p.setColor(withAlpha(x.th.ink, 0.07f));
     c->drawRect(SkRect::MakeXYWH(w.left(), w.centerY(), w.width(), 1), p);
     if (song::isVm(fM)) drawVectorMini(c, w, fM, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, off ? .4f : 1);
+    else if (song::isSg(fM)) drawSigilMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
+    else if (song::isTm(fM)) drawTideMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
+    else if (song::isWt(fM)) drawWeatherMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
+    else if (song::isWb(fM)) drawWebMini(c, w, fM, ModulatorsView::colorOf(fM), off ? .4f : 1);
+    else if (song::isMp(fM)) drawMorphMini(c, w, fM, ModulatorsView::colorOf(fM), off ? .4f : 1);
     else drawWave(c, w, col);
     ++fO->wavesDrawn;
     auto t = x.text.paragraph(fName, x.th.fs1, withAlpha(x.th.lab, off ? 0.5f : 1.f), b.width() - 12);
@@ -96,6 +108,11 @@ class DeviceMods::Slot : public View {
 
  private:
   SkRect wave() const { return SkRect::MakeLTRB(4, 16, kSlotW - 4, kSlotH - 26); }
+  double cycles() const {
+    song::PartAt at;
+    const bool part = song::modByPart(fM) && fO->fHost->partAt && fO->fHost->partAt(at);
+    return song::modCycles(fM, fO->fBeat, part ? &at : nullptr);
+  }
   // the last cycles up to now, as the web app's little scope; what only the engine knows stands still
   void drawWave(SkCanvas* c, const SkRect& r, SkColor col) const {
     const std::string_view ty = fM.get("type").str();
@@ -115,8 +132,15 @@ class DeviceMods::Slot : public View {
       };
       if (ty == "env") for (auto& [t, v] : env) put(t, v);
       else for (auto& [t, v] : side) put(t, v);
+    } else if (ty == "pass") {  // its stair, once up
+      const int n = std::clamp((int)std::lround(P.get("n").isNum() ? P.get("n").num() : 4), 2, 64);
+      for (int k = 0; k < n; ++k) {
+        const float a = r.left() + r.width() * k / n, z = r.left() + r.width() * (k + 1) / n, h = y(double(k) / (n - 1));
+        k ? b.lineTo(a, h) : b.moveTo(a, h);
+        b.lineTo(z, h);
+      }
     } else {
-      const double span = ty == "lfo" ? 2 : ty == "rnd" ? 6 : 16, end = std::max(0.0, song::modCycles(fM, fO->fBeat));
+      const double span = ty == "lfo" ? 2 : ty == "rnd" ? 6 : 16, end = std::max(0.0, cycles());
       const int N = 96;
       for (int i = 0; i <= N; ++i) {
         const SkPoint q{r.left() + r.width() * i / N, y(song::modAt(fM, end - span + span * i / N))};
@@ -174,7 +198,13 @@ void DeviceMods::setBeat(double beat) {
   if (beat == fBeat) return;
   fBeat = beat;
   for (size_t i = 0; i < fMine.size() && i < fSlots.size(); ++i) fSlots[i]->beat();
-  if (fEdit && fHost->seconds) fEdit->setSec(fHost->seconds(beat));
+  if (fEdit && fHost->seconds) fEdit->setTime(beat, fHost->seconds(beat));
+}
+
+bool DeviceMods::updateLooks(bool moving) {
+  if (!fEdit) return false;
+  fEdit->updateLooks(moving);
+  return fEdit->dialsMove();
 }
 
 void DeviceMods::later() {
@@ -208,9 +238,16 @@ void DeviceMods::rebuild() {
     const bool fresh = !fEdit;
     if (fresh) {
       fEdit = fBox->add<ModulatorsView>(true);
-      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : kEditW).height(202);
+      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : song::isWt(fMods.at((size_t)sel)) ? kWeatherW : song::isTm(fMods.at((size_t)sel)) ? kTideW : song::isWb(fMods.at((size_t)sel)) ? kWebW : song::isMp(fMods.at((size_t)sel)) ? kMorphW : kEditW).height(202);
       fEdit->tracks = [this] { return fHost->modsTracks(); };
       fEdit->write = [this](const Value& m) { fHost->setMods(m); };
+      fEdit->lookOf = fHost->modLook;
+      fEdit->touch = fHost->modTouch;
+      fEdit->rainNotes = fHost->modNotes;
+      fEdit->pullKnobs = fHost->modPull;
+      fEdit->editTrack = fHost->modTrack;
+      fEdit->askName = fHost->askName;
+      fEdit->knobMenu = fHost->modMenu;
       fEdit->onClose = [this] { open(""); };
       fEdit->onMap = [this](View* b) { map(fOpened, b); };
       fEdit->select(sel);
@@ -263,7 +300,7 @@ void DeviceMods::addMenu(View* from) {
     };
   };
   int i = 0;
-  for (auto& [type, name] : ModulatorsView::types()) {
+  for (auto& [type, name] : ModulatorsView::types(true)) {
     ui::MenuItem m{name, on([t = type](DeviceMods& d) { d.addMod(t); })};
     m.sub = kSub[i++];
     items.push_back(std::move(m));

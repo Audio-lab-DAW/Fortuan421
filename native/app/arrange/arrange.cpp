@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
+#include "core/parts_live.h"
 #include "core/ui/win_tab.h"
 #include "core/ui/label_text.h"
 #include "files/audio.h"
@@ -15,6 +16,8 @@
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_row.h"
+#include "arrange/live_stage.h"
 #include "arrange/measure.h"
 #include "arrange/quick.h"
 #include "arrange/song_grid.h"
@@ -90,6 +93,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   View* right = body->add<View>();
   fRightV = right;
   right->grow();
+  fLiveRow = right->add<LiveRow>(this);  // Live: the parts of the song, over the ruler (live_row.h)
+  fLiveRow->height(0).setHidden(true);
   fRuler = right->add<ArrRuler>(this);
   fTempoRow = right->add<ArrTempoRow>(this);
   fTempoRow->setHidden(true);
@@ -109,12 +114,14 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
     return v;
   };
   fTimeline = layered(right)->add<ArrTimeline>(this);
-  fLineV = body->add<Spacer>();
+  fLineV = fHoldCol = body->add<HoldCol>(this);  // the gap beside the headers; in Live it holds their Hold buttons
   fLineV->width(kHeadGap);
   View* left = body->add<SeeThrough>();
   fLeftV = left;
   left->width(kHeadW + kHeadEdge);
   YGNodeStyleSetPadding(left->node(), YGEdgeLeft, kHeadEdge);
+  fLiveCell = left->add<LiveCell>(this);  // beside the row of parts
+  fLiveCell->height(0).setHidden(true);
   left->add<Spacer>()->height(ArrRuler::kH);  // beside the ruler
   fTempoHead = left->add<ArrTempoHead>(this);  // task RST-A: beside the tempo lane
   fTempoHead->setHidden(true);
@@ -430,7 +437,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std
     const PicMove from = picWas(row, start, len);
     fPicMove.on = false;
     if (fPiano) fPiano->alpha = 1;
-    if (fPicSaved) { fV = fPicView; roam(); fPicSaved = false; picLoopOn = false; hRestoreLoop(); fLoopBtn->setOn(fSong && fSong->loopOn); fRuler->invalidate(); }
+    if (fPicSaved) { fV = fPicView; roam(); fPicSaved = false; closeClipLoop(); }
     pianoRow = -1; picH = 0; picFp = 0; picClip.clear(); picAll.clear(); picRows.clear();
     if (was) refreshRows();
     if (row >= 0) picGo(row, start, len, from, false);
@@ -494,11 +501,8 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std
   updateRows();
   fV.y0 = rowTop(many > 1 ? picRows.front() : t) - kBand;
   // picLoop: the loop follows the clip while it is open (the engine's loop only; the song's own loop comes back on close)
-  picLoopOn = true; picLoopA = c.start; picLoopB = c.start + c.len;
-  hEngineLoop(true, c.start, c.start + c.len);
-  fLoopBtn->setOn(true);
-  fRuler->invalidate();
-  if (!fDockOpen) roam();  // a clip at the song's start: room for the keys beside it
+  openClipLoop(c.start, c.start + c.len);
+  roam();  // a clip at the song's start: room for the keys beside it
   viewChanged();
   picGo(t, c.start, c.len, from, true);
 }
@@ -637,9 +641,8 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   int t = -1, ci = -1;
   if (clipId.empty() || !fSong || !fSong->findClip(clipId, t, ci)) {  // wzLeave: the view and the loop as they were
     if (!fWzSaved) return;
-    fV = fWzView; fWzSaved = false; picLoopOn = false; wzH = wzHo = 0; hRestoreLoop();
-    fLoopBtn->setOn(fSong && fSong->loopOn);
-    fRuler->invalidate();
+    fV = fWzView; fWzSaved = false; wzH = wzHo = 0;
+    closeClipLoop();
     updateRows();
     viewChanged();
     return;
@@ -681,10 +684,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   if (top + h + BAR > lane - 8) fV.y0 += top + h + BAR - lane + 8;
   if (rowTop(top0) < fV.y0) fV.y0 = rowTop(top0);
   // wzLoop: the loop follows the clip; the playhead goes to its start when stopped
-  picLoopOn = true; picLoopA = c0; picLoopB = c1;
-  hEngineLoop(true, c0, c1);
-  fLoopBtn->setOn(true);
-  fRuler->invalidate();
+  openClipLoop(c0, c1);
   if (!playing()) locate(c0);
   viewChanged();
 }
@@ -724,8 +724,9 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
   return true;
 }
 
-bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
+bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) {
   if (!s) return false;
+  if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
   if (fSong) fSong->hearClip.clear();
@@ -737,7 +738,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (autoEd) autoEd->finish(true);
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
-  if (playing()) fEngine->stop();
+  if (playing() && !now) fEngine->stop();
   fSlotRec.drop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   picLand();
@@ -749,14 +750,39 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fTone.reset();
   fToneTried.clear();
   fSong = std::move(s);
-  fOtherSong = true;
+  fOtherSong = !now;
   ++fSongsOpened;
   fOvers.clear();
   fSoloed.clear();
   fSoloWas.clear();
   fSwipe = Swipe{};
   fWith = With{};
+  if (partsLive) fSong->partsFromOld();
   fLaunch.bind(fSong.get(), fEngine.get());
+  fPartTurns.clear();
+  fPartsAuto.hand.clear();
+  fPartsAuto.fill = false;
+  fPartsAuto.span = [this](int t, double& a, double& b) { return liveSpanOf(t, a, b); };
+  fFillPart = fHandsOf = fPartSent = "";
+  if (mapping() >= 0) mapPartHand(-1, -1);
+  liveLog.clear();
+  if (now) {
+    fPartPlay.adopt(fSong.get(), now->part, now->number);
+    liveLog.started(fPartPlay.partStart());
+  } else fPartPlay.bind(fSong.get(), fEngine.get());
+  fPartPlay.start = [this](double b) { play(b); };
+  fPartPlay.stop = [this] { stop(); };
+  fPartPlay.reload = [this] { reloadEngine(); };
+  fPartPlay.locate = [this](double b) { locate(b); };
+  fPartPlay.songDue = [this] { if (onSongDue) onSongDue(); else stop(); };
+  fPartPlay.onState = [this] {
+    hRestoreLoop();  // the song's loop rests while Live is on
+    livePartsChanged();
+    if (onState) onState();  // the controllers' lights and displays
+    if (stageWin) stageWin->sync();
+    if (onParts) onParts();
+  };
+  fLiveView = {};  // the view Live keeps was the other song's
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
   fLaunch.allStopped = [this] { if (!fSlotRec.sound()) stop(); };  // a sound take has cleared its track and goes on
   fLaunch.onState = [this] {
@@ -769,11 +795,12 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   // fit the song (or 64 bars) into the width
   float w = timelineWidth() > 50 ? timelineWidth() : 1000;
   fV.ppb = std::clamp(w / std::min(fSong->endBeat + 8, 256.0), 2.0, 60.0);
-  fCursor = fBeat = 0;
+  fCursor = fBeat = now ? fPartPlay.partStart() : 0;
   liveValues.clear();
   fHdrDrawn.clear();
   sel.clear();
   fArmed.clear();
+  fRecLevels.clear();
   fInLive = false;
   syncLive();
   selTrack = 0;
@@ -786,16 +813,21 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fTempo->setValue(fSong->bpm);
   { bool on = false; double a, b; loopNow(on, a, b); fLoopBtn->setOn(on); }
   updateRows();
-  songChanged(true);
+  if (now) {  // the engine has it, with its automation
+    fLaunch.transport = fPartPlay.transport = playing();
+    { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
+    fAutoText = now->autoText;
+    fAutoPids = now->autoPids;
+    fSentAtLoad = fLaunch.sent;
+    fReloadAt = 0;
+    fReloadAgain = false;
+    syncLiveTracks();
+    if (onBeforeLoad) onBeforeLoad(true);
+  }
+  songChanged(!now);
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
   loud.reset();
-  dock()->page = !fSong->ses.anyDock() || !fSong->livePageClips.empty();
-  // a song with loops opens with them in view, unless the dock was switched off in it
-  fDockOpen = false;
-  fDockSlide.on = false;
-  fDockBtn->setOn(false);
-  if (fSong->ses.anyDock() && fSong->viewValue("dock").num() >= 0) openDock(true);
   fOrbit->beat(0, fSong.get());
   analysers.songChanged();
   viz.songChanged();
@@ -852,9 +884,9 @@ void ArrangeScreen::songChanged(bool reload) {
   fMixPush = false;
   measureTones();
   fOverview->drop();
+  fPartPlay.refresh();
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not
   fClipsV->refresh();
-  dock()->dataChanged();
   fLive->refresh();
   if (fPiano) fPiano->songChanged();
   updateChordRow();
@@ -862,6 +894,8 @@ void ArrangeScreen::songChanged(bool reload) {
   mixFollows();
   updateLiveValues(fBeat);
   syncSectionRow();
+  if (fPartPlay.on() || fLiveH > 0) livePartsChanged();
+  if (stageWin) stageWin->sync();
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();
@@ -904,7 +938,7 @@ void ArrangeScreen::reloadEngine() {
       wake();
       return;
     }
-    if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); sendSectionMix(true); }
+    if (fSong) { hRestoreLoop(); fPartPlay.refresh(true); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); sendSectionMix(true); }
     hearLoaded();
     if (size_t p = res.find("\"rate\":"); ok && p != std::string::npos) dev::setSoundRate(std::atof(res.c_str() + p + 7));
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + utf8::cut(res, 120));
@@ -934,25 +968,23 @@ void ArrangeScreen::viewChanged() {
   ++phEpoch;
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
   // to the right the view goes on freely, at every zoom: the song's end is no wall (Ilja, 22 Dec 2026)
-  // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
-  // While the dock is closed there is empty space before bar 1 (Ilja, 23 Dec 2026): a hand moves the view there until the song's
+  // before bar 1 there is empty space (Ilja, 23 Dec 2026): a hand moves the view there until the song's
   // start is near the right edge; what places the view by itself stops at bar 1, as before.
   double lo = 0;
   if (fSong && !fSong->liveOn) {
     const double farLeft = -0.9 * timelineWidth() / fV.ppb;
     lo = std::max(farLeft, fRoam ? farLeft : std::min(0.0, fRoamX0));
-    if (fDockOpen) lo = std::min(lo, dock()->minBeat());
   }
   // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026); scrolling
   // takes that space back but adds none
-  const float viewH = fTimeline->frame().height(), top = fSong ? -dock()->topRoom() : 0.f;
+  const float viewH = fTimeline->frame().height(), top = 0;
   float loY = std::min(top, fRoamLo), hiY = std::max(maxY, fRoamHi);
   if (fRoamY && !(fSong && fSong->liveOn)) {
     loY = std::min(top, -0.9f * viewH);
     hiY = std::max(maxY, contentHeight() - 0.1f * viewH);
   }
   fRoam = fRoamY = false;
-  fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->endBeat : 64) + kPastEnd);
+  fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->allEnd : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, loY, hiY);
   fRoamLo = std::min(top, fV.y0);
   fRoamHi = std::max(maxY, fV.y0);
@@ -962,8 +994,6 @@ void ArrangeScreen::viewChanged() {
   modesScroll();
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
-  fDockOn = fDockOpen && fV.x0 < -1e-6;
-  fDockBtn->setOn(fDockOn);  // lit while the dock is in view: a click always does what is seen
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
@@ -1060,9 +1090,8 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fLiveFit = false;
   fV.x0 = beat - fx * w / p;
   // the point under the pointer stays there, whatever is around it: nothing slides to the song's start or the first track
-  // (Ilja, 23 Dec 2026). Only the open loop dock, which lies before bar 1, stays out of the way,
-  // and an editor open in a clip keeps to the song
-  if ((fDockOpen || !over) && inSong) fV.x0 = std::max(0.0, fV.x0);
+  // (Ilja, 23 Dec 2026). Only an editor open in a clip keeps to the song
+  if (!over && inSong) fV.x0 = std::max(0.0, fV.x0);
   else roam();
   if (tall && !collapsed) {
     tallFrom(p0);
@@ -1128,11 +1157,19 @@ void ArrangeScreen::setTrackScale(float k) {
   viewChanged();
 }
 
-void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
+void ArrangeScreen::togglePlay() { playing() ? pressStop() : play(fCursor); }
+void ArrangeScreen::pressStop() {
+  const bool song = playing() && !fLaunch.only();  // where only clips play, the song's playhead did not move
+  const double at = fBeat;
+  stop();
+  if (stopStays && song) locate(at);
+}
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
   const bool was = playing();
   if (fSong->liveOn && beat >= fSong->liveBeats()) beat = 0;
+  beat = fPartPlay.playFrom(beat);
+  if (fPartPlay.on()) { if (was) liveLog.jumped(beat); else liveLog.started(beat); }
   syncLiveTracks();
   if (!was && fMode == Mode::Clips) clipOnly();   // the song's own clips stay quiet
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
@@ -1150,7 +1187,7 @@ void ArrangeScreen::play(double beat) {
   fFreshAt = -1;
   fFreshBeat = beat;
   fStartingAt = -1;
-  fLaunch.transport = true;
+  fLaunch.transport = fPartPlay.transport = true;
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
   frameStateChanged();
@@ -1193,6 +1230,7 @@ void ArrangeScreen::stop() {
   phFx.cinT = -1;
   phKick();
   fSlotRec.stopped();
+  if (fPartPlay.transport) { fPartPlay.transport = false; fPartPlay.stopped(); }
   if (fLaunch.transport) {
     const bool only = fLaunch.only();
     fLaunch.stopped(fBeat);
@@ -1214,7 +1252,7 @@ void ArrangeScreen::stopPress() {
   const auto t = std::chrono::steady_clock::now();
   const bool fast = t - fStopAt < std::chrono::milliseconds(320);
   fStopAt = t;
-  if (playing()) { stop(); return; }
+  if (playing()) { pressStop(); return; }
   fEngine->stop();  // pressed while stopped: ends every sound that still rings
   if (fast) home();
 }
@@ -1228,7 +1266,7 @@ void ArrangeScreen::locate(double b) {
     phFx.jumpT = window()->now();
     phKick();
   }
-  if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
+  if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
   if (!playing()) { mixFollows(); sendSectionMix(); }
@@ -1303,15 +1341,7 @@ void ArrangeScreen::dropPlayhead() {
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
   if (fSong->liveOn) { hNotify("The Live page always loops. Choose its length in the bar above the tracks.", 0); return; }
-  if ((picOn() || fWzSaved || editingAudio()) && picLoopOn) {  // task WLP5c: the clip's loop goes off; the song's own loop comes back
-    picLoopOn = false;
-    hRestoreLoop();
-    fLoopBtn->setOn(fSong->loopOn);
-    refreshButtons();
-    fTimeline->invalidate();
-    fRuler->invalidate();
-    return;
-  }
+  if (clipLoop()) { setLoopNow(!picLoopOn, picLoopA, picLoopB); loopDone(); return; }
   double a = fSong->loopA, b = fSong->loopB;
   if (!(b > a)) { a = fSong->sigs.pos(fCursor).start; b = a + 16; }
   fSong->setLoop(!fSong->loopOn, a, b);
@@ -1325,16 +1355,54 @@ void ArrangeScreen::toggleLoop() {
 }
 void ArrangeScreen::loopTo(bool on, double a, double b) {
   if (!fSong || !(b > a) || fSong->liveOn) return;
+  if (clipLoop()) { setLoopNow(on, a, b); loopDone(); return; }
   fSong->setLoop(on, a, b);
-  hRestoreLoop();
-  bool now = false;
-  loopNow(now, a, b);
-  fLoopBtn->setOn(now);
+  loopShown();
   if (onSound) onSound();
   if (onSettle) onSettle();
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();
+}
+void ArrangeScreen::loopShown() {
+  hRestoreLoop();
+  bool on = false;
+  double a, b;
+  if (loopNow(on, a, b)) fLoopBtn->setOn(on);
+  fRuler->invalidate();
+  fTimeline->invalidate();
+  if (fPiano) fPiano->loopChanged();
+}
+void ArrangeScreen::setLoopNow(bool on, double a, double b) {
+  if (!fSong) return;
+  if (!clipLoop()) fSong->setLoop(on, a, b, true);
+  else if (b > a) { picLoopOn = on; picLoopA = a; picLoopB = b; picLoopDrawn = true; }
+  else picLoop = picLoopOn = false;  // taken away: the song's own again
+  loopShown();
+}
+void ArrangeScreen::loopDone() {
+  if (!clipLoop()) { fSong->endGesture(); edited(false); }
+  refreshButtons();
+}
+void ArrangeScreen::openClipLoop(double a, double b) {
+  picLoop = picLoopOn = true;
+  picLoopDrawn = false;
+  picLoopA = a;
+  picLoopB = b;
+  hEngineLoop(true, a, b);
+  loopShown();
+}
+void ArrangeScreen::closeClipLoop() {
+  picLoop = picLoopOn = picLoopDrawn = false;
+  loopShown();
+}
+bool ArrangeScreen::followClip(double a, double b) {
+  if (!clipLoop() || picLoopDrawn || !(b > a) || (picLoopA == a && picLoopB == b)) return false;
+  picLoopA = a;
+  picLoopB = b;
+  if (picLoopOn) hEngineLoop(true, a, b);
+  loopShown();
+  return true;
 }
 void ArrangeScreen::setBpm(double v) {
   if (!fSong) return;
@@ -1352,6 +1420,8 @@ void ArrangeScreen::setBpm(double v) {
   fSong->setBpm(v, live);
   fOrbit->beat(fBeat, fSong.get());
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
+  // set from elsewhere (tap tempo, a controller): the number in the bar shows it at once
+  if (!live && !fTempo->editing() && std::fabs(fTempo->value() - tempoShown(fBeat)) > 1e-9) fTempo->setValue(tempoShown(fBeat));
 }
 void ArrangeScreen::toggleTrack(int t, const char* key) {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return;
@@ -1446,7 +1516,7 @@ bool ArrangeScreen::tick(double now) {
   stepMapPeek(now);
   stepMapSlide(now);
   stepShelf(now);
-  stepDockSlide(now);
+  const bool sliding = stepLiveScreen(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1461,6 +1531,7 @@ bool ArrangeScreen::tick(double now) {
   if (fMixPush) mixFollows();
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
+    if (pl) { fPartPlay.update(); roundsMoved(); liveLog.follow(*fSong, fPartPlay, fSong->dragging()); } else if (fPartPlay.transport && !fStarting) { fPartPlay.transport = false; fPartPlay.stopped(); }
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
     else if (fFresh) {   // the engine's first answers after Play can still be the place where it stopped before
       if (fFreshAt < 0) fFreshAt = now;
@@ -1475,6 +1546,8 @@ bool ArrangeScreen::tick(double now) {
       fRuler->playheadTo(b);
       fOverview->playheadTo(b);
       fSongOv->playheadTo(b);
+      if (fPartPlay.on()) { fLiveRow->beatTo(b); fTimeline->heldTo(); }
+      if (stageWin) stageWin->beatTo(b);
     }
     fPiano->playheadTo(b);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
@@ -1484,28 +1557,33 @@ bool ArrangeScreen::tick(double now) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
+      tabSignTo(b, now, pl);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
     mixFollows();
     if (numbers) mixGlide();
     if (!pl) sendSectionMix(true);
-    if (pl && !only && !alone && !fSong->liveOn) skipStep(b); else fSkipArm = false;
+    if (pl && !only && !alone && !fSong->liveOn && !fPartPlay.on()) skipStep(b); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
     if (pl && !alone) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
     if (!pl && fLaunch.transport) fLaunch.stopped(b);
     fOrbit->beat(b, fSong.get());
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
-    if (fDockOn) dock()->present();
     if (fMode == Mode::Live) fLive->beatTo(b, pl);
     updateLiveValues(b, numbers);
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
-      if (autoMode != AutoRec::Latch) recFinish(autoMode == AutoRec::Write ? fRecMoved : b);
+      if (autoMode != AutoRec::Latch) recEnd(autoMode == AutoRec::Write ? fRecMoved : b);
     }
     if (autoEd && !only) autoEd->playheadTo(b, !pl);
-    if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
+    if (fRec.active) {
+      if (pl) {
+        for (size_t i = 0; i < fRecAlong.size(); ++i) { std::swap(fRec, fRecAlong[i]); recStep(b); if (fRecAlong.empty()) break; std::swap(fRec, fRecAlong[i]); }
+        if (fRec.active) recStep(b);
+      } else recEnd(b);
+    }
     if (!pl && !fClipW.key.empty()) clipWriteEnd();
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
@@ -1518,6 +1596,7 @@ bool ArrangeScreen::tick(double now) {
       else if (followMode == "stay") want = b - (fStayX < 0 ? w * 0.25f : fStayX) / fV.ppb;
       else if (followMode == "edge") { if (x > w * 0.85f) want = b - w * 0.85 / fV.ppb; else if (x < 0) want = b - w * 0.1 / fV.ppb; }
       else if (x > w * 0.92f || x < 0) want = b - w * 0.04 / fV.ppb;  // page
+      if (fPartPlay.on()) want = liveFollow(b, w);  // the song stays while a part goes round
       want = std::max(0.0, want);
       if (std::fabs((want - fV.x0) * fV.ppb) >= 0.5) {
         fV.x0 = want;
@@ -1547,6 +1626,7 @@ bool ArrangeScreen::tick(double now) {
           fMasterNow = v;
           masterLv = std::max(v.l, v.r);
           masterMeter(v.l, v.r);
+          fCapture->mixLevel(masterLv);
           if (pl) {
             const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
             if (fSongOv->isOpen()) fSongOv->heard(a, b);
@@ -1587,15 +1667,14 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
-  const bool turning = !fTurns.empty() && stepTurns(now);
+  const bool hands = (!fPartTurns.empty() || !fKnobTurns.empty()) && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
   fWasPlaying = pl;
   const bool quick = quickTick(now);
-  const bool hearing = dock()->tick(now);  // a parked clip being listened to
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
-  if (pl || now < fListenUntil || fStarting || quick || wasLoading || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
+  if (sliding || pl || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
     if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); }
     else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
@@ -1605,7 +1684,6 @@ bool ArrangeScreen::tick(double now) {
   }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   if (fPeek.slide) return true;   // the Map slides in: a sixth of a second
-  if (fDockSlide.on) return true;  // the loop dock comes or goes: a fifth of a second
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
@@ -1691,6 +1769,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (fPeek.home) { dockMap(false); fPeek.armed = false; return true; }
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
+      if (clipWork) { clipWork->escape(); return true; }
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
@@ -2024,25 +2103,17 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       if (!fS->rowShown((int)i) || fS->isHeld((int)i) || y > clip.bottom() || y + fS->rowHeight((int)i) < clip.top()) continue;
       rowBack((int)i, y);
     }
-  bool lOn = false; double lA = 0, lB = 0;
-  if (S) fS->loopNow(lOn, lA, lB);
+  const LoopSpan loop = roundSpan(fS, v.x0, v.ppb);
   auto overRows = [&](const SkRect& clip) {
-    // the loop: its bars keep their light with a breath of white (no colour, as in Logic), the rest of the song is a little darker
-    if (S && lOn && lB > lA) {
-      const float la = xOf(lA), lb = xOf(lB);
-      const SkPaint away = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.24f));
-      if (la > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), clip.top(), std::min(la, clip.right()), clip.bottom()), away);
-      if (lb < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(lb, clip.left()), clip.top(), clip.right(), clip.bottom()), away);
-      c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(SK_ColorWHITE, th.light ? 0.16f : 0.03f)));
-      for (float e : {la, lb}) c->drawRect(SkRect::MakeXYWH(std::floor(e), clip.top(), 1, clip.height()), fillP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.28f)));  // behind the clips
-    }
+    // the loop: a hairline at each end, behind the clips. No shade: the bars in it and beside it look as they are (Ilja, 25 Dec 2026)
+    paintRound(c, loop, clip);
     // the part playback jumps over (task RST-A)
     if (S && !S->liveOn && S->skipB > S->skipA) {
       const float sa = xOf(S->skipA), sb = xOf(S->skipB);
       c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(pageC(SkColorSetARGB(28, 217, 83, 79))));
       for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
     }
-    dock.paintGrid(c, x);  // the song's grid and what lies outside the song
+    edge.paintGrid(c, x);  // the song's grid and what lies outside the song
   };
   overRows(clip);
   if (!S) {
@@ -2114,7 +2185,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     }
     if (gone) S->tracks[i].lanes.swap(leaving->second);
   }
-  if (S->liveOn) paintLiveEnd(c, x); else dock.paint(c, x);
+  if (S->liveOn) paintLiveEnd(c, x); else edge.paint(c, x);
   // the Master lane, under the add-track row
   {
     const float my = fS->masterTop() - v.y0 + ArrangeScreen::kAddH, mh = v.masterH - ArrangeScreen::kAddH;
@@ -2180,9 +2251,10 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
+  if (fS->clipWork) fS->clipWork->drawOver(c, x);
   fHand->drawOver(c, x);
   if (fS->autoEd) fS->autoEd->paintLane(c, x);
-  dock.paintOver(c, x);
+  edge.paintOver(c, x);
   if (fS->range.on() || !fS->more.empty()) paintRange(c, x);
   if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
     c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), area().height()), fillP(withAlpha(x.th.accent, 0.10f)));
@@ -2231,6 +2303,40 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 
 // task WLP2: the web app's header grid (74 pt rows): picture box, name, M S record, meter on the right edge;
 // volume + pan boxes in the middle row; e R automation lanes in the bottom row
+void ArrangeScreen::recLevels(std::map<std::string, float> now) {
+  if (!fSong) return;
+  std::swap(fRecLevels, now);  // now = what was
+  for (int i = 0; i < (int)fSong->tracks.size() && i < (int)fRowY.size(); ++i) {
+    const std::string& id = fSong->tracks[(size_t)i].id;
+    const auto was = now.find(id), is = fRecLevels.find(id);
+    if (was == now.end() && is == fRecLevels.end()) continue;
+    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->signChanged(id);
+  }
+}
+
+void ArrangeScreen::making(const std::string& id, Sign sign) {
+  const std::string was = std::exchange(fMaking.id, id);
+  fMaking.sign = sign;
+  if (was == id) return;
+  fMaking.part = 0;
+  fMaking.run = {};
+  fHeaders->signChanged(was);
+  fHeaders->signChanged(id);
+  if (!id.empty()) fHeaders->animate();
+}
+
+TrackSign ArrangeScreen::trackSign(const std::string& id) const {
+  if (const float rec = recLevel(id); rec >= 0) return {Sign::Mic, rec, 0, true};
+  if (!id.empty() && id == fMaking.id) return {fMaking.sign, fMaking.part, fMaking.run.turned(), true};
+  return {};
+}
+
+void ArrHeaders::signChanged(const std::string& id) {
+  if (id.empty() || !fS->fSong) return;
+  const int t = fS->fSong->trackIndex(id);
+  if (t >= 0 && t < (int)fS->fRowY.size()) invalidate((signInPicture(t) ? iconRect(t) : nameRect(t)).makeOutset(2, 1));
+}
+
 SkRect ArrHeaders::nameRect(int t) const {
   if (fS->hdrGrid(t)) {  // the name's place in the layout of the Track controls window
     const SkRect r = gridRect(t, HpTitle);
@@ -2340,6 +2446,10 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   }
   out.push_back({"ms", masterRect(1)});
 }
+bool ArrHeaders::signInPicture(int t) const {
+  const SkRect r = iconRect(t);
+  return r.left() >= 0 && std::min(r.width(), r.height()) >= 18;
+}
 SkRect ArrHeaders::iconRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
   if (isThin(t)) return orAway(thin(t).icon);
@@ -2420,8 +2530,9 @@ bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan
 
 void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
-  // a ruler as in Logic Pro: the top half is the loop bar (bar lines and numbers; the loop is one solid yellow band with
-  // dark numbers on it and faint diagonal lines beside it, grey while looping is off); the lower half is the time (m:ss, ticks from its bottom edge, the
+  // the top half is the loop bar (bar lines and numbers; the loop's look is in loop_hand.cpp: a soft band with a flag at each
+  // end, faint stripes and dimmer numbers beside it, grey while looping is off; what has been played of it fills up in the
+  // overlay); the lower half is the time (m:ss, ticks from its bottom edge, the
   // playhead's marker sits here); under it each section as a line
   c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
@@ -2439,59 +2550,18 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
   SkRect clip = c->getLocalClipBounds();
   const double b0 = v.x0 + clip.left() / v.ppb - 1, b1 = v.x0 + clip.right() / v.ppb + 1;
-  const float songX = xOf(0);
   // the loop band
-  float lx1 = 0, lx2 = 0;
-  bool lOn = false;
-  double lA = 0, lB = 0;
-  const bool hasLoop = S && fS->loopNow(lOn, lA, lB) && lB > lA;  // the clip's own loop while its notes or warp are open
-  if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
-  const bool on = hasLoop && lOn;
-  auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, light and dark equally wide (Ilja, 23 Dec)
-    if (fS->dockOpen()) xa = std::max(xa, songX);  // the dock's own buttons and numbers stand there
-    if (xb <= xa) return;
-    double st = 1;
-    while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
-    while (st * v.ppb < 10) st *= 2;
-    st *= 1.24;  // each stripe 0.62 of the step
-    const float hw = float(st * v.ppb) / 4, bh = kRowA - 1;
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(xa, 0, xb, bh));
-    SkPath path;
-    const double g1 = v.x0 + (xb + bh) / v.ppb;
-    int n = 0;
-    for (double g = std::floor((v.x0 + xa / v.ppb) / st) * st; g <= g1 && n < 4000; g += st, ++n) {
-      const float gx = xOf(g);
-      path.moveTo(gx - hw, 0);
-      path.lineTo(gx + hw, 0);
-      path.lineTo(gx + hw - bh, bh);
-      path.lineTo(gx - hw - bh, bh);
-      path.close();
-    }
-    SkPaint p = fillP(pageC(SkColorSetARGB(12, 255, 255, 255)));
-    p.setAntiAlias(true);
-    c->drawPath(path, p);
-    c->restore();
+  const LoopSpan loop = roundSpan(fS, v.x0, v.ppb);  // the clip's own loop while its notes or warp are open; in Live the part that goes round
+  const float lx1 = loop.x1, lx2 = loop.x2;
+  const bool hasLoop = loop.has, on = loop.on;
+  auto hatch = [&](float xa, float xb) {
+    drawLoopHatch(c, th, xa, xb, 0, kRowA - 1, v.x0, v.ppb);
   };
   if (on) {  // only while looping is on; over the whole ruler, also over the track headers and before bar 1 (Ilja, 23 Dec)
     hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
     hatch(std::max(clip.left(), lx2), std::min(b.right(), clip.right()));
   }
-  SkRect band = SkRect::MakeEmpty();
-  if (hasLoop && lx2 > b.left() && lx1 < b.right()) {
-    band = SkRect::MakeLTRB(lx1, 0.5f, std::max(lx1 + 2, lx2), kRowA - 1.5f);
-    const float r = std::min(markCorner(3), band.width() / 2);
-    SkPaint p = fillP(on ? kLoop : th.flat ? withAlpha(th.ink, 0.16f) : pageC(SkColorSetARGB(110, 150, 153, 162)));
-    p.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(band, r, r), p);
-    if (on && !th.flat && band.width() > 2 * r) c->drawRect(SkRect::MakeLTRB(band.left() + r, band.top(), band.right() - r, band.top() + 1), fillP(kLoopHi));
-    // the ends show that they can be dragged only under the mouse
-    for (int k = 1; k <= 2; ++k) {
-      if (fHover != k || band.width() < 12) continue;
-      const float ex = k == 1 ? band.left() + 3 : band.right() - 6;
-      for (int q = 0; q < 2; ++q) c->drawRect(SkRect::MakeXYWH(ex + q * 2, 4, 1, kRowA - 9), fillP(on ? withAlpha(kLoopInk, 0.7f) : withAlpha(SK_ColorWHITE, 0.6f)));
-    }
-  }
+  if (hasLoop && lx2 > b.left() - 8 && lx1 < b.right() + 8) drawLoopBand(c, th, this, loop, 0, kRowA - 1, fGlow);
   // bar numbers: a line over the loop bar's whole height and the number beside it; the in-between numbers fade in as
   // there is room
   SkFont nf = x.text.inter(th.flat ? 400 : 600, 11);
@@ -2506,40 +2576,33 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const bool flat = !S || S->sigs.flat();  // else other time signatures: a number on each bar's own start
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
+  auto faded = [](SkColor col, float share) { return SkColorSetA(col, (U8CPU)std::lround(SkColorGetA(col) * share)); };
+  auto loopStarts = [&](double beat) { return hasLoop && std::fabs(beat - loop.a) < 1e-6; };  // the loop's own line stands there
+  const SkColor num = tx(0xffd5d8df, 1), chosen = th.flat ? th.ink : num;  // the numbers inside a loop that is on
   auto bars = [&](SkColor num, SkColor between, SkColor line, float soft) {
     for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
       const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
       const bool full = bar % int(lb) == 0;
       const float room = float(hs * 4 * v.ppb);  // the numbers between come as the room grows; the flat look's are narrow
       const float a = full ? 1.f : std::clamp(th.flat ? (room - 24) / 6 : (room - 28) / 16, 0.f, 1.f);
-      c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(line));
-      if (a >= 0.02f) label(std::to_string(bar + 1), gx + 4, 11.5f, nf, withAlpha(full ? num : between, a));
+      const double at = barStart(bar);
+      const float share = loopShare(loop, at);
+      if (!loopStarts(at)) c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(faded(line, share)));
+      if (a >= 0.02f) label(std::to_string(bar + 1), gx + loopLabelAt(loop, fGlow, at, 4), 11.5f, nf, withAlpha(on && share == 1 ? chosen : full ? num : between, a * share));
     }
     if (v.ppb < 7) return;  // the beats: short ticks, zoomed in with bar.beat beside them
     const SkFont bf = x.text.inter(400, 10.5f);
     for (int bar = firstBar; barStart(bar) <= b1; ++bar) {
       const double s0 = barStart(bar), len = barStart(bar + 1) - s0, one = flat ? 1.0 : 4.0 / S->sigs.pos(s0).sig->d;
       for (int k = 1; k * one < len - 1e-6; ++k) {
-        const float gx = std::floor(xOf(s0 + k * one)) + 0.5f;
-        c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(line));
-        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + 3, 11.5f, bf, withAlpha(num, soft));
+        const double at = s0 + k * one;
+        const float gx = std::floor(xOf(at)) + 0.5f, share = loopShare(loop, at);
+        if (!loopStarts(at)) c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(faded(line, share)));
+        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + loopLabelAt(loop, fGlow, at, 3), 11.5f, bf, withAlpha(num, soft * share));
       }
     }
   };
-  const bool dark = on && !band.isEmpty();  // dark numbers on the yellow, light ones beside it
-  if (dark) {
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(band.left(), 0, band.right(), kRowA), SkClipOp::kDifference);
-  }
-  const SkColor num = tx(0xffd5d8df, 1);
   bars(num, th.flat ? th.dis : num, ln(0xff6a6e78, 0.8f), 0.55f);
-  if (dark) {
-    c->restore();
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(band.left(), 0, band.right(), kRowA));
-    bars(kLoopInk, kLoopInk, withAlpha(kLoopInk, 0.4f), 0.75f);
-    c->restore();
-  }
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes
   const double from = std::max(0.0, b0), bps = map ? (b1 - from) / std::max(1e-6, S->tempo.span(from, b1)) : (S ? std::max(1.0, S->bpm) : 120) / 60, pps = bps * v.ppb;
@@ -2574,7 +2637,8 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
       c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
     }
-  if (fS->fSong) fS->dock()->paintRuler(c, x);
+  if (fS->fSong) fS->edge()->paintRuler(c, x);
+  if (const SkRect q = partTag(fPart); !q.isEmpty()) drawPartTag(c, x, q, S->sections[(size_t)fPart]);
   c->restore();
   c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
 }
@@ -2605,11 +2669,11 @@ bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
 // ============================================================================================ overview
 
 float ArrOverview::xOf(double b) const {
-  double total = fS->fSong ? fS->fSong->endBeat + 4 : 64;
+  double total = fS->fSong ? fS->fSong->allEnd + 4 : 64;
   return float(b / total * (bounds().width() - 8) + 4);
 }
 double ArrOverview::beatAt(float x) const {
-  double total = fS->fSong ? fS->fSong->endBeat + 4 : 64;
+  double total = fS->fSong ? fS->fSong->allEnd + 4 : 64;
   return (x - 4) / (bounds().width() - 8) * total;
 }
 
@@ -2648,7 +2712,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       pc->drawLine(0, clipsB + 0.5f, b.width(), clipsB + 0.5f, lineP(mapLine(th)));
       labelAt(pc, x, "Automation", 4, clipsB + 10, 8.5f, pageC(SkColorSetARGB(110, 255, 255, 255)));
       for (const auto& [id, pts] : S->pauto) {
-        if (pts.size() < 2) continue;
+        if (pts.size() < 2 || song::isLiveLane(id)) continue;
         SkColor col = pageC(0xffb583ff);
         if (id.rfind("t:", 0) == 0) {
           std::string tid = id.substr(2, id.find(':', 2) - 2);

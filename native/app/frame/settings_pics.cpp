@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 
+#include "arrange/loop_hand.h"
 #include "core/safe_text.h"
 #include "core/ui/flat.h"
 #include "frame/settings_look.h"
@@ -89,8 +90,9 @@ struct P {
   }
   // a number as the picture: big, with its unit small under it
   void num(const std::string& big, const std::string& small = "") const {
-    text(big, 0, small.empty() ? 5.5f : 2, 15, hi, true, 64);
-    if (!small.empty()) text(small, 0, 12.5f, 8.5f, lo);
+    const bool unit = !small.empty() && small.size() <= 6;  // words under a number are too small to read here, and the control says them
+    text(big, 0, unit ? 2 : 5.5f, 15, hi, true, 48);
+    if (unit) text(small, 0, 12.5f, 8.5f, lo);
   }
   // a wave from x0 to x1 around Y
   void wave(float x0, float x1, float Y, float amp, float cycles, SkColor col, float w = 1.5f, float phase = 0) const {
@@ -208,22 +210,20 @@ void follow(const P& p, float at, int kind) {
   if (kind == 4) p.arrow(8, 9, 17, 9, p.acc);                                                          // pushes at the edge
 }
 // an empty stretch of the arrangement drawn in one of the grid styles
-void gridStyle(const P& p, const std::string& kind, bool afterEnd) {
-  const float l = afterEnd ? -2 : -20, w = afterEnd ? 22 : 40;
+void gridStyle(const P& p, const std::string& kind) {
+  const float l = -2, w = 22;
   p.box(-20, -12, 40, 24, p.face, 3);
-  if (afterEnd) p.rows(-18, -8, 16, 3, 4.5f, 2, false);
+  p.rows(-18, -8, 16, 3, 4.5f, 2, false);
   const SkColor g = p.dim(p.hi, 0.6f);
   p.c->save();
   p.c->clipRect(SkRect::MakeXYWH(p.cx + l, p.cy - 11, w - 1, 22));
   if (kind == "fade") for (int i = 0; i < 6; ++i) p.line(l + 2 + i * 4, -10, l + 2 + i * 4, 10, p.dim(p.hi, 0.6f - i * 0.1f), 1);
   if (kind == "hatch") for (float q = -24; q < w + 4; q += 4) p.line(l + q, 11, l + q + 22, -11, g, 0.9f);
-  if (kind == "dots" || kind == "beat") for (int j = 0; j < 4; ++j) for (float q = 3; q < w; q += 5) p.dot(l + q, -8 + j * 5.3f, 0.9f, g);
+  if (kind == "dots") for (int j = 0; j < 4; ++j) for (float q = 3; q < w; q += 5) p.dot(l + q, -8 + j * 5.3f, 0.9f, g);
   if (kind == "bars") for (float q = 4; q < w; q += 7) for (int j = 0; j < 5; ++j) p.line(l + q, -10 + j * 4.4f, l + q, -8 + j * 4.4f, g, 1);
   if (kind == "cross") for (int j = 0; j < 3; ++j) for (float q = 5; q < w; q += 8) { p.line(l + q - 1.8f, -6 + j * 6, l + q + 1.8f, -6 + j * 6, g, 1); p.line(l + q, -7.8f + j * 6, l + q, -4.2f + j * 6, g, 1); }
-  if (kind == "ladder") { for (int j = 0; j < 4; ++j) p.box(l + 2, -9 + j * 5, w * (0.25f + 0.2f * j), 3, p.dim(p.acc, 0.7f), 1); for (float q = 8; q < w; q += 8) for (int j = 0; j < 5; ++j) p.dot(l + q, -10 + j * 4.6f, 0.7f, g); }
-  if (kind == "weave") for (int j = 0; j < 4; ++j) for (int i = 0; i < 6; ++i) p.box(l + 2 + i * 6.4f + (j % 2) * 3.2f, -9 + j * 5, 4.4f, 3, p.dim(p.hi, 0.35f), 1);
   p.c->restore();
-  if (afterEnd) p.line(-2, -12, -2, 12, p.acc, 1.4f);
+  p.line(-2, -12, -2, 12, p.acc, 1.4f);
 }
 // three notes on a grid, more or less clear
 void notePic(const P& p, float note, float grid) {
@@ -252,6 +252,19 @@ void phBase(const P& p, bool rows = true) {
 void phShield(const P& p, float X, SkColor col) {
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, col, 1, false, true);
+}
+// the loop in the ruler: its band from a to b, filled up to `at`, a flag at each end (arrange/loop_hand.cpp)
+void loopBand(const P& p, float a, float b, float at, SkColor col) {
+  p.box(a, -12, b - a, 5, p.dim(col, 0.25f), 0);
+  p.box(a, -12, at - a, 5, p.dim(col, 0.65f), 0);
+  p.poly({{a, -12}, {a + 4, -12}, {a + 1, -9}, {a + 1, -7}, {a, -7}}, p.dim(col, 1), 1, true);
+  p.poly({{b, -12}, {b - 4, -12}, {b - 1, -9}, {b - 1, -7}, {b, -7}}, p.dim(col, 1), 1, true);
+}
+void loopColour(const P& p, const char* id) {
+  phBase(p);
+  const SkColor col = loopColOf(id);
+  loopBand(p, -14, 14, 3, col);
+  for (float X : {-13.5f, 13.5f}) p.line(X, -7, X, 12, p.dim(col, 0.8f), 1);
 }
 void phPart(const P& p, int k) {
   const SkColor w = p.hi;
@@ -289,9 +302,9 @@ void phPart(const P& p, int k) {
       p.dot(11, -1, 3.2f, p.rec);
       break;
     case 5:  // the loop: the marker shows up at its start
-      p.box(-12, -12, 22, 4.5f, 0xffd6a92e, 2);
-      p.line(7, -12, 7, 12, 0xffecc95c, 1.5f);
-      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(0xffecc95c, 0.8f), 1.3f);
+      loopBand(p, -12, 10, 7, loopCol());
+      p.line(7, -12, 7, 12, loopHi(), 1.5f);
+      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(loopHi(), 0.8f), 1.3f);
       p.arrow(4, 9, -9, 9, p.acc);
       break;
     case 6:  // the start mark
@@ -486,6 +499,7 @@ const std::map<std::string, Entry>& table() {
       {"audio.araClips", {"ARA edits clips", [](const P& p) { p.box(-19, -10, 38, 20, p.dim(p.trk, 0.35f), 3); static const float n[5][3] = {{-15, 2, 7}, {-7, -3, 6}, {0, -6, 5}, {6, -1, 6}, {12, 3, 5}}; for (auto& q : n) p.box(q[0], q[1], q[2], 4.5f, p.org, 2.2f); }}},
       // ------------------------------------------------------------------------------------------------ Record and MIDI
       {"midi.push1", {"Push 1", [](const P& p) { p.box(-19, -12, 38, 24, p.face, 3); p.box(-15, -9.5f, 30, 4, p.dsp, 1); p.pads(-15, -3.5f, 6, 3, 3.6f, 1.5f, [&](int i, int j) { return (i + j * 2) % 5 == 0 ? p.acc : (i * 3 + j) % 7 == 0 ? p.org : p.dim(p.hi, 0.45f); }); }}},
+      {"midi.pushWindow", {"Push window", [](const P& p) { p.box(-20, -13, 40, 26, p.face, 3); p.box(-20, -13, 40, 5, p.dim(p.hi, 0.35f), 2); p.pads(-9, -5, 4, 4, 3.2f, 1.2f, [&](int i, int j) { return (i + j) % 3 == 0 ? p.acc : p.dim(p.hi, 0.6f); }); }}},
       {"midi.padBrightness=low", {"Low", [](const P& p) { p.pads(-13, -9, 3, 2, 8, 1.5f, [&](int, int) { return p.dim(p.acc, 0.3f); }); }}},
       {"midi.padBrightness=medium", {"Medium", [](const P& p) { p.pads(-13, -9, 3, 2, 8, 1.5f, [&](int, int) { return p.dim(p.acc, 0.6f); }); }}},
       {"midi.padBrightness=high", {"High", [](const P& p) { p.pads(-13, -9, 3, 2, 8, 1.5f, [&](int, int) { return p.acc; }); }}},
@@ -507,6 +521,30 @@ const std::map<std::string, Entry>& table() {
       {"midi.countBars=3", {"3 bars", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-17 + i * 12, -5, 10, 10, p.acc, 2); }}},
       {"midi.countBars=4", {"4 bars", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-19.5f + i * 10, -4, 8.5f, 8.5f, p.acc, 2); }}},
       {"midi.clickPlay", {"Click: playing", [](const P& p) { click(p, 0); }}},
+      {"midi.takesOverdub", {"Loop adds to one take", [](const P& p) { p.arc(0, -1, 9, 200, 250, p.lo, 1.4f); for (int i = 0; i < 3; ++i) p.box(-6, -5 + i * 3.4f, 12, 2.4f, p.dim(p.trk, 0.45f + i * 0.27f), 1); p.dot(15, -8, 3, p.rec); }}},
+      {"rec.punch", {"Punch in and out", [](const P& p) { p.line(-16, 0, 16, 0, p.lo, 1.6f); p.box(-7, -4, 14, 8, p.rec, 1.5f); p.line(-8, -9, -8, 9, p.hi, 1.4f); p.line(8, -9, 8, 9, p.hi, 1.4f); }}},
+      {"rec.fixed", {"Stop by itself", [](const P& p) { p.box(-16, -4, 20, 8, p.rec, 1.5f); p.line(5, -9, 5, 9, p.hi, 1.4f); p.box(10, -3.5f, 7, 7, p.hi, 1); }}},
+      {"automation.simplify", {"Simplify moves", [](const P& p) { p.wave(-17, 17, -5, 2, 5, p.dim(p.lo, 0.7f), 1.1f); p.poly({{-15, 8}, {-3, 1}, {5, 6}, {15, 0}}, p.acc, 1.5f); p.dot(-15, 8, 2, p.acc); p.dot(-3, 1, 2, p.acc); p.dot(5, 6, 2, p.acc); p.dot(15, 0, 2, p.acc); }}},
+      {"arrange.stop", {"After Stop", [](const P& p) { p.box(-13, 1, 22, 5, p.trk, 1.5f); p.line(10, -9, 10, 9, p.hi, 1.5f); p.arc(-1.5f, -2, 10, 215, 110, p.acc, 1.5f); p.arrow(-8, -9, -11, -6, p.acc, 3, 1.5f); }}},
+      {"arrange.soloOne", {"Solo one at a time", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-16, -10 + i * 7.5f, 32, 5.5f, p.dim(p.lo, 0.45f), 1.5f); p.box(7, -9.2f + i * 7.5f, 7, 4, i == 1 ? p.acc : p.dim(p.lo, 0.8f), 1); } }}},
+      {"arrange.armOne", {"Arm one at a time", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-16, -10 + i * 7.5f, 32, 5.5f, p.dim(p.lo, 0.45f), 1.5f); p.dot(10.5f, -7.2f + i * 7.5f, 2.3f, i == 1 ? p.rec : p.dim(p.lo, 0.8f)); } }}},
+      {"arrange.edgeFades", {"Fades at clip edges", [](const P& p) { p.poly({{-16, 7}, {-12, -7}, {12, -7}, {16, 7}}, p.dim(p.trk, 0.45f), 1, true); p.poly({{-16, 7}, {-12, -7}}, p.acc, 1.6f); p.poly({{12, -7}, {16, 7}}, p.acc, 1.6f); p.wave(-11, 11, 0, 4, 3, p.hi, 1.2f); }}},
+      {"arrange.autoWarp", {"Warp new clips", [](const P& p) { for (int i = 0; i < 4; ++i) p.line(-15 + i * 10, -10, -15 + i * 10, 10, p.dim(p.lo, 0.7f), 1); p.wave(-15, 15, 0, 5, 3, p.trk, 1.5f); for (int i = 0; i < 4; ++i) p.poly({{-18.f + i * 10, -10}, {-12.f + i * 10, -10}, {-15.f + i * 10, -6}}, p.org, 1, true); }}},
+      {"rec.bits", {"Bit depth", [](const P& p) { static const float h[] = {2, 5, 8, 6, 3, -2, -5, -8, -6, -3}; for (int i = 0; i < 10; ++i) p.box(-16 + i * 3.2f, h[i] > 0 ? -h[i] : 0, 2.6f, std::fabs(h[i]), p.acc, 0.5f); p.line(-17, 0, 17, 0, p.lo, 1); }}},
+      {"look.middleC", {"Middle C", [](const P& p) { p.box(-15, -9, 30, 18, p.face, 2); for (int i = 1; i < 5; ++i) p.line(-15 + i * 6, -9, -15 + i * 6, 9, p.dsp, 1); p.box(-2.6f, 0.5f, 5.2f, 8, p.acc, 1); for (int i : {1, 2, 4}) p.box(-17 + i * 6, -9, 4, 10, p.dsp, 0.8f); }}},
+      {"arrange.snapEdges", {"Clip edges and loop too", [](const P& p) { p.box(-17, -8, 16, 6, p.trk, 1.5f); p.box(1, 2, 15, 6, p.org, 1.5f); p.line(0, -11, 0, 11, p.acc, 1.3f); }}},
+      {"arrange.snapRelative", {"Keep the offset", [](const P& p) { for (int i = 0; i < 3; ++i) p.line(-14 + i * 14, -10, -14 + i * 14, 10, p.dim(p.lo, 0.7f), 1); p.box(-11, -7, 9, 5, p.dim(p.trk, 0.5f), 1.5f); p.box(3, 2, 9, 5, p.trk, 1.5f); p.arrow(-8, 0, 1, 0, p.hi, 2.2f, 1.1f); }}},
+      {"arrange.snapDots", {"Automation points too", [](const P& p) { for (int i = 0; i < 3; ++i) p.line(-12 + i * 12, -10, -12 + i * 12, 10, p.dim(p.lo, 0.7f), 1); p.poly({{-12, 5}, {0, -5}, {12, 2}}, p.acc, 1.5f); p.dot(-12, 5, 2.4f, p.acc); p.dot(0, -5, 2.4f, p.acc); p.dot(12, 2, 2.4f, p.acc); }}},
+      {"arrange.autozoom", {"Selected track tall", [](const P& p) { p.box(-16, -10, 32, 3.4f, p.dim(p.lo, 0.7f), 1); p.box(-16, -5, 32, 10, p.trk, 1.5f); p.box(-16, 6.6f, 32, 3.4f, p.dim(p.lo, 0.7f), 1); }}},
+      {"arrange.tempoLane", {"Tempo lane", [](const P& p) { p.poly({{-16, 0}, {-4, 0}, {4, -7}, {16, -7}}, p.unit, 1.6f); p.dot(-4, 0, 2.2f, p.unit); p.dot(4, -7, 2.2f, p.unit); p.box(-16, 5, 32, 4, p.dim(p.trk, 0.6f), 1.5f); }}},
+      {"arrange.sections", {"Sections and markers", [](const P& p) { p.box(-17, -8, 10, 6, p.acc, 1.5f); p.box(-6, -8, 13, 6, p.org, 1.5f); p.box(8, -8, 9, 6, p.ok, 1.5f); p.box(-17, 1, 34, 3.4f, p.dim(p.lo, 0.7f), 1); p.box(-17, 6, 34, 3.4f, p.dim(p.lo, 0.7f), 1); }}},
+      {"browser.listen", {"Play clicked samples", [](const P& p) { p.wave(-17, 3, 0, 6, 3, p.trk, 1.6f); p.poly({{8, -6}, {17, 0}, {8, 6}}, p.ok, 1, true); }}},
+      {"midi.mpe", {"MPE input", [](const P& p) { for (int i = 0; i < 3; ++i) { const float x = -11 + i * 11.f, y = i == 1 ? -4.f : i ? 3.f : 5.f; p.line(x, 11, x, y, p.lo, 1.4f); p.dot(x, y, 3.2f, i == 1 ? p.acc : p.hi); } p.arc(0, -4, 8, -150, 120, p.acc, 1.4f); }}},
+      {"midi.pressure", {"Pressure", [](const P& p) { p.box(-13, 4, 26, 6, p.face, 2); p.arrow(0, -11, 0, 1, p.acc, 3.2f); }}},
+      {"view.midiio", {"MIDI lights", [](const P& p) { p.line(-12, -5, 2, -5, p.hi, 1.8f); p.line(-12, 5, 2, 5, p.lo, 1.8f); p.dot(10, -5, 3.4f, p.ok); p.dot(10, 5, 3.4f, p.dim(p.lo, 0.6f)); }}},
+      {"midi.sync", {"MIDI clock…", [](const P& p) { p.ring(-7, 0, 8, p.hi, 1.5f); p.line(-7, 0, -7, -5, p.acc, 1.5f); p.line(-7, 0, -3.5f, 2, p.acc, 1.5f); p.arrow(5, -3, 16, -3, p.ok, 2.8f); p.arrow(16, 4, 5, 4, p.lo, 2.8f); }}},
+      {"osc.panel", {"OSC remote…", [](const P& p) { p.frame(-16, -10, 12, 20, p.hi, 2.5f); p.line(-12, 6.5f, -8, 6.5f, p.lo, 1.4f); for (int i = 0; i < 3; ++i) p.arc(-2, 0, 5 + i * 5.f, -40, 80, p.dim(p.acc, 1 - i * 0.25f), 1.5f); }}},
+      {"help.assistant", {"Assistant", [](const P& p) { p.box(-15, -9, 30, 15, p.face, 4); p.poly({{-8, 5}, {-8, 11}, {-2, 5}}, p.face, 1, true); for (int i = 0; i < 3; ++i) p.dot(-7 + i * 7, -1.5f, 1.8f, i == 1 ? p.acc : p.hi); }}},
       {"midi.clickRec", {"Click: recording", [](const P& p) { click(p, 1); }}},
       {"midi.clickCount", {"Click: count-in", [](const P& p) { click(p, 2); }}},
       {"midi.recQuantize", {"Quantize", [](const P& p) { for (int i = 0; i <= 4; ++i) p.line(-18 + i * 8, -10, -18 + i * 8, 10, p.dim(p.lo, 0.6f), 1); for (int i = 0; i < 3; ++i) p.box(-18 + i * 8 + (i == 1 ? 8 : 0), -6 + i * 4.5f, 7, 3.4f, p.org, 1.5f); p.dot(15, -8, 3, p.rec); }}},
@@ -518,6 +556,8 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followMode=page", {"Page by page", [](const P& p) { follow(p, 0.92f, 3); }}},
       {"arrange.followMode=edge", {"Push at the edge", [](const P& p) { follow(p, 0.9f, 4); }}},
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
+      {"live.zoom", {"Zoom to the part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
+      {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
       {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
       {"arrange.phStyle=glow", {"Glow", [](const P& p) { playheadLook(p, p.hi, 1.3f, 2); }}},
@@ -541,6 +581,9 @@ const std::map<std::string, Entry>& table() {
       {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
       {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
       {"arrange.phRecLook", {"Recording", [](const P& p) { phPart(p, 4); }}},
+      {"arrange.loopColor=yellow", {"Yellow", [](const P& p) { loopColour(p, "yellow"); }}},
+      {"arrange.loopColor=grey", {"Light grey", [](const P& p) { loopColour(p, "grey"); }}},
+      {"arrange.loopColor=blue", {"Bright blue", [](const P& p) { loopColour(p, "blue"); }}},
       {"arrange.phLoopLook", {"Loop", [](const P& p) { phPart(p, 5); }}},
       {"arrange.phStartMark", {"Start mark", [](const P& p) { phPart(p, 6); }}},
       {"arrange.phCountIn", {"Count-in", [](const P& p) { phPart(p, 7); }}},
@@ -556,20 +599,12 @@ const std::map<std::string, Entry>& table() {
       {"arrange.clock=hms", {"Hours", [](const P& p) { p.box(-24, -8, 48, 16, p.dsp, 3); p.text("0:01:23.456", 0, 3.5f, 8.5f, p.unit, true, 44); }}},
       {"arrange.clock=ms", {"Minutes", [](const P& p) { p.box(-24, -8, 48, 16, p.dsp, 3); p.text("1:23.456", 0, 3.5f, 9.5f, p.unit, true, 44); }}},
       {"arrange.clock=tc", {"Timecode", [](const P& p) { p.box(-24, -8, 48, 16, p.dsp, 3); p.text("00:01:23:12", 0, 3.5f, 8.5f, p.unit, true, 44); }}},
-      {"arrange.gridAfter=fade", {"Fade out", [](const P& p) { gridStyle(p, "fade", true); }}},
-      {"arrange.gridAfter=hatch", {"Fine hatch", [](const P& p) { gridStyle(p, "hatch", true); }}},
-      {"arrange.gridAfter=dots", {"Dots", [](const P& p) { gridStyle(p, "dots", true); }}},
-      {"arrange.gridAfter=bars", {"Dashed lines", [](const P& p) { gridStyle(p, "bars", true); }}},
-      {"arrange.gridAfter=cross", {"Crosses", [](const P& p) { gridStyle(p, "cross", true); }}},
-      {"arrange.gridAfter=none", {"Nothing", [](const P& p) { gridStyle(p, "none", true); }}},
-      {"arrange.gridDock=ladder", {"Ladder", [](const P& p) { gridStyle(p, "ladder", false); }}},
-      {"arrange.gridDock=beat", {"Beat dots", [](const P& p) { gridStyle(p, "beat", false); }}},
-      {"arrange.gridDock=weave", {"Woven tray", [](const P& p) { gridStyle(p, "weave", false); }}},
-      {"arrange.gridDock=hatch", {"Fine hatch", [](const P& p) { gridStyle(p, "hatch", false); }}},
-      {"arrange.gridDock=dots", {"Dots", [](const P& p) { gridStyle(p, "dots", false); }}},
-      {"arrange.gridDock=bars", {"Dashed lines", [](const P& p) { gridStyle(p, "bars", false); }}},
-      {"arrange.gridDock=cross", {"Crosses", [](const P& p) { gridStyle(p, "cross", false); }}},
-      {"arrange.gridDock=none", {"No grid", [](const P& p) { gridStyle(p, "none", false); }}},
+      {"arrange.gridAfter=fade", {"Fade out", [](const P& p) { gridStyle(p, "fade"); }}},
+      {"arrange.gridAfter=hatch", {"Fine hatch", [](const P& p) { gridStyle(p, "hatch"); }}},
+      {"arrange.gridAfter=dots", {"Dots", [](const P& p) { gridStyle(p, "dots"); }}},
+      {"arrange.gridAfter=bars", {"Dashed lines", [](const P& p) { gridStyle(p, "bars"); }}},
+      {"arrange.gridAfter=cross", {"Crosses", [](const P& p) { gridStyle(p, "cross"); }}},
+      {"arrange.gridAfter=none", {"Nothing", [](const P& p) { gridStyle(p, "none"); }}},
       {"arrange.zoomStyle=picture", {"Like a picture", [](const P& p) { p.box(-19, -11, 16, 10, p.dim(p.trk, 0.6f), 2); p.box(-3, -5, 22, 16, p.trk, 2.5f); p.arrow(4, 2, 13, 8, p.t.bg, 3, 1.6f); }}},
       {"arrange.zoomStyle=wide", {"Wider only", [](const P& p) { p.box(-19, -10, 14, 8, p.dim(p.trk, 0.6f), 2); p.box(-19, 2, 38, 8, p.trk, 2); p.arrow(-2, 6, 14, 6, p.t.bg, 3, 1.6f); }}},
       {"arrange.overview", {"Song overview", [](const P& p) { p.rows(-19, -10, 26, 4, 3, 1.4f, false); p.magnifier(9, 2, 6, p.hi); p.line(6, 2, 12, 2, p.acc, 1.6f); }}},
@@ -669,15 +704,94 @@ const std::map<std::string, Entry>& table() {
       {"cmb.hint", {"Next chords", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return (i * 2 + j * 3) % 5 == 0 ? p.ok : i == 2 && j == 1 ? p.hi : p.dim(p.lo, 0.5f); }); }}},
       // ------------------------------------------------------------------------------------------------ Developer
       {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
-      {"view.commandsTab", {"Commands…", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
+      {"view.commandsTab", {"Macros, my toolbar", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.workshop", {"All settings…", [](const P& p) { for (int i = 0; i < 4; ++i) { p.dot(-15, -8 + i * 5.4f, 1.4f, p.acc); p.line(-10, -8 + i * 5.4f, 4 + (i * 5) % 9, -8 + i * 5.4f, p.lo, 1.5f); } }}},
       {"view.whatIsChanged", {"What is changed", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-16, -7 + i * 7, 6, -7 + i * 7, p.lo, 1.5f); p.dot(13, -7 + i * 7, 2.2f, i == 1 ? p.dim(p.lo, 0.6f) : p.unit); } }}},
       {"help.safeMode", {"Safe mode", [](const P& p) { p.poly({{0, -11}, {11, -7}, {10, 3}, {0, 11}, {-10, 3}, {-11, -7}}, p.face, 1, true); p.check(0, 0, 4.5f, p.ok); }}},
       {"help.showFolder", {"Settings folder", [](const P& p) { p.folder(-13, -8, 26, 18); p.ring(0, 2.5f, 3.4f, p.t.bg, 1.6f); }}},
       {"help.resetAll", {"Reset every setting…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
-      {"help.shortcuts", {"Keyboard shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
       {"help.whatsNew", {"What is new", [](const P& p) { for (int i = 0; i < 4; ++i) { const float a = i * 0.7854f; p.line(-std::cos(a) * (i % 2 ? 5 : 10), -std::sin(a) * (i % 2 ? 5 : 10), std::cos(a) * (i % 2 ? 5 : 10), std::sin(a) * (i % 2 ? 5 : 10), p.unit, 1.6f); } p.dot(13, -8, 1.6f, p.unit); }}},
       {"view.cpu", {"CPU box", [](const P& p) { p.box(-8, -8, 16, 16, p.face, 2.5f); p.box(-4, -4, 8, 8, p.acc, 1.5f); for (int i = 0; i < 3; ++i) for (float s : {-1.f, 1.f}) { p.line(-5 + i * 5, s * 8, -5 + i * 5, s * 11.5f, p.lo, 1.3f); p.line(s * 8, -5 + i * 5, s * 11.5f, -5 + i * 5, p.lo, 1.3f); } }}},
+      // ------------------------------------------------------------------------------------------------ rows whose sign once was
+      // only the one of their kind (an arrow for every button, a gauge for every bar): a picture says which row it is (25 Dec 2026)
+      {"help.checkUpdates", {"", [](const P& p) { p.arrow(0, -10, 0, 3, p.acc, 4, 1.8f); p.poly({{-10, 3}, {-10, 9}, {10, 9}, {10, 3}}, p.hi, 1.6f); }}},
+      {"look.zoom", {"", [](const P& p) { p.text("A", -7, 7, 12, p.lo, true); p.text("A", 6, 7, 20, p.hi, true); }}},
+      {"look.clipAlpha", {"", [](const P& p) { p.box(-16, -7, 11, 14, p.trk, 2); p.box(-5, -7, 11, 14, p.dim(p.trk, 0.55f), 2); p.box(6, -7, 10, 14, p.dim(p.trk, 0.22f), 2); }}},
+      {"look.gridBright", {"", [](const P& p) { for (int i = 0; i < 5; ++i) p.line(-14 + i * 7, -10, -14 + i * 7, 10, i % 2 ? p.lo : p.hi, 1.3f); }}},
+      {"comfort.brightness", {"", [](const P& p) { p.sun(0, 0, 11, p.hi); }}},
+      {"comfort.warmth", {"", [](const P& p) { p.sun(0, 0, 11, p.org); }}},
+      {"view.controls", {"", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-17 + i * 12, -5, 10, 10, i == 1 ? p.acc : p.face, 2); p.pointer(3, 0, p.hi); }}},
+      {"view.controlsReset", {"", [](const P& p) { for (int i = 0; i < 2; ++i) p.box(-17 + i * 11, -5, 9, 10, p.face, 2); p.turn(11, 0, 6, p.acc); }}},
+      {"look.barIslands", {"", [](const P& p) { p.box(-18, -4, 10, 8, p.hi, 3); p.box(-6, -4, 12, 8, p.hi, 3); p.box(8, -4, 10, 8, p.hi, 3); }}},
+      {"look.barMoreTab", {"", [](const P& p) { p.box(-17, -8, 34, 8, p.face, 2); p.box(-8, 2, 16, 7, p.acc, 2); }}},
+      {"hdr.window", {"", [](const P& p) { p.box(-17, -8, 34, 16, p.face, 2.5f); p.ring(-10, 0, 4, p.hi); p.box(-2, -3, 6, 6, p.org, 1); p.box(7, -3, 6, 6, p.unit, 1); }}},
+      {"hdr.reset", {"", [](const P& p) { p.box(-17, -8, 20, 16, p.face, 2.5f); p.ring(-11, 0, 3.5f, p.hi); p.box(-4, -3, 5, 6, p.org, 1); p.turn(11, 0, 6, p.acc); }}},
+      {"audio.outPair", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); p.speaker(2, 0, 14, p.acc); }}},
+      {"audio.refresh", {"", [](const P& p) { p.box(-16, -7, 17, 14, p.face, 2); p.ring(-8, 0, 3.5f, p.hi); p.turn(10, 0, 6, p.acc); }}},
+      {"audio.testInput", {"", [](const P& p) { p.mic(-9, 0, 10, p.hi); p.bars(2, 0, 4, 4, 2.4f, p.ok, 14, 1); }}},
+      {"audio.measure", {"", [](const P& p) { p.clock(0, 1, 9, p.hi); p.line(-3, -12, 3, -12, p.hi, 1.8f); }}},
+      {"audio.useMeasured", {"", [](const P& p) { p.clock(-7, 1, 8, p.hi); p.check(10, 2, 5, p.ok); }}},
+      {"audio.recOffset", {"", [](const P& p) { p.line(12, -10, 12, 10, p.rec, 1.6f); p.wave(-4, 11, 0, 5, 1.5f, p.lo); p.arrow(-5, 0, -16, 0, p.acc, 3.4f, 1.6f); }}},
+      {"audio.setupAuto", {"", [](const P& p) { p.box(-16, -7, 20, 14, p.face, 2.5f); p.dot(-6, 0, 4, p.rec); p.turn(11, 0, 6, p.acc); }}},
+      {"audio.setupUses", {"", [](const P& p) { p.phones(-9, 2, 7, p.lo); p.dot(10, 1, 5, p.rec); }}},
+      {"audio.deviceIs", {"", [](const P& p) { p.box(-17, -7, 34, 14, p.face, 2.5f); p.ring(-9, 0, 3.6f, p.hi); p.ring(1, 0, 3.6f, p.hi); p.dot(11, 0, 2, p.ok); }}},
+      {"audio.recommended", {"", [](const P& p) { p.box(-17, -7, 20, 14, p.face, 2.5f); p.ring(-7, 0, 3.6f, p.hi); p.check(11, 0, 6, p.ok); }}},
+      {"audio.deviceVolume", {"", [](const P& p) { p.speaker(-13, 0, 16, p.hi); p.arc(-2, 0, 5, -50, 100, p.acc, 1.6f); p.arc(-2, 0, 10, -45, 90, p.acc, 1.6f); }}},
+      {"audio.volumeFull", {"", [](const P& p) { p.speaker(-18, 0, 14, p.hi); p.text("100", 7, 4, 11, p.org, true); }}},
+      {"audio.bitCheck", {"", [](const P& p) { p.text("01", -7, 5, 13, p.hi, true); p.check(11, 1, 5, p.ok); }}},
+      {"audio.newDeviceLevel", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); for (int i = 0; i < 4; ++i) p.box(1 + i * 4, 6 - (3 + i * 3.f), 2.6f, 3 + i * 3.f, i < 1 ? p.acc : p.lo, 1); }}},
+      {"audio.normalLevel", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); for (int i = 0; i < 4; ++i) p.box(1 + i * 4, 6 - (3 + i * 3.f), 2.6f, 3 + i * 3.f, p.acc, 1); }}},
+      {"audio.nowDevice", {"", [](const P& p) { p.speaker(-11, 0, 16, p.hi); p.arc(1, 0, 6, -50, 100, p.ok, 1.6f); }}},
+      {"audio.nowRate", {"", [](const P& p) { p.wave(-16, 16, 0, 6, 1, p.lo); for (int i = 0; i < 7; ++i) p.dot(-15 + i * 5, -std::sin(i / 6.4f * 6.2832f) * 6, 1.7f, p.hi); }}},
+      {"audio.nowDelay", {"", [](const P& p) { p.clock(-7, 0, 7, p.hi); p.arrow(4, 0, 15, 0, p.lo, 3.4f, 1.6f); }}},
+      {"audio.nowDrops", {"", [](const P& p) { p.wave(-17, -4, 0, 6, 1, p.hi); p.wave(5, 17, 0, 6, 1, p.hi); p.line(-2, 0, 3, 0, p.rec, 1.6f); }}},
+      {"audio.restartEngine", {"", [](const P& p) { p.turn(0, 0, 9, p.hi, 1.7f); p.bars(-4, 0, 3, 3.4f, 2, p.acc, 7, 1); }}},
+      {"audio.panic", {"", [](const P& p) { p.speaker(-13, 0, 16, p.hi); p.cross(8, 0, 5, p.rec, 1.9f); }}},
+      {"audio.balance", {"", [](const P& p) { p.line(-15, 0, 15, 0, p.lo, 2); p.line(0, -4, 0, 4, p.lo, 1.4f); p.dot(0, 0, 4, p.acc); p.text("L", -13, 12, 8, p.hi, true); p.text("R", 13, 12, 8, p.hi, true); }}},
+      {"audio.tone", {"", [](const P& p) { p.speaker(-17, 0, 14, p.hi); p.wave(-3, 17, 0, 6, 1.5f, p.acc); }}},
+      {"audio.toneHz", {"", [](const P& p) { p.wave(-17, -2, 0, 7, 1, p.lo); p.wave(-2, 17, 0, 7, 3, p.acc); }}},
+      {"audio.toneDb", {"", [](const P& p) { for (int i = 0; i < 5; ++i) p.box(-13 + i * 5.6f, 9 - (4 + i * 3.5f), 3.6f, 4 + i * 3.5f, i < 3 ? p.ok : p.lo, 1); }}},
+      {"midi.capGap", {"", [](const P& p) { p.box(-17, -4, 9, 8, p.org, 1.5f); p.box(9, -4, 8, 8, p.org, 1.5f); p.line(-5, 0, 6, 0, p.lo, 1.4f); p.line(-5, -3, -5, 3, p.lo, 1.4f); p.line(6, -3, 6, 3, p.lo, 1.4f); }}},
+      {"midi.capLookBack", {"", [](const P& p) { p.clock(5, 0, 9, p.hi); p.arrow(-6, 0, -17, 0, p.acc, 3.6f, 1.7f); }}},
+      {"midi.capLength", {"", [](const P& p) { p.frame(-17, -8, 34, 16, p.lo); for (int i = 0; i < 4; ++i) p.box(-13 + i * 7, -4 + ((i * 2) % 3) * 3, 6, 2.6f, p.org, 1); }}},
+      {"ctl.mappings", {"", [](const P& p) { p.ring(-10, 0, 6, p.hi, 1.6f); p.line(-10, 0, -7, -4, p.hi, 1.6f); p.line(-3, 0, 5, 0, p.lo, 1.4f); p.box(6, -6, 11, 12, p.acc, 2); }}},
+      {"view.push", {"", [](const P& p) { p.pads(-9, -10, 4, 4, 3.8f, 1.2f, [&](int i, int j) { return (i + j) % 3 == 0 ? p.acc : p.dim(p.hi, 0.6f); }); }}},
+      {"project.save", {"", [](const P& p) { p.sheet(-8, -10, 16, 20); p.arrow(0, -6, 0, 5, p.acc, 3.6f, 1.8f); }}},
+      {"project.autosaveMin", {"", [](const P& p) { p.clock(0, 0, 9.5f, p.hi); }}},
+      {"project.backups", {"", [](const P& p) { p.sheet(-14, -11, 14, 17, p.dim(p.lo, 0.5f)); p.sheet(-8, -8, 14, 17, p.dim(p.lo, 0.8f)); p.sheet(-2, -5, 14, 17); }}},
+      {"project.folder", {"", [](const P& p) { p.folder(-13, -8, 26, 18); }}},
+      {"project.timeMachineKeep", {"", [](const P& p) { p.clock(7, 0, 8, p.hi); for (int i = 0; i < 3; ++i) p.box(-17 + i * 4, -6 + i * 1.f, 2.6f, 12 - i * 2.f, p.lo, 1); }}},
+      {"export.preset", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-12, -7 + i * 7, 12, -7 + i * 7, p.lo, 1.5f); p.dot(i == 1 ? 6 : -5 + i * 2, -7 + i * 7, 3, p.acc); } }}},
+      {"export.savePreset", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-17, -7 + i * 7, 1, -7 + i * 7, p.lo, 1.5f); p.dot(i == 1 ? -4 : -11, -7 + i * 7, 2.6f, p.hi); } p.line(11, -5, 11, 5, p.acc, 1.9f); p.line(6, 0, 16, 0, p.acc, 1.9f); }}},
+      {"export.deletePreset", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-17, -7 + i * 7, 1, -7 + i * 7, p.lo, 1.5f); p.dot(i == 1 ? -4 : -11, -7 + i * 7, 2.6f, p.hi); } p.cross(11, 0, 4.5f, p.rec, 1.9f); }}},
+      {"export.seed", {"", [](const P& p) { p.text("#", 0, 7, 19, p.hi, true); }}},
+      {"export.fileName", {"", [](const P& p) { p.text("A", -7, 6, 15, p.hi, true); p.line(4, -8, 4, 8, p.acc, 1.7f); p.line(1.5f, -8, 6.5f, -8, p.acc, 1.5f); p.line(1.5f, 8, 6.5f, 8, p.acc, 1.5f); }}},
+      {"file.export", {"", [](const P& p) { p.sheet(-13, -10, 16, 20); p.arrow(-3, 0, 15, 0, p.acc, 4, 1.8f); }}},
+      {"file.exportStemsOnly", {"", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) p.box(-15, -9 + i * 7, 14, 4.6f, p.dim(a[i], 1), 1.5f); p.arrow(3, 0, 16, 0, p.acc, 4, 1.8f); }}},
+      {"view.performance", {"", [](const P& p) { p.sheet(-9, -11, 18, 22); p.poly({{-6, 5}, {-2, 0}, {1, 3}, {6, -4}}, p.ok, 1.6f); }}},
+      {"help.benchmark", {"", [](const P& p) { p.arc(0, 4, 11, 180, 180, p.lo, 2.4f); p.line(0, 4, 6, -3, p.acc, 2); p.dot(0, 4, 2, p.hi); }}},
+      {"arrange.zoomSpeed", {"", [](const P& p) { p.magnifier(-7, -2, 6.5f, p.hi); for (int i = 0; i < 3; ++i) p.line(8, -6 + i * 5, 17 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
+      {"arrange.snap", {"", [](const P& p) { for (int i = 0; i < 4; ++i) p.line(-15 + i * 10, -10, -15 + i * 10, 10, i == 1 ? p.acc : p.lo, 1.4f); p.box(-5, -4, 17, 8, p.trk, 1.5f); }}},
+      {"rec.early", {"", [](const P& p) { p.wave(-17, 2, 0, 6, 2, p.lo); p.dot(10, 0, 5.5f, p.rec); }}},
+      {"midi.capTempo", {"", [](const P& p) { p.metro(-7, 0, p.face, p.hi); p.magnifier(8, -1, 4.6f, p.acc); }}},
+      {"midi.capPhrases", {"", [](const P& p) { p.poly({{-17, -4}, {-17, -8}, {-3, -8}, {-3, -4}}, p.acc, 1.4f); p.poly({{3, -4}, {3, -8}, {17, -8}, {17, -4}}, p.acc, 1.4f); for (int i = 0; i < 4; ++i) p.box(-16 + i * 7 + (i > 1 ? 6 : 0), -1 + (i % 2) * 4, 5, 3, p.org, 1.2f); }}},
+      {"audio.threads", {"", [](const P& p) { p.box(-10, -10, 20, 20, p.face, 2.5f); for (int i = 0; i < 4; ++i) p.box(-7 + (i % 2) * 8, -7 + (i / 2) * 8, 6, 6, p.acc, 1.2f); }}},
+      {"audio.profile", {"", [](const P& p) { p.box(-17, -7, 34, 14, p.face, 2.5f); p.ring(-9, 0, 3.6f, p.hi); p.line(0, -2.5f, 12, -2.5f, p.acc, 1.5f); p.line(0, 2.5f, 8, 2.5f, p.lo, 1.5f); }}},
+      {"theme.fromPicture", {"", [](const P& p) { p.box(-17, -9, 20, 18, p.dsp, 2); p.poly({{-15, 7}, {-9, -1}, {-5, 3}, {-2, 0}, {1, 7}}, p.ok, 1, true); p.dot(-3, -5, 1.8f, p.unit); static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) p.box(8, -9 + i * 6.5f, 8, 5, p.dim(a[i], 1), 1.2f); }}},
+      {"look.dayTheme", {"", [](const P& p) { p.sun(0, 0, 11, p.unit); }}},
+      {"look.nightTheme", {"", [](const P& p) { p.moon(0, 0, 8.5f, p.hi); }}},
+      {"comfort.nightFrom", {"", [](const P& p) { p.moon(-6, 0, 8, p.hi); p.arrow(6, 0, 16, 0, p.acc, 3.4f, 1.6f); }}},
+      {"comfort.nightTo", {"", [](const P& p) { p.arrow(-17, 0, -7, 0, p.acc, 3.4f, 1.6f); p.moon(5, 0, 8, p.hi); }}},
+      {"plugins.scanAtStart", {"Look at each start", [](const P& p) { p.magnifier(-6, -2, 7, p.hi); p.turn(11, -3, 5, p.acc); }}},
+      {"plugins.windowsFollow", {"Window follows track", [](const P& p) { p.box(-17, -8, 13, 5, p.lo, 1.5f); p.box(-17, -1, 13, 5, p.trk, 1.5f); p.arrow(-2, 1.5f, 4, 1.5f, p.acc, 2.8f); p.box(6, -7, 12, 15, p.face, 2); p.box(6, -7, 12, 3.6f, p.acc, 1.5f); }}},
+      {"plugins.everyFormat", {"Every format", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-16 + i * 5, -9 + i * 4, 20, 9, i == 2 ? p.acc : i ? p.face : p.dim(p.lo, 0.5f), 2); }}},
+      {"plugins.onlineLogos", {"Makers' logos online", [](const P& p) { p.ring(0, 0, 9.5f, p.hi); p.line(-9.5f, 0, 9.5f, 0, p.hi, 1.2f); p.line(0, -9.5f, 0, 9.5f, p.hi, 1.2f); p.arc(-9, 0, 11.5f, -50, 100, p.hi, 1.2f); p.arc(9, 0, 11.5f, 130, 100, p.hi, 1.2f); }}},
+      {"plugins.presets", {"Presets in the browser", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -10 + i * 7, 9, 5.5f, i ? p.face : p.acc, 1.2f); p.line(-2, -7.2f + i * 7, 14 - (i % 2) * 5, -7.2f + i * 7, i ? p.lo : p.hi, 1.6f); } }}},
+      {"plugins.tidyPresets", {"Tidy preset names", [](const P& p) { p.text("A_", -12, 4, 10, p.lo, true); p.arrow(-4, 0.5f, 3, 0.5f, p.acc, 2.8f); p.text("Ab", 11, 4, 11, p.hi, true); }}},
+      {"plugins.list", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -9 + i * 7, 5, 5, p.acc, 1.2f); p.line(-5, -6.5f + i * 7, 13 - (i % 2) * 5, -6.5f + i * 7, p.lo, 1.6f); } }}},
+      {"mixer.stripPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
+      {"mixer.masterPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.text("M", 0, 4, 9, p.hi, true); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
+      {"mixer.faderPx", {"", [](const P& p) { p.line(0, -11, 0, 11, p.lo, 2); p.box(-6, -3, 12, 6, p.hi, 1.5f); p.arrow(12, 0, 12, -10, p.acc, 3); p.arrow(12, 0, 12, 10, p.acc, 3); }}},
   };
   return m;
 }
@@ -692,11 +806,15 @@ const std::map<std::string, std::string>& briefs() {
       {"theme.fromPicture", "From a picture"},
       {"look.gridBright", "Line brightness"},
       {"arrange.clock", "Shows"},
+      {"capture.sound", "Capture keeps"},
       {"audio.armSetup", "Recording when I arm"},
       {"audio.setupAuto", "Fill Recording setup"},
       {"audio.unplug", "When unplugged"},
       {"audio.volumeKeys", "Volume keys"},
       {"audio.ceiling", "Limiter holds at"},
+      {"automation.mode", "Moving a control"},
+      {"automation.glide", "Touch glides back"},
+      {"project.newTemplate", "Starts from"},
       {"midi.capGap", "Phrase ends after"},
       {"midi.pushHold", "Push hold time"},
       {"ctl.mappings", "MIDI mappings…"},
@@ -714,7 +832,7 @@ const std::map<std::string, std::string>& briefs() {
 bool hasSettingPic(const std::string& key) { return table().count(key) != 0; }
 
 std::string settingPicName(const std::string& key) {
-  if (auto it = table().find(key); it != table().end()) return it->second.name;
+  if (auto it = table().find(key); it != table().end() && *it->second.name) return it->second.name;
   auto b = briefs().find(key);
   return b == briefs().end() ? std::string() : b->second;
 }

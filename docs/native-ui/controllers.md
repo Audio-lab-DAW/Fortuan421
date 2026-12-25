@@ -12,7 +12,7 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - `model.h`: `ctl::Model`, everything a controller sees and does in the app. The song layer implements it;
   `EmptyModel` until a song is open; tests use a fake.
 - `push1.*`: Push 1. One state machine; `paint()` computes the wanted screen / pads / buttons and sends only what differs.
-  Note (in key / chromatic, fourths / thirds / in a row), Drum (kit colours, 4x4), Session (clips, scenes), Mixer
+  Note (in key / chromatic, fourths / thirds / in a row), Drum (kit colours, 4x4), Session (Live: the parts, see below), Mixer
   (Volume: pad meters, master meter on the rate column), device / volume / pan knobs with banks, touch read-out,
   tempo knob = song position (Shift tempo), swing knob = selected track volume, 9th knob, Scales page, Repeat =
   arpeggiator (`arp.*`), tap vs hold on Repeat / Scales / Quantize (`midi.pushHold`), browser on the display
@@ -29,6 +29,24 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   full frame SysEx go to `MidiSystem::onSync`, never to `onMessage` (controllers and MIDI learn do not see them); Core
   MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
   called from the clock sender thread: both backends lock their output table.
+
+## MPE, pressure and the MIDI lights (25 Dec 2026)
+Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
+- **MPE Input** (`midi.mpe`, off by default), `Generic` in `hub.cpp`: channels 2 to 16 are fingers. Each finger's bend (its range
+  from RPN 0, 48 semitones unless the controller says otherwise) and pressure go to its own note: `Model::mpe` ->
+  `Engine::mpe` -> the engine's `mpe` command. The master channel (1, or 16 after its MCM message) bends all fingers on top.
+  A track played this way is in `Song::mpeTracks` (never saved): its scene node gets `npmpe: 8`, eight more voices of its
+  instrument. A new scene goes out only when the tracks change; at most four keep their voices.
+- The engine makes loudness of a finger's pressure (squared, down to silence), so a light finger is sent as 0.45, not 0.
+- A recording keeps it: `NoteRec::expr`, written as the note's own slide and pressure (`nex`), with few points.
+- With MPE off, a controller that introduces itself as MPE gets one line that names the switch.
+- Not done: slide (CC 74) has no place in the engine for one note, plug-in instruments play the notes without the bend, and
+  more than eight held fingers share the track's own voice without the bend.
+- **Pad and Key Pressure** (`midi.pressure`, on): off = pressure of a Push, a keyboard or an MPE finger is not passed on.
+- **MIDI In / Out Display** (`view.midiio`, on): `MidiLights` (arrange/frame_bars) in the transport bar, there only while a MIDI
+  device is on or the MIDI clock goes out. `Hub::onMidi` lights them; what a Push or a Launchpad is sent (its lights, its
+  screen) does not count as Out. One picture when a light goes on, one when it goes off. The switch and "Hide" in the lights'
+  own menu (`ui.hide.transport.midi`) are one setting.
 
 ## Links between controls and knobs (MIDI learn, 22 Dec 2026)
 - `maps.*`: `Maps` (owned by the hub): every link with range (lower end = turned round), takeover (pick up / scale / jump), endless knobs
@@ -105,12 +123,29 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
-- **The Live view on the pads** (`push1_live.cpp`, plan `docs/clips/live-bars-plan.md` 3.1 and 3.3): while the app shows Live, Session mode is the page:
-  a row = a track (Up / Down move by one), a column = a step (`Song::livePads`). Lit one step below full = has clips; under the
-  playhead it is full, and pale from the second loop inside it. A tap empties a lit pad, or fills an empty one with the track's last selected clip (`Song::tapLivePad`), one undo step.
-  The upper buttons are pages A to H with their letters on the last display line: green = shown, yellow = waits for the end of the pass, `+` = new
-  page (also while playing, `LiveView::goPage`). Mute or Solo turns the row into mute or solo. The scene buttons are dark there.
+- **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
+  its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
+  them on the last line, `+` after the last one makes a new part (Shift + it = a copy of the playing one). Green = plays, yellow and
+  blinking = waits, amber = there. More than eight parts: Left / Right move along; the page follows a part that is chosen elsewhere.
+  Pads: a row = a track (Up / Down), a column = a part. In the track's colour: full where it plays, dim where it has something, blinking
+  in the waiting part, grey for the rest of the playing column and for muted clips, pale in a held track's own part. A pad plays its
+  part. The button at the right end of a row holds the track (lit = held). The display says how the playing part goes on.
+  With a [set list](set-list.md) the third line is the next song and how it stands; Shift + Session = it takes over (again = it does not).
+  Launchpads and APCs show the same grid. With `fn::partsLive` false the clips' session grid is there as before.
 - Left out: chord voicing (was in the old panel only), and the Push following a Mixer that was opened in the app.
 
 ## Not done yet
 - Tried on a virtual Push and controller only, not on a real one. Linux ALSA MIDI, and loop length pads.
+
+## Switching a Push on while Fortuan is open (25 Dec 2026)
+- macOS shows a device's ports one by one, and its name may come later. `Hub::scan` remembers for each device which output and which
+  kind its surface was started with (`startedOut`, `startedAs`) and starts it again when either changes. Before, a Push whose input
+  came first was started without an output and stayed dark.
+- A Push that is still starting can miss what it is sent: everything is said again after 1, 3 and 6 seconds (`Surface::sayAgain`).
+- `controllers.log` in the settings folder (at most 64 KB): the ports, and what each device was started as. Look there first.
+- Settings > `midi.pushWindow` (on): the Push window opens when a Push is switched on while Fortuan runs, not when Fortuan starts with one.
+- **The picked item** in a list or a menu on the display is a lit bar over its cells, as in the old app (`p1::selBar`); `Push1::lcd()`
+  still tells it as an arrow. While an add list is open only its opener, Select and the arrows that work are lit.
+- **The Push window** has four pages, Arpeggiator, Scales, Chords and Chord Match, which follow the Push and switch it (`Push1::showTab`).
+  Pull or scroll on the drawn display to turn the knob above it.
+- Closing the Mixer in the app takes the Push out of its Mixer mode.

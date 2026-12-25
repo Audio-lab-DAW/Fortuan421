@@ -416,15 +416,11 @@ int main(int argc, char** argv) {
   up(a.x() + 24, a.y());
   settle();
   check(A->song()->markers[0].b > 24, "a marker drags");
-  fn::liveParts = true;  // the loop dock is put away for now (core/live_parts.h): here it is opened once more
-  A->setDock(true);
   a = P(A->sectionRow->sectionRect(2), 0.5f);
   down(a.x(), a.y(), 0, 1);
   settle();
-  shot("4-menu-marker-dock");
+  shot("4-menu-marker");
   app.ui().closeLayersAbove(nullptr);
-  A->setDock(false);
-  fn::liveParts = false;
   bool picked = false;
   ui::openSwatches(app.ui(), {400, 300}, song::sectionColors()[2], song::sectionColors(), [&](SkColor c) { picked = c == song::sectionColors()[7]; });
   settle();

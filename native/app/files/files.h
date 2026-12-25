@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "files/audio.h"
+#include "files/live_rec.h"
 #include "files/note_rec.h"
 #include "files/voice_in.h"
 #include "midiwin/sound.h"
@@ -138,8 +139,8 @@ class FileServices {
   // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)
   void importSample(std::function<void(const std::string& id)> done);
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
-  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage = false);  // task NGP2: a drop on a track row (or on the Live page beside the song)
-  std::string placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err, bool livePage = false);  // the clip's id, "" = failed
+  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
+  std::string placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err);  // the clip's id, "" = failed
   bool readForSong(const std::string& path, Pcm& p, std::string& err);
   // asks what to do with the files first (rest/add_audio.cpp); not set = they are placed as they are
   std::function<void(std::vector<std::string> paths, int track, double beat)> addAudio;
@@ -169,7 +170,11 @@ class FileServices {
   std::string earlyLine() const { return fEarlySent; }  // tests
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
-  bool recording() const { return fRec != RecOff; }
+  // tests: what the input would say, 0..1; below 0 = ask the engine
+  float testInput = -1;
+  bool recording() const { return fRec != RecOff || (fLive && fLive->on()); }
+  LiveRecorder* live() { return fLive.get(); }  // recording while Live plays (live_rec.h)
+  ui::View* tickView() { return fTick.get(); }  // the wake that recording uses
   bool fDiscard = false;  // the recording that ends now is thrown away (rec.discard)
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
   // task NGP8 (rec.computer): how the next recording goes; reset after it ends
@@ -186,6 +191,8 @@ class FileServices {
   Exporter* exporter() { return fExp.get(); }  // tests
 
  private:
+  friend class LiveRecorder;
+  std::unique_ptr<LiveRecorder> fLive;
   void registerCommands();
   void rememberExport(const std::string& out, bool only);
   void runExport(Exporter* ex, ui::View* panel, const ExportSettings& es, const std::string& out, bool only);
@@ -208,6 +215,9 @@ class FileServices {
   void slotSoundStart(const std::string& track, std::function<void(bool)> started);  // slot_sound.cpp
   void slotSoundStop(std::function<void(ui::SlotSound&&)> done);
   bool fSlotSound = false;                        // the recorder works for a slot of the Clips view
+  void recSigns();                      // the level of every track that records, for its header
+  bool fLevelAsked = false;
+  float fInLevel = 0;
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);

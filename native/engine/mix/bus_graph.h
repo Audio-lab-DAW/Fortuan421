@@ -26,6 +26,7 @@
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
 #include "../core/spec_taps.h"   // the app's analyser: single tracks' sound
 #include "note_tap.h"
+#include "part_clock.h"   // Live with parts
 #include "node_pool.h"   // the tracks over all cores
 #include "clip_env.h"   // task NB 1.25: clip envelopes
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
@@ -209,6 +210,16 @@ struct BusNode {
     // frame its next quantum should start at. The thread that renders the node owns them
     static constexpr long NO_JUMP = LONG_MIN;
     long lowShift = 0, lowTo = NO_JUMP, lowFrom = -1, lowNext = -1; bool lowRest = false;
+    bool lowTail = false;                    // the jump's old place has as much before it as the track runs behind: its end is still played
+    // Live with parts (part_clock.h, BusGraph::partNode): this quantum's place in the song (partOn: partNode set it, renderNode
+    // takes it), where the next one would start (PART_PLACED: the notes stand where the song does, PART_LOST: nowhere), the seam in
+    // it, and a held track's own round (hB > hA): its place = hA + (tick - hBase) round its length. The thread that renders the node
+    static constexpr long PART_PLACED = LONG_MIN, PART_LOST = LONG_MIN + 1;
+    bool partOn = false, partLow = false; long partPos = 0, partNext = PART_PLACED; int cutN = -1; long cutOld = 0;
+    long hA = 0, hB = 0, hShift = 0; long long hBase = 0; uint32_t hNo = 0, hRound = 1, partPass = 1;   // partPass: a held track counts its own rounds; hNo, hRound: the part it is held in and the round that began at hBase (partOfHold)
+    float dcL = 0, dcR = 0; int dcK = 0, dcAt = 0;   // a recording cut in the middle: its last step is taken away over CUT_SOFT frames
+    static constexpr int CUT_SOFT = 240;
+    bool heldPart() const { return hB > hA; }
     // this quantum's output (after the pan): always stereo
     std::vector<float> oL, oR;
     // task NB, meters: sums since the meter thread last asked (device's thread only; engine_main.cpp publishes them)
@@ -436,6 +447,7 @@ struct BusGraph {
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
     std::vector<double> tmW, tmB, tmT;
     // the rendering thread's tempo for the block at pos: the song's bpm there and the beat0 that puts pos on the song's beat
+    void songAt(long pos) { ctx.currentFrame = (double)std::max(0L, pos); tempoHere((size_t)std::max(0L, pos)); }   // Live with parts: a quantum may start a little before the song does
     void tempoHere(size_t pos) {
         if (tmW.empty()) { ctx.tempoOff(); return; }
         const double lb = ctx.lineBpm(), w = ctx.beat0.base + (double)pos * lb / (60.0 * sr);
@@ -600,7 +612,7 @@ struct BusGraph {
         float* w[8];
         if (worker == 0) { float* own[8] = {g.pL.data(), g.pR.data(), g.ptL.data(), g.ptR.data(), g.pvL.data(), g.pvR.data(), g.psL.data(), g.psR.data()}; std::copy(own, own + 8, w); }
         else for (size_t k = 0; k < 8; k++) w[k] = g.poolW.data() + ((size_t)(worker - 1) * 8 + k) * Q;
-        g.ctx.currentFrame = (double)j.pos; RenderContext::rolling() = !g.liveOnly; g.tempoHere(j.pos);   // this thread's clock
+        RenderContext::rolling() = !g.liveOnly; g.songAt((long)j.pos);   // this thread's clock
         g.timedNode(ni, j.pos, w, j.in, j.meter);
     }
     void liveNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn) {
@@ -747,10 +759,9 @@ struct BusGraph {
         const long p = pos - n.lowShift; if (rest) *rest = false;
         if (n.lowTo == BusNode::NO_JUMP || p >= n.lowTo) return p;
         if (n.lowFrom < 0) { if (rest) *rest = true; return p; }
-        const long len = n.lowFrom - n.lowTo;
-        return len > n.lowShift ? n.lowFrom - (n.lowTo - p) : pos;   // a loop shorter than the wait: its clips play with the graph, as early as the keys
+        return n.lowTail ? n.lowFrom - (n.lowTo - p) : pos;   // a loop shorter than the wait: its clips play with the graph, as early as the keys
     }
-    long placeOf(int ni, long pos) const { return isLow(ni) ? lowPlace(nodes[(size_t)ni], pos) : pos; }
+    long placeOf(int ni, long pos) const { if (nodes[(size_t)ni].partOn) return nodes[(size_t)ni].partPos; return isLow(ni) ? lowPlace(nodes[(size_t)ni], pos) : pos; }
     // in mid-song: from this quantum on. What its clips hold here starts again, so nothing that sounds goes missing
     void lowEngage(int ni, long pos) {
         const int skip = lowSkip(ni); if (!skip && !isLow(ni)) return;
@@ -776,6 +787,121 @@ struct BusGraph {
         return p;
     }
     // ---- end reduced latency ----
+    // ---- Live with parts (part_clock.h). partNode comes before a node's quantum, on the thread that renders it: the place of the
+    // track's own song in it, and at a seam the notes: those before the seam at their frames, then the ones still sounding end,
+    // exactly there. Keys held by hand, tails, delays and every device go on. Nothing is allocated. ----
+    // the recordings that go on over the edge at place P: their sum just before it
+    static void acrossEdge(const BusNode& n, long P, float& l, float& r) {
+        l = r = 0;
+        if (n.hasSrc) { const size_t k = (size_t)(P - 1); if (P > 0 && k < n.srcL.size()) { l = n.srcL[k]; r = n.srcMono ? l : k < n.srcR.size() ? n.srcR[k] : 0.f; } return; }
+        for (const AClip& c : n.aclips) { if (c.at >= P || c.at + c.len <= P) continue;
+            const long k = c.off + (P - 1 - c.at); if (k < 0 || k >= (long)c.L->size()) continue; const float g = c.level(P - 1 - c.at); l += (*c.L)[(size_t)k] * g; r += (*c.R)[(size_t)k] * g; }
+    }
+    // old: the place the track came to (PART_LOST: nowhere), n: the seam's frame in this quantum, to: its place from there on.
+    // chase: notes that began before `to` and still sound there start now
+    void partSeam(BusNode& nd, long old, int n, long to, bool chase) {
+        const bool lost = old == BusNode::PART_LOST; const long end = lost ? 0 : old + n; const int Q = quantum;
+        float al = 0, ar = 0, bl, br; if (!lost) acrossEdge(nd, end, al, ar); acrossEdge(nd, to, bl, br);
+        nd.dcL = al - bl; nd.dcR = ar - br; nd.dcAt = n; nd.dcK = nd.dcL != 0 || nd.dcR != 0 ? BusNode::CUT_SOFT : 0;
+        nd.cutN = n; nd.cutOld = lost ? LONG_MIN / 4 : old;
+        if (!nd.inst) return;
+        if (nd.instByp) { nd.notePos = firstAt(nd.notes, to); for (auto& x : nd.nx) x.pos = firstAt(x.notes, to); return; }
+        const bool rolls = nd.inst->chases();
+        auto controls = [&](const std::vector<NoteEv>& v, size_t k, inst::Instrument& in, bool lane) {   // the bend and the controllers as they stand there (the last value of each)
+            bool any = false; for (auto& e : v) if (e.on == 2) { any = true; break; }
+            if (lane) { in.ctl(4, 0, 0); in.ctl(1, 1, 0); } if (!any) return;
+            int seen[16][2]; int ns = 0;
+            for (size_t j = k; j-- > 0 && ns < 16;) { const NoteEv& e = v[j]; if (e.on != 2) continue;
+                bool dup = false; for (int q = 0; q < ns; q++) dup = dup || (seen[q][0] == e.ctl && seen[q][1] == e.pitch);
+                if (dup) continue; seen[ns][0] = e.ctl; seen[ns][1] = e.pitch; ns++; in.ctl(e.ctl, e.pitch, e.vel); }
+            if (lane) return;
+            bool pb = false, mw = false; for (int q = 0; q < ns; q++) { pb = pb || seen[q][0] == 2; mw = mw || (seen[q][0] == 1 && seen[q][1] == 1); }
+            if (!pb) in.ctl(2, 0, 0); if (!mw) in.ctl(1, 1, 0);
+        };
+        if (nd.noteBus) {   // note effects: what they hold ends, and they stand as if the new place had been played up to here
+            nd.inst->allNotesOff(0); nd.chordClear(); nd.notePos = firstAt(nd.notes, to);
+            nd.noteFxWarm(ctx, sr, to, [&](size_t f) { tempoHere(f); }, Q, true);
+            for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) nd.nOn(n, k, 0.8, -1, Q, sr);
+        } else {
+            if (!lost) {
+                while (nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < end) {
+                    const NoteEv& e = nd.notes[nd.notePos++]; const int off = (int)std::max(0L, e.frame - old);
+                    if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);
+                }
+                for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i]; if (e.on == 1 && e.len > 0 && e.frame + e.len >= end && !nd.liveHeld[e.pitch & 127]) nd.nOff(n, e.pitch, Q); }
+            }
+            nd.notePos = firstAt(nd.notes, to);
+            if (chase || rolls) for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i];
+                if (e.on == 1 && e.len > 0 && e.frame + e.len > to && !nd.liveHeld[e.pitch & 127]) nd.nOn(n, e.pitch, e.vel, e.frame + e.len - to, Q, sr); }
+        }
+        controls(nd.notes, nd.notePos, *nd.inst, false);
+        for (auto& x : nd.nx) {
+            if (!lost) {
+                while (x.pos < x.notes.size() && x.notes[x.pos].frame < end) { const NoteEv& e = x.notes[x.pos++]; const int off = (int)std::max(0L, e.frame - old);
+                    if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) x.inst->noteOn(off, e.pitch, e.vel, e.len); else x.inst->noteOff(off, e.pitch); }
+                for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && e.frame + e.len >= end) x.inst->noteOff(n, e.pitch); }
+            }
+            x.pos = firstAt(x.notes, to); x.gk = 0;
+            if (chase || rolls) for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && e.frame + e.len > to) x.inst->noteOn(n, e.pitch, e.vel, e.frame + e.len - to); }
+            controls(x.notes, x.pos, *x.inst, true);
+        }
+    }
+    // s: this quantum's clock; h: what the track is held to (null: nothing)
+    void partNode(int ni, const PartNow& s, const PartCfg::Hold* h) {
+        constexpr long PLACED = BusNode::PART_PLACED, LOST = BusNode::PART_LOST;
+        BusNode& nd = nodes[(size_t)ni]; const int Q = quantum; long N = nd.partNext; nd.cutN = -1; nd.partOn = true;
+        auto seam = [&](long old, int n, long to, bool chase) { if (nd.frzM) { frzThaw(ni, true, true); frzSet(nd, BusNode::FRZ_OFF); } partSeam(nd, old, n, to, chase); };
+        if (s.rest) {   // a part's rule said stop: everything rests where the part ended, what rings goes on ringing
+            if (s.cut >= 0) seam(N == PLACED ? (long)s.old : N, s.cut, (long)s.b, false);
+            nd.partPos = (long)s.pos; nd.partNext = LOST; nd.lowRest = true; nd.hA = nd.hB = 0; nd.lowTo = BusNode::NO_JUMP; return;
+        }
+        // reduced latency (above): from here on when it is wanted (partLow: a key was pressed). The track then runs `shift` behind
+        if (lowSay && !isLow(ni) && lowWanted(ni, !nd.partLow) && lowSkip(ni) > 0) lowSay[(size_t)ni].store(1, std::memory_order_relaxed);
+        nd.partLow = false;
+        const bool low = isLow(ni); if (low) nd.lowShift = lowShiftOf(ni);
+        const long shift = low ? nd.lowShift : 0;
+        if (s.cut >= 0) { nd.lowTo = (long)s.pos + s.cut; nd.lowFrom = N == LOST ? -1 : (long)s.old + s.cut; nd.lowTail = s.seamLen > shift && nd.lowFrom >= shift; }
+        // the place of the track's own song, and the seam it meets in this quantum
+        long p = (long)s.pos, old = (long)s.old, to = p + s.cut; int cut = s.cut; bool rest = false, chase = s.chase;
+        if (low) {
+            const long q = p - shift;
+            if (nd.lowTo == BusNode::NO_JUMP || q >= nd.lowTo) { p = q; cut = -1; }
+            else if (nd.lowFrom < 0 || nd.lowTail) {
+                const bool meets = q + Q > nd.lowTo; to = nd.lowTo; cut = meets ? (int)(to - q) : -1;
+                if (nd.lowFrom < 0) { p = q; old = LOST; rest = !meets; }
+                else { old = nd.lowFrom - (nd.lowTo - q); p = meets ? q : old; }
+            }   // else a part shorter than the wait: the clips play with the graph, as early as the keys
+        }
+        const bool was = nd.heldPart();
+        if (s.on && h && h->b > h->a) {
+            if (!was || nd.hA != (long)h->a || nd.hB != (long)h->b) {   // held from here on: it goes on where it is, or where it would be had the part before gone on
+                const long a = (long)h->a, z = (long)h->b, len = z - a, here = N > LOST ? N : cut >= 0 ? old : p; long at = here;
+                if (at < a || at > z) at = a + (long)(s.pa == h->a && s.pb == h->b ? partRound(s.tick - s.poff, len) : partRound((s.cut >= 0 ? s.old : s.pos) - s.a, len));
+                nd.hA = a; nd.hB = z; nd.hBase = s.tick - (at - a); nd.hShift = shift; if (N == PLACED) N = here;
+                partOfHold(s, h->a, h->b, nd.hBase, nd.hNo, nd.hRound);
+            }
+        } else if (was) { nd.hA = nd.hB = 0; chase = true; }
+        if (nd.heldPart()) {
+            if (nd.hShift != shift) { nd.hBase += shift - nd.hShift; nd.hShift = shift; }
+            p = nd.hA + (long)partRound(s.tick - nd.hBase, nd.hB - nd.hA); cut = -1; rest = false; chase = false;
+            nd.partPass = (uint32_t)nd.hBase + 1000003u * (uint32_t)((s.tick - nd.hBase + Q) / (nd.hB - nd.hA));
+            if (p + Q > nd.hB) { cut = (int)(nd.hB - p); old = p; to = nd.hA; p = nd.hA - cut; }
+        }
+        if (!rest) {
+            const long from = cut >= 0 ? old : p;   // where this quantum starts; the track may have come to another place (it was let go, its wait changed, a jump)
+            if (N != PLACED && N != from && cut != 0) {
+                const bool round = nd.heldPart() && N == nd.hB && from == nd.hA, late = !round && !nd.lowRest;
+                if (cut < 0) { cut = 0; old = N; to = p; chase = late; } else if (old != LOST) seam(N, 0, from, late);
+            } else if (cut == 0 && N != PLACED) old = N;
+            if (cut >= 0) seam(old, cut, to, chase);
+        }
+        nd.lowRest = rest; nd.partPos = p; nd.partNext = s.leave ? PLACED : rest ? LOST : p + Q; nd.lowNext = p + Q;   // lowNext: Live goes off, lowStep goes on from here
+    }
+    // every node of one path (as seekSome)
+    void partNodes(const PartNow& s, const PartCfg& c, const uint8_t* live, uint8_t which) {
+        for (size_t i = 0; i < nodes.size(); i++) if (!live || (live[i] ? 1 : 0) == which) partNode((int)i, s, c.holds ? c.held((int)i) : nullptr);
+    }
+    // ---- end Live with parts ----
     int fadeLen() const { return std::max(64, (int)(sr * 0.02)); }
     // ---- end delay compensation ----
     // task NB 0.91: delay compensation again after a device changed its latency with a knob (Black Hole's White look-ahead
@@ -803,9 +929,10 @@ struct BusGraph {
     void seek(size_t frame, long loopEnd = -1, bool rolling = true) { for (auto& n : nodes) jumpNode(n, frame, loopEnd, rolling); }
     void jumpNode(BusNode& n, size_t frame, long loopEnd = -1, bool rolling = true) {   // seekNode, and the note effects as they would stand there
         if (n.frzM) frzJump(n, (long)frame, loopEnd);
+        n.partNext = n.heldPart() ? BusNode::PART_LOST : BusNode::PART_PLACED; n.dcK = 0;
         if (lowSay) {
             const int ni = (int)(&n - nodes.data());
-            if (loopEnd >= 0) { if (isLow(ni)) { n.lowTo = (long)frame; n.lowFrom = loopEnd; return; } }   // the end of the pass is still to come
+            if (loopEnd >= 0) { if (isLow(ni)) { n.lowTo = (long)frame; n.lowFrom = loopEnd; n.lowTail = loopEnd - (long)frame > n.lowShift; return; } }   // the end of the pass is still to come
             else {
                 const bool on = rolling && lowWanted(ni, false) && lowSkip(ni) > 0;
                 lowSay[(size_t)ni].store(on, std::memory_order_relaxed); n.lowTo = BusNode::NO_JUMP; n.lowRest = false;
@@ -1036,7 +1163,16 @@ struct BusGraph {
             }
         }
     }
+    // Live with parts: a quantum with a seam: the old place's sound up to it, the new one's from there on, and no step where a recording was cut
+    template <class F> void cutAudio(BusNode& nd, float* L, float* R, int Q, size_t pos, F&& read) {
+        const int n = nd.cutN;
+        if (n < 0) read(L, R, Q, pos); else { if (n > 0) read(L, R, n, (size_t)nd.cutOld); if (n < Q) read(L + n, R + n, Q - n, pos + (size_t)n); }
+        if (nd.dcK > 0) { for (int i = nd.dcAt; i < Q && nd.dcK > 0; i++, nd.dcK--) { const float k = (float)nd.dcK / BusNode::CUT_SOFT; L[i] += nd.dcL * k; R[i] += nd.dcR * k; } nd.dcAt = 0; }
+    }
     void nbTrackAudio(BusNode& nd, float* L, float* R, int Q, size_t pos) {
+        cutAudio(nd, L, R, Q, pos, [&](float* l, float* r, int m, size_t p) { nbTrackSound(nd, l, r, m, p); });
+    }
+    void nbTrackSound(BusNode& nd, float* L, float* R, int Q, size_t pos) {
         if (nd.hasSrc) { for (int i = 0; i < Q; i++) { size_t k = pos + i; L[i] = k < nd.srcL.size() ? nd.srcL[k] : 0.f; R[i] = nd.srcMono ? L[i] : (k < nd.srcR.size() ? nd.srcR[k] : 0.f); } }
         else nbClips(nd, L, R, Q, pos);
     }
@@ -1050,12 +1186,13 @@ struct BusGraph {
         const bool tc = timeCosts && (size_t)ni < costN;   // task NB costs
         const uint64_t tc0 = tc ? costNow() : 0; uint64_t tcI = 0, tcD = 0;
         bool mono = false; const bool full = nd.frzM == BusNode::FRZ_OFF;
-        const long at = lowSay && !liveOnly ? lowStep(ni, (long)pos) : (long)pos;   // reduced latency: the place of the track's own song
-        if (liveOnly) nd.lowRest = false;
-        if (at != (long)pos) { ctx.currentFrame = (double)std::max(0L, at); tempoHere((size_t)std::max(0L, at)); }
+        const long at = nd.partOn && !liveOnly ? nd.partPos : lowSay && !liveOnly ? lowStep(ni, (long)pos) : (long)pos;   // Live with parts, reduced latency: the place of the track's own song
+        if (liveOnly) { nd.lowRest = false; nd.cutN = -1; }
+        if (at != (long)pos) songAt(at);
         if (nd.frzM == BusNode::FRZ_ON && !liveOnly) frzRead(nd, (long)pos, L, R, Q);   // the background freeze: the recording in place of the instrument and the devices
         else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
-        if (at != (long)pos) { ctx.currentFrame = (double)pos; tempoHere(pos); }
+        nd.partOn = false; nd.cutN = -1;
+        if (at != (long)pos) songAt((long)pos);
         if (nd.frzM == BusNode::FRZ_WARM) {
             if (liveOnly) frzSet(nd, BusNode::FRZ_OFF);
             else {
@@ -1137,8 +1274,8 @@ struct BusGraph {
             nd.chordFlush(Q);
             if (nd.instByp) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; } else
             { if (!tmW.empty()) nd.inst->setTempo(ctx.bpm);   // task NB tempo
-            nd.inst->songPos((long)pos, ctx.beat0);   // task NI run 6: the song's clock (the Fractal's pattern sits on the song's grid)
-            songBeat(*nd.inst, pos);
+            nd.inst->songPos(std::max(0L, (long)pos), ctx.beat0);   // task NI run 6: the song's clock (the Fractal's pattern sits on the song's grid)
+            songBeat(*nd.inst, (size_t)std::max(0L, (long)pos));
             if (nd.inst->wantsInput()) {   // task NP 13: a monitored instrument that listens (the Sing Synth): this quantum's input, mono
                 if (monIn && nd.monOn && !nd.monAdd) {   // task NP 25: not in mode "add"
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
@@ -1167,7 +1304,7 @@ struct BusGraph {
                     if (sync) for (const inst::ParamInfo& pi : nd.inst->params()) { const double a = nd.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); }
                     if (sync) x.inst->follow(*nd.inst);
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);   // task NB tempo
-                    x.inst->songPos((long)pos, ctx.beat0);
+                    x.inst->songPos(std::max(0L, (long)pos), ctx.beat0);
                     x.inst->process(x.L.data(), x.R.data(), Q);
                     for (int i = 0; i < Q; i++) { const float gq = BusNode::nxGain(x, (long)pos + i); L[i] += x.L[i] * gq; R[i] += x.R[i] * gq; }
                 }
@@ -1178,7 +1315,7 @@ struct BusGraph {
                     if (!x.held && x.quiet >= (long)sr) continue;
                     if (sync) BusNode::npLvSync(nd, x);
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);
-                    x.inst->songPos((long)pos, ctx.beat0);
+                    x.inst->songPos(std::max(0L, (long)pos), ctx.beat0);
                     x.inst->process(x.L.data(), x.R.data(), Q);
                     float pk = 0.f, gg = x.g;
                     for (int i = 0; i < Q; i++) { gg += (x.gT - gg) * k; const float a = x.L[i] * gg, b = x.R[i] * gg; L[i] += a; R[i] += b; pk = std::max(pk, std::max(std::fabs(a), std::fabs(b))); }
@@ -1186,17 +1323,23 @@ struct BusGraph {
                     if (x.held || pk > 1e-5f) x.quiet = 0; else x.quiet += Q;
                 }
             }
-            if (!rest && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos, nd.pass);   // task NB 1.25
+            if (!rest && !nd.cenv.empty() && !nd.instByp) {   // task NB 1.25
+                const int n = nd.cutN; if (n < 0) clipEnvApply(nd.cenv, L, R, Q, (long)pos, nd.pass);
+                else { if (n > 0) clipEnvApply(nd.cenv, L, R, n, nd.cutOld, nd.pass); if (n < Q) clipEnvApply(nd.cenv, L + n, R + n, Q - n, (long)pos + n, nd.pass); }
+            }
             mono = false;
             if (tc) tcI = costNow() - tc0;   // task NB costs: the instrument (and its expression lanes)
         } else if (rest && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still
             for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
+            if (nd.cutN > 0) nbTrackSound(nd, L, R, nd.cutN, (size_t)nd.cutOld);   // up to where the part stops
+            if (nd.dcK > 0) { const int n = nd.cutN; nd.cutN = -1; cutAudio(nd, L, R, Q, pos, [](float*, float*, int, size_t) {}); nd.cutN = n; }
             mono = false;
+        } else if (nd.hasSrc && (nd.cutN >= 0 || nd.dcK > 0)) { nbTrackAudio(nd, L, R, Q, pos); mono = nd.srcMono;
         } else if (nd.hasSrc) {                 // a buffer straight into the track's input: one connection, passed on as it is
             for (int i = 0; i < Q; i++) { size_t k = pos + i; L[i] = k < nd.srcL.size() ? nd.srcL[k] : 0.f; R[i] = nd.srcMono ? L[i] : (k < nd.srcR.size() ? nd.srcR[k] : 0.f); }
             mono = nd.srcMono;
         } else if (!nd.aclips.empty()) {        // audio clips (task NB, the bridge): each one where it overlaps this quantum
-            nbClips(nd, L, R, Q, pos);   // task NB 1.33: the clip summing moved into nbClips (also feeds Effect mode)
+            nbTrackAudio(nd, L, R, Q, pos);   // task NB 1.33: the clip summing moved into nbClips (also feeds Effect mode)
             mono = false;
         } else { bool none; mono = sumInputs(nd.in, L, R, sL, sR, Q, none, srcL, srcR); }
         if (nd.headDl.cap() && !liveOnly) nd.headDl.run(L, R, Q, isLow(ni) ? 0 : nd.head, fadeLen());   // delay compensation: the track waits for a key
@@ -1294,11 +1437,11 @@ struct BusGraph {
         const int Q = quantum;
         if (poolFits(pool, threads)) {
             PoolJob j{this, pos, true, monIn}; pool->run(jobs, unheard.empty() ? nullptr : unheard.data(), poolRun, &j, threads);
-            ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);
+            RenderContext::rolling() = !liveOnly; songAt((long)pos);
             mixMaster(Q, ownL.data(), ownR.data(), outL, outR); return;
         }
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
-        ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
+        RenderContext::rolling() = !liveOnly; songAt((long)pos);   // task NB tempo
         if (!unheard.empty()) { for (int ni : topo) if (!unheard[(size_t)ni]) timedNode(ni, pos, w, monIn, true); }
         else if (pool) for (int ni : topo) timedNode(ni, pos, w, monIn, true); else   // still measured: it may get dearer
         for (int ni : topo) liveNode(ni, pos, w, ownL.data(), ownR.data(), monIn);
@@ -1360,14 +1503,14 @@ struct BusGraph {
     void renderPlayback(size_t pos, const uint8_t* live, NodePool* pool = nullptr, int threads = 1) {
         if (poolFits(pool, threads)) { PoolJob j{this, pos, false, nullptr}; pool->run(jobs, live, poolRun, &j, threads); return; }
         float* w[8] = {pL.data(), pR.data(), ptL.data(), ptR.data(), pvL.data(), pvR.data(), psL.data(), psR.data()};
-        ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
+        RenderContext::rolling() = !liveOnly; songAt((long)pos);   // task NB tempo
         for (int ni : topo) if (!live[ni]) timedNode(ni, pos, w, nullptr, false);
     }
     // the live path's quantum: srcL/srcR already point at the queue for playback nodes and at oL/oR for live ones
     void renderLive(size_t pos, const uint8_t* live, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
         const int Q = quantum;
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
-        ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
+        RenderContext::rolling() = !liveOnly; songAt((long)pos);   // task NB tempo
         for (int ni : topo) {
             if (live[ni]) liveNode(ni, pos, w, srcL, srcR, monIn);
             else meterAdd(nodes[ni], srcL[ni], srcR[ni], Q);

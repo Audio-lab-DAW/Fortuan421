@@ -70,6 +70,8 @@ jobs:
           python3 -c "import json;[exit(1) for f in ('out/selftest.json','out/selftest-asan.json') if not json.load(open(f))['ok']]"
       - name: 'The shared DSP toolkit, the new effects and a song of the native instruments (task NB: does it work, Release and sanitizers)'
         run: |
+          build/altidecheck > out/tide.txt || { cat out/tide.txt; exit 1; }; tail -1 out/tide.txt   # Tide and its water
+          TIDE_CPU_SLACK=40 build-asan/altidecheck > out/tide-asan.txt || { cat out/tide-asan.txt; exit 1; }
           build/alnotefxcheck > out/notefx.txt || { cat out/notefx.txt; exit 1; }; tail -2 out/notefx.txt   # Arpeggiator, MIDI Toolkit, Bouncy Notes, a sidechain before the fader
           build-asan/alnotefxcheck > out/notefx-asan.txt || { cat out/notefx-asan.txt; exit 1; }
           build/alstagecheck > out/stage.txt || { cat out/stage.txt; exit 1; }; tail -1 out/stage.txt   # the Stage's room: ring times, loudness, no clicks, the bus graph (docs/stage-space.md)
@@ -117,6 +119,8 @@ jobs:
           python3 tools/native-lab/nb_early_check.py build/alengine build/albus out/early | tee out/engine-early.txt   # sound from before Record (24 Dec)
           python3 tools/native-lab/nb_difference_check.py build/alengine build/albus out/difference | tee out/engine-difference.txt   # hear only what an effect changes (24 Dec)
           python3 tools/native-lab/nb_played_check.py build/alengine build/albus out/played | tee out/engine-played.txt   # reduced latency: the played track waits for nobody, its clips stay in time (24 Dec)
+          python3 tools/native-lab/nb_parts_check.py build/alengine build/albus out/parts | tee out/engine-parts.txt   # Live with parts: take-overs on the bar, held tracks, lanes, against a song written out (25 Dec)
+          python3 tools/native-lab/nb_setlist_check.py build/alengine build/albus out/setlist | tee out/engine-setlist.txt   # Live, the set list: one song goes over into the next without a gap (25 Dec)
           python3 tools/native-lab/nb_lowbuffer_check.py build/alengine build/albus out/lowbuffer | tee out/engine-lowbuffer.txt   # and the small buffer meanwhile; what 'lat' says (24 Dec)
           python3 tools/native-lab/nb_oldlook_check.py build/albus out/oldlook | tee out/engine-oldlook.txt   # songs from before 24 Dec keep their look-ahead
           python3 tools/native-lab/nb_stems_check.py build/alengine build/albus out/stems | tee out/engine-stems.txt   # several stems of an export at once (22 Dec)
@@ -276,6 +280,9 @@ jobs:
           # task NB RL1: a plug-in added into an open song is switched on and called at once (stopped, playing, saved and reopened, two in a row, Try again)
           python3 tools/native-lab/nb_vst3_late_add_check.py build/alengine build/VST3/Release out/l | tee -a vst3.txt
           ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_late_add_check.py build-asan/alengine build/VST3/Release out/la | tail -1 | tee -a vst3.txt
+          # Live's set list: the next song's plug-ins beside the ones that play, the change, a copy with the same plug-ins
+          python3 tools/native-lab/nb_vst3_setlist_check.py build/alengine build/VST3/Release out/s | tee -a vst3.txt
+          ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_setlist_check.py build-asan/alengine build/VST3/Release out/sa | tail -1 | tee -a vst3.txt
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/p | tail -1 | tee -a vst3.txt
       - name: ARA with Celemony's test plug-in (task ARA) - it checks every call of the host against ARA's rules
         env:
@@ -374,7 +381,7 @@ jobs:
           al_win_cmake native build out/cmake.txt || exit 1
           cmake --build build --config Release --parallel 4 -- -m 2>&1 | tee out/build.txt | grep -E ' error |error:|LNK[0-9]+' | head -80 || true
           B=build/Release
-          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
+          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
           for t in inst_check room_check space_check grid_verb_check; do
@@ -385,7 +392,7 @@ jobs:
         run: |
           B=build/Release; fails=""
           $B/aldspcheck > out/dspcheck.json || fails="$fails aldspcheck"; tail -c 300 out/dspcheck.json; echo
-          for t in almbcheck alfx2check alfiltcheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
+          for t in almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             $B/$t > out/$t.txt 2>&1 || fails="$fails $t"; tail -1 out/$t.txt
           done
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt

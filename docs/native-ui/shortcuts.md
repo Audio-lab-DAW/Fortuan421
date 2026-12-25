@@ -6,7 +6,9 @@ that should be there because it's a shortcut that Ableton has."
 The table is `kKeys` and `kSecond` in `native/app/ease/keys.cpp`; the commands that came with it are in
 `native/app/ease/daw_keys.cpp`. `docs/commands.md` (made by the test program) lists every command with its key.
 
-The shortcuts of other DAWs (FL Studio, Logic, Pro Tools and more) can be chosen in Settings: [shortcut-sets.md](shortcut-sets.md).
+The shortcuts of other DAWs (FL Studio, Logic, Pro Tools and more) can be chosen in Settings > Shortcuts, where every
+key is shown on the picture of the keyboard and in a list and can be changed with a click ([ui-toolkit.md](ui-toolkit.md), last
+section): [shortcut-sets.md](shortcut-sets.md).
 
 ## The rule
 
@@ -29,7 +31,9 @@ the Bitwig Studio user guide and its shortcut lists.
 | F9 (also Shift+R) | Record | Live |
 | F10 | Back to arrangement | Live |
 | O | Metronome | Live |
-| L (also Shift+L) | Loop on / off | Fortuan |
+| L | Loop on / off | Fortuan |
+| Shift+L | Live on / off | Fortuan |
+| 1 to 9 while Live is on | The parts of the song (in the note editor they stay its tools) | Fortuan |
 | Cmd+L | Loop the selection (nothing selected: loop on / off) | Live, Bitwig |
 | Cmd+Shift+L | Select what is in the loop | Live |
 | Cmd+Shift+C | Capture what you just played | Live |

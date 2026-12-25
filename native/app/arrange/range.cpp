@@ -42,7 +42,7 @@ song::RangeSel ArrangeScreen::rangeSel(const Range& range) const {
   std::set<int> in;
   for (const RowRef& w : rangeRows(range)) {
     const song::Track& t = fSong->tracks[w.track];
-    if (w.lane >= 0) { if (t.lanes[w.lane].param) r.pids.push_back(t.lanes[w.lane].key.substr(2)); continue; }
+    if (w.lane >= 0) { if (t.lanes[w.lane].param && !t.lanes[w.lane].liveOnly) r.pids.push_back(t.lanes[w.lane].key.substr(2)); continue; }
     in.insert(w.track);
     if (t.group && t.fold)  // a folded group stands for everything in it
       for (size_t k = w.track + 1; k < fSong->tracks.size() && fSong->tracks[k].depth > t.depth; ++k) in.insert((int)k);
@@ -51,7 +51,7 @@ song::RangeSel ArrangeScreen::rangeSel(const Range& range) const {
     if (!fSong->tracks[t].bus) r.tracks.push_back(t);
     const std::string id = ":" + fSong->tracks[t].id + ":";  // every parameter of the track goes along, shown or not
     for (const auto& [pid, pts] : fSong->pauto)
-      if (!pts.empty() && (":" + pid + ":").find(id) != std::string::npos && std::find(r.pids.begin(), r.pids.end(), pid) == r.pids.end()) r.pids.push_back(pid);
+      if (!pts.empty() && !song::isLiveLane(pid) && (":" + pid + ":").find(id) != std::string::npos && std::find(r.pids.begin(), r.pids.end(), pid) == r.pids.end()) r.pids.push_back(pid);
   }
   return r;
 }
@@ -418,7 +418,7 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   }
   if (e.button != 0) return false;
   if (!z) {
-    if (!next || fS->tool != ArrangeScreen::Tool::Marquee) fS->setRange({});
+    if (!next || fS->toolNow() != ArrangeScreen::Tool::Marquee) fS->setRange({});
     return false;
   }
   if (z == 1 && !fS->rangeNarrow() && slipKey(e.mods)) {  // what is in the clips moves, within the range only

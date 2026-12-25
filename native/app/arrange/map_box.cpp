@@ -214,7 +214,7 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
     switch (fGrab) {
       case Grab::Move:
         v.x0 = fStart.x0;
-        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, fS->dockOpen() ? fStart.x0 : 0.0, std::max(0.0, beatAt(bounds().width() - 8))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
+        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, 0.0, std::max(0.0, beatAt(bounds().width() - 8))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
         if (std::fabs(p.y() - fP0.y()) >= 1) v.y0 = contentY(std::max(kTop, fMapY0) + p.y() - fP0.y());
         else v.y0 = fStart.y0;
         break;

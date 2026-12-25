@@ -163,6 +163,9 @@ struct Processor {
     // The device works in whole blocks (GridDevice): a call must not be cut into smaller pieces, or it has to hold a block back
     virtual bool wholeBlocks() const { return false; }
     bool monoIn = false, monoOut = false;   // channel count in and out of this call (browser-node devices only)
+    // A sound of the user's that the device works with (Talavera's own tiles): the scene names the files (p.sfiles), scene_load.h
+    // hands them over joined, at the engine's rate, on the loading thread after ready() and before the first block
+    virtual void giveSound(const std::vector<float>& l, const std::vector<float>& r) { (void)l; (void)r; }
     // Where the current call sits on the web engine's 128-frame grid (set by WorkletShell before each call):
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.
     double winStart = 0;

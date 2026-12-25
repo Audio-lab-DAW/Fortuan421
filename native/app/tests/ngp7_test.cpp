@@ -16,6 +16,7 @@
 #include "../engine/mix/np_reference.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "core/live_parts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -647,8 +648,13 @@ int main(int argc, char** argv) {
     bool done = false, ok = false;
     std::string why;
     rest::exportAlbum(*app, out + "/Album.wav", [&](bool o, std::string w) { done = true; ok = o; why = w; });
+    ui::SignView* record = rest::findSheet("album")->sign;
+    check(!record->hidden() && record->running() && record->sign() == ui::Sign::Record, "a record turns while the album is made");
+    settle(0.1);
+    shot("album-making");
     for (int i = 0; i < 200 && !done; ++i) { waitFor([&] { return done; }, 60); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
     check(ok && fs::exists(out + "/Album.wav") && fs::exists(out + "/Album.cue"), "the album: one WAV and a cue sheet (" + why + ")");
+    check(record->hidden() && !record->running(), "and is gone when it is done");
     std::string cue;
     { std::ifstream f(out + "/Album.cue"); cue.assign(std::istreambuf_iterator<char>(f), {}); }
     check(cue.find("TRACK 02") != std::string::npos, "the cue sheet has both songs");

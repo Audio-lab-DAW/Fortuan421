@@ -539,9 +539,9 @@ void PianoRoll::setClipLen(double len) {
   if (!S || clipId.empty() || std::fabs(len - clipLen) < 1e-9) return;
   if (slotClip) S->editClip(clipId, "Clip length", [&](Value& c) { c = fm::objWith(c, fm::key("len"), Value::num(len)); return true; });
   else S->setClipEdges(clipId, clipStart, len, false);
-  const bool loops = clipLoops();
+  const bool loops = loopRound();
   loadNotes();
-  if (loops && !slotClip) fS->loopTo(true, clipStart, clipStart + clipLen);
+  followLoop(loops);
   fS->timeline()->dropPictures();
   fS->edited(!slotClip);
   refreshBoxes(true);
@@ -551,6 +551,32 @@ bool PianoRoll::clipLoops() const {
   bool on = false;
   double a = 0, b = 0;
   return !slotClip && fS->loopNow(on, a, b) && on && std::fabs(a - clipStart) < 1e-6 && std::fabs(b - clipStart - clipLen) < 1e-6;
+}
+
+bool PianoRoll::loopRound() const {
+  bool on = false;
+  double a = 0, b = 0;
+  const auto [from, till] = span();
+  return !slotClip && fS->loopNow(on, a, b) && std::fabs(a - from - songOff()) < 1e-6 && std::fabs(b - till - songOff()) < 1e-6;
+}
+
+// the clip's ends moved: a loop that stood around it still does, in the same undo step
+void PianoRoll::followLoop(bool round) {
+  if (!round || slotClip) return;
+  bool on = false;
+  double a = 0, b = 0;
+  fS->loopNow(on, a, b);
+  const auto [from, till] = span();
+  if (fS->clipLoop() && !fS->picLoopDrawn) { fS->followClip(from + songOff(), till + songOff()); return; }
+  if (!fS->clipLoop()) fS->song()->amendNext();
+  fS->loopTo(on, from + songOff(), till + songOff());
+  fS->song()->amendNext(false);
+}
+
+void PianoRoll::loopChanged() {
+  if (hidden() || clipId.empty()) return;
+  for (PrCanvas* q : canvases()) q->invalidate();
+  refreshBoxes(true);
 }
 
 void PianoRoll::loopClip() {

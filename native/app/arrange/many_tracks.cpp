@@ -50,6 +50,26 @@ void ArrangeScreen::setFlags(Flag what, const std::vector<std::pair<int, bool>>&
   flagsChanged(was, wasHeard, ts, mute);
 }
 
+void ArrangeScreen::pressFlag(Flag what, const std::vector<int>& tracks, bool other, bool held) {
+  if (!fSong) return;
+  std::vector<int> ts;
+  for (int i : tracks)
+    if (i >= 0 && i < (int)fSong->tracks.size() && !(what == Flag::Arm && (fSong->tracks[(size_t)i].group || fSong->tracks[(size_t)i].bus))) ts.push_back(i);
+  if (ts.empty()) return;
+  bool on = !flagOf(what, ts.front());
+  if (what != Flag::Mute && (what == Flag::Solo ? soloOne : armOne) != other) {
+    std::vector<std::pair<int, bool>> to;
+    for (int i = 0; i < (int)fSong->tracks.size(); ++i)
+      if (flagOf(what, i) && std::find(ts.begin(), ts.end(), i) == ts.end()) to.push_back({i, false});
+    on = on || !to.empty();  // one of several that are on: it stays and the others go
+    // all in one go, the new ones first: nothing else is heard in between, and the input stays open
+    for (int i : ts) if (on && !flagOf(what, i)) to.insert(to.begin(), {i, true});
+    if (!to.empty()) setFlags(what, to, ts.size() > 1 ? "Solo tracks" : "Solo");
+  }
+  swipeStart(what, ts, on);
+  if (!held) swipeEnd();
+}
+
 void ArrangeScreen::swipeStart(Flag what, const std::vector<int>& first, bool on) {
   if (!fSong || first.empty()) return;
   fSwipe = Swipe{what, on, first, {}};
@@ -105,7 +125,7 @@ double ArrangeScreen::moveWith(bool volume, double was, double from, double to) 
   return g < 0.0011 ? 0 : g;
 }
 
-bool ArrangeScreen::writing(const std::string& pid) const { return (fRec.active && fRec.id == pid) || !fClipW.key.empty(); }
+bool ArrangeScreen::writing(const std::string& pid) const { return (fRec.active && fRec.id == pid) || std::any_of(fRecAlong.begin(), fRecAlong.end(), [&](const Rec& r) { return r.id == pid; }) || !fClipW.key.empty(); }
 
 bool ArrangeScreen::laneRuns(const std::string& pid) const {
   if (!fSong) return false;

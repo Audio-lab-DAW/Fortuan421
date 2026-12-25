@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -24,10 +25,16 @@
 #include "json.h"
 #include "mixer/mixer.h"
 #include "platform/fontmgr.h"
+#include "../engine/core/mod_graph.h"
 #include "song/engine.h"
 #include "song/auto_random.h"
 #include "song/knobs.h"
+#include "song/mod_dials.h"
+#include "song/sigil.h"
+#include "song/tide_mod.h"
 #include "song/vector_map.h"
+#include "song/weather.h"
+#include "song/web.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -75,6 +82,359 @@ std::string mod(const std::string& type, const std::string& p, const std::string
 }
 }  // namespace
 
+constexpr double kSkyX = 0.588644981, kSkyY = -0.40530014, kSkyZ = 1.51206112;  // Weather 30 after 100 lows, 25 Dec 2026
+// Tide, the modulator, without the engine
+void testTide() {
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"prKey":{"root":4,"scale":"major"},"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"filter","on":true,"p":{}}],"sends":{},"lanes":[],"clips":[],"mods":[
+    {"id":"w1","type":"tide","p":{"sync":4,"syn":true,"key":true},"routes":[{"pid":"t:ta:vol","d":0.3},{"pid":"f:ta:f1:freq","d":0.3},{"pid":"m:ta:l1:amt","d":0.5}]},
+    {"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"m:ta:w1:wa","d":0.4}]}]}]})"), "Tide");
+  const Value M = song::vmFix(s.value().get("tracks").at(0).get("mods"));
+  const song::TmOut a = song::tmOut(M.at(0), 0), b = song::tmOut(M.at(0), 1), c = song::tmOut(M.at(0), 2);
+  check(a.s != b.s && b.s != c.s && a.s != c.s && std::fabs(b.s - a.s) > .3, "every new float gets a place of its own (" + std::to_string(a.s) + ", " + std::to_string(b.s) + ", " + std::to_string(c.s) + ")");
+  s.setTrackDevices(0, "mods", M, false);
+  const Value T = s.value().get("tracks");
+  const song::Knob pl = song::findKnob(T, "m:ta:w1:s@t:ta:vol"), wa = song::findKnob(T, "m:ta:w1:wa");
+  check(pl && pl.label == "Place on Volume" && wa && wa.name() == "Tide 1 \xC2\xB7 Waves", "its dials and a float's Place are knobs: " + pl.label + ", " + wa.name());
+  int seen = 0;
+  for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.pid.rfind("m:ta:w1:", 0) == 0;
+  check(seen == 13 + 3 * 3, "all of them are in the list (" + std::to_string(seen) + ")");
+  const std::string j = s.autoListJson(song::Song::AutoArgs{});
+  check(has(j, "\"t\":\"tide\"") && has(j, "\"k\":\"wa\"") && has(j, "\"scale\":2741") && has(j, "\"span\":"), "the engine hears the water, what moves its Waves, and the scale for the filter's frequency");
+  s.setSongKey("prKey", Value());
+  check(!has(s.autoListJson(song::Song::AutoArgs{}), "\"span\":"), "no scale while the song has no key");
+  using namespace al::tidemod;
+  Sea S; S.w.ready();
+  bool same = true, high = false, low = false;
+  for (int i = 0; i < 400; ++i) { const double t = i / 100., v = value(S, .3, t, 0, HEIGHT); same = same && std::fabs(v - value(S, .3, t + 7, 0, HEIGHT)) < 1e-9; high = high || v > .7; low = low || v < -.7; }
+  check(same && high && low, "the water is back where it was after every wave, and goes up and down");
+  check(std::fabs(inKey(4.4 / 48, 48, 0xAB5) * 48 - 4) < 1e-9 && std::fabs(inKey(-1.2 / 48, 48, 0xAB5) * 48 + 1) < 1e-9 && inKey(.3, 0, 0xAB5) == .3, "In key: the scale's steps, up and down");
+  S.steps = 3;
+  std::set<int> on;
+  for (int i = 0; i < 400; ++i) on.insert((int)std::lround(100 * value(S, .3, i / 100., 0, HEIGHT)));
+  check(on == std::set<int>{-100, 0, 100}, "three steps are three heights");
+}
+
+// Sigil and the modulators' own dials as knobs, without the engine
+void testSigil() {
+  using al::sigil::KINDS;
+  for (int k = 0; k < KINDS; ++k) {
+    const auto P = al::sigil::shape(k);
+    double most = 0, jump = 0;
+    for (int i = 0; i < 1000; ++i) {
+      const auto a = P->at(i / 1000.0, 0), b = P->at((i + 1) % 1000 / 1000.0, 0);
+      most = std::max({most, std::fabs(a.x), std::fabs(a.y)});
+      jump = std::max(jump, std::hypot(a.x - b.x, a.y - b.y));
+    }
+    if (most > 1.0001 || most < .5 || jump > .06) check(false, std::string("the shape ") + song::kSgShapes[k].name + " fits and is closed (" + std::to_string(most) + ", " + std::to_string(jump) + ")");
+  }
+  {  // a drawn line keeps its look with few points
+    std::vector<double> xy;
+    for (int i = 0; i <= 400; ++i) { const double a = i / 400.0 * 2 * 3.14159265358979; xy.push_back(.8 * std::sin(a)); xy.push_back(.8 * std::cos(a)); }
+    const auto s = song::sgSimple(xy);
+    const auto P = al::sigil::shape(s);
+    double off = 0;
+    for (int i = 0; i < 100; ++i) { const auto q = P->at(i / 100.0, 0); off = std::max(off, std::fabs(std::hypot(q.x, q.y) - .8)); }
+    check(s.size() / 2 >= 8 && s.size() / 2 <= 64 && off < .03, "a circle drawn by hand stays one with " + std::to_string(s.size() / 2) + " points (" + std::to_string(off) + ")");
+  }
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"filter","on":true,"p":{}}],"sends":{},"lanes":[],"clips":[],"mods":[
+    {"id":"s1","type":"sigil","p":{"sa":"star","sync":4,"syn":true},"routes":[{"pid":"t:ta:vol","d":0.3,"at":"x"},{"pid":"m:ta:l1:amt","d":0.5,"at":"y"}]},
+    {"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"t:ta:pan","d":0.4}]}]}]})"), "Sigil");
+  const Value T = s.value().get("tracks");
+  const song::Knob sp = song::findKnob(T, "m:ta:s1:sync"), dep = song::findKnob(T, "m:ta:s1:d@t:ta:vol");
+  check(sp && sp.kind == song::Knob::Mod && sp.text(sp.base()) == "1 bar" && sp.text(1) == "1/32" && sp.name() == "Sigil 1 \xC2\xB7 Speed", "a Sigil's Speed is a knob: " + sp.name() + " " + sp.text(sp.base()));
+  check(dep && std::fabs(dep.base() - .65) < 1e-9 && dep.label == "Depth on Volume", "so is how far it moves a knob: " + dep.label);
+  check(!song::findKnob(T, "m:ta:s1:hz@x") && !song::findKnob(T, "m:ta:gone:sync") && !song::findKnob(T, "m:ta:s1:d@t:ta:pan"), "and nothing else is");
+  int seen = 0;
+  bool hz = false;
+  for (const song::Knob& k : song::knobsOf(T, 0)) { seen += k.kind == song::Knob::Mod; hz = hz || k.key == "hz"; check(bool(song::findKnob(T, k.pid)) , "found again: " + k.pid); }
+  check(seen == 12 + 6 + 3 + 1 && !hz, "all its dials are in the list, not the Speed in Hz while it runs in time (" + std::to_string(seen) + ")");
+  check(s.setKnob("m:ta:s1:size", 1.5, false) && s.value().get("tracks").at(0).get("mods").at(0).get("p").get("size").num() == 1.5, "a dial is turned like any knob");
+  check(s.setKnob("m:ta:s1:c@t:ta:vol", -.2, false) && std::fabs(song::sgOut(s.value().get("tracks").at(0).get("mods").at(0), 0).c + .2) < 1e-9, "and an output's Centre");
+  song::Song::AutoArgs a;
+  a.live = true;
+  std::string j = s.autoListJson(a);
+  check(has(j, "\"pm\":[{\"k\":\"amt\"") && has(j, "\"t\":\"sigil\"") && !has(j, "\"n\":\"ta\",\"k\":\"\""), "the engine hears that Sigil moves the LFO's Amount");
+  std::vector<song::Pt> r(2);
+  r[1].b = 8; r[1].v = 1;
+  s.setPoints(0, "p:m:ta:l1:sync", "", r, false);
+  j = s.autoListJson(a);
+  check(has(j, "\"k\":\"per\"") && has(j, "\"pts\":[0,0,0,8,1,0]") && has(j, "\"list\":["), "and the lane of its Rate");
+  a.held = "m:ta:l1:sync"; a.heldV = .25;
+  check(has(s.autoListJson(a), "\"k\":\"per\",\"b\":0.25"), "in the hand it stands where the hand has it");
+  // nothing moves itself
+  const Value M = s.value().get("tracks").at(0).get("mods");
+  check(song::modLoops(M, "s1", "m:ta:s1:size") && song::modLoops(M, "l1", "m:ta:s1:size") && !song::modLoops(M, "s1", "m:ta:l1:ph"), "a modulator can't move itself, also not by way of another one");
+  s.setTrackDevices(0, "mods", parse(R"([{"id":"a","type":"lfo","p":{},"routes":[{"pid":"m:ta:b:amt","d":1},{"pid":"t:ta:vol","d":1}]},{"id":"b","type":"lfo","p":{},"routes":[{"pid":"m:ta:a:amt","d":1}]}])"), false);
+  check(s.autoListJson(song::Song::AutoArgs{}).size() > 10, "a song with such a circle still plays");
+  // a copy of the track has modulators and lanes of its own
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"mods":[
+    {"id":"s1","type":"sigil","p":{"sync":4},"routes":[{"pid":"t:ta:vol","d":0.3,"at":"x"}]}]}],"pauto":{"m:ta:s1:size":[{"b":0,"v":0.2}]}})"), "Copy");
+  const auto made = s.duplicateTracks({0});
+  const std::string nid = made.empty() ? "" : made[0];
+  const Value C = s.value().get("tracks").at(1);
+  check(C.get("mods").at(0).get("routes").at(0).get("pid").str() == "t:" + nid + ":vol" && s.pauto.count("m:" + nid + ":s1:size") && s.pauto.count("m:ta:s1:size"), "a copied track: its modulators move its own knobs, with their lanes");
+}
+
+// the engine's modulation graph, filled from the list the song sends, without a sound
+struct Heard {
+  al::ModGraph G;
+  std::vector<int> at;
+  std::vector<double> d;
+  Heard(const std::string& list, const std::string& key, double bpm = 120) {
+    al::JValue J;
+    std::string e;
+    if (!al::parseJson(list, J, e)) return;
+    for (auto& L : J.a) {
+      if (L["k"].str() != key) continue;
+      for (auto& q : L["mods"].a) {
+        at.push_back(G.addSource(q, [](const al::JValue&, al::ModGraph::Src&) { return true; }, bpm));
+        d.push_back(q["d"].num(0));
+      }
+    }
+    G.seal();
+  }
+  double value(double beat, double bpm = 120) {
+    double v = 0;
+    for (size_t i = 0; i < at.size(); ++i) if (at[i] >= 0) v += G.valueOf(at[i], {beat, beat * 60 / bpm, bpm, true}) * d[i];
+    return v;
+  }
+};
+
+// Weather: the sky, its knobs, and the engine gets what the picture shows
+void testWeather() {
+  namespace wt = al::weather;
+  {
+    double lo[wt::VALUES], hi[wt::VALUES];
+    std::fill(lo, lo + wt::VALUES, 9);
+    std::fill(hi, hi + wt::VALUES, -9);
+    bool ok = true;
+    double step = 0;
+    for (int n = 1; n <= wt::SKIES; n += 7) {
+      const auto T = wt::sky(n, 200);
+      for (double storm : {0.0, .45, 1.0}) {
+        wt::Look L{storm, .6, .5, .5, .4};
+        double was[wt::VALUES] = {};
+        for (int i = 0; i < 24000; ++i)
+          for (int k = 0; k < wt::VALUES; ++k) {
+            if (k == wt::DROPS) continue;
+            const double t = i / 600.0, v = wt::value(T->at(t), L, t, n, k);
+            ok = ok && std::isfinite(v) && v >= (wt::oneWay(k) ? 0 : -1) && v <= 1;
+            lo[k] = std::min(lo[k], v); hi[k] = std::max(hi[k], v);
+            if (i && k != wt::WIND) step = std::max(step, std::fabs(v - was[k]));
+            was[k] = v;
+          }
+      }
+    }
+    check(ok && hi[wt::WIND] > .8 && hi[wt::RAIN] > .8 && lo[wt::PRESSURE] < -.8 && hi[wt::PRESSURE] > .6 && lo[wt::WARMTH] < -.7 && hi[wt::WARMTH] > .7, "every sky stays in its range and uses it");
+    check(step < .08, "and moves without a jump, at most " + std::to_string(step) + " in a 600th of a low");
+    const auto a = wt::Track::make(30, 64), b = wt::Track::make(30, 128), c = wt::Track::make(31, 64);
+    bool same = true;
+    double other = 0;
+    for (double t = 0; t < 63; t += .37) { same = same && a->at(t).x == b->at(t).x && a->at(t).z == b->at(t).z; other = std::max(other, std::fabs(a->at(t).x - c->at(t).x)); }
+    check(same && other > .5, "a longer song keeps its weather, another number has another one");
+    // the numbers this sky had on the first machine: the same on every computer
+    const wt::Sky q = b->at(100);
+    check(std::fabs(q.x - kSkyX) < 1e-6 && std::fabs(q.y - kSkyY) < 1e-6 && std::fabs(q.z - kSkyZ) < 1e-6, "sky 30 after 100 lows is the same on every computer (" + std::to_string(q.x) + ", " + std::to_string(q.y) + ", " + std::to_string(q.z) + ")");
+  }
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":256,"off":0}],"mods":[
+    {"id":"w1","type":"weather","p":{},"routes":[{"pid":"t:ta:vol","d":0.3},{"pid":"t:ta:pan","d":0.4}]}]}]})"), "Weather");
+  auto M = [&] { return s.value().get("tracks").at(0).get("mods").at(0); };
+  auto put = [&](const Value& m) { s.setTrackDevices(0, "mods", song::vmFix(fm::makeArr({m})), false); };
+  put(M());
+  check(song::wtOut(M(), 0).at == wt::WIND && song::wtOut(M(), 1).at == wt::WARMTH && M().get("routes").at(1).get("at").str() == "warm", "the first output gets the wind, the second the warmth");
+  const Value T = s.value().get("tracks");
+  const song::Knob pace = song::findKnob(T, "m:ta:w1:sync"), ah = song::findKnob(T, "m:ta:w1:s@t:ta:vol");
+  check(pace && pace.name() == "Weather 1 \xC2\xB7 Pace" && pace.text(pace.base()) == "4 bars" && pace.text(1) == "1/4", "its Pace is a knob: " + pace.name() + " " + pace.text(pace.base()));
+  check(ah && ah.label == "Ahead on Volume" && song::findKnob(T, "m:ta:w1:c@t:ta:vol"), "so are Ahead and Centre: " + ah.label);
+  std::set<std::string> names;
+  for (auto& [id, name] : song::wtPresets()) {
+    names.insert(name);
+    put(fm::objWith(M(), fm::key("p"), song::wtWith(M().get("p"), id)));
+    Heard h(s.autoListJson(), "pan");
+    double off = 0, most = 0;
+    for (double b = 0; b < 200; b += .73) { const auto o = song::wtOut(M(), 1); const double want = song::wtValue(M(), o, b, b / 2) * o.d; off = std::max(off, std::fabs(h.value(b) - want)); most = std::max(most, std::fabs(want)); }
+    if (off > 1e-6 || most < .02) check(false, name + ": the engine moves the knob as the picture says (" + std::to_string(off) + ", " + std::to_string(most) + ")");
+  }
+  check(names.size() == 12, "twelve ready-made skies, all heard as shown");
+  // drops, the places ahead, a centre
+  Value m = fm::objWith(M(), fm::key("p"), song::wtDefaults("storm"));
+  m = fm::objWith(m, fm::key("routes"), parse(R"([{"pid":"t:ta:pan","d":0.5,"at":"drops","c":0.1,"s":0.25}])"));
+  put(m);
+  {
+    Heard h(s.autoListJson(), "pan");
+    double off = 0, most = 0;
+    int up = 0;
+    bool was = false;
+    for (int i = 0; i < 64000; ++i) {
+      const double b = i / 500.0, v = h.value(b), want = song::wtValue(M(), song::wtOut(M(), 0), b, b / 2) * .5 + .1;
+      off = std::max(off, std::fabs(v - want)); most = std::max(most, v);
+      const bool on = v > .25;
+      up += on && !was;
+      was = on;
+    }
+    check(off < 1e-6 && most > .4 && up > 40, "single drops fall, " + std::to_string(up) + " in 32 bars, as the picture says (" + std::to_string(off) + ")");
+  }
+  // its dials move: the storm grows, the pace changes. Every start in the middle is the same weather
+  put(fm::objWith(m, fm::key("routes"), parse(R"([{"pid":"t:ta:pan","d":0.5,"at":"press"}])")));
+  std::vector<song::Pt> r(2);
+  r[1].b = 64; r[1].v = 1;
+  s.setPoints(0, "p:m:ta:w1:storm", "", r, false);
+  r[0].v = .3; r[1].v = .8;
+  s.setPoints(0, "p:m:ta:w1:sync", "", r, false);
+  {
+    const std::string l = s.autoListJson();
+    check(has(l, "\"k\":\"sto\"") && has(l, "\"k\":\"per\""), "lanes on Storm and Pace go to the engine");
+    Heard h(l, "pan");
+    double off = 0, jump = 0, was = h.value(0), quiet = 0, loud = 0;
+    for (int i = 1; i < 32000; ++i) {
+      const double b = i / 500.0, v = h.value(b);
+      jump = std::max(jump, std::fabs(v - was));
+      was = v;
+      if (b < 8) quiet = std::max(quiet, std::fabs(v));
+      if (b > 48) loud = std::max(loud, std::fabs(v));
+      if (i % 4000 == 0) { Heard g(l, "pan"); off = std::max(off, std::fabs(g.value(b) - v)); }
+    }
+    check(off < 1e-9 && jump < .05 && loud > quiet * 1.5, "the storm grows without a jump (" + std::to_string(jump) + "), and a start in the middle is the same weather (" + std::to_string(quiet) + ", " + std::to_string(loud) + ")");
+  }
+}
+
+// Web: the springs, and the engine's movement from any start and at any buffer size
+void testWeb() {
+  namespace wb = al::web;
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":64,"off":0}],"mods":[
+    {"id":"wb1","type":"web","p":{"net":"orb","by":"g","pg":2},"routes":[{"pid":"t:ta:vol","d":0.3},{"pid":"t:ta:pan","d":0.4}]}]}]})"), "Web");
+  auto M = [&] { return s.value().get("tracks").at(0).get("mods").at(0); };
+  auto put = [&](const Value& m) { s.setTrackDevices(0, "mods", song::vmFix(fm::makeArr({m})), false); };
+  put(M());
+  check(song::wbOut(M(), 0).kn == 1 && song::wbOut(M(), 1).kn == 2, "the first outputs hang on knots of their own");
+  const song::Knob sw = song::findKnob(s.value().get("tracks"), "m:ta:wb1:sync"), hand = song::findKnob(s.value().get("tracks"), "m:ta:wb1:gk");
+  check(sw && sw.name() == "Web 1 \xC2\xB7 Swing" && hand && !song::findKnob(s.value().get("tracks"), "m:ta:wb1:s@t:ta:vol"), "its Swing and the hand are knobs, it has no Ahead");
+  std::set<std::string> names;
+  bool fine = true;
+  std::string worst;
+  for (auto& [id, name] : song::wbPresets()) {
+    names.insert(name);
+    put(fm::objWith(M(), fm::key("p"), song::wbWith(M().get("p"), id)));
+    const std::string l = s.autoListJson(), by(M().get("p").get("by").str());
+    if (by != "g") continue;  // notes and sounds come from the engine itself
+    Heard a(l, "pan");
+    double most = 0, off = 0, size = 0;
+    Heard b(l, "pan");
+    for (int i = 0; i <= 3200; ++i) {
+      const double at = i / 100.0, v = a.value(at);
+      if (!std::isfinite(v)) off = 9;
+      most = std::max(most, std::fabs(v));
+      if (i % 7 == 0) size = std::max(size, std::fabs(b.value(at) - v));                       // another buffer size
+      if (i % 800 == 500) { Heard g(l, "pan"); off = std::max(off, std::fabs(g.value(at) - v)); }  // Play in the middle
+    }
+    if (off > .002 || size > 1e-5 || most < .01) { fine = false; worst += name + " (" + std::to_string(off) + ", " + std::to_string(size) + ", " + std::to_string(most) + ") "; }
+  }
+  check(names.size() == 12 && fine, "twelve ready-made webs move the same from every start and at every buffer size " + worst);
+  // a recorded pull: three lanes hold knot 3 to the right from beat 4 to 6
+  Value m = fm::objWith(fm::objWith(M(), fm::key("p"), fm::objWith(song::wbDefaults("rubber"), fm::key("pg"), Value::num(0))), fm::key("routes"), parse(R"([{"pid":"t:ta:pan","d":1,"at":"x","kn":2},{"pid":"t:ta:vol","d":1,"at":"x","kn":5}])"));
+  put(m);
+  auto lane = [&](const char* k, std::vector<std::pair<double, double>> v) { std::vector<song::Pt> q; for (auto& [b, x] : v) { song::Pt p; p.b = b; p.v = x; q.push_back(p); } s.setPoints(0, std::string("p:m:ta:wb1:") + k, "", q, false); };
+  lane("gk", {{4, 0}, {4.001, 3 / 16.0}, {6, 3 / 16.0}, {6.001, 0}});
+  lane("gx", {{4, .5}, {5, .6}});
+  Heard h(s.autoListJson(), "pan"), o(s.autoListJson(), "vol");
+  const double before = h.value(3.9), in = h.value(5.5), other = o.value(5.5);
+  double after = 0, last = 0, jump = 0, was = h.value(5.5);
+  for (int i = 0; i < 3000; ++i) { const double b = 5.5 + i / 250.0, v = h.value(b); jump = std::max(jump, std::fabs(v - was)); was = v; if (b > 6.05) after = std::min(after, v); if (b > 16) last = std::max(last, std::fabs(v)); }
+  check(std::fabs(before) < 1e-6 && std::fabs(in - al::web::value(.2, 0, 1)) < .02 && other > .02 && other < in, "a recorded hand holds a knot where the lanes say, its neighbours follow (" + std::to_string(in) + ", " + std::to_string(other) + ")");
+  check(after < -.15 && last < .02 && jump < .05, "let go, it swings through to the other side and rests, without a jump (" + std::to_string(after) + ", " + std::to_string(last) + ", " + std::to_string(jump) + ")");
+}
+
+// Morph pad: how the dots count, a device's settings as dots, and what the engine makes of them
+void testMorph() {
+  namespace mp = al::morph;
+  {
+    bool ok = true;
+    double step = 0, sum = 0;
+    for (int n = 1; n <= mp::MOST; ++n) {
+      mp::Pad P;
+      P.n = n;
+      const double X[] = {.1, .9, .85, .2, .5}, Y[] = {.9, .8, .1, .15, .5};
+      for (int i = 0; i < n; ++i) { P.x[i] = X[i]; P.y[i] = Y[i]; }
+      double w[mp::MOST], was[mp::MOST] = {};
+      for (int i = 0; i < n; ++i) { mp::weights(P, X[i], Y[i], w); ok = ok && std::fabs(w[i] - 1) < 1e-9; }
+      for (int row = 0; row <= 20; ++row)
+        for (int i = 0; i <= 200; ++i) {
+          mp::weights(P, i / 200.0, row / 20.0, w);
+          double all = 0;
+          for (int q = 0; q < n; ++q) { ok = ok && w[q] >= 0 && w[q] <= 1 + 1e-12; all += w[q]; if (i) step = std::max(step, std::fabs(w[q] - was[q])); was[q] = w[q]; }
+          sum = std::max(sum, std::fabs(all - 1));
+        }
+    }
+    mp::Pad twin;  // two dots on one place, a finger outside
+    twin.n = 2; twin.x[0] = twin.x[1] = .4; twin.y[0] = twin.y[1] = .4;
+    double w[mp::MOST];
+    mp::weights(twin, 7, -3, w);
+    check(ok && sum < 1e-9 && step < .06 && std::fabs(w[0] + w[1] - 1) < 1e-9, "the dots together count 1, each alone at its place, without a jump (" + std::to_string(step) + " in a 200th)");
+  }
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"afilt","on":true,"p":{"freq":200,"res":1.2,"type":"lp12"}}],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":64,"off":0}],"mods":[
+    {"id":"mp1","type":"morph","dev":"f1","p":{},"routes":[]}]}]})"), "Morph");
+  auto T = [&] { return s.value().get("tracks"); };
+  auto M = [&] { return T().at(0).get("mods").at(0); };
+  auto fp = [&](const char* q) { return T().at(0).get("fx").at(0).get("p").get(q); };
+  auto put = [&](const Value& t) { return t.isObj() && s.editTrack(0, "Morph", [&](Value& v) { v = t; return true; }); };
+  auto dial = [&](const char* q, Value v) { s.editTrack(0, "Dial", [&](Value& t) { const Value f = t.get("fx").at(0); t = fm::objWith(t, fm::key("fx"), fm::makeArr({fm::objWith(f, fm::key("p"), fm::objWith(f.get("p"), fm::key(q), v))})); return true; }); };
+  const std::string FQ = "f:ta:f1:freq";
+  auto hz = [&](double x, double y) { const song::Knob k = song::findKnob(T(), FQ); return k.real(k.base() + song::mpValue(M(), FQ, x, y)); };
+  check(put(song::mpStore(T(), 0, "mp1", -1, .1, .5, .5, .5)) && M().get("routes").size() == 0 && std::fabs(hz(.1, .5) - 200) < .01, "the first dot is the sound as it is, nothing moves yet");
+  dial("freq", Value::num(3200));
+  dial("type", Value::str("hp12"));
+  check(put(song::mpStore(T(), 0, "mp1", -1, .9, .5, .1, .5)), "the second dot");
+  check(std::fabs(fp("freq").num() - 200) < .01 && fp("type").str() == "lp12" && M().get("p").get("px").num() == .9, "the device's own dials go back to where the dots count from, the finger stands on the new one");
+  check(M().get("routes").size() == 1 && std::fabs(hz(.1, .5) - 200) < .1 && std::fabs(hz(.9, .5) - 3200) < 2 && std::fabs(hz(.5, .5) - 800) < 2, "200 Hz and 3200 Hz, half way 800 Hz: by ratio (" + std::to_string(hz(.5, .5)) + ")");
+  // the engine's numbers are the picture's
+  Heard h(s.autoListJson(), "fx");
+  check(h.at.size() == 2 && h.at[0] >= 0 && h.at[1] >= 0, "the engine takes the dial and the choice");
+  if (h.at.size() == 2 && h.at[1] >= 0) {
+    check(std::fabs(h.G.valueOf(h.at[0], {1, .5, 120, true}) - song::mpValue(M(), FQ, .9, .5)) < 1e-6, "both give the dial the same");
+    check(h.G.valueOf(h.at[1], {1, .5, 120, true}) == 1, "the choice is the closest dot's");
+  }
+  const std::string l = s.autoListJson();
+  check(l.find("\"vals\":[\"lp12\",\"hp12\"]") != std::string::npos, "with its two words");
+  // the finger drawn as a lane
+  { std::vector<song::Pt> q; for (auto [b, v] : {std::pair<double, double>{0, .1}, {8, .9}}) { song::Pt p; p.b = b; p.v = v; q.push_back(p); } s.setPoints(0, "p:m:ta:mp1:px", "", q, false); }
+  Heard g(s.autoListJson(), "fx");
+  if (g.at.size() == 2 && g.at[1] >= 0) {
+    double off = 0;
+    for (double b = 0; b <= 8; b += .25) off = std::max(off, std::fabs(g.G.valueOf(g.at[0], {b, b / 2, 120, true}) - song::mpValue(M(), FQ, .1 + b / 10, .5)));
+    check(off < 1e-5 && g.G.valueOf(g.at[1], {3.8, 1.9, 120, true}) == 0 && g.G.valueOf(g.at[1], {4.2, 2.1, 120, true}) == 1, "a lane moves the finger, the choice changes half way (" + std::to_string(off) + ")");
+  } else check(false, "a lane of the finger reaches the engine");
+  dial("type", Value::str("bp"));
+  check(s.autoListJson().find("\"vals\"") == std::string::npos, "a choice changed by hand holds");
+  dial("type", Value::str("lp12"));
+  check(put(song::mpWithout(T().at(0), "mp1", 1)) && M().get("routes").size() == 0 && M().get("p").get("dots").size() == 1, "a dot removed: nothing moves again");
+  // every ready-made pad on every effect that can: five dots at most, all in range, the middle is the sound as it was
+  int made = 0;
+  std::string bad;
+  std::set<std::string> kinds;
+  for (const dev::DeviceDef& d : dev::Catalog::get().effects()) {
+    if (!d.automates() || d.plug()) continue;
+    for (auto& f : song::mpFills()) {
+      const Value fx = dev::newFx(d, "f1");
+      const Value t = fm::objWith(fm::objWith(T().at(0), fm::key("fx"), fm::makeArr({fx})), fm::key("mods"), parse(R"([{"id":"mp1","type":"morph","dev":"f1","p":{},"routes":[]}])"));
+      const Value o = song::mpFill(fm::makeArr({t}), 0, "mp1", f.id);
+      if (!o.isObj()) continue;
+      ++made;
+      kinds.insert(f.id);
+      const Value m = o.get("mods").at(0), D = m.get("p").get("dots");
+      if (D.size() < 2 || D.size() > 5) bad += d.type + "/" + f.id + " ";
+      if (f.id.rfind("pre", 0) != 0)
+        for (size_t r = 0; r < m.get("routes").size(); ++r)
+          if (std::fabs(song::mpValue(m, std::string(m.get("routes").at(r).get("pid").str()), .5, .5)) > 1e-5) { bad += d.type + "/" + f.id + " middle "; break; }
+    }
+  }
+  check(song::mpFills().size() == 12 && kinds.size() == 12 && made > 300 && bad.empty(), "twelve ready-made pads: " + std::to_string(made) + " pads on the effects " + bad.substr(0, 300));
+}
+
 int main(int argc, char** argv) {
   bool engine = false;
   std::string out = "knobs-out";
@@ -93,6 +453,11 @@ int main(int argc, char** argv) {
   const std::string FQ = "f:ts:f1:freq", CUT = "i:ts:cutoff", SD = "t:ts:sd-rv", VOL = "t:ts:vol";
   std::string err;
 
+  testSigil();
+  testTide();
+  testWeather();
+  testWeb();
+  testMorph();
   // ---- the list for the engine
   {
     song::Song s;
@@ -317,7 +682,7 @@ int main(int argc, char** argv) {
     auto items = A->laneItems(1);
     std::string names;
     for (auto& m : items) names += m.label + (m.kids.empty() ? "" : "(" + std::to_string(m.kids.size()) + ")") + " ";
-    check(items.size() == 7 && items[0].label == "Volume" && items[2].label == "Sends" && items[3].kids.size() > 3 && items[4].label == "Low-pass filter" && items[4].kids[0].checked, "the lane list: " + names);
+    check(items.size() == 8 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Sends" && items[3].kids.size() > 3 && items[4].label == "Low-pass filter" && items[4].kids[0].checked, "the lane list: " + names);
     A->trackMenu(1, {60, 200});
     settle(0.1);
     png("track-menu.png");
@@ -626,6 +991,113 @@ int main(int argc, char** argv) {
       for (size_t i = 0; i < std::min(T1.size(), T2.size()); ++i) again = std::max(again, (double)std::fabs(T1[i] - T2[i]));
       check(worst < 0.03 && hi > 2 * lo, "a Vector Map moves the volume as its particle flies (" + std::to_string(lo) + " to " + std::to_string(hi) + ", off by " + std::to_string(worst) + " at most)");
       check(!T1.empty() && again == 0, "and the same way in every export");
+    }
+    {  // Sigil on the volume of a steady tone: the export follows the dot of the picture, also when its own dials are moved
+      auto tune = [&](song::Song& w, double start) {
+        w.openValue(parse(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Tone","kind":"audio","color":"#7a8bff","vol":0.4,"pan":0,"fx":[],"sends":{},"lanes":[],
+          "clips":[{"id":"ca","name":"T","start":)" + std::to_string(start) + R"(,"len":16,"off":0,"buf":"tone"}]}]})"), "Tone");
+        std::string er;
+        w.writeAudio(dir, er);
+        std::vector<float> tone(48000 * 9);
+        for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.3f * (float)std::sin(i * 2 * 3.14159265358979 * 500 / 48000);
+        w.addAudioAs("tone", tone, tone, 48000, er);
+      };
+      auto sigil = [&](const char* p, const char* routes) {
+        Value P = song::sgDefaults("round");
+        const Value q = parse(p);
+        for (uint32_t i = 0; i < q.obj()->size(); ++i) P = fm::objWith(P, q.obj()->keyAt(i), q.obj()->valAt(i));
+        return fm::objWith(fm::objWith(parse(R"({"id":"s1","type":"sigil"})"), fm::key("p"), P), fm::key("routes"), parse(routes));
+      };
+      song::Song w;
+      tune(w, 0);
+      const auto T0 = render(w);
+      const song::Knob k = song::findKnob(w.value().get("tracks"), "t:ta:vol");
+      // how loud each 20 ms are, as the fader's travel from where it stands
+      auto follow = [&](const std::vector<float>& T1, const std::function<double(double)>& want, double* lo, double* hi) {
+        double worst = 0;
+        *lo = 9; *hi = -9;
+        const size_t win = 960;
+        for (size_t i = 4; (i + 1) * win < std::min(T0.size(), T1.size()) && i < 380; ++i) {
+          double a = 0, b = 0;
+          for (size_t j = i * win; j < (i + 1) * win; ++j) { a += T0[j] * T0[j]; b += T1[j] * T1[j]; }
+          const double got = std::sqrt(b / a) * k.value, v = k.real(k.base() + want((i + .5) * .02));
+          worst = std::max(worst, std::fabs(got - v)); *lo = std::min(*lo, got); *hi = std::max(*hi, got);
+        }
+        return worst;
+      };
+      double lo, hi;
+      Value m = sigil(R"({"sa":"star","sync":4,"turn":1,"re":0.2,"size":0.9,"ro":0.3})", R"([{"pid":"t:ta:vol","d":0.3,"x":-1,"s":0.25,"c":-0.05,"at":"y"}])");
+      w.setTrackDevices(0, "mods", fm::makeArr({m}), false);
+      const auto T1 = render(w), T1b = render(w);
+      double off = follow(T1, [&](double t) { const song::SgOut o = song::sgOut(m, 0); return .3 * al::sigil::value(song::sgPlace(m, &o, t * 2, t), al::sigil::AY) - .05; }, &lo, &hi);
+      check(has(answer, "\"autoMissing\":[]") && off < .03 && hi > 1.5 * lo, "Sigil: the volume goes where the picture's dot is (" + std::to_string(lo) + " to " + std::to_string(hi) + ", off by " + std::to_string(off) + " at most)");
+      check(!T1.empty() && T1 == T1b, "Sigil: the same way in every export");
+      // an LFO in time moves its Speed: one lap takes a bar, a half or two. The same bar is the same again after a start from anywhere
+      Value fast = parse(R"({"id":"l1","type":"lfo","p":{"sh":4,"sync":8,"syn":true,"ph":0,"uni":true,"amt":1},"routes":[{"pid":"m:ta:s1:sync","d":0.0833333333}]})");
+      m = sigil(R"({"sa":"circle","sync":4})", R"([{"pid":"t:ta:vol","d":0.3,"at":"x"}])");
+      w.setTrackDevices(0, "mods", fm::makeArr({m, fast}), false);
+      const auto T2 = render(w);
+      off = follow(T2, [&](double t) { const double b = t * 2, half = std::fmod(b, 8); const double laps = std::floor(b / 8) * 3 + (half < 4 ? half / 2 : 2 + (half - 4) / 4); return .3 * std::sin(2 * 3.14159265358979 * laps); }, &lo, &hi);
+      check(has(answer, "\"autoMissing\":[]") && off < .03, "Sigil: an LFO moves its Speed, whole note lengths, without a jump (off by " + std::to_string(off) + ")");
+      // automation of another dial: Size from nothing to full
+      w.setTrackDevices(0, "mods", fm::makeArr({m}), false);
+      std::vector<song::Pt> grow(2);
+      grow[0].b = 0; grow[0].v = 0; grow[1].b = 16; grow[1].v = .5;
+      w.setPoints(0, "p:m:ta:s1:size", "", grow, false);
+      const auto T3 = render(w);
+      off = follow(T3, [&](double t) { return .3 * (t / 8) * std::sin(2 * 3.14159265358979 * t / 2); }, &lo, &hi);
+      check(off < .03, "Sigil: automation of its Size (" + std::to_string(off) + ")");
+      w.setLaneOff(0, "p:m:ta:s1:size", true);
+      // an Envelope and the sound itself: the dot runs on, and the export is still the same every time
+      Value push = sigil(R"({"sa":"square","sync":16,"pu":1})", R"([{"pid":"t:ta:pan","d":0.5,"at":"x"},{"pid":"t:ta:vol","d":0.2,"at":"y"}])");
+      w.setTrackDevices(0, "mods", fm::makeArr({push}), false);
+      const auto T4 = render(w), T4b = render(w);
+      Value calm = sigil(R"({"sa":"square","sync":16,"pu":0})", R"([{"pid":"t:ta:pan","d":0.5,"at":"x"},{"pid":"t:ta:vol","d":0.2,"at":"y"}])");
+      w.setTrackDevices(0, "mods", fm::makeArr({calm}), false);
+      const auto T5 = render(w);
+      auto turns = [&](const std::vector<float>& T) {  // how often the loudness passes its middle
+        std::vector<double> e;
+        double sum = 0;
+        for (size_t i = 4; (i + 1) * 960 < std::min(T.size(), T0.size()) && i < 380; ++i) { e.push_back(rms(T, i * .04, (i + 1) * .04)); sum += e.back(); }
+        while (!e.empty() && e.back() < 1e-5) e.pop_back();
+        int n = 0;
+        const double mid = sum / std::max<size_t>(1, e.size());
+        for (size_t i = 1; i < e.size(); ++i) n += (e[i] > mid) != (e[i - 1] > mid);
+        return n;
+      };
+      check(T4 == T4b && turns(T4) >= turns(T5) + 6, "Sigil: a loud sound pushes the dot on (" + std::to_string(turns(T5)) + " turns without, " + std::to_string(turns(T4)) + " with Push)");
+
+      // Tide: two floats on the volume: the export goes where the water of the picture stands
+      auto tide = [&](const char* p, const char* routes) {
+        Value P = song::tmDefaults("swell");
+        const Value q = parse(p);
+        for (uint32_t i = 0; i < q.obj()->size(); ++i) P = fm::objWith(P, q.obj()->keyAt(i), q.obj()->valAt(i));
+        return fm::objWith(fm::objWith(parse(R"({"id":"w1","type":"tide"})"), fm::key("p"), P), fm::key("routes"), parse(routes));
+      };
+      Value sea = tide(R"({"sync":4,"wa":2,"ri":0.6,"re":0.3,"lv":0.1})", R"([{"pid":"t:ta:vol","d":0.3,"s":0.7,"c":-0.05,"at":"h"}])");
+      w.setTrackDevices(0, "mods", fm::makeArr({sea}), false);
+      const auto W1 = render(w), W1b = render(w);
+      off = follow(W1, [&](double t) { return song::tmValue(sea, song::tmOut(sea, 0), t * 2, t); }, &lo, &hi);
+      check(has(answer, "\"autoMissing\":[]") && off < .03 && hi > 1.5 * lo && W1 == W1b, "Tide: the volume rides on the picture's water, the same way every time (off by " + std::to_string(off) + ")");
+      // an LFO moves its Waves
+      Value more = parse(R"({"id":"l1","type":"lfo","p":{"sh":4,"sync":8,"syn":true,"ph":0,"uni":true,"amt":1},"routes":[{"pid":"m:ta:w1:wa","d":0.2}]})");
+      w.setTrackDevices(0, "mods", fm::makeArr({sea, more}), false);
+      const auto W2 = render(w);
+      off = follow(W2, [&](double t) {
+        const song::Knob q = song::findKnob(w.value().get("tracks"), "m:ta:w1:wa");
+        return song::tmValue(song::modDialSet(sea, "wa", q.real(q.base() + (std::fmod(t * 2, 8) < 4 ? .2 : 0))), song::tmOut(sea, 0), t * 2, t);
+      }, &lo, &hi);
+      check(off < .06, "Tide: an LFO moves its Waves (off by " + std::to_string(off) + ")");
+      // the sound itself throws a stone when it begins: the ring lifts the float, then the water is calm again
+      song::Song w2;
+      tune(w2, 4);
+      const Value calmSea = tide(R"({"sync":64,"wa":0.25,"ri":0,"lv":-1,"st":1,"wh":0.5,"by":"s","ca":0.8})", R"([{"pid":"t:ta:vol","d":0.1,"s":0.5,"at":"h"}])");
+      w2.setTrackDevices(0, "mods", fm::makeArr({calmSea}), false);
+      const auto W3 = render(w2), W3b = render(w2);
+      w2.setTrackDevices(0, "mods", fm::makeArr({song::modDialSet(calmSea, "st", 0)}), false);
+      const auto W4 = render(w2);  // the same water without stones
+      const double hit = rms(W3, 4, 4.2), none = rms(W4, 4, 4.2), after = rms(W3, 7, 7.9), still = rms(W4, 7, 7.9);
+      check(W3 == W3b && hit > 1.15 * none && none > 0 && std::fabs(after / still - 1) < .05, "Tide: a hit throws a stone, its ring lifts the float and the water is calm again (" + std::to_string(hit) + " with it, " + std::to_string(none) + " without; later " + std::to_string(after) + ", " + std::to_string(still) + ")");
     }
     { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false); std::vector<song::Pt> one(1); one[0].v = 0.9; s.setPoints(1, "p:" + VOL, "", one, false);
       song::Song k; k.openValue(parse(kSong), "Knobs");

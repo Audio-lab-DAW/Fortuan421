@@ -1,11 +1,13 @@
 // Fortuan Native (task NUI stage 12): ctl::Model over the open song (see song_model.h).
 #include "devices/plug_face.h"
 #include "ctl/song_model.h"
+#include "core/parts_live.h"
 #include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <set>
 
 #include "arrange/arrange.h"
 #include "devices/catalog.h"
@@ -30,6 +32,15 @@ std::string low(std::string s) {
 }
 std::string shortText(const std::string& s) { return s.empty() ? "Clip" : utf8::cut(s, 24); }
 std::string str(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+CLiveRow::Clip clipsIn(const song::Track& t, const song::Section& p) {  // what a track has in a part
+  CLiveRow::Clip has = CLiveRow::None;
+  for (const song::Clip& c : t.clips) {
+    if (c.start >= p.start + p.len - 1e-6 || c.start + c.len <= p.start + 1e-6) continue;
+    if (!c.mute) return CLiveRow::Sounds;
+    has = CLiveRow::Muted;
+  }
+  return has;
+}
 }  // namespace
 
 // Chord Match's note pads use the Push's key when their set has none
@@ -90,6 +101,8 @@ void SongModel::setSolo(int i, bool on) {
   auto* s = fArr.song();
   if (s && i >= 0 && i < (int)s->tracks.size() && s->tracks[i].solo != on) fArr.toggleTrack(i, "solo");
 }
+void SongModel::pressSolo(int i, bool other) { fArr.pressFlag(ui::ArrangeScreen::Flag::Solo, {i}, other); }
+void SongModel::pressArm(int i, bool other) { fArr.pressFlag(ui::ArrangeScreen::Flag::Arm, {i}, other); }
 
 // ---- parameters
 std::string SongModel::pid(const std::string& id) {
@@ -114,6 +127,11 @@ CParam SongModel::param(const std::string& id) {
   if (n < 0) return p;
   p.id = id;
   p.norm = n;
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0) {  // a macro of the part Live plays
+    p.name = fArr.liveMacroName(m);
+    p.text = paramText(id, n);
+    return p;
+  }
   if (q == "ms") {
     char b[32];
     std::snprintf(b, sizeof b, n <= 0.001 ? "-inf dB" : "%.1f dB", song::taperDb(n));
@@ -135,6 +153,8 @@ std::string SongModel::paramLabel(const std::string& id) {
   auto* s = fArr.song();
   const std::string q = pid(id);
   if (!s || q.empty()) return {};
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0)
+    return m == ui::ArrangeScreen::kFillKey ? "Live, Fill" : "Live, " + (m == song::kPadX ? std::string("XY pad left to right") : m == song::kPadY ? "XY pad down to up" : "macro " + std::to_string(m + 1)) + " of the part that plays";
   if (q == "ms") return "Master volume";
   const song::Knob k = song::findKnob(song::knobTracks(s->shown(), q), q);
   if (!k) return {};
@@ -145,6 +165,7 @@ std::string SongModel::paramLabel(const std::string& id) {
 double SongModel::paramDefault(const std::string& id) {
   auto* s = fArr.song();
   const std::string q = pid(id);
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0) return m == song::kPadX || m == song::kPadY ? 0.5 : 0;
   if (q == "ms") return song::taperPos(0);
   const song::Knob k = s ? song::findKnob(song::knobTracks(s->shown(), q), q) : song::Knob();
   if (k.kind == song::Knob::Pan) return .5;
@@ -157,6 +178,7 @@ std::string SongModel::paramText(const std::string& id, double n) {
   auto* s = fArr.song();
   const std::string q = pid(id);
   if (!s) return {};
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0) return m == ui::ArrangeScreen::kFillKey ? n >= 0.5 ? "on" : "off" : std::to_string((int)std::lround(n * 100)) + " %";
   if (q == "ms") {
     char b[32];
     std::snprintf(b, sizeof b, n <= 0.001 ? "-inf dB" : "%.1f dB", song::taperDb(n));
@@ -185,17 +207,23 @@ std::vector<CDevice> SongModel::devices(int track) {
   auto* s = fArr.song();
   const std::string id = idOf(track);
   if (id.empty()) return {};
-  if (fDevTrack == id && fDevVersion == s->version && !fDevs.empty()) return fDevs;
+  const bool live = fArr.livePlay().on();
+  if (fDevTrack == id && fDevVersion == s->version && fDevLive == live && !fDevs.empty()) return fDevs;
   std::vector<CDevice> r;
   r.push_back(CDevice{"Track", true, {}});
   std::string last;  // the device part of the id: two of the same effect stay two devices
   for (const song::Knob& k : song::knobsOf(s->shown().get("tracks"), track)) {
-    if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx) {
+    if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx || k.kind == song::Knob::Mod) {
       const std::string dev = k.pid.substr(0, k.pid.size() - k.key.size());
       if (dev != last) { r.push_back(CDevice{k.device, false, {}}); last = dev; }
     }
     r.back().params.push_back(k.pid);
   }
+  if (live) {  // Live: the macros and the pad of the part that plays, behind the track's devices so those keep their places
+    r.push_back(CDevice{"Live macros", false, {}});
+    for (int m = 0; m < song::kPartHands; ++m) r.back().params.push_back(ui::ArrangeScreen::liveMacroPid(m));
+  }
+  fDevLive = live;
   fDevTrack = id;
   fDevVersion = s->version;
   fDevs = r;
@@ -216,6 +244,28 @@ void SongModel::pressure(int track, int pitch, float v) {
 void SongModel::bend(int track, float v) {
   const std::string id = idOf(track);
   if (!id.empty()) fArr.engine().live(id, "bend", 0, v);
+}
+void SongModel::mpe(int track, const char* kind, int channel, int pitch, float v) {
+  const std::string id = idOf(track), k = kind;
+  if (id.empty()) return;
+  fArr.engine().mpe(id, kind, channel, pitch, v);
+  if (k == "on") fArr.midiSeen(pitch);
+  if (k == "on" || k == "off") fArr.played(id, pitch, v, k == "on", midiEventAge());
+  else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, pitch, k == "bend", v, midiEventAge());
+}
+// The voices for the fingers cost memory and a new scene, so a track gets them when it is first played this way and keeps
+// them: going back and forth between tracks loads nothing again.
+void SongModel::mpeTracks(const std::vector<int>& tracks) {
+  auto* s = fArr.song();
+  if (!s) return;
+  std::set<std::string> now;
+  for (int t : tracks) if (const std::string id = idOf(t); !id.empty()) now.insert(id);
+  std::set<std::string> next = s->mpeTracks;
+  next.insert(now.begin(), now.end());
+  if (now.empty() || next.size() > 4) next = now;
+  if (next == s->mpeTracks) return;
+  s->mpeTracks = std::move(next);
+  fArr.sendAgain();
 }
 void SongModel::cc(int track, int num, float v) {
   const std::string id = idOf(track);
@@ -264,7 +314,7 @@ Model::BarPos SongModel::barAt(double b) {
 }
 void SongModel::setBpm(double b) { fArr.setBpm(b); }
 
-bool SongModel::loop() { return fArr.song() && fArr.song()->loopOn; }
+bool SongModel::loop() { bool on = false; double a, b; return fArr.loopNow(on, a, b) && on; }  // an open clip's own loop too
 void SongModel::setLoop(bool on) { if (on != loop()) fArr.toggleLoop(); }
 bool SongModel::mixerOpen() { return !fArr.mixer()->hidden(); }
 void SongModel::openMixer(bool o) { if (fArr.song() && o != mixerOpen()) fArr.toggleMixer(); }
@@ -299,7 +349,8 @@ float SongModel::levelDb(int track) {
 }
 float SongModel::masterDb() { return toDb(fArr.masterLv); }
 
-// ---- the clip launcher: the rows of the Clips view, the docked loops last
+// ---- Session mode of the grids (ctl/grid.h): a row = a part of the song, as Live plays them. Without Live (core/parts_live.h) the
+// clip launcher: the rows of the Clips view, the docked loops last
 std::string SongModel::sceneId(int row) {
   auto* s = fArr.song();
   if (!s || row < 0) return "";
@@ -308,9 +359,21 @@ std::string SongModel::sceneId(int row) {
 }
 int SongModel::scenes() {
   auto* s = fArr.song();
+  if (partsLive) return s ? (int)s->sections.size() : 0;
   return s ? (int)s->ses.scenes.size() : 0;
 }
 Slot SongModel::slot(int track, int scene) {
+  if (partsLive) {
+    auto* s = fArr.song();
+    if (!s || track < 0 || track >= (int)s->tracks.size() || scene < 0 || scene >= scenes()) return Slot::Empty;
+    const song::Track& t = s->tracks[(size_t)track];
+    const song::Section& p = s->sections[(size_t)s->partOrder()[(size_t)scene]];
+    if (clipsIn(t, p) == CLiveRow::None) return Slot::Empty;
+    const song::LivePlay& L = fArr.livePlay();
+    if (!L.on() || !playing() || p.id.empty()) return Slot::Stopped;
+    if (!L.held(t.id) && p.id == L.waiting()) return Slot::Queued;
+    return p.id == (L.held(t.id) ? L.heldPart(t.id) : L.part()) ? Slot::Playing : Slot::Stopped;
+  }
   const std::string t = idOf(track), sc = sceneId(scene);
   if (t.empty() || sc.empty() || !fArr.song()->ses.slot(t, sc)) return Slot::Empty;
   const song::LaunchState* st = fArr.launcher().state(t);
@@ -322,6 +385,7 @@ uint32_t SongModel::slotColor(int track, int) {
   return s && track >= 0 && track < (int)s->tracks.size() ? s->tracks[track].color & 0xffffff : 0;
 }
 void SongModel::launch(int track, int scene) {
+  if (partsLive) { launchScene(scene); return; }
   const std::string t = idOf(track), sc = sceneId(scene);
   if (t.empty() || sc.empty()) return;
   auto& L = fArr.launcher();
@@ -332,6 +396,7 @@ void SongModel::launch(int track, int scene) {
   fArr.clipsView()->refresh();
 }
 void SongModel::launchScene(int scene) {
+  if (partsLive) { if (scene < scenes()) livePart(scene, false); return; }
   const std::string sc = sceneId(scene);
   if (sc.empty()) return;
   auto& L = fArr.launcher();
@@ -340,6 +405,7 @@ void SongModel::launchScene(int scene) {
   fArr.clipsView()->refresh();
 }
 void SongModel::stopTrack(int track) {
+  if (partsLive) return;
   const std::string t = idOf(track);
   auto& L = fArr.launcher();
   if (t.empty() || !L.state(t)) return;  // it plays its song clips: an empty pad leaves them alone
@@ -388,62 +454,62 @@ bool matches(const dev::DeviceDef& d, const dev::DeviceState& s, const dev::Pres
 int at(const std::vector<int>& p, size_t i) { return i < p.size() ? p[i] : 0; }
 }  // namespace
 
-// ---- the Live page
+// ---- Live: the parts as the row on the screen has them
 CLive SongModel::live() {
   CLive r;
   auto* s = fArr.song();
-  if (!s) return r;
-  if (fArr.sel.size() == 1 && *fArr.sel.begin() != fLiveSel) {
-    fLiveSel = *fArr.sel.begin();
-    if (int t, i; s->findClip(fLiveSel, t, i)) fLiveClip[s->tracks[t].id] = s->value().get("tracks").at((size_t)t).get("clips").at((size_t)i);
+  r.can = partsLive && s;
+  if (!r.can) return r;
+  const song::LivePlay& L = fArr.livePlay();
+  r.on = L.on();
+  r.when = L.when();
+  for (const int i : s->partOrder()) {
+    const song::Section& p = s->sections[(size_t)i];
+    const int n = (int)r.parts.size();
+    r.parts.push_back({p.name, p.color & 0xffffff});
+    if (!r.on || p.id.empty()) continue;
+    if (p.id == L.part()) { r.part = n; r.times = p.times; r.stops = p.times > 0 && p.thenStop && L.waiting().empty(); }
+    if (p.id == L.waiting()) r.wait = n;
+    else if (p.id == L.following()) r.next = n;
   }
-  r.on = s->liveOn;
-  if (!r.on) return r;
-  for (auto& p : s->livePages) r.pages.push_back(p.title());
-  r.page = s->liveCur;
-  r.next = fArr.live()->nextPage;
-  r.bars = s->livePages[s->liveCur].bars;
-  const auto P = s->livePads();
-  r.pads = P.count;
-  r.padBeats = P.beats;
+  if (r.on) { r.round = std::max(1, L.now().pass); r.left = L.left(); }
+  if (r.on) { r.song = fArr.liveNext.name; r.songSays = fArr.liveNext.words; r.songWaits = fArr.liveNext.waits; }
   return r;
 }
-std::vector<CLivePad> SongModel::livePads(int track) {
+CLiveRow SongModel::liveRow(int track) {
+  CLiveRow r;
   auto* s = fArr.song();
-  if (!s || !s->liveOn || track < 0 || track >= (int)s->tracks.size() || s->tracks[track].bus) return {};
-  const auto P = s->livePads();
-  const double now = fArr.beatNow();
-  std::vector<CLivePad> r((size_t)P.count);
-  for (const song::Clip& c : s->tracks[track].clips)
-    for (int k = std::max(0, (int)std::floor((c.start + 1e-6) / P.beats)); k < P.count && k * P.beats < c.start + c.len - 1e-6; ++k) {
-      r[k].filled = true;
-      if (c.mute) continue;
-      ++r[k].loops;
-      r[k].at += c.start <= now + 1e-6;
-    }
+  if (!s || track < 0 || track >= (int)s->tracks.size()) return r;
+  const song::Track& t = s->tracks[(size_t)track];
+  const song::LivePlay& L = fArr.livePlay();
+  r.held = L.held(t.id);
+  const std::string in = L.heldPart(t.id);
+  for (const int i : s->partOrder()) {
+    const song::Section& p = s->sections[(size_t)i];
+    if (r.held && p.id == in) r.heldPart = (int)r.clips.size();
+    r.clips.push_back(clipsIn(t, p));
+  }
   return r;
 }
-std::string SongModel::livePadTap(int track, int pad) {
-  auto* s = fArr.song();
-  if (!s || !s->liveOn || track < 0 || track >= (int)s->tracks.size()) return "";
-  const song::Track& t = s->tracks[track];
-  if (t.bus) return "A group holds no clips";
-  live();
-  fm::Value src = fLiveClip.count(t.id) ? fLiveClip[t.id] : fm::Value();
-  if (!src.isObj()) src = s->value().get("tracks").at((size_t)track).get("clips").at(0);
-  if (!src.isObj()) src = s->value().get("live").get("song").get(t.id).at(0);  // its first clip in the song
-  if (!src.isObj() && t.kind != "audio") {
-    src = fm::objWith(fm::emptyObj(), fm::key("name"), fm::Value::str(t.name));
-    src = fm::objWith(fm::objWith(src, fm::key("off"), fm::Value::num(0)), fm::key("notes"), fm::emptyArr());
-  }
-  if (!s->tapLivePad(track, pad, src)) return src.isObj() ? "" : "Select a clip on " + t.name + " first";
-  fArr.edited(true);
-  return "";
+void SongModel::setLive(bool on) {
+  if (partsLive && fArr.song()) fArr.livePlay().setOn(on, fArr.beatNow());
 }
-std::string SongModel::livePage(int page) {
+std::string SongModel::livePart(int part, bool copy) {
   auto* s = fArr.song();
-  if (!s || !s->liveOn) return "";
-  return fArr.live()->goPage(page) ? "" : "This page is still empty: put clips on it first";
+  if (!s || part < 0) return "";
+  const std::vector<int> o = s->partOrder();
+  if (part < (int)o.size()) { fArr.playPart(o[(size_t)part]); return ""; }
+  if (copy && !(fArr.livePlay().on() && s->partById(fArr.livePlay().part()) >= 0)) return "Play the part to copy first";
+  run(copy ? "live.copy" : "live.new.8");
+  const std::vector<int> now = s->partOrder();
+  if (now.size() <= o.size()) return "";
+  const std::string name = s->sections[(size_t)now.back()].name;
+  return copy ? name + ": a copy to change, beside the song" : name + ": 8 empty bars beside the song";
+}
+void SongModel::liveHold(int track) {
+  auto& L = fArr.livePlay();
+  const std::string t = idOf(track);
+  if (!t.empty() && L.on()) L.hold(t, !L.held(t));
 }
 
 CList SongModel::browse(int kind, int level, const std::vector<int>& path) {

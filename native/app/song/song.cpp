@@ -22,11 +22,13 @@
 #include <fstream>
 
 #include "devices/cast.h"
+#include "devices/note_lengths.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
 #include "sha256.h"
 #include "zip.h"
+#include <optional>
 
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_STDIO
@@ -41,7 +43,7 @@ using fm::Value;
 std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> Song::previews;
 
 // the song file's FLAC parts: the encoder lives with the export (files/audio.cpp)
-std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr);
+std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr, int bits = 24);
 
 SkColor parseColor(std::string_view s, SkColor fb) {
   if (s.size() == 7 && s[0] == '#') {
@@ -167,12 +169,84 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
   }
   return true;
 }
+
+// The other way round: the bits of each sample as the difference to the one before, sorted into planes of bytes and deflated.
+// Quickly, because it runs when a recording ends.
+std::string floatBytes(const std::vector<float>& L, const std::vector<float>& R) {
+  const size_t n = L.size(), ch = R.size() == n ? 2 : 1;
+  std::string pl(ch * n * 4, '\0'), out = "FZ01", z;
+  for (size_t c = 0; c < ch; ++c) {
+    const std::vector<float>& s = c ? R : L;
+    char* o = pl.data() + c * n * 4;
+    uint32_t pv = 0;
+    for (size_t i = 0; i < n; ++i) {
+      uint32_t v;
+      std::memcpy(&v, &s[i], 4);
+      const uint32_t d = v - pv;
+      pv = v;
+      for (size_t b = 0; b < 4; ++b) o[b * n + i] = (char)(d >> (8 * b));
+    }
+  }
+  if (!fm::zip::deflateRaw(pl, z, 1)) return "";
+  for (uint32_t v : {1u, (uint32_t)ch, (uint32_t)n}) for (int b = 0; b < 4; ++b) out += (char)(v >> (8 * b));
+  return out + z;
+}
+
+// The short fades of a track's clips (Clip::ef), in seconds. Where the clip cuts into its recording a hard edge clicks. None where
+// the next clip goes on in the recording (a clip that was split), or where a loop comes round to its start.
+constexpr double kEdgeIn = 0.002, kEdgeOut = 0.005;
+class Edges {
+ public:
+  Edges(const Track& t, const TempoMap& tempo) : fT(t), fTempo(tempo) {
+    for (size_t i = 0; i < t.clips.size(); ++i)
+      if (const Clip& c = t.clips[i]; !c.midi && !c.mute) { fStarts.push_back({c.start, i}); fEnds.push_back({c.start + c.len, i}); }
+    std::sort(fStarts.begin(), fStarts.end());
+    std::sort(fEnds.begin(), fEnds.end());
+  }
+  double in(const Clip& c) const {
+    if (c.off <= kSame && c.ef < 2 && !c.rev) return 0;  // a file's own beginning
+    for (auto it = at(fEnds, c.start); it != fEnds.end() && it->first <= c.start + kSame; ++it)
+      if (goesOn(fT.clips[it->second], c)) return 0;
+    return kEdgeIn;
+  }
+  double out(const Clip& c) const {
+    const double e = c.start + c.len;
+    bool touched = false;
+    for (auto it = at(fStarts, e); it != fStarts.end() && it->first <= e + kSame; ++it) {
+      if (goesOn(c, fT.clips[it->second])) return 0;
+      touched = true;
+    }
+    return touched && c.ef < 2 && !c.rev && c.off + c.len >= last(c) - kSame ? 0 : kEdgeOut;  // a whole file, with something else right after it
+  }
+
+ private:
+  static constexpr double kSame = 1e-3;  // beats
+  using List = std::vector<std::pair<double, size_t>>;
+  static List::const_iterator at(const List& l, double b) { return std::lower_bound(l.begin(), l.end(), std::pair<double, size_t>{b - kSame, 0}); }
+  // the beat in the clip's recording where the recording ends
+  double last(const Clip& c) const {
+    if (c.warpOn && c.warp.size() > 1) {
+      const WarpPt &a = c.warp[c.warp.size() - 2], &b = c.warp.back();
+      return b.b + (c.dur - b.s) * (b.b - a.b) / std::max(1e-9, b.s - a.s);
+    }
+    const double from = c.start - c.off;
+    return fTempo.beatOf(fTempo.secOf(from) + c.dur) - from;
+  }
+  bool goesOn(const Clip& a, const Clip& b) const {
+    if (a.buf != b.buf || a.rev || b.rev || a.gain != b.gain || a.warpOn != b.warpOn || a.warpMode != b.warpMode || a.fo > 0 || b.fi > 0) return false;
+    const double end = a.off + a.len;
+    return std::fabs(end - b.off) <= kSame || (b.off <= kSame && std::fabs(end - last(a)) <= kSame);
+  }
+  const Track& fT;
+  const TempoMap& fTempo;
+  List fStarts, fEnds;
+};
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -451,6 +525,7 @@ Clip Song::clipFrom(const Value& c) {
   x.gain = num(c.get("gain"));
   x.fi = std::max(0.0, num(c.get("fi")));
   x.fo = std::max(0.0, num(c.get("fo")));
+  x.ef = std::clamp((int)num(c.get("ef")), 0, 2);
   x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
   x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
   x.fis = truthy(c.get("fis"));
@@ -511,7 +586,7 @@ Clip Song::clipFrom(const Value& c) {
 // notes are not all read again (7 ms of every Mute click in a 64 track song, benchmark B1, 23 Dec 2026). Undo and redo too.
 bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
   static const fm::KeyId kTracks = fm::key("tracks"), kMute = fm::key("mute"), kSolo = fm::key("solo");
-  if (ops.empty() || !fMixId.empty()) return false;  // (while a section's mix shows, the song's own flags do not)
+  if (ops.empty() || !fMixId.empty() || (!fHeardPart.empty() && partsMute())) return false;  // (while a section's mix shows, the song's own flags do not)
   for (const fm::Op& o : ops) {
     if ((o.kind != fm::Op::Set && o.kind != fm::Op::Del) || o.p.size() != 3) return false;
     if (o.p[0].isIndex || o.p[0].k != kTracks || !o.p[1].isIndex || o.p[1].i >= tracks.size()) return false;
@@ -551,7 +626,10 @@ void Song::rebuild() {
   tracks.clear();
   sections.clear();
   markers.clear();
-  endBeat = 16;
+  endBeat = allEnd = 16;
+  sideFrom = kNoSide;
+  if (const Value L = S.get("sections"); L.isArr()) for (size_t i = 0; i < L.size(); ++i) if (truthy(L.at(i).get("side"))) sideFrom = std::min(sideFrom, num(L.at(i).get("start")));
+  auto ends = [this](double start, double end) { allEnd = std::max(allEnd, end); if (start < sideFrom - 1e-6) endBeat = std::max(endBeat, end); };
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
   std::unordered_map<std::string, std::vector<std::pair<int, int>>> links;  // linked clips by c.link
@@ -589,12 +667,13 @@ void Song::rebuild() {
       Lane l;
       l.key = key;
       l.param = key.rfind("p:", 0) == 0;
+      l.liveOnly = l.param && isLiveLane(key.substr(2));
       static const std::unordered_map<std::string, std::string> names = {{"vol", "Volume (clips)"}, {"pan", "Pan (clips)"}, {"cut", "Filter cutoff"}, {"res", "Resonance"}};
       if (l.param) {
         std::string id = key.substr(2);
         Value lab = S.get("pautoL").get(id);
         if (lab.isStr()) l.label = text(lab);
-        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : splitLabel(id); }
+        else { const Knob kn = findKnob(T, laneKnob(id)); l.label = (l.liveOnly ? "Live \xC2\xB7 " : "") + (kn ? kn.name() : splitLabel(laneKnob(id))); }
         l.off = truthy(S.get("pautoOff").get(id));
       } else if (key.rfind("tk:", 0) == 0) {  // a take lane: shown while the track has takes (arrange/takes.h)
         if (!t.get("tk").isObj() && !t.get("tk").isArr()) continue;
@@ -630,7 +709,7 @@ void Song::rebuild() {
       Value c = C.at(j);
       Clip x = clipFrom(c);
       if (!x.link.empty()) links[x.link].push_back({(int)tracks.size(), (int)j});
-      endBeat = std::max(endBeat, x.start + x.len);
+      ends(x.start, x.start + x.len);
       k.clips.push_back(std::move(x));
     }
     {  // repeats: clips of one rg that touch end to start are one chain
@@ -698,9 +777,15 @@ void Song::rebuild() {
     x.start = num(s.get("start"));
     x.len = std::max(0.25, num(s.get("len"), 4));
     x.color = parseColor(s.get("color").str(), 0xff4cc9f0);
-    endBeat = std::max(endBeat, x.start + x.len);
+    x.id = text(s.get("id"));
+    x.side = truthy(s.get("side"));
+    if (const Value r = s.get("play"); r.isObj()) { x.times = std::clamp((int)num(r.get("n")), 0, 999); x.thenStop = truthy(r.get("stop")); }
+    x.glide = std::max(0.0, num(s.get("glide")));
+    ends(x.start, x.start + x.len);
     sections.push_back(x);
   }
+  readPartLanes();
+  mutesOver();
   Value Mk = S.get("markers");
   for (size_t i = 0; i < Mk.size(); ++i) {
     Value s = Mk.at(i);
@@ -1181,7 +1266,7 @@ std::string Song::wavPath(const std::string& buf) const {
 }
 
 std::string Song::sceneJson(double sr, const std::string& audioDir, bool live) const {
-  return fm::json::toText(sceneFrom(value(), sr, audioDir, live && (playOnly || !playClips.empty()) ? &playClips : nullptr));
+  return fm::json::toText(sceneFrom(live && playSides ? value() : withoutSides(value()), sr, audioDir, live && (playOnly || !playClips.empty()) ? &playClips : nullptr));
 }
 
 std::vector<Value> Song::songClips(const std::string& track) const {
@@ -1189,6 +1274,12 @@ std::vector<Value> Song::songClips(const std::string& track) const {
   Value T = value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i)
     if (text(T.at(i).get("id")) == track) { Value C = T.at(i).get("clips"); for (size_t j = 0; j < C.size(); ++j) r.push_back(C.at(j)); break; }
+  return r;
+}
+
+std::vector<Value> Song::heardClips(const std::string& track) const {
+  std::vector<Value> r = songClips(track);
+  if (!playSides && sideFrom < kNoSide) r.erase(std::remove_if(r.begin(), r.end(), [this](const Value& c) { return num(c.get("start")) >= sideFrom - 1e-6; }), r.end());
   return r;
 }
 
@@ -1209,13 +1300,14 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   if (!hearClip.empty()) if (Value one = sceneOfClip(hearClip, sr, audioDir); one.isObj()) return one;
   // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
   const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
-  Value sc = sceneFrom(now, sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
-  if (fair.empty()) return sc;
+  Value sc = sceneFrom(playSides ? now : withoutSides(now), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
+  if (fair.empty() && mpeTracks.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
     Value n = N.at(i);
-    const double g = fairGain(std::string(n.get("id").str()));
+    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(8));  // the most the engine has
+    const double g = fair.empty() ? 1 : fairGain(std::string(n.get("id").str()));
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }
@@ -1226,7 +1318,8 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
   return sceneJsonOf(value(), sr, audioDir, ids);
 }
 
-std::string Song::sceneJsonOf(const Value& S, double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+std::string Song::sceneJsonOf(const Value& whole, double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+  const Value S = withoutSides(whole);
   if (ids.empty()) return fm::json::toText(sceneFrom(S, sr, audioDir));
   // every other track (not group / return buses: they carry the kept tracks and the returns' share) is muted, solo off
   Value T = S.get("tracks");
@@ -1336,6 +1429,26 @@ std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>
   return addAudioAs("a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4), L, R, sr, err, std::move(flac));
 }
 
+std::string Song::addRecording(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
+  std::string buf;
+  if (recordBits == 16) {
+    // rounded with triangular dither, so a quiet tail fades into even noise instead of breaking up; what plays is what is saved
+    uint32_t seed = 0x9E3779B9u;
+    auto rnd = [&seed] { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed / 4294967296.0; };
+    auto round16 = [&](std::vector<float> v) {
+      for (float& x : v)
+        if (x != 0) x = (float)(std::clamp(std::floor(x * 32768.0 + rnd() - rnd() + 0.5), -32768.0, 32767.0) / 32768.0);  // silence stays silence
+      return v;
+    };
+    const std::vector<float> l = round16(L), r = round16(R);
+    buf = addAudio(l, r, sr, err, L.empty() ? std::string() : flacBytes(l, r, sr, 16));
+  } else {
+    buf = addAudio(L, R, sr, err, recordBits == 32 && !L.empty() ? floatBytes(L, R) : std::string());
+  }
+  if (!buf.empty()) fRecorded.insert(buf);
+  return buf;
+}
+
 std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac) {
   if (L.empty()) { err = "the audio is empty"; return ""; }
   if (fAudioDir.empty()) { err = "no audio folder yet"; return ""; }
@@ -1349,8 +1462,9 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   peaksFrom(L, R, sr, peaks[id]);
   Audio a;
   a.id = id;
-  a.part = "audio/" + id + ".flac";
-  a.enc = "flac";
+  const bool exact = flac.compare(0, 4, "FZ01") == 0;  // floating point (floatBytes)
+  a.part = "audio/" + id + (exact ? ".f32z" : ".flac");
+  a.enc = exact ? "f32z" : "flac";
   a.sr = sr;
   a.ch = R.empty() ? 1 : 2;
   a.len = (int64_t)L.size();
@@ -1361,7 +1475,7 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   fm::ObjBuilder o;
   o.set(fm::key("id"), Value::str(id));
   o.set(fm::key("part"), Value::str(a.part));
-  o.set(fm::key("enc"), Value::str("flac"));
+  o.set(fm::key("enc"), Value::str(a.enc));
   o.set(fm::key("sr"), Value::num(sr));
   o.set(fm::key("ch"), Value::num(a.ch));
   o.set(fm::key("len"), Value::num((double)a.len));
@@ -1508,6 +1622,26 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(inst, fm::key(list), fm::makeArr(std::move(o))) : inst;
     };
+    auto ownSounds = [&](Value at, const char* list) {  // Talavera's My sounds: ids with commas between (engine: p.sfiles, scene_load.h)
+      const Value L = at.get(list);
+      std::vector<Value> o;
+      bool any = false;
+      for (size_t i = 0; i < L.size(); ++i) {
+        Value f = L.at(i), p = f.get("p");
+        if (text(f.get("type")) == "tala" && text(p.get("tiles")) == "own") {
+          const std::string ids = text(p.get("own"));
+          std::vector<Value> files;
+          for (size_t a = 0; a < ids.size();) {
+            const size_t e = std::min(ids.find(',', a), ids.size());
+            if (const std::string w = fileOf(ids.substr(a, e - a)); !w.empty()) files.push_back(Value::str(w));
+            a = e + 1;
+          }
+          if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
+        }
+        o.push_back(f);
+      }
+      return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;
+    };
     for (size_t i = 0; i < nodes.size(); ++i) {
       Value n = nodes.at(i), inst = n.get("inst");
       if (inst.isObj()) {
@@ -1518,9 +1652,10 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
         n = fm::objWith(n, fm::key("inst"), inst);
       }
+      n = ownSounds(n, "fx");
       out.push_back(n);
     }
-    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+    sc = ownSounds(fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out))), "masterFx");
   }
   if (!audioDir.empty() && !fWav.empty()) {  // audio clips (the page's aclips, without warp and tempo maps)
     Value nodes = sc.get("nodes");
@@ -1535,6 +1670,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           if (t.id != id) continue;
           const bool p = launched.count(id) > 0;
           const Track& T = heard(t);
+          std::optional<Edges> edges;
           for (const Clip& c : T.clips) {
             auto w = fWav.find(c.buf);
             const std::string cid = p ? c.id.substr(0, c.id.find('~')) : c.id;  // a launcher copy is "<clip>~<n>"
@@ -1555,8 +1691,14 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             A.set(fm::key("dur"), Value::num(c.len * spb));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
-            if (c.fi > 0) A.set(fm::key("fi"), Value::num(c.fi * spb));
-            if (c.fo > 0) A.set(fm::key("fo"), Value::num(c.fo * spb));
+            double fi = c.fi * spb, fo = c.fo * spb;
+            if (c.ef) {
+              if (!edges) edges.emplace(T, tempo);
+              fi = std::max(fi, std::min(edges->in(c), c.len * spb / 4));
+              fo = std::max(fo, std::min(edges->out(c), c.len * spb / 4));
+            }
+            if (fi > 0) A.set(fm::key("fi"), Value::num(fi));
+            if (fo > 0) A.set(fm::key("fo"), Value::num(fo));
             if (c.fic != 0) A.set(fm::key("ki"), Value::num(std::pow(4.0, -c.fic)));  // the page's fadeK
             if (c.foc != 0) A.set(fm::key("ko"), Value::num(std::pow(4.0, -c.foc)));
             if (c.fis) A.set(fm::key("si"), Value::num(1));
@@ -1613,6 +1755,12 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
   j += ",\"in\":" + fm::json::toText(Value::str(audioDir + "/" + w->second)) + ",\"out\":" + fm::json::toText(Value::str(outRaw)) +
        ",\"pts\":\"" + pts + "\"}";
   return j;
+}
+
+std::string Song::warpName(const std::string& key) {
+  char h[24];
+  std::snprintf(h, sizeof h, "w_%016llx", (unsigned long long)std::hash<std::string>{}(key));
+  return h;
 }
 
 bool Song::warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr) {

@@ -444,8 +444,8 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     switch (h) {
       case Name: return true;  // (its list is on the right-click)
       case Mute: if (onToggle) onToggle("mute"); return true;
-      case Solo: if (onToggle) onToggle("solo"); return true;
-      case Rec: if (onRecord) onRecord(); return true;
+      case Solo: if (onToggle) onToggle(e.mods & kPrimary ? "soloOther" : "solo"); return true;
+      case Rec: if (onRecord) onRecord(e.mods & kPrimary); return true;
       case Phase: if (onKey) onKey("phase", fm::Value::boolean(!fPhase)); return true;
       case Mono: if (onKey) onKey("width", fm::Value::num(widthPct() < 0.5 ? 100 : 0)); return true;
       case FxOn: if (fHasFx && onFxOn) onFxOn(); return true;

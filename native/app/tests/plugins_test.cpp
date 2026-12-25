@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <chrono>
+#include <mutex>
 #include <atomic>
 #include <thread>
 #include <string>
@@ -23,6 +25,9 @@
 #include "frame/settings.h"
 #include "plugins/plugins.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
+#include "devices/plug_face.h"
+#include "devices/plug_presets.h"
 #include "../../engine/plug/plug_frame.h"
 #include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
@@ -52,6 +57,7 @@ std::vector<std::pair<std::string, std::string>> gQueue;  // answers to give at 
 song::Engine* gEngine = nullptr;
 std::string gState = "QUJD";       // what the plug-ins' settings are right now
 std::string gScene;                // the last scene the app sent
+std::string gCameWith;             // the preset the plug-in on screen was made with
 
 const char* kScan = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":["/Library/Audio/Plug-Ins/VST3"],"bundles":[
  {"path":"/V/Zeta Synth.vst3","archs":"arm64","ok":true,"crashed":false,"timedOut":false,"wrongArch":false,"error":"","seconds":0.4,
@@ -95,7 +101,7 @@ std::string paramsAnswer() {
                   i == 6 ? "Hz" : "", steps, i % 10, i, i == 11 ? ",\"byp\":1" : "");
     s += b;
   }
-  return s + R"(],"presets":[{"i":0,"n":"Init","src":"list"},{"i":1,"n":"Warm","src":"list"},{"i":2,"n":"My.vstpreset","src":"file"}]})";
+  return s + R"(],"prs":")" + gCameWith + R"(","presets":[{"i":0,"n":"Init","src":"list","ref":"list:Init"},{"i":1,"n":"Warm","src":"list","ref":"list:Warm"},{"i":2,"n":"My","src":"file","ref":"file:/P/Test/My.vstpreset"}]})";
 }
 
 std::atomic<bool> gHang{false};  // the plug-in opened for a picture does not answer
@@ -150,7 +156,7 @@ class FakeEngine : public song::Engine {
     else if (c == "plugpreset") {
       std::string v;
       for (int i = 0; i < 12; ++i) v += (i ? "," : "") + std::string("[") + std::to_string(100 + i) + ",0.25,\"q\"]";
-      a = R"({"re":"plugpreset","ok":true,"key":"t1","i":1,"vals":[)" + v + "]}";
+      a = R"({"re":"plugpreset","ok":true,"key":"t1","ref":"list:Warm","vals":[)" + v + "]}";
     } else if (c == "editor") {
       std::string act = str(line, "\"action\":\"");
       double z = line.find("\"zoom\":") != std::string::npos ? std::atof(line.c_str() + line.find("\"zoom\":") + 7) : 1;
@@ -404,7 +410,7 @@ int main(int argc, char** argv) {
       check(countLines("\"plugset\"") == before + 1 && lastLine("\"plugset\"").find("\"id\":106") != std::string::npos, "device panel: turning a dial sets the plug-in's parameter");
       p->applyPreset(1);
       r.settle(2);
-      check(lastLine("plugpreset").find("\"i\":1") != std::string::npos && p->dial("p100") && std::fabs(p->dial("p100")->value() - 0.25f) < 1e-4,
+      check(lastLine("plugpreset").find("\"ref\":\"list:Warm\"") != std::string::npos && p->dial("p100") && std::fabs(p->dial("p100")->value() - 0.25f) < 1e-4,
             "presets: loading one sets every dial from the plug-in's answer");
       int vb = countLines("plugvals");
       gEngine->onEvent(R"({"ev":"plug","key":"t1","k":"begin","id":106})");
@@ -640,6 +646,136 @@ int main(int argc, char** argv) {
     check(!r.app->plugins().araClips(), "ARA: and off");
   }
 
+  // ---- the plug-ins' presets in the Browser (Ilja, 25 Dec 2026) -----------------------------------------------------------------
+  {
+    Rig r(dir, out);
+    r.settle();
+    {
+      auto song = std::make_unique<song::Song>();
+      fm::Value v;
+      std::string err;
+      fm::json::read(R"J({"bpm":120,"tracks":[{"id":"t1","name":"Keys","kind":"midi","vol":0.8,"pan":0,"fx":[],"clips":[],"inst":{"preset":"saw"}}]})J", v, err);
+      song->openValue(v, "Presets");
+      r.app->arrangement()->openSong(std::move(song));
+      r.app->showArrangement(true);
+      r.app->arrangement()->selTrack = 0;
+      r.app->plugins().setList(parseScan(Json::parse(kScan)));
+      r.settle();
+      bool plays = false;
+      std::vector<std::string> opened;
+      std::mutex om;
+      const auto reader = [&](const std::string& path, const std::string&, const std::string& file, int, const std::function<bool()>&) {
+        { std::lock_guard<std::mutex> g(om); opened.push_back(path); }
+        std::ofstream f(file, std::ios::binary);
+        if (path.find("Zeta") != std::string::npos)
+          for (const char* n : {"BA_FAT_REESE", "BA_SUB ONE", "LD_SCREAMER", "PD_WARM_AIR", "PL_GLASS DROP", "FX_RISER", "LD_ACID LINE", "Init"}) f << "list:" << n << '\t' << n << '\n';
+        else if (path.find("Alpha") != std::string::npos) f << "list:VOCAL BRIGHT\tVOCAL BRIGHT\nlist:Drum Bus\tDrum Bus\n";
+        else f << "list:Default\tDefault\n";
+        return true;
+      };
+      auto* pk = r.win().root()->add<PresetKeeper>(r.app->plugins(), dir + "/plug-presets", reader, [] {});
+      pk->work().setFolders({});
+      pk->playing = [&] { return plays; };
+      pk->onMoved = [&] { r.app->devicesDock()->browser()->plugPresetsMoved(); };
+      pk->begin();
+      auto run = [&](int n) { for (int i = 0; i < n; ++i) { r.frame(); if (i % 20 == 0) { pk->work().wait(5); pk->pump(); } } };
+      plays = true;
+      run(300);
+      check(opened.empty() && pk->reading() && pk->toRead() == 3, "presets: no plug-in is opened while a song plays");
+      plays = false;
+      run(500);
+      check(opened.size() == 3 && !pk->reading() && pk->with() == 2 && dev::plugPresetCount() == 10, "presets: each plug-in is opened once (" + std::to_string(opened.size()) + ", " + std::to_string(pk->with()) + ", " + std::to_string(dev::plugPresetCount()) + ")");
+      auto* dock = r.app->devicesDock();
+      auto* B = dock->browser();
+      r.app->showDevices(true);
+      dock->openBrowser(true);
+      B->showTab(dev::BrowserDrawer::Presets);
+      r.settle(30);
+      auto names = [&] {
+        std::string s;
+        for (int i = 0; i < (int)B->list()->count(); ++i) if (B->list()->at(i)->def->plug()) s += (s.empty() ? "" : ", ") + B->list()->at(i)->name;
+        return s;
+      };
+      r.shot("plugin-presets-all");
+      B->setQuery("zeta");
+      r.settle(30);
+      check(B->list()->count() == 8, "presets: the Browser lists a plug-in's (" + names() + ")");
+      r.shot("plugin-presets");
+      auto one = [&](const std::string& q) -> const dev::BrowseItem* { B->setQuery(q); r.settle(20); return B->list()->count() == 1 ? B->list()->at(0) : nullptr; };
+      const dev::BrowseItem* it = one("zeta fat reese");
+      check(it && it->name == "Fat Reese" && it->group == "Bass" && it->raw == "BA_FAT_REESE" && it->def->name == "Zeta Synth", "presets: a tidy name, its group, its device");
+      check(one("ba_fat_r") != nullptr, "presets: the search finds the plug-in's own name too");
+      if (it = one("fat reese"); it) {  // onto a track of its own
+        const auto def = it->def;
+        const std::string id = it->preset;
+        const fm::Value v = dock->freshDevice(*def, id);
+        check(v.get("vst3").get("prs").str() == "list:BA_FAT_REESE" && !v.get("vst3").get("key").str().empty(), "presets: a new plug-in comes with it, by the plug-in's own name");
+        const size_t n = r.app->arrangement()->song()->tracks.size();
+        gCameWith = "list:BA_FAT_REESE";
+        B->onAddPreset(*def, id);
+        r.settle(30);
+        check(gScene.find("\"prs\":\"list:BA_FAT_REESE\"") != std::string::npos, "presets: and the engine hears of it (" + std::to_string(n) + " tracks)");
+      }
+      {  // Change: the next preset of a plug-in goes into the one that is there, and Escape brings the old device back
+        const auto def = dev::Catalog::get().find(dev::plugType("/V/Zeta Synth.vst3", "U1"), true);
+        const auto inst = [&] { return r.app->arrangement()->song()->value().get("tracks").at(0).get("inst"); };
+        dock->setTrack(0);
+        r.settle();
+        const std::string was = fm::json::toText(inst());
+        dock->beginChange("inst");
+        r.settle();
+        B->onPickPreset(*def, "list:PD_WARM_AIR");
+        r.settle(20);
+        const std::string key(inst().get("vst3").get("key").str());
+        const int asked = countLines("plugpreset");
+        check(!key.empty() && inst().get("vst3").get("prs").str() == "list:PD_WARM_AIR", "presets: Change brings the plug-in with its preset");
+        B->onPickPreset(*def, "list:LD_SCREAMER");
+        r.settle(20);
+        check(inst().get("vst3").get("key").str() == key && countLines("plugpreset") == asked + 1 && lastLine("plugpreset").find("list:LD_SCREAMER") != std::string::npos, "presets: the next one goes into the same plug-in");
+        dock->endChange(false);
+        r.settle(20);
+        check(fm::json::toText(inst()) == was, "presets: Escape brings the old instrument back");
+        dock->openBrowser(true);
+        B->showTab(dev::BrowserDrawer::Presets);
+        r.settle();
+      }
+      r.app->frame().prefs.set("plugins.tidyPresets", Json(true));
+      pk->set(true, false);
+      run(60);
+      check(one("zeta fat_reese") && B->list()->at(0)->name == "BA_FAT_REESE", "presets: tidying off shows the plug-in's own names");
+      pk->set(true, true);
+      run(60);
+      frame::openSettings(r.win(), r.app->frame().prefs, nullptr, "plugins");
+      r.settle();
+      r.shot("plugins-presets-card");
+      for (View* l : r.win().layers()) r.win().closeLayer(l);
+      {  // very many
+        std::vector<dev::PlugPreset> many;
+        const char* g[] = {"Bass", "Leads", "Pads", "Other"};
+        for (int i = 0; i < 50000; ++i) many.push_back({"list:P" + std::to_string(i), "Sound Number " + std::to_string(i), "SOUND_NUMBER_" + std::to_string(i), g[i % 4]});
+        dev::setPlugPresets(dev::plugType("/V/Zeta Synth.vst3", "U1"), std::move(many));
+        auto ms = [&](auto f) { const auto t = std::chrono::steady_clock::now(); f(); r.settle(2); return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); };
+        const double all = ms([&] { B->setQuery(""); }), some = ms([&] { B->setQuery("number 49"); }), none = ms([&] { B->setQuery("number 49999"); });
+        SkRect at = B->winRect();
+        at.setXYWH(at.centerX(), at.centerY() + 40, 4, 4);
+        const double draw = ms([&] { B->setQuery(""); }), roll = ms([&] { for (int i = 0; i < 20; ++i) { ScrollEvent e; e.x = at.centerX(); e.y = at.centerY(); e.dy = -60; r.app->scroll(e); r.frame(); } }) / 20;
+        std::printf("     50,000 presets: all %.0f ms, a word %.0f ms, one %.0f ms, all again %.0f ms, a frame while it scrolls %.1f ms\n", all, some, none, draw, roll);
+        check(B->list()->count() > 50000, "presets: fifty thousand of them");
+      }
+      const int quiet = (int)opened.size();
+      pk->set(false, true);
+      r.settle(30);
+      check(dev::plugPresetCount() == 0 && names().empty(), "presets: switched off they are gone");
+      check((int)opened.size() == quiet, "presets: then nothing runs");
+      r.win().root()->removeChild(pk);
+      check(!PresetKeeper::current(), "presets: gone with the app");
+      gCameWith.clear();
+      B->setQuery("");
+      dock->closeBrowser();
+      r.settle();
+    }
+  }
+
   // ---- plug-ins of a song: found in the browser, added, their settings saved ---------------------------------------------------
   {
     Rig r(dir, out);
@@ -781,6 +917,8 @@ int main(int argc, char** argv) {
     }
     gEngine->onEvent(R"({"ev":"scan","done":1,"all":2,"name":"Bloom"})");
     check(r.findAny("Looking for plug-ins") && r.findAny("1 of 2  \xC2\xB7  Bloom"), "Settings: a running look shows how far it is");
+    check(r.findAny("moving sign") != nullptr, "Settings: a radar turns while it looks");
+    r.shot("settings-plugins-looking");
     r.settle();
     check(r.findAny("4 plug-ins are ready") != nullptr, "Settings: then what it found");
     check(press("Show") && r.findAny("Old"), "Settings: the Intel-only ones on a click");
@@ -832,7 +970,7 @@ int main(int argc, char** argv) {
     // presets
     p->applyPreset(1);
     r.settle(5);
-    check(lastLine("plugpreset").find("\"i\":1") != std::string::npos && p->presetText() == "Warm", "device: its own presets (" + p->presetText() + ")");
+    check(lastLine("plugpreset").find("\"ref\":\"list:Warm\"") != std::string::npos && p->presetText() == "Warm", "device: its own presets (" + p->presetText() + ")");
     // the user's own
     gState = "MINE";
     p->ownSave("Bright");

@@ -7,9 +7,10 @@
 #include <thread>
 
 #include "arrange/arrange.h"
-#include "arrange/loop_dock.h"
+#include "arrange/song_edge.h"
 #include "devices/catalog.h"
 #include "core/app_core.h"
+#include "core/parts_live.h"
 #include "ctl/controllers.h"
 #include "ctl/grid.h"
 #include "ctl/push1.h"
@@ -99,6 +100,9 @@ int miniPushAppChecks(const std::string& out) {
   Push1* p = hub.push();
   ui::MiniPush* P = K->pads();
   check(p && K->mode == 3 && !P->hidden() && K->body()->hidden(), "a Push is plugged in: its pads show by themselves");
+  bool second = false;
+  for (ui::View* l : app->ui().layers()) second = second || l->describe() == "Push 1";
+  check(!second, "and no second Push over them");
   if (!p || !P) return gFails;
   int inst = 0;
   while (inst < (int)S->tracks.size() && (!hub.model().tracks()[inst].inst || hub.model().tracks()[inst].drum || S->tracks[inst].name.find("Drum") == 0)) ++inst;
@@ -141,7 +145,25 @@ int miniPushAppChecks(const std::string& out) {
   app->key({false, false, Key::Z, 0, 0});
   frames(1);
 
-  // ---- session: clips by name, launch, drag into the song
+  // ---- Live on the Push: the pads as they are lit, a click plays a part
+  S->addSection("Verse", 0, 16);
+  S->addSection("Chorus", 16, 16);
+  A->hEdited(false);
+  m.inject("in:p1", {0xB0, p1::Session, 127});
+  m.inject("in:p1", {0xB0, p1::Session, 0});
+  wait();
+  check(A->livePlay().on() && !P->session() && P->line() == "Live · Verse", "Live: the pads are tracks against parts (" + P->line() + ")");
+  click(winAt(1, 0));
+  wait();
+  check(A->playing() && A->livePlay().part() == S->sections[1].id && P->line() == "Live · Chorus", "a click on a pad plays its part");
+  A->hCommand("transport.stop");
+  m.inject("in:p1", {0xB0, p1::Session, 127});
+  m.inject("in:p1", {0xB0, p1::Session, 0});
+  wait();
+  check(!A->livePlay().on(), "Session again: off");
+
+  // ---- without Live: session shows clips by name, launch, drag into the song
+  fn::partsLive = false;
   while (S->ses.scenes.size() < 3) if (S->addScene("").empty()) break;
   const std::string t0 = S->tracks[inst].id, sc0 = S->ses.scenes[S->ses.order()[0]].id, sc1 = S->ses.scenes[S->ses.order()[1]].id;
   check(S->newSlotClip(t0, sc0, 4) && S->newSlotClip(t0, sc1, 8), "two clips in the launcher");
@@ -188,12 +210,14 @@ int miniPushAppChecks(const std::string& out) {
   bool there = false;
   for (auto& k : cl) there |= k.name == "Lead" && std::fabs(k.start - 16) < 1.01 && std::fabs(k.len - 8) < 1e-6;
   check(there, "where it was dropped, with its name and length");
-  check(S->ses.slot(t0, sc1) != nullptr && !A->dock()->busy(), "and it stays in the launcher");
+  check(S->ses.slot(t0, sc1) != nullptr && !A->edge()->busy(), "and it stays in the launcher");
   st = A->launcher().state(t0);
   check(!st, "dragging does not launch it");
   dragTo({K->frame().centerX(), K->frame().bottom() - 8});
   mouse(PointerEvent::Up, {K->frame().centerX(), K->frame().bottom() - 8});
-  check(S->tracks[inst].clips.size() == c0 + 1 && !A->dock()->busy(), "let go over the window itself: nothing happens");
+  check(S->tracks[inst].clips.size() == c0 + 1 && !A->edge()->busy(), "let go over the window itself: nothing happens");
+
+  fn::partsLive = true;
 
   // ---- the choice stays, the shape too
   const SkSize full = K->bodySize();
@@ -222,14 +246,16 @@ int miniPushAppChecks(const std::string& out) {
   if (!hub.devices().empty()) hub.setSurface(hub.devices().back()->name, true);
   wait();
   Grid* g = hub.grid();
-  check(g && K->mode == 3 && P->session() && P->line() == "Launchpad Mini MK3 · Session", "a Launchpad: its session shows (" + P->line() + ")");
+  check(g && K->mode == 3 && !P->session() && P->line() == "Launchpad Mini MK3 · Live", "a Launchpad: its Live page shows (" + P->line() + ")");
   if (g) {
     shot("mini-launchpad-session");
     click(winAt(inst, 0));
     wait();
-    st = A->launcher().state(t0);
-    check(st && (st->playing == sc0 || st->queued == sc0), "a click launches the clip");
-    A->launcher().backAll(A->beatNow());
+    check(!A->livePlay().on() || S->tracks[(size_t)inst].clips.size() > 0, "a click on a pad with no clip plays nothing");
+    click(winAt(8, 1));
+    wait();
+    check(A->livePlay().on() && A->livePlay().part() == S->sections[1].id, "the button beside a row plays its part");
+    A->hCommand("transport.stop");
     m.inject("in:lp", {0xB0, 97, 127});
     m.inject("in:lp", {0xB0, 97, 0});
     wait();

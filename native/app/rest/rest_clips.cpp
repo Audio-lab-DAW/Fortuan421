@@ -50,8 +50,12 @@ Sheet::Sheet(const std::string& title, float w) : ui::Box(ui::Box::Panel2, 8, tr
   ui::addWinTab(this, top, title, [this] { close(); });
   body = add<View>();
   body->gap(6);
-  note = add<ui::Label>("", 1, ui::Label::Mut);
-  note->lines(3);
+  View* foot = add<View>();
+  foot->row().alignItems(1).gap(8);
+  sign = foot->add<ui::SignView>(ui::Sign::Press, 24);
+  sign->setHidden(true);
+  note = foot->add<ui::Label>("", 1, ui::Label::Mut);
+  note->lines(3).grow().shrink(1);
 }
 Sheet::~Sheet() {
   for (auto it = sheets().begin(); it != sheets().end(); ++it) if (it->second == this) { sheets().erase(it); break; }
@@ -659,7 +663,7 @@ void installClips(AppCore& app, Reg& C) {
     for (auto& g : rec->segs) if (g.track == track && g.b < 0) g.b = beat;
     if (!scene.empty()) rec->segs.push_back({track, scene, beat, -1});
   };
-  if (liveParts) {  // put away with the Clips view and the loop dock, where its buttons are (core/live_parts.h)
+  if (liveParts) {  // put away with the Clips view (core/live_parts.h)
     C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
       ui::ArrangeScreen* a = ap->arrangement();
       rec->armed = !rec->armed;

@@ -1,6 +1,8 @@
 // Fortuan Native: the track picker and the sidechain links of a song (see track_pick.h).
 #include "devices/track_pick.h"
 
+#include "scene.h"
+
 #include "core/note_name.h"
 
 #include <algorithm>
@@ -97,7 +99,7 @@ std::vector<ui::MenuItem> noteTrackItems(const Value& tracks, const std::string&
 }
 
 bool hasSidechain(const std::string& t) {
-  for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole"}) if (t == k) return true;
+  for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole", "tala", "chim"}) if (t == k) return true;
   return false;
 }
 
@@ -196,10 +198,12 @@ Value withSidechain(const Value& f, const std::string& src) {
   const std::string type = text(f.get("type"));
   Value p = f.get("p");
   if (!p.isObj()) p = fm::emptyObj();
-  p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
+  p = fm::objWithout(p, fm::key("sc"));
+  if (!fm::scene::songNotesFx(type)) p = fm::objWithout(p, fm::key("src"));  // theirs says where the notes come from
   if (!src.empty()) {
     if (type == "side" || type == "duck" || type == "ftvs") p = fm::objWith(p, fm::key("src"), Value::str(src));
     if (type == "ftvs") p = fm::objWithout(fm::objWith(p, fm::key("trig"), Value::str("audio")), fm::key("src0"));
+    if (type == "tala" || type == "chim") p = fm::objWith(p, fm::key("tiles"), Value::str("track"));
     if (type != "side") {
       fm::ObjBuilder sc;
       sc.set(fm::key("src"), Value::str(src));

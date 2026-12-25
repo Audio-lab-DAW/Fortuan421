@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "devices/catalog.h"
 #include "frame/settings_look.h"
@@ -13,6 +14,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer_look.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "plugins/plugins.h"
 #include "yoga/Yoga.h"
 
@@ -91,17 +93,13 @@ class Progress : public View {  // moves only when a plug-in was looked at
 
 class Page : public View {
  public:
-  Page(frame::Prefs& p, std::function<void(View*, const char*)> addRow) : fP(p), fRow(std::move(addRow)), fH(PluginHost::current()) {
+  Page(frame::Prefs& p, const std::function<View*(View*, const frame::SettingRow&)>& addRow) : fP(p), fH(PluginHost::current()) {
     gap(12);
     fFound = add<View>();
     fFound->gap(12);
-    View* c = card("How they are shown and found");
-    fRow(c, "plugins.scanAtStart");
-    fRow(c, "plugins.windowsFollow");
-    fRow(c, "plugins.everyFormat");
-    fRow(c, "audio.araClips");  // was the last row of Settings > Audio until 24 Dec 2026
-    fRow(c, "plugins.onlineLogos");
-    fRow(c, "plugins.list");
+    // rows as on every other page: picture, name, control, and what they do at the foot of the window
+    frame::addStripSection(this, "plugins", "How they are shown and found",
+                           {"plugins.scanAtStart", "plugins.windowsFollow", "plugins.everyFormat", "audio.araClips", "plugins.onlineLogos", "plugins.presets", "plugins.tidyPresets", "plugins.list"}, p, addRow);
     build();
     if (fH) fH->watch(this, [this] { sync(); if (!fH->scanning()) again(); });
     fObs = p.observe([this](const std::string& id) { if (id.compare(0, 8, "plugins.") == 0) again(); });
@@ -124,7 +122,7 @@ class Page : public View {
   View* card(const std::string& title, View* to = nullptr) {
     auto* c = (to ? to : this)->add<frame::Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, title);
+    lookHead(c, title, {}, true);
     return c;
   }
   View* line(View* to, const std::string& text, const std::string& right, const std::string& tip) {
@@ -152,6 +150,8 @@ class Page : public View {
     top->padding(11, 12).gap(9);
     View* r = top->add<View>();
     r->row().alignItems(1).gap(8);
+    fRadar = r->add<ui::SignView>(ui::Sign::Radar, 28);
+    fRadar->setHidden(true);
     View* words = r->add<View>();
     words->grow(1).shrink(1).gap(2);
     fHead = words->add<Label>("", 3, Label::Ink, 600);
@@ -170,6 +170,7 @@ class Page : public View {
       tiles->add<FormatTile>(fP, f, (int)std::count_if(L.plugins.begin(), L.plugins.end(), [&](const Found& p) { return formatOf(p.path) == f; }));
 
     addPicturesCard(fFound);
+    if (fP.flag("plugins.presets")) addPresetsCard(fFound);
     if (!L.bad.empty()) failed(L);
     folders(L);
     sync();
@@ -241,8 +242,10 @@ class Page : public View {
       head = "Looking for plug-ins";
       sub = g.all ? std::to_string(g.done) + " of " + std::to_string(g.all) + "  \xC2\xB7  " + g.name : "Reading the folders";
       fBar->set(g.all ? (float)g.done / g.all : 0);
+      fRadar->work(ui::Sign::Radar);
     } else {
       fBar->set(-1);
+      fRadar->rest();
       const size_t in = dev::Catalog::plugins(true), fx = dev::Catalog::plugins(false);
       if (safe) { head = "Plug-ins are off"; sub = "Safe mode: they are back at the next normal start"; }
       else if (!fH || (!fH->list().when && fH->list().empty())) { head = "Not looked yet"; sub = "Press \"Look for new plug-ins\""; }
@@ -262,11 +265,11 @@ class Page : public View {
   }
 
   frame::Prefs& fP;
-  std::function<void(View*, const char*)> fRow;
   PluginHost* fH;
   View* fFound = nullptr;
   Label *fHead = nullptr, *fSub = nullptr;
   Progress* fBar = nullptr;
+  ui::SignView* fRadar = nullptr;
   Button *fLook = nullptr, *fAll = nullptr;
   bool fIntel = false, fAgain = false;
   int fObs = 0;
@@ -274,6 +277,6 @@ class Page : public View {
 
 }  // namespace
 
-void addPluginsPage(View* page, frame::Prefs& p, const std::function<void(View*, const char*)>& addRow) { page->add<Page>(p, addRow); }
+void addPluginsPage(View* page, frame::Prefs& p, const std::function<View*(View*, const frame::SettingRow&)>& addRow) { page->add<Page>(p, addRow); }
 
 }  // namespace fn::plug

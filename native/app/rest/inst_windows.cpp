@@ -649,7 +649,7 @@ int noteFromText(const std::string& s) {
   if (s.empty()) return -1;
   if (std::all_of(s.begin(), s.end(), isDigit)) return std::clamp(std::atoi(s.c_str()), 0, 127);
   size_t used = 0;
-  const auto p = readNote(s, kMiddleC, &used);
+  const auto p = readNote(s, middleC(), &used);
   return p && used == s.size() ? std::clamp(*p, 0, 127) : -1;
 }
 
@@ -717,7 +717,7 @@ void installInstWindows(AppCore& app) {
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [before] {
     if (before) before();
-    for (const char* id : {"zones", "tables", "cast-edit", "cast-blend"}) if (auto* s = static_cast<TrackSheet*>(findSheet(id))) s->songChanged();
+    for (const char* id : {"zones", "tables", "cast-edit", "cast-blend", "serpent"}) if (auto* s = static_cast<TrackSheet*>(findSheet(id))) s->songChanged();
   };
 }
 

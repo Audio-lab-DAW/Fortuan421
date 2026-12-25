@@ -100,7 +100,7 @@ void FileServices::keepPlayed() {
       const int track = s->trackIndex(t.get("id"));
       Pcm p;
       if (track < 0 || !readAudio(t.get("path"), p, err)) continue;
-      const std::string buf = s->addAudio(p.L, p.R, p.sr, err);
+      const std::string buf = s->addRecording(p.L, p.R, p.sr, err);
       if (buf.empty()) continue;
       // where it was heard while the song played, else at the cursor
       double at = t.find("beat") ? t.getNum("beat") : fArr->cursor();

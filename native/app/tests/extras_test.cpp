@@ -19,6 +19,8 @@
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include "core/ui/widgets.h"
+#include "devices/inst_pics.h"
+#include "devices/note_lengths.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
 #include "mixer/cables.h"
@@ -28,6 +30,7 @@
 #include "frame/frame.h"
 #include "song/knobs.h"
 #include "song/vector_map.h"
+#include "song/tide_mod.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -173,6 +176,8 @@ void seed(const std::string& json, const std::string& file) {
   fm::json::read(json, v, err);
   check(s.openValue(v, "Extras") && s.save(file, err), "the test song saves " + err);
 }
+
+#include "note_length_checks.h"
 
 // Step FX and Tape Stop: their steps are clicked on the picture and go to the song (p.steps, what the engines play)
 void testFxSteps(const std::string& out) {
@@ -1911,14 +1916,752 @@ void testCloseRow(const std::string& out) {
   a.png("close-empty.png");
 }
 
+// ---- the Sigil modulator: a dot on a shape, and a modulator's own dials moved like any knob
+void testSigil(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+  auto mod = [&] { return mods().at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what, int button = 0) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center(), button);
+  };
+  auto drag = [&](std::vector<SkPoint> to, int clicks = 1) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) {
+      a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, clicks, 0});
+      a.frame();
+    }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, clicks, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("sigil-menu.png");
+  a.pick("Sigil");
+  check(song::isSg(mod()) && E() && E()->sigil(), "a Sigil is added, its shape and controls show");
+  if (!E() || !E()->sigil()) return;
+  a.settle(2);
+  a.png("sigil-empty.png");
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  mapTo("freq");
+  mapTo("q");
+  check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "x" && mod().get("routes").at(1).get("at").str() == "y", "the first output follows X, the second Y");
+  // it rests, moves under the pointer, and follows the song
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(2);
+  uint64_t d0 = E()->sigil()->drawn;
+  a.settle(1);
+  check(E()->sigil()->drawn == d0, "stopped and untouched it rests");
+  const SkPoint mid = E()->sigil()->winRect().center();
+  a.app->pointer({PointerEvent::Move, mid.x(), mid.y()});
+  a.settle(1);
+  const uint64_t dh = E()->sigil()->drawn - d0;
+  check(dh > 15 && dh <= 33, "under the pointer it moves, at most 30 pictures a second (" + std::to_string(dh) + ")");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  A->play(0);
+  a.settle(1);
+  d0 = E()->sigil()->drawn;
+  a.settle(1);
+  const uint64_t dp = E()->sigil()->drawn - d0;
+  const song::SgOut o0 = song::sgOut(mod(), 0);
+  const auto now = E()->sigil()->dot(0).at, want = song::sgPlace(mod(), &o0, A->beatNow(), a.song()->tempo.secOf(A->beatNow()));
+  check(dp > 10 && dp <= 33 && std::fabs(now.x - want.x) < .1 && std::fabs(now.y - want.y) < .1, "playing it stands at the song's own place, at most 30 pictures a second (" + std::to_string(dp) + ")");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.live && L.mod.lo < -.3 && L.mod.hi > .3, "the knob shows the range and where it is now");
+  a.png("sigil-play.png");
+  A->stop();
+  a.settle(.5);
+  // an output: its value, speed, centre and place ahead
+  hit(E(), song::kSgValues[0].tip);
+  a.pick("Diagonal");
+  check(mod().get("routes").at(0).get("at").str() == "g", "an output follows the Diagonal");
+  hit(E(), "How many times as fast as the dot this knob travels");
+  a.pick("4\xC3\x97");
+  check(mod().get("routes").at(0).get("x").num() == 2, "four times as fast as the dot");
+  if (auto* v = in(E(), "depth on Ahead")) { const SkPoint c = v->winRect().center(); drag({c, {c.x() + 10, c.y()}, {c.x() + 21, c.y()}}); }
+  check(std::fabs(mod().get("routes").at(0).get("s").num() - .25) < .02, "a quarter lap ahead (" + std::to_string(mod().get("routes").at(0).get("s").num()) + ")");
+  if (auto* v = in(E(), "depth on Centre")) { const SkPoint c = v->winRect().center(); drag({c, {c.x() + 5, c.y()}, {c.x() + 11, c.y()}}); }
+  check(mod().get("routes").at(0).get("c").num() > .15, "its centre moves up (" + std::to_string(mod().get("routes").at(0).get("c").num()) + ")");
+  a.png("sigil-outputs.png");
+  // ---- how the dot moves
+  hit(E(), "How the dot travels");
+  a.settle(2);
+  a.png("sigil-movement.png");
+  hit(E(), "Which way the dot travels");
+  a.pick("Back and forth");
+  check(mod().get("p").get("dir").str() == "p", "the dot goes back and forth");
+  hit(E(), "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz");
+  check(!mod().get("p").get("syn").boolean() && E()->dial("hz") && !E()->dial("sync"), "Free has a speed in Hz");
+  hit(E(), "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz");
+  auto turn = [&](const char* key, float by) { const SkPoint c = E()->dial(key)->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
+  const double sync0 = num("sync");
+  turn("sync", 30);
+  check(num("sync") < sync0, "Speed turned up: a lap is shorter (" + std::to_string(sync0) + " to " + std::to_string(num("sync")) + " beats)");
+  auto noteLength = [&](const char* key, const char* kind, const char* name) {
+    a.click(E()->dial(key)->winRect().center(), 1);
+    check(a.find("Show automation") && a.find("Modulate with") && a.find("Note length"), std::string("the menu of ") + key + " has its lane, the modulators and the note lengths");
+    for (const char* w : {"Note length", kind}) if (auto* v = a.find(w)) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
+    a.png(std::string("sigil-note-") + key + ".png");
+    a.pick(name);
+    a.settle(.5);
+  };
+  noteLength("sync", "Dotted", "1/4 dotted");
+  check(!mod().get("p").get("syn").boolean() && std::fabs(num("hz") - 4 / 3.0) < 1e-6 && E()->dial("hz") && E()->dial("hz")->format(E()->dial("hz")->value()) == "1/4D", "a lap of a dotted quarter, which its own list does not have, is held in Hz and reads 1/4D");
+  noteLength("hz", "Note length", "1/2");
+  check(mod().get("p").get("syn").boolean() && num("sync") == 2 && E()->dial("sync"), "a lap of 1/2 is its own time again");
+  turn("re", 60);
+  check(num("re") > .1, "it waits at the corners");
+  // ---- a dial of the Sigil is a knob: its menu, its lane, another modulator on it
+  a.click(E()->dial("turn")->winRect().center(), 1);
+  a.png("sigil-dial-menu.png");
+  check(a.find("Show automation") && a.find("Back to the default"), "right click on one of its dials opens a knob's menu");
+  a.pick("Show automation");
+  const std::string sid(mod().get("id").str()), lane = "p:m:ta:" + sid + ":turn";
+  bool shown = false;
+  for (auto& l : a.song()->tracks[0].lanes) shown = shown || l.key == lane;
+  check(shown, "Show automation opens its lane");
+  a.settle(1);
+  a.click(E()->dial("turn")->winRect().center(), 1);
+  if (auto* v = a.find("Modulate with")) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
+  a.png("sigil-dial-mods.png");
+  a.pick("New LFO");
+  check(mods().size() == 2 && mods().at(1).get("type").str() == "lfo" && mods().at(1).get("routes").at(0).get("pid").str() == "m:ta:" + sid + ":turn", "a new LFO moves its Turn");
+  a.settle(.5);
+  check(E()->dial("turn") && E()->dial("turn")->look().mod && E()->dial("turn")->look().lo < -.3, "the dial shows how far");
+  a.png("sigil-modulated.png");
+  // the Sigil moves the LFO? That LFO moves the Sigil: refused
+  { const size_t n = mod().get("routes").size(); D->openModulators("f1"); a.settle(); D->modulatorsView()->select(0); a.settle(); D->modulatorsView()->addPid("m:ta:" + std::string(mods().at(1).get("id").str()) + ":amt"); a.settle(); check(mod().get("routes").size() == n, "a circle of modulators is refused"); a.png("sigil-tab.png"); D->openModulators("f1"); a.settle(); }
+  // ---- the shape, and drawing one
+  hit(E(), "The shape, and drawing your own");
+  hit(E(), "The shape the dot travels on");
+  a.png("sigil-shapes.png");
+  a.pick("Star");
+  check(mod().get("p").get("sa").str() == "star", "a star");
+  a.settle(2);
+  a.png("sigil-shape.png");
+  hit(E(), "Draw your own shape in the picture, or move its points");
+  check(E()->sigil()->drawing() == 'a' && E()->sigil()->points().size() == 20, "the star's ten corners are its points (" + std::to_string(E()->sigil()->points().size() / 2) + ")");
+  a.png("sigil-draw-star.png");
+  auto at = [&](double x, double y) { const SkPoint p = E()->sigil()->toView(x, y); const SkRect r = E()->sigil()->winRect(); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
+  drag({at(0, 1), at(.1, .8), at(.3, .6)});
+  check(mod().get("p").get("sa").str() == "own" && mod().get("p").get("da").size() == 20 && std::fabs(mod().get("p").get("da").at(0).num() - .3) < .03, "a dragged corner makes it an own shape");
+  check(in(E(), "The shape the dot travels on") && song::sgShapeName(mod().get("p"), 'a') == "Own drawing", "and its name says so");
+  { std::vector<SkPoint> l; for (int i = 0; i <= 60; ++i) { const double t = i / 60.0 * 2 * 3.14159265; l.push_back(at(.5 * std::sin(t) * (1 + .5 * std::cos(3 * t)) - .02, .5 * std::cos(t) * (1 + .5 * std::cos(3 * t)) - .13)); } drag(l); }
+  const size_t pts = E()->sigil()->points().size() / 2;
+  check(pts > 8 && pts <= 64 && mod().get("p").get("da").size() == pts * 2, "a line drawn on the ground is the new shape (" + std::to_string(pts) + " points)");
+  a.png("sigil-drawn.png");
+  { const auto xy = E()->sigil()->points(); const SkPoint p = at(xy[4], xy[5]); drag({p, p}, 2); }
+  check(E()->sigil()->points().size() / 2 == pts - 1, "a double-click takes a point away");
+  a.settle(.6);  // (edits within 0.3 s of each other are one step)
+  { const auto xy = E()->sigil()->points(); size_t best = 0; double most = 0; for (size_t i = 0; i + 3 < xy.size(); i += 2) if (const double d = std::hypot(xy[i] - xy[i + 2], xy[i + 1] - xy[i + 3]); d > most) { most = d; best = i; } const SkPoint p = at((xy[best] + xy[best + 2]) / 2, (xy[best + 1] + xy[best + 3]) / 2); drag({p, p}, 2); }
+  check(E()->sigil()->points().size() / 2 == pts, "on the line it adds one");
+  a.settle(.6);
+  a.song()->undo(); A->edited(true); a.settle();
+  check(E()->sigil()->points().size() / 2 == pts - 1, "Undo works on a drawing");
+  hit(E(), "Draw your own shape in the picture, or move its points");
+  hit(E(), "The shape that Morph goes to");
+  a.pick("Heart");
+  turn("mo", 75);
+  check(mod().get("p").get("sb").str() == "heart" && num("mo") > .2, "a second shape, and Morph on the way to it");
+  a.settle(2);
+  a.png("sigil-morph.png");
+  hit(E(), "Ready-made movements. Your outputs and your drawings stay as they are");
+  a.png("sigil-presets.png");
+  a.pick("Pyramid steps");
+  check(mod().get("p").get("sa").str() == "pyramid" && mod().get("p").get("da").size() == (pts - 1) * 2 && mod().get("routes").size() == 2, "a ready-made movement keeps the outputs and the drawing");
+  hit(E(), "The knobs it moves");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 8, "at most eight outputs");
+  D->openModulators("f1");
+  a.settle();
+  A->play(0);
+  a.settle(1.5);
+  a.png("sigil-eight.png");
+  A->stop();
+  std::string err;
+  check(a.song()->save(out + "/sigil.421", err), "the song saves");
+  song::Song b;
+  check(b.open(out + "/sigil.421", err) && b.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && b.value().get("tracks").at(0).get("mods").at(0).get("p").get("da").size() == (pts - 1) * 2, "and opens again with all of it " + err);
+}
+
+void testWeather(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+  auto mod = [&] { return mods().at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center(), 0);
+  };
+  auto drag = [&](std::vector<SkPoint> to, int clicks = 1) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) {
+      a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, clicks, 0});
+      a.settle(.1);
+    }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, clicks, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("weather-menu.png");
+  a.pick("Weather");
+  check(song::isWt(mod()) && E() && E()->weather(), "a Weather is added, its map and forecast show");
+  if (!E() || !E()->weather()) return;
+  auto W = [&] { return E()->weather(); };
+  a.settle(2);
+  a.png("weather-empty.png");
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  mapTo("freq");
+  mapTo("q");
+  check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "wind" && mod().get("routes").at(1).get("at").str() == "warm", "the first output gets the wind, the second the warmth");
+  // it rests, moves under the pointer, and follows the song
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(2);
+  uint64_t d0 = W()->drawn;
+  a.settle(1);
+  check(W()->drawn == d0, "stopped and untouched it rests");
+  const SkPoint mid = W()->winRect().center();
+  a.app->pointer({PointerEvent::Move, mid.x(), mid.y()});
+  a.settle(1);
+  const uint64_t dh = W()->drawn - d0;
+  check(dh > 15 && dh <= 33, "under the pointer it moves, at most 30 pictures a second (" + std::to_string(dh) + ")");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  A->play(0);
+  a.settle(1);
+  d0 = W()->drawn;
+  a.settle(1);
+  const uint64_t dp = W()->drawn - d0;
+  const double b = A->beatNow(), want = song::wtWay(mod().get("p"), b, a.song()->tempo.secOf(b));
+  check(dp > 10 && dp <= 33 && std::fabs(W()->sight().t - want) < .02, "playing it stands at the song's own place, at most 30 pictures a second (" + std::to_string(dp) + ")");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.live && L.mod.hi > .3, "the knob shows the range and where it is now");
+  a.png("weather-play.png");
+  A->stop();
+  a.settle(.5);
+  // the cross and the forecast in the hand
+  auto at = [&](double x, double y) { const SkRect r = W()->winRect(), m = W()->map(); return SkPoint{r.left() + (float)x * m.width(), r.top() + (1 - (float)y) * m.height()}; };
+  drag({at(.5, .4), at(.4, .5), at(.25, .7)});
+  check(std::fabs(num("px") - .25) < .02 && std::fabs(num("py") - .7) < .02, "a drag on the map moves the place");
+  a.settle(.6);
+  { const SkRect r = W()->winRect(), f = W()->forecast(); const SkPoint c{r.left() + f.centerX(), r.centerY()}; drag({c, {c.x() - 20, c.y()}, {c.x() - 45, c.y()}}); }
+  const double ph = num("ph");
+  check(ph > .5 && ph < 2, "a drag on the forecast brings the weather earlier (" + std::to_string(ph) + " lows)");
+  a.settle(.6);
+  a.song()->undo(); A->edited(true); a.settle();
+  check(num("ph") == 0 && std::fabs(num("px") - .25) < .02, "one step of Undo each");
+  a.png("weather-place.png");
+  // a pull on the map while the lanes record: both lanes, one step
+  const std::string id(mod().get("id").str()), lx = "m:ta:" + id + ":px", ly = "m:ta:" + id + ":py";
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+  A->play(0);
+  a.settle(.3);
+  { std::vector<SkPoint> l; for (int i = 0; i <= 16; ++i) l.push_back(at(.25 + i * .03, .7 - i * .03)); drag(l); }
+  a.settle(.3);
+  A->stop();
+  a.settle(.3);
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  auto& PA = a.song()->pauto;
+  check(PA.count(lx) && PA.count(ly) && PA[lx].size() > 2 && PA[ly].size() > 2, "a pull while the song records writes both lanes");
+  if (PA.count(lx) && PA.count(ly) && !PA[lx].empty() && !PA[ly].empty()) {
+    double x1 = 0, y1 = 1;
+    for (auto& p : PA[lx]) x1 = std::max(x1, p.v);
+    for (auto& p : PA[ly]) y1 = std::min(y1, p.v);
+    check(std::fabs(x1 - .73) < .03 && std::fabs(y1 - .22) < .03 && std::fabs(PA[lx].front().b - PA[ly].front().b) < .1, "from the same moment, as far as the hand went (" + std::to_string(x1) + ", " + std::to_string(y1) + ")");
+  }
+  a.png("weather-recorded.png");
+  a.song()->undo(); A->edited(true); a.settle();
+  check(!PA.count(lx) && !PA.count(ly), "and one Undo takes both away");
+  // an output
+  hit(E(), song::kWtValues[0].tip);
+  a.png("weather-values.png");
+  a.pick("Drops");
+  check(mod().get("routes").at(0).get("at").str() == "drops", "an output gets single drops");
+  if (auto* v = in(E(), "depth on Ahead")) { const SkPoint c = v->winRect().center(); drag({c, {c.x() + 20, c.y()}, {c.x() + 42, c.y()}}); }
+  check(std::fabs(mod().get("routes").at(0).get("s").num() - .5) < .03, "half a low ahead (" + std::to_string(mod().get("routes").at(0).get("s").num()) + ")");
+  // the tabs
+  hit(E(), "How stormy it is and how fast it passes");
+  a.settle(1);
+  a.png("weather-weather.png");
+  auto turn = [&](const char* key, float by) { ui::View* v = E()->dial(key); check(v, std::string("a dial ") + key); if (!v) return; const SkPoint c = v->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
+  turn("storm", 60);
+  check(num("storm") > .7, "Storm is turned up");
+  const double s0 = num("sync");
+  turn("sync", 40);
+  check(num("sync") < s0, "Pace turned up: a low passes faster");
+  hit(E(), "The next sky");
+  check(num("sky") == 31, "the next sky");
+  hit(E(), "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz");
+  check(E()->dial("hz") && !E()->dial("sync"), "Free has a speed in Hz");
+  hit(E(), "Where it is listened to, and the single drops");
+  a.settle(1);
+  check(E()->dial("px") && E()->dial("py") && E()->dial("dlen"), "the place and the drops have dials");
+  hit(E(), "The grid that single drops fall on");
+  a.pick("1/8");
+  check(num("dg") == .5, "drops on eighths");
+  hit(E(), "Drops fall a little after the grid, never twice the same way, but the same each time the song plays");
+  check(mod().get("p").get("lo").boolean(), "and a little loose");
+  a.png("weather-drops.png");
+  // the drops as notes: on an empty track over the loop
+  {
+    song::Song& S = *a.song();
+    const size_t n = S.tracks.size();
+    for (size_t t = 0; t < n; ++t) {
+      if (S.tracks[t].kind == "audio" || S.tracks[t].bus || S.tracks[t].group) continue;
+      std::string why;
+      Value rainy = fm::objWith(mod(), fm::key("p"), fm::objWith(mod().get("p"), fm::key("syn"), Value::boolean(true)));
+      const std::string id = song::wtNotes(S, (int)t, rainy, 400, 464, &why);
+      const auto N = id.empty() ? std::vector<song::Song::ENote>() : S.clipNotes(id);
+      bool on = !N.empty();
+      for (auto& q : N) on = on && song::wtValue(rainy, {al::weather::DROPS}, 400 + q.s + .02, S.tempo.secOf(400 + q.s + .02)) > (q.v - .3) / .65 * .5;
+      check(on && N.size() > 5, "the drops as notes fall where the forecast has them, " + std::to_string(N.size()) + " in 16 bars " + why);
+      check(song::wtNotes(S, (int)t, rainy, 410, 420, &why).empty() && !why.empty(), "and never over a clip");
+      S.undo();
+      int ti, ci;
+      check(!S.findClip(id, ti, ci), "one Undo takes them away");
+      break;
+    }
+    A->edited(true);
+    a.settle();
+  }
+  hit(E(), "Ready-made weather. Your outputs stay as they are");
+  a.png("weather-presets.png");
+  a.pick("Hurricane");
+  check(num("storm") == 1 && mod().get("routes").size() == 2, "a ready-made weather keeps the outputs");
+  hit(E(), "The knobs it moves");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 8, "at most eight outputs");
+  a.png("weather-tab.png");
+  D->openModulators("f1");
+  a.settle();
+  A->play(0);
+  a.settle(1.5);
+  a.png("weather-eight.png");
+  A->stop();
+  std::string err;
+  check(a.song()->save(out + "/weather.421", err), "the song saves");
+  song::Song c;
+  check(c.open(out + "/weather.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && c.value().get("tracks").at(0).get("mods").at(0).get("p").get("sky").num() == num("sky"), "and opens again with all of it " + err);
+}
+
+// ---- the Tide modulator: water with a float for every knob
+void testTide(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center());
+  };
+  auto drag = [&](std::vector<SkPoint> to) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, 1, 0});
+    for (size_t i = 1; i < to.size(); ++i) { a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, 1, 0}); a.frame(); }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, 1, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("tide-menu.png");
+  a.pick("Tide");
+  check(song::isTm(mod()) && E() && E()->tide(), "a Tide is added, its water and controls show");
+  if (!E() || !E()->tide()) return;
+  a.settle(2);
+  a.png("tide-empty.png");
+  for (const char* key : {"freq", "q"}) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); }
+  const Value R = mod().get("routes");
+  check(R.size() == 2 && R.at(0).get("at").str() == "h" && std::fabs(R.at(0).get("s").num() - R.at(1).get("s").num()) > .3, "two floats, far from each other");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(2);
+  uint64_t d0 = E()->tide()->drawn;
+  a.settle(1);
+  check(E()->tide()->drawn == d0, "stopped and untouched the water rests");
+  A->play(0);
+  a.settle(1);
+  d0 = E()->tide()->drawn;
+  a.settle(1);
+  const uint64_t dp = E()->tide()->drawn - d0;
+  const double v = E()->tide()->value(0), want = al::tidemod::value(song::tmSea(mod().get("p")), song::tmOut(mod(), 0).s, song::tmCycles(mod().get("p"), A->beatNow(), 0), 0, 0);
+  check(dp > 10 && dp <= 33 && std::fabs(v - want) < .1, "playing it stands at the song's own place, at most 30 pictures a second (" + std::to_string(dp) + ")");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.live && L.mod.lo < -.3 && L.mod.hi > .3, "the knob shows the range and where it is now");
+  a.png("tide-play.png");
+  A->stop();
+  a.settle(.5);
+  // a float dragged along the water, and the water itself
+  auto at = [&](SkPoint p) { const SkRect r = E()->tide()->winRect(); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
+  const double s0 = mod().get("routes").at(0).get("s").num();
+  const SkPoint f = at(E()->tide()->floatAt(0));
+  drag({f, {f.x() + 15, f.y()}, {f.x() + 42, f.y()}});
+  check(std::fabs(mod().get("routes").at(0).get("s").num() - s0 - .2) < .02, "a dragged float has a new place (" + std::to_string(mod().get("routes").at(0).get("s").num()) + ")");
+  const double ph0 = num("ph");
+  const SkPoint free = at({120, 150});
+  drag({free, {free.x() + 10, free.y() - 5}, {free.x() + 30, free.y() - 15}});
+  check(num("ph") != ph0 && num("lv") > .1, "the dragged water has another start and level (" + std::to_string(num("ph")) + ", " + std::to_string(num("lv")) + ")");
+  hit(E(), song::kTmValues[0].tip);
+  a.pick("Over the line");
+  check(mod().get("routes").at(0).get("at").str() == "o", "an output only follows what is over the line");
+  hit(E(), "Pitch and frequency knobs move in steps of the song's scale, counted from where the knob stands. The song needs a key");
+  check(mod().get("p").get("key").boolean(), "In key");
+  a.png("tide-outputs.png");
+  hit(E(), "How the waves run");
+  a.settle(1);
+  a.png("tide-water.png");
+  auto turn = [&](const char* key, float by) { const SkPoint c = E()->dial(key)->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
+  for (const char* key : {"sync", "wa", "ri", "de", "re", "lv", "ph", "q", "amt"}) check(E()->dial(key), std::string("its dial ") + key);
+  const double wa0 = num("wa");
+  turn("wa", 40);
+  check(num("wa") > wa0, "more waves");
+  hit(E(), "Which way the waves run");
+  a.pick("To the left");
+  check(mod().get("p").get("dir").str() == "l", "they run to the left");
+  hit(E(), "Notes or a sound throw stones in, and their rings move the knobs");
+  turn("st", 80);
+  check(num("st") > .2, "stones");
+  hit(E(), "What throws the stones");
+  a.pick("Every hit in a sound");
+  check(mod().get("p").get("by").str() == "s" && in(E(), "The track whose hits throw the stones"), "a sound throws them");
+  a.settle(1);
+  a.png("tide-stones.png");
+  hit(E(), "Ready-made waters. Your outputs stay as they are");
+  a.png("tide-presets.png");
+  a.pick("Standing wave");
+  check(num("re") == 1 && mod().get("routes").size() == 2, "a ready-made water keeps the outputs");
+  hit(E(), "The knobs it moves, a float for each");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 8, "at most eight floats");
+  D->openModulators("f1");
+  a.settle();
+  A->play(0);
+  a.settle(1.5);
+  a.png("tide-eight.png");
+  A->stop();
+  std::string err;
+  check(a.song()->save(out + "/tide.421", err), "the song saves");
+  song::Song b;
+  check(b.open(out + "/tide.421", err) && b.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && b.value().get("tracks").at(0).get("mods").at(0).get("p").get("re").num() == 1, "and opens again with all of it");
+}
+
+void testMorph(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* D = a.dock();
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+  auto dots = [&] { return mod().get("p").get("dots"); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) { ui::View* v = in(root, what); check(v, "there is \"" + what + "\""); if (v) a.click(v->winRect().center(), 0); a.settle(); };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.pick("Morph pad");
+  check(song::isMp(mod()) && E() && E()->morph(), "a Morph pad is added");
+  if (!E() || !E()->morph()) return;
+  a.settle(1);
+  a.png("morph-empty.png");
+  auto at = [&](double x, double y) { const SkPoint q = E()->morph()->toView(x, y); const SkRect r = E()->morph()->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
+  auto press = [&](std::vector<SkPoint> to, int clicks = 1, int button = 0) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), button, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) { a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), button, clicks, 0}); a.settle(.05); }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), button, clicks, 0});
+    a.settle();
+  };
+  const double f0 = a.param(0, 0, "freq").num();
+  press({at(.2, .8)});
+  press({at(.2, .8)}, 2);
+  check(dots().size() == 1 && std::fabs(num("px") - .2) < .02 && std::fabs(num("py") - .8) < .02, "a double-click keeps the sound as a dot there");
+  P()->setValue("freq", f0 > 2000 ? 300 : 6000);
+  a.settle();
+  press({at(.8, .25)});
+  press({at(.8, .25)}, 2);
+  check(dots().size() == 2 && mod().get("routes").size() == 1 && std::fabs(a.param(0, 0, "freq").num() - f0) < f0 * .001, "the changed device is the second dot, its own dial is back");
+  const uint64_t d0 = E()->morph()->drawn;
+  a.settle(1);
+  check(E()->morph()->drawn == d0, "untouched it rests");
+  press({at(.8, .25), at(.6, .4), at(.5, .5)});
+  check(std::fabs(num("px") - .5) < .02 && std::fabs(num("py") - .5) < .02 && dots().size() == 2, "dragged from a dot the finger glides away from it");
+  a.png("morph-two.png");
+  press({at(.2, .8), at(.15, .6)});
+  check(std::fabs(dots().at(0).get("x").num() - .15) < .02 && std::fabs(num("px") - .5) < .02, "a dot is dragged, the finger stays");
+  press({at(.15, .6)});
+  check(std::fabs(num("px") - .15) < .02, "a click on a dot takes the finger there");
+  hit(E(), "Five dots at once: from the device's own presets, or variations of the sound as it is now");
+  a.png("morph-menu.png");
+  a.pick("Cousins");
+  check(dots().size() == 5 && mod().get("routes").size() >= 2, "Fill the pad makes five dots");
+  press({at(.5, .5), at(.62, .55), at(.7, .6)});
+  a.app->pointer({PointerEvent::Move, 1500, 200});
+  a.settle(.5);
+  a.png("morph-five.png");
+  press({at(.12, .15)}, 1, 1);
+  check(a.find("Store this sound here") && a.find("Rename"), "right click on a dot has its menu");
+  a.pick("Remove");
+  check(dots().size() == 4, "Remove takes the dot away");
+}
+
+void testWeb(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+  auto mod = [&] { return mods().at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center(), 0);
+  };
+  auto drag = [&](std::vector<SkPoint> to, int clicks = 1) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) {
+      a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, clicks, 0});
+      a.settle(.1);
+    }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, clicks, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("web-menu.png");
+  a.pick("Web");
+  check(song::isWb(mod()) && E() && E()->web(), "a Web is added, its net shows");
+  if (!E() || !E()->web()) return;
+  auto W = [&] { return E()->web(); };
+  a.settle(2);
+  a.png("web-empty.png");
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  mapTo("freq");
+  mapTo("q");
+  check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("kn").num() == 1 && mod().get("routes").at(1).get("kn").num() == 2, "every output hangs on a knot of its own");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(12);
+  uint64_t d0 = W()->drawn;
+  a.settle(1);
+  check(W()->drawn == d0, "stopped and untouched it rests");
+  a.png("web-rest.png");
+  // pull a knot, hold it, let go
+  auto at = [&](int k) { const auto N = song::wbNet(mod().get("p")); const auto p = W()->knot(k); const SkPoint q = W()->toView(N->x[k] + p.x, N->y[k] + p.y); const SkRect r = W()->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  {
+    const SkPoint c = at(1);
+    a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+    a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+    for (int i = 1; i <= 10; ++i) { a.app->pointer({PointerEvent::Move, c.x() + i * 4, c.y() - i * 2, 0, 1, 0}); a.frame(); }
+    a.settle(.6);
+    check(W()->held() == 1 && std::fabs(W()->knot(1).x - .25) < .01 && std::fabs(W()->knot(1).y - .125) < .01, "a pulled knot stays in the hand (" + std::to_string(W()->knot(1).x) + ")");
+    check(W()->knot(2).x > .01 && W()->knot(2).x < .24, "its neighbour follows (" + std::to_string(W()->knot(2).x) + ")");
+    a.png("web-pulled.png");
+    d0 = W()->drawn;
+    a.app->pointer({PointerEvent::Up, c.x() + 40, c.y() - 20, 0, 1, 0});
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    double low = 0;
+    for (int i = 0; i < 90; ++i) { a.frame(); low = std::min(low, W()->knot(1).x); }
+    check(W()->held() < 0 && low < -.08, "let go, it swings to the other side (" + std::to_string(low) + ")");
+    const uint64_t n = W()->drawn - d0;
+    check(n > 20 && n <= 50, "at most 30 pictures a second (" + std::to_string(n) + ")");
+    a.app->pointer({PointerEvent::Move, 900, 300});  // under the pointer the beat goes on plucking it, as a preview
+    a.settle(12);
+    d0 = W()->drawn;  // (the hand's pull of .25 is gone; the beat's last pluck stands where the preview stopped)
+    a.settle(1);
+    check(W()->drawn == d0 && std::fabs(W()->knot(1).x) < .02, "and then all of it rests (" + std::to_string(W()->drawn - d0) + " pictures, " + std::to_string(W()->knot(1).x) + ")");
+    check(!a.song()->pauto.size(), "nothing was written");
+  }
+  {
+    const SkPoint c = at(3);  // (App::click waits until the knot is on its way back)
+    a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+    a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, c.x(), c.y(), 0, 1, 0});
+  }
+  double most = 0;
+  for (int i = 0; i < 60; ++i) { a.frame(); most = std::max(most, std::hypot(W()->knot(3).x, W()->knot(3).y)); }
+  check(most > .12 && W()->held() < 0, "a click plucks a knot (" + std::to_string(most) + ")");
+  a.settle(8);
+  // while the song records, a pull is written
+  const std::string id(mod().get("id").str());
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+  A->play(0);
+  a.settle(.4);
+  {
+    const SkPoint c = at(2);
+    std::vector<SkPoint> l;
+    for (int i = 0; i <= 12; ++i) l.push_back({c.x() - i * 3, c.y() + i});
+    drag(l);
+  }
+  a.settle(.5);
+  A->stop();
+  a.settle(.3);
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  auto& PA = a.song()->pauto;
+  auto lane = [&](const char* k) { const auto i = PA.find("m:ta:" + id + ":" + k); return i == PA.end() ? std::vector<song::Pt>() : i->second; };
+  check(lane("gk").size() >= 4 && lane("gx").size() >= 2 && lane("gy").size() >= 2, "a pull while the song records writes the hand in three lanes (" + std::to_string(lane("gk").size()) + ", " + std::to_string(lane("gx").size()) + ")");
+  if (lane("gk").size() >= 4) {
+    double top = 0;
+    for (auto& p : lane("gk")) top = std::max(top, p.v);
+    check(top == 3 / 16.0 && lane("gk").front().v == 0 && lane("gk").back().v == 0, "on the knot that was held, and nowhere before or after");
+    double low = 1;
+    for (auto& p : lane("gx")) low = std::min(low, p.v);
+    check(low < .42 && low > .3, "as far as it was pulled (" + std::to_string(low) + ")");
+  }
+  a.png("web-recorded.png");
+  a.song()->undo(); A->edited(true); a.settle();
+  check(!PA.size(), "one Undo takes the pull away");
+  A->play(0);
+  a.settle(2.2);
+  a.png("web-play.png");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.hi > .3, "the knob shows how far it goes");
+  A->stop();
+  a.settle(1);
+  // the outputs, the net, who plucks
+  hit(E(), "The knot this knob hangs on");
+  a.pick("Knot 6");
+  check(mod().get("routes").at(0).get("kn").num() == 5, "an output hangs on knot 6");
+  hit(E(), song::kWbValues[0].tip);
+  a.pick("Up and down");
+  check(mod().get("routes").at(0).get("at").str() == "y", "and follows it up and down");
+  hit(E(), "The net, and how it swings");
+  a.settle(1);
+  a.png("web-net.png");
+  hit(E(), "What the net is tied like");
+  a.png("web-nets.png");
+  a.pick("Net");
+  hit(E(), "How many knots the net has");
+  a.pick("16 knots");
+  check(mod().get("p").get("net").str() == "mesh" && num("num") == 16, "a net of sixteen knots");
+  check(E()->dial("sync") && E()->dial("sw") && E()->dial("ho") && E()->dial("wi"), "the net has its dials");
+  E()->setNote(*dev::modTime("web", "hz"), .5);
+  a.settle();
+  check(mod().get("p").get("syn").boolean() && num("sync") == .5, "a note length from the right-click menu is the net's own");
+  hit(E(), "Who plucks it");
+  hit(E(), "Who plucks the net besides your hand");
+  a.png("web-who.png");
+  a.pick("A sound plucks");
+  check(mod().get("p").get("by").str() == "s" && in(E(), "The track whose hits pluck the net"), "a sound plucks it, its track can be chosen");
+  a.settle(1);
+  a.png("web-plucks.png");
+  hit(E(), "The knobs it moves");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 16, "sixteen outputs (" + std::to_string(mod().get("routes").size()) + ")");
+  a.png("web-tab.png");
+  D->openModulators("f1");
+  a.settle();
+  for (const auto& [pre, name] : song::wbPresets()) {
+    hit(E(), "Ready-made webs. Your outputs stay as they are");
+    a.pick(name);
+    a.settle(.6);
+    a.png(("web-pre-" + pre + ".png").c_str());
+  }
+  check(mod().get("routes").size() == 16, "ready-made webs keep the outputs");
+  std::string err;
+  check(a.song()->save(out + "/web.421", err), "the song saves");
+  song::Song c;
+  check(c.open(out + "/web.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 16, "and opens again with all of it " + err);
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false, chain = false;
+  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false, tide = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
     else if (std::string(argv[i]) == "--float") floating = true;  // only the floating panels
     else if (std::string(argv[i]) == "--chain") chain = true;  // only the scrolling of the devices
+    else if (std::string(argv[i]) == "--sigil") sigil = true;  // only the Sigil modulator
+    else if (std::string(argv[i]) == "--weather") weather = true;  // only the Weather modulator
+    else if (std::string(argv[i]) == "--tide") tide = true;  // only the Tide modulator
+    else if (std::string(argv[i]) == "--web") web = true;  // only the Web modulator
+    else if (std::string(argv[i]) == "--morph") morph = true;  // only the Morph pad
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -1935,11 +2678,21 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
+  if (sigil || weather || web || morph || tide) {
+    if (sigil) testSigil(out, file);
+    if (weather) testWeather(out, file);
+    if (web) testWeb(out, file);
+    if (tide) testTide(out, file);
+    if (morph) testMorph(out, file);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (pictures) {
     testPictureControls(out);
     testShaperCurve(out);
     testPicTools(out);
     testFxSteps(out);
+    testNoteLengths(out);
     testChordKeys(out);
     testKeystone(out);
     testVolumeShaper(out);
@@ -3000,10 +3753,15 @@ int main(int argc, char** argv) {
     song::Song b;
     check(b.open(out + "/vmap.421", err) && song::isVm(b.value().get("tracks").at(0).get("mods").at(0)), "and opens again with it " + err);
   }
+  if (gEngine <= 0) testSigil(out, file);
+  if (gEngine <= 0) testWeather(out, file);
+  if (gEngine <= 0) testWeb(out, file);
+  if (gEngine <= 0) testTide(out, file);
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testPicTools(out);
   if (gEngine <= 0) testFxSteps(out);
+  if (gEngine <= 0) testNoteLengths(out);
   if (gEngine <= 0) testChordKeys(out);
   if (gEngine <= 0) testKeystone(out);
   if (gEngine <= 0) testVolumeShaper(out);

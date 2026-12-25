@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "scene.h"
 #include "devices/pic_controls.h"
+#include "devices/note_lengths.h"
 #include "devices/panel.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
@@ -658,6 +660,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   } else {
     fUi.span = 0;
     if (fHeld.button) { fHeld.set(fS, {0, 0}, {0, 0}); sent(fHeld.keys); }
+    if (fHeld.letGo) { fHeld.letGo(fS); sent(fHeld.keys); }
     if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
     if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0 && k.rfind("n:", 0) != 0) onHold(k, 2);
     if (fHeld.click && !fPart && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);
@@ -991,21 +994,21 @@ class GroupTitle : public View {
 class ParamCard : public View {
  public:
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (x.th.flat) return;  // no box in the box: the controls stand on the device's panel
+    // a thin rounded line around the controls in every theme (Ilja, 25 Dec 2026: "otherwise, it looks too empty"); in the flat
+    // look nothing but the line, the panel's own grey goes on inside it
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(pageC(0xff1a1c23));
-    c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
+    if (!x.th.flat) c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.12f), 1));
   }
 };
 
-// the preset group (‹ name ›) on its own dark pill
+// the preset group (‹ name ›) in one dark box, in every theme (Ilja, 25 Dec 2026)
 class PresetPill : public View {
  public:
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (x.th.flat) return;
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
@@ -1220,13 +1223,14 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   // a balance between two names is a needle (docs/native-ui/controls.md): dry and wet, left and right
   d->dryWet = balanceParam(*q) == 1;
   if (balanceParam(*q) == 2) d->setSides("L", "R");
-  d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+  d->format = [this, q](float t) { return valueText(*q, t); };
   if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
-  if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
-  d->tip = q->label;
+  if (q->unit == "sdlM") d->format = [this, q](float t) { const std::string n = noteText(fS, *q, t); return !n.empty() ? n : delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
+  d->tip = q->says();
   d->onChange = [this, q](float t) {
     if (fSyncing) return;
     fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
+    fS.nl.erase(q->k);  // the hand lets the note length go
     fS.preset.clear();
     if (fD.type == "sdly") sync();
     fPic->invalidate();
@@ -1252,13 +1256,14 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
   s->color = fD.color;
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
-  s->format = [q](float t) { return q->format(q->fromNorm(t)); };
-  s->tip = q->label;
+  s->format = [this, q](float t) { return valueText(*q, t); };
+  s->tip = q->says();
   s->onChange = [this, q](float t) {
     if (fSyncing) return;
     double v = q->fromNorm(t);
     if (q->count) v = std::round(v);  // a slider has no clicks of its own: whole states only
     fS.v[q->k] = v;
+    fS.nl.erase(q->k);
     fS.preset.clear();
     fPic->invalidate();
     emit(q->k);
@@ -1273,7 +1278,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
 void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
   const std::string k = ch->k;
   auto* b = cr->add<Button>(ch->label);
-  b->tip = ch->label;
+  b->tip = ch->says();
   if (ch->check) {
     b->toggles();
     b->onClick = [this, ch, b] {
@@ -1977,7 +1982,7 @@ void DevicePanel::build() {
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);  // the preset box's own top: the body's 6, the card's 6, the pill's 1
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 12);  // the preset box's own top: the body's 6 and the card's 6
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
@@ -2151,6 +2156,56 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
   if (!items.empty()) openMenu(*window(), std::move(items), at);
 }
 
+// ---- Talavera's own sounds
+static std::vector<std::string> commaList(const std::string& s) {
+  std::vector<std::string> o;
+  for (size_t i = 0; i < s.size();) {
+    const size_t e = std::min(s.find(',', i), s.size());
+    if (e > i) o.push_back(s.substr(i, e - i));
+    i = e + 1;
+  }
+  return o;
+}
+
+void DevicePanel::soundsMenu(const ChoiceDef* ch, SkPoint at) {
+  if (!window()) return;
+  const std::vector<std::string> has = commaList(fS.s[ch->k]);
+  auto put = [this, ch](const std::vector<std::string>& ids) {
+    std::string s;
+    for (const std::string& i : ids) s += (s.empty() ? "" : ",") + i;
+    fS.s[ch->k] = s;
+    if (!s.empty()) fS.s["tiles"] = "own";
+    fS.preset.clear();
+    sync();
+    emit("c:" + ch->k);
+  };
+  std::vector<ui::MenuItem> items;
+  if (fHost && fHost->loadSample) items.push_back({"Load a file\xE2\x80\xA6", [this, put, has] {
+    fHost->loadSample([put, has](const std::string& id) { if (id.empty()) return; auto v = has; if (std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id); put(v); });
+  }});
+  if (fHost && fHost->samples) {
+    const auto all = fHost->samples();
+    if (!all.empty()) items.push_back(ui::MenuItem{"-"});
+    for (const auto& [id, name] : all) {
+      const bool in = std::find(has.begin(), has.end(), id) != has.end();
+      ui::MenuItem m{name, [put, has, id = id, in] { auto v = has; if (in) std::erase(v, id); else v.push_back(id); put(v); }};
+      m.check = true;
+      m.checked = in;
+      items.push_back(std::move(m));
+    }
+  }
+  if (!has.empty()) { items.push_back(ui::MenuItem{"-"}); items.push_back({"Take all out", [put] { put({}); }}); }
+  if (!items.empty()) openMenu(*window(), std::move(items), at);
+}
+
+void DevicePanel::tilesPicked(const std::string& key) {
+  if ((fD.type != "tala" && fD.type != "chim") || fD.inst || key != "c:tiles" || !window()) return;
+  const std::string t = fS.s["tiles"];
+  if (t == "track" && fS.keySrc.empty() && fKeyBtn && fHost && fHost->sidechainMenu) sidechainMenu();
+  if (t == "own" && fS.s["own"].empty())
+    for (auto& [k, b] : fChoices) if (k == "own") if (const ChoiceDef* ch = fD.choice(k)) { const SkRect r = b->winRect(); soundsMenu(ch, {r.left(), r.bottom() + 2}); }
+}
+
 // ---- the Volume Shaper (vol_shape.h)
 bool DevicePanel::keyed() const { return !fS.keySrc.empty() && (fD.type != "ftvs" || vshape::start(fS) != vshape::Start::Bars); }
 
@@ -2177,6 +2232,13 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
     const std::string n = fHost && fHost->trackLook ? fHost->trackLook(v).first : std::string();
     return n.empty() ? "missing track" : n;
   }
+  if (soundsChoice(ch->k)) {
+    const std::vector<std::string> ids = commaList(v);
+    if (ids.empty()) return {};
+    if (ids.size() > 1) return std::to_string(ids.size()) + " sounds";
+    if (fHost && fHost->samples) for (auto& [id, name] : fHost->samples()) if (id == ids[0]) return name;
+    return "missing sound";
+  }
   if (!ownList(ch->k) || fD.type != "ftvs") return {};
   if (ch->k == "nf") {
     if (v.empty()) return {};
@@ -2191,6 +2253,7 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   if (castChoice(ch->k)) { castMenu(ch, at); return; }
+  if (soundsChoice(ch->k)) { soundsMenu(ch, at); return; }
   if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
     std::vector<std::pair<std::string, std::string>> opts = ch->opts;
     const std::string says = choiceSays(ch);
@@ -2215,7 +2278,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   }
   if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
     auto now = fS.s.find(ch->k);
-    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone", [this, ch](std::string id) {
+    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone" || fD.type == "tide" || fD.type == "ntide" || fm::scene::songNotesFx(fD.type), [this, ch](std::string id) {
       fS.s[ch->k] = std::move(id);
       sync();
       emit("c:" + ch->k);
@@ -2294,7 +2357,15 @@ void DevicePanel::linkMenu(const std::string& key, SkPoint at) {
 void DevicePanel::runTool(const std::string& id) {
   const InstPic* pic = fPic->inst();
   std::vector<std::string> keys;
-  if (!pic || !pic->tool || !pic->tool(fD, fS, id, keys)) return;
+  if (!pic) return;
+  if (id == "copy" && pic->code && window()) {
+    window()->host().setClipboardText(pic->code(fS));
+    window()->notify("Code copied", 1);
+    return;
+  }
+  if (id == "paste" && pic->fromCode && window()) {
+    if (!pic->fromCode(fS, window()->host().clipboardText(), keys)) { window()->notify("No code to paste: copy one first", 2); return; }
+  } else if (!pic->tool || !pic->tool(fD, fS, id, keys)) return;
   fS.preset.clear();
   sync();
   fPic->invalidate();
@@ -2578,6 +2649,7 @@ void DevicePanel::sidechainMenu(const SkPoint* at) {
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
     if (fD.type == "ftvs") fS.s["trig"] = fS.keySrc.empty() ? "" : notes ? "note" : "audio";  // these two start by themselves unless told to listen
+    if ((fD.type == "tala" || fD.type == "chim") && !fS.keySrc.empty()) fS.s["tiles"] = "track";
     if (fD.type == "bhole") fS.s["trig"] = fS.keySrc.empty() ? "Onsets" : "Sidechain";
     sync();
     emit("sidechain");
@@ -2878,6 +2950,7 @@ void DevicePanel::emit(const std::string& k) {
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
   if (!fD.inst && fD.type == "pcorr" && ownNotesPicked(fD, fS, k)) sync();
   volShaped(k);
+  tilesPicked(k);
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }
@@ -2901,10 +2974,53 @@ void DevicePanel::showPad(int pad) {
 }
 
 void DevicePanel::setValue(const std::string& k, double v) {
+  if (k.rfind("band.", 0) == 0) { setBand(k, v); return; }
   fS.v[k] = v;
+  fS.nl.erase(k);
   fS.preset.clear();
   sync();
   emit(k);
+}
+
+// ---- note lengths (note_lengths.h)
+std::string DevicePanel::valueText(const ParamDef& q, float t) const {
+  const std::string n = noteText(fS, q, t);
+  return n.empty() ? q.format(q.fromNorm(t)) : n;
+}
+
+double DevicePanel::noteHeld(const std::string& k) const {
+  auto it = fS.nl.find(k);
+  const ParamDef* q = fD.param(k);
+  return it != fS.nl.end() && q && holdsNote(*q, fS.get(fD, k), it->second, picTempo()) ? it->second : 0;
+}
+
+void DevicePanel::setNote(const std::string& k, double beats) {
+  if (k.rfind("band.", 0) == 0) { setBand(k, noteValue(eqBandParam(k), beats, picTempo())); return; }
+  const ParamDef* q = fD.param(k);
+  if (!q || !noteFits(*q, beats, picTempo())) return;
+  auto hold = [&](const ParamDef& p, double b) {
+    fS.v[p.k] = std::clamp(noteValue(p, b, picTempo()), p.lo, p.hi);
+    fS.nl[p.k] = b;
+  };
+  // a device in its own rhythm list plays that, not the dial: the list hands the time over
+  const auto [list, open] = freeChoice(fD.type, k);
+  const bool frees = !list.empty() && fD.choice(list) && fS.s[list] != open;
+  if (frees && fD.type == "etape")  // both sides of the Echo Tape leave the list together: each keeps the length it played
+    for (auto [note, time] : {std::pair<const char*, const char*>{"note", "time"}, {"noteR", "timeR"}}) {
+      const int part = std::max(1, std::atoi(fS.s[note].c_str() + std::min<size_t>(2, fS.s[note].size())));
+      if (const ParamDef* p = fD.param(time)) hold(*p, 4.0 / part * (fS.s[list] == "dotted" ? 1.5 : fS.s[list] == "triplet" ? 2 / 3.0 : 1));
+    }
+  if (frees) fS.s[list] = open;
+  hold(*q, beats);
+  fS.preset.clear();
+  sync();
+  emit(frees ? "c:" + list : k);
+}
+
+void DevicePanel::freeNote(const std::string& k) {
+  if (!fS.nl.erase(k)) return;
+  sync();
+  emit("noteLen");
 }
 
 void DevicePanel::applyPreset(int i) {
@@ -3009,6 +3125,7 @@ void DevicePanel::updateLooks(bool moving) {
     fModsMove = fModsMove || (s->marks().mod && (s->marks().live || s->marks().shown));
   }
   if (asked) fCtl->changed();
+  if (fMods && modsOpen() && fMods->updateLooks(moving)) fModsMove = true;
 }
 
 bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {

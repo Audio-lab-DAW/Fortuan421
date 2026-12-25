@@ -5,6 +5,7 @@
 #include <cmath>
 #include <utility>
 #include <cstdio>
+#include <map>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -119,6 +120,7 @@ class SampleRow : public View {
   }
   const Sample& sample() const { return fS; }
   bool selected = false;
+  SkRect signBox() const { return SkRect::MakeXYWH(34, bounds().centerY() - 7, signWidth(Sign::Cassette, 14), 14); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
     SkPaint p;
@@ -145,14 +147,20 @@ class SampleRow : public View {
     r -= bpmW + 4;
     drawText(c, x, fmtBpm(fS.a.bpm), r, cy, bpmW, x.th.fs1, fFit.tempo == 1 ? x.th.ok : fFit.tempo == 0 ? x.th.warn : x.th.lab);
     if (kindW > 0) { r -= kindW + 4; drawText(c, x, fS.a.kind, r, cy, kindW, x.th.fs1, x.th.mut); }
-    float nameW = r - 30;
+    float nameW = r - 30, nx = 34;
+    if (fB->heard().on(fS.path)) {
+      const SkRect s = signBox();
+      drawSign(c, Sign::Cassette, {s.left(), s.top()}, s.height(), x.th.ink, fB->heard().turned());
+      nx += s.width() + 5;
+      nameW -= s.width() + 5;
+    }
     if (fScore >= 0) {
       char s[16];
       std::snprintf(s, sizeof s, "%d%%", (int)std::lround(fScore * 100));
       drawText(c, x, s, r - 40, cy, 38, x.th.fs1, x.th.accent);
       nameW -= 42;
     }
-    drawText(c, x, fS.name, 34, cy, nameW - 8, x.th.fs2, selected || x.th.flat ? x.th.ink : x.th.lab);
+    drawText(c, x, fS.name, nx, cy, nameW - 8, x.th.fs2, selected || x.th.flat ? x.th.ink : x.th.lab);
     if (fFit.ok) { p.setColor(x.th.ok); c->drawCircle(27, cy, 2.5f, p); }
   }
   bool pointer(const PointerEvent& e, SkPoint at) override {
@@ -210,14 +218,20 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   fBTempo = bar->add<FaceButton>(FaceButton::Tick, "", "At song tempo", [this] { songTempo = !songTempo; fBTempo->setOn(songTempo); });
   fBTempo->setOn(songTempo);
   fBTempo->tip = "Preview loops at the song's tempo";
-  bar->add<Button>("+ Folder", [this] {
+  auto* folder = bar->add<Button>("+ Folder", [this] {
     fHost.pickFolder([this](const std::string& d) {
       if (d.empty()) return;
       int n = fLib.addFolder(d);
       say("Added " + d + ": " + std::to_string(n) + " sounds");
       refresh();
     });
-  })->tip = "Add a folder of samples";
+  });
+  folder->tip = "Add a folder of samples";
+  if (compact) {
+    using dev::BrowseView;
+    constexpr auto bit = dev::BrowseLook::bit;
+    fSwitch = bar->add<dev::ViewSwitch>(bit(BrowseView::List) | bit(BrowseView::Columns) | bit(BrowseView::Pictures), false);
+  }
 
   View* body = add<View>();
   body->row().grow(1).gap(8).alignItems(3);
@@ -229,6 +243,29 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   fScroll->grow(1);
   fList = fScroll->content();
   fList->gap(1).padding(2);
+  if (compact) {  // the other views of the Browser: the same samples as cards, or by their folders
+    fCardScroll = body->add<ScrollView>();
+    fCardScroll->grow(1);
+    fCards = fCardScroll->content()->add<dev::BrowseList>(&fPics);
+    fColumns = body->add<dev::ColumnsView>(&fPics);
+    fColumns->grow(1);
+    fCards->help = fColumns->help = "Click to pick it, double-click to hear it, or drag it onto a track. The star makes it a favourite";
+    auto pick = [this](const std::string& path, int clicks) { focus(); select(path); if (clicks > 1) previewSelected(); };
+    auto drag = [this](const dev::BrowseItem& it, int phase, SkPoint win) { if (Sample s; onDrag && fLib.get(it.path, &s)) onDrag(s, phase, win); };
+    auto tags = [this](const dev::BrowseItem& it, SkPoint at) { if (Sample s; tagMenu && window() && fLib.get(it.path, &s)) openMenu(*window(), tagMenu(s), at); };
+    auto menu = [this](const std::string& path, SkPoint at) { select(path); rowMenu(path, at); };
+    fCards->onClick = [this, pick](int i, int clicks) { pick(std::string(fCards->at(i)->path), clicks); };
+    fCards->onDrag = drag;
+    fCards->onStar = [this](int i) { toggleFav(std::string(fCards->at(i)->path)); };
+    fCards->onDot = [this, tags](int i, SkPoint at) { tags(*fCards->at(i), at); };
+    fCards->onMenu = [this, menu](int i, SkPoint at) { menu(std::string(fCards->at(i)->path), at); };
+    fColumns->ask = [this](const std::vector<const dev::ColNode*>& path) { return folderNodes(path.empty() ? nullptr : &path[0]->it.key); };
+    fColumns->onPick = [pick](const dev::ColNode& n, int clicks) { if (n.item) pick(n.it.path, clicks); };
+    fColumns->onDrag = [drag](const dev::ColNode& n, int phase, SkPoint win) { drag(n.it, phase, win); };
+    fColumns->onStar = [this](const dev::ColNode& n) { toggleFav(n.it.path); };
+    fColumns->onDot = [tags](const dev::ColNode& n, SkPoint at) { tags(n.it, at); };
+    fColumns->onMenu = [menu](const dev::ColNode& n, SkPoint at) { if (n.item) menu(n.it.path, at); };
+  }
   fDetail = compact ? add<View>() : body->add<View>();
   if (compact) fDetail->row().alignItems(1).gap(6).height(28);
   else fDetail->width(230).gap(6);
@@ -237,7 +274,82 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   if (compact) fInfo->grow(1);
   fStatus = add<Label>("", 1, Label::Mut);
   for (auto& [k, b] : fKinds) b->setOn(k == fKind);
+  if (compact) setLook(dev::BrowseLook());
   refresh();
+}
+
+void SampleBrowser::setLook(const dev::BrowseLook& look) {
+  if (!fSwitch) return;
+  const dev::BrowseLook l = fSwitch->shown(look);
+  fView = l.view;
+  fScroll->setHidden(fView != dev::BrowseView::List);
+  fCardScroll->setHidden(fView != dev::BrowseView::Pictures);
+  fColumns->setHidden(fView != dev::BrowseView::Columns);
+  fCards->setView(dev::BrowseView::Pictures, l.size);
+  fColumns->setColumn(l.column);
+  otherViews();
+  relayout();
+}
+
+dev::BrowseItem SampleBrowser::itemOf(const Sample& s) const {
+  dev::BrowseItem it;
+  it.kind = dev::BrowseItem::Sound;
+  it.path = it.key = s.path;
+  it.name = s.name;
+  it.sub = s.a.kind + (s.a.bpm > 0 ? " \xC2\xB7 " + fmtBpm(s.a.bpm) : "") + (s.a.keyRoot >= 0 ? " \xC2\xB7 " + shortKey(s.a) : "");
+  it.peaks = s.a.peaks;
+  it.fav = s.fav;
+  if (tagBits) it.tags = tagBits(s);
+  return it;
+}
+
+namespace {
+std::string folderOf(const std::string& path) { const size_t e = path.find_last_of("/\\"); return e == std::string::npos ? "" : path.substr(0, e); }
+std::string lastOf(const std::string& dir) { const size_t e = dir.find_last_of("/\\"); return e == std::string::npos || e + 1 >= dir.size() ? dir : dir.substr(e + 1); }
+}  // namespace
+
+// Columns: the folders the shown samples lie in, and what is in one
+std::vector<dev::ColNode> SampleBrowser::folderNodes(const std::string* folder) {
+  std::vector<dev::ColNode> v;
+  std::map<std::string, size_t> at;
+  for (auto* r : fRows) {
+    const Sample& s = r->sample();
+    const std::string dir = folderOf(s.path);
+    if (folder) {
+      if (dir != *folder) continue;
+      dev::ColNode n;
+      n.name = s.name;
+      n.item = true;
+      n.it = itemOf(s);
+      v.push_back(std::move(n));
+      continue;
+    }
+    const auto [k, isNew] = at.emplace(dir, v.size());
+    if (isNew) {
+      dev::ColNode n;
+      n.name = lastOf(dir);
+      n.icon = "folder";
+      n.it.key = dir;
+      n.n = 0;
+      n.more = true;
+      v.push_back(std::move(n));
+    }
+    ++v[k->second].n;
+  }
+  if (!folder) std::stable_sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.name < b.name; });
+  return v;
+}
+
+// the cards or the columns show the list's samples; the same ones again keep their place
+void SampleBrowser::otherViews() {
+  if (!fCards || fView == dev::BrowseView::List) return;
+  if (fView == dev::BrowseView::Columns) { fColumns->reset(); return; }
+  dev::BrowseList::Section S{similarMode() ? "Similar" : "Samples", 0xff46a758, {}};  // colour: the Samples tab's own green
+  for (auto* r : fRows) S.items.push_back(itemOf(r->sample()));
+  std::vector<dev::BrowseList::Section> v;
+  if (!S.items.empty()) v.push_back(std::move(S));
+  fCards->set(std::move(v));
+  fCards->select(fCards->find(fSel));
 }
 
 SampleBrowser::~SampleBrowser() { fHost.stopPreview(); }
@@ -335,6 +447,7 @@ void SampleBrowser::rebuildList() {
   fStatus->setText(st);
   if (fRows.empty() && fLib.size() == 0) fList->add<Label>("Add a folder of samples with + Folder.", 2, Label::Mut);
   else if (fRows.empty()) fList->add<Label>("Nothing matches.", 2, Label::Mut);
+  otherViews();
   showDetail();
   relayout();
   if (window() && todo > 0) wakeAt(now() + 0.5);
@@ -356,6 +469,7 @@ void SampleBrowser::select(const std::string& path) {
     bool s = r->sample().path == path;
     if (s != r->selected) { r->selected = s; r->invalidate(); }
   }
+  if (fCards && fView == dev::BrowseView::Pictures) fCards->select(fCards->find(path));
   showDetail();
 }
 
@@ -406,6 +520,17 @@ void SampleBrowser::showDetail() {
   relayout();
 }
 
+void SampleBrowser::heardRow(bool all) {
+  for (SampleRow* r : fRows)
+    if (r->sample().path == fHeard.key()) { if (all) r->invalidate(); else r->invalidate(r->signBox()); }
+}
+
+bool SampleBrowser::tick(double now) {
+  const auto did = fHeard.tick(now);
+  if (did != HeardSound::Wait) heardRow(did == HeardSound::End);
+  return did != HeardSound::End;
+}
+
 void SampleBrowser::previewSelected() {
   Sample s;
   if (fSel.empty() || !fLib.get(fSel, &s)) return;
@@ -417,7 +542,11 @@ void SampleBrowser::previewSelected() {
     if (rate < 0.5 || rate > 2) rate = 1;
   }
   std::string why;
-  if (fHost.preview(s, rate, &why)) {
+  bool ok = false;
+  heardRow(true);
+  if (fHeard.begin(s.path, [&] { ok = fHost.preview(s, rate, &why); })) animate();
+  heardRow(true);
+  if (ok) {
     char m[96];
     std::snprintf(m, sizeof m, "Preview %s%s", s.name.c_str(), rate != 1 ? (" at " + std::to_string((int)std::lround(rate * 100)) + " %").c_str() : "");
     lastMessage = m;
@@ -486,6 +615,22 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
 
 bool SampleBrowser::key(const KeyEvent& e) {
   if (!e.down || fRows.empty()) return false;
+  const int dx = e.key == Key::Left ? -1 : e.key == Key::Right ? 1 : 0, dy = e.key == Key::Up ? -1 : e.key == Key::Down ? 1 : 0;
+  if (fView == dev::BrowseView::Columns && (dx || dy)) {
+    if (fColumns->step(dx, dy)) if (const auto* n = fColumns->current(); n && n->item) previewSelected();
+    return true;
+  }
+  if (fView == dev::BrowseView::Pictures && (dx || dy)) {
+    if (const int i = fCards->next(dx, dy); i >= 0) {
+      select(std::string(fCards->at(i)->path));
+      const SkRect r = fCards->row(i);
+      const float top = fCardScroll->offset(), h = fCardScroll->bounds().height();
+      if (r.top() < top) fCardScroll->scrollTo(std::max(0.f, r.top() - dev::BrowseList::kHead));
+      else if (r.bottom() > top + h) fCardScroll->scrollTo(r.bottom() + 6 - h);
+      previewSelected();
+    }
+    return true;
+  }
   if (e.key == Key::Down || e.key == Key::Up) {
     int i = 0;
     for (size_t k = 0; k < fRows.size(); ++k) if (fRows[k]->sample().path == fSel) i = (int)k + (e.key == Key::Down ? 1 : -1);

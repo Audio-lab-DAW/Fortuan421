@@ -452,7 +452,10 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
       std::vector<ui::BarNote> out;
       for (const std::string& t : {sel, std::string()}) {
         for (uint64_t id : h.ring.phrase(t, now)) if (const PlayedNote* n = h.ring.note(id)) out.push_back({n->t0, n->t1, n->p});
-        for (const PlayedNote& n : h.ring.openNotes(now)) if (t.empty() || n.track == t) { out.push_back({n.t0, n.t1, n.p}); *held = true; }
+        for (const PlayedNote& n : h.ring.openNotes(now)) {
+          *held = true;  // also a key held on another track: it is kept too
+          if (t.empty() || n.track == t) out.push_back({n.t0, n.t1, n.p});
+        }
         if (!out.empty()) break;
       }
       return out;
@@ -482,7 +485,6 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
       d.beat = arr->landBeat(V.x0 + (p.x() - r.left()) / V.ppb);
       d.ppb = (float)V.ppb;
       float top = r.top() + arr->rowTop(t) - V.y0;
-      d.page = arr->dock()->pageBeatAt(p.x() - r.left());
       d.row = SkRect::MakeLTRB(r.left() + (float)((d.beat - V.x0) * V.ppb), top, r.right(), top + arr->rowHeight(t));
       return d;
     };

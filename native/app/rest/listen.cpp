@@ -140,6 +140,7 @@ bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(boo
   const double lufs = P.number("album.lufs");
   const bool oneFile = P.flag("album.oneFile");
   AppCore* ap = &app;
+  if (Sheet* s = findSheet("album")) s->sign->work(ui::Sign::Record);
   renderAll(app, std::move(reqs), [ap, songs, names, gaps, lufs, oneFile, outWav, done](std::vector<std::string> got) {
    background(*ap, [songs, names, gaps, lufs, oneFile, outWav, done, got]() -> std::function<void()> {
     auto res = [&]() -> std::pair<bool, std::string> {
@@ -193,7 +194,10 @@ bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(boo
     }
     return {true, oneFile ? fs::path(outWav).filename().string() + " and its cue sheet" : std::to_string(got.size()) + " files next to " + fs::path(outWav).filename().string()};
     }();
-    return [done, res] { done(res.first, res.second); };
+    return [done, res] {
+      if (Sheet* s = findSheet("album")) s->sign->rest();
+      done(res.first, res.second);
+    };
    });
   });
   return true;
@@ -216,6 +220,7 @@ void installB(AppCore& app, Reg& C) {
       if (path.empty()) return;
       if (fs::path(path).extension() != ".wav") path += ".wav";
       ap->ui().notify("Rendering the album…", 0);
+      if (Sheet* s = findSheet("album")) s->note->setText("Rendering the album…");
       exportAlbum(*ap, path, [ap](bool ok, std::string what) {
         ap->ui().notify(ok ? "Album exported: " + what : what, ok ? 1 : 3);
         if (Sheet* s = findSheet("album")) s->note->setText(ok ? "Exported: " + what : what);

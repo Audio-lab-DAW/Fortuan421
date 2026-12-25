@@ -526,18 +526,23 @@ bool Song::loopToSong(const std::string& track, const std::string& scene, const 
   return t.commit();
 }
 
-// ---- the clip dock
+// ---- the Stash: clips kept out of the song (the Browser's Stash tab)
 
 namespace {
 fm::Path shelfP() { return {Seg::key(K("shelf"))}; }
-Value parkedOf(const std::string& id, const Value& clip, const std::string& track, double b, double yo) {
+Value stashedOf(const std::string& id, const Value& clip, double at, const std::string& track) {
+  Value c = slotClip(clip);
+  for (const char* k : {"mute", "tie", "lock"}) if (c.find(k)) c = without(c, k);  // a clip of its own
   fm::ObjBuilder o;
   o.set(K("id"), Str(id));
-  o.set(K("b"), N(b));
-  o.set(K("yo"), N(yo));
-  o.set(K("c"), without(slotClip(clip), "mute"));
+  o.set(K("at"), N(at));
+  o.set(K("c"), c);
   o.set(K("tk"), Str(track));
   return o.build();
+}
+int stashedIdx(const std::vector<Value>& L, const std::string& id) {
+  for (size_t i = 0; i < L.size(); ++i) if (text(L[i].get("id")) == id) return (int)i;
+  return -1;
 }
 }  // namespace
 
@@ -550,60 +555,64 @@ void Song::readShelf() {
     Parked p;
     p.id = text(v.get("id"));
     p.track = text(v.get("tk"));
-    p.placed = v.get("b").isNum() && v.get("yo").isNum();
-    p.b = num(v.get("b"));
-    p.yo = num(v.get("yo"));
+    p.home = v.get("at").isNum();
+    p.at = std::max(0.0, num(v.get("at")));
     p.clip = clipFrom(v.get("c"));
+    p.span = p.clip.len;
+    if (const Value r = v.get("rep"); r.isObj() && num(r.get("l")) > 0) {
+      p.span = std::max(p.span, num(r.get("len")));
+      p.times = p.span / num(r.get("l"));
+    }
     shelf.push_back(std::move(p));
   }
 }
 
-std::string Song::parkClip(const std::string& clipId, double b, double yo, bool copy) {
-  int ti, ci;
-  if (!findClip(clipId, ti, ci)) return "";
-  fm::Tx t = tx("Park clip in the clip dock", false);
-  Value root = t.root();
-  std::vector<Value> L = items(root.get("shelf"));
-  const std::string id = rid();
-  L.push_back(parkedOf(id, root.get("tracks").at(ti).get("clips").at(ci), tracks[ti].id, b, yo));
-  t.set(shelfP(), fm::makeArr(std::move(L)));
-  if (!copy) t.set(clipsP(ti), dropAt(root.get("tracks").at(ti).get("clips"), ci));
-  return t.commit() ? id : "";
-}
-
-std::string Song::parkLoop(const std::string& track, const std::string& scene, double b, double yo) {
-  Value c = slotValue(track, scene);
-  if (!c.isObj()) return "";
-  fm::Tx t = tx("Park a copy in the clip dock", false);
+// a clip with its repeats is one entry: the whole repeat, and in "rep" how it was laid out
+std::vector<std::string> Song::stashClips(const std::vector<std::string>& clipIds, bool copy) {
+  std::vector<std::string> made, gone;
+  std::vector<std::pair<int, std::vector<std::string>>> todo;  // track, the clip or its repeats
+  for (const std::string& id : clipIds) {
+    int ti, ci;
+    if (std::find(gone.begin(), gone.end(), id) != gone.end() || !findClip(id, ti, ci) || (!copy && held(id))) continue;
+    todo.push_back({ti, chainOf(id)});
+    gone.insert(gone.end(), todo.back().second.begin(), todo.back().second.end());
+  }
+  if (todo.empty()) return made;
+  auto startOf = [this](const std::string& id) { int t, c; return findClip(id, t, c) ? tracks[(size_t)t].clips[(size_t)c].start : 0.0; };
+  std::stable_sort(todo.begin(), todo.end(), [&](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : startOf(a.second[0]) < startOf(b.second[0]); });
+  const std::string many = std::to_string(todo.size()) + " clips";
+  const std::string label = todo.size() == 1 ? (copy ? "Copy clip to the Stash" : "Stash clip") : copy ? "Copy " + many + " to the Stash" : "Stash " + many;
+  fm::Tx t = tx(label.c_str(), false);
   std::vector<Value> L = items(t.root().get("shelf"));
-  const std::string id = rid();
-  L.push_back(parkedOf(id, c, track, b, yo));
+  for (const auto& [ti, ids] : todo) {
+    made.push_back(rid());
+    Repeats r;
+    if (ids.size() > 1 && !held(ids[0]) && openRepeats(ids[0], r)) {
+      fm::ObjBuilder o;
+      for (const auto& [k, v] : {std::pair<const char*, double>{"l", r.l}, {"o", r.o}, {"p", r.p - r.a}, {"len", r.b - r.a}, {"fi", r.fi}, {"fo", r.fo}}) o.set(K(k), N(v));
+      L.push_back(with(stashedOf(made.back(), with(with(r.tmpl, "len", N(r.l)), "off", N(r.o)), r.a, tracks[(size_t)ti].id), "rep", o.build()));
+    } else L.push_back(stashedOf(made.back(), clipValue(ids[0]), startOf(ids[0]), tracks[(size_t)ti].id));
+  }
   t.set(shelfP(), fm::makeArr(std::move(L)));
-  return t.commit() ? id : "";
+  if (!copy)
+    for (size_t i = 0; i < tracks.size(); ++i) {  // each track once, without those that went
+      if (std::none_of(todo.begin(), todo.end(), [&](const auto& q) { return q.first == (int)i; })) continue;
+      std::vector<Value> keep;
+      for (const Value& c : items(t.root().get("tracks").at(i).get("clips")))
+        if (std::find(gone.begin(), gone.end(), text(c.get("id"))) == gone.end()) keep.push_back(c);
+      t.set(clipsP((int)i), fm::makeArr(std::move(keep)));
+    }
+  if (!t.commit()) made.clear();
+  return made;
 }
 
-static int parkedIdx(const std::vector<Value>& L, const std::string& id) {
-  for (size_t i = 0; i < L.size(); ++i) if (text(L[i].get("id")) == id) return (int)i;
-  return -1;
-}
-
-bool Song::moveParked(const std::string& id, double b, double yo) {
-  fm::Tx t = tx("Move parked clip", false);
-  std::vector<Value> L = items(t.root().get("shelf"));
-  const int i = parkedIdx(L, id);
-  if (i < 0) return false;
-  L[i] = with(with(L[i], "b", N(b)), "yo", N(yo));
-  t.set(shelfP(), fm::makeArr(std::move(L)));
-  return t.commit();
-}
-
-bool Song::removeParked(const std::string& id) {
+bool Song::removeStashed(const std::string& id) {
   if (shelf.empty()) return false;
-  fm::Tx t = tx(id.empty() ? "Empty the clip dock" : "Remove from the clip dock", false);
+  fm::Tx t = tx(id.empty() ? "Empty the Stash" : "Delete from the Stash", false);
   std::vector<Value> L;
   if (!id.empty()) {
     L = items(t.root().get("shelf"));
-    const int i = parkedIdx(L, id);
+    const int i = stashedIdx(L, id);
     if (i < 0) return false;
     L.erase(L.begin() + i);
   }
@@ -611,26 +620,66 @@ bool Song::removeParked(const std::string& id) {
   return t.commit();
 }
 
-bool Song::parkedToSong(const std::string& id, const std::string& track, double at) {
-  const int ti = trackIndex(track);
-  const std::vector<Value> L = items(value().get("shelf"));
-  const int i = parkedIdx(L, id);
-  if (i < 0 || !fits(ti, clipFrom(L[i].get("c")))) return false;
-  fm::Tx t = tx("Copy parked clip into the song", false);
-  std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
-  cl.push_back(songClip(L[i].get("c"), at));
-  t.set(clipsP(ti), fm::makeArr(std::move(cl)));
+bool Song::renameStashed(const std::string& id, const std::string& name) {
+  fm::Tx t = tx("Rename stashed clip", false);
+  std::vector<Value> L = items(t.root().get("shelf"));
+  const int i = stashedIdx(L, id);
+  if (i < 0) return false;
+  L[i] = with(L[i], "c", with(L[i].get("c"), "name", Str(name)));
+  t.set(shelfP(), fm::makeArr(std::move(L)));
   return t.commit();
 }
 
-std::string Song::parkedToDock(const std::string& id, const std::string& track) {
+std::string Song::unstash(const std::string& id, const std::string& track, double at, bool keep) {
+  const int ti = trackIndex(track);
   const std::vector<Value> L = items(value().get("shelf"));
-  const int i = parkedIdx(L, id);
-  if (i < 0 || !fits(trackIndex(track), clipFrom(L[i].get("c")))) return "";
-  fm::Tx t = tx("Copy parked clip to the loop dock", false);
-  std::string scene;
-  t.set(sesP(), dockIn(sesOf(t.root()), track, L[i].get("c"), scene));
-  return t.commit() ? scene : "";
+  const int i = stashedIdx(L, id);
+  if (i < 0 || ti < 0 || !fits(ti, clipFrom(L[(size_t)i].get("c")))) return "";
+  const char* label = keep ? "Copy stashed clip into the song" : "Take clip out of the Stash";
+  const size_t steps = history().undoSteps().size();
+  at = std::max(0.0, at);
+  const Value k = songClip(L[(size_t)i].get("c"), at), rep = L[(size_t)i].get("rep");
+  std::string made = text(k.get("id"));
+  if (const double l = num(rep.get("l")), len = num(rep.get("len")); l > 0 && len > 0) {
+    Repeats r;
+    r.track = ti;
+    r.tmpl = k;
+    r.l = l;
+    r.o = num(rep.get("o"));
+    r.p = at + num(rep.get("p"));
+    r.fi = num(rep.get("fi"));
+    r.fo = num(rep.get("fo"));
+    r.rg = "rg" + rid();
+    if (!layRepeats(r, at, at + len, false, label) || r.ids.empty()) return "";
+    made = r.ids[0];
+  } else {
+    fm::Tx t = tx(label, false);
+    std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
+    cl.push_back(k);
+    t.set(clipsP(ti), fm::makeArr(std::move(cl)));
+    if (!t.commit()) return "";
+  }
+  if (!keep) {
+    fm::Tx t = tx(label, false);
+    std::vector<Value> rest = items(t.root().get("shelf"));
+    if (const int j = stashedIdx(rest, id); j >= 0) rest.erase(rest.begin() + j);
+    t.set(shelfP(), fm::makeArr(std::move(rest)));
+    t.commit();
+    squashSince(steps, label);
+  }
+  return made;
+}
+
+bool Song::stashHome(const std::string& id, std::string* track, double* at) const {
+  for (const Parked& p : shelf) {
+    if (p.id != id) continue;
+    const int ti = trackIndex(p.track);
+    if (!p.home || ti < 0 || !fits(ti, p.clip)) return false;
+    if (track) *track = p.track;
+    if (at) *at = p.at;
+    return true;
+  }
+  return false;
 }
 
 bool Song::placeScene(const std::string& scene, double at) {

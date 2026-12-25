@@ -189,6 +189,19 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.85 (25 Dec): each part of Live with its own mix: a modulator can start again with the part ("rt":3; no rate = once a part)
+//   or count its rounds ("t":"pass"), a part's knobs can pick a value each round (the pass is al::partPass of the part and its round);
+//   without Live "sp" says where the song's parts are (core/mod_graph.h, core/rand_range.h).
+// alengine 1.82 (25 Dec): {"cmd":"setnext"}: the set list, the next song loaded beside the one that plays (parts/setlist.inc).
+// alengine 1.81 (25 Dec): the modulator Weather (core/weather.h), and the net of the modulator Web (core/web.h).
+// alengine 1.84 (25 Dec): the modulator Tide (core/tide_mod.h): water with a float for every knob, stones thrown by notes or a sound.
+// alengine 1.83 (25 Dec): the Morph pad (core/morph.h): one finger between up to five settings of a device; its choices switch in a fade ("vals").
+// alengine 1.80 (25 Dec): {"cmd":"record","now":true}: what is recorded so far as valid files, listed as the end would, while the recording
+//   goes on (parts/record.inc); Live's layers read each round from it.
+// alengine 1.79 (25 Dec): {"cmd":"parts"}: Live with parts: a part goes round, the next one takes over on the bar, tracks are held (parts/live.inc).
+// alengine 1.78 (24 Dec, Ilja: an advanced metronome "just like Cubase has"): the click and the count-in have four levels. 'click' and
+//   'cin' take "s3" and "s4" beside "hi" and "lo", and "at" / "before" name levels 1 to 4 (3 = a soft beat, 4 = between the beats);
+//   a level without its sound is silent. 'caps' says "clickLevels":4. No message changed: two levels play as before, bit for bit.
 // alengine 1.77 (24 Dec): {"cmd":"difference"} plays only what one effect adds and takes away (parts/difference.inc); {"cmd":"early"} keeps the
 //   last seconds of armed inputs, so a take can begin before Record was pressed (parts/early.inc); a take says "pre", its frames before the beat.
 // alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
@@ -649,6 +662,9 @@ using namespace al;
 #include "parts/state.inc"
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
+static double framesPerBeat();
+#include "parts/live.inc"
+#include "parts/bridge.inc"
 #include "parts/difference.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
@@ -657,6 +673,7 @@ using namespace al;
 #include "parts/scene.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
+#include "parts/setlist.inc"
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
@@ -685,6 +702,13 @@ bool scannerChild(int argc, char** argv, int& code) {
 bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped) {
 #ifdef AL_WITH_VST3
     return !E.selfExe.empty() && plugShot(E.selfExe, path, uid, file, seconds, stopped);
+#else
+    (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
+#endif
+}
+bool plugPresetNames(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped) {
+#ifdef AL_WITH_VST3
+    return !E.selfExe.empty() && plugPresets(E.selfExe, path, uid, file, seconds, stopped);
 #else
     (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
 #endif
@@ -887,6 +911,35 @@ Position position() {
     p.rate = E.rate.load(std::memory_order_relaxed);
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
+}
+void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); ::setPrepare(doc, autoList, parts, id); }
+void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); ::setDrop(); }
+SetNext setNext() { SetNext n; n.state = (SetNext::State)::setState(n.id, n.why, n.clash); return n; }
+std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); return ::setTake(id); }
+std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); return partsCmd(state); }
+PartsNow partsNow(long long ns) {
+    PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;
+    if (!ns) ns = steadyNs();
+    const long long t = v[3] + (E.playing.load() ? (long long)std::llround((double)(ns - v[12]) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) : 0);   // what is heard then
+    r.on = (v[0] & 1) && (uint32_t)(v[0] >> 8) == E.lvRun.load(std::memory_order_relaxed); r.rest = v[0] & 2; r.id = (uint32_t)v[1]; r.pass = (uint32_t)v[2]; long long p = v[4] + (r.rest ? 0 : t - v[3]);
+    if (t < v[7]) { r.id = (uint32_t)v[10]; r.pass = (uint32_t)v[11]; p = v[8] - (v[7] - t); r.rest = false; }   // the seam is still on its way out
+    r.beat = (double)std::max(0LL, p) / fpb; r.tick = (double)t / fpb; r.made = (uint32_t)v[1];
+    return r;
+}
+static int heldNode(const std::string& track) {
+    int k = -1; { std::lock_guard<std::mutex> l(E.mtIdM); for (size_t i = 0; i < E.mtIdL.size(); i++) if (E.mtIdL[i] == track) { k = (int)i; break; } }
+    return k < Eng::TBN && E.outFpb.load() > 0 && k >= 0 && E.lvHB[k].load(std::memory_order_relaxed) > E.lvHA[k].load(std::memory_order_relaxed) ? k : -1;
+}
+bool partHeld(const std::string& track, double tick, double& beat) {
+    const int k = heldNode(track); if (k < 0) return false;
+    const long long a = E.lvHA[k].load(std::memory_order_relaxed), b = E.lvHB[k].load(std::memory_order_relaxed); const double fpb = E.outFpb.load(); if (b <= a) return false;
+    beat = (double)(a + partRound(std::llround(tick * fpb) - E.lvHT[k].load(std::memory_order_relaxed), b - a)) / fpb; return true;
+}
+bool partHeldRound(const std::string& track, double tick, uint32_t& no, uint32_t& round) {
+    const int k = heldNode(track); if (k < 0) return false;
+    const long long n = E.lvHB[k].load(std::memory_order_relaxed) - E.lvHA[k].load(std::memory_order_relaxed); if (n <= 0) return false;
+    const uint64_t hn = E.lvHN[k].load(std::memory_order_relaxed);
+    no = (uint32_t)(hn >> 32); round = (uint32_t)std::max(1LL, (long long)(uint32_t)hn + partRounds(std::llround(tick * E.outFpb.load()) - E.lvHT[k].load(std::memory_order_relaxed), n)); return true;
 }
 uint32_t pass() { return E.passHeard.load(std::memory_order_relaxed); }
 static uint32_t gTapRead = 0;

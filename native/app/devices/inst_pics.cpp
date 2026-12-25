@@ -1242,6 +1242,7 @@ const InstPic* instPic(const std::string& type) {
     addPics4(o);
     addPics5(o);
     addPics6(o);
+    addPics7(o);
     return o;
   }();
   auto it = m.find(type);
@@ -1402,7 +1403,9 @@ bool penReset(const DeviceDef& d, DeviceState& s, const PicUi& u, std::vector<st
   return true;
 }
 
-void setPicTempo(double bpm) { if (bpm > 1) gBpm = bpm; }
+static bool gBpmMoves = false;
+void setPicTempo(double bpm, bool moves) { if (bpm > 1) gBpm = bpm; gBpmMoves = moves; }
 double picTempo() { return gBpm; }
+bool picTempoMoves() { return gBpmMoves; }
 
 }  // namespace fn::dev

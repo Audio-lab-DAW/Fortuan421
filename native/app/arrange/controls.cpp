@@ -281,9 +281,10 @@ void ArrangeScreen::controlsPage() {
       for (auto& c : bar->children()) {
         const std::string key = orderKey(c.get());
         if (key.empty() || isGap(key)) continue;
-        if (key[0] != '+') { one(*findControl(key), bar); continue; }
+        if (key[0] != '+') { if (const BarControl* k = findControl(key); !k->gone) one(*k, bar); continue; }
         std::vector<const BarControl*> in;
-        for (auto& v : c->children()) if (const BarControl* k = findControl(orderKey(v.get()))) in.push_back(k);
+        for (auto& v : c->children()) if (const BarControl* k = findControl(orderKey(v.get())); k && !k->gone) in.push_back(k);
+        if (in.empty()) continue;
         // the transport bar's groups by what they are; any other by its first and last button
         static const std::pair<const char*, const char*> known[] = {{"+transport.home", "Transport buttons: start, loop, play, record"}, {"+top.backToAutomation", "Automation buttons"}, {"+transport.metronome", "Tempo box with the metronome"}};
         std::string groupName = "Group: " + in[0]->name + " to " + in.back()->name;
@@ -308,7 +309,7 @@ void ArrangeScreen::controlsPage() {
     const BarControl* k = findControl(id);
     if (!k || !k->group) return id;
     int n = 0;
-    for (auto& q : fBarControls) n += q.group == k->group;
+    for (auto& q : fBarControls) n += q.group == k->group && !q.gone;
     return n == 1 ? orderKey(k->group) : id;
   };
   api.hide = [this](const std::string& id, bool h) { hideControl(id, h); };

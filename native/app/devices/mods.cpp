@@ -7,8 +7,11 @@
 #include <cmath>
 #include <cstring>
 
+#include "devices/inst_pics.h"
+#include "devices/note_lengths.h"
 #include "devices/panel.h"
 #include "song/knobs.h"
+#include "song/mod_dials.h"
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
@@ -26,7 +29,9 @@ constexpr double kPi = 3.14159265358979323846;
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
                           {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
-                          {"vmap", "Vector Map", 0xff3ee0c0}};
+                          {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},  // colour: as below
+                          {"tide", "Tide", 0xff5fd0e6}, {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},  // colour: as below
+                          {"morph", "Morph pad", 0xffff9ecb}, {"pass", "Pass count", 0xffff9f68}};  // colour: each kind of modulator keeps its own in every theme
 const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
   return kTypes[0];
@@ -39,7 +44,12 @@ constexpr int kSyncN = 13, kSyncBar = 8;
 // in the engine's order (core/mod_graph.h)
 const char* kShapes[] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "Random", "Smooth random"};
 constexpr int kShapeN = 7;
-const char* kRestart[] = {"With the song", "On every note", "Free"};
+const char* kRestart[] = {"With the song", "On every note", "Free", "With the part"};
+constexpr int kRestartN = 4, kWithPart = 3;
+const char* kRestartTip = "Where it starts over. With the part: at the start of each part of the song, and in Live each time the part comes round";
+// Ramp: a saw that rises once over the part and falls back at its start; not a shape of its own in the song
+bool isRamp(const Value& p) { return p.get("sh").isNum() && p.get("sh").num() == 2 && p.get("rt").isNum() && p.get("rt").num() == kWithPart && p.get("sync").isNum() && p.get("sync").num() == 0; }
+constexpr int kPassMost = 32;
 
 double num(const Value& o, const char* k, double d) { Value v = o.get(k); return v.isNum() ? v.num() : v.isBool() ? v.boolean() : d; }
 bool flag(const Value& o, const char* k, bool d) { Value v = o.get(k); return v.isBool() ? v.boolean() : v.isNum() ? v.num() != 0 : d; }
@@ -73,6 +83,10 @@ double shapeAt(const Value& m, double t) {
     int i = std::min(n - 1, (int)(f * n));
     return st.size() > (size_t)i ? st.at(i).num() : 0;
   }
+  if (ty == "pass") {  // a stair: up to the count, then it stays or starts again
+    const int n = std::clamp((int)std::lround(num(p, "n", 4)), 2, 64), k = (int)(f * 2 * n);
+    return double(num(p, "mode", 0) != 0 ? k % n : std::min(k, n - 1)) / (n - 1);
+  }
   if (ty == "env") {  // attack, decay to sustain, hold, release over one "note"
     double a = num(p, "a", 10), d = num(p, "d", 200), s = num(p, "s", .6), r = num(p, "r", 300);
     double total = a + d + r + 400, ms = f * total;
@@ -98,6 +112,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   auto set = [&](const char* k, Value v) { p.set(fm::key(k), v); };
   if (type == "lfo") { set("sh", Value::num(0)); set("sync", Value::num(4)); set("hz", Value::num(1)); set("syn", Value::boolean(true)); set("ph", Value::num(0)); set("uni", Value::boolean(false)); set("amt", Value::num(1)); }
   else if (type == "rnd") { set("mode", Value::num(1)); set("sync", Value::num(1)); set("amt", Value::num(1)); set("uni", Value::boolean(false)); }
+  else if (type == "pass") { set("n", Value::num(4)); set("mode", Value::num(0)); set("amt", Value::num(1)); }
   else if (type == "env") { set("a", Value::num(10)); set("d", Value::num(200)); set("s", Value::num(.6)); set("r", Value::num(300)); }
   else if (type == "side") { set("src", Value::str("")); set("at", Value::num(5)); set("rl", Value::num(120)); set("inv", Value::boolean(true)); set("th", Value::num(-40)); }
   else {
@@ -109,7 +124,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   fm::ObjBuilder m;
   m.set(fm::key("id"), Value::str(newId()));
   m.set(fm::key("type"), Value::str(type));
-  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : p.build());
+  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : type == "sigil" ? song::sgDefaults("round") : type == "tide" ? song::tmDefaults("swell") : type == "weather" ? song::wtDefaults("change") : type == "web" ? song::wbDefaults("rubber") : type == "morph" ? song::mpDefaults() : p.build());
   m.set(fm::key("routes"), fm::emptyArr());
   if (!device.empty()) m.set(fm::key("dev"), Value::str(device));
   return m.build();
@@ -192,11 +207,11 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   SkPath path;
-  const int N = 120;
-  double cycles = mod.get("type").str() == "env" ? 1 : 2;
+  const int N = mod.get("type").str() == "pass" ? 400 : 120;
+  double cycles = mod.get("type").str() == "env" || mod.get("type").str() == "pass" ? 1 : 2;
   double ph = num(mod.get("p"), "ph", 0);
   for (int i = 0; i <= N; ++i) {
-    double t = i / double(N) * cycles + ph;
+    double t = i / double(N) * cycles * (cycles == 1 ? 0.9999 : 1) + ph;
     float y = r.bottom() - float(shapeAt(mod, t)) * r.height();
     float xx = r.left() + r.width() * i / N;
     if (i) path.lineTo(xx, y); else path.moveTo(xx, y);
@@ -224,7 +239,8 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
     const Value P = mod.get("p");
     const double per = num(P, "sync", 4), hz = flag(P, "syn", true) && per > 0 ? fBpm / 60 / per : num(P, "hz", 1);
     char t[24];
-    std::snprintf(t, sizeof t, hz < 10 ? "%.3f Hz" : "%.1f Hz", hz);
+    if (flag(P, "syn", true) && per <= 0) std::snprintf(t, sizeof t, "once a part");
+    else std::snprintf(t, sizeof t, hz < 10 ? "%.3f Hz" : "%.1f Hz", hz);
     SkFont f = x.text.mono();
     f.setSize(8);
     p.setColor(x.th.unit);
@@ -310,9 +326,9 @@ std::string ModulatorsView::modName(const Value& mods, int i) {
   return std::string(typeOf(mods.at((size_t)i).get("type").str()).name) + " " + std::to_string(i + 1);
 }
 
-std::vector<std::pair<std::string, std::string>> ModulatorsView::types() {
+std::vector<std::pair<std::string, std::string>> ModulatorsView::types(bool pad) {
   std::vector<std::pair<std::string, std::string>> o;
-  for (auto& t : kTypes) o.push_back({t.id, t.name});
+  for (auto& t : kTypes) if (pad || std::string_view(t.id) != "morph") o.push_back({t.id, t.name});
   return o;
 }
 
@@ -327,9 +343,10 @@ std::vector<ui::MenuItem> ModulatorsView::targets() {
     std::string dev;
     for (const song::Knob& k : song::knobsOf(T, ti)) {
       if (k.pid.rfind(own, 0) == 0) continue;  // the focused device's stand above
+      if (k.kind == song::Knob::Mod && fSel < count() && song::modLoops(fMods, std::string(fMods.at((size_t)fSel).get("id").str()), k.pid)) continue;
       ui::MenuItem m{k.label, [this, pid = k.pid] { addPid(pid); }};
       if (k.device.empty()) { more.push_back(m); continue; }
-      const std::string id = k.pid.substr(0, k.pid.rfind(':'));
+      const std::string id = k.pid.substr(0, k.pid.size() - k.key.size());
       if (id != dev) { dev = id; more.push_back(ui::MenuItem{k.device}); }
       more.back().kids.push_back(m);
     }
@@ -412,7 +429,11 @@ void ModulatorsView::addPid(const std::string& pid) {
   Value m = fMods.at((size_t)fSel);
   Value R = m.get("routes");
   for (size_t i = 0; i < R.size(); ++i) if (R.at(i).get("pid").str() == pid) return;
-  if (song::isVm(m) && R.size() >= song::kVmOutputs) return;
+  if (song::modFull(m)) return;
+  if (song::modLoops(fMods, std::string(m.get("id").str()), pid)) {
+    if (window()) window()->notify("A modulator can't move itself, also not by way of another one.");
+    return;
+  }
   fm::ObjBuilder r;
   r.set(fm::key("pid"), Value::str(pid));
   r.set(fm::key("d"), Value::num(.35));
@@ -426,13 +447,60 @@ void ModulatorsView::put(const Value& m) {
   fPic->mod = m;
   fPic->invalidate();
   if (fField) fField->setMod(m);
+  if (fSigil) fSigil->setMod(m);
+  if (fTide) fTide->setMod(m);
+  if (fWeather) fWeather->setMod(m);
+  if (fWeb) fWeb->setMod(m);
+  if (fMorph) { fMorph->setMod(m); morphNow(); }
   if (write) write(fMods);
 }
 
 void ModulatorsView::setP(const std::string& k, Value v) {
   if (fSel >= count()) return;
   Value m = fMods.at((size_t)fSel);
+  if (m.get("noteLen").find(k)) m = fm::objWith(m, fm::key("noteLen"), fm::objWithout(m.get("noteLen"), fm::key(k)));  // the hand lets the note length go
   put(fm::objWith(m, fm::key("p"), fm::objWith(m.get("p"), fm::key(k), v)));
+}
+
+void ModulatorsView::setNote(const ParamDef& q, double beats) {
+  if (fSel >= count()) return;
+  Value m = fMods.at((size_t)fSel), P = m.get("p"), nl = m.get("noteLen").isObj() ? m.get("noteLen") : fm::ObjBuilder().build();
+  auto setIn = [&](const char* k, Value v) { P = fm::objWith(P, fm::key(k), v); };
+  if (q.k == "hz") {  // an LFO has a synced rate of its own: the lengths it knows go there
+    const auto& known = song::modNotes(std::string(m.get("type").str()));
+    const bool synced = std::any_of(known.begin(), known.end(), [&](auto& s) { return std::fabs(s.beats - beats) < 1e-6; });
+    if (beats <= 0 && flag(P, "syn", true)) setIn("hz", Value::num(std::clamp(noteValue(q, num(P, "sync", 4), picTempo()), q.lo, q.hi)));
+    setIn("syn", Value::boolean(synced));
+    if (synced) setIn("sync", Value::num(beats));
+    nl = fm::objWithout(nl, fm::key(q.k));
+    if (synced) beats = 0;
+  }
+  if (beats > 0) {
+    setIn(q.k.c_str(), Value::num(std::clamp(noteValue(q, beats, picTempo()), q.lo, q.hi)));
+    nl = fm::objWith(nl, fm::key(q.k), Value::num(beats));
+  } else {
+    nl = fm::objWithout(nl, fm::key(q.k));
+  }
+  put(fm::objWith(fm::objWith(m, fm::key("p"), P), fm::key("noteLen"), nl));
+  later();
+}
+
+double ModulatorsView::noteHeld(const std::string& key) const {
+  if (fSel >= count()) return 0;
+  const Value m = fMods.at((size_t)fSel);
+  const ParamDef* q = modTime(m.get("type").str(), key);
+  const double beats = q ? num(m.get("noteLen"), key.c_str(), 0) : 0;
+  return beats > 0 && holdsNote(*q, num(m.get("p"), key.c_str(), q->def), beats, picTempo()) ? beats : 0;
+}
+// "Note length" for the menu of a dial that counts time; a rate in time with the song offers the same lengths
+std::vector<ui::MenuItem> ModulatorsView::noteItems(const std::string& key) {
+  if (fSel >= count()) return {};
+  const Value m = fMods.at((size_t)fSel);
+  const ParamDef* q = modTime(m.get("type").str(), key == "sync" ? "hz" : key);
+  if (!q) return {};
+  ui::MenuItem n = noteMenu(*q, key == "sync" ? num(m.get("p"), "sync", 4) : noteHeld(key), [this, q](double b) { setNote(*q, b); }, [this, q] { setNote(*q, 0); });
+  if (n.label.empty()) return {};
+  return {std::move(n)};
 }
 
 void ModulatorsView::later() { fDirty = true; wakeAt(now()); }
@@ -442,9 +510,17 @@ void ModulatorsView::rebuild() {
   fTabs->clearChildren();
   fBody->clearChildren();
   fField = nullptr;
+  fSigil = nullptr;
+  fTide = nullptr;
+  fWeather = nullptr;
+  fWeb = nullptr;
+  fMorph = nullptr;
+  fKnobs.clear();
+  fBars.clear();
   if (fRoutes) fRoutes->clearChildren();
   fDepths.clear();
-  const bool vec = fSel < count() && song::isVm(fMods.at((size_t)fSel));
+  const bool vec = fSel < count() && wide(fMods.at((size_t)fSel));
+  if (!vec || !song::isSg(fMods.at((size_t)fSel))) fDraw = 0;
   fPic->setHidden(vec);
   if (fIn) fRoutes->parent()->setHidden(vec);
   if (fIn) {
@@ -456,12 +532,14 @@ void ModulatorsView::rebuild() {
     name->colorFn = [c = colorOf(m)](const Theme&) { return c; };
     name->refresh();
     name->grow(1);
-    auto* map = fTabs->add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
-    map->onClick = [this, map] { if (onMap) onMap(map); };
-    map->on = mapping;
-    map->lit = colorOf(m);
-    map->word = "Map";
-    map->width(28).height(24);
+    if (m.get("type").str() != "morph") {   // (a Morph pad takes its dials from the dots)
+      auto* map = fTabs->add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
+      map->onClick = [this, map] { if (onMap) onMap(map); };
+      map->on = mapping;
+      map->lit = colorOf(m);
+      map->word = "Map";
+      map->width(28).height(24);
+    }
     auto* pow = fTabs->add<IconButton>(IconButton::Power, [this, off] {
       put(fm::objWith(fMods.at((size_t)fSel), fm::key("off"), Value::boolean(!off)));
       later();
@@ -479,7 +557,7 @@ void ModulatorsView::rebuild() {
   }
   if (!fIn) {
   auto* addB = fTabs->add<Button>("\xEF\xBC\x8B Add modulator");
-  addB->tip = "LFO, Random, Steps, Envelope, Sidechain or Vector Map";
+  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil, Tide, Weather, Web, Morph pad or Pass count";
   addB->onClick = [this, addB] {
     std::vector<ui::MenuItem> items;
     for (auto& T : kTypes) items.push_back({T.name, [this, id = std::string(T.id)] { addMod(id); }});
@@ -503,7 +581,12 @@ void ModulatorsView::rebuild() {
   std::string ty(m.get("type").str());
   const ModType& T = typeOf(ty);
 
-  if (vec) { buildVector(); relayout(); return; }
+  if (vec) {
+    if (song::isSg(m)) buildSigil(); else if (song::isTm(m)) buildTide(); else if (song::isWt(m)) buildWeather(); else if (song::isWb(m)) buildWeb(); else if (song::isMp(m)) buildMorph(); else buildVector();
+    updateLooks(false);
+    relayout();
+    return;
+  }
 
   // the modulator's own controls
   View* top = fBody->add<View>();
@@ -517,22 +600,28 @@ void ModulatorsView::rebuild() {
     auto fromN = [=](double t) { return log ? lo * std::pow(hi / lo, t) : lo + t * (hi - lo); };
     d->defaultValue = (float)toN(def);
     d->setValue((float)std::clamp(toN(num(P, k, def)), 0.0, 1.0));
-    d->format = [=](float t) { return fmt(fromN(t)); };
+    const double beats = noteHeld(k);  // attack, release, rate: these can be held to a note length
+    const std::string note = beats > 0 ? noteShort(beats) : "";
+    d->format = [=, at = d->value()](float t) { return !note.empty() && t == at ? note : fmt(fromN(t)); };
     d->refresh();
-    d->onChange = [this, k, fromN](float t) { setP(k, Value::num(fromN(t))); };
+    wire(d, k, [this, k, fromN](float t) { setP(k, Value::num(fromN(t))); });
   };
   auto pct = [](double v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
   auto ms = [](double v) { return std::to_string((int)std::lround(v)) + " ms"; };
   auto syncDial = [&] {
     Dial* d = dr->addDial("Rate", T.color, 30);
     double beats = num(P, "sync", 4);
-    int idx = 0;
+    const bool byPart = (int)num(P, "rt", 0) == kWithPart;  // then the slowest rate is once a part (sync 0)
+    const int last = byPart ? kSyncN : kSyncN - 1;
+    int idx = byPart && beats <= 0 ? kSyncN : 0;
     for (int i = 0; i < kSyncN; ++i) if (std::fabs(kSync[i].second - beats) < 1e-6) idx = i;
-    d->setValue(idx / float(kSyncN - 1));
-    d->defaultValue = (ty == "lfo" ? kSyncBar : kSyncBar - 2) / float(kSyncN - 1);
-    d->format = [](float t) { return std::string(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].first); };
+    d->setValue(idx / float(last));
+    d->defaultValue = (ty == "lfo" ? kSyncBar : kSyncBar - 2) / float(last);
+    d->format = [last](float t) { const int i = std::clamp((int)std::lround(t * last), 0, last); return std::string(i == kSyncN ? "Part" : kSync[i].first); };
     d->refresh();
-    d->onChange = [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); };
+    // (with "Part" on it the dial has a step more than its knob, so no lane and no modulator shows on it then)
+    if (byPart) d->onChange = [this](float t) { const int i = std::clamp((int)std::lround(t * kSyncN), 0, kSyncN); setP("sync", Value::num(i == kSyncN ? 0 : kSync[i].second)); };
+    else wire(d, "sync", [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); });
   };
   auto toggle = [&](const char* k, const char* on, const char* off, bool def) {
     bool v = flag(P, k, def);
@@ -543,14 +632,32 @@ void ModulatorsView::rebuild() {
   // a button that opens its choices
   auto pick = [&](const char* k, const char* const* names, int n, int def, const char* tip) {
     const int cur = std::clamp((int)num(P, k, def), 0, n - 1);
-    auto* b = top->add<Button>(std::string(names[cur]) + "  \xE2\x96\xBE");
+    auto* b = top->add<Button>(std::string(std::string_view(k) == "sh" && isRamp(P) ? "Ramp" : names[cur]) + "  \xE2\x96\xBE");
     b->tip = tip;
     b->onClick = [this, b, k, names, n, cur] {
       std::vector<ui::MenuItem> items;
       for (int i = 0; i < n; ++i) {
-        ui::MenuItem m{names[i], [this, k, i] { setP(k, Value::num(i)); later(); }};
+        ui::MenuItem m{names[i], [this, k, i] {
+          if (std::string_view(k) == "rt" && i != kWithPart && num(fMods.at((size_t)fSel).get("p"), "sync", 4) <= 0) setP("sync", Value::num(4));  // "once a part" goes with it
+          setP(k, Value::num(i));
+          later();
+        }};
         m.check = true;
         m.checked = i == cur;
+        items.push_back(m);
+      }
+      if (std::string_view(k) == "sh") {
+        const bool ramp = isRamp(fMods.at((size_t)fSel).get("p"));
+        if (ramp) for (ui::MenuItem& q : items) q.checked = false;
+        ui::MenuItem m{"Ramp over the part", [this] {
+          Value v = fMods.at((size_t)fSel), q = v.get("p");
+          const std::pair<const char*, Value> set[] = {{"sh", Value::num(2)}, {"rt", Value::num(kWithPart)}, {"sync", Value::num(0)}, {"syn", Value::boolean(true)}, {"uni", Value::boolean(true)}, {"ph", Value::num(0)}};
+          for (auto& [k2, x] : set) q = fm::objWith(q, fm::key(k2), x);
+          put(fm::objWith(v, fm::key("p"), q));
+          later();
+        }};
+        m.check = true;
+        m.checked = ramp;
         items.push_back(m);
       }
       SkRect r = b->winRect();
@@ -564,7 +671,7 @@ void ModulatorsView::rebuild() {
     dial("ph", "Phase", 0, 1, 0, false, [](double v) { return std::to_string((int)std::lround(v * 360)) + "\xC2\xB0"; });
     dial("amt", "Amount", 0, 1, 1, false, pct);
     pick("sh", kShapes, kShapeN, 0, "Wave shape");
-    pick("rt", kRestart, 3, 0, "Where it starts over");
+    pick("rt", kRestart, kRestartN, 0, kRestartTip);
     toggle("syn", "Sync", "Free (Hz)", true);
     toggle("uni", "Uni", "Bi", false);
   } else if (ty == "rnd") {
@@ -572,15 +679,20 @@ void ModulatorsView::rebuild() {
     dial("amt", "Amount", 0, 1, 1, false, pct);
     static const char* modes[] = {"Steps", "Smooth", "Drift"};
     pick("mode", modes, 3, 1, "How it moves");
-    pick("rt", kRestart, 3, 0, "Where it starts over");
+    pick("rt", kRestart, kRestartN, 0, kRestartTip);
     toggle("uni", "Uni", "Bi", false);
   } else if (ty == "steps") {
     syncDial();
     dial("n", "Steps", 4, 16, 16, false, [](double v) { return std::to_string((int)std::lround(v)); });
     dial("gl", "Glide", 0, 1, .2, false, pct);
     dial("amt", "Amount", 0, 1, 1, false, pct);
-    pick("rt", kRestart, 3, 0, "Where it starts over");
+    pick("rt", kRestart, kRestartN, 0, kRestartTip);
     toggle("bi", "Bi", "Uni", false);
+  } else if (ty == "pass") {
+    dial("n", "Up to", 2, kPassMost, 4, false, [](double v) { return std::to_string((int)std::lround(v)) + "\xC3\x97"; });
+    dial("amt", "Amount", 0, 1, 1, false, pct);
+    static const char* modes[] = {"Then it stays", "Then it starts again"};
+    pick("mode", modes, 2, 0, "What happens after the last step. It goes up one step each time the part of the song comes round in Live, and back to nothing with the next part");
   } else if (ty == "env") {
     dial("a", "Attack", 1, 4000, 10, true, ms);
     dial("d", "Decay", 1, 4000, 200, true, ms);
@@ -628,11 +740,11 @@ void ModulatorsView::rebuild() {
     d->format = [](float t) { return std::to_string((int)std::lround((t * 2 - 1) * 100)) + " %"; };
     d->refresh();
     d->tip = "Depth on " + knobName(pid);
-    d->onChange = [this, i](float t) {
+    wire(d, "d@" + pid, [this, i](float t) {
       Value m2 = fMods.at((size_t)fSel);
       Value R2 = m2.get("routes");
       put(fm::objWith(m2, fm::key("routes"), withAt(R2, i, fm::objWith(R2.at(i), fm::key("d"), Value::num((t * 2 - 1))))));
-    };
+    });
     chip->add<Button>("\xE2\x9C\x95", [this, i] {
       Value m2 = fMods.at((size_t)fSel);
       put(fm::objWith(m2, fm::key("routes"), without(m2.get("routes"), i)));
@@ -645,6 +757,7 @@ void ModulatorsView::rebuild() {
     SkRect r = map->winRect();
     if (window()) openMenu(*window(), targets(), {r.left(), r.bottom() + 2});
   };
+  updateLooks(false);
   relayout();
 }
 
@@ -781,7 +894,7 @@ void ModulatorsView::buildVector() {
       return o;
     });
     auto* bar = row->add<DepthBar>(knobName(pid), (float)num(R.at(i), "d", .35), pc);
-    bar->onChange = [setR, i](float t) { setR(i, "d", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); };
+    wire(bar, "d@" + pid, [setR, i](float t) { setR(i, "d", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); });
     if (!fIn) bar->grow(0).width(280);
     fDepths.push_back(bar);
     row->add<Button>("\xE2\x9C\x95", [this, i] {
@@ -817,6 +930,299 @@ void ModulatorsView::vectorNow() {
   }
 }
 
-void ModulatorsView::setSec(double sec) { if (fField && !hidden()) fField->setSec(sec); }
+void ModulatorsView::setTime(double beat, double sec) {
+  if (hidden()) return;
+  if (fField) fField->setSec(sec);
+  if (fSigil) fSigil->setTime(beat, sec);
+  if (fTide) fTide->setTime(beat, sec);
+  if (fWeather) fWeather->setTime(beat, sec);
+  if (fWeb) fWeb->setTime(beat, sec);
+}
+bool ModulatorsView::wide(const Value& m) { return song::isVm(m) || song::isSg(m) || song::isTm(m) || song::isWt(m) || song::isWb(m) || song::isMp(m); }
+
+// ---------------------------------------------------------------- its own dials are knobs
+std::string ModulatorsView::dialPid(const std::string& key) const {
+  return fSel < count() ? song::modPid(fTrack, std::string(fMods.at((size_t)fSel).get("id").str()), key) : "";
+}
+void ModulatorsView::wire(Dial* d, const std::string& key, std::function<void(float)> change) {
+  const std::string pid = dialPid(key);
+  d->onPress = [this, d, pid] { if (touch) touch(pid, d->value(), 0); };
+  d->onRelease = [this, d, pid] { if (touch) touch(pid, d->value(), 2); };
+  d->onMenu = [this, pid, key](SkPoint at) { if (knobMenu) knobMenu(pid, at, noteItems(key)); };
+  d->onChange = [this, pid, change = std::move(change)](float t) {
+    if (touch && touch(pid, t, 1) == 2) return;  // Touch or Latch: its lane takes it
+    change(t);
+  };
+  fKnobs.push_back({key, d});
+}
+void ModulatorsView::wire(DepthBar* b, const std::string& key, std::function<void(float)> change) {
+  const std::string pid = dialPid(key);
+  b->onPress = [this, b, pid] { if (touch) touch(pid, b->value(), 0); };
+  b->onRelease = [this, b, pid] { if (touch) touch(pid, b->value(), 2); };
+  b->onMenu = [this, pid](SkPoint at) { if (knobMenu) knobMenu(pid, at, {}); };
+  b->onChange = [this, pid, change = std::move(change)](float t) {
+    if (touch && touch(pid, t, 1) == 2) return;
+    change(t);
+  };
+  fBars.push_back({key, b});
+}
+void ModulatorsView::updateLooks(bool moving) {
+  fMove = false;
+  if (!lookOf || (moving && hidden())) return;
+  for (auto& [key, d] : fKnobs) {
+    if (moving && !d->look().lane && !d->look().mod) continue;
+    d->setLook(lookOf(dialPid(key)));
+    fMove = fMove || (d->look().mod && (d->look().live || d->look().shown));
+  }
+  for (auto& [key, b] : fBars) {
+    const DialLook l = lookOf(dialPid(key));
+    b->setMoved(l.mod || (l.lane && l.on), l.lane && l.on ? l.v - b->value() : l.lo, l.lane && l.on ? l.v - b->value() : l.hi);
+  }
+  morphNow();
+}
+void ModulatorsView::eachDial(const std::function<void(const std::string&, const View*)>& f) const {
+  for (const View* v = this; v; v = v->parent()) if (v->hidden()) return;
+  for (auto& [key, d] : fKnobs) f(dialPid(key), d);
+  for (auto& [key, b] : fBars) f(dialPid(key), b);
+}
+Dial* ModulatorsView::dial(const std::string& key) const {
+  for (auto& [k, d] : fKnobs) if (k == key) return d;
+  return nullptr;
+}
+
+// ---------------------------------------------------------------- Sigil
+// The shape with its dots on the left. Beside it the knobs it moves, how the dot moves, or the shape itself.
+void ModulatorsView::buildSigil() {
+  const Value m = fMods.at((size_t)fSel), P = m.get("p");
+  const SkColor col = colorOf(m);
+  const std::string tab = P.get("tab").str() == "m" ? "m" : P.get("tab").str() == "s" ? "s" : "o";
+  if (tab != "s") fDraw = 0;
+  View* all = fBody->add<View>();
+  all->row().gap(8).alignItems(3).height(fIn ? 162.f : 136.f);
+  fSigil = all->add<SigilField>(fIn ? 160.f : 134.f);
+  fSigil->setMod(m);
+  fSigil->setDrawing(fDraw);
+  fSigil->onMove = [this] { sigilNow(); };
+  fSigil->onDraw = [this](char w, const std::vector<double>& xy, bool done) {
+    std::vector<Value> a;
+    for (double v : xy) a.push_back(Value::num(v));
+    const Value now = fMods.at((size_t)fSel);
+    Value p = fm::objWith(now.get("p"), fm::key(w == 'b' ? "db" : "da"), fm::makeArr(std::move(a)));
+    p = fm::objWith(p, fm::key(w == 'b' ? "sb" : "sa"), Value::str("own"));
+    put(fm::objWith(now, fm::key("p"), p));
+    if (done) later();  // its name
+  };
+  View* side = all->add<View>();
+  side->gap(5).grow(1).shrink(1);
+  auto rowOf = [&] { View* r = side->add<View>(); r->row().gap(4).alignItems(1); return r; };
+  View* top = rowOf();
+  struct Item { std::string name, tip; std::function<void()> run; bool on; };
+  auto choose = [this](Button* b, std::function<std::vector<Item>()> items) {
+    b->onClick = [this, b, items = std::move(items)] {
+      std::vector<ui::MenuItem> o;
+      for (Item& i : items()) {
+        ui::MenuItem k{i.name, i.run};
+        k.check = true;
+        k.checked = i.on;
+        k.sub = i.tip;
+        o.push_back(std::move(k));
+      }
+      const SkRect r = b->winRect();
+      if (window()) openMenu(*window(), std::move(o), {r.left(), r.bottom() + 2});
+    };
+  };
+  auto list = [&](View* in, const std::string& word, const char* tip, std::function<std::vector<Item>()> items) {
+    auto* b = in->add<Button>(word + " \xE2\x96\xBE");
+    b->tip = tip;
+    choose(b, std::move(items));
+    return b;
+  };
+  auto set = [this](const char* k, Value v) { return [this, k, v] { setP(k, v); later(); }; };
+  const std::string pre(P.get("pre").str());
+  std::string preName = song::sgPresets()[0].second;
+  for (auto& [id, name] : song::sgPresets()) if (id == pre) preName = name;
+  list(top, preName, "Ready-made movements. Your outputs and your drawings stay as they are", [this, pre] {
+    std::vector<Item> o;
+    for (auto& [id, name] : song::sgPresets())
+      o.push_back({name, "", [this, id = id] {
+        const Value now = fMods.at((size_t)fSel);
+        put(fm::objWith(now, fm::key("p"), song::sgWith(now.get("p"), id)));
+        later();
+      }, id == pre});
+    return o;
+  });
+  for (auto [v, name, tip] : {std::tuple<const char*, const char*, const char*>{"o", "Outputs", "The knobs it moves"},
+                              {"m", "Movement", "How the dot travels"}, {"s", "Shape", "The shape, and drawing your own"}}) {
+    auto* b = top->add<Button>(name, set("tab", Value::str(v)));
+    b->setOn(tab == v);
+    b->tip = tip;
+  }
+  if (!fIn) {
+    top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
+    top->add<View>()->grow(1);
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+  }
+  // the dials, from the same list as the knobs (song/mod_dials.h)
+  const bool syn = flag(P, "syn", true);
+  auto dials = [&](std::initializer_list<std::pair<const char*, const char*>> keys) {
+    DialRow* dr = side->add<DialRow>();
+    dr->row().padding(2, 3).gap(4);
+    for (auto [k, tip] : keys) {
+      const song::ModDial* q = song::modDial("sigil", k);
+      const std::string key = k;
+      Dial* d = dr->addDial(key == "hz" ? "Speed" : q->def.label, col, 30);
+      auto norm = [q, key](double v) { return key == "sync" ? song::noteNorm("sigil", v) : q->def.toNorm(v); };
+      auto real = [q, key](double t) { return key == "sync" ? song::modNotes("sigil")[(size_t)song::noteAt("sigil", t)].beats : q->def.fromNorm(t); };
+      d->bipolar = q->def.lo < 0;
+      if (key == "sync") d->steps = (int)song::modNotes("sigil").size();
+      if (key == "ang" || key == "ph") d->endless = true;
+      d->defaultValue = (float)norm(q->def.def);
+      d->setValue((float)norm(num(P, k, q->def.def)));
+      const double held = noteHeld(key);
+      d->format = [key, real, q, at = d->value(), note = held > 0 ? noteShort(held) : std::string()](float t) {
+        if (!note.empty() && t == at) return note;
+        if (key == "sync") return std::string(song::modNotes("sigil")[(size_t)song::noteAt("sigil", t)].name);
+        if (key == "ang") return std::to_string((int)std::lround(t * 360)) + "\xC2\xB0";
+        if (key == "turn") { char b[16]; std::snprintf(b, sizeof b, "%.1f\xC3\x97", real(t)); return std::string(b); }
+        return q->def.format(real(t));
+      };
+      d->refresh();
+      d->tip = std::string(q->def.label) + ": " + tip;
+      wire(d, key, [this, k = std::string(k), real](float t) {
+        const double v = std::round(real(t) * 1e4) / 1e4;
+        if (num(fMods.at((size_t)fSel).get("p"), k.c_str(), -1e9) != v) setP(k, Value::num(k == "sync" ? real(t) : v));
+      });
+    }
+  };
+  if (tab == "m") {
+    dials({{syn ? "sync" : "hz", "how long the dot takes for one lap"},
+           {"turn", syn ? "how many times the whole shape turns in 4 bars" : "how many times the whole shape turns in 8 seconds"},
+           {"re", "the dot waits at every corner, then hurries to the next one"},
+           {"sk", "the dot wanders off its line, never twice the same way, but the same each time the song plays"},
+           {"ph", "where on the shape the dot starts"},
+           {"pu", "loud sounds push the dot forward"},
+           {"amt", "how far all its knobs move"}});
+    View* r = rowOf();
+    r->wrap();
+    auto* s = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
+    s->setOn(syn);
+    s->tip = "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz";
+    const std::string dir(P.get("dir").str());
+    list(r, dir == "b" ? "Backward" : dir == "p" ? "Back and forth" : "Forward", "Which way the dot travels", [set, dir] {
+      return std::vector<Item>{{"Forward", "", set("dir", Value::str("f")), dir != "b" && dir != "p"}, {"Backward", "", set("dir", Value::str("b")), dir == "b"}, {"Back and forth", "", set("dir", Value::str("p")), dir == "p"}};
+    });
+    const int rt = std::clamp((int)num(P, "rt", 0), 0, 2);
+    list(r, kRestart[rt], "Where it starts over", [set, rt] {
+      std::vector<Item> o;
+      for (int i = 0; i < 3; ++i) o.push_back({kRestart[i], "", set("rt", Value::num(i)), i == rt});
+      return o;
+    });
+    std::string src = "this track";
+    if (tracks) { const Value T = tracks(); for (size_t i = 0; i < T.size(); ++i) if (!P.get("src").str().empty() && T.at(i).get("id").str() == P.get("src").str()) src = std::string(T.at(i).get("name").str()); }
+    auto* sb = r->add<Button>("Pushed by: " + src + " \xE2\x96\xBE");
+    sb->tip = "The track whose sound pushes the dot, when Push is up";
+    sb->onClick = [this, sb] { const SkRect q = sb->winRect(); if (window()) openMenu(*window(), sources(), {q.left(), q.bottom() + 2}); };
+  } else if (tab == "s") {
+    dials({{"size", "how large the shape is, so how far everything swings"},
+           {"str", "wider or taller"},
+           {"ang", "turns the shape"},
+           {"ro", "from sharp corners to soft curves"},
+           {"mo", "from the first shape to the second"}});
+    View* r = rowOf();
+    r->wrap();
+    for (char w : {'a', 'b'}) {
+      const char* k = w == 'b' ? "sb" : "sa";
+      const std::string cur(P.get(k).str()), name = song::sgShapeName(P, w);
+      list(r, w == 'b' ? "Second: " + (name.empty() ? std::string("none") : name) : name, w == 'b' ? "The shape that Morph goes to" : "The shape the dot travels on", [this, set, cur, k, w] {
+        std::vector<Item> o;
+        if (w == 'b') o.push_back({"None", "", set(k, Value::str("")), cur.empty()});
+        for (auto& q : song::kSgShapes) o.push_back({q.name, "", set(k, Value::str(q.id)), cur == q.id});
+        const Value p = fMods.at((size_t)fSel).get("p");
+        if (p.get(w == 'b' ? "db" : "da").size() >= 6) o.push_back({"Own drawing", "", set(k, Value::str("own")), cur == "own"});
+        return o;
+      });
+    }
+    for (char w : {'a', 'b'}) {
+      if (w == 'b' && song::sgShapeName(P, 'b').empty()) continue;
+      auto* b = r->add<Button>(w == 'b' ? "Draw second" : "Draw", [this, w] { fDraw = fDraw == w ? 0 : w; later(); });
+      b->setOn(fDraw == w);
+      b->tip = "Draw your own shape in the picture, or move its points";
+    }
+  } else {
+    auto* sc = side->add<ScrollView>();
+    sc->grow(1).shrink(1);
+    sc->height(80);
+    View* rows = sc->content();
+    rows->gap(3);
+    const Value R = m.get("routes");
+    auto setR = [this](size_t i, const char* k, Value v) {
+      const Value now = fMods.at((size_t)fSel), L = now.get("routes");
+      if (i < L.size()) put(fm::objWith(now, fm::key("routes"), withAt(L, i, fm::objWith(L.at(i), fm::key(k), v))));
+    };
+    if (!R.size()) rows->add<Label>("No outputs yet. Add one, then click any knob in the devices. That knob then follows the dot.", 1, Label::Lab)->width(360);
+    for (size_t i = 0; i < R.size(); ++i) {
+      const std::string pid(R.at(i).get("pid").str());
+      const song::SgOut out = song::sgOut(m, i);
+      const SkColor pc = sigilColor((int)i);
+      View* row = rows->add<View>();
+      row->row().gap(3).alignItems(1);
+      auto* n = row->add<Label>(std::to_string(i + 1), 1, Label::Ink, 600);
+      n->colorFn = [pc](const Theme&) { return pc; };
+      n->refresh();
+      n->width(10);
+      list(row, song::kSgValues[out.at].name, song::kSgValues[out.at].tip, [this, setR, i, cur = out.at] {
+        std::vector<Item> o;
+        for (int k = 0; k < al::sigil::VALUES; ++k) o.push_back({song::kSgValues[k].name, song::kSgValues[k].tip, [this, setR, i, k] { setR(i, "at", Value::str(song::kSgValues[k].id)); later(); }, k == cur});
+        return o;
+      })->width(82);
+      auto times = [](int x) { return x < 0 ? "1/" + std::to_string(1 << -x) + "\xC3\x97" : std::to_string(1 << x) + "\xC3\x97"; };
+      list(row, times(out.x), "How many times as fast as the dot this knob travels", [this, setR, times, i, cur = out.x] {
+        std::vector<Item> o;
+        for (int k = song::kSgFast; k >= -song::kSgFast; --k) o.push_back({times(k) + (k ? "" : "  with the dot"), "", [this, setR, i, k] { setR(i, "x", Value::num(k)); later(); }, k == cur});
+        return o;
+      })->width(56);
+      auto* bar = row->add<DepthBar>(knobName(pid), (float)out.d, pc);
+      wire(bar, "d@" + pid, [setR, i](float t) { setR(i, "d", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); });
+      fDepths.push_back(bar);
+      auto* ce = row->add<DepthBar>("Centre", (float)out.c, pc);
+      ce->setPlain(false, .5f);
+      ce->grow(0).shrink(0).minWidth(88);
+      ce->tip = "Centre: shifts the whole movement up or down. Drag sideways, double-click for 0";
+      wire(ce, "c@" + pid, [setR, i](float t) { setR(i, "c", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); });
+      auto* ah = row->add<DepthBar>("Ahead", (float)out.s * 2 - 1, pc);
+      ah->setPlain(true, 0);
+      ah->grow(0).shrink(0).minWidth(84);
+      ah->tip = "Ahead: how far this knob travels in front of the dot, in laps. Drag sideways, double-click for 0";
+      wire(ah, "s@" + pid, [setR, i](float t) { setR(i, "s", Value::num(std::round(t * 1000) / 1000)); });
+      if (!fIn) bar->grow(0).minWidth(240);
+      row->add<Button>("\xE2\x9C\x95", [this, i] {
+        const Value now = fMods.at((size_t)fSel);
+        put(fm::objWith(now, fm::key("routes"), without(now.get("routes"), i)));
+        later();
+      })->tip = "Stop moving this knob";
+    }
+    if (R.size() >= song::kVmOutputs) rows->add<Label>("All 8 outputs are in use.", 1, Label::Lab);
+    else {
+      View* row = rows->add<View>();
+      row->row().gap(4).alignItems(1);
+      if (fIn) {
+        auto* b = row->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of 8");
+        b->tip = "Click here, then click any knob in the devices, also one of another modulator";
+        b->onClick = [this, b] { if (onMap) onMap(b); };
+      }
+      auto* c = row->add<Button>("Move a knob  \xE2\x96\xBE");
+      c->tip = "Choose a knob this modulator moves (or right-click a dial)";
+      c->onClick = [this, c] { const SkRect q = c->winRect(); if (window()) openMenu(*window(), targets(), {q.left(), q.bottom() + 2}); };
+    }
+  }
+  sigilNow();
+}
+
+void ModulatorsView::sigilNow() {
+  if (!fSigil || fSel >= count()) return;
+  const Value m = fMods.at((size_t)fSel);
+  const bool off = song::modOff(m);
+  for (size_t i = 0; i < fDepths.size(); ++i) fDepths[i]->setNow(off ? 0 : fSigil->dot((int)i).v, song::sgOut(m, i).at != al::sigil::DIST);
+}
 
 }  // namespace fn::dev

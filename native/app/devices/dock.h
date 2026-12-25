@@ -30,6 +30,7 @@ class DevicesDock : public ui::View {
   DevicesDock();
   // the song's tracks array (the song value's "tracks"); call again after any change made elsewhere
   void setTracks(const fm::Value& tracks);
+  void namesChanged() { rebuild(); }  // notes are called something else now (Settings > Look > Note editor)
   void setTrack(int i);  // which track's devices show
   int track() const { return fTrack; }
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
@@ -115,7 +116,11 @@ class DevicesDock : public ui::View {
   // a knob by its id (song/knobs.h), n = 0..1: 0 press, 1 move, 2 release, 3 one step without a press. 0 = the dock sets the
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
+  std::function<void(int track, const std::string& mod)> rainNotes;       // a Weather's drops as a clip
+  std::function<void(int track, const char* label, const std::function<fm::Value(const fm::Value& tracks, int track)>& f)> editTrack;  // the track as f gives it back, one step to undo
+  std::function<bool(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on; true: they are recorded
   std::function<ui::DialLook(const std::string& pid)> look;
+  std::function<bool(int track, song::PartAt& at)> partAt;  // the round of the part a track plays now, for the modulators that go by it
   std::function<double(double beat)> seconds;  // the song's seconds at a beat
   std::function<void(const std::string& pid)> showLane;
   std::function<void(const std::string& pid, bool off)> laneOff;
@@ -144,7 +149,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v)> trackKey;
   std::function<void(int track, char act)> trackAB;                      // the strip's A / B (Song::fxAB)
   std::function<void(int track, const char* key)> toggleTrack;
-  std::function<void()> record;   // the strip's record button: arms the track
+  std::function<void(bool other)> record;   // the strip's record button: arms the track (other: Cmd / Ctrl held)
   std::function<bool()> armed;
   // the user's own presets: the text the prefs keep (own_presets.h), and asking for a name
   void setOwnPresets(const std::string& json);
@@ -218,6 +223,11 @@ class DevicesDock : public ui::View {
   std::vector<ui::MenuItem> modeItemsOn(int track, const std::string& id);  // of any track (the Mixer's slots), -1 = the Master
   std::function<void(int track, const std::string& id, fm::Value v, const std::vector<KnobMove>& moves, const std::string& device, const std::string& label)> swapMode;
   std::function<void(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label)> writeEffects;  // several tracks, one step
+  // a list of an effect (the effects inside Serpent's loop): what it is now, a dial move of it included; and a new one, heard at
+  // once and one undo step when the hand rests. false: the effect is not on show here
+  fm::Value fxList(const std::string& trackId, const std::string& id, const char* key) const;
+  bool setFxList(const std::string& trackId, const std::string& id, const char* key, fm::Value v);
+  const decltype(DeviceHost::noteTracks)& noteTracks() const { return fHost.noteTracks; }
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
@@ -332,6 +342,7 @@ class DevicesDock : public ui::View {
   std::string fMapMod;
   ui::View* fMapper = nullptr;
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
+  void modMenu(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more);  // of a modulator's own dial
   void knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid);
   std::vector<std::string> fHeldKnobs;
   double fLookBeat = -1, fLookT = -1, fBeatT = -1, fIdleT = -1;

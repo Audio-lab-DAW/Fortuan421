@@ -50,9 +50,10 @@ bool b64dec(const std::string& s, std::vector<uint8_t>& out) {
 
 struct Entry {
     std::shared_ptr<PluginInstance> p;
-    std::string path, uid, stateApplied;
+    std::string path, uid, stateApplied, preset;   // preset: the one its device in the song came with ("prs", plugin_api.h presetRefs)
     double sr = 0;
     bool instrument = false, used = false;
+    bool ahead = false;   // made for the next song of a set, which is loaded beside the one that plays (vst3Ahead)
     // task NB, item 6 (the user's report: one 30 ms block, Phase Plant): the 5 s read-back asks the plug-in for its state
     // only when it changed (an edit, a gesture or a restart since the last read), its window is open, or a minute passed;
     // a plug-in serialising a large state can hold its own audio lock meanwhile
@@ -69,6 +70,7 @@ struct Entry {
     int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
+thread_local bool tAhead = false, tClash = false;
 long long steadyMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 const long long kSettleMs = 30000;   // a big sample library goes on loading that long
 std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
@@ -97,6 +99,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     std::lock_guard<std::mutex> g(gM);
     auto it = gCache.find(key);
     const double open = spec["open"].num(0);
+    if (tAhead && it != gCache.end() && !it->second.ahead) { tClash = true; err = "the song that plays uses the same plug-in"; return nullptr; }   // (a copy of the song: its plug-ins have the same names)
     std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
@@ -162,8 +165,19 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         if (took) { e.stateApplied = st; *e.touched = false; }
         else gLog.push_back("state not taken by " + plugLabel(spec));
     }
+    // a device the Browser made from one of the plug-in's own presets: loaded once, until the song has settings for it
+    if (const std::string prs = spec["prs"].str(); prs != e.preset) {
+        e.preset = prs;
+        if (!prs.empty() && st.empty() && carry.empty()) {
+            std::string why; bool ok = false;
+            *e.setAt = steadyMs();
+            { BusyMark bm; plugUiSync([&] { PresetInfo f; ok = findPreset(e.p->presets(), prs, f) ? e.p->loadPreset(f, why) : false; }); }
+            if (ok) { e.stamp = -1; *e.touched = true; }
+            else gLog.push_back(plugLabel(spec) + ": its preset " + prs + " was not loaded" + (why.empty() ? "" : " (" + why + ")"));
+        }
+    }
     if (open > 0) e.open = open;
-    e.used = true;
+    e.used = true; e.ahead = tAhead;
     if (linkOut) *linkOut = e.link;
     return e.p;
 }
@@ -402,7 +416,13 @@ void vst3Install() {
     };
 }
 
-void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) kv.second.used = false; }
+void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) kv.second.used = kv.second.ahead; }
+// the next song of a set: what this thread loads from now on belongs to it, and no load of the song that plays touches it. False at the
+// end: one of its plug-ins is in use by the song that plays, so it can't be loaded beside it
+void vst3Ahead(bool on) { tAhead = on; if (on) tClash = false; }
+bool vst3AheadClash() { return tClash; }
+// it is the song that plays now (take), or it is not wanted any more; vst3Sweep comes after
+void vst3AheadOver(bool take) { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) { kv.second.used = take ? kv.second.ahead : !kv.second.ahead; kv.second.ahead = false; } }
 
 // after the new graph is in and the old one deleted: instances no project node uses any more are let go
 // (0.9: their windows are closed and they are let go on the main thread)
@@ -621,7 +641,7 @@ std::string vst3TakeLatencyJson() {
     return n ? "[" + s + "]" : std::string();
 }
 
-bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || plugShotChild(argc, argv, code); }
+bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || plugShotChild(argc, argv, code) || plugPresetsChild(argc, argv, code); }
 
 
 // ===== task VRC (alengine 1.55, Ilja 16 Dec: Bitwig-style VST devices): the plug-in's parameters and presets on the device
@@ -666,8 +686,9 @@ std::string vst3ParamsJson(const std::string& key) {
         }
         pr = p->presets();
     });
-    s += "],\"presets\":[";
-    for (size_t i = 0; i < pr.size() && i < 4096; i++) s += (i ? "," : "") + std::string("{\"i\":") + std::to_string(i) + ",\"n\":" + jstr(pr[i].name) + ",\"src\":" + jstr(pr[i].source == "program list" ? "list" : "file") + "}";
+    s += "],\"prs\":" + jstr(e->preset) + ",\"presets\":[";
+    const std::vector<std::string> refs = presetRefs(pr);
+    for (size_t i = 0; i < pr.size() && i < 4096; i++) s += (i ? "," : "") + std::string("{\"i\":") + std::to_string(i) + ",\"n\":" + jstr(pr[i].name) + ",\"src\":" + jstr(pr[i].source == "program list" ? "list" : "file") + ",\"ref\":" + jstr(refs[i]) + "}";
     const EditStats es = p->editStats(); e->vrcRestarts = es.restarts; p->takeTouchedParams();
     return s + "]";
 }
@@ -709,20 +730,22 @@ std::string vst3ValsJson(const std::string& key) {
     });
     return s;
 }
-std::string vst3PresetJson(const std::string& key, int index) {
+// by its name (plugin_api.h presetRefs), or by its place in the list
+std::string vst3PresetJson(const std::string& key, int index, const std::string& ref) {
     std::lock_guard<std::mutex> g(gM);
     Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
     if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
     std::string err, s; bool ok = false;
     { BusyMark bm; plugUiSync([&] {
         std::vector<PresetInfo> pr = p->presets();
-        if (index < 0 || index >= (int)pr.size()) { err = "no such preset"; return; }
-        ok = p->loadPreset(pr[(size_t)index], err);
+        PresetInfo one;
+        if (ref.empty() ? index < 0 || index >= (int)pr.size() : !findPreset(pr, ref, one)) { err = "no such preset"; return; }
+        ok = p->loadPreset(ref.empty() ? pr[(size_t)index] : one, err);
         if (ok) s = vrcAllVals(p.get());
     }); }
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err.empty() ? std::string("not loaded") : err);
     e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
-    return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
+    return "\"ok\":true,\"key\":" + jstr(key) + (ref.empty() ? ",\"i\":" + std::to_string(index) : ",\"ref\":" + jstr(ref)) + ",\"vals\":" + s;
 }
 void plugUiHand(const std::string& key) { sayHand(key); }
 

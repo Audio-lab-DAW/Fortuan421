@@ -35,6 +35,7 @@ struct Icon {
   std::vector<IconPart> parts;
 };
 void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col);
+const Icon& chevronIcon();  // the small arrow of a button with a list
 
 // a button drawn in the page's look (its label child stays hidden; Button keeps clicks, keys, tips and on/off)
 class WebButton : public Button {
@@ -233,12 +234,34 @@ class CpuMeter : public Button {
   double fAt = -1;
 };
 
+// MIDI In / Out Display (Settings > Record and MIDI): two small words with a light each. In: a message came from a keyboard or
+// controller. Out: one went to a control surface, or the MIDI clock runs. Drawn again only when a light goes on or off.
+class MidiLights : public Button {
+ public:
+  static constexpr float kW = 40, kLit = 0.14f;  // seconds a light stays on after the last message
+  MidiLights() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  void light(bool out);
+  bool lit(bool out) const { return fOn[out]; }
+  void wake(double now) override;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "MIDI In / Out lights"; }
+
+ private:
+  double fAt[2] = {-10, -10};
+  bool fOn[2] = {false, false};
+};
+
 // One row of the Map's switches (Ilja, 23 Dec 2026): not to be seen until the pointer is on it or near it. It keeps its room
 // and the switches keep their state; only the look fades.
 class MapChips : public View {
  public:
   void show(bool on);
   bool shown() const { return fOn; }
+  // How clear its switches are drawn: kRest while the pointer is elsewhere (Ilja, 25 Dec 2026: "faint as to know that there
+  // are buttons there"), 1 near them. They mix it into their own colours: no see-through layer over a picture that moves.
+  static constexpr float kRest = 0.38f;
+  float strength() const { return fClear; }
+  static float of(const View* chip) { return static_cast<const MapChips*>(chip->parent())->fClear; }
   void heldBy(View* menu) { fMenu = menu; }  // a drop-down of the row is open: the row stays until it closes
   bool held() const { return fMenu && window() && window()->hasLayer(fMenu); }
   bool tick(double now) override;
@@ -246,6 +269,7 @@ class MapChips : public View {
 
  private:
   bool fOn = false;
+  float fClear = kRest;
   double fAt = -1;
   const View* fMenu = nullptr;
 };
@@ -293,6 +317,7 @@ class ArrMapPanel : public View {
   MapSpectrum* spectrum() const { return fSpecV; }
   void playheadMoved();
   void pointerAt(SkPoint p, bool inside);  // window points: shows the rows of switches the pointer is near, hides the others
+  void clearOfTab(float under);  // the Map's tab hangs this far into the Map from above: the wave's row stands under it
   const std::vector<MapChips*>& chipRows() const { return fChips; }  // stereo, spectrum, wave
   // the Map's switches and choices as text, kept with the app's settings
   std::string state() const;
@@ -311,6 +336,7 @@ class ArrMapPanel : public View {
   MapWave* fWaveV = nullptr;
   MapSpectrum* fSpecV = nullptr;
   std::vector<MapChips*> fChips;
+  float fUnderTab = 0;
   MapCorner* fCorner = nullptr;
   View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
   void sync(bool keep);
