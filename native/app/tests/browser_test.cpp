@@ -176,7 +176,7 @@ void views(App& a) {
   auto hit = [&](Key k, uint32_t mods) { KeyEvent e; e.key = k; e.mods = mods; a.app->key(e); };
   auto head = [&](int col, int button = 0) {
     const SkRect w = B->tableHead()->winRect(), r = B->tableHead()->name(col);
-    a.click({w.left() + r.centerX(), w.top() + r.centerY()}, button);
+    a.click({w.left() + r.centerX() * B->tableHead()->winScale(), w.top() + r.centerY() * B->tableHead()->winScale()}, button);
   };
   a.press("Effects");
   a.press("List");
@@ -205,11 +205,12 @@ void views(App& a) {
   {  // the line between two columns
     const SkRect w = B->tableHead()->winRect(), r = B->tableHead()->name(1);
     const float was = L->cols.slots(L->bounds().width())[1].w;
-    const SkPoint p{w.left() + r.right(), w.top() + r.centerY()};
+    const float z = B->tableHead()->winScale();  // the drawer may stand a little smaller
+    const SkPoint p{w.left() + r.right() * z, w.top() + r.centerY() * z};
     a.app->pointer({PointerEvent::Move, p.x(), p.y()});
     a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
-    for (int k = 1; k <= 4; ++k) a.app->pointer({PointerEvent::Move, p.x() + k * 10, p.y(), 0, 0, 0});
-    a.app->pointer({PointerEvent::Up, p.x() + 40, p.y(), 0, 1, 0});
+    for (int k = 1; k <= 4; ++k) a.app->pointer({PointerEvent::Move, p.x() + k * 10 * z, p.y(), 0, 0, 0});
+    a.app->pointer({PointerEvent::Up, p.x() + 40 * z, p.y(), 0, 1, 0});
     a.settle();
     check(std::fabs(L->cols.slots(L->bounds().width())[1].w - was - 40) < 2, "a column is dragged wider");
   }
