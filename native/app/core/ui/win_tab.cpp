@@ -1,5 +1,6 @@
 // Fortuan Native (task WCN): the window pill (see win_tab.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/glass_windows.h"
 
 #include <algorithm>
 #include <cmath>
@@ -624,6 +625,7 @@ namespace {
 WinTab* put(View* win, View* row, bool inside, const std::string& name, std::function<void()> close, std::function<std::vector<MenuItem>()> own) {
   if (!close) close = [win] { if (win->window()) win->window()->closeLayer(win); };
   WinTab* t = win->add<WinTab>(name, std::move(close), std::move(own), inside);
+  if (const std::string g = glassIdOf(name); !g.empty()) win->setGlass(g);
   if (win->winId.empty() && win->describe().empty()) win->winId = name;  // its remembered place keeps the name it had
   win->setCornerRadius(kWindowCorner);  // every window has the theme's window corner on all four corners (the pill's curve unless the theme names another)
   if (inside) {

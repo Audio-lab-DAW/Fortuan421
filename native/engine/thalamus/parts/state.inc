@@ -184,6 +184,9 @@ struct Eng {
     std::atomic<uint32_t> drN{0}; std::atomic<uint64_t> drSent{0};
     static constexpr uint16_t DR_INST = 0xFFFF;   // task NB 0.79: slot of a track's instrument report (sent as "di" under the track id)
     std::atomic<uint64_t> diSent{0};
+    // parts/levels.inc: a device's level goes the same way, marked in its slot; the Master's devices under a node number of their own
+    static constexpr uint16_t DR_LEVEL = 0x8000, DR_MASTER = 0xFFFF, DR_SOURCE = 0x7FFE;
+    std::string dlNode; std::vector<std::string> dmIds;   // dmIds: under mtIdM, the Master's chain slot -> the app's fx id
     std::vector<std::vector<std::string>> drIds;   // under mtIdM: node -> chain slot -> the page's fx id ('' = none)
     std::vector<std::string> diIds;                // task NB 0.79, under mtIdM: node -> the track id (its instrument's report)
     // task NB H26, two buffers (the user's yes, 1 Dec 13:00): a LIVE PATH on the device's thread at the device's small buffer
@@ -278,6 +281,14 @@ static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_ord
 // that is queueing never makes the sound wait: the values then come one callback later)
 enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
+// the slot of the device a value, a handle or a lane names (node -2 = the master): "d" = its id, or "i" = its place in the scene's fx list. -1: none
+static int fxSlot(const BusGraph* g, int node, const std::string& d, int i) {
+    const std::vector<int>& mp = node == -2 ? g->masterFxMap : g->nodes[(size_t)node].fxMap;
+    if (d.empty()) return i < 0 || i >= (int)mp.size() ? -1 : mp[(size_t)i];
+    const std::vector<std::string>& ids = node == -2 ? g->masterIds : g->nodes[(size_t)node].slotIds;
+    for (size_t k = 0; k < ids.size(); k++) if (ids[k] == d) return (int)k;
+    return -1;
+}
 static int sendSlot(const BusGraph* g, int t, const std::string& from) {
     if (!g || t < 0 || t >= (int)g->nodes.size()) return -1;
     const int f = g->find(from); if (f < 0) return -1;

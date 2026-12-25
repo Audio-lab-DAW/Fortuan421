@@ -372,7 +372,7 @@ bool StepGrid::cellAt(SkPoint p, int& r, int& i) const {
 
 void StepGrid::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(fR->inClip ? th.panel : withAlpha(th.panel, 0.4f)));  // in the window its glass shows
+  c->drawRect(bounds(), fillP(fR->inClip ? th.panel : withAlpha(th.panel, 0.4f)));
   const auto& st = fR->steps;
   for (size_t r = 0; r < st.rows.size(); ++r) {
     SkRect lr = SkRect::MakeXYWH(6, TOP + 4 + r * RH, LW - 12, RH - 3);

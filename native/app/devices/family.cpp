@@ -170,8 +170,9 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
   s.id = o.id;
   s.on = o.on;
   if (!m.key.empty()) s.s[m.key] = m.value;
-  if (auto og = o.v.find("og"); og != o.v.end()) s.v["og"] = og->second;
-  else if (s.v.count("og")) s.v["og"] = 0;
+  for (auto [k, rest] : kCommonRest)
+    if (auto x = o.v.find(k); x != o.v.end()) s.v[k] = x->second;
+    else if (s.v.count(k)) s.v[k] = rest;
   if (hasSidechain(o.type) && hasSidechain(m.type)) { s.keySrc = o.keySrc; s.keyPre = o.keyPre; }
   const DeviceDef* od = Catalog::get().find(o.type, false);
   const auto moves = knobMoves(o.type, m.type, false);

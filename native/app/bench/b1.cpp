@@ -48,7 +48,7 @@ const std::vector<StepDef>& steps() {
       {"play", "Play, hands off", 20},
       {"mixer", "Mixer open", 15},
       {"scroll", "Scroll and zoom", 10},
-      {"nodes", "Node editing (envelope dots, Automation editor sliders)", 15},
+      {"nodes", "Node editing (envelope dots, Automation editor)", 15},
       {"devices", "Devices panel and track select x5", 10},
       {"warp", "Warp view and Find hits", 8},
       {"track", "Add a track and delete it", 6},

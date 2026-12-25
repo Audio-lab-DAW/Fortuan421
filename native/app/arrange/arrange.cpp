@@ -237,7 +237,6 @@ void ArrangeScreen::setAutoZoom(bool on) {
   autoZoom = on;
   updateRows();
 }
-float ArrangeScreen::laneTop(int t, int lane) const { return fRowY[t] + rowHeight(t) + lane * fV.laneH; }
 int ArrangeScreen::trackAtY(float y, int* lane) const {
   if (lane) *lane = -1;
   if (!fSong) return -1;
@@ -245,7 +244,7 @@ int ArrangeScreen::trackAtY(float y, int* lane) const {
     if (fSong->tracks[i].hidden) continue;
     if (y >= fRowY[i] && y < fRowY[i + 1]) {
       float in = y - fRowY[i] - rowHeight((int)i);
-      if (lane && in >= 0) *lane = std::min((int)fSong->tracks[i].lanes.size() - 1, int(in / fV.laneH));
+      if (lane && in >= 0) *lane = laneAt((int)i, in);
       return (int)i;
     }
   }
@@ -268,6 +267,7 @@ float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->fra
 
 void ArrangeScreen::updateRows() {
   ++phEpoch;
+  autoFind();
   fV.masterH = kAddH + std::clamp(std::round(fV.rowH * fV.scale * 0.5f * fMasterScale), 64.f, 260.f);
   std::vector<float> was;
   for (size_t i = 0; i < fRowY.size(); ++i) was.push_back(i + 1 < fRowY.size() ? fRowY[i] + shiftOf((int)i) : masterTop());
@@ -279,7 +279,7 @@ void ArrangeScreen::updateRows() {
       fRowY.push_back(y);
       fTrackIndex[fSong->tracks[i].id] = (int)i;
       y += rowHeight((int)i);
-      y += lanesShown((int)i) * fV.laneH;
+      y += lanesHeight((int)i);
     }
   fRowY.push_back(y);
   const size_t n = fSong ? fSong->tracks.size() : 0;
@@ -393,6 +393,7 @@ void ArrangeScreen::played(const std::string& track, int p, float v, bool on, do
 bool ArrangeScreen::editingAudio() const { return fAudioBar && !fAudioBar->clipId().empty(); }
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
+  if (autoEd) autoEd->finish(true);
   fAudioBar->close();
   if (inClip) inClip->close();
   if (tool == Tool::Warp) setTool(Tool::Pointer);  // task WLP5b: the warp view and the note editor are never open together
@@ -517,6 +518,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std
 ArrangeScreen::PicMove ArrangeScreen::picWas(int row, double start, double len) const {
   PicMove m;
   m.from = fV;
+  m.aut0 = fAutoRoom.k;
   if (row < 0) return m;
   m.row = row;
   m.h0 = rowHeight(row);
@@ -546,6 +548,8 @@ void ArrangeScreen::picGo(int row, double start, double len, const PicMove& was,
   m.w1 = float(len * fV.ppb);
   m.y1 = rowTop(row) - fV.y0;
   m.end = fV;
+  m.aut1 = fAutoRoom.k;
+  m.aut = m.aut0 > 0 || m.aut1 > 0;
   if (picRows.size() > 1 || m.rows.size() > 1) {  // several: every track on its own way; one that folds away takes its lanes with it
     const std::vector<char> was0 = m.fold;
     for (int i = 0; i < (int)fSong->tracks.size(); ++i) {
@@ -564,10 +568,13 @@ void ArrangeScreen::picGo(int row, double start, double len, const PicMove& was,
     m.rows.clear();
     m.clips.clear();
   }
-  if (std::fabs(m.l1 - m.l0) < 1 && std::fabs(m.w1 - m.w0) < 1 && std::fabs(m.y1 - m.y0) < 1 && std::fabs(m.h1 - m.h0) < 1 && m.hs1.empty()) return;
+  if (std::fabs(m.l1 - m.l0) < 1 && std::fabs(m.w1 - m.w0) < 1 && std::fabs(m.y1 - m.y0) < 1 && std::fabs(m.h1 - m.h0) < 1 && m.aut0 == m.aut1 && m.hs1.empty()) return;
   m.on = true;
   fPicMove = m;
-  if (open && fPiano) fPiano->alpha = 0;
+  if (m.aut) {
+    fAutoRoom.k = m.aut0;
+    if (autoEd && m.aut0 < m.aut1) autoEd->alpha = 0;
+  } else if (open && fPiano) fPiano->alpha = 0;
   fTimeline->animate();
 }
 
@@ -583,11 +590,13 @@ bool ArrangeScreen::picStep(double t) {
   fV.scale = m.from.scale + (m.end.scale - m.from.scale) * k;
   fV.laneH = m.from.laneH + (m.end.laneH - m.from.laneH) * k;
   fV.ppb = (m.w0 + (m.w1 - m.w0) * k) / m.len;
+  fAutoRoom.k = m.aut0 + (m.aut1 - m.aut0) * k;
   fV.x0 = m.start - (m.l0 + (m.l1 - m.l0) * k) / fV.ppb;
   updateRows();
   fV.y0 = rowTop(m.row) - (m.y0 + (m.y1 - m.y0) * k);
   // the editor comes in over the last part, when the clip is all but there
-  if (m.open && fPiano) fPiano->alpha = float(std::clamp((u - 0.55) / 0.45, 0.0, 1.0));
+  if (m.aut) { if (autoEd && m.aut0 < m.aut1) autoEd->alpha = float(std::clamp((u - 0.4) / 0.6, 0.0, 1.0)); }
+  else if (m.open && fPiano) fPiano->alpha = float(std::clamp((u - 0.55) / 0.45, 0.0, 1.0));
   roam();
   viewChanged();
   return true;
@@ -597,14 +606,18 @@ void ArrangeScreen::picLand() {
   if (!fPicMove.on) return;
   fPicMove.on = false;
   fV = fPicMove.end;
-  if (fPiano) fPiano->alpha = 1;
+  if (fPicMove.aut) {
+    fAutoRoom.k = fPicMove.aut1;
+    if (fAutoRoom.k <= 0) fAutoRoom = {};
+    if (autoEd) autoEd->alpha = 1;
+  } else if (fPiano) fPiano->alpha = 1;
   updateRows();
   roam();
   viewChanged();
 }
 
 float ArrangeScreen::picShade() const {
-  if (fPicMove.on) return fPicMove.row2 >= 0 ? 1.f : fPicMove.open ? fPicMove.k : 1 - fPicMove.k;
+  if (fPicMove.on && !fPicMove.aut) return fPicMove.row2 >= 0 ? 1.f : fPicMove.open ? fPicMove.k : 1 - fPicMove.k;
   return picOn() ? 1.f : 0.f;
 }
 
@@ -1000,6 +1013,7 @@ void ArrangeScreen::viewChanged() {
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
   fHeadTools->scrollOff.fY = -fV.y0;
+  if (fAutoHold) fAutoHold->scrollOff.fY = -fV.y0;
   modesScroll();
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
@@ -1012,6 +1026,7 @@ void ArrangeScreen::viewChanged() {
   if (fAudioBar) fAudioBar->place();
   if (fRangeBox) fRangeBox->changed();
   if (inClip) inClip->place();
+  if (autoEd) autoEd->place();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
   if (fTempoRow && !fTempoRow->hidden()) fTempoRow->invalidate();
@@ -1278,7 +1293,7 @@ void ArrangeScreen::locate(double b) {
   }
   if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
-  if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
+  if (autoEd) autoEd->playheadTo(fBeat);
   if (!playing()) { mixFollows(); sendSectionMix(); }
   wake();
   if (onPlace) onPlace();
@@ -1475,6 +1490,11 @@ void ArrangeScreen::clearSolos() {
   if (onMix) onMix();
 }
 
+void ArrangeScreen::levelsNow(const std::vector<double>& was) {
+  sendLevels(was, fSong->heard());
+  pushAuto();  // a volume lane has the match in its map
+}
+
 // Mute and Solo change only how loud tracks are, so the engine gets those levels as live values, like a fader in the hand.
 // Before, every click built the whole song for the engine again: 17 to 29 ms of the frame with 64 tracks (benchmark B1,
 // 23 Dec 2026). Levels that come this way are marked in the engine, so the next scene sets them again (parts/edit.inc).
@@ -1591,7 +1611,6 @@ bool ArrangeScreen::tick(double now) {
       fRec.held = false;
       if (autoMode != AutoRec::Latch) recEnd(autoMode == AutoRec::Write ? fRecMoved : b);
     }
-    if (autoEd && !only) autoEd->playheadTo(b, !pl);
     if (fRec.active) {
       if (pl) {
         for (size_t i = 0; i < fRecAlong.size(); ++i) { std::swap(fRec, fRecAlong[i]); recStep(b); if (fRecAlong.empty()) break; std::swap(fRec, fRecAlong[i]); }
@@ -1785,6 +1804,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (fPeek.home) { dockMap(false); fPeek.armed = false; return true; }
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
+      if (autoEd) { autoEd->finish(true); return true; }
       if (clipWork) { clipWork->escape(); return true; }
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
@@ -2195,9 +2215,10 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     if (fS->laneSlide && !t.lanes.empty()) c->clipRect(SkRect::MakeLTRB(clip.left(), y + h, clip.right(), std::max(y + h, fS->rowEndShown((int)i) - v.y0 - fS->shiftOf((int)i))));
     for (size_t l = 0; l < fS->lanesShown((int)i); ++l) {
       float ly = fS->laneTop((int)i, (int)l) - v.y0;
-      if (ly > clip.bottom() || ly + v.laneH < clip.top()) continue;
-      if (t.lanes[l].take >= 0) drawTakeLane(c, x, (int)i, (int)l, ly, v.laneH);
-      else fHand->draw(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
+      const float lh = fS->laneHeight((int)i, (int)l);
+      if (ly > clip.bottom() || ly + lh < clip.top()) continue;
+      if (t.lanes[l].take >= 0) drawTakeLane(c, x, (int)i, (int)l, ly, lh);
+      else fHand->draw(c, x, (int)i, (int)l, ly, lh, b0, b1);
     }
     if (gone) S->tracks[i].lanes.swap(leaving->second);
   }
@@ -2230,6 +2251,12 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     const float end = fS->fRowY[S->tracks.size()] - v.y0;
     const std::string say = S->tracks.empty() ? "Right-click here to add a track" : "Double-click an instrument track to make a clip, or drop a sound on a track";
     if (emptyLine(c, x, say, room, end + 40) || emptyLine(c, x, say, room, room.centerY())) emptyHint = say;
+  }
+  // the Automation editor on a lane: what is above and under it a little darker, in the same way
+  if (const SkRect slot = fS->autoSlot(); !slot.isEmpty()) {
+    const SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * fS->autoShade()));
+    if (slot.top() > area.top()) c->drawRect(SkRect::MakeLTRB(area.left(), area.top(), area.right(), std::min(slot.top(), area.bottom())), p);
+    if (slot.bottom() < area.bottom()) c->drawRect(SkRect::MakeLTRB(area.left(), std::max(slot.bottom(), area.top()), area.right(), area.bottom()), p);
   }
   // notes open in a clip: everything around it is a little darker (Ilja, 23 Dec 2026). Part of this painting, no layer of its own.
   if (const float sh = fS->picShade(); sh > 0) {
@@ -2278,7 +2305,6 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
   if (fS->clipWork) fS->clipWork->drawOver(c, x);
   fHand->drawOver(c, x);
-  if (fS->autoEd) fS->autoEd->paintLane(c, x);
   edge.paintOver(c, x);
   paintStrip(c, x);
   if (fS->range.on() || !fS->more.empty()) paintRange(c, x);

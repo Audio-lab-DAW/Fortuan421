@@ -322,7 +322,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 std::string pe; std::unique_ptr<Processor> pr;
                 if (plugHooks().makeFx) pr = plugHooks().makeFx(d["p"], g.ctx, pe); else pe = "this engine was built without VST3";
                 if (!pr) { if (!opt.lenient) { err = plugLabel(d["p"]) + ": " + pe; return false; } if (opt.skipped) opt.skipped->push_back("plug-in " + plugLabel(d["p"]) + ": " + pe); return true; }
-                ch->addMade("vst3", d["p"], std::move(pr)); gateOf(*ch, d); made.sig.push_back(""); made.from.push_back(-1);
+                ch->addMade("vst3", Chain::withDefaults("vst3", d["p"]), std::move(pr)); gateOf(*ch, d); made.sig.push_back(""); made.from.push_back(-1);
                 return true;
             }
             if (opt.lenient && !deviceRegistry().count(d["type"].str())) { if (opt.skipped) opt.skipped->push_back("device " + d["type"].str()); return true; }
@@ -345,11 +345,16 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             if (!putUtil(*ch, js, "@bmono", made)) return false;
         }
         if (fx.t != JValue::Array) return true;
-        for (auto& d : fx.a) {
-            const size_t before = ch->size();
-            if (!chainOne(d, ch, made)) return false;
-            if (map) map->push_back(ch->size() > before ? (int)ch->size() - 1 : -1);
-        }
+        // an entry with "front" goes before the others, wherever it stands in the list (a track's own Gain); the map says where
+        std::vector<int> at(fx.a.size(), -1);
+        for (const bool front : {true, false})
+            for (size_t k = 0; k < fx.a.size(); k++) {
+                if (fx.a[k]["front"].b != front) continue;
+                const size_t before = ch->size();
+                if (!chainOne(fx.a[k], ch, made)) return false;
+                if (ch->size() > before) at[k] = (int)ch->size() - 1;
+            }
+        if (map) *map = std::move(at);
         return true;
     };
     const BusGraph* const kg = opt.keep ? opt.keep->old : nullptr;   // task W2-C

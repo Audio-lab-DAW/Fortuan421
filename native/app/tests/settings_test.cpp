@@ -237,7 +237,7 @@ void testWired() {
   int dead = 0;
   for (auto& t : settingsSchema())
     for (auto& r : t.rows) {
-      if (!hasValue(r)) continue;
+      if (!hasValue(r) || r.id.rfind("glass.", 0) == 0) continue;  // the glass switches are read in one loop (app_settings.cpp)
       if (all.find("\"" + r.id + "\"") == std::string::npos) { ++dead; std::printf("     nothing reads %s\n", r.id.c_str()); }
     }
   check(all.size() > 100000 && dead == 0, "Every setting is read somewhere (" + std::to_string(dead) + " dead)");

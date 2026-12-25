@@ -771,7 +771,7 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
     auto lane = [&] { for (size_t i = 0; i < S->tracks[t].lanes.size(); ++i) if (!S->tracks[t].lanes[i].param) return (int)i; return -1; };
     if (lane() < 0 && S->showLane(t, "vol", true)) A->edited(false);
     A->openAutoEditor(t, lane(), id);
-  }, "The clip's envelopes in a window");
+  }, "Zooms in on the clip's envelope, with shapes and controls under it");
   if (song::Song* S = songOf(*ap)) {
     MenuItem& s = m.add("Lock automation to the song", [ap] { ap->frame().cmds.run("auto.stay"); }, "On: a track's automation stays in place when you move a clip. Off: it moves along", "=auto.stay");
     s.onOff = true;

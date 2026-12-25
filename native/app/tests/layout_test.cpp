@@ -305,7 +305,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < G->tracks[(size_t)t].lanes.size(); ++i) if (G->tracks[(size_t)t].lanes[i].key == "vol") l = (int)i;
         const std::string a = G->tracks[(size_t)t].clips[0].id, b = G->tracks[(size_t)t].clips[1].id;
         R->openAutoEditor(t, l, a);
-        if (R->autoEd) { R->autoEd->gen = "sine"; R->autoEd->bend = 0.5; R->autoEd->apply(); R->autoEd->clipPicked(b); R->autoEd->gen = "tri"; R->autoEd->apply(); }
+        if (R->autoEd) { R->autoEd->gen = "sine"; R->autoEd->bends = {{ui::AutoBend::Hill, 0.3, 0.5, 0.2}, {ui::AutoBend::Swing, 0.8, -0.4, 0.2}}; R->autoEd->apply(); R->autoEd->clipPicked(b); R->autoEd->gen = "tri"; R->autoEd->apply(); }
         A.sweep("automation editor");
         if (ui::AutoEditor* E = R->autoEd) {
           E->unit = ui::AutoControls::PerBar;
@@ -313,13 +313,13 @@ int main(int argc, char** argv) {
           E->setRange(ui::AutoEditor::Range::Clip);
           E->apply();
           A.sweep("automation editor, random");
-          E->openShapes(true);
+          E->openShapes();
           if (auto* sh = static_cast<ui::ShapesWindow*>(E->shapesWindow())) { sh->field->setValue("A shape with a very long name indeed"); sh->save(); }
-          A.sweep("automation editor, save shape");
+          A.sweep("automation editor, shapes");
+          E->openShapes();
           E->speed = 0.7;
           E->pickShape("pump");
-          E->openShapes(false);
-          A.sweep("automation editor, load shape");
+          A.sweep("automation editor, pump");
         }
         A.fresh();
         A.settle();
