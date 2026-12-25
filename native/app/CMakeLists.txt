@@ -133,9 +133,10 @@ add_library(fn_core STATIC
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_play.cpp devices/fx_pics_own.cpp  # creative devices, the notes
   devices/fx_pics_abac.cpp  # creative devices, group Time
-  devices/fx_pics_ceiba.cpp  # group Ringing and feedback
+  devices/fx_pics_tala.cpp  # creative devices, group Spectrum
+  devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp  # group Ringing and feedback
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
-  devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
+  devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp
   ctl/push1_sets.cpp ctl/push1_cues.cpp ctl/push1_chords.cpp ctl/push1_live.cpp
   ctl/push_map.cpp ctl/push_editor.cpp

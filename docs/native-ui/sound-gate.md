@@ -11,6 +11,7 @@ It reads the dials and presets from `catalog.json`, so the device must be in the
 - `loud` is only a warning. The presets' levels are set by `tools/native-lab/fx_preset_loudness.py`.
 - `rest` needs a tail that dies away. A device that is meant to go on for ever (Freeze) says so in its pull request.
 - `ms` is measured with nothing else running, at 48 kHz in blocks of 128.
+- `block`: the notes end on the same frame at every block size (repaired 25 Dec 2026). Values around -30 dB for an instrument from before that came from the test, not from the instrument.
 - It measures, it does not listen. Render the presets with music as well, and look at the spectrum.
 
 What the table cannot see: whether it sounds good, zipper noise under a slow dial, how a device follows the song's position. Check those apart.

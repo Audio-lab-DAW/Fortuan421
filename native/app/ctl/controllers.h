@@ -23,6 +23,7 @@ class Controllers {
   void syncPushList();         // the Presets window opens, follows and closes with the list on the Push
   ui::View* openPushEditor(const std::string& control = "");  // what the Push's buttons do and how they light
   frame::AppFrame& frame() { return fFr; }
+  std::function<bool()> padsShown;  // the keyboard piano is open and shows the Push itself: no second window by itself
 
  private:
   class Clock;
@@ -31,6 +32,7 @@ class Controllers {
   std::unique_ptr<Clock> fClock;
   std::unique_ptr<Hub> fHub;
   int fObs = 0;
+  bool fHadPush = false;
 };
 
 }  // namespace fn::ctl
