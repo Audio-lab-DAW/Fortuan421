@@ -408,6 +408,8 @@ void installKeys(AppCore& app) {
   C("view.browser", "Browser on / off", "View", "instruments effects presets samples favourites tags drawer", [A] { if (A->onSamples) A->onSamples(); }, browsing);
   C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Samples); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->samplesMode(); });
+  C("view.stash", "Stash on / off", "View", "stash clips kept out of the song parked browser shelf", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Stash); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Stash; });
   C("view.presets", "All presets on / off", "View", "preset browser search sounds", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Presets); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets; });
   C("view.library", "Your library on / off", "View", "user library saved device chains presets tracks browser", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Library); },

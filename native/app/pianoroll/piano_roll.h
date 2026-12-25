@@ -112,6 +112,11 @@ class PianoRoll : public View {
   enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand, Zoom, Listen, Slide };
   static constexpr int kTools = 11;
   Tool tool = Tool::Select;
+  // a tool of the user's own mouse tools (arrange/mouse_tools.h): in the hand for one press, or called by its keys (-1 = none)
+  int addedDown = -1, addedHeld = -1;
+  int shownAdded() const { return addedDown >= 0 ? addedDown : addedHeld; }
+  Tool toolNow() const { return addedDown >= 0 ? (Tool)addedDown : tool; }
+  Tool toolShown() const { return shownAdded() >= 0 ? (Tool)shownAdded() : tool; }
   void setTool(Tool t);
   static const char* toolName(Tool t);
   static const char* toolTip(Tool t);
@@ -608,6 +613,9 @@ class PrCanvas : public View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool sideButtons() const override { return true; }
+  void keysChanged(SkPoint p, uint32_t mods) override { if (!busy()) moreHover(p, mods); }
+  void hoverChanged() override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred
@@ -718,6 +726,12 @@ class PrCanvas : public View {
 
   int hitsDrawn = 0;                // hits of the track notes snap to (tests)
   // ---- the moves of the notes (moves_canvas.cpp)
+  // the added mouse tools over the notes (mouse_tools.cpp of the arrangement has the rest)
+  int moreAt(SkPoint p, uint32_t mods, int button, PianoRoll::Tool& t) const;  // which one a press here has, -1 = none, and its tool here
+  void moreHover(SkPoint p, uint32_t mods);
+  bool pressAll(const PointerEvent& e, SkPoint p);
+  std::string plainHint(SkPoint p) const;
+  uint32_t fMoreMods = 0;
   bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
   SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed
   SkPoint curveDot() const;

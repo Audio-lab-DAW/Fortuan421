@@ -1,3 +1,12 @@
+v1.856 The Browser has a new tab, Stash: drag clips there to keep them out of the song, and drag them back when you want them. It replaces the loop dock. The clips you had parked are in it.
+v1.856 Settings has a Shortcuts tab: your own keyboard with what is on every key, and every command with its keys, which you change with a click.
+v1.856 Settings are easier to read: every setting is one clear line, with its picture, its name and its control at the same height. Many more settings have a picture.
+v1.856 Right-click the metronome for its settings: volume, sound, count-in and a tap tempo pad. Advanced opens accents for every beat, clicks between the beats, levels and silent bars to practise. The right-click on the tempo has tap tempo too.
+v1.856 The note editor's ruler has the same yellow loop as the arrangement: draw it, pull its ends, move it, click it on or off.
+v1.856 Every device has the thin line around its controls again, and the presets stand in one box with their arrows.
+v1.856 Copies you paint with the Pencil bring their automation along.
+v1.856 26 new presets: filtered and dub stabs, and effects that gate, reverse, crush and filter your drums in time.
+v1.856 Tips shows 54 functions now, also grooves, takes, locked clips, the tempo that follows a recording, lining up a second voice, and shuffling, speeding up and flamming notes.
 v1.855 Recordings start before you pressed Record: an armed audio track keeps its last 30 seconds, so pull the new clip's left edge to bring them in, or choose Keep what was just played. The new triangle on an effect, Difference, plays only what that effect changes.
 v1.855 Create, Insert Silence: type how much in bars, beats or seconds and where, and everything after it moves later. Right-click a section to cut, copy, paste, duplicate or delete its time.
 v1.855 Right-click a clip you played freely and choose Make the tempo follow this clip: the song's bars go onto your playing. Line up with the lead pulls a second voice onto the lead, word by word. Volume envelopes on audio clips now also play in songs with tempo changes.

@@ -207,7 +207,14 @@ Button::Button(std::string text, std::function<void()> click) : onClick(std::mov
   fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? (t.flat ? t.onAccent : 0xffffffff) : t.btnInk; };
 }
 
+SkColor quietFace(const Theme& t, bool hot) { return withAlpha(t.ink, hot ? 0.11f : 0.055f); }
+
 void Button::paint(SkCanvas* c, const Ctx& x) {
+  if (quiet && !fOn && !(fPressed && hovered())) {
+    const float rad = x.th.radius + 1;
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), rad, rad), fill(quietFace(x.th, hovered() && enabled())));
+    return;
+  }
   Lit lit(this, c, x);
   const bool lamp = fOn && enabled();
   if (lamp) lit.lamp(bounds(), x.th.onTop);
@@ -1080,7 +1087,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
 
   // the bar that fills (Plain, Named, and Text and Flat with the name inside)
   const SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
-  c->drawRRect(rr, fill(well));
+  c->drawRRect(rr, fill(quiet ? quietFace(t, hot) : well));
   const float xv = V <= 0 ? b.left() : V >= 1 ? b.right() : l + (e - l) * V;  // empty at nothing, full at all
   c->save();
   c->clipRRect(rr, true);
@@ -1215,8 +1222,9 @@ void NumberField::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkRect r = bounds();
   const float rad = t.flat ? t.radius + 1 : t.radius;  // a control's corner
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fieldBg(t)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad),
+  const bool calm = quiet && !fEditing;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(calm ? quietFace(t, hovered()) : fieldBg(t)));
+  if (!calm) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad),
                stroke(fEditing ? typingEdge(t) : hovered() ? mix(t.mut, t.line, 0.5f) : t.line, 1));
   // value in ink with equal-width digits, the unit in amber (the page's L2 read-outs)
   std::string val = shown(), key = val + "|" + fUnit + "|" + std::to_string(r.width()) + (fEditing ? "e" : "");
@@ -1363,8 +1371,9 @@ void TextField::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkRect r = bounds();
   const float rad = t.flat ? t.radius + 1 : t.radius;  // a control's corner
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fieldBg(t)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(focused() ? typingEdge(t) : t.line, 1));
+  const bool calm = quiet && !focused();
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(calm ? quietFace(t, hovered()) : fieldBg(t)));
+  if (!calm) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(focused() ? typingEdge(t) : t.line, 1));
   layoutText(x);
   const float pad = 7, inner = r.width() - 2 * pad;
   // keep the caret in view

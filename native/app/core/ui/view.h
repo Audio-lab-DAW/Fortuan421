@@ -215,6 +215,7 @@ class View {
   virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
   virtual void behind() {}                       // something changed in a view this one stands for (see stand)
   virtual void hoverChanged() { invalidate(); }
+  virtual bool sideButtons() const { return false; }  // true: a mouse's side buttons reach it as 3, 4 ...; the others get them as the middle one
   virtual void keysChanged(SkPoint local, uint32_t mods) {}  // Shift, Cmd or Alt went down or up while the pointer rests on it
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }

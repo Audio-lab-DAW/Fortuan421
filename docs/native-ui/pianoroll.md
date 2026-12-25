@@ -144,8 +144,8 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - While a Push, a Launchpad or an APC is on, a button for it stands left of Piano and its view (`keyboard/mini_push.*`) comes up by itself
   when the controller is plugged in; the choice between it and the other three is remembered. Pads as they are lit and the notes played; in
   Session mode the launcher's clips by name, playing (green) and waiting (white), with the scene buttons at the right. A click does what the
-  pad does. A clip dragged out lands in the song: `ArrangeScreen::carrySlot` / `dropSlot` hand it to the loop dock, so it snaps, shows where
-  it lands and is one undo step like a docked loop. The computer's keys go on playing as before beside it. It repaints only the pads that
+  pad does. A clip dragged out lands in the song: `ArrangeScreen::carrySlot` / `dropSlot` hand it to `SongEdge`, so it snaps, shows where
+  it lands and is one undo step. The computer's keys go on playing as before beside it. It repaints only the pads that
   changed, told by `Hub::pushPaint` (lights) and `Hub::appPaint` (song, list of controllers); hidden, it does nothing.
 - `KeyPiano::setHub(nullptr)` must run before the controllers go (AppCore's destructor does it).
 

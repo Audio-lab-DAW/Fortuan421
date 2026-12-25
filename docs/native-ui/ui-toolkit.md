@@ -213,18 +213,49 @@ Ilja, 25 Dec 2026: "it's hard to see at which height everything is. So because y
 as a group, it's hard to see which icon is which with what text and what toggle box or button." The strip of 23 Dec tied
 the pictures of a section to each other. What belongs together is the row, so the row is what is drawn:
 
-- **A section** is its title (white, a small mark in the tab's colour before it) and one outline around its rows, with a
-  line of the same colour between any two rows, from edge to edge (`Section` in settings_visual.cpp). Nothing is drawn
-  around the pictures alone, and no tick leads from a picture to its name.
+- **A section** is its title and its rows, with no box around it (`Section` in settings_visual.cpp). Between any two rows
+  stands a hair-thin line (5.5 % of the ink) from the name to the right edge. The first design of the day had an outline and
+  full lines; Ilja, the same day: "let's get maybe a more cleaner design for each line and have it more subtle."
 - **A row** (`kRowH` = 30 points): picture, name and control stand on the row's middle, also in a row that is taller
   because of a line that is worked out now. The picture has `kStripW` points of room, the ↺ of a changed row stands
-  between it and the name. The row under the pointer has a veil in the accent from line to line.
+  between it and the name. The row under the pointer has a faint grey veil and its picture its full colours; at rest a
+  picture is drawn at 76 %.
+- **A control in a row is quiet**: `quiet = true` on a Button, NumberField, TextField, Slider or SegRow draws one and the
+  same faint tint (`ui::quietFace`) instead of a button's face, a dark well or an outline. Only a value that is chosen has
+  the accent. A field gets its well and outline while it is typed in. New rows of one's own set `quiet` too.
 - **Down the page** every section that begins at the left edge shares one column of names, whether it has the whole width
   or half of it, so the controls begin on one line. Two columns get room for their widest name with their widest control
   behind it, as far as the page has it (`want` in `VisualPage`).
 - **A picture says which row it is.** settings_pics.cpp takes a picture under the plain id of any row (a number, a bar, a
   list, a text, a read-out too); the pictures by kind (an arrow for a button, a gauge for a bar) are only what a new row
   gets until it has one. Under a number stands its unit when that is short, never words: they were too small to read.
-- Plug-ins' rows are such rows too (`addStripSection`), and cards on these pages have the same outline (`Card`) and a
+- Plug-ins' rows are such rows too (`addStripSection`), and cards on these pages have a faint outline (`Card`) and a
   white title (`lookHead(..., strong)`).
 - `fortuan_native_settings_test --pages 1` holds that name and control of every row stand at one height.
+
+## Settings > Shortcuts, and the rows only menus had (25 Dec 2026)
+
+Ilja, 25 Dec 2026: "we do not have a shortcuts tab in the settings. I think that's probably very important." The Keyboard
+shortcuts window is gone; `help.shortcuts` (Cmd/Ctrl + /, and ? ) opens this tab.
+
+- `frame/settings_keys.{h,cpp}`: `KeysPage` = the user's own keyboard (`KeyboardPic`, frame/keyboard_pic.h) with what is on
+  every key, then the rows "Shortcuts like", "Keyboard" and "Macros and my own toolbar", then `KeyList`: every command
+  with its keys right behind its name.
+- The keyboard shows the keys for what is held: hold or click Shift, Cmd and so on. A click on a key lists everything on
+  it with any modifier, a right-click changes or removes it. The colour of a key is the colour of the kind of command
+  (`chapters()`: a new registry group goes into that table, else it stands under "More").
+- The list: a search field (a name, a word, or a key such as "cmd e"), "Press a key" (the next keys are looked up and run
+  nothing), one kind only, and With a key / Yours / All. A click on a line waits for the new keys (`Window::keyCapture`),
+  Esc leaves it; a click into something else ends the waiting. ↺ puts a changed key back, ✕ takes a key away.
+- While it waits, keys go to the list first: `SettingsView::key` asks `KeyList::key` before its own Esc.
+- The search of Settings lists the matching shortcuts too, under "Shortcuts › Keys" (`addKeyHits`, at most twelve).
+- The page takes the commands and the computer from `settingsKeys()`, which the AppFrame sets. Without them (a test that
+  opens Settings alone) the page has its three rows.
+
+All of Settings was held against the settings of Live, Bitwig, Logic, Cubase, FL Studio and REAPER again. What Fortuan could do
+already but only a menu or a small window showed has a row now: a new song starts from (Project), snap to clip edges and the
+loop, the offset from the grid and automation points (Arrange), the selected track opens tall (Arrange), the tempo lane and the
+section strip (Layout > Over the tracks), loop recording into one take, punch, stop by itself and its length, Write / Touch /
+Latch with the glide and the simplifying (Record and MIDI > Recording), what sound Capture keeps, MIDI clock and OSC (Record
+and MIDI > Capture and controllers), play a clicked sample (Audio > Listening) and the Assistant (General). The menus and
+windows write the same settings; `AppCore::wireSettings` passes a change of a row on.
