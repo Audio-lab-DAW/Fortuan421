@@ -221,7 +221,7 @@ void installMore(AppFrame& f, MoreHooks h) {
   auto apply = [F, h](const std::string& id) {
     if (id == "arrange.snap" && h.snap) h.snap(snapForArrangement(F->prefs.text("arrange.snap")));
     if (id == "arrange.follow" && h.follow) h.follow(F->prefs.flag("arrange.follow"));
-    if (id.rfind("arrange.ph", 0) == 0 && h.playhead) h.playhead();
+    if ((id.rfind("arrange.ph", 0) == 0 || id == "arrange.loopColor") && h.playhead) h.playhead();
     if ((id == "arrange.followMode" || id == "arrange.followResume") && h.followHow) h.followHow(F->prefs.text("arrange.followMode"), F->prefs.flag("arrange.followResume"));
   };
   apply("arrange.snap");

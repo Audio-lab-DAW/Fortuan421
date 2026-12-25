@@ -657,9 +657,12 @@ void duckAndHolePics(std::map<std::string, InstPic>& o);  // fx_pics6.cpp
 void bounceAndRackPics(std::map<std::string, InstPic>& o);  // fx_pics7.cpp
 void singPics(std::map<std::string, InstPic>& o);  // fx_pics8.cpp
 void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
+void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 // creative devices, group Time
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
+// group Ringing and feedback
+void ceibaPics(std::map<std::string, InstPic>& o);  // fx_pics_ceiba.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
@@ -694,9 +697,12 @@ const InstPic* fxPic(const std::string& type) {
     singPics(o);
     synapsePics(o);
     talaveraPic(o);
+    waterPics(o);
     bodyFxPics(o);
     // creative devices, group Time
     abacusPics(o);
+    // group Ringing and feedback
+    ceibaPics(o);
     return o;
   }();
   auto it = m.find(type);

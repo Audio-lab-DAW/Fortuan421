@@ -494,7 +494,7 @@ int main(int argc, char** argv) {
     for (const char* id : {"transport.spectrum", "transport.latency"}) check(inBar(id), std::string("on the bar: ") + id);
     check(A->islandOf("+transport.spectrum") == 2 && A->islandOf("+transport.keyboard") == 2 && view("transport.keyboard")->winRect().left() < view("transport.spectrum")->winRect().left() && view("transport.latency")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "on the right the keyboard comes first, then the two switches, then the CPU text");
     {
-      check(view("transport.loop") == A->loopSign() && A->loopSign()->litTop == ui::ArrRuler::kLoop, "the loop button lights up as a whole, in the yellow of the ruler's loop");
+      check(view("transport.loop") == A->loopSign() && A->loopSign()->litTop == ui::loopCol(), "the loop button lights up as a whole, in the colour of the ruler's loop");
       r.png(out + "/loop-button.png", around(view("transport.loop")->parent(), 8));
     }
     check(A->shelfGrip()->hidden() && A->shelf()->tray()->children().empty(), "nothing is in the second row: it has no tab");

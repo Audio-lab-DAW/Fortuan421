@@ -239,7 +239,9 @@ const BarLine kBar[] = {
     item("Lattice", "fx.latt.add"),
     item("Prism", "fx.prism.add"),
     item("Synapse", "fx.snps.add"),
+    item("Tide", "fx.tide.add"),
     item("Abacus", "fx.abac.add"),  // creative devices, group Time
+    item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     line(),
     item("Device from a File…", "device.import"),
     end(),
@@ -316,7 +318,7 @@ const BarLine kBar[] = {
     item("Audio Clip Device", "clip.device"),
     item("Spectrum View", "audio.spectral"),
     line(),
-    item("Strip Silence…", "clip.stripSilence"),
+    item("Remove Silence…", "clip.stripSilence"),
     item("Slice…", "smp.slice"),
     item("Slice to Drum Pads", "clip.toDrumPads"),
     item("Consolidate…", "clip.consolidate"),

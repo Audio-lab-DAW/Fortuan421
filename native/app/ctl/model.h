@@ -119,6 +119,9 @@ class Model {
   virtual void bend(int track, float v) {}                  // -1..1
   virtual void cc(int track, int num, float v) {}           // 0..1 (mod wheel = 1)
   virtual void allNotesOff() {}
+  // MPE: a finger (channel 0..15) with its own bend ("bend", semitones) and pressure ("press", 0..1); "on" and "off" are its note
+  virtual void mpe(int track, const char* kind, int channel, int pitch, float v) {}
+  virtual void mpeTracks(const std::vector<int>& tracks) {}  // the tracks the fingers play from now on ({} = MPE is off)
 
   // ---- key of the song (pads in key)
   virtual int keyRoot() = 0;                       // 0 = C

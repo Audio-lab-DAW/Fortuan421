@@ -271,7 +271,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
   Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
-- Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
+- Presets: every preset of every offered device (`makePresets`, about 2,200), those of the plug-ins (plugins.md, "Presets in the Browser") and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
   (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
@@ -594,6 +594,16 @@ device goes to another track.
 - The table is `START` in `tools/native-lab/fx_controls_more.py`. A new effect with presets gets a line there.
 - Code that adds an effect and then sets some of its values must set every value it depends on (`core/templates.cpp`).
 
+### Ringing and feedback: Ceiba (25 Dec 2026, `fx_pics_ceiba.cpp`)
+- Type `ceiba`, engine `native/engine/core/dev_ceiba.h`: a tree of up to 63 ringing tones in the song's notes. `ceiba_tree.h`
+  says which note, length and place every branch has; engine and picture read the same numbers. `ring_bank.h` is the bank of
+  ringing tones for any device: a tone may move, and its level is known at every instant.
+- The picture: pull in the crown for Reach (up and down) and Spread (left and right), on the trunk for its note, on the ground
+  for the season; a click on a branch cuts it off or lets it grow again (the list `cut`, `DeviceState::nest`). `drRead`: 63
+  levels, below 0 while a branch is not there, then the input.
+- Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
+  control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
+
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
 - Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.
@@ -697,3 +707,13 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   lead: only how high it reads and its range are dials.
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
+
+### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
+- One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
+  the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so
+  what is drawn is what is heard. A new device on water starts from these headers, which need nothing but std.
+- Tide's live picture reads drRead (57 numbers, listed at the top of `dev_tide.h`); at rest it draws the water at Start.
+- Tide Notes' picture asks `TidePlan::step` for the notes to come, from the song's beat; stones are not in it, they come from the keys.
+- `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
+- Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
+  `fx_preset_loudness.py --apply`.

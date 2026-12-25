@@ -47,7 +47,7 @@ double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
   if (unit == "sdlM") v = std::round(v * 100) / 100;
-  if (count || unit == "n" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
+  if (count || unit == "n" || unit == "note" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
 }
 
@@ -99,6 +99,20 @@ std::string ParamDef::format(double v) const {
     if (a >= 1e3) return number(v / 1e3, 0) + " thousand";
     return number(v, 0) + (v < 1.5 ? " Sun" : " Suns");
   }
+  if (u == "note") return noteName((int)std::lround(v));  // a MIDI note by its name (group Ringing and feedback)
+  if (u == "season" || u == "wood") {  // Ceiba: places between names
+    static const std::vector<std::string> year = {"Spring", "Summer", "Autumn", "Winter"}, stuff = {"Soft wood", "Hard wood", "Metal", "Glass"};
+    const auto& n = u == "wood" ? stuff : year;
+    const double x = std::clamp((v - lo) / std::max(1e-9, hi - lo), 0.0, 1.0) * 3;
+    const int i = std::min(2, (int)x);
+    const double f = x - i;
+    if (f < .13) return n[(size_t)i];
+    if (f > .87) return n[(size_t)i + 1];
+    const std::string next = n[(size_t)i + 1];
+    if (u == "season") return std::string("To ") + (char)std::tolower(next[0]) + next.substr(1);
+    static const char* const brief[] = {"Soft ", "Hard ", "Metal "};
+    return brief[i] + number(f * 100, 0) + "%";
+  }
   if (u == "Cubic") {  // the lattice's shape, between four forms
     static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};
     const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
@@ -124,7 +138,8 @@ static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
                                                 "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
-                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave"};
+                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave",
+                                                "Branches"};  // group Ringing and feedback: Ceiba
   auto whole = [](double x) { return x == std::floor(x); };
   static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus
   return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
@@ -157,7 +172,7 @@ Family familyOf(const std::string& t, const std::string& g, bool inst) {
     if (g.rfind("Sampl", 0) == 0) return Family::Sampler;
     return Family::Synth;
   }
-  if (in({"eq", "filter", "filter2", "afilt", "comb"})) return Family::Eq;
+  if (in({"eq", "filter", "filter2", "afilt", "comb", "tide"})) return Family::Eq;
   if (in({"drive", "sat", "crush", "dbus", "clip"})) return Family::Drive;
   if (in({"reverb", "hall", "conv", "blur", "clouds", "bhole"})) return Family::Space;
   if (in({"imager", "ftrot", "ftrack", "sdly", "util"})) return Family::Stereo;
@@ -319,6 +334,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       ParamDef q;
       q.k = x.get("k");
       q.label = x.get("l", q.k);
+      q.tip = x.get("t");
       q.dial = x.find("dial") ? x.find("dial")->boolean(true) : true;
       if (auto* s = x.find("s"); s && s->a.size() >= 5) {
         q.lo = s->a[0].num();
@@ -327,6 +343,8 @@ static DeviceDef readDef(const Json& j, bool inst) {
         q.unit = s->a[3].str();
         q.log = s->a[4].num() != 0;
       }
+      // three times the instrument itself counts in ms, though the page's list called them seconds
+      if (q.unit == "s" && ((d.type == "zclap" && (q.k == "spread" || q.k == "bd")) || (d.type == "acid" && q.k == "sa"))) q.unit = "ms";
       q.count = isCount(q);
       q.label = shownLabel(q.label);
       d.params.push_back(q);
@@ -336,6 +354,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       ChoiceDef c;
       c.k = x.get("k");
       c.label = x.get("l", c.k);
+      c.tip = x.get("t");
       c.def = x.get("def");
       c.check = x.find("chk") && x.find("chk")->boolean();
       if (c.label.size() > 22 || c.label.empty()) {  // a long description as the name: show the key instead
@@ -613,6 +632,7 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
+    if (inst && (k == "rc" || k == "noteLen")) continue;  // Remote Controls and note lengths: fields of their own (song_link)
     const fm::Value& x = r->valAt(i);
     if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
     // Two boxes that older versions wrote as the text "0" when a preset said off, which their engines take for on
@@ -678,7 +698,7 @@ void setCurve(DeviceState& s, const std::string& key, const Curve& c) {
 }
 
 bool DeviceState::same(const DeviceState& o) const {
-  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size() || nl != o.nl) return false;
   for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)  // an effect's lists are small and made anew by every edit: by content
     if (a->first != b->first || !(inst ? a->second.sameNode(b->second) : fm::equal(a->second, b->second))) return false;
   return true;
@@ -690,6 +710,7 @@ static bool onPicture(const std::string& type, const std::string& key) {
 }
 
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
+  nl.clear();  // a preset brings numbers of its own
   if (type == "fila" || type == "rmat" || type == "latt") { v["kv"] = 1; if (!inst) v["sd"] = 1; }  // a preset is a new sound: as fresh() marks it
   if (p.full.isObj()) {
     curves.clear();

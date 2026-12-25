@@ -1019,6 +1019,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     c->restore();
   }
   SkRect body = clipBody(r);
+  const bool work = !k.midi && fS->clipWork && fS->clipWork->draws(k.id);  // a window draws this clip while it is open
   // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
   const bool linesBehind = fHover.clipId == k.id;
   if (linesBehind) fHand->drawFolded(c, ti, ci, body, 1);
@@ -1034,6 +1035,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
         drawNotes(c, k, t.color, th, t.mute && !mixHidden(), xOf(k.start), nb.top(), fS->fV.ppb, nb.height(), [pic](float h) { return pic ? std::clamp(h * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f; });
         c->restore();
       }
+    } else if (work) {
+      fS->clipWork->drawClip(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);
     } else {
       // the page's centre line under the wave (shade(col, -.4))
       c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY()), r.width(), 1), fillP(mix(base, 0xff000000, 0.6f)));
@@ -1060,9 +1063,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     }
   }
   if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, r);
-  if (!k.midi) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
+  if (!k.midi && !work) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
-  if (!k.midi && !later && body.height() >= 26 && r.width() > 60) {
+  if (!k.midi && !work && !later && body.height() >= 26 && r.width() > 60) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
     const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
@@ -1073,10 +1076,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     utf8::draw(c, gl, lx + 11, by - 0.5f, gf, fillP(ink));
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
-  if (!k.midi) drawWarp(c, x, k, r, top, clipInk(t.color, th, dim));
-  if (!k.midi && measureLook.waves && (seld || fHover.clipId == k.id))
+  if (!k.midi && !work) drawWarp(c, x, k, r, top, clipInk(t.color, th, dim));
+  if (!k.midi && !work && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
-  if (!k.midi && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
+  if (!k.midi && !work && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
   else fHand->drawFolded(c, ti, ci, body, 2);  // the line under the pointer: bright, in front of the notes
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
@@ -2992,19 +2995,19 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     fS->scrubStart(std::max(0.0, fS->fV.x0 + p.x() / fS->fV.ppb));
     return true;
   }
-  if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
+  if (phPointer(e, p)) { if (fHand.d == LoopHand::D::None) glowAt(0); return true; }  // the quick actions beside the marker, the pointer to a playhead out of sight
   if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);
   const float phx = float((fS->fBeat - v.x0) * v.ppb);
   const LoopSpan L = loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
-  if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop handles light up
-    const int h = LoopHand::edgeAt(L, p.x());
-    if (h != fHover) { fHover = h; invalidate(); }
+  auto loopAt = [&](const LoopSpan& s) { const int end = LoopHand::edgeAt(s, p.x()); return end ? end : p.y() < kRowA + 2 && LoopHand::inBand(s, p.x()) ? 3 : 0; };
+  if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop's ends light up
+    glowAt(std::fabs(p.x() - phx) < 6 ? 0 : loopAt(L));
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { if (fHover) { fHover = 0; invalidate(); } return false; }
+  if (e.kind == PointerEvent::Leave) { glowAt(fHand.hot()); return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
@@ -3029,6 +3032,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (onPh) { fPhDrag = true; fS->grabPlayhead(b, free); return true; }
     fY0 = p.y(); fPpb0 = v.ppb; fZoom = false;
     fHand.down(L, p.x(), b, p.y() < kRowA + 2, true);
+    glowAt(fHand.hot());
     return true;
   }
   if (fPhDrag) {
@@ -3055,11 +3059,13 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     fHand.drag(fS, p.x(), v.ppb, b, [&](double at) { return fS->snapBeat(at, free); }, std::max(fS->snapStep(), 1 / 16.0));
+    glowAt(fHand.hot());
     return true;
   }
   if (e.kind == PointerEvent::Up) {
     if (fZoom) { fZoom = false; return true; }
     if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
+    glowAt(hovered() ? loopAt(loopSpan(fS, v.x0, v.ppb)) : 0);
     return true;
   }
   return false;

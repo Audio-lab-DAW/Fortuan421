@@ -288,9 +288,21 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **The top as in Logic Pro** (Ilja, 23 Dec 2026): the tab bar, the corner and the ruler are one flat grey bar, lighter than the tracks;
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
-- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
-  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines (light and dark equally wide) beside it on both sides to the ends of the ruler, only while looping is on. How it is drawn and dragged is in `arrange/loop_hand.{h,cpp}`, shared with the note editor's ruler. Then the time (m:ss), then
-  each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
+- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is there
+  too (see "The loop" below). Then the time (m:ss), then
+  each section as a line in its colour.
+- **The loop** (Ilja's pick, 25 Dec 2026; drawn and dragged in `arrange/loop_hand.{h,cpp}`, shared with the note editor):
+  - A soft band (20 % of its colour) that fills (60 %) as far as the pass has come, a flag of 6 points and a line of 1 point
+    at each end, no line along the top. Off: the same shapes in grey.
+  - Beside it, to both ends of the ruler and only while looping is on: stripes of 5 and 5 points at 45 degrees, white at
+    1.25 %, and numbers and bar lines at 55 % (`kLoopAway`).
+  - Over the tracks no shade at all, only a hairline at each end, behind the clips.
+  - An end under the pointer or in the hand turns white, folds out a second flag and draws its line over the clips through
+    all tracks (`LoopGlow`, an eighth of a second). It moves only then; the line and the filled part are drawn in the overlays,
+    so a playing loop repaints nothing.
+  - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
+    hairlines, the loop button, the song overview's line and the playhead inside the loop.
+  - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
@@ -380,7 +392,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Nothing is read back from the screen and nothing is repainted. While recording it is weaker: red stays red. The note
   editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
-  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
+  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); the loop's colour inside the loop and a hollow marker at the
   loop's start in the last two beats before the jump back (`phLoopLook`); a small solid arrow where Play starts
   from, on the ruler's lower edge under the times, never on them (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
   with the bars to it when it is out of sight, a click shows it (`phOffscreen`).
@@ -706,7 +718,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
   Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
 - **The loop button** (`LoopButton`; Ilja's picks 4 and 15 out of 24, 25 Dec 2026): one flat, wide loop that runs into its
-  own arrow. While the loop is on its face has the yellow of the ruler's loop. While the song plays inside the loop the
+  own arrow. While the loop is on its face has the colour of the ruler's loop. While the song plays inside the loop the
   face darkens from the left as far as the pass has come, and the arrow runs round the sign, one turn a bar (a whole
   number of turns in a pass, so nothing jumps when the song goes back). Stopped, before the loop or behind it the sign is
   at rest. It is drawn with the bar's numbers, 30 times a second at most, and only when it moved half a point; with
