@@ -26,11 +26,11 @@ struct KeyOut {
         }
     }
     // x: count samples left and right in turns. want: how deep, 0 .. 1, for each of the twelve notes
-    // to: the width the notches go to; they get there in small steps, about 60 ms
+    // to: the width the notches go to; they get there in small steps, about 150 ms: larger ones crackle, and Keystone brings the rest of the tail up
     void run(double* x, int count, const double* want, double to) {
         std::memset(gone, 0, sizeof gone); idle = true;
         double at[kNotes]; std::memcpy(at, deep, sizeof at);
-        const int part = to == cents ? count : 32; const double go = 1 - std::exp(-part / (.02 * sr));
+        const int part = to == cents ? count : 8; const double go = 1 - std::exp(-part / (.05 * sr));
         for (int a = 0; a < count; a += part) {
             if (to != cents) width(std::fabs(to - cents) < .05 ? to : cents + (to - cents) * go);
             for (int i = 0; i < kNotes; i++) goal[i] = at[i] + (want[(i + kLow) % 12] - at[i]) * (a + part) / count;
