@@ -679,6 +679,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.latt.add", "Add Lattice to the selected track", "Insert", "lattice", fxAdd("latt"));
   C("fx.prism.add", "Add Prism to the selected track", "Insert", "prism", fxAdd("prism"));
   C("fx.ceiba.add", "Add Ceiba to the selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
+  C("fx.obsid.add", "Add Obsidian to the selected track", "Insert", "obsidian glass crack shatter distortion", fxAdd("obsid"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {

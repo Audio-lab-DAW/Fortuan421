@@ -594,6 +594,14 @@ device goes to another track.
 - Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
   control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
 
+### Ringing and feedback: Obsidian (25 Dec 2026, `fx_pics_obsid.cpp`)
+- Type `obsid`, engine `native/engine/core/dev_obsid.h`: quiet sound passes clean; a hard hit breaks off up to eight pieces that
+  are folded, stand in steps or freeze, and glass rings in the song's notes. `glass_modes.h` holds the tones of glass splinters
+  (made by `tools/native-lab/glass_modes.py`); `band_step.h` is a step without fold-back for any device.
+- The picture: pull the middle of the crack for Force (up and down) and Brittle (left and right), the end of its ray for Shards,
+  the ring for the ring time. A press on the glass breaks it (`c:brk`). `drRead`: input, hits so far, strength of the last, its
+  pieces, the glass, how much of the sound is taken away.
+
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
 - Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.

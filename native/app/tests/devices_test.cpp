@@ -104,6 +104,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[63] = lin;
     return r;
   }
+  if (type == "obsid") return {quiet ? 0 : lin, (float)std::floor(t * 3), .8f, 5, quiet ? 0 : lin * .3f, quiet ? 0.f : .6f};  // what goes in, hits so far, the last one, its pieces, the glass, how much is taken away
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";

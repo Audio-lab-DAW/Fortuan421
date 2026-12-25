@@ -253,6 +253,8 @@ const Line kLines[] = {
     // ---- group Ringing and feedback
     {"ceiba", false,
      "Tree: count! + trunk* / ring* | Nature: wood= season= sway= leaves= | Crown: reach= spread= crown= rise= | Key: c:src / c:root / c:scale / c:srcT / letgo= | ~Output: mix* / out"},
+    {"obsid", false,
+     "Hit: force! + brittle* + whole / c:brk | Pieces: shards* pieces* | Glass: ring* ringt* glass | Kind: freeze= turn= steps= spread= | Room: fly= flyt= | Key: c:src / c:root / c:scale / c:srcT | ~Output: mix* / out"},
     // ---- drums and small instruments
     {"kick", true,
      "Pitch: tune! + start* sweep bend / c:kt | Body: len* tail | Click: c:ctype / click | Drive: drive | ~Output: gain*"},

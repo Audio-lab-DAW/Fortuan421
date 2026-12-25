@@ -96,6 +96,14 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "srcT") return src != "track";
     if (key == "letgo") return src != "chords" && src != "track";
   }
+  if (type == "obsid") {
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "turn") return number(s, "freeze", 40) <= 0;
+    if (key == "ringt" || key == "glass") return number(s, "ring", 35) <= 0;
+    if (key == "flyt") return number(s, "fly", 0) <= 0;
+  }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");

@@ -64,6 +64,7 @@ static const FxDefault kFxDefaults[] = {
     {"voice", "corr", 0}, {"voice", "spd", 40}, {"voice", "pitch", 0}, {"voice", "fm", 0}, {"voice", "nv", 1}, {"voice", "spr", 0}, {"voice", "det", 0}, {"voice", "fsp", 0}, {"voice", "wd", 80}, {"voice", "dbl", 0}, {"voice", "tune", 0}, {"voice", "mix", 100},
     // G4 ringing and feedback (tools/native-lab/creative_ringing.py)
     {"ceiba", "count", 31}, {"ceiba", "trunk", 33}, {"ceiba", "ring", 3.5}, {"ceiba", "wood", 35}, {"ceiba", "season", 1}, {"ceiba", "reach", 4.5}, {"ceiba", "spread", 70}, {"ceiba", "sway", 35}, {"ceiba", "rise", 0}, {"ceiba", "crown", 0}, {"ceiba", "leaves", 0}, {"ceiba", "letgo", 1.2}, {"ceiba", "mix", 45}, {"ceiba", "out", 0},
+    {"obsid", "force", 60}, {"obsid", "brittle", 60}, {"obsid", "shards", 90}, {"obsid", "pieces", 5}, {"obsid", "freeze", 40}, {"obsid", "turn", 10}, {"obsid", "steps", 30}, {"obsid", "ring", 35}, {"obsid", "ringt", 0.6}, {"obsid", "glass", 90}, {"obsid", "spread", 70}, {"obsid", "fly", 0}, {"obsid", "flyt", 2}, {"obsid", "whole", 110}, {"obsid", "mix", 100}, {"obsid", "out", 0},
     // end G4
     {nullptr, nullptr, 0}
 };
