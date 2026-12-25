@@ -1,6 +1,6 @@
 // Fortuan Native: more mouse tools (Ilja, 25 Dec 2026: "a function like Logic Pro where you can add a third tool ... up to how
 // many tools there actually are"). Beside the tools of the left and the right button, a tool can sit on a key held with a click
-// or on another mouse button. None until the user adds one in Settings > Arrange > Mouse tools.
+// or on another mouse button. None until the user adds one in Settings > Shortcuts > Mouse tools.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -15,10 +15,7 @@ namespace fn::ui {
 using MouseTrigger = ArrangeScreen::MouseTrigger;
 using MouseTool = ArrangeScreen::MouseTool;
 constexpr uint32_t kTriggerMods = kShift | kAlt | kCtrl | kCmd;
-constexpr int kMouseButtons = 16;  // as many as a mouse can have here
-// The side buttons of many mice (all with a number pad under the thumb) send keys of the keyboard, not buttons. A key the user
-// taught as a button counts as one: kKeyButton + its Key. Pressed over the tracks or the notes it is a press of that tool.
-constexpr int kKeyButton = 100;
+constexpr int kMouseButtons = 16;  // as many as a mouse can have here; from kKeyButton on: keys that a mouse sends (core/ui/view.h)
 inline bool isKeyButton(int button) { return button >= kKeyButton; }
 
 // the setting "arrange.mouseTools" as text: "mod+left=marquee;middle=scissors/slice". "mod" is Cmd on the Mac and Ctrl elsewhere, so a

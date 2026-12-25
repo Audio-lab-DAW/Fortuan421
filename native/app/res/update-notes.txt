@@ -2,6 +2,7 @@ v1.856 The Browser has a new tab, Stash: drag clips there to keep them out of th
 v1.856 Settings has a Shortcuts tab: your own keyboard with what is on every key, and every command with its keys, which you change with a click.
 v1.856 Settings are easier to read: every setting is one clear line, with its picture, its name and its control at the same height. Many more settings have a picture.
 v1.856 Right-click the metronome for its settings: volume, sound, count-in and a tap tempo pad. Advanced opens accents for every beat, clicks between the beats, levels and silent bars to practise. The right-click on the tempo has tap tempo too.
+v1.856 Give your mouse more tools: hold a key or use any other button of your mouse, as many as you like, in Settings, Shortcuts, Mouse tools.
 v1.856 The note editor's ruler has the same yellow loop as the arrangement: draw it, pull its ends, move it, click it on or off.
 v1.856 Every device has the thin line around its controls again, and the presets stand in one box with their arrows.
 v1.856 Copies you paint with the Pencil bring their automation along.

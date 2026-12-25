@@ -113,6 +113,19 @@ std::string capText(const KeyboardInfo& k, Key key) {
 }
 std::string capText(const KeyboardInfo& k, int place) { return place >= 1 && place <= 48 ? printed(k.label[place]) : std::string(); }
 
+std::string keyboardName(const KeyboardInfo& k) {
+  std::string d = k.device;
+  for (char& c : d) if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+  static const std::pair<const char*, const char*> known[] = {  // the first that fits: the longer names come first
+      {"mx mchncl m", "Logitech MX Mechanical Mini"}, {"mx mechanical mini", "Logitech MX Mechanical Mini"}, {"mx mchncl", "Logitech MX Mechanical"}, {"mx mechanical", "Logitech MX Mechanical"},
+      {"mx keys m", "Logitech MX Keys Mini"}, {"mx keys s", "Logitech MX Keys S"}, {"mx keys", "Logitech MX Keys"}, {"wave keys", "Logitech Wave Keys"}, {"ergo k860", "Logitech Ergo K860"},
+      {"pop keys", "Logitech POP Keys"}, {"pop icon", "Logitech POP Icon Keys"}, {"k380", "Logitech K380"}, {"k480", "Logitech K480"}, {"k780", "Logitech K780"}, {"craft", "Logitech Craft"},
+      {"apple internal", "MacBook's own keyboard"}, {"magic keyboard", "Apple Magic Keyboard"}, {"apple keyboard", "Apple Keyboard"}, {"keychron", ""}, {"nuphy", ""}, {"razer", ""}, {"corsair", ""},
+      {"steelseries", ""}, {"hyperx", ""}, {"ducky", ""}, {"logitech", ""}, {"microsoft", ""}, {"cherry", ""}, {"das keyboard", ""}, {"lofree", ""}, {"akko", ""}, {"wooting", ""}, {"asus", ""}};
+  for (auto& [part, name] : known) if (d.find(part) != std::string::npos) return *name ? name : k.device;
+  return {};
+}
+
 }  // namespace fn::frame
 
 namespace fn::ui {
@@ -261,7 +274,10 @@ void KeyboardPic::keysChanged(SkPoint, uint32_t m) {
   modsMoved(was);
 }
 void KeyboardPic::hoverChanged() {
-  if (hovered()) return;
+  if (hovered()) {  // a text field that still has the focus would get the keys
+    if (pressed && window()->focused() && window()->focused()->typing()) window()->focus(this);
+    return;
+  }
   hover(-1);
   const uint32_t was = mods();
   fHeldMods = 0;
@@ -282,9 +298,27 @@ void KeyboardPic::hover(int i) {
   invalidate();
 }
 
+bool KeyboardPic::target(SkPoint p, Key& key, uint32_t& bit) {
+  const int i = at(p);
+  hover(i);
+  if (i < 0) return false;
+  key = fCaps[(size_t)i].key;
+  bit = fCaps[(size_t)i].mod;
+  return true;
+}
+
 bool KeyboardPic::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) { hover(at(p)); return false; }
   if (e.kind != PointerEvent::Down) return false;
+  if (e.button >= kKeyButton) {  // pressed on the real keyboard
+    const Key k = (Key)(e.button - kKeyButton);
+    SkRect r = capOf(k);
+    if (r.isEmpty()) r = SkRect::MakeXYWH(p.x(), p.y(), 1, 1);
+    for (size_t i = 0; i < fCaps.size(); ++i) if (fCaps[i].key == k) hover((int)i);
+    r.offset(winRect().left(), winRect().top());
+    if (onKey) onKey(k, mods(), r);
+    return true;
+  }
   const int i = at(p);
   if (i < 0) return false;
   const Cap& c = fCaps[(size_t)i];

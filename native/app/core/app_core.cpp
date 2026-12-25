@@ -1265,6 +1265,7 @@ AppCore::~AppCore() {
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
+  frame::mouseKeysOf() = nullptr;
   dev::gauges().onReset = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
@@ -1709,6 +1710,7 @@ void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); 
 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
+  if (fUi.keyButton(e)) { syncClipDock(); return; }
   if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();

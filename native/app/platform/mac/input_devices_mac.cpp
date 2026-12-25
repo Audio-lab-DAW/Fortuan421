@@ -2,10 +2,12 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/hid/IOHIDKeys.h>
+#include <IOKit/hid/IOHIDManager.h>
 
 #include <algorithm>
 
 #include "platform/input_devices.h"
+#include "platform/logi_receiver.h"
 
 namespace fn::platform {
 namespace {
@@ -19,13 +21,12 @@ int numberOf(CFTypeRef v) {
   if (v && CFGetTypeID(v) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &n);
   return n;
 }
-}  // namespace
 
-std::vector<MouseDevice> connectedMice() {
+std::vector<MouseDevice> connected(int usage) {
   std::vector<MouseDevice> out;
   CFMutableDictionaryRef want = IOServiceMatching(kIOHIDDeviceKey);
   if (!want) return out;
-  const int page = kHIDPage_GenericDesktop, usage = kHIDUsage_GD_Mouse;
+  const int page = kHIDPage_GenericDesktop;
   CFNumberRef p = CFNumberCreate(nullptr, kCFNumberIntType, &page), u = CFNumberCreate(nullptr, kCFNumberIntType, &usage);
   CFDictionarySetValue(want, CFSTR(kIOHIDDeviceUsagePageKey), p);
   CFDictionarySetValue(want, CFSTR(kIOHIDDeviceUsageKey), u);
@@ -45,8 +46,82 @@ std::vector<MouseDevice> connectedMice() {
   return out;
 }
 
+struct Talk {
+  HidQuestion q{};
+  HidAnswer a;
+};
+void cameIn(void* t, IOReturn, void*, IOHIDReportType, uint32_t, uint8_t* r, CFIndex n) {
+  Talk& k = *(Talk*)t;
+  if (k.a.empty() && answers(k.q, r, (size_t)n)) k.a.assign(r, r + n);
+}
+}  // namespace
+
+std::vector<MouseDevice> connectedMice() {
+  std::vector<MouseDevice> out;
+  for (MouseDevice& m : connected(kHIDUsage_GD_Mouse)) {
+    if (logiReceiver(m.vendor, m.product)) {
+      bool done = false;
+      const std::vector<MouseDevice> own = miceOfReceiver(m.product, &done);
+      if (!done) m.asking = true;
+      if (!own.empty()) { out.insert(out.end(), own.begin(), own.end()); continue; }
+    }
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+// Only the receiver's own channel (usage page ff00) is opened: it carries no keys and no moves, so the Mac asks for no permission
+void withReceiver(uint16_t product, const std::function<void(const std::function<HidAnswer(const HidQuestion&)>&)>& talk) {
+  IOHIDManagerRef all = IOHIDManagerCreate(nullptr, kIOHIDOptionsTypeNone);
+  if (!all) return;
+  CFMutableDictionaryRef want = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  auto set = [&](CFStringRef k, int v) {
+    CFNumberRef n = CFNumberCreate(nullptr, kCFNumberIntType, &v);
+    CFDictionarySetValue(want, k, n);
+    CFRelease(n);
+  };
+  set(CFSTR(kIOHIDVendorIDKey), 0x046d);
+  set(CFSTR(kIOHIDProductIDKey), product);
+  set(CFSTR(kIOHIDPrimaryUsagePageKey), 0xff00);
+  IOHIDManagerSetDeviceMatching(all, want);
+  CFRelease(want);
+  if (CFSetRef found = IOHIDManagerCopyDevices(all)) {
+    std::vector<const void*> v((size_t)CFSetGetCount(found));
+    CFSetGetValues(found, v.data());
+    const CFStringRef mode = CFSTR("fortuan.receiver");
+    for (const void* d : v) {
+      IOHIDDeviceRef dev = (IOHIDDeviceRef)d;
+      if (IOHIDDeviceOpen(dev, kIOHIDOptionsTypeNone) != kIOReturnSuccess) continue;
+      Talk t;
+      uint8_t in[64] = {};
+      IOHIDDeviceScheduleWithRunLoop(dev, CFRunLoopGetCurrent(), mode);
+      IOHIDDeviceRegisterInputReportCallback(dev, in, sizeof in, cameIn, &t);
+      talk([&](const HidQuestion& q) {
+        t.q = q;
+        t.a.clear();
+        if (IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, q[0], q.data(), (CFIndex)q.size()) != kIOReturnSuccess) return HidAnswer();
+        const CFAbsoluteTime until = CFAbsoluteTimeGetCurrent() + 0.4;
+        while (t.a.empty() && CFAbsoluteTimeGetCurrent() < until) CFRunLoopRunInMode(mode, 0.05, true);
+        return t.a;
+      });
+      IOHIDDeviceRegisterInputReportCallback(dev, in, sizeof in, nullptr, nullptr);
+      IOHIDDeviceUnscheduleFromRunLoop(dev, CFRunLoopGetCurrent(), mode);
+      IOHIDDeviceClose(dev, kIOHIDOptionsTypeNone);
+    }
+    CFRelease(found);
+  }
+  CFRelease(all);
+}
+
 KeyboardInfo connectedKeyboard() {
   KeyboardInfo k;
+  const std::vector<MouseDevice> mice = connected(kHIDUsage_GD_Mouse);
+  for (const MouseDevice& d : connected(kHIDUsage_GD_Keyboard)) {  // a mouse that sends keys is a keyboard too: that one is not meant
+    if (d.name.empty() || std::any_of(mice.begin(), mice.end(), [&](auto& m) { return m.vendor == d.vendor && m.product == d.product; })) continue;
+    const bool built = d.name.find("Internal") != std::string::npos;
+    if (k.device.empty() || !built) k.device = d.name;
+    if (!built) break;
+  }
   const UInt8 type = LMGetKbdType();
   const auto shape = KBGetLayoutType(type);
   k.shape = shape == kKeyboardISO ? KeyboardInfo::Iso : shape == kKeyboardJIS ? KeyboardInfo::Jis : KeyboardInfo::Ansi;

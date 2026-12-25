@@ -23,6 +23,7 @@ Key keyAtPlace(const KeyboardInfo& k, int place);
 // the text on the cap of a key, with this keyboard's letters: "Q", "²", "F5", "←"; "" = it is not on the picture
 std::string capText(const KeyboardInfo& k, Key key);
 std::string capText(const KeyboardInfo& k, int place);
+std::string keyboardName(const KeyboardInfo& k);  // "Logitech MX Mechanical Mini", from what it calls itself; "" = it says nothing of use
 
 }  // namespace fn::frame
 
@@ -49,6 +50,8 @@ class KeyboardPic : public View {
   std::function<void(uint32_t mods)> onMods;                           // a modifier was clicked, or is held over the picture
   uint32_t mods() const { return fClicked | fHeldMods; }
   void setMods(uint32_t clicked);                                      // as if they had been clicked; tells nobody
+  bool pressed = false;                                                // a key pressed with the pointer over the picture is a click on that key
+  bool target(SkPoint p, Key& key, uint32_t& bit);                     // something is dragged over it: the key or modifier there lights up; false = none
   void setSelected(Key k) { if (k != fSel) { fSel = k; invalidate(); } }
   void setKeyboard(KeyboardInfo k);
   const KeyboardInfo& keyboard() const { return fK; }
@@ -63,6 +66,9 @@ class KeyboardPic : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void keysChanged(SkPoint p, uint32_t mods) override;
   void hoverChanged() override;
+  bool keyIsButton(Key k, uint32_t, SkPoint) const override { return pressed && k != Key::Escape && k != Key::Space && k != Key::Unknown; }
+  bool sideButtons() const override { return pressed; }  // what a pressed key arrives as
+  bool canFocus() const override { return pressed; }
 
  private:
   struct Cap {
