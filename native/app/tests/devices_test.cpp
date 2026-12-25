@@ -27,6 +27,7 @@
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
 #include "devices/dock.h"
+#include "devices/quick_add.h"
 #include "devices/mods.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -3234,7 +3235,8 @@ int main(int argc, char** argv) {
     pick(dock->areaMenu(), "Paste device");
     check(tracks.at(0).get("fx").size() == 5 && fxv(4).get("type").str() == "eq", "area menu: Paste puts it at the end");
     pick(dock->areaMenu(), "Add effect");
-    check(dock->browserOpen() && !dock->browser()->instMode(), "area menu: Add effect opens the effects browser");
+    check(dock->quickWindow() && !dock->quickWindow()->list()->at(0)->def->inst, "area menu: Add effect opens the small search for effects");
+    if (dock->quickWindow()) dock->quickWindow()->close();
   }
 
   // ---- Utility, the Arpeggiator's steps, the sidechain picker

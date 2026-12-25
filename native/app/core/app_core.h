@@ -138,6 +138,7 @@ class AppCore {
   ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   bool devicesOn() const { return fDevicesOn; }
   Comfort& comfort() { return *fComfort; }
+  void browserRoom();            // what the Browser stands in is there: call it before opening the Browser
   void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
   void browserSounds();
   // the Browser's Files tab (core/app_places.cpp): the computer's folders, songs that fold open into their tracks
@@ -353,6 +354,8 @@ class AppCore {
   WindowTop fTop;
   float fTopH = 0, fTopZoom = 0;
   ui::View *fTopMenu = nullptr, *fTopButtons = nullptr;
+  void placeSide();
+  float fSideW = 0, fSideIn = 0;   // the Browser beside the song: its width, and how far the devices stand in for it
   ui::View* fOver = nullptr;       // the Mixer's place over the whole frame, the window's last view
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;

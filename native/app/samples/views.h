@@ -72,6 +72,7 @@ class SampleBrowser : public ui::View {
   std::function<unsigned(const Sample& s)> tagBits;  // the colours it has, as the Browser counts them
   // in the drawer: the Browser's view (devices/browse_look.h): the List, the samples by their folders, or as pictures
   void setLook(const dev::BrowseLook& l);
+  void setSlim(bool on);  // the Browser is the narrow panel beside the song
   dev::ViewSwitch* viewSwitch() const { return fSwitch; }
   dev::BrowseList* cards() const { return fCards; }
   dev::ColumnsView* columns() const { return fColumns; }
@@ -98,7 +99,7 @@ class SampleBrowser : public ui::View {
   ui::Button *fBFav, *fBFits, *fBTempo;
   std::vector<std::pair<std::string, ui::Button*>> fKinds;
   ui::ScrollView* fScroll;
-  ui::View *fList, *fDetail, *fFolders = nullptr;
+  ui::View *fList, *fDetail, *fFolders = nullptr, *fBar = nullptr, *fRoom = nullptr;
   ui::Label *fStatus, *fInfo;
   std::vector<SampleRow*> fRows;
   void otherViews();

@@ -1242,6 +1242,22 @@ void ArrangeScreen::buildTopBar() {
   fTopName->setHidden(true);
   fTopRight = end();
   fTopBar = bar;
+  auto group = [&](float w) {
+    auto* g = bar->add<WebGroup>(true);
+    g->ground = WebButton::Ghost;
+    g->width(w);
+    g->height(20);
+    marginTop(g, 3);
+    return g;
+  };
+  // the Browser (devices/dock.h: instruments, effects, presets, samples, favourites and tags) opens right under its button,
+  // so the button stands in the corner and never moves with the song tabs (Ilja, 25 Dec 2026)
+  WebGroup* gs = group(32);
+  auto* smp = fShelfB = gs->add<ShelfButton>("", [this] { if (onSamples) onSamples(); });
+  smp->onFn = smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
+  smp->first = true;
+  smp->grow();
+  smp->tip = "Browser: instruments, effects, every preset, your samples, the Stash, your favourites and colour tags. Drop a clip here to put it in the Stash";
   auto* tabs = bar->add<TabStrip>(this);
   fTabStrip = tabs;
   fName = tabs->set({{"No song open", false}}, 0);
@@ -1272,21 +1288,6 @@ void ArrangeScreen::buildTopBar() {
                                    {"Start me a loop", [this] { if (runCmd) runCmd("project.startLoop"); }}}),
              {r.left(), r.bottom() + 2});
   };
-  auto group = [&](float w) {
-    auto* g = bar->add<WebGroup>(true);
-    g->ground = WebButton::Ghost;
-    g->width(w);
-    g->height(20);
-    marginTop(g, 3);
-    return g;
-  };
-  // the Browser (the devices dock's drawer: instruments, effects, presets, samples, favourites and tags)
-  WebGroup* gs = group(83);
-  auto* smp = fShelfB = gs->add<ShelfButton>("Browser", [this] { if (onSamples) onSamples(); });
-  smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
-  smp->first = true;
-  smp->grow();
-  smp->tip = "Browser: instruments, effects, every preset, your samples, the Stash with clips you keep out of the song, your favourites and colour tags";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -1349,7 +1350,7 @@ void ArrangeScreen::buildTopBar() {
   for (WebButton* b : std::initializer_list<WebButton*>{smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
-  barControl("top.samples", "Browser button", smp, 81, false, smp, true);
+  barControl("top.samples", "Browser button", smp, 30, false, smp, true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
@@ -2100,8 +2101,14 @@ void ArrangeScreen::placeFloats() {
   placeBarParts();
 }
 
+void ArrangeScreen::setSideRoom(float w) {
+  if ((w > 0) == !fSideV->hidden() && (w <= 0 || w == fSideV->frame().width())) return;
+  fSideV->width(w).setHidden(w <= 0);
+  relayout();
+}
+
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
+  for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
   // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
   const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
   for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);

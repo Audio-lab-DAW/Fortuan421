@@ -169,9 +169,11 @@ void ArrTimeline::emptyDouble(SkPoint p) {
   song::Song* S = fS->fSong.get();
   const float yc = p.y() + fS->fV.y0;
   const int ti = fS->trackAtY(yc);
+  const SkRect wr = winRect();
+  const SkPoint at{wr.left() + p.x() * winScale(), wr.top() + p.y() * winScale()};
+  // under the tracks: a small search for the instrument of a new one (Ilja, 25 Dec 2026, BR7); a right-click has the menu
   if (ti < 0) {
-    const SkRect wr = winRect();
-    fS->emptyMenu({wr.left() + p.x(), wr.top() + p.y()});
+    if (fS->quickInstrument) fS->quickInstrument(-1, at); else fS->emptyMenu(at);
     return;
   }
   const song::Track& t = S->tracks[ti];
@@ -181,6 +183,7 @@ void ArrTimeline::emptyDouble(SkPoint p) {
     if (fS->importAudioAt) fS->importAudioAt(ti, fS->snapBeat(b, false));
     return;
   }
+  if (t.kind == "inst" && fS->quickInstrument && !S->shown().get("tracks").at((size_t)ti).get("inst").isObj()) { fS->quickInstrument(ti, at); return; }
   const std::string id = S->addMidiClip(ti, S->sigs.barAt(b), 4 * S->sigs.at(b).barLen());
   if (id.empty()) return;
   fS->edited();

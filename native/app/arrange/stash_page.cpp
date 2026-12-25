@@ -368,7 +368,7 @@ class StashGrid : public View {
 StashPage::StashPage(ArrangeScreen* s) : fS(s) {
   gap(8).alignItems(3);
   clips = true;
-  View* bar = add<View>();
+  View* bar = fBar = add<View>();
   bar->row().alignItems(1).gap(8).height(26);
   fSearch = bar->add<TextField>("", "Search the Stash", 200);
   YGNodeStyleSetFlexShrink(fSearch->node(), 1);
@@ -408,11 +408,19 @@ StashPage::StashPage(ArrangeScreen* s) : fS(s) {
 
 StashPage::~StashPage() { fGrid->stop(); }
 
+void StashPage::setSlim(bool on) {
+  fSlim = on;
+  dev::slimBar(fBar, fSearch, 200, 26, on);
+  fSwitch->setHidden(on);
+  setLook(fLook);
+}
+
 void StashPage::setLook(const dev::BrowseLook& look) {
+  fLook = look;
   const dev::BrowseLook l = fSwitch->shown(look);
   const bool list = l.view == dev::BrowseView::List;
   fHead->setHidden(!list);
-  fGrid->setLook(list, l.view == dev::BrowseView::Pictures ? std::max(112.f, l.size * 1.6f) : 176);
+  fGrid->setLook(list, l.view == dev::BrowseView::Pictures ? std::max(112.f, l.size * 1.6f) : fSlim ? 134 : 176);
   relayout();
 }
 

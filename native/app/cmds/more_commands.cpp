@@ -162,10 +162,10 @@ int addAudioTrackAtEnd(AppCore& app) {
   return insertTrack(app, trackShell("audio", "Audio " + std::to_string(n), "#4cc9f0"), -1, "Add an audio track", false);
 }
 
-int addInstrumentTrackAtEnd(AppCore& app, const std::string& type) {
+int addInstrumentTrackAtEnd(AppCore& app, const std::string& type, const Value* inst) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
   if (!d || !songOf(app)) return -1;
-  return insertTrack(app, fm::objWith(trackShell("inst", d->name, "#7a8bff"), fm::key("inst"), dev::newInst(*d)), -1, "Add an instrument track", false);
+  return insertTrack(app, fm::objWith(trackShell("inst", d->name, "#7a8bff"), fm::key("inst"), inst ? *inst : dev::newInst(*d)), -1, "Add an instrument track", false);
 }
 
 // a new track's colour: the usual one, or the next of the look's own colours (a look of another DAW)
@@ -559,9 +559,9 @@ void installMoreCommands(AppCore& app) {
       dev::DevicesDock* D = ap->devicesDock();
       if (D->choosing()) return;
       const bool shown = !D->hidden(), folded = D->folded();
-      ap->showDevices(true);
+      ap->browserRoom();
       D->chooseInstrument([ap](const dev::DeviceDef& d, const Value& inst) { if (addInstrumentTrack(*ap, d.type, inst) >= 0) ap->showDevices(true); },
-                          [ap, D, shown, folded] { if (!shown) ap->showDevices(false); else D->setFolded(folded); });
+                          [ap, D, shown, folded] { if (D->browserStandsAside()) return; if (!shown) ap->showDevices(false); else D->setFolded(folded); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 1 %
   C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {
@@ -713,8 +713,8 @@ void installMoreCommands(AppCore& app) {
       if (D->hidden()) ap->showDevices(true); else D->setFolded(!D->folded());
     },
     [ap] { return ap->devicesDock()->shows(); });
-  C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->showDevices(true); ap->devicesDock()->openBrowser(false); });
-  C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->showDevices(true); ap->devicesDock()->openBrowser(true); });
+  C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(false); });
+  C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(true); });
 
   // ---- piano roll, chords (stage 10)
   C("view.pianoRoll", "Open the selected clip in the piano roll", "View", "piano roll notes editor", S([](ui::ArrangeScreen* a, song::Song*) {

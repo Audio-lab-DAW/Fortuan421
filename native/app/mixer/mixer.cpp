@@ -2253,7 +2253,7 @@ void MixerPanel::placeAll() {
   fBodyH = bodyH;
   for (MixerStrip* s : fStrips) s->place(bodyH);
   if (fMaster) fMaster->place(bodyH);
-  if (fS->frame().width() > 0) clampPlace();  // the width follows the channels, the tab stays in reach
+  if (parent()->frame().width() > 0) clampPlace();  // the width follows the channels, the tab stays in reach
   fPane->setHidden(!focusView());
   if (focusView()) {
     YGNodeStyleSetMargin(fPane->node(), YGEdgeTop, kStripTop - 9.5f);  // as high as the Master's outline
@@ -2409,15 +2409,15 @@ void MixerPanel::clampScroll() {
 }
 
 float MixerPanel::panelWidth() const {
-  const float room = std::max(kLeastW, fS->frame().width() - fX - 10);
+  const float room = std::max(kLeastW, parent()->frame().width() - fX - 10);
   if ((opts.meters || wideView()) && fW > 0) return std::min(fW, room);  // these fill any width: the channels or the panel grow
   const float maxW = std::min(fullWidth(), room);
   return fW > 0 ? std::min(fW, maxW) : maxW;
 }
 
 SkRect MixerPanel::floatRect() const {
-  const SkRect a = fS->winRect();
-  const float k = fS->winScale();
+  const SkRect a = parent()->winRect();  // beside the Browser while that stands left of the song
+  const float k = parent()->winScale();
   return SkRect::MakeXYWH(a.left() + fX * k, a.top() + fY * k, panelWidth() * k, (fHeight + tabH()) * k);
 }
 
@@ -2437,7 +2437,7 @@ void MixerPanel::setWidth() {
 }
 
 void MixerPanel::setPanelWidth(float w) {
-  const float full = fullWidth(), maxW = std::max(kLeastW, fS->frame().width() - fX - 4);
+  const float full = fullWidth(), maxW = std::max(kLeastW, parent()->frame().width() - fX - 4);
   fW = (opts.meters || wideView() ? std::fabs(w - full) < 3 : w >= full - 0.5f) && full <= maxW ? 0 : std::clamp(w, kLeastW, maxW);  // as wide as it goes = it follows the channels
   ++resizes;
   if (fMaster && masterPinned() != fPinned) rebuild();
@@ -2458,7 +2458,7 @@ SkSize MixerPanel::room() const {
     if (seen) bottom = std::min(bottom, r->winRect().top());
   }
   const float k = std::max(0.01f, fS->winScale());
-  return {fS->frame().width(), std::max(f.height(), bottom - f.top()) / k};
+  return {parent()->frame().width(), std::max(f.height(), bottom - f.top()) / k};
 }
 
 void MixerPanel::clampPlace() {
@@ -2794,7 +2794,20 @@ class FxTile : public View {
     width(strip::kTileW).height(strip::kTileH);
     tip = f->name;
   }
-  void paint(SkCanvas* c, const Ctx& x) override { strip::fxTile(c, x, bounds(), fF->type, true, hovered()); }
+  const FxInfo* info() const { return fF; }
+  void find(bool fits, bool first) {  // what the search says of it
+    if (fits == fFits && first == fFirst) return;
+    fFits = fits;
+    fFirst = first;
+    alpha = fits ? 1.f : 0.22f;
+    invalidate();
+  }
+  bool first() const { return fFirst; }
+  void add() { if (auto r = fRun) r(); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    strip::fxTile(c, x, bounds(), fF->type, true, hovered());
+    if (fFirst) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.75f, .75f), strip::corner(6, strip::kBoxR), strip::corner(6, strip::kBoxR)), strokeP(x.th.accent, 1.5f));
+  }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && fRun) { auto r = fRun; r(); }
     return true;
@@ -2804,6 +2817,7 @@ class FxTile : public View {
  private:
   const FxInfo* fF;
   std::function<void()> fRun;
+  bool fFits = true, fFirst = false;
 };
 // its ground: the Console's slate with the thin line around it
 class FxGround : public View {
@@ -2825,7 +2839,13 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
   const float gap = strip::kTileStep - strip::kTileH;
   P->padding(10).gap(6).width(20 + kAddKindW + kAddCols * strip::kTileW + (kAddCols - 1) * gap);
   std::string who = track < 0 ? "Master" : song()->tracks[track].name;
-  P->add<Label>("Add effect to " + who, 2, Label::Ink, 700);
+  View* top = P->add<View>();
+  top->row().alignItems(1).gap(8);
+  top->add<Label>("Add effect to " + who, 2, Label::Ink, 700)->oneLine().grow(1).shrink(1);
+  // typing finds one (Ilja, 25 Dec 2026, BR7): the tiles that do not fit go pale, the first that does has a line around it
+  auto* find = top->add<TextField>("", "Type, Enter adds it", 170);
+  find->height(20);  // no taller than the words beside it: the grid stays small
+  auto tiles = std::make_shared<std::vector<FxTile*>>();
   for (auto& [cat, types] : fxCategories()) {
     View* line = P->add<View>();
     line->row().alignItems(0);
@@ -2837,14 +2857,14 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
     for (const std::string& t : types) {
       const FxInfo* f = fxInfo(t);
       if (!f || (track < 0 && t == "sdly")) continue;  // the Master has no other tracks to be early or late against
-      row->add<FxTile>(f, [this, track, f] {
+      tiles->push_back(row->add<FxTile>(f, [this, track, f] {
         // as the devices dock makes it: with its choices, its curve, steps or chord, else it would do nothing or the wrong thing
         if (const dev::DeviceDef* d = dev::Catalog::get().fx(f->type)) song()->addFx(track, dev::newFx(*d, "fx" + fm::edits::newId()));
         else song()->addFx(track, f->type, f->defaults);
         commit(true);
         if (window() && lastLayer) window()->closeLayer(lastLayer);
         lastLayer = nullptr;
-      });
+      }));
     }
   }
   if (browsePlugins && dev::Catalog::plugins(false)) {
@@ -2857,7 +2877,28 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
       browsePlugins(track);
     });
   }
+  find->onChange = [tiles](const std::string& typed) {
+    auto low = [](std::string s) { for (char& ch : s) ch = (char)std::tolower((unsigned char)ch); return s; };
+    const std::string q = low(typed);
+    FxTile* best = nullptr;
+    int rank = 9;
+    std::vector<bool> fits;
+    for (FxTile* t : *tiles) {
+      const FxInfo* f = t->info();
+      const std::string name = low(f->name);
+      const dev::DeviceDef* d = dev::Catalog::get().fx(f->type);
+      const size_t in = name.find(q);
+      const int r = in == 0 ? 0 : in != std::string::npos ? (name[in - 1] == ' ' ? 1 : 2) : low(std::string(f->shortName) + " " + (d ? d->desc : "")).find(q) != std::string::npos ? 3 : 9;
+      fits.push_back(q.empty() || r < 9);
+      if (!q.empty() && r < rank) { rank = r; best = t; }
+    }
+    for (size_t i = 0; i < tiles->size(); ++i) (*tiles)[i]->find(fits[i], (*tiles)[i] == best);
+  };
+  find->onEnter = [tiles](const std::string&) {
+    for (FxTile* t : *tiles) if (t->first()) { t->add(); return; }
+  };
   lastLayer = window()->openLayer(std::move(panel), at, false, true);
+  window()->focus(find);
 }
 
 }  // namespace fn::ui

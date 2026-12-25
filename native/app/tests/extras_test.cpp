@@ -23,6 +23,7 @@
 #include "devices/note_lengths.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
+#include "devices/quick_add.h"
 #include "mixer/cables.h"
 #include "mixer/mixer.h"
 #include "devices/duck.h"
@@ -103,6 +104,7 @@ struct App {
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
+    app->devicesDock()->setBrowserWide(true);  // the drawer; the panel beside the song has its test in browser_test
     settle(0.4);
   }
   void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("classic"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
@@ -1576,13 +1578,9 @@ void testChainPlus(const std::string& out) {
   };
   auto press = [&](ui::View* v) { const SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); };
   auto add = [&](const std::string& type) {
-    for (auto* c : D->browser()->visibleCards()) if (c->def().type == type) {
-      const SkRect r = c->winRect();
-      a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
-      for (int n = 1; n <= 2; ++n) {
-        a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, n, 0});
-        a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, n, 0});
-      }
+    dev::QuickAdd* q = D->quickWindow();  // the small search the "+" opens
+    if (q) for (int i = 0; i < (int)q->list()->count(); ++i) if (q->list()->at(i)->def->type == type) {
+      q->use(i);
       a.settle(0.5);
       return true;
     }
@@ -1594,9 +1592,10 @@ void testChainPlus(const std::string& out) {
   check(first.size() == 1 && first[0]->winRect().right() <= C->spots()[0].v->winRect().left() + 1, "a \"+\" for note effects stands before the instrument");
   a.png("plus-rest.png");
   press(first[0]);
-  bool onlyNotes = D->browserOpen() && !D->browser()->visibleCards().empty();
-  for (auto* c : D->browser()->visibleCards()) onlyNotes &= c->def().midi;
-  check(onlyNotes && D->browser()->visibleCards().size() >= 15, "it opens the browser with the note effects only");
+  dev::QuickAdd* Q = D->quickWindow();
+  bool onlyNotes = Q != nullptr;
+  if (Q) for (int i = 0; i < (int)Q->list()->count(); ++i) onlyNotes &= Q->list()->at(i)->def->midi;
+  check(onlyNotes && Q->list()->count() >= 15, "it opens the small search with the note effects only");
   a.png("plus-browser.png");
   check(add("nrep") && types(0) == "nrep comp comp", "Note Repeats is added in front: " + types(0));
   check(C->spots().size() == 4 && !C->spots()[0].inst && C->spots()[1].inst, "and shows before the instrument");
@@ -1615,8 +1614,9 @@ void testChainPlus(const std::string& out) {
   check(mid.size() == 2, "a \"+\" before each effect after the instrument: " + std::to_string(mid.size()));
   if (mid.size() == 2) {
     press(mid[1]);
-    check(D->browserOpen() && D->browser()->visibleCards().size() > 40, "between two effects the browser shows every effect: " + std::to_string(D->browser()->visibleCards().size()));
-    D->browser()->setQuery("limiter");
+    Q = D->quickWindow();
+    check(Q && Q->list()->count() > 40, "between two effects it has every effect");
+    if (Q) Q->setQuery("limiter");
     a.settle();
     check(add("limit") && types(0) == "nlatch nrep nstrum comp limit comp", "an effect is added between the two: " + types(0));
   }
@@ -1641,7 +1641,7 @@ void testChainPlus(const std::string& out) {
   a.settle();
   press(plus("add note effect")[0]);
   std::string have;
-  for (auto* c : D->browser()->visibleCards()) have += c->def().type + " ";
+  if (dev::QuickAdd* q = D->quickWindow()) for (int i = 0; i < (int)q->list()->count(); ++i) if (q->list()->at(i)->def) have += q->list()->at(i)->def->type + " ";
   bool four = true;
   for (const char* t : {"nharm ", "nseq ", "nbend ", "nlfo "}) four &= have.find(t) != std::string::npos;
   check(four, "Harmonize, Step Sequencer, Bend and Note LFO are among the note effects");
@@ -1777,19 +1777,26 @@ void testCloseRow(const std::string& out) {
     a.png("plus-two.png");
     a.click({g.centerX(), g.centerY() + 50});
     a.settle(0.5);
-    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::Plugins, "the lower one opens the browser with the plug-ins only");
+    check(D->quickWindow() && D->quickWindow()->list()->count() == 1 && D->quickWindow()->list()->at(0)->def->plug(), "the lower one opens the small search with the plug-ins only");
     auto width = [&](int i) { return plus[(size_t)i]->winRect().width() / plus[(size_t)i]->winScale(); };
     move(700, 200);
     a.settle(1);
-    check(std::fabs(width(2) - 30) < 0.6f && width(0) < 9 && width(1) < 9, "it stays expanded while the browser is open for it, the others do not");
+    check(std::fabs(width(2) - 30) < 0.6f && width(0) < 9 && width(1) < 9, "it stays expanded while the search is open for it, the others do not");
     a.png("plus-held.png");
+    D->focus();  // away from the search field, whose caret blinks
+    a.settle(0.7);
     const long held = a.frames;
     a.settle(1);
     check(a.frames - held <= 1, "and takes no frames: " + std::to_string(a.frames - held));
-    const SkRect now = plus[2]->winRect();  // the row is a little smaller under the open browser
+    D->quickWindow()->close();
+    a.settle(0.5);
+    const SkRect now = plus[2]->winRect();
+    move(now.centerX(), now.centerY() - 50);
+    a.settle(0.5);
     a.click({now.centerX(), now.centerY() - 50});
     a.settle(0.5);
-    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect");
+    check(D->quickWindow() && D->quickWindow()->list()->count() > 40, "the upper one with every effect");
+    D->quickWindow()->close();
     a.app->arrangement()->selectTrack(1);
     a.settle(0.5);
     a.app->arrangement()->selectTrack(0);
@@ -1813,7 +1820,7 @@ void testCloseRow(const std::string& out) {
     find();
     check(width(0) > 29, "undone, it stands open before the instrument again");
     dev::Catalog::setPlugins({});
-    D->closeBrowser();
+    if (dev::QuickAdd* q = D->quickWindow()) q->close();
     move(700, 200);
     a.settle(0.6);
     if (const auto now = cards(); now != R) {

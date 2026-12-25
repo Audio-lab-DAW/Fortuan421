@@ -27,6 +27,7 @@ class StashPage : public View {
   TextField* searchField() const { return fSearch; }
   void setQuery(const std::string& q);
   void setLook(const dev::BrowseLook& l);          // the Browser's view (devices/browse_look.h): tiles, larger ones, or a List
+  void setSlim(bool on);                           // the Browser is the narrow panel beside the song
   dev::ViewSwitch* viewSwitch() const { return fSwitch; }
 
   // ---- what the menu and the keys do
@@ -52,6 +53,9 @@ class StashPage : public View {
  private:
   void status();
   ArrangeScreen* fS;
+  View* fBar = nullptr;
+  dev::BrowseLook fLook;
+  bool fSlim = false;
   TextField* fSearch;
   Label* fStatus;
   Button* fEmpty;

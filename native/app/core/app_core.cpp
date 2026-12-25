@@ -81,7 +81,7 @@ class OverFrame : public ui::View {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
     YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
-    YGNodeStyleSetWidthPercent(node(), 100);
+    YGNodeStyleSetPosition(node(), YGEdgeRight, 0);
     YGNodeStyleSetHeightPercent(node(), 100);
   }
   bool hitSelf(SkPoint) const override { return false; }
@@ -500,12 +500,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->foot()->floats(fDevices, [this](auto& panels, auto& extras) { fDevices->floatPanels(panels, extras); });
   fUi.onLaidOut = [this] {
     fArr->placeFloats();
+    placeSide();
     // the bar's second row and the Map's handle join the window's views at the first layout: the Mixer stays the last one
     if (ui::View* r = fUi.root(); r && fOver && r->children().back().get() != fOver) r->addChild(r->takeChild(fOver));
   };
+  fArr->quickInstrument = [this](int t, SkPoint at) {
+    if (t >= 0) { fArr->selectTrack(t); fDevices->quickInstrument(at, {}); return; }
+    fDevices->quickInstrument(at, [this](const dev::DeviceDef& d, const fm::Value& inst) {
+      if (cmds::addInstrumentTrackAtEnd(*this, d.type, &inst) >= 0) showDevices(true);
+    });
+  };
+  fDevices->sideHost = [this] { return fArr->sideRoom(); };
+  fDevices->onSide = [this] { placeSide(); };
   fArr->onSamples = [this] {
-    if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
-    fDevices->toggleBrowser();
+    if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
+    browserRoom();
+    if (!fDevices->browserOpen()) fDevices->toggleBrowser();
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   // the Mixer stands over the devices and the transport bar too: it moves from the screen to the end of the window's views
@@ -554,6 +564,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
   fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
+  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // beside the song or wide, and its width
+  fDevices->setBrowserPlace(fFrame->prefs.text("browser.place"));
+  fDevices->saveBrowserPlace = [this](const std::string& t) { fFrame->prefs.set("browser.place", frame::Json(t)); };
   br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
   br->onHush = [this] { rest::hushPreset(*this); };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
@@ -723,7 +736,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->cmds.add(std::move(d));
     frame::CommandDef b;
     b.id = "plugins.add"; b.title = "Add a plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 clap au plugin effect instrument browser";
-    b.run = [this] { showDevices(true); fDevices->openPluginBrowser(false); };
+    b.run = [this] { browserRoom(); fDevices->openPluginBrowser(false); };
     fFrame->cmds.add(std::move(b));
     fDevices->browser()->onScan = [this] { fFrame->cmds.run("plugins.scan"); };
     frame::CommandDef s;
@@ -1705,11 +1718,47 @@ bool AppCore::newDefault() {
   return true;
 }
 
+// the Browser needs the devices only when it opens over them: beside the song it stands on its own
+void AppCore::browserRoom() {
+  const bool aside = fDevices->browserStandsAside();
+  if (aside ? !fArr->hidden() : !fDevices->hidden()) return;
+  if (!fArr->song()) return;
+  if (!aside) fDevicesOn = true;
+  showArrangement(true);
+}
+
+// The Browser beside the song (Ilja, 25 Dec 2026, BR2): the tracks, the devices and the Mixer move over by its width.
+// It reaches down to the transport bar, so the devices stand right of it.
+void AppCore::placeSide() {
+  if (!fArr || !fOver) return;
+  const float w = !fArr->hidden() ? fDevices->sideWidth() : 0;
+  fArr->setSideRoom(w);
+  bool beside = w > 0 && fDevices->parent() == fArrBottom && !fDevices->hidden();
+  if (beside)  // the first in the foot, or the panel would end above what stands over them
+    for (auto& k : fArrBottom->children()) {
+      if (k.get() == fDevices) break;
+      if (!k->hidden() && k->frame().height() > 0) beside = false;
+    }
+  const float in = beside ? w / fArrBottom->fitScale() : 0;
+  if (in != fSideIn) {
+    fSideIn = in;
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, in);
+    fDevices->relayout();
+  }
+  if (w != fSideW) {
+    fSideW = w;
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, w);
+    fOver->relayout();
+    fUi.invalidateAll();
+  }
+  if (w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
+}
+
 void AppCore::showBrowserTab(int tab) {
   const auto t = (dev::BrowserDrawer::Tab)tab;
   dev::BrowserDrawer* B = fDevices->browser();
-  if (!fDevices->hidden() && fDevices->browserOpen() && B->tab() == t) { fDevices->closeBrowser(); return; }
-  if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
+  if (fDevices->browserShows() && B->tab() == t) { fDevices->closeBrowser(); return; }
+  browserRoom();
   fDevices->openBrowser(B->instMode());
   B->showTab(t);
 }
@@ -1767,6 +1816,7 @@ void AppCore::browserSounds() {
   B->sounds.shown = [P] { P->refresh(); };
   P->tagBits = bits;
   B->setSamplesView(std::move(page));
+  B->onSlim(dev::BrowserDrawer::Samples, [P](bool on) { P->setSlim(on); });
   B->join(dev::BrowserDrawer::Samples, P->viewSwitch(), [P](const dev::BrowseLook& l) { P->setLook(l); });
   B->samplesSearch = [P] { return P->searchField(); };
   B->marksChanged();

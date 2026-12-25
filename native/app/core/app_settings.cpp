@@ -289,7 +289,7 @@ void AppCore::wireSettings() {
   mx->browsePlugins = [this](int t) {
     if (t < 0) fArr->selectMaster();
     else fArr->selectTrack(t);
-    showDevices(true);
+    browserRoom();
     fDevices->openPluginBrowser(false);
   };
   mx->onPlace = [this](float x, float y, float w, float h) {

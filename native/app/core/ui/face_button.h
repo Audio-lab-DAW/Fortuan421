@@ -27,6 +27,9 @@ class FaceButton : public Button {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { Button::themeChanged(); room(); }
+  // where there is little room: its picture alone, `w` points wide; describe() and the tip still say its name
+  void setBrief(bool on, float w = 26);
+  bool brief() const { return fBrief; }
 
  protected:
   SkColor ink(const Theme& t) const;  // of the word and a picture without a colour
@@ -36,7 +39,8 @@ class FaceButton : public Button {
  private:
   void room();
   Face fFace;
-  bool fPic, fBare;
+  bool fPic, fBare, fBrief = false;
+  float fBriefW = 26;
   Glyph fG;
   SkColor fCol;
   std::string fSaid;

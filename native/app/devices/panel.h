@@ -759,6 +759,7 @@ class DeviceChain : public ui::View {
   bool showTrackTabs = false;
   struct Spot { std::string id; bool inst; const View* v; bool note = false; };
   const std::vector<Spot>& spots() const { return fSpots; }  // every device in the chain, in order (plug-ins and pinned ones too)
+  View* addSlot() const { return fRow->children().empty() ? nullptr : fRow->children().back().get(); }  // "+ Add effect", after the last device
   View* lead() const { return fLead; }    // the start of the row: the track's strip, scrolls along
   // a device in the hand: the gap it is over (-1 = none), whether this kind may land there, the gap that opens for it
   void setFirst(ChainPlus* p);  // the gap before the first device (it stands in lead())

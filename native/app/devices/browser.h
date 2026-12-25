@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/face_button.h"
 #include "core/ui/win_tab.h"
 #include "core/ui/widgets.h"
 #include "devices/browser_columns.h"
@@ -85,6 +86,8 @@ class BrowserDrawer : public ui::View {
   // the Samples tab's page is given by the app (samples/views.h SampleBrowser, compact)
   void setSamplesView(std::unique_ptr<ui::View> v);
   bool hasSamples() const { return fSamples != nullptr; }
+  // what the quick add window shows for these words: the best first, then presets; without words the ones used last, then all
+  std::vector<BrowseList::Section> quickFind(const std::string& words, bool inst, bool note, bool plug, bool master);
   std::pair<Tab, int> lastTab() const { return fLast; }   // the tab the user was at (not while choosing or changing a device)
   void setLastTab(const std::string& s);  // as saveTab gave it
   std::function<void(const std::string&)> saveTab;
@@ -134,6 +137,7 @@ class BrowserDrawer : public ui::View {
   FacetList* groupFilter() const { return fByGroup; }
   void setKind(int k);                     // Presets: 0 every device, 1 instruments, 2 effects
   void setQuery(const std::string& q);
+  std::string searchText() const { return fSearch->value(); }
   void clearSearch();                    // a freshly opened browser shows everything (setMode draws it)
   ui::TextField* searchField() const {  // (a page of the app's has its own search box; the Browser's is hidden then)
     if (fTab == Files && filesSearch) return filesSearch();
@@ -166,6 +170,15 @@ class BrowserDrawer : public ui::View {
   // ---- in the dock, or a window of its own (devices/dock.h)
   void setFloating(bool on);
   bool floating() const { return fFloating; }
+  // the panel at the left of the song (devices/dock.h): one column. The tabs are their pictures with the open one named, the
+  // user's tabs their star and dots; always the plain list, without a preview (the other places keep the view the user picked)
+  void setSlim(bool on);
+  bool slim() const { return fSlim; }
+  std::function<void(bool wide)> onWide;           // the arrows: the wide drawer over the devices, or the panel
+  std::function<bool()> canSide;                   // there is such a panel here
+  void onSlim(Tab t, std::function<void(bool)> f) { f(fSlim); fSlimPages[t] = std::move(f); }  // a page of the app's arranges itself too
+  ui::Button* wideButton() const { return fBWide; }
+  ui::Button* sideCloseButton() const { return fBShut; }
   std::function<void(bool on)> onFloat;            // the pill's button, its menu
   std::function<void(SkPoint win, SkPoint grab, bool done)> onPull;  // dragged out of the dock: the pointer, where it holds the window
   std::function<SkSize()> onSize;                  // the width and height it can fill
@@ -233,7 +246,7 @@ class BrowserDrawer : public ui::View {
   bool kindFits(bool inst) const { return !(fAskOn || changing()) || inst == fInst; }
   BrowseItem itemOf(const DeviceDef& d) const;
   BrowserLibrary fLib;
-  ui::Button* fBLib = nullptr;
+  ui::FaceButton* fBLib = nullptr;
   Tab fTab = Instruments;
   std::pair<Tab, int> fLast{Instruments, 0};
   int fTag = 0, fKind = 0;
@@ -247,7 +260,7 @@ class BrowserDrawer : public ui::View {
   BrowseList* fList = nullptr;
   FacetList *fByDev = nullptr, *fByGroup = nullptr;
   MarkTab *fFavTab = nullptr, *fTagTabs[kTags] = {};
-  ui::Button *fBPresets = nullptr, *fBKind[3] = {}, *fBListen = nullptr;
+  ui::FaceButton *fBPresets = nullptr, *fBKind[3] = {}, *fBListen = nullptr;
   ui::Label* fEmpty = nullptr;
   std::string fListOf;                   // what the list shows (tab, search, filters): the same again keeps its place
   void select(DeviceCard* c);
@@ -257,7 +270,7 @@ class BrowserDrawer : public ui::View {
   void otherKind(ui::View* to, bool found);  // a search in Instruments that names effects says so (and the other way round), with the way there
   std::vector<std::string> fFav, fRecent;
   Only fOnly = All;
-  ui::Button *fBRecent = nullptr, *fBPlug = nullptr;
+  ui::FaceButton *fBRecent = nullptr, *fBPlug = nullptr;
   uint64_t fPlugV = 0;                  // the plug-in list the cards were made from
   bool fGoOther = false;
   bool fInst = false, fAskOn = false, fRebuild = false;
@@ -269,8 +282,10 @@ class BrowserDrawer : public ui::View {
   std::string fWas;
   void info();
   const DeviceDef* fSel = nullptr;
-  ui::Button *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBSplice = nullptr, *fBStash = nullptr, *fBAdd, *fBClose;
-  ui::Button *fBSort = nullptr, *fBGroups = nullptr, *fBFloat = nullptr;
+  ui::FaceButton *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBSplice = nullptr, *fBStash = nullptr, *fBAdd;
+  ui::Button* fBClose;
+  ui::FaceButton *fBSort = nullptr, *fBGroups = nullptr;
+  ui::Button* fBFloat = nullptr;
   ui::Label* fAsk;
   View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr, *fFiles = nullptr, *fSplice = nullptr, *fStash = nullptr;
   std::function<void()> fFilesShown, fSpliceShown, fStashShown;
@@ -306,6 +321,13 @@ class BrowserDrawer : public ui::View {
   SkSize space() const;
   bool fTwoRows = false;                 // the tags in a row of their own: with their names they don't fit beside the other tabs
   void placeTags();
+  bool fSlim = false;
+  BrowseLook fWide;                      // while slim: the look of the other places
+  View *fSideBtns = nullptr, *fFoot = nullptr, *fGap = nullptr, *fToolGap = nullptr, *fBSide = nullptr;
+  ui::FaceButton *fBWide = nullptr, *fBGear = nullptr, *fBShut = nullptr;
+  std::map<int, std::function<void(bool)>> fSlimPages;
+  void slimTabs();
+  std::vector<ui::MenuItem> ownItems();
   float chrome() const { return OverviewPlan::kChrome + (fTwoRows ? 32 : 0); }
 };
 

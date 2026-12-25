@@ -25,6 +25,8 @@
 namespace fn::dev {
 
 class BrowserWindow;
+class BrowserSide;
+class QuickAdd;
 class DevicesDock : public ui::View {
  public:
   DevicesDock();
@@ -73,6 +75,26 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string&)> saveBrowserFloat;
   void browserHome();  // the app's shutdown: back into the dock before the windows go
   ui::View* browserWindow() const;
+  // The Browser's usual place since 25 Dec 2026 (Ilja's pick BR2): a tall panel at the left, under its button. The song and the
+  // devices move over for it (AppCore::placeSide), nothing is covered. The panel's arrows make it the wide drawer over the
+  // devices, and back. Without sideHost (the devices alone, as in the tests of them) there is only the drawer.
+  static constexpr float kSideW = 312, kSideMost = 620;
+  std::function<ui::View*()> sideHost;       // where the panel stands
+  std::function<void()> onSide;              // it came, went or has another width
+  bool browserAside() const { return fBrowserSide != nullptr; }
+  bool browserStandsAside() const { return wanted() == Place::Side; }  // also while it is closed
+  bool browserShows() const;                 // it is open and on the screen, wherever it stands
+  float sideWidth() const { return fBrowserSide && browserOpen() ? fSideW : 0; }
+  void setSideHeight(float h);
+  void setBrowserWide(bool wide);            // the drawer over the devices, or the panel
+  bool browserWide() const { return !fSide; }
+  void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "side 312"
+  std::function<void(const std::string&)> saveBrowserPlace;
+  // The quick add window (his pick BR7; devices/quick_add.h): a small search at the pointer. note, before, plug: as insertAt
+  void quickAdd(SkPoint at, bool note = false, const std::string& before = "", bool plug = false);
+  // an instrument for this track, or for a new one (`made` as in chooseInstrument)
+  void quickInstrument(SkPoint at, std::function<void(const DeviceDef&, const fm::Value& inst)> made);
+  QuickAdd* quickWindow() const;
   // a long list in the browser needs the Map's place: the Map steps aside until the browser closes
   std::function<float()> mapRoom;      // the height the Map would give (0 = it is hidden, or not under the devices)
   std::function<void()> onMapAside;    // mapIsAside() has changed
@@ -408,14 +430,25 @@ class DevicesDock : public ui::View {
   SkSize fFloatSize{0, 0};         // 0 = made to fit
   void showBrowser(bool on);
   void floatBrowser(bool on);
-  void placeBrowser(bool own);     // into its window, or back into the dock
+  enum class Place { Drawer, Side, Window };
+  Place place() const { return fBrowserWin ? Place::Window : fBrowserSide ? Place::Side : Place::Drawer; }
+  Place wanted() const { return fFloat ? Place::Window : fSide && sideHost && sideHost() ? Place::Side : Place::Drawer; }
+  void placeBrowser(Place to);
+  BrowserSide* fBrowserSide = nullptr;
+  bool fSide = true;
+  float fSideW = kSideW, fSideH = 600;
+  void sideSaved();
+  ui::View* fQuick = nullptr;
+  int fQuickNo = 0;
+  void openQuick(std::unique_ptr<QuickAdd> q, SkPoint at);
+  std::string beforeAt(float x) const;
   void floatSaved();
   void pullBrowser(SkPoint at, SkPoint grab, bool done);
   SkSize browserSpace() const;
   std::function<void(const DeviceDef&, const fm::Value&)> fChosen;
   // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)
   struct Insert { bool on = false, note = false; std::string before; bool used = false, plug = false; } fInsert;
-  void insertAt(bool note, const std::string& before, bool plug);
+  void insertAt(bool note, const std::string& before, bool plug);  // the whole browser for that place
   std::function<void()> fAskDone;
   void fxOnOff();
   // the effects list changed: one step, a new scene; label = what Undo calls it
