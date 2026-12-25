@@ -64,14 +64,14 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
                 const std::string on = q["on"].str(), sk = q["src"].str();
                 M.own = L.node; M.node = on.empty() ? L.node : g->find(on); if (!on.empty() && M.node < 0) return false;
                 if (M.type == ModGraph::SIDE) { M.key = sk.empty() ? M.node : g->find(sk); if (M.key < 0) return false; if (M.key != L.node && L.node >= 0) S->ties.push_back({M.key, L.node}); }
-                if ((M.type == ModGraph::ENV || M.rt == 1) && M.node >= 0 && L.node >= 0 && M.node != L.node) S->ties.push_back({L.node, M.node});
+                if (M.notes() && M.node >= 0 && L.node >= 0 && M.node != L.node) S->ties.push_back({L.node, M.node});
                 return true;
             };
             const std::string w = e["w"].str();   // "w": the knob's name for the picture (core/mod_watch.h)
             for (auto& q : e["mods"].a) {
                 const double d = q["d"].num(0); const int i = std::isfinite(d) ? S->addSource(q, place, g->ctx.lineBpm()) : -1;
                 if (i < 0) { bad(id + " " + k + " modulator"); continue; }
-                if (const int ty = S->src[(size_t)i].type; !w.empty() && (ty == ModGraph::SIGIL || ty == ModGraph::WEATHER)) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
+                if (const int ty = S->src[(size_t)i].type; !w.empty() && (ty == ModGraph::SIGIL || ty == ModGraph::TIDE || ty == ModGraph::WEATHER)) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
                 L.routes.push_back({i, d});
             }
             const JValue& V = e["vals"];   // a choice that a Morph switches: its text (or number) at every dot
@@ -230,7 +230,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
     if (srcOn) for (size_t i = 0; i < S->src.size(); i++) {
         const ModGraph::Src& M = S->src[i];
         const bool env = M.type == ModGraph::ENV;
-        if (M.type == ModGraph::EXT || (M.rt != 1 && !env && M.type != ModGraph::SIDE) || !mine(M.owner())) continue;
+        if (M.type == ModGraph::EXT || (!M.notes() && M.type != ModGraph::SIDE) || !mine(M.owner())) continue;
         ModGraph::SrcSt& st = S->ss[i];
         if (M.type == ModGraph::SIDE) {   // its track's last quantum (the live path reads a playback track from the slot that plays now)
             const int k = M.key; const float *kl = nullptr, *kr = nullptr;

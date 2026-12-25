@@ -3,6 +3,7 @@
 #include "song/mod_dials.h"
 #include "song/morph.h"
 #include "song/sigil.h"
+#include "song/tide_mod.h"
 #include "song/weather.h"
 #include "song/web.h"
 #include "song/vector_map.h"
@@ -404,10 +405,11 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
       else if (ty == "vmap") a = vmOut(m, r).at == al::vmap::DIST || vmOut(m, r).at == al::vmap::SPEED ? 0 : -1;
       else if (ty == "sigil") a = sgOut(m, r).at == al::sigil::DIST ? 0 : -1;
+      else if (ty == "tide") a = tmOut(m, r).at == al::tidemod::OVER ? 0 : -1;
       else if (ty == "weather") a = al::weather::oneWay(wtOut(m, r).at) ? 0 : -1;
       else if (ty == "web") a = al::web::oneWay(wbOut(m, r).at) ? 0 : -1;
       else if (uniOf(ty, p)) a = 0;
-      const double c = ty == "sigil" ? sgOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
+      const double c = ty == "sigil" ? sgOut(m, r).c : ty == "tide" ? tmOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
       o.any = true;
       o.lo += std::min(a * d, b * d) + c;
       o.hi += std::max(a * d, b * d) + c;
@@ -415,6 +417,11 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         const SgOut out = sgOut(m, r);
         const double v = al::sigil::value(sgPlace(m, &out, beat, std::max(0.0, sec)), out.at) * d + c;
         if ((int)num(p, "rt", 0) == 0 && num(p, "pu", 0) <= 0) o.now += v; else { rough += v; known = false; }
+        continue;
+      }
+      if (ty == "tide") {  // (In key: the engine tells, it knows the knob)
+        const double v = tmValue(m, tmOut(m, r), beat, std::max(0.0, sec));
+        if ((int)num(p, "rt", 0) == 0 && num(p, "st", 0) <= 0 && num(p, "key", 0) == 0) o.now += v; else { rough += v; known = false; }
         continue;
       }
       if (ty == "weather") {
@@ -603,6 +610,21 @@ struct ModText {
       n("val", out.at); n("mul", std::exp2(out.x)); n("ah", out.s); n("oc", out.c);
       depth = true;
       if (top) e += ",\"m\":" + jstr(text(m.get("id")));
+    } else if (ty == "tide") {
+      if (r >= kVmOutputs) return "";
+      e += "\"tide\"";
+      const TmOut out = tmOut(m, r);
+      const al::tidemod::Sea S = tmSea(p);
+      const bool syn = num(p, "syn", 1) != 0;
+      n("per", syn ? std::max(.01, num(p, "sync", 4)) : 0);
+      if (!syn) n("hz", std::max(.001, num(p, "hz", .25)));
+      n("rt", num(p, "rt", 0)); n("dir", p.get("dir").str() == "l" ? 1 : 0); n("ph", num(p, "ph", 0)); n("hits", p.get("by").str() == "s" ? 1 : 0);
+      n("wa", S.w.waves); n("wr", S.w.ripple); n("wd", S.w.deep); n("wb", S.w.reflect); n("wl", S.level); n("wq", S.steps);
+      n("ws", S.stones); n("wp", S.where); n("wv", S.speed); n("wc", S.calm);
+      if (const double span = num(p, "key", 0) != 0 && tmScale() ? tmSpan(findKnob(T, pid)) : 0; span > 0) { n("span", span); n("scale", tmScale()); }
+      n("val", out.at); n("ah", out.s); n("oc", out.c);
+      depth = true;
+      if (top) e += ",\"m\":" + jstr(text(m.get("id")));
     } else if (ty == "weather") {
       if (r >= kVmOutputs) return "";
       e += "\"weather\"";
@@ -651,7 +673,7 @@ struct ModText {
       n("px", num(p, "px", .5)); n("py", num(p, "py", .5));
       d = 1;
     } else return "";
-    if (ty == "side" || ty == "sigil" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
+    if (ty == "side" || ty == "sigil" || ty == "tide" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
     n("amt", num(p, "amt", 1));
     if (depth) { n("od", d); d = 1; }
     n("d", d);

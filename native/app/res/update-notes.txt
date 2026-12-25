@@ -5,6 +5,7 @@ v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from 
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
 v1.857 New effect Crystal Forest: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.
 v1.857 On the Ableton Push the chosen item is a lit bar again. The Push window has pages for Arpeggiator, Scales, Chords and Chord Match, its drawn knobs turn, and it opens when you switch a Push on (Settings can stop that).
+v1.857 New modulator Tide: water runs between two banks and lifts up to eight controls, one after the other, in time with the song; notes or your drums throw stones into it.
 v1.857 New modulator Web: up to 16 knots on elastic threads, plucked by the beat, a note, a kick or your hand, move up to 16 of your dials together.
 v1.857 New Morph pad in every device: keep up to five of its sounds as dots and glide between them with one finger.
 v1.857 New effect Colibri: up to four hummingbirds hover over what you just played, repeat tiny moments of it in time, slower, as they are or an octave up, and stay on a flower when you click it.

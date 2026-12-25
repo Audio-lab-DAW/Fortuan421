@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|weather|web|morph, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|tide|weather|web|morph, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -14,6 +14,7 @@
 #include "value.h"
 #include "devices/morph.h"
 #include "devices/sigil.h"
+#include "devices/tide_mod.h"
 #include "devices/vector_map.h"
 #include "devices/weather.h"
 #include "devices/web.h"
@@ -62,6 +63,7 @@ class ModulatorsView : public ui::View {
   void setTime(double beat, double sec);  // the song plays and is here: the picture of a Vector Map or a Sigil moves with it
   VectorField* field() const { return fField; }  // of a Vector Map that shows, else null
   SigilField* sigil() const { return fSigil; }   // of a Sigil that shows, else null
+  TideField* tide() const { return fTide; }      // of a Tide that shows, else null
   WeatherField* weather() const { return fWeather; }  // of a Weather that shows, else null
   WebField* web() const { return fWeb; }          // of a Web that shows, else null
   MorphField* morph() const { return fMorph; }    // of a Morph pad that shows, else null
@@ -111,11 +113,14 @@ class ModulatorsView : public ui::View {
   void vectorNow();
   void buildSigil();
   void sigilNow();
+  void buildTide();                        // mods_tide.cpp
+  void tideNow();
   std::vector<ui::MenuItem> noteItems(const std::string& key);
   void wire(ui::Dial* d, const std::string& key, std::function<void(float)> change);  // the dial of that key: also a knob
   void wire(DepthBar* b, const std::string& key, std::function<void(float)> change);
   std::string dialPid(const std::string& key) const;
   SigilField* fSigil = nullptr;
+  TideField* fTide = nullptr;
   // devices/mods_move.cpp
   struct Choice { std::string name, tip; std::function<void()> run; bool on; };
   struct Tab { const char *id, *name, *tip; };

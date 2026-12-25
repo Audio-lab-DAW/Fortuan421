@@ -30,6 +30,7 @@
 #include "frame/frame.h"
 #include "song/knobs.h"
 #include "song/vector_map.h"
+#include "song/tide_mod.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -2286,6 +2287,124 @@ void testWeather(const std::string& out, const std::string& file) {
   check(c.open(out + "/weather.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && c.value().get("tracks").at(0).get("mods").at(0).get("p").get("sky").num() == num("sky"), "and opens again with all of it " + err);
 }
 
+// ---- the Tide modulator: water with a float for every knob
+void testTide(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center());
+  };
+  auto drag = [&](std::vector<SkPoint> to) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, 1, 0});
+    for (size_t i = 1; i < to.size(); ++i) { a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, 1, 0}); a.frame(); }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, 1, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("tide-menu.png");
+  a.pick("Tide");
+  check(song::isTm(mod()) && E() && E()->tide(), "a Tide is added, its water and controls show");
+  if (!E() || !E()->tide()) return;
+  a.settle(2);
+  a.png("tide-empty.png");
+  for (const char* key : {"freq", "q"}) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); }
+  const Value R = mod().get("routes");
+  check(R.size() == 2 && R.at(0).get("at").str() == "h" && std::fabs(R.at(0).get("s").num() - R.at(1).get("s").num()) > .3, "two floats, far from each other");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(2);
+  uint64_t d0 = E()->tide()->drawn;
+  a.settle(1);
+  check(E()->tide()->drawn == d0, "stopped and untouched the water rests");
+  A->play(0);
+  a.settle(1);
+  d0 = E()->tide()->drawn;
+  a.settle(1);
+  const uint64_t dp = E()->tide()->drawn - d0;
+  const double v = E()->tide()->value(0), want = al::tidemod::value(song::tmSea(mod().get("p")), song::tmOut(mod(), 0).s, song::tmCycles(mod().get("p"), A->beatNow(), 0), 0, 0);
+  check(dp > 10 && dp <= 33 && std::fabs(v - want) < .1, "playing it stands at the song's own place, at most 30 pictures a second (" + std::to_string(dp) + ")");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.live && L.mod.lo < -.3 && L.mod.hi > .3, "the knob shows the range and where it is now");
+  a.png("tide-play.png");
+  A->stop();
+  a.settle(.5);
+  // a float dragged along the water, and the water itself
+  auto at = [&](SkPoint p) { const SkRect r = E()->tide()->winRect(); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
+  const double s0 = mod().get("routes").at(0).get("s").num();
+  const SkPoint f = at(E()->tide()->floatAt(0));
+  drag({f, {f.x() + 15, f.y()}, {f.x() + 42, f.y()}});
+  check(std::fabs(mod().get("routes").at(0).get("s").num() - s0 - .2) < .02, "a dragged float has a new place (" + std::to_string(mod().get("routes").at(0).get("s").num()) + ")");
+  const double ph0 = num("ph");
+  const SkPoint free = at({120, 150});
+  drag({free, {free.x() + 10, free.y() - 5}, {free.x() + 30, free.y() - 15}});
+  check(num("ph") != ph0 && num("lv") > .1, "the dragged water has another start and level (" + std::to_string(num("ph")) + ", " + std::to_string(num("lv")) + ")");
+  hit(E(), song::kTmValues[0].tip);
+  a.pick("Over the line");
+  check(mod().get("routes").at(0).get("at").str() == "o", "an output only follows what is over the line");
+  hit(E(), "Pitch and frequency knobs move in steps of the song's scale, counted from where the knob stands. The song needs a key");
+  check(mod().get("p").get("key").boolean(), "In key");
+  a.png("tide-outputs.png");
+  hit(E(), "How the waves run");
+  a.settle(1);
+  a.png("tide-water.png");
+  auto turn = [&](const char* key, float by) { const SkPoint c = E()->dial(key)->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
+  for (const char* key : {"sync", "wa", "ri", "de", "re", "lv", "ph", "q", "amt"}) check(E()->dial(key), std::string("its dial ") + key);
+  const double wa0 = num("wa");
+  turn("wa", 40);
+  check(num("wa") > wa0, "more waves");
+  hit(E(), "Which way the waves run");
+  a.pick("To the left");
+  check(mod().get("p").get("dir").str() == "l", "they run to the left");
+  hit(E(), "Notes or a sound throw stones in, and their rings move the knobs");
+  turn("st", 80);
+  check(num("st") > .2, "stones");
+  hit(E(), "What throws the stones");
+  a.pick("Every hit in a sound");
+  check(mod().get("p").get("by").str() == "s" && in(E(), "The track whose hits throw the stones"), "a sound throws them");
+  a.settle(1);
+  a.png("tide-stones.png");
+  hit(E(), "Ready-made waters. Your outputs stay as they are");
+  a.png("tide-presets.png");
+  a.pick("Standing wave");
+  check(num("re") == 1 && mod().get("routes").size() == 2, "a ready-made water keeps the outputs");
+  hit(E(), "The knobs it moves, a float for each");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 8, "at most eight floats");
+  D->openModulators("f1");
+  a.settle();
+  A->play(0);
+  a.settle(1.5);
+  a.png("tide-eight.png");
+  A->stop();
+  std::string err;
+  check(a.song()->save(out + "/tide.421", err), "the song saves");
+  song::Song b;
+  check(b.open(out + "/tide.421", err) && b.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && b.value().get("tracks").at(0).get("mods").at(0).get("p").get("re").num() == 1, "and opens again with all of it");
+}
+
 void testMorph(const std::string& out, const std::string& file) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -2532,7 +2651,7 @@ void testWeb(const std::string& out, const std::string& file) {
 
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false;
+  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false, tide = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
@@ -2540,6 +2659,7 @@ int main(int argc, char** argv) {
     else if (std::string(argv[i]) == "--chain") chain = true;  // only the scrolling of the devices
     else if (std::string(argv[i]) == "--sigil") sigil = true;  // only the Sigil modulator
     else if (std::string(argv[i]) == "--weather") weather = true;  // only the Weather modulator
+    else if (std::string(argv[i]) == "--tide") tide = true;  // only the Tide modulator
     else if (std::string(argv[i]) == "--web") web = true;  // only the Web modulator
     else if (std::string(argv[i]) == "--morph") morph = true;  // only the Morph pad
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
@@ -2558,10 +2678,11 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  if (sigil || weather || web || morph) {
+  if (sigil || weather || web || morph || tide) {
     if (sigil) testSigil(out, file);
     if (weather) testWeather(out, file);
     if (web) testWeb(out, file);
+    if (tide) testTide(out, file);
     if (morph) testMorph(out, file);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
@@ -3635,6 +3756,7 @@ int main(int argc, char** argv) {
   if (gEngine <= 0) testSigil(out, file);
   if (gEngine <= 0) testWeather(out, file);
   if (gEngine <= 0) testWeb(out, file);
+  if (gEngine <= 0) testTide(out, file);
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testPicTools(out);

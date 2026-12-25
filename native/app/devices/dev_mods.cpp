@@ -20,11 +20,12 @@ using fm::Value;
 
 namespace {
 constexpr int kRows = 3;
-constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540, kSigilW = 700, kWeatherW = 850, kWebW = 740, kMorphW = 560;
+constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540, kSigilW = 700, kTideW = 800, kWeatherW = 850, kWebW = 740, kMorphW = 560;
 const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps, smooth or slow drift",
                       "4 to 16 steps you draw, in time with the song", "Opens and closes with the notes on this track",
                       "Follows the level of another track (ducking, pumping)", "Moving particles: up to 8 controls each follow one particle",
                       "A dot that travels along a shape, also one you draw: up to 8 controls follow it",
+                      "Water with floats: every wave lifts up to 8 controls, notes and hits throw stones in",
                       "A small sky with a forecast: wind, warmth, pressure and rain move up to 8 controls together",
                       "Knots on elastic threads: pull one and up to 16 controls swing together",
                       "Up to five settings of this device as dots on a pad: one finger glides between them"};
@@ -90,6 +91,7 @@ class DeviceMods::Slot : public View {
     c->drawRect(SkRect::MakeXYWH(w.left(), w.centerY(), w.width(), 1), p);
     if (song::isVm(fM)) drawVectorMini(c, w, fM, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, off ? .4f : 1);
     else if (song::isSg(fM)) drawSigilMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
+    else if (song::isTm(fM)) drawTideMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
     else if (song::isWt(fM)) drawWeatherMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
     else if (song::isWb(fM)) drawWebMini(c, w, fM, ModulatorsView::colorOf(fM), off ? .4f : 1);
     else if (song::isMp(fM)) drawMorphMini(c, w, fM, ModulatorsView::colorOf(fM), off ? .4f : 1);
@@ -223,7 +225,7 @@ void DeviceMods::rebuild() {
     const bool fresh = !fEdit;
     if (fresh) {
       fEdit = fBox->add<ModulatorsView>(true);
-      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : song::isWt(fMods.at((size_t)sel)) ? kWeatherW : song::isWb(fMods.at((size_t)sel)) ? kWebW : song::isMp(fMods.at((size_t)sel)) ? kMorphW : kEditW).height(202);
+      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : song::isWt(fMods.at((size_t)sel)) ? kWeatherW : song::isTm(fMods.at((size_t)sel)) ? kTideW : song::isWb(fMods.at((size_t)sel)) ? kWebW : song::isMp(fMods.at((size_t)sel)) ? kMorphW : kEditW).height(202);
       fEdit->tracks = [this] { return fHost->modsTracks(); };
       fEdit->write = [this](const Value& m) { fHost->setMods(m); };
       fEdit->lookOf = fHost->modLook;
