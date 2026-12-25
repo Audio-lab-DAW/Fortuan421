@@ -80,6 +80,7 @@ class Hub {
   };
   Tempo tempoOf(const std::vector<uint64_t>& ids) const;
   void pickTempo(const std::vector<uint64_t>& ids, Beat b);  // remembered for these notes (by the oldest of them)
+  int tempoPicks = 0;  // grows with every pick
   // the notes as a clip: on the beat found in them where there is one; setBpm is filled in for a song without clips
   CapturedClip clipOf(const std::vector<uint64_t>& ids, bool atPlayhead);
 
@@ -99,6 +100,12 @@ class Hub {
   // ---- Chord Match: pad press/release from the window or the Push, notes to noteOut, lights to the Push
   void padDown(int x, int y, float vel);
   void padUp(int x, int y);
+  void turnZone(int dial, int d);          // three zones: spice, width, strum, bass
+  void chordBar(int64_t bar);              // a progression that plays by itself: the bar that runs now
+  std::vector<int> strumNotes() const { return cm.strings(); }
+  void strum(int string);                  // the touch strip crosses a string (0..11)
+  void strumEnd();
+  void zonesChanged();                     // kept in the settings, shown
   void strumTick();                       // plays the strummed notes that are due and asks for the next wake
   std::function<void(double inSec)> wakeIn;  // one call of strumTick() after this time (set by install(): the window's frame clock)
   void repaintPush();
@@ -129,7 +136,7 @@ class Hub {
 Hub& hub();  // the app's one hub
 
 // ---- windows (layers of the window; each returns the layer)
-ui::View* openCapture(ui::Window& w, Hub& h);            // lanes of phrases on one scrolling timeline: grab one onto a track
+ui::View* openCapture(ui::Window& w, Hub& h);            // what was played and heard as clips: drag one onto a track (capture_window.cpp)
 ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the phrases, newest first; Place at the playhead / where played
 ui::View* captureMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's ck() menu
 std::vector<ui::MenuItem> captureItems(ui::Window& w, Hub& h);     // its entries (the Capture window's gear shows them)

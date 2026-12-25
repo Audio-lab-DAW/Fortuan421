@@ -5,6 +5,7 @@
 #include "core/parts_live.h"
 #include "arrange/live_row.h"
 #include "arrange/frame_bars.h"
+#include "arrange/range_box.h"
 #include "arrange/live_icons.h"
 #include "arrange/mouse_tools.h"
 
@@ -45,7 +46,7 @@ const Icon kOverlap{16, {{"M3 2.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.
 const Icon kChevron{10, {{"M2.5 4l2.5 2.5L7.5 4", 1.4f}}};
 const Icon kMouseL{10, {{"M5 1h0a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h0a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z", 1.1f}, {"M5 1v5H1V5a4 4 0 0 1 4-4z", 0}}};
 const Icon kMouseR{10, {{"M5 1h0a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h0a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z", 1.1f}, {"M5 1v5h4V5a4 4 0 0 0-4-4z", 0}}};
-const Icon kPointer{16, {{"M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z", 0}}};
+const Icon kPointer{16, {{"M3.6 1.4l9.2 8-4 .5 2.3 4.5-2 1-2.3-4.6-3.2 2.7z", 0}}};  // Select: a full arrow
 const Icon kScissors{16, {{"M5 4.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM5 11.5a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM4.6 5.6 14 11M4.6 10.4 14 5", 1.4f}}};
 const Icon kWarpTool{16, {{"M2 13V3M14 13V3M5 8h6M7 6l-2 2 2 2M9 6l2 2-2 2", 1.4f}}};
 const Icon kPitchTool{16, {{"M2 11c2 0 2-6 4-6s2 6 4 6 2-6 4-6", 1.5f}}};
@@ -55,7 +56,9 @@ const Icon kEraserTool{16, {{"M2.5 10.5l6.5-6.5 4.5 4.5-4.5 4.5H5zM7.5 13h6", 1.
 const Icon kMuteTool{16, {{"M2.5 6h3l4-3v10l-4-3h-3zM11.5 6l3.5 4M15 6l-3.5 4", 1.4f}}};
 const Icon kFadeTool{16, {{"M1.5 13.5C7.5 13.5 8.5 2.5 14.5 2.5M1.5 13.5h13", 1.4f}}};
 const Icon kListenTool{16, {{"M3 10V8a5 5 0 0 1 10 0v2M3 9.5h2v4H3zM11 9.5h2v4h-2z", 1.4f}}};
-const Icon kMarqueeTool{16, {{"M8 1.5v13M1.5 8h13M4.5 4.5h7v7h-7z", 1.4f}}};
+// Marquee: a dashed box with a plus; nothing of it looks like the arrow
+const Icon kMarqueeTool{16, {{"M1.7 4.4V1.7h2.7M6.8 1.7h2.4M11.6 1.7h2.7v2.7M14.3 6.8v2.4M14.3 11.6v2.7h-2.7M9.2 14.3H6.8M4.4 14.3H1.7v-2.7M1.7 9.2V6.8M8 5.2v5.6M5.2 8h5.6", 1.5f}}};
+const Icon kLassoTool{16, {{"M4.6 10.6C2.8 9.8 1.7 8.4 1.7 6.8c0-2.7 2.9-4.9 6.4-4.9s6.3 2.2 6.3 4.9-2.8 4.9-6.3 4.9c-.6 0-1.2-.1-1.8-.2", 1.4f}, {"M6.4 11.2a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0zM4.6 12.6c0 1-.6 1.6-1.5 2", 1.3f}}};
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
@@ -408,6 +411,7 @@ const Icon& toolIcon(ArrangeScreen::Tool t) {
     case T::Mute: return kMuteTool;
     case T::Fade: return kFadeTool;
     case T::Marquee: return kMarqueeTool;
+    case T::Lasso: return kLassoTool;
     case T::Menu: return kMenuTool;
     case T::Listen: return kListenTool;
     default: return kPointer;
@@ -496,11 +500,18 @@ WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> o
 // task WLP / LGT (Ilja 22 Dec): the web app's light engine: a button that is on is a lamp in its own colour and the buttons
 // nearby catch its light on the edge facing it. Only where `lit` is set: the bars' buttons are plain (Ilja, 23 Dec).
 void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
-  if (style == Lcd || !(lit || (catches && x.th.flat))) return;
+  if (style == Lcd || !lit) return;
   Lit l(this, c, x);
   if (on && enabled()) l.lamp(bounds(), x.th.flat ? flatOn(x.th) : litTop ? withAlpha(mix(litTop, SK_ColorWHITE, 0.8f), 1) : SkColorSetRGB(76, 141, 255));
   l.ready();
   l.edge(bounds(), x.th.flat ? rad : std::max(rad, 4.f));
+}
+
+SkRect WebButton::flatCell() const {
+  SkRect b = bounds().makeOutset(0, 1);
+  if (first) b.fLeft -= 1;
+  if (outset >= 1 && parent() && frame().right() > parent()->bounds().right() - 1.5f) b.fRight += 1;  // where that point is redrawn too
+  return b;
 }
 
 // The face of a bar's button in the flat look. At rest it is its group's control grey, on a bar or in a sunk row nothing; one
@@ -509,10 +520,7 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   SkRect b = bounds();
   if (style == Lcd) { drawLcd(c, b, 6); return; }
   const bool hot = hovered() && enabled(), down = fPressed && hovered(), alone = style == Plain && ground == Own;
-  if (style == Seg && ground == Own) {  // as high as its group, the first one up to its end
-    b.outset(0, 1);
-    if (first) b.fLeft -= 1;
-  }
+  if (style == Seg && ground == Own) b = flatCell();
   const SkColor rest = shaded(ground == Well ? th.well : th.strip);
   SkColor face = on ? flatOn(th) : ground == Ghost ? rest : hot || down ? mix(rest, th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.94f) : rest;
   if (down) face = mix(face, SK_ColorBLACK, 0.86f);
@@ -523,6 +531,12 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
 SkColor WebButton::flatOn(const Theme& th) const {
   const SkColor own = SkColorSetA(litColor(th, litTop), 255);
   return tinted ? mix(own, shaded(th.strip), 0.24f) : own;
+}
+
+void WebButton::drawFlat(SkCanvas* c, const Ctx& x, bool on) {
+  flatPaint(c, x.th, on);
+  light(c, x, on, ctlCorner(4));
+  content(c, x, on);
 }
 
 void WebButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) const {
@@ -536,12 +550,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     return paint(c, Ctx{*x.th.screen, x.text, x.now});
   }
   const bool on = onFn ? onFn() : fOn;
-  if (x.th.flat) {
-    flatPaint(c, x.th, on);
-    light(c, x, on, ctlCorner(4));
-    content(c, x, on);
-    return;
-  }
+  if (x.th.flat) return drawFlat(c, x, on);
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = style == Lcd ? 9 : style == Plain ? 4 : 0;
   if (style == Lcd) {
@@ -571,7 +580,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
 void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   const SkRect b = bounds();
   const bool flat = x.th.flat, solid = flat && on && style != Lcd, art = fIcon || pictured;
-  const SkColor onCol = solid ? inkOn(flatOn(x.th)) : onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
+  const SkColor onCol = solid ? (signOn ? signOn : inkOn(flatOn(x.th))) : onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
   // flat: writing on a bar is the label grey and comes up to the text's own under the pointer; a colour of its own stays
   const bool quiet = flat && !on && chroma(ink) < 40;
   const SkColor quietInk = hovered() || ground == Own ? x.th.ink : x.th.lab;
@@ -1613,10 +1622,10 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gt = group(136);
   auto tset = [&](WebButton* b, float w, SkColor ink) {
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
+    b->outset = 1;        // the flat face is a point bigger than its place in the group (flatCell)
     b->width(w);
     b->height(26);
     b->ink = ink;
-    b->catches = true;
     return b;
   };
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) { return tset(gt->add<WebButton>("", ic, std::move(f)), 32, ink); };
@@ -1637,15 +1646,16 @@ void ArrangeScreen::buildBottom() {
   fPlayBtn = playB;
   playB->litTop = 0xff3ecf8e;
   playB->onInk = 0xff06140d;
+  fPlayStop = playB;
   playB->tip = "Play. While the song plays this is Stop. Right-click: the button's flash";
   playB->cmd = "transport.play";
   playB->onRightClick = [this, playB] { playMenu(playB); };
   playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
     if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ctlCorner(4), ctlCorner(4)), fillP(SkColorSetARGB((int)((calmFlash ? 50 : 150) * fPlayFlash), 255, 255, 255)));
   };
-  auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
+  auto* recB = fRecLit = gt->add<RecordButton>(&kRec, [this] { if (runCmd) runCmd("transport.record"); });
+  tset(recB, 32, 0xffff5a5a);
   recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
-  recB->litTop = SkColorSetARGB(120, 216, 64, 74);
   recB->cmd = "transport.record";
   recB->tip = "Record: onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
   recB->onRightClick = [this, recB] { recordMenu(recB); };
@@ -2095,7 +2105,7 @@ void ArrangeScreen::setFoot(float h) {
   for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
-  for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
+  for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent()}) v->setUnder(h, l, r);
   for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 

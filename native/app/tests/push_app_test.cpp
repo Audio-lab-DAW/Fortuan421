@@ -17,6 +17,7 @@
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
 #include "ctl/push_editor.h"
+#include "ctl/push_view.h"
 #include "ctl/push_list.h"
 #include "devices/dock.h"
 #include "devices/panel.h"
@@ -96,6 +97,7 @@ int pushAppChecks(const std::string& out) {
   Push1* p = app->controllers()->hub().push();
   check(p != nullptr, "the Push turns on");
   if (!p) return gFails;
+  p->still = true;  // the pictures are checked in ctl_test
   auto cc = [&](int n, int v) { m.inject("in:p1", {0xB0, (uint8_t)n, (uint8_t)v}); };
   auto press = [&](int n) { cc(n, 127); cc(n, 0); frames(2); };
   auto touch = [&](int k, bool on) { m.inject("in:p1", {0x90, (uint8_t)k, (uint8_t)(on ? 127 : 0)}); };
@@ -108,7 +110,7 @@ int pushAppChecks(const std::string& out) {
   check(A->selTrack == 1, "a lower button selects the track in the app");
   A->selectTrack(2);
   frames(3);
-  check(p->glows(Row2 + 2) && has(p->lcd()[3], S->tracks[2].name.substr(0, 6)), "a track clicked in the app shows on the Push");
+  check(p->glows(Row2 + 2) && has(p->lcd()[0], S->tracks[2].name.substr(0, 6)), "a track clicked in the app shows on the Push");
   press(Row2 + 1);
   press(Row1 + 1);
   check(A->armed(S->tracks[1].id) && p->button(Row1 + 1) == kRed, "an upper button arms the track in the app");
@@ -131,7 +133,7 @@ int pushAppChecks(const std::string& out) {
   check(ds.size() >= 2 && ds[1].params.size() >= 2, "the track's devices are on the Push");
   if (ds.size() < 2 || ds[1].params.size() < 2) return gFails;
   const std::string k0 = ds[1].params[0], k1 = ds[1].params[1];
-  check(has(p->lcd()[3], ds[1].name.substr(0, 8)), "the display names the instrument (" + p->lcd()[3].substr(17, 16) + ")");
+  check(has(p->lcd()[0], ds[1].name.substr(0, 8)), "the display names the instrument (" + p->lcd()[0].substr(17, 16) + ")");
   auto normOf = [&](const std::string& id) { return app->controllers()->hub().model().param(id).norm; };
   const double v0 = value(k0);
   const int dir = normOf(k0) > .5 ? 127 : 1;  // away from the end it stands at
@@ -228,15 +230,15 @@ int pushAppChecks(const std::string& out) {
       for (int i = 0; i < 600 && !f(); ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(4)); }
       return f();
     };
-    const uint8_t col = colorOf(S->tracks[T].color & 0xffffff), cz = colorOf(S->tracks[Z].color & 0xffffff);
+    auto st = [&](int i) { return (int)p->padLight(i).step; };
     check(!L.on() && !p->glows(p1::Session), "Live is off, Session rests");
     press(p1::Session);
     check(L.on() && p->mode() == Push1::Mode::Session && p->glows(p1::Session), "Session switches Live on and glows");
     check(has(p->lcd()[3], "Verse") && has(p->lcd()[3], "Chorus") && has(p->lcd()[3], "Break") && has(p->lcd()[3], "+"),
           "the names of the parts stand above their buttons (" + p->lcd()[3] + ")");
     check(p->button(Row1) == kGreen && p->button(Row1 + 1) == kAmberDim && p->button(Row1 + 3) == kAmberDim && p->button(Row1 + 4) == kOff, "the part you are in is green, + is the last button");
-    check(p->pad(row) == col && p->pad(row + 1) == shade(col, 2) && p->pad(row + 2) == 0 && p->pad(row + 3) == 0, "a pad is lit where the track has a clip, full where it plays");
-    check(p->pad(rowZ) == 1 && p->pad(rowZ + 2) == shade(cz, 2), "a track with nothing in the playing part: its pad is grey");
+    check(st(row) == 7 && st(row + 1) == 3 && st(row + 2) == 0 && st(row + 3) == 0, "a pad is lit where the track has a clip, full where it plays (" + std::to_string(st(row)) + " " + std::to_string(st(row + 1)) + " " + std::to_string(st(row + 2)) + " " + std::to_string(st(rowZ)) + " " + std::to_string(st(rowZ + 2)) + ")");
+    check(st(rowZ) == 1 && st(rowZ + 2) == 3, "a track with nothing in the playing part: its pad is grey");
     ui::View* pushWin = app->controllers()->openPush();
     shot("push-live.png");
     if (pushWin) app->ui().closeLayer(pushWin);
@@ -244,12 +246,12 @@ int pushAppChecks(const std::string& out) {
     press(Row1);
     check(until([&] { return A->playing(); }) && L.part() == S->sections[0].id, "a part's button starts it while the song stands");
     press(Row1 + 1);
-    check(L.waiting() == S->sections[1].id && has(p->lcd()[3], ">Chorus") && has(p->lcd()[1], ">Chorus"), "another one waits, the display says so");
+    check(L.waiting() == S->sections[1].id && has(p->lcd()[3], ">Chorus") && has(p->lcd()[0], ">Chorus"), "another one waits, the display says so (" + p->lcd()[0] + ")");
     std::set<int> pads, buttons;
-    until([&] { pads.insert(p->pad(row + 1)); buttons.insert(p->button(Row1 + 1)); return L.part() == S->sections[1].id; });
-    check(pads.count(col) && pads.count(0) && buttons.count(kYellow) && buttons.count(kOff), "its pads and its button blink meanwhile");
+    until([&] { pads.insert(st(row + 1)); buttons.insert(p->button(Row1 + 1)); return L.part() == S->sections[1].id; });
+    check(pads.count(10) && pads.count(0) && buttons.count(kYellow) && buttons.count(kOff), "its pads and its button blink meanwhile");
     frames(3);
-    check(L.part() == S->sections[1].id && p->button(Row1 + 1) == kGreen && p->pad(row + 1) == col && p->pad(row) == shade(col, 2), "then it plays");
+    check(L.part() == S->sections[1].id && p->button(Row1 + 1) == kGreen && st(row + 1) == 7 && st(row) == 3, "then it plays");
     pad(row + 2, true); pad(row + 2, false); frames(2);
     check(L.waiting() == S->sections[2].id, "a pad chooses its part too, also a dark one");
     pad(row + 2, true); pad(row + 2, false); frames(2);
@@ -257,12 +259,13 @@ int pushAppChecks(const std::string& out) {
 
     press(RateHi - T);
     check(L.held(track) && p->button(RateHi - T) == kGreen && p->button(RateHi) == kAmberDim, "the button at the end of a row holds its track");
-    check(p->pad(row + 1) == shade(col, -1), "a held track is pale in its part");
+    const uint32_t col = S->tracks[T].color & 0xffffff;
+    check(st(row + 1) == 10 && p->padLight(row + 1).rgb != col, "a held track is pale in its part");
     L.setWhen("beat");
     press(Row1 + 2);
     until([&] { return L.part() == S->sections[2].id; });
     frames(3);
-    check(p->pad(row + 1) == shade(col, -1) && p->pad(row + 2) == 0 && p->pad(rowZ + 2) == cz, "the others go on without it");
+    check(st(row + 1) == 10 && st(row + 2) == 0 && st(rowZ + 2) == 7, "the others go on without it");
     press(RateHi - T);
     check(!L.held(track), "again: it goes with the others");
     A->livePlay().launch(S->sections[0].id, A->beatNow());
@@ -322,7 +325,7 @@ int pushAppChecks(const std::string& out) {
   cmds::addEffect(*app, 1, "comp");
   frames(3);
   press(Right);
-  check(has(p->lcd()[3], "Compress"), "the arrows step to the effect");
+  check(has(p->lcd()[0], "Compress"), "the arrows step to the effect");
   const std::string before = fm::json::toText(S->trackValue(1).get("fx"));
   u0 = undoSteps();
   press(Browse);
@@ -389,26 +392,26 @@ int pushAppChecks(const std::string& out) {
   ps.color = midiwin::padColours()[0].first;
   ch.cm.setPadStyle(63, ps);
   ch.repaintPush();
-  check(ch.cm.current().name == "My " + base && p->pad(63) == shade(colorOf(0xff4d4d), 1), "a chord pad's own colour shows on the Push; a built-in preset becomes yours first");
+  check(ch.cm.current().name == "My " + base && p->padLight(63).rgb == 0xff4d4d, "a chord pad's own colour shows on the Push; a built-in preset becomes yours first");
   ch.cm.setPadStyle(0, ps);
   ch.repaintPush();
-  check(p->pad(0) == colorOf(0xff4d4d), "a note pad with its own colour stands out at full brightness");
+  check(p->padLight(0).rgb == 0xff4d4d && p->padLight(0).step >= 7, "a note pad with its own colour stands out (" + std::to_string(p->padLight(0).step) + ")");
   ps.bright = 2;
   ch.cm.setPadStyle(0, ps);
   ch.repaintPush();
-  check(p->pad(0) == shade(colorOf(0xff4d4d), 2), "Low brightness dims it");
+  check(p->padLight(0).step <= 3, "Low brightness dims it");
   auto seen = [&](int fx, int i) {
     midiwin::PadStyle q;
     q.fx = fx;
     ch.cm.setPadStyle(i, q);
     ch.repaintPush();
     std::set<int> v;
-    for (int k = 0; k < 60; ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(18)); frames(2); v.insert(p->pad(i)); }
+    for (int k = 0; k < 60; ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(18)); frames(2); v.insert(fx == 1 ? (int)p->padLight(i).rgb : p->padLight(i).step); }
     return v;
   };
   const auto rain = seen(1, 1), breath = seen(3, 2), flash = seen(6, 3);
   check(rain.size() >= 3, "Rainbow walks through the hues (" + std::to_string(rain.size()) + ")");
-  check(breath.size() == 3, "Breathe steps through three shades (" + std::to_string(breath.size()) + ")");
+  check(breath.size() >= 3, "Breathe rises and falls in steps (" + std::to_string(breath.size()) + ")");
   check(flash.size() == 2 && flash.count(0), "Flash goes on and off");
   ch.saveCmb();
   {
@@ -427,9 +430,9 @@ int pushAppChecks(const std::string& out) {
   frames(3);
   const size_t before2 = win.layers().size();
   if (pw) {
-    const SkRect r = pw->winRect();
-    app->pointer({PointerEvent::Down, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
-    app->pointer({PointerEvent::Up, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
+    ctl::PushPicture* q = static_cast<PushView*>(pw)->picture();
+    const SkRect r = q->winRect(), k = q->rectOf(*pushControl("pad92"));  // top left: a chord
+    for (auto e : {PointerEvent::Down, PointerEvent::Up}) app->pointer({e, r.left() + k.centerX() * q->winScale(), r.top() + k.centerY() * q->winScale(), 1, 1, 0});
   }
   shot("push-pad-menu.png");
   check(pw && win.layers().size() == before2 + 1, "a right-click on a pad of the Push window opens its menu");
@@ -632,7 +635,7 @@ int pushAppChecks(const std::string& out) {
       frames(2); touch(1, false); frames(2);
       check(std::fabs(normOf(mp[1]) - n0) > 1e-3 && undoSteps() == u + 1, "knob 2 turns its effect, one undo step");
     }
-    check(p->lcd()[1].find('?') == std::string::npos && has(p->lcd()[3], "Master"), "minus signs are written as such: " + p->lcd()[1]);
+    check(p->lcd()[2].find('?') == std::string::npos && has(p->lcd()[0], "Master"), "minus signs are written as such: " + p->lcd()[2]);
     app->controllers()->openPush();
     shot("push-master.png");
     while (win.layers().size()) win.closeLayer(win.layers().back());

@@ -182,6 +182,7 @@ void Hub::pickTempo(const std::vector<uint64_t>& ids, Beat b) {
   const uint64_t key = *std::min_element(ids.begin(), ids.end());
   if (b == Beat::Auto) fBeat.erase(key); else fBeat[key] = b;
   if (fBeat.size() > 256) fBeat.erase(fBeat.begin());  // the oldest notes first
+  ++tempoPicks;
   changed();
 }
 
@@ -254,6 +255,29 @@ void Hub::padUp(int x, int y) {
   repaintPush();
   cmbChanged();
 }
+void Hub::turnZone(int dial, int d) {
+  cm.turnZone(dial, d, fOut.get(), now());
+  if (cm.nextDue() >= 0 && wakeIn) wakeIn(cm.nextDue() - now());
+  zonesChanged();
+}
+void Hub::chordBar(int64_t bar) {
+  const int was = cm.cur();
+  cm.playBar(bar, fOut.get(), now());
+  if (cm.nextDue() >= 0 && wakeIn) wakeIn(cm.nextDue() - now());
+  if (cm.cur() != was) cmbChanged();
+}
+void Hub::strum(int string) { cm.pluck(string, .75f, fOut.get()); }
+void Hub::strumEnd() { cm.letRing(fOut.get()); }
+void Hub::zonesChanged() {
+  if (prefs) {
+    frame::Json j = frame::Json::object();
+    const ZoneState& z = cm.zone;
+    j.set("spice", z.spice).set("width", z.width).set("ms", z.strumMs).set("last", z.lastMs).set("bass", z.bass).set("oct", z.oct);
+    prefs->set("cmb.zone", j);
+  }
+  repaintPush();
+  cmbChanged();
+}
 void Hub::repaintPush() { if (push) cm.paint(*push); }
 void Hub::cmbChanged() {
   changed();
@@ -321,10 +345,21 @@ void Hub::bind(frame::Prefs& p) {
   };
   apply();
   p.observe([apply](const std::string& id) { if (id.rfind("midi.cap", 0) == 0) apply(); });
+  p.define("cmb.zones", frame::Json(true));  // chords, what changes them, melody; off = the set's own rows
   cm.hintsOn = p.flag("cmb.hint");
+  cm.zones = p.flag("cmb.zones");
+  if (const frame::Json z = p.get("cmb.zone"); z.type == frame::Json::Obj) {
+    cm.zone.spice = std::clamp((int)z.getNum("spice", 0), 0, 3);
+    cm.zone.width = std::clamp((int)z.getNum("width", 0), 0, 3);
+    cm.zone.strumMs = std::clamp((int)z.getNum("ms", 0), 0, 120);
+    cm.zone.lastMs = std::clamp((int)z.getNum("last", 40), 10, 120);
+    cm.zone.bass = std::clamp((int)z.getNum("bass", 0), 0, 2);
+    cm.zone.oct = std::clamp((int)z.getNum("oct", 0), -2, 2);
+  }
   p.observe([this](const std::string& id) {  // changed in Settings > Chord sets
     if (id == "cmb.hint" && cm.hintsOn != prefs->flag("cmb.hint")) { cm.hintsOn = prefs->flag("cmb.hint"); cmbChanged(); repaintPush(); }
     if (id == "cmb.padPage") repaintPush();
+    if (id == "cmb.zones" && cm.zones != prefs->flag("cmb.zones")) { cm.silence(fOut.get()); cm.zones = prefs->flag("cmb.zones"); cmbChanged(); repaintPush(); }
   });
   addChordSetsPage(this);
   // your own sets (copy-on-edit), then pins of built-ins, then the set in use

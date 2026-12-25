@@ -173,6 +173,7 @@ class AppCore {
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
+  SetList* setListIf() { return fSet.get(); }  // null while the app closes: windows go after it
   SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
@@ -400,6 +401,8 @@ class AppCore {
   void unwireAra();
   void araTick(double now);
   void feedDock();
+  void wireStrip();
+  bool fNewSend = false;  // the send in the hand was closed before
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedReports();
   std::vector<song::Engine::DeviceReport> fReports;

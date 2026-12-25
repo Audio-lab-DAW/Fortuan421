@@ -89,6 +89,11 @@ the Bitwig Studio user guide and its shortcut lists.
 | B (also 3) | Draw tool | Live (Bitwig: 3) |
 | 1, 2, 4, 5 | Pointer, time range, eraser, scissors | Bitwig |
 | T | Mouse tools menu | Fortuan |
+| Cmd+T while a marquee is drawn (or double-click in it) | Transform: handles on the marquee | Photoshop |
+| Cmd held on a handle | Slant a side, the top or the bottom; squeeze a corner | Photoshop |
+| Alt+D | Marquee: copy it and change it again | Photoshop (Transform Again) |
+| Alt+Space | Marquee: play only what is in it | - |
+| Space held while a marquee is drawn | Move it instead of growing it | Photoshop |
 | Shift+W | Warp tool | Fortuan (W is Fit width in Live) |
 | Hold a tool's key | That tool only while the key is down: for a short move, or longer than half a second. A tap switches | Bitwig |
 | Y | Listen tool: press on a clip to hear only it; on the ruler or empty ground, pull the song's sound back and forth | Fortuan |

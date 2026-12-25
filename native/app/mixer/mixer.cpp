@@ -244,11 +244,15 @@ const FxInfo* fxInfo(const std::string& t) {
     if (t == f.type) return &f;
   return nullptr;
 }
-std::string fxShortName(const std::string& t) {
+std::string fxBrief(const std::string& t) {
   if (const FxInfo* f = fxInfo(t)) return f->shortName;
   for (auto& [k, v] : kInstShort)
-    if (t == k) return v;
-  return t.substr(0, 7);
+    if (t == k && t != "vst3") return v;
+  return "";
+}
+std::string fxShortName(const std::string& t) {
+  const std::string s = fxBrief(t);
+  return t == "vst3" ? "VST3" : s.empty() ? t.substr(0, 7) : s;
 }
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories() {
   std::vector<std::pair<std::string, std::vector<std::string>>> o;
@@ -1085,13 +1089,13 @@ std::vector<MenuItem> MixerPanel::faderItems() {
   return items;
 }
 
-void MixerStrip::outMenu(const SkPoint* at) {
-  song::Song* S = fP->song();
-  const song::Track* t = trk();
-  if (!S || !t) return;
-  MixerPanel* P = fP;
-  int tr = fTrack;
+// where a track goes: also the menu of the Focus view and of the channel panel beside the devices
+std::vector<MenuItem> MixerPanel::outputItems(int tr) {
+  song::Song* S = song();
   std::vector<MenuItem> items;
+  if (!S || tr < 0 || tr >= (int)S->tracks.size()) return items;
+  const song::Track* t = &S->tracks[(size_t)tr];
+  MixerPanel* P = this;
   auto item = [&](const std::string& label, const std::string& v) {
     MenuItem m;
     m.label = label;
@@ -1124,8 +1128,14 @@ void MixerStrip::outMenu(const SkPoint* at) {
     items.push_back(ng);
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
   }
-  SkRect r = winRect();
-  fP->lastLayer = openMenu(*window(), items, at ? *at : SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
+  return items;
+}
+
+void MixerStrip::outMenu() {
+  std::vector<MenuItem> items = fP->outputItems(fTrack);
+  if (items.empty()) return;
+  const SkRect r = winRect();
+  fP->lastLayer = openMenu(*window(), std::move(items), SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
 }
 
 bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {

@@ -1,5 +1,6 @@
 // Fortuan Native: automation by hand. See lane_hand.h.
 #include "arrange/lane_hand.h"
+#include "arrange/range_box.h"
 
 #include <algorithm>
 #include <cmath>
@@ -591,20 +592,20 @@ void LaneHand::paintTo(double b, double v) {
   std::vector<Pt> q;
   if (const std::vector<Pt>* p = points(fLine)) q = *p;
   // going back over the stroke cuts one of its lines: what is left of it, up to its next dot, is fitted again too
-  double far = b;
-  if (right && b < fHi - 1e-9) { if (auto i = past(q, b); i != q.end()) far = std::min(i->b, fHi); }
-  else if (!right && b > fLo + 1e-9) { if (auto i = from(q, b); i != q.begin()) far = std::max((i - 1)->b, fLo); }
+  double farEnd = b;
+  if (right && b < fHi - 1e-9) { if (auto i = past(q, b); i != q.end()) farEnd = std::min(i->b, fHi); }
+  else if (!right && b > fLo + 1e-9) { if (auto i = from(q, b); i != q.begin()) farEnd = std::max((i - 1)->b, fLo); }
   auto fit = [&](double x, double y, bool fromRight) { return song::fitFrom(std::vector<Pt>(from(fRaw, x), past(fRaw, y)), fromRight, kFitTol); };
   std::vector<Pt> L = fit(std::min(fAnchor, b), std::max(fAnchor, b), !right);
   if (L.size() > 2) fAnchor = right ? L[L.size() - 2].b : L[1].b;
   double l = L.front().b, r = L.back().b;
-  if (std::fabs(far - b) > 1e-9) {  // both lists have the pointer's dot
-    std::vector<Pt> R = fit(std::min(far, b), std::max(far, b), right);
+  if (std::fabs(farEnd - b) > 1e-9) {  // both lists have the pointer's dot
+    std::vector<Pt> R = fit(std::min(farEnd, b), std::max(farEnd, b), right);
     if (!right) std::swap(L, R);
     L.pop_back();
     L.insert(L.end(), R.begin(), R.end());
-    l = std::min(l, far);
-    r = std::max(r, far);
+    l = std::min(l, farEnd);
+    r = std::max(r, farEnd);
   }
   const auto i0 = from(q, l), i1 = past(q, r);
   if (i1 != i0 && std::fabs((i1 - 1)->b - r) < 1e-9) { L.back().c = (i1 - 1)->c; L.back().s = (i1 - 1)->s; }  // the line after it stays
@@ -726,7 +727,6 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
       boxSelect();
       return;
     }
-    case G::Shape: boxDrag(e, p); return;
     case G::Random: randomDrag(p); return;
     case G::Env:
     case G::Edge: envDrag(e, p); return;
@@ -1011,7 +1011,6 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
       if (P.L) touch(fPT, fPK);
       return;
     }
-    case G::Shape: boxDrop(); return;
     case G::Random:
       if (moved) { const std::vector<int> d = fTrIdx; commit(fLine, "Random range"); select(fLine, d); }
       fTrIdx.clear();
@@ -1710,8 +1709,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
 void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   if (!fBox.isEmpty()) {
-    c->drawRect(fBox, fillP(withAlpha(th.accent, 0.12f)));
-    c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(th.accent, 0.8f)));
+    RangeBox::pickBox(c, x, fBox);
     if (fBox.width() >= 60 && fBox.height() >= 14) textAt(c, x, fBoxEnv ? "Envelopes" : "Dots", fBox.left() + 5, fBox.top() + 12, 10, th.ink);
   }
   drawTip(c, x);

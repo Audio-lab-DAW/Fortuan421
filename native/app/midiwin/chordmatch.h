@@ -98,6 +98,7 @@ bool parseChordToken(const std::string& tok, Chord* c, char* job);  // "Ebmaj9@3
 // ---- rules
 ScaleKey keyOf(const ChordSet& s);                         // the set's own key, else its first chord, else C major
 void fillRows(ChordSet& s, int rows);                 // empty pads of the rows in use get chords of the key
+char jobInKey(const Chord& c, const ScaleKey& K);      // what a chord does in the key
 SkColor jobColor(char job);                           // h blue, f cyan, s green, d orange, c violet, x pink
 SkColor chordColor(const ChordSet& s, int i);         // the pad's job colour (or its job in the key)
 bool flatNames(const SetCfg& cfg);
@@ -163,6 +164,22 @@ struct PadLook {
   int level = 0;       // note pads: 0 the chord's root, 1 its other notes, 2 the notes in between
   std::string text;    // chord name or note name
   int fx = 0;          // the pad's own effect (PadStyle::fx); none while it is played or was played last
+  bool own = false;    // three zones: it has a look of its own
+  int tool = -1;       // three zones: one of the eight pads that change the chord (ZoneTool)
+  bool on = false;     // and it is on
+};
+// ---- three zones (Ilja's pick of 25 Dec 2026, CM4; chord_zones.cpp): the two top rows are chords, the row under them changes the
+// chord you hold, and the five rows below are the melody. A column always is the same step from the chord's root: the first, third,
+// fifth and last column fit the chord, the ones between are steps, and a step that would rub plays the chord note under it.
+enum class ZoneTool : int { Bass, Seventh, Ninth, Sus, InvDown, InvUp, Strum, Hold };
+struct ZoneState {
+  int spice = 0;                       // 0 plain, 1 with the seventh, 2 and the ninth, 3 and the eleventh or thirteenth
+  int width = 0;                       // 0 close, 1 second note down, 2 open, 3 wide
+  int strumMs = 0, lastMs = 40;        // between two notes of the chord
+  int bass = 0;                        // 0 none, 1 the root in the bass, 2 an octave lower
+  int inv = 0;                         // 0 = the one closest to the chord before
+  int oct = 0;                         // the melody, -2 .. 2
+  bool sus = false, hold = false;
 };
 class PadSink {
  public:
@@ -198,6 +215,7 @@ class ChordMatch {
 
   // pads (x 0..7, y from the bottom)
   bool isChordPad(int x, int y) const { return y >= 8 - rows(); }
+  int toolAt(int x, int y) const { return zones && y == 5 ? x : -1; }
   int chordIndex(int x, int y) const { return (7 - y) * 8 + x; }
   void press(int x, int y, float vel, PadSink* out, double now = 0);
   // strum: the notes of a pad that are still to come. tick() plays those that are due, a release or the next chord drops them
@@ -214,7 +232,43 @@ class ChordMatch {
   // the chord lane: a chord from the song's lane can drive the note pads (follow), without a pad
   void follow(const Chord* c) { fLane = c ? *c : Chord{}; fLaneOn = c != nullptr; }
 
+  // ---- the three zones
+  bool zones = false;
+  ZoneState zone;
+  static const char* toolName(int tool);
+  void turnZone(int dial, int d, PadSink* out, double now);  // 0 spice, 1 width, 2 strum, 3 bass
+  double zoneValue(int dial) const;                          // 0..1
+  std::string zoneText(int dial) const;
+  bool latched() const { return zones && zone.hold && fHeld >= 0; }
+  // chords that play by themselves, one a bar: tapped while Hold is down
+  std::vector<int> prog;
+  bool progOn() const { return !prog.empty() && !fToolDown; }
+  void playBar(int64_t bar, PadSink* out, double now);       // the bar that runs now
+  int progNext() const { return progOn() ? prog[(size_t)(fProgAt + 1) % prog.size()] : -1; }
+  void suggest();                                            // four chords that follow each other well, from the last one
+  bool holdDown() const { return fToolDown; }
+  // the chord as twelve strings (the touch strip)
+  std::vector<int> strings() const;
+  void pluck(int string, float vel, PadSink* out);
+  void letRing(PadSink* out);                                // the finger left
+  void silence(PadSink* out);                                // every chord note stops, no progression
+
  private:
+  bool zoneChord(int i, Chord* c) const;                     // the set's chord on pad i, its second row filled from the key
+  std::vector<int> zoneNotes(const Chord& c) const;
+  PadNote zonePad(int x, int y, const Chord& c, bool* safe = nullptr) const;
+  void zonePress(int x, int y, float vel, PadSink* out, double now);
+  void sound(int i, float vel, PadSink* out, double now);
+  void again(PadSink* out, double now);                      // the chord that sounds, changed
+  void zoneLook(std::array<PadLook, 64>& L) const;
+  bool fToolDown = false, fToolUsed = false;
+  float fVel = .8f;
+  int fProgAt = -1;
+  int64_t fProgBar = -1;
+  mutable ChordSet fZ;
+  std::vector<int> fPlucked;
+  mutable Chord fHarm;
+
   int fSel = 0, fCur = -1, fHeld = -1;
   std::vector<int> fLastV;
   struct Due { double t; int key, m; float vel; };

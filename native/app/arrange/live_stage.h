@@ -55,7 +55,6 @@ class LiveStage : public Box {
   SkRect grip() const;
   void partItems(SkPoint at);
   void glideItems(SkPoint at);
-  void handMenu(int m, SkPoint at);
   ArrangeScreen* fS;
   StageHead* fHead = nullptr;
   StageParts* fParts = nullptr;
@@ -177,6 +176,11 @@ class MapSheet : public Box {
   std::string fKey;            // what the rows were made for
   int fM = -1;
 };
+
+// one macro of a part, for every window that shows it (this one, the Push window's Live setup)
+void showHand(ArrangeScreen* s, Dial* d, int part, int m);           // name, value and chance on its dial
+void openHandMenu(ArrangeScreen* s, int part, int m, SkPoint at);
+void copyHands(ArrangeScreen* s, int part);                          // all of them to every other part
 
 LiveStage* stageOf(ArrangeScreen* s);   // the open one, or null
 LiveStage* openStage(ArrangeScreen* s);

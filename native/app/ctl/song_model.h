@@ -29,6 +29,8 @@ class SongModel : public Model {
     std::function<int(bool* on)> fixedBars;               // files/record.cpp: recordings that end by themselves
     std::function<void(int bars, bool on)> setFixedBars;
     std::function<void(const std::string& kind, int first, int count, int device)> focus;
+    std::function<double()> metroLevel;                   // the click's volume, 0..1
+    std::function<void(double v)> setMetroLevel;
   } app;
 
   std::vector<CTrack> tracks() override;
@@ -101,6 +103,20 @@ class SongModel : public Model {
   int fixedBars(bool* on) override { return app.fixedBars ? app.fixedBars(on) : Model::fixedBars(on); }
   void setFixedBars(int bars, bool on) override { if (app.setFixedBars) app.setFixedBars(bars, on); }
   void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) override;
+  CStep step(int track, int pitch, int step, double stepBeats) override;
+  void shapeStep(int track, int pitch, int step, double stepBeats, const CStep& to) override;
+  bool clearPitch(int track, int pitch) override;
+  std::vector<CSection> sections() override;
+  double songBeats() override;
+  std::vector<CNote> clipNotes(int track, double* len, double* at) override;
+  int undoSteps(std::string* last) override;
+  int redoSteps() override;
+  int countIn(double* part) override;
+  double metroLevel() override { return app.metroLevel ? app.metroLevel() : .7; }
+  void setMetroLevel(double v) override { if (app.setMetroLevel) app.setMetroLevel(v); }
+  bool loopRange(double* a, double* b) override;
+  void setLoopRange(double a, double b) override;
+  bool deleteTrack(int track) override;
   midiwin::Hub* chordMatch() override;
   bool mixerOpen() override;
   void openMixer(bool o) override;

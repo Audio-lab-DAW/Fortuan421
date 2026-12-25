@@ -30,6 +30,7 @@ int NoteSink::targetFor(const std::string& playedOn) const {
 int SongSink::trackCount() const { song::Song* s = song ? song() : nullptr; return s ? (int)s->tracks.size() : 0; }
 std::string SongSink::trackId(int i) const { song::Song* s = song ? song() : nullptr; return s && i >= 0 && i < (int)s->tracks.size() ? s->tracks[i].id : ""; }
 std::string SongSink::trackName(int i) const { song::Song* s = song ? song() : nullptr; return s && i >= 0 && i < (int)s->tracks.size() ? s->tracks[i].name : ""; }
+uint32_t SongSink::trackColor(int i) const { song::Song* s = song ? song() : nullptr; return s && i >= 0 && i < (int)s->tracks.size() ? s->tracks[i].color : 0; }
 bool SongSink::canHoldNotes(int i) const {
   song::Song* s = song ? song() : nullptr;
   if (!s || i < 0 || i >= (int)s->tracks.size()) return false;

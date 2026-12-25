@@ -1249,11 +1249,14 @@ bool Song::fxAB(int track, char act) {
   Value AB = now.get("fxAB").isObj() ? now.get("fxAB") : fm::emptyObj();
   const std::string cur = text(AB.get("cur")) == "b" ? "b" : "a", other = cur == "a" ? "b" : "a";
   if (act != 'c' && cur[0] == act) return false;
-  fm::Tx t = fStore.begin(act == 'c' ? "Copy devices to the other version" : act == 'a' ? "Devices A" : "Devices B");
+  if (act == 'o' && AB.get(other).isNull()) return false;  // the other version is still the same as this one
+  fm::Tx t = fStore.begin(act == 'c' ? "Copy devices to the other version" : act == 'o' ? "Take the devices of the other version" : act == 'a' ? "Devices A" : "Devices B");
   Value tr = now;
   if (act == 'c') {
     AB = fm::objWith(AB, K(other.c_str()), tr.get("fx"));
     AB = fm::objWith(AB, K("cur"), Str(cur));
+  } else if (act == 'o') {
+    tr = with(tr, "fx", AB.get(other));
   } else {
     AB = fm::objWith(AB, K(cur.c_str()), tr.get("fx"));
     if (!AB.get(other).isNull()) tr = with(tr, "fx", AB.get(other));  // else: starts as a copy of this one
