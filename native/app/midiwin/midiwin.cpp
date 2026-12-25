@@ -182,6 +182,7 @@ void Hub::pickTempo(const std::vector<uint64_t>& ids, Beat b) {
   const uint64_t key = *std::min_element(ids.begin(), ids.end());
   if (b == Beat::Auto) fBeat.erase(key); else fBeat[key] = b;
   if (fBeat.size() > 256) fBeat.erase(fBeat.begin());  // the oldest notes first
+  ++tempoPicks;
   changed();
 }
 

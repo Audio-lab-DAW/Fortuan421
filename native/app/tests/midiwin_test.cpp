@@ -644,46 +644,84 @@ void windowChecks(const std::string& out) {
         "the Keys lane's clock stands at 16.9 s during the pause (it ran only while playing): " + std::to_string(h.ring.clockPeek("keys", 990)));
   ui::View* cw = openCapture(rig.win(), h);
   double msCap = rig.shot("capture-window");
-  ui::View* lanesV = nullptr;
-  { std::function<void(ui::View*)> w = [&](ui::View* v) { if (v->describe().rfind("capture lanes", 0) == 0) lanesV = v; for (auto& k : v->children()) w(k.get()); }; w(cw); }
-  // the Keys lane is the first: its strip along the top chooses a part by hand, under it lie the phrases
-  SkRect r = lanesV->winRect();
-  float lx0 = r.left() + 96, lw = r.width() - 96;
-  const float yStrip = r.top() + 6, yBlock = r.top() + 34;
-  float y = yStrip;
-  double view = 30;  // seconds across the lanes: 17 s were played, so half of the minute is shown
-  auto xAgo = [&](double s) { return lx0 + lw - (float)(s / view) * lw; };
-  auto xClk = [&](double c) { return xAgo(16.9 - c); };
-  auto mouseAt = [&](PointerEvent::Kind k, float x, float yy, int clicks = 1, uint32_t mods = 0, int button = 0) { rig.app->pointer({k, x, yy, button, clicks, mods}); };
+  // a shelf and its clips, as its describe() tells: track, left edge, width
+  auto shelfOf = [&](ui::View* win, const char* what) {
+    ui::View* r = nullptr;
+    std::function<void(ui::View*)> w = [&](ui::View* v) { if (v->describe().rfind(what, 0) == 0) r = v; for (auto& k : v->children()) w(k.get()); };
+    w(win);
+    return r;
+  };
+  struct Clip { std::string track; SkRect r; };  // window points
+  auto clipsOf = [&](ui::View* shelf) {
+    std::vector<Clip> out;
+    const std::string d = shelf->describe();
+    const SkRect r = shelf->winRect();
+    for (size_t p = d.find('['); p != std::string::npos; p = d.find('[', p + 1)) {
+      const size_t q = d.find(':', p);
+      float x = 0, w = 0;
+      std::sscanf(d.c_str() + q, ":%f:%f", &x, &w);
+      out.push_back({d.substr(p + 1, q - p - 1), SkRect::MakeXYWH(r.left() + x, r.top(), w, 96)});
+    }
+    return out;
+  };
+  ui::View* shelf = shelfOf(cw, "capture notes");
+  auto clips = [&] { return clipsOf(shelf); };
+  auto keysClip = [&](int n) { SkRect r = SkRect::MakeEmpty(); for (auto& c : clips()) if (c.track == "keys" && n-- == 0) r = c.r; return r; };
+  auto body = [](SkRect r, float share = 0.5f) { return SkPoint{r.left() + 7 + share * (r.width() - 14), r.top() + 60}; };
+  auto playOf = [](SkRect r) { return SkPoint{r.left() + 12, r.top() + 9}; };
+  auto mouseAt = [&](PointerEvent::Kind k, SkPoint p, int clicks = 1, uint32_t mods = 0, int button = 0) { rig.app->pointer({k, p.x(), p.y(), button, clicks, mods}); };
+  auto clickAt = [&](SkPoint p, uint32_t mods = 0) { mouseAt(PointerEvent::Move, p, 1, mods); mouseAt(PointerEvent::Down, p, 1, mods); mouseAt(PointerEvent::Up, p, 1, mods); };
+  auto pull = [&](SkPoint a, SkPoint b, uint32_t mods = 0) {
+    mouseAt(PointerEvent::Move, a, 1, mods);
+    mouseAt(PointerEvent::Down, a, 1, mods);
+    mouseAt(PointerEvent::Move, {(a.x() + b.x()) / 2, (a.y() + b.y()) / 2}, 1, mods);
+    mouseAt(PointerEvent::Move, b, 1, mods);
+    mouseAt(PointerEvent::Up, b, 1, mods);
+  };
   ui::ArrangeScreen* A = rig.app->arrangement();
   song::Song* S = A->song();
   SkRect tr = A->timeline()->winRect();
   auto& V = A->view();
   const SkPoint drop{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
   auto phrasesOf = [&](const char* t) { return h.ring.phrases(t); };
-  check(r.height() == 2 * 58 && phrasesOf("keys").size() == 2 && phrasesOf("bass").size() == 1, "two lanes (Keys, Bass); Keys played two phrases, Bass one");
-  // ---- a phrase is a block: the pointer on it says what a grab takes
-  mouseAt(PointerEvent::Move, xClk(10), yBlock);
-  ui::View* said = findText(cw, "Keys · 16 notes · 4 bars · about 120 bpm · 7 s ago");
-  check(said != nullptr, "the pointer on the second Keys phrase: Keys · 16 notes · 4 bars · about 120 bpm · 7 s ago (the tempo found in it)");
-  check(rig.win().cursorNow() == Cursor::Grab, "the pointer is a hand over a phrase");
+  const SkPoint away{cw->winRect().left() + 100, cw->winRect().bottom() + 160};
+  check(shelf && clips().size() == 3 && phrasesOf("keys").size() == 2 && phrasesOf("bass").size() == 1, "one shelf with three clips: two phrases on Keys, one on Bass");
+  check(clips()[0].track == "keys" && clips()[0].r.left() == shelf->winRect().left() && clips()[2].r.right() < shelf->winRect().right(), "the oldest is on the left, all are seen");
+  {  // Ilja, 25 Dec 2026: the window did not grow with a lane for a newly chosen track, so its rows lay on each other
+    auto apart = [&] {
+      std::vector<SkRect> r;
+      for (auto& k : cw->children()) if (!k->hidden() && k->winRect().height() > 0 && !k->asWinTab()) r.push_back(k->winRect());
+      for (size_t i = 1; i < r.size(); ++i) if (r[i].top() < r[i - 1].bottom() - 0.5f) return false;
+      return r.size() >= 4 && r.back().bottom() <= cw->winRect().bottom();
+    };
+    const float high = cw->winRect().height();
+    const int was = A->selTrack;
+    bool ok = apart();
+    for (int t : {2, 1, 0}) { A->selectTrack(t); for (int i = 0; i < 3; ++i) rig.settle(); ok = ok && apart() && cw->winRect().height() == high; }
+    A->selectTrack(was);
+    rig.settle();
+    check(ok, "another track chosen: no row of the window lies on another, its height stays");
+  }
+  // ---- the pointer on a clip says what it is
+  mouseAt(PointerEvent::Move, body(keysClip(1)));
+  check(findText(cw, "Keys · 16 notes · about 120 bpm") != nullptr, "the pointer on the second Keys clip: Keys · 16 notes · about 120 bpm (the tempo found in it)");
+  check(rig.win().cursorNow() == Cursor::Grab, "the pointer is a hand over a clip");
   double msHover = rig.shot("capture-phrase-hover");
-  mouseAt(PointerEvent::Move, xClk(10), yStrip);
-  check(rig.win().cursorNow() == Cursor::Cross && findText(cw, "Drag along this strip to choose a part by hand."), "the strip along the top chooses by hand (a cross)");
   // ---- grab it and drag it onto a track, nothing chosen first (Ilja, 24 Dec 2026)
   {
     const size_t bass0 = S->tracks[1].clips.size();
     const int undo0 = (int)S->store().undoSteps().size();
     const size_t layers0 = rig.win().layers().size();
-    mouseAt(PointerEvent::Move, xClk(3), yBlock);
-    mouseAt(PointerEvent::Down, xClk(3), yBlock);
-    mouseAt(PointerEvent::Move, xClk(3) + 12, yBlock + 12);
-    mouseAt(PointerEvent::Move, drop.x(), drop.y());
+    const SkPoint from = body(keysClip(0));
+    mouseAt(PointerEvent::Move, from);
+    mouseAt(PointerEvent::Down, from);
+    mouseAt(PointerEvent::Move, {from.x() + 12, from.y() + 12});
+    mouseAt(PointerEvent::Move, drop);
     const bool ghost = rig.win().layers().size() == layers0 + 1 && cw->alpha < 0.5f;
     rig.shot("capture-phrase-drag");
-    mouseAt(PointerEvent::Up, drop.x(), drop.y());
+    mouseAt(PointerEvent::Up, drop);
     rig.settle();
-    check(ghost, "a press on a phrase and a drag: its ghost follows, the window fades");
+    check(ghost, "a press on a clip and a drag: its ghost follows, the window fades");
     check(S->tracks[1].clips.size() == bass0 + 1 && S->tracks[1].clips.back().notes.size() == 12 && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9,
           "the drop places the whole first phrase (12 notes) on Bass at beat 8, with nothing chosen before");
     check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture MIDI", "one undo step");
@@ -692,23 +730,27 @@ void windowChecks(const std::string& out) {
     rig.shot("capture-phrase-placed");
     S->undo();
     // a click chooses, Shift chooses up to there, a double-click keeps
-    rig.click({xClk(10), yBlock});
-    check(findText(cw, "Keep this") && findText(cw, "Keep this")->enabled(), "a click on a phrase chooses it (Keep this)");
-    mouseAt(PointerEvent::Move, xClk(3), yBlock, 1, kShift);
-    mouseAt(PointerEvent::Down, xClk(3), yBlock, 1, kShift);
-    mouseAt(PointerEvent::Up, xClk(3), yBlock, 1, kShift);
-    mouseAt(PointerEvent::Move, r.left() + 20, r.bottom() + 200);  // away: the line says the choice
-    check(findText(cw, "2 phrases chosen on Keys · 28 notes") != nullptr, "Shift-click: both phrases, 28 notes");
+    check(findText(cw, "Keep the latest") && findText(cw, "Keep the latest")->enabled(), "nothing chosen: Keep the latest");
+    clickAt(body(keysClip(1)));
+    check(findText(cw, "Keep this") && findText(cw, "Keep this")->enabled(), "a click on a clip chooses it (Keep this)");
+    rig.shot("capture-clip-chosen");
+    const std::string theme = rig.win().theme().id;
+    rig.win().setTheme("light");
+    rig.shot("capture-light-theme");
+    rig.win().setTheme(theme);
+    clickAt(body(keysClip(0)), kShift);
+    mouseAt(PointerEvent::Move, away);
+    check(findText(cw, "2 phrases · Keys · 28 notes · about 120 bpm") || findText(cw, "2 phrases · Keys · 28 notes"), "Shift-click: both phrases of Keys, 28 notes");
+    check(findText(cw, "Keep these 2") != nullptr, "the button says so: Keep these 2");
     rig.shot("capture-phrases-chosen");
-    rig.click({xClk(10), yBlock});
-    rig.click({xClk(10), yBlock});
-    check(findText(cw, "Keep the last phrase") != nullptr, "a click on the only chosen phrase lets go of it");
+    clickAt(body(keysClip(1)));
+    clickAt(body(keysClip(1)));
+    check(findText(cw, "Keep the latest") != nullptr, "a click on the only chosen clip lets go of it");
     const size_t keys0 = S->tracks[0].clips.size();
-    mouseAt(PointerEvent::Down, xClk(10), yBlock, 1);
-    mouseAt(PointerEvent::Up, xClk(10), yBlock, 1);
-    mouseAt(PointerEvent::Down, xClk(10), yBlock, 2);
-    mouseAt(PointerEvent::Up, xClk(10), yBlock, 2);
-    check(S->tracks[0].clips.size() == keys0 + 1 && S->tracks[0].clips.back().notes.size() == 16, "a double-click on a phrase keeps it (16 notes on Keys)");
+    clickAt(body(keysClip(1)));
+    mouseAt(PointerEvent::Down, body(keysClip(1)), 2);
+    mouseAt(PointerEvent::Up, body(keysClip(1)), 2);
+    check(S->tracks[0].clips.size() == keys0 + 1 && S->tracks[0].clips.back().notes.size() == 16, "a double-click on a clip keeps it (16 notes on Keys)");
     S->undo();
     h.ring.forget();  // the same playing again, nothing placed
     clk = 940;
@@ -716,116 +758,131 @@ void windowChecks(const std::string& out) {
     clk = 975;
     for (int i = 0; i < 16; ++i) { h.noteOn("keys", 64 + (i % 4) * 3, 0.8f); h.noteOn("bass", 36 + (i % 4) * 5, 1); clk += 0.4; h.noteOff("keys", 64 + (i % 4) * 3); h.noteOff("bass", 36 + (i % 4) * 5); clk += 0.1; }
     clk = 990;
-    rig.settle();
-    // Listen: the last phrase plays again on its track, and is not captured again
+    for (int i = 0; i < 4; ++i) rig.settle();
+    // Listen: the clip's play button; it is not captured again
     std::vector<std::string> heard;
     const auto keepOut = h.listenOut;
     h.listenOut = [&heard](const std::string& t, int p, float, bool on) { heard.push_back(t + (on ? "+" : "-") + std::to_string(p)); };
     const size_t ring0 = h.ring.notes().size();
-    ui::View* listen = findText(cw, "Listen");
-    check(listen && listen->enabled(), "Listen is there");
-    if (listen) rig.click({listen->winRect().centerX(), listen->winRect().centerY()});
-    check(h.listening() && heard.size() == 1 && heard[0] == "keys+64" && findText(cw, "Stop"), "Listen starts the last Keys phrase with its first note (the button says Stop)");
+    clickAt(playOf(keysClip(1)));
+    check(h.listening() && heard.size() == 1 && heard[0] == "keys+64", "the play button of the second Keys clip starts it with its first note");
+    check(findText(cw, "Keep the latest") != nullptr, "and chooses nothing");
     for (int i = 0; i < 30; ++i) { clk += 0.1; rig.frame(0.1); }
     rig.shot("capture-listen");
     check(heard.size() >= 10 && heard.size() < 16 && h.listening(), "after 3 s it is in the middle (" + std::to_string(heard.size()) + " note messages)");
     for (int i = 0; i < 60; ++i) { clk += 0.1; rig.frame(0.1); }
     int ons = 0, offs = 0;
     for (auto& e : heard) (e.find('+') != std::string::npos ? ons : offs)++;
-    check(!h.listening() && ons == 16 && offs == 16 && findText(cw, "Listen"), "it plays its 16 notes to the end and stops by itself");
+    check(!h.listening() && ons == 16 && offs == 16, "it plays its 16 notes to the end and stops by itself");
     check(h.ring.notes().size() == ring0, "what Listen plays is not captured again");
     heard.clear();
-    if ((listen = findText(cw, "Listen"))) rig.click({listen->winRect().centerX(), listen->winRect().centerY()});
+    clickAt(playOf(keysClip(1)));
     clk += 0.2;
     rig.frame(0.2);
-    if (ui::View* stop = findText(cw, "Stop")) rig.click({stop->winRect().centerX(), stop->winRect().centerY()});
+    clickAt(playOf(keysClip(1)));
     ons = offs = 0;
     for (auto& e : heard) (e.find('+') != std::string::npos ? ons : offs)++;
-    check(!h.listening() && ons == offs && ons >= 1, "Stop lets go of what sounds (" + std::to_string(ons) + " on, " + std::to_string(offs) + " off, listening " + std::to_string(h.listening()) + ")");
+    check(!h.listening() && ons == offs && ons >= 1, "a second click stops it and lets go of what sounds (" + std::to_string(ons) + " on, " + std::to_string(offs) + " off)");
     h.listenOut = keepOut;
-    // right-click: Split here, then join again by the ring
-    mouseAt(PointerEvent::Move, xClk(3), yBlock);
-    mouseAt(PointerEvent::Down, xClk(3), yBlock, 1, 0, 1);
-    mouseAt(PointerEvent::Up, xClk(3), yBlock, 1, 0, 1);
+    // right-click: Split here, then join again by the ring. 3 s into the first phrase, which runs 5.8 s
+    const SkPoint cut = body(keysClip(0), 2.95f / 5.8f);
+    mouseAt(PointerEvent::Move, cut);
+    mouseAt(PointerEvent::Down, cut, 1, 0, 1);
+    mouseAt(PointerEvent::Up, cut, 1, 0, 1);
     rig.settle();
     ui::View* menu = rig.win().topLayer();
     ui::View* split = menu ? findText(menu, "Split here") : nullptr;
-    check(split && findText(menu, "Listen") && findText(menu, "Join with the phrase before") && findText(menu, "Forget this phrase"), "right-click on a phrase: Listen, Keep, Join, Split here, Forget");
+    check(split && findText(menu, "Listen") && findText(menu, "Join with the phrase before") && findText(menu, "Forget this phrase"), "right-click on a clip: Listen, Keep, Join, Split here, Forget");
     check(menu && findText(menu, "About 120 bpm") && findText(menu, "Not used: as played, at the song's 120 bpm"), "and the tempo found in it: About 120 bpm, or not used");
     rig.shot("capture-phrase-menu");
     if (split) rig.click({split->winRect().centerX(), split->winRect().centerY()});
-    rig.settle();
-    check(phrasesOf("keys").size() == 3 && phrasesOf("keys")[0].notes.size() == 6, "Split here at 3 s: the first phrase ends before it (6 + 6 + 16)");
+    for (int i = 0; i < 4; ++i) rig.settle();
+    check(phrasesOf("keys").size() == 3 && phrasesOf("keys")[0].notes.size() == 6 && clips().size() == 4, "Split here at 3 s: the first phrase ends before it (6 + 6 + 16), one clip more");
     check(h.ring.joinBefore(phrasesOf("keys")[1].id()) && phrasesOf("keys").size() == 2, "joined again");
     h.changed();
-    rig.settle();
+    for (int i = 0; i < 4; ++i) rig.settle();
     clk = 990;
   }
-  // ---- a part by hand: drag along the strip, play clock 1.25 .. 11.75 s (the lane's right edge is 16.9), then Keep this
-  auto drag = [&](float xa, float xb) {
-    rig.app->pointer({PointerEvent::Move, xa, y, 0, 1, 0});
-    rig.app->pointer({PointerEvent::Down, xa, y, 0, 1, 0});
-    rig.app->pointer({PointerEvent::Move, (xa + xb) / 2, y, 0, 1, 0});
-    rig.app->pointer({PointerEvent::Move, xb, y, 0, 1, 0});
-    rig.app->pointer({PointerEvent::Up, xb, y, 0, 1, 0});
-  };
-  drag(xClk(1.25), xClk(11.75));
+  // ---- a part: the chosen clip has handles. The right one pulled to the middle of 7.9 s leaves the first 8 of 16 notes
+  SkRect k1 = keysClip(1);
+  clickAt(body(k1));
+  mouseAt(PointerEvent::Move, {k1.right() - 3, k1.top() + 60});
+  check(rig.win().cursorNow() == Cursor::SizeH, "the ends of a chosen clip can be pulled");
+  pull({k1.right() - 3, k1.top() + 60}, body(k1, 3.8f / 7.9f));
+  mouseAt(PointerEvent::Move, away);
   double msSel = rig.shot("capture-window-selection");
-  ui::View* keep = findText(cw, "Keep this");
-  check(keep && keep->enabled(), "a drag across the Keys lane chooses notes (Keep this lights)");
+  check(findText(cw, "A part of it · Keys · 8 notes") || findText(cw, "A part of it · Keys · 8 notes · about 120 bpm"), "the right handle pulled to the middle: 8 of the 16 notes");
+  ui::View* keep = findText(cw, "Keep this part");
+  check(keep && keep->enabled(), "the button says Keep this part");
   if (keep) rig.click({keep->winRect().centerX(), keep->winRect().centerY()});
-  check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 18,
-        "Keep this places the 18 Keys notes chosen on the play clock as a clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
-  // a long pause: nothing scrolls away (the same drag still finds the same notes)
+  check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 8,
+        "it places those 8 notes as a clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
+  // Alt draws a part in one go, on a clip that was not chosen; a long pause changes nothing on the shelf
   clk = 1500;
-  drag(xClk(1.25), xClk(11.75));
-  check(keep && keep->enabled() && findText(cw, "18 notes chosen on Keys."), "after a long pause the same drag finds the same 18 notes");
-  // wheel scrolls back, a double-click goes back to live
-  for (int i = 0; i < 40; ++i) { h.noteOn("keys", 50, 1); clk += 3; h.noteOff("keys", 50); clk += 30; }  // 40 notes, 4.5 s of clock each
-  view = 60;  // more than a minute was played: the whole Keeps length is shown
-  check(lanesV->describe().find("over 30") != std::string::npos, "while 17 s were played the lanes showed 30 s");
-  auto back = [&] { double m = -1; if (lanesV) std::sscanf(lanesV->describe().c_str(), "capture lanes back %lf", &m); return m; };
-  rig.settle();
-  ScrollEvent se;
-  se.x = xAgo(30); se.y = y; se.dy = -100;  // wheel down: look further back
-  rig.app->scroll(se);
-  double b1 = back();
-  for (int i = 0; i < 40; ++i) rig.app->scroll(se);
-  double b2 = back(), lim = h.ring.backLimit("keys", clk, 60);
-  check(b1 > 5 && b2 > b1 && std::fabs(b2 - lim) < 1e-6, "the wheel scrolls back through the kept notes, up to the oldest (" + std::to_string(b2) + " s)");
-  double msScroll = rig.shot("capture-window-scrolled");
-  rig.app->pointer({PointerEvent::Move, xAgo(30), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Down, xAgo(30), y, 0, 2, 0});
-  rig.app->pointer({PointerEvent::Up, xAgo(30), y, 0, 2, 0});
-  check(back() == 0 && findText(cw, "Keep the last phrase"), "a double-click beside the phrases goes back to live and lets go of the choice");
-  // drag out: choose the 40 new notes, drag inside the choice onto Bass at beat 8 of the arrangement
-  double RR = h.ring.clockPeek("keys", clk);  // the lane's right edge (live)
-  auto xR = [&](double c) { return xAgo(RR - c); };
-  drag(xR(RR - 55), xR(RR - 0.5));
-  check(findText(cw, "Keep this") != nullptr, "a part with notes is chosen for the drag-out");
-  int chosen = (int)h.ring.betweenClock("keys", RR - 55, RR - 0.5).size();
-  y = yBlock;  // inside the part chosen by hand a press takes the part, also on a phrase
-  size_t layersBefore = rig.win().layers().size();
-  rig.app->pointer({PointerEvent::Move, xR(RR - 20), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Down, xR(RR - 20), y, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Move, xR(RR - 20) + 20, y + 20, 0, 1, 0});
-  rig.app->pointer({PointerEvent::Move, drop.x(), drop.y(), 0, 1, 0});
+  for (int i = 0; i < 4; ++i) rig.settle();
+  check(clips().size() == 3 && keysClip(1).width() == k1.width(), "after a long pause the clips lie where they were");
+  pull(body(k1, 1.9f / 7.9f), body(k1, 5.8f / 7.9f), kAlt);
+  int chosen = 0;
+  mouseAt(PointerEvent::Move, away);
+  for (int n = 1; n <= 16; ++n) for (const char* t : {"", " · about 120 bpm"}) if (findText(cw, "A part of it · Keys · " + std::to_string(n) + " notes" + t)) chosen = n;
+  check(chosen == 8, "Alt and a drag choose a part in one go (" + std::to_string(chosen) + " notes)");
+  // that part dragged out onto Bass at beat 8
+  const size_t layersBefore = rig.win().layers().size();
+  const SkPoint inPart = body(k1, 0.5f);
+  mouseAt(PointerEvent::Move, inPart);
+  mouseAt(PointerEvent::Down, inPart);
+  mouseAt(PointerEvent::Move, {inPart.x() + 20, inPart.y() + 20});
+  mouseAt(PointerEvent::Move, drop);
   bool ghost = rig.win().layers().size() == layersBefore + 1 && cw->alpha < 0.5f;
   double msGhost = rig.shot("capture-drag-ghost");
-  check(ghost, "dragging the choice shows a ghost and fades the window");
+  check(ghost, "dragging the part shows a ghost and fades the window");
   int undoBefore = (int)S->store().undoSteps().size();
   size_t bassBefore = S->tracks[1].clips.size();
-  rig.app->pointer({PointerEvent::Up, drop.x(), drop.y(), 0, 1, 0});
+  mouseAt(PointerEvent::Up, drop);
   rig.settle();
-  bool placed = S->tracks[1].clips.size() == bassBefore + 1;
-  check(placed && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9 && (int)S->tracks[1].clips.back().notes.size() == chosen && chosen == 12,
-        "the drop places the 12 chosen notes on Bass at beat 8 (the track and snapped beat under the pointer)");
+  check(S->tracks[1].clips.size() == bassBefore + 1 && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9 && (int)S->tracks[1].clips.back().notes.size() == chosen,
+        "the drop places the chosen notes on Bass at beat 8 (the track and snapped beat under the pointer)");
   check((int)S->store().undoSteps().size() == undoBefore + 1 && S->undoLabel() == "Capture MIDI", "the drop is one undo step");
   check(rig.win().hasLayer(cw), "the window stays open after the drop");
-  rig.win().closeLayer(cw);
-  rig.settle();
   S->undo();
   check(S->tracks[1].clips.size() == bassBefore, "one undo takes the dropped clip away");
+  // more phrases than the window is wide: the newest are seen, the wheel goes back to the oldest, a double-click beside returns
+  for (int i = 0; i < 12; ++i) { for (int n = 0; n < 5; ++n) { h.noteOn("keys", 48 + n * 2, 1); clk += 0.4; h.noteOff("keys", 48 + n * 2); } clk += 30; }
+  for (int i = 0; i < 4; ++i) rig.settle();
+  check(clips().size() == 15 && std::fabs(clips().back().r.right() - shelf->winRect().right()) < 1, "15 clips: the newest at the right edge");
+  ScrollEvent se;
+  se.x = shelf->winRect().centerX(); se.y = shelf->winRect().centerY(); se.dy = -100;
+  rig.app->scroll(se);
+  const float x1 = clips()[0].r.left();
+  for (int i = 0; i < 40; ++i) rig.app->scroll(se);
+  check(x1 < shelf->winRect().left() && std::fabs(clips()[0].r.left() - shelf->winRect().left()) < 1, "the wheel scrolls back to the oldest");
+  double msScroll = rig.shot("capture-window-scrolled");
+  const SkPoint gap{clips()[0].r.right() + 4, shelf->winRect().top() + 50};
+  mouseAt(PointerEvent::Move, gap);
+  mouseAt(PointerEvent::Down, gap, 2);
+  mouseAt(PointerEvent::Up, gap, 2);
+  check(std::fabs(clips().back().r.right() - shelf->winRect().right()) < 1, "a double-click beside the clips goes back to the newest");
+  // a held key: its clip grows while it is held
+  h.noteOn("bass", 40, 1);
+  clk += 1;
+  for (int i = 0; i < 10; ++i) rig.frame(0.1);
+  const float w1 = clips().back().r.width();
+  clk += 6;
+  for (int i = 0; i < 10; ++i) rig.frame(0.1);
+  check(clips().size() == 16 && clips().back().track == "bass" && clips().back().r.width() > w1, "a held key: a clip on Bass that grows");
+  rig.shot("capture-playing-now");
+  h.noteOff("bass", 40);
+  for (int i = 0; i < 6; ++i) rig.settle();
+  // nothing moves: nothing is drawn
+  {
+    clk += 120;
+    for (int i = 0; i < 6; ++i) rig.settle();
+    const uint64_t d0 = rig.win().stats().framesDrawn;
+    for (int i = 0; i < 20; ++i) rig.frame(0.1);
+    check(rig.win().stats().framesDrawn == d0, "with nothing played the open window draws nothing (" + std::to_string(rig.win().stats().framesDrawn - d0) + " frames in 2 s)");
+  }
+  rig.win().closeLayer(cw);
+  rig.settle();
 
   // ---- the history: a take dragged onto the arrangement (it alone, or with the chosen ones)
   ui::View* hw = openCaptureHistory(rig.win(), h);
@@ -896,28 +953,25 @@ void windowChecks(const std::string& out) {
     rig.shot("capture-sound-off");
     auto button = [&](const char* t) { ui::View* r = nullptr; std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->canFocus() && v->describe() == t) r = v; for (auto& k : v->children()) f(k.get()); }; f(sw); return r; };
     auto press = [&](ui::View* v) { if (v) rig.click({v->winRect().centerX(), v->winRect().centerY()}); };
-    check(button("Keep") && !button("Keep")->enabled(), "sound off: nothing to keep");
+    ui::View* lane = shelfOf(sw, "capture sound");
+    check(lane && lane->hidden(), "sound off: no shelf for it, only the choice");
     press(button("Mix"));
     for (int i = 0; i < 4; ++i) rig.settle();
     check(src == 0 && sec == 60 && B.source() == SoundBuffer::Mix && rig.app->frame().prefs.text("capture.sound") == "mix", "Mix turns the buffer on and is remembered");
-    check(button("Keep all 0:40") != nullptr, "Keep all 0:40: what is in the buffer");
-    ui::View* lane = nullptr;
-    { std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->describe().rfind("sound lane", 0) == 0) lane = v; for (auto& k : v->children()) f(k.get()); }; f(sw); }
-    const SkRect lr = lane->winRect();
-    auto at = [&](double ago) { return SkPoint{lr.right() - (float)(ago / 60) * (lr.width() - 96), lr.centerY()}; };
-    auto top = [&](double ago) { return SkPoint{at(ago).x(), lr.top() + 6}; };  // the strip along the top: a part by hand
-    auto dragS = [&](double a, double b) { mouse(PointerEvent::Move, top(a)); mouse(PointerEvent::Down, top(a)); mouse(PointerEvent::Move, top((a + b) / 2)); mouse(PointerEvent::Move, top(b)); mouse(PointerEvent::Up, top(b)); };
-    // the 40 s of sound are one stretch: a click chooses it, a drag takes it onto a track with nothing chosen first
-    check(B.parts().size() == 1 && std::fabs(B.parts()[0].b - B.parts()[0].a - 40) < 0.2, "the sound lane holds one stretch of 40 s");
+    auto one = [&] { const auto c = clipsOf(lane); return c.empty() ? SkRect::MakeEmpty() : c[0].r; };
+    // the 40 s of sound are one stretch, as wide as the shelf: a click chooses it, a drag takes it onto a track with nothing chosen first
+    check(!lane->hidden() && B.parts().size() == 1 && std::fabs(B.parts()[0].b - B.parts()[0].a - 40) < 0.2, "the sound shelf holds one stretch of 40 s");
+    check(clipsOf(lane).size() == 1 && std::fabs(one().width() - lane->winRect().width()) < 1, "it fills the shelf");
+    auto at = [&](double s) { return body(one(), (float)(s / 40)); };
     mouse(PointerEvent::Move, at(20));
-    check(rig.win().cursorNow() == Cursor::Grab, "a hand over the stretch of sound");
-    rig.click(at(20));
-    check(button("Keep 0:40") != nullptr, "a click on the stretch chooses all of it (Keep 0:40)");
-    mouse(PointerEvent::Down, top(50), 2);
-    mouse(PointerEvent::Up, top(50), 2);
-    check(button("Keep all 0:40") != nullptr, "a double-click beside it lets go");
+    check(rig.win().cursorNow() == Cursor::Grab && findText(sw, "0:40 of sound"), "a hand over the stretch of sound: 0:40 of sound");
+    rig.shot("capture-sound");
+    clickAt(at(20));
+    check(button("Keep this") != nullptr, "a click on it chooses it");
+    clickAt(at(20));
+    check(button("Keep this") == nullptr, "another click lets go");
+    const SkPoint onVox{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(2) - V.y0 + A->rowHeight(2) / 2};
     {
-      const SkPoint onVox{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(2) - V.y0 + A->rowHeight(2) / 2};
       const size_t vox0 = S->tracks[2].clips.size();
       mouse(PointerEvent::Move, at(20));
       mouse(PointerEvent::Down, at(20));
@@ -931,37 +985,52 @@ void windowChecks(const std::string& out) {
             "the stretch grabbed and dropped on Vocals lies there at beat 8, 40 s long; the window stays open");
       S->undo();
     }
-    dragS(22, 10);
-    rig.shot("capture-sound");
-    check(button("Keep 0:12") != nullptr, "a drag across the lane chooses 12 seconds");
+    // Listen to sound: the part is heard once, a line runs through it, nothing comes into the song
+    {
+      const int plays = A->engine().previewsPlayed, undo0 = (int)S->store().undoSteps().size();
+      clickAt(playOf(one()));
+      check(B.hearing() && A->engine().previewsPlayed == plays + 1, "the play button of a sound clip plays it");
+      clk += 5;
+      rig.frame(0.1);
+      rig.shot("capture-sound-listen");
+      clickAt(playOf(one()));
+      check(!B.hearing(), "a second click stops it");
+      clickAt(playOf(one()));
+      clk += 41;
+      for (int i = 0; i < 4; ++i) rig.frame(0.1);
+      check(!B.hearing() && (int)S->store().undoSteps().size() == undo0, "it ends by itself after 40 s, the song is as it was");
+    }
+    // a part of 12 s with both handles, then Keep
+    clickAt(at(20));
+    pull({one().right() - 3, one().top() + 60}, at(30));
+    pull({one().left() + 3, one().top() + 60}, at(18));
+    mouse(PointerEvent::Move, away);
+    check(button("Keep this part") && findText(sw, "A part of it · 0:12 of sound"), "both handles pulled: a part of 12 seconds");
+    rig.shot("capture-sound-part");
     live = false;
-    rig.settle();
+    for (int i = 0; i < 4; ++i) rig.settle();
     A->locate(4);
     A->selectTrack(0);
     size_t tracks = S->tracks.size();
     int undo0 = (int)S->store().undoSteps().size();
-    press(button("Keep 0:12"));
+    press(button("Keep this part"));
     rig.settle();
     check(S->tracks.size() == tracks + 1 && S->tracks[1].name == "Captured mix" && S->tracks[1].clips.size() == 1 && S->tracks[1].clips[0].name == "Mix · 0:12" &&
               std::fabs(S->tracks[1].clips[0].start - 4) < 1e-6 && std::fabs(S->tracks[1].clips[0].len * 60 / S->bpm - 12) < 0.15 && A->selTrack == 1,
           "Keep: a clip on a new track under the selected one, at the cursor while the song stands");
     check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture sound", "one undo step");
-    // a double-click lets go; the chosen part dragged onto that audio track, then onto the instrument track
-    dragS(22, 10);
-    mouse(PointerEvent::Down, top(50), 2);
-    mouse(PointerEvent::Up, top(50), 2);
-    check(button("Keep all 0:40") != nullptr, "a double-click beside the choice clears it");
-    dragS(8, 4);
+    // a part drawn with Alt, dragged onto that audio track
+    pull(at(30), at(34), kAlt);
     SkPoint onAudio{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
-    mouse(PointerEvent::Move, at(6));
-    mouse(PointerEvent::Down, at(6));
-    mouse(PointerEvent::Move, {at(6).x() + 10, at(6).y() + 10});
+    mouse(PointerEvent::Move, at(32));
+    mouse(PointerEvent::Down, at(32));
+    mouse(PointerEvent::Move, {at(32).x() + 10, at(32).y() + 10});
     mouse(PointerEvent::Move, onAudio);
     rig.shot("capture-sound-drag");
     mouse(PointerEvent::Up, onAudio);
     rig.settle();
-    check(S->tracks.size() == tracks + 1 && S->tracks[1].clips.size() == 2 && std::fabs(S->tracks[1].clips[1].start - 8) < 1e-6 && rig.win().hasLayer(sw),
-          "the chosen part dropped on the audio track lies there at beat 8");
+    check(S->tracks.size() == tracks + 1 && S->tracks[1].clips.size() == 2 && std::fabs(S->tracks[1].clips[1].start - 8) < 1e-6 && std::fabs(S->tracks[1].clips[1].len * 60 / S->bpm - 4) < 0.2 && rig.win().hasLayer(sw),
+          "a part of 4 s dropped on the audio track lies there at beat 8");
     rig.win().closeLayer(sw);
     rig.settle();
     S->undo();
