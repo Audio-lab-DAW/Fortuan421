@@ -25,7 +25,7 @@ static const FxDef kFxDefs[] = {
   {"blur", "Blur", "Blur", {{"size", 0.35}, {"blur", 70.0}, {"hold", 40.0}, {"tone", 5000.0}, {"mix", 40.0}}},
   {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
-  {"obsid", "Obsidian", "Obsid", {}},
+  {"obsid", "Crystal", "Cryst", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},
