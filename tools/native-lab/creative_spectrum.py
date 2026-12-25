@@ -221,25 +221,14 @@ TALAVERA_TIPS = {
     'resp': 'Best hears further ahead and chooses better. Quick is late by less, for playing live'}
 TALAVERA = dict(size=80, layers=4, faith=100, stick=40, rhythm=100, pitch=0, rev=0, keep=0, width=100, seed=1, mix=100,
                 tiles='bells', own='', tune='follow', src='song', root='0', scale='minor', srcT='', sync='off', resp='best')
-TALAVERA_PRESETS = [   # Ilja's marks of 25 Dec 2026: woodkit, harpdust and live are good and stay as they are; the five that end in b were so-so
+TALAVERA_PRESETS = [   # all marked good by Ilja, 25 Dec 2026; the ones marked so-so or no are out
     ('woodkit', 'Drums|Carved out of wood', dict(tiles='wood', size=110, layers=2, stick=0, keep=60)),
     ('mutedkit', 'Drums|A hand on the strings', dict(tiles='muted', size=90, layers=2, stick=0, keep=70)),
-    ('handpans', 'Drums|Steel under the fingers', dict(tiles='keys', size=110, layers=2, stick=0, keep=60)),
     ('splinters', 'Drums|Splinters', dict(tiles='wood', size=42, layers=4, stick=0, pitch=12, width=130)),
     ('woodgrid', 'Drums|Wood in sixteenths', dict(tiles='wood', sync='1/16', layers=2, stick=0, keep=80, faith=80)),
     ('harpdust', 'Melody|Harp dust', dict(tiles='plucks', size=48, layers=4, stick=0, pitch=12, width=110)),
-    ('kalimba', 'Melody|Thumbs on tin', dict(tiles='keys', size=75, layers=3, stick=0, pitch=12, keep=80)),
-    ('banjo', 'Melody|Dry little strings', dict(tiles='muted', size=55, layers=4, stick=0, pitch=12, width=120)),
-    ('lowharp', 'Melody|Harp in the cellar', dict(tiles='plucks', size=95, layers=3, stick=0)),
-    ('harpgrid', 'Melody|Harp in sixteenths', dict(tiles='plucks', sync='1/16', layers=3, stick=0, pitch=12, keep=120, mix=75)),
-    ('carillonb', 'Melody|Carillon', dict(tiles='bells', size=60, layers=3, stick=0, keep=90, mix=60)),
-    ('bowedb', 'Melody|Bowed by many', dict(tiles='strings', size=75, layers=4, stick=10, keep=60)),
-    ('puzzleb', 'Strange|Wrong puzzle', dict(tiles='creatures', size=60, layers=2, stick=0, faith=70, keep=90, mix=75)),
-    ('keydust', 'Subtle|Music box dust', dict(tiles='keys', size=45, layers=4, stick=0, pitch=12, width=130, mix=70)),
     ('groutb', 'Subtle|Fine grout', dict(tiles='plucks', size=30, layers=6, stick=0, width=140, mix=65)),
-    ('veilb', 'Subtle|Choir behind it', dict(tiles='choir', size=70, layers=4, stick=20, pitch=12, width=150, mix=35, keep=90)),
     ('live', 'Subtle|Quick hands', dict(tiles='plucks', size=60, layers=3, stick=20, resp='quick', mix=80, keep=100)),
-    ('tightmute', 'Subtle|Quick muted hands', dict(tiles='muted', size=60, layers=3, stick=15, resp='quick', mix=80, keep=100)),
 ]
 
 
@@ -275,26 +264,15 @@ CHIMERA_TIPS = {
     'meet': 'Gliding moves the notes from the one to the other, Fading lets one set go while the other comes',
     'resp': 'Best takes the two apart more cleanly. Quick is late by less, for playing live'}
 CHIMERA = dict(colour=100, rhythm=100, note=0, breath=40, size=0, detail=80, smooth=0, keep=0, mix=100, tiles='speak', meet='glide', src='song', root='0', scale='minor', srcT='', resp='best')
-CHIMERA_PRESETS = [   # Ilja's marks of 25 Dec 2026: pocket, giant, growlgroove, bothsing, mist and live are good and stay as they are; the eight that end in b were so-so
-    ('speaksb', 'Voices|Chords that speak', dict(tiles='speak', rhythm=60, breath=60, size=-3, keep=100)),
+CHIMERA_PRESETS = [   # all marked good by Ilja, 25 Dec 2026; the ones marked so-so or no are out
     ('pocket', 'Voices|Pocket animal', dict(tiles='speak', colour=100, rhythm=60, size=7, breath=60)),
     ('giant', 'Voices|Giant behind the wall', dict(tiles='speak', colour=100, rhythm=45, size=-9, breath=0, smooth=40)),
     ('whisper', 'Voices|It whispers', dict(tiles='speak', rhythm=60, size=3, breath=100, keep=100, mix=80)),
     ('insideb', 'Voices|A choir inside', dict(tiles='choir', colour=75, rhythm=30, note=30, meet='fade', size=3, breath=60, mix=75)),
-    ('robotkey', 'Rhythm|Robot on the beat', dict(tiles='robot', rhythm=65, breath=55, keep=100)),
-    ('bigrobot', 'Rhythm|Big slow machine', dict(tiles='robot', rhythm=55, breath=20, size=-7, smooth=30, keep=80)),
     ('growlgroove', 'Rhythm|Growling groove', dict(tiles='beast', colour=90, rhythm=70, keep=110)),
-    ('cub', 'Rhythm|The beast has a cub', dict(tiles='beast', colour=95, rhythm=60, size=7, breath=50, keep=120)),
-    ('oldbeast', 'Rhythm|Old beast', dict(tiles='beast', colour=95, rhythm=50, size=-7, breath=20, smooth=30)),
-    ('pumpedb', 'Rhythm|Pumped by drums', dict(tiles='drums', colour=45, rhythm=65, breath=30, keep=100, mix=85)),
-    ('stencilb', 'Rhythm|Drum stencil', dict(tiles='drums', colour=70, rhythm=60, breath=50, keep=110, size=4, mix=80)),
     ('bothsing', 'Melt|Both sing at once', dict(tiles='speak', colour=55, rhythm=50, note=50, meet='fade')),
-    ('bowedb', 'Melt|Strings grow through it', dict(tiles='strings', colour=60, rhythm=35, note=45, meet='fade', keep=90, mix=80)),
     ('mist', 'Quiet|Mist of a choir', dict(tiles='choir', colour=55, rhythm=20, note=25, size=4, breath=70, meet='fade', mix=55)),
-    ('shadowb', 'Quiet|Warm shadow', dict(tiles='choir', colour=80, rhythm=25, size=-6, breath=20, smooth=50, mix=65)),
     ('live', 'Quiet|Quick tongue', dict(tiles='speak', colour=85, rhythm=60, resp='quick', keep=120, mix=85)),
-    ('blurredb', 'Strange|Blurred face', dict(tiles='speak', rhythm=45, detail=35, smooth=80, size=5, breath=50)),
-    ('glassb', 'Strange|Glass mask', dict(tiles='speak', rhythm=40, size=11, detail=100, breath=30, keep=80)),
 ]
 
 
@@ -325,24 +303,20 @@ DUNE_TIPS = {
     'hits': 'How much of the sound\'s own hits stands in front of the sand', 'mix': 'Between the sound itself and the sand',
     'hold': 'Holds the trails as they are. New sound still comes on top', 'resp': 'Best tells close notes apart. Quick is late by less, for playing live'}
 DUNE = dict(sift=0, trails=0, wind=0, slide=0, drift=0, damp=30, hits=0, mix=100, hold='0', resp='best')
-DUNE_PRESETS = [
+DUNE_PRESETS = [   # marked so-so by Ilja, 25 Dec 2026, a better round is being made; the four marked no are out
     ('shadows', 'Shadows|Long shadows', dict(sift=25, trails=66, damp=35, hits=40)),
     ('halo', 'Shadows|Halo at dusk', dict(sift=45, trails=80, damp=20, mix=55)),
-    ('forever', 'Shadows|Mirage that never ends', dict(sift=78, trails=100, damp=0, mix=60)),
     ('sinking', 'Shadows|Sinking sun', dict(sift=50, trails=72, drift=-5, damp=40, hits=50)),
     ('rising', 'Shadows|Heat rises', dict(sift=55, trails=70, drift=7, damp=60, hits=30, mix=80)),
     ('bones', 'Sieve|Only the bones', dict(sift=88, trails=22, damp=20)),
     ('four', 'Sieve|Four grains', dict(sift=100, trails=38, damp=0)),
     ('clean', 'Sieve|Brushed clean', dict(sift=22, hits=60)),
     ('footprints', 'Sieve|Footprints', dict(sift=72, trails=30, damp=50, hits=85)),
-    ('storm', 'Wind|Sandstorm', dict(sift=30, trails=48, wind=352, slide=35, hits=30)),
     ('shimmer', 'Wind|Air over hot sand', dict(sift=10, trails=35, wind=5, mix=50)),
     ('bellwind', 'Wind|Bells in the wind', dict(sift=70, trails=60, wind=173, damp=15)),
     ('undertow', 'Wind|Pulled under', dict(sift=35, trails=40, wind=-95, drift=-4, hits=45)),
-    ('buried', 'Landslide|Buried', dict(sift=62, trails=55, slide=90, wind=-20, damp=40)),
     ('avalanche', 'Landslide|Halfway down the slope', dict(sift=40, trails=30, slide=45, hits=70)),
     ('upside', 'Landslide|Loose ground', dict(sift=55, trails=45, slide=22, drift=3, hits=60, mix=85)),
-    ('live', 'Sieve|Quick rake', dict(sift=45, trails=28, hits=55, resp='quick', mix=85)),
 ]
 
 
