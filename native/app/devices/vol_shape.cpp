@@ -124,7 +124,7 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "srcT") return own || src != "track";
     return false;
   }
-  if (type == "delay" && (key == "blo" || key == "bhi")) return text(s, "part", "all") != "band";
+  if (type == "delay" && (key == "blo" || key == "bhi" || key == "blv")) return text(s, "part", "all") != "band";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";

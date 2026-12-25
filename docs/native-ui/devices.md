@@ -596,7 +596,8 @@ device goes to another track.
   `patlen`), `hl1..8` (level, 0 = lifted), `ht1..8` (darker or thinner), `hs1..8` (side); the choice `hfb` says whether the whole
   loop or what the heads play comes round again. A mode change makes a 10 ms gap, because the lines are read elsewhere.
 - Echo delay's choice `part` = `band` lets only `blo` to `bhi` come back (dev_nb.h, `EchoBand`: elliptic high and low pass of the
-  sixth order, -40 dB half an octave out). The filter's own delay is taken off the echo time, so the repeats stay on the beat.
+  sixth order, -40 dB half an octave out). The filter's own delay is taken off the echo time, so the repeats stay on the beat. `blv` lifts
+  the wet sound after the loop (a band is 20 to 40 dB under the whole sound), so it does not change how the repeats die away.
 - Step FX, Tape Stop and Punch Card share `tape_read.h`: `hit` (Reverse only from this level) and `curve` (even, faster, slower,
   pulled). Presets of all of these: `tools/native-lab/creative_time.py`.
 - Vector Delay's dots are moved by the effect's own class at 2 kHz without sound (`inst_sound_echo.cpp`). `x0..y1`, `ex` and `ey` have

@@ -103,11 +103,11 @@ struct Echo : Processor {
     EchoAp ap[2]; double da = 0, env = 0, dg = 1;
     // Only a band comes back (25 Dec 2026): what goes in passes the band once, on a line of its own that is read earlier by the
     // time the filter takes, so the repeats stay in time. bm: 0 all of the sound, 1 the band alone
-    EchoBand eb; DelayLine bd[2]; Smoother bLo, bHi; double bm = 0, early = 0, earlyTo = 0; int bandTick = 0; long rest = 0; bool fresh = true;
+    EchoBand eb; DelayLine bd[2]; Smoother bLo, bHi, lift; double bm = 0, early = 0, earlyTo = 0; int bandTick = 0; long rest = 0; bool fresh = true;
     explicit Echo(RenderContext& cx) : c(cx) {
         for (auto& x : d) x.allocate((size_t)(cx.sampleRate * 4.2));
         for (auto& x : bd) x.allocate((size_t)(cx.sampleRate * 4.2));
-        bLo.setTime(15, cx.sampleRate); bHi.setTime(15, cx.sampleRate);
+        bLo.setTime(15, cx.sampleRate); bHi.setTime(15, cx.sampleRate); lift.setTime(20, cx.sampleRate);
         tm.setTime(60, cx.sampleRate); fb.setTime(20, cx.sampleRate); wet.setTime(20, cx.sampleRate);
         static const double ML[4] = {4.1, 6.3, 9.7, 13.9}, MR[4] = {4.7, 7.1, 10.9, 15.1};
         ap[0].init(ML, cx.sampleRate); ap[1].init(MR, cx.sampleRate);
@@ -130,7 +130,8 @@ struct Echo : Processor {
         const bool band = p.at("part").t == JValue::String && p.at("part").s == "band";
         const double b0 = clampd(p.nnNum("blo", 300), 20, 16000), b1 = std::max(b0 * 1.12, clampd(p.nnNum("bhi", 3400), 40, 20000)), bStep = 1 / (.02 * sr);   // never narrower than two semitones
         bLo.set(std::log(b0)); bHi.set(std::log(b1));
-        if (band && bm <= 0) { bLo.snap(bLo.target); bHi.snap(bHi.target); bandTick = 0; eb.clear(); if (fresh) bm = 1; }
+        lift.set(std::pow(10, clampd(p.nnNum("blv", 12), 0, 30) / 20));   // a band is a small part of the sound: its echoes are raised, after the loop
+        if (band && bm <= 0) { bLo.snap(bLo.target); bHi.snap(bHi.target); lift.snap(lift.target); bandTick = 0; eb.clear(); if (fresh) bm = 1; }
         fresh = false;
         const double dif = clampd(p.nnNum("diff", 0), 0, 100) / 100, duck = clampd(p.nnNum("duck", 0), 0, 100) / 100;
         const double ca = std::exp(-1 / (.003 * sr)), cr = std::exp(-1 / (.25 * sr)), cg = std::exp(-1 / (.002 * sr));
@@ -154,6 +155,7 @@ struct Echo : Processor {
                 yl = (1 - da) * yl + da * ap[0].tick(yl); yr = (1 - da) * yr + da * ap[1].tick(yr);
             }
             double m = m0;
+            if (bm > 0) m *= 1 + (lift.tick() - 1) * bm;
             if (duck > 0 || dg < .99999) {   // Duck on the wet output
                 const double pk = std::max(std::fabs((double)L[i]), std::fabs((double)R[i]));
                 env = pk > env ? env * ca + pk * (1 - ca) : env * cr + pk * (1 - cr);
