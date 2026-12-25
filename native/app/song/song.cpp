@@ -246,7 +246,7 @@ std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -626,7 +626,10 @@ void Song::rebuild() {
   tracks.clear();
   sections.clear();
   markers.clear();
-  endBeat = 16;
+  endBeat = allEnd = 16;
+  sideFrom = kNoSide;
+  if (const Value L = S.get("sections"); L.isArr()) for (size_t i = 0; i < L.size(); ++i) if (truthy(L.at(i).get("side"))) sideFrom = std::min(sideFrom, num(L.at(i).get("start")));
+  auto ends = [this](double start, double end) { allEnd = std::max(allEnd, end); if (start < sideFrom - 1e-6) endBeat = std::max(endBeat, end); };
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
   std::unordered_map<std::string, std::vector<std::pair<int, int>>> links;  // linked clips by c.link
@@ -705,7 +708,7 @@ void Song::rebuild() {
       Value c = C.at(j);
       Clip x = clipFrom(c);
       if (!x.link.empty()) links[x.link].push_back({(int)tracks.size(), (int)j});
-      endBeat = std::max(endBeat, x.start + x.len);
+      ends(x.start, x.start + x.len);
       k.clips.push_back(std::move(x));
     }
     {  // repeats: clips of one rg that touch end to start are one chain
@@ -773,7 +776,11 @@ void Song::rebuild() {
     x.start = num(s.get("start"));
     x.len = std::max(0.25, num(s.get("len"), 4));
     x.color = parseColor(s.get("color").str(), 0xff4cc9f0);
-    endBeat = std::max(endBeat, x.start + x.len);
+    x.id = text(s.get("id"));
+    x.side = truthy(s.get("side"));
+    if (const Value r = s.get("play"); r.isObj()) { x.times = std::clamp((int)num(r.get("n")), 0, 999); x.thenStop = truthy(r.get("stop")); }
+    x.glide = std::max(0.0, num(s.get("glide")));
+    ends(x.start, x.start + x.len);
     sections.push_back(x);
   }
   Value Mk = S.get("markers");
@@ -1256,7 +1263,7 @@ std::string Song::wavPath(const std::string& buf) const {
 }
 
 std::string Song::sceneJson(double sr, const std::string& audioDir, bool live) const {
-  return fm::json::toText(sceneFrom(value(), sr, audioDir, live && (playOnly || !playClips.empty()) ? &playClips : nullptr));
+  return fm::json::toText(sceneFrom(live && playSides ? value() : withoutSides(value()), sr, audioDir, live && (playOnly || !playClips.empty()) ? &playClips : nullptr));
 }
 
 std::vector<Value> Song::songClips(const std::string& track) const {
@@ -1264,6 +1271,12 @@ std::vector<Value> Song::songClips(const std::string& track) const {
   Value T = value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i)
     if (text(T.at(i).get("id")) == track) { Value C = T.at(i).get("clips"); for (size_t j = 0; j < C.size(); ++j) r.push_back(C.at(j)); break; }
+  return r;
+}
+
+std::vector<Value> Song::heardClips(const std::string& track) const {
+  std::vector<Value> r = songClips(track);
+  if (!playSides && sideFrom < kNoSide) r.erase(std::remove_if(r.begin(), r.end(), [this](const Value& c) { return num(c.get("start")) >= sideFrom - 1e-6; }), r.end());
   return r;
 }
 
@@ -1284,7 +1297,7 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   if (!hearClip.empty()) if (Value one = sceneOfClip(hearClip, sr, audioDir); one.isObj()) return one;
   // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
   const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
-  Value sc = sceneFrom(now, sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
+  Value sc = sceneFrom(playSides ? now : withoutSides(now), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
   if (fair.empty() && mpeTracks.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
@@ -1302,7 +1315,8 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
   return sceneJsonOf(value(), sr, audioDir, ids);
 }
 
-std::string Song::sceneJsonOf(const Value& S, double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+std::string Song::sceneJsonOf(const Value& whole, double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
+  const Value S = withoutSides(whole);
   if (ids.empty()) return fm::json::toText(sceneFrom(S, sr, audioDir));
   // every other track (not group / return buses: they carry the kept tracks and the returns' share) is muted, solo off
   Value T = S.get("tracks");

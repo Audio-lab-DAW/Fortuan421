@@ -2,6 +2,9 @@
 #include "ctl/controllers.h"
 
 #include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 
 #include "core/ui/widgets.h"
 #include "ctl/ctl_panel.h"
@@ -29,6 +32,16 @@ double steadyNow() {
   return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 
+// <settings>/controllers.log: which controllers came and went, for "I plug it in and nothing happens"
+void logLine(const std::string& path, const std::string& text) {
+  std::error_code ec;
+  if (std::filesystem::file_size(std::filesystem::u8path(path), ec) > 64 * 1024 && !ec) std::filesystem::remove(std::filesystem::u8path(path), ec);
+  const std::time_t t = std::time(nullptr);
+  char when[32] = "";
+  if (const std::tm* tm = std::localtime(&t)) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S  ", tm);
+  std::ofstream(std::filesystem::u8path(path), std::ios::app) << when << text << "\n";
+}
+
 }  // namespace
 
 Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi)
@@ -36,6 +49,10 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
   fHub = std::make_unique<Hub>(std::move(midi), model, &fr.prefs, steadyNow);
   fClock->hub = fHub.get();
   fHub->wakeAt = [this](double due) { fWin.wakeAt(fClock.get(), fWin.now() + std::max(0.0, due - fHub->now())); };
+  if (fHub->midi()) {
+    fHub->log = [path = fr.prefs.dir() + "/controllers.log"](const std::string& l) { logLine(path, l); };
+    fHub->scan();  // the first look was before there was a log
+  }
   fHub->say = [this](const std::string& t) { fWin.notify(t, 0); };
   fHub->onChanged = [this] {
     syncLearnMarks(fWin, fHub->maps());

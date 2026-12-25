@@ -114,6 +114,7 @@ void Stage::reset() {
   if (fScr->pianoRoll()->isOpen()) fScr->pianoRoll()->close();
   if (!fScr->mixer()->hidden()) fScr->toggleMixer();
   for (ui::View* l : fIn->win.layers()) fIn->win.closeLayer(l);  // a window or menu the tip opened
+  fScr->onSongChanged = fScr->onSelection = nullptr;  // they told that window; a later one can stand at its address
   while (S && S->history().undoSteps().size() > demoSteps()) fScr->undo();
   fScr->pianoRoll()->setKey(0, "chromatic");
   fScr->setSectionRow(false);
