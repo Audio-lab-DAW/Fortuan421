@@ -124,7 +124,7 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(SkColorSetRGB(17, 17, 19));
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(10), ui::winCorner(10)), p);
+  if (!ui::glassBody) c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(10), ui::winCorner(10)), p);
   Push1* ps = push();
   c->save();
   c->translate(0, kTop);

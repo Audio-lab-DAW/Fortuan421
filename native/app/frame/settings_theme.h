@@ -28,6 +28,7 @@ bool themeFromPicture(const std::string& bytes, ui::ThemeCode& out);
 
 // The page is open and this window point is on it (a picture dropped there becomes a theme).
 bool onThemePage(SkPoint at);
+void addGlassSection(ui::View* page, Prefs& p);  // the foot of the Theme page: which windows are glass (settings_glass.cpp)
 // the page; addRow makes the one-line view of a row of the schema
 void addThemePage(ui::View* page, Prefs& p, const std::function<ui::View*(ui::View*, const SettingRow&)>& addRow);
 

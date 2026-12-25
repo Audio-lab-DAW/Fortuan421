@@ -29,6 +29,7 @@
 #include "pianoroll/note_calm.h"
 #include "tests/note_bars_checks.h"
 #include "pianoroll/glide.h"
+#include "core/ui/glass_windows.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
@@ -1793,7 +1794,7 @@ int main(int argc, char** argv) {
           const int n1 = R->glassPictures;
           settle(1);
           check(R->glassPictures == n1, "and nothing is painted while nothing changes");
-          {  // solid under the notes, glass in the frame; Settings > Look > Full glass note editor: glass all over
+          {  // solid under the notes, glass in the frame; Settings > Look > Theme > Glass windows: the note editor: glass all over
             auto& prefs = app.frame().prefs;
             app.ui().invalidateAll(); settle(0.3);
             shot("window-glass-frame");
@@ -1803,7 +1804,7 @@ int main(int argc, char** argv) {
             prefs.reset("look.theme");
             settle(0.3);
             prefs.set("glass.notes", frame::Json(true));
-            check(ui::fullGlass("notes"), "Settings > Look > Full glass note editor");
+            check(ui::fullGlass("notes"), "Settings > Look > Theme > Glass windows: the note editor");
             settle(0.3);
             shot("window-glass-full");
             prefs.reset("glass.notes");

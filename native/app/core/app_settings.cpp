@@ -20,6 +20,7 @@
 #include "devices/catalog.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
+#include "core/ui/glass_windows.h"
 #include "core/sound_page.h"
 #include "core/ui/resources.h"
 #include "core/ui/anim.h"
@@ -389,7 +390,6 @@ void AppCore::wireSettings() {
       ui::noteContrast = k;
       fUi.invalidateAll();
     }
-    ui::setFullGlass("notes", p.flag("glass.notes"));
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
@@ -403,8 +403,17 @@ void AppCore::wireSettings() {
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("glass.", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
+    fUi.invalidateAll();
+  });
+
+  // ---- Look > Theme > Glass windows
+  for (const ui::GlassGroup& g : ui::glassGroups())
+    for (const ui::GlassWindow& w : g.windows) ui::setFullGlass(w.id, p.flag(std::string("glass.") + w.id));
+  p.observe([this](const std::string& id) {
+    if (id.rfind("glass.", 0) != 0) return;
+    ui::setFullGlass(id.substr(6), fFrame->prefs.flag(id));
     fUi.invalidateAll();
   });
 

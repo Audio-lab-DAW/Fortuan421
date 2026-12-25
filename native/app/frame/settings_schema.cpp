@@ -3,6 +3,7 @@
 
 #include "frame/settings.h"
 #include "core/live_parts.h"
+#include "core/ui/glass_windows.h"
 
 namespace fn::frame {
 namespace {
@@ -89,11 +90,11 @@ std::vector<SettingTab> build() {
     T("look.accentTrack", "Accent follows the track", false, "Values and lit buttons take the colour of the selected track", "highlight colour hue"),
     T("look.recolourTracks", "Also recolour the tracks in this project", false, "When you pick the colours of another DAW", "daw style colours"),
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
+    H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     S("look.clipAlpha", "Clip transparency", 60, 10, 100, 1, " %", "How strong a clip's own colour is. Lower is more see-through", "clips opacity"),
     H("Note editor"),
     C("look.noteContrast", "Note contrast", "soft", {"soft|Soft", "medium|Medium", "strong|Strong"}, "How far notes, names and lines stand out from the ground", "piano roll eyes calm brightness readable"),
-    T("glass.notes", "Full glass note editor", false, "The arrangement shows through the whole window. Off: only through its frame, and the notes stand on solid ground", "transparent see-through window blur"),
     H("Arrangement grid"),
     S("look.gridBright", "Grid lines brightness", 30, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
     T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),
@@ -390,6 +391,16 @@ std::vector<SettingTab> build() {
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),
   }});
+  for (SettingTab& tab : t)  // Look > Theme > Glass windows: a switch for every window, all off as standard
+    for (size_t i = 0; i < tab.rows.size(); ++i) {
+      if (tab.rows[i].label != "Glass windows") continue;
+      std::vector<SettingRow> rows;
+      for (const ui::GlassGroup& g : ui::glassGroups())
+        for (const ui::GlassWindow& w : g.windows)
+          rows.push_back(T(std::string("glass.") + w.id, std::string("Glass: ") + w.name, false, "The song shows softly through this window. Many glass windows at once cost speed"));
+      tab.rows.insert(tab.rows.begin() + i + 1, rows.begin(), rows.end());
+      break;
+    }
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.

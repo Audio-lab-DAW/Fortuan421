@@ -406,7 +406,6 @@ const std::map<std::string, Entry>& table() {
       {"look.density=dense", {"Dense", [](const P& p) { p.rows(-18, -11, 36, 5, 3.2f, 1.5f); }}},
       {"look.density=today", {"Medium", [](const P& p) { p.rows(-18, -11, 36, 4, 4.4f, 1.6f); }}},
       {"look.density=roomy", {"Roomy", [](const P& p) { p.rows(-18, -11, 36, 3, 6.3f, 1.8f); }}},
-      {"glass.notes", {"Glass note editor", [](const P& p) { p.rows(-19, -11, 38, 4, 4.4f, 1.6f); p.box(-13, -8, 26, 17, p.dim(p.face, 0.55f), 2); for (int i = 0; i < 3; ++i) p.box(-9 + i * 7, 3 - i * 4, 6, 2.6f, p.acc, 1); }}},
       {"look.noteContrast=soft", {"Soft", [](const P& p) { notePic(p, 0.5f, 0.25f); }}},
       {"look.noteContrast=medium", {"Medium", [](const P& p) { notePic(p, 0.72f, 0.45f); }}},
       {"look.noteContrast=strong", {"Strong", [](const P& p) { notePic(p, 1, 0.8f); }}},
@@ -829,6 +828,12 @@ const std::map<std::string, std::string>& briefs() {
       {"file.exportStemsOnly", "Export stems"},
       {"mixer.sendsOnOpen", "Sends open with Mixer"},
       {"mixer.clipFlash", "Flash red on clipping"},
+      {"glass.cpu", "Glass: CPU per track"},
+      {"glass.clock", "Glass: MIDI clock"},
+      {"glass.bundle", "Glass: Bundle and notes"},
+      {"glass.device", "Glass: Device window"},
+      {"glass.notetools", "Glass: Shape and Feel"},
+      {"glass.tempofollow", "Glass: Tempo follows"},
   };
   return m;
 }

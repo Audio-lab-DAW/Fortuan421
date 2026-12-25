@@ -635,6 +635,7 @@ class MixerPanel : public View {
   View* stripsArea() const { return fArea; }
   void focusStrip(int track);  // scrolls to the track's channel and lights it up for a moment (-1 = Master)
   SkRect stripRect(int track) const;  // where this channel is, window points (-1 = Master; empty = none)
+  bool glassOn() const;  // Settings > Look > Theme > Glass windows
   bool focused(int track) const { return fFocusOn && track == fFocus; }
   void wake(double now) override;
   SkRect resizeGrip() const;

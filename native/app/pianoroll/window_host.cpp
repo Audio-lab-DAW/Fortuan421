@@ -6,8 +6,8 @@
 //     under them the notes, the boxes at the right, the hint line;
 //   - the pane is glass: the arrangement shows through it, softly (Window::Sheet keeps the picture of what is behind). Only its
 //     frame shows it: the top with the keys, the hint line and its rim. Notes, keys, ruler, lanes and the boxes stand on
-//     solid ground (Ilja, 25 Dec 2026: "glass in less places, not change the way the glass works"). Settings > Look > Full glass
-//     note editor ("glass.notes") makes all of it glass;
+//     solid ground (Ilja, 25 Dec 2026: "glass in less places, not change the way the glass works"). Settings > Look > Theme >
+//     Glass windows ("glass.notes") makes all of it glass;
 //   - the pill, every empty place on top and the window's rim move it; the right edge, the bottom edge and the corner
 //     between them resize it; a double-click on its top fills the arrangement, again goes back;
 //   - it stands anywhere: over the devices, the transport bar and the Map too, and part of it past the app window's edges
@@ -30,6 +30,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "pianoroll/piano_roll.h"
 #include "core/ui/materials.h"
+#include "core/ui/glass_windows.h"
 #include "pianoroll/clip_tabs.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/note_calm.h"

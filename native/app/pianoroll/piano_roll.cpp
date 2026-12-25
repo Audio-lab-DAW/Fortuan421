@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 10): the piano roll (see piano_roll.h).
 #include "core/ui/materials.h"
+#include "core/ui/glass_windows.h"
 #include "pianoroll/clip_tabs.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/select_box.h"

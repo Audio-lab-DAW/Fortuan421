@@ -131,9 +131,6 @@ class Lit {
 enum class Texture { Grain, Paper };
 // draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5); nothing in the flat look
 extern bool texturesOn;  // false = the lightest look (Settings > Performance)
-// Settings > Look, "glass.<window>" ("glass.notes" ..): that window is glass all over; off, only its frame is
-bool fullGlass(const std::string& window);
-void setFullGlass(const std::string& window, bool on);
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount = 0.5f);
 
 // sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip; in the flat look one

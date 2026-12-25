@@ -190,6 +190,7 @@ void Box::paint(SkCanvas* c, const Ctx& x) {
               : fFill == Line ? t.line : 0;
   const bool win = t.flat && (fRadius == kWindowCorner || !parent());  // the flat look: a window, and a list that floats without a pill, is the panel grey in a line that shows over any panel
   if (win && fFill == Panel2) col = t.panel;
+  if (glassBody) col = 0;
   const bool group = t.flat && !win && fFill == Panel;  // a card in a window is its outline: the buttons in it stand on the window's grey
   const float rad = cornerRadius();
   SkRRect rr = SkRRect::MakeRectXY(bounds(), rad, rad);

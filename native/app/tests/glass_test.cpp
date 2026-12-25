@@ -1,0 +1,281 @@
+// Fortuan Native: glass windows (Ilja, 25 Dec 2026). Settings > Look > Theme > Glass windows: the three big ticks, a group's
+// tick, single ones; then each window opened solid and as glass: the song must show through it, nothing may be painted
+// again while nothing changes, and a frame of the whole window is timed both ways.
+//   fortuan_native_glass_test --out DIR [--song FILE] [--only COMMAND,COMMAND] [--theme ID]
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/ui/glass_windows.h"
+#include "core/ui/win_tab.h"
+#include "frame/frame.h"
+#include "frame/settings.h"
+#include "mixer/mixer.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  if (!ok) ++gFails;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+}
+
+struct TestHost : Host {
+  std::string clip, dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  std::string appPath() override { return ""; }
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  int W = 1440, H = 900;
+  explicit Rig(const std::string& o) : out(o) {
+    host.dir = o + "/state";
+    fs::remove_all(host.dir);
+    fs::create_directories(host.dir);
+    app = std::make_unique<AppCore>(host, 200, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  }
+  ui::Window& win() { return app->ui(); }
+  frame::Prefs& prefs() { return app->frame().prefs; }
+  void settle(double s) {
+    for (double t = 0; t < s; t += 1 / 30.0) {
+      now += 1 / 30.0;
+      if (app->needsFrame(now)) app->draw(surf->getCanvas(), W, H, 1, now);
+    }
+  }
+  double full() {
+    const auto t0 = std::chrono::steady_clock::now();
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  }
+  void shot(const std::string& name) {
+    full();
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  std::vector<SkColor> pixels(SkRect r) {  // every third point of a rectangle
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    std::vector<SkColor> v;
+    if (!r.intersect(SkRect::MakeWH(W, H))) return v;
+    for (int y = (int)r.top(); y < (int)r.bottom(); y += 3) for (int x = (int)r.left(); x < (int)r.right(); x += 3) v.push_back(pm.getColor(x, y));
+    return v;
+  }
+  void click(View* v) {
+    if (!v) { check(false, "a view to click is there"); return; }
+    const SkRect b = v->winRect();
+    for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) {
+      PointerEvent e;
+      e.kind = k; e.x = b.left() + std::min(8.f, b.width() / 2); e.y = b.centerY(); e.clicks = 1;
+      app->pointer(e);
+      settle(0.04);
+    }
+  }
+  void away() { PointerEvent e; e.kind = PointerEvent::Move; e.x = 1; e.y = 1; app->pointer(e); settle(0.3); }
+  static View* find(View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  View* findAny(const std::string& t) {
+    auto ls = win().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (View* f = find(*it, t)) return f;
+    return nullptr;
+  }
+  void closeAll() {
+    for (int i = 0; i < 6 && !win().layers().empty(); ++i) { for (View* l : win().layers()) if (win().hasLayer(l)) win().closeLayer(l); settle(0.1); }
+  }
+  int on() {
+    int n = 0;
+    for (auto& g : ui::glassGroups()) for (auto& w : g.windows) n += prefs().flag(std::string("glass.") + w.id);
+    return n;
+  }
+  void all(bool to) { for (auto& g : ui::glassGroups()) for (auto& w : g.windows) prefs().set(std::string("glass.") + w.id, frame::Json(to)); settle(0.1); }
+};
+
+void testSettings(Rig& r) {
+  int all = 0, some = 0;
+  std::set<std::string> ids;
+  for (auto& g : ui::glassGroups()) for (auto& w : g.windows) { ++all; some += w.some; ids.insert(w.id); check(frame::findSetting(std::string("glass.") + w.id) != nullptr, std::string("a setting for ") + w.name); }
+  check((int)ids.size() == all && all > 80, std::to_string(all) + " windows, each with its own name");
+  check(r.on() == 0, "all of them are off as standard");
+  frame::openSettings(r.win(), r.prefs(), {}, "look");
+  r.settle(0.4);
+  View* s = r.findAny("Glass windows");
+  check(s != nullptr, "the Theme page has Glass windows");
+  if (!s) return;
+  const auto show = [&](const std::string& t) {
+    for (int i = 0; i < 60; ++i) {  // the wheel over the page until the line is in the middle of it
+      View* v = r.findAny(t);
+      if (!v) break;
+      const float y = v->winRect().centerY(), over = y - r.H * 0.5f;
+      if (std::fabs(over) < 60) break;
+      ScrollEvent e;
+      e.x = v->winRect().left() + 4; e.y = r.H * 0.5f; e.dy = -over; e.precise = true;
+      r.app->scroll(e);
+      r.settle(0.07);
+      if (View* n = r.findAny(t); n && std::fabs(n->winRect().centerY() - y) < 0.5f) break;  // the end of the page
+    }
+    r.settle(0.3);
+    return r.findAny(t);
+  };
+  check(!r.findAny("Everything glass"), "it is folded until it is wanted");
+  show("Glass windows");
+  const auto buttonIn = [&](View* line) -> View* {
+    for (auto& k : line->children()) if (k->describe() == "Show" || k->describe() == "Hide") return k.get();
+    return nullptr;
+  };
+  r.click(buttonIn(r.findAny("Glass windows")->children()[0].get()));
+  r.settle(0.3);
+  check(r.findAny("Everything glass") && r.findAny("A reasonable amount") && r.findAny("All off"), "unfolded: the three big ticks");
+  r.away();
+  show("The app itself");
+  r.shot("settings-groups");
+  r.click(show("Everything glass"));
+  check(r.on() == all, "Everything glass turns on all " + std::to_string(all) + " (" + std::to_string(r.on()) + ")");
+  r.click(show("A reasonable amount"));
+  check(r.on() == some, "A reasonable amount leaves " + std::to_string(some) + " on (" + std::to_string(r.on()) + ")");
+  r.click(show("All off"));
+  check(r.on() == 0, "All off");
+  r.click(show("Editors"));
+  check(r.on() == (int)ui::glassGroups()[0].windows.size() && r.prefs().flag("glass.grid"), "a group's tick turns on its windows");
+  r.click(show("Editors"));
+  check(r.on() == 0, "and off again");
+  r.click(buttonIn(show("Editors")->parent()));
+  r.settle(0.3);
+  r.click(show("Grid"));
+  check(r.on() == 1 && r.prefs().flag("glass.grid"), "a group unfolds to its single windows");
+  r.away();
+  show("Editors");
+  r.shot("settings-unfolded");
+  r.all(false);
+  r.closeAll();
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::string out = "nui-out/glass", song, only, theme;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
+    if (!std::strcmp(argv[i], "--song")) song = argv[i + 1];
+    if (!std::strcmp(argv[i], "--only")) only = argv[i + 1];
+    if (!std::strcmp(argv[i], "--theme")) theme = argv[i + 1];
+  }
+  out = fs::absolute(out).string();
+  fs::create_directories(out);
+  Rig r(out);
+  if (!song.empty()) check(r.app->openSong(song), "the song opens");
+  else r.app->newSong("beat");
+  if (!theme.empty()) r.prefs().set("look.theme", frame::Json(theme));
+  r.settle(0.5);
+  if (only.empty() || only == "settings") testSettings(r);
+
+  if (only.empty())
+    only = "view.mixer,album.page,arr.build,arr.phrases,audio.splitStems,audio.voiceAi,browser.chords,capture.history,capture.window,clip.lineUp,clip.tempoFollow,"
+           "chord.track,ctl.mappings,ctl.pushEditor,edit.undoHistory,file.bundle,file.export,file.exportStemsOnly,file.start,"
+           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.tour,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
+           "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
+           "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
+           "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
+           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.workshop,view.spectrum,app.settings";
+  const auto mixerOpen = [&] { ui::MixerPanel* m = r.app->arrangement()->mixer(); return m && !m->hidden(); };
+  double solidMs = 0, glassMs = 0;
+  int n = 0;
+  for (size_t i = 0; i < only.size();) {
+    const size_t e = std::min(only.find(',', i), only.size());
+    const std::string id = only.substr(i, e - i);
+    i = e + 1;
+    r.all(false);
+    r.closeAll();
+    if (id != "view.mixer" && mixerOpen()) r.app->arrangement()->toggleMixer();
+    std::set<View*> before;
+    for (View* l : r.win().layers()) before.insert(l);
+    r.app->frame().cmds.run(id);
+    r.settle(0.6);
+    View *w = nullptr, *pane = nullptr;
+    std::function<void(View*)> look = [&](View* v) {
+      if (v->hidden() || w) return;
+      if (!v->glassId().empty()) { w = v; return; }
+      for (auto& k : v->children()) look(k.get());
+    };
+    auto ls = r.win().layers();
+    for (auto it = ls.rbegin(); it != ls.rend() && !w; ++it) look(*it);
+    if (!w && mixerOpen() && id == "view.mixer") look(r.app->arrangement()->mixer());
+    for (View* l : ls) if (!before.count(l) && l->movable && ui::winTabOf(l)) pane = l;
+    if (!w && !pane) { std::printf("     %s opens no window here\n", id.c_str()); continue; }
+    if (!w) { check(false, id + ": the window " + ui::winTabOf(pane)->name() + " has a glass switch"); continue; }
+    const std::string gid = w->glassId();
+    r.away();
+    double a = 1e9, b = 1e9;
+    for (int k = 0; k < 3; ++k) a = std::min(a, r.full());
+    const SkRect at = w->winRect();
+    const auto was = r.pixels(at);
+    r.shot(gid + "-solid");
+    r.prefs().set("glass." + gid, frame::Json(true));
+    r.settle(0.3);
+    for (int k = 0; k < 3; ++k) b = std::min(b, r.full());
+    const auto is = r.pixels(at);
+    r.shot(gid + "-glass");
+    size_t other = 0;
+    for (size_t k = 0; k < std::min(was.size(), is.size()); ++k) other += was[k] != is[k];
+    const int share = was.empty() ? 0 : (int)(100 * other / was.size());
+    r.settle(0.3);
+    const int p = r.win().glassPictures();
+    std::set<std::string> who;
+    r.win().onInvalid = [&](const View* v, const SkRect& at) { const View* top = v; while (top && top->parent()) top = top->parent(); if (top == r.win().root()) who.insert(std::to_string((int)at.left()) + ", " + std::to_string((int)at.top()) + ", " + std::to_string((int)at.width()) + " x " + std::to_string((int)at.height())); };
+    r.settle(1.0);
+    r.win().onInvalid = nullptr;
+    const int more = r.win().glassPictures() - p;
+    check(share >= 8, id + " (" + gid + "): glass on " + std::to_string(share) + " % of it");
+    // a window that measures the song in the background changes the arrangement behind it: that is taken up
+    if (more) for (auto& s : who) std::printf("     changed: %s\n", s.c_str());
+    check(more == 0 || !who.empty(), id + ": no new picture while nothing changes (" + std::to_string(more) + ")");
+    std::printf("     whole frame %.1f ms solid, %.1f ms glass\n", a, b);
+    solidMs += a; glassMs += b; ++n;
+  }
+  r.closeAll();
+  r.all(false);
+  r.settle(0.2);
+  check(r.win().glassPictures() == 0, "all off: nothing is kept for the glass");
+  if (n) std::printf("mean of %d windows: %.1f ms solid, %.1f ms glass\n", n, solidMs / n, glassMs / n);
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}
