@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "jsmath.h"
 #include "params.h"
@@ -122,7 +123,7 @@ struct Processor {
     // allocation. A device with its own set() (a dirty flag, new coefficients) is told through that same set() with an empty
     // object, so setNum(idx, v) does exactly what set({key: v}) does when the settings already hold the key. ----
     int numIdx(const std::string& key) const { for (size_t i = 0; i < p.v.o.size(); i++) if (p.v.o[i].first == key) return (int)i; return -1; }
-    bool numAt(int idx, const std::string& key) const { return idx >= 0 && (size_t)idx < p.v.o.size() && p.v.o[(size_t)idx].first == key; }
+    bool numAt(int idx, std::string_view key) const { return idx >= 0 && (size_t)idx < p.v.o.size() && p.v.o[(size_t)idx].first == key; }
     double numGet(int idx) const { return Params::toNumber(p.v.o[(size_t)idx].second); }
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
