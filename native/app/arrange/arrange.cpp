@@ -1559,6 +1559,7 @@ bool ArrangeScreen::tick(double now) {
       curveStep(b, now);
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
+      playBeatTo(b, pl);
       tabSignTo(b, now, pl);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
@@ -2308,6 +2309,9 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 void ArrangeScreen::recLevels(std::map<std::string, float> now) {
   if (!fSong) return;
   std::swap(fRecLevels, now);  // now = what was
+  float loud = 0;
+  for (const auto& [id, v] : fRecLevels) loud = std::max(loud, v);
+  if (fRecLit) fRecLit->levelAt(loud);
   for (int i = 0; i < (int)fSong->tracks.size() && i < (int)fRowY.size(); ++i) {
     const std::string& id = fSong->tracks[(size_t)i].id;
     const auto was = now.find(id), is = fRecLevels.find(id);

@@ -1047,6 +1047,101 @@ int main(int argc, char** argv) {
     A->loopButton()->setOn(was);
     r.frames(4);
   }
+  {  // the transport's buttons (Ilja, 25 Dec 2026): on or off, a button has one size, and no neighbour lights up with it
+    ui::View* G = view("transport.play")->parent();
+    const SkRect g = around(G, 4);
+    auto grab = [&] {
+      r.away();
+      r.frames(30);
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkIRect q = SkRect::MakeLTRB(g.left() * kScale, g.top() * kScale, g.right() * kScale, g.bottom() * kScale).round();
+      std::vector<uint32_t> o;
+      for (int y = q.top(); y < q.bottom(); ++y) for (int x = q.left(); x < q.right(); ++x) o.push_back(*m.addr32(x, y));
+      return std::pair{q, o};
+    };
+    for (const char* id : {"transport.loop", "transport.play", "transport.record"}) {
+      auto* b = static_cast<ui::WebButton*>(view(id));
+      const auto real = b->onFn;
+      auto look = [&](bool on) { b->onFn = [on] { return on; }; G->invalidate(); return grab(); };
+      const auto [q, off] = look(false);
+      const auto on = look(true).second;
+      r.png(out + "/on-" + std::string(id).substr(10) + ".png", g);
+      SkIRect d = SkIRect::MakeEmpty();
+      const int w = q.width();
+      // a redraw that ends inside a neighbour's rounded corner can shift that corner's soft pixels by a few steps: not seen, not counted
+      auto differs = [](uint32_t p, uint32_t q) { for (int k = 0; k < 24; k += 8) if (std::abs(int(p >> k & 255) - int(q >> k & 255)) > 8) return true; return false; };
+      for (int i = 0; i < (int)off.size(); ++i) if (differs(off[i], on[i])) d.join(SkIRect::MakeXYWH(q.left() + i % w, q.top() + i / w, 1, 1));
+      const SkRect c = b->winRect(), got = SkRect::MakeLTRB(d.left() / kScale, d.top() / kScale, d.right() / kScale, d.bottom() / kScale);
+      if (std::string(id) == "transport.record") check(std::fabs(got.right() - G->winRect().right()) < 0.51f, "Record's face goes to the end of its group");
+      check(!d.isEmpty() && got.left() >= c.left() - 0.01f && got.right() <= std::min(c.right() + 1, G->winRect().right()) + 0.01f && got.top() >= G->winRect().top() - 0.01f && got.bottom() <= G->winRect().bottom() + 0.01f,
+            std::string("on, it changes nothing outside its own place: ") + id + " (" + std::to_string(got.left() - c.left()) + " to " + std::to_string(got.right() - c.right()) + ")");
+      b->onFn = real;
+      G->invalidate();
+      r.frames(30);
+    }
+    // what runs is a solid block, the loop a soft tint; it fades, and the strips under Play and Record show something real
+    auto pix = [&](ui::View* v, float dx, float dy) {
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkRect b = v->winRect();
+      return m.getColor(int((dx < 0 ? b.right() + dx : b.left() + dx) * kScale), int((dy < 0 ? b.bottom() + dy : b.top() + dy) * kScale));
+    };
+    auto lum = [](SkColor c) { return 0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c) + 0.114f * SkColorGetB(c); };
+    auto* P = A->playStop();
+    auto* R = A->recordLit();
+    auto* L = A->loopSign();
+    auto* S = A->song();
+    const bool was = S->loopOn;
+    S->loopOn = true;
+    A->hRestoreLoop();
+    A->loopButton()->setOn(true);
+    r.away();
+    r.frames(30);
+    const SkColor soft = pix(L, 4, 4), full = ui::loopCol();
+    check(L->lit() == 1 && lum(soft) < lum(full) * 0.62f && SkColorGetR(soft) > SkColorGetB(soft) + 15, "the loop, on: a soft tint of its yellow");
+    const SkColor rest = pix(P, 4, 4);
+    A->play(0);
+    r.frames(3);
+    const SkColor mid1 = pix(P, 4, 4);
+    r.frames(20);
+    const SkColor on = pix(P, 4, 4);
+    check(P->lit() == 1 && SkColorGetG(on) > 190, "Play, on: a solid green block");
+    check(SkColorGetG(mid1) > SkColorGetG(rest) + 5 && SkColorGetG(mid1) < SkColorGetG(on) - 5, "it fades in (" + std::to_string(SkColorGetG(rest)) + ", " + std::to_string(SkColorGetG(mid1)) + ", " + std::to_string(SkColorGetG(on)) + ")");
+    std::set<int> seen;
+    bool right = true;
+    for (int i = 0; i < 160; ++i) {
+      r.frames(1);
+      const int want = (int)std::floor(std::fmod(A->beatNow(), S->barBeats(0)) + 1e-6) + 1;
+      seen.insert(P->beat());
+      right = right && (P->beat() == want || P->beat() == want - 1 || want == 1);  // 30 looks a second
+      if (P->beat() == 3 && seen.size() == 3) {
+        const SkColor lit = pix(P, 5, -1.5f), wait = pix(P, -7, -1.5f);
+        check(lum(lit) < lum(wait) - 30 && lum(wait) < lum(on) - 10, "the third beat: the first blocks are dark, the last one waits");
+        r.png(out + "/transport-beat-3.png", g);
+        seen.insert(100);
+      }
+    }
+    check(right && seen.count(1) && seen.count(2) && seen.count(3) && seen.count(4) && P->beats() == 4, "Play has a block for each beat of the bar");
+    // Record, with a sound that comes in
+    R->onFn = [] { return true; };
+    A->recLevels({{S->tracks[0].id, 0.35f}, {S->tracks[1].id, 0.6f}});
+    r.frames(20);
+    check(R->level() == 0.6f, "Record shows the loudest track that records");
+    check(SkColorGetR(pix(R, 5, 4)) > 200 && lum(pix(R, 5, -1.5f)) < lum(pix(R, -8, -1.5f)) - 20, "a solid red block, its strip dark as far as the level");
+    r.png(out + "/transport-all-on.png", g);
+    r.png(out + "/transport-all-on-bar.png", A->transportRow()->winRect());
+    A->recLevels({});
+    check(R->level() == 0, "nothing records: no level");
+    R->onFn = [A] { return A->cmdOn && A->cmdOn("transport.record"); };
+    A->stop();
+    r.frames(30);
+    check(P->lit() == 0 && P->beats() == 0 && pix(P, 4, 4) == rest, "stopped: at rest again");
+    S->loopOn = was;
+    A->hRestoreLoop();
+    A->loopButton()->setOn(was);
+    r.frames(20);
+  }
   {  // BAR and T+: names under the numbers; stacked when room is short
     auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
     check(!K->stacked(), "a wide window: BAR and T+ side by side, names under the numbers");
