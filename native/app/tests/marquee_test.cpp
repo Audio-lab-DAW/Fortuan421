@@ -371,7 +371,7 @@ int main(int argc, char** argv) {
     check(drawn < 12, "after half a minute the lines rest: " + std::to_string(drawn) + " frames in two seconds"); }
   check(S->tracks.size() == many, "no track was made by Cmd+T");
   // hear only the marquee: it asks the engine for its start and stops at its end (no sound here: only the state)
-  check(app.frame().cmds.find("range.play") != nullptr, "Hear only the marquee is a command");
+  check(app.frame().cmds.find("range.play") != nullptr, "playing only the marquee is a command");
   double pa0 = 0, pb0 = 0;
   check(A->recordPiece(pa0, pb0) && about(pa0, O, 1e-6) && about(pb0, O + 4, 1e-6), "Record would replace only it");
   std::printf("%d failed\n", gFails);

@@ -165,7 +165,7 @@ double ArrTimeline::edgeBeat(double beat, bool free, const std::string& top, con
   if (hit < 0) return grid;
   // on the grid as good as exactly: the line counts, so loops stay whole
   const double ms = fS->fSong->tempo.span(std::min(hit, grid), std::max(hit, grid)) * 1000;
-  return ms < 12 || std::fabs(grid - beat) < std::fabs(hit - beat) ? grid : hit;
+  return ms < 30 || std::fabs(grid - beat) < std::fabs(hit - beat) ? grid : hit;
 }
 
 // ================================================================================================ Space moves what is drawn

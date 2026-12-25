@@ -475,7 +475,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     down, Soft edges, Make room (what comes after moves along), Handles.
   - Alt+D (`range.again`): a copy behind it that gets the last change once more.
 - **Drawing a marquee** (`arrange/marquee_draw.cpp`): Space held moves it; an edge takes a hit in the recordings under it when that is
-  nearer than the grid line (12 ms or less apart: the line); a double-click with the tool takes the phrase (0.3 s of silence,
+  nearer than the grid line (30 ms or less apart: the line); a double-click with the tool takes the phrase (0.3 s of silence,
   a beat without notes, one hump of a curve); a drag in the 7 points along the top takes all tracks; Alt+Space
   (`range.play`) plays only it, and Record replaces only it, from a bar before (`recordPiece`, files/record.cpp).
 - **Lasso** (`tool.lasso`): a loose shape around notes and automation dots. Only those get the handles (`RangeHold::Pick`, `Song::shapePick`):
