@@ -243,11 +243,15 @@ const FxInfo* fxInfo(const std::string& t) {
     if (t == f.type) return &f;
   return nullptr;
 }
-std::string fxShortName(const std::string& t) {
+std::string fxBrief(const std::string& t) {
   if (const FxInfo* f = fxInfo(t)) return f->shortName;
   for (auto& [k, v] : kInstShort)
-    if (t == k) return v;
-  return t.substr(0, 7);
+    if (t == k && t != "vst3") return v;
+  return "";
+}
+std::string fxShortName(const std::string& t) {
+  const std::string s = fxBrief(t);
+  return t == "vst3" ? "VST3" : s.empty() ? t.substr(0, 7) : s;
 }
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories() {
   std::vector<std::pair<std::string, std::vector<std::string>>> o;
