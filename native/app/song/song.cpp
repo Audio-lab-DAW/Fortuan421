@@ -1210,12 +1210,13 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
   const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
   Value sc = sceneFrom(now, sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
-  if (fair.empty()) return sc;
+  if (fair.empty() && mpeTracks.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
     Value n = N.at(i);
-    const double g = fairGain(std::string(n.get("id").str()));
+    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(8));  // the most the engine has
+    const double g = fair.empty() ? 1 : fairGain(std::string(n.get("id").str()));
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }

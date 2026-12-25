@@ -35,6 +35,7 @@
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/rest.h"
 #include "sha256.h"
 
 namespace fn {
@@ -165,6 +166,12 @@ void AppCore::applyLayout() {
     if (k == "map") fArr->mapPanel()->setAtTop(above);
   }
   fUi.invalidateAll();
+}
+
+void AppCore::midiLightsPlace() {
+  bool there = fFrame->prefs.flag("midi.sync.out");
+  for (auto& d : fCtl->hub().devices()) there |= d->on && d->s;
+  fArr->midiThere(there);
 }
 
 void AppCore::wireSettings() {
@@ -549,7 +556,15 @@ void AppCore::wireSettings() {
     auto& p = fFrame->prefs;
     if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));
     else if (id == "ui.hide.top.help" && p.flag("general.tourButton") == (p.text(id) == "1")) p.set("general.tourButton", frame::Json(p.text(id) != "1"));
+    // and so are View > MIDI In / Out Display and "Hide" in the lights' own menu
+    if (id == "view.midiio" && p.flag(id) == (p.text("ui.hide.transport.midi") == "1")) fArr->hideControl("transport.midi", !p.flag(id));
+    else if (id == "ui.hide.transport.midi" && p.flag("view.midiio") == (p.text(id) == "1")) p.set("view.midiio", frame::Json(p.text(id) != "1"));
+    if (id == "midi.sync.out") midiLightsPlace();
   });
+  fCtl->hub().onMidi = [this](bool out) { fArr->midiLight(out); };
+  fCtl->hub().appPaint[&fCtl] = [this] { midiLightsPlace(); };
+  fArr->midiClockSent = [] { return rest::syncSent(); };
+  midiLightsPlace();
 
   // ---- Project: backups at each save, snapshots, autosave
   // (the hooks belong to every Song: they are cleared with the app)
