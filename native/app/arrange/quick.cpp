@@ -308,7 +308,7 @@ bool ArrTimeline::quickDown(const PointerEvent& e, SkPoint p) {
     fBox = SkRect::MakeEmpty();
     return true;
   }
-  if (fS->tool == Tool::Listen) { listenDown(p); return true; }
+  if (fS->toolNow() == Tool::Listen) { listenDown(p); return true; }
   return false;
 }
 

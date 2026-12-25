@@ -3,8 +3,7 @@
 Ilja, 24 Dec 2026: "for people that come from other programs, it might be easier to use shortcuts that are based from
 FL Studio or Pro Tools or Logic. So you should be able to turn it on in the settings, and it has to work flawlessly."
 
-**Settings > General > Help on screen > Shortcuts like** (`keys.set`), and the same choice at the top of the Keyboard
-shortcuts window. Fortuan (the start), Ableton Live, Bitwig Studio, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason,
+**Settings > Shortcuts > Shortcuts like** (`keys.set`), over the list of every command with its keys. Fortuan (the start), Ableton Live, Bitwig Studio, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason,
 Studio One. Fortuan's own keys are in [shortcuts.md](shortcuts.md).
 
 ## How a set works
@@ -14,9 +13,9 @@ Studio One. Fortuan's own keys are in [shortcuts.md](shortcuts.md).
 - A command that a set names has the keys of the set and no others. Every other command keeps Fortuan's key where the set
   leaves that key free. The palette and this list of keys never go without a key.
 - A key that does something in that DAW and nothing in Fortuan is **quiet** (`?` in the table): a short message says what is
-  missing. It never runs Fortuan's own command on that key, which would surprise the hands. The shortcuts window lists the
+  missing. It never runs Fortuan's own command on that key, which would surprise the hands. The list in Settings > Shortcuts has the
   quiet keys at the end, under "In Logic Pro, not in Fortuan".
-- Keys a person changed by hand lie on top (`workshop::rebase`). They stay when the set changes. "Reset all" goes back to the
+- Keys a person changed by hand lie on top (`workshop::rebase`). They stay when the set changes. "Reset all keys…" goes back to the
   keys of the set that is on.
 - Menus and tooltips show the key that works now: a menu entry names its command (`shortcut = "=clip.split"`,
   `Window::menuKey`), never a key in its text.

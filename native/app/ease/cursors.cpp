@@ -97,6 +97,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::PaintCopies: case G::DrawClip: return Cursor::Pen;
     default: break;
   }
+  const ArrangeScreen::Tool tool = fS->toolShown();
+  if (const int i = fS->moreLit(); i >= 0) mods &= ~fS->moreTools()[(size_t)i].on.mods;  // these keys only call the tool
   if (fS->chopDrag) return Cursor::SizeV;
   if (fS->zoomKey || fS->zoomOnce) return Cursor::Cross;
   if (fS->range.on())
@@ -106,12 +108,17 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
-  if (std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) return Cursor::SizeH;  // the playhead can be grabbed
-  if (fS->tool == ArrangeScreen::Tool::Listen) return h.zone == ArrHit::None ? Cursor::SizeH : Cursor::Point;
-  if (fS->tool == ArrangeScreen::Tool::Pencil) return Cursor::Pen;
-  if (h.zone == ArrHit::None) return Cursor::Grab;  // empty room: drag to move around
-  if (fS->tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
-  if (fS->tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;
+  const bool added = fS->moreLit() >= 0 && tool != ArrangeScreen::Tool::Pointer;
+  if (!added && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) return Cursor::SizeH;  // the playhead can be grabbed
+  if (tool == ArrangeScreen::Tool::Listen) return h.zone == ArrHit::None ? Cursor::SizeH : Cursor::Point;
+  if (tool == ArrangeScreen::Tool::Pencil) return Cursor::Pen;
+  if (tool == ArrangeScreen::Tool::Marquee) return Cursor::Cross;
+  if (h.zone == ArrHit::None) return added && tool == ArrangeScreen::Tool::Scissors ? Cursor::Scissors : Cursor::Grab;  // empty room: drag to move around
+  if (tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
+  if (tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;
+  if (tool == ArrangeScreen::Tool::Eraser) return Cursor::No;
+  if (tool == ArrangeScreen::Tool::Mute || tool == ArrangeScreen::Tool::Glue) return Cursor::Point;
+  if (tool == ArrangeScreen::Tool::Fade) return Cursor::Curve;
   if (h.clip >= 0 && h.clip < (int)fS->song()->tracks[(size_t)h.track].clips.size() && fS->song()->tracks[(size_t)h.track].clips[(size_t)h.clip].held && !((mods & kShift) && h.zone == ArrHit::Body && !(mods & kAlt))) return Cursor::None;  // locked: the plain arrow
   if (slipKey(mods)) return Cursor::SizeH;  // what is in the clip moves
   if (h.zone == ArrHit::BlendMid && (mods & (kShift | kPrimary))) return (mods & kShift) ? Cursor::Copy : Cursor::Move;
@@ -169,6 +176,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Bend: case G::Box: case G::Paint: case G::Slice: case G::Zoom: return Cursor::Cross;
     default: break;
   }
+  if (fR->shownAdded() >= 0) mods &= ~fMoreMods;  // these keys only call the tool
   if (const char o = overAt(p)) return o == 'l' || o == 'r' ? Cursor::SizeH : o == 'c' ? Cursor::Grab : Cursor::Point;
   if (braceAt(p) || loopHotAt(p)) return Cursor::SizeH;
   if (fR->velLane && p.x() >= KEYW && lineAt(p) >= 0) return Cursor::Move;
@@ -179,7 +187,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
   const int hit = noteAt(p);
   if (velocityAt(hit, mods)) return Cursor::SizeV;
   if (int n; glideDotAt(p, &n) >= 0) return Cursor::Move;
-  switch (fR->tool) {
+  switch (fR->toolShown()) {
     case T::Hand: return Cursor::Grab;
     case T::Slide: return Cursor::Cross;
     case T::Velocity: return hit >= 0 ? Cursor::SizeV : Cursor::Arrow;

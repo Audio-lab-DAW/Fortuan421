@@ -35,6 +35,7 @@ struct Icon {
   std::vector<IconPart> parts;
 };
 void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col);
+const Icon& chevronIcon();  // the small arrow of a button with a list
 
 // a button drawn in the page's look (its label child stays hidden; Button keeps clicks, keys, tips and on/off)
 class WebButton : public Button {

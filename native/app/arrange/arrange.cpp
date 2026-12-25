@@ -1385,6 +1385,8 @@ void ArrangeScreen::setBpm(double v) {
   fSong->setBpm(v, live);
   fOrbit->beat(fBeat, fSong.get());
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
+  // set from elsewhere (tap tempo, a controller): the number in the bar shows it at once
+  if (!live && !fTempo->editing() && std::fabs(fTempo->value() - tempoShown(fBeat)) > 1e-9) fTempo->setValue(tempoShown(fBeat));
 }
 void ArrangeScreen::toggleTrack(int t, const char* key) {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return;

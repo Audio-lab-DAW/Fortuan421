@@ -22,7 +22,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## The flat theme (24 Dec 2026)
 
 - A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the
-  side strip to the controls (`DevicePanel::paint`); the controls stand on the panel, with no card around them.
+  side strip to the controls (`DevicePanel::paint`). A thin rounded line stands around the controls (`ParamCard`), and the
+  presets with their arrows are one dark box (`PresetPill`), as in the other themes: Ilja, 25 Dec 2026, "otherwise, it
+  looks too empty". The show / hide pair is exactly as high as that box (`TwinButton::kH`).
 - A picture paints its ground with `wellGround(own)`, never a black of its own, or a rectangle shows in the well. Boxes ask
   `cornered(rect, own)`, greys `flatPage(own)` (`inst_pics_kit.h` brings all three). Colours that say something stay.
 - To look at them: `fortuan_native_devices_test --out DIR --flat` draws every device at two pixels a point in 25 seconds;

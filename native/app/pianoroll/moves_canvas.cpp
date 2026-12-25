@@ -13,7 +13,7 @@ using pr::Warp;
 // ---- velocity on the note: Cmd + Option (Ctrl + Alt) and drag up or down
 bool PrCanvas::velocityAt(int hit, uint32_t mods) const {
   using T = PianoRoll::Tool;
-  const T t = fR->tool;
+  const T t = fR->toolNow();
   return hit >= 0 && (mods & (kPrimary | kCtrl)) && (mods & kAlt) && !(mods & kShift) && (t == T::Select || t == T::Draw || t == T::Paint || t == T::Hand || t == T::Slide);
 }
 
