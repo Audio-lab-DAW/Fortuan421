@@ -29,8 +29,8 @@ constexpr double kPi = 3.14159265358979323846;
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
                           {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
-                          {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},
-                          {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},
+                          {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},  // colour: as below
+                          {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},  // colour: as below
                           {"morph", "Morph pad", 0xffff9ecb}};  // colour: each kind of modulator keeps its own in every theme
 const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
