@@ -282,7 +282,7 @@ int main(int argc, char** argv) {
     r.frames(120);
     check(C->keeps && (C->turned() > t) == (C->keeps() == ui::CaptureButton::Mix), "the song plays: the reel turns when Capture keeps the mix");
   }
-  for (const char* l : {"faders", "bars", "line", "volume"}) {
+  for (const char* l : {"faders", "bars", "line", "volume", "sliders"}) {
     r.app->frame().prefs.set("look.mixerButton", frame::Json(l));
     r.frames(30);
     check(M->look == ui::MixerButton::lookOf(l) && std::fabs(M->winRect().width() - M->room()) < 1, std::string("Mixer button: ") + l);
@@ -301,11 +301,39 @@ int main(int argc, char** argv) {
   std::set<int> seen;
   for (int i = 0; i < 90; ++i) { r.frames(1); seen.insert(M->level(0)); }
   check(seen.size() > 5, "Line: it moves with the song (" + std::to_string(seen.size()) + " lengths in 90 frames)");
-  r.press(mid(M));
-  check(!A->mixer()->hidden(), "it opens the Mixer");
-  bar("bar-mixer-open");
-  r.press(mid(M));
-  check(A->mixer()->hidden(), "and closes it");
+  r.app->frame().prefs.set("look.mixerButton", frame::Json("sliders"));
+  r.frames(5);
+  {  // the three sliders (Ilja's pick M7, closing = M8)
+    auto y = [&](int i) { return M->pose().y[i]; };
+    auto rests = [&] { bool ok = M->move() == ui::SlidersMove::None && M->pose().bend == 0; for (int i = 0; i < 3; ++i) ok = ok && std::fabs(y(i) - ui::SlidersPose::kRest[i]) < 0.01f; return ok; };
+    r.frames(120);
+    check(rests(), "three sliders: they stand still by themselves");
+    r.press(mid(M));
+    check(!A->mixer()->hidden(), "it opens the Mixer");
+    check(M->move() == ui::SlidersMove::Open, "the sliders move when it opens");
+    r.frames(15);
+    check(!rests(), "they are on their way");
+    bar("bar-mixer-open");
+    r.frames(120);
+    check(rests(), "and stand still again");
+    A->mixerFader(0, 1.f);
+    r.frames(30);
+    check(std::fabs(y(0) - ui::SlidersPose::kUp) < 0.3f && std::fabs(y(2) - ui::SlidersPose::kRest[2]) < 0.01f, "the first track's fader takes the first slider with it");
+    A->mixerFader(-1, 0.f);
+    r.frames(30);
+    check(std::fabs(y(0) - ui::SlidersPose::kDown) < 0.3f && std::fabs(y(1) - ui::SlidersPose::kDown) < 0.3f && std::fabs(y(2) - ui::SlidersPose::kDown) < 0.3f, "the master takes all three");
+    bar("bar-mixer-fader");
+    r.frames(150);
+    check(rests(), "let go: back in their places");
+    r.press(mid(M));
+    check(A->mixer()->hidden(), "and closes it");
+    check(M->move() == ui::SlidersMove::Close, "closing plays the streams");
+    float most = 0;
+    for (int i = 0; i < 60; ++i) { r.frames(1); most = std::max(most, M->pose().bend); if (i == 40) bar("bar-mixer-closing"); }
+    check(most > 0.95f, "they run together into one");
+    r.frames(120);
+    check(rests(), "and are three sliders again");
+  }
   A->cpuMeter()->read = [] { return 37.0; };
   A->cpuMeter()->set(37);
   bar("bar-cpu");

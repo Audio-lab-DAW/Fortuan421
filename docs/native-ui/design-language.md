@@ -313,6 +313,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 | Settings | the logo (settings_mark.cpp) | the wave runs while the pointer is on it, and softly for 2.4 s about twice a minute |
 | Assistant | the axolotl | blinks, looks around, its gills wave: 2.8 s, three or four times a minute |
 | Keyboard window | hollow keys | a key fills while its note is held, from any keyboard or pad |
+| Mixer | three upright sliders, hollow rings (`drawSliders`; `look.mixerButton`) | once under the pointer and when the Mixer opens; when it closes they run together into one stream and come out of it again (1.7 s); while a fader is moved in the Mixer the slider of its third of the tracks goes with it, the master takes all three |
 | Low latency | solid bolt | two faint streaks every three seconds, only while the mode acts |
 | Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
 | Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |

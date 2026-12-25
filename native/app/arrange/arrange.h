@@ -399,6 +399,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // to ask again. may = the app is in front and somebody is there
   double nowAndThen(double clock, bool may);
   std::function<void()> onNowAndThen;                      // ask again now: Low latency mode went on
+  void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
   void partsMenu(LocatorLcd* l, SkPoint at);

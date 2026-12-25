@@ -166,6 +166,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
 void ArrangeScreen::toggleMixer() {
   fMixer->open(fMixer->hidden());
   fMixerBtn->setOn(!fMixer->hidden());
+  static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
   if (onState) onState();
 }
 

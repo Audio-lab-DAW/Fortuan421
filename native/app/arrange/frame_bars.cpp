@@ -2003,6 +2003,10 @@ void ArrangeScreen::mixerLook(const std::string& id) {
   if (fTransport) fTransport->relayout();
 }
 
+void ArrangeScreen::mixerFader(int track, float pos) {
+  if (fMixerBtn) static_cast<MixerButton*>(fMixerBtn)->faderMoved(track, fSong ? (int)fSong->tracks.size() : 1, pos);
+}
+
 void ArrangeScreen::captureChanged() {
   fCapture->refresh();
   uint32_t keys = 0;

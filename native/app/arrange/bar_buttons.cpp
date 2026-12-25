@@ -13,6 +13,7 @@ namespace fn::ui {
 
 namespace {
 constexpr float kH = 16;  // the picture's height
+constexpr int kSide = 32;  // the level beside the three sliders: 16 points in half points
 constexpr int kLine = 88;  // the level line: 44 points in half points, -40..0 dB, so that every beat is seen to move
 constexpr SkColor kLevel = 0xff3ecf8e, kLoud = 0xfff5c84c, kOver = 0xffff6b6b;
 
@@ -41,6 +42,7 @@ MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebBut
 
 void MixerButton::hoverChanged() {
   WebButton::hoverChanged();
+  if (hovered() && enabled() && fMove == SlidersMove::None) begin(SlidersMove::Hover);
   const bool out = hovered() && enabled() && !(onFn ? onFn() : fOn);  // the open Mixer has nothing left to show
   if (!fPeek.aim(out ? 1.f : 0.f, out ? 0.2 : 0.16)) return;
   if (Tween::instant) { fPeek.end(); invalidate(); return; }
@@ -49,16 +51,82 @@ void MixerButton::hoverChanged() {
 
 bool MixerButton::tick(double now) {
   fNow = now;
-  const bool run = fPeek.step(now);
-  invalidate();
-  return run;
+  const bool peeked = fPeek.w.running(now) || fPeek.pend, run = fPeek.step(now), moves = stepSliders(now);
+  if (peeked || run) invalidate();
+  return run || moves;
+}
+
+void MixerButton::stilled() {
+  fPeek.end();
+  fMove = SlidersMove::None;
+  for (int i = 0; i < 3; ++i) fFollow[i] = 0, fHold[i] = -1;
+  fLast = fDrawn = -1;
+}
+
+void MixerButton::begin(SlidersMove m) {
+  if (look != Look::Sliders || Tween::instant || !window()) return;
+  if (m == SlidersMove::Hover && MovingButton::calm) return;
+  fMove = m;
+  fMoveAt = -1;
+  fT = 0;
+  animate();
+}
+
+void MixerButton::windowMoved(bool open) { begin(open ? SlidersMove::Open : SlidersMove::Close); }
+
+void MixerButton::faderMoved(int track, int tracks, float pos) {
+  if (look != Look::Sliders || Tween::instant || !window()) return;
+  const int one = track < 0 ? -1 : std::clamp(track * 3 / std::max(tracks, 1), 0, 2);
+  for (int i = 0; i < 3; ++i)
+    if (one < 0 || one == i) fPos[i] = std::clamp(pos, 0.f, 1.f), fHold[i] = 0;
+  animate();
+}
+
+bool MixerButton::stepSliders(double now) {
+  const float dt = fLast < 0 ? 0.f : (float)std::min(now - fLast, 0.1);
+  fLast = now;
+  const bool was = fMove != SlidersMove::None;
+  if (was) {
+    if (fMoveAt < 0) fMoveAt = now;
+    fT = (float)(now - fMoveAt);
+    if (fT >= slidersLength(fMove)) fMove = SlidersMove::None;
+  }
+  bool busy = fMove != SlidersMove::None, follows = false;
+  for (int i = 0; i < 3; ++i) {
+    if (fHold[i] == 0) fHold[i] = now + 0.7;
+    const bool with = fHold[i] > now;
+    if (!with) fHold[i] = -1;
+    follows = follows || with || fFollow[i] > 0;
+    fFollow[i] = std::clamp(fFollow[i] + (with ? dt / 0.09f : -dt / 0.3f), 0.f, 1.f);
+    busy = busy || with || fFollow[i] > 0;
+  }
+  if (!busy) { fLast = fDrawn = -1; if (was || follows) invalidate(slidersBox()); return false; }
+  if (fDrawn < 0 || now - fDrawn >= 0.03) { fDrawn = now; invalidate(slidersBox()); }
+  return true;
+}
+
+SlidersPose MixerButton::pose() const {
+  SlidersPose p = slidersAt(fMove, fT);
+  for (int i = 0; i < 3; ++i) {
+    const float k = fFollow[i] * fFollow[i] * (3 - 2 * fFollow[i]);
+    p.y[i] += (SlidersPose::kDown + (SlidersPose::kUp - SlidersPose::kDown) * fPos[i] - p.y[i]) * k;
+    p.bend *= 1 - k;
+  }
+  return p;
+}
+
+// the picture's place; the level stands right of it
+SkRect MixerButton::slidersBox() const {
+  const SkRect b = bounds();
+  return SkRect::MakeXYWH(std::round(b.centerX() - 15), std::round(b.centerY() - 9), 22, 18);
 }
 
 MixerButton::Look MixerButton::lookOf(const std::string& id) {
-  return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : Look::Line;
+  return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : id == "line" ? Look::Line : Look::Sliders;
 }
 
 float MixerButton::room(bool narrow) const {
+  if (look == Look::Sliders) return narrow ? 40 : 48;
   if (look == Look::Line) return narrow ? 46 : 58;  // the name stays
   if (look == Look::Volume) return narrow ? 48 : 88;
   return narrow ? 38 : 76;
@@ -70,7 +138,10 @@ void MixerButton::wake(double) { fS->settleMaster(); invalidate(); }
 void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
   if (look == Look::Volume) return;
   bool moved = false;
-  if (look == Look::Line) {
+  if (look == Look::Sliders) {
+    moved = fall(fLr[0], steps(l, kSide, 40));
+    moved = fall(fLr[1], steps(r, kSide, 40)) || moved;
+  } else if (look == Look::Line) {
     moved = fall(fLr[0], steps(l, kLine, 40), 4);
     moved = fall(fLr[1], steps(r, kLine, 40), 4) || moved;
   } else {
@@ -79,6 +150,7 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
     for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
   }
   if (!moved) return;
+  if (look == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top(), 8, s.height())); return; }
   if (look != Look::Line) { invalidate(); return; }
   // The two fine lines only. The whole button was asked for 30 times a second, and its area has the room over it for the
   // sheet that peeks out, which reaches out of the bar (benchmark B1, 24 Dec 2026).
@@ -112,6 +184,16 @@ void MixerButton::paint(SkCanvas* c, const Ctx& x) {
   const int weight = flat && !on ? 400 : 600;
   const float cy = b.centerY(), top = std::round(cy - kH / 2);
   auto word = [&](const std::string& s, float at, float y, float size, SkColor col) { utf8::draw(c, s, at, y, x.text.inter(weight, size), fillP(col)); };
+  if (look == Look::Sliders) {
+    const SkRect s = slidersBox();
+    drawSliders(c, SkRect::MakeXYWH(s.left(), cy - 8, s.width(), 16), pose(), text);
+    for (int k = 0; k < 2; ++k) {  // the master's left and right level beside them
+      const float l = s.right() + 3 + k * 3.f, h = fLr[k] * kH / kSide;
+      round(c, SkRect::MakeXYWH(l, top, 2, kH), 1, quiet);
+      if (h > 0) round(c, SkRect::MakeLTRB(l, top + kH - h, l + 2, top + kH), 1, fLr[k] >= kSide ? kOver : fLr[k] > kSide * 0.925f ? kLoud : kLevel);
+    }
+    return;
+  }
   if (look == Look::Line) {
     // the name, and the master's left and right level as two fine lines under it
     word(fLabel->text(), std::round(b.centerX() - utf8::width(x.text.inter(weight, 11), fLabel->text()) / 2), cy + 1.5f, 11, text);

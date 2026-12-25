@@ -329,6 +329,66 @@ void CurveButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor in
   c->drawCircle(end.x() + 2.4f, end.y(), on ? 2.9f : 2.3f, dot);
 }
 
+// ============================================================================================ the Mixer's sliders
+
+double slidersLength(SlidersMove m) { return m == SlidersMove::Close ? 1.7 : m == SlidersMove::Open ? 1.0 : 0.9; }
+
+SlidersPose slidersAt(SlidersMove m, float t) {
+  SlidersPose p;
+  if (m == SlidersMove::None) return p;
+  const float u = std::clamp(t / (float)slidersLength(m), 0.f, 1.f);
+  static constexpr float kWay[3] = {-1, 1, -1};  // the outer two go up while the middle one goes down
+  for (int i = 0; i < 3; ++i) {
+    const float rest = SlidersPose::kRest[i], late = i * 0.08f;
+    if (m == SlidersMove::Close) {
+      // up to the spring of its stream, down with it into the one, and out of that again to its place
+      const float up = soft(u / 0.2f), in = std::clamp((u - 0.2f - late) / 0.34f, 0.f, 1.f), out = soft((u - 0.68f - late * 0.7f) / 0.2f);
+      p.y[i] = way(way(way(rest, 3, up), 21, in * in * (1.6f - 0.6f * in)), rest, out);
+    } else {
+      const float s = std::clamp((u - late) / (1 - 2 * 0.08f), 0.f, 1.f), size = m == SlidersMove::Open ? 6.5f : 3.6f;
+      p.y[i] = std::clamp(rest + kWay[i] * size * std::sin(s * 2 * kPi) * (1 - 0.45f * s), SlidersPose::kUp, SlidersPose::kDown);
+    }
+  }
+  if (m == SlidersMove::Close) p.bend = soft(u / 0.22f) - soft((u - 0.64f) / 0.26f);
+  return p;
+}
+
+void drawSliders(SkCanvas* c, const SkRect& r, const SlidersPose& p, SkColor ink) {
+  constexpr float kTop = 1.5f, kJoin = 14, kEnd = 22.5f, kMid = SlidersPose::kWide / 2;
+  Field f(c, r, SlidersPose::kWide);
+  const float b = std::clamp(p.bend, 0.f, 1.f), ring = way(3, 2.3f, b);
+  SkPoint at[3];
+  SkPath line[3];
+  for (int i = 0; i < 3; ++i) {
+    const float x = 4.5f + 9.5f * i, to = way(x, kMid, b);
+    SkPathBuilder pb;
+    pb.moveTo(x, kTop);
+    pb.cubicTo(x, 8, to, 7, to, kJoin);
+    pb.lineTo(to, kEnd);
+    line[i] = pb.detach();
+    // the place on the line at the ring's height: the curve goes down all the way, so halving finds it
+    float lo = 0, hi = 1;
+    auto bez = [](float a, float b1, float c1, float d, float t) { const float q = 1 - t; return q * q * q * a + 3 * q * q * t * b1 + 3 * q * t * t * c1 + t * t * t * d; };
+    for (int k = 0; k < 14; ++k) { const float m = (lo + hi) / 2; (bez(kTop, 8, 7, kJoin, m) < p.y[i] ? lo : hi) = m; }
+    at[i] = {p.y[i] >= kJoin ? to : bez(x, x, to, to, lo), p.y[i]};
+  }
+  {
+    SkAutoCanvasRestore open(c, true);  // the rings are hollow: no line runs through them, until they are drops
+    if (b < 0.98f)
+      for (const SkPoint& a : at) {
+        SkPathBuilder hole;
+        hole.addCircle(a.x(), a.y(), ring);
+        c->clipPath(hole.detach(), SkClipOp::kDifference, true);
+      }
+    for (const SkPath& l : line) c->drawPath(l, round(ink, 1.8f));
+    if (b > 0.02f) c->drawLine(kMid, kJoin, kMid, kEnd, round(withAlpha(ink, soft(b * 3 - 2)), 3));  // the one is thicker
+  }
+  for (const SkPoint& a : at) {
+    if (b > 0.02f) c->drawCircle(a.x(), a.y(), ring, fillP(withAlpha(ink, b)));
+    c->drawCircle(a.x(), a.y(), ring, round(ink, 1.8f));
+  }
+}
+
 // ============================================================================================ the assistant
 
 void drawAxolotl(SkCanvas* c, const SkRect& r, SkColor ink, float t) {
