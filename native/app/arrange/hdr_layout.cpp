@@ -1,3 +1,4 @@
+#include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "core/safe_text.h"
 #include "arrange/hdr_layout.h"
@@ -416,6 +417,19 @@ void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, 
 }
 }  // namespace
 
+static SkColor signInk(Sign s) { return s == Sign::Mic ? pageTheme().rec : pageTheme().accent; }
+
+void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g) {
+  const float h = std::min(24.f, std::min(box.width(), box.height()) * 0.7f);
+  drawSign(c, g.sign, {box.centerX() - signWidth(g.sign, h) / 2, box.centerY() - h / 2}, h, signInk(g.sign), g.turned, g.value);
+}
+
+float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g) {
+  const float h = std::min(15.f, r.height() - 2);
+  drawSign(c, g.sign, {left, r.centerY() - h / 2}, h, signInk(g.sign), g.turned, g.value);
+  return signWidth(g.sign, h) + 5;
+}
+
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line) {
   const float a = down * 1.5707963f, cs = std::cos(a) * size, sn = std::sin(a) * size;
   auto P = [&](float x, float y) { return SkPoint{at.x() + x * cs - y * sn, at.y() + x * sn + y * cs}; };
@@ -487,6 +501,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
         for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f; c->drawLine(l + rr - std::cos(a) * rr, cy - std::sin(a) * rr, l + rr + std::cos(a) * rr, cy + std::sin(a) * rr, fp); }
         l += rr * 2 + 4;
       }
+      if (s.sign.on) l += signBefore(c, l, r, s.sign);
       std::string n = s.name;
       if (textW(x, n, size) > r.right() - l) {
         while (!n.empty() && textW(x, n + "...", size) > r.right() - l) utf8::pop(n);

@@ -36,6 +36,7 @@ struct PicHandle {
   bool view = false;               // it only changes how the picture is looked at: the song and the sound hear nothing of it
   bool button = false;             // it works while it is held: set() with p = (1, 0) on the press, p = (0, 0) when it is let go
   bool click = false;              // let go without a pull, it is a click on the picture there (InstPic::tap)
+  std::function<void(DeviceState&)> letGo;  // it is there only while it is held: what its values are again when the mouse lets go
 };
 
 // what the picture's own buttons and the pen keep between two paints (not in the song)
@@ -99,6 +100,9 @@ struct InstPic {
   // the buttons beside it ("c:@tools" in its design line) and its right-click menu; tool does one: true: the state changed, keys: what
   const std::vector<PicTool>* tools = nullptr;
   bool (*tool)(const DeviceDef&, DeviceState&, const std::string& id, std::vector<std::string>& keys) = nullptr;
+  // its tools "copy" and "paste": what it shows as a short text, and back (false: the text is none of its)
+  std::string (*code)(const DeviceState&) = nullptr;
+  bool (*fromCode)(DeviceState&, const std::string& text, std::vector<std::string>& keys) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)
@@ -106,6 +110,7 @@ void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector
 void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament, Monolith, Lattice, Topograph, Piano (inst_pics4.cpp)
 void addPics5(std::map<std::string, InstPic>& o);  // Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (inst_pics5.cpp)
 void addPics6(std::map<std::string, InstPic>& o);  // Ballistic (inst_pics6.cpp)
+void addPics7(std::map<std::string, InstPic>& o);  // the creative instruments of group G5: Starlings (inst_pics7.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);

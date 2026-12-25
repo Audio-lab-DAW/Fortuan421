@@ -7,12 +7,16 @@
 
 #include "arrange/quick.h"
 #include "arrange/lane_hand.h"
+#include "arrange/live_row.h"
+#include "arrange/live_stage.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
 #include "arrange/sections.h"
 #include "arrange/takes.h"
 #include "devices/catalog.h"
+#include "devices/dev_mods.h"
 #include "devices/dock.h"
+#include "devices/sigil.h"
 #include "devices/song_link.h"
 #include "mixer/mixer.h"
 #include "pianoroll/note_bars.h"
@@ -123,7 +127,7 @@ void pick(Screen& A, std::vector<std::pair<int, int>> v) {
 // the real devices of a track, along the bottom of the stage
 dev::DevicesDock* gDevices = nullptr;
 dev::DevicesDock* devicesOf(Screen& A) { return gDevices && ui::View::alive(gDevices) && gDevices->window() == A.window() ? gDevices : nullptr; }
-void openDevices(Screen& A, int t) {
+void openDevices(Screen& A, int t, const std::function<void(dev::DevicesDock&)>& tie = {}) {
   struct Ground : ui::View { void paint(SkCanvas* c, const ui::Ctx& x) override { SkPaint p; p.setColor(x.th.bg); c->drawRect(bounds(), p); } };
   auto g = std::make_unique<Ground>();
   const SkSize w = A.window()->size();
@@ -131,8 +135,65 @@ void openDevices(Screen& A, int t) {
   g->width(w.width()).height(h);
   dev::DevicesDock* D = gDevices = g->add<dev::DevicesDock>();
   A.window()->openLayer(std::move(g), {0, w.height() - h}, false, false);
+  if (tie) tie(*D);
   D->setTracks(dev::tracksAndMaster(A.song()->value()));
   D->setTrack(t);
+}
+// the drums' Drive with these modulators, the first one open; the real devices write into the song as in the app
+void openModulators(Screen& A, std::initializer_list<const char*> types) {
+  song::Song* S = A.song();
+  if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) S->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+  std::vector<fm::Value> m;
+  for (const char* t : types) m.push_back(fm::objWith(dev::ModulatorsView::modNew(t, "tips-fx"), fm::key("id"), fm::Value::str("tips-m" + std::to_string(m.size() + 1))));
+  S->setTrackDevices(kDrums, "mods", fm::makeArr(std::move(m)), false);
+  A.edited(false);
+  fm::ObjBuilder v;
+  v.set(fm::key("open"), fm::Value::boolean(true));
+  v.set(fm::key("ed"), fm::Value::str("tips-m1"));
+  S->setViewValue("devMods", fm::objWith(fm::emptyObj(), fm::key(S->tracks[kDrums].id + "/tips-fx"), v.build()));
+  auto again = [&A] { if (dev::DevicesDock* D = devicesOf(A)) D->setTracks(dev::tracksAndMaster(A.song()->value())); };
+  A.onSongChanged = again;
+  openDevices(A, kDrums, [&A, again](dev::DevicesDock& D) {
+    D.viewValue = [&A](const char* k) { return A.song()->viewValue(k); };
+    D.setViewValue = [&A](const char* k, fm::Value x) { A.song()->setViewValue(k, std::move(x)); };
+    D.mods = [&A, again](int t, fm::Value x, bool done) { A.modsEdited(t, std::move(x), done); if (done) again(); };
+    D.write = [&A, again](int t, const char* k, fm::Value x, bool reload) { if (A.song()->setTrackDevices(t, k, std::move(x), false)) { A.edited(reload); again(); } };
+    D.seconds = [&A](double b) { return A.song()->tempo.secOf(b); };
+    D.look = [&A](const std::string& pid) {
+      const auto k = A.knobLook(pid);
+      ui::DialLook l;
+      l.lane = k.lane; l.on = k.on; l.v = (float)k.v;
+      l.mod = k.mod.any; l.lo = (float)k.mod.lo; l.hi = (float)k.mod.hi; l.live = k.mod.live; l.now = (float)k.mod.now;
+      l.shown = k.mod.shown; l.wave = k.mod.wave;
+      for (int i = 0; i < ui::DialLook::kWave; ++i) l.w[i] = k.mod.w[i];
+      l.color = ui::pageC(0xff4cc9f0);
+      return l;
+    };
+  });
+}
+dev::ModulatorsView* openMod(Screen& A) {
+  dev::DevicesDock* D = devicesOf(A);
+  dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr;
+  return p && p->modsColumn() ? p->modsColumn()->controls() : nullptr;
+}
+fm::Value modOf(Screen& A, size_t i) { return A.song()->trackValue(kDrums).get("mods").at(i); }
+At modDial(const char* key) {
+  return [=](Screen& A) { dev::ModulatorsView* M = openMod(A); const ui::View* d = M ? M->dial(key) : nullptr; return d ? d->winRect().center() : A.window()->pointerPos(); };
+}
+// a control by the beginning of its help line, inside the view of that name ("" = anywhere)
+const ui::View* hinted(const ui::View* v, const std::string& in, const std::string& tip, bool inside) {
+  if (v->hidden()) return nullptr;
+  inside = inside || in.empty() || v->describe() == in;
+  if (inside && v->tip.rfind(tip, 0) == 0 && v->bounds().width() > 4) return v;
+  for (auto& k : v->children()) if (const ui::View* f = hinted(k.get(), in, tip, inside)) return f;
+  return nullptr;
+}
+At control(const char* in, const char* tip) {
+  return [=](Screen& A) { for (ui::View* l : A.window()->layers()) if (const ui::View* v = hinted(l, in, tip, false)) return v->winRect().center(); return A.window()->pointerPos(); };
+}
+// a place in the Sigil's picture, -1 .. 1 both ways
+At inSigil(double x, double y) {
+  return [=](Screen& A) { dev::ModulatorsView* M = openMod(A); return M && M->sigil() ? [&] { const SkPoint p = M->sigil()->toView(x, y); return inWin(M->sigil(), p.x(), p.y()); }() : A.window()->pointerPos(); };
 }
 At section(int i) { return [=](Screen& A) { const SkRect r = A.sectionRow->sectionRect(i); return inWin(A.sectionRow, r.centerX(), r.centerY()); }; }
 
@@ -221,6 +282,35 @@ void openMelody(Screen& A) {
 At curveDot(float dx, float dy) {
   return [=](Screen& A) { const ui::PrCanvas* C = A.pianoRoll()->canvas(); const SkPoint d = C->curveDot(); return inWin(C, d.x() + dx, d.y() + dy); };
 }
+// ---- Live: a song of two parts; its Stage window under the first tracks, with their faders in sight
+void twoParts(Screen& A) {
+  song::Song* S = A.song();
+  S->addSection("Verse", 0, 8);
+  S->addSection("Chorus", 8, 8);
+  S->nameParts();
+  A.edited(false);
+}
+int partNow(Screen& A) { return A.song()->partById(A.livePlay().part()); }
+void launch(Screen& A, int part) { A.livePlay().launch(A.song()->sections[(size_t)part].id, A.beatNow()); }
+std::string knob(Screen& A, int t, const char* k) { return "t:" + A.song()->tracks[(size_t)t].id + ":" + k; }
+void onStage(Screen& A) {
+  twoParts(A);
+  A.livePlay().setOn(true, 0);
+  if (ui::LiveStage* W = ui::openStage(&A)) {
+    const SkSize w = A.window()->size();
+    W->setSize(ui::LiveStage::kMinW, ui::LiveStage::kMinH);
+    A.window()->standLayer(W, {(w.width() - ui::LiveStage::kMinW) / 2, w.height() - ui::LiveStage::kMinH - 6}, false);
+  }
+}
+// a place in one of the Stage window's views
+At stagePart(const ui::View* (*of)(const ui::LiveStage&), float fx, float fy) {
+  return [=](Screen& A) {
+    const ui::LiveStage* W = ui::stageOf(&A);
+    if (!W) return A.window()->pointerPos();
+    const ui::View* v = of(*W);
+    return inWin(v, v->bounds().width() * fx, v->bounds().height() * fy);
+  };
+}
 
 // types into the field that has the keyboard, letter by letter
 void type(Act& a, const char* t) {
@@ -232,7 +322,7 @@ At noteMark(int t, int ci) {
 void enter(Screen& A) { KeyEvent e; e.key = Key::Enter; A.window()->key(e); }
 
 bool gHeard = false;  // clip.listen: it was the only one while it was held
-const SkSize kTall{1020, 680}, kWide{820, 480}, kMid{680, 400}, kSmall{560, 330};
+const SkSize kStage{980, 700}, kTall{1020, 680}, kDevices{960, 520}, kWide{820, 480}, kMid{680, 400}, kSmall{560, 330};
 constexpr uint32_t P = kPrimary;
 #if defined(__APPLE__)
 constexpr Key kDelete = Key::Backspace;  // the key that says delete on a Mac
@@ -415,6 +505,10 @@ const std::vector<Tip>& all() {
        {{kAlt}, {0, Key::Unknown, "click Solo"}}, kMid, [](Screen& A) { for (int t : {kDrums, kBass}) A.toggleTrack(t, "solo"); },
        [](Act& a) { a.to(button(kVocal, 1)).hold(kAlt).down().up().wait(1.4).down().up().wait(0.6).down().up().hold(0); },
        [](Screen& A) { auto& t = A.song()->tracks; return t[kVocal].solo && !t[kDrums].solo && !t[kBass].solo; }, "track.soloOnly"},
+      {"track.soloMore", "Tracks", "Solo or arm several tracks", "Solo and the record button take one track at a time. Hold the key to keep the others. Settings, Arrange turns it round.",
+       {{P}, {0, Key::Unknown, "click Solo"}}, kMid, {},
+       [](Act& a) { a.click(button(1, 1)).wait(0.6).click(button(2, 1)).wait(0.9).to(button(3, 1)).hold(P).down().up().wait(0.6).hold(0); },
+       [](Screen& A) { auto& t = A.song()->tracks; return !t[1].solo && t[2].solo && t[3].solo; }, "track.soloOther"},
       {"track.together", "Tracks", "Volume and pan of several tracks", "Select tracks, then move the volume or pan of one: the others go along and keep their distance.",
        {{kShift}, {0, Key::Unknown, "click tracks, then drag one volume"}}, kMid, {},
        [](Act& a) { a.click(header(1)).hold(kShift).click(header(3)).hold(0).to(volume(2, 0.75f)).drag(volume(2, 0.35f), 1.6); },
@@ -444,6 +538,14 @@ const std::vector<Tip>& all() {
          a.wait(0.3).click(onRuler(3, 24)).wait(1).run([](Screen& A) { gHeard = A.song()->tracks[kDrums].vol > 0.7; }).click(onRuler(10, 24)).wait(0.6);
        },
        [](Screen& A) { return std::exchange(gHeard, false) && A.song()->mixesOn() && A.song()->tracks[kDrums].vol < 0.6 && A.song()->tracks[kBass].vol < 0.6 && A.song()->tracks[kVocal].vol > 0.7; }, "arr.secMix"},
+      {"live.mix", "Tracks", "A mix for every part of Live", "Right-click a part, Store the mix in this part. Whenever it plays in Live, its levels, pans and Mutes come back.",
+       {{0, Key::Unknown, "right-click a part of Live"}}, kWide,
+       [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Chorus", 8, 8); A.song()->nameParts(); A.edited(false); A.livePlay().setOn(true, 0); A.livePartsChanged(); },
+       [](Act& a) {
+         a.wait(0.5).to(volume(kDrums, 0.75f)).drag(volume(kDrums, 0.3f), 1).wait(0.3);
+         a.to([](Screen& A) { const SkRect r = A.liveRow()->partRect(1); return inWin(A.liveRow(), r.centerX(), r.centerY()); }).down(1, 1).up().wait(0.7).click(words("Store the mix in this part")).wait(1);
+       },
+       [](Screen& A) { const auto& m = A.song()->partMix(1).snap; return m.size() > 4 && A.song()->partMix(0).snap.empty(); }, "live.mix.store"},
       {"fx.difference", "Tracks", "Hear only what an effect changes", "The triangle on an effect plays just what it adds and takes away. A second click and you hear the song again.",
        {{0, Key::Unknown, "click the triangle on an effect"}}, kWide,
        [](Screen& A) {
@@ -455,6 +557,22 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
+      // ---- modulators
+      {"mod.onMod", "Modulators", "Let one modulator move another", "Click Map on a modulator, then a dial of another one: from now on it moves that dial.",
+       {{0, Key::Unknown, "click Map, then a dial"}}, kDevices, [](Screen& A) { openModulators(A, {"lfo", "lfo"}); },
+       [](Act& a) { a.wait(0.5).click(control("modulator LFO 2", "Map")).wait(0.4).click(modDial("amt")).wait(0.2).to(moved(-20, 70), 0.5).wait(1.2); },
+       [](Screen& A) { const fm::Value r = modOf(A, 1).get("routes"); return r.size() == 1 && r.at(0).get("pid").str().find("tips-m1:amt") != std::string_view::npos; }},
+      {"mod.sigilDraw", "Modulators", "Draw a shape for a modulator", "Sigil, Shape, Draw: the line you draw is the way its dot travels. Drag a point to move it.",
+       {{0, Key::Unknown, "draw a line in Sigil's picture"}}, kDevices, [](Screen& A) { openModulators(A, {"sigil"}); },
+       [](Act& a) {
+         a.wait(0.5).click(control("", "The shape, and drawing your own")).wait(0.3).click(control("", "Draw your own shape")).wait(0.3);
+         auto x = [](double t) { return 0.55 * std::sin(t) * (1 + 0.5 * std::cos(3 * t)); };
+         auto y = [](double t) { return 0.55 * std::cos(t) * (1 + 0.5 * std::cos(3 * t)); };
+         a.to(inSigil(x(0) - 0.02, y(0) - 0.13)).down();
+         for (int i = 1; i <= 40; ++i) a.to(inSigil(x(i * 0.157) - 0.02, y(i * 0.157) - 0.13), 0.05);
+         a.up().wait(0.6).click(control("", "Draw your own shape")).wait(1.6);
+       },
+       [](Screen& A) { const fm::Value p = modOf(A, 0).get("p"); return p.get("sa").str() == "own" && p.get("da").size() > 16; }},
       // ---- Mixer
       {"mixer.swipe", "Mixer", "Swipe over channels", "Press Mute, Solo or record on one channel and drag sideways over the others.",
        {{0, Key::Unknown, "drag sideways over the buttons"}}, kWide, [](Screen& A) { A.toggleMixer(); },
@@ -474,6 +592,22 @@ const std::vector<Tip>& all() {
        [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {8, 0.5}, {16, 0.5}, {24, 0.5}}); },
        [](Act& a) { a.to(onLane(kDrums, 8, 0.5)).hold(P | kAlt).drag(moved(0, -26), 1.2).hold(0).wait(0.2).to(onLane(kDrums, 16, 0.5)).hold(P | kAlt).drag(moved(0, -14), 0.9).hold(0); },
        [](Screen& A) { auto& p = curveOf(A, kDrums); return p.size() == 4 && p[1].r > 0.2 && p[2].r > 0.1; }},
+      {"live.lane", "Automation", "Automation that only Live plays", "Show Live automation, in a dial's menu under Live: each part has a line of its own, and it goes round with the part.",
+       {{0, Key::Unknown, "draw in the Live lane"}}, kMid,
+       [](Screen& A) {
+         song::Song* S = A.song();
+         S->addSection("Verse", 0, 8);
+         S->addSection("Chorus", 8, 8);
+         const std::string lane = "p:" + song::kLiveLane + "t:" + S->tracks[kDrums].id + ":vol";
+         S->setLanes(kDrums, {lane});
+         std::vector<song::Pt> p;
+         for (auto [b, v] : {std::pair{0.0, 0.3}, {4.0, 0.8}, {7.9, 0.3}, {8.0, 0.7}, {12.0, 0.4}, {15.9, 0.7}}) { song::Pt q; q.b = b; q.v = v; p.push_back(q); }
+         S->setPoints(kDrums, lane, "", p, false, "Curve");
+         A.view().laneH = 96;
+         A.edited(false);
+       },
+       [](Act& a) { a.to(onLane(kDrums, 4, 0.8)).drag(moved(0, 40), 1).wait(0.3).to(onLane(kDrums, 12, 0.4)).drag(moved(0, -34), 1); },
+       [](Screen& A) { const auto a = A.song()->partLane(0, "t:" + A.song()->tracks[kDrums].id + ":vol"), b = A.song()->partLane(1, "t:" + A.song()->tracks[kDrums].id + ":vol"); return a.size() == 3 && b.size() == 3 && a[1].v < 0.65 && b[1].v > 0.55; }},
       // ---- notes
       {"note.copy", "Notes", "Copy a note by dragging it", "In the note editor hold Shift and drag a note: the first one stays, a copy goes along.",
        {{kShift}, {0, Key::Unknown, "drag a note"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kBass, 0).id); },
@@ -565,6 +699,48 @@ const std::vector<Tip>& all() {
        {{P}, {0, Key::L}}, kMid, {},
        [](Act& a) { a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.3).key(Key::L, P, [](Screen& A) { const song::Clip& c = clipOf(A, kGuitar, 0); A.loopRange(c.start, c.start + c.len); }); },
        [](Screen& A) { const song::Song* s = A.song(); return s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "loop.selection"},
+      {"live.parts", "Live", "Play the parts of your song", "Live lets a part go round until you choose the next one. The number keys play the parts, each from the next bar on.",
+       {{kShift}, {0, Key::L}, {0, Key::Unknown, "then a number key"}}, kWide, twoParts,
+       [](Act& a) {
+         a.wait(0.4).key(Key::L, kShift, [](Screen& A) { A.livePlay().setOn(true, A.beatNow()); }).wait(1);
+         a.key(Key::Num1, 0, [](Screen& A) { launch(A, 0); }).wait(1.2).key(Key::Num2, 0, [](Screen& A) { launch(A, 1); }).wait(3.6);
+       },
+       [](Screen& A) { return A.livePlay().on() && A.playing() && partNow(A) == 1; }},
+      {"live.fill", "Live", "Hold a key for the Fill", "Knobs you put on the Fill jump there while you hold 0, and come back when you let go. Here it silences the drums.",
+       {{0, Key::Num0}, {0, Key::Unknown, "hold it"}}, kWide,
+       [](Screen& A) { twoParts(A); A.song()->setLiveFill({{knob(A, kDrums, "vol"), 0}}, "Fill"); A.livePlay().setOn(true, 0); launch(A, 0); },
+       [](Act& a) {
+         a.wait(1).keep(Key::Num0, 0, [](Screen& A) { A.setFill(true); }).wait(1.4).run([](Screen& A) { gHeard = A.fillOn() && is(A.volNow(A.song()->tracks[kDrums]), 0); });
+         a.let([](Screen& A) { A.setFill(false); }).wait(0.8);
+       },
+       [](Screen& A) { return std::exchange(gHeard, false) && !A.fillOn() && !is(A.volNow(A.song()->tracks[kDrums]), 0); }, "live.fill"},
+      {"live.map", "Live", "One dial for this part only", "In the Stage window press Map under a dial, then click any knob or fader. The dial moves it in that part only.",
+       {{0, Key::Unknown, "Map, then click a fader"}}, kStage, onStage,
+       [](Act& a) {
+         const At map = stagePart([](const ui::LiveStage& W) -> const ui::View* { return W.mapButton(0); }, 0.5f, 0.5f);
+         const At dial = stagePart([](const ui::LiveStage& W) -> const ui::View* { return W.dial(0); }, 0.5f, 0.4f);
+         a.click(map).wait(0.5).click(volume(kDrums, 0.5f)).wait(0.6).click(map).wait(0.3).to(dial).drag(moved(0, 70), 1.4);
+       },
+       [](Screen& A) {
+         const song::Song* S = A.song();
+         const auto m = S->partMacros(0)[0];
+         return m.to.size() == 1 && S->partMacros(1)[0].to.empty() && m.to[0].id == knob(A, kDrums, "vol") && A.mapping() < 0 && A.volNow(S->tracks[kDrums]) < S->tracks[kDrums].vol - 0.1;
+       }, "live.stage"},
+      {"live.pad", "Live", "Two knobs with one hand", "The pad in the Stage window moves what is mapped to its sides together: here the drums' volume and the vocal's pan.",
+       {{0, Key::Unknown, "drag on the pad"}}, kStage,
+       [](Screen& A) {
+         onStage(A);
+         for (auto [m, id] : {std::pair<int, std::string>{song::kPadX, knob(A, kVocal, "pan")}, {song::kPadY, knob(A, kDrums, "vol")}}) {
+           A.mapPartHand(0, m);
+           A.mapKnob(id);
+         }
+         A.mapPartHand(-1, -1);
+       },
+       [](Act& a) {
+         auto pad = [](float x, float y) { return stagePart([](const ui::LiveStage& W) -> const ui::View* { return W.pad(); }, x, y); };
+         a.to(pad(0.5f, 0.3f)).down().to(pad(0.85f, 0.8f), 1.1).to(pad(0.15f, 0.7f), 1.1).to(pad(0.2f, 0.2f), 0.9).wait(0.2).up();
+       },
+       [](Screen& A) { const auto m = A.song()->partMacros(0); return m[song::kPadX].v < 0.35 && m[song::kPadY].v > 0.65 && A.panNow(A.song()->tracks[kVocal]) < -0.2; }, "live.stage"},
       {"tool.borrow", "Tools", "Borrow a tool", "Hold a tool's key instead of tapping it: you have the tool until you let go, then the one from before.",
        {{0, Key::Num5}, {0, Key::Unknown, "hold it, and click"}}, kMid, {},
        [](Act& a) {

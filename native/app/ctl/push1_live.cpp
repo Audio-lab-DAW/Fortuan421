@@ -1,6 +1,7 @@
-// Fortuan Native: the Live page on the Push (docs/clips/live-bars-plan.md 3.1, 3.3). While the app shows Live, Session mode shows
-// it too: eight tracks as rows, the page from left to right. A pad with clips is lit in the track's colour; while the playhead
-// passes it gets brighter, one step for each loop inside it. The upper buttons are the pages, their letters stand above them.
+// Fortuan Native: Live on the Push (docs/native-ui/controllers.md, "Live on the Push"). Session switches Live on and shows its page:
+// the buttons under the display are the parts of the song, their names stand above them; the pads are eight tracks against the
+// parts, a column under each name; the button at the right end of a row holds its track. Everything here goes through
+// ctl::Model to song::LivePlay, as a click in the app's row of parts does.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,53 +11,102 @@
 namespace fn::ctl {
 using namespace p1;
 
-namespace {
-// how bright a playing pad is: full, and pale (brighter still) from its second loop on; the palette has no more steps
-int playShade(const CLivePad& p) { return p.at > 1 ? -1 : 0; }
-}  // namespace
+void Push1::livePress() {
+  const bool here = fMode == Mode::Session && fBrKind < 0 && !fScales && !fRepeatPage;
+  closeBrowser();
+  fScales = fRepeatPage = false;
+  if (fMode == Mode::Chord) setChordMatch(false);
+  if (here && fLive.on) { fM.setLive(false); fMode = Mode::Note; return; }
+  fMode = Mode::Session;
+  if (!fLive.on) fM.setLive(true);
+  fLive = fM.live();
+  liveShowPart(fLive.wait >= 0 ? fLive.wait : fLive.part);
+  if (fLive.parts.empty()) sayLine("The song has no parts yet. The first button makes one");
+}
 
+void Push1::liveShowPart(int p) {
+  if (p < 0) return;
+  if (p < fPartBank) fPartBank = p;
+  if (p > fPartBank + 7) fPartBank = p - 7;
+}
+
+void Push1::livePart(int x) {
+  const int p = fPartBank + x, n = (int)fLive.parts.size();
+  if (p > n) return;
+  const std::string t = fM.livePart(p, fShift && p == n);
+  if (p == n && (int)fM.live().parts.size() > n) liveShowPart(n + 1);  // the new one and the + after it
+  if (!t.empty()) sayLine(t);
+}
+
+void Push1::livePad(int x, int row) {
+  if (fTrackBank + row < (int)fM.tracks().size() && fPartBank + x < (int)fLive.parts.size()) livePart(x);
+}
+
+// A pad is lit in its track's colour where the track has something in the part: full where it plays, dim elsewhere, blinking in the
+// part that waits. The column of the playing part is grey where a track has nothing in it. A held track is pale in its own part.
 void Push1::wantLivePads(Want& w) {
   const auto ts = fM.tracks();
-  const int now = fM.playing() ? (int)std::floor(fM.beat() / fLive.padBeats) : -1;
+  const bool up = ((int)std::floor(fHub.now() / 0.3) & 1) != 0;
+  fPartBank = std::clamp(fPartBank, 0, std::max(0, (int)fLive.parts.size() - 7));
   for (int row = 0; row < 8 && fTrackBank + row < (int)ts.size(); ++row) {
-    const auto pads = fM.livePads(fTrackBank + row);
-    const uint8_t c = colorOf(ts[fTrackBank + row].rgb);
-    for (int x = 0; x < (int)pads.size() && x < 8; ++x) {
-      const int i = (7 - row) * 8 + x;
-      const CLivePad& p = pads[x];
-      if (p.loops) w.pad[i] = shade(c, x == now ? playShade(p) : 1);
-      else w.pad[i] = p.filled || x == now ? 1 : 0;  // muted clips, and where the playhead is
-      w.padRaw[i] = !p.loops || x == now;            // resting pads follow Pads brightness
+    const CLiveRow r = fM.liveRow(fTrackBank + row);
+    const uint8_t c = colorOf(ts[(size_t)(fTrackBank + row)].rgb);
+    const int in = r.held ? r.heldPart : fLive.part;
+    for (int x = 0; x < 8 && fPartBank + x < (int)r.clips.size(); ++x) {
+      const int p = fPartBank + x, i = (7 - row) * 8 + x;
+      w.padRaw[i] = true;
+      if (r.clips[(size_t)p] != CLiveRow::Sounds) w.pad[i] = r.clips[(size_t)p] == CLiveRow::Muted || p == in ? 1 : 0;
+      else if (p == in) w.pad[i] = r.held ? shade(c, -1) : c;
+      else if (p == fLive.wait && !r.held) w.pad[i] = up ? c : 0;
+      else w.pad[i] = shade(c, 2);
     }
   }
 }
 
-void Push1::wantLivePages(Want& w) const {
-  for (int x = 0; x < 8; ++x)
-    w.btn[Row1 + x] = x == fLive.next ? kYellow : x >= (int)fLive.pages.size() ? kOff : x == fLive.page ? kGreen : kAmberDim;
+void Push1::wantLiveButtons(Want& w) const {
+  const bool up = ((int)std::floor(fHub.now() / 0.3) & 1) != 0;
+  const int n = (int)fLive.parts.size(), tracks = (int)fM.tracks().size();
+  for (int x = 0; x < 8 && partButtons(); ++x) {
+    const int p = fPartBank + x;
+    w.btn[Row1 + x] = p > n ? kOff : p == n ? kAmberDim : p == fLive.wait ? (up ? kYellow : kOff) : p == fLive.part ? kGreen : p == fLive.next ? kGreenDim : kAmberDim;
+  }
+  for (int r = 0; r < 8; ++r) {
+    const int t = fTrackBank + r;
+    w.btn[RateHi - r] = t >= tracks || !fLive.on ? kOff : fM.liveRow(t).held ? kGreen : kAmberDim;
+  }
 }
 
 void Push1::wantLiveScreen(Want& w) const {
   auto& L = w.line;
   const auto ts = fM.tracks();
-  const int sel = fM.selectedTrack(), n = (int)fLive.pages.size();
-  std::vector<std::string> names, letters;
+  const int sel = fM.selectedTrack(), n = (int)fLive.parts.size();
+  std::vector<std::string> names, parts;
   for (int t = fTrackBank; t < fTrackBank + 8 && t < (int)ts.size(); ++t)
-    names.push_back(t == sel ? std::string(1, kSelGlyph) + shortName(ts[t].name, 7) : shortName(ts[t].name, 8));
-  auto count = [](double v, const char* one, const char* many) {
-    char b[24];
-    std::snprintf(b, sizeof b, "%g ", v);
-    return std::string(b) + (v == 1 ? one : many);
-  };
-  L[0] = cells8(names);
-  L[1] = cells4({"Live", count(fLive.bars, "bar", "bars"), "Pad: " + count(fLive.padBeats, "beat", "beats"),
-                 ts.empty() ? "" : "Tracks " + std::to_string(fTrackBank + 1) + "-" + std::to_string(std::min((int)ts.size(), fTrackBank + 8))});
-  L[2] = "";
-  for (int x = 0; x < 8 && x <= n; ++x) {
-    const std::string s = x == n ? "+" : fLive.pages[x];
-    letters.push_back(x == fLive.page ? std::string(1, kSelGlyph) + shortName(s, 7) : x == fLive.next ? ">" + shortName(s, 7) : shortName(s, 8));
+    names.push_back(t == sel ? std::string(1, kSelGlyph) + shortName(ts[(size_t)t].name, 7) : shortName(ts[(size_t)t].name, 8));
+  auto name = [&](int p) { return p >= 0 && p < n ? fLive.parts[(size_t)p].name : std::string(); };
+  const std::string tracks = ts.empty() ? "" : "Tracks " + std::to_string(fTrackBank + 1) + "-" + std::to_string(std::min((int)ts.size(), fTrackBank + 8));
+  std::string round, next;
+  if (fLive.on) {
+    round = fLive.times > 0 ? std::to_string(std::min(fLive.round, fLive.times)) + " of " + std::to_string(fLive.times) : "goes round";
+    next = fLive.wait >= 0 ? ">" + name(fLive.wait) : fLive.stops ? ">Stop" : fLive.next >= 0 ? ">" + name(fLive.next) : "";
+    if (!next.empty() && fLive.left >= 0 && fM.playing()) {
+      const std::string in = " " + std::to_string((int)std::ceil(fLive.left - 1e-6));
+      next = shortName(next, 17 - in.size()) + in;
+    }
   }
-  L[3] = pageButtons() ? cells8(letters) : cells4({"Page " + fLive.pages[std::clamp(fLive.page, 0, n - 1)], "", fRow == 1 ? "Buttons: mute" : "Buttons: solo", ""});
+  L[0] = cells8(names);
+  L[1] = cells4({fLive.on ? fLive.part >= 0 ? name(fLive.part) : "Live" : "Live is off", round, next, tracks});
+  if (fLive.song.empty()) L[2] = "";
+  else {
+    std::string a = "Next song: " + (fLive.songWaits ? ">" + shortName(fLive.song, 20) : shortName(fLive.song, 21));
+    a.resize(34, ' ');  // half of the display
+    L[2] = a + shortName(fLive.songSays, 17) + (fLive.songSays.empty() ? "" : ", ") + "Shift+Session";
+  }
+  for (int x = 0; x < 8 && fPartBank + x <= n; ++x) {
+    const int p = fPartBank + x;
+    parts.push_back(p == n ? "+" : p == fLive.part ? std::string(1, kSelGlyph) + shortName(name(p), 7) : p == fLive.wait ? ">" + shortName(name(p), 7) : shortName(name(p), 8));
+  }
+  L[3] = partButtons() ? cells8(parts) : cells4({fRow == 1 ? "Buttons: mute" : "Buttons: solo", "", "", ""});
 }
 
 }  // namespace fn::ctl

@@ -29,6 +29,7 @@ class SoundBuffer {
   std::function<void(const std::string& msg, int kind)> notify;
   std::function<void(Source)> chosen;            // the user picked a source (saved as a setting)
   std::function<void()> onChange;                // the open window follows
+  std::function<void()> onSource;                // another source, or none: the Capture button follows
 
   void start(Source s);                          // at the app's start: quietly, an input only when it was allowed before
   void listen(Source s);                         // the user's choice
@@ -38,6 +39,7 @@ class SoundBuffer {
 
   Source source() const { return fSrc; }
   double length() const { return fSec; }
+  float fresh();                                 // the highest peak that came since the last call; asks for the next ones
   double now() const { return fRate > 0 ? (double)fW / fRate : 0; }                       // the ring's newest moment
   double oldest() const { return std::max(0.0, now() - fSec); }
   bool live() const { return fLive; }                                                     // sound is coming in
@@ -55,7 +57,7 @@ class SoundBuffer {
   uint64_t fW = 0;
   bool fLive = false, fBusy = false;
   int fPer = 24, fGen = -1, fAsk = 0;
-  int64_t fFirst = 0;
+  int64_t fFirst = 0, fSeen = -1;                // fSeen: fresh() has told the peaks before this one
   std::deque<float> fPeaks;
 };
 

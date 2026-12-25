@@ -17,6 +17,7 @@
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
+#include "decks/decks.h"
 #include "frame/frame.h"
 #include "frame/update_install.h"
 #include "ai/ai.h"
@@ -44,6 +45,8 @@ namespace dev { class DragMark; }
 namespace ui { class StashPage; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
+
+class SetList;
 
 class AppCore {
  public:
@@ -83,6 +86,7 @@ class AppCore {
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
   bool partKey(const KeyEvent& e);  // Live: 1 to 9
+  bool fFillKey = false;  // key 0 is down: Live's Fill
   // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
@@ -168,6 +172,7 @@ class AppCore {
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
+  SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
   bool newSong(const std::string& templateKey, double bpm = 120);
@@ -210,6 +215,8 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  decks::Decks* decks() { return fDecks.get(); }
+  void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -240,6 +247,7 @@ class AppCore {
     ui::ArrView view;
     double cursor = 0;
     int track = 0;
+    bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
   std::vector<SongTab> fTabs;
   int fTab = 0;
@@ -253,7 +261,13 @@ class AppCore {
   void wireTabs();
   void noteTab();
   void showTabs();
-  void lookBack(const SongTab& t);
+  void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
+  friend class SetList;
+  std::unique_ptr<SetList> fSet;
+  // a song of the set list, on screen: read already (own), waiting in a tab, or now = the engine plays it
+  void showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab, const ui::ArrangeScreen::Adopted* now);
+  bool openSetSong(const std::string& path, std::unique_ptr<song::Song> own, std::string& err);
+  void leaveSetTab(int i);             // the tab of the song before
   bool inNewTab(const std::function<bool()>& open, bool blank = false);
   bool loadTab(const SongTab& t, std::string& err);
   std::string tabFile(const SongTab& t, bool& kept) const;       // the file a tab is read from; "" = it is not there any more
@@ -399,6 +413,7 @@ class AppCore {
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
+  std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

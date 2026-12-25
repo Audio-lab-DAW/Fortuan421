@@ -11,7 +11,10 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
+#include "devices/browser_columns.h"
+#include "devices/browser_list.h"
 #include "samples/cliplog.h"
 #include "samples/library.h"
 
@@ -25,6 +28,7 @@ class SampleHost {
   // Preview: rate = playback rate for the song's tempo (1 = as recorded). false = no preview voice (why says so).
   virtual bool preview(const Sample& s, double rate, std::string* why) = 0;
   virtual void stopPreview() {}
+  virtual int sounding() { return -1; }  // the number of the sound heard now, -1 = none
   // To a track: the sample as an audio clip on the selected track at the playhead. false + why when it cannot.
   virtual bool insert(const Sample& s, std::string* why) = 0;
   // To Sampler: the sample on every key of a new Sampler track. false + why when it cannot.
@@ -51,6 +55,9 @@ class SampleBrowser : public ui::View {
   std::vector<std::string> shownPaths() const;
   bool similarMode() const { return !fSimTo.empty() || fSimSong; }
   void previewSelected();
+  const ui::HeardSound& heard() const { return fHeard; }  // its row shows a turning cassette before the name
+  bool tick(double now) override;
+  void stilled() override { fHeard.stop(); }
   void insertSelected();
   void samplerSelected();
   bool songTempo = true;  // preview at the song's tempo
@@ -62,6 +69,12 @@ class SampleBrowser : public ui::View {
   void toggleFav(const std::string& path);
   // the Browser's colour tags: their menu for a sample; onMarks: a star or a colour changed here
   std::function<std::vector<ui::MenuItem>(const Sample& s)> tagMenu;
+  std::function<unsigned(const Sample& s)> tagBits;  // the colours it has, as the Browser counts them
+  // in the drawer: the Browser's view (devices/browse_look.h): the List, the samples by their folders, or as pictures
+  void setLook(const dev::BrowseLook& l);
+  dev::ViewSwitch* viewSwitch() const { return fSwitch; }
+  dev::BrowseList* cards() const { return fCards; }
+  dev::ColumnsView* columns() const { return fColumns; }
   std::function<void()> onMarks;
   // a sample held and dragged out of the list (onto a track): 1 it moves, 2 let go; window points
   std::function<void(const Sample& s, int phase, SkPoint win)> onDrag;
@@ -88,6 +101,17 @@ class SampleBrowser : public ui::View {
   ui::View *fList, *fDetail, *fFolders = nullptr;
   ui::Label *fStatus, *fInfo;
   std::vector<SampleRow*> fRows;
+  void otherViews();
+  dev::BrowseItem itemOf(const Sample& s) const;
+  std::vector<dev::ColNode> folderNodes(const std::string* folder);
+  dev::ItemPics fPics;
+  dev::BrowseView fView = dev::BrowseView::List;
+  dev::ViewSwitch* fSwitch = nullptr;
+  ui::ScrollView* fCardScroll = nullptr;
+  dev::BrowseList* fCards = nullptr;
+  dev::ColumnsView* fColumns = nullptr;
+  ui::HeardSound fHeard;
+  void heardRow(bool all);  // draws its row again, or only the cassette in it
 };
 
 // opens the Sample browser window (a layer)

@@ -56,10 +56,11 @@ void ArrangeScreen::mixGlide() {
 // A lane rests while the song stands, so the knobs the sections move get their values one by one.
 void ArrangeScreen::sendSectionMix(bool again) {
   if (!fSong || playing() || fEngine->loading()) return;
-  const std::string s = fSong->sectionParams();
-  if (s == fMixSent && !again) return;
-  fMixSent = s;
-  if (!s.empty()) fEngine->params(s);
+  if (const std::string s = fSong->sectionParams(); s != fMixSent || again) {
+    fMixSent = s;
+    if (!s.empty()) fEngine->params(s);
+  }
+  sendPartValues(again);
 }
 
 void ArrangeScreen::holdMix(const std::string& pid, double v) {
@@ -83,6 +84,8 @@ bool ArrangeScreen::guardMoved() {
 }
 
 double ArrangeScreen::mixValue(const std::string& pid, double stored) const {
+  if (double v; liveKnob(pid, v))
+    if (const song::Knob k = song::findKnob(fSong->shown().get("tracks"), pid)) return k.real(v);
   if (playing() && fMixHeld != pid && fHeldKnob != pid) fSong->sectionValue(pid, fBeat, stored);
   return stored;
 }

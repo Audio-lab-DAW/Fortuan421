@@ -281,6 +281,15 @@ std::string lineAuto(const std::string& list, const TempoMap& m) {
       for (size_t k = 0; k < p.size(); ++k) q.push_back(k % 3 == 0 ? N(m.line(num(p.at(k)))) : p.at(k));
       o = fm::objWith(o, fm::key("pts"), fm::makeArr(std::move(q)));
     }
+    if (Value s = o.get("sp"); s.isArr()) {  // the parts for the modulators: from, to, where a round begins, its length, which round
+      std::vector<Value> q;
+      for (size_t k = 0; k + 4 < s.size(); k += 5) {
+        const double c = num(s.at(k + 2)), at = m.line(c);
+        for (double x : {m.line(num(s.at(k))), m.line(num(s.at(k + 1))), at, m.line(c + num(s.at(k + 3))) - at}) q.push_back(N(x));
+        q.push_back(s.at(k + 4));
+      }
+      o = fm::objWith(o, fm::key("sp"), fm::makeArr(std::move(q)));
+    }
     out.push_back(o);
   }
   return fm::json::toText(fm::makeArr(std::move(out)));

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
 #include "song/song.h"
 
@@ -37,6 +38,7 @@ class Sheet : public ui::Box {
   bool key(const KeyEvent& e) override;
   ui::View* body = nullptr;  // add rows here
   ui::Label* note = nullptr; // one line under the body
+  ui::SignView* sign = nullptr;  // before it: hidden until sign->work(...)
   void close();
 };
 // opens a sheet (one per id: an open one with the same id is closed first) at the top right of the window
@@ -72,6 +74,7 @@ void installMix(AppCore& app, Reg& C);    // mixcheck.cpp: the Mix check window 
 void installInstWindows(AppCore& app);    // inst_windows.cpp
 void installCasts(AppCore& app);          // casts.cpp
 void installRacks(AppCore& app, Reg& C);
+void openSerpent(AppCore& app, const std::string& track, const std::string& fx);  // serpent.cpp: the effects inside its loop
 void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSongKey(AppCore& app, Reg& C);  // song_key_window.cpp: the whole song to another key

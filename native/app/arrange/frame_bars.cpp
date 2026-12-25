@@ -23,6 +23,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "core/ui/label_text.h"
 #include "arrange/loudness.h"
@@ -146,26 +147,30 @@ class MapToggle : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
+    const float s = MapChips::of(this);
     if (x.th.flat) {  // the app's own tick box, small, on the control grey
       const float q = ctlCorner(3);
-      c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(x.th.strip));
-      drawTick(c, x.th, SkRect::MakeXYWH(3, 3, 8, 8), *fV ? 1 : 0, hovered());
-      labelAt(c, x, fLabel, 14, 10.4f, 9, *fV ? x.th.ink : x.th.lab, b.right() - 16);
+      c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(withAlpha(x.th.strip, s)));
+      const SkRect box = SkRect::MakeXYWH(3, 3, 8, 8);
+      if (s >= 1) drawTick(c, x.th, box, *fV ? 1 : 0, hovered());
+      else if (*fV) c->drawRect(box, fillP(withAlpha(x.th.lab, s)));  // faint: a full or an empty box, no accent
+      else c->drawRect(box.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.lab, s)));
+      labelAt(c, x, fLabel, 14, 10.4f, 9, withAlpha(*fV ? x.th.ink : x.th.lab, s), b.right() - 16);
       return;
     }
-    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(withAlpha(pageC(0xff0c0e10), hovered() ? 0.63f : 0.45f)));
+    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(withAlpha(pageC(0xff0c0e10), (hovered() ? 0.63f : 0.45f) * s)));
     SkRect box = SkRect::MakeXYWH(3, 3, 8, 8);
-    c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(pageC(SkColorSetARGB(*fV ? 90 : 40, 255, 255, 255))));
+    c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(pageC(SkColorSetARGB((int)((*fV ? 90 : 40) * s), 255, 255, 255))));
     if (*fV) {
       SkPath p;
       p.moveTo(4.6f, 7.2f);
       p.lineTo(6.4f, 9);
       p.lineTo(9.6f, 4.8f);
-      SkPaint s = lineP(pageC(SkColorSetARGB(220, 12, 14, 16)), 1.3f);
-      s.setAntiAlias(true);
-      c->drawPath(p, s);
+      SkPaint k = lineP(pageC(SkColorSetARGB((int)(220 * s), 12, 14, 16)), 1.3f);
+      k.setAntiAlias(true);
+      c->drawPath(p, k);
     }
-    labelAt(c, x, fLabel, 14, 10.4f, 9, pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255)), b.right() - 16);
+    labelAt(c, x, fLabel, 14, 10.4f, 9, pageC(SkColorSetARGB((int)((*fV ? 140 : 90) * s), 255, 255, 255)), b.right() - 16);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
@@ -204,6 +209,30 @@ class SongTab : public View {
   }
   Label* name = nullptr;
   bool on = false, xHover = false;
+  // the open song's tab: a cartouche before the name. It turns while the song plays, and its tape is wound as far as the
+  // song is; stopped it stands. Always there, so no tab moves when Play is pressed.
+  static constexpr float kSignH = 12, kSignL = 10;
+  static constexpr float kOnMin = 96;  // the open tab stays wide enough for the sign and a piece of the name
+  bool sign = false;
+  void setSign(bool s) {
+    if (s == sign) return;
+    sign = s;
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, s ? kSignL + signWidth(Sign::Cartouche, kSignH) + 6 : 10);
+    relayout();
+  }
+  SkRect signBox() const {
+    SkRect b = bounds();
+    if (!flatLook()) b.fTop += kTop;
+    return SkRect::MakeXYWH(kSignL, b.centerY() - kSignH / 2, signWidth(Sign::Cartouche, kSignH), kSignH);
+  }
+  void drawSignOn(SkCanvas* c, const Theme& th) {
+    if (!sign) return;
+    const SkRect s = signBox();
+    drawSign(c, Sign::Cartouche, {s.left(), s.top()}, kSignH, playing ? th.accent : th.mut, turned, wound);
+  }
+  bool playing = false;
+  double turned = 0;
+  float wound = 0;
   void themeChanged() override {
     stand();
     name->setWeight(on && flatLook() ? 600 : 400);
@@ -211,6 +240,7 @@ class SongTab : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     if (x.th.flat) {
       paintFlat(c, x.th);
+      drawSignOn(c, x.th);
       cross(c);
       return;
     }
@@ -226,6 +256,7 @@ class SongTab : public View {
       c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(pageC(0xff4c8dff)));
       c->restore();
     }
+    drawSignOn(c, x.th);
     cross(c);
   }
   bool lit = false;  // the pointer is over it
@@ -284,6 +315,12 @@ class TabStrip : public View {
       v->setHidden((int)i >= fN);
       if ((int)i >= fN) continue;
       v->on = (int)i == shown;
+      const bool song = v->on && t[i].name != "No song open";
+      if (song) v->minWidth(std::max(fN <= 2 ? 118.f : 44.f, SongTab::kOnMin));
+      v->setSign(song);
+      v->playing = song && fPlays;
+      v->wound = fWound;
+      v->turned = fRun.turned();
       v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
@@ -327,8 +364,33 @@ class TabStrip : public View {
     return e.kind == PointerEvent::Move;
   }
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
+  // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
+  void songAt(double part, double now, bool plays) {
+    const bool turns = plays && fRun.step(now), other = plays != fPlays;
+    if (!plays) fRun.rest();
+    fPlays = plays;
+    fWound = (float)part;
+    if (!turns && !other) return;
+    for (int i = 0; i < fN; ++i) {
+      SongTab* v = fTabs[i];
+      if (!v->sign) continue;
+      const bool moved = other || v->turned != fRun.turned() || std::fabs(v->wound - fWound) > 0.002f;
+      v->playing = plays;
+      v->turned = fRun.turned();
+      if (moved) { v->wound = fWound; v->invalidate(v->signBox()); }
+    }
+  }
+  double turned() const { return fRun.turned(); }
+  SkRect signBox() const {
+    for (int i = 0; i < fN; ++i)
+      if (fTabs[i]->sign) { const SkRect w = fTabs[i]->winRect(); return fTabs[i]->signBox().makeOffset(w.left(), w.top()); }
+    return SkRect::MakeEmpty();
+  }
 
  private:
+  SignRun fRun;
+  bool fPlays = false;
+  float fWound = 0;
   int at(SkPoint p) const {
     for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, kTabH - 1))) return i;
     return -1;
@@ -1135,6 +1197,12 @@ void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
   if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
 }
+
+void ArrangeScreen::tabSignTo(double beat, double now, bool playing) {
+  static_cast<TabStrip*>(fTabStrip)->songAt(std::clamp(beat / std::max(1.0, fSong->endBeat), 0.0, 1.0), now, playing);
+}
+double ArrangeScreen::tabSignTurned() const { return static_cast<TabStrip*>(fTabStrip)->turned(); }
+SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
 
@@ -2073,8 +2141,10 @@ class MapChoice : public View {
   }
   void fit() { width(5.2f * (float)fText().size() + 18); invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(3), ctlCorner(3)), fillP(x.th.flat ? (hovered() ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip) : SkColorSetARGB(hovered() ? 160 : 115, 0, 0, 0)));
-    const SkColor col = x.th.flat ? (hovered() ? x.th.ink : x.th.lab) : SkColorSetARGB(hovered() ? 220 : 140, 255, 255, 255);
+    const float s = MapChips::of(this);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(3), ctlCorner(3)),
+                 fillP(x.th.flat ? withAlpha(hovered() ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip, s) : SkColorSetARGB((int)((hovered() ? 160 : 115) * s), 0, 0, 0)));
+    const SkColor col = x.th.flat ? withAlpha(hovered() ? x.th.ink : x.th.lab, s) : SkColorSetARGB((int)((hovered() ? 220 : 140) * s), 255, 255, 255);
     labelAt(c, x, fText(), 5, 10.4f, 9, col, bounds().width() - 16);
     SkPath p;
     const float ax = bounds().width() - 9;
@@ -2152,9 +2222,20 @@ void MapChips::show(bool on) {
 bool MapChips::tick(double now) {
   const float d = fAt < 0 ? 0 : (float)(now - fAt);
   fAt = now;
-  alpha = std::clamp(alpha + (fOn ? d / 0.12f : -d / 0.25f), 0.f, 1.f);
+  fClear = std::clamp(fClear + (fOn ? d / 0.12f : -d / 0.25f), kRest, 1.f);
   invalidate();
-  return alpha != (fOn ? 1.f : 0.f);
+  return fClear != (fOn ? 1.f : kRest);
+}
+
+void ArrMapPanel::clearOfTab(float under) {
+  if (under == fUnderTab) return;
+  fUnderTab = under;
+  const float at = under > 0 ? std::max(3.f, under - kEdge + 2) : 3;
+  // the wave's row alone: the tab is in the middle of the window, and the spectrum has its frequencies written under its row
+  YGNodeStyleSetMargin(fChips.back()->node(), YGEdgeTop, at);
+  fChips.back()->relayout();
+  fWaveV->numbersY = 24 + at;
+  fWaveV->invalidate();
 }
 
 void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
@@ -2171,6 +2252,7 @@ void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
     bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
     if (on) {  // not through a window, a menu or the Mixer that lies over the Map
       const View* v = window()->viewAt(p);
+      if (v == (const View*)fS->mapHandle()) v = this;  // its tab lies on it
       while (v && v != this) v = v->parent();
       on = v != nullptr;
     }
@@ -2189,7 +2271,6 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   tip = "";
   auto chips = [this](View* pane) {
     auto* r = pane->add<MapChips>();
-    r->alpha = 0;
     fChips.push_back(r);
     r->row().gap(3);
     r->height(14);
@@ -2291,6 +2372,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   fWaveV->onKeep = [this] { if (onState) onState(state()); };
   YGNodeStyleSetMargin(fWaveV->node(), YGEdgeRight, 1);
   View* cw = over(wv);
+  fWaveV->switches = cw;
   cw->add<MapToggle>("Heat", &fWaveV->heat, inv, "Heat map colours: blue is quiet, yellow and orange are loud (off: white)");
   cw->add<MapToggle>("Beat", &fWaveV->beatLines, inv, "The beat lines");
   cw->add<MapToggle>("Bars", &fWaveV->barLines, inv, "The bar lines and bar numbers");

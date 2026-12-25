@@ -257,6 +257,11 @@ class MapChips : public View {
  public:
   void show(bool on);
   bool shown() const { return fOn; }
+  // How clear its switches are drawn: kRest while the pointer is elsewhere (Ilja, 25 Dec 2026: "faint as to know that there
+  // are buttons there"), 1 near them. They mix it into their own colours: no see-through layer over a picture that moves.
+  static constexpr float kRest = 0.38f;
+  float strength() const { return fClear; }
+  static float of(const View* chip) { return static_cast<const MapChips*>(chip->parent())->fClear; }
   void heldBy(View* menu) { fMenu = menu; }  // a drop-down of the row is open: the row stays until it closes
   bool held() const { return fMenu && window() && window()->hasLayer(fMenu); }
   bool tick(double now) override;
@@ -264,6 +269,7 @@ class MapChips : public View {
 
  private:
   bool fOn = false;
+  float fClear = kRest;
   double fAt = -1;
   const View* fMenu = nullptr;
 };
@@ -311,6 +317,7 @@ class ArrMapPanel : public View {
   MapSpectrum* spectrum() const { return fSpecV; }
   void playheadMoved();
   void pointerAt(SkPoint p, bool inside);  // window points: shows the rows of switches the pointer is near, hides the others
+  void clearOfTab(float under);  // the Map's tab hangs this far into the Map from above: the wave's row stands under it
   const std::vector<MapChips*>& chipRows() const { return fChips; }  // stereo, spectrum, wave
   // the Map's switches and choices as text, kept with the app's settings
   std::string state() const;
@@ -329,6 +336,7 @@ class ArrMapPanel : public View {
   MapWave* fWaveV = nullptr;
   MapSpectrum* fSpecV = nullptr;
   std::vector<MapChips*> fChips;
+  float fUnderTab = 0;
   MapCorner* fCorner = nullptr;
   View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
   void sync(bool keep);

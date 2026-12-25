@@ -11,10 +11,11 @@
 // The clock says when M has taken over (thal::partsNow): the app then sends M as the part that plays, with the next one behind it.
 // The path that renders ahead steps the clock; each queued quantum carries it (TbSlot::pn), so the device's thread makes the same
 // seam at the same frame. A change takes effect where that path renders (40 ms ahead of the sound). Nothing is loaded again.
-static bool partsSet(const std::string& text, std::string& err) {   // command thread, or a load with both audio threads off the graph
+// the text for the graph g into c (no thread hears of it yet); fpb: frames of a beat there
+static bool partsParse(const std::string& text, std::string& err, PartCfg& c, const BusGraph* g, double fpb) {
     JValue o; if (!parseJson(text.empty() ? std::string("{}") : text, o, err) || o.t != JValue::Object) { if (err.empty()) err = "not an object"; return false; }
-    static PartCfg c; c.on = o["on"].num(0) != 0 || o["on"].b; c.to = -1; c.holds = 0; c.next.id = 0; c.next.n = 0;
-    BusGraph* g = E.graph; const double fpb = framesPerBeat(); const long long least = 4LL * (g ? g->quantum : 128);
+    c.on = o["on"].num(0) != 0 || o["on"].b; c.to = -1; c.holds = 0; c.next.id = 0; c.next.n = 0;
+    const long long least = 4LL * (g ? g->quantum : 128);
     auto fr = [&](const JValue& v) { const double b = v.num(NAN); return std::isfinite(b) && b >= 0 && b < 1e7 ? std::llround(b * fpb) : -1LL; };
     auto part = [&](const JValue& q, long long& a, long long& b) { a = fr(q["a"]); b = fr(q["b"]); return a >= 0 && b - a >= least; };
     if (!c.on) c.to = fr(o["to"]);
@@ -32,6 +33,10 @@ static bool partsSet(const std::string& text, std::string& err) {   // command t
         const JValue& h = o["hold"];
         if (h.t == JValue::Array && g) for (auto& q : h.a) { PartCfg::Hold k; k.node = g->find(q["n"].str()); if (k.node < 0 || k.node >= Eng::TBN || !part(q, k.a, k.b) || c.holds >= PartCfg::HOLDS) continue; c.hold[c.holds++] = k; }
     }
+    return true;
+}
+static bool partsSet(const std::string& text, std::string& err) {   // command thread, or a load with both audio threads off the graph
+    static PartCfg c; if (!partsParse(text, err, c, E.graph, framesPerBeat())) return false;
     if (c.on && !E.lvOn) E.lvRun.store(++c.turn, std::memory_order_relaxed);
     { std::lock_guard<std::mutex> l(E.lvM); c.gen = E.lvGen.load() + 1; E.lvCfg = c; }   // the audio threads only try this lock
     E.lvGen.store(c.gen, std::memory_order_release); E.lvOn = c.on; E.lvText = text;
@@ -47,7 +52,7 @@ static void partsNodes(BusGraph* g, const PartNow& s, const PartCfg& c, const ui
     g->partNodes(s, c, live, which);
     for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::TBN; i++) { if (live && (live[i] ? 1 : 0) != which) continue;
         const BusNode& n = g->nodes[i]; if (E.lvHA[i].load(std::memory_order_relaxed) != n.hA || E.lvHB[i].load(std::memory_order_relaxed) != n.hB || E.lvHT[i].load(std::memory_order_relaxed) != n.hBase)
-            { E.lvHT[i].store(n.hBase, std::memory_order_relaxed); E.lvHA[i].store(n.hA, std::memory_order_relaxed); E.lvHB[i].store(n.hB, std::memory_order_relaxed); } }
+            { E.lvHN[i].store((uint64_t)n.hNo << 32 | n.hRound, std::memory_order_relaxed); E.lvHT[i].store(n.hBase, std::memory_order_relaxed); E.lvHA[i].store(n.hA, std::memory_order_relaxed); E.lvHB[i].store(n.hB, std::memory_order_relaxed); } }
 }
 // Play or a jump (device's thread, every node just placed at sk): the round starts anew, a held track keeps its distance to the others
 static void partsSeek(BusGraph* g, long long sk) {
@@ -56,19 +61,22 @@ static void partsSeek(BusGraph* g, long long sk) {
     else for (auto& n : g->nodes) if (n.heldPart()) n.hBase -= d;
     s.pos = sk; s.rest = false; s.leave = false; s.pass = 1; s.since = s.tick; s.glide = 0; s.seamAt = s.tick; s.seamFrom = s.seamTo = sk; s.seamId = s.id; s.seamPass = 1; s.pa = s.pb = -1;
 }
-// where a track's lanes and modulators stand in this quantum
-struct PartOf { long long place = 0, from = LLONG_MIN, a = 0, len = 0; uint32_t round = 0; };
+// where a track's lanes and modulators stand in this quantum. lvApart: this thread renders another song than the one that plays
+// (parts/bridge.inc, parts/setlist.inc), in which no track is held
+static thread_local bool lvApart = false;
+struct PartOf { long long place = 0, from = LLONG_MIN, a = 0, len = 0; uint32_t round = 0, no = 0; };   // no: the part's number (PartCfg::id)
 static inline PartOf partOf(const PartNow* s, int node, long long frame, int Q) {
     PartOf r; r.place = frame; if (!s || !s->run()) return r;
-    if (node >= 0 && node < Eng::TBN) {
+    if (node >= 0 && node < Eng::TBN && !lvApart) {
         const long long a = E.lvHA[node].load(std::memory_order_relaxed), b = E.lvHB[node].load(std::memory_order_relaxed);
         if (b > a) {
             const long long d = s->tick - E.lvHT[node].load(std::memory_order_relaxed), n = b - a, t = partRound(d, n);
-            r.a = a; r.len = n; r.place = a + t; r.round = (uint32_t)((d - t) / n) + 1; if (r.place + Q > b) { r.place -= n; r.from = a; r.round++; }
+            r.a = a; r.len = n; r.place = a + t; const uint64_t hn = E.lvHN[node].load(std::memory_order_relaxed);
+            r.no = (uint32_t)(hn >> 32); r.round = (uint32_t)((d - t) / n) + (uint32_t)hn; if (r.place + Q > b) { r.place -= n; r.from = a; r.round++; }
             return r;
         }
     }
-    r.place = s->pos; r.a = s->a; r.len = s->b - s->a; r.round = s->pass; if (s->cut >= 0) r.from = s->pos + s->cut;
+    r.place = s->pos; r.a = s->a; r.len = s->b - s->a; r.round = s->pass; r.no = s->id; if (s->cut >= 0) r.from = s->pos + s->cut;
     return r;
 }
 // the device's thread, at the start of a callback: the clock of the next sample handed over (sequence count: odd while it is written)

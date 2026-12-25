@@ -71,7 +71,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.80\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.85\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -368,6 +368,14 @@ static bool commandLine(const std::string& line) {
         say(re + "\"ok\":true,\"on\":" + tf(on) + "}");
     }
     else if (c == "parts") say(re + partsCmd(m.str("list")) + "}");   // Live with parts (parts/live.inc)
+    else if (c == "setnext") {   // Live's set list (parts/setlist.inc), as the app's typed calls: {"scene":path,"auto":"[..]","parts":"{..}","id":N} prepares, {"drop":true}, {"take":N}; every answer has the state
+        std::string r = "\"ok\":true", err;
+        if (m.flag("drop")) setDrop();
+        else if (m.has("take")) r = setTake((uint32_t)std::max(0.0, m.num("take")));
+        else if (m.has("scene")) { SceneDoc d; if (readScene(m.str("scene"), d, err)) setPrepare(d, m.str("auto"), m.str("parts"), (uint32_t)std::max(0.0, m.num("id"))); else r = "\"ok\":false,\"error\":" + jstr(err); }
+        uint32_t id = 0; std::string why; bool clash = false; const int st = setState(id, why, clash);
+        say(re + r + ",\"state\":" + std::to_string(st) + ",\"id\":" + std::to_string(id) + ",\"clash\":" + tf(clash) + ",\"why\":" + jstr(why) + ",\"tail\":" + tf(BRG.tail.load() != nullptr) + ",\"tailLate\":" + std::to_string(BRG.late.load()) + "}");
+    }
     else if (c == "clock") { std::string mo = m.str("mode"); bool ok = mo == "follow" || mo == "exact"; if (ok) { E.ring.requestSteerReset(); E.ring.follow = mo == "follow"; } say(re + "\"ok\":" + tf(ok) + ",\"mode\":" + jstr(E.ring.follow.load() ? "follow" : "exact") + "}"); }
     else if (c == "status") say(re + statusFull() + "}");   // the stream's format text may be rewritten by the format worker (task NB-R4b)
     else if (c == "reset") { resetCounters(); say(re + "\"ok\":true}"); }
@@ -493,6 +501,7 @@ static void shutdownEngine() {
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
     E.input.stop();
     E.source = 0;
+    setShutdown();   // the set list: the next song's thread and the one that rings out
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
     delete E.graph; E.graph = nullptr;

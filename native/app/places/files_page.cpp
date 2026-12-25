@@ -5,12 +5,17 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <memory>
+#include <utility>
 
 #include "core/ui/face_button.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/menu_icons.h"
+#include "devices/browser_columns.h"
 #include "devices/browser_list.h"
+#include "devices/browser_preview.h"
 #include "frame/json.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -77,6 +82,19 @@ std::string parentOf(const std::string& dir) {
   const fs::path up = p.has_filename() ? p.parent_path() : p.parent_path().parent_path();
   return up == p ? std::string() : str(up);
 }
+std::string dateText(int64_t t) {
+  if (t <= 0) return "";
+  const std::time_t tt = (std::time_t)t;
+  std::tm v{};
+#if defined(_WIN32)
+  localtime_s(&v, &tt);
+#else
+  localtime_r(&tt, &v);
+#endif
+  char b[64];
+  std::strftime(b, sizeof b, "%d.%m.%Y %H:%M", &v);
+  return b;
+}
 std::string many(int n, const char* one, const char* more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
 
 class GlyphButton : public FaceButton {  // a small picture in front of its word, or alone; "up" = an arrow of its own
@@ -114,15 +132,19 @@ struct Node {
   int parent = -1, depth = 0, tracks = 0;
   bool open = false, loaded = false, loading = false, failed = false, more = false, group = false;
   SkColor color = 0;
+  uint64_t size = 0;
+  int64_t at = 0;                    // when it was changed
+  std::string what, where;           // the List's Kind; a search result: the folder it lies in
   std::vector<int> kids;
   bool folds() const { return kind == FilesPage::Folder || kind == FilesPage::Song || group; }
 };
 
 class FileTree : public View {
  public:
-  FileTree(Scanner& s, const FilesHost& h) : fScan(s), fHost(h) { height(kRow); }
+  FileTree(Scanner& s, const FilesHost& h) : fScan(s), fHost(h) { height(kRow); fHeard.sounding = h.sounding; }
   ~FileTree() override { fAlive->store(false); }
   std::function<void()> onChange;                 // the selection or the rows changed
+  std::function<void()> onRows;                   // other rows: the other views read them again
   std::function<void(SkRect)> onReveal;           // bring this part of it into view
   std::function<void(const std::string&)> onShow; // a folder is asked to be the place
   std::function<void(const std::string&)> onPin;
@@ -211,16 +233,34 @@ class FileTree : public View {
   SkRect rowBox(int r) const { return SkRect::MakeXYWH(0, r * kRow, bounds().width(), kRow); }
   SkRect foldBox(int r) const { return SkRect::MakeXYWH(indent(fRows[(size_t)r]) - 2, r * kRow, kFold + 2, kRow); }
 
+  // the sound that is heard shows a turning cassette in place of its picture
+  void hear(const std::string& path) {
+    if (!fHost.hear) return;
+    if (fHeard.begin(path, [&] { fHost.hear(path); })) animate();
+    invalidate();
+  }
+  const ui::HeardSound& heard() const { return fHeard; }
+  bool tick(double now) override {
+    const auto did = fHeard.tick(now);
+    if (did == ui::HeardSound::Draw) invalidate(fSignBox);
+    if (did == ui::HeardSound::End) invalidate();
+    return did != ui::HeardSound::End;
+  }
+  void stilled() override { fHeard.stop(); }
+
   void select(int row, bool hear = false) {
     const int n = row >= 0 && row < (int)fRows.size() && !fRows[(size_t)row].note ? fRows[(size_t)row].node : -1;
+    selectNode(n, hear);
+    if (n >= 0 && onReveal) onReveal(rowBox(row));
+  }
+  void selectNode(int n, bool hear) {
     if (n != fSel) {
       fSel = n;
       invalidate();
       if (onChange) onChange();
     }
     if (n < 0) return;
-    if (onReveal) onReveal(rowBox(row));
-    if (fNodes[(size_t)n].kind == FilesPage::Audio) { if (hear && fHost.listen && fHost.listen() && fHost.hear) fHost.hear(fNodes[(size_t)n].path); }
+    if (fNodes[(size_t)n].kind == FilesPage::Audio) { if (hear && fHost.listen && fHost.listen()) this->hear(std::string(fNodes[(size_t)n].path)); }
     else if (fHost.hush) fHost.hush();
   }
 
@@ -233,12 +273,62 @@ class FileTree : public View {
     flatten();
   }
 
+  // ---- what the other views need: they show the same nodes
+  std::vector<int> top() const {  // what the place holds, or what the search found
+    if (fQuery.empty()) return inOrder(fTop);
+    if (!fRoot.empty()) return inOrder(fFound);
+    std::vector<int> v;
+    const std::string q = lower(fQuery);
+    for (int i : fTop) if (lower(fNodes[(size_t)i].name).find(q) != std::string::npos) v.push_back(i);
+    return inOrder(v);
+  }
+  std::vector<int> kids(int i) const { return inOrder(fNodes[(size_t)i].kids); }
+  std::string emptyNote() const { return noteText({-1, emptyNo()}); }
+  void load(int i) { if (i >= 0 && i < (int)fNodes.size() && !fNodes[(size_t)i].loaded && !fNodes[(size_t)i].loading) read(i); }
+  int find(const std::string& path, const std::string& id) const {
+    for (int i = 0; i < (int)fNodes.size(); ++i) if (fNodes[(size_t)i].path == path && fNodes[(size_t)i].id == id) return i;
+    return -1;
+  }
+  void setSort(int col, bool back) { if (col != fSortBy || back != fBack) { fSortBy = col; fBack = back; flatten(); } }  // 0 name, 1 kind, 2 size, 3 changed
+  std::string cell(const Node& n, int col) const {
+    if (col == 1) return n.loading ? "reading\xE2\x80\xA6" : n.what;
+    if (col == 2) return n.kind == FilesPage::Audio || n.kind == FilesPage::Song ? sizeText(n.size) : "";
+    if (col == 3) return n.kind == FilesPage::Track ? "" : dateText(n.at);
+    return n.where;
+  }
+  dev::TableColumns cols;
+  void wantPic(const std::string& path) { fWant.push_back(path); wakeAt(now()); }
+  sk_sp<SkImage> pic(const std::string& song) {  // null = not here yet, or it has none
+    auto it = fPics.find(song);
+    if (it == fPics.end()) { wantPic(song); return nullptr; }
+    return it->second;
+  }
+  sk_sp<SkImage> largePic(const std::string& song) {  // the one that is shown large; until it is here the small one
+    if (fLargeOf != song) {
+      fLargeOf = song;
+      fLarge = nullptr;
+      fScan.picture(song, 1000, fAlive, [this, song](sk_sp<SkImage> im) { if (song == fLargeOf) { fLarge = std::move(im); if (onPics) onPics(); } });
+    }
+    return fLarge ? fLarge : pic(song);
+  }
+  std::function<void()> onPics;
+  void useNode(int i, SkPoint at) {  // a double-click in a view that does not fold
+    if (i < 0 || i >= (int)fNodes.size()) return;
+    const Node n = fNodes[(size_t)i];
+    if (n.kind == FilesPage::Folder) { if (onShow) onShow(n.path); }
+    else if (n.kind == FilesPage::Song) menuOf(i, at, false);
+    else useThing(n);
+  }
+
   // a double-click or Enter: a folder or a song folds, a sound or a track goes into the song
   void use(int row) {
     if (row < 0 || row >= (int)fRows.size() || fRows[(size_t)row].note) return;
     const Node n = fNodes[(size_t)fRows[(size_t)row].node];
     if (n.kind == FilesPage::Folder || n.kind == FilesPage::Song) toggle(row);
-    else if (n.kind == FilesPage::Audio) { if (fHost.addAudio) fHost.addAudio(n.path); }
+    else useThing(n);
+  }
+  void useThing(const Node& n) {
+    if (n.kind == FilesPage::Audio) { if (fHost.addAudio) fHost.addAudio(n.path); }
     else if (n.kind == FilesPage::Track && fHost.addTracks) fHost.addTracks(n.path, {n.id});
   }
 
@@ -279,12 +369,16 @@ class FileTree : public View {
   }
 
   void menu(int row, SkPoint at) {
-    if (!window() || row < 0 || fRows[(size_t)row].note) return;
-    const Node n = fNodes[(size_t)fRows[(size_t)row].node];
+    if (row >= 0 && !fRows[(size_t)row].note) menuOf(fRows[(size_t)row].node, at, true);
+  }
+  void menuOf(int i, SkPoint at, bool tree) {  // tree: it can be folded there
+    if (!window() || i < 0 || i >= (int)fNodes.size()) return;
+    const Node n = fNodes[(size_t)i];
+    auto fold = [this, i] { toggle(rowOfNode(i)); };
     const std::string dir = n.kind == FilesPage::Folder ? n.path : parentOf(n.path);
     std::vector<ui::MenuItem> m;
     if (n.kind == FilesPage::Folder) {
-      m.push_back({n.open ? "Fold it shut" : "Fold it open", [this, row] { toggle(row); }});
+      if (tree) m.push_back({n.open ? "Fold it shut" : "Fold it open", fold});
       m.push_back({"Show only this folder", [this, dir] { if (onShow) onShow(dir); }});
       m.push_back({"-"});
       m.push_back({"Pin it to the places", [this, dir] { if (onPin) onPin(dir); }});
@@ -293,13 +387,13 @@ class FileTree : public View {
       m.push_back({"-"});
       m.push_back({"Look again", [this] { again(); }});
     } else if (n.kind == FilesPage::Audio) {
-      m.push_back({"Listen", [this, p = n.path] { if (fHost.hear) fHost.hear(p); }});
+      m.push_back({"Listen", [this, p = n.path] { hear(p); }});
       m.push_back({"Add it to the selected track", [this, p = n.path] { if (fHost.addAudio) fHost.addAudio(p); }});
       m.back().tip = "At the playhead. Or drag it onto any track";
       m.push_back({"-"});
       m.push_back({"Show its folder", [this, dir] { if (onShow) onShow(dir); }});
     } else if (n.kind == FilesPage::Song) {
-      m.push_back({n.open ? "Fold it shut" : "Fold it open: its tracks", [this, row] { toggle(row); }});
+      if (tree) m.push_back({n.open ? "Fold it shut" : "Fold it open: its tracks", fold});
       m.push_back({"Add all its tracks to this song", [this, p = n.path] { if (fHost.addTracks) fHost.addTracks(p, {}); }});
       m.push_back({"-"});
       m.push_back({"Open this song", [this, p = n.path] { if (fHost.openSong) fHost.openSong(p); }});
@@ -315,6 +409,7 @@ class FileTree : public View {
     SkRect clip = SkRect::MakeEmpty();
     c->getLocalClipBounds(&clip);
     const float W = bounds().width();
+    const auto slot = cols.slots(W);
     const int r0 = std::max(0, (int)std::floor(clip.top() / kRow)), r1 = std::min((int)fRows.size() - 1, (int)std::floor(clip.bottom() / kRow));
     for (int r = r0; r <= r1; ++r) {
       const RowRef& ref = fRows[(size_t)r];
@@ -344,7 +439,12 @@ class FileTree : public View {
         drawGlyph(c, glyphNamed("folder"), {tx + 8, cy}, mix(kFolderCol, x.th.ink, 0.75f), 15);
         tx += 23;
       } else if (n->kind == FilesPage::Audio) {
-        drawGlyph(c, glyphNamed("wave"), {tx + 8, cy}, mix(kSoundCol, x.th.ink, 0.8f), 15);
+        if (fHeard.on(n->path)) {
+          fSignBox = SkRect::MakeXYWH(tx - 1, cy - 7, ui::signWidth(ui::Sign::Cassette, 14), 14);
+          ui::drawSign(c, ui::Sign::Cassette, {fSignBox.left(), fSignBox.top()}, 14, x.th.ink, fHeard.turned());
+        } else {
+          drawGlyph(c, glyphNamed("wave"), {tx + 8, cy}, mix(kSoundCol, x.th.ink, 0.8f), 15);
+        }
         tx += 23;
       } else if (n->kind == FilesPage::Song) {  // its own picture, small; without one the mark of a song
         const SkRect pic = SkRect::MakeXYWH(tx, cy - 9, 32, 18);
@@ -372,9 +472,10 @@ class FileTree : public View {
         drawGlyph(c, glyphNamed(n->glyph), chip.center(), lum > 140 ? 0xe614151a : 0xf2ffffff, 12);
         tx += 29;
       }
-      const float room = W - 10 - tx;
-      const float w = words(c, x, n->name, tx, cy, room, x.th.fs2, x.th.ink, sel || n->kind == FilesPage::Song ? 600 : 400);
-      if (room - w > 40) words(c, x, n->loading ? "reading\xE2\x80\xA6" : n->info, tx + w + 12, cy, room - w - 12, x.th.fs1, x.th.mut, 400, 2);
+      for (const auto& k : slot) {
+        if (!k.col) words(c, x, n->name, tx, cy, k.w - tx, x.th.fs2, x.th.ink, sel || n->kind == FilesPage::Song ? 600 : 400);
+        else words(c, x, cell(*n, k.col), k.x, cy, k.w, x.th.fs1, x.th.mut, 400, cols.all[(size_t)k.col].right ? 2 : 0);
+      }
     }
   }
 
@@ -420,7 +521,7 @@ class FileTree : public View {
     for (auto& p : want) {
       if (fPics.count(p) || ++n > 24) continue;
       fPics[p] = nullptr;
-      fScan.picture(p, 128, fAlive, [this, p](sk_sp<SkImage> im) { if (im) { fPics[p] = std::move(im); invalidate(); } });
+      fScan.picture(p, 256, fAlive, [this, p](sk_sp<SkImage> im) { if (im) { fPics[p] = std::move(im); invalidate(); if (onPics) onPics(); } });
     }
   }
 
@@ -466,6 +567,10 @@ class FileTree : public View {
   }
   void describe(Node& n, const Entry& e) {
     n.name = e.kind == Entry::Folder ? e.name : stemOf(e.name);
+    n.size = e.size;
+    n.at = e.at;
+    n.where = e.where;
+    if (!n.loaded || n.kind != FilesPage::Song) n.what = e.kind == Entry::Folder ? "Folder" : e.kind == Entry::Song ? "Song" : kindOf(e.name);
     if (n.loaded && n.kind == FilesPage::Song) return;  // it says its tempo and tracks
     n.info = e.kind == Entry::Audio ? kindOf(e.name) + " \xC2\xB7 " + sizeText(e.size) : e.kind == Entry::Song ? sizeText(e.size) : "";
     if (!e.where.empty()) n.info = e.where + (n.info.empty() ? "" : " \xC2\xB7 " + n.info);
@@ -525,6 +630,7 @@ class FileTree : public View {
       n.info = k.kind == "group" ? "Group" : k.kind == "return" ? "Return" : k.inst.empty() ? "Audio" : fHost.instName ? fHost.instName(k.inst) : k.inst;
       if (k.clips) n.info += " \xC2\xB7 " + many(k.clips, "clip", "clips");
       if (k.fx) n.info += " \xC2\xB7 " + many(k.fx, "effect", "effects");
+      n.what = n.info;
       fNodes.push_back(std::move(n));
     }
     for (size_t i = 0; i < P.tracks.size(); ++i) {  // every track under its group, or under the song
@@ -548,6 +654,7 @@ class FileTree : public View {
     char bpm[32];
     std::snprintf(bpm, sizeof bpm, std::fabs(P.bpm - std::round(P.bpm)) < 0.05 ? "%.0f BPM" : "%.1f BPM", P.bpm);
     fNodes[(size_t)s].info = (P.bpm > 0 ? std::string(bpm) + " \xC2\xB7 " : std::string()) + many(all, "track", "tracks");
+    fNodes[(size_t)s].what = fNodes[(size_t)s].info;
     flatten();
   }
 
@@ -557,29 +664,45 @@ class FileTree : public View {
       fRows.push_back({i, 0});
       const Node& n = fNodes[(size_t)i];
       if (!n.open) return;
-      for (int k : n.kids) put(k);
+      for (int k : inOrder(n.kids)) put(k);
       if (n.kind == FilesPage::Track) return;  // a group without tracks says nothing
       if (n.loading && n.kids.empty()) fRows.push_back({i, 1});
       else if (n.failed) fRows.push_back({i, 3});
       else if (n.loaded && n.kids.empty()) fRows.push_back({i, 2});
       else if (n.more) fRows.push_back({i, 4});
     };
-    if (fQuery.empty()) for (int i : fTop) put(i);
-    else if (!fRoot.empty()) for (int i : fFound) put(i);
-    else {  // the recent songs: looked through here
-      const std::string q = lower(fQuery);
-      for (int i : fTop) if (lower(fNodes[(size_t)i].name).find(q) != std::string::npos) put(i);
-    }
-    if (fRows.empty()) fRows.push_back({-1, !fQuery.empty() ? 5 : fTopLoading ? 1 : fTopFailed ? 3 : fRoot.empty() ? 6 : 2});
+    for (int i : top()) put(i);
+    if (fRows.empty()) fRows.push_back({-1, emptyNo()});
     else if (fQuery.empty() && fTopMore) fRows.push_back({-1, 4});
     else if (!fQuery.empty() && fSearching) fRows.push_back({-1, 5});
     fHot = -1;
     height(std::max(kRow, fRows.size() * kRow));
     invalidate();
     relayout();
+    if (onRows) onRows();
     if (onChange) onChange();
   }
+  int emptyNo() const { return !fQuery.empty() ? 5 : fTopLoading ? 1 : fTopFailed ? 3 : fRoot.empty() ? 6 : 2; }
+  // in the order the user picked; folders stay before the rest, a song's tracks as they are in the song
+  std::vector<int> inOrder(std::vector<int> v) const {
+    if (v.empty() || fNodes[(size_t)v[0]].kind == FilesPage::Track || (!fSortBy && !fBack)) return v;
+    std::stable_sort(v.begin(), v.end(), [this](int a, int b) {
+      const Node &x = fNodes[(size_t)a], &y = fNodes[(size_t)b];
+      if ((x.kind == FilesPage::Folder) != (y.kind == FilesPage::Folder)) return x.kind == FilesPage::Folder;
+      int d = 0;  // the largest and the newest first
+      if (fSortBy == 1) d = x.what.compare(y.what);
+      else if (fSortBy == 2) d = x.size == y.size ? 0 : x.size > y.size ? -1 : 1;
+      else if (fSortBy == 3) d = x.at == y.at ? 0 : x.at > y.at ? -1 : 1;
+      if (!d) d = nameLess(x.name, y.name) ? -1 : nameLess(y.name, x.name) ? 1 : 0;
+      return fBack ? d > 0 : d < 0;
+    });
+    return v;
+  }
 
+  int fSortBy = 0;
+  bool fBack = false;
+  std::string fLargeOf;
+  sk_sp<SkImage> fLarge;
   Scanner& fScan;
   const FilesHost& fHost;
   Scanner::Alive fAlive = std::make_shared<std::atomic<bool>>(true);
@@ -589,6 +712,8 @@ class FileTree : public View {
   std::vector<std::string> fSongs;
   std::string fRoot, fQuery;
   int fGen = 0, fQueryNo = 0, fSel = -1, fHot = -1;
+  HeardSound fHeard;
+  SkRect fSignBox = SkRect::MakeEmpty();  // where its cassette stands
   bool fTopLoading = false, fTopFailed = false, fTopMore = false, fSearching = false;
   dev::Grab fGrab;
   Drag fHeld;
@@ -791,6 +916,9 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     lightListen();
   });
   fListen->tip = "One click plays a sound, also while your song plays";
+  using dev::BrowseView;
+  constexpr auto bit = dev::BrowseLook::bit;
+  fSwitch = bar->add<dev::ViewSwitch>(bit(BrowseView::List) | bit(BrowseView::Columns) | bit(BrowseView::Pictures) | bit(BrowseView::Gallery));
 
   View* body = add<View>();
   body->row().grow(1).gap(10).alignItems(3);
@@ -811,10 +939,80 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     if (fHost.toSamples && p.group != 3) m.push_back({"Add it to my samples", [this, d = p.path] { fHost.toSamples(d); makePlaces(); }});
     if (!m.empty()) openMenu(*window(), std::move(m), at);
   };
-  fTreeScroll = body->add<ScrollView>();
-  fTreeScroll->grow(1);
-  YGNodeStyleSetFlexBasis(fTreeScroll->node(), 0);
+  auto fills = [](View* v) { v->grow(1); YGNodeStyleSetFlexBasis(v->node(), 0); };
+  fMid = body->add<View>();
+  fMid->alignItems(3);
+  fills(fMid);
+  auto tree = std::make_unique<ScrollView>();
+  fTreeScroll = tree.get();
+  fills(fTreeScroll);
   fTree = fTreeScroll->content()->add<FileTree>(fScan, fHost);
+  fTree->cols.marks = false;
+  fTree->cols.all = {{"Name"}, {"Kind", 190}, {"Size", 64, true}, {"Changed", 112}};
+  fHead = fMid->add<dev::TableHead>(&fTree->cols);
+  fHead->setSort(0, false);
+  fMid->addChild(std::move(tree));
+  fHead->onSort = [this](int col) {
+    fSortBack = col == fSortBy ? !fSortBack : false;
+    fSortBy = col;
+    fHead->setSort(col, fSortBack);
+    fTree->setSort(col, fSortBack);
+  };
+  fHead->onWidth = [this](int col, float w, bool) {
+    fTree->cols.all[(size_t)col].w = w > 0 ? w : col == 1 ? 190 : col == 2 ? 64 : col == 3 ? 112 : 0;
+    fHead->invalidate();
+    fTree->invalidate();
+  };
+  fHead->onMenu = [this](SkPoint at) {
+    if (!window()) return;
+    std::vector<ui::MenuItem> m;
+    for (int k = 1; k < (int)fTree->cols.all.size(); ++k) {
+      ui::MenuItem i{fTree->cols.all[(size_t)k].name, [this, k] { fTree->cols.all[(size_t)k].off = !fTree->cols.all[(size_t)k].off; fHead->invalidate(); fTree->invalidate(); }};
+      i.check = i.keep = true;
+      i.checked = !fTree->cols.all[(size_t)k].off;
+      m.push_back(std::move(i));
+    }
+    openMenu(*window(), std::move(m), at);
+  };
+  // ---- the other views show the tree's nodes: BrowseItem::id is the node
+  fPics.own = [this](SkCanvas* c, const Ctx& x, const dev::BrowseItem& it, const SkRect& r) { return drawThing(c, x, it.id, r); };
+  auto drag = [this](const dev::BrowseItem& it, int phase, SkPoint win) {
+    const Node* n = fTree->node(it.id);
+    if (n && n->kind != Folder && fHost.drag) fHost.drag(fTree->dragOf(*n), phase, win);
+  };
+  fUpper = fMid->add<View>();
+  fUpper->row().alignItems(3);
+  fills(fUpper);
+  fCardScroll = fMid->add<ScrollView>();
+  fills(fCardScroll);
+  fCards = fCardScroll->content()->add<dev::BrowseList>(&fPics);
+  fCards->cols.marks = false;
+  fCards->help = "Click to see or hear it, double-click to go in or to use it. Drag a sound or a song onto the arrangement";
+  fCards->onDrag = drag;
+  fCards->onClick = [this](int i, int clicks) { pickCard(i, clicks); };
+  fCards->onMenu = [this](int i, SkPoint at) { fCards->select(i); const int n = fCards->at(i)->id; fTree->selectNode(n, false); fTree->menuOf(n, at, false); };
+  fColumns = body->add<dev::ColumnsView>(&fPics);
+  fills(fColumns);
+  fColumns->marks = false;
+  fColumns->ask = [this](const std::vector<const dev::ColNode*>& path) { return nodes(path.empty() ? -1 : path.back()->it.id); };
+  fColumns->onPick = [this](const dev::ColNode& k, int clicks) {
+    focus();
+    fTree->selectNode(k.it.id, clicks < 2);
+    const Node* n = fTree->node(k.it.id);
+    if (clicks > 1 && n && !n->folds()) fTree->useNode(k.it.id, {0, 0});
+  };
+  fColumns->onDrag = [drag](const dev::ColNode& k, int phase, SkPoint win) { drag(k.it, phase, win); };
+  fColumns->onMenu = [this](const dev::ColNode& k, SkPoint at) { fTree->selectNode(k.it.id, false); fTree->menuOf(k.it.id, at, false); };
+  fPane = body->add<dev::PreviewPane>(&fPics);
+  fPane->onHear = [this] { if (const Node* n = fTree->node(fTree->selNode())) fTree->hear(std::string(n->path)); };
+  fPane->onUse = [this] {
+    const Node* n = fTree->node(fTree->selNode());
+    if (!n) return;
+    if (n->kind == Song) { if (fHost.addTracks) fHost.addTracks(n->path, {}); }
+    else fTree->useNode(fTree->selNode(), {0, 0});
+  };
+  fTree->onPics = [this] { fCards->invalidate(); fColumns->invalidate(); fPane->invalidate(); };
+  fTree->onRows = [this] { rowsChanged(); };
   fTree->onChange = [this] { status(); };
   fTree->onShow = [this](const std::string& dir) { showPlace(dir); };
   fTree->onPin = [this](const std::string& dir) { pin(dir); };
@@ -825,11 +1023,13 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   };
   fStatus = add<Label>("", 1, Label::Lab);
   fStatus->lines(1);
+  setLook(dev::BrowseLook());
   lightListen();
   status();
 }
 
 FilesPage::~FilesPage() {
+  fAlive->store(false);
   if (fHost.hush) fHost.hush();
 }
 
@@ -903,6 +1103,9 @@ void FilesPage::showPlace(const std::string& id) {
   fUp->setEnabled(id != "recent" && !parentOf(id).empty());
   fList->setOn(id);
   fTreeScroll->scrollTo(0);
+  fCardScroll->scrollTo(0);
+  fColumns->clear();
+  rowsChanged();
   saveState();
   status();
 }
@@ -935,8 +1138,226 @@ void FilesPage::saveState() {
   fHost.saveState(j.dump());
 }
 
+// ------------------------------------------------------------------------------------------------- the views (devices/browse_look.h)
+void FilesPage::setLook(const dev::BrowseLook& look) {
+  using dev::BrowseView;
+  const BrowseView was = fLook.view;
+  fLook = fSwitch->shown(look);
+  const BrowseView v = fLook.view;
+  const bool gallery = v == BrowseView::Gallery, cards = gallery || v == BrowseView::Pictures;
+  fMid->setHidden(v == BrowseView::Columns);
+  fColumns->setHidden(v != BrowseView::Columns);
+  fHead->setHidden(v != BrowseView::List);
+  fTreeScroll->setHidden(v != BrowseView::List);
+  fCardScroll->setHidden(!cards);
+  fUpper->setHidden(!gallery);
+  fCardScroll->grow(gallery ? 0 : 1);
+  if (gallery) { YGNodeStyleSetFlexBasisAuto(fCardScroll->node()); fCardScroll->height(dev::BrowseList::stripHeight()); }
+  else { YGNodeStyleSetHeightAuto(fCardScroll->node()); YGNodeStyleSetFlexBasis(fCardScroll->node(), 0); }
+  View* home = gallery ? fUpper : fMid->parent();
+  if (fPane->parent() != home) {
+    std::unique_ptr<View> p = fPane->parent()->takeChild(fPane);
+    home->addChild(std::move(p));
+  }
+  fPane->setWide(gallery);
+  fPane->setHidden(!gallery && !fLook.pane());
+  fCards->setView(gallery ? BrowseView::Gallery : BrowseView::Pictures, fLook.size);
+  fColumns->setColumn(fLook.column);
+  if (v != was || (v == BrowseView::Columns && !fColumns->levels())) rowsChanged();
+  status();
+  relayout();
+}
+
+// other rows in the tree: a folder was read, a search found something, another order
+void FilesPage::rowsChanged() {
+  using dev::BrowseView;
+  if (fLook.view == BrowseView::Columns) { fColumns->reset(); return; }
+  if (fLook.view == BrowseView::List) return;
+  dev::BrowseList::Section S[3] = {{"Folders", kFolderCol, {}}, {"Songs", kSongCol, {}}, {"Sounds", kSoundCol, {}}};
+  std::string sig;
+  for (int i : fTree->top()) {
+    const Node& n = *fTree->node(i);
+    dev::BrowseItem it = itemOf(i);
+    sig += std::to_string(i) + n.name + "\n" + n.info + "\n";
+    S[n.kind == Folder ? 0 : n.kind == Song ? 1 : 2].items.push_back(std::move(it));
+  }
+  if (sig == fCardsOf && !sig.empty()) return;
+  fCardsOf = sig;
+  std::vector<dev::BrowseList::Section> v;
+  for (auto& s : S) if (!s.items.empty()) v.push_back(std::move(s));
+  fCards->set(std::move(v));
+  int at = -1;
+  for (int i = 0; i < (int)fCards->count(); ++i) if (fCards->at(i)->id == fTree->selNode()) at = i;
+  if (at < 0 && fLook.view == BrowseView::Gallery && fCards->count()) { at = 0; fTree->selectNode(fCards->at(0)->id, false); }
+  fCards->select(at);
+  fPane->empty = sig.empty() ? fTree->emptyNote() : "Click something to see it here";
+}
+
+dev::BrowseItem FilesPage::itemOf(int node) const {
+  dev::BrowseItem it;
+  const Node& n = *fTree->node(node);
+  it.kind = dev::BrowseItem::Own;
+  it.id = node;
+  it.key = n.path + "\n" + n.id;
+  it.name = n.name;
+  it.sub = n.what;
+  return it;
+}
+
+std::vector<dev::ColNode> FilesPage::nodes(int in) {
+  std::vector<dev::ColNode> v;
+  const Node* of = fTree->node(in);
+  if (of && !of->loaded) { fToRead = in; wakeAt(now()); }  // (not in the middle of a change of the rows)
+  for (int i : of ? fTree->kids(in) : fTree->top()) {
+    const Node& n = *fTree->node(i);
+    dev::ColNode k;
+    k.name = n.name;
+    k.item = true;
+    k.it = itemOf(i);
+    k.more = n.folds();
+    if (n.kind == Folder) { k.icon = "folder"; k.color = kFolderCol; }
+    if (n.kind == Audio) { k.icon = "wave"; k.color = kSoundCol; k.sub = n.what; }
+    v.push_back(std::move(k));
+  }
+  if (v.empty()) {
+    dev::ColNode k;
+    k.note = true;
+    k.name = !of ? fTree->emptyNote() : !of->loaded ? "Reading\xE2\x80\xA6" : fTree->noteText({in, of->failed ? 3 : 2});
+    v.push_back(std::move(k));
+  }
+  return v;
+}
+
+void FilesPage::wake(double) {
+  if (const int n = std::exchange(fToRead, -1); n >= 0) fTree->load(n);
+  std::vector<std::string> want;
+  want.swap(fWantSounds);
+  if (fSounds.size() > 600) fSounds.clear();
+  int k = 0;
+  for (auto& p : want) {
+    if (fSounds.count(p) || ++k > 24) continue;
+    fSounds[p] = SoundPeek();
+    fScan.sound(p, fAlive, [this, p](SoundPeek s) {
+      fSounds[p] = std::move(s);
+      fCards->invalidate();
+      if (const Node* n = fTree->node(fTree->selNode()); n && n->path == p) status();
+    });
+  }
+}
+
+// a sound's wave, when it is known; asks for it (in a grid only for files that are read at once)
+const SoundPeek* FilesPage::sound(const std::string& path, uint64_t size, bool sure) {
+  const auto it = fSounds.find(path);
+  if (it != fSounds.end()) return it->second.ok ? &it->second : nullptr;
+  if (sure || size < ((uint64_t)4 << 20)) { fWantSounds.push_back(path); wakeAt(now()); }
+  return nullptr;
+}
+
+// the picture of a folder, a song, a sound or a track, small in a column or large in the preview
+bool FilesPage::drawThing(SkCanvas* c, const Ctx& x, int node, const SkRect& r) {
+  const Node* n = fTree->node(node);
+  if (!n) return true;
+  const float rad = markCorner(3), mark = std::clamp(r.height() * 0.5f, 12.f, 52.f);
+  const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
+  auto ground = [&](SkColor col) {
+    c->drawRRect(rr, fillP(x.th.flat ? x.th.well : withAlpha(x.th.ink, 0.06f)));
+    c->drawRRect(rr, fillP(withAlpha(col, 0.12f)));
+  };
+  if (n->kind == Song) {
+    if (sk_sp<SkImage> im = r.width() > 200 && node == fTree->selNode() ? fTree->largePic(n->path) : fTree->pic(n->path)) {
+      c->save();
+      c->clipRRect(rr, true);
+      const float k = std::max(r.width() / im->width(), r.height() / im->height());  // it fills the place, its middle in sight
+      const float w = im->width() * k, h = im->height() * k;
+      c->drawImageRect(im, SkRect::MakeXYWH(r.centerX() - w / 2, r.centerY() - h / 2, w, h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+      c->restore();
+      return true;
+    }
+    ground(kSongCol);
+    drawGlyph(c, glyphNamed("note"), r.center(), mix(kSongCol, x.th.ink, 0.7f), mark);
+  } else if (n->kind == Audio) {
+    ground(kSoundCol);
+    const SoundPeek* s = sound(n->path, n->size, r.width() > 200);
+    if (!s) { drawGlyph(c, glyphNamed("wave"), r.center(), mix(kSoundCol, x.th.ink, 0.8f), mark); return true; }
+    const size_t step = std::max<size_t>(1, (size_t)std::ceil(s->peaks.size() * 1.6f / (r.width() - 8)));  // small: fewer, thicker bars
+    const float bw = (r.width() - 8) / (float)((s->peaks.size() + step - 1) / step);
+    const SkPaint p = fillP(mix(kSoundCol, x.th.ink, 0.85f));
+    for (size_t i = 0, b = 0; i < s->peaks.size(); i += step, ++b) {
+      char top = '0';
+      for (size_t k = i; k < std::min(i + step, s->peaks.size()); ++k) top = std::max(top, s->peaks[k]);
+      const float h = std::max(0.5f, (top >= 'a' ? top - 'a' + 10 : top - '0') / 35.f * (r.height() - 8) / 2);
+      c->drawRect(SkRect::MakeXYWH(r.left() + 4 + (float)b * bw, r.centerY() - h, std::max(0.6f, bw * 0.75f), 2 * h), p);
+    }
+  } else if (n->kind == Folder) {
+    ground(kFolderCol);
+    drawGlyph(c, glyphNamed("folder"), r.center(), mix(kFolderCol, x.th.ink, 0.8f), mark * 1.2f);
+  } else {
+    c->drawRRect(rr, fillP(n->color));
+    const float lum = 0.299f * SkColorGetR(n->color) + 0.587f * SkColorGetG(n->color) + 0.114f * SkColorGetB(n->color);
+    drawGlyph(c, glyphNamed(n->glyph), r.center(), lum > 140 ? withAlpha(SK_ColorBLACK, 0.8f) : withAlpha(SK_ColorWHITE, 0.95f), mark);
+  }
+  return true;
+}
+
+void FilesPage::pickCard(int i, int clicks) {
+  focus();
+  const dev::BrowseItem* it = fCards->at(i);
+  if (!it) return;
+  const int n = it->id;
+  fCards->select(i);
+  fCards->reveal(i);
+  const SkRect r = fCards->row(i), w = fCards->winRect();
+  if (fLook.view != dev::BrowseView::Gallery) {
+    const float top = fCardScroll->offset(), h = fCardScroll->bounds().height();
+    if (r.top() - dev::BrowseList::kHead < top) fCardScroll->scrollTo(std::max(0.f, r.top() - dev::BrowseList::kHead));
+    else if (r.bottom() > top + h) fCardScroll->scrollTo(r.bottom() + 6 - h);
+  }
+  const float k = fCards->winScale();
+  fTree->selectNode(n, clicks < 2);
+  if (clicks > 1) fTree->useNode(n, {w.left() + r.centerX() * k, w.top() + r.centerY() * k});
+}
+
+void FilesPage::preview() {
+  dev::PreviewInfo p;
+  const int at = fTree->selNode();
+  const Node* n = fTree->node(at);
+  if (n && !fPane->hidden()) {
+    p.has = true;
+    p.marks = false;
+    p.it = itemOf(at);
+    p.kind = n->what;
+    if (n->kind != Track) p.facts.push_back({"Changed", dateText(n->at)});
+    if (n->kind == Audio) {
+      p.use = "Add";
+      p.hear = true;
+      p.facts.insert(p.facts.begin(), {"Size", sizeText(n->size)});
+      if (const SoundPeek* s = sound(n->path, n->size, true)) {
+        char t[48];
+        if (s->secs < 60) std::snprintf(t, sizeof t, "%.2f s", s->secs);
+        else std::snprintf(t, sizeof t, "%d:%02d", (int)s->secs / 60, (int)s->secs % 60);
+        p.facts.insert(p.facts.begin(), {"Length", t});
+        std::snprintf(t, sizeof t, "%.4g kHz, %s", s->sr / 1000, s->ch == 1 ? "mono" : s->ch == 2 ? "stereo" : "more channels");
+        p.facts.insert(p.facts.begin() + 1, {"Sound", t});
+      }
+    } else if (n->kind == Song) {
+      p.use = "Add its tracks";
+      if (!n->loaded) { fToRead = at; wakeAt(now()); }
+      std::string names;
+      for (int k : fTree->kids(at)) names += (names.empty() ? "" : ", ") + fTree->node(k)->name;
+      p.about = names;
+      p.facts.insert(p.facts.begin(), {"Size", sizeText(n->size)});
+    } else if (n->kind == Track) {
+      p.use = "Add";
+      p.facts.push_back({"Song", n->song});
+    } else p.use = "Open";
+    if (!n->where.empty()) p.facts.push_back({"In", n->where});
+  }
+  fPane->show(std::move(p));
+}
+
 void FilesPage::status() {
   if (!fStatus) return;
+  preview();
   const Node* n = fTree->node(fTree->selNode());
   std::string t;
   if (!n) t = "Fold a song open to see its tracks. Drag a track or a sound onto the arrangement.";
@@ -950,7 +1371,22 @@ void FilesPage::status() {
 
 bool FilesPage::key(const KeyEvent& e) {
   if (!e.down) return false;
-  return fTree->keyDown(e);
+  if (e.key == Key::Up && (e.mods & kPrimary)) {  // the folder above, as in the Finder
+    if (fUp->enabled()) fUp->onClick();
+    return true;
+  }
+  using dev::BrowseView;
+  const BrowseView v = fLook.view;
+  if (v == BrowseView::List || e.key == Key::Escape) return fTree->keyDown(e);
+  const int dx = e.key == Key::Left ? -1 : e.key == Key::Right ? 1 : 0, dy = e.key == Key::Up ? -1 : e.key == Key::Down ? 1 : 0;
+  if (v == BrowseView::Columns) {
+    if (dx || dy) { fColumns->step(dx, dy); return true; }
+    if (e.key == Key::Enter && fTree->selNode() >= 0) { if (const Node* n = fTree->node(fTree->selNode()); !n->folds()) fTree->useNode(fTree->selNode(), {0, 0}); return true; }
+    return false;
+  }
+  if (dx || dy) { if (const int i = fCards->next(dx, dy); i >= 0) pickCard(i, 1); return true; }
+  if (e.key == Key::Enter && fCards->selected() >= 0) { pickCard(fCards->selected(), 2); return true; }
+  return false;
 }
 
 // ---- the rows, for tests and the keys
@@ -965,6 +1401,9 @@ std::vector<FilesPage::Row> FilesPage::rows() const {
   }
   return v;
 }
+std::string FilesPage::heardPath() const { return fTree->heard().any() ? fTree->heard().key() : ""; }
+double FilesPage::heardTurned() const { return fTree->heard().turned(); }
+
 int FilesPage::rowOf(const std::string& name, int kind) const {
   const auto& R = fTree->rows();
   for (int i = 0; i < (int)R.size(); ++i) {

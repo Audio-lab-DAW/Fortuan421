@@ -5,6 +5,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/live_row.h"
+#include "arrange/live_stage.h"
 #include "arrange/sections.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
@@ -57,6 +58,7 @@ bool ArrangeScreen::liveSpanOf(int t, double& a, double& b) const {
 void ArrangeScreen::livePartsChanged() {
   if (!fLiveRow) return;
   const bool on = fPartPlay.on();
+  partsHeard();
   fLiveSlide.aim(on ? 1.f : 0.f, kSlideT);
   fLiveRow->sync();
   fLiveCell->invalidate();
@@ -78,6 +80,13 @@ void ArrangeScreen::livePartsChanged() {
     fLiveView.seenB = b;
   } else if (fLiveView.saved) liveViewBack();
   wake();
+}
+
+void ArrangeScreen::setLiveNext(const LiveNext& n) {
+  if (n == liveNext) return;
+  liveNext = n;
+  if (fLiveRow) fLiveRow->sync();
+  if (onState) onState();  // the Push
 }
 
 void ArrangeScreen::setLiveOptions(bool zoom, bool low) {
@@ -180,6 +189,14 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     v.push_back(std::move(z));
     v.push_back(std::move(l));
   }
+  if (hasCmd && hasCmd("set.list")) {
+    v.push_back(entry("Set list…", [this] { if (runCmd) runCmd("set.list"); }, "several songs in a row, without a gap"));
+    v.back().shortcut = "=set.list";
+  }
+  if (!stageWin) {
+    v.push_back(entry("Stage window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));
+    v.back().shortcut = "=live.stage";
+  }
   if (fPartPlay.anyHeld()) v.push_back(entry("Let go of every held track", [this] { fPartPlay.releaseAll(); }));
   return v;
 }
@@ -227,6 +244,9 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
     for (bool stop : {false, true}) then.kids.push_back(choice(stop ? "Stop" : "The next part", s.thenStop == stop, with([this, stop](int k) { if (fSong->setPartRule(k, fSong->sections[(size_t)k].times, stop)) edited(false); })));
     v.push_back(std::move(then));
   }
+  v.push_back({"-"});
+  v.push_back(headRow("Its own mix, only in Live"));
+  for (MenuItem& m : partMixItems(i)) v.push_back(std::move(m));
   v.push_back({"-"});
   v.push_back(entry("Rename…", with([this](int k) { renameSection(k); })));
   MenuItem col = entry("Colour", {});

@@ -3,8 +3,10 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/live_stage.h"
 #include "core/app_core.h"
 #include "core/parts_live.h"
+#include "core/set_list.h"
 #include "files/files.h"
 #include "frame/frame.h"
 #include "song/live_play.h"
@@ -45,6 +47,12 @@ void installLiveCommands(AppCore& app) {
       s->nameParts();
       l.launch(s->sections[(size_t)o[(size_t)n - 1]].id, a->beatNow());
     });
+  C("live.stage", "Live: Stage window, large part buttons, countdown, macros and pad", "perform show", [](A* a, song::Song*, L&) { ui::toggleStage(a); });
+  C("live.fill", "Live: the Fill on or off, off by itself at the next part", "effect throw macro hold", [ap](A* a, song::Song* s, L& l) {
+      if (!l.on()) ap->ui().notify("Switch Live on first", 0);
+      else if (s->liveFill().empty()) ap->ui().notify("Put knobs on the Fill first, in the Stage window", 0);
+      else a->setFill(!a->fillOn());
+    });
   C("live.next", "Live: the next part", "launch forward", [none](A* a, song::Song*, L& l) { if (!l.step(1, a->beatNow())) none(); });
   C("live.prev", "Live: the part before", "launch back", [none](A* a, song::Song*, L& l) { if (!l.step(-1, a->beatNow())) none(); });
   C("live.cancel", "Live: stay in this part", "waiting cancel", [](A*, song::Song*, L& l) { l.cancel(); });
@@ -77,12 +85,39 @@ void installLiveCommands(AppCore& app) {
         if (i < 0) return none();
         if (s->setPartRule(i, n, n && s->sections[(size_t)i].thenStop)) a->edited(false);
       });
+  // the set list (core/set_list.h): these work without a song on screen, too
+  auto S = [&](const char* id, const char* title, const char* kw, std::function<void(SetList&)> run) {
+    frame::CommandDef d;
+    d.id = id;
+    d.title = title;
+    d.group = "Live";
+    d.keywords = std::string("set list setlist show gig concert songs ") + kw;
+    d.run = [ap, run] { run(ap->setList()); };
+    R.add(std::move(d));
+  };
+  S("set.list", "Live: the set list, several songs in a row for a show", "window open", [ap](SetList&) { openSetList(*ap); });
+  S("set.next", "Live: the next song of the set", "forward", [](SetList& s) { s.step(1); });
+  S("set.prev", "Live: the song before in the set", "back", [](SetList& s) { s.step(-1); });
+  S("set.addSong", "Live: add this song to the set list", "put", [](SetList& s) { s.addShown(); });
   C("live.thenStop", "Live: stop after this part instead of the next one", "rule end", [here, none](A* a, song::Song* s, L& l) {
       const int i = here(a, s, l);
       if (i < 0) return none();
       const song::Section& x = s->sections[(size_t)i];
       if (s->setPartRule(i, std::max(1, x.times), !x.thenStop)) a->edited(false);
     });
+  // the part's own mix (docs/native-ui/live-part-mix.md)
+  C("live.mix.store", "Live: store the mix in this part", "snapshot levels pans sends mutes scene recall", [here, none](A* a, song::Song* s, L& l) {
+      const int i = here(a, s, l);
+      if (i < 0) return none();
+      s->nameParts();
+      a->storePartMix(i);
+    });
+  C("live.mix.choose", "Live: choose the knobs this part holds", "snapshot scene map own mix", [here, none](A* a, song::Song* s, L& l) {
+      const int i = here(a, s, l);
+      if (i < 0) return none();
+      s->nameParts();
+      a->mapPartHand(i, A::kMixKey);
+    }, [ap](song::Song*, L&) { return ap->arrangement()->mapping() == A::kMixKey; });
   // recording (files/live_rec.h)
   auto rec = [ap] { return ap->fileServices().live(); };
   C("live.record", "Live: record what you play as a new song", "take capture parts performance arrangement", [rec](A*, song::Song*, L&) { rec()->toggleTake(); }, [rec](song::Song*, L&) { return rec()->takes(); });

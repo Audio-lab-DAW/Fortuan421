@@ -314,7 +314,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     section before it. Right-click = loop a section.
   - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
-  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none.
+  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn only while a key is held or sound comes into what Capture keeps (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
@@ -553,6 +553,12 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   press, `swipeOver(the tracks passed by now)` at every move, `swipeEnd` at the release. The state from before is kept, so a track that is
   left again is as it was. A track counts from the edge of its button on (`ArrHeaders::swipeAt`, `MixerPanel::passed`), so a hand that
   shakes takes no other track along. At the list's top or bottom edge it runs along. Only the levels go to the engine, as for one click.
+- **One track at a time** (Ilja, 25 Dec 2026, as in Ableton Live): a click on Solo or record takes the others off (`pressFlag`; settings
+  `arrange.soloOne`, `arrange.armOne`, both on). Cmd / Ctrl held is the opposite: the track is added, or with the setting off the others
+  go. On one of several that are on, only that one is left. On one of several selected tracks it is about all of them (Shift: only the
+  one under the pointer). Moved on while held, the tracks passed are added. The same in the headers, the Mixer, beside the devices, the
+  commands (`track.solo`, `track.soloOther`, `rec.arm`, `rec.armOther`), the track menu and the controllers (Push, Mackie, HUI: Shift is
+  the opposite). `toggleTrack` stays the plain switch for the app's own use: lessons, tips, benchmark, the assistant.
 - **Alt-click on Solo**: only this track is soloed (all the selected ones, when it is one of them); again: the solos from before
   (`soloOnly`; command `track.soloOnly`). From one Alt-click to the next the first solos stay the ones to go back to.
 - **Volume and pan of several selected tracks**: a volume moves the others by the same dB, a pan by the same way, each as far as it can go
@@ -560,6 +566,24 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   the one in the hand. A volume or pan lane of one that goes along is turned off, as for the one in the hand; while that one is written as
   automation the others stay where they are, because one knob at a time can be written. The Mixer has the same for its pans and sends
   (`MixerPanel::linkStart`, `linkMove`); a send that a selected channel did not have yet is made.
+
+## Stop, clip edges and new clips (Ilja, 25 Dec 2026)
+
+Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`habits`).
+
+- **After Stop, Play goes on from** (`arrange.stop`): where it started (as always, the standard) or where it stopped. `pressStop()` is Stop
+  as a person presses it and moves the start mark when the setting says so; `stop()` is for the app's own reasons and leaves it alone.
+- **Short fades at clip edges** (`arrange.edgeFades`, on): new audio clips get a mark (`c.ef`: 1, or 2 for a recording). `Edges` in
+  `song/song.cpp` works out the fades when the scene is made: 2 ms in, 5 ms out, only where the clip cuts into its recording. None where
+  the next clip goes on in the same recording (a split) or a loop comes round to its start, and none at a file's own beginning, so a kick
+  keeps its attack. Songs from before have no mark and sound as they did; the clip menu has "Short fades at the edges" for them.
+- **New clips warp by themselves** (`arrange.autoWarp`, off): `timing/auto_warp.*`, called where a file becomes a clip (`placePcm`,
+  `placeSound`, the sample browser's insert). The tempo comes from the name, else from the sound; loops up to 40 s are cut to whole beats,
+  longer recordings need one steady tempo and begin on their first beat. Half and double are chosen by the song's tempo. Without a steady
+  beat nothing happens. Recordings made in the song are not warped.
+- **Bit depth of recordings** (`rec.bits`, 24): `Song::addRecording`. 16 with triangular dither, 32 as floating point (`f32z` in the file).
+- **Middle C is called** (`look.middleC`, C3): `middleC()` in `core/note_name.h`. Only what is shown and typed changes; sample file names
+  and the names the engine reads keep theirs.
 
 ## Solo lamp and too-loud marks
 
@@ -644,8 +668,11 @@ Every pointer event costs one comparison, and nothing runs while the pointer is 
 
 ## The Map's switches come up near the pointer (Ilja, 23 Dec 2026)
 
-H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are not to be seen until the pointer is within
-24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
+H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are faint (`MapChips::kRest`; Ilja, 25 Dec 2026:
+"faint as to know that there are buttons there"; before that they were not to be seen) until the pointer is within 24 points of
+their row. The strength is mixed into their colours, so there is no see-through layer over a picture that moves. While the Map's
+tab hangs over the Map's top edge, the wave's row stands 2 points below it, and the bar numbers go down with it (`ArrMapPanel::clearOfTab`), so
+the tab never lies over a switch. On their showing: each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
 250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
 lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
 
@@ -767,6 +794,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   negative margin and a cut-off of the same size (`mapCut`), and both shrink to nothing. So the rows beside it give way
   step by step (below the bar, the bar rises with the Map, the tab on its edge) and nothing jumps at the end.
   `showMap()` itself never slides (settings, songs, tests). Fewer animations: no slide.
+  The tab is faint in every state until the pointer is within 24 points of it (Ilja, 25 Dec 2026; `MapHandle::setNear`,
+  told by `ArrangeScreen::mapPointer`).
 - **The Map's edge sizes it** (Ilja's pick MR1 of 24 Dec 2026, `ArrMapPanel`): the whole edge towards the tracks, 5
   points of it (`kEdge`), from one side of the window to the other except under the tab. Under the pointer and during
   a drag a 2 point line in the accent lights up along all of it (`edgeLit`; `ArrMapPanel::pointerAt` sets it, not
@@ -854,6 +883,7 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   keyboard calls itself; the pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what
   stands on a key.
 - Test: `fortuan_native_mouse_test --out DIR`.
+- Stream Decks, Loupedecks and other macro devices have a page of their own beside it: [macro-devices.md](macro-devices.md).
 
 ## Song key (24 Dec 2026)
 

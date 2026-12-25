@@ -54,7 +54,12 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
     fHub->scan();  // the first look was before there was a log
   }
   fHub->say = [this](const std::string& t) { fWin.notify(t, 0); };
+  fHadPush = fHub->push() != nullptr;
   fHub->onChanged = [this] {
+    if (const bool here = fHub->push() != nullptr; here != fHadPush) {  // switched on while the app is open: its window comes too
+      fHadPush = here;
+      if (here && fFr.prefs.flag("midi.pushWindow") && !(padsShown && padsShown())) openPush();
+    }
     syncLearnMarks(fWin, fHub->maps());
     for (ui::View* l : fWin.layers()) {
       if (l->describe() == "Controllers") static_cast<CtlPanel*>(l)->changed();

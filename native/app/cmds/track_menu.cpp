@@ -122,6 +122,7 @@ void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Rende
   Song* S = songOf(*ap);
   if (!S || i >= ids.size()) {
     --gBusy;
+    ap->arrangement()->making("");
     if (S && ids.size() > 1) ap->ui().notify(std::to_string(done0) + " tracks are frozen. Right-click them to unfreeze.", 1);
     return;
   }
@@ -129,11 +130,12 @@ void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Rende
   if (ti < 0) { freezeNext(ap, ids, i + 1, mode, done0); return; }
   const std::string name = S->tracks[ti].name;
   ap->ui().notify("Freezing " + name + "…", 0);
+  ap->arrangement()->making(ids[i], ui::Sign::Crystal);
   record(*ap, ti, mode, false, [=, was = Parts(S->trackValue(ti))](Take t, std::string why) {
     Song* S = songOf(*ap);
     const int ti = S ? S->trackIndex(ids[i]) : -1;
     int n = done0;
-    if (!S) { --gBusy; return; }
+    if (!S) { --gBusy; ap->arrangement()->making(""); return; }
     std::string err = why, buf;
     if (ti < 0) { /* the track is gone */ }
     else if (!was.same(Parts(S->trackValue(ti)))) ap->ui().notify(name + " was changed while it was being frozen, so it stays as it is.", 2);
@@ -260,10 +262,12 @@ bool bounceTrack(AppCore& app, int ti) {
   AppCore* ap = &app;
   ++gBusy;
   app.ui().notify("Bouncing " + name + "…", 0);
+  app.arrangement()->making(id, ui::Sign::Press);
   // Bounce takes the whole chain: an effect that listens to another track hears nothing here, as in the web app's freeze it
   // is left out from there on
   record(app, ti, Song::Render::Post, true, [ap, id, name](Take t, std::string why) {
     --gBusy;
+    ap->arrangement()->making("");
     Song* S = songOf(*ap);
     const int ti = S ? S->trackIndex(id) : -1;
     if (ti < 0) return;
@@ -517,7 +521,7 @@ struct Menu {
     r.top.insert(r.top.begin() + 1, item("Rename " + n + "…", [m = *this, ids] { ui::renameMany(m.A(), false, ids); }, "One name with numbers, or one word replaced in all"));
     r.top.push_back(sw);
     r.top.push_back(item((t.mute ? "Unmute " : "Mute ") + n, all([m = *this, on = !t.mute](const std::vector<int>& v) { m.flag(v, "mute", on); })));
-    r.top.push_back(item((t.solo ? "Unsolo " : "Solo ") + n, all([m = *this, on = !t.solo](const std::vector<int>& v) { m.flag(v, "solo", on); })));
+    r.top.push_back(item((t.solo ? "Unsolo " : "Solo ") + n, all([m = *this, on = !t.solo](const std::vector<int>& v) { if (on) m.A()->pressFlag(ui::ArrangeScreen::Flag::Solo, v); else m.flag(v, "solo", false); })));
     r.top.push_back(item("Duplicate " + n, all([m = *this](const std::vector<int>& v) { m.duplicate(v); })));
     r.top.push_back(t.frozen ? item("Unfreeze " + n, all([m = *this](const std::vector<int>& v) { unfreezeTracks(*m.ap, v); }), "Play live and edit again")
                              : item("Freeze " + n + "…", all([m = *this](const std::vector<int>& v) { freezeAsk(*m.ap, v); }), "Record them once and play the recordings: saves computer power"));
@@ -573,7 +577,7 @@ struct Menu {
       v.push_back(item("Import audio…", [m = *this, id, beat] { m.importAt(id, std::max(0.0, beat)); }));
       if (!t.group && !ret) v.push_back(item("Record computer audio", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("rec.computer"); })));
     }
-    MenuItem mu = item("Mute", on(id, [m = *this, on = !t.mute](int t) { m.flag({t}, "mute", on); })), so = item("Solo", on(id, [m = *this, on = !t.solo](int t) { m.flag({t}, "solo", on); }));
+    MenuItem mu = item("Mute", on(id, [m = *this, on = !t.mute](int t) { m.flag({t}, "mute", on); })), so = item("Solo", on(id, [m = *this, on = !t.solo](int t) { if (on) m.A()->pressFlag(ui::ArrangeScreen::Flag::Solo, {t}); else m.flag({t}, "solo", false); }));
     mu.check = so.check = true;
     mu.checked = t.mute;
     so.checked = t.solo;

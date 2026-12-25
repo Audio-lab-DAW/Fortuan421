@@ -17,6 +17,11 @@
 #include "json.h"
 
 namespace fn::dev {
+namespace {
+void nameNote(ChoiceDef& c, std::pair<std::string, std::string>& o) {
+  if (c.k == "knote") if (const auto n = readNote(o.first, kEngineMiddleC)) o.second = noteName(*n);
+}
+}  // namespace
 using frame::Json;
 
 static double gRate = 48000;
@@ -42,7 +47,7 @@ double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
   if (unit == "sdlM") v = std::round(v * 100) / 100;
-  if (count || unit == "n" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
+  if (count || unit == "n" || unit == "note" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
 }
 
@@ -94,6 +99,20 @@ std::string ParamDef::format(double v) const {
     if (a >= 1e3) return number(v / 1e3, 0) + " thousand";
     return number(v, 0) + (v < 1.5 ? " Sun" : " Suns");
   }
+  if (u == "note") return noteName((int)std::lround(v));  // a MIDI note by its name (group Ringing and feedback)
+  if (u == "season" || u == "wood") {  // Ceiba: places between names
+    static const std::vector<std::string> year = {"Spring", "Summer", "Autumn", "Winter"}, stuff = {"Soft wood", "Hard wood", "Metal", "Glass"};
+    const auto& n = u == "wood" ? stuff : year;
+    const double x = std::clamp((v - lo) / std::max(1e-9, hi - lo), 0.0, 1.0) * 3;
+    const int i = std::min(2, (int)x);
+    const double f = x - i;
+    if (f < .13) return n[(size_t)i];
+    if (f > .87) return n[(size_t)i + 1];
+    const std::string next = n[(size_t)i + 1];
+    if (u == "season") return std::string("To ") + (char)std::tolower(next[0]) + next.substr(1);
+    static const char* const brief[] = {"Soft ", "Hard ", "Metal "};
+    return brief[i] + number(f * 100, 0) + "%";
+  }
   if (u == "Cubic") {  // the lattice's shape, between four forms
     static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};
     const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
@@ -119,9 +138,11 @@ static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
                                                 "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
-                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave"};
+                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave", "Birds", "Flock",
+                                                "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
   auto whole = [](double x) { return x == std::floor(x); };
-  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && kCounts.count(p.label);
+  static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0 || l.rfind("Bird ", 0) == 0 || l == "Birds" || l == "Flight" || l == "Luck"; };  // creative devices, group Time: Abacus, Colibri
+  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
 }
 
 const ParamDef* DeviceDef::param(const std::string& k) const {
@@ -313,6 +334,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       ParamDef q;
       q.k = x.get("k");
       q.label = x.get("l", q.k);
+      q.tip = x.get("t");
       q.dial = x.find("dial") ? x.find("dial")->boolean(true) : true;
       if (auto* s = x.find("s"); s && s->a.size() >= 5) {
         q.lo = s->a[0].num();
@@ -332,6 +354,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       ChoiceDef c;
       c.k = x.get("k");
       c.label = x.get("l", c.k);
+      c.tip = x.get("t");
       c.def = x.get("def");
       c.check = x.find("chk") && x.find("chk")->boolean();
       if (c.label.size() > 22 || c.label.empty()) {  // a long description as the name: show the key instead
@@ -341,8 +364,8 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* o = x.find("o"))
         for (auto& v : o->a)
           if (v.a.size() >= 2) {
-            const auto note = c.k == "knote" ? readNote(v.a[0].str(), kEngineMiddleC) : std::nullopt;
-            c.opts.push_back({v.a[0].str(), note ? noteName(*note) : v.a[1].str()});
+            c.opts.push_back({v.a[0].str(), v.a[1].str()});
+            nameNote(c, c.opts.back());
           }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
@@ -406,6 +429,11 @@ bool Catalog::load(const std::string& text) {
   if (auto* a = j.find("fx")) for (auto& x : a->a) fFx.push_back(readDef(x, false));
   if (auto* a = j.find("inst")) for (auto& x : a->a) fInst.push_back(readDef(x, true));
   return !fFx.empty();
+}
+
+void Catalog::renameNotes() {
+  Catalog& c = const_cast<Catalog&>(get());  // (get() keeps a plain one)
+  for (auto* l : {&c.fFx, &c.fInst}) for (DeviceDef& d : *l) for (ChoiceDef& q : d.choices) for (auto& o : q.opts) nameNote(q, o);
 }
 
 const Catalog& Catalog::get() {
@@ -592,6 +620,8 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     if (!d.inst) s.v["sd"] = 1;  // ... and as effects they leave the dry sound in stereo and ring out (engine/core/dev_fila.h)
   }
   if (d.type == "nharm" && !d.inst) s.v["kv"] = 1;   // it knows every kind of chord the chord lane can hold (chordLane there)
+  if ((d.type == "colny" || d.type == "nmet") && !d.inst && !d.presets.empty())  // a drawing and a map to begin with: their first preset's
+    for (auto& [k, x] : d.presets[0].lists) s.nest[k] = x;
   if (d.type == "chord" && !d.inst)  // a major chord (its preset Major); without the list it plays the note alone
     s.nest["notes"] = fm::makeArr({fm::Value::num(0), fm::Value::num(4), fm::Value::num(7)});
   return s;

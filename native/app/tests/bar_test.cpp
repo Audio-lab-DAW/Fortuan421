@@ -18,6 +18,7 @@
 #include "frame/settings_tools.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "core/live_parts.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
@@ -216,6 +217,52 @@ int main(int argc, char** argv) {
   r.frames(5);
   check(C->count() == 8, "eight notes played: eight on the button");
   bar("bar-captured");
+  {  // the reel turns only while something is captured, notes or sound (Ilja, 25 Dec 2026)
+    auto turns = [&](int n) { const double t = C->turned(); r.frames(n); return C->turned() > t; };
+    r.frames(60);
+    check(!turns(30), "nothing is played: the reel stands, also with notes waiting");
+    A->onPlayed(tr, 60, 0.8f, true, 0);
+    check(turns(20), "a key goes down: the reel turns");
+    r.frames(90);
+    check(turns(20), "it is still held: it turns on");
+    A->onPlayed(tr, 60, 0, false, 0);
+    r.frames(40);
+    check(!turns(30), "the key is up: it stands again");
+    const auto keeps = C->keeps;
+    const auto peak = C->inputPeak;
+    auto kept = ui::CaptureButton::Mix;
+    float in = 0;
+    int asked = 0;
+    C->keeps = [&] { return kept; };
+    C->inputPeak = [&] { ++asked; return in; };
+    for (int i = 0; i < 10; ++i) { C->mixLevel(0.0005f); r.frames(2); }
+    check(!turns(10), "the mix is silent: it stands");
+    C->mixLevel(0.2f);
+    check(turns(10), "sound in the mix, which Capture keeps: it turns");
+    r.frames(60);
+    check(!turns(30) && asked == 0, "the sound is over: it stands, and nothing asks for the input");
+    kept = ui::CaptureButton::NoSound;
+    C->mixLevel(0.2f);
+    check(!turns(20), "Capture keeps no sound: the mix does not turn it");
+    kept = ui::CaptureButton::Input;
+    C->listen();
+    C->mixLevel(0.2f);
+    r.frames(60);
+    check(!turns(30) && asked >= 4 && asked <= 10, "it keeps the input, which is silent: it stands, and looks about 5 times a second (" + std::to_string(asked) + ")");
+    in = 0.1f;
+    r.frames(15);
+    check(turns(60), "someone sings into the input: it turns");
+    in = 0;
+    r.frames(60);
+    check(!turns(30), "and stands when they stop");
+    kept = ui::CaptureButton::NoSound;
+    r.frames(30);
+    asked = 0;
+    r.frames(60);
+    check(asked == 0, "the input is let go: nobody looks any more");
+    C->keeps = keeps;
+    C->inputPeak = peak;
+  }
   A->runCmd("transport.capture");
   r.frames(5);
   check(C->count() == 0, "captured: the button is empty again");
@@ -224,7 +271,12 @@ int main(int argc, char** argv) {
 
   // ---- the Mixer button's looks, with levels
   A->play(64);
-  r.frames(240);
+  r.frames(120);
+  {
+    const double t = C->turned();
+    r.frames(120);
+    check(C->keeps && (C->turned() > t) == (C->keeps() == ui::CaptureButton::Mix), "the song plays: the reel turns when Capture keeps the mix");
+  }
   for (const char* l : {"faders", "bars", "line", "volume"}) {
     r.app->frame().prefs.set("look.mixerButton", frame::Json(l));
     r.frames(30);
@@ -700,6 +752,32 @@ int main(int argc, char** argv) {
     check(K->arm() == still, "stopped: it rests");
     r.press(mid(K));
   }
+  {  // the cartouche in the open song's tab (Ilja, 25 Dec 2026)
+    A->setTabs({{"Night drive", false}, {"The big drop", true}, {"Sketch 12", false}}, 1);
+    r.frames(6);
+    const SkRect s = A->tabSignBox();
+    const double t = A->tabSignTurned();
+    check(!s.isEmpty(), "the open song's tab has a cartouche");
+    const SkRect part = SkRect::MakeXYWH(0, s.top() - 14, 640, 40);
+    r.png(out + "/tab-still.png", part);
+    r.frames(30);
+    check(A->tabSignTurned() == t, "stopped: it stands");
+    A->play(0);
+    r.frames(60);
+    check(A->tabSignTurned() > t + 0.4 && A->tabSignBox() == s, "the song plays: it turns, and no tab moves");
+    r.png(out + "/tab-playing.png", part);
+    ui::Tween::instant = true;
+    r.frames(4);
+    const double u = A->tabSignTurned();
+    r.frames(30);
+    check(A->tabSignTurned() == u, "Fewer animations: it stands while the song plays");
+    ui::Tween::instant = false;
+    A->stop();
+    r.frames(30);
+    const double e = A->tabSignTurned();
+    r.frames(30);
+    check(A->tabSignTurned() == e, "stopped again: it stands");
+  }
   {  // the loop button while the song plays (Ilja, 25 Dec 2026): its face fills with the pass, its arrow runs round
     ui::LoopButton* K = A->loopSign();
     auto* S = A->song();
@@ -851,10 +929,20 @@ int main(int argc, char** argv) {
           "the Map's tab grows out of the bar's edge onto the Map");
     check(k.width() == ui::MapHandle::kW && k.height() == ui::MapHandle::kTall && k.height() >= 14, "it is the taller tab (" + std::to_string((int)k.width()) + " x " + std::to_string((int)k.height()) + ")");
     r.away();
+    r.frames(30);
     shot("map-handle-shown", k);
+    check(K->strength() == ui::MapHandle::kRest, "faint while the pointer is elsewhere");
+    r.rest({k.right() + 15, k.centerY()}, 30);
+    check(K->strength() == 1 && !K->nodding(), "clear when the pointer comes near it");
+    shot("map-handle-near", k);
     r.rest(mid(K), 20);
+    check(K->strength() == 1, "clear under the pointer");
     shot("map-handle-hover", k);
     r.away();
+    r.frames(30);
+    check(K->strength() == ui::MapHandle::kRest, "and faint again");
+    for (auto* row : M->chipRows())
+      for (auto& chip : row->children()) check(!SkRect::Intersects(chip->winRect(), k), "the tab does not lie over a switch of the Map: " + chip->describe());
     // the tab only clicks: dragging it changes nothing
     const float h0 = M->panelHeight;
     ev(PointerEvent::Move, mid(K));
@@ -1245,6 +1333,36 @@ int main(int argc, char** argv) {
     S = A->song();
     A->home();
     r.away();
+  }
+  {  // the signs on one sheet: each as it goes on, in the sizes the app has
+    using ui::Sign;
+    const std::vector<std::pair<Sign, const char*>> all = {{Sign::Prism, "prism"}, {Sign::Crystal, "ice crystal"}, {Sign::Radar, "radar"},
+      {Sign::Dish, "dish"}, {Sign::Cradle, "cradle"}, {Sign::Roll, "piano roll"}, {Sign::Record, "record"}, {Sign::Press, "press"}};
+    const int w = 1040, h = (int)all.size() * 104 + 16;
+    auto sheet = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h, SkColorSpace::MakeSRGB()));
+    const ui::Theme& th = ui::pageTheme();
+    sheet->getCanvas()->clear(th.panel);
+    auto look = [&](Sign s, double t, float v) {
+      auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(120, 72));
+      one->getCanvas()->clear(SK_ColorTRANSPARENT);
+      ui::drawSign(one->getCanvas(), s, {0, 0}, 72, SK_ColorWHITE, t, v);
+      SkPixmap m;
+      one->peekPixels(&m);
+      return std::string((const char*)m.addr(), m.computeByteSize());
+    };
+    float y = 16;
+    for (auto& [s, name] : all) {
+      float x = 16;
+      for (int i = 0; i < 6; ++i) { ui::drawSign(sheet->getCanvas(), s, {x, y}, 80, th.accent, 0.31 * i, i < 1 ? -1 : i / 5.f); x += ui::signWidth(s, 80) * 0.95f + 12; }
+      x = 900;
+      for (float px : {30.f, 48.f}) { ui::drawSign(sheet->getCanvas(), s, {x, y + 10}, px, th.ink, 0.4, 0.7f); x += ui::signWidth(s, px) + 14; }
+      y += 104;
+      check(look(s, 0.1, 0.5f) != look(s, 0.1 + 0.4, 1), std::string("the ") + name + " moves");
+    }
+    SkPixmap m;
+    sheet->peekPixels(&m);
+    SkFILEWStream f((out + "/signs.png").c_str());
+    SkPngEncoder::Encode(&f, m, {});
   }
   r.app.reset();
   std::printf("%d failed\n", gFails);

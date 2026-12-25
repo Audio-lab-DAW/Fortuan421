@@ -62,7 +62,8 @@ Five live measurements of every particle, each with a bipolar amount knob (**`�
 - **Eight destinations (at `±100%`):** **`Nothing`**, **`Ratio`** (`±2` octaves), **`Index`** (`±6` before `x10`), **`Pan`** (full left/right), **`Gain`** (`0×` to `2×`), **`Detune`** (`±100` cents), **`Cutoff`** (`±4` octaves, when a filter is chosen on **`Output`**), and **`Pitch`** (`±24` semitones, snapped to **`Pitch steps`** on **`Output`**).
 
 ### `Particles` tab (box physics)
-- **`Motion`** (`Forces` or `Flow`, default **`Forces`**): switches between pairwise particle forces and a smooth swirling flow stream.
+- **`Motion`** (`Forces`, `Flow` or `Flock`, default **`Forces`**): switches between pairwise particle forces and a smooth swirling flow stream.
+  - **`Flock`** — the particles fly like birds, each following its nearest neighbours: **`Gravity`** keeps them close, **`Magnet`** apart, **`Detail`** makes them fly alike, **`Drift`** makes them restless, **`Flow`** is their speed and **`Center`** how firmly they circle the middle.
 - **Always shown on `Particles`:**
   - **`Mass`** (`0.2` to `5.0`, default `1.0`): base mass of the particles — heavier particles exert stronger **`Gravity`**, resist **`Magnet`** repulsion, and are harder for **`Flow`** currents to push around.
   - **`Rnd > Mass`** (`0%` to `100%`, default `30%`; `80%` in **`Glass bells`**): spreads individual particle masses around **`Mass`** (`0%` = all identical; `100%` = wide mix of light and heavy particles).

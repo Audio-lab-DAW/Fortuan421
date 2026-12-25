@@ -322,7 +322,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(k + 1);
-            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, numbersY, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
             last = lx;
           }
         }
@@ -339,7 +339,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(q / 4 + 1);
-            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, numbersY, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
             last = lx;
           }
         } else if (beatLines) {
@@ -373,7 +373,9 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
       SkFont g = f;
       g.setSize(11);
       const float ew = utf8::width(g, e);
-      utf8::draw(c, e, b.centerX() - ew / 2, b.centerY() - 4, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      // under the row of switches, which takes a second line in a narrow pane; no room there: no hint
+      const float y = std::max(b.centerY() - 4, switches ? switches->frame().bottom() - frame().top() + 11 : 0);
+      if (y <= b.height() - 5) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
     }
   }
 }

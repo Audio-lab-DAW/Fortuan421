@@ -35,7 +35,8 @@ class Marks : public ui::View {
     for (ui::View* l : window()->layers())
       if (l != this) collect(l, next);
     const SkRect me = winRect();  // the window keeps layers a little off its edges
-    for (auto& m : next) m.r.offset(-me.left(), -me.top());
+    const float in = 1 / winScale();  // ... and makes one as large as itself fit there
+    for (auto& m : next) m.r = SkRect::MakeXYWH((m.r.left() - me.left()) * in, (m.r.top() - me.top()) * in, m.r.width() * in, m.r.height() * in);
     if (next != fMarks) {
       for (auto& m : fMarks) invalidate(m.r.makeOutset(4, 4));
       fMarks = std::move(next);
@@ -71,10 +72,11 @@ class Marks : public ui::View {
     v->knobSpots(spots);
     if (!spots.empty()) {
       const SkRect at = v->winRect();
+      const float k = v->winScale();
       for (auto& s : spots) {
         const bool chosen = s.pid == fM.picked();
         if (!chosen && !fM.of(s.pid)) continue;
-        const SkRect r = s.r.makeOffset(at.left(), at.top());
+        const SkRect r = SkRect::MakeXYWH(at.left() + s.r.left() * k, at.top() + s.r.top() * k, s.r.width() * k, s.r.height() * k);
         const ui::View* top = window()->viewAt({r.centerX(), r.centerY()});  // scrolled away or under another window: no mark
         while (top && top != v) top = top->parent();
         if (top) out.push_back({r, chosen});

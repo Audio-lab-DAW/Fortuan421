@@ -24,6 +24,10 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
 - **Keys**: Shift+L = Live (L alone is the loop and stays that). 1 to 9 = the parts while Live is on, not while something is
   typed or the note editor has the keyboard (`AppCore::partKey`).
 
+- **On the Push** (task 6): Session, see [controllers.md](controllers.md) "Live on the Push".
+- **The set list** (task 6): several songs in a row, [set-list.md](set-list.md). The next song has a button at the right end of the row
+  (`ArrangeScreen::liveNext`), its key is Shift + N.
+
 ## The view
 
 The song stays (`liveFollow`): a part that fits is brought into sight once, then the view rests; a longer one turns page by page.
@@ -33,7 +37,7 @@ With the setting `live.zoom` the view glides to the part that starts to play (0.
 ## For the tasks that build on it
 
 - `ArrangeScreen::livePartsChanged()` is called for every change (`LivePlay::onState`, an edit of the song, `liveRec`); it redraws the row,
-  the Hold buttons, the tracks and the ruler. `onParts` comes after it and is free for the Stage window.
+  the Hold buttons, the tracks and the ruler. `onParts` comes after it and is free. The Stage window ([live-stage.md](live-stage.md)) is told in the same places.
 - `liveSpan(a, b)` = what goes round now, `liveSpanOf(track, a, b)` = for one track. `partMenu`, `newPartMenu`, `liveItems` can be opened
   from any window. `LiveRow::drawLayers` draws the red dot with the number of layers.
 - `rowsTop()` = from the top of the body to the first track, with the row of parts.

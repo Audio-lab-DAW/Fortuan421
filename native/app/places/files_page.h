@@ -5,7 +5,8 @@
 //   click and dragged onto a track, and a song (.421) folds open into its tracks, groups with their members. A track or
 //   a whole song is dragged between the tracks of the open song and comes with its devices, clips and automation.
 // The page reads nothing itself: folders, track lists and song pictures come from the Scanner's thread (scan.h). One view
-// draws only the rows in sight. It has no timer; it takes a frame when an answer came.
+// draws only the rows in sight. The tree is the List; Columns, Pictures and Gallery (devices/browse_look.h) show the same
+// folders, songs and sounds, and the preview what was clicked, a sound with its wave. It has no timer; it takes a frame when an answer came.
 #pragma once
 #include <functional>
 #include <map>
@@ -13,6 +14,9 @@
 #include <vector>
 
 #include "core/ui/widgets.h"
+#include "devices/browser_columns.h"
+#include "devices/browser_list.h"
+#include "devices/browser_preview.h"
 #include "places/scan.h"
 
 namespace fn::places {
@@ -37,6 +41,7 @@ struct FilesHost {
   std::function<std::vector<std::string>()> sampleFolders;  // the sample library's
   std::function<void(const std::string& path)> hear;
   std::function<void()> hush;
+  std::function<int()> sounding;                            // the number of the sound heard now, -1 = none
   std::function<bool()> listen;                             // one click plays a sound
   std::function<void(bool)> setListen;
   std::function<void(const std::string& path)> addAudio;    // on the selected track, at the playhead
@@ -63,6 +68,13 @@ class FilesPage : public ui::View {
   const std::string& place() const { return fPlace; }
   ui::TextField* searchField() const { return fSearch; }  // Search in the browser (Cmd/Ctrl+F) types here
   void setQuery(const std::string& q);
+  void setLook(const dev::BrowseLook& l);   // the Browser's view; the closest one there is here
+  dev::ViewSwitch* viewSwitch() const { return fSwitch; }
+  dev::BrowseList* cards() const { return fCards; }        // Pictures, Gallery (tests)
+  dev::ColumnsView* columns() const { return fColumns; }
+  dev::PreviewPane* pane() const { return fPane; }
+  dev::TableHead* head() const { return fHead; }
+  void wake(double now) override;
   void pin(const std::string& dir);
   void unpin(const std::string& dir);
   const std::vector<std::string>& pins() const { return fPins; }
@@ -71,6 +83,8 @@ class FilesPage : public ui::View {
   struct Row { int kind = 0; std::string name, info, path, id; int depth = 0; bool open = false, folds = false; };
   enum { Folder, Audio, Song, Track, Note };
   std::vector<Row> rows() const;
+  std::string heardPath() const;  // the sound that shows the cassette now (tests)
+  double heardTurned() const;
   int rowOf(const std::string& name, int kind = -1) const;  // -1 = not in sight
   SkRect rowRect(int row) const;            // window points
   SkPoint foldAt(int row) const;            // its arrow, window points
@@ -83,6 +97,28 @@ class FilesPage : public ui::View {
   std::string describe() const override { return "files"; }
 
  private:
+  void rowsChanged();
+  std::vector<dev::ColNode> nodes(int in);
+  dev::BrowseItem itemOf(int node) const;
+  bool drawThing(SkCanvas* c, const ui::Ctx& x, int node, const SkRect& r);
+  const SoundPeek* sound(const std::string& path, uint64_t size, bool sure);
+  void pickCard(int i, int clicks);
+  void preview();
+  dev::ItemPics fPics;
+  dev::BrowseLook fLook;
+  dev::ViewSwitch* fSwitch = nullptr;
+  dev::TableHead* fHead = nullptr;
+  dev::BrowseList* fCards = nullptr;
+  dev::ColumnsView* fColumns = nullptr;
+  dev::PreviewPane* fPane = nullptr;
+  ui::View *fMid = nullptr, *fUpper = nullptr;
+  ui::ScrollView* fCardScroll = nullptr;
+  std::string fCardsOf;                     // what the cards show
+  int fSortBy = 0, fToRead = -1;
+  bool fSortBack = false;
+  std::map<std::string, SoundPeek> fSounds;
+  std::vector<std::string> fWantSounds;
+  Scanner::Alive fAlive = std::make_shared<std::atomic<bool>>(true);
   void makePlaces();
   void status();
   void saveState();

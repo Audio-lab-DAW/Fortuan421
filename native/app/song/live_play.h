@@ -57,8 +57,25 @@ class LivePlay {
   bool fresh() const { return fSeen; }                       // now() is the engine's answer (not so for a moment after Play or a jump)
   double left() const;                                       // beats until the next part takes over, -1 = none does
   bool heldBeat(const std::string& track, double& beat) const { return fE && fE->heldBeat(track, fNow, beat); }
+  bool heldRound(const std::string& track, uint32_t& no, int& round) const { return fE && fHold.count(track) && fE->heldRound(track, fNow, no, round); }
+  uint32_t roundOf(const std::string& track) const;          // the round a track is in, as al::partPass names it; 0 = nothing plays
   // a new part or round is in your ears: (part id, round, tick). Tasks: snapshots, macros with chance, recording what was played
   std::function<void(const std::string& part, int round, double tick)> onRound;
+
+  // The set list (core/set_list.h): another song takes over where a part would. Its first part gets a number above every number
+  // of this song (startOf sends it to the engine), and the change is a waiting part that says stop.
+  uint32_t songNumber() { return fNo + 100000 + ++fSongs; }
+  static LiveSet startOf(Song& s, const std::string& part, uint32_t number);  // "" or unknown = its first part
+  static std::string partOf(const Song& s, const std::string& part) { return firstOf(s, part).part; }  // the id of that part ("" = it has none)
+  void songNext(uint32_t number);              // that song can take over by a rule (`through`); 0 = there is none
+  bool launchSong(uint32_t number);            // it waits for its moment now, as a part you clicked. false = Live is off, the song stands
+  bool songWaits() const { return fSongWait; }
+  bool songComes() const { return fNext.no && fNext.no == fSongNo; }  // waiting, or by a rule
+  // through: every part plays (once, or as often as its rule says) and after the last one comes the next song. more: there is one;
+  // it may still be loading, then the last part goes round until it is ready. Without one the song ends there
+  void setThrough(bool through, bool more);
+  std::function<void()> songDue;               // the playing song came to rest for the next one
+  void adopt(Song* s, const std::string& part, uint32_t number);  // the next song took over with this part: it is this one from now on
 
   double playFrom(double beat);                // Play or a jump: where from; what goes round is set for it
   void update();                               // every frame while it plays
@@ -88,6 +105,10 @@ class LivePlay {
   LiveSet fSent;
   LiveNow fNow;
   double fBeat = 0;
+  uint32_t fSongNo = 0, fSongs = 0, fSongGiven = 0;  // the next song's number; how many were given away; the last one the engine was told
+  bool fSongWait = false, fDue = false, fThrough = false, fMore = false;
+  static Place firstOf(const Song& s, const std::string& part);
+  bool lastPart(const Place& p) const;         // nothing of the song comes after it (what stands beside the song does not count)
 };
 
 }  // namespace fn::song

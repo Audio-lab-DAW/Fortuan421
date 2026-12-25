@@ -28,7 +28,7 @@ struct Swell {
     double reflect = 0;    // how much the banks throw back, 0 to 1
     double most = 1e9;     // waves shorter than this many crests fade out (half as many as there are places that read the water)
 
-    double k2 = 2, k3 = 3, a1 = 1, a2 = 0, a3 = 0;
+    double k2 = 2, k3 = 3, a1 = 1, a2 = 0, a3 = 0, was = -1;   // was: the depth k2 and k3 are for
     // the wave number, in main waves, of the ripple that turns m times per cycle: m^2 tanh(h) = k tanh(k h)
     static double number(int m, double h) {
         const double want = m * m * std::tanh(h);
@@ -38,7 +38,7 @@ struct Swell {
     }
     void ready() {
         const double h = 0.05 * std::pow(80.0, clamp(deep, 0, 1));   // the depth in main waves (times 2 pi): 0.05 to 4
-        k2 = number(2, h); k3 = number(3, h);
+        if (h != was) { k2 = number(2, h); k3 = number(3, h); was = h; }
         auto seen = [&](double k) { const double x = waves * k / most; return clamp(2 - 2 * x, 0, 1); };
         a1 = 1; a2 = 0.6 * ripple * seen(k2); a3 = 0.45 * ripple * seen(k3);
         const double all = 1 / (1 + 0.6 * (a2 + a3));

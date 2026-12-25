@@ -204,7 +204,8 @@ struct Eng {
     // Live with parts (parts/live.inc). lvCfg: what the app asked for, under lvM; each audio thread has its own copy. lvDev: the clock as
     // the device's thread stands (lvStart: where the playback path begins); lvH*: the held tracks' rounds by node; lvPub: for the screen
     std::mutex lvM; PartCfg lvCfg, lvDevCfg, lvTbCfg; std::atomic<uint64_t> lvGen{0}; std::atomic<bool> lvOn{false}; std::atomic<uint32_t> lvRun{0}; std::string lvText;
-    PartNow lvDev, lvStart; std::atomic<long long> lvHA[TBN] = {}, lvHB[TBN] = {}, lvHT[TBN] = {};
+    PartNow lvDev, lvStart; std::atomic<long long> lvHA[TBN] = {}, lvHB[TBN] = {}, lvHT[TBN] = {}; std::atomic<uint64_t> lvHN[TBN] = {};   // lvHN: hNo and hRound
+    bool lvJoin = false, lvHead = false;   // parts/bridge.inc: the next song's graph is in its place and waits (waitFrames) until its head is over
     static constexpr int LVP = 13; std::atomic<uint32_t> lvSeq{0}; std::atomic<long long> lvPub[LVP] = {};
     struct TbSlot { long long frame = 0; int n = 0; PartNow pn; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
         uint64_t dfId = 0; bool dfOn = false; float dfVol = 1; std::vector<float> df; };   // parts/difference.inc: the difference that belongs to this slot (dfId 0: none)
