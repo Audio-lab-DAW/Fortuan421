@@ -1,4 +1,4 @@
-// Obsidian ('obsid'): a plate of volcanic glass that breaks when it is hit (25 Dec 2026). Built only in 421Thalamus.
+// Crystal ('obsid'; called Obsidian while it was built): a plate of glass that breaks when it is hit (25 Dec 2026). Built only in 421Thalamus.
 //
 // Quiet sound goes through untouched, bit for bit. The start of a hit is found by how fast the level rises over what it just was
 // (a third of a millisecond at a time, in three bands, so a held bass does not hide a pluck), and how hard the hit is by comparing it with the loudest of the last seconds, so a quiet

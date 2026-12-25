@@ -687,7 +687,7 @@ void installMoreCommands(AppCore& app) {
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
   C("fx.ceiba.add", "Add Ceiba to the selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
-  C("fx.obsid.add", "Add Obsidian to the selected track", "Insert", "obsidian glass crack shatter distortion", fxAdd("obsid"));
+  C("fx.obsid.add", "Add Crystal Forest to the selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {
