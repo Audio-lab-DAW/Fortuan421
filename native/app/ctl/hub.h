@@ -35,7 +35,8 @@ class Surface {
   virtual bool message(const uint8_t* b, size_t n) = 0;  // true = used
   virtual void tick(double now) {}                   // a wake came due (hub clock, seconds)
   virtual double nextDue() const { return -1; }      // when it needs the next tick (-1 = nothing pending)
-  virtual void sayAgain() {}                         // everything once more: the box may have been starting up at attach()
+  virtual bool saysAgain() const { return false; }   // the box may still be starting up at attach(): sayAgain() a few times after it
+  virtual void sayAgain() {}                         // everything once more
   virtual void refresh() {}                          // the app changed: repaint what differs
 };
 

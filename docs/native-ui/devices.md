@@ -162,6 +162,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "c:k" is a choice; `button` works while it is held (Abduct).
 - A choice with one option that starts with "@" is a button, not a setting: `@type` asks for words, `@setb` keeps the settings as
   State B (`stateB`), `@ab` goes to it and back with Morph. The song never holds these keys.
+- `inst_pics7.cpp`: group G5, the creative instruments (25 Dec 2026, Ilja's picks): Starlings. Their dials, choices and presets stand in
+  `tools/native-lab/creative_g5.py`, which writes them into catalog.json and inst_presets.json (after a merge conflict: take the other side's
+  files, run it again); levels: `creative_g5_levels.json`. **Starlings** (`starl`, `native/instruments/starl.cpp`): the flock is
+  `native/engine/core/flock.h`, shared by the sound, the picture and the Vector devices. The engine tells every bird's place (`drRead`: number and
+  loudness, then left-right and height packed in one number a bird), so the picture shows the birds that sound. Holding the mouse in the sky is
+  the hawk (`hk`, `hx`, `hy`); `PicHandle::letGo` puts Hawk back when the button comes up.
+  **Butterfly** (`bfly`, `native/instruments/bfly.cpp`): a path of chaos as a wave. The paths and their steps are `native/engine/core/chaos.h`
+  (four or eight flights at once, `Pack`), shared by the sound and the picture, which draws the flight from the same start places. The leash
+  pulls every cycle back with a crossfade that is a function of the note's phase, never of the sample grid: that keeps it clean. `drRead` tells the
+  loudness, path, turns, heat, place and the state one cycle began with. The ear (View) goes round by the bottom of the picture.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
@@ -606,6 +616,14 @@ device goes to another track.
 - Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
   control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
 
+### Ringing and feedback: Obsidian (25 Dec 2026, `fx_pics_obsid.cpp`)
+- Type `obsid`, engine `native/engine/core/dev_obsid.h`: quiet sound passes clean; a hard hit breaks off up to eight pieces that
+  are folded, stand in steps or freeze, and glass rings in the song's notes. `glass_modes.h` holds the tones of glass splinters
+  (made by `tools/native-lab/glass_modes.py`); `band_step.h` is a step without fold-back for any device.
+- The picture: pull the middle of the crack for Force (up and down) and Brittle (left and right), the end of its ray for Shards,
+  the ring for the ring time. A press on the glass breaks it (`c:brk`). `drRead`: input, hits so far, strength of the last, its
+  pieces, the glass, how much of the sound is taken away.
+
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
 - Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.
@@ -642,6 +660,14 @@ device goes to another track.
 - Pro EQ: `devices/eq.{h,cpp}` draws the graph (dots, selection box, live spectrum, peak line, auto gain, the moves of reacting bands), `devices/eq_panel.cpp` is its hands and menus. Settings of the analyser are the song's `p.eqs` {sp, res, tilt, rng, pk}, bands keep `sl`, `pl`, `solo`, `dyn`, `dr`, `th` as the web app wrote them. `AppCore::feedEqs()` asks 421Thalamus (`eqspec`) only for the EQs that show their graph, every 1.5 s, and nothing while the analyser is off. Slopes are 12/24/36/48 dB an octave (the old "6" sounded the same as 12). `fortuan_native_extras_test --engine 3` checks the spectrum with the real engine; it runs only that part, because the engine opens its output once per process.
 - Ducker window: `devices/duck.{h,cpp}` (`DuckWindow`, `DuckGraph`), opened with `DevicesDock::openDuck(track id, device id)` from the device's Window button or its right-click menu. It changes the song through the device's own host, so dials, automation and undo are the same as in the device. The live picture reads `Engine::deviceReports`; only Duckers on screen are asked for (`reportIds`), and it rests when the song stops. Spectral and "Only this band" are in `native/engine/core/dev_nb.h`, checked by `alduckcheck`. Swap writes two tracks as one undo step (`Song::setEffects`).
 - Play: the engine starts on its own thread, so `ArrangeScreen::tick` keeps going after `play()` until it has started (`fStarting`). Before, the playhead, clock and meters could stand still while the song sounded.
+
+## Spectrum devices (25 Dec 2026: Talavera; Chimera and Dune follow)
+
+- Shared in the engine: `core/spectral_kit.h` (bands that follow the ear, the same at every rate; a finder of hits that works while the sound passes; `sized()` for windows that last as long at every rate). Their catalog entries, presets and Talavera's sets are made by `tools/native-lab/creative_spectrum.py`; it replaces its own entries only and can be run again.
+- **Talavera** (`tala`, `core/dev_tala.h`, picture `fx_pics_tala.cpp`): lays the sound again out of short pieces of other sounds. The head of the file says how a tile is chosen, joined and levelled, and what that was compared with. Its sets are presets of our own instruments (`tala_sets.inc`), played once at 48 kHz when the first Talavera with that set is made (0.1 to 1 s, on the loading thread), judged there and brought to the song's rate, so every rate picks the same tiles. A new set: a line in `SETS` and a choice in `talavera()`.
+- Its tiles can also be **My sounds** (`p.own`: ids of the song's sounds with commas between; `Song::sceneFrom` adds their files as `p.sfiles`, `scene_load.h` joins them and hands them over with `Processor::giveSound`), **Another track** (the sidechain row, `p.sc.src`) or **Its own past** (the last 20 seconds). Until there is a tile the sound itself passes.
+- `src` of Talavera says where its notes come from (`songNotesFx`). The sidechain code, which writes a track into `src` for older devices, leaves it alone for all of these.
+- It is late by 55 ms (Response "Quick": 32 ms) and says so with `lookAhead()`.
 
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).

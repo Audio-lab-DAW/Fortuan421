@@ -100,6 +100,9 @@ int miniPushAppChecks(const std::string& out) {
   Push1* p = hub.push();
   ui::MiniPush* P = K->pads();
   check(p && K->mode == 3 && !P->hidden() && K->body()->hidden(), "a Push is plugged in: its pads show by themselves");
+  bool second = false;
+  for (ui::View* l : app->ui().layers()) second = second || l->describe() == "Push 1";
+  check(!second, "and no second Push over them");
   if (!p || !P) return gFails;
   int inst = 0;
   while (inst < (int)S->tracks.size() && (!hub.model().tracks()[inst].inst || hub.model().tracks()[inst].drum || S->tracks[inst].name.find("Drum") == 0)) ++inst;

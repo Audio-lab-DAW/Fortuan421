@@ -23,6 +23,7 @@
 #include "../dsp/al_dsp.h"
 #include "builtin_samples.h"
 #include "instrument.h"
+#include "../engine/core/flock.h"
 #include "../dsp/al_sincread.h"
 
 namespace al {
@@ -73,7 +74,8 @@ struct Field {
         }
         dt *= P.spd;
         if (!(dt > 0)) return;
-        for (int s = 0; s < NS; s++) {
+        if (P.mot == 2) flock::steer(NS, on, x, y, vx, vy, t, P.x0, P.x1, P.y0, P.y1, (uint32_t)P.seed, flock::steerOf(P.grav, P.mag, P.det, P.dri, P.flow, P.cen), ax, ay);   // Flock (25 Dec 2026)
+        else for (int s = 0; s < NS; s++) {
             if (!on[s]) continue;
             const double px = x[s], py = y[s], ms = m[s];
             double fx = 0, fy = 0;
@@ -138,7 +140,7 @@ public:
     void setText(const std::string& key, const std::string& v) override {
         for (int k = 0; k < 5; k++)
             if (key == kTgKeys[k]) { tg_[k] = 0; for (int i = 1; i < 8; i++) if (v == kTargets[i]) tg_[k] = i; return; }
-        if (key == "mot") mot_ = v == "w" ? 1 : 0;
+        if (key == "mot") mot_ = v == "w" ? 1 : v == "k" ? 2 : 0;
         else if (key == "div") { const double d = std::atof(v.c_str()); div_ = d > 0 ? d : .5; }
         else if (key == "buf") { bufId_ = v; if (!v.empty() && v[0] == '@') useBuiltIn(); else if (!user_) mono_.reset(); }
     }

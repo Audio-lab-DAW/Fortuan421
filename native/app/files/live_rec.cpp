@@ -526,9 +526,9 @@ void LiveRecorder::draw(SkCanvas* c, const SkRect& area) const {
   const auto& v = fArr.view();
   auto X = [&](double b) { return float((b - v.x0) * v.ppb); };
   SkPaint body, head, ink;
-  body.setColor(SkColorSetARGB(60, 216, 64, 74));
-  head.setColor(SkColorSetARGB(190, 216, 64, 74));
-  ink.setColor(SkColorSetARGB(235, 255, 214, 214));
+  body.setColor(SkColorSetARGB(60, 216, 64, 74));  // colour: recording is red in every theme
+  head.setColor(SkColorSetARGB(190, 216, 64, 74));  // colour: recording is red in every theme
+  ink.setColor(SkColorSetARGB(235, 255, 214, 214));  // colour: recording is red in every theme
   for (const auto* list : {&fAudio, &fNotes})
     for (const std::string& t : *list) {
       const int ti = s.trackIndex(t);

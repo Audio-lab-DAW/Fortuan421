@@ -30,6 +30,7 @@
 #include <cstring>
 #include "../dsp/al_dsp.h"
 #include "instrument.h"
+#include "../engine/core/flock.h"
 
 namespace al {
 namespace inst {
@@ -130,7 +131,8 @@ struct VecPhys {
         }
         dt *= P.spd;
         if (!(dt > 0)) return;
-        for (int s = 0; s < NS; s++) {
+        if (P.mot == 2) flock::steer(NS, F.on, F.x, F.y, F.vx, F.vy, F.t, P.x0, P.x1, P.y0, P.y1, (uint32_t)P.seed, flock::steerOf(P.grav, P.mag, P.det, P.dri, P.flow, P.cen), F.ax, F.ay);   // Flock (25 Dec 2026)
+        else for (int s = 0; s < NS; s++) {
             if (!F.on[s]) continue;
             const double x = F.x[s], y = F.y[s], m = F.m[s];
             double fx = 0, fy = 0;
@@ -346,7 +348,7 @@ public:
         if (key == "alg") alg_ = v == "i" ? 1 : v == "o" ? 2 : 0;
         else if (key == "ft") ft_ = v == "lp" ? 1 : v == "bp" ? 2 : v == "hp" ? 3 : v == "no" ? 4 : 0;
         else if (key == "snap") { snap_ = nullptr; for (const Scale& s : kScales) if (v == s.name) snap_ = &s; }
-        else if (key == "mot") mot_ = v == "w" ? 1 : 0;
+        else if (key == "mot") mot_ = v == "w" ? 1 : v == "k" ? 2 : 0;
         else if (key == "cw") cw_ = std::max(0, std::min(NW - 1, std::atoi(v.c_str())));
         else if (key == "mw") mw_ = std::max(0, std::min(NW - 1, std::atoi(v.c_str())));
         else if (key == "ops") ops_ = std::max(1, std::min(4, std::atoi(v.c_str())));

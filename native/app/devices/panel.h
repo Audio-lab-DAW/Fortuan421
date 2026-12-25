@@ -468,7 +468,11 @@ class DevicePanel : public ui::View {
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
-  bool ownList(const std::string& k) const { return trackChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  // Talavera's My sounds: any number of the song's sounds, their ids with commas between
+  bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
+  void soundsMenu(const ChoiceDef* ch, SkPoint at);
+  void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
   void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
