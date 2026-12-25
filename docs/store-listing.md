@@ -23,35 +23,47 @@ Answer the questionnaire as it is: no violence, no gambling, no purchases, no ch
 Say yes where it asks about AI that writes answers or about access to online services: the assistant can be connected to one.
 
 ## Description
-> Fortuan is a free, open-source music studio for Windows. Record, arrange and mix audio and MIDI in one window.
+Kept short on purpose (Ilja, 25 Dec 2026): what it does in plain words, then the features.
+> Fortuan is a free music studio for your computer.
 >
-> MAKE MUSIC
-> - Arrange tracks on a timeline or start clips from the clip launcher
-> - Piano roll, automation for every parameter, time stretching and pitch editing
-> - More than 30 built-in instruments, from a physically modelled piano to wavetable, FM and modular synths and drum designers
-> - Built-in effects such as compressor, reverb, delay, filter and drive
+> Record your voice or an instrument, make beats and melodies, and mix everything into a finished song. You see your whole song on one screen, and every sound has its own colour, so you always know what you are hearing.
+>
+> FEATURES
+> - Record and arrange audio and MIDI
+> - 30+ built-in instruments: synths, basses, drums, piano, samplers
+> - Built-in effects: EQ, compressor, reverb, delay, drive and more
+> - A Mixer that shows every sound
+> - Mix in 3D: place each sound in a room around you
+> - Piano roll with quantize and swing
+> - Automation: draw how any dial moves over time
+> - Time stretching and pitch editing
+> - Launch clips live
+> - Split a song into vocals, drums and more, on your own computer
 > - Use your own VST3 and CLAP plug-ins
-> - Works with MIDI controllers, among them the Ableton Push 1
+> - Works with MIDI keyboards and controllers
 >
-> AI TOOLS, IF YOU WANT THEM
-> - Split a song into stems on your own computer
-> - An optional AI assistant answers questions and can change your song when you ask. It uses the AI service you choose, with your own key. AI answers can be wrong, and you can undo what an answer changed. To report an answer, choose "Report an answer" in the assistant's menu.
+> FREE AND PRIVATE
+> - No account, no ads, no tracking
+> - Your songs stay on your computer
+> - Open source (GNU GPL, version 3 or later)
 >
-> PRIVATE
-> - No account, no ads, no tracking. Your songs stay on your computer.
+> OPTIONAL AI ASSISTANT
+> It answers questions and changes your song when you ask. It is off until you connect an AI service of your choice with your own key. AI answers can be wrong, and you can undo what an answer changed. To report an answer, choose "Report an answer" in the assistant's menu.
 >
 > Some AI tools download their model the first time you use them.
-> Fortuan is free software under the GNU GPL, version 3 or later. The source code is on GitHub.
 
 Short description:
-> A free, open-source music studio: record, arrange and mix, with more than 30 built-in instruments.
+> A free music studio for your computer. Record, make beats and melodies, and mix your song, with 30+ instruments built in.
 
 Search terms (7 at most): `DAW`, `music production`, `audio recorder`, `MIDI`, `synthesizer`, `mixer`, `VST3 host`
 
 Copyright and licence: `GPL-3.0-or-later`, https://github.com/Audio-lab-DAW/Fortuan421/blob/main/LICENSE
 
 ## Pictures
-At least one, better four, PNG, 1366 x 768 or larger, showing the current app: the arrangement, the Mixer, the piano roll, an instrument.
+Up to 10 desktop screenshots, PNG, 1366 x 768 or larger; the Store may put text over the bottom third.
+Current set: `store/designed/` in the project's files (flat colour, close-ups of the real app, simple labels with arrows).
+The hieroglyph wall with the logo goes into "16:9 Super hero art", the large picture at the top of the page. No words may be in it.
+Microsoft's guide asks for no added logos or marketing messages in screenshots: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images
 
 ## Notes for certification
 > Fortuan is a desktop audio workstation. No account or sign-in is needed to test it.
@@ -66,4 +78,4 @@ At least one, better four, PNG, 1366 x 768 or larger, showing the current app: t
 > The assistant is off until the user sets up an AI service (their own key, or Ollama on their computer). "Report an answer" in its menu copies the address of our public issue page.
 
 ## Each new version
-Run `store-package.yml` for the new release, upload the package to a new submission, write what is new.
+Always submit the newest release (check it right before). Run `store-package.yml` for it, upload the package to a new submission, write what is new.
