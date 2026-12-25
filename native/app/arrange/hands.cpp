@@ -98,7 +98,7 @@ bool ArrTimeline::wheelStep(double t) {
 }
 
 bool ArrTimeline::tick(double t) {
-  const bool pic = fS->picStep(t), wheel = wheelStep(t), waves = waveStep(t) || wheel || pic;
+  const bool pic = fS->picStep(t), wheel = wheelStep(t), names = nameStep(t), waves = waveStep(t) || wheel || pic || names;
   if (fVel.x() == 0 && fVel.y() == 0) return waves;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;
@@ -304,7 +304,7 @@ double ArrTimeline::gainAt(const SkRect& r, float y) {
 }
 bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrHit::Zone* z) const {
   if (c.midi) return false;
-  const float base = r.bottom(), h = r.height() - 16;
+  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
   auto dot = [&](double beats, double curve, bool s, bool in) {
     const float w = float(beats * fS->fV.ppb);
     if (w <= 14 || h < 12) return false;
@@ -319,7 +319,7 @@ bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrH
   return false;
 }
 void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, bool hover) const {
-  const float base = r.bottom(), h = r.height() - 16;
+  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
   auto fade = [&](double beats, double curve, bool s, bool in, ArrHit::Zone z) {
     const float w = float(beats * fS->fV.ppb);
     if (w < 1 || h < 4) return;

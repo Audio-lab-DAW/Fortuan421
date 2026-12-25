@@ -1793,9 +1793,19 @@ class ArrTimeline : public View {
   void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
-  static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
+  // How much of a clip's name strip there is: 1 on a clip of the usual height, 0 on a low one, where the notes, the wave and the
+  // automation have the whole clip and the name floats over them, small (Ilja, 25 Dec 2026). In between it goes gradually.
+  static float headShare(const SkRect& r) { const float k = std::clamp((r.height() - 30) / 24, 0.f, 1.f); return k * k * (3 - 2 * k); }
+  static float bodyTop(const SkRect& r) { return r.top() + 1.5f + 14.5f * headShare(r); }
+  static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), bodyTop(r), r.right(), r.bottom() - 1.5f - 1.5f * headShare(r)); }  // under the name: the wave, the folded automation
+  static SkRect noteBox(const SkRect& r) { return SkRect::MakeLTRB(r.left() + 2, bodyTop(r) + 1 + 2 * headShare(r), r.right() - 2, r.bottom() - 2 - headShare(r)); }  // its notes
+  static float stripShare(const SkRect& r) { return std::clamp((headShare(r) - 0.35f) / 0.3f, 0.f, 1.f); }  // for clipFace: the strip comes and goes within a few points of height
+  // A clip's name as it stands on a clip of this height: size, place, and on a low one the ground's colour around the letters.
+  // The song overview draws it with this too. left / end: where it may begin and has to end; alpha: how much of the ink
+  static float nameSize(const SkRect& r) { return 8.2f + 1.4f * headShare(r); }
+  static void drawClipName(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& name, float left, float end, SkColor ink, SkColor ground, float alpha = 1);
   static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
-  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
+  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip = 1);  // body and name strip (strip: how much of it shows); the name's ink
   static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
   static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
@@ -1853,7 +1863,7 @@ class ArrTimeline : public View {
   SkRect wholeRect(int ti, int ci) const;                // a clip's box; of a repeated clip from its first to its last repeat
   float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
   static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
-  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? kClipHead + 7 : 5); }
+  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? bodyTop(clip) - clip.top() + 6 : 5); }
   static SkColor clipHead(const Theme& th, const song::Track& t, const song::Clip& k, bool seld, SkColor* ink);  // the name strip's colour, and the name's
   int fTabTrack = -1, fTabClip = -1;                     // whose lit corners this paint shows
   static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
@@ -2020,6 +2030,14 @@ class ArrTimeline : public View {
   bool fHeld = false;  // a button is down: every wave at its real size
   float quietZoom(const song::Clip& k) const;
   float waveZoom(const std::string& id) const { for (auto& w : fWaves) if (w.id == id) return w.z; return 1; }
+  // ---- clip_name.cpp: the floating name of a low clip steps back a little while the pointer is near it
+  struct NameFade { std::string id; Glide k; };
+  std::vector<NameFade> fNames;
+  float nameLeft(int track, int clip, const SkRect& whole) const;  // where the name begins: right of a clip that lies over this one's start
+  std::string nameNear(SkPoint p) const;       // the low clip whose name the pointer is at
+  void nameAim(const std::string& clip);       // "" = none
+  bool nameStep(double now);                   // true = still moving
+  float nameBack(const std::string& id) const; // 0 = the name stands there in full, 1 = stepped back
   void waveTargets();              // after the pointer moved to another clip, or a drag began
   bool waveStep(double now);       // true = still moving
   ArrHit fHover;

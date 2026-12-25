@@ -98,7 +98,7 @@ void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r
   const double st = fS->warpBar()->grid();
   if (st <= 0) return;
   std::vector<SkPoint> p[3];
-  warpLines(k, r, st, [&](float x, int kind) { x = std::round(x) + .5f; p[kind].push_back({x, r.top() + 16}); p[kind].push_back({x, r.bottom() - 1}); });
+  warpLines(k, r, st, [&](float x, int kind) { x = std::round(x) + .5f; p[kind].push_back({x, bodyTop(r)}); p[kind].push_back({x, r.bottom() - 1}); });
   SkColor ink[3] = {pageC(0x3a9fd0ff), pageC(0x669fd0ff), pageC(0x8cc4e2ff)};
   if (flatLook()) for (SkColor& i : ink) i = SkColorSetA(pageTheme().lkGrid, SkColorGetA(i));  // the song's own grid colour
   for (int i = 0; i < 3; ++i) if (!p[i].empty()) c->drawPoints(SkCanvas::kLines_PointMode, {p[i].data(), p[i].size()}, lineP(ink[i], 1));
