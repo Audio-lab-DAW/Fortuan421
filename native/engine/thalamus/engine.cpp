@@ -913,6 +913,7 @@ Position position() {
     p.heardFrame = E.outPub.load(std::memory_order_relaxed);
     p.rate = E.rate.load(std::memory_order_relaxed);
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
+    p.block = E.mrB.load(std::memory_order_relaxed);
     return p;
 }
 void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); ::setPrepare(doc, autoList, parts, id); }

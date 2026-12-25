@@ -68,7 +68,7 @@ uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return fi
 static int infoChannels() { static const int n = getenv("AL_NULL_OUT_CH") ? std::max(2, atoi(getenv("AL_NULL_OUT_CH"))) : 2; return n; }   // tests: a device with more outputs
 // AL_NULL_BLUETOOTH=1: the first output is a Bluetooth speaker: at most 1024 frames, 320 in its call mode (16 kHz), as Ilja's Bose
 static bool nullBt(const NullDev& d) { static const bool on = getenv("AL_NULL_BLUETOOTH") != nullptr; return on && d.id == 1; }
-static uint32_t nullMax(const NullDev& d) { return !nullBt(d) ? 4096 : d.rate <= 16000 ? 320 : 1024; }
+static uint32_t nullMax(const NullDev& d) { return !nullBt(d) ? 8192 : d.rate <= 16000 ? 320 : 1024; }
 static DeviceInfo infoOf(const NullDev& d) {
     DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = nullBt(d) ? "Bluetooth" : "virtual"; i.manufacturer = "AudioLab";
     i.outChannels = infoChannels(); i.rate = d.rate; i.rates = d.rates; i.rateSettable = true;
@@ -286,7 +286,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     OutputStream* self = this;
     r->t = std::thread([self, r] {
         using clk = std::chrono::steady_clock;
-        auto next = clk::now(); double at = 0; std::vector<float> L(4096), R(4096); float* out[2] = { L.data(), R.data() };
+        auto next = clk::now(); double at = 0; std::vector<float> L(8192), R(8192); float* out[2] = { L.data(), R.data() };
         while (r->run.load()) {
             double rate; uint32_t n; bool here;
             { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr; rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }

@@ -49,7 +49,7 @@ class SoundPage {
 
  private:
   struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
-  struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0;
+  struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
                   std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default
   const Device* device(const std::string& uid, bool out) const;  // "" = the default one
@@ -67,7 +67,7 @@ class SoundPage {
   // the group "Interface and DAC": about the output in use
   const DeviceProfile* known() const;               // its profile, or null for a model that is not in the list
   bool interfaceMode() const;
-  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const;
+  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const, bufferText() const;
   std::string bitCheck(std::string* why) const;     // the verdict, and what it is made of
   void recommended();
   void setDeviceVolume(double percent);

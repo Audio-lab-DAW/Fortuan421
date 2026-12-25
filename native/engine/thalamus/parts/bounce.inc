@@ -158,7 +158,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     }
     // playback stops (a VST3 plug-in is shared by the playing project and this copy: never both at once): the 5 ms fade,
     // then the device's thread is taken off the project and put back on it stopped (silence, the graph not touched)
-    if (E.playing.load()) { E.stopReq = true; for (int i = 0; i < 100 && E.playing.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); std::this_thread::sleep_for(std::chrono::milliseconds(12)); }
+    if (E.playing.load()) { E.stopReq = true; for (int i = 0; i < 400 && E.playing.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); std::this_thread::sleep_for(std::chrono::milliseconds(12)); }
     E.bounceShares = !measure.empty(); E.bounceBg = bg; E.bounceCancel = false; E.bouncing = true;
     if (!bg) { const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1; }
     if (E.bounceThread.joinable()) E.bounceThread.join();

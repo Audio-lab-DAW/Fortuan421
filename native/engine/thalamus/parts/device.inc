@@ -65,6 +65,13 @@ static void steadyBuffer(uint32_t dev) {
     if (d.buffer >= want) return;
     uint32_t now = 0; std::string e; setDeviceBuffer(dev, want, now, e);
 }
+// a chosen size, held within what the card takes (many Mac outputs stop at 4096, Windows' shared mode often has one size)
+static std::string chosenBuffer(uint32_t dev, uint32_t want) {
+    const DeviceInfo d = deviceInfo(dev);
+    const uint32_t take = d.bufferMax && d.bufferMax >= d.bufferMin ? std::min(std::max(want, d.bufferMin), d.bufferMax) : want;
+    uint32_t now = 0; std::string e; const bool ok = setDeviceBuffer(dev, take, now, e);
+    return ok && take == want ? "" : "buffer not set to " + std::to_string(want) + ", the device takes " + std::to_string(d.bufferMin) + " to " + std::to_string(d.bufferMax) + " and runs " + std::to_string(now) + " frames; ";
+}
 static std::string openDevice(const Msg& m) {
     auto t0 = std::chrono::steady_clock::now();
     if (!nbRetrying) { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: any new open ends a wait
@@ -118,7 +125,7 @@ static std::string openDevice(const Msg& m) {
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
     E.steady = !m.has("buffer");
     if (E.steady) steadyBuffer(want);
-    else { uint32_t now = 0; std::string e; if (!setDeviceBuffer(want, (uint32_t)m.num("buffer"), now, e)) notes += "buffer not set, the device runs " + std::to_string(now) + " frames; "; }
+    else notes += chosenBuffer(want, (uint32_t)m.num("buffer"));
     E.rate = deviceInfo(want).rate;
     if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
