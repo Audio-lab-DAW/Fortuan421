@@ -1,4 +1,4 @@
-"""Live with parts in 421Thalamus (alengine 1.78, native/engine/thalamus/parts/live.inc). Any machine; null device, about 60 s.
+"""Live with parts in 421Thalamus (alengine 1.79, native/engine/thalamus/parts/live.inc). Any machine; null device, about 60 s.
 
     python3 tools/native-lab/nb_parts_check.py build/alengine build/albus [outdir]
 
