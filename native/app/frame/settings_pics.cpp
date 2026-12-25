@@ -783,6 +783,8 @@ const std::map<std::string, Entry>& table() {
       {"plugins.windowsFollow", {"Window follows track", [](const P& p) { p.box(-17, -8, 13, 5, p.lo, 1.5f); p.box(-17, -1, 13, 5, p.trk, 1.5f); p.arrow(-2, 1.5f, 4, 1.5f, p.acc, 2.8f); p.box(6, -7, 12, 15, p.face, 2); p.box(6, -7, 12, 3.6f, p.acc, 1.5f); }}},
       {"plugins.everyFormat", {"Every format", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-16 + i * 5, -9 + i * 4, 20, 9, i == 2 ? p.acc : i ? p.face : p.dim(p.lo, 0.5f), 2); }}},
       {"plugins.onlineLogos", {"Makers' logos online", [](const P& p) { p.ring(0, 0, 9.5f, p.hi); p.line(-9.5f, 0, 9.5f, 0, p.hi, 1.2f); p.line(0, -9.5f, 0, 9.5f, p.hi, 1.2f); p.arc(-9, 0, 11.5f, -50, 100, p.hi, 1.2f); p.arc(9, 0, 11.5f, 130, 100, p.hi, 1.2f); }}},
+      {"plugins.presets", {"Presets in the browser", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -10 + i * 7, 9, 5.5f, i ? p.face : p.acc, 1.2f); p.line(-2, -7.2f + i * 7, 14 - (i % 2) * 5, -7.2f + i * 7, i ? p.lo : p.hi, 1.6f); } }}},
+      {"plugins.tidyPresets", {"Tidy preset names", [](const P& p) { p.text("A_", -12, 4, 10, p.lo, true); p.arrow(-4, 0.5f, 3, 0.5f, p.acc, 2.8f); p.text("Ab", 11, 4, 11, p.hi, true); }}},
       {"plugins.list", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -9 + i * 7, 5, 5, p.acc, 1.2f); p.line(-5, -6.5f + i * 7, 13 - (i % 2) * 5, -6.5f + i * 7, p.lo, 1.6f); } }}},
       {"mixer.stripPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
       {"mixer.masterPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.text("M", 0, 4, 9, p.hi, true); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},

@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer_look.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "plugins/plugins.h"
 #include "yoga/Yoga.h"
 
@@ -97,7 +98,7 @@ class Page : public View {
     fFound->gap(12);
     // rows as on every other page: picture, name, control, and what they do at the foot of the window
     frame::addStripSection(this, "plugins", "How they are shown and found",
-                           {"plugins.scanAtStart", "plugins.windowsFollow", "plugins.everyFormat", "audio.araClips", "plugins.onlineLogos", "plugins.list"}, p, addRow);
+                           {"plugins.scanAtStart", "plugins.windowsFollow", "plugins.everyFormat", "audio.araClips", "plugins.onlineLogos", "plugins.presets", "plugins.tidyPresets", "plugins.list"}, p, addRow);
     build();
     if (fH) fH->watch(this, [this] { sync(); if (!fH->scanning()) again(); });
     fObs = p.observe([this](const std::string& id) { if (id.compare(0, 8, "plugins.") == 0) again(); });
@@ -166,6 +167,7 @@ class Page : public View {
       tiles->add<FormatTile>(fP, f, (int)std::count_if(L.plugins.begin(), L.plugins.end(), [&](const Found& p) { return formatOf(p.path) == f; }));
 
     addPicturesCard(fFound);
+    if (fP.flag("plugins.presets")) addPresetsCard(fFound);
     if (!L.bad.empty()) failed(L);
     folders(L);
     sync();

@@ -174,6 +174,9 @@ class Engine {
   // Empty = not here.
   using WindowPicture = std::function<bool(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped)>;
   virtual WindowPicture windowPicture() const { return {}; }
+  // the names of a plug-in's own presets, read into a file in such a process too (plugPresets there, the format of its lines)
+  using PresetNames = WindowPicture;
+  virtual PresetNames presetNames() const { return {}; }
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson

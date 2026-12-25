@@ -21,7 +21,7 @@ struct Face {
   std::string text;                 // "Play", "Volume"
   std::string value;                // "-6.0 dB"; empty = it has none to show
   std::function<void(SkCanvas*, const SkRect&, SkColor)> icon;
-  SkColor color = 0xffaab0bb;
+  SkColor color = 0xffaab0bb;  // colour: shown on the device's own black screen
   bool on = false;                  // a switch that is on, the tool in the hand
   bool dim = false;                 // it would do nothing now
   float level = -1;                 // 0..1, -1 = no level

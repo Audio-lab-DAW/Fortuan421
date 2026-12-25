@@ -151,6 +151,18 @@ struct InClipEdit {
   virtual View* bar() = 0;                        // its round bar
 };
 
+// a window that shows its work on the audio clips while it is open (Remove silence): it draws in place of their waves and
+// over the tracks, and gets the presses there first
+struct ClipWork {
+  virtual ~ClipWork() = default;
+  virtual bool draws(const std::string& clipId) const = 0;
+  virtual void drawClip(SkCanvas* c, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb) = 0;
+  virtual void drawOver(SkCanvas* c, const Ctx& x) = 0;
+  virtual bool pointer(const PointerEvent& e, SkPoint p) = 0;  // false = the arrangement's own
+  virtual bool cursor(SkPoint p, Cursor& c) const = 0;         // false = the arrangement's own
+  virtual void escape() = 0;
+};
+
 class ArrangeScreen : public View, public ClipsHost {
  public:
   explicit ArrangeScreen(std::unique_ptr<song::Engine> engine);
@@ -950,6 +962,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // clip (its rectangle in the timeline); false on the press = the arrangement handles it as the pointer would
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& clip, uint32_t mods, int clicks)> toolGesture;
   std::function<void()> onInClip;  // an editor in a clip opened, closed or moved (the mode bar, rest/clip_modes.cpp)
+  ClipWork* clipWork = nullptr;   // a window at work on the clips
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }

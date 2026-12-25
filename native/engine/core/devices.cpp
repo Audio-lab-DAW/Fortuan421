@@ -37,6 +37,7 @@
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
+#include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -170,6 +171,7 @@ void registerCoreDevices() {
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
     // ---- end group Time ----
+    deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
     });
 }
 }  // namespace al

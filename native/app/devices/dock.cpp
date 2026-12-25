@@ -1416,6 +1416,11 @@ fm::Value DevicesDock::freshDevice(const DeviceDef& d, const std::string& preset
     if (const std::string f = fOwn.sounds(d.type, d.inst, n); !f.empty() && (!sounds || !(bringSounds && bringSounds(f)))) return {};
     return fOwn.apply(d.type, d.inst, n, v);
   }
+  if (d.plug() && !preset.empty()) {  // one of its own (devices/plug_presets.h)
+    Preset p;
+    p.id = preset;
+    return newDevice(d, id, p);
+  }
   for (auto& p : d.presets) if (!preset.empty() && p.id == preset) return newDevice(d, id, p);
   return v;
 }
@@ -1459,6 +1464,21 @@ void DevicesDock::swapDevice(const DeviceDef& d, const std::string& preset) {
   const int at = fChg.on ? trackIndex(fChg.track) : -1;
   if (at < 0 || (d.type == fChg.now && preset == fChg.preset)) return;
   Scope there(this, at);  // (it may be a device in a window of its own, on another track)
+  // the next preset of a plug-in that this visit brought in: it stays loaded and only gets the preset. The one that was there
+  // before is never touched: Escape brings it back as it was
+  if (d.plug() && plugPreset && !preset.empty() && !fChg.preset.empty() && d.type == fChg.now) {
+    fm::Value there_ = trackValue().get("inst");
+    if (!fChg.inst) {
+      const fm::Value F = trackValue().get("fx");
+      there_ = fm::Value();
+      for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == fChg.id) there_ = F.at(i);
+    }
+    if (const std::string key(songPlug(there_).get("key").str()); !key.empty()) {
+      fChg.preset = preset;
+      plugPreset(key, preset);
+      return;
+    }
+  }
   const bool back = d.type == fChg.type && preset.empty();  // the old one again: as it was, with its settings
   const fm::Value made = back ? fChg.was : freshDevice(d, preset);
   if (!made.isObj()) return;

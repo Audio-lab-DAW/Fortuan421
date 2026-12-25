@@ -545,18 +545,21 @@ void DeckPage::build() {
   YGNodeStyleSetAlignItems(h->node(), YGAlignCenter);
   h->add<Label>(padTypes() || dev ? "Your macro device" : "Macro devices", 2, Label::Ink, 600)->shrink(0);
   h->add<Label>(padTypes() ? "A pad that types keys" : fModel->full(), 2, Label::Lab)->shrink(1);
-  std::string said;
+  std::string said, more;  // a word beside the name, and a sentence of its own under it
   bool good = false;
   if (fFind || padTypes()) said = "";
-  else if (!fP.flag("deck.on")) said = "Macro devices are switched off below";
-  else if (!dev) said = D && !D->devices().empty() ? "not connected" : "None is connected. Plug one in and it shows here by itself. You can already set this one up";
+  else if (!fP.flag("deck.on")) said = "switched off", more = "Macro devices are switched off below";
+  else if (!dev) {
+    said = "not connected";
+    if (!D || D->devices().empty()) more = "Plug one in and it shows here by itself. You can already set this one up";
+  }
   else switch (dev->state) {
     case Decks::State::Open: said = "connected"; good = true; break;
-    case Decks::State::Program: said = "The " + fModel->program + " app is using it. Quit that app, also in the menu bar, and Fortuan takes over by itself"; break;
-    case Decks::State::NotAllowed: said = "Your Mac has to allow it once: System Settings › Privacy & Security › Input Monitoring › Fortuan"; break;
-    default: said = "Another app is using it. Quit that app and Fortuan takes over by itself";
+    case Decks::State::Program: said = "in use", more = "The " + fModel->program + " app is using it. Quit that app, also in the menu bar, and Fortuan takes over by itself"; break;
+    case Decks::State::NotAllowed: said = "not allowed yet", more = "Your Mac has to allow it once: System Settings › Privacy & Security › Input Monitoring › Fortuan"; break;
+    default: said = "in use", more = "Another app is using it. Quit that app and Fortuan takes over by itself";
   }
-  h->add<Label>(said, 1, dev && !good ? Label::Accent : Label::Mut)->lines(2).grow(1);
+  h->add<Label>(said, 1, dev && !good ? Label::Accent : Label::Mut)->grow(1);
   if (D && D->devices().size() > 1 && !fFind) {  // several at once
     std::vector<std::pair<std::string, std::string>> o;
     for (auto& k : D->devices()) if (std::none_of(o.begin(), o.end(), [&](auto& q) { return q.first == k->model->id; })) o.push_back({k->model->id, k->model->name});
@@ -566,6 +569,8 @@ void DeckPage::build() {
   b->quiet = true;
   b->tip = "Another device? Every one is in here";
   b->onClick = [this, b] { openModels({b->winRect().right() - 340, b->winRect().bottom() + 2}); };
+
+  if (!more.empty()) c->add<Label>(more, 1, dev ? Label::Accent : Label::Mut)->lines(5);
 
   fPic = c->add<DeckView>(*this);
   fLine = c->add<Label>("", 2, Label::Lab);

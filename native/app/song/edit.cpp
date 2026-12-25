@@ -741,37 +741,24 @@ bool Song::setFadeCurve(const std::string& id, bool in, double curve, bool live)
   return done(t, live);
 }
 
-std::vector<std::string> Song::keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) {
-  std::vector<std::string> made;
-  fm::Tx t = fStore.begin(label);
-  Value T = t.root().get("tracks");
-  for (size_t i = 0; i < T.size(); ++i) {
-    std::vector<Value> out;
-    bool any = false;
-    for (Value c : items(T.at(i).get("clips"))) {
-      const auto it = std::find_if(parts.begin(), parts.end(), [&](const auto& p) { return p.first == text(c.get("id")); });
-      if (it == parts.end() || it->second.empty() || held(it->first)) { out.push_back(c); continue; }
-      any = true;
-      const double s = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4), fi = num(c.get("fi")), fo = num(c.get("fo"));
-      Value rest = unchained(c);
-      double done = 0;  // how much of the clip was cut off the front of rest
-      for (size_t q = 0; q < it->second.size(); ++q) {
-        const double a = std::clamp(it->second[q].first, done, len), b = std::clamp(it->second[q].second, a, len);
-        if (b - a < 1e-4) continue;
-        auto cut = [&](double at) { Value x = with(rest, "len", N(at - done)); rest = with(rest, "len", N(len - at)); splitEnv(x, rest, at - done); return x; };
-        if (a > done + 1e-9) { cut(a); done = a; }
-        Value k = b < len - 1e-9 ? cut(b) : rest;
-        done = b;
-        k = with(with(with(with(k, "id", Str(q ? rid() : text(c.get("id")))), "start", N(s + a)), "off", N(off + a)), "len", N(b - a));
-        k = with(with(k, "fi", N(a <= 1e-9 ? std::min(fi, b - a) : 0)), "fo", N(b >= len - 1e-9 ? std::min(fo, b - a) : 0));
-        made.push_back(text(k.get("id")));
-        out.push_back(k);
-      }
-    }
-    if (any) t.set(clipsP((int)i), fm::makeArr(std::move(out)));
+std::vector<Value> Song::partsOf(const Value& c, const std::vector<std::pair<double, double>>& parts, const TempoMap& tempo) {
+  const double s = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4), fi = num(c.get("fi")), fo = num(c.get("fo"));
+  std::vector<Value> out;
+  Value rest = unchained(c);
+  double done = 0;  // how much of the clip was cut off the front of rest
+  for (const auto& [from, to] : parts) {
+    const double a = std::clamp(from, done, len), b = std::clamp(to, a, len);
+    if (b - a < 1e-4) continue;
+    auto cut = [&](double at) { Value x = with(rest, "len", N(at - done)); rest = with(rest, "len", N(len - at)); splitEnv(x, rest, at - done); return x; };
+    if (a > done + 1e-9) { cut(a); done = a; }
+    Value k = b < len - 1e-9 ? cut(b) : rest;
+    done = b;
+    k = with(with(k, "id", Str(out.empty() ? text(c.get("id")) : rid())), "start", N(s + a));
+    k = with(with(k, "off", N(off + (runsFree(c) ? tempo.line(s + a) - tempo.line(s) : a))), "len", N(b - a));
+    k = with(with(k, "fi", N(a <= 1e-9 ? std::min(fi, b - a) : 0)), "fo", N(b >= len - 1e-9 ? std::min(fo, b - a) : 0));
+    out.push_back(k);
   }
-  if (!made.empty()) t.commit();
-  return made;
+  return out;
 }
 
 int Song::splitClips(const std::vector<std::string>& all, double at) {
