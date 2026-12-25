@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "devices/plug_face.h"
+#include "devices/note_lengths.h"
 #include "core/ui/flat.h"
 #include "core/text.h"
 #include "devices/panel.h"
@@ -205,8 +206,8 @@ void DevicePanel::buildRemotes() {
       d->width(kCell);
       d->defaultValue = (float)q->toNorm(q->def);
       d->bipolar = q->lo < 0 && q->hi > 0;
-      d->format = [q, plug = fD.type == "vst3" && fS.s.count("key") ? fS.s.at("key") : ""](float t) {
-        return plug.empty() ? q->format(q->fromNorm(t)) : plugText(plug, q->k, t);  // the plug-in's own words
+      d->format = [this, q, key, plug = fD.type == "vst3" && fS.s.count("key") ? fS.s.at("key") : ""](float t) {
+        return plug.empty() ? key.rfind("band.", 0) == 0 ? q->format(q->fromNorm(t)) : valueText(*q, t) : plugText(plug, q->k, t);  // the plug-in's own words
       };
       d->refresh();
       d->tip = q->label + ". Right-click to map it to another dial";
@@ -237,12 +238,14 @@ void DevicePanel::syncRemotes() {
   if (!fRcOpen) return;
   const auto pages = remotes();
   if (fRcPage >= (int)pages.size()) return;  // (built again in a moment)
+  const bool renamed = fRcNl != fS.nl;  // the same number can read "250 ms" or "1/8"
+  fRcNl = fS.nl;
   for (size_t i = 0; i < 8; ++i)
     if (Dial* d = fRcDials[i]) {
       const std::string& key = pages[(size_t)fRcPage].s[i];
       const ValueView* o = dial(key);
       if (!o) o = slider(key);
-      if (o && o->value() != d->value()) { d->setValue(o->value()); d->refresh(); }
+      if (o && (renamed || o->value() != d->value())) { d->setValue(o->value()); d->refresh(); }
     }
 }
 
@@ -261,6 +264,15 @@ void DevicePanel::remoteMenu(int slot, SkPoint at) {
   head.head = true;
   items.push_back(std::move(head));
   items.push_back({q ? "Map to another dial\xE2\x80\xA6" : "Map to a dial\xE2\x80\xA6", on([slot](DevicePanel& p) { if (p.fRcMap != slot) p.mapRemote(slot); })});
+  if (q && fD.type != "vst3") {
+    const bool band = key.rfind("band.", 0) == 0;
+    std::function<void()> stop;
+    if (!band) stop = on([key](DevicePanel& p) { p.freeNote(key); });
+    ui::MenuItem note = noteMenu(*q, band ? 0 : noteHeld(key), [h = fHost, id = fS.id, key](double beats) {
+      if (DevicePanel* p = h->panelOf ? h->panelOf(id) : nullptr) p->setNote(key, beats);
+    }, stop);
+    if (!note.label.empty()) items.push_back(std::move(note));
+  }
   if (q) items.push_back({"Clear", on([slot](DevicePanel& p) {
     p.editRemotes([&](std::vector<RemotePage>& P) { P[(size_t)p.fRcPage].s[(size_t)slot].clear(); });
   })});

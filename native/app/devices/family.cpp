@@ -210,7 +210,7 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
   if (const fm::ObjRep* r = old.obj())  // what else the slot keeps
     for (uint32_t i = 0; i < r->size(); ++i) {
       const std::string k = fm::keyText(r->keyAt(i));
-      if (k != "id" && k != "type" && k != "on" && k != "p" && k != "rc") out = fm::objWith(out, r->keyAt(i), r->valAt(i));
+      if (k != "id" && k != "type" && k != "on" && k != "p" && k != "rc" && k != "nl") out = fm::objWith(out, r->keyAt(i), r->valAt(i));
     }
   return out;
 }
