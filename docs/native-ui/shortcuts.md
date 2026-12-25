@@ -92,7 +92,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | R | Reverse the selected audio clips | Live |
 | Cmd+U (also Q) | Quantize the clip | Live (Bitwig: Q) |
 | Cmd+Shift+M | Insert an empty MIDI clip | Live |
-| Cmd+I (also Cmd+Shift+P) | Insert time | Live (Bitwig) |
+| Cmd+I (also Cmd+Shift+P) | Insert silence (as long as the range; without one a window asks how much) | Live (Bitwig) |
 | Cmd+Shift+Delete (also Shift+Backspace) | Delete time | Live (Bitwig) |
 | Cmd+Shift+D | Duplicate time | Live, Bitwig |
 | Cmd+Shift+X, Cmd+Shift+V | Cut time, paste time | Live, Bitwig |

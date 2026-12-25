@@ -75,7 +75,7 @@ void head(SkCanvas* c, const Ctx& x, const Look& l, const Now& n, const Rows& r,
 float flagWidth(const Ctx& x, const std::string& text);
 
 void wash(SkCanvas* c, const Theme& th, float x0, float x1, float top, float bottom, float amount);
-void startMark(SkCanvas* c, const View* v, SkColor col, const Rows& r, float px);
+void startMark(SkCanvas* c, const View* v, SkColor col, SkColor ground, const Rows& r, float px);  // ground = the ruler's colour
 void recStrip(SkCanvas* c, const Rows& r, float x0, float x1);
 // the loop's ghost in the tracks: a dotted line where the playhead comes back to
 void ghostLine(SkCanvas* c, const View* v, float px, float top, float bottom, float amount);

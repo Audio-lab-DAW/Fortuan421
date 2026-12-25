@@ -477,11 +477,9 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
       auto& V = arr->view();
       int t = arr->trackAtY(p.y() - r.top() + V.y0);
       if (t < 0) return d;
-      double b = V.x0 + (p.x() - r.left()) / V.ppb, q = arr->snapStep();
-      if (q > 0) b = std::round(b / q) * q;
       d.ok = true;
       d.track = t;
-      d.beat = std::max(0.0, b);
+      d.beat = arr->landBeat(V.x0 + (p.x() - r.left()) / V.ppb);
       d.ppb = (float)V.ppb;
       float top = r.top() + arr->rowTop(t) - V.y0;
       d.page = arr->dock()->pageBeatAt(p.x() - r.left());

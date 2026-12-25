@@ -117,6 +117,7 @@ class Updater {
 };
 
 // "Updates" window: New update available, three short bullets, Later / Update now, the list of older versions; progress; errors in plain words. Opens once.
-ui::View* openUpdates(ui::Window& w, Updater& u);
+// older = straight to the menu of older versions.
+ui::View* openUpdates(ui::Window& w, Updater& u, bool older = false);
 
 }  // namespace fn::frame

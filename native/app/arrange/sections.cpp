@@ -38,6 +38,14 @@ SkRect ArrSectionRow::sectionRect(int i) const {
   const ArrView& v = fS->view();
   return SkRect::MakeLTRB(float((s.start - v.x0) * v.ppb), markH() + 1, float((s.start + s.len - v.x0) * v.ppb), markH() + kSecH - 2);
 }
+// where the mark of a section with its own mix stands, at the end of the part in sight (empty: none, or no room)
+SkRect ArrSectionRow::mixMark(int i) const {
+  if (fS->song()->sectionMix(i).empty()) return SkRect::MakeEmpty();
+  const SkRect r = sectionRect(i);
+  const float z = std::min(r.right() - 1, bounds().width());
+  if (z - std::max(r.left(), 0.f) < 34) return SkRect::MakeEmpty();
+  return SkRect::MakeLTRB(z - 23, r.top(), z - 7, r.bottom());  // the edge itself stays for the hand
+}
 SkRect ArrSectionRow::markerRect(int i) const {
   const song::Marker& m = fS->song()->markers[i];
   const ArrView& v = fS->view();
@@ -77,7 +85,14 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       c->save();
       c->clipRect(r.makeInset(2, 0));
       const float nx = std::max(r.left(), 0.f) + 8;  // the name stays in sight
-      textAt(c, x, fitName(x, S->sections[i].name, 11, std::min(r.right() - 2, bounds().width()) - nx), nx, r.bottom() - 5, 11, th.ink);
+      const SkRect mk = mixMark((int)i);
+      textAt(c, x, fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, th.ink);
+      if (!mk.isEmpty())  // three faders: a mix of its own
+        for (int k = 0; k < 3; ++k) {
+          const float fx = mk.left() + 4 + k * 4, cy = mk.centerY() + (k == 1 ? 2.f : k == 0 ? -2.f : 0.f);
+          c->drawRect(SkRect::MakeXYWH(fx, mk.top() + 3, 1, mk.height() - 6), fillP(withAlpha(th.ink, 0.6f)));
+          c->drawRect(SkRect::MakeXYWH(fx - 1, cy - 1, 3, 2), fillP(th.ink));
+        }
       c->restore();
     }
     if (fG == G::Draw && fLen != 0) {
@@ -171,6 +186,10 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
   const ArrView& v = fS->view();
   const double b = v.x0 + p.x() / v.ppb;
   const SkPoint at{winRect().left() + p.x(), winRect().top() + p.y()};
+  if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {
+    const int i = sectionHit(p, nullptr);
+    tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with the mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
+  }
   if (e.kind == PointerEvent::Down) {
     fMoved = false;
     fX0 = p.x();
@@ -186,7 +205,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     }
     G zone = G::None;
     const int i = sectionHit(p, &zone);
-    if (e.button == 1) { fS->sectionMenu(i, b, at); return true; }
+    if (e.button == 1 || (i >= 0 && mixMark(i).contains(p.x(), p.y()))) { fS->sectionMenu(i, b, at); return true; }
     if (e.button != 0) return true;
     if (i < 0) {
       if (e.clicks == 2) { if (p.y() < markH()) fS->addMarkerAt(fS->snapBeat(b, e.mods & (kShift | kAlt))); else fS->addSectionAt(b); return true; }
@@ -392,10 +411,23 @@ void ArrangeScreen::renameMarker(const std::string& id) {
 void ArrangeScreen::askInsertBars(double beat) {
   if (!fSong) return;
   const double at = barNear(beat);
-  askText(*window(), "Insert how many bars at bar " + std::to_string(fSong->sigs.pos(at + 1e-6).bar + 1) + "?", "4", [this, at](const std::string& t) {
-    const int n = std::clamp(std::atoi(t.c_str()), 0, 999);
-    if (n && fSong && fSong->editTime(0, at, at + n * fSong->sigs.pos(at + 1e-6).len)) edited(true);
-  });
+  askSilence(at, "Bar " + std::to_string(fSong->sigs.pos(at + 1e-6).bar + 1));
+}
+
+void ArrangeScreen::timeOfSection(double a, double b, const char* command) {
+  if (!fSong || !runCmd) return;
+  const Range old = range;
+  const std::vector<Range> others = more;
+  Range r;
+  for (const song::Track& t : fSong->tracks) if (!t.hidden) { r.top = t.id + "|"; break; }
+  r.bottom = r.top;
+  r.a = a;
+  r.b = b;
+  setRange(r);
+  runCmd(command);  // it takes every track, whatever rows the range has
+  if (std::string(command) != "time.copy") { setRange({}); return; }
+  setRange(old);
+  more = others;
 }
 
 void ArrangeScreen::loopRange(double a, double b) {
@@ -436,11 +468,19 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
       select(ids, false);
     });
     items.push_back({"-"});
-    add("Duplicate section", [this, a, z] { if (fSong->editTime(2, a, z)) edited(true); }, "A copy right after it, the rest moves later");
-    add("Insert empty bars before…", [this, a] { askInsertBars(a); });
-    add("Insert empty bars after…", [this, z] { askInsertBars(z); });
+    for (MenuItem& m : sectionMixItems(i)) items.push_back(std::move(m));
+    items.push_back({"-"});
+    // its time, on every track: clips, automation, chords, markers and the section itself
+    add("Cut time", [this, a, z] { timeOfSection(a, z, "time.cut"); }, "The gap closes").shortcut = "=time.cut";
+    add("Copy time", [this, a, z] { timeOfSection(a, z, "time.copy"); }).shortcut = "=time.copy";
+    add("Paste time after it", [this, z] { locate(z); if (runCmd) runCmd("time.paste"); }, "The rest moves later").disabled = rangeClipLen() <= 0;
+    items.back().shortcut = "=time.paste";
+    add("Duplicate time", [this, a, z] { if (fSong->editTime(2, a, z)) edited(true); }, "A copy right after it, the rest moves later").shortcut = "=time.duplicate";
+    add("Delete time", [this, a, z] { if (fSong->editTime(1, a, z)) edited(true); }, "The section with its clips and automation, the gap closes", true).shortcut = "=time.delete";
+    items.push_back({"-"});
+    add("Insert silence before…", [this, a] { askInsertBars(a); });
+    add("Insert silence after…", [this, z] { askInsertBars(z); });
     add("Build up to this section…", [this, a] { locate(a); if (runCmd) runCmd("arr.build"); }, "Writes the riser and roll before it");
-    add("Delete section and close the gap", [this, a, z] { if (fSong->editTime(1, a, z)) edited(true); }, "With its clips and automation", true);
     items.push_back({"-"});
     add("Remove the marker only", [this, i] { if (fSong->removeSection(i)) edited(false); }, "The music stays where it is");
   } else {
@@ -450,7 +490,8 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
       fEngine->setLoop(false, 0, 0);
       edited(false);
     }).disabled = fSong->loopB <= fSong->loopA;
-    add("Insert empty bars here…", [this, beat] { askInsertBars(beat); });
+    add("Insert silence here…", [this, beat] { askInsertBars(beat); });
+    if (rangeClipLen() > 0) add("Paste time here", [this, beat] { locate(barNear(beat)); if (runCmd) runCmd("time.paste"); }, "The rest moves later").shortcut = "=time.paste";
     add("Build up to this bar…", [this, beat] { locate(barNear(beat)); if (runCmd) runCmd("arr.build"); });
     items.push_back({"-"});
     const bool arc = cmdOn && cmdOn("ni.energyArc");

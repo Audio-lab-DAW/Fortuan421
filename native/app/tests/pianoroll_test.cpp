@@ -1456,6 +1456,46 @@ int main(int argc, char** argv) {
     a = at(z + 1.4, P);
     drag(a.x(), a.y(), a.x() + 40, a.y());
     check(approx(now2()[0].s, z + 1.6), "moving goes in grid steps from where the note was");
+    // Smart snap: the step follows the zoom, notes hold to each other
+    {
+      const auto stepAt = [&](double ppb) { C->ppb = ppb; return R->gridNow(); };
+      R->setSmart(true);
+      check(R->snapName() == "Smart" && approx(stepAt(80), 0.25) && approx(stepAt(30), 0.5) && approx(stepAt(240), 0.125) && approx(stepAt(480), 1 / 16.0) && approx(stepAt(12), 1), "Smart: the step follows the zoom");
+      R->setTriplet(true);
+      check(R->smart && R->snapName() == "Smart T" && approx(stepAt(80), 1 / 6.0), "Smart keeps to the zoom in triplets too");
+      R->setTriplet(false);
+      check(R->smart && approx(R->snap, 0.25), "and back; the note value for quantize stays 1/16");
+      put({mk(z + 1, 0.6, P + 2), mk(z + 3, 1, P)});
+      a = at(z + 3.3, P);
+      const float way = float((1.62 - 3) * 80);
+      press(a.x(), a.y());
+      app.pointer({PointerEvent::Move, a.x() - 5, a.y(), 0, 1, 0});
+      app.pointer({PointerEvent::Move, a.x() + way, a.y(), 0, 1, 0});
+      check(C->guide.on && approx(C->guide.at, z + 1.6), "a line shows the note it holds to");
+      frame();
+      shot("smart-note");
+      release(a.x() + way, a.y());
+      check(approx(now2()[1].s, z + 1.6) && !C->guide.on, "Smart: a note goes to the end of another one (" + std::to_string(now2()[1].s - z) + ")");
+      put({mk(z + 1.1, 1, P)});
+      a = at(z + 1.4, P);
+      drag(a.x(), a.y(), a.x() + 40, a.y());
+      check(approx(now2()[0].s, z + 1.6), "a note beside the grid is offered its own timing");
+      put({mk(z + 1.1, 1, P)});
+      drag(a.x(), a.y(), a.x() + 32, a.y());
+      check(approx(now2()[0].s, z + 1.5), "and the line, whichever is nearer (" + std::to_string(now2()[0].s - z) + ")");
+      put({mk(z + 1.1, 1, P)});
+      drag(a.x(), a.y(), a.x() + 1, a.y() - 2 * C->rowH);
+      check(approx(now2()[0].s, z + 1.1) && now2()[0].p == P + 2, "straight up it keeps its place");
+      const std::string kept = R->settingsJson();
+      R->setSnap(0.5);
+      check(!R->smart && R->snapName() == "1/8", "a note value picked: no longer Smart");
+      R->applySettings(kept);
+      check(R->smart && R->snapName() == "Smart", "Smart is kept with the settings");
+      R->applySettings("{\"snap\":0.5}");
+      check(!R->smart && approx(R->snap, 0.5), "a grid picked before Smart was there stays");
+      R->setSnap(0.25);
+      C->ppb = 80;
+    }
     // Erase only selected / Mute only
     put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
     R->setTool(T::Erase);

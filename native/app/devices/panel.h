@@ -91,6 +91,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
+  std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
+  std::function<bool(const std::string& id)> differs;        // is it this one that is heard so?
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   // a "+" between two devices: choose a device for this place. note = a note effect (before the instrument); before = the
   // effect it comes in front of, "" = the end of its part of the chain; plug = only the plug-ins show
@@ -175,7 +177,7 @@ class PictureView : public ui::View {
   std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
   std::function<void(int pitch, bool on)> onHear;
   std::function<void(int pad, bool mute, int clicks)> onPad;  // Drum kit: a press on a pad, or on its M
-  // Drum kit, similar sounds: the pad's swap box was pressed (dir +1, with Shift -1), or the pad was right-clicked (dir 0)
+  // Drum kit, similar sounds: the pad's swap box was pressed (dir +1, its left arrow or with Shift -1), or the pad was right-clicked (dir 0)
   std::function<void(int pad, int dir, SkPoint at)> onPadSwap;
   std::string hintAt(SkPoint local) const override;  // the Drum kit's pads say what a press does
   // an instrument with its own picture: its grab points now, and what its buttons switched
@@ -250,10 +252,12 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
+  bool steps = false;  // a small arrow on either side of the sign (Similar): the left one goes back. See dir
+  int dir = 1;         // with steps: -1 = the left arrow, or a click with Shift
   bool disc = false;  // task WLP: the side rail's round button face
   int count = 0;      // a small number at its corner
   const char* word = nullptr;  // a small word under the icon ("Map")
@@ -268,6 +272,7 @@ class IconButton : public ui::View {
  private:
   Icon fIcon;
   bool fDown = false;
+  int fPart = 0;       // with steps: the arrow under the pointer, -1 or 1; 0 = the sign
 };
 
 // One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
@@ -370,6 +375,7 @@ class DevicePanel : public ui::View {
   void eachDial(const std::function<void(const std::string& key, const ui::View*)>& f) const;  // the ones that show
   GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
+  void setDifference(bool on);  // its Difference button is lit
   void updateLooks(bool moving);
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
@@ -553,7 +559,7 @@ class DevicePanel : public ui::View {
   void remoteMenu(int slot, SkPoint at);
   void remotePageMenu(int page, SkPoint at);
   View* fRc = nullptr;
-  IconButton* fRcBtn = nullptr;
+  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr;
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};

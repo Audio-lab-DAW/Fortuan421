@@ -265,7 +265,7 @@ void phPart(const P& p, int k) {
     case 13:  // light on a dark ground, dark on a light one
       p.box(-14, -1, 32, 11, p.dim(w, 0.9f), 1);
       p.line(2, -12, 2, -1, w, 1.5f);
-      p.line(2, -1, 2, 10, mix(w, SK_ColorBLACK, 0.84f), 1.5f);
+      p.line(2, -1, 2, 10, mix(w, SK_ColorBLACK, 0.16f), 1.5f);
       break;
     case 1:  // level ticks
       p.line(2, -12, 2, 12, w, 1);
@@ -408,10 +408,7 @@ const std::map<std::string, Entry>& table() {
       // the preset picker (devices/preset_wheel.cpp): the list that fades out, the groups beside it, its marks
       {"picker.size=full", {"Full", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float k = 1 - std::abs(i) * 0.2f; p.line(-13 * k, i * 3.6f, 13 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
       {"picker.size=compact", {"Compact", [](const P& p) { for (int i = -1; i <= 1; ++i) { const float k = 1 - std::abs(i) * 0.25f; p.line(-9 * k, i * 3.6f, 9 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
-      {"picker.columns", {"Groups beside", [](const P& p) { for (int c = -2; c <= 2; ++c) { const float k = 1 - std::abs(c) * 0.28f, x = c * 9.5f * (1 - std::abs(c) * 0.08f); for (int i = -2; i <= 2; ++i) p.line(x - 3.6f * k, i * 3.4f * k, x + 3.6f * k, i * 3.4f * k, !c && !i ? p.acc : p.dim(c ? p.lo : p.hi, k), !c && !i ? 1.8f : 1.2f); } }}},
-      {"picker.soft", {"Far out of focus", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float d = (float)std::abs(i); p.line(-12, i * 3.6f, 12, i * 3.6f, i ? p.dim(p.hi, 0.75f - d * 0.2f) : p.acc, i ? 1.2f + d * 0.9f : 2); } }}},
-      {"picker.ticks", {"Marks", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float w = (i + 4) % 4 ? 4 : 8; p.line(-16, i * 3.6f, -16 + w, i * 3.6f, p.unit, 1.2f); p.line(-3, i * 3.6f, 15, i * 3.6f, i ? p.dim(p.hi, 0.75f - std::abs(i) * 0.15f) : p.acc, i ? 1.2f : 2); } }}},
-      {"picker.bounce", {"Click into place", [](const P& p) { p.line(-14, 0, 14, 0, p.acc, 2); p.line(-11, -6, 11, -6, p.dim(p.hi, 0.6f), 1.2f); p.line(-11, 6, 11, 6, p.dim(p.hi, 0.6f), 1.2f); p.arrow(18, -9, 18, -1, p.unit, 2.8f, 1.3f); p.line(15, 3, 21, 3, p.unit, 1.2f); }}},
+      {"picker.bounce", {"Glide", [](const P& p) { p.line(-14, 0, 14, 0, p.acc, 2); p.line(-11, -6, 11, -6, p.dim(p.hi, 0.6f), 1.2f); p.line(-11, 6, 11, 6, p.dim(p.hi, 0.6f), 1.2f); p.arrow(18, -9, 18, -1, p.unit, 2.8f, 1.3f); p.line(15, 3, 21, 3, p.unit, 1.2f); }}},
       {"look.mixerButton=line", {"Name and level", [](const P& p) { p.key(-18, -8, 36, 16, p.face); p.text("Mixer", 0, -0.5f, 8.5f, p.hi, true); p.line(-12, 2.5f, 8, 2.5f, p.ok, 1.4f); p.line(-12, 5, 3, 5, p.ok, 1.4f); }}},
       {"look.mixerButton=faders", {"Faders", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 5; ++i) { p.line(-12 + i * 6, -5, -12 + i * 6, 4, p.lo, 1); p.box(-14 + i * 6, -3 + (i * 3) % 5, 4, 2.4f, p.hi, 1); } }}},
       {"look.mixerButton=bars", {"Level bars", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 7; ++i) { const float h = 3 + (i * 5) % 8; p.box(-14 + i * 4.2f, 5 - h, 3, h, p.ok, 1); } }}},

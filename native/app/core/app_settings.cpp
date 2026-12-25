@@ -367,7 +367,7 @@ void AppCore::wireSettings() {
   // ---- Look > Density, Clips and Arrangement grid (the background is the theme's: AppFrame::applyLook)
   auto look = [this] {
     auto& p = fFrame->prefs;
-    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
+    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4"), ui::songGridLook.fine};
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
@@ -378,8 +378,7 @@ void AppCore::wireSettings() {
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
-    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.columns"), p.flag("picker.soft") && !p.flag("performance.lightest"), p.flag("picker.ticks"),
-                       p.flag("picker.bounce"), (float)p.number("picker.dim") / 100};
+    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.bounce")};
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->shelfTab(p.flag("look.barMoreTab"));
@@ -465,10 +464,12 @@ void AppCore::wireSettings() {
       }
     }
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
-    else if (id == "audio.input") fFiles2->syncMonitor(true);
+    else if (id == "audio.input") { fFiles2->syncMonitor(true); fFiles2->syncEarly(); }
+    else if (id == "rec.early") fFiles2->syncEarly();
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
       inputs();
       fFiles2->syncMonitor();
+      fFiles2->syncEarly();
       if (id == "audio.hearInput" && p.flag(id) && fArr->engine().microphone(true) < 0)
         fUi.notify("You can't hear the input: this computer does not let Fortuan use the microphone", 3);
       else if (id == "audio.hearInput")

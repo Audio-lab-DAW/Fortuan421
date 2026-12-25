@@ -1,4 +1,4 @@
-// Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Track, Clip,
+// Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Create, Track, Clip,
 // Transport, Mix, View, Window, Help, laid out like other DAWs. Every line is a command of the registry (its id), or one of
 // the few fixed Commands that need the focused field (Undo, Copy, Save...). The menus only show commands: a key is never
 // set here (ease/keys.cpp), and the item shows the key its command has now.
@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include <functional>
 
 namespace fn {
@@ -124,8 +125,9 @@ const BarLine kBar[] = {
     fixed("Join Clips and Fill the Gaps", Command::Glue, Key::J),
     item("Bounce", "edit.bounce"),
     line(),
+    item("Song Key…", "song.key"),
     sub("Time"),
-    item("Insert Time (a Gap the Size of the Range)", "time.insert"),
+    item("Insert Silence (as Long as the Range)", "time.insert"),
     item("Delete Time (the Range, Closing the Gap)", "time.delete"),
     item("Duplicate Time (the Range, on Every Track)", "time.duplicate"),
     item("Cut Time", "time.cut"),
@@ -173,6 +175,21 @@ const BarLine kBar[] = {
     item("MPE Input", "midi.mpe"),
     item("Pad and Key Pressure", "midi.pressure"),
     end(),
+
+    // ---------------------------------------------------------------- Create: put something new into the song
+    menu("Create"),
+    item("New Audio Track", "track.newAudio"),
+    item("New Instrument Track", "track.newInstrument"),
+    item("New Return Track", "track.newReturn"),
+    line(),
+    item("Insert Silence…", "time.silence"),
+    item("Insert an Empty Bar at the Playhead", "arr.insertBars"),
+    item("Insert an Empty MIDI Clip", "clip.newMidi"),
+    fixed("Audio File at the Playhead…", Command::ImportAudio),
+    line(),
+    item("Add a Marker at the Playhead", "arr.marker"),
+    item("Add a Section at the Playhead…", "arr.secAdd"),
+    item("Add a Tempo Change at the Playhead", "arrange.addTempo"),
 
     // ---------------------------------------------------------------- Track: make tracks, and what is done to the selected one
     menu("Track"),
@@ -272,6 +289,10 @@ const BarLine kBar[] = {
     item("Lock or Unlock Clip", "clip.lock"),
     line(),
     item("Quantize (1/16)", "clip.quantize16"),
+    item("Extract Groove", "groove.extract"),
+    item("Groove Window", "groove.window"),
+    item("Make the Tempo Follow This Clip…", "clip.tempoFollow"),
+    item("Line Up with the Lead…", "clip.lineUp"),
     item("Create Fade or Crossfade", "clip.fade"),
     item("Delete Fades", "clip.fadesOff"),
     item("Crossfade Selected Clips", "clip.xfade"),
@@ -308,6 +329,7 @@ const BarLine kBar[] = {
     line(),
     item("Generate Notes…", "note.generate"),
     item("Sing to Notes…", "note.sing"),
+    item("Split into Tracks (by Voice or Drum)…", "clip.splitVoices"),
     item("Chance, Ratchet and Condition…", "note.chance"),
     item("Slide and Pressure…", "note.expr"),
     line(),
@@ -376,6 +398,7 @@ const BarLine kBar[] = {
     end(),
     sub("Capture"),
     item("Capture What You Just Played", "transport.capture"),
+    item("Keep What Was Just Played or Sung (Audio)", "rec.keepPlayed"),
     item("Capture Panel", "capture.window"),
     item("Capture History", "capture.history"),
     item("Capture Settings…", "capture.menu"),
@@ -431,6 +454,7 @@ const BarLine kBar[] = {
     item("Next Listening Mode", "ref.mode"),
     item("Loop the Loudest 8 Bars", "ref.loopLoud"),
     end(),
+    item("Difference: Only What the Last Effect Changes", "fx.difference"),
     sub("Fair Compare"),
     item("The Track's Last Effect Off and On", "fx.fair"),
     item("End Fair Compare", "fx.fairOff"),
@@ -604,6 +628,7 @@ const BarLine kBar[] = {
     end(),
     line(),
     fixed("Check for Updates…", Command::CheckUpdates),
+    item("Revert to Older Version…", "help.revert"),
     sub("Sound Card"),
     item("Interface and DAC…", "settings.audio"),
     item("Look for Sound Cards Again", "audio.refresh"),
@@ -667,12 +692,31 @@ void eachItem(const std::vector<MenuItem>& items, std::vector<MenuItem>& out) {
   }
 }
 
+// kBar without the lines of the live parts while they are put away (core/live_parts.h): the Clip Launcher submenu, Clips View
+// and Live View. The lines themselves stay in kBar.
+const std::vector<BarLine>& barLines() {
+  static const std::vector<BarLine> lines = [] {
+    std::vector<BarLine> v;
+    bool skip = false;
+    for (const BarLine& l : kBar) {
+      if (!liveParts) {
+        if (l.row == Row::Sub && std::string(l.title) == "Clip Launcher") { skip = true; continue; }
+        if (skip) { skip = l.row != Row::End; continue; }
+        if (l.row == Row::Item && (std::string(l.id) == "view.clips" || std::string(l.id) == "view.live")) continue;
+      }
+      v.push_back(l);
+    }
+    return v;
+  }();
+  return lines;
+}
+
 }  // namespace
 
 const std::vector<std::string>& AppCore::menuIds() {
   static const std::vector<std::string> ids = [] {
     std::vector<std::string> v;
-    for (const BarLine& l : kBar) if (l.row == Row::Item) v.push_back(l.id);
+    for (const BarLine& l : barLines()) if (l.row == Row::Item) v.push_back(l.id);
     return v;
   }();
   return ids;
@@ -696,7 +740,7 @@ std::vector<Menu> AppCore::menus() {
   std::vector<Menu> m;
   std::vector<MenuItem>* into = nullptr;  // the menu's items, or the open submenu's
   int n = (int)Command::FirstById;
-  for (const BarLine& l : kBar) switch (l.row) {
+  for (const BarLine& l : barLines()) switch (l.row) {
       case Row::Menu: m.push_back({l.title, {}}); into = &m.back().items; break;
       case Row::Item: into->push_back({l.title, Command(n++)}); break;
       case Row::Fixed: into->push_back({l.title, l.cmd, l.key, l.shift}); break;

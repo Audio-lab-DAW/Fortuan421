@@ -113,13 +113,18 @@ void Stage::reset() {
   song::Song* S = fScr->song();
   if (fScr->pianoRoll()->isOpen()) fScr->pianoRoll()->close();
   if (!fScr->mixer()->hidden()) fScr->toggleMixer();
+  for (ui::View* l : fIn->win.layers()) fIn->win.closeLayer(l);  // a window or menu the tip opened
   while (S && S->history().undoSteps().size() > demoSteps()) fScr->undo();
+  fScr->pianoRoll()->setKey(0, "chromatic");
+  fScr->setSectionRow(false);
+  fScr->locate(0);
   fScr->zoomKey = false;
   fScr->chop = {};
   fScr->chopN = 0;
   fScr->setTool(Screen::Tool::Pointer);
   fScr->select({}, false);
   fScr->setRange({});
+  fScr->setTrackSel({});  // several tracks from the tip before: a fader would move them all
   fScr->selectTrack(0);
   ui::ArrView& v = fScr->view();
   v.x0 = 0;

@@ -114,7 +114,7 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
   std::string ed;
   for (const std::vector<std::string>* L : {(const std::vector<std::string>*)&open, &used}) for (const std::string& k : *L) if (ed.empty() && dots(k) > 1) ed = k;
   std::string edName;
-  if (!ed.empty()) if (const song::Knob k = song::findKnob(fSong->value().get("tracks"), ed.substr(2))) edName = k.name();
+  if (!ed.empty()) if (const song::Knob k = song::findKnob(fSong->shown().get("tracks"), ed.substr(2))) edName = k.name();
   v.push_back(item("Automation editor\xE2\x80\xA6", at([this, ed](int i) {
     if (fSong->showLane(i, ed, true)) edited(false);
     for (size_t l = 0; l < fSong->tracks[i].lanes.size(); ++l) if (fSong->tracks[i].lanes[l].key == ed) { openAutoEditor(i, (int)l, ""); return; }
@@ -159,7 +159,7 @@ bool ArrangeScreen::clipWrite(int ti, const std::string& k, double v, int phase)
   for (const song::Clip& q : t.clips) if (fBeat >= q.start && fBeat < q.start + q.len) c = &q;
   // the fader and the sound follow the hand; when the writing ends the track has its own value back (the envelope does it now)
   (k == "vol" ? fSong->tracks[ti].vol : fSong->tracks[ti].pan) = k == "vol" ? v : v * 2 - 1;
-  sendKnob(song::findKnob(fSong->value().get("tracks"), "t:" + t.id + ":" + k), k == "vol" ? song::gainPos(v) : v);
+  sendKnob(song::findKnob(fSong->shown().get("tracks"), "t:" + t.id + ":" + k), k == "vol" ? song::gainPos(v) : v);
   fHeaders->invalidate();
   if (!c) { if (phase == 2) clipWriteEnd(); return true; }
   if (fClipW.clip != c->id) {  // on into the next clip
@@ -199,7 +199,7 @@ void ArrangeScreen::clipWriteEnd() {
   if (const int ti = fSong ? fSong->trackIndex(fClipW.track) : -1; ti >= 0) {
     const bool vol = fClipW.k == "vol";
     (vol ? fSong->tracks[ti].vol : fSong->tracks[ti].pan) = fClipW.base;
-    sendKnob(song::findKnob(fSong->value().get("tracks"), "t:" + fClipW.track + ":" + fClipW.k), vol ? song::gainPos(fClipW.base) : (fClipW.base + 1) / 2);
+    sendKnob(song::findKnob(fSong->shown().get("tracks"), "t:" + fClipW.track + ":" + fClipW.k), vol ? song::gainPos(fClipW.base) : (fClipW.base + 1) / 2);
     fHeaders->invalidate();
   }
   fClipW = ClipW{};

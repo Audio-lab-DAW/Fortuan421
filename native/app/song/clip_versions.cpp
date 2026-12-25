@@ -10,7 +10,7 @@ namespace fn::song {
 using fm::Value;
 
 namespace {
-constexpr const char* kKept[] = {"notes", "cc", "pbr"};  // what a version is made of
+constexpr const char* kKept[] = {"notes", "groove", "cc", "pbr"};  // what a version is made of
 std::string letter(const Value& v, const char* k) { const Value s = v.get(k); return s.isStr() ? std::string(s.str()) : std::string(); }
 std::string current(const Value& c) { const std::string s = letter(c, "ver"); return s.empty() ? "A" : s; }
 

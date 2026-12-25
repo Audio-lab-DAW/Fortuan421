@@ -118,12 +118,12 @@ struct Eng {
     // thread can tell which beat was heard when a sample came in.
     InputStream input; std::atomic<bool> inOn{false};
     std::vector<float> inRing; size_t inCap = 0; int inCh = 0; std::atomic<uint64_t> inW{0}, inR{0}, inOverruns{0};
-    struct RecEv { int kind = 0; uint64_t at = 0; double beat = 0; };
+    struct RecEv { int kind = 0; uint64_t at = 0; double beat = 0; uint64_t early = ~0ull; };   // early: where the take's first buffer stands in the kept sound (mix/early_ring.h)
     RecEv recEv[64]; std::atomic<uint64_t> evW{0}, evR{0};
     std::atomic<bool> recArmed{false}, recOn{false}, recRun{false}; std::thread recThread;
     std::atomic<long long> outPub{-1}; std::atomic<int64_t> outPubNs{0}; std::atomic<double> outFpb{24000}, outLat{0}, graphLead{0};
     std::atomic<float> inPeak{0}; std::atomic<uint64_t> recFrames{0}, takesDone{0};
-    struct RecTrack { std::string id, name; int c0 = 0, c1 = 0; };
+    struct RecTrack { std::string id, name; int c0 = 0, c1 = 0; bool early = false; };   // early: with the sound from before Record
     std::mutex recM; std::vector<RecTrack> recTracks; std::string recDir; std::string takesJson; int takeN = 0;
     // alengine 0.16: what went wrong while recording (R7), the input's last call, a test hold of the input
     std::atomic<uint64_t> recDrop{0}, recDisk{0}, recStall{0}, recInLost{0}, recOver0{0}; std::atomic<int64_t> inLastNs{0}, inHoldNs{0}, inGapFill{0};
@@ -201,7 +201,12 @@ struct Eng {
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
     int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
     int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
-    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1; };
+    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
+        uint64_t dfId = 0; bool dfOn = false; float dfVol = 1; std::vector<float> df; };   // parts/difference.inc: the difference that belongs to this slot (dfId 0: none)
+    // hear only what an effect changes (parts/difference.inc): the command thread's, then the one the audio threads take, then the device's thread's own
+    std::unique_ptr<Difference> dfObj; std::vector<std::pair<int64_t, std::unique_ptr<Difference>>> dfOld; std::string dfNode, dfFx; int dfAt = -1; uint64_t dfIds = 0;
+    std::atomic<Difference*> dfCur{nullptr};
+    static constexpr int DF_FADE = 256; uint64_t dfHeard = 0; bool dfSome = true; int dfLeft = 0; float dfLastL = 0, dfLastR = 0, dfJumpL = 0, dfJumpR = 0, dfVol = 1;
     std::vector<TbSlot> tbQ; std::atomic<uint64_t> tbW{0}, tbR{0}; std::atomic<long long> tbStart{0};
     std::atomic<uint8_t> tbDecl[TBN] = {}, tbDyn[TBN] = {};          // the page's live tracks; the device's thread's (keys, monitoring)
     int64_t tbLastNote[TBN] = {};                                    // device's thread: the last key per node (ns)
@@ -286,7 +291,7 @@ static inline void devLatCheck(BusGraph* g, int node) {
 // one message into the sound; false: its place is gone
 static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
-    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); return true; } return false; }
+    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); return true; } return false; }
     if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
     BusNode& nd = g->nodes[m.node];
     if (m.kind == PK_FRZ) {
@@ -301,7 +306,7 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     else if (m.kind == PK_PANL) nd.panL = BusGraph::splitAt(m.v);
     else if (m.kind == PK_PANR) nd.panR = BusGraph::splitAt(m.v);
     else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
-    else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else return false; }
+    else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, m.node); } else return false; }
     else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
         for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
             else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) { nd.inst->setText(kv.first, kv.second.s); nd.inst->stir(); } }

@@ -84,8 +84,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
+- Song Key… `song.key`
 - Time
-  - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
+  - Insert Silence (as Long as the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
   - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
   - Duplicate Time (the Range, on Every Track) (Ctrl+Shift+D) `time.duplicate`
   - Cut Time (Ctrl+Shift+X) `time.cut`
@@ -125,6 +126,21 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Stop All Controllers `ctl.stopAll`
   - MPE Input `midi.mpe`
   - Pad and Key Pressure `midi.pressure`
+
+## Create
+
+- New Audio Track (Ctrl+T / Ctrl+Shift+A) `track.newAudio`
+- New Instrument Track (Ctrl+Shift+T / Ctrl+Shift+I) `track.newInstrument`
+- New Return Track (Ctrl+Alt+T) `track.newReturn`
+
+- Insert Silence… `time.silence`
+- Insert an Empty Bar at the Playhead `arr.insertBars`
+- Insert an Empty MIDI Clip (Ctrl+Shift+M) `clip.newMidi`
+- Audio File at the Playhead… `arr.placeAudio`
+
+- Add a Marker at the Playhead `arr.marker`
+- Add a Section at the Playhead… `arr.secAdd`
+- Add a Tempo Change at the Playhead `arrange.addTempo`
 
 ## Track
 
@@ -214,6 +230,10 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Lock or Unlock Clip `clip.lock`
 
 - Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
+- Extract Groove `groove.extract`
+- Groove Window `groove.window`
+- Make the Tempo Follow This Clip… `clip.tempoFollow`
+- Line Up with the Lead… `clip.lineUp`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
 - Delete Fades (Ctrl+Alt+Backspace) `clip.fadesOff`
 - Crossfade Selected Clips `clip.xfade`
@@ -244,6 +264,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Open in the Piano Roll `view.pianoRoll`
   - Generate Notes… `note.generate`
   - Sing to Notes… `note.sing`
+  - Split into Tracks (by Voice or Drum)… `clip.splitVoices`
   - Chance, Ratchet and Condition… `note.chance`
   - Slide and Pressure… `note.expr`
   - Quantize the Notes (Ctrl+U / Q) `note.quantize`
@@ -261,14 +282,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Edit the Steps `clip.editSteps`
   - Make Step Sequencer Clip `clip.toSteps`
   - Make Normal MIDI Clip `clip.toNotes`
-- Clip Launcher
-  - Clip Launcher… `ses.panel`
-  - Back to Arrangement (F10) `ses.back`
-  - Stop All Clips `ses.stopAll`
-  - Record to Arrangement `ses.record`
-  - Scenes from the Sections `ses.fromSections`
-  - Capture the Selection as a Scene `ses.capture`
-  - Lay Out All Scenes as a Song `ses.layOut`
 
 ## Transport
 
@@ -303,6 +316,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Record Settings… `rec.menu`
 - Capture
   - Capture What You Just Played (Ctrl+Shift+C) `transport.capture`
+  - Keep What Was Just Played or Sung (Audio) `rec.keepPlayed`
   - Capture Panel `capture.window`
   - Capture History `capture.history`
   - Capture Settings… `capture.menu`
@@ -351,6 +365,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Flip Between Mix and Reference (Shift+X) `ref.flip`
   - Next Listening Mode `ref.mode`
   - Loop the Loudest 8 Bars `ref.loopLoud`
+- Difference: Only What the Last Effect Changes `fx.difference`
 - Fair Compare
   - The Track's Last Effect Off and On `fx.fair`
   - End Fair Compare `fx.fairOff`
@@ -374,8 +389,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 ## View
 
 - Arrangement `view.arrangement`
-- Clips View (Tab) `view.clips`
-- Live View `view.live`
 - Mixer (Ctrl+Alt+M / Shift+M) `view.mixer`
 - Devices (Shift+Tab / F12 / Ctrl+Alt+4 / D / Shift+D / Shift+Tab) `view.devices`
 - Note Editor (E / Ctrl+Alt+3 / P / E) `view.noteEditor`
@@ -505,6 +518,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Lightest: Half Resolution `bma.half`
 
 - Check for Updates… `help.checkUpdates`
+- Revert to Older Version… `help.revert`
 - Sound Card
   - Interface and DAC… `settings.audio`
   - Look for Sound Cards Again `audio.refresh`

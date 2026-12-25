@@ -126,7 +126,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Play notes with the computer keyboard (on / off) | M | `keyboard.play` |
 | Chord lane on the timeline (show / hide) |  | `view.chordLane` |
 | Chord track and progressions… |  | `chord.track` |
-| Clip launcher (clip slots and scenes)… |  | `ses.panel` |
 | Settings (open or close) |  | `view.settings` |
 | Light mode on / off |  | `view.lightMode` |
 | Sections and markers under the ruler (show / hide) |  | `view.sections` |
@@ -164,8 +163,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Spectrum overlay |  | `view.spectrum` |
 | Tempo orbit |  | `view.tempoOrbit` |
 | Arrangement |  | `view.arrangement` |
-| Clips view on / off | Tab (arrangement) | `view.clips` |
-| Live view on / off |  | `view.live` |
 | Map on / off |  | `view.map` |
 | Next area: tracks, note editor, Mixer, devices, transport | F6 | `view.nextArea` |
 | Previous area | Shift+F6 | `view.prevArea` |
@@ -233,6 +230,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | About Fortuan |  | `app.about` |
 | Reset every setting… |  | `help.resetAll` |
 | Check for updates… |  | `help.checkUpdates` |
+| Revert to older version… |  | `help.revert` |
 | Run the benchmark (B1: Light, Normal, Heavy)… |  | `help.benchmark` |
 | Restart Fortuan |  | `app.restart` |
 | Restart in safe mode… |  | `help.safeMode` |
@@ -294,7 +292,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Move clips later by a bigger step (4 times) |  | `clip.nudgeBig` |
 | Move clips later by the finest step (1/64 note) |  | `clip.nudgeFine` |
 | Move selected clips to the track below |  | `clip.moveToTrack` |
-| Insert time (empty gap the size of the range) | Cmd/Ctrl+I / Cmd/Ctrl+Shift+P (arrangement) | `time.insert` |
+| Insert silence (as long as the time range, else it asks how much) | Cmd/Ctrl+I / Cmd/Ctrl+Shift+P (arrangement) | `time.insert` |
 | Delete time (the range, closing the gap) | Cmd/Ctrl+Shift+Delete / Shift+Backspace (arrangement) | `time.delete` |
 | Duplicate time (the range, on every track) | Cmd/Ctrl+Shift+D (arrangement) | `time.duplicate` |
 | Insert an empty bar at the playhead |  | `arr.insertBars` |
@@ -314,12 +312,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Make normal MIDI clip |  | `clip.toNotes` |
 | Edit steps of the selected clip |  | `clip.editSteps` |
 | Slice the selected audio clip… |  | `smp.slice` |
-| Clip launcher: scenes from the sections |  | `ses.fromSections` |
-| Clip launcher: capture the selection as a scene |  | `ses.capture` |
 | Add a section at the playhead… |  | `arr.secAdd` |
 | Rename the section at the playhead… |  | `arr.secRename` |
+| Mix of its own in the section at the playhead, as it is now |  | `arr.secMix` |
+| Mix of the song again in the section at the playhead |  | `arr.secMixOff` |
 | Add a marker at the playhead |  | `arr.marker` |
 | Insert several bars at the playhead… |  | `arr.insertSeveral` |
+| Insert silence… |  | `time.silence` |
 | Rename the selected track |  | `track.rename` |
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
@@ -337,7 +336,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Stretch the range… |  | `range.stretch` |
 | Next take (the lane below) | Cmd/Ctrl+↓ (arrangement) | `take.next` |
 | Previous take (the lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
-| Lay out all scenes as a song (8 bars each) |  | `ses.layOut` |
 | Duplicate the selected track |  | `track.duplicate` |
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
@@ -348,6 +346,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a tempo change at the playhead |  | `arrange.addTempo` |
 | High quality everywhere in this song |  | `sq.cleanAll` |
 | High quality off everywhere in this song |  | `sq.classicAll` |
+| Extract groove from the selected clip |  | `groove.extract` |
+| Groove window |  | `groove.window` |
+| Groove on or off (selected clips) |  | `groove.onOff` |
+| Take the groove off the selected clips |  | `groove.remove` |
 | Duplicate as linked copy |  | `clip.linkedDup` |
 | Make unique (break the link) |  | `clip.unique` |
 | Tie the selected clips together (again: untie) | Shift+G (arrangement) | `clip.tie` |
@@ -365,12 +367,17 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Scale, tilt or stretch the automation curve in the range |  | `auto.curve` |
 | Put a box around the selected automation dots |  | `auto.box` |
 | Random range of the selected automation dots |  | `auto.random` |
+| Make the tempo follow this clip… |  | `clip.tempoFollow` |
+| Line up with the lead… |  | `clip.lineUp` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
+| Difference: hear only what the selected track's last effect changes, or the song again |  | `fx.difference` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Bounce | Cmd/Ctrl+B (arrangement) | `edit.bounce` |
 | Paste as audio | Cmd/Ctrl+Alt+V (arrangement) | `edit.pasteAudio` |
+| Move the whole song to another key… |  | `song.key` |
+| Split the selected clips into tracks, by voice or by drum… |  | `clip.splitVoices` |
 | Start me a loop |  | `project.startLoop` |
 | Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
 | Scissors tool on / off | 5 (arrangement) | `tool.scissors` |
@@ -406,7 +413,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Narrower grid | Cmd/Ctrl+1 / , | `grid.narrow` |
 | Wider grid | Cmd/Ctrl+2 / . | `grid.widen` |
 | Triplet grid on / off | Cmd/Ctrl+3 | `grid.triplet` |
-| Adaptive grid (follows the zoom) on / off | Cmd/Ctrl+5 / / | `grid.adaptive` |
+| Smart snap (follows the zoom and what is there) on / off | Cmd/Ctrl+5 / / | `grid.adaptive` |
 | Undo, and again: redo |  | `edit.undoToggle` |
 | Select nothing |  | `edit.selectNone` |
 | Invert the selection of clips |  | `edit.invertSel` |
@@ -553,6 +560,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Record | F9 / Shift+R | `transport.record` |
 | Arm the selected track for recording | C | `rec.arm` |
 | Stop recording and throw the take away |  | `rec.discard` |
+| Keep what was just played or sung (armed audio tracks) |  | `rec.keepPlayed` |
 | Disarm all tracks |  | `rec.disarmAll` |
 | Punch in and out: record only between the locators |  | `rec.punch` |
 | Fixed length recording on or off |  | `rec.fixed` |
@@ -676,12 +684,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Nudge reset for the selected channel |  | `lt.nudgeReset` |
 | Channel presets… |  | `mixer.channelPresets` |
 
-## Clips
-
-| Command | Key | Id |
-|---|---|---|
-| Clip launcher: record to arrangement (on or off) |  | `ses.record` |
-
 ## Arrange
 
 | Command | Key | Id |
@@ -798,4 +800,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-714 commands.
+721 commands.

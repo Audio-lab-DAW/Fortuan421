@@ -116,10 +116,11 @@ inline bool noteFxType(std::string_view t) {   // the list is also in engine/cor
 // a note device that can follow the song's key (its choice "scale" says "project")
 inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq"; }
 // does this slot of a track's fx list reach the engine? (the scene's index counts these)
+// f.sx: a section's mix switches it (app/song/section_mix.h), so it is there also while it is off, with "gate" 0
 inline bool fxInScene(const Value& f, bool byp) {
     if (!truthy(f) || !truthy(f.get("type"))) return false;
     Value on = f.get("on");
-    return !(on.isBool() && !on.boolean()) && !(byp && !noteFxType(f.get("type").str()));
+    return (!(on.isBool() && !on.boolean()) || truthy(f.get("sx"))) && !(byp && !noteFxType(f.get("type").str()));
 }
 // How many ms a track plays later (or, negative, earlier): its Sample Delay devices ('sdly', p.ms) and an old song's t.ltNg,
 // together -200..200 (the page's ltNgMs). The device has no processor: its time goes into the track's delay (nudgeUs).
@@ -193,6 +194,7 @@ public:
     Builder(const Value& song, Options o = {}) : S_(song), opt_(o) {
         Value tr = S_.get("tracks");
         for (size_t i = 0; i < tr.size(); i++) { Value t = tr.at(i); std::string id = idText(t.get("id")); if (!id.empty() && !byId_.count(id)) byId_[id] = t; }
+        readMixSends();
     }
 
     Value build() {
@@ -451,8 +453,26 @@ private:
     }
     bool sendLane(const std::string& tid, const std::string& rid) const {
         Value L = S_.get("pauto").get("t:" + tid + ":sd-" + rid);
-        return (truthy(L) && L.size()) || modSends(tid).count(rid);
+        return (truthy(L) && L.size()) || modSends(tid).count(rid) || mixSends_.count(tid + ":" + rid);
     }
+    // the sends some section's mix opens (S.sections[].mix names one of S.snaps; app/song/section_mix.h): they are connected at any
+    // time, and so are the song's own while a mix is laid over it (S.mixOwn: the tracks without that mix)
+    void readMixSends() {
+        std::unordered_set<std::string> ids; Value Q = S_.get("sections");
+        for (size_t i = 0; i < Q.size(); i++) { std::string m = idText(Q.at(i).get("mix")); if (!m.empty()) ids.insert(m); }
+        if (ids.empty()) return;
+        auto take = [&](const std::string& tid, const Value& s) {
+            if (s.isObj()) for (uint32_t k = 0; k < s.obj()->size(); k++) if (numOr0(s.obj()->valAt(k)) > 0) mixSends_.insert(tid + ":" + keyText(s.obj()->keyAt(k)));
+        };
+        Value own = S_.get("mixOwn"), L = S_.get("snaps");
+        for (size_t i = 0; i < own.size(); i++) take(idText(own.at(i).get("id")), own.at(i).get("sends"));
+        for (size_t i = 0; i < L.size(); i++) {
+            if (!ids.count(idText(L.at(i).get("id")))) continue;
+            Value T = L.at(i).get("d").get("tracks");
+            if (T.isObj()) for (uint32_t k = 0; k < T.obj()->size(); k++) take(keyText(T.obj()->keyAt(k)), T.obj()->valAt(k).get("sends"));
+        }
+    }
+    std::unordered_set<std::string> mixSends_;   // "<track>:<return>"
     // the returns a modulator of the track opens (t.mods[].routes[].pid "t:<track>:sd-<return>")
     std::unordered_set<std::string> modSends(const std::string& tid) const {
         std::unordered_set<std::string> o; const std::string p = "t:" + tid + ":sd-";
@@ -473,6 +493,10 @@ private:
             if (kn.compare(0, p.size(), p) == 0 && truthy(L) && L.size()) { std::string r = kn.substr(p.size()); if (seen.insert(r).second) o.push_back(r); }
         }
         for (const std::string& r : modSends(tid)) if (seen.insert(r).second) o.push_back(r);
+        std::vector<std::string> mix;   // (sorted: the same song, the same scene)
+        for (const std::string& m : mixSends_) if (m.compare(0, tid.size() + 1, tid + ":") == 0) mix.push_back(m.substr(tid.size() + 1));
+        std::sort(mix.begin(), mix.end());
+        for (const std::string& r : mix) if (seen.insert(r).second) o.push_back(r);
         return o;
     }
     // the room as both of the Stage's devices take it (numbers, so every one of them changes while it plays)
@@ -516,6 +540,7 @@ private:
             ObjBuilder o;
             o.set(key("type"), f.get("type"));
             Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);
+            if (truthy(f.get("sx"))) { Value on = f.get("on"); o.set(key("gate"), Value::num(on.isBool() && !on.boolean() ? 0 : 1)); }
             Value p = f.get("p"); if (!p.isObj()) p = emptyObj();
             if (keyedNoteFx(f.get("type").str()) && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
                 Value k = S_.get("prKey"); const std::string sc(k.get("scale").str());

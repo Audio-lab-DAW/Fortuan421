@@ -127,6 +127,12 @@ class DevicesDock : public ui::View {
   // how late a device is, as words: fx = its place in the track, -1 = the instrument, -2 = the whole track; "" = not known
   std::function<std::string(const std::string& track, int fx)> delay;
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
+  // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
+  std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
+  void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
+  void endDifference();                          // the song plays again
+  bool differs(const std::string& track, const std::string& fx) const { return !fDiffFx.empty() && fDiffFx == fx && fDiffTrack == track; }
+  bool differs() const { return !fDiffFx.empty(); }
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
   std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its picture, the door to its window
   std::function<bool(const DeviceState& plugin)> pluginWindowOpen;
@@ -284,6 +290,11 @@ class DevicesDock : public ui::View {
     std::string type;
   };
   std::vector<std::unique_ptr<Float>> fFloats;
+  std::string fDiffTrack, fDiffFx;  // the effect whose difference is heard, "" = none
+  int diffSlot() const;             // its place in the scene, -1 = it does not play
+  bool diffFolded(const std::string& track, const std::string& fx) const;  // its group is folded: the button does not show
+  void syncDifference();            // ends it when its button is out of sight or the effect off
+  void differenceLooks();
   struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
   std::vector<Duck> fDucks;
   void syncDucks();

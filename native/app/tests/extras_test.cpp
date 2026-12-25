@@ -17,6 +17,7 @@
 #include "pianoroll/piano_roll.h"
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "core/ui/widgets.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
@@ -706,6 +707,7 @@ void testFloating(const std::string& out) {
           R"(","start":0,"len":600,"notes":[]}]})";
   }
   seed(R"({"bpm":120,"master":0,"tracks":[)" + tr + "]}", out + "/float.421");
+  fn::WithLiveParts parts;  // this part is also about the Arrange / Clips / Live switch, which is put away for now (core/live_parts.h)
   App a(out, out + "/float.421", 2300);  // wide enough for the glass right of the last card (the designed panels are wider)
   a.glass();
   auto* D = a.dock();
@@ -1058,6 +1060,12 @@ void testFloating(const std::string& out) {
         check(A->phLook.head == "shield" && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) == 0, "and the clear shield is the standard");
       }
       {  // it stays visible on every colour: where the line would sink into what it crosses it turns darker or lighter
+        {  // the picture in Settings: the same choice, worked out in colours
+          auto L = [](SkColor c) { return int(SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+          const SkColor line = SkColorSetRGB(232, 234, 239), light = SkColorSetRGB(240, 200, 200), dark = SkColorSetRGB(30, 32, 38), blue = SkColorSetRGB(50, 60, 90);
+          check(L(ui::ph::seenOn(line, light, 0.9f)) < L(light) - 100 && ui::ph::seenOn(line, dark, 0.9f) == line && L(ui::ph::seenOn(blue, dark, 0.9f)) > L(dark) + 100,
+                "a light line turns dark on a light ground and stays as it is on a dark one, a dark line turns light on a dark ground");
+        }
         const std::string wore = P.text("look.theme");
         const float y0 = R.bottom() + 30, y1 = std::min(R.bottom() + 440, T.bottom() - 4);  // six clips, one of them selected: its name strip is light
         for (const char* th : {"dark", "light", "studio-ableton"}) {
@@ -1121,9 +1129,11 @@ void testFloating(const std::string& out) {
         int veil = 0;
         for (size_t i = 0; i < ys.size(); ++i) veil += played[i] > lum(hx + 8, ys[i]);
         check(veil * 10 >= (int)ys.size() * 6, "a faint veil lies over what has played, and goes with Stop (" + std::to_string(veil) + " of " + std::to_string(ys.size()) + " points)");
-        const auto mark = region(hx - 6, hx + 6, ry + rowA, ry + rowB);
+        const float low = R.bottom() - 8;  // the time's figures end above this
+        const auto mark = region(hx - 6, hx + 6, low, R.bottom() - 1), times = region(hx - 6, hx + 6, ry + rowA, low - 1);
         set("arrange.phStartMark", frame::Json(false));
-        check(xOf(A->beatNow()) > hx + 16 && differs(mark, region(hx - 6, hx + 6, ry + rowA, ry + rowB)) > 3, "a small mark stays where Play starts from");
+        const int seen = differs(mark, region(hx - 6, hx + 6, low, R.bottom() - 1)), over = differs(times, region(hx - 6, hx + 6, ry + rowA, low - 1));
+        check(xOf(A->beatNow()) > hx + 16 && seen > 12 && !over, "a small arrow stays where Play starts from, under the times and never on them (" + std::to_string(seen) + ", " + std::to_string(over) + ")");
         P.reset("arrange.phStartMark");
         a.png("playhead-stopped.png");
       }
@@ -1277,7 +1287,7 @@ void testFloating(const std::string& out) {
       check(at("view.live") == live && at("view.arrange") == modes, "the three buttons stand in the same place in Live");
       check(A->ruler()->winArea() == R, "and the ruler stays where it is");
       const SkRect ab = A->archiveButton()->winRect();
-      check(ab.top() > live.bottom() && ab.bottom() < A->headers()->winRect().top() + A->rowTop(0), "Controls and the archive stand between the Live bar and the first track");
+      check(ab.top() > live.bottom() && ab.bottom() < A->headers()->winRect().top() + A->rowTop(0), "the header buttons and the archive stand between the Live bar and the first track");
       A->scrollBy(0, 60);
       a.settle(0.3);
       check(at("view.live") == live, "in Live they do not scroll away");
@@ -1349,7 +1359,7 @@ void testFloating(const std::string& out) {
       const float g0 = at("top.snap").top(), h0 = arch.top();
       A->scrollBy(0, 10);
       a.settle(0.3);
-      check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "Controls and the archive scroll with the first track");
+      check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the header buttons and the archive scroll with the first track");
       check(std::fabs(at("view.arrange").top() - modes.top() + 10) < 0.6f, "so do Arrange, Clips and Live");
       check(at("top.snap").top() == g0, "Grid and the tools stay where they are");
       {
@@ -1369,7 +1379,7 @@ void testFloating(const std::string& out) {
       a.png("float-over.png");
       {  // on their way up they lie over the ruler and answer there
         const SkRect ar = A->archiveButton()->winRect();
-        check(ar.top() < R.bottom() - 10 && in({ar.centerX(), ar.top() + 4}, A->archiveButton()), "Controls and the archive go over the ruler");
+        check(ar.top() < R.bottom() - 10 && in({ar.centerX(), ar.top() + 4}, A->archiveButton()), "the header buttons and the archive go over the ruler");
       }
       A->scrollBy(0, 60);
       a.settle(0.3);
@@ -1380,7 +1390,7 @@ void testFloating(const std::string& out) {
         check(rowTop < R.top() && in({H.left() + 60, R.top() + 8}, A->headers()) && in({H.left() + 60, R.bottom() - 4}, A->headers()), "the track headers go on over the ruler");
         check(in({H.right() + 60, R.top() + 8}, A->ruler()) && in({H.right() + 60, R.bottom() - 4}, A->ruler()), "over the clips the ruler stays");
       }
-      check(A->archiveButton()->winRect().bottom() < R.top() && at("view.arrange").bottom() < R.top(), "Controls, the archive, Arrange, Clips and Live are gone behind the top bar");
+      check(A->archiveButton()->winRect().bottom() < R.top() && at("view.arrange").bottom() < R.top(), "the header buttons, the archive, Arrange, Clips and Live are gone behind the top bar");
       a.app->frame().cmds.run("view.live");
       a.settle(0.3);
       const bool keyed = A->mode() == ui::ArrangeScreen::Mode::Live && at("view.arrange") == modes;

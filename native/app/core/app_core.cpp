@@ -285,7 +285,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
   };
   // the dock keeps the tracks it was given last: without this the strip beside the devices stood on the old volume, Mute and Solo
-  fArr->onMix = [this] { if (song::Song* s = fArr->song(); s && fDevices) fDevices->setTracks(dev::tracksAndMaster(s->value())); };
+  fArr->onMix = [this] { if (song::Song* s = fArr->song(); s && fDevices) fDevices->setTracks(dev::tracksAndMaster(s->shown())); };
   fArr->onNumbers = [this] { fDevices->strip()->follow(); };
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
@@ -307,7 +307,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->toggleTrack = [this](int t, const char* k) {
     fArr->toggleTrack(t, k);
-    if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->value()));
+    if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->shown()));
   };
   fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
   fDevices->record = [this] { fFrame->cmds.run("rec.arm"); };
@@ -377,6 +377,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return fx == -2 ? e.delayOfAll(t) : e.delayOf(t, fx);
   };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
+  fDevices->difference = [this](const std::string& t, int at, const std::string& fx, bool on, std::function<void(bool)> done) {
+    fArr->engine().send("{\"cmd\":\"difference\",\"n\":" + frame::Json(t).dump() + ",\"i\":" + std::to_string(at) + ",\"fx\":" + frame::Json(fx).dump() + ",\"on\":" + (on ? "true}" : "false}"),
+                        [done = std::move(done)](const std::string& a) { if (done) done(a.find("\"ok\":true") != std::string::npos); });
+  };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
@@ -397,7 +401,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
-    fDevices->setTracks(dev::tracksAndMaster(s->value()));
+    fDevices->setTracks(dev::tracksAndMaster(s->shown()));
     plugBases();
     dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     const fm::Value key = s->value().get("prKey");
@@ -430,7 +434,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onSelMaster = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
-    fDevices->setTracks(dev::tracksAndMaster(s->value()));  // (its level may have moved since)
+    fDevices->setTracks(dev::tracksAndMaster(s->shown()));  // (its level may have moved since)
     fDevTrack = (int)s->tracks.size();
     fDevices->setTrack(fDevTrack);
     plugWindowsFollow();
@@ -718,7 +722,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSplice();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
-  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
+  fArr->onSaved = [this] { fDevices->endDifference(); };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
@@ -802,7 +807,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->mixer()->openDuck = [this](const std::string& track, const std::string& fx) { fDevices->openDuck(track, fx); };
   // (the strip kept the mix it had read before: after a switch it showed the other mix's volume, pan, mute and solo)
-  fArr->mixer()->onRecall = [this] { if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->value())); };
+  fArr->mixer()->onRecall = [this] { if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->shown())); };
   fArr->mixer()->onBlind = [this](bool on) {  // the strip beside the devices shows the track's volume, pan, mute and solo
     if (dev::TrackStrip* s = fDevices ? fDevices->strip() : nullptr) {
       if (s->meter()) s->meter()->setHidden(on);
@@ -1008,7 +1013,7 @@ ai::SongBridge AppCore::songBridge() {
     static int n = 0;
     // the lanes and modulators of the song that is heard (v), not of the open one, and only those of the tracks that sound
     auto same = [&](const char* k) { return (*heard)->of.get(k).sameNode(v.get(k)); };
-    if (!*heard || !same("tracks") || !same("pauto") || !same("pautoOff")) {
+    if (!*heard || !same("tracks") || !same("pauto") || !same("pautoOff") || !same("sections") || !same("snaps") || !same("mixFade") || !same("master")) {
       *heard = std::make_unique<Heard>();
       (*heard)->of = v;
       (*heard)->song.openValue(v, "");
@@ -1779,9 +1784,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {
       const auto& V = fArr->view();
       track = -1;
-      beat = V.x0 + (at.x() - tl->winRect().left()) / V.ppb;
-      if (const double q = fArr->snapStep(); q > 0) beat = std::round(beat / q) * q;
-      beat = std::max(0.0, beat);
+      beat = fArr->landBeat(V.x0 + (at.x() - tl->winRect().left()) / V.ppb);
     }
     std::vector<std::string> audio;
     for (const std::string& p : paths) {

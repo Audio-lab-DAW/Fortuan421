@@ -16,6 +16,7 @@
 #include "arrange/arrange.h"
 #include "pianoroll/piano_roll.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "core/ui/theme_maker.h"
@@ -136,6 +137,7 @@ void makerChecks() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  fn::liveParts = true;  // this test is also about the live parts that are put away for now (core/live_parts.h)
   std::string out = "theme-out", song, only;
   int S = 1;  // device pixels to a point in the pictures
   for (int i = 1; i + 1 < argc; i += 2) {

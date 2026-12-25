@@ -14,6 +14,7 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "ease/daw_util.h"
 #include "ease/key_sets.h"
 #include "include/core/SkCanvas.h"
@@ -173,6 +174,7 @@ void testTables(Rig& r) {
     int missing = 0, twice = 0;
     std::map<std::string, std::string> seen;
     for (const ease::SetKey& l : lines) {
+      if (!fn::liveParts && l.id == "view.clips") continue;  // put away for now (core/live_parts.h): its key waits in the lists
       if (!l.id.empty() && !R.find(l.id)) { ++missing; std::printf("     no such command: %s\n", l.id.c_str()); }
       if (l.key == Key::Unknown) continue;
       const std::string k = frame::Registry::shortcutText(l.key, l.mods) + " @" + l.where, who = l.id.empty() ? "? " + l.what : l.id;
@@ -220,6 +222,7 @@ void testPresses(const std::string& dir, const std::string& out) {
         const bool own = !l.where.empty() || std::none_of(lines.begin(), lines.end(), [&](const ease::SetKey& o) {
           return (o.where == "arrange") && o.key == l.key && o.mods == l.mods; });
         if (!own) continue;
+        if (!fn::liveParts && l.id == "view.clips") continue;  // put away for now: the key does nothing until the view is back
         last.clear();
         KeyEvent press = event(l.key, l.mods);
         r.app->key(press);

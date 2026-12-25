@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
+#include "arrange/sections.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "mixer/mixer.h"
@@ -171,7 +172,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Edge below: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
-    case ArrHit::ResizeL: return "Drag: move the clip's start · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
+    case ArrHit::ResizeL: return "Drag: move the clip's start, a recording also into the sound from before Record · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";
@@ -183,7 +184,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   if (tool == T::Warp && !c.midi) return "Drag: move the warp marker under the pointer, or set a new one there · Right-drag: pick several, they slide together · Shift: slide the piece between two markers · Double-click: new marker · Alt: off the grid";
   if (tool == T::Pitch && !c.midi) return "Drag: change the clip's pitch";
   return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Alt+Mod: rotate it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
-         (c.midi ? "edit the notes" : "edit the audio") + " · Right-click: menu";
+         (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");
 }
 
 // ---- track headers
@@ -250,7 +251,18 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
   if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
-  return in(controls()) ? "What every track header shows · Right-click: quick switches" : "";
+  return {};
+}
+
+std::string ArrSectionRow::hintAt(SkPoint p) const {
+  if (!fS->song()) return {};
+  if (p.y() < markH()) return markerHit(p) >= 0 ? "Click: go there · Drag: move the marker · Double-click: rename · Right-click: menu" : "Double-click: add a marker · Right-click: menu";
+  G zone = G::None;
+  const int i = sectionHit(p, &zone);
+  if (i < 0) return "Drag: mark a section · Double-click: 8 bars · Right-click: menu";
+  if (mixMark(i).contains(p.x(), p.y())) return "This section has a mix of its own · Click: change it";
+  if (zone != G::Block) return "Drag: move this edge";
+  return "Click: loop this section · Drag: move it with its music · Alt: a copy · Mod: the label alone · Double-click: rename · Right-click: menu, a mix of its own";
 }
 
 std::string ArrRuler::hintAt(SkPoint p) const {

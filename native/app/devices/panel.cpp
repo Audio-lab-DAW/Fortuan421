@@ -127,6 +127,20 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       break;
     }
     case Map: drawMapIcon(c, r.makeOutset(1, 0), ink, 1.3f); break;
+    case Difference: {  // the Greek delta; lit while only the difference is heard
+      SkPathBuilder a;
+      a.moveTo(r.centerX(), r.top() + 0.5f).lineTo(r.right(), r.bottom() - 0.5f).lineTo(r.left(), r.bottom() - 0.5f).close();
+      if (on) {
+        SkPaint g;
+        g.setAntiAlias(true);
+        g.setColor(x.th.accentFill);
+        c->drawRRect(cornered(b, 5), g);
+      }
+      SkPaint q = line(on ? x.th.onAccent : ink, 1.5f);
+      q.setStrokeJoin(SkPaint::kRound_Join);
+      c->drawPath(a.detach(), q);
+      break;
+    }
     case Fold: c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p); break;
     case Close:
       c->drawLine(r.left() + 1, r.top() + 1, r.right() - 1, r.bottom() - 1, p);
@@ -139,7 +153,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawPath(a.detach(), p);
       break;
     }
-    case Similar: pads::drawSimilar(c, r.makeInset(0.5f, 1.5f), ink, 1.4f); break;
+    case Similar:
+      pads::drawSimilar(c, r.makeInset(0.5f, 1.5f), ink, 1.4f);
+      if (steps) for (const int s : {-1, 1}) pads::drawChevron(c, {b.centerX() + s * 13.f, b.centerY()}, s, hovered() && fPart == s ? x.th.ink : x.th.mut, 1.2f);
+      break;
     case Plus:
       c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p);
       c->drawLine(r.centerX(), r.top(), r.centerX(), r.bottom(), p);
@@ -240,11 +257,16 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
     if (e.kind == PointerEvent::Down) onRight();
     return true;
   }
+  if (steps) {
+    const int part = p.x() < bounds().centerX() - 7 ? -1 : p.x() > bounds().centerX() + 7 ? 1 : 0;
+    if (part != fPart) { fPart = part; invalidate(); }
+  }
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
     shift = e.mods & kShift;
+    dir = shift || (steps && fPart < 0) ? -1 : 1;
     invalidate();
     if (!bounds().contains(p.x(), p.y())) return true;
     if (onAlt && (e.mods & kAlt)) onAlt();
@@ -524,7 +546,7 @@ std::string PictureView::hintAt(SkPoint p) const {
   int part = 0;
   if (pads::hitPart(SkSize::Make(bounds().width(), bounds().height()), p, part) < 0) return {};
   if (part == 1) return "Click: mute or unmute this pad";
-  if (part == 2 && onPadSwap) return "Click: swap this pad for the next similar sound · Shift click: one step back · Right-click: the most similar sounds, lock, all pads";
+  if (part >= 2 && onPadSwap) return "Click: swap this pad for the next similar sound · The left arrow, or Shift click: one step back · Right-click: the most similar sounds, lock, all pads";
   return onPadSwap ? "Click: play this pad and show its dials · Right-click: similar sounds, lock" : "Click: play this pad and show its dials";
 }
 
@@ -540,7 +562,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     if (e.kind == PointerEvent::Move && i != fUi.hover) { fUi.hover = i; invalidate(); }
     // similar sounds: a right click on a pad opens its menu, its swap box swaps it (Shift: one step back)
     if (e.kind == PointerEvent::Down && e.button == 1 && i >= 0 && onPadSwap) { onPadSwap(i, 0, p); return true; }
-    if (e.kind == PointerEvent::Down && e.button == 0 && part == 2 && onPadSwap) { onPadSwap(i, e.mods & kShift ? -1 : 1, p); return true; }
+    if (e.kind == PointerEvent::Down && e.button == 0 && part >= 2 && onPadSwap) { onPadSwap(i, part == 3 || (e.mods & kShift) ? -1 : 1, p); return true; }
     if (e.kind != PointerEvent::Down || e.button != 0 || i < 0) return false;
     if (onPad) onPad(i, mute, e.clicks);
     if (!mute && onHear) { fHeard = true; onHear(fHeardPitch = 36 + i, true); }
@@ -1558,7 +1580,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
   // the presets row with what a device adds to it, and a second line of buttons under it
-  const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore + (similarButton(fD, fS) ? 21 : 0), fHeadExtra ? 430.f : 0.f);
+  const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore + (similarButton(fD, fS) ? 41 : 0), fHeadExtra ? 430.f : 0.f);
   const float headH = header ? 32 + (fHeadExtra ? 30 : 0) : 0;
   float switchW = 0;
   if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
@@ -1652,6 +1674,12 @@ void DevicePanel::build() {
   fPower->lit = fD.color;
   fPower->disc = true;
   fPower->width(22).height(22);
+  if (!fD.inst && !fD.midi && fS.pad < 0 && fHost && fHost->difference) {
+    fDiffBtn = rail->add<IconButton>(IconButton::Difference, [this] { fHost->difference(fS.id); },
+                                     "Difference: hear only what this effect changes, what it adds and what it takes away. Click again for the song. It is never saved or exported");
+    fDiffBtn->width(22).height(20);
+    fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
+  }
   if (fHost && fHost->remotesView) {
     fRcBtn = rail->add<IconButton>(IconButton::Remotes, [this] { showRemotes(!fRcOpen); }, "Remote Controls");
     fRcBtn->width(22).height(20);
@@ -1780,12 +1808,14 @@ void DevicePanel::build() {
   if (similarButton(fD, fS) && fHost && fHost->similar) {  // similar sounds (native/app/similar)
     const bool kit = fD.type == "drums", smp = fD.type == "sampler" || fD.type == "emit" || fD.type == "vgrain";
     auto* sim = top->add<IconButton>(IconButton::Similar, [] {},
-                                     kit ? "Similar sounds: swap every pad for a sound like the one it has (Shift-click goes back, right-click for more; locked pads stay)"
-                                         : smp ? "Similar sound: swap the sample for one of your samples that sounds like it (Shift-click goes back, right-click for the list)"
-                                               : "Similar sound: swap to the preset that sounds most like this one (Shift-click goes back, right-click for the list)");
-    sim->onClick = [this, sim] { fHost->similar("inst", sim->shift ? -1 : 1, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
+                                     kit ? "Similar sounds: swap every pad for a sound like the one it has (the arrows go back and on, right-click for more; locked pads stay)"
+                                         : smp ? "Similar sound: swap the sample for one of your samples that sounds like it (the arrows go back and on, right-click for the list)"
+                                               : "Similar sound: swap to the preset that sounds most like this one (the arrows go back and on, right-click for the list)");
+    sim->onClick = [this, sim] { fHost->similar("inst", sim->dir, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
     sim->onRight = [this, sim] { fHost->similar("menu", 0, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
     sim->cmd = "similar.next";
+    sim->steps = true;  // arrows of its own (Ilja, 25 Dec 2026)
+    sim->width(40);
   }
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
@@ -2836,6 +2866,12 @@ void DevicePanel::sync() {
   fPic->invalidate();
   fSyncing = false;
   if (fCtl) fCtl->changed();
+}
+
+void DevicePanel::setDifference(bool on) {
+  if (!fDiffBtn || fDiffBtn->on == on) return;
+  fDiffBtn->on = on;
+  fDiffBtn->invalidate();
 }
 
 void DevicePanel::emit(const std::string& k) {

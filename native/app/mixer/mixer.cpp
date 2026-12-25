@@ -301,9 +301,9 @@ float MixerStrip::askedW() const { return fLiveW > 0 ? fLiveW : fP->stripWidth(f
 
 double MixerStrip::gain() const {
   if (fLiveGain >= 0) return fLiveGain;
-  if (master()) { song::Song* s = fP->song(); double db = s ? s->masterDb : 0; return db <= -60 ? 0 : std::pow(10, db / 20); }
+  if (master()) { song::Song* s = fP->song(); double db = s ? fP->screen()->mixValue("ms", s->masterDb) : 0; return db <= -60 ? 0 : std::pow(10, db / 20); }
   const song::Track* t = trk();
-  return t ? t->vol : 0.8;
+  return t ? fP->screen()->mixValue("t:" + t->id + ":vol", t->vol) : 0.8;
 }
 
 void MixerStrip::place(float h) {
@@ -501,7 +501,7 @@ void MixerStrip::drawEq(SkCanvas* c, const Ctx& x) {
     ++eqDrawn;
     std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other
     fm::Value T = t ? fP->song()->trackValue(fTrack) : fm::Value();
-    if (!t) { const fm::Value all = dev::tracksAndMaster(fP->song()->value()); T = all.at(all.size() - 1); }
+    if (!t) { const fm::Value all = dev::tracksAndMaster(fP->song()->shown()); T = all.at(all.size() - 1); }
     for (const dev::DeviceState& d : dev::devicesOfTrack(T)) {
       if (d.type != "eq" || !d.on) continue;
       const LiveEq* live = nullptr;  // its reacting bands stand where they are right now
@@ -626,7 +626,7 @@ int MixerStrip::panKind() const {
 void MixerStrip::paintPan(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Track* t = trk();
-  const double pan = fLivePan > -2 ? fLivePan : t ? t->pan : 0;
+  const double pan = fLivePan > -2 ? fLivePan : t ? fP->screen()->mixValue("t:" + t->id + ":pan", t->pan) : 0;
   const SkColor ink = fDrag == Pan ? th.accent : pageC(0xffeef0f4);
   const SkColor mark = std::fabs(fBal) < 0.05f ? th.ok : th.warn;
   const int kind = panKind();
@@ -2050,6 +2050,7 @@ void MixerPanel::rebuild() {
   if (S) {  // the guard's turn-down as saved
     fm::Value g = S->value().get("hg").get("g");
     fGuardG = fGuardSaved = g.isNum() ? (float)std::min(0.0, g.num()) : 0.f;
+    S->guardLive = fGuardG;
   }
   placeAll();
 }
@@ -2166,6 +2167,11 @@ void MixerPanel::songChanged() {
   rebuild();
   noteStep(nullptr, true);  // an undo, or a move made somewhere else: the history follows what the mixer does
   if (fMixSeen != mixAB() || (fCmpOpen && fDifferSeen != mixDiffer())) compareChanged();
+}
+
+void MixerPanel::stripMoved(int track) {
+  if (MixerStrip* s = track < 0 ? fMaster : track < (int)fStrips.size() ? fStrips[(size_t)track] : nullptr) s->invalidate();
+  if (stageView()) fStage->invalidate();
 }
 
 void MixerPanel::valuesChanged() {
@@ -2528,6 +2534,7 @@ bool MixerPanel::audible(int track) const {
 void MixerPanel::live(const std::string& node, const char* k, double v, const std::string& from) {
   char num[40];
   std::snprintf(num, sizeof num, "%.6g", v);
+  if (node == "@master") fS->holdMaster(v);
   std::string l = "[{\"n\":\"" + node + "\",\"k\":\"" + k + "\",\"v\":" + num;
   if (!from.empty()) l += ",\"from\":\"" + from + "\"";
   l += "}]";

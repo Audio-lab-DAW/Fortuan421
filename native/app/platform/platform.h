@@ -189,6 +189,9 @@ class Host {
   // The installed app that an update replaces: the .app on the Mac, the program's folder on Windows. "" = none (tests,
   // self-tests, browser): then the app never looks for updates.
   virtual std::string appPath() { return {}; }
+  // Moves a file or an app to the Trash, where the user can still take it back; false = it stayed. Any thread.
+  virtual bool moveToTrash(const std::string& path) { return false; }
+  virtual bool appRunning(const std::string& path) { return false; }  // is the app at this path open? UI thread
   virtual std::string updatesBy() { return {}; }  // who else keeps this copy up to date ("Microsoft Store"); "" = Fortuan itself
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"

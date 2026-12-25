@@ -863,6 +863,7 @@ void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) 
 std::string PianoRoll::settingsJson() const {
   frame::Json j = frame::Json::object();
   j.set("snap", snap);
+  j.set("smart", smart);
   j.set("drawLen", drawLen);
   j.set("root", root);
   j.set("scale", scale);
@@ -1001,6 +1002,7 @@ void PianoRoll::applySettings(const std::string& text) {
   if (!ok || j.type != frame::Json::Obj) return;
   auto b = [&](const char* k, bool d) { const frame::Json* v = j.find(k); return v && v->type == frame::Json::Bool ? v->b : d; };
   snap = j.getNum("snap", snap);
+  smart = b("smart", std::fabs(snap - 0.25) < 1e-9) && snap > 0;  // from before Smart: a grid that was picked stays
   drawLen = j.getNum("drawLen", drawLen);
   root = std::clamp((int)j.getNum("root", root), 0, 11);
   scale = std::clamp((int)j.getNum("scale", scale), 0, (int)pr::scales().size() - 1);
