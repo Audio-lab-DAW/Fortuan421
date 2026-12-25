@@ -327,6 +327,10 @@ int main(int argc, char** argv) {
     check(d <= 4, "parts drawn again equal a full redraw (" + std::to_string(d) + " pixels differ" + (d ? ", at " + num(at.left() / 2.0 - 6) + ", " + num(at.top() / 2.0 - 2) + " to " + num(at.right() / 2.0 - 6) + ", " + num(at.bottom() / 2.0 - 2) : "") + ")");
     hear(0, 0, 0);
     check(fan->loud() == 0, "silence: the shape is gone");
+    R.settle(1.5);
+    int frames = 0;
+    for (int i = 0; i < 60; ++i) { frames += R.app->needsFrame(R.now + 1 / 60.0); R.settle(1 / 60.0); }
+    check(frames <= 1, "at rest the panel asks for no frames (" + std::to_string(frames) + " in a second)");
   }
 
   // ---- Bass mono, Gain, Auto gain, phase

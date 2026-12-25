@@ -184,6 +184,8 @@ float StereoFan::spread() const {
 }
 
 void StereoFan::heard(float l, float r, float alike) {
+  // nothing new: no frame is asked for (the dock tells it with every frame, so asking again would never end)
+  if (!fNew && (std::max(l, r) <= 0.001f ? fLoud <= 0 : l == fPend[0] && r == fPend[1] && std::fabs(alike - fSeen[2]) < 0.005f)) return;
   fPend[0] = l; fPend[1] = r; fPend[2] = alike;
   fNew = true;
   step(now());
