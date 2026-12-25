@@ -602,10 +602,10 @@ const std::vector<Tip>& all() {
          curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}});
          A.locate(8);
          A.openAutoEditor(kDrums, 0, "");
-         if (A.autoEd) { A.autoEd->setRange(ui::AutoEditor::Range::Free); A.autoEd->r0 = 12; A.autoEd->r1 = 20; A.autoEd->pickShape("sine"); A.autoEd->lookAt(); }
+         if (A.autoEd) { A.autoEd->setRange(ui::AutoEditor::Range::Free); A.autoEd->r0 = 6; A.autoEd->r1 = 20; A.autoEd->lookAt(); A.autoEd->r0 = 12; A.autoEd->r1 = 18; A.autoEd->pickShape("sine"); }  // in view from before the playhead on
        },
-       [](Act& a) { a.wait(0.4).to(onRange(0.5f)).drag(onRange(0.02f), 1.4).wait(0.4).to(onRange(1, -4)).drag(by(-2, 0), 1.0); },
-       [](Screen& A) { return A.autoEd && is(A.autoEd->r0, 8) && is(A.autoEd->r1, 14) && A.autoEd->range() == ui::AutoEditor::Range::Bars; }},
+       [](Act& a) { a.wait(0.4).to(onRange(0.5f)).drag(by(-4, 0), 1.4).wait(0.4).to(onRange(1, -4)).drag(by(-2, 0), 1.0); },
+       [](Screen& A) { return A.autoEd && is(A.autoEd->r0, 8) && is(A.autoEd->r1, 12) && A.autoEd->range() == ui::AutoEditor::Range::Bars; }},
       {"auto.bend", "Automation", "Bend a curve like an equalizer", "In the Automation editor press on Bend, under the lane, and pull the dot up or down. The wheel makes it wider or narrower.",
        {{0, Key::Unknown, "pull dots in the Bend band"}}, kWide,
        [](Screen& A) {
