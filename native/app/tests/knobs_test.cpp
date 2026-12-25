@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,6 +30,7 @@
 #include "song/knobs.h"
 #include "song/mod_dials.h"
 #include "song/sigil.h"
+#include "song/tide_mod.h"
 #include "song/vector_map.h"
 #include "song/song.h"
 
@@ -76,6 +78,38 @@ std::string mod(const std::string& type, const std::string& p, const std::string
   return "{\"id\":\"m1\",\"type\":\"" + type + "\",\"p\":{" + p + "},\"routes\":[{\"pid\":\"" + pid + "\",\"d\":" + std::to_string(d) + "}]}";
 }
 }  // namespace
+
+// Tide, the modulator, without the engine
+void testTide() {
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"prKey":{"root":4,"scale":"major"},"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"filter","on":true,"p":{}}],"sends":{},"lanes":[],"clips":[],"mods":[
+    {"id":"w1","type":"tide","p":{"sync":4,"syn":true,"key":true},"routes":[{"pid":"t:ta:vol","d":0.3},{"pid":"f:ta:f1:freq","d":0.3},{"pid":"m:ta:l1:amt","d":0.5}]},
+    {"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"m:ta:w1:wa","d":0.4}]}]}]})"), "Tide");
+  const Value M = song::vmFix(s.value().get("tracks").at(0).get("mods"));
+  const song::TmOut a = song::tmOut(M.at(0), 0), b = song::tmOut(M.at(0), 1), c = song::tmOut(M.at(0), 2);
+  check(a.s != b.s && b.s != c.s && a.s != c.s && std::fabs(b.s - a.s) > .3, "every new float gets a place of its own (" + std::to_string(a.s) + ", " + std::to_string(b.s) + ", " + std::to_string(c.s) + ")");
+  s.setTrackDevices(0, "mods", M, false);
+  const Value T = s.value().get("tracks");
+  const song::Knob pl = song::findKnob(T, "m:ta:w1:s@t:ta:vol"), wa = song::findKnob(T, "m:ta:w1:wa");
+  check(pl && pl.label == "Place on Volume" && wa && wa.name() == "Tide 1 \xC2\xB7 Waves", "its dials and a float's Place are knobs: " + pl.label + ", " + wa.name());
+  int seen = 0;
+  for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.pid.rfind("m:ta:w1:", 0) == 0;
+  check(seen == 13 + 3 * 3, "all of them are in the list (" + std::to_string(seen) + ")");
+  const std::string j = s.autoListJson(song::Song::AutoArgs{});
+  check(has(j, "\"t\":\"tide\"") && has(j, "\"k\":\"wa\"") && has(j, "\"scale\":2741") && has(j, "\"span\":"), "the engine hears the water, what moves its Waves, and the scale for the filter's frequency");
+  s.setSongKey("prKey", Value());
+  check(!has(s.autoListJson(song::Song::AutoArgs{}), "\"span\":"), "no scale while the song has no key");
+  using namespace al::tidemod;
+  Sea S; S.w.ready();
+  bool same = true, high = false, low = false;
+  for (int i = 0; i < 400; ++i) { const double t = i / 100., v = value(S, .3, t, 0, HEIGHT); same = same && std::fabs(v - value(S, .3, t + 7, 0, HEIGHT)) < 1e-9; high = high || v > .7; low = low || v < -.7; }
+  check(same && high && low, "the water is back where it was after every wave, and goes up and down");
+  check(std::fabs(inKey(4.4 / 48, 48, 0xAB5) * 48 - 4) < 1e-9 && std::fabs(inKey(-1.2 / 48, 48, 0xAB5) * 48 + 1) < 1e-9 && inKey(.3, 0, 0xAB5) == .3, "In key: the scale's steps, up and down");
+  S.steps = 3;
+  std::set<int> on;
+  for (int i = 0; i < 400; ++i) on.insert((int)std::lround(100 * value(S, .3, i / 100., 0, HEIGHT)));
+  check(on == std::set<int>{-100, 0, 100}, "three steps are three heights");
+}
 
 // Sigil and the modulators' own dials as knobs, without the engine
 void testSigil() {
@@ -158,6 +192,7 @@ int main(int argc, char** argv) {
   std::string err;
 
   testSigil();
+  testTide();
   // ---- the list for the engine
   {
     song::Song s;
@@ -766,6 +801,36 @@ int main(int argc, char** argv) {
         return n;
       };
       check(T4 == T4b && turns(T4) >= turns(T5) + 6, "Sigil: a loud sound pushes the dot on (" + std::to_string(turns(T5)) + " turns without, " + std::to_string(turns(T4)) + " with Push)");
+
+      // Tide: two floats on the volume: the export goes where the water of the picture stands
+      auto tide = [&](const char* p, const char* routes) {
+        Value P = song::tmDefaults("swell");
+        const Value q = parse(p);
+        for (uint32_t i = 0; i < q.obj()->size(); ++i) P = fm::objWith(P, q.obj()->keyAt(i), q.obj()->valAt(i));
+        return fm::objWith(fm::objWith(parse(R"({"id":"w1","type":"tide"})"), fm::key("p"), P), fm::key("routes"), parse(routes));
+      };
+      Value sea = tide(R"({"sync":4,"wa":2,"ri":0.6,"re":0.3,"lv":0.1})", R"([{"pid":"t:ta:vol","d":0.3,"s":0.7,"c":-0.05,"at":"h"}])");
+      w.setTrackDevices(0, "mods", fm::makeArr({sea}), false);
+      const auto W1 = render(w), W1b = render(w);
+      off = follow(W1, [&](double t) { return song::tmValue(sea, song::tmOut(sea, 0), t * 2, t); }, &lo, &hi);
+      check(has(answer, "\"autoMissing\":[]") && off < .03 && hi > 1.5 * lo && W1 == W1b, "Tide: the volume rides on the picture's water, the same way every time (off by " + std::to_string(off) + ")");
+      // an LFO moves its Waves
+      Value more = parse(R"({"id":"l1","type":"lfo","p":{"sh":4,"sync":8,"syn":true,"ph":0,"uni":true,"amt":1},"routes":[{"pid":"m:ta:w1:wa","d":0.2}]})");
+      w.setTrackDevices(0, "mods", fm::makeArr({sea, more}), false);
+      const auto W2 = render(w);
+      off = follow(W2, [&](double t) {
+        const song::Knob q = song::findKnob(w.value().get("tracks"), "m:ta:w1:wa");
+        return song::tmValue(song::modDialSet(sea, "wa", q.real(q.base() + (std::fmod(t * 2, 8) < 4 ? .2 : 0))), song::tmOut(sea, 0), t * 2, t);
+      }, &lo, &hi);
+      check(off < .06, "Tide: an LFO moves its Waves (off by " + std::to_string(off) + ")");
+      // the sound itself throws a stone when it begins: the ring lifts the float, then the water is calm again
+      song::Song w2;
+      tune(w2, 4);
+      const Value calmSea = tide(R"({"sync":64,"wa":0.25,"ri":0,"lv":-1,"st":1,"wh":0.5,"by":"s","ca":0.8,"start":0})", R"([{"pid":"t:ta:vol","d":0.3,"s":0.5,"at":"h"}])");
+      w2.setTrackDevices(0, "mods", fm::makeArr({calmSea}), false);
+      const auto W3 = render(w2), W3b = render(w2);
+      const double hit = rms(W3, 2.04 * 2, 2.10 * 2), rest = rms(W3, 4 * 2, 5 * 2);
+      check(W3 == W3b && hit > 1.3 * rest && rest > 0, "Tide: a hit throws a stone and the ring lifts the float (" + std::to_string(hit) + " then " + std::to_string(rest) + ")");
     }
     { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false); std::vector<song::Pt> one(1); one[0].v = 0.9; s.setPoints(1, "p:" + VOL, "", one, false);
       song::Song k; k.openValue(parse(kSong), "Knobs");
