@@ -101,7 +101,6 @@
 1 files/files.cpp
 4 files/record.cpp
 23 files/song_picture.cpp
-23 frame/about.cpp
 7 frame/axolotl.cpp
 2 frame/axolotl.h
 1 frame/settings.cpp
@@ -109,7 +108,7 @@
 16 frame/settings_look.cpp
 15 frame/settings_pics.cpp
 17 frame/settings_playhead.cpp
-6 frame/splash.cpp
+3 frame/splash.cpp
 17 frame/time_machine.cpp
 72 frame/updater.cpp
 1 frame/wall.cpp
