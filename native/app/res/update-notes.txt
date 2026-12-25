@@ -7,6 +7,7 @@ v1.857 Tips shows how to play the parts of a song in Live, the Fill, a dial for 
 v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from the sky and lands on your chord, with the mouse as the hawk that scatters it. The Vector devices have the same flock as a third Motion.
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
 v1.857 New effect Crystal Forest: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.
+v1.857 The Browser has five views, Overview, List, Columns, Pictures and Gallery, and a preview that shows what you picked, on almost every tab.
 v1.857 New effect Serpent: a feedback loop that climbs, falls, darkens or gets dirtier with every lap, with any of Fortuan's effects inside it.
 v1.857 New effect Chimera: melts your sound with a speaking voice, a choir, a beast, drums, bells, strings or another track. Mix colour, rhythm and notes one by one.
 v1.857 New effect Dune: your sound as sand. Sieve it, let it trail into long shadows, blow it up or down, or start a landslide.
