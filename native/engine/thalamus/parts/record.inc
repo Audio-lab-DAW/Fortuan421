@@ -173,7 +173,7 @@ static void recEarlyWrite(RecFile& f, uint64_t end) {
     if (fwrite(st.data() + 2 * a, sizeof(float), 2 * (n - a), f.f) != 2 * (n - a) && !f.bad) { f.bad = true; E.recDisk++; }
     f.pre = f.frames = n - a;
 }
-// {"cmd":"record","now":true} (alengine 1.79): what is recorded so far is on the disk, as valid files, and the answer lists it as the
+// {"cmd":"record","now":true} (alengine 1.80): what is recorded so far is on the disk, as valid files, and the answer lists it as the
 // end of the recording would. The writer does it between two pieces, so the files are never read half written.
 static std::atomic<int> gRecAsk{0}, gRecTold{0}; static std::string gRecNow;   // gRecNow: under E.recM
 static void recWriter() {
