@@ -9,6 +9,7 @@
 #include "devices/catalog.h"
 #include "devices/plug_face.h"
 #include "devices/song_link.h"
+#include "json.h"
 #include "song/knobs.h"
 
 namespace fn::song {
@@ -100,8 +101,12 @@ Value modOf(const Value& t, const std::string& id) {
 }
 }  // namespace
 
-// Not taken while it plays: a choice that lays out memory anew, or that the engine reads only when the device is made (morph_live_test)
-bool mpLive(const std::string& type, const std::string& key) { (void)type; (void)key; return true; }
+// A choice stays the device's own where it only shows or lets one listen to a part, holds the sound that is in the device, or lays out
+// much memory anew (measured on every effect, 25 Dec 2026: Pro EQ's linear phase, the Clipper's phase and the Limiter's style)
+bool mpLive(const std::string& type, const std::string& key) {
+  static const std::set<std::string> no = {"an", "listen", "solo", "delta", "hold", "freeze", "lin", "clip/ph", "limit/style"};
+  return !no.count(key) && !no.count(type + "/" + key);
+}
 
 Value mpDefaults() {
   fm::ObjBuilder p;
