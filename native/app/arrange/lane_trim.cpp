@@ -103,20 +103,20 @@ LaneHand::TrimHit LaneHand::trimHit(int ti, int li, SkPoint p) const {
   if (pid.empty() || !P.L || P.h < 18) return r;
   const Line l = lineAt(P, beatAt(p.x()), false);
   const song::AutoTrim& t = trimAt(pid);
-  int near = -1;
+  int hit = -1;
   float reach = kDot;
   for (size_t i = 0; i < t.dots.size() && P.h >= kLeast; ++i)
-    if (const float d = std::hypot(xOf(t.dots[i].b) - p.x(), trimY(t.level + t.dots[i].v, pid, P.top, P.h) - p.y()); d <= reach) { reach = d; near = (int)i; }
-  if (const int k = dotAt(l, P, p, 6); k >= 0) {  // the nearer dot; the automation's own when both are as near
+    if (const float d = std::hypot(xOf(t.dots[i].b) - p.x(), trimY(t.level + t.dots[i].v, pid, P.top, P.h) - p.y()); d <= reach) { reach = d; hit = (int)i; }
+  if (const int k = dotAt(l, P, p, 6); k >= 0) {  // the nearer dot; the automation's own when both are as hit
     const Pt& q = (*points(l))[(size_t)k];
-    if (near < 0 || std::hypot(xOf(q.b + origin(l)) - p.x(), yOf(q.v, P.top, P.h, true) - p.y()) <= reach + 0.5f) return r;
+    if (hit < 0 || std::hypot(xOf(q.b + origin(l)) - p.x(), yOf(q.v, P.top, P.h, true) - p.y()) <= reach + 0.5f) return r;
   }
   if (const auto v = fS->liveValues.find(fS->song()->tracks[ti].id + "|" + P.L->key); v != fS->liveValues.end()) {
     const float dx = p.x() - xOf(fS->playBeat()), dy = std::fabs(p.y() - yOf(v->second, P.top, P.h, true));
     if (dy <= 9 && dx >= -kGrabA && dx <= kGrabB) { r.what = TrimHit::Playhead; return r; }
   }
   if (P.h < kLeast) return r;
-  if (near >= 0) { r.what = TrimHit::Dot; r.dot = near; return r; }
+  if (hit >= 0) { r.what = TrimHit::Dot; r.dot = hit; return r; }
   const double b = beatAt(p.x());
   const std::vector<Pt>* q = points(l);
   if (b < 0 || !q || q->empty() || b < q->front().b ||  // (left of the first dot the lane is background)

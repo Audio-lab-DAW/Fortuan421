@@ -216,10 +216,10 @@ double autoBendWeight(const AutoBend& d, double u) {
   if (d.kind == AutoBend::Start) return 1 - soft((u - at) / w + 0.5);
   if (d.kind == AutoBend::End) return soft((u - at) / w + 0.5);
   // a hill never reaches over the range's ends, so the line goes on there without a jump
-  const double side = u < at ? std::min(w, at) : std::min(w, 1 - at), far = std::fabs(u - at);
-  if (side < 1e-9) return far < 1e-9 ? 1 : 0;
-  if (far >= side) return 0;
-  const double t = 1 - far / side;
+  const double side = u < at ? std::min(w, at) : std::min(w, 1 - at), off = std::fabs(u - at);
+  if (side < 1e-9) return off < 1e-9 ? 1 : 0;
+  if (off >= side) return 0;
+  const double t = 1 - off / side;
   return d.kind == AutoBend::Spike ? t * t : 0.5 - 0.5 * std::cos(3.14159265358979 * t);
 }
 

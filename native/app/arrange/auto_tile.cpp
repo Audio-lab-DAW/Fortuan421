@@ -69,8 +69,8 @@ void AutoTile::drag(double by) {
   fP = std::clamp(fP + by, least, most);
   double v = at(fP);
   if (fWay.steps.empty() && !(window() && (window()->mods() & kShift))) {
-    double near = 0.045;
-    for (double h : fWay.holds) if (const double d = std::fabs(place(h) - fP); d < near) { near = d; v = h; }
+    double least = 0.045;
+    for (double h : fWay.holds) if (const double d = std::fabs(place(h) - fP); d < least) { least = d; v = h; }
     if (std::fabs(fP) < 0.045) v = rest;
   }
   set(v);
