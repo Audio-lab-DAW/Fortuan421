@@ -57,6 +57,7 @@ class Push1 : public Surface {
 
   const char* profile() const override { return "push1"; }
   void attach() override;
+  bool saysAgain() const override { return true; }
   void sayAgain() override;
   void detach() override;
   bool message(const uint8_t* b, size_t n) override;
