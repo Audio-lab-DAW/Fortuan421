@@ -152,7 +152,7 @@ class SectionHead : public View {
   explicit SectionHead(const std::string& title) {
     padding(0, 4);
     YGNodeStyleSetPadding(node(), YGEdgeTop, 8);
-    YGNodeStyleSetPadding(node(), YGEdgeLeft, 6);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 4);
     add<Label>(title, 2, Label::Ink, 600);
   }
 };
@@ -185,7 +185,7 @@ void PageTitle::paint(SkCanvas* c, const Ctx& x) {
 View* addPageHead(View* page, const std::string& tab, const std::string& title, const std::string& about) {
   return page->add<PageHead>(tab, title, about);
 }
-void addSectionHead(View* page, const std::string& title) { page->add<SectionHead>(title); }
+void addSectionHead(View* page, const std::string&, const std::string& title) { page->add<SectionHead>(title); }
 
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {

@@ -32,7 +32,7 @@ class PageTitle : public ui::View {
   ui::Label* fName;
 };
 // a section title inside a page, as over the rows of the other pages
-void addSectionHead(ui::View* page, const std::string& title);
+void addSectionHead(ui::View* page, const std::string& tab, const std::string& title);
 // one line under the page's title
 std::string tabAbout(const std::string& tab);
 

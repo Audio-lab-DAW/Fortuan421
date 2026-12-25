@@ -88,7 +88,7 @@ class SetsPage : public View {
     std::string heading;
     for (const PickGroup& g : pickGroups(fH->cm)) {
       if (g.items.empty()) continue;
-      if (g.heading != heading) { heading = g.heading; frame::addSectionHead(this, heading); }
+      if (g.heading != heading) { heading = g.heading; frame::addSectionHead(this, "chords", heading); }
       View* line = add<View>();
       line->row().alignItems(1).gap(8).padding(2, 4);
       line->add<Label>(g.name, 2, Label::Lab, 600)->lines(1);
