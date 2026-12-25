@@ -204,6 +204,25 @@ int main(int argc, char** argv) {
   a.drag(a.clip(sound), mid(B->stashTab()->winRect()));
   check(B->tab() == Tab::Stash && S->shelf.size() == 3 && !S->findClip(sound, t, c), "dropped on the tab: the Browser shows the Stash and has the clip");
   a.png("three.png");
+  {  // the Browser's views
+    dev::BrowserDrawer* B = a.app->devicesDock()->browser();
+    const std::string id = a.page()->ids()[0];
+    const float w = a.page()->tileRect(id).width();
+    B->setView(dev::BrowseView::List);
+    a.settle();
+    check(a.page()->tileRect(id).width() < w && a.page()->tileRect(id).height() < 26, "as a List: a line for each clip");
+    a.png("list.png");
+    B->setView(dev::BrowseView::Pictures);
+    dev::BrowseLook l = B->look();
+    l.size = 200;
+    B->change(l);
+    a.settle();
+    check(a.page()->tileRect(id).width() > w * 1.4f, "as Pictures: as large as the slider says");
+    a.png("large.png");
+    B->setView(dev::BrowseView::Overview);
+    a.settle();
+    check(std::fabs(a.page()->tileRect(id).width() - w) < 1, "and as they were");
+  }
 
   // ---- heard
   auto idOf = [&](const std::string& name) { for (auto& p : S->shelf) if (p.clip.name == name) return p.id; return std::string(); };

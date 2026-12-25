@@ -457,6 +457,86 @@ void whole(const std::string& out) {
 }
 }  // namespace
 
+// the other views of the Browser show the same folders, songs and sounds
+void views(App& a) {
+  using dev::BrowseView;
+  auto* P = a.page();
+  auto* B = a.B();
+  a.press("Files");
+  P->showPlace((fs::path(a.out) / "disk" / "Drums").string());
+  a.read();
+  a.press("List");
+  a.settle();
+  check(!P->head()->hidden() && P->head()->columns().slots(900).size() == 4, "List: name, kind, size and when it was changed");
+  a.click(a.at(a.row("kick")));
+  a.read();
+  a.settle();
+  const auto& F = P->pane()->shown();
+  bool length = false;
+  for (auto& f : F.facts) length |= f.first == "Length" && !f.second.empty();
+  check(F.has && F.it.name == "kick" && F.hear && length, "the preview shows the sound, and how long it is");
+  a.png("20-list.png");
+  auto head = [&](int col) { const SkRect w = P->head()->winRect(), r = P->head()->name(col); a.click({w.left() + r.centerX(), w.top() + r.centerY()}); };
+  auto order = [&] { std::string s; for (auto& r : P->rows()) if (!r.depth) s += r.name + " "; return s; };
+  const std::string usual = order();
+  head(0);
+  check(order() != usual && P->rows()[0].kind == FilesPage::Folder, "a click on Name turns it round, folders stay first: " + order());
+  head(0);
+  check(order() == usual, "and back again");
+  a.press("Columns");
+  P->showPlace(fs::path(a.out).string());
+  a.read();
+  a.settle();
+  auto* C = P->columns();
+  check(!C->hidden() && C->openPath({"disk"}), "Columns: the folder");
+  a.read();
+  a.settle();
+  check(C->levels() == 2 && C->openPath({"disk", "Songs"}), "what is in it stands beside it");
+  a.read();
+  a.settle();
+  check(C->openPath({"disk", "Songs", "Night Drive"}), "and a song in that");
+  a.read();
+  a.settle();
+  check(C->levels() == 4 && C->nodes(3).size() == 3 + 1, "the song shows its tracks: " + std::to_string(C->levels() == 4 ? C->nodes(3).size() : 0));
+  a.png("21-columns.png");
+  { const SkRect w = C->winRect(), r = C->row(3, 0); a.click({w.left() + r.left() + 60, w.top() + r.centerY()}); }
+  check(P->pane()->shown().it.name == C->nodes(3)[0].name, "a click on a track shows it in the preview: " + P->pane()->shown().it.name);
+  const int n0 = (int)a.song()->tracks.size();
+  { const SkRect w = C->winRect(), r = C->row(3, 0); const SkPoint p{w.left() + r.left() + 60, w.top() + r.centerY()}; a.click(p, 0, 2); }
+  a.read();
+  check((int)a.song()->tracks.size() == n0 + 1, "a double-click brings the track into the song");
+  a.press("Pictures");
+  P->showPlace((fs::path(a.out) / "disk" / "Drums").string());
+  a.read();
+  a.settle();
+  auto* L = P->cards();
+  check(L->sections().size() == 2 && L->sections()[0].name == "Folders" && L->sections()[1].name == "Sounds", "Pictures: folders and sounds as cards");
+  a.settle();
+  a.read();
+  a.settle();
+  a.png("22-pictures.png");
+  auto card = [&](int i) { const SkRect w = L->winRect(), r = L->row(i); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+  a.click(card(0), 0, 2);
+  a.read();
+  check(P->place().find("Loops") != std::string::npos, "a double-click goes into the folder: " + P->place());
+  { KeyEvent k; k.key = Key::Up; k.mods = kPrimary; k.down = true; a.app->key(k); }
+  a.read();
+  check(P->place().find("Loops") == std::string::npos, "Cmd/Ctrl and up goes out of it");
+  a.press("Gallery");
+  P->showPlace((fs::path(a.out) / "disk" / "Songs").string());
+  a.read();
+  a.settle();
+  a.read();
+  a.settle();
+  check(P->pane()->shown().has && L->selected() == 0, "Gallery: the first one large: " + P->pane()->shown().it.name);
+  a.png("23-gallery.png");
+  B->setView(BrowseView::Overview);
+  a.settle();
+  check(!P->head()->hidden(), "the Overview is the List here");
+  P->showPlace((fs::path(a.out) / "disk" / "Drums").string());  // where the next start finds it
+  a.read();
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "places-out";
@@ -467,6 +547,12 @@ int main(int argc, char** argv) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   whole(out);
+  {
+    App v(out, out + "/here.421");
+    v.app->devicesDock()->openBrowser(true);
+    v.settle();
+    views(v);
+  }
   {  // the next start: the place and the pin are there again
     App b(out, out + "/here.421");
     b.app->devicesDock()->openBrowser(true);

@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <utility>
 
 #include "core/ui/face_button.h"
 #include "core/ui/menu_icons.h"
@@ -44,14 +45,16 @@ std::string joined(const std::vector<std::string>& v) {
   for (auto& w : v) s += (s.empty() ? "" : " ") + w;
   return s;
 }
+int presetsIn(const DeviceDef& d) { return (int)presetCount(d); }
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
+constexpr const char* kSay = " \xC2\xB7 ";
 constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
 constexpr SkColor kSpliceCol = 0xff3d9bff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 void floatIcon(SkCanvas* c, SkRect r, SkColor ink) { drawGlyph(c, glyphNamed("window"), r.center(), ink, 12); }
-const char* const kSortNames[] = {"Usual", "Name", "Last used", "Favourites", "Colour", "Kind", "Maker"};
+const char* const kSortNames[] = {"Usual", "Name", "Last used", "Favourites", "Colour", "Kind", "Maker", "Presets"};
 
 class GroupHead : public View {  // a group's heading: colour dot, name, how many; click = only this group / every group
  public:
@@ -256,12 +259,18 @@ BrowserDrawer::BrowserDrawer() {
       m.push_back(std::move(w));
       m.push_back({"-"});
     }
-    const char* views[3] = {"List", "Small pictures", "Large pictures"};
-    for (int v = 0; v < 3; ++v) {
-      ui::MenuItem i{views[v], [this, v] { setView((BrowseView)v); }};
+    for (int v = 0; v < 5; ++v) {
+      ui::MenuItem i{browseViewName(kBrowseViews[v]), [this, v] { setView(kBrowseViews[v]); }};
       i.check = true;
-      i.checked = (int)fView == v;
+      i.checked = fLook.view == kBrowseViews[v];
       m.push_back(std::move(i));
+    }
+    if (fLook.view != BrowseView::Gallery) {
+      m.push_back({"-"});
+      ui::MenuItem p{"Preview", [this] { fSwitch->onPane(fLook.view); }};
+      p.check = true;
+      p.checked = fLook.pane();
+      m.push_back(std::move(p));
     }
     return m;
   });
@@ -280,8 +289,9 @@ BrowserDrawer::BrowserDrawer() {
   YGNodeStyleSetMinWidth(fSearch->node(), 120);
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fSearch->onEnter = [this](const std::string&) {
-    if (!deviceMode()) {
-      if (fList->selected() < 0 && fList->count()) fList->select(0);
+    if (!cardsMode()) {
+      if (fLook.view == BrowseView::Columns) { if (!current()) step(0, 1); }
+      else if (fList->selected() < 0 && fList->count()) fList->select(0);
       addSelected();
       return;
     }
@@ -304,13 +314,8 @@ BrowserDrawer::BrowserDrawer() {
   fBSort->tip = "The order: by name, last used, favourites, colour, kind or maker";
   fBGroups = tools->add<FaceButton>(FaceButton::Tick, "fill", "No groups", [this] { setGroups(!fGroups); });
   fBGroups->tip = "Everything in one single list";
-  View* seg = tools->add<ChoiceBox>(2);
-  const char* pics[3] = {"rows", "tiles", "cards"};
-  const char* names[3] = {"List", "Small pictures", "Large pictures"};
-  for (int v = 0; v < 3; ++v) {
-    fBView[v] = seg->add<FaceButton>(FaceButton::Choice, pics[v], "", [this, v] { setView((BrowseView)v); }, 0, names[v]);
-    fBView[v]->tip = names[v];
-  }
+  fSwitch = tools->add<ViewSwitch>();
+  drive(fSwitch);
   // ---- the pages
   View* body = add<View>();
   body->row().grow(1).gap(8).alignItems(3);
@@ -335,18 +340,48 @@ BrowserDrawer::BrowserDrawer() {
   };
   facet("Device", 172, fDevScroll, fByDev, fDevOn);
   facet("Sound", 158, fGroupScroll, fByGroup, fGroupOn);
-  fListScroll = fPage->add<ScrollView>();
+  fListCol = fPage->add<View>();
+  fListCol->grow(1).alignItems(3);
+  YGNodeStyleSetFlexBasis(fListCol->node(), 0);
+  fUpper = fListCol->add<View>();  // the Gallery's large picture stands here
+  fUpper->row().alignItems(3).grow(1);
+  YGNodeStyleSetFlexBasis(fUpper->node(), 0);
+  fHint = fListCol->add<View>();
+  fHint->gap(4).shrink(0);
+  fListScroll = new ScrollView();  // (its heading needs the list in it)
+  std::unique_ptr<View> scroll(fListScroll);
   fListScroll->grow(1);
   YGNodeStyleSetFlexBasis(fListScroll->node(), 0);
   fEmpty = fListScroll->content()->add<Label>("", 2, Label::Mut);
-  fList = fListScroll->content()->add<BrowseList>();
+  fList = fListScroll->content()->add<BrowseList>(&fPics);
+  fHead = fListCol->add<TableHead>(&fList->cols);
+  fListCol->addChild(std::move(scroll));
+  fList->cell = [this](const BrowseItem& it, int col) { return cellText(it, col); };
+  fHead->onSort = [this](int col) {
+    const Sort by = col == TableHead::kStar ? Starred : col == 1 ? Kind : col == 2 ? Maker : col == 3 ? Count : Name;
+    setSort(by, fSort == by ? !fBack : false);
+  };
+  fHead->onWidth = [this](int col, float w, bool done) { BrowseLook l = fLook; l.wide[col] = w; change(l, done); };
+  fHead->onMenu = [this](SkPoint at) {
+    if (!window()) return;
+    std::vector<ui::MenuItem> m;
+    for (int k = 1; k < (int)fList->cols.all.size(); ++k) {
+      ui::MenuItem i{fList->cols.all[(size_t)k].name, [this, k] { BrowseLook l = fLook; l.off ^= 1u << k; change(l); }};
+      i.check = i.keep = true;
+      i.checked = !(fLook.off & (1u << k));
+      m.push_back(std::move(i));
+    }
+    m.push_back({"-"});
+    m.push_back({"All columns as they were", [this] { BrowseLook l = fLook; l.off = 0; std::fill(std::begin(l.wide), std::end(l.wide), 0.f); change(l); }});
+    openMenu(*window(), std::move(m), at);
+  };
   fList->onClick = [this](int i, int clicks) {
     focus();
     if (clicks < 2) { pickItem(i); return; }
     fList->select(i);
     addSelected();
   };
-  fList->onDrag = [this](const BrowseItem& it, int phase, SkPoint win) {
+  auto away = [this](const BrowseItem& it, int phase, SkPoint win) {
     if (it.kind == BrowseItem::Sound) {  // a sample goes onto a track
       if (sounds.drag && !fAskOn && !changing()) sounds.drag(it.path, it.name, phase, win);
     } else if (it.kind == BrowseItem::Saved) {
@@ -357,9 +392,28 @@ BrowserDrawer::BrowserDrawer() {
       if (!fHeld && fRebuild) later();
     } else if (it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
   };
+  fList->onDrag = away;
   fList->onStar = [this](int i) { const BrowseItem it = *fList->at(i); favItem(it, !it.fav); };
   fList->onDot = [this](int i, SkPoint at) { tagAt(*fList->at(i), at); };
   fList->onMenu = [this](int i, SkPoint at) { fList->select(i); info(); itemMenu(*fList->at(i), at); };
+  fColumns = fPage->add<ColumnsView>(&fPics);
+  fColumns->grow(1);
+  YGNodeStyleSetFlexBasis(fColumns->node(), 0);
+  fColumns->ask = [this](const std::vector<const ColNode*>& path) { return columnNodes(path); };
+  fColumns->onPick = [this](const ColNode& n, int clicks) {
+    focus();
+    info();
+    if (n.item) useItem(BrowseItem(n.it), clicks > 1);
+  };
+  fColumns->onDrag = [away](const ColNode& n, int phase, SkPoint win) { away(n.it, phase, win); };
+  fColumns->onStar = [this](const ColNode& n) { favItem(n.it, !n.it.fav); };
+  fColumns->onDot = [this](const ColNode& n, SkPoint at) { tagAt(n.it, at); };
+  fColumns->onMenu = [this](const ColNode& n, SkPoint at) { info(); if (n.item) itemMenu(n.it, at); };
+  fColumns->onColumn = [this](float w, bool done) { BrowseLook l = fLook; l.column = w; change(l, done); };
+  fPane = body->add<PreviewPane>(&fPics);
+  fPane->onUse = [this] { addSelected(); };
+  fPane->onHear = [this] { if (fPane->shown().has) hearItem(BrowseItem(fPane->shown().it)); };
+  fPane->onStar = [this] { const BrowseItem it = fPane->shown().it; favItem(it, !it.fav); info(); };
   fInfo = add<Label>("", 1, Label::Lab);
   fInfo->lines(1);
   lightLook();
@@ -368,27 +422,75 @@ BrowserDrawer::BrowserDrawer() {
 
 // ------------------------------------------------------------------------------------------------- view, order, groups
 void BrowserDrawer::setView(BrowseView v) {
-  if (v == fView) return;
-  fView = v;
-  fList->setView(v);
-  lookChanged();
+  BrowseLook l = fLook;
+  l.view = v;
+  change(l);
+}
+void BrowserDrawer::setCards(bool full) {
+  BrowseLook l = fLook;
+  l.view = full ? BrowseView::Pictures : BrowseView::Overview;
+  if (full) l.size = std::max(l.size, 124.f);
+  change(l);
+}
+
+void BrowserDrawer::drive(ViewSwitch* s) {
+  s->onView = [this](BrowseView v) { setView(v); };
+  s->onSize = [this](float z, bool done) { BrowseLook l = fLook; l.size = z; change(l, done); };
+  s->onPane = [this](BrowseView v) { BrowseLook l = fLook; l.panes ^= BrowseLook::bit(v); change(l); };
+}
+
+void BrowserDrawer::join(Tab t, ViewSwitch* s, std::function<void(const BrowseLook&)> look) {
+  drive(s);
+  s->show(fLook);
+  if (look) look(fLook);
+  fJoined[t] = {s, std::move(look)};
+}
+
+void BrowserDrawer::change(const BrowseLook& l, bool done) {
+  const BrowseLook was = fLook;
+  fLook = l;
+  fSizing = !done;
+  if (l != was) {
+    fList->setView(l.view, l.size);
+    fColumns->setColumn(l.column);
+    setHead();
+    fSwitch->show(l);
+    for (auto& [tab, j] : fJoined) { j.sw->show(l); if (j.look) j.look(l); }
+    if (l.view != was.view || l.pane() != was.pane()) lightLook();
+  }
+  if (done) keepLook();
+  // a hidden column or a width is only drawn anew; another view, size or preview needs other rows
+  if (l.view != was.view) { fListOf.clear(); later(); }
+  else if (l.size != was.size || l.pane() != was.pane() || (done && l.view == BrowseView::Pictures)) later();
 }
 void BrowserDrawer::setSort(Sort s, bool back) { if (s != fSort || back != fBack) { fSort = s; fBack = back; lookChanged(); } }
 void BrowserDrawer::setGroups(bool on) { if (on != fGroups) { fGroups = on; fGroup.clear(); lookChanged(); } }
 
 void BrowserDrawer::lookChanged() {
   lightLook();
-  if (saveLook) saveLook(std::to_string((int)fView) + " " + std::to_string((int)fSort) + " " + std::to_string((int)fBack) + " " + std::to_string((int)fGroups));
+  keepLook();
   fListOf.clear();  // from the top again
   later();          // (a heading or a menu may have asked for it)
 }
 
+void BrowserDrawer::keepLook() {
+  if (saveLook) saveLook(std::to_string((int)fLook.view) + " " + std::to_string((int)fSort) + " " + std::to_string((int)fBack) + " " + std::to_string((int)fGroups) + " " + fLook.text());
+}
+
 void BrowserDrawer::setLook(const std::string& s) {
   int v = 0, o = 0, back = 0, g = 1;
-  std::istringstream(s) >> v >> o >> back >> g;
-  if (v < 0 || v > 2 || o < Usual || o > Maker) return;
-  fView = (BrowseView)v;
-  fList->setView(fView);
+  std::istringstream in(s);
+  in >> v >> o >> back >> g;
+  if (v < 0 || v > (int)BrowseView::Gallery || o < Usual || o > Count) return;
+  std::string more;
+  std::getline(in, more);
+  if (v == 2) { v = (int)BrowseView::Pictures; fLook.size = 124; }  // (the large pictures of before)
+  fLook.view = (BrowseView)v;
+  fLook.read(more);
+  fList->setView(fLook.view, fLook.size);
+  fColumns->setColumn(fLook.column);
+  setHead();
+  for (auto& [tab, j] : fJoined) { j.sw->show(fLook); if (j.look) j.look(fLook); }
   fSort = (Sort)o;
   fBack = back != 0;
   fGroups = g != 0;
@@ -397,7 +499,8 @@ void BrowserDrawer::setLook(const std::string& s) {
 }
 
 void BrowserDrawer::lightLook() {
-  for (int v = 0; v < 3; ++v) fBView[v]->setOn((int)fView == v);
+  fSwitch->show(fLook);
+  fHead->setSort(fSort == Name ? 0 : fSort == Kind ? 1 : fSort == Maker ? 2 : fSort == Count ? 3 : fSort == Starred ? TableHead::kStar : -1, fBack);
   fBGroups->setOn(!fGroups);
   fBSort->setText(fSort == Usual ? "Sort" : std::string(kSortNames[fSort]) + (fBack ? " \xE2\x86\x91" : ""));
   fBSort->setOn(fSort != Usual);
@@ -406,9 +509,9 @@ void BrowserDrawer::lightLook() {
 
 void BrowserDrawer::sortMenu() {
   if (!window()) return;
-  const char* long_[] = {"Usual order", "Name", "Last used first", "Favourites first", "Colour tag", "Kind", "Maker or device"};
+  const char* long_[] = {"Usual order", "Name", "Last used first", "Favourites first", "Colour tag", "Kind", "Maker or device", "Most presets first"};
   std::vector<ui::MenuItem> items;
-  for (int k = Usual; k <= Maker; ++k) {
+  for (int k = Usual; k <= Count; ++k) {
     ui::MenuItem m{long_[k], [this, k] { setSort((Sort)k, k == Usual ? false : fBack); }};
     m.check = true;
     m.checked = fSort == k;
@@ -443,7 +546,7 @@ void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
       if (it.kind == BrowseItem::Preset) q.a = lower(it.sub);
       else if (it.def && it.def->plug()) q.a = lower(plugMaker(*it.def));
       else q.a = "fortuan";
-    }
+    } else if (fSort == Count) q.n = it.kind == BrowseItem::Device ? -presetsIn(*it.def) : 1;
     k.push_back(std::move(q));
   }
   std::sort(k.begin(), k.end(), [this](const Key& x, const Key& y) {
@@ -471,6 +574,7 @@ void BrowserDrawer::placeTags() {
     fBClose->setHidden(two);
     if (two && fTab == Instruments) fSearch->setPlaceholder("Choose an instrument");
   }
+  fSwitch->setHidden(space().width() < 700);  // no room beside the search field: the gear's menu and Cmd/Ctrl+1 to 5 have the views too
   if (two == fTwoRows) return;
   fTwoRows = two;
   View* from = fMarkRow->parent();
@@ -606,6 +710,7 @@ void BrowserDrawer::dropFilesView() {
   if (!fFiles) return;
   if (fTab == Files) showTab(Instruments);
   fBFiles->setHidden(true);
+  fJoined.erase(Files);
   fBody->removeChild(fFiles);
   fFiles = nullptr;
   fFilesShown = nullptr;
@@ -646,6 +751,7 @@ void BrowserDrawer::dropStashView() {
   if (!fStash) return;
   if (fTab == Stash) showTab(Instruments);
   fBStash->setHidden(true);
+  fJoined.erase(Stash);
   fBody->removeChild(fStash);
   fStash = nullptr;
   fStashShown = nullptr;
@@ -658,6 +764,7 @@ void BrowserDrawer::dropSamplesView() {
   if (!fSamples) return;
   if (fTab == Samples) showTab(Instruments);
   fBSamples->setHidden(true);
+  fJoined.erase(Samples);
   fBody->removeChild(fSamples);
   fSamples = nullptr;
 }
@@ -674,21 +781,16 @@ void BrowserDrawer::showTab(Tab t, int tag) {
     if (saveTab) saveTab(std::to_string((int)fTab) + " " + std::to_string(fTag));
   }
   if (t == Instruments || t == Effects) fInst = t == Instruments;
-  const bool dev = deviceMode();
-  fScroll->setHidden(!dev);
-  const bool page = pageMode();
-  fPage->setHidden(dev || page);
+  const bool dev = deviceMode(), page = pageMode();
   if (fSamples) fSamples->setHidden(t != Samples);
   if (fFiles) fFiles->setHidden(t != Files);
   if (fSplice) fSplice->setHidden(t != Splice);
   if (fStash) fStash->setHidden(t != Stash);
-  fFacets->setHidden(t != Presets);
   fTools->setHidden(page);  // that page has its own search
   fInfo->setHidden(page);
   fBAdd->setHidden(page);
   fBRecent->setHidden(!dev);
   fBPlug->setHidden(!dev);
-  fBListen->setHidden(dev);
   kinds();
   fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : t == Everything ? "Search everything" : t == Library ? "Search your library" : "Search in here");
   fGroup.clear();
@@ -742,13 +844,14 @@ void BrowserDrawer::setChanging(const std::string& was) {
   if (was.empty()) fKind = 0;
   kinds();
   lightTabs();
-  if (!deviceMode()) rebuild();
+  if (!cardsMode()) rebuild();
   info();
   relayout();
 }
 
 void BrowserDrawer::step(int dx, int dy) {
-  if (!deviceMode()) {
+  if (!cardsMode()) {
+    if (fLook.view == BrowseView::Columns) { fColumns->step(dx, dy); return; }
     const int i = fList->next(dx, dy);
     if (i >= 0) pickItem(i);
     return;
@@ -802,6 +905,8 @@ void BrowserDrawer::setFavourite(const DeviceDef& d, bool on) {
   for (auto* c : fCardsV) if (&c->def() == &d) { c->fav = on; c->invalidate(); }
   if (saveMarks) saveMarks(joined(fFav), joined(fRecent));
   fList->mark(markOf(d), on, fTags.of(markOf(d)));
+  fColumns->mark(markOf(d), on, fTags.of(markOf(d)));
+  info();
   lightTabs();
   if (fTab == Favourites) later();
 }
@@ -858,8 +963,8 @@ void BrowserDrawer::setAsk(bool newTrack) {
 }
 
 void BrowserDrawer::addSelected() {
-  if (!deviceMode()) {
-    if (const BrowseItem* it = fList->at(fList->selected())) { const BrowseItem k = *it; useItem(k, true); }
+  if (!cardsMode()) {
+    if (const BrowseItem* it = current()) { const BrowseItem k = *it; useItem(k, true); }
     else if (window()) window()->notify("Click something in the list first", 0);
     return;
   }
@@ -876,18 +981,29 @@ void BrowserDrawer::select(DeviceCard* c) {
   info();
 }
 
+const BrowseItem* BrowserDrawer::current() const {
+  if (fLook.view != BrowseView::Columns) return fList->at(fList->selected());
+  // in a device's sound group it is still the device
+  const auto path = fColumns->path();
+  for (int l = std::min(fColumns->level(), (int)path.size() - 1); l >= 0; --l)
+    if (path[(size_t)l]->item) return &path[(size_t)l]->it;
+  return nullptr;
+}
+
 void BrowserDrawer::info() {
-  if (!deviceMode()) {
-    const BrowseItem* it = fList->at(fList->selected());
+  if (!cardsMode()) {
+    const BrowseItem* it = pageMode() ? nullptr : current();
+    fPane->show(previewOf(it));
     std::string t;
-    if (it) t = it->name + (it->sub.empty() ? "" : " \xC2\xB7 " + it->sub) + (it->group.empty() ? "" : " \xC2\xB7 " + it->group) + " \xC2\xB7 " +
-                (it->raw.empty() ? "" : "its own name: " + it->raw + " \xC2\xB7 ");
+    if (it) t = it->name + (it->sub.empty() ? "" : kSay + it->sub) + (it->group.empty() ? "" : kSay + it->group) + kSay +
+                (it->raw.empty() ? "" : "its own name: " + it->raw + kSay);
     if (changing()) t += "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.";
     else if (fAskOn) t += "Double-click to add a track with it. Esc closes this without adding one.";
     else t += "Double-click to use it on the selected track. Right-click for favourite and colour tags.";
     fInfo->setText(t);
     return;
   }
+  if (fSel) { const BrowseItem it = itemOf(*fSel); fPane->show(previewOf(&it)); } else fPane->show({});
   if (changing()) {
     fInfo->setText((fSel ? fSel->name + " \xC2\xB7 " : std::string()) +
                    "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.");
@@ -900,11 +1016,12 @@ void BrowserDrawer::info() {
 
 std::vector<DeviceCard*> BrowserDrawer::visibleCards() const {
   std::vector<DeviceCard*> v;
+  if (!cardsMode()) return v;
   for (auto* c : fCardsV) if (!c->hidden()) v.push_back(c);
   return v;
 }
 
-void BrowserDrawer::otherKind(bool found) {
+void BrowserDrawer::otherKind(View* to, bool found) {
   if (fQuery.empty()) return;
   std::vector<std::string> names;
   for (auto& g : Catalog::get().groups(!fInst))
@@ -916,7 +1033,7 @@ void BrowserDrawer::otherKind(bool found) {
       if (lower(in).find(fQuery) != std::string::npos) names.push_back(d->name);
     }
   if (names.empty()) {
-    if (!found && fOnly == All) fGrid->add<Label>("Nothing with that name", 1, Label::Lab);
+    if (!found && fOnly == All) to->add<Label>("Nothing with that name", 1, Label::Lab);
     return;
   }
   const std::string one = fInst ? "an effect" : "an instrument", many = fInst ? "effects" : "instruments";
@@ -927,7 +1044,7 @@ void BrowserDrawer::otherKind(bool found) {
     for (size_t i = 0; i < std::min<size_t>(names.size(), 4); ++i) text += (i ? ", " : "") + names[i];
     text += names.size() > 4 ? " and more." : ".";
   }
-  View* row = fGrid->add<View>();
+  View* row = to->add<View>();
   row->row().gap(8).alignItems(1).height(28).padding(0, 4);
   row->add<Label>(text, 1, Label::Ink);
   if (fAskOn || changing()) return;  // only this kind can be chosen now
@@ -938,14 +1055,27 @@ void BrowserDrawer::otherKind(bool found) {
   b->tip = fInst ? "Open the effects with this search" : "Open the instruments with this search";
 }
 
+void BrowserDrawer::nothing(View* to) {
+  if (fOnly == Plugins) {
+    const std::string busy = scanText && fQuery.empty() ? scanText() : "";
+    if (!busy.empty()) to->add<Label>(busy, 1, Label::Lab);
+    else to->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No plug-in instrument on this computer" : "No plug-in effect on this computer")
+                      : "No plug-ins found on this computer yet", 1, Label::Lab);
+    if (busy.empty() && fQuery.empty() && onScan) to->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
+  } else if (fOnly != All)
+    to->add<Label>(!fQuery.empty() ? "Nothing with that name was added lately" : "Nothing added yet", 1, Label::Lab);
+}
+
 // The overview shows every device at once, in columns of groups (overview_plan.h). The drawer takes the height the longest
 // column needs, up to about half the window; when that is too little for a long list, one more column and then the Map's
 // place are used before anything has to scroll.
 void BrowserDrawer::rebuild() {
   placeTags();
-  if (!deviceMode()) { fRebuild = false; fPlugV = Catalog::pluginsVersion(); if (!pageMode()) rebuildList(); return; }
-  const SkSize win = space();
+  showPages();
+  if (!cardsMode()) { fRebuild = false; fFit = space(); fPlugV = Catalog::pluginsVersion(); if (!pageMode()) rebuildList(); return; }
+  SkSize win = space();
   fFit = win;
+  if (fLook.pane()) win.fWidth = std::max(300.f, win.width() - PreviewPane::kWidth - 8);
   fRebuild = false;
   fPlugV = Catalog::pluginsVersion();
   struct G { std::string name; SkColor col; std::vector<const DeviceDef*> items; std::vector<std::pair<int, int>> parts; };  // parts: column, how many
@@ -954,10 +1084,7 @@ void BrowserDrawer::rebuild() {
     if (!fGroup.empty() && g.name != fGroup) continue;
     G o{g.name, g.color, {}};
     for (const DeviceDef* d : g.items) {
-      if (fOnly == Plugins && !d->plug()) continue;
-      const DeviceFamily* fam = fQuery.empty() ? nullptr : familyOfType(d->type, d->inst);  // "analog" finds its nine sounds
-      if (!fQuery.empty() && lower(d->name + " " + d->group + " " + d->desc + (fam ? " " + fam->name : "")).find(fQuery) == std::string::npos) continue;
-      if (fOnly == Recents && std::find(fRecent.begin(), fRecent.end(), markOf(*d)) == fRecent.end()) continue;
+      if (!offers(*d)) continue;
       o.items.push_back(d);
     }
     if (!o.items.empty()) (o.items[0]->plug() && fOnly != Recents ? plugs : gs).push_back(std::move(o));
@@ -987,15 +1114,8 @@ void BrowserDrawer::rebuild() {
   }
   fGrid->clearChildren();
   fCardsV.clear();
-  if (gs.empty() && fOnly == Plugins) {
-    const std::string busy = scanText && fQuery.empty() ? scanText() : "";
-    if (!busy.empty()) fGrid->add<Label>(busy, 1, Label::Lab);
-    else fGrid->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No plug-in instrument on this computer" : "No plug-in effect on this computer")
-                      : "No plug-ins found on this computer yet", 1, Label::Lab);
-    if (busy.empty() && fQuery.empty() && onScan) fGrid->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
-  } else if (gs.empty() && fOnly != All)
-    fGrid->add<Label>(!fQuery.empty() ? "Nothing with that name was added lately" : "Nothing added yet", 1, Label::Lab);
-  otherKind(!gs.empty());
+  if (gs.empty()) nothing(fGrid);
+  otherKind(fGrid, !gs.empty());
   auto head = [this](View* to, const G& g) {
     to->add<GroupHead>(g.name, g.col, (int)g.items.size(), g.name == fGroup, !fGroups && fGroup.empty() ? std::function<void()>() : [this, n = g.name] {
       fGroupNext = n;  // after this click: the heading itself is about to go
@@ -1023,11 +1143,11 @@ void BrowserDrawer::rebuild() {
     }
   };
   std::vector<G>& own = gs;
-  if (fView != BrowseView::List) {  // pictures, group under group
+  if (fLook.view == BrowseView::Pictures) {  // group under group
     View* list = fGrid->add<View>();
     list->gap(6).padding(2);
     const bool all = fQuery.empty() && fGroup.empty() && fOnly == All;
-    const SkSize card = BrowseList::card(fView);
+    const SkSize card = BrowseList::card(fLook.size);
     const int per = std::max(1, (int)((win.width() - 52 + 8) / (card.width() + 8)));
     gs.insert(gs.end(), plugs.begin(), plugs.end());
     for (auto& g : gs) {
@@ -1077,9 +1197,11 @@ void BrowserDrawer::rebuild() {
       }
     }
   }
-  if (onHeight) onHeight(fView == BrowseView::Large ? 0 : fListH);
-  select(nullptr);
-  fScroll->scrollTo(0);
+  if (onHeight && !fSizing) onHeight(fLook.big() ? 0 : fListH);
+  DeviceCard* again = nullptr;  // only the pictures' size is another: the same one stays picked, in the same place
+  for (auto* c : fCardsV) if (fSizing && &c->def() == fSel) again = c;
+  if (!fSizing) fScroll->scrollTo(0);
+  select(again);
   relayout();
 }
 
@@ -1109,7 +1231,10 @@ void BrowserDrawer::wake(double) {
 
 bool BrowserDrawer::key(const KeyEvent& e) {
   if (!e.down) return false;
-  if (e.key == Key::Enter && (deviceMode() ? fSel != nullptr : fList->selected() >= 0)) { addSelected(); return true; }
+  if ((e.mods & kPrimary) && !(e.mods & (kShift | kAlt)) && (!pageMode() || fJoined.count(fTab))) {  // as in the Finder: Cmd/Ctrl and a number, while the Browser has the keys
+    for (int v = 0; v < 5; ++v) if ((int)e.key == (int)Key::Num1 + v) { setView(kBrowseViews[v]); return true; }
+  }
+  if (e.key == Key::Enter && (cardsMode() ? fSel != nullptr : current() != nullptr)) { addSelected(); return true; }
   if (e.key == Key::Escape) { if (onClose) onClose(); return true; }
   if (e.key == Key::Left) { step(-1, 0); return true; }
   if (e.key == Key::Right) { step(1, 0); return true; }
@@ -1227,6 +1352,193 @@ void BrowserDrawer::makePresets() {
       }
 }
 
+// ------------------------------------------------------------------------------------------------- the views that are no cards
+void BrowserDrawer::showPages() {
+  const bool page = pageMode(), cards = cardsMode(), gallery = fLook.view == BrowseView::Gallery, cols = fLook.view == BrowseView::Columns;
+  fScroll->setHidden(!cards);
+  fPage->setHidden(cards || page);
+  fFacets->setHidden(fTab != Presets || cols);
+  fListCol->setHidden(cols);
+  fColumns->setHidden(!cols);
+  fBListen->setHidden(cards);
+  fUpper->setHidden(!gallery);
+  View* home = gallery ? fUpper : fBody;
+  if (fPane->parent() != home) {
+    std::unique_ptr<View> v = fPane->parent()->takeChild(fPane);
+    home->addChild(std::move(v));
+  }
+  fPane->setWide(gallery);
+  fPane->setHidden(page || !(gallery || fLook.pane()));
+  fListScroll->grow(gallery ? 0 : 1);
+  if (gallery) { YGNodeStyleSetFlexBasisAuto(fListScroll->node()); fListScroll->height(BrowseList::stripHeight()); }
+  else { YGNodeStyleSetHeightAuto(fListScroll->node()); YGNodeStyleSetFlexBasis(fListScroll->node(), 0); }
+  relayout();
+}
+
+void BrowserDrawer::setHead() {
+  std::vector<TableColumns::Column> c;
+  const bool pre = fTab == Presets;
+  c.push_back({"Name"});
+  c.push_back({pre ? "Sound" : "Kind", 120});
+  c.push_back({pre ? "Device" : deviceMode() ? "Maker" : "From", 130});
+  c.push_back({"Presets", 62, true});
+  c.push_back({"What it does", 0, false, false});
+  if (pre) c.resize(3);
+  for (size_t i = 0; i < c.size(); ++i) {
+    c[i].off = i && (fLook.off & (1u << i));
+    if (fLook.wide[i] > 0) c[i].w = fLook.wide[i];
+  }
+  fList->setColumns(std::move(c));
+  fHead->invalidate();
+}
+
+std::string BrowserDrawer::cellText(const BrowseItem& it, int col) const {
+  const bool dev = it.kind == BrowseItem::Device, pre = it.kind == BrowseItem::Preset;
+  switch (col) {
+    case 1: return dev ? it.def->group : pre ? it.group : it.kind == BrowseItem::Saved ? it.group : it.sub;
+    case 2: {
+      if (dev) { const std::string m = it.def->plug() ? plugMaker(*it.def) : "Fortuan"; return m; }
+      if (it.kind != BrowseItem::Sound) return it.sub;
+      const size_t e = it.path.find_last_of("/\\"), b = e == std::string::npos || !e ? e : it.path.find_last_of("/\\", e - 1);  // the folder it is in
+      return e == std::string::npos ? "" : it.path.substr(b == std::string::npos ? 0 : b + 1, e - (b == std::string::npos ? 0 : b + 1));
+    }
+    case 3: return dev && presetsIn(*it.def) ? std::to_string(presetsIn(*it.def)) : "";
+    case 4: return dev || pre ? it.def->desc : "";
+  }
+  return "";
+}
+
+PreviewInfo BrowserDrawer::previewOf(const BrowseItem* it) const {
+  PreviewInfo p;
+  if (!it) return p;
+  p.has = true;
+  p.it = *it;
+  const bool dev = it->kind == BrowseItem::Device, pre = it->kind == BrowseItem::Preset;
+  if (dev || pre) {
+    p.kind = pre ? it->sub + (it->group.empty() ? "" : kSay + it->group) : it->def->group;
+    p.about = it->def->desc;
+    p.facts.push_back({"Maker", it->def->plug() ? plugMaker(*it->def) : "Fortuan"});
+    if (const int n = presetsIn(*it->def)) p.facts.push_back({"Presets", std::to_string(n)});
+    p.hear = it->def->inst && onHear && !it->def->plug();
+  } else if (it->kind == BrowseItem::Sound) {
+    p.kind = it->sub;
+    p.facts.push_back({"Folder", cellText(*it, 2)});
+    p.hear = (bool)sounds.hear;
+  } else {
+    p.kind = it->group;
+    std::string in;
+    for (auto* d : it->defs) in += (in.empty() ? "" : ", ") + d->name;
+    p.about = in;
+  }
+  p.use = fAskOn ? "Add track" : changing() ? "Keep" : "Add";
+  for (int t = 1; t <= kTags; ++t) if (it->tags & tagBit(t)) p.tags.push_back({fTags.name(t), kTagColors[t - 1]});
+  return p;
+}
+
+// the instruments or effects as the lists have them: the groups, narrowed by the search and the buttons beside it
+std::vector<BrowseList::Section> BrowserDrawer::deviceSections() {
+  std::vector<BrowseList::Section> S;
+  for (auto& g : Catalog::get().groups(fInst)) {
+    if (!fGroup.empty() && g.name != fGroup) continue;
+    BrowseList::Section o{g.name, g.color, {}};
+    for (const DeviceDef* d : g.items) if (offers(*d)) o.items.push_back(itemOf(*d));
+    if (!o.items.empty()) S.push_back(std::move(o));
+  }
+  if (fOnly == Recents && !S.empty()) {  // one list, the newest first
+    BrowseList::Section o{"Recent", 0xff8a93a6, {}};  // colour: a heading without a colour of its own, as BrowseList::Section
+    for (auto& g : S) for (auto& it : g.items) o.items.push_back(std::move(it));
+    auto at = [this](const BrowseItem& it) { return std::find(fRecent.begin(), fRecent.end(), it.key) - fRecent.begin(); };
+    std::stable_sort(o.items.begin(), o.items.end(), [&](const BrowseItem& a, const BrowseItem& b) { return at(a) < at(b); });
+    S.assign(1, std::move(o));
+  }
+  return S;
+}
+
+// whether the search and the two buttons beside it leave this device in
+bool BrowserDrawer::offers(const DeviceDef& d) const {
+  if (fOnly == Plugins && !d.plug()) return false;
+  const DeviceFamily* fam = fQuery.empty() ? nullptr : familyOfType(d.type, d.inst);  // "analog" finds its nine sounds
+  if (!fQuery.empty() && lower(d.name + " " + d.group + " " + d.desc + (fam ? " " + fam->name : "")).find(fQuery) == std::string::npos) return false;
+  return fOnly != Recents || std::find(fRecent.begin(), fRecent.end(), markOf(d)) != fRecent.end();
+}
+
+// Columns: the lists' sections, what is in one, and a device's presets (more than twelve: by their sound first)
+std::vector<ColNode> BrowserDrawer::columnNodes(const std::vector<const ColNode*>& path) {
+  std::vector<ColNode> v;
+  auto things = [&](const std::vector<BrowseItem>& items) {
+    for (auto& it : items) {
+      ColNode n;
+      n.name = it.name;
+      n.item = true;
+      n.it = it;
+      n.more = it.kind == BrowseItem::Device && fTab != Presets && presetsIn(*it.def);
+      v.push_back(std::move(n));
+    }
+  };
+  auto bySound = [&](const std::vector<BrowseItem>& items) {
+    std::vector<std::pair<std::string, int>> g;
+    for (auto& it : items) {
+      auto k = std::find_if(g.begin(), g.end(), [&](auto& e) { return e.first == it.group; });
+      if (k == g.end()) g.push_back({it.group, 1}); else ++k->second;
+    }
+    if (g.size() < 2 || items.size() <= 12) return false;
+    std::stable_sort(g.begin(), g.end(), [](auto& a, auto& b) { return (a.first == "My presets") > (b.first == "My presets"); });
+    for (auto& [name, count] : g) {
+      ColNode n;
+      n.name = name;
+      n.n = count;
+      n.more = true;
+      v.push_back(std::move(n));
+    }
+    return true;
+  };
+  auto presetsOf = [&](const DeviceDef* d) {
+    std::vector<BrowseItem> p;
+    for (auto& it : fAll) if (it.def == d) { p.push_back(it); p.back().fav = fTags.fav(it.key); p.back().tags = fTags.of(it.key); }
+    return p;
+  };
+  const bool one = fParts.size() == 1 && (!fGroups || fOnly == Recents);  // no groups: the things stand in the first column
+  if (path.empty() && !one) {
+    for (auto& s : fParts) {
+      ColNode n;
+      n.name = s.name;
+      n.color = s.color;
+      n.n = (int)s.items.size();
+      n.more = true;
+      if (fTab == Presets && !s.items.empty() && fGroupOn.empty()) {  // a device: with its picture
+        n.item = true;
+        n.it = itemOf(*s.items[0].def);
+      }
+      v.push_back(std::move(n));
+    }
+    return v;
+  }
+  if (path.empty()) { things(fParts[0].items); return v; }
+  const ColNode& last = *path.back();
+  if (last.item && last.it.kind == BrowseItem::Device && fTab != Presets) {
+    const auto p = presetsOf(last.it.def);
+    if (!bySound(p)) things(p);
+    return v;
+  }
+  const ColNode* dev = nullptr;
+  for (auto* n : path) if (n->item && n->it.kind == BrowseItem::Device) dev = n;
+  if (dev && fTab != Presets) {  // one sound of a device
+    auto p = presetsOf(dev->it.def);
+    p.erase(std::remove_if(p.begin(), p.end(), [&](auto& it) { return it.group != last.name; }), p.end());
+    things(p);
+    return v;
+  }
+  for (auto& s : fParts) {
+    if (s.name != path[0]->name || s.color != path[0]->color) continue;
+    if (path.size() == 1 && fTab == Presets && bySound(s.items)) return v;
+    std::vector<BrowseItem> in;
+    for (auto& it : s.items) if (path.size() == 1 || it.group == last.name) in.push_back(it);
+    things(in);
+    break;
+  }
+  return v;
+}
+
 void BrowserDrawer::rebuildList() {
   const std::string kept = [&] { const BrowseItem* it = fList->at(fList->selected()); return it ? it->key : std::string(); }();
   const std::vector<std::string> q = words(fQuery);
@@ -1235,10 +1547,15 @@ void BrowserDrawer::rebuildList() {
     return true;
   };
   auto marked = [&](BrowseItem it) { it.fav = fTags.fav(it.key); it.tags = fTags.of(it.key); return it; };
-  makePresets();
+  const bool cols = fLook.view == BrowseView::Columns;
+  std::string asked;  // Columns has no filters beside it: the device that was asked for is opened instead
+  if (cols && fTab == Presets) { asked = std::exchange(fDevOn, ""); fGroupOn.clear(); }
   std::vector<BrowseList::Section> S;
   std::string none;
-  if (fTab == Presets) {
+  setHead();
+  if (!deviceMode() || cols) makePresets();
+  if (deviceMode()) S = deviceSections();
+  else if (fTab == Presets) {
     // the filters count what the search and the other filter leave
     std::vector<FacetList::Row> devs, groups;
     std::map<std::string, size_t> dAt, gAt;
@@ -1271,7 +1588,7 @@ void BrowserDrawer::rebuildList() {
     }
     if (!fGroupOn.empty() && !gAt.count(fGroupOn)) groups.insert(groups.begin(), {fGroupOn, fGroupOn, 0, 0});
     // one group chosen: under its devices; else under the groups
-    const bool byDev = !fGroupOn.empty() && fDevOn.empty();
+    const bool byDev = fDevOn.empty() && (!fGroupOn.empty() || cols);  // (Columns: a device, its sounds)
     std::map<std::string, size_t> at;
     for (auto& g : byDev ? devs : groups) if (g.n) { at[g.id] = S.size(); S.push_back({g.name, g.color ? g.color : (SkColor)0xff8a93a6, {}}); }
     for (auto* it : hits) {
@@ -1318,23 +1635,44 @@ void BrowserDrawer::rebuildList() {
            : favs ? "No favourites yet. Click the star at the right end of a device, a preset or a sample"
                   : "Nothing has the tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, a preset or a sample";
   }
-  if (!fGroups && !S.empty()) {
-    BrowseList::Section one{fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
+  if (!fGroups && !S.empty() && !(deviceMode() && (!fGroup.empty() || fOnly == Recents))) {
+    BrowseList::Section one{deviceMode() ? (fOnly == Plugins ? "All plug-ins" : fInst ? "All instruments" : "All effects") : fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
                             fTab == Tagged ? (SkColor)kTagColors[fTag - 1] : fTab == Favourites ? (SkColor)0xffffd166 : (SkColor)0xff8a93a6, {}};
     for (auto& g : S) for (auto& it : g.items) one.items.push_back(std::move(it));
     S.assign(1, std::move(one));
   }
-  for (auto& g : S) order(g.items);
+  if (!(deviceMode() && fOnly == Recents)) for (auto& g : S) order(g.items);
+  fHint->clearChildren();
+  if (deviceMode()) {
+    if (S.empty()) nothing(fHint);
+    otherKind(fHint, !S.empty());
+  }
   fEmpty->setText(S.empty() ? none : "");
-  fEmpty->setHidden(!S.empty());
+  fEmpty->setHidden(!S.empty() || deviceMode());
   fList->setHidden(S.empty());
   // the same place in the list when only a mark changed
-  std::string look = std::to_string((int)fTab) + "/" + std::to_string(fTag) + "/" + fQuery + "/" + fDevOn + "/" + fGroupOn + "/" + std::to_string(fKind);
+  std::string look = std::to_string((int)fTab) + "/" + std::to_string(fTag) + "/" + fQuery + "/" + fDevOn + "/" + fGroupOn + "/" + std::to_string(fKind) + "/" + fGroup + "/" + std::to_string((int)fOnly);
   const bool stay = look == fListOf;
   fListOf = look;
-  fList->set(std::move(S));
-  if (stay && !kept.empty())
-    for (int i = 0; i < (int)fList->count(); ++i) if (fList->at(i)->key == kept) { fList->select(i); break; }
+  if (cols) {
+    fListCol->setHidden(!S.empty());  // (it says why there is nothing)
+    fColumns->setHidden(S.empty());
+    fParts = std::move(S);
+    fList->set({});
+    fHead->setHidden(true);
+    if (!stay) fColumns->clear();
+    fColumns->reset();
+    if (const size_t c = asked.find(':'); c != std::string::npos)
+      if (const DeviceDef* d = Catalog::get().find(asked.substr(c + 1), asked[0] == 'i')) fColumns->openPath({d->name});
+  } else {
+    fParts.clear();
+    fList->set(std::move(S));
+    fHead->setHidden(fLook.view != BrowseView::List || !fList->count());
+  }
+  if (stay && !kept.empty()) fList->select(fList->find(kept));
+  if (changing() && fList->selected() < 0 && deviceMode())
+    for (int i = 0; i < (int)fList->count(); ++i) if (fList->at(i)->def->type == fWas) { fList->select(i); break; }
+  if (fLook.view == BrowseView::Gallery && fList->selected() < 0 && fList->count()) fList->select(0);  // there is always one large
   if (!stay) {
     fListScroll->scrollTo(0);
     for (size_t i = 0; i < fByDev->rows().size(); ++i)  // the chosen device in sight (it may have come from its card's menu)
@@ -1345,7 +1683,7 @@ void BrowserDrawer::rebuildList() {
   }
   lightTabs();
   info();
-  if (onHeight) onHeight(cards() ? 0 : std::max(fListH, 340.f));
+  if (onHeight && !fSizing) onHeight(fLook.big() ? 0 : std::max(fListH, 340.f));
   relayout();
 }
 
@@ -1353,6 +1691,7 @@ void BrowserDrawer::pickItem(int i) {
   const BrowseItem* it = fList->at(i);
   if (!it) return;
   fList->select(i);
+  fList->reveal(i);
   const SkRect r = fList->row(i);
   const float y = r.top() + fList->frame().top(), h = fListScroll->bounds().height();
   if (y < fListScroll->offset() || y + r.height() > fListScroll->offset() + h) fListScroll->scrollTo(y < fListScroll->offset() ? std::max(0.f, y - BrowseList::kHead) : y + r.height() + 8 - h);
@@ -1364,7 +1703,7 @@ void BrowserDrawer::pickItem(int i) {
 void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   if (it.kind == BrowseItem::Sound) {
     if (sure) { if (sounds.add) sounds.add(it.path); }
-    else if (fListen && sounds.hear) sounds.hear(it.path);
+    else if (fListen) hearItem(it);
     return;
   }
   if (it.kind == BrowseItem::Saved) {
@@ -1380,7 +1719,12 @@ void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   } else if (changing()) {
     if (it.kind == BrowseItem::Preset) { if (onPickPreset) onPickPreset(d, it.preset); }
     else if (onPick) onPick(d);
-  } else if (fListen && d.inst && onHear) onHear(d, it.kind == BrowseItem::Preset ? it.preset : "");
+  } else if (fListen) hearItem(it);
+}
+
+void BrowserDrawer::hearItem(const BrowseItem& it) {
+  if (it.kind == BrowseItem::Sound) { if (sounds.hear) sounds.hear(it.path); }
+  else if (it.kind != BrowseItem::Saved && it.def && it.def->inst && onHear) onHear(*it.def, it.kind == BrowseItem::Preset ? it.preset : "");
 }
 
 void BrowserDrawer::favItem(const BrowseItem& it, bool on) {
@@ -1391,6 +1735,8 @@ void BrowserDrawer::favItem(const BrowseItem& it, bool on) {
     if (saveTags) saveTags(fTags.toText());
   }
   fList->mark(it.key, on, it.tags);
+  fColumns->mark(it.key, on, it.tags);
+  info();
   lightTabs();
   if (fTab == Favourites) later();
 }
@@ -1407,9 +1753,11 @@ void BrowserDrawer::tagItem(const BrowseItem& it, unsigned tags) {
     if (saveTags) saveTags(fTags.toText());
     if (it.kind == BrowseItem::Device) for (auto* c : fCardsV) if (&c->def() == it.def) { c->tags = tags; c->invalidate(); }
   }
-  const BrowseItem* now = nullptr;
-  for (int i = 0; i < (int)fList->count() && !now; ++i) if (fList->at(i)->key == it.key) now = fList->at(i);
-  fList->mark(it.key, now ? now->fav : it.fav, tags);
+  const BrowseItem* now = fList->at(fList->find(it.key));
+  const bool fav = now ? now->fav : it.fav;
+  fList->mark(it.key, fav, tags);
+  fColumns->mark(it.key, fav, tags);
+  info();
   lightTabs();
   if (fTab == Tagged) later();
 }

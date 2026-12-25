@@ -1597,7 +1597,9 @@ void AppCore::browserSounds() {
   B->sounds.drag = [this](const std::string& p, const std::string& name, int phase, SkPoint win) { soundDrag(p, name, phase, win); };
   P->onDrag = [this](const smp::Sample& s, int phase, SkPoint win) { soundDrag(s.path, s.name, phase, win); };
   B->sounds.shown = [P] { P->refresh(); };
+  P->tagBits = bits;
   B->setSamplesView(std::move(page));
+  B->join(dev::BrowserDrawer::Samples, P->viewSwitch(), [P](const dev::BrowseLook& l) { P->setLook(l); });
   B->samplesSearch = [P] { return P->searchField(); };
   B->marksChanged();
 }
