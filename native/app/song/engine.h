@@ -174,6 +174,9 @@ class Engine {
   // Empty = not here.
   using WindowPicture = std::function<bool(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped)>;
   virtual WindowPicture windowPicture() const { return {}; }
+  // the names of a plug-in's own presets, read into a file in such a process too (plugPresets there, the format of its lines)
+  using PresetNames = WindowPicture;
+  virtual PresetNames presetNames() const { return {}; }
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
@@ -417,6 +420,9 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
+  // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
+  // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
+  virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }
 
  protected:
   TempoMap fMap;

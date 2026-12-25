@@ -128,11 +128,12 @@ add_library(fn_core STATIC
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
-  song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
+  song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp  # task W2-A
-  devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
+  devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_abac.cpp  # creative devices, group Time
   devices/fx_pics_tala.cpp devices/fx_pics_chim.cpp  # creative devices, group Spectrum
+  devices/fx_pics_ceiba.cpp  # group Ringing and feedback
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
   devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp
@@ -150,7 +151,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   plugins/settings_page.cpp
   plugins/faces.cpp
-  plugins/pics.cpp plugins/pic_keeper.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
+  plugins/pics.cpp plugins/pic_keeper.cpp plugins/preset_files.cpp plugins/preset_keeper.cpp devices/plug_presets.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   bench/b1.cpp
@@ -286,9 +287,9 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_preview.h.in" "${CMAKE_BINA
 target_include_directories(fn_core PUBLIC "${CMAKE_BINARY_DIR}/gen")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
-# task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Strip silence, Bounce)
+# task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Remove silence, Bounce)
 target_sources(fn_core PRIVATE clipfx/audio.cpp clipfx/settings.cpp clipfx/effects.cpp clipfx/pitch.cpp clipfx/slices.cpp
-  clipfx/pipeline.cpp clipfx/song_model.cpp clipfx/render.cpp clipfx/tools.cpp clipfx/panel.cpp clipfx/dock.cpp clipfx/dock_pics.cpp clipfx/gain_edit.cpp clipfx/install.cpp clipfx/spectral_stages.cpp)
+  clipfx/pipeline.cpp clipfx/song_model.cpp clipfx/render.cpp clipfx/tools.cpp clipfx/kind.cpp clipfx/silence.cpp clipfx/silence_win.cpp clipfx/panel.cpp clipfx/dock.cpp clipfx/dock_pics.cpp clipfx/gain_edit.cpp clipfx/install.cpp clipfx/spectral_stages.cpp)
 target_include_directories(fn_core PRIVATE ../third_party/signalsmith)
 
 # ---- 421Thalamus in-process (stage 6): the engine lab's library 'thalamus' (native/CMakeLists.txt, needs cargo for
@@ -338,7 +339,7 @@ target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/metronome.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp ease/again.cpp ease/screens.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
-target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/lane_carry.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp)
+target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/lane_carry.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp)
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
@@ -374,7 +375,7 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_settings_test tests/settings_test.cpp)
   target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_settings_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/push_app_test.cpp tests/mini_push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp)
+  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/push_app_test.cpp tests/mini_push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp tests/midi_app_test.cpp)
   target_link_libraries(fortuan_native_ctl_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
@@ -383,6 +384,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
   add_executable(fortuan_native_plug_pics_test tests/plug_pics_test.cpp)
   target_link_libraries(fortuan_native_plug_pics_test PRIVATE fn_core)
+  add_executable(fortuan_native_plug_presets_test tests/plug_presets_test.cpp)
+  target_link_libraries(fortuan_native_plug_presets_test PRIVATE fn_core)
   # stage 8: the Mixer with the test clock and made-up meters
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
   if(FN_ENGINE)  # --only engine: the Stage view heard through 421Thalamus
@@ -682,6 +685,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
   add_test(NAME plug_pics COMMAND fortuan_native_plug_pics_test --out ${CMAKE_BINARY_DIR}/plug-pics-out)
+  add_test(NAME plug_presets COMMAND fortuan_native_plug_presets_test --out ${CMAKE_BINARY_DIR}/plug-presets-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
   add_test(NAME light COMMAND fortuan_native_light_test --out ${CMAKE_BINARY_DIR}/light-out)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)

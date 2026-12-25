@@ -387,6 +387,7 @@ void ArrTimeline::moreChanged() {
 }
 
 bool ArrTimeline::pointer(const PointerEvent& in, SkPoint p) {
+  if (fS->clipWork && fG == G::None && fS->clipWork->pointer(in, p)) return true;
   PointerEvent e = in;
   if (e.kind == PointerEvent::Down) {
     const int i = moreAt(p, e.mods, e.button);
@@ -426,6 +427,7 @@ void PrCanvas::moreHover(SkPoint p, uint32_t mods) {
 }
 
 void PrCanvas::hoverChanged() {
+  if (!hovered() && fG != G::Loop) glowAt(0);  // the loop's ends (canvas_look.cpp)
   if (hovered() || busy()) return;
   fR->addedHeld = -1;
   if (ArrangeScreen* A = fR->screen()) A->moreHeld(-1);

@@ -80,6 +80,7 @@ namespace ui {
 // ---- the arrangement
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
+  if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
   if (fHand->active()) return fHand->sideways() ? Cursor::Stretch : fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
@@ -147,7 +148,9 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   return in(volRect(t)) || in(panRect(t)) ? Cursor::SizeH : Cursor::None;
 }
 
-Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const { return fLoopDraw ? Cursor::SizeH : Cursor::Point; }
+Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const {
+  return fHand.d == LoopHand::D::Band && fHand.moved ? Cursor::Grabbing : fGlow.at == 1 || fGlow.at == 2 ? Cursor::SizeH : Cursor::Point;
+}
 
 Cursor ArrCorner::cursorAt(SkPoint p, uint32_t) const {
   for (const SkRect& r : {button(0), button(1), button(2)}) if (r.contains(p.x(), p.y())) return Cursor::Point;

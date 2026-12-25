@@ -91,6 +91,15 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
     return r;
   }
+  if (type == "tide") {  // in and out in dB, the water's time, the boat, 8 stones, 28 levels in dB, how many bands
+    std::vector<float> r(57, 0.f);
+    r[0] = r[1] = quiet ? -120.f : -8 - 12 * w;
+    r[2] = (float)(t * .25 - std::floor(t * .25)); r[3] = w;
+    if (!quiet) { r[4] = .3f; r[5] = w; r[6] = .8f; }
+    for (size_t i = 28; i < 56; ++i) r[i] = quiet ? -120.f : -20 - 30 * w;
+    r[56] = 16;
+    return r;
+  }
   if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
   if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
     std::vector<float> r(56, 0.f);
@@ -116,6 +125,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "abac") {  // eight rods in dB, then which of them are up
     std::vector<float> r(16, 1.f);
     for (size_t i = 0; i < 8; ++i) r[i] = quiet ? -100.f : -10 - 30 * std::fabs((float)std::sin(t * 7 + (double)i));
+    return r;
+  }
+  if (type == "ceiba") {  // how loud each branch rings, below 0: it is not there; then what goes in
+    std::vector<float> r(64, 0.f);
+    for (size_t i = 0; i < 63; ++i) r[i] = quiet ? 0 : (i % 9 == 8 ? -1.f : 1.f) * lin * std::fabs((float)std::sin(t * 5 + (double)i));
+    r[63] = lin;
     return r;
   }
   if (type == "kstone" || type == "snps") {
@@ -259,7 +274,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1970, "instrument presets: 1970 in 44 instruments");
+  check(with == 44 && n == 1981, "instrument presets: 1981 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1430,6 +1445,15 @@ int main(int argc, char** argv) {
         const DeviceState cs = first(c1);
         const fm::Value back = fxValue(c1, cs).get("p");
         check(cd && c1.get("p").get("tiles").str() == "track" && sidechainOf(c1) == "trk" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk", "Chimera: a track as its second animal, and its notes stay where they come from");
+      }
+      // Tide's bands and Tide Notes' melody get the same notes from the song
+      for (const char* type : {"tide", "ntide"}) {
+        const DeviceDef* wd = Catalog::get().fx(type);
+        const fm::Value w0 = wd ? newFx(*wd, "w1") : fm::Value();
+        auto of = [&](const char* src) { return sceneP(withP(withP(w0, "src", fm::Value::str(src)), "srcT", fm::Value::str("n")), kE); };
+        const fm::Value none = of(std::string(type) == "tide" ? "even" : "held");
+        check(of("key").get("kp").num() == 2906 && steps(of("chords").get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && steps(of("track").get("tl")) == "4,17,5,144,6,0" && !none.find("kp") && !none.find("tl"),
+              (std::string(type) + ": gets the song's key, the chord lane's chords or a track's notes, and none where it needs none").c_str());
       }
       // one from a song of an older version: the engine never got a key and kept the notes of C major
       const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();

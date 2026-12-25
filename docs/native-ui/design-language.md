@@ -221,8 +221,8 @@ Built 24 December from the drawing on the review page. Other themes keep their s
   `litColor(theme, litTop)`, with `inkOn` for the writing, so an old blue is the accent and the loop stays violet.
 - **Light**: only the transport's own buttons (`WebButton::catches`) catch the light of a lit neighbour, on the edge that
   faces it, as in the drawing. The top row and the tools over the tracks stay plain (Ilja, 23 December).
-- **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The yellow loop with
-  the diagonal lines beside it stays; while looping is off it is a quiet grey.
+- **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The loop is
+  a soft band in its own colour with very faint diagonal lines beside it (arrangement.md, "The loop").
 - **Loop ends**: no box. The part's name in its own colour with the mark chosen in Settings, the position under it;
   "Loop start" and "Loop end" where the loop begins or ends outside every part.
 - **Read-outs** (`drawLcd`): the `display` grey and nothing else. Numbers in the text colour, words in the muted grey,

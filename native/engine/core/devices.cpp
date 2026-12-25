@@ -33,9 +33,11 @@
 #include "dev_blackhole.h"   // task BH2: Black Hole, native only
 // ==== task PHY2: the physical family's effect ====
 #include "dev_prism.h"
+#include "dev_tide.h"
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
+#include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -145,6 +147,7 @@ void registerCoreDevices() {
     // part 2 (dev_notefx3.h)
     deviceRegistry()["nharm"] = mk<midi::Harmonize>();
     deviceRegistry()["nseq"] = mk<midi::StepSeq>();
+    deviceRegistry()["ntide"] = mk<midi::TideNotes>();   // Tide Notes (dev_notefx4.h)
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
@@ -158,6 +161,7 @@ void registerCoreDevices() {
     deviceRegistry()["bhole"] = mk<bh2::BlackHole>();     // task BH2: Black Hole (dev_blackhole.h), built only in 421Thalamus
     // ==== task PHY2 ====
     deviceRegistry()["prism"] = mk<prism::Prism>();      // Prism, the dispersion effect (dev_prism.h), built only in 421Thalamus
+    deviceRegistry()["tide"] = mk<tide::Tide>();         // Tide, the sound under moving water (dev_tide.h, water.h), built only in 421Thalamus
     // ==== end task PHY2 ====
     deviceRegistry()["glue"] = mk<gdb::Glue>();   // task GDB: the Glue Compressor (dev_gdb.h)
     deviceRegistry()["dbus"] = mk<gdb::Bus>();    // task GDB: the Drum Bus (dev_gdb.h)
@@ -173,6 +177,7 @@ void registerCoreDevices() {
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
     deviceRegistry()["chim"] = mk<chim::Chimera>();       // Chimera, two sounds melted into one (dev_chim.h)
     // ==== end G3 ====
+    deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
     });
 }
 }  // namespace al

@@ -93,7 +93,7 @@ void drawCap(SkCanvas* c, const Model& m, const Control& k) {
     const SkColor cap = k.part == Part::Ring ? shade(m.body, isLight(m.body) ? -0.12f : 0.07f) : m.cap;
     const SkRect r = k.r;
     if (!k.round) {  // a roller: a drum seen from the side
-      c->drawRRect(around(r.makeOutset(4, 4), 8), fillP(0xff050506));
+      c->drawRRect(around(r.makeOutset(4, 4), 8), fillP(0xff050506));  // colour: the real device and its screen, no theme changes them
       c->drawRRect(around(r, 6), down(r, shade(cap, -0.55f), shade(cap, -0.5f)));
       const float mid = r.centerY();
       for (float t = -0.95f; t <= 0.96f; t += 0.19f) {
@@ -103,7 +103,7 @@ void drawCap(SkCanvas* c, const Model& m, const Control& k) {
       return;
     }
     c->drawOval(r.makeOutset(3, 3).makeOffset(0, r.width() * 0.05f), soft(withAlpha(SK_ColorBLACK, 0.55f), r.width() * 0.05f));
-    c->drawOval(r.makeOutset(2, 2), fillP(0xff060607));
+    c->drawOval(r.makeOutset(2, 2), fillP(0xff060607));  // colour: the real device and its screen, no theme changes them
     c->drawOval(r, down(r, shade(cap, 0.12f), shade(cap, -0.3f)));
     if (k.part == Part::Dial && !k.px) knurl(c, r, cap);
     const SkRect top = r.makeInset(r.width() * 0.09f, r.width() * 0.09f);
@@ -115,10 +115,10 @@ void drawCap(SkCanvas* c, const Model& m, const Control& k) {
   // keys and buttons: a rim in the body, the cap in it
   c->drawRRect(SkRRect::MakeRectXY(k.r.makeOutset(2, 2), s.getSimpleRadii().x() + 2, s.getSimpleRadii().y() + 2), fillP(withAlpha(SK_ColorBLACK, 0.75f)));
   if (k.part == Part::Key) {
-    c->drawRRect(s, down(k.r, 0xff1a1b1e, 0xff0c0d0f));
+    c->drawRRect(s, down(k.r, 0xff1a1b1e, 0xff0c0d0f));  // colour: the real device and its screen, no theme changes them
     return;
   }
-  const SkColor cap = k.light && k.round ? 0xff222327 : m.cap;
+  const SkColor cap = k.light && k.round ? 0xff222327 : m.cap;  // colour: the real device and its screen, no theme changes them
   c->drawRRect(s, down(k.r, shade(cap, 0.14f), shade(cap, -0.14f)));
   c->drawRRect(SkRRect::MakeRectXY(k.r.makeInset(1, 1), s.getSimpleRadii().x() - 1, s.getSimpleRadii().y() - 1), edge(withAlpha(SK_ColorWHITE, isLight(cap) ? 0.55f : 0.1f), 1.2f));
 }
@@ -167,7 +167,7 @@ void drawScreen(SkCanvas* c, const Ctx& x, const SkRect& r, const Face& f, Part 
     const SkRect in = round ? r.makeInset(w * 0.17f, h * 0.2f) : r.makeInset(k * 0.08f, k * 0.09f);
     const bool tall = h > w;
     const float name = round ? h * 0.085f : tall ? w * 0.2f : h * 0.17f;
-    const SkColor ink = withAlpha(0xffb9bfca, a);
+    const SkColor ink = withAlpha(0xffb9bfca, a);  // colour: the real device and its screen, no theme changes them
     if (f.value.empty()) {
       const float z = std::min(in.width(), in.height()) * (tall ? 0.6f : 0.42f);
       if (f.icon) f.icon(c, SkRect::MakeXYWH(in.centerX() - z / 2, in.top() + in.height() * 0.08f, z, z), withAlpha(f.color, a));
@@ -179,7 +179,7 @@ void drawScreen(SkCanvas* c, const Ctx& x, const SkRect& r, const Face& f, Part 
     if (f.level >= 0) {
       if (round) {
         const SkRect o = r.makeInset(w * 0.05f, h * 0.05f);
-        SkPaint p = edge(0xff2b2e35, w * 0.035f);
+        SkPaint p = edge(0xff2b2e35, w * 0.035f);  // colour: the real device and its screen, no theme changes them
         p.setStrokeCap(SkPaint::kRound_Cap);
         c->drawArc(o, 135, 270, false, p);
         p.setColor(f.color);
@@ -187,7 +187,7 @@ void drawScreen(SkCanvas* c, const Ctx& x, const SkRect& r, const Face& f, Part 
         c->drawArc(o, 135 + 270 * std::min(from, f.level), 270 * std::fabs(f.level - from), false, p);
       } else {
         const SkRect bar = SkRect::MakeLTRB(in.left(), in.bottom() - k * 0.07f, in.right(), in.bottom());
-        c->drawRRect(around(bar, bar.height() / 2), fillP(0xff2b2e35));
+        c->drawRRect(around(bar, bar.height() / 2), fillP(0xff2b2e35));  // colour: the real device and its screen, no theme changes them
         const float from = f.both ? 0.5f : 0.f, lo = std::min(from, f.level), hi = std::max(from, f.level);
         c->drawRRect(around(SkRect::MakeLTRB(bar.left() + bar.width() * lo, bar.top(), std::max(bar.left() + bar.width() * lo + bar.height(), bar.left() + bar.width() * hi), bar.bottom()), bar.height() / 2), fillP(f.color));
       }
@@ -196,9 +196,9 @@ void drawScreen(SkCanvas* c, const Ctx& x, const SkRect& r, const Face& f, Part 
   }
   // a key: its picture and its name; what is on glows in its colour
   if (f.on) c->drawRect(r, down(r, shade(f.color, 0.08f), shade(f.color, -0.16f)));
-  else c->drawRect(r, down(r, 0xff25272d, 0xff131417));
+  else c->drawRect(r, down(r, 0xff25272d, 0xff131417));  // colour: the real device and its screen, no theme changes them
   const bool dark = f.on && isLight(f.color);
-  const SkColor ink = f.on ? (dark ? 0xff0b0c0f : SK_ColorWHITE) : withAlpha(0xffe6e9ef, a), pic = f.on ? ink : withAlpha(f.color, a);
+  const SkColor ink = f.on ? (dark ? 0xff0b0c0f : SK_ColorWHITE) : withAlpha(0xffe6e9ef, a), pic = f.on ? ink : withAlpha(f.color, a);  // colour: the real device and its screen, no theme changes them
   const float z = k * (f.value.empty() ? 0.42f : 0.32f);
   if (f.icon) f.icon(c, SkRect::MakeXYWH(r.centerX() - z / 2, r.top() + k * (f.value.empty() ? 0.13f : 0.09f), z, z), pic);
   const SkRect text = SkRect::MakeLTRB(r.left() + w * 0.05f, r.top() + h * (!f.icon ? 0.1f : f.value.empty() ? 0.6f : 0.43f), r.right() - w * 0.05f, r.bottom() - h * (f.value.empty() ? 0.05f : 0.3f));
@@ -221,7 +221,7 @@ void drawControl(SkCanvas* c, const Ctx& x, const Model& m, int control, const F
     return;
   }
   const bool roller = k.part == Part::Dial && !k.round;
-  const SkColor cap = k.light && k.round ? 0xff222327 : k.part == Part::Ring ? m.body : m.cap;
+  const SkColor cap = k.light && k.round ? 0xff222327 : k.part == Part::Ring ? m.body : m.cap;  // colour: the real device and its screen, no theme changes them
   if (k.light && !f.text.empty()) {
     const SkColor on = 0xff000000 | (lightOf(f, false) & 0xffffff);
     c->drawRRect(shapeOf(k), soft(withAlpha(on, f.on ? 0.8f : 0.35f), k.r.height() * 0.16f));
@@ -229,7 +229,7 @@ void drawControl(SkCanvas* c, const Ctx& x, const Model& m, int control, const F
   }
   if (k.part == Part::Ring) return;  // the wheel is on it; its name stands in the line of help
   if (pressed) c->drawRRect(shapeOf(k), fillP(withAlpha(SK_ColorWHITE, 0.25f)));
-  const SkColor ink = isLight(cap) ? 0xff17181b : 0xffeef0f4;
+  const SkColor ink = isLight(cap) ? 0xff17181b : 0xffeef0f4;  // colour: the real device and its screen, no theme changes them
   if (f.text.empty()) {
     if (!k.print.empty()) words(c, x, k.print, k.r.makeInset(k.r.width() * 0.12f, k.r.height() * 0.12f), std::min(k.r.height() * 0.45f, k.r.width() * 0.4f), 1, withAlpha(ink, 0.5f), false);
     return;
