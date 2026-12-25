@@ -53,7 +53,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 130
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
@@ -325,6 +325,11 @@ jobs:
           build/fortuan_native_split_pan_test --out nui-out/split-pan | tee split-pan.txt
           build/fortuan_native_split_pan_test --out nui-out/split-pan-engine --engine | tee -a split-pan.txt
           { echo "### Linux split stereo pan"; echo; echo '```'; grep -v '^ok' split-pan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The channel panel beside the devices
+        run: |
+          set -o pipefail
+          build/fortuan_native_channel_panel_test --out nui-out/channel-panel | tee channel-panel.txt
+          { echo "### Linux channel panel"; echo; echo '```'; grep -v '^ok' channel-panel.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device extras in the whole app (own presets, track effects on / off, effect menus)
         run: |
           set -o pipefail
@@ -484,6 +489,7 @@ jobs:
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
           build/Release/fortuan_native_split_pan_test.exe --out nui-out/split-pan || bad="$bad split_pan"
+          build/Release/fortuan_native_channel_panel_test.exe --out nui-out/channel-panel || bad="$bad channel_panel"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"

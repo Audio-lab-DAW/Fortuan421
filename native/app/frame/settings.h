@@ -52,6 +52,9 @@ void addVisualPage(ui::View* page, const SettingTab& t, int sub, Prefs& p,
                    const std::function<ui::View*(ui::View*, const SettingRow&)>& addRow);
 // choices only the running app knows (the sound card names): "value|Shown name" by row id
 std::map<std::string, std::vector<std::string>>& settingChoices();
+// An option as it is shown: the option "display" (as fast as the screen) says how fast the screen the window is on is, "As
+// fast as the screen (240 a second)". Without a known rate (the web preview) it is the label alone.
+std::string optionText(const std::string& value, const std::string& label);
 // how many channels each audio input has, by its uid ("" = the system's default); empty until the engine has listed them
 std::map<std::string, int>& inputChannels();
 // Rows that say what is going on now, by id: the read-out of an Info row, the button of an Action row (else "Open…"), the
