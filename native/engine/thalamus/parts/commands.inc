@@ -71,7 +71,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.81\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.83\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -253,7 +253,7 @@ static bool commandLine(const std::string& line) {
             S = new al::np::CinSet();
             const double gn = m.has("gain") ? m.num("gain", -1) : 0.5;
             if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; }
-            ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::np::cinBefore(m.str("before"), *S, e);   // alengine 1.78: s3, s4
+            ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::np::cinBefore(m.str("before"), *S, e);   // alengine 1.79: s3, s4
             if (ok) { S->gain = (float)gn; NPC.put(S); } else delete S;
         }
         if (!ok) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
@@ -264,7 +264,7 @@ static bool commandLine(const std::string& line) {
         al::pw::ClickSet* S = nullptr;
         if (ok && m.has("on")) {
             S = new al::pw::ClickSet();
-            if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::pw::clickAt(m.str("at"), *S, e);   // alengine 1.78: s3, s4
+            if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::pw::clickAt(m.str("at"), *S, e);   // alengine 1.79: s3, s4
         }
         if (!ok) { delete S; say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         if (m.has("gain")) PWK.gain.store((float)m.num("gain", 0.5));
@@ -367,6 +367,7 @@ static bool commandLine(const std::string& line) {
         loopSet(on, a, b);
         say(re + "\"ok\":true,\"on\":" + tf(on) + "}");
     }
+    else if (c == "parts") say(re + partsCmd(m.str("list")) + "}");   // Live with parts (parts/live.inc)
     else if (c == "clock") { std::string mo = m.str("mode"); bool ok = mo == "follow" || mo == "exact"; if (ok) { E.ring.requestSteerReset(); E.ring.follow = mo == "follow"; } say(re + "\"ok\":" + tf(ok) + ",\"mode\":" + jstr(E.ring.follow.load() ? "follow" : "exact") + "}"); }
     else if (c == "status") say(re + statusFull() + "}");   // the stream's format text may be rewritten by the format worker (task NB-R4b)
     else if (c == "reset") { resetCounters(); say(re + "\"ok\":true}"); }
@@ -474,7 +475,7 @@ static bool commandLine(const std::string& line) {
         if (ok) { err = thal::roomTest(t); ok = err.empty(); }
         say(re + "\"ok\":" + tf(ok) + (ok ? std::string(",\"on\":") + tf(t.on) + ",\"sound\":" + jstr(TS[t.sound].id) + ",\"starts\":" + std::to_string(SPT.starts.load()) : std::string(",\"error\":") + jstr(err)) + "}");
     }
-    else if (c == "quit") { say(re + "\"ok\":true}"); return false; }
+    else if (c == "quit") { std::string e; partsSet("", e); say(re + "\"ok\":true}"); return false; }
     else say(re + "\"ok\":false,\"error\":\"unknown command\"}");
     return true;
 }

@@ -219,7 +219,7 @@ const std::vector<ArrTimeline::PhRow>& ArrTimeline::phRows() const {
 
 SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
-  if (!fS->fSong || fS->fSong->liveOn) return a;
+  if (!fS->fSong || fS->fSong->liveOn || fS->livePlay().anyHeld()) return a;
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
@@ -252,6 +252,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
     if (L.loopLook && n.loop && n.play > 0.5f && S->loopB - fS->fBeat < 2)
       ph::ghostLine(c, this, LinePos::snap(this, xOf(S->loopA)), 0, h, easeIn(1 - float((S->loopB - fS->fBeat) / 2)));
   }
+  paintHeld(c, x);
   if (px < ar.left() - 4 || px > ar.right() + 4) return;
   const float a = ph::lineAlpha(L, n);
   const bool counting = L.countIn && F.cinT >= 0;
@@ -333,7 +334,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   const bool seen = px >= area().left() - 8 && px <= area().right() + 8, live = S->liveOn;
   fOffR.setEmpty();
   if (!live) {
-    drawLoopFill(c, x.th, this, loopSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fBeat, 0, R.a - 1);  // how far the pass has come
+    drawLoopFill(c, x.th, this, roundSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fBeat, 0, R.a - 1);  // how far the pass has come
     if (n.rec) ph::recStrip(c, R, std::max(0.f, X(fS->phRecFrom())), std::min(W, px));  // what is recorded so far
     if (L.streak && F.jumpT >= 0) ph::streak(c, base, R, X(F.jumpFrom), X(F.jumpTo), 1 - float((x.now - F.jumpT) / ArrangeScreen::kPhStreak));
     // where Play starts from, when the playhead is somewhere else
@@ -418,6 +419,7 @@ void ArrRuler::glowAt(int at) {
 
 void ArrRuler::wake(double now) {
   ArrangeScreen::PhFx& F = fS->phFx;
+  if (fPartNext >= 0 && now + 1e-3 >= fPartT) { setPart(fPartNext); fPartNext = -1; }
   if (fRestT < 0 || now + 1e-3 < fRestT) return;
   fRestT = -1;
   if (!fS->phLook.actions || !F.grabOn || fPhDrag || fHand.d != LoopHand::D::None || fZoom || fS->fPhHeld || F.actOpen) return;

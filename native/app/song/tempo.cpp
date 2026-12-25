@@ -305,8 +305,7 @@ std::string unlineTakes(const std::string& body, const TempoMap& m) {
 
 // ============================================================================================ the song's side
 
-void Song::readTempo() {
-  const Value& S = value();
+TempoMap tempoOf(const Value& S, double bpm) {
   std::vector<TempoPt> t;
   Value T = S.get("tempo");
   for (size_t i = 0; i < T.size(); ++i) {
@@ -318,14 +317,27 @@ void Song::readTempo() {
     if (p.bpm >= 1) t.push_back(p);
   }
   Value r0 = S.get("tempoRamp0");
-  tempo.set(bpm, r0.isBool() && r0.boolean(), std::move(t));
+  TempoMap m;
+  m.set(bpm, r0.isBool() && r0.boolean(), std::move(t));
+  return m;
+}
+
+SigMap sigsOf(const Value& S) {
   std::vector<SigPt> g;
   Value G = S.get("sigs");
   for (size_t i = 0; i < G.size(); ++i) {
     Value q = G.at(i);
     g.push_back(SigPt{num(q.get("b")), (int)std::clamp(num(q.get("n")), 0.0, 64.0), (int)std::clamp(num(q.get("d")), 0.0, 64.0), 0});
   }
-  sigs.set((int)std::clamp(num(S.get("sigN"), 4), 1.0, 64.0), (int)std::clamp(num(S.get("sigD"), 4), 1.0, 64.0), std::move(g));
+  SigMap m;
+  m.set((int)std::clamp(num(S.get("sigN"), 4), 1.0, 64.0), (int)std::clamp(num(S.get("sigD"), 4), 1.0, 64.0), std::move(g));
+  return m;
+}
+
+void Song::readTempo() {
+  const Value& S = value();
+  tempo = tempoOf(S, bpm);
+  sigs = sigsOf(S);
   Value K = S.get("skipR");
   skipA = num(K.get("a"));
   skipB = num(K.get("b"));

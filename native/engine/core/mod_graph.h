@@ -64,6 +64,7 @@ struct ModGraph {
         int h = -1; ParamTable::Ent* ent = nullptr;   // its handle in the parameter table (the hand's base, hold, out), or none
         bool viaTab = false;                 // put into the sound the table's way (by place, ramped where the handle asks): 'pgraph' targets
         bool hasB = false;                   // 'auto' "b": the list brought the knob's own value (its base while no lane rules)
+        bool part = false;                   // 'auto' "part":1: its values belong to the parts of Live: they glide when a part takes over
         bool ctl = false;                    // a control: its value is published, nothing goes into the sound
         int drv = -1; double da = 0, db = 1; bool dinv = false;   // driven by control `drv` (an index in lanes, always before this one)
         std::vector<JValue> picks;      // a choice: {key: text, number or bool} for each dot of a Morph, its only route
@@ -76,10 +77,12 @@ struct ModGraph {
     // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
     // quantum (SrcSt::lv), followed by the thread that owns the source.
     // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
+    // Pass (PASS): how many times the part that plays in Live has come round: 0 the first time, 1 at the n-th; then it stays (mode 0) or
+    // starts again (mode 1). The song's playing without Live is 0 (Live with parts, alengine 1.79).
     // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route. (8 is kept for Tide.)
     // Weather (WEATHER): a small sky (weather.h), one of its values per route. Web (WEB): knots on elastic threads (web.h), one knot per route.
     // Morph (MORPH): a finger between up to five settings (morph.h): what it adds to one knob, or (val 1) the number of the closest one.
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, WEATHER = 9, WEB = 10, MORPH = 11, TYPES = 12 };
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, WEATHER = 9, WEB = 10, PASS = 11, MORPH = 12, TYPES = 13 };
     // a source's dials that a lane or other sources move, in the order of dialNames()
     enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK,
            D_STO, D_RN, D_GU, D_DL, D_PX, D_PY, D_SW, D_HO, D_WI, D_PL, D_GK, D_GX, D_GY, D_COUNT };
@@ -105,7 +108,7 @@ struct ModGraph {
         }
     };
     struct Src {
-        int type = LFO, sh = 0, mode = 0, rt = 0, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
+        int type = LFO, sh = 0, mode = 0, rt = 0, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free, 3 Part (restarts with the part that plays in Live; per 0: once a part)
         double n = 16, per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
         double st[16] = {};
         int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
@@ -139,7 +142,8 @@ struct ModGraph {
     // a target's state other threads may read. base: the base it last used. laneN: the table's count of values taken when the lane
     // last ruled (a value from the hand counts as the base only when it came after that). mid, end: a control's value at the
     // quantum's middle and end (effects and instruments take the middle, volume, pan, sends and the master glide to the end).
-    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}, hand{NAN}; std::atomic<uint32_t> laneN{0}; };
+    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}, hand{NAN}; std::atomic<uint32_t> laneN{0};
+        std::atomic<double> from{NAN}; std::atomic<long long> jumped{-1}; };   // a part's value glides: from here, since that jump
 
     const void* g = nullptr;        // the graph of tracks it was resolved against
     ParamTable* tab = nullptr;      // the table its handles are in (never freed before this graph: both go at a project load)
@@ -187,7 +191,7 @@ struct ModGraph {
             Lane& L = lanes[i]; const int k = O.findLane(L); if (k < 0) continue;
             const Lane& K = O.lanes[(size_t)k];
             if (!L.hasB) ls[i].base.store(O.ls[k].base.load());   // (else: the base that came with the list is the newest)
-            ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
+            ls[i].from.store(O.ls[k].from.load()); ls[i].jumped.store(O.ls[k].jumped.load()); ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
             if (K.ent == L.ent) ls[i].laneN.store(O.ls[k].laneN.load());
             for (size_t r = 0; r < L.routes.size(); r++) { const std::string& id = src[(size_t)L.routes[r].src].id; if (id.empty()) continue;
                 for (size_t q = 0; q < K.routes.size(); q++) if (O.src[(size_t)K.routes[q].src].id == id) { rs[L.r0 + (int)r].store(O.rs[K.r0 + (int)q].load()); break; } }
@@ -241,8 +245,14 @@ struct ModGraph {
     // a Vector Map's value after T seconds: the song's while it plays, the Free clock's while it stands (the field then runs freely)
     static double vecVal(const Src& M, double T) { return M.vt ? vmap::value(M.vp, M.vt->at(T, M.pt), M.at5) * M.amt : 0; }
     // an LFO, Random or Steps source. beat: the song's beat; fs: seconds on the Free clock; bpm: the tempo; trig: its restart on that clock (-1: none yet)
-    static double srcVal(const Src& M, double trig, double beat, double fs, double bpm) {
-        const double per = M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
+    static double passVal(const Src& M, uint32_t round) {
+        const uint32_t n = (uint32_t)std::max(2, std::min(64, (int)std::lround(M.n))), k = round ? round - 1 : 0;
+        return (double)(M.mode ? k % n : std::min(k, n - 1)) / (n - 1) * M.amt;
+    }
+    // partA, partLen: where the part that plays starts and how long it is, in beats (0: no part)
+    static double srcVal(const Src& M, double trig, double beat, double fs, double bpm, double partA = 0, double partLen = 0) {
+        if (M.rt == 3) beat -= partA;
+        const double per = M.rt == 3 && !(M.per > 0) ? (partLen > 0 ? partLen : 4) : M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
         double x;
         if (M.rt == 1) x = trig >= 0 ? std::max(0.0, fs - trig) * rate : 0.0;
         else if (M.rt == 2) x = fs * rate;
@@ -277,7 +287,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : T.s == "morph" ? MORPH : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : T.s == "pass" ? PASS : T.s == "morph" ? MORPH : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -386,7 +396,7 @@ struct ModGraph {
             for (auto& s : src) if (s.run && s.web == M.web) { M.run = s.run; break; }
             if (!M.run) { M.run = std::make_shared<web::Run>(); M.run->desk = web::desk(q["m"].str()); }
         }
-        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB || M.type == MORPH) M.runs = false;   // (they have no speed of their own)
+        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB || M.type == PASS || M.type == MORPH) M.runs = false;   // (they have no speed of their own)
         M.pure = M.type == VMAP || M.type == MORPH || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type == WEB ? M.rt == 0 && M.push < 0 && M.per > 0 : (M.type <= STEPS || M.type == WEATHER) && M.rt == 0 && M.per > 0);
         for (auto& D : M.moved) for (auto& r : D.L.routes) M.pure = M.pure && src[(size_t)r.src].pure;
         if (M.runs && M.rt == 0 && (M.per > 0 || M.type == SIGIL)) {
@@ -406,7 +416,7 @@ struct ModGraph {
         for (auto& D : src[(size_t)i].moved) for (auto& r : D.L.routes) nameSource(r.src, id + "." + dialNames()[D.dial] + std::to_string(k++));
         if (src[(size_t)i].push >= 0) src[(size_t)src[(size_t)i].push].id = id + ".push";
     }
-    struct Now { double beat = 0, fs = 0, bpm = 120; bool playing = true; };
+    struct Now { double beat = 0, fs = 0, bpm = 120; bool playing = true; double partA = 0, partLen = 0; uint32_t round = 0; };   // partA, partLen, round: the part of Live that plays, in beats (0: none)
     // its moved dials take their places. ahead: only what is known ahead moves them
     void turnDials(Src& M, const Now& t, bool ahead) {
         for (Moved& D : M.moved) {
@@ -423,8 +433,9 @@ struct ModGraph {
         Src& M = src[(size_t)i]; SrcSt& st = ss[(size_t)i];
         auto L = [](std::atomic<double>& a) { return a.load(std::memory_order_relaxed); };
         const double k = t.bpm / 60, trig = L(st.trig), b = M.per > 0 || t.playing ? t.beat : t.fs * k;
-        double r[2]; speed(M, t.bpm, r);
-        const double since = M.rt == 1 ? (trig >= 0 ? std::max(0.0, t.fs - trig) * k : 0) : M.rt == 2 || (M.type != SIGIL && M.per <= 0) ? t.fs * k : b;
+        double r[2]; speed(M, t.bpm, r); if (M.rt == 3 && M.type != SIGIL && !(M.per > 0)) r[0] = 1 / (t.partLen > 0 ? t.partLen : 4);
+        const double mark = M.rt == 3 ? t.partA * 4096 + t.round : trig;   // it starts again when this changes
+        const double since = M.rt == 3 ? b - t.partA : M.rt == 1 ? (trig >= 0 ? std::max(0.0, t.fs - trig) * k : 0) : M.rt == 2 || (M.type != SIGIL && M.per <= 0) ? t.fs * k : b;
         if (!M.runs) { x[0] = since * r[0]; x[1] = since * r[1]; return; }
         const double lf = L(st.lf), dt = lf < 0 ? 0 : std::max(0.0, std::min(.25, t.fs - lf));
         double lx = L(st.lx), ly = L(st.ly), db = dt * k;
@@ -437,9 +448,9 @@ struct ModGraph {
             }
             x[0] = M.way->at(b, 0) + lx; x[1] = M.way->at(b, 1) + ly;
         } else {
-            if (lf < 0 || t.fs < lf || trig != L(st.lt)) { lx = since * r[0]; ly = since * r[1]; }
+            if (lf < 0 || t.fs < lf || mark != L(st.lt)) { lx = since * r[0]; ly = since * r[1]; }
             else if (M.rt != 1 || trig >= 0) { lx += r[0] * db; ly += r[1] * db; }
-            st.lt.store(trig, std::memory_order_relaxed);
+            st.lt.store(mark, std::memory_order_relaxed);
             x[0] = lx; x[1] = ly;
         }
         st.lx.store(lx, std::memory_order_relaxed); st.ly.store(ly, std::memory_order_relaxed); st.lf.store(t.fs, std::memory_order_relaxed);
@@ -465,9 +476,10 @@ struct ModGraph {
             v = 0; for (int k = 0; k < M.pad.n; k++) v += w[k] * M.mv[k];
             v = (v - M.mo) * M.amt;
         }
+        else if (M.type == PASS) v = passVal(M, t.round);
         else if (M.type >= ENV) v = stateVal(M, ss[(size_t)i]);
         else if (M.runs) { double x[2]; wayNow(i, t, x); v = srcAt(M, x[0]); }
-        else v = srcVal(M, ss[(size_t)i].trig.load(std::memory_order_relaxed), t.beat, t.fs, t.bpm);
+        else v = srcVal(M, ss[(size_t)i].trig.load(std::memory_order_relaxed), t.beat, t.fs, t.bpm, t.partA, t.partLen);
         return v * M.od + M.oc;
     }
 

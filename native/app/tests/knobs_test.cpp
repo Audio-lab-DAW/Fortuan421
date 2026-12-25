@@ -343,7 +343,7 @@ void testMorph() {
     check(ok && sum < 1e-9 && step < .06 && std::fabs(w[0] + w[1] - 1) < 1e-9, "the dots together count 1, each alone at its place, without a jump (" + std::to_string(step) + " in a 200th)");
   }
   song::Song s;
-  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"filter","on":true,"p":{"freq":200,"q":1,"type":"lowpass"}}],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":64,"off":0}],"mods":[
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"afilt","on":true,"p":{"freq":200,"res":1.2,"type":"lp12"}}],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":64,"off":0}],"mods":[
     {"id":"mp1","type":"morph","dev":"f1","p":{},"routes":[]}]}]})"), "Morph");
   auto T = [&] { return s.value().get("tracks"); };
   auto M = [&] { return T().at(0).get("mods").at(0); };
@@ -354,9 +354,9 @@ void testMorph() {
   auto hz = [&](double x, double y) { const song::Knob k = song::findKnob(T(), FQ); return k.real(k.base() + song::mpValue(M(), FQ, x, y)); };
   check(put(song::mpStore(T(), 0, "mp1", -1, .1, .5, .5, .5)) && M().get("routes").size() == 0 && std::fabs(hz(.1, .5) - 200) < .01, "the first dot is the sound as it is, nothing moves yet");
   dial("freq", Value::num(3200));
-  dial("type", Value::str("highpass"));
+  dial("type", Value::str("hp12"));
   check(put(song::mpStore(T(), 0, "mp1", -1, .9, .5, .1, .5)), "the second dot");
-  check(std::fabs(fp("freq").num() - 200) < .01 && fp("type").str() == "lowpass" && M().get("p").get("px").num() == .9, "the device's own dials go back to where the dots count from, the finger stands on the new one");
+  check(std::fabs(fp("freq").num() - 200) < .01 && fp("type").str() == "lp12" && M().get("p").get("px").num() == .9, "the device's own dials go back to where the dots count from, the finger stands on the new one");
   check(M().get("routes").size() == 1 && std::fabs(hz(.1, .5) - 200) < .1 && std::fabs(hz(.9, .5) - 3200) < 2 && std::fabs(hz(.5, .5) - 800) < 2, "200 Hz and 3200 Hz, half way 800 Hz: by ratio (" + std::to_string(hz(.5, .5)) + ")");
   // the engine's numbers are the picture's
   Heard h(s.autoListJson(), "fx");
@@ -366,7 +366,7 @@ void testMorph() {
     check(h.G.valueOf(h.at[1], {1, .5, 120, true}) == 1, "the choice is the closest dot's");
   }
   const std::string l = s.autoListJson();
-  check(l.find("\"vals\":[\"lowpass\",\"highpass\"]") != std::string::npos, "with its two words");
+  check(l.find("\"vals\":[\"lp12\",\"hp12\"]") != std::string::npos, "with its two words");
   // the finger drawn as a lane
   { std::vector<song::Pt> q; for (auto [b, v] : {std::pair<double, double>{0, .1}, {8, .9}}) { song::Pt p; p.b = b; p.v = v; q.push_back(p); } s.setPoints(0, "p:m:ta:mp1:px", "", q, false); }
   Heard g(s.autoListJson(), "fx");
@@ -375,9 +375,9 @@ void testMorph() {
     for (double b = 0; b <= 8; b += .25) off = std::max(off, std::fabs(g.G.valueOf(g.at[0], {b, b / 2, 120, true}) - song::mpValue(M(), FQ, .1 + b / 10, .5)));
     check(off < 1e-5 && g.G.valueOf(g.at[1], {3.8, 1.9, 120, true}) == 0 && g.G.valueOf(g.at[1], {4.2, 2.1, 120, true}) == 1, "a lane moves the finger, the choice changes half way (" + std::to_string(off) + ")");
   } else check(false, "a lane of the finger reaches the engine");
-  dial("type", Value::str("bandpass"));
+  dial("type", Value::str("bp"));
   check(s.autoListJson().find("\"vals\"") == std::string::npos, "a choice changed by hand holds");
-  dial("type", Value::str("lowpass"));
+  dial("type", Value::str("lp12"));
   check(put(song::mpWithout(T().at(0), "mp1", 1)) && M().get("routes").size() == 0 && M().get("p").get("dots").size() == 1, "a dot removed: nothing moves again");
   // every ready-made pad on every effect that can: five dots at most, all in range, the middle is the sound as it was
   int made = 0;

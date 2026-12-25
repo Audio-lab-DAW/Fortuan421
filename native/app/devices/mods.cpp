@@ -455,7 +455,8 @@ void ModulatorsView::setNote(const ParamDef& q, double beats) {
   Value m = fMods.at((size_t)fSel), P = m.get("p"), nl = m.get("noteLen").isObj() ? m.get("noteLen") : fm::ObjBuilder().build();
   auto setIn = [&](const char* k, Value v) { P = fm::objWith(P, fm::key(k), v); };
   if (q.k == "hz") {  // an LFO has a synced rate of its own: the lengths it knows go there
-    const bool synced = std::any_of(std::begin(kSync), std::end(kSync), [&](auto& s) { return std::fabs(s.second - beats) < 1e-6; });
+    const auto& known = song::modNotes(std::string(m.get("type").str()));
+    const bool synced = std::any_of(known.begin(), known.end(), [&](auto& s) { return std::fabs(s.beats - beats) < 1e-6; });
     if (beats <= 0 && flag(P, "syn", true)) setIn("hz", Value::num(std::clamp(noteValue(q, num(P, "sync", 4), picTempo()), q.lo, q.hi)));
     setIn("syn", Value::boolean(synced));
     if (synced) setIn("sync", Value::num(beats));
@@ -470,6 +471,24 @@ void ModulatorsView::setNote(const ParamDef& q, double beats) {
   }
   put(fm::objWith(fm::objWith(m, fm::key("p"), P), fm::key("noteLen"), nl));
   later();
+}
+
+double ModulatorsView::noteHeld(const std::string& key) const {
+  if (fSel >= count()) return 0;
+  const Value m = fMods.at((size_t)fSel);
+  const ParamDef* q = modTime(m.get("type").str(), key);
+  const double beats = q ? num(m.get("noteLen"), key.c_str(), 0) : 0;
+  return beats > 0 && holdsNote(*q, num(m.get("p"), key.c_str(), q->def), beats, picTempo()) ? beats : 0;
+}
+// "Note length" for the menu of a dial that counts time; a rate in time with the song offers the same lengths
+std::vector<ui::MenuItem> ModulatorsView::noteItems(const std::string& key) {
+  if (fSel >= count()) return {};
+  const Value m = fMods.at((size_t)fSel);
+  const ParamDef* q = modTime(m.get("type").str(), key == "sync" ? "hz" : key);
+  if (!q) return {};
+  ui::MenuItem n = noteMenu(*q, key == "sync" ? num(m.get("p"), "sync", 4) : noteHeld(key), [this, q](double b) { setNote(*q, b); }, [this, q] { setNote(*q, 0); });
+  if (n.label.empty()) return {};
+  return {std::move(n)};
 }
 
 void ModulatorsView::later() { fDirty = true; wakeAt(now()); }
@@ -500,12 +519,14 @@ void ModulatorsView::rebuild() {
     name->colorFn = [c = colorOf(m)](const Theme&) { return c; };
     name->refresh();
     name->grow(1);
-    auto* map = fTabs->add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
-    map->onClick = [this, map] { if (onMap) onMap(map); };
-    map->on = mapping;
-    map->lit = colorOf(m);
-    map->word = "Map";
-    map->width(28).height(24);
+    if (m.get("type").str() != "morph") {   // (a Morph pad takes its dials from the dots)
+      auto* map = fTabs->add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
+      map->onClick = [this, map] { if (onMap) onMap(map); };
+      map->on = mapping;
+      map->lit = colorOf(m);
+      map->word = "Map";
+      map->width(28).height(24);
+    }
     auto* pow = fTabs->add<IconButton>(IconButton::Power, [this, off] {
       put(fm::objWith(fMods.at((size_t)fSel), fm::key("off"), Value::boolean(!off)));
       later();
@@ -566,14 +587,11 @@ void ModulatorsView::rebuild() {
     auto fromN = [=](double t) { return log ? lo * std::pow(hi / lo, t) : lo + t * (hi - lo); };
     d->defaultValue = (float)toN(def);
     d->setValue((float)std::clamp(toN(num(P, k, def)), 0.0, 1.0));
-    const ParamDef* time = modTime(ty, k);  // attack, release, rate: these can be held to a note length
-    const double beats = time ? num(m.get("noteLen"), k, 0) : 0;
-    const std::string note = beats > 0 && holdsNote(*time, num(P, k, def), beats, picTempo()) ? noteShort(beats) : "";
+    const double beats = noteHeld(k);  // attack, release, rate: these can be held to a note length
+    const std::string note = beats > 0 ? noteShort(beats) : "";
     d->format = [=, at = d->value()](float t) { return !note.empty() && t == at ? note : fmt(fromN(t)); };
     d->refresh();
-    wire(d, k, [this, k, fromN](float t) { setP(k, Value::num(fromN(t))); }, !time ? std::function<ui::MenuItem()>() : [this, time, held = note.empty() ? 0 : beats] {
-      return noteMenu(*time, held, [this, time](double b) { setNote(*time, b); }, [this, time] { setNote(*time, 0); });
-    });
+    wire(d, k, [this, k, fromN](float t) { setP(k, Value::num(fromN(t))); });
   };
   auto pct = [](double v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
   auto ms = [](double v) { return std::to_string((int)std::lround(v)) + " ms"; };
@@ -586,10 +604,7 @@ void ModulatorsView::rebuild() {
     d->defaultValue = (ty == "lfo" ? kSyncBar : kSyncBar - 2) / float(kSyncN - 1);
     d->format = [](float t) { return std::string(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].first); };
     d->refresh();
-    const ParamDef* time = ty == "lfo" ? modTime(ty, "hz") : nullptr;
-    wire(d, "sync", [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); }, !time ? std::function<ui::MenuItem()>() : [this, time, beats] {
-      return noteMenu(*time, beats, [this, time](double b) { setNote(*time, b); }, [this, time] { setNote(*time, 0); });
-    });
+    wire(d, "sync", [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); });
   };
   auto toggle = [&](const char* k, const char* on, const char* off, bool def) {
     bool v = flag(P, k, def);
@@ -888,11 +903,11 @@ bool ModulatorsView::wide(const Value& m) { return song::isVm(m) || song::isSg(m
 std::string ModulatorsView::dialPid(const std::string& key) const {
   return fSel < count() ? song::modPid(fTrack, std::string(fMods.at((size_t)fSel).get("id").str()), key) : "";
 }
-void ModulatorsView::wire(Dial* d, const std::string& key, std::function<void(float)> change, std::function<ui::MenuItem()> note) {
+void ModulatorsView::wire(Dial* d, const std::string& key, std::function<void(float)> change) {
   const std::string pid = dialPid(key);
   d->onPress = [this, d, pid] { if (touch) touch(pid, d->value(), 0); };
   d->onRelease = [this, d, pid] { if (touch) touch(pid, d->value(), 2); };
-  d->onMenu = [this, pid, note = std::move(note)](SkPoint at) { if (knobMenu) knobMenu(pid, at, note ? note() : ui::MenuItem()); };
+  d->onMenu = [this, pid, key](SkPoint at) { if (knobMenu) knobMenu(pid, at, noteItems(key)); };
   d->onChange = [this, pid, change = std::move(change)](float t) {
     if (touch && touch(pid, t, 1) == 2) return;  // Touch or Latch: its lane takes it
     change(t);
@@ -1022,7 +1037,9 @@ void ModulatorsView::buildSigil() {
       if (key == "ang" || key == "ph") d->endless = true;
       d->defaultValue = (float)norm(q->def.def);
       d->setValue((float)norm(num(P, k, q->def.def)));
-      d->format = [key, real, q](float t) {
+      const double held = noteHeld(key);
+      d->format = [key, real, q, at = d->value(), note = held > 0 ? noteShort(held) : std::string()](float t) {
+        if (!note.empty() && t == at) return note;
         if (key == "sync") return std::string(song::modNotes("sigil")[(size_t)song::noteAt("sigil", t)].name);
         if (key == "ang") return std::to_string((int)std::lround(t * 360)) + "\xC2\xB0";
         if (key == "turn") { char b[16]; std::snprintf(b, sizeof b, "%.1f\xC3\x97", real(t)); return std::string(b); }

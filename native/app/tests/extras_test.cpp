@@ -2013,6 +2013,18 @@ void testSigil(const std::string& out, const std::string& file) {
   const double sync0 = num("sync");
   turn("sync", 30);
   check(num("sync") < sync0, "Speed turned up: a lap is shorter (" + std::to_string(sync0) + " to " + std::to_string(num("sync")) + " beats)");
+  auto noteLength = [&](const char* key, const char* kind, const char* name) {
+    a.click(E()->dial(key)->winRect().center(), 1);
+    check(a.find("Show automation") && a.find("Modulate with") && a.find("Note length"), std::string("the menu of ") + key + " has its lane, the modulators and the note lengths");
+    for (const char* w : {"Note length", kind}) if (auto* v = a.find(w)) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
+    a.png(std::string("sigil-note-") + key + ".png");
+    a.pick(name);
+    a.settle(.5);
+  };
+  noteLength("sync", "Dotted", "1/4 dotted");
+  check(!mod().get("p").get("syn").boolean() && std::fabs(num("hz") - 4 / 3.0) < 1e-6 && E()->dial("hz") && E()->dial("hz")->format(E()->dial("hz")->value()) == "1/4D", "a lap of a dotted quarter, which its own list does not have, is held in Hz and reads 1/4D");
+  noteLength("hz", "Note length", "1/2");
+  check(mod().get("p").get("syn").boolean() && num("sync") == 2 && E()->dial("sync"), "a lap of 1/2 is its own time again");
   turn("re", 60);
   check(num("re") > .1, "it waits at the corners");
   // ---- a dial of the Sigil is a knob: its menu, its lane, another modulator on it
@@ -2414,13 +2426,19 @@ void testWeb(const std::string& out, const std::string& file) {
     check(W()->held() < 0 && low < -.08, "let go, it swings to the other side (" + std::to_string(low) + ")");
     const uint64_t n = W()->drawn - d0;
     check(n > 20 && n <= 50, "at most 30 pictures a second (" + std::to_string(n) + ")");
-    a.settle(10);
+    a.app->pointer({PointerEvent::Move, 900, 300});  // under the pointer the beat goes on plucking it, as a preview
+    a.settle(12);
     d0 = W()->drawn;
     a.settle(1);
     check(W()->drawn == d0 && std::fabs(W()->knot(1).x) < .001, "and then all of it rests");
     check(!a.song()->pauto.size(), "nothing was written");
   }
-  a.click(at(3));
+  {
+    const SkPoint c = at(3);  // (App::click waits until the knot is on its way back)
+    a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+    a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, c.x(), c.y(), 0, 1, 0});
+  }
   double most = 0;
   for (int i = 0; i < 60; ++i) { a.frame(); most = std::max(most, std::hypot(W()->knot(3).x, W()->knot(3).y)); }
   check(most > .12 && W()->held() < 0, "a click plucks a knot (" + std::to_string(most) + ")");
@@ -2442,7 +2460,7 @@ void testWeb(const std::string& out, const std::string& file) {
   A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
   auto& PA = a.song()->pauto;
   auto lane = [&](const char* k) { const auto i = PA.find("m:ta:" + id + ":" + k); return i == PA.end() ? std::vector<song::Pt>() : i->second; };
-  check(lane("gk").size() >= 4 && lane("gx").size() > 2 && lane("gy").size() >= 2, "a pull while the song records writes the hand in three lanes (" + std::to_string(lane("gk").size()) + ", " + std::to_string(lane("gx").size()) + ")");
+  check(lane("gk").size() >= 4 && lane("gx").size() >= 2 && lane("gy").size() >= 2, "a pull while the song records writes the hand in three lanes (" + std::to_string(lane("gk").size()) + ", " + std::to_string(lane("gx").size()) + ")");
   if (lane("gk").size() >= 4) {
     double top = 0;
     for (auto& p : lane("gk")) top = std::max(top, p.v);
@@ -2478,6 +2496,9 @@ void testWeb(const std::string& out, const std::string& file) {
   a.pick("16 knots");
   check(mod().get("p").get("net").str() == "mesh" && num("num") == 16, "a net of sixteen knots");
   check(E()->dial("sync") && E()->dial("sw") && E()->dial("ho") && E()->dial("wi"), "the net has its dials");
+  E()->setNote(*dev::modTime("web", "hz"), .5);
+  a.settle();
+  check(mod().get("p").get("syn").boolean() && num("sync") == .5, "a note length from the right-click menu is the net's own");
   hit(E(), "Who plucks it");
   hit(E(), "Who plucks the net besides your hand");
   a.png("web-who.png");

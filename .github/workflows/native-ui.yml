@@ -249,6 +249,14 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp3_test --out nui-out/ngp3 | tee ngp3.txt
           { echo "### Linux NGP3"; echo; echo '```'; grep -v '^ok' ngp3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Live with parts - the song model, the commands, and the app with 421Thalamus against the song written out
+        run: |
+          build/fortuan_native_parts_test --out nui-out/parts
+          build/fortuan_native_parts_test --out nui-out/parts-tempo --engine tempo
+      - name: Recording in Live - a new song of what was played against what was heard, layers of notes and sound
+        run: |
+          build/fortuan_native_liverec_test --out nui-out/liverec
+          build/fortuan_native_liverec_test --out nui-out/liverec-layers --engine layers
       - name: Song time, sections, markers, scenes as a song (task W1-C)
         run: |
           set -o pipefail
@@ -345,7 +353,10 @@ jobs:
           set -o pipefail
           build/fortuan_native_stash_test --out nui-out/stash | tee stash.txt
           build/fortuan_native_stash_test --out nui-out/stash-orbit --theme orbit | tee -a stash.txt
+          build/fortuan_native_live_screen_test --out nui-out/live-screen | tee live-screen.txt
+          build/fortuan_native_live_screen_test --out nui-out/live-screen-orbit --theme orbit | tee -a live-screen.txt
           { echo "### Linux Stash tab"; echo; echo '```'; grep -v '^ok' stash.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux Live on the screen"; echo; echo '```'; grep -v '^ok' live-screen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Splice tab (with a stand-in for Splice)
         run: |
           set -o pipefail
@@ -447,6 +458,8 @@ jobs:
           build/Release/fortuan_native_even_test.exe --out nui-out/even || bad="$bad even"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
+          build/Release/fortuan_native_parts_test.exe --out nui-out/parts --engine 0 || bad="$bad parts"
+          build/Release/fortuan_native_liverec_test.exe --out nui-out/liverec --engine 0 || bad="$bad liverec"
           build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
@@ -464,6 +477,7 @@ jobs:
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
+          build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"

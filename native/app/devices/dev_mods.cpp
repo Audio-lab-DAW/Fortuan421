@@ -60,6 +60,7 @@ class DeviceMods::Slot : public View {
     YGNodeStyleSetMargin(map->node(), YGEdgeLeft, 16);
     map->lit = ModulatorsView::colorOf(fM);
     map->on = true;
+    map->setHidden(fM.get("type").str() == "morph");   // (a Morph pad takes its dials from the dots)
   }
   void setMod(const Value& m) { if (!fM.sameNode(m)) { fM = m; invalidate(); } }
   void beat() { if (song::modOff(fM)) return; if (ModulatorsView::wide(fM) || song::modCycles(fM, 0) >= 0) invalidate(wave()); }

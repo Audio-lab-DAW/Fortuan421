@@ -1,11 +1,15 @@
 v1.857 New effect Abacus: eight rods from bass to air. Slide a bead up and only that part of the sound comes later, by exactly that many steps, so one drum loop becomes a new groove.
 v1.857 New effect Ceiba: a tree of up to 63 branches that ring in the key of the song when sound runs through it, long and low at the trunk, short and high in the crown, with seasons, falling leaves and branches you can cut off.
 v1.857 New modulator Sigil: a dot travels on a shape, one of sixteen or one you draw, and moves up to eight knobs in time with the song. Every dial of a modulator can now be automated and moved by another modulator.
+v1.857 New modulator Weather: a small sky with a forecast, whose wind, warmth, pressure and rain move up to eight knobs together, the same way every time the song plays.
+v1.857 Six new note devices: Canon plays your melody as a round, Colony lets cells you draw live and play, Habit slowly learns its own loop, Metro plays a map you draw, Fireflies find a rhythm together, and Answer replies to what you play.
 v1.857 Stream Deck, Loupedeck and other macro devices work in Fortuan: plug one in and it is found by itself, and its keys show and do Fortuan's tools and commands. Settings, Shortcuts, Macro devices shows a picture of it where you press a key and pick what it does.
 v1.857 Remove silence hears by itself whether a clip is vocals, speech, drums or an instrument, and cuts, closes, trims, splits or turns down its pauses live on the clips while you turn the controls.
 v1.857 Solo and record take one track at a time, hold Cmd or Ctrl for several. Settings lets you choose where Play goes on after Stop, short fades at clip edges, warping of new clips, the bit depth of recordings and C3 or C4 for middle C.
 v1.857 Small moving signs show what is going on: a cassette for the sound you listen to, a winding tape in the song's tab and in Export, a reel for Capture, and a red microphone that fills with the level on a track that records.
 v1.857 Tips also shows how one modulator moves another, and how to draw a shape in Sigil.
+v1.856 Live is new: press Live beside Low latency and the part you are in goes round until you choose another one, with a click or its number key. Hold keeps a track where it is while the parts change, and the plus makes a new part beside the song.
+v1.856 In Live, Record writes what you play as a new song, or, with a track armed, records layer after layer into the part.
 v1.856 The Browser has a new tab, Stash: drag clips there to keep them out of the song, and drag them back when you want them. It replaces the loop dock. The clips you had parked are in it.
 v1.856 The Browser's Presets tab also lists the presets of your plug-ins, with each plug-in's own logo and tidy names.
 v1.856 Settings has a Shortcuts tab: your own keyboard with what is on every key, and every command with its keys, which you change with a click.
@@ -13,6 +17,7 @@ v1.856 Settings are easier to read: every setting is one clear line, with its pi
 v1.856 Right-click the metronome for its settings: volume, sound, count-in and a tap tempo pad. Advanced opens accents for every beat, clicks between the beats, levels and silent bars to practise. The right-click on the tempo has tap tempo too.
 v1.856 Give your mouse more tools: hold a key or use any other button of your mouse, as many as you like, in Settings, Shortcuts, Mouse tools.
 v1.856 MPE keyboards and pads: every finger bends and presses its own note, live and in recordings. Switch on MPE Input in Settings, Record and MIDI. Two small lights in the bar show MIDI coming in and going out.
+v1.856 The Ableton Push lights up when you switch it on while Fortuan is open.
 v1.856 The note editor's ruler has the same yellow loop as the arrangement: draw it, pull its ends, move it, click it on or off.
 v1.856 The loop in the ruler is calmer: a soft band that fills as it plays, a small flag at each end and no shade over your tracks any more. Point at an end and it lights up through all tracks. Its colour is in Settings, Arrange: yellow, light grey or bright blue.
 v1.856 Right-click any dial in ms, seconds or Hz and pick a note length, straight, dotted or triplet; the dial then shows it, for example 1/8D, and stays in time when you change the tempo.

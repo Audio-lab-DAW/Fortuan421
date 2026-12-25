@@ -296,6 +296,48 @@ void mpeChecks(const std::string& out) {
 }
 }  // namespace
 
+// A Push that is switched on while the app is open: its ports come one by one, and it is still starting up itself
+static void switchOnChecks() {
+  Fake model;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, nullptr, [&] { return now; });
+  auto advance = [&](double dt) {
+    const double end = now + dt;
+    for (int guard = 0; guard < 10000; guard++) {
+      const double due = hub.nextDue();
+      if (due < 0 || due > end) break;
+      now = std::max(now, due);
+      hub.tick();
+    }
+    now = end;
+  };
+  const MidiPort in{"in:p1", "Ableton Push Live Port", "Ableton", true, false}, outp{"out:p1", "Ableton Push Live Port", "Ableton", false, false};
+  auto hellos = [&] { int n = 0; for (auto& s : m.sent) n += s.b.size() == 9 && s.b[4] == 0x62; return n; };
+
+  MidiPort noName = in;
+  noName.name = "";
+  m.setPorts({noName});
+  check(!hub.push(), "switched on: a port without a name yet is no Push");
+  m.setPorts({in});
+  check(hub.push() && count(m, 0x90) == 0, "its input has its name: the Push profile, nothing can light up yet");
+  m.setPorts({in, outp});
+  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "its output comes a moment later: hello and every pad");
+  m.sent.clear();
+  m.setPorts({in, outp});
+  check(m.sent.empty(), "the same ports again: nothing is started twice");
+  advance(1.1);
+  check(hellos() == 1 && count(m, 0x90) >= 64 && lineMsg(m, 0).size() > 60, "a second later everything is said again (it was still starting up)");
+  advance(10);
+  check(hellos() == 3, "three times in all, then never again");
+  m.setPorts({});
+  check(!hub.push(), "switched off: gone");
+  m.sent.clear();
+  m.setPorts({in, outp});
+  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "switched on again: lit again");
+}
+
 int pushAppChecks(const std::string& out);  // push_app_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
@@ -1106,6 +1148,7 @@ int main(int argc, char** argv) {
   check(dark == 64 && !hub.push(), "every pad dark, profile gone");
   check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
 
+  switchOnChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");
