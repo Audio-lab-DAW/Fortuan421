@@ -14,7 +14,7 @@ static const FxCat kFxCats[] = {
   // creative devices, group Time
   {"Time & glitch", {"abac"}},
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba", "obsid"}},
+  {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
@@ -26,6 +26,7 @@ static const FxDef kFxDefs[] = {
   {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
   {"obsid", "Obsidian", "Obsid", {}},
+  {"serp", "Serpent", "Serp", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},

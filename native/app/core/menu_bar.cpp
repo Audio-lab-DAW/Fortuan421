@@ -243,6 +243,7 @@ const BarLine kBar[] = {
     item("Abacus", "fx.abac.add"),  // creative devices, group Time
     item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     item("Obsidian", "fx.obsid.add"),
+    item("Serpent", "fx.serp.add"),
     line(),
     item("Device from a File…", "device.import"),
     end(),
