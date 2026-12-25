@@ -169,7 +169,7 @@ const std::vector<SkColor>& sectionColors() {
 std::vector<Pt> relayPoints(std::vector<Pt> p, const std::vector<TimeSeg>& segsIn) {
   if (p.empty()) return p;
   const std::vector<TimeSeg> segs = byPlace(joined(segsIn));
-  // a dot at every edge that falls between two dots; a bent or shaped line there becomes short straight ones first
+  // a dot at every edge that falls between two dots; a bent or shaped line keeps its course there (cutLine)
   std::vector<double> edges;
   for (const TimeSeg& s : segs) for (double e : {s.a, s.b}) if (e > 0 && e < kSongEnd / 2) edges.push_back(e);
   auto isEdge = [&](double b) { return std::any_of(edges.begin(), edges.end(), [&](double e) { return std::fabs(e - b) < 1e-6; }); };
@@ -183,22 +183,7 @@ std::vector<Pt> relayPoints(std::vector<Pt> p, const std::vector<TimeSeg>& segsI
     if (in.empty()) { put(p[i], false); continue; }
     std::sort(in.begin(), in.end());
     in.erase(std::unique(in.begin(), in.end(), [](double x, double y) { return std::fabs(x - y) < 1e-6; }), in.end());
-    std::vector<Pt> run;
-    if (p[i].s.empty() && p[i].c == 0) run = {p[i], p[i + 1]};
-    else if (p[i].s.empty()) {
-      for (int k = 0; k <= 32; ++k) { Pt x; x.b = p[i].b + (p[i + 1].b - p[i].b) * k / 32; x.v = p[i].v + (p[i + 1].v - p[i].v) * crvF(k / 32.0, p[i].c); run.push_back(x); }
-    } else run = bake({p[i], p[i + 1]});
-    run.front().raw = p[i].raw;
-    run.front().r = p[i].r;
-    const std::vector<Pt> flat = run;
-    for (double e : in) {
-      if (std::any_of(run.begin(), run.end(), [&](const Pt& x) { return std::fabs(x.b - e) < 1e-6; })) continue;
-      Pt x;
-      x.b = e;
-      x.v = ptsAt(flat, e, 0);
-      run.push_back(x);
-    }
-    std::stable_sort(run.begin(), run.end(), [](const Pt& x, const Pt& y) { return x.b < y.b; });
+    const std::vector<Pt> run = cutLine(p[i], p[i + 1], in);
     for (size_t k = 0; k + 1 < run.size(); ++k) put(run[k], k > 0 && isEdge(run[k].b));
   }
   std::vector<Pt> r;
