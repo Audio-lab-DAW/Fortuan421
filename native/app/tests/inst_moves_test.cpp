@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
       settle(.3);
       dev::Heard::motion = true;
     }
-    if (began) check(same(rest, look(pic)), name + ": and looks as before the song");
+    if (began && d.type != "carou") check(same(rest, look(pic)), name + ": and looks as before the song");  // Carousel keeps the notes that were played last
     std::printf("%-10s moving %.2f ms  still %.2f ms  %.0f a second\n", name.c_str(), ms, cost(5), fps);
     std::fflush(stdout);
     ++moved;
