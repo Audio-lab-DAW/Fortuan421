@@ -170,7 +170,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Night on / off |  | `view.night` |
 | Browser on / off | Cmd/Ctrl+Alt+B / Cmd/Ctrl+Alt+5 | `view.browser` |
 | Samples on / off |  | `view.samples` |
-| Stash on / off |  | `view.stash` |
 | All presets on / off |  | `view.presets` |
 | Your library on / off |  | `view.library` |
 | Favourites on / off |  | `view.favourites` |
@@ -285,7 +284,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate clip | Cmd/Ctrl+D (arrangement) | `clip.duplicate` |
 | Split clip at the playhead (with a time range: at its edges) | Cmd/Ctrl+E / Shift+S | `clip.split` |
 | Join the selected clips and fill the gaps | Cmd/Ctrl+J (arrangement) | `clip.glue` |
-| Stash the selected clips |  | `clip.stash` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |
 | Note on the selected clip |  | `clip.note` |
@@ -575,7 +573,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Forget the notes played so far |  | `capture.forget` |
 | Go to start | Home | `transport.home` |
 | Stop |  | `transport.stop` |
-| Cycle (loop) on / off | L | `transport.loop` |
+| Cycle (loop) on / off | L / Shift+L | `transport.loop` |
 | Metronome | O | `transport.metronome` |
 | Count-in on / off |  | `transport.countIn` |
 | Tap tempo |  | `transport.tapTempo` |
@@ -676,39 +674,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Bounce in place… |  | `clip.bounce` |
 | Consolidate… |  | `clip.consolidate` |
 | Slice to drum pads |  | `clip.toDrumPads` |
-
-## Live
-
-| Command | Key | Id |
-|---|---|---|
-| Live: the part you are in goes round until you choose another | Shift+L | `live.on` |
-| Live: play part 1 |  | `live.part.1` |
-| Live: play part 2 |  | `live.part.2` |
-| Live: play part 3 |  | `live.part.3` |
-| Live: play part 4 |  | `live.part.4` |
-| Live: play part 5 |  | `live.part.5` |
-| Live: play part 6 |  | `live.part.6` |
-| Live: play part 7 |  | `live.part.7` |
-| Live: play part 8 |  | `live.part.8` |
-| Live: play part 9 |  | `live.part.9` |
-| Live: the next part |  | `live.next` |
-| Live: the part before |  | `live.prev` |
-| Live: stay in this part |  | `live.cancel` |
-| Live: hold the selected track in its part |  | `live.hold` |
-| Live: let go of every held track |  | `live.release` |
-| Live: a part takes over on the next bar |  | `live.when.bar` |
-| Live: a part takes over on the next beat |  | `live.when.beat` |
-| Live: a part takes over at the end of the part |  | `live.when.end` |
-| Live: a part takes over at once |  | `live.when.now` |
-| Live: new empty part of 4 bars beside the song |  | `live.new.4` |
-| Live: new empty part of 8 bars beside the song |  | `live.new.8` |
-| Live: new empty part of 16 bars beside the song |  | `live.new.16` |
-| Live: copy this part beside the song |  | `live.copy` |
-| Live: this part goes round until you choose another |  | `live.times.0` |
-| Live: this part plays 1 time, then the next |  | `live.times.1` |
-| Live: this part plays 2 times, then the next |  | `live.times.2` |
-| Live: this part plays 4 times, then the next |  | `live.times.4` |
-| Live: stop after this part instead of the next one |  | `live.thenStop` |
 
 ## Mixer
 
@@ -835,4 +800,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-751 commands.
+721 commands.
