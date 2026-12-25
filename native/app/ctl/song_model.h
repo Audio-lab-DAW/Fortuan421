@@ -110,9 +110,11 @@ class SongModel : public Model {
   void launchScene(int scene) override;
   void stopTrack(int track) override;
   CLive live() override;
-  std::vector<CLivePad> livePads(int track) override;
-  std::string livePadTap(int track, int pad) override;
-  std::string livePage(int page) override;
+  CLiveRow liveRow(int track) override;
+  void setLive(bool on) override;
+  std::string livePart(int part, bool copy) override;
+  void liveHold(int track) override;
+  void nextSong() override { run("set.next"); }
   CList browse(int kind, int level, const std::vector<int>& path) override;
   std::vector<int> browseStart(int kind, int device, int row) override;
   void browseAdd(int kind, const std::vector<int>& path) override;
@@ -131,8 +133,6 @@ class SongModel : public Model {
   std::string fTurned;                         // the clip whose start, length or repeats a knob is turning
   std::string stepClip(int track, bool make);  // the MIDI clip the step lane edits ("" none)
   bool applyPreset(const std::vector<int>& path, bool live);
-  std::string fLiveSel;                        // the clip that was selected last, and each track's last one: what an empty Live pad gets
-  std::map<std::string, fm::Value> fLiveClip;
   ui::ArrangeScreen& fArr;
   int fRoot = 0, fScale = 1;                   // fScale: index into pr::scales()
   // devices(): the last answer, while the song has not changed (asked several times per repaint)

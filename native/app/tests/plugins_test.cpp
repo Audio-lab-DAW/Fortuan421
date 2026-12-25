@@ -917,6 +917,8 @@ int main(int argc, char** argv) {
     }
     gEngine->onEvent(R"({"ev":"scan","done":1,"all":2,"name":"Bloom"})");
     check(r.findAny("Looking for plug-ins") && r.findAny("1 of 2  \xC2\xB7  Bloom"), "Settings: a running look shows how far it is");
+    check(r.findAny("moving sign") != nullptr, "Settings: a radar turns while it looks");
+    r.shot("settings-plugins-looking");
     r.settle();
     check(r.findAny("4 plug-ins are ready") != nullptr, "Settings: then what it found");
     check(press("Show") && r.findAny("Old"), "Settings: the Intel-only ones on a click");

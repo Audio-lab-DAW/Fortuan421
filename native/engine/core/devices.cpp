@@ -49,6 +49,7 @@
 #include "dev_abac.h"    // Abacus
 #include "dev_colib.h"   // Colibri
 #include "dev_bsig.h"    // Bad Signal
+#include "dev_pcard.h"   // Punch Card
 #include "dev_thrt.h"    // Throat
 // ---- end group Time ----
 #include "dev_tala.h"    // G3 spectrum: Talavera
@@ -187,6 +188,7 @@ void registerCoreDevices() {
     deviceRegistry()["abac"] = mk<abac::Abacus>();
     deviceRegistry()["colib"] = mk<colib::Colibri>();
     deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
+    deviceRegistry()["pcard"] = mk<pcard::PunchCard>();
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)

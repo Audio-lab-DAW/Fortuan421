@@ -16,6 +16,7 @@
 #include "spectral/view.h"
 #include "ai/ai.h"
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "core/live_parts.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -509,7 +510,12 @@ void testMidi(Rig& R) {
   R.run("m1", "Bounce to audio");
   R.settle();
   check(R.findTop("Bounce to audio"), "Bounce to audio opens its window");
-  R.wait();
+  {
+    auto sign = [&] { return R.A && R.findTop("moving sign") ? static_cast<ui::SignView*>(R.findTop("moving sign")) : nullptr; };
+    if (sign() && sign()->running()) { check(sign()->sign() == ui::Sign::Press, "a record press works while it renders"); R.shot("window_bounce_renders"); }
+    R.wait();
+    check(!sign() || !sign()->running(), "the press is gone when the bounce is there");
+  }
   R.shot("window_bounce");
   const size_t tr = S->tracks.size();
   R.click("New track below");
@@ -833,7 +839,13 @@ void testWindows(Rig& R) {
   R.run("c2", "Convert to MIDI…");
   R.settle();
   check(R.findTop("Convert to MIDI"), "Convert to MIDI opens");
+  auto sign = [&] { return static_cast<ui::SignView*>(R.findTop("moving sign")); };
+  if (!R.findTop("4 notes")) {  // a short clip may be heard already
+    check(sign() && sign()->sign() == ui::Sign::Roll && sign()->running(), "a piano roll runs while it listens");
+    R.shot("window_midi_listens");
+  }
   check(R.until([&] { return R.findTop("4 notes") != nullptr; }, 20), "and hears 4 notes");
+  check(!sign() || (sign()->hidden() && !sign()->running()), "then the piano roll is gone");
   R.shot("window_midi");
   const int pv = R.A->engine().previewsPlayed;
   R.click("▶ MIDI");

@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -271,6 +273,8 @@ bool entryOf(const fs::directory_entry& e, Entry& out) {
   else if (smp::isAudioFile(out.name)) out.kind = Entry::Audio;
   else return false;
   out.path = str(e.path());
+  if (const auto t = e.last_write_time(ec); !ec)
+    out.at = std::chrono::duration_cast<std::chrono::seconds>(t - fs::file_time_type::clock::now() + std::chrono::system_clock::now().time_since_epoch()).count();
   if (out.kind != Entry::Folder) { const auto n = e.file_size(ec); out.size = ec ? 0 : (uint64_t)n; }
   return true;
 }
@@ -296,6 +300,29 @@ Listing listFolder(const std::string& dir) {
   }
   inOrder(L.items);
   return L;
+}
+
+// the first ten minutes at most: enough to see what it is
+SoundPeek peekSound(const std::string& path) {
+  SoundPeek P;
+  smp::Pcm a;
+  if (!smp::decodeFile(path, a, 600) || a.L.empty()) return P;
+  P.ok = true;
+  P.sr = a.sr;
+  P.ch = a.ch;
+  P.secs = (double)std::max<int64_t>(a.frames, (int64_t)a.L.size()) / a.sr;
+  constexpr size_t kSteps = 160;
+  std::vector<float> v(kSteps, 0.f);
+  float most = 1e-9f;
+  for (size_t s = 0; s < kSteps; ++s) {
+    for (size_t i = s * a.L.size() / kSteps; i < (s + 1) * a.L.size() / kSteps; ++i) v[s] = std::max({v[s], std::fabs(a.L[i]), a.R.size() > i ? std::fabs(a.R[i]) : 0.f});
+    most = std::max(most, v[s]);
+  }
+  for (float x : v) {
+    const int q = std::clamp((int)std::lround(std::sqrt(x / most) * 35), 0, 35);
+    P.peaks += (char)(q < 10 ? '0' + q : 'a' + q - 10);
+  }
+  return P;
 }
 
 SongPeek peekSong(const std::string& path) {
@@ -460,6 +487,14 @@ void Scanner::peek(const std::string& path, Alive alive, std::function<void(Song
   run([this, path, alive, done] {
     if (!alive->load()) return;
     auto P = std::make_shared<SongPeek>(peekSong(path));
+    post([alive, done, P] { if (alive->load()) done(std::move(*P)); });
+  });
+}
+
+void Scanner::sound(const std::string& path, Alive alive, std::function<void(SoundPeek)> done) {
+  run([this, path, alive, done] {
+    if (!alive->load()) return;
+    auto P = std::make_shared<SoundPeek>(peekSound(path));
     post([alive, done, P] { if (alive->load()) done(std::move(*P)); });
   });
 }

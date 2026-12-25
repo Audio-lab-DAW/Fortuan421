@@ -347,12 +347,12 @@ int main(int argc, char** argv) {
             "Add a saved rack: a rack with its two chains at the end of the track");
       // the effects inside Serpent
       const dev::DeviceDef* se = dev::Catalog::get().fx("serp");
-      const dev::Preset* rooms = nullptr;
-      for (auto& p : se->presets) if (p.id == "rooms") rooms = &p;
+      const dev::Preset* worn = nullptr;
+      for (auto& p : se->presets) if (p.id == "worn") worn = &p;
       S->editTrack(t, "Add Serpent", [&](Value& tr) {
         std::vector<Value> L;
         for (size_t k = 0; k < tr.get("fx").size(); ++k) L.push_back(tr.get("fx").at(k));
-        L.push_back(dev::newDevice(*se, "snake", *rooms));
+        L.push_back(dev::newDevice(*se, "snake", *worn));
         tr = fm::objWith(tr, fm::key("fx"), fm::makeArr(std::move(L)));
         return true;
       });
@@ -364,9 +364,9 @@ int main(int argc, char** argv) {
       settle(0.3);
       check(rest::findSheet("serpent") != nullptr, "a click on Serpent opens the window with the effects inside");
       const Value ch = D->fxList(tid, "snake", "ch");
-      check(ch.size() == 1 && ch.at(0).get("fx").size() == 1, "it holds the hall of the preset");
+      check(ch.size() == 1 && ch.at(0).get("fx").size() == 1, "it holds the chorus of the preset");
       if (ch.size()) {
-        const Value hall = ch.at(0).get("fx").at(0), louder = fm::objWith(hall, fm::key("p"), fm::objWith(hall.get("p"), fm::key("mix"), Value::num(77)));
+        const Value inside = ch.at(0).get("fx").at(0), louder = fm::objWith(inside, fm::key("p"), fm::objWith(inside.get("p"), fm::key("mix"), Value::num(77)));
         check(D->setFxList(tid, "snake", "ch", fm::makeArr({fm::objWith(ch.at(0), fm::key("fx"), fm::makeArr({louder}))})), "a dial inside is turned");
         settle(0.8);
         const Value F = S->trackValue(t).get("fx");

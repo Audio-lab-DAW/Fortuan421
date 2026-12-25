@@ -50,21 +50,31 @@ class CaptureButton : public WebButton {
   explicit CaptureButton(std::function<void()> click);
   // the phrase waiting to be captured; held = a key is still down, so it grows
   std::function<std::vector<BarNote>(bool* held)> read;
+  // what Capture keeps the sound of, and the input's highest level since the last look (asked for only while it keeps the input)
+  enum Keeps { NoSound, Mix, Input };
+  std::function<Keeps()> keeps;
+  std::function<float()> inputPeak;
   void refresh();
+  void mixLevel(float peak) { if (peak >= kHeard && keeps && keeps() == Mix) came(); }  // the master's level, as the meters bring it
+  void listen();                                                                        // another choice of what is kept
   int count() const { return (int)fNotes.size(); }
   void paint(SkCanvas* c, const Ctx& x) override;
-  void wake(double) override { refresh(); }
-  bool tick(double now) override;  // its reel turns while notes come in and a second after
+  void wake(double) override { refresh(); fListens = false; listen(); }
+  void stilled() override { fListens = fTurns = false; fRun.rest(); }
+  bool tick(double now) override;  // its reel turns only while a key is held or sound comes in (Ilja, 25 Dec 2026)
   double turned() const { return fRun.turned(); }
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
  private:
   static constexpr float kSignH = 15;
+  static constexpr float kHeard = 0.002f;  // -54 dBFS: quieter is no stretch of sound either (midiwin::SoundBuffer::parts)
+  static constexpr double kLast = 0.4;     // a short note still shows, and the reel does not stutter between two looks
+  void came() { fCame = true; if (!fTurns) { fTurns = true; animate(); } }
   SkRect signBox() const;
   std::vector<BarNote> fNotes;
   SignRun fRun;
   double fUntil = 0;
-  bool fCame = false;
+  bool fCame = false, fTurns = false, fListens = false;
 };
 
 }  // namespace fn::ui

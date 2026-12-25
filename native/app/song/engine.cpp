@@ -19,6 +19,7 @@ namespace fn::song {
 namespace {
 EngineFactory gFactory = nullptr;
 bool gSimMeters = false;
+std::string gSimNext;
 double gSimTake = 1, gSimEarly = 0;
 std::function<void(const std::string&)> gSimLines;
 std::function<void(const std::string&, double, al::mm::Result&)> gSimMeasure;
@@ -238,7 +239,41 @@ class SimEngine : public Engine {
     return fPlaying ? b : NAN;
   }
   double bpm() const override { return fBpm; }
-  void step() { al::partClock(fLive, fLiveCfg, kQ); if (fPlaying) al::partWent(fLive, kQ); }
+  void step() {
+    al::partClock(fLive, fLiveCfg, kQ);
+    if (fPlaying && fLive.rest && fNextState.state == NextSong::Ready && fLive.id == fNextState.id) takeNext();
+    if (fPlaying) al::partWent(fLive, kQ);
+  }
+  // the set list: ready at the second look, and the change is where the playing song comes to rest for it
+  void prepareNext(const NextScene& n) override {
+    fNext = n;
+    fNextState = {NextSong::Loading, n.start.id, false, false, ""};
+    fNextLooks = 0;
+  }
+  void dropNext() override { if (fNextState.state != NextSong::Taken) fNextState = {}; }
+  NextSong nextSong() override {
+    if (fNextState.state == NextSong::Loading && ++fNextLooks > 1) {
+      const bool shares = gSimNext == "shares";
+      fNextState.state = shares ? NextSong::Failed : NextSong::Ready;
+      fNextState.shares = shares;
+    }
+    return fNextState;
+  }
+  void nextShown() override { fNextState = {}; }
+  void takeNext() {
+    loadScene(fNext.scene, fNext.dir, true, nullptr);
+    fMap = fNext.tempo;
+    fLive = {};
+    fLiveCfg = {};
+    fHeld.clear();
+    setParts(fNext.start);
+    fLive.pos = fLiveCfg.a;
+    al::partClock(fLive, fLiveCfg, kQ);
+    fNextState.state = NextSong::Taken;
+  }
+  NextScene fNext;
+  NextSong fNextState;
+  int fNextLooks = 0;
   struct Held { long long a = 0, n = 1, base = 0; uint32_t no = 0, round = 1; };
   std::map<std::string, Held> fHeld;
   al::PartNow fLive;
@@ -516,6 +551,7 @@ class SimEngine : public Engine {
 
 std::unique_ptr<Engine> makeSimEngine() { return std::make_unique<SimEngine>(); }
 void setSimMeters(bool on) { gSimMeters = on; }
+void setSimNext(const std::string& how) { gSimNext = how; }
 void setSimTakeSeconds(double s) { gSimTake = s; }
 void setSimEarly(double s, std::function<void(const std::string&)> lines) { gSimEarly = s; gSimLines = std::move(lines); }
 void setSimMeasure(std::function<void(const std::string&, double, al::mm::Result&)> f) { gSimMeasure = std::move(f); }

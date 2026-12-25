@@ -19,6 +19,7 @@
 #include "ai/studio.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "frame/axolotl.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -1154,10 +1155,17 @@ int main(int argc, char** argv) {
       std::printf("split: quick picked\n");
       if (go && go->onClick) go->onClick();
       std::printf("split: started\n");
+      auto* sign = static_cast<ui::SignView*>(byText(sp, "moving sign"));
+      check(sign && sign->hidden(), "Split sheet: no sign before the work");
       r.waitJobs(60);
       // the split runs as chained jobs (read, split, write): the pool can be idle for a moment between them
       for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(0.2);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
+      check(sign && sign->hidden() && !sign->running(), "Split sheet: the prism is gone when the stems are there");
+      sign->work(ui::Sign::Prism, 0.6f);
+      r.settle();
+      r.shot("split-prism");
+      sign->rest();
       r.settle();
       r.shot("split-listen");
       if (!songPath.empty() && ai->bridge.song()) {

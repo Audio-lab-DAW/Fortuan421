@@ -14,6 +14,7 @@
 #include "arrange/arrange.h"
 #include "cmds/track_menu.h"
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "devices/dock.h"
 #include "files/audio.h"
 #include "include/core/SkCanvas.h"
@@ -413,9 +414,16 @@ int main(int argc, char** argv) {
     shot("freeze-question");
     check(app->ui().layers().size() >= 1 && !cmds::freezing(), "Freeze asks: with or without the effects");
     app->key({true, false, Key::Enter, 0});  // With effects
+    const std::string fzId = S->tracks[fz].id;
+    check(A->trackSign(fzId).on && A->trackSign(fzId).sign == ui::Sign::Crystal, "an ice crystal stands in its header while it is frozen");
+    A->view().y0 = A->rowTop(fz);
+    A->viewChanged();
+    settle();
+    if (A->trackSign(fzId).on) shot("freezing");
     check(wait([&] { return S->tracks[fz].frozen; }, 60), "the track is frozen");
     settle();
     check(S->tracks[fz].clips.size() == 1 && !S->tracks[fz].clips[0].midi && S->tracks[fz].fx.empty() && !cmds::freezing(), "it plays one recording, its effects are in it");
+    check(!A->trackSign(fzId).on, "the crystal is gone");
     A->view().y0 = A->rowTop(fz);
     A->selectTrack(fz);
     A->viewChanged();

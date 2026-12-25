@@ -8,6 +8,7 @@
 
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
+#include "devices/browser_list.h"
 #include "song/song.h"
 
 namespace fn::ui {
@@ -25,6 +26,8 @@ class StashPage : public View {
   void songChanged();                              // another song, or an edit: read again when the Stash is not the same
   TextField* searchField() const { return fSearch; }
   void setQuery(const std::string& q);
+  void setLook(const dev::BrowseLook& l);          // the Browser's view (devices/browse_look.h): tiles, larger ones, or a List
+  dev::ViewSwitch* viewSwitch() const { return fSwitch; }
 
   // ---- what the menu and the keys do
   void listen(const std::string& id);              // the same one again = stop
@@ -52,6 +55,8 @@ class StashPage : public View {
   TextField* fSearch;
   Label* fStatus;
   Button* fEmpty;
+  dev::ViewSwitch* fSwitch;
+  dev::TableHead* fHead;
   ScrollView* fScroll;
   StashGrid* fGrid;
 };

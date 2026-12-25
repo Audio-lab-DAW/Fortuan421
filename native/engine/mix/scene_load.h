@@ -19,6 +19,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <sstream>
 
 namespace al {
@@ -303,8 +304,9 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
     };
     std::function<bool(const JValue&, std::unique_ptr<Chain>&, ChainMade&)> chainOne = [&](const JValue& d, std::unique_ptr<Chain>& ch, ChainMade& made) -> bool {
         static std::vector<std::unique_ptr<AppRandom>> rnds;   // the app's RND() as the reference seeded it per device (task NB-N3i)
+        static std::mutex rndM;   // the next song of a set is read on a thread of its own
             g.ctx.appRandom = nullptr;
-            if (d["seed"].t == JValue::String) { rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
+            if (d["seed"].t == JValue::String) { std::lock_guard<std::mutex> rl(rndM); rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
             else if (!opt.seed.empty()) {   // by the device's id: a stem gets the numbers the full mix got
                 const JValue& id = d["id"];
                 const std::string who = id.t == JValue::String ? id.s : id.t == JValue::Number ? std::to_string(id.num(0)) : "#" + std::to_string(g.seeded.size());

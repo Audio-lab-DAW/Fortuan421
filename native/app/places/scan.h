@@ -27,6 +27,7 @@ struct Entry {
   enum Kind : uint8_t { Folder, Audio, Song } kind = Folder;
   std::string name, path;
   uint64_t size = 0;
+  int64_t at = 0;     // when it was changed, seconds since 1970; 0 = not known
   std::string where;  // a search result: the folder it lies in, from the place the search began
 };
 
@@ -56,6 +57,15 @@ struct SongPeek {
 };
 SongPeek peekSong(const std::string& path);
 
+// a sound looked at without playing it
+struct SoundPeek {
+  bool ok = false;
+  double secs = 0, sr = 0;
+  int ch = 0;
+  std::string peaks;  // its wave, a character 0..z for each step (devices/browser_list.h)
+};
+SoundPeek peekSound(const std::string& path);
+
 // a place the Files tab offers at its left
 struct Place {
   std::string id;    // "recent", or its path
@@ -73,6 +83,7 @@ class Scanner {
   using Alive = std::shared_ptr<std::atomic<bool>>;
   void list(const std::string& dir, Alive alive, std::function<void(Listing)> done);
   void peek(const std::string& path, Alive alive, std::function<void(SongPeek)> done);
+  void sound(const std::string& path, Alive alive, std::function<void(SoundPeek)> done);
   void picture(const std::string& path, int width, Alive alive, std::function<void(sk_sp<SkImage>)> done);
   // every folder, sound and song under root whose name holds all words of the query: in batches, `last` with the final one.
   // A newer search ends the one before
