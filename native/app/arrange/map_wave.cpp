@@ -255,7 +255,7 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
   paint.setAntiAlias(false);
   auto rect = [&](float y0, float y1, SkColor col) { paint.setColor(col); c->drawRect(SkRect::MakeLTRB(x0, y0, x0 + w, y1), paint); };
   const float mid = std::floor(h / 2), A = mid * 0.94f;
-  constexpr SkColor kGrey = 0xffb9bcc4;
+  constexpr SkColor kGrey = 0xffb9bcc4;  // colour: the Map is a dark screen in every theme
   auto heat = [&](float v) {
     const int step = std::min(15, (int)(std::pow(std::max(0.f, v), 0.7f) * 16));
     return mono ? kGrey : HistoryView::heatColor((step + 0.5f) / 16);
@@ -275,7 +275,7 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
     }
     auto both = [&](float u, float d, SkColor col) { rect(mid - u * A, mid + std::max(1.f, d * A), col); };
     if (style == Bands) {  // the tallest behind, so every part shows
-      struct { float v; SkColor c; } b[3] = {{q.lo, mono ? 0xff6b6e76 : 0xffff6a4d}, {q.md, mono ? 0xff9a9da5 : 0xffe9c04a}, {q.hi, mono ? 0xffe4e4e6 : 0xff52d6c8}};
+      struct { float v; SkColor c; } b[3] = {{q.lo, mono ? 0xff6b6e76 : 0xffff6a4d}, {q.md, mono ? 0xff9a9da5 : 0xffe9c04a}, {q.hi, mono ? 0xffe4e4e6 : 0xff52d6c8}};  // colour: the Map is a dark screen in every theme
       std::sort(std::begin(b), std::end(b), [](auto& m, auto& n) { return m.v > n.v; });
       for (auto& k : b) both(std::min(1.f, k.v), std::min(1.f, k.v), k.c);
     } else if (style == Sides) {
@@ -283,13 +283,13 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
       rect(mid + 1, mid + 1 + std::min(1.f, q.r) * A, heat(calm(&Col::r)));
     } else {
       both(up, dn, faint);
-      both(body, body, style == Plain ? (mono ? kGrey : 0xff6ea2ff) : heat(calm(&Col::rms) * 1.5f));
+      both(body, body, style == Plain ? (mono ? kGrey : 0xff6ea2ff) : heat(calm(&Col::rms) * 1.5f));  // colour: the Map is a dark screen in every theme
     }
     mark();
     return;
   }
   rect(mid, mid + 1, SkColorSetARGB(18, 255, 255, 255));  // the centre line, only where there is sound history
-  const SkColor col = mono ? 0xffe8ecf4 : heat(calm(&Col::a));
+  const SkColor col = mono ? 0xffe8ecf4 : heat(calm(&Col::a));  // colour: the Map is a dark screen in every theme
   auto yT = [&](const Col& v) { return mid - std::min(1.f, v.mx) * A; };
   auto yB = [&](const Col& v) { return mid - std::max(-1.f, v.mn) * A; };
   const float t = yT(q), b = yB(q);
@@ -297,7 +297,7 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
     // the edge of the average level: the peaks of a loud song would only draw a frame
     auto up = [&](const Col& v) { return std::round(std::min(1.f, v.rms * 1.24f) * A); };
     const float u = up(q), v = p.has ? up(p) : u, lo = std::min(u, v), hi = std::max(u, v);
-    const SkColor k = mono ? 0xffe8ecf4 : heat(calm(&Col::rms) * 1.5f);
+    const SkColor k = mono ? 0xffe8ecf4 : heat(calm(&Col::rms) * 1.5f);  // colour: the Map is a dark screen in every theme
     rect(mid - hi - w, mid - lo + w * 0.5f, k);
     rect(mid + lo - w * 0.5f, mid + hi + w, k);
   } else if (cpp < 1.2) {  // one curve
@@ -493,7 +493,7 @@ const char* MapSpectrum::styleSub(int s) {
   return n[std::clamp(s, 0, kStyles - 1)];
 }
 SkColor MapSpectrum::pitchColor(float u) {
-  static constexpr struct { float at; SkColor c; } k[] = {{0, 0xffff5f46}, {0.2f, 0xffff8a1f}, {0.38f, 0xffffd23f}, {0.56f, 0xff3ecf8e}, {0.74f, 0xff25b8e8}, {0.88f, 0xff5b8cff}, {1, 0xffb583ff}};
+  static constexpr struct { float at; SkColor c; } k[] = {{0, 0xffff5f46}, {0.2f, 0xffff8a1f}, {0.38f, 0xffffd23f}, {0.56f, 0xff3ecf8e}, {0.74f, 0xff25b8e8}, {0.88f, 0xff5b8cff}, {1, 0xffb583ff}};  // colour: low to high, the same in every theme
   u = std::clamp(u, 0.f, 1.f);
   int i = 1;
   while (i < 6 && u > k[i].at) ++i;
@@ -681,7 +681,7 @@ void MapSpectrum::paintRef(SkCanvas* c, const Ctx& x, float W, const std::functi
   }
   if (n < 4) return;
   for (size_t i = 0; i < p.size(); ++i) p[i].fY = Y(v[i] + (float)(d / n));
-  const SkColor col = mono ? 0xffffffff : 0xffff7ac6;
+  const SkColor col = mono ? 0xffffffff : 0xffff7ac6;  // colour: the Map is a dark screen in every theme
   polyline(c, p, 1.2f, col);
   SkFont f = x.text.mono();
   f.setSize(9);
@@ -712,7 +712,7 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   const std::vector<float>& m = fT[0].avg;
-  auto pitch = [&](size_t i, size_t n) { return mono ? 0xffd5d7dc : pitchColor(n > 1 ? (float)i / (float)(n - 1) : 0); };
+  auto pitch = [&](size_t i, size_t n) { return mono ? 0xffd5d7dc : pitchColor(n > 1 ? (float)i / (float)(n - 1) : 0); };  // colour: the Map is a dark screen in every theme
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, y0, W, H));
   auto runs = [&](const std::vector<float>& v, const std::function<void(const std::vector<SkPoint>&, size_t)>& draw) {
@@ -752,12 +752,12 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
       float v = kFloor, hd = kFloor;
       const size_t a = (size_t)(px / W * (float)m.size()), z = std::min(m.size(), (size_t)((px + step) / W * (float)m.size()) + 1);
       for (size_t i = a; i < z; ++i) { v = std::max(v, m[i]); hd = std::max(hd, fT[0].held[i]); }
-      const SkColor col = mono ? 0xffb9bcc4 : pitchColor(px / (W - step));
+      const SkColor col = mono ? 0xffb9bcc4 : pitchColor(px / (W - step));  // colour: the Map is a dark screen in every theme
       if (v > -130) c->drawRect(SkRect::MakeLTRB(px + 1, std::min(H, Y(v)), px + step - 1, H), fillP(col));
       if (hold && hd > -130) c->drawRect(SkRect::MakeXYWH(px + 1, Y(hd) - 1, step - 2, 1), fillP(withAlpha(col, 0.7f)));
     }
   }
-  if (style == Sides) runs(fSide.avg, [&](const std::vector<SkPoint>& r, size_t) { polyline(c, r, 1.2f, mono ? 0xff8a8d95 : 0xffff8a1f); });
+  if (style == Sides) runs(fSide.avg, [&](const std::vector<SkPoint>& r, size_t) { polyline(c, r, 1.2f, mono ? 0xff8a8d95 : 0xffff8a1f); });  // colour: the Map is a dark screen in every theme
   for (size_t i = fT.size(); i-- > 0;) {
     const Trace& t = fT[i];
     if (t.avg.empty() || (style == Bars && !i)) continue;
@@ -772,15 +772,15 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
     }
     // the curve: a band of triangles, not a stroked path (arrange/polyline.h: the path took most of this view's time)
     runs(t.avg, [&](const std::vector<SkPoint>& r, size_t from) {
-      if (i) polyline(c, r, 1, withAlpha(mono ? 0xff9a9da5 : t.src.color, 0.85f));
-      else if (style == Sides) polyline(c, r, 1.3f, mono ? 0xffe4e4e6 : 0xff25b8e8);
+      if (i) polyline(c, r, 1, withAlpha(mono ? 0xff9a9da5 : t.src.color, 0.85f));  // colour: the Map is a dark screen in every theme
+      else if (style == Sides) polyline(c, r, 1.3f, mono ? 0xffe4e4e6 : 0xff25b8e8);  // colour: the Map is a dark screen in every theme
       else polylineOf(c, r.data(), r.size(), 1.3f, [&](size_t q) { return pitch(from + q, t.avg.size()); });
     });
   }
   if (style == Sides && W > 110) {
     f.setSize(9);
-    utf8::draw(c, "Mid", 4, y0 + 10, f, fillP(mono ? 0xffe4e4e6 : 0xff25b8e8));
-    utf8::draw(c, "Side", 28, y0 + 10, f, fillP(mono ? 0xff8a8d95 : 0xffff8a1f));
+    utf8::draw(c, "Mid", 4, y0 + 10, f, fillP(mono ? 0xffe4e4e6 : 0xff25b8e8));  // colour: the Map is a dark screen in every theme
+    utf8::draw(c, "Side", 28, y0 + 10, f, fillP(mono ? 0xff8a8d95 : 0xffff8a1f));  // colour: the Map is a dark screen in every theme
   }
   paintRef(c, x, W, Y);
   c->restore();

@@ -15,8 +15,8 @@
 
 namespace fn::ui {
 namespace {
-constexpr SkColor kGood = 0xff3ecf8e, kMid = 0xffffd23f, kHigh = 0xffff8a1f, kBad = 0xffff5f46, kCool = 0xff4c8dff;
-constexpr SkColor kGrey = 0xffb9bcc4;
+constexpr SkColor kGood = 0xff3ecf8e, kMid = 0xffffd23f, kHigh = 0xffff8a1f, kBad = 0xffff5f46, kCool = 0xff4c8dff;  // colour: good to bad, the same in every theme
+constexpr SkColor kGrey = 0xffb9bcc4;  // colour: the Map is a dark screen in every theme
 float dbOf(float lin) { return lin > 1e-6f ? 20 * std::log10(lin) : -200; }
 // left and right agree: green, no relation: yellow, against each other: red
 SkColor phaseColor(float corr) { return corr >= 0.3f ? kGood : corr >= 0 ? mix(kGood, kMid, corr / 0.3f) : mix(kBad, kMid, std::min(1.f, -corr / 0.3f)); }

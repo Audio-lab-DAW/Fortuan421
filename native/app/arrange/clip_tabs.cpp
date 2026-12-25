@@ -60,7 +60,7 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
     if (strip < 1 && seld) c->drawRect(rim, fillP(head));
     if (strip < 1) {  // the name stands on the body
       const bool bright = 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 150;
-      ink = mix(ink, withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), strip);
+      ink = mix(ink, withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), strip);  // colour: dark or light by the clip under it
     }
     return ink;
   }

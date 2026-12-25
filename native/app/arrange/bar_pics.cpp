@@ -26,8 +26,8 @@ namespace fn::ui {
 namespace {
 
 constexpr float kPi = 3.14159265f, kBps = 2;  // the pictures' own time: two beats a second
-constexpr SkColor kRed = 0xffff6961, kAmber = 0xffe8b64a, kGreen = 0xff3ecf8e;
-constexpr SkColor kCut = 0x01010101;  // no colour: this part of the picture is taken away again
+constexpr SkColor kRed = 0xffff6961, kAmber = 0xffe8b64a, kGreen = 0xff3ecf8e;  // colour: red, amber and green mean the same in every theme
+constexpr SkColor kCut = 0x01010101;  // colour: none; no colour: this part of the picture is taken away again
 
 float clamp01(float x, float a = 0, float b = 1) { return std::clamp(x, a, b); }
 float ease(float x) { x = clamp01(x); return x * x * (3 - 2 * x); }
@@ -267,7 +267,7 @@ PIC(mixShaker)
   p.at(12 + 1.2f * s, 12 - 1.2f * std::fabs(s), 18 + 9 * s, [&] { p.fill("M-2.9-11h5.800v3h-5.800zM-5.600-7.300h11.200l1.300 4.200h-13.800zM-6.300-2.300h12.600L4.500 11h-9z"); });
 }
 PIC(mixBlend)
-  static constexpr SkColor col[3] = {0xff4d82e6, 0xffee5955, 0xff3fbf82};
+  static constexpr SkColor col[3] = {0xff4d82e6, 0xffee5955, 0xff3fbf82};  // colour: three lights that mix
   static constexpr float at[3][2] = {{10.5f, 9}, {19.5f, 9}, {15, 15.5f}};
   for (int i = 0; i < 3; ++i) { SkPaint q = Pen::in(col[i]); q.setBlendMode(SkBlendMode::kScreen); c->drawCircle(at[i][0], at[i][1], 5.6f + 2.6f * (t > 0 ? level(t, i) : 0.5f), q); }
 }
@@ -387,7 +387,7 @@ PIC(autoToy)
 
 PIC(keysPlaying)
   static constexpr int order[4] = {0, 2, 1, 3};
-  for (int i = 0; i < 4; ++i) { const float on = t > 0 && order[(int)std::floor(t * kBps) % 4] == i ? hit(t) : 0; p.bar(1 + i * 7.f, 2 + 1.2f * on, 6, 18.5f + 1.4f * on, 0.6f, on > 0.25f ? SkColor(0xff4c8dff) : ink); }
+  for (int i = 0; i < 4; ++i) { const float on = t > 0 && order[(int)std::floor(t * kBps) % 4] == i ? hit(t) : 0; p.bar(1 + i * 7.f, 2 + 1.2f * on, 6, 18.5f + 1.4f * on, 0.6f, on > 0.25f ? SkColor(0xff4c8dff) : ink); }  // colour: the key that sounds
   for (int i = 0; i < 3; ++i) { p.bar(5 + i * 7.f, 0, 5.2f, 13.5f, 0, face); p.bar(6 + i * 7.f, 2, 3.2f, 10); }
 }
 PIC(keysPlain) p.frame(2, 3.7f, 20, 16.5f, 2.4f); p.draw("M8.7 4.5V19.5M15.3 4.5V19.5", 1.6f); p.bar(6.7f, 4.5f, 3.9f, 8.4f); p.bar(13.3f, 4.5f, 3.9f, 8.4f); }

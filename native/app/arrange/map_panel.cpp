@@ -604,7 +604,7 @@ void ArrMapPanel::rowsClearOfTab() {
 void ArrMapPanel::look() {
   const bool scroll = fSpecV->style == MapSpectrum::Scroll;
   if (fSpecH->hidden() == scroll) { fSpecH->setHidden(!scroll); fSpecV->setHidden(scroll); }
-  fSpecH->setColors(fSpecV->mono ? PicScheme::White : PicScheme::Default, 0xff888888);
+  fSpecH->setColors(fSpecV->mono ? PicScheme::White : PicScheme::Default, 0xff888888);  // colour: not used by these two schemes
 }
 
 // the views take the switches; `keep`: changed by hand, so the settings remember it

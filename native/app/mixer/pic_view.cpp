@@ -462,8 +462,8 @@ void PicView::paintGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w,
   if (sk == Dots || sk == Outline || sk == Rays) {
     const SkRect o = SkRect::MakeLTRB(g.cx - g.rx, g.cy - g.ry, g.cx + g.rx, g.cy + g.ry);
     if (fLook.grid) {  // out of phase, and a ring every 12 dB
-      c->drawArc(o, 180, 45, true, fill(fLook.plain ? 0x18b0b4be : 0x18ff4d6d));
-      c->drawArc(o, 315, 45, true, fill(fLook.plain ? 0x18b0b4be : 0x18ff4d6d));
+      c->drawArc(o, 180, 45, true, fill(fLook.plain ? 0x18b0b4be : 0x18ff4d6d));  // colour: grey in black and white
+      c->drawArc(o, 315, 45, true, fill(fLook.plain ? 0x18b0b4be : 0x18ff4d6d));  // colour: grey in black and white
       for (int i : {1, 3}) c->drawArc(o.makeInset(g.rx * (1 - i / 4.f), g.ry * (1 - i / 4.f)), 180, 180, false, pen(soft));
     }
     const SkPaint p = pen(grid);
@@ -492,8 +492,8 @@ void PicView::paintGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w,
   }
   if (sk == Curve || sk == Time) {  // outside the two marks a sound is out of phase
     const float x0 = 2, ww = w - 4, l = x0 + ww * across(-1), r = x0 + ww * across(1);
-    c->drawRect(SkRect::MakeLTRB(x0, 0, l, h), fill(fLook.plain ? 0x17b0b4be : 0x17ff5a6e));
-    c->drawRect(SkRect::MakeLTRB(r, 0, x0 + ww, h), fill(fLook.plain ? 0x17b0b4be : 0x17ff5a6e));
+    c->drawRect(SkRect::MakeLTRB(x0, 0, l, h), fill(fLook.plain ? 0x17b0b4be : 0x17ff5a6e));  // colour: grey in black and white
+    c->drawRect(SkRect::MakeLTRB(r, 0, x0 + ww, h), fill(fLook.plain ? 0x17b0b4be : 0x17ff5a6e));  // colour: grey in black and white
     for (float q : {l, x0 + ww / 2, r}) c->drawLine(q, 0, q, h, pen(grid));
   }
 }

@@ -16,7 +16,7 @@
 
 namespace fn::ui {
 namespace {
-constexpr SkColor kGrey = 0xffb9bcc4;
+constexpr SkColor kGrey = 0xffb9bcc4;  // colour: the Map is a dark screen in every theme
 constexpr float kFootPad = 4;  // the song begins and ends this far from the picture's sides
 std::string clock(double sec) {
   char t[24];
