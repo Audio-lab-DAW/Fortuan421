@@ -428,6 +428,7 @@ class QuantizeWindow : public Box {
     s->tip = tip;
     s->defaultValue = float(rest - lo) / float(hi - lo);
     s->bipolar = lo + hi == 0;
+    s->format = [lo, hi, unit](float f) { return std::to_string(lo + (int)std::lround(f * float(hi - lo))) + unit; };  // what can be typed
     fSliders.push_back({s, lo, hi, unit, val});
     auto put = [val, lo, hi](float f) { *val = (int)std::lround(lo + f * (hi - lo)); };
     s->onChange = [this, put, timing](float f) { put(f); if (timing) fE.moved(false); else fE.edit(false); };
@@ -581,6 +582,7 @@ class QuantizeSheet : public Box {
       fE.edit(false);
     });
     fHuman = slider("Humanize", "Every note a little off its place, each one differently", [this](float f) { fR->q.hum = (int)std::lround(f * 40); fE.moved(false); });
+    fHuman->format = [](float f) { return std::to_string((int)std::lround(f * 40)) + " ms"; };
     View* row = add<View>();
     row->row().gap(4).alignItems(1);
     fStrum = row->add<TickLine>("Keep strum", [this] { fR->q.ch = !fR->q.ch; fE.moved(); });

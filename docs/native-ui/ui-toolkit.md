@@ -92,6 +92,23 @@ One design language for every window (Ilja, 22 Dec 2026); flat, without pills, s
   (`fortuan_native_wintab_test --scan 1` finds windows without one).
 - CPU: it animates only while it or the gear fades (`animate()`), wakes once to hide, and has no timer of its own.
 
+## Glass windows (Ilja, 25 Dec 2026)
+
+Ilja: every window can be glass, each switched on by itself, all off as standard. Settings > Look > Theme, at the foot of
+the page: "Glass windows", folded (`frame/settings_glass.cpp`). Three big ticks (Everything glass, A reasonable amount,
+All off), a line that says glass costs speed, then a tick for each group of windows, which unfolds to the single ones.
+
+- One list: `ui::glassGroups()` in `core/ui/glass_windows.cpp` (id, name, the pill names it goes by, whether it is in the
+  reasonable amount). The settings `glass.<id>`, the ticks and the search all come from it.
+- A window with a pill is found by its pill's name. Any other says `setGlass("id")` once.
+- The glass is painted for the window, under it. Its own ground then has to stay away: `winBody()` and `Box` do it by
+  themselves; a window that fills its ground by hand checks `ui::glassBody` first.
+- One picture for all of them: what is behind (the song without any glass window), softened once, taken again only after
+  something behind has changed, at most 30 times a second (8 for a small change). A window that is moved uses a picture of
+  the whole screen. Nothing on: no picture, no cost. A glass window over another one shows the song, not that window.
+- The note editor has its own glass (`Window::Sheet`, pianoroll.md): its frame always, all of it with `glass.notes`.
+- Test: `tests/glass_test.cpp`. A new window: one line in the list.
+
 ## Menus with pictures (task VMN, 22 Dec 2026)
 
 Ilja: every menu more visual, easier to find your way in, a little movement where it helps. All menus are `ui::openMenu`, so

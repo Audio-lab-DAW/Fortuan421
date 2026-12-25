@@ -132,6 +132,19 @@ b = E.cmd(timeout=120, cmd="bounce", out=os.path.join(out, "late.wav"), to=4, ta
 ok7, x7 = running(E, "v-serum")
 check(b.get("ok") and os.path.getsize(os.path.join(out, "late.wav")) > 4 * 24000 * 8 and ok7, "an export while stopped works, and the plug-ins are called again after it", [b.get("ok"), b.get("error"), x7])
 
+# 6b the Mix and the Gain the app gives a plug-in effect (25 Dec 2026): 0 % is what went in, however long the plug-in takes
+import struct
+def heard(name, p):
+    sg = song([]); sg["nodes"][0]["fx"] = [] if p is None else [{"type": "vst3", "id": "d", "p": dict(spec("ADelay", "v-dly"), **p)}]
+    load(E, sg); f = os.path.join(out, name + ".wav"); r = E.cmd(timeout=120, cmd="bounce", out=f, to=4, tail=0); d = open(f, "rb").read(); i = d.index(b"data")
+    if not r.get("ok") or struct.unpack_from("<H", d, d.index(b"fmt ") + 22)[0] != 32: return []
+    n = struct.unpack_from("<I", d, i + 4)[0] // 4; return struct.unpack_from("<%df" % n, d, i + 8)
+dry, wet, none, half = heard("dry", None), heard("wet", {}), heard("none", {"omx": 0}), heard("half", {"omx": 0, "og": -6})
+off = lambda a, b, g=1: max((abs(x * g - y) for x, y in zip(a, b)), default=9)
+check(off(dry, [0] * len(dry)) > 0.005 and off(dry, wet) > 0.005 and off(dry, none) < 1e-6, "a plug-in effect's Mix at 0 %: what went into it", [off(dry, wet), off(dry, none)])
+check(off(dry, half, 10 ** (-6 / 20)) < 1e-6, "and its Gain after that", off(dry, half, 10 ** (-6 / 20)))
+load(E, s5)
+
 # 7 saved and reopened: the state it gave, a fresh engine (a new app start), the song loaded stopped: called, a key sounds
 sj = E.cmd(cmd="plugstate", all=True)
 states = {k: v.get("state") for k, v in sj.get("states", {}).items()}

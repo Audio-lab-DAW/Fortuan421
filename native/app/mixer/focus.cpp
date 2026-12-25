@@ -111,7 +111,7 @@ bool FocusPane::held() const {
   auto h = [](const Knob& k) { return k.d && k.d->held(); };
   for (const Fx& f : fFx) for (const Knob& k : f.knobs) if (h(k)) return true;
   for (const Knob& k : fSends) if (h(k)) return true;
-  return h(fPan) || (fSplit && fSplit->held()) || (fWide && fWide->held());
+  return h(fPan) || (fSplit && fSplit->held()) || h(fWide);
 }
 
 void FocusPane::place(float w, float h) {
@@ -133,7 +133,6 @@ void FocusPane::sync() {
   song::Song* S = fP->song();
   const std::string id = t == -1 ? "@master" : t >= 0 ? S->tracks[(size_t)t].id : "";
   const bool other = id != fId;
-  if (other && fWideTo >= 0) setWidth(true);  // turned by the wheel just now: into the channel it was turned for
   fTrack = t;
   fId = id;
   if (const std::string want = plan(); other || want != fMade) {
@@ -229,7 +228,7 @@ void FocusPane::build() {
   fSends.clear();
   fPan = {};
   fSplit = nullptr;
-  fWide = nullptr;
+  fWide = {};
   fEqPic = nullptr;
   fFxOf = fm::Value();
   fHot = {};
@@ -264,6 +263,11 @@ void FocusPane::build() {
         fPan.d->onMenu = [this](SkPoint at) { fP->screen()->panMenu(fTrack, at); };
         if (S->tracks[(size_t)fTrack].split) fSplit = add<SplitPanBox>(fP, fTrack);  // it stands where the dial would
       }
+      if (k.kind == song::Knob::Own && k.key == "width") {
+        fWide = {wire(k, 0, "Width"), k};
+        fWide.d->bipolar = true;  // from as it was recorded, in the middle
+        fWide.d->tip = "Stereo width of the channel: 0% is mono, 100% leaves it as it is";
+      }
       if (k.kind != song::Knob::Send) continue;
       const int r = S->trackIndex(k.key);
       fSends.push_back({wire(k, r >= 0 ? shownCol(S->tracks[(size_t)r].color) : 0, r >= 0 ? S->tracks[(size_t)r].name : k.label), k});
@@ -277,41 +281,12 @@ void FocusPane::build() {
       d->onMenu = [this, ret](SkPoint at) { fP->sendMenu(fTrack, ret, at); };
       d->tip = "Send to " + k.label + ". Right-click: before or after the fader, remove";
     }
-    fWide = add<Dial>("Width", Dial::kStd);
-    fWide->bipolar = true;
-    fWide->defaultValue = 0.5f;
-    fWide->format = [](float n) { return std::to_string((int)std::lround(n * 200)) + "%"; };
-    fWide->tip = "Stereo width of the channel: 0% is mono, 100% leaves it as it is. Heard when you let go";
-    // the width is part of the channel's scene in the engine, so it goes into the song when the turn is over
-    fWide->onChange = [this](float n) {
-      if (fSyncing) return;
-      fWideTo = n;
-      if (!fWide->held()) { fWideAt = now() + 0.3; wakeAt(fWideAt); }  // the wheel or a double-click
-    };
-    fWide->onRelease = [this] { fWideAt = 0; wakeAt(now()); };
-    fWide->refresh();
   }
   layout();
   looks(true);
 }
 
-void FocusPane::setWidth(bool) {
-  song::Song* S = fP->song();
-  const double v = std::round(std::exchange(fWideTo, -1.f) * 200);
-  const int t = S && !fId.empty() ? S->trackIndex(fId) : -1;
-  if (t < 0 || v < 0) return;
-  const fm::Value w = S->trackValue(t).get("width");
-  if ((w.isNum() ? w.num() : 100) == v) return;
-  S->label("Track width");
-  S->setMixValue(t, "width", fm::Value::num(v));
-  fP->commit(true);
-}
-
 void FocusPane::wake(double t) {
-  if (fWideTo >= 0 && !(fWide && fWide->held())) {
-    if (t >= fWideAt - 0.01) setWidth(true);
-    else wakeAt(fWideAt);
-  }
   if (fLate && !held()) sync();
 }
 
@@ -334,11 +309,8 @@ void FocusPane::values() {
     }
   for (Knob& k : fSends) { take(k); if (k.d) k.d->refresh(); }  // (before or after the fader may have changed)
   take(fPan);
+  take(fWide);
   if (fSplit) fSplit->invalidate();
-  if (fWide && fTrack >= 0 && fWideTo < 0 && !fWide->held()) {
-    const fm::Value w = S->trackValue(fTrack).get("width");
-    fWide->setValue((float)std::clamp((w.isNum() ? w.num() : 100) / 200, 0.0, 1.0));
-  }
   fSyncing = false;
   looks(true);
   // the bands of its Pro EQs, for the EQ curve and the small curves of those that react
@@ -367,6 +339,7 @@ void FocusPane::looks(bool all) {
   for (Fx& f : fFx) for (Knob& k : f.knobs) one(k);
   for (Knob& k : fSends) one(k);
   one(fPan);
+  one(fWide);
   if (fSplit && !fSplit->hidden()) fSplit->follow();
   if (fMoving) animate();
 }
@@ -465,9 +438,9 @@ void FocusPane::layout() {
       fSplit->setHidden(false);
       placeAt(fSplit, SkRect::MakeXYWH(sx, y, w, kDialH - 2));
     }
-    if (fWide) put(fWide, sx + w, y, w);
+    if (fWide.d) put(fWide.d, sx + w, y, w);
     y += kDialH + 8;
-  } else { hide(fPan.d); hide(fWide); if (fSplit) fSplit->setHidden(true); }
+  } else { hide(fPan.d); hide(fWide.d); if (fSplit) fSplit->setHidden(true); }
   if (note) {
     fNoteAt = {sx, y + 9};
     fNote = SkRect::MakeLTRB(sx, y + kLabelH - 4, sx + sw, std::min(B, y + kLabelH + 62));
@@ -942,11 +915,12 @@ void FocusPane::knobSpots(std::vector<KnobSpot>& out) const {
   for (const Fx& f : fFx) for (const Knob& k : f.knobs) one(k);
   for (const Knob& k : fSends) one(k);
   one(fPan);
+  one(fWide);
 }
 
 Dial* FocusPane::dial(const std::string& pid) const {
   auto ok = [](Dial* d) { return d && !d->hidden() ? d : nullptr; };
-  if (pid == "width") return ok(fWide);
+  if (pid == "width" || (fWide.d && fWide.k.pid == pid)) return ok(fWide.d);
   if (fPan.d && fPan.k.pid == pid) return ok(fPan.d);
   for (const Knob& k : fSends) if (k.k.pid == pid) return ok(k.d);
   for (const Fx& f : fFx) for (const Knob& k : f.knobs) if (k.k.pid == pid) return ok(k.d);

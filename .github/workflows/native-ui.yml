@@ -89,6 +89,10 @@ jobs:
         run: |
           build/fortuan_native_wintab_test --out nui-out/wintab | tee wintab.txt
           { echo "### Linux window tabs"; echo; echo '```'; tail -3 wintab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Glass windows - their switches in Settings, the song shows through, nothing is painted while nothing changes
+        run: |
+          build/fortuan_native_glass_test --out nui-out/glass | tee glass.txt
+          { echo "### Linux glass windows"; echo; echo '```'; tail -3 glass.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The window's own buttons in the tabs' row, where the window opens
         run: build/fortuan_native_windowtop_test --out nui-out/windowtop
       - name: Text on one line in every control, 50 % to 200 % interface size (task CTX)
@@ -393,6 +397,8 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_lanes_test --out nui-out/lanes | tee lanes.txt
+          build/fortuan_native_autoed_test --out nui-out/autoed | tee autoed.txt
+          build/fortuan_native_trim_test --out nui-out/trim | tee trim.txt
           { echo "### Linux automation by hand"; echo; echo '```'; grep -v '^ok' lanes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Marquee (drawing, handles, lasso, tooltip)
         run: |
@@ -452,6 +458,7 @@ jobs:
           bad=""   # every test runs, so that one run shows all that fails; any of them fails the job
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
           build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab || bad="$bad wintab"
+          build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
@@ -507,6 +514,8 @@ jobs:
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
+          build/Release/fortuan_native_autoed_test.exe --out nui-out/autoed || bad="$bad autoed"
+          build/Release/fortuan_native_trim_test.exe --out nui-out/trim || bad="$bad trim"
           build/Release/fortuan_native_marquee_test.exe --out nui-out/marquee || bad="$bad marquee"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
       - name: Arrangement checks (stage 6)

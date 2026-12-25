@@ -64,7 +64,7 @@ SkRect ArrangeScreen::rangeRect(const Range& range) const {
   auto top = [&](const RowRef& r) { return r.lane < 0 ? rowTop(r.track) : laneTop(r.track, r.lane); };
   const RowRef& e = rows.back();
   return SkRect::MakeLTRB(fTimeline->xOf(range.a), top(rows.front()) - fV.y0, fTimeline->xOf(range.b),
-                          top(e) + (e.lane < 0 ? rowHeight(e.track) : fV.laneH) - fV.y0);
+                          top(e) + (e.lane < 0 ? rowHeight(e.track) : laneHeight(e.track, e.lane)) - fV.y0);
 }
 
 std::vector<ArrangeScreen::Range> ArrangeScreen::ranges() const {

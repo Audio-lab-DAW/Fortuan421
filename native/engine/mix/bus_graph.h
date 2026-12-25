@@ -1392,6 +1392,7 @@ struct BusGraph {
             Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();
         }
         if (measure) measure->in(ni, L, mono ? L : R, Q);   // task W1-E
+        if (nd.chain && nd.chain->levels.load(std::memory_order_relaxed)) nd.chain->source.after(L, mono ? L : R, Q);
         if (nd.chain && nd.chain->size()) {
             bool anyOn = false; for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (anyOn) {

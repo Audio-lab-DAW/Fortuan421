@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 
+#include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
@@ -498,7 +499,9 @@ void testMidi(Rig& R) {
   check(mid, "Export as MIDI file");
   R.run("m1", "Automation editor…");
   R.settle();
-  check(!R.app->ui().layers().empty(), "Automation editor opens");
+  check(R.A->autoEd != nullptr, "Automation editor opens");
+  if (R.A->autoEd) R.A->autoEd->finish(true);
+  R.settle();
   R.closeAll();
   R.fresh();
   R.run("m1", "Show envelope > Envelope: Volume");

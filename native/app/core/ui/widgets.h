@@ -146,8 +146,17 @@ class ValueView : public View {
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
   virtual void valueChanged() {}
+  // typing (core/ui/type_value.h): the number the control writes, where a click opens it (empty = nowhere), and the way there
+  virtual SkRect numberRect() const { return SkRect::MakeEmpty(); }
+  virtual std::string numberText() const { return format ? format(fV) : std::string(); }
+  bool typeValue();                                    // opens the field; false = it has no number that can be typed
+  virtual bool typed(const std::string& text);         // what the field says. false = nothing like it on its travel
 
  protected:
+  virtual int stepsNow() const { return 0; }
+  virtual void takeTyped(float v) { setValue(v, true); if (onDone) onDone(); }
+  bool fTypeWait = false;                              // pressed on the number: a click opens it, a drag turns the control
+  SkPoint fTypeP{0, 0};
   float fV = 0.5f;
   float fDragStart = 0, fV0 = 0;
   bool fDragging = false;
@@ -216,6 +225,8 @@ class Dial : public ValueView {
   float shown() const { return fLook.lane && fLook.on && !fDragging ? fLook.v : fV; }
   bool held() const { return fDragging; }
   std::string describe() const override { return "dial"; }
+  SkRect numberRect() const override;
+  std::string numberText() const override { return read(); }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
   std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
   // while the hand turns it: how far the value has moved since the press, written in the cap, and ticks that go by under
@@ -227,6 +238,9 @@ class Dial : public ValueView {
   static std::string change(const std::string& from, const std::string& to);  // "1.20 kHz", "2.80 kHz" -> "+1.6k"; "" = no numbers
 
  private:
+  void takeTyped(float v) override;
+  bool press(const PointerEvent& e, SkPoint p);
+  int stepsNow() const override { return steps; }
   void valueChanged() override;
   void turnStart();
   void settle();  // the layout that belongs to its face
@@ -281,6 +295,8 @@ class Slider : public ValueView {
   std::function<void()> onPress, onLetGo;
   std::function<void(SkPoint)> onMenu;  // in window points
   const DialLook& marks() const { return fMarks; }
+  SkRect numberRect() const override;
+  std::string numberText() const override;
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
   bool onRelease = false;
   std::string hintAt(SkPoint) const override;
@@ -288,6 +304,7 @@ class Slider : public ValueView {
   bool dragging() const { return fDragging; }
   bool number = false;  // Plain: no read-out next to it, so its number stands in the bar while it is dragged (`format`, else percent)
   bool bipolar = false;  // its rest is the middle: the bar fills from there
+  bool fromEnd = false;  // its rest is the right end (a high cut): the bar fills from there
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -297,6 +314,9 @@ class Slider : public ValueView {
   void hoverChanged() override { fHot = -1; invalidate(); }
 
  private:
+  void takeTyped(float v) override;
+  bool press(const PointerEvent& e, SkPoint p);
+  int stepsNow() const override { return fLook == Blocks ? blocks() : steps; }
   void valueChanged() override;
   float nameCol() const;
   int blocks() const;
@@ -306,6 +326,7 @@ class Slider : public ValueView {
   DialLook fMarks;
   int fHot = -1;
   bool fWasOn = true;
+  mutable float fNumL = 0, fNumR = 0;  // where the number was written
   float fLastV = 0.5f;
   Glide fStep, fOn;  // the filled block on its way to the next one; the fade to grey when switched off
 };
@@ -315,7 +336,7 @@ class Slider : public ValueView {
 enum class FaderKind { Narrow, Bar };
 void drawFader(SkCanvas* c, const Theme& t, const SkRect& r, float v, float rest, FaderKind look, bool hot, bool on = true);
 
-// ---- number with unit: drag up/down, arrows step, double-click or Enter to type
+// ---- number with unit: drag up/down, arrows step, a click or Enter to type
 class NumberField : public View {
  public:
   NumberField(double value, double lo, double hi, std::string unit, int decimals = 1);
@@ -343,9 +364,9 @@ class NumberField : public View {
   double fValue, fLo, fHi, fV0 = 0;
   std::string fUnit, fEdit;
   int fDec;
-  bool fEditing = false, fDrag = false;
+  bool fEditing = false, fDrag = false, fTurned = false;
   bool fAll = false;  // the old number is still marked: the first thing typed replaces it
-  float fY0 = 0;
+  float fX0 = 0, fY0 = 0;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   std::string fPKey;
 };

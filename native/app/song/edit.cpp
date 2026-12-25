@@ -1031,6 +1031,9 @@ bool Song::archiveTrack(int track) {
   fm::ObjBuilder pa, pl, sends;
   Value PA = R.get("pauto"), PL = R.get("pautoL");
   Value newPA = PA, newPL = PL;
+  const Value PT = R.get("pautoT");
+  Value newPT = PT;
+  fm::ObjBuilder pt;
   if (const fm::ObjRep* o = PA.obj())
     for (uint32_t i = 0; i < o->size(); ++i) {
       std::string k = fm::Keys::get().text(o->keyAt(i));
@@ -1038,6 +1041,7 @@ bool Song::archiveTrack(int track) {
         if (k.rfind("t:" + id + ":", 0) == 0 || k.find(":" + id + ":") != std::string::npos) {
           pa.set(o->keyAt(i), o->valAt(i));
           newPA = fm::objWithout(newPA, o->keyAt(i));
+          if (const Value* l = PT.find(o->keyAt(i))) { pt.set(o->keyAt(i), *l); newPT = fm::objWithout(newPT, o->keyAt(i)); }
           if (const Value* l = PL.find(o->keyAt(i))) { pl.set(o->keyAt(i), *l); newPL = fm::objWithout(newPL, o->keyAt(i)); }
           break;
         }
@@ -1058,6 +1062,7 @@ bool Song::archiveTrack(int track) {
   e.set(K("tracks"), fm::makeArr(std::move(moved)));
   e.set(K("pauto"), pa.build());
   e.set(K("pautoL"), pl.build());
+  e.set(K("pautoT"), pt.build());
   e.set(K("ses"), fm::emptyObj());
   e.set(K("sends"), sends.build());
   std::vector<Value> A = items(R.get("arch"));
@@ -1066,6 +1071,7 @@ bool Song::archiveTrack(int track) {
   if (PA.isObj()) t.set(rootKey("pauto"), newPA);
   if (PL.isObj()) t.set(rootKey("pautoL"), newPL);
   t.set(rootKey("arch"), fm::makeArr(std::move(A)));
+  if (PT.isObj() && !newPT.sameNode(PT)) t.set(rootKey("pautoT"), newPT);
   return t.commit();
 }
 
@@ -1094,6 +1100,7 @@ bool Song::restoreArchive(const std::string& id) {
       std::string pid = k.substr(2);
       Value PA = R.get("pauto").isObj() ? R.get("pauto") : fm::emptyObj();
       t.set(rootKey("pauto"), fm::objWith(PA, K(pid.c_str()), e.get("pts")));
+      if (e.get("trim").isObj()) t.set(rootKey("pautoT"), fm::objWith(R.get("pautoT").isObj() ? R.get("pautoT") : fm::emptyObj(), K(pid.c_str()), e.get("trim")));
       if (e.get("lab").isStr()) { Value PL = R.get("pautoL").isObj() ? R.get("pautoL") : fm::emptyObj(); t.set(rootKey("pautoL"), fm::objWith(PL, K(pid.c_str()), e.get("lab"))); }
     } else {
       std::vector<Value> cl = items(tr.get("clips"));
@@ -1124,7 +1131,8 @@ bool Song::restoreArchive(const std::string& id) {
         m = with(m, "sends", cur);
       }
     t.set(tracksP(), fm::makeArr(std::move(T)));
-    for (const char* f : {"pauto", "pautoL"}) {
+    for (const char* f : {"pauto", "pautoL", "pautoT"}) {
+      if (!e.get(f).size() && std::string(f) == "pautoT") continue;
       Value cur = R.get(f).isObj() ? R.get(f) : fm::emptyObj();
       if (const fm::ObjRep* o = e.get(f).obj())
         for (uint32_t i = 0; i < o->size(); ++i) cur = fm::objWith(cur, o->keyAt(i), o->valAt(i));
@@ -1160,14 +1168,16 @@ bool Song::deleteTrack(int track) {
   for (Value& m : rest)
     if (m.get("sends").isObj())
       for (const std::string& id : ids) if (m.get("sends").find(id)) m = with(m, "sends", fm::objWithout(m.get("sends"), K(id.c_str())));
-  Value PA = R.get("pauto");
-  if (const fm::ObjRep* o = PA.obj()) {
+  for (const char* f : {"pauto", "pautoT"}) {
+    const Value PA = R.get(f);
+    const fm::ObjRep* o = PA.obj();
+    if (!o) continue;
     Value np = PA;
     for (uint32_t i = 0; i < o->size(); ++i) {
       std::string k = fm::Keys::get().text(o->keyAt(i));
       for (const std::string& id : ids) if (pidUses(k, id)) { np = fm::objWithout(np, o->keyAt(i)); break; }
     }
-    t.set(rootKey("pauto"), np);
+    t.set(rootKey(f), np);
   }
   t.set(tracksP(), fm::makeArr(std::move(rest)));
   return t.commit();
@@ -1276,7 +1286,7 @@ bool Song::clearAutomation(int track) {
     for (const char* f : {"env", "envL", "envOff"})  // the dots, their layers, their Bypass
       if (c.get(f).isObj()) c = with(c, f, fm::emptyObj());
   t.set(clipsP(track), fm::makeArr(std::move(cl)));
-  for (const char* f : {"pauto", "pautoOff"}) {
+  for (const char* f : {"pauto", "pautoOff", "pautoT"}) {
     Value PA = R.get(f);
     if (!PA.isObj()) continue;
     for (const std::string& k : keys)
@@ -1305,6 +1315,7 @@ bool Song::setPoints(int track, const std::string& key, const std::string& clipI
     Value PA = R.get("pauto").isObj() ? R.get("pauto") : fm::emptyObj();
     if (R.get("pauto").isObj()) t.set({Seg::key(K("pauto")), Seg::key(K(id.c_str()))}, ptsValue(pts));  // only this lane in the history
     else t.set(rootKey("pauto"), fm::objWith(PA, K(id.c_str()), ptsValue(pts)));
+    if (const Value PT = R.get("pautoT"); pts.empty() && PT.isObj() && PT.find(id)) t.set(rootKey("pautoT"), fm::objWithout(PT, K(id.c_str())));
     if (track >= 0 && track < (int)tracks.size()) {
       Value PL = R.get("pautoL").isObj() ? R.get("pautoL") : fm::emptyObj();
       if (!PL.find(id)) {
@@ -1440,6 +1451,7 @@ bool Song::removeLane(int track, const std::string& key, bool archive) {
     if (PL.isObj() && PL.find(id)) t.set(rootKey("pautoL"), fm::objWithout(PL, K(id.c_str())));
     Value PO = R.get("pautoOff");
     if (PO.isObj() && PO.find(id)) t.set(rootKey("pautoOff"), fm::objWithout(PO, K(id.c_str())));
+    if (const Value PT = R.get("pautoT"); PT.isObj() && PT.find(id)) { e.set(K("trim"), PT.get(id)); t.set(rootKey("pautoT"), fm::objWithout(PT, K(id.c_str()))); }
     if (isLiveLane(id)) dropPartLanes(t, laneKnob(id));  // (not archived: it belongs to its parts)
   } else {
     static const std::unordered_map<std::string, std::string> names = {{"vol", "Volume"}, {"pan", "Pan"}, {"cut", "Filter cutoff"}, {"res", "Resonance"}};
@@ -1727,13 +1739,17 @@ std::vector<std::string> Song::sendLinks() const {
   std::vector<std::string> o;
   const Value T = value().get("tracks");
   auto add = [&](const std::string& id) {
-    if (id.rfind("t:", 0) != 0 || id.find(":sd-") == std::string::npos) return;
+    if (id.rfind("t:", 0) != 0) return;
     const Knob k = findKnob(T, id);
-    if (k && k.value <= 0 && !std::count(o.begin(), o.end(), id)) o.push_back(id);
+    if (k.kind == Knob::Own) { if (!std::count(o.begin(), o.end(), id)) o.push_back(id); }
+    else if (k.kind == Knob::Send && k.value <= 0 && !std::count(o.begin(), o.end(), id)) o.push_back(id);
   };
   for (const auto& [id, pts] : pauto) if (!pts.empty()) add(id);
   for (const std::string& id : modulatedPids(T)) add(id);
   if (playSides) for (const std::string& id : livePids()) add(id);  // Live is on
+  for (const Track& t : tracks)
+    for (const char* key : {":gain", ":width"})
+      if (const std::string id = "t:" + t.id + key; !std::count(o.begin(), o.end(), id) && findKnob(T, id).fx >= 0) o.push_back(id);
   for (const MixPlan::Var& q : mixPlan().vars) if (q.kind == MixPlan::Var::Send && !std::count(o.begin(), o.end(), q.pid)) o.push_back(q.pid);
   return o;
 }

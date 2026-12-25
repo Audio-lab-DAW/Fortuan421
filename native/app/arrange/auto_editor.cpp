@@ -1,4 +1,4 @@
-// Fortuan Native (stage 7b): the Automation editor window. See auto_editor.h.
+// Fortuan Native: the Automation editor, on its lane in the arrangement. See auto_editor.h.
 #include "arrange/auto_editor.h"
 
 #include <algorithm>
@@ -7,12 +7,14 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/auto_bend.h"
+#include "arrange/auto_tile.h"
 #include "arrange/draw_util.h"
 #include "arrange/lane_hand.h"
 #include "arrange/shapes_window.h"
 #include "include/core/SkPath.h"
-#include "core/ui/win_tab.h"
 #include "song/shape.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 
@@ -21,15 +23,9 @@ using song::Pt;
 using Dots = std::vector<Pt>;
 const char* kStep = "Automation editor";
 constexpr double kJump = 1e-3;                 // beats between the two dots of a jump
-constexpr SkColor kRangeCol = 0xff7cc4ff;      // the range on the lane
+constexpr double kLeast = 1 / 16.0;            // the shortest range
+constexpr float kPad = 12, kGapT = 6;
 
-double laneDefault(const std::string& k) {
-  auto ends = [&](const char* e) { size_t n = std::strlen(e); return k.size() >= n && k.compare(k.size() - n, n, e) == 0; };
-  if (k == "vol" || ends(":vol")) return 0.75;
-  if (k == "pan" || ends(":pan")) return 0.5;
-  if (ends(":panr")) return 1;
-  return k == "cut" ? 1 : 0;
-}
 Pt P(double b, double v, std::string s = "", double c = 0) { Pt p; p.b = b; p.v = v; p.s = std::move(s); p.c = c; return p; }
 
 bool same(const Dots& a, const Dots& b) {
@@ -39,446 +35,292 @@ bool same(const Dots& a, const Dots& b) {
   return true;
 }
 
-// the line between p[i] and p[i + 1] as plain dots, both ends too
-Dots plain(const Pt& a, const Pt& z, int n) {
-  if (!a.s.empty()) return song::bake({a, z});
-  Dots r;
-  for (int k = 0; k <= n; ++k) r.push_back(P(a.b + (z.b - a.b) * k / n, a.v + (z.v - a.v) * song::segF((double)k / n, a)));
+// a number as short as it can be: "4", "2.5"
+std::string num(double v, int dec = 2) {
+  char t[32];
+  std::snprintf(t, sizeof t, "%.*f", dec, v);
+  std::string s = t;
+  if (s.find('.') != std::string::npos) { while (s.back() == '0') s.pop_back(); if (s.back() == '.') s.pop_back(); }
+  if (s == "-0") s = "0";
+  return s[0] == '-' ? "\xE2\x88\x92" + s.substr(1) : s;
+}
+std::string signedNum(double v, int dec = 2) { return (v > 0 ? "+" : "") + num(v, dec); }
+std::string pct(double v) { return signedNum(std::round(v * 100), 0) + " %"; }
+std::string barsText(double n) { return num(n) + (std::fabs(n - 1) < 1e-6 ? " bar" : " bars"); }
+
+std::vector<float> drawn(const Dots& p, double a, double b, int n = 72) {
+  std::vector<float> r;
+  if (p.empty()) return r;
+  for (int i = 0; i <= n; ++i) r.push_back((float)song::ptsAt(p, a + (b - a) * i / n, 0.5));
   return r;
 }
-
-// every shaped and bent line as straight pieces, none longer than `most`
-Dots flat(const Dots& p, double most) {
-  Dots r;
-  for (size_t i = 0; i + 1 < p.size(); ++i) {
-    Dots f = plain(p[i], p[i + 1], p[i].c != 0 ? 8 : 1);
-    for (size_t k = 0; k + 1 < f.size(); ++k) {
-      const int n = most > 0 ? std::clamp((int)std::ceil((f[k + 1].b - f[k].b) / most), 1, 256) : 1;
-      for (int j = 0; j < n; ++j) r.push_back(P(f[k].b + (f[k + 1].b - f[k].b) * j / n, f[k].v + (f[k + 1].v - f[k].v) * j / n));
-    }
-  }
-  if (!p.empty()) r.push_back(P(p.back().b, p.back().v));
-  return r;
+// the line in the pictures of what changes a line: a hill, a smaller one, and a start and an end that differ
+const Dots& example() {
+  static const Dots p = {P(0, 0.3, "sc", -1), P(4, 0.75, "sc", -1), P(8, 0.35, "sc", -1), P(11, 0.58, "sc", -1), P(16, 0.4)};
+  return p;
 }
-
-std::string pct(double v) { const int n = (int)std::lround(v * 100); return (n < 0 ? "\xE2\x88\x92" : n > 0 ? "+" : "") + std::to_string(std::abs(n)) + " %"; }
 }  // namespace
 
-// ============================================================================================ the graph
-// the range's dots, big: drag a dot, click to add, double-click or right-click to delete, drag a diamond to bend its line
-class AutoGraph : public View {
- public:
-  explicit AutoGraph(AutoEditor* e) : fE(e) { cursor = Cursor::Pen; height(170); alignSelf(3); }
-  double a() const { return fE->r0; }
-  double b() const { return std::max(fE->r0 + 1e-6, fE->r1); }
-  float xOf(double t) const { return 8 + float((t - a()) / (b() - a())) * (bounds().width() - 16); }
-  double tOf(float x) const { return a() + (x - 8) / std::max(1.f, bounds().width() - 16) * (b() - a()); }
-  float yOf(double v) const { return 8 + float(1 - v) * (bounds().height() - 16); }
-  double vOf(float y) const { return std::clamp(1.0 - (y - 8) / std::max(1.f, bounds().height() - 16), 0.0, 1.0); }
+// ============================================================================================ the strip over the lane
 
+class RangeStrip : public View {
+ public:
+  explicit RangeStrip(AutoEditor* e, ArrangeScreen* s) : fE(e), fS(s) {
+    height(AutoEditor::kStrip);
+    alignSelf(3);
+    shrink(0);
+    clips = true;
+    tip = "The range that is worked on: drag it along, pull its ends, or draw a new one beside it";
+  }
+  std::string describe() const override { return "Range"; }
+  std::string hintAt(SkPoint p) const override {
+    const int k = fE->rangePart(p.x());
+    return k == 3 ? "Range \xC2\xB7 Drag: move it \xC2\xB7 On the playhead it stays with the playhead \xC2\xB7 Double-click: zoom to it \xC2\xB7 Right-click: other ranges \xC2\xB7 Alt: off the grid"
+         : k ? "Range \xC2\xB7 Drag: longer or shorter \xC2\xB7 Alt: off the grid" : "Range \xC2\xB7 Drag: draw a new one here \xC2\xB7 Right-click: other ranges";
+  }
+  Cursor cursorAt(SkPoint p, uint32_t) const override {
+    if (fHeld) return fHeld == 3 ? Cursor::Grabbing : Cursor::SizeH;
+    const int k = fE->rangePart(p.x());
+    return k == 3 ? Cursor::Grab : k ? Cursor::SizeH : Cursor::Cross;
+  }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
     const SkRect r = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(wellBody(th.chrome)));
-    for (int k = 1; k < 4; ++k) c->drawLine(r.left(), yOf(k / 4.0), r.right(), yOf(k / 4.0), lineP(withAlpha(th.line, 0.5f)));
-    song::Song* S = fE->fS->song();
+    c->drawRect(r, fillP(winBody(th.panel2)));
+    song::Song* S = fS->song();
     if (!S) return;
-    // bar lines, at least 24 points apart
-    const double bar = std::max(0.25, S->sigs.pos(a()).len);
+    // the bars, so that the range can be put on one
+    const double b0 = std::max(0.0, fE->laneBeat(r.left())), b1 = fE->laneBeat(r.right());
+    const double bar = std::max(0.25, S->sigs.pos(b0).len);
     double step = bar;
-    while (step / (b() - a()) * r.width() < 24) step *= 2;
-    for (double t = S->sigs.pos(a()).start; t < b(); t += step) if (t > a()) c->drawLine(xOf(t), r.top(), xOf(t), r.bottom(), lineP(withAlpha(th.line, 0.35f)));
-    bool any = false;
-    const int ti = fE->track(), li = fE->lane();
-    const SkColor ink = ti < 0 || li < 0 ? th.accent : fE->fS->timeline()->hand().colour(S->tracks[ti].id, S->tracks[ti].lanes[li].key);
-    c->save();
-    c->clipRect(r);
-    for (const AutoEditor::Part& q : fE->parts()) {
-      const Dots& p = fE->now(q.clip);
-      if (p.empty()) continue;
-      any = true;
-      const double A = std::max(a(), q.at), B = std::min(b(), q.end);
-      SkPath path;
-      const int n = std::max(2, (int)(xOf(B) - xOf(A)));
-      size_t i = 1;
-      for (int k = 0; k <= n; ++k) {
-        const double t = A + (B - A) * k / n - q.at;
-        while (i < p.size() && p[i].b < t) ++i;
-        const double v = t <= p[0].b ? p[0].v : i >= p.size() ? p.back().v : p[i - 1].v + (p[i].v - p[i - 1].v) * song::segF((t - p[i - 1].b) / std::max(1e-9, p[i].b - p[i - 1].b), p[i - 1]);
-        if (k) path.lineTo(xOf(t + q.at), yOf(v)); else path.moveTo(xOf(t + q.at), yOf(v));
-      }
-      hairPath(c, path, ink);
-      for (size_t k = 0; k < p.size(); ++k) {
-        const double t = q.at + p[k].b;
-        if (t < A - 1e-6 || t > B + 1e-6) continue;
-        const bool held = fPart == q.clip && fDot == (int)k && !fBend;
-        c->drawCircle(xOf(t), yOf(p[k].v), held ? 4.5f : 3.5f, fillP(held ? pageC(0xffffffff) : ink));
-        SkPoint m;
-        if (!diamond(q, p, k, m)) continue;
-        const float s = fPart == q.clip && fDot == (int)k && fBend ? 5 : 3.5f;
-        SkPath d;
-        d.moveTo(m.x(), m.y() - s); d.lineTo(m.x() + s, m.y()); d.lineTo(m.x(), m.y() + s); d.lineTo(m.x() - s, m.y()); d.close();
-        c->drawPath(d, fillP(wellBody(th.chrome)));
-        SkPaint o = lineP(th.lab, 1.2f);
-        o.setAntiAlias(true);
-        c->drawPath(d, o);
-      }
-    }
-    c->restore();
-    if (!any) textAt(c, x, "Click to add dots, or pick a shape below", 16, r.centerY() + 4, 11, th.mut);
+    while (step * fS->view().ppb < 28) step *= 2;
+    for (double t = S->sigs.pos(b0).start; t < b1; t += step) c->drawLine(fE->laneX(t), r.bottom() - 6, fE->laneX(t), r.bottom(), lineP(th.line));
+    const float x0 = fE->laneX(fE->r0), x1 = std::max(x0 + 6, fE->laneX(fE->r1));
+    const SkRect q = SkRect::MakeLTRB(x0, 2, x1, r.bottom());
+    if (q.right() < r.left() || q.left() > r.right()) return;
+    const bool hot = hovered() || fHeld;
+    c->drawRRect(SkRRect::MakeRectXY(q, ctlCorner(4), ctlCorner(4)), fillP(mix(th.accentFill, wellBody(th.chrome), hot ? 0.95f : 0.75f)));
+    const SkColor ink = th.onAccent;
+    if (q.width() > 26)
+      for (float X : {q.left() + 4, q.left() + 7, q.right() - 5, q.right() - 8}) c->drawRect(SkRect::MakeXYWH(X, q.top() + 5, 1, q.height() - 10), fillP(withAlpha(ink, 0.8f)));
+    // what it is and how long, in the part that can be seen
+    const float l = std::max(q.left() + 14, r.left() + 8), room = std::min(q.right() - 14, r.right() - 8) - l;
+    const std::string n = fE->rangeName(), len = barsText(fE->bars());
+    std::string s = n + "  \xC2\xB7  " + len;
+    if (textW(x, s, 10.5f) > room) s = len;
+    if (textW(x, s, 10.5f) <= room) textAt(c, x, s, l + (room - textW(x, s, 10.5f)) / 2, r.centerY() + 5, 10.5f, ink);
   }
-
-  bool pointer(const PointerEvent& e, SkPoint q) override {
-    if (e.kind == PointerEvent::Down && (e.button == 0 || e.button == 1)) {
-      take(q);
-      if (e.button == 1 || e.clicks >= 2) {
-        if (fDot >= 0) {
-          Dots p = fE->now(fPart);
-          if (fBend) p[(size_t)fDot].c = 0; else p.erase(p.begin() + fDot);
-          const std::string part = fPart;
-          fDot = -1;
-          fE->setBase(part, std::move(p), "");
-        }
-        return true;
-      }
-      if (fDot < 0) {  // a new dot, then drag it
-        const double t = std::clamp(tOf(q.x()), a(), b());
-        for (const AutoEditor::Part& k : fE->parts()) {
-          if (t < k.at - 1e-9 || t > k.end + 1e-9) continue;
-          Dots p = fE->now(k.clip);
-          const Pt d = P(t - k.at, vOf(q.y()));
-          fDot = int(std::upper_bound(p.begin(), p.end(), d.b, [](double z, const Pt& o) { return z < o.b; }) - p.begin());
-          p.insert(p.begin() + fDot, d);
-          fPart = k.clip;
-          fAt = k.at;
-          fE->setBase(k.clip, std::move(p), "graph");
-          break;
-        }
-      }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 1) {
+      const SkRect w = winRect();
+      fE->rangeMenu({w.left() + p.x(), w.top() + p.y()});
+      return true;
+    }
+    if (e.kind == PointerEvent::Down && e.button == 0) {
+      const int k = fE->rangePart(p.x());
+      if (k == 3 && e.clicks >= 2) { fE->lookAt(); return true; }
+      fHeld = k ? k : 4;
+      fE->rangePress(fHeld, fE->laneBeat(p.x()));
       invalidate();
       return true;
     }
-    if (e.kind == PointerEvent::Move && fDot >= 0 && window() && window()->captured() == this) {
-      Dots p = fE->now(fPart);
-      const size_t i = (size_t)fDot;
-      if (i >= p.size()) return true;
-      if (fBend) {
-        if (i + 1 >= p.size()) return true;
-        const double d = p[i + 1].v - p[i].v;
-        p[i].c = std::fabs(d) < 1e-6 ? 0 : song::bendFor((vOf(q.y()) - p[i].v) / d);
-      } else {
-        const double lo = i > 0 ? std::max(p[i - 1].b, a() - fAt) : a() - fAt, hi = i + 1 < p.size() ? std::min(p[i + 1].b, b() - fAt) : b() - fAt;
-        p[i].b = std::clamp(tOf(q.x()) - fAt, std::min(lo, hi), hi);
-        p[i].v = vOf(q.y());
-      }
-      fE->setBase(fPart, std::move(p), "graph");
-      return true;
-    }
-    if (e.kind == PointerEvent::Up) {
-      if (fDot >= 0) fE->settle();
-      fDot = -1;
-      invalidate();
-      return true;
-    }
+    if (e.kind == PointerEvent::Move && fHeld) { fE->rangeDrag(fE->laneBeat(p.x()), e.mods & kAlt); return true; }
+    if (e.kind == PointerEvent::Up && fHeld) { fHeld = 0; fE->rangeDrop(); invalidate(); return true; }
     return false;
   }
 
  private:
-  // the middle of the line after dot k; false = too short, shaped or level
-  bool diamond(const AutoEditor::Part& q, const Dots& p, size_t k, SkPoint& m) const {
-    if (k + 1 >= p.size() || !p[k].s.empty() || std::fabs(p[k + 1].v - p[k].v) < 0.01) return false;
-    const double t0 = q.at + p[k].b, t1 = q.at + p[k + 1].b;
-    if (t0 < a() - 1e-6 || t1 > b() + 1e-6 || xOf(t1) - xOf(t0) < 26) return false;
-    m = {xOf((t0 + t1) / 2), yOf(p[k].v + (p[k + 1].v - p[k].v) * song::segF(0.5, p[k]))};
-    return true;
-  }
-  void take(SkPoint at) {
-    fDot = -1;
-    float best = 7;
-    for (const AutoEditor::Part& q : fE->parts()) {
-      const Dots& p = fE->now(q.clip);
-      for (int pass = 0; pass < 2; ++pass)  // a dot before a diamond
-        for (size_t k = 0; k < p.size() && !(pass && fDot >= 0 && !fBend); ++k) {
-          SkPoint m{xOf(q.at + p[k].b), yOf(p[k].v)};
-          if (q.at + p[k].b < a() - 1e-6 || q.at + p[k].b > b() + 1e-6) continue;
-          if (pass && !diamond(q, p, k, m)) continue;
-          const float d = std::max(std::fabs(m.x() - at.x()), std::fabs(m.y() - at.y()));
-          if (d < best) { best = d; fDot = (int)k; fBend = pass; fPart = q.clip; fAt = q.at; }
-        }
-    }
-    if (fDot < 0) fBend = false;
-  }
   AutoEditor* fE;
-  std::string fPart;
-  double fAt = 0;
-  int fDot = -1;
-  bool fBend = false;
+  ArrangeScreen* fS;
+  int fHeld = 0;
 };
 
-// ============================================================================================ the bend box
-// up / down = how much, left / right = where its peak is; a double-click puts it back in the middle
-class BendPad : public View {
+// ============================================================================================ the shape: a picture of it that opens the list
+
+class ShapeButton : public View {
  public:
-  explicit BendPad(AutoEditor* e) : fE(e) { width(150).height(96); cursor = Cursor::Move; tip = "Up and down: how much the line bends. Left and right: where the bend sits. Double-click: no bend"; }
-  bool canFocus() const override { return true; }
-  std::string describe() const override { return "Bend box"; }
-  float px() const { return 8 + float(fE->bendAt + 1) / 2 * (bounds().width() - 16); }
-  float py() const { return 8 + float(1 - fE->bend) / 2 * (bounds().height() - 16); }
-  static double weight(double u, double at, double focus) {  // 0..1: how much of the bend is felt at u (0..1 of the range)
-    const double c = std::clamp(.5 + at * .4, .1, .9), w = std::clamp(1 - focus * .95, .05, 1.0), lo = c - w * c, hi = c + w * (1 - c);
-    if (u <= lo || u >= hi) return 0;
-    return std::sin(3.14159265358979 * (u <= c ? .5 * (u - lo) / (c - lo) : .5 + .5 * (u - c) / (hi - c)));
+  static constexpr float kW = 132;
+  explicit ShapeButton(AutoEditor* e) : fE(e) {
+    width(kW).height(AutoTile::kH);
+    shrink(0);
+    cursor = Cursor::Point;
+    tip = "Fill the range with a shape: a picture list of all of them, your own too";
   }
+  bool canFocus() const override { return true; }
+  bool enterPresses() const override { return true; }
+  std::string describe() const override { return "Shape"; }
+  void refresh() { fDrawn = false; invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
-    const SkRect r = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(wellBody(th.chrome)));
-    SkPaint o = lineP(th.line);
-    o.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(6), ctlCorner(6)), o);
-    const SkPaint g = lineP(withAlpha(th.line, 0.6f));
-    c->drawLine(r.centerX(), r.top() + 1, r.centerX(), r.bottom() - 1, g);
-    c->drawLine(r.left() + 1, r.centerY(), r.right() - 1, r.centerY(), g);
+    const SkRect w = SkRect::MakeWH(bounds().width(), 46);
+    const bool on = !fE->gen.empty(), hot = hovered() || fHeld;
+    const float rad = ctlCorner(5);
+    c->drawRRect(SkRRect::MakeRectXY(w, rad, rad), fillP(wellBody(th.chrome)));
+    SkPaint e = lineP(hot ? th.lab : on ? th.accent : th.line);
+    e.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(w.makeInset(0.5f, 0.5f), rad, rad), e);
+    if (!fDrawn) { fDrawn = true; fY = on ? drawn(fE->preview(), 0, 1, 160) : std::vector<float>(); }
+    const SkRect r = w.makeInset(7, 7);
     SkPath p;
-    for (int i = 0; i <= 60; ++i) {  // the arch it makes of a level line
-      const float X = 8 + (r.width() - 16) * i / 60, Y = 8 + float(1 - fE->bend * weight(i / 60.0, fE->bendAt, fE->narrow)) / 2 * (r.height() - 16);
+    for (size_t i = 0; i < fY.size(); ++i) {
+      const float X = r.left() + (r.width() - 12) * (float)i / (float)(fY.size() - 1), Y = r.top() + (1 - fY[i]) * r.height();
       if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
     }
-    SkPaint ln = lineP(withAlpha(th.accent, 0.7f), 1.5f);
-    ln.setAntiAlias(true);
-    c->drawPath(p, ln);
-    c->drawCircle(px(), py(), 6, fillP(hovered() || fHeld ? 0xffffffff : mix(0xffffffff, th.lab, 0.6f)));
-    SkPaint e = lineP(th.btnEdge);
-    e.setAntiAlias(true);
-    c->drawCircle(px(), py(), 6, e);
-  }
-  bool pointer(const PointerEvent& e, SkPoint q) override {
-    auto set = [&] {
-      auto near0 = [](double v) { return std::fabs(v) < 0.04 ? 0 : v; };  // the middle holds a little
-      fE->bendAt = near0(std::clamp((q.x() - 8) / (bounds().width() - 16) * 2 - 1.0, -1.0, 1.0));
-      fE->bend = near0(std::clamp(1.0 - (q.y() - 8) / (bounds().height() - 16) * 2, -1.0, 1.0));
-      invalidate();
-      fE->run("bend", false);
-    };
-    if (e.kind == PointerEvent::Down && e.button == 0) {
-      if (e.clicks >= 2) { fE->bend = fE->bendAt = 0; invalidate(); fE->run("bend", false); fE->settle(); fHeld = false; return true; }
-      fHeld = true;
-      fDown = q;
-      fMoved = false;
-      invalidate();
-      return true;
+    if (on) {
+      SkPaint q = lineP(th.accent, 1.7f);
+      q.setAntiAlias(true);
+      c->drawPath(p, q);
+    } else {
+      const char* s = "Pick a shape";
+      textAt(c, x, s, r.left() + (r.width() - 12 - textW(x, s, 11.5f)) / 2, r.centerY() + 4, 11.5f, hot ? th.ink : th.lab);
     }
-    if (e.kind == PointerEvent::Move && fHeld) { if (fMoved || std::hypot(q.x() - fDown.x(), q.y() - fDown.y()) > 2) { fMoved = true; set(); } return true; }
-    if (e.kind == PointerEvent::Up && fHeld) {
-      if (!fMoved) set();
-      fHeld = false;
-      invalidate();
-      fE->settle();
-      return true;
-    }
-    return false;
+    SkPath v;
+    const float vx = w.right() - 11, vy = w.centerY();
+    v.moveTo(vx - 4, vy - 2); v.lineTo(vx, vy + 2); v.lineTo(vx + 4, vy - 2);
+    SkPaint q = lineP(hot ? th.ink : th.lab, 1.5f);
+    q.setAntiAlias(true);
+    c->drawPath(v, q);
+    const AutoShape* sh = autoShape(fE->gen);
+    textAt(c, x, sh ? sh->name : "No shape", 0, 61, 10.5f, on ? th.ink : th.lab);
   }
-  bool key(const KeyEvent& e) override {
-    const double d = e.mods & kShift ? 0.01 : 0.05;
-    if (e.mods & (kPrimary | kAlt)) return false;
-    if (e.key == Key::Up) fE->bend = std::min(1.0, fE->bend + d);
-    else if (e.key == Key::Down) fE->bend = std::max(-1.0, fE->bend - d);
-    else if (e.key == Key::Left) fE->bendAt = std::max(-1.0, fE->bendAt - d);
-    else if (e.key == Key::Right) fE->bendAt = std::min(1.0, fE->bendAt + d);
-    else return false;
-    invalidate();
-    fE->run("bend", true);
-    return true;
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0) { fHeld = true; invalidate(); return true; }
+    if (e.kind == PointerEvent::Up && fHeld) { fHeld = false; invalidate(); if (bounds().contains(p.x(), p.y())) fE->openShapes(); return true; }
+    return e.kind == PointerEvent::Move && fHeld;
   }
+  bool key(const KeyEvent& e) override { if (e.key != Key::Enter) return false; fE->openShapes(); return true; }
 
  private:
   AutoEditor* fE;
-  bool fHeld = false, fMoved = false;
-  SkPoint fDown{};
+  std::vector<float> fY;
+  bool fDrawn = false, fHeld = false;
 };
 
-// ============================================================================================ the window
+// ============================================================================================ the controls
 
-Slider* AutoEditor::slider(View* row, const char* name, const char* tip, double* v, double lo, double hi, double rest, const char* tag) {
-  row->add<Label>(name, 2, Label::Lab)->oneLine();
-  Slider* s = row->add<Slider>(130);
-  s->tip = tip;
-  s->number = true;
-  s->bipolar = lo < 0;
-  s->defaultValue = float((rest - lo) / (hi - lo));
-  s->setValue(s->defaultValue);
-  s->onChange = [this, s, v, lo, hi, tag](float q) {
-    const double u = lo + (hi - lo) * q;
-    *v = std::fabs(u) < (hi - lo) * 0.0025 ? 0 : u;
-    if (fPad) fPad->invalidate();
-    run(tag, !s->dragging());
-  };
-  s->onDone = [this] { settle(); };
-  fKnobs.push_back({s, v, lo, hi});
-  return s;
-}
+namespace {
+class Rule : public View {  // between the shape and what changes the line
+ public:
+  Rule() { width(1).height(AutoTile::kH - 8); shrink(0); YGNodeStyleSetMargin(node(), YGEdgeHorizontal, 8); }
+  void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(x.th.line)); }
+  bool hitSelf(SkPoint) const override { return false; }
+};
+class Air : public View {  // the lane shows through
+ public:
+  bool hitSelf(SkPoint) const override { return false; }
+};
+constexpr float kRateW = 78;
+constexpr float kMovesW = 6 * (AutoTile::kW + kGapT) + 2 * AutoTile::kSmall + kGapT;
+constexpr float kShapesW = ShapeButton::kW + kGapT + (AutoTile::kW + kGapT) + kRateW + kGapT + 4 * (AutoTile::kW + kGapT);  // the widest a shape needs
+}  // namespace
 
-AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string& clipId) : Box(Box::Panel2, 8, true), fS(s), fClip(clipId) {
-  width(664).padding(16).gap(10);
-  outset = 12;
-  stays = true;  // Escape is Cancel here, not a plain close
-  winId = "Automation editor";
+AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string& clipId) : fS(s), fClip(clipId) {
   song::Song* S = s->song();
   fTrack = S->tracks[track].id;
   fKey = S->tracks[track].lanes[lane].key;
   fParam = S->tracks[track].lanes[lane].param;
+  coversMeters = true;
+  outset = 0;
+  YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
+  widthPct(100);
 
-  View* head = add<View>();
-  head->row().alignItems(1).gap(8);
-  fWhat = head->add<Label>("", 2, Label::Lab);
-  fWhat->oneLine();
-  fWhat->grow();
-  fInfo = head->add<Label>("", 1, Label::Mut);
-  fInfo->oneLine();
-  fUndo = head->add<Button>("Undo", [this] { fS->undo(); });
-  fUndo->tip = "One step back in this window";
-  fRedo = head->add<Button>("Redo", [this] { fS->redo(); });
-  fRedo->tip = "One step forward again";
-  addWinTab(this, head, "Automation");  // its name, the window menu and X, in the corner
+  fStrip = add<RangeStrip>(this, s);
+  fGap = add<Air>();
+  fBend = add<BendBand>(this);
 
-  // the range
-  View* rg = add<View>();
-  rg->row().wrap().alignItems(1).gap(6);
-  rg->add<Label>("Range", 2, Label::Lab, 600)->oneLine();
-  for (auto [r, l, t] : std::vector<std::tuple<Range, const char*, const char*>>{
-           {Range::Selection, "Selection", "The time range selected in the arrangement"},
-           {Range::Dots, "Selected dots", "From the first to the last dot that was selected"},
-           {Range::Clip, "Clip", "The selected clip; click another clip and the window follows"},
-           {Range::Loop, "Loop", "The loop"},
-           {Range::Lane, "Whole lane", "All of it, across every clip"},
-           {Range::Bars, "From playhead", "Some bars from the playhead on; it goes along while the song plays"}}) {
-    Button* b = rg->add<Button>(l, [this, r = r] { if (setRange(r)) run("", true); });
-    b->tip = t;
-    fRangeBtns.push_back({r, b});
-  }
-  fBarsBtn = rg->add<Button>("", [this] {
-    std::vector<MenuItem> m;
-    for (int n : {1, 2, 3, 4, 6, 8, 12, 16, 24, 32}) {
-      MenuItem i;
-      i.label = std::to_string(n) + (n == 1 ? " bar" : " bars");
-      i.check = true;
-      i.checked = n == fBars;
-      i.run = [this, n] { setBars(n); };
-      m.push_back(std::move(i));
-    }
-    const SkRect w = fBarsBtn->winRect();
-    openMenu(*window(), std::move(m), {w.left(), w.bottom() + 2});
-  });
-  fBarsBtn->tip = "How many bars from the playhead";
-
-  fGraph = add<AutoGraph>(this);
-
-  // shape generator
-  View* g = add<View>();
-  g->row().wrap().alignItems(1).gap(6);
-  g->add<Label>("Shape", 2, Label::Lab, 600)->oneLine();
-  for (const AutoShape& a : autoShapes()) {
-    if (!a.button) continue;
-    std::string gid = a.id;
-    Button* b = g->add<Button>(a.name, [this, gid] { pickShape(gen == gid ? "" : gid); });
-    b->tip = "Fills the range with this shape; click again to take it away";
-    fGenBtns.push_back({gid, b});
-  }
-  fDice = g->add<Button>("New random", [this] { ++seed; run("", true); });
-  fDice->tip = "Another random pattern";
-  g->add<Button>("Load\xE2\x80\xA6", [this] { openShapes(false); })->tip = "Your saved shapes, the standard ones and some extra ones";
-  g->add<Button>("Save\xE2\x80\xA6", [this] { openShapes(true); })->tip = "Keep what is in the range as a shape of your own";
-  auto line = [](View* to) { View* r = to->add<View>(); r->row().alignItems(1).gap(8); return r; };
-  // Length: bars from the playhead
-  View* g1 = line(this);
-  g1->gap(6);
-  g1->add<Label>("Length", 2, Label::Lab)->oneLine();
-  for (int n : {1, 2, 3, 4, 8, 16}) {
-    Button* b = g1->add<Button>(std::to_string(n), [this, n] { setBars(n); });
-    b->tip = std::to_string(n) + (n == 1 ? " bar" : " bars") + " from the playhead";
-    fLenBtns.push_back({n, b});
-  }
-  fLen = g1->add<NumberField>(fBars, 1, 64, "bars", 0);
-  fLen->step = 1;
-  fLen->onChange = [this](double v) { setBars((int)std::lround(v)); };
-  // Cycles: how many in the range, per bar or per second
-  View* g2 = line(this);
-  g2->gap(6);
-  g2->add<Label>("Cycles", 2, Label::Lab)->oneLine();
-  auto field = [&](double mn, double mx, int dec, double step) {
-    NumberField* f = g2->add<NumberField>(cycles, mn, mx, "", dec);
-    f->step = step;
-    f->onChange = [this](double v) { cycles = v; run("cycles", true); };
-    return f;
+  fRow = add<View>();
+  fRow->row().alignItems(1).gap(8).height(kRow).padding(0, kPad).shrink(0);
+  fRow->fit(1);
+  fRangeBtn = fRow->add<Button>("", [this] { const SkRect w = fRangeBtn->winRect(); rangeMenu({w.left(), w.bottom() + 2}); });
+  fRangeBtn->tip = "What is worked on: from the playhead, the clip, the loop, the whole lane, or where you put it on the lane";
+  fRow->add<Label>("Start", 2, Label::Lab)->oneLine();
+  fStart = fRow->add<NumberField>(1, 1, 9999, "bar", 2);
+  fStart->step = 1;
+  fStart->tip = "The bar it starts at. Drag up or down, click to type";
+  fStart->onChange = [this](double v) {
+    const auto& G = fS->song()->sigs;
+    const int bar = (int)std::floor(v - 1 + 1e-9);
+    const double at = G.barStart(bar);
+    setStart(at + (v - 1 - bar) * G.pos(at + 1e-6).len);
   };
-  fCycles = field(1, 64, 0, 1);
-  fRate = field(0.05, 64, 2, 0.25);
-  const char* un[3] = {"In the range", "Per bar", "Hz"};
-  for (int u = 0; u < 3; ++u) {
-    fUnits[u] = g2->add<Button>(un[u], [this, u] { setUnit(u); });
-    fUnits[u]->tip = u == 0 ? "So many cycles fill the range" : u == 1 ? "So many cycles in every bar" : "So many cycles in a second";
-  }
-  for (auto [v, l] : std::vector<std::pair<double, const char*>>{{.25, "1/4"}, {.5, "1/2"}, {1, "1"}, {2, "2"}, {4, "4"}, {8, "8"}, {16, "16"}}) {
-    Button* b = g2->add<Button>(l, [this, v = v] { unit = PerBar; cycles = v; show(); run("", true); });
-    b->tip = std::string(l) + " per bar";
-    fRates.push_back({v, b});
-  }
-  View* g3 = line(this);
-  fLo = slider(g3, "Low", "The shape's lowest value", &lo, 0, 1, 0, "low");
-  fHi = slider(g3, "High", "The shape's highest value", &hi, 0, 1, 1, "high");
-  View* g4 = line(this);
-  fSpeed = slider(g4, "Speed ramp", "Right: the cycles start fast and slow down. Left: they start slow and get faster", &speed, -1, 1, 0, "speed");
-  fCurve = slider(g4, "Curve", "Bends the lines of the shape", &curve, -1, 1, 0, "curve");
-  for (View* r : {g3, g4}) for (size_t i = 0; i < r->children().size(); i += 2) r->children()[i]->width(74);
-
-  // the tools: two columns of sliders, the bend box on the right
-  View* tools = add<View>();
-  tools->row().gap(20);
-  View* left = tools->add<View>();
-  left->grow().gap(10);
-  View* r1v = line(left);
-  Slider* ph = slider(r1v, "Phase", "The dots slide along the range and come back in on the other side. 360\xC2\xB0 is one bar", &phase, -180, 180, 0, "phase");
-  ph->format = [](float v) { const int d = (int)std::lround(v * 360 - 180); return (d < 0 ? "\xE2\x88\x92" : d > 0 ? "+" : "") + std::to_string(std::abs(d)) + "\xC2\xB0"; };
-  slider(r1v, "Shift dots", "Moves the dots gradually to the left or the right; the ends of the range stay", &shift, -1, 1, 0, "shift");
-  View* r2v = line(left);
-  slider(r2v, "Scale", "Bigger or smaller moves", &scale, -1, 1, 0, "scale");
-  slider(r2v, "Offset", "All of it up or down", &offset, -0.5, 0.5, 0, "offset");
-  View* r3v = line(left);
-  slider(r3v, "Ramp", "Tilts the line: up at the end, or up at the start", &ramp, -1, 1, 0, "ramp");
-  slider(r3v, "Simplify", "Fewer dots for the same line", &simplify, 0, 1, 0, "simplify");
-  for (Knob& k : fKnobs) if (k.lo < 0 && k.v != &phase) k.s->format = [k](float v) { return pct(k.lo + (k.hi - k.lo) * v); };
-  // the names in front of the sliders stand under each other
-  for (View* r : {r1v, r2v, r3v}) for (size_t i = 0; i < r->children().size(); i += 2) r->children()[i]->width(i ? 66 : 44);
-  View* r4v = line(left);
-  fFlipBtn = r4v->add<Button>("Flip", [this] { flip = !flip; show(); run("", true); });
-  fFlipBtn->tip = "Upside down";
-  fRevBtn = r4v->add<Button>("Reverse", [this] { reverse = !reverse; show(); run("", true); });
-  fRevBtn->tip = "Back to front";
-  View* right = tools->add<View>();
-  right->gap(8);
-  View* pr = line(right);
-  pr->alignItems(0);
-  pr->add<Label>("Bend", 2, Label::Lab)->oneLine();
-  fPad = pr->add<BendPad>(this);
-  View* fr = line(right);
-  Slider* fo = slider(fr, "Focus", "How narrow the bend is: from the whole range to one small place", &narrow, 0, 1, 0, "focus");
-  fo->width(150);
-  for (View* r : {pr, fr}) r->children()[0]->width(38);
-
-  View* foot = add<View>();
-  foot->row().alignItems(1).gap(8);
-  fResetBtn = foot->add<Button>("Reset", [this] { reset(); });
-  fResetBtn->tip = "The lane as it was when this window opened, every control back";
-  fBackBtn = foot->add<Button>("", [this] { goBack(); });
+  fRow->add<Label>("Length", 2, Label::Lab)->oneLine();
+  fLen = fRow->add<NumberField>(4, 0.02, 9999, "bars", 2);
+  fLen->step = 1;
+  fLen->tip = "How long it is. Drag up or down, click to type";
+  fLen->onChange = [this](double v) { setBars(v); };
+  fRow->add<Button>("\xC3\xB7" "2", [this] { setBars(bars() / 2); })->tip = "Half as long";
+  fRow->add<Button>("\xC3\x97" "2", [this] { setBars(bars() * 2); })->tip = "Twice as long";
+  fBackBtn = fRow->add<Button>("", [this] { goBack(); });
   fBackBtn->tip = "Back to the clip you left, with the changes you made there";
-  foot->add<View>()->grow();
-  if (fParam) {
-    foot->add<Label>("Simplify recordings", 2, Label::Lab)->oneLine();
-    fRecSimp = foot->add<Toggle>(s->autoSimplify, [this](bool on) { fS->autoSimplify = on; if (fS->onAutoPrefs) fS->onAutoPrefs(); });
-    fRecSimp->tip = "Fewer dots and bent lines after you record a knob";
-  }
-  foot->add<Button>("Cancel", [this] { finish(false); });
-  foot->add<Button>("Apply", [this] { finish(true); })->setOn(true);
+  fRow->add<View>()->grow();
+  fInfo = fRow->add<Label>("", 1, Label::Mut);
+  fInfo->oneLine();
+  fResetBtn = fRow->add<Button>("Reset", [this] { reset(); });
+  fResetBtn->tip = "The lane as it was when the editor opened, every control back";
+  Button* done = fRow->add<Button>("Done", [this] { finish(true); });
+  done->tip = "Closes the editor and zooms back out. Everything you did stays, as one undo step";
+  done->setOn(true);
+
+  fTiles = add<View>();
+  fTiles->row().wrap().gap(8);
+  YGNodeStyleSetPadding(fTiles->node(), YGEdgeHorizontal, kPad);
+  fTiles->fit(1);
+  fShapeBox = fTiles->add<View>();
+  fShapeBox->row().gap(kGapT);
+  fShape = fShapeBox->add<ShapeButton>(this);
+  fSep = fTiles->add<Rule>();
+  fMoveBox = fTiles->add<View>();
+  fMoveBox->row().gap(kGapT);
+
+  // what changes the line: each picture is the example line, sent through this one control
+  auto move = [&](const char* name, const char* tp, AutoTile::Way way, double AutoControls::*f, const char* tag, std::function<std::string(double)> say) {
+    AutoTile* t = fMoveBox->add<AutoTile>(name, tp, std::move(way), &(this->*f));
+    t->say = std::move(say);
+    t->onChange = [this, tag] { run(tag, false); };
+    t->onDone = [this] { settle(); };
+    t->picture = [this, f](std::vector<float>& was, std::vector<float>& now) {
+      AutoControls c;
+      c.*f = this->*f;
+      if (f == &AutoControls::slide) c.slide = slide / std::max(1e-6, r1 - r0) * 16;
+      was = drawn(example(), 0, 16);
+      now = c.*f == 0 ? was : drawn(autoWork(c, example(), 0, 16), 0, 16);
+    };
+    fMoves.push_back(t);
+    return t;
+  };
+  move("Slide", "Slides the line along in time. What leaves the range comes back in on its other side", {-1, 1, 0, 2}, &AutoControls::slide, "slide", [this](double v) {
+    const double bar = std::max(0.25, fS->song()->sigs.pos(r0).len);
+    return std::fabs(v) >= bar - 1e-9 ? signedNum(v / bar) + " bar" : signedNum(v) + " beat";
+  });
+  move("Timing", "Everything in the range comes earlier or later. Its two ends stay", {-1, 1, 0, 1.4, {-0.5, -0.25, 0.25, 0.5}}, &AutoControls::shift, "shift",
+       [](double v) { return num(std::fabs(v) * 100, 0) + (v < 0 ? "% early" : "% late"); });
+  move("Size", "Bigger or smaller moves, around their middle", {-1, 3, 0, 1.5, {-0.75, -0.5, -0.25, 0.25, 0.5, 1, 2}}, &AutoControls::scale, "scale",
+       [](double v) { return "\xC3\x97" + num(1 + v); });
+  move("Level", "All of it up or down", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::offset, "offset", pct);
+  move("Tilt", "Up at the end, or up at the start", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::ramp, "ramp", pct);
+  AutoTile* few = move("Simplify", "Fewer dots for the same line", {0, 1, 0, 1, {0.25, 0.5, 0.75}}, &AutoControls::simplify, "simplify", [](double v) { return num(v * 100, 0) + " %"; });
+  few->dots = true;
+  few->picture = [this](std::vector<float>&, std::vector<float>& now) {  // a wobbly line and the dots that are left of it
+    now.clear();
+    Dots p;
+    for (int i = 0; i <= 28; ++i) p.push_back(P(i, song::ptsAt(example(), i * 16 / 28.0, 0.5) + 0.05 * std::sin(i * 2.3)));
+    if (simplify > 0) p = song::simplifyPts(p, 0.004 * std::pow(50.0, simplify));
+    for (int i = 0; i <= 28; ++i)
+      if (std::any_of(p.begin(), p.end(), [i](const Pt& q) { return std::lround(q.b) == i; })) now.push_back((float)song::ptsAt(p, i, 0.5));
+  };
+  auto flips = [&](const char* name, const char* tp, bool AutoControls::*f) {
+    AutoTile* t = fMoveBox->add<AutoTile>(name, tp, [this, f] { return this->*f; }, [this, f] { this->*f = !(this->*f); show(); run("", true); });
+    t->picture = [f](std::vector<float>& was, std::vector<float>& now) {
+      AutoControls c;
+      c.*f = true;
+      was = drawn(example(), 0, 16);
+      now = drawn(autoWork(c, example(), 0, 16), 0, 16);
+    };
+    fMoves.push_back(t);
+  };
+  flips("Flip", "Upside down", &AutoControls::flip);
+  flips("Reverse", "Back to front", &AutoControls::reverse);
 
   // where to start: what is selected, else the clip, else the whole lane
   const LaneHand& h = s->timeline()->hand();
@@ -500,6 +342,249 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
 AutoEditor::~AutoEditor() {
   if (View::alive(fLib)) { View* v = fLib; fLib = nullptr; if (v->window()) v->window()->closeLayer(v); }
   if (View::alive(fS) && fS->autoEd == this) fS->autoEd = nullptr;
+}
+
+AutoTile* AutoEditor::tile(const std::string& name) const {
+  for (const auto* v : {&fOwn, &fMoves}) for (AutoTile* t : *v) if (t->name() == name) return t;
+  return nullptr;
+}
+
+// the shape as it is set, over 0..1: no more than a few cycles, or the picture is a grey block
+Dots AutoEditor::preview(double* n) const {
+  const AutoShape* sh = autoShape(gen);
+  if (!sh) return {};
+  const double all = sh->rate ? cycleCount(r0, r1) : 1, most = gen == "random" ? 24 : gen == "smooth" ? 12 : 8;
+  if (n) *n = std::min(all, most);
+  return autoGenerate(*this, 0, 1, std::min(all, most));
+}
+
+// the controls that belong to the shape stand beside its picture; without a shape there are none
+void AutoEditor::buildShape() {
+  if (fBuilt == gen && fBuiltUnit == unit) return;
+  fBuilt = gen;
+  fBuiltUnit = unit;
+  while (fShapeBox->children().size() > 1) fShapeBox->removeChild(fShapeBox->children().back().get());
+  fOwn.clear();
+  fUnit = nullptr;
+  fCycles = fRate = nullptr;
+  fShapeBox->relayout();
+  const AutoShape* sh = autoShape(gen);
+  if (!sh) return;
+  auto mine = [&](AutoTile* t, const char* tag) {
+    t->onChange = [this, tag] { fShape->refresh(); for (AutoTile* o : fOwn) o->refresh(); run(tag, false); };
+    t->onDone = [this] { settle(); };
+    fOwn.push_back(t);
+    return t;
+  };
+  // a picture of the shape with two of its cycles
+  auto two = [this, sh](std::vector<float>&, std::vector<float>& now) {
+    AutoControls c = *this;
+    c.lo = 0.04; c.hi = 0.96;
+    c.speed = 0;
+    now = drawn(autoGenerate(c, 0, 1, gen == "random" ? 6 : sh->rate && sh->usual > 1 ? 2 : 1), 0, 1);
+  };
+  if (sh->rate) {
+    AutoTile::Way w;
+    w.steps = unit == InRange ? std::vector<double>{1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 32, 48, 64}
+            : unit == PerBar ? std::vector<double>{0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32}
+                             : std::vector<double>{0.1, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 30};
+    w.rest = sh->usual;
+    AutoTile* t = mine(fShapeBox->add<AutoTile>(sh->rate, "How many there are: in the range, in every bar or in a second", w, &cycles), "cycles");
+    t->always = true;
+    t->say = [](double v) { return v == 0.125 ? std::string("1/8") : v == 0.25 ? "1/4" : v == 0.5 ? "1/2" : num(v); };
+    t->picture = [this](std::vector<float>&, std::vector<float>& now) {
+      AutoControls c = *this;
+      c.lo = 0.04; c.hi = 0.96;
+      c.speed = 0;
+      now = drawn(autoGenerate(c, 0, 1, std::min(24.0, cycleCount(r0, r1))), 0, 1, 180);
+    };
+    const auto change = t->onChange;
+    t->onChange = [this, change] { change(); showRange(); };
+    View* col = fShapeBox->add<View>();
+    col->width(kRateW).gap(4).shrink(0);
+    auto field = [&](double mn, double mx, int dec, double step) {
+      NumberField* f = col->add<NumberField>(cycles, mn, mx, "", dec);
+      f->width(kRateW);
+      f->step = step;
+      f->tip = "The number itself: drag up or down, click to type";
+      f->onChange = [this](double v) { cycles = v; for (AutoTile* o : fOwn) o->refresh(); fShape->refresh(); run("cycles", true); };
+      return f;
+    };
+    fCycles = unit == InRange ? field(1, 256, 0, 1) : nullptr;
+    fRate = unit == InRange ? nullptr : field(0.05, 64, 2, 0.25);
+    static const char* kUnits[3] = {"in range", "per bar", "per sec"};
+    fUnit = col->add<Button>(std::string(kUnits[unit]) + " \xE2\x96\xBE", [this] {
+      std::vector<MenuItem> m;
+      const char* what[3] = {"So many in the range, however long it is", "So many in every bar", "So many in a second (Hz)"};
+      const char* full[3] = {"In the range", "Per bar", "Per second"};
+      for (int u = 0; u < 3; ++u) {
+        MenuItem i;
+        i.label = full[u];
+        i.sub = what[u];
+        i.check = true;
+        i.checked = unit == u;
+        i.run = [this, u] { if (View::alive(this)) setUnit(u); };
+        m.push_back(std::move(i));
+      }
+      const SkRect w = fUnit->winRect();
+      openMenu(*window(), std::move(m), {w.left(), w.bottom() + 2});
+    });
+    fUnit->width(kRateW);
+    fUnit->tip = "What is counted: in the whole range, per bar, or per second";
+  }
+  for (const ShapeParam& p : sh->params) {
+    AutoTile::Way w{p.lo, p.hi, p.rest};
+    AutoTile* t = nullptr;
+    if (p.k == ShapeParam::Count) {
+      for (int i = (int)p.lo; i <= (int)p.hi; ++i) w.steps.push_back(i);
+      fCount = count > 0 ? count : p.rest;
+      t = mine(fShapeBox->add<AutoTile>(p.name, p.tip, w, &fCount), "count");
+      const auto change = t->onChange;
+      t->onChange = [this, change] { count = (int)std::lround(fCount); change(); };
+      t->say = [](double v) { return num(v, 0); };
+      t->tells = true;
+    } else if (p.k == ShapeParam::Form) {
+      if (form < 0) form = p.rest;
+      for (double h : {0.25, 0.5, 0.75}) if (h > p.lo && h < p.hi && std::fabs(h - p.rest) > 0.02) w.holds.push_back(h);
+      t = mine(fShapeBox->add<AutoTile>(p.name, p.tip, w, &form), "form");
+      t->say = [](double v) { return num(v * 100, 0) + " %"; };
+      t->tells = true;  // a shape always has a width or a peak
+    } else {
+      w.power = 1.4;
+      w.holds = {-0.5, -0.25, 0.25, 0.5};
+      t = mine(fShapeBox->add<AutoTile>(p.name, p.tip, w, &curve), "curve");
+      t->say = pct;
+    }
+    t->picture = two;
+  }
+  if (sh->rate) {
+    AutoTile* t = mine(fShapeBox->add<AutoTile>("Speed", "Left: it starts slow and gets faster. Right: it starts fast and slows down", AutoTile::Way{-1, 1, 0, 1.4, {-0.5, 0.5}}, &speed), "speed");
+    t->say = [](double v) { return num(std::fabs(v) * 100, 0) + (v < 0 ? "% up" : "% down"); };
+    t->picture = [this](std::vector<float>&, std::vector<float>& now) {
+      AutoControls c;
+      c.gen = "tri";
+      c.lo = 0.1; c.hi = 0.9;
+      c.speed = speed;
+      now = drawn(autoGenerate(c, 0, 1, 6), 0, 1, 144);
+    };
+  }
+  if (gen == "random" || gen == "smooth") {
+    AutoTile* t = fShapeBox->add<AutoTile>("New", "Another random pattern", nullptr, [this] { ++seed; fShape->refresh(); for (AutoTile* o : fOwn) o->refresh(); run("", true); });
+    t->picture = two;
+    fOwn.push_back(t);
+  }
+  AutoTile* t = nullptr;
+  if (gen == "flat") {
+    fLevel = (lo + hi) / 2;
+    t = mine(fShapeBox->add<AutoTile>("Height", "How high the line lies", AutoTile::Way{0, 1, 0.5, 1, {0.25, 0.75}}, &fLevel), "level");
+    t->say = [](double v) { return num(v * 100, 0) + " %"; };
+    t->always = true;
+    const auto change = t->onChange;
+    t->onChange = [this, change] { lo = hi = fLevel; change(); };
+    t->picture = [this](std::vector<float>&, std::vector<float>& now) { now.assign(2, (float)fLevel); };
+  } else {
+    t = mine(fShapeBox->add<AutoTile>("Between", "Its lowest and its highest value", AutoTile::Way{0, 1, 1}, &hi), "span");
+    t->low = &lo;
+    t->tells = true;
+    t->say = [this](double v) { return num(lo * 100, 0) + "\xE2\x80\x93" + num(v * 100, 0) + " %"; };
+    t->picture = [this](std::vector<float>&, std::vector<float>& now) {
+      const AutoShape* s = autoShape(gen);
+      now = s ? drawn(autoGenerate(*this, 0, 1, s->rate ? 3 : 1), 0, 1) : std::vector<float>();
+    };
+  }
+}
+
+// ============================================================================================ where it stands
+
+bool AutoEditor::twoRows(float w) const { return w < kPad * 2 + kShapesW + 8 + 17 + 8 + kMovesW; }
+float AutoEditor::panel(float w) const { return BendBand::kH + kRow + (twoRows(w) ? 2 * AutoTile::kH + 8 : AutoTile::kH) + 8; }
+float AutoEditor::laneX(double beat) const { return float((beat - fS->view().x0) * fS->view().ppb); }
+double AutoEditor::laneBeat(float x) const { return fS->view().x0 + x / fS->view().ppb; }
+float AutoEditor::curveH() const { return fS->laneHeight(track(), lane()); }
+
+std::vector<std::pair<float, const char*>> AutoEditor::names() const {
+  const float y = kStrip + curveH(), t = y + BendBand::kH + kRow;
+  std::vector<std::pair<float, const char*>> n{{kStrip / 2, "Range"}, {y + BendBand::kH / 2, "Bend"}, {t + 23, "Shape"}};
+  if (twoRows(fS->timelineWidth())) n.push_back({t + AutoTile::kH + 8 + 20, "Change"});
+  return n;
+}
+
+void AutoEditor::place() {
+  const int t = track(), l = lane();
+  if (t < 0 || l < 0) return;
+  const float top = fS->laneTop(t, l) - kStrip, h = curveH(), W = fS->timelineWidth();
+  const bool two = twoRows(W);
+  if (top != fTop || h != fGapH || two != fTwo) {
+    fTop = top;
+    fGapH = h;
+    fTwo = two;
+    YGNodeStyleSetPosition(node(), YGEdgeTop, top);
+    fGap->height(h);
+    fSep->setHidden(two);
+    if (two) fShapeBox->widthPct(100); else YGNodeStyleSetWidthAuto(fShapeBox->node());
+    height(kStrip + h + panel(W));
+    relayout();
+  }
+  invalidate();
+}
+
+int AutoEditor::rangePart(float x) const {
+  const float a = laneX(r0), b = std::max(a + 6, laneX(r1)), in = std::min(10.f, (b - a) / 3);
+  if (x < a - 4 || x > b + 4) return 0;
+  return x < a + in ? 1 : x > b - in ? 2 : 3;
+}
+int AutoEditor::edgeAt(SkPoint p) const {
+  if (p.y() < kStrip || p.y() >= kStrip + curveH()) return 0;
+  const float a = std::fabs(p.x() - laneX(r0)), b = std::fabs(p.x() - laneX(r1));
+  if (std::min(a, b) > 4) return 0;
+  ArrHit h;  // a dot of the line that lies on the edge comes first
+  h.zone = ArrHit::Lane;
+  h.track = track();
+  h.lane = lane();
+  if (h.track < 0 || h.lane < 0 || fS->timeline()->hand().onDot({p.x(), p.y() - kStrip + fS->laneTop(h.track, h.lane) - fS->view().y0}, h)) return 0;
+  return a <= b ? 1 : 2;
+}
+bool AutoEditor::hitSelf(SkPoint p) const { return p.y() < kStrip || p.y() >= kStrip + curveH() || edgeAt(p); }
+Cursor AutoEditor::cursorAt(SkPoint p, uint32_t) const { return fHand.part || edgeAt(p) ? Cursor::SizeH : Cursor::None; }
+std::string AutoEditor::hintAt(SkPoint p) const { return edgeAt(p) ? "Range \xC2\xB7 Drag: longer or shorter \xC2\xB7 Alt: off the grid" : ""; }
+void AutoEditor::covers(std::vector<SkRRect>& out) const {  // the playhead goes on over the strip, the lane and the band under it
+  SkRect r = winRect();
+  r.fTop += (kStrip + curveH() + BendBand::kH) * winScale();
+  if (r.height() > 0) out.push_back(SkRRect::MakeRect(r));
+}
+bool AutoEditor::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down) {
+    const int k = e.button == 0 ? edgeAt(p) : 0;
+    if (k) rangePress(k, laneBeat(p.x()));
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fHand.part) { rangeDrag(laneBeat(p.x()), e.mods & kAlt); return true; }
+  if (e.kind == PointerEvent::Up && fHand.part) { rangeDrop(); return true; }
+  return false;
+}
+bool AutoEditor::scroll(const ScrollEvent& e, SkPoint p) {  // the arrangement moves and zooms, as beside it
+  return fS->timeline()->scroll(e, {p.x(), p.y() + frame().top() - fS->view().y0});
+}
+
+void AutoEditor::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const SkRect r = bounds();
+  const float y0 = kStrip, y1 = kStrip + curveH(), a = laneX(r0), b = laneX(r1);
+  c->drawRect(SkRect::MakeLTRB(r.left(), y1, r.right(), r.bottom()), fillP(winBody(th.panel2)));
+  const SkPaint veil = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.16f : 0.38f));
+  if (a > r.left()) c->drawRect(SkRect::MakeLTRB(r.left(), y0, std::min(a, r.right()), y1), veil);
+  if (b < r.right()) c->drawRect(SkRect::MakeLTRB(std::max(b, r.left()), y0, r.right(), y1), veil);
+  for (float X : {a, b}) {
+    if (X < r.left() - 4 || X > r.right() + 4) continue;
+    c->drawRect(SkRect::MakeXYWH(X - 0.75f, y0, 1.5f, y1 - y0), fillP(th.accent));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(X - 2.5f, (y0 + y1) / 2 - 11, 5, 22), 1.5f, 1.5f), fillP(th.accent));
+  }
+}
+void AutoEditor::paintOver(SkCanvas* c, const Ctx& x) {  // one line around all of it
+  const SkRect r = bounds();
+  const SkPaint l = fillP(winEdge(x.th.line));
+  c->drawRect(SkRect::MakeXYWH(r.left(), 0, r.width(), 1), l);
+  c->drawRect(SkRect::MakeXYWH(r.left(), r.bottom() - 1, r.width(), 1), l);
 }
 
 // ============================================================================================ what it works on
@@ -548,8 +633,7 @@ bool AutoEditor::rangeOf(Range r, double& a, double& b) const {
     case Range::Loop: if (!S->loopOn) return false; a = S->loopA; b = S->loopB; break;
     case Range::Bars: {
       a = std::max(0.0, fS->beatNow());
-      b = a;
-      for (int i = 0; i < fBars; ++i) b += S->sigs.pos(b + 1e-6).len;
+      b = barsOn(a, fBars);
       return true;
     }
     case Range::Lane:
@@ -586,90 +670,153 @@ bool AutoEditor::setRange(Range r) {
   if (!rangeOf(r, a, b)) return false;
   fRange = r;
   moveRange(a, b);
+  if (r == Range::Selection) {  // the marked time becomes the range: one frame on the lane, not two
+    fRange = Range::Free;
+    fS->setRange({});
+  }
   showRange();
   return true;
 }
 void AutoEditor::moveRange(double a, double b) {
-  redrawLane();
   r0 = a;
   r1 = b;
+  if (fRange == Range::Bars) fBars = std::max(0.01, fS->song()->sigs.barsIn(a, b));
   redrawLane();
-  if (fGraph) fGraph->invalidate();
 }
-void AutoEditor::setBars(int n) {
-  fBars = std::clamp(n, 1, 64);
-  setRange(Range::Bars);
-  run("", true);
+double AutoEditor::bars() const { return fS->song() ? fS->song()->sigs.barsIn(r0, r1) : fBars; }
+
+// so many bars from a beat on
+double AutoEditor::barsOn(double a, double n) const {
+  const auto& G = fS->song()->sigs;
+  double b = a;
+  while (n > 1e-9) {
+    const auto p = G.pos(b + 1e-6);
+    const double left = std::max(1e-6, p.start + p.len - b), part = left / p.len;  // up to the next bar line: a new time signature may begin there
+    if (n < part) return b + n * p.len;
+    b += left;
+    n -= part;
+  }
+  return b;
+}
+void AutoEditor::setBars(double n) {
+  const double b = std::max(r0 + kLeast, barsOn(r0, std::clamp(n, 0.01, 9999.0)));
+  if (fRange != Range::Bars) fRange = Range::Free;
+  moveRange(r0, b);
+  run("length", true);
+  fS->autoSeen(r0, r1);
+}
+void AutoEditor::setStart(double at) {
+  const double len = r1 - r0;
+  at = std::max(0.0, at);
+  named(at, at + len, std::fabs(at - fS->beatNow()) < 1e-6);
+  moveRange(at, at + len);
+  run("start", true);
+  fS->autoSeen(r0, r1);
+}
+
+// which range that is, so that it goes on following what it was put on
+void AutoEditor::named(double a, double b, bool onHead) {
+  fRange = Range::Free;
+  for (Range r : {Range::Clip, Range::Loop, Range::Lane})
+    if (double x, y; rangeOf(r, x, y) && std::fabs(x - a) < 1e-6 && std::fabs(y - b) < 1e-6) { fRange = r; return; }
+  if (onHead) fRange = Range::Bars;
+}
+
+void AutoEditor::rangePress(int part, double at) {
+  fHand = {part, at, r0, r1, false};
+  if (window()) focus();
+}
+void AutoEditor::rangeDrag(double at, bool free) {
+  if (!fHand.part) return;
+  const double ppb = fS->view().ppb, head = fS->beatNow();
+  if (!fHand.moved && std::fabs(at - fHand.at) * ppb < 3) return;
+  bool onHead = false;
+  auto snap = [&](double b) {  // the playhead holds before the grid does
+    if (!free && std::fabs(b - head) * ppb < 8) { onHead = true; return head; }
+    return std::max(0.0, fS->snapBeat(b, free));
+  };
+  double a = fHand.a, b = fHand.b;
+  const bool was = fRange == Range::Bars;
+  if (fHand.part == 4) {
+    const double from = snap(fHand.at), to = snap(at);
+    a = std::min(from, to);
+    b = std::max(from, to);
+    onHead = std::fabs(a - head) < 1e-9;
+    if (b - a < kLeast) return;
+  } else if (fHand.part == 3) {
+    a = snap(fHand.a + at - fHand.at);
+    b = a + fHand.b - fHand.a;
+  } else if (fHand.part == 1) {
+    a = std::min(snap(fHand.a + at - fHand.at), b - kLeast);
+    onHead = std::fabs(a - head) < 1e-9;
+  } else {
+    b = std::max(snap(fHand.b + at - fHand.at), a + kLeast);
+    onHead = was;  // from the playhead, only longer or shorter
+  }
+  fHand.moved = true;
+  if (std::fabs(a - r0) < 1e-9 && std::fabs(b - r1) < 1e-9) return;
+  named(a, b, onHead);
+  moveRange(a, b);
+  if (idle() && fAt == 0) showRange(); else run("range", false);
+}
+void AutoEditor::rangeDrop() {
+  const bool moved = fHand.moved;
+  fHand = {};
+  fS->snapHold(false);
+  if (!moved) return;
+  if (!(idle() && fAt == 0)) run("range", true);
+  settle();
+}
+
+std::string AutoEditor::rangeName() const {
+  switch (fRange) {
+    case Range::Bars: return "From the playhead";
+    case Range::Loop: return "Loop";
+    case Range::Lane: return "Whole lane";
+    case Range::Dots: return "Selected dots";
+    case Range::Clip: {
+      std::string n;
+      int a, b;
+      if (fS->song() && fS->song()->findClip(fClip, a, b)) n = fS->song()->tracks[a].clips[b].name;
+      if (n.size() > 24) n = utf8::cut(n, 23) + "\xE2\x80\xA6";
+      return n.empty() ? "Clip" : "Clip " + n;
+    }
+    default: return "Bar " + fS->song()->sigs.barBeat(r0) + " to " + fS->song()->sigs.barBeat(r1);
+  }
+}
+
+void AutoEditor::rangeMenu(SkPoint at) {
+  if (!window() || !fS->song()) return;
+  const auto& G = fS->song()->sigs;
+  std::vector<MenuItem> m;
+  for (auto [r, l] : std::vector<std::pair<Range, const char*>>{{Range::Bars, "From the playhead"}, {Range::Clip, "Clip"}, {Range::Loop, "Loop"}, {Range::Lane, "Whole lane"},
+                                                                {Range::Selection, "Marked time"}, {Range::Dots, "Selected dots"}}) {
+    double a = 0, b = 0;
+    const bool ok = rangeOf(r, a, b);
+    if (!ok && (r == Range::Selection || r == Range::Dots)) continue;
+    MenuItem i;
+    i.label = l;
+    i.check = true;
+    i.checked = r == fRange;
+    i.disabled = !ok;
+    if (ok) i.value = "bar " + G.barBeat(a) + ", " + barsText(G.barsIn(a, b));
+    i.run = [this, r = r] { if (View::alive(this) && setRange(r)) { run("", true); lookAt(); } };
+    m.push_back(std::move(i));
+  }
+  m.push_back({"-"});
+  MenuItem z;
+  z.label = "Zoom to the range";
+  z.run = [this] { if (View::alive(this)) lookAt(); };
+  m.push_back(std::move(z));
+  openMenu(*window(), std::move(m), at);
+}
+
+void AutoEditor::lookAt() {
+  if (fS->autoEd != this) return;
+  fS->autoFollow(fTrack, fKey, r0, r1);
 }
 
 // ============================================================================================ the pipeline
-
-Dots AutoEditor::pipeline(Dots mid, double a, double b) const {
-  const double len = b - a;
-  if (!gen.empty()) mid = autoGenerate(*this, a, b, cycleCount(a, b));
-  if (mid.empty()) return mid;
-  if (phase != 0) {
-    const double bar = std::max(0.25, fS->song()->sigs.pos(a).len), by = std::fmod(std::fmod(phase / 360 * bar, len) + len, len);
-    if (by > 1e-6 && by < len - 1e-6) {
-      Dots tail = autoSlice(mid, b - by, b), front = autoSlice(mid, a, b - by);
-      for (Pt& p : tail) p.b -= len - by;
-      for (Pt& p : front) p.b += by;
-      if (std::fabs(tail.back().v - front.front().v) < 1e-6) tail.pop_back();
-      else front.front().b += std::min(kJump, front.size() > 1 ? (front[1].b - front[0].b) / 2 : kJump);
-      tail.insert(tail.end(), front.begin(), front.end());
-      mid = std::move(tail);
-    }
-  }
-  if (shift != 0) {
-    const double pw = std::pow(2, -shift * 100 / 70);
-    for (Pt& p : mid) p.b = a + len * std::pow(std::clamp((p.b - a) / len, 0.0, 1.0), pw);
-  }
-  auto middle = [&] {
-    double mn = 1, mx = 0;
-    for (const Pt& p : mid) { mn = std::min(mn, p.v); mx = std::max(mx, p.v); }
-    return (mn + mx) / 2;
-  };
-  if (scale != 0) { const double m = middle(); for (Pt& p : mid) p.v = m + (p.v - m) * (1 + scale); }
-  for (Pt& p : mid) p.v = std::clamp(p.v + offset, 0.0, 1.0);
-  if (ramp != 0 || bend != 0) {
-    const size_t was = mid.size();
-    mid = flat(mid, bend != 0 ? len / 64 : 0);
-    for (Pt& p : mid) {
-      const double u = (p.b - a) / len;
-      p.v = std::clamp(p.v + ramp * 2 * (u - .5), 0.0, 1.0);
-      const double k = bend * BendPad::weight(u, bendAt, narrow);
-      p.v += k >= 0 ? (1 - p.v) * k : p.v * k;
-    }
-    if (mid.size() > was) mid = song::fitPts(mid, a, b, 0.003);
-  }
-  if (flip) { const double m = middle(); for (Pt& p : mid) p.v = std::clamp(2 * m - p.v, 0.0, 1.0); }
-  if (reverse) {
-    Dots r(mid.rbegin(), mid.rend());
-    for (Pt& x : r) x.b = a + b - x.b;
-    // a segment's shape sits on its first dot: after the turn that is the dot at its other end
-    for (size_t k = 0; k + 1 < r.size(); ++k) { const Pt& o = mid[mid.size() - 2 - k]; r[k].s = o.s; r[k].c = -o.c; }
-    r.back().s.clear();
-    r.back().c = 0;
-    // a hold keeps the value of its first dot, which is the later one now: two dots instead
-    Dots h;
-    for (size_t k = 0; k < r.size(); ++k) {
-      if (r[k].s != "h" || k + 1 >= r.size()) { h.push_back(r[k]); continue; }
-      Pt q = r[k];
-      const double v = r[k + 1].v, e = std::min(kJump, (r[k + 1].b - q.b) / 4);
-      q.s.clear();
-      if (std::fabs(v - q.v) < 1e-9 || e <= 0) { h.push_back(q); continue; }
-      h.push_back(q);
-      h.push_back(P(q.b + e, v));
-    }
-    mid = std::move(h);
-  }
-  if (simplify > 0) {
-    const double tol = 0.002 * std::pow(50.0, simplify);
-    Dots s = song::simplifyPts(mid, tol), f = song::fitPts(song::bake(mid), a, b, tol);
-    mid = f.size() < s.size() ? f : s;
-  }
-  return mid;
-}
 
 // how many cycles the range holds
 double AutoEditor::cycleCount(double a, double b) const {
@@ -689,19 +836,33 @@ void AutoEditor::setUnit(int u) {  // the shape stays as it is, only the number 
   run("", true);
 }
 void AutoEditor::pickShape(const std::string& id, const Dots& own) {
+  const AutoShape *was = autoShape(gen), *sh = autoShape(id);
+  if (gen != id) {  // what only the old shape had is gone; how many there are stays, where the new one counts the same thing
+    form = -1;
+    count = 0;
+    curve = 0;
+    if (gen == "flat" && lo == hi) { lo = 0; hi = 1; }
+    if (sh && sh->rate && (!was || !was->rate ? unit == InRange : std::strcmp(was->rate, sh->rate) != 0 || was->usual != sh->usual)) {
+      cycles = sh->usual;
+      if (unit != InRange) cycles = std::max(1.0, std::round(sh->usual / std::max(1.0, unit == PerBar ? bars() : fS->song()->tempo.span(r0, r1))));
+    }
+  }
   gen = id;
   mine = own;
   show();
   run("", true);
 }
-void AutoEditor::openShapes(bool save) {
-  if (View::alive(fLib) && fLib->window()) window()->closeLayer(fLib);
-  const SkRect r = winRect();
-  const float w = 400, W = window()->size().width();
-  auto v = std::make_unique<ShapesWindow>(fS, this, save);
-  ShapesWindow* p = v.get();
-  fLib = window()->openLayer(std::move(v), {r.right() + 12 + w < W ? r.right() + 12 : std::max(4.f, r.left() - 12 - w), r.top()}, false, false);
-  window()->focus(p->field);
+void AutoEditor::openShapes() {
+  if (!window()) return;
+  if (View::alive(fLib) && fLib->window()) { window()->closeLayer(fLib); fLib = nullptr; return; }
+  const SkRect r = fShape->winRect();
+  auto v = std::make_unique<ShapesWindow>(fS, this);
+  const float h = v->tall(), w = ShapesWindow::kW, W = window()->size().width(), H = window()->size().height();
+  // under the button, else over it, else beside it
+  float x = r.left(), y = r.top() + 48;
+  if (y + h > H - 8) y = r.top() - 4 - h;
+  if (y < 8) { x = r.right() + 8; y = std::max(8.f, H - 8 - h); }
+  fLib = window()->openLayer(std::move(v), {std::clamp(x, 4.f, std::max(4.f, W - w - 4)), y}, false, true);
 }
 Dots AutoEditor::rangeShape() const {
   Dots r;
@@ -732,7 +893,8 @@ void AutoEditor::run(const char* tag, bool send) {
       for (Pt& p : s) p.b += q.at;
       mid.insert(mid.end(), s.begin(), s.end());
     }
-    mid = pipeline(std::move(mid), a, b);
+    if (!gen.empty()) mid = autoGenerate(*this, a, b, cycleCount(a, b));
+    mid = autoWork(*this, std::move(mid), a, b);
     if (!mid.empty()) for (const Part& q : under) {
       const double A = std::max(a, q.at), B = std::min(b, q.end);
       Dots s = autoSlice(mid, A, B);
@@ -788,12 +950,11 @@ void AutoEditor::run(const char* tag, bool send) {
     fSendLater = true;
   }
   fSteps[(size_t)fAt] = step();
-  fTag = tag;
+  fTag = wrote || join ? tag : "";  // nothing changed yet: what comes next is a step of its own, not part of the one before
   if (fSendLater && (send || fParam)) {
     if (fParam) fS->autoChanged(); else fS->envelopesChanged();
     fSendLater = false;
   } else if (wrote) redrawLane();
-  if (fGraph) fGraph->invalidate();
   fBusy = false;
   showRange();
 }
@@ -806,20 +967,6 @@ void AutoEditor::settle() {
   fBusy = true;
   fS->envelopesChanged();
   fBusy = false;
-}
-
-void AutoEditor::setBase(const std::string& clip, Dots p, const char* tag) {
-  // the whole result is the new start, so the controls begin again at rest
-  for (auto& [c, q] : fBase) q = now(c);
-  fBase[clip] = std::move(p);
-  if (!idle()) {
-    AutoControls& c = *this;
-    AutoControls fresh;
-    fresh.cycles = c.cycles; fresh.unit = c.unit; fresh.lo = c.lo; fresh.hi = c.hi;
-    c = fresh;
-    show();
-  }
-  run(tag, !*tag);
 }
 
 void AutoEditor::reset() {
@@ -865,10 +1012,9 @@ void AutoEditor::finish(bool keep) {
     else if (fAt > 1 && ourSteps() >= fAt) S->squashSince(S->history().undoSteps().size() - (size_t)fAt, kStep);
     if (fParam) { fS->edited(false); fS->autoChanged(); } else fS->envelopesChanged();
   }
-  if (fS->autoEd == this) fS->autoEd = nullptr;
   if (View::alive(fLib) && window()) window()->closeLayer(fLib);
   fLib = nullptr;
-  if (window()) window()->closeLayer(this);
+  fS->closeAutoEditor(this);
 }
 
 void AutoEditor::songEdited() {
@@ -892,7 +1038,7 @@ void AutoEditor::songEdited() {
       if (s.range != Range::Bars) { fRange = s.range; moveRange(s.r0, s.r1); }
     } else {  // changed on the lane itself: that is the new start
       static_cast<AutoControls&>(*this) = AutoControls();
-      for (auto& [c, p] : fBase) p = fOrig[c] = now(c);
+      for (auto& [c, p] : fBase) p = now(c);  // Reset still knows the line from before the editor
       fAt = 0;
       fSteps.assign(1, {});
     }
@@ -905,7 +1051,6 @@ void AutoEditor::songEdited() {
     if (!idle() && fRange != Range::Lane) { for (auto& [c, p] : fBase) p = now(c); static_cast<AutoControls&>(*this) = AutoControls(); show(); }
     if (idle()) moveRange(a, b);
   }
-  if (fGraph) fGraph->invalidate();
   showRange();
 }
 
@@ -961,96 +1106,62 @@ void AutoEditor::switchClip(const std::string& id, const Step* s) {
     run("", true);
   }
   show();
+  lookAt();
 }
 
-void AutoEditor::playheadTo(double beat, bool at) {
-  if (fRange != Range::Bars || fDone || fBusy || std::fabs(beat - r0) < 1e-6) return;
-  if (window() && window()->captured() && !at) return;  // not under the hand
-  const double t = View::now();
-  // the outline goes along ten times a second; the dots are written less often, clips least (the engine takes the clip again)
-  if (!at && fMovedAt >= 0 && t >= fMovedAt && t - fMovedAt < (idle() ? 0.1 : fParam ? 0.25 : 0.5)) return;
-  fMovedAt = t;
+void AutoEditor::playheadTo(double beat) {
+  if (fRange != Range::Bars || fDone || fBusy || fHand.part || std::fabs(beat - r0) < 1e-6) return;
   double a, b;
   if (!rangeOf(Range::Bars, a, b)) return;
   moveRange(a, b);
-  if (idle()) showRange(); else run("playhead", true);
+  if (idle() && fAt == 0) showRange(); else run("playhead", true);
 }
 
 // ============================================================================================ what is shown
 
-void AutoEditor::redrawLane() {
-  const int t = track(), l = lane();
-  if (t < 0 || l < 0 || !fS->timeline()) return;
-  const float y = fS->laneTop(t, l) - fS->view().y0;
-  const float x0 = float((r0 - fS->view().x0) * fS->view().ppb), x1 = float((r1 - fS->view().x0) * fS->view().ppb);
-  fS->timeline()->invalidate(SkRect::MakeLTRB(x0 - 4, y - 2, std::max(x1 + 4, x0 + 170), y + fS->view().laneH + 2));
-}
-
-void AutoEditor::paintLane(SkCanvas* c, const Ctx& x) {
-  const int t = track(), l = lane();
-  if (fDone || t < 0 || l < 0 || fS->song()->tracks[t].hidden) return;
-  const float y = fS->laneTop(t, l) - fS->view().y0, h = fS->view().laneH;
-  const SkRect clip = c->getLocalClipBounds();
-  const float x0 = float((r0 - fS->view().x0) * fS->view().ppb), x1 = std::max(x0 + 3, float((r1 - fS->view().x0) * fS->view().ppb));
-  if (h < 4 || y > clip.bottom() || y + h < clip.top() || x1 < clip.left() || x0 > clip.right()) return;
-  const SkRect r = SkRect::MakeLTRB(std::max(x0, clip.left() - 4), y, std::min(x1, clip.right() + 4), y + h);
-  c->drawRect(r, fillP(withAlpha(kRangeCol, 0.07f)));
-  c->drawRect(r.makeInset(0.75f, 0.75f), lineP(kRangeCol, 1.5f));
-  const std::string s = "Automation editor";
-  if (h >= 26 && x1 - x0 > textW(x, s, 9) + 12) textAt(c, x, s, x0 + 5, y + h - 5, 9, kRangeCol);
-}
+void AutoEditor::redrawLane() { invalidate(); }
 
 void AutoEditor::showRange() {
-  if (!fInfo) return;
   song::Song* S = fS->song();
-  if (!S) return;
-  double a, b;
-  for (auto& [r, btn] : fRangeBtns) {
-    btn->setOn(r == fRange);
-    const bool ok = rangeOf(r, a, b);
-    if (r == Range::Selection || r == Range::Dots) btn->setHidden(!ok && r != fRange);
-    else btn->setEnabled(ok || r == fRange);
+  if (!fInfo || !S) return;
+  const std::string n = rangeName();
+  fRangeBtn->setText((fRange == Range::Free ? std::string("Range") : n) + " \xE2\x96\xBE");
+  const auto at = S->sigs.pos(r0 + 1e-9);
+  const double start = 1 + at.bar + (r0 - at.start) / std::max(1e-6, at.len), len = bars();
+  if (std::fabs(fStart->value() - start) > 1e-9) fStart->setValue(start);
+  if (std::fabs(fLen->value() - len) > 1e-9) fLen->setValue(len);
+  size_t k = 0;
+  for (const Part& q : parts()) for (const Pt& p : now(q.clip)) if (q.at + p.b >= r0 - 1e-6 && q.at + p.b <= r1 + 1e-6) ++k;
+  fInfo->setText(std::to_string(k) + (k == 1 ? " dot" : " dots"));
+  if (NumberField* f = fCycles ? fCycles : fRate; f && !f->editing() && std::fabs(f->value() - cycles) > 1e-9) f->setValue(cycles);
+  fResetBtn->setEnabled(fAt > 0 || !idle() || std::any_of(fBase.begin(), fBase.end(), [&](const auto& b) { auto o = fOrig.find(b.first); return o != fOrig.end() && !same(now(b.first), o->second); }));
+  // Slide reaches half the range to each side, in steps of the grid that suits its length
+  const double half = std::max(0.25, (r1 - r0) / 2);
+  if (half != fHalf && !fMoves.empty()) {
+    fHalf = half;
+    AutoTile::Way w{-half, half, 0, half > 8 ? 2.0 : 1.5};
+    for (double g = 0.25; g <= half; g *= 2) for (double m : {1.0, 1.5}) if (g * m <= half && (m == 1 || g >= 0.5)) { w.holds.push_back(g * m); w.holds.push_back(-g * m); }
+    fMoves[0]->setWay(std::move(w));
   }
-  fBarsBtn->setText(std::to_string(fBars) + (fBars == 1 ? " bar" : " bars") + " \xE2\x96\xBE");
-  size_t n = 0;
-  for (const Part& q : parts()) for (const Pt& p : now(q.clip)) if (q.at + p.b >= r0 - 1e-6 && q.at + p.b <= r1 + 1e-6) ++n;
-  const AutoShape* sh = autoShape(gen);
-  const bool on = !gen.empty(), cyc = sh && sh->cycles;
-  for (auto& [k, btn] : fLenBtns) { btn->setEnabled(on); btn->setOn(fRange == Range::Bars && fBars == k); }
-  fLen->setEnabled(on);
-  if (std::lround(fLen->value()) != fBars) fLen->setValue(fBars);
-  for (View* v : std::initializer_list<View*>{fCycles, fRate, fUnits[0], fUnits[1], fUnits[2], fSpeed}) v->setEnabled(cyc);
-  for (auto& [k, btn] : fRates) { btn->setEnabled(cyc); btn->setOn(cyc && unit == PerBar && std::fabs(cycles - k) < 1e-6); }
-  for (View* v : std::initializer_list<View*>{fLo, fHi}) v->setEnabled(on);
-  fCurve->setEnabled(sh && sh->curve);
-  fDice->setHidden(gen != "random" && gen != "smooth");
-  fUndo->setEnabled(fAt > 0 && ourSteps() > 0);
-  fRedo->setEnabled(fAt + 1 < (int)fSteps.size() && S->canRedo());
-  fInfo->setText(std::to_string(n) + (n == 1 ? " dot" : " dots") + "  \xC2\xB7  bar " + S->sigs.barBeat(r0) + " to " + S->sigs.barBeat(r1));
+  invalidate();
 }
 
 void AutoEditor::show() {
   song::Song* S = fS->song();
-  const int t = track(), l = lane();
-  if (!S || t < 0 || l < 0) return;
-  const song::Lane& L = S->tracks[t].lanes[l];
-  std::string ll = L.label.empty() ? L.key : L.label;
-  if (ll.rfind(S->tracks[t].name, 0) != 0) ll = S->tracks[t].name + "  \xC2\xB7  " + ll;
-  auto name = [&](const std::string& id) { int a, b; return S->findClip(id, a, b) ? S->tracks[a].clips[b].name : std::string(); };
-  if (!fParam) { const std::string n = name(fClip); ll += "  \xC2\xB7  " + (n.empty() ? std::string("clip envelope") : n); }
-  fWhat->setText(ll);
-  for (auto& [id, b] : fGenBtns) b->setOn(id == gen);
-  for (Knob& k : fKnobs) k.s->setValue(float((*k.v - k.lo) / (k.hi - k.lo)));
-  fCycles->setHidden(unit != InRange);
-  fRate->setHidden(unit == InRange);
-  (unit == InRange ? fCycles : fRate)->setValue(cycles);
-  for (int u = 0; u < 3; ++u) fUnits[u]->setOn(unit == u);
-  fFlipBtn->setOn(flip);
-  fRevBtn->setOn(reverse);
-  fPad->invalidate();
+  if (!S || track() < 0 || lane() < 0 || !fBackBtn) return;
+  if (gen == "flat") fLevel = (lo + hi) / 2;
+  if (const AutoShape* sh = autoShape(gen)) {
+    if (const ShapeParam* p = sh->param(ShapeParam::Form); p && form < 0) form = p->rest;
+    if (const ShapeParam* p = sh->param(ShapeParam::Count)) fCount = count > 0 ? count : p->rest;
+  }
+  buildShape();
+  fShape->refresh();
+  for (const auto* v : {&fOwn, &fMoves}) for (AutoTile* t : *v) t->refresh();
+  fBend->invalidate();
   fBackBtn->setHidden(fStash.empty());
   if (!fStash.empty()) {
-    std::string n = name(fStash.front().clip);
+    int a, b;
+    std::string n = S->findClip(fStash.front().clip, a, b) ? S->tracks[a].clips[b].name : std::string();
     if (n.size() > 24) n = utf8::cut(n, 23) + "\xE2\x80\xA6";
     fBackBtn->setText("Back to " + (n.empty() ? std::string("the clip before") : n));
   }
@@ -1059,27 +1170,9 @@ void AutoEditor::show() {
 
 bool AutoEditor::key(const KeyEvent& e) {
   View* f = window() ? window()->focused() : nullptr;
-  bool mine = !f;
-  for (View* v = f; v && !mine; v = v->parent()) mine = v == this;
-  if (!mine || (f && f->typing())) return false;  // the arrangement's keys, or a number that is typed
-  if (e.key == Key::Escape) { finish(false); return true; }
-  if (e.key == Key::Enter) { finish(true); return true; }
+  if ((f && f->typing()) || (e.mods & (kPrimary | kAlt | kShift))) return false;
+  if (e.key == Key::Escape || e.key == Key::Enter) { finish(true); return true; }
   return false;
-}
-
-void ArrangeScreen::openAutoEditor(int track, int lane, const std::string& clipId) {
-  if (!fSong || !window() || track < 0 || track >= (int)fSong->tracks.size() || lane < 0 || lane >= (int)fSong->tracks[track].lanes.size()) return;
-  if (!fSong->tracks[track].lanes[lane].param && clipId.empty()) { window()->notify("Select a clip with this envelope first", 1); return; }
-  if (autoEd) autoEd->finish(true);
-  auto ed = std::make_unique<AutoEditor>(this, track, lane, clipId);
-  autoEd = ed.get();
-  // under its lane, else over it: the lane stays in sight
-  const SkRect t = fTimeline->winRect();
-  const float top = t.top() + laneTop(track, lane) - fV.y0, h = 480, H = window()->size().height();
-  const float y = top + fV.laneH + 12 + h < H ? top + fV.laneH + 12 : top - 12 - h > 40 ? top - 12 - h : H - h - 12;
-  window()->openLayer(std::move(ed), {std::round(t.centerX() - 332), std::round(y)}, false, false);
-  window()->focus(autoEd);
-  fTimeline->invalidate();
 }
 
 }  // namespace fn::ui

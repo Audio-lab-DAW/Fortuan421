@@ -1,5 +1,6 @@
 // Fortuan Native (task WCN): a window's title (see win_tab.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/glass_windows.h"
 
 #include <algorithm>
 #include <cmath>
@@ -533,7 +534,8 @@ void WinTab::want(float s) {
 }
 
 void WinTab::pointerAt(SkPoint p) {
-  if (hidden() || (fInside && gear->hidden())) return;
+  if (fInside && gear->hidden()) return;
+  for (const View* v = this; v; v = v->parent()) if (v->hidden()) return;  // its window is away: nothing to bring out
   if (wanted(p)) { fHideAt = -1; want(1); return; }
   if (fWant > 0 && fHideAt < 0) { fHideAt = now() + (fInside ? .1 : .4); wakeAt(fHideAt); }
 }
@@ -654,6 +656,7 @@ namespace {
 WinTab* put(View* win, View* row, bool inside, const std::string& name, std::function<void()> close, std::function<std::vector<MenuItem>()> own) {
   if (!close) close = [win] { if (win->window()) win->window()->closeLayer(win); };
   WinTab* t = win->add<WinTab>(name, std::move(close), std::move(own), inside);
+  if (const std::string g = glassIdOf(name); !g.empty()) win->setGlass(g);
   if (win->winId.empty() && win->describe().empty()) win->winId = name;  // its remembered place keeps the name it had
   win->setCornerRadius(kWindowCorner);  // every window has the theme's window corner on all four corners
   if (inside) {

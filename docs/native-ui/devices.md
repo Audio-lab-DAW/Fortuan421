@@ -496,7 +496,19 @@ Ilja: "a little bit more clean and simple, but also have more features at the sa
 - **Sends** go through `ArrangeScreen::turnKnob` like a controller's, so lanes, Touch / Latch and a send's first connection
   work as elsewhere. The two rows are the sends in use first, then the song's other returns; the menu brings another one.
 - **Dots** are automation as on the dials: red = a lane moves it, a ring = its lane is off, a click shows the lane.
-- **Auto gain** hears three seconds of sound and sets Gain once: -18 dB on average, no peak over -6 dB.
+- **Gain and Width** are knobs like any other (`Knob::Own`, `t:<track>:gain`, `t:<track>:width`): live in the hand, with lanes,
+  modulators and MIDI learn. For the engine they are two `util` devices of the scene, found by their ids and not by their place:
+  `@in` before the devices (the Gain; `"front"` in `scene_load.h`) and `@own` behind them (Width, phase, Bass mono). At rest,
+  with nothing moving them, neither is there (`Builder::ownBefore`, `ownBehind`); the first turn loads the scene again, as a
+  closed send does (`Song::sendLinks`).
+- **Where the Gain sits** (GP1): before the devices, so it drives them. A song from before 1.859 that uses its Gain keeps it
+  behind them and sounds the same (`trim` without `trimIn`, `Builder::gainFront`); the Gain's right-click menu moves it. A
+  freeze with the effects has the Gain before them in the recording.
+- **Same loudness** (`=`, `Song::even`): each version is turned by what its devices add, so Dry, A and B are judged by their
+  sound. It is heard while the version plays (`AppCore::evenStep`, the levels at the devices): matched after half a second,
+  final after seven. Only what you hear: not in the song, an undo step or an export.
+- **Auto gain** hears three seconds of sound and sets Gain once: -18 dB on average, no peak over -6 dB. Before the devices it
+  hears what goes into them, else the track behind its fader, with the fader taken out.
 - The app's side is `AppCore::wireStrip`.
 
 ## Devices dock (`dock.h`, `song_link.h`)
@@ -513,6 +525,33 @@ effect's sound minus what went into it. The engine delays the dry sound by the e
 (thalamus.md, `difference`). One effect at a time. It lives in `DevicesDock` (`fDiffTrack`, `fDiffFx`), never in the song: no
 undo step, no export. `syncDifference` ends it when its button goes out of sight (another track, folded, the clip's page) or
 the effect is off or gone; saving ends it too. Checks: tests/early_test.cpp, tools/native-lab/nb_difference_check.py.
+
+## Gain, Mix and the level of every device (`corner.h`, 25 Dec 2026)
+
+Ilja's picks: numbers in the bent corner of the line round the controls, in a dark box with the level as a line under the Gain; a faint
+fill only while a hand turns them; the rest in a card on the right click, which must show what part of the sound an effect touches. There
+is no Gain fader any more, and no "Push" or input control (left out on purpose).
+
+- `DeviceCorner` (in the parameter card, beside a merged device's mode switch): `CornerValue` Mix and Gain, the level line, and an amber
+  number when the device makes the sound more than 6 dB louder (click = Match level). Right click = `CornerCard`: sliders, In and Out,
+  `TouchPicture` (what the effect touches, its edges are the cuts) with the same in a sentence (`touchText`), Works on, Match level,
+  Difference, Compare, Automate, Set back.
+- State keys, the app's own and in no catalog (`kCommonRest`: where each rests; a preset does not change them and keeps its name):
+  `og` Gain, dB, after everything. `omx` Mix, %, before the Gain, for the 19 effect types without a balance of their own
+  (`DeviceDef::blends`, the engine's `Chain::blends`, plug-ins too). `olc`, `ohc` Low and High cut, Hz, and `oms` Works on (0 all, 1 middle,
+  2 sides, 3 left, 4 right) for every effect but the measuring ones and Sample Delay (`parts`). A new effect type without a Mix goes into
+  both `blends` lists, one that adds a sound of its own (a delay, a reverb) into `Chain::adds`.
+- The engine (`core/graph.h`, `ChainSlot`): the untouched sound waits as long as the device is late. The cuts are two crossovers of 24 dB an
+  octave: past them the untouched sound plays in place of the device's, turned in phase alike, so nothing combs. An all-wet delay or reverb
+  has no untouched sound there. Works on hands the device that part on both channels; a change waits until the device is faded out.
+- `DeviceDef::common()` describes Gain, Mix and the cuts and `param()` finds them, so lanes, modulators and Remote Controls take them like any
+  knob, plug-ins included (their value is the song's, not the plug-in's).
+- Levels: `song::Engine::showLevels(track)` names the track whose devices are in sight ("" = none); only that one is measured, and
+  `AppCore::feedLevels` hands the newest to the corners 30 times a second. `inst` is what the instrument gives.
+- Match level hears the effect in the playing song or measures it over the loop (`rest/fair.cpp`, `addedLevel`, shared with fair compare).
+- The corner is kept free: `cornerRoom` (panel.cpp) widens the pages that reach into it, a merged device's mode switch stands over the numbers
+  when there is a Mix. devices_test (`--corner` alone: 10 s) says which control of which tab is covered.
+- Checks: tests/knobs_test.cpp (`testGainAndMix`), tests/extras_test.cpp, tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py.
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,

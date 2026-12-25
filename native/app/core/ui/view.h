@@ -172,6 +172,8 @@ class View {
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
+  const std::string& glassId() const { return fGlassId; }
+  void setGlass(const std::string& id);  // which window of Settings > Look > Theme > Glass it is (glass_windows.h)
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
   // while this view is not drawn at all (alpha 0) because another one covers it: that one hears of every change in here
@@ -241,6 +243,8 @@ class View {
 
  private:
   friend class Window;
+  void dropGlass();
+  std::string fGlassId;
   void attach(Window* w);
   View* fParent = nullptr;
   Window* fWin = nullptr;
@@ -447,6 +451,7 @@ class Window {
     std::function<SkRect()> reads;  // what of the window its picture shows, window points
     std::function<void(SkCanvas* c, sk_sp<SkImage> behind, const SkRect& at, float k)> take;  // k = pixels a point
   } sheet;
+  int glassPictures() const;  // pictures taken for the full glass windows (glass_windows.cpp; tests)
   void renewSheet();  // before the next frame is drawn
   void wakeSheet();   // from the sheet's own wake()
   bool paintingAside() const { return fAside; }  // this paint goes into a picture of what is behind the sheet
@@ -584,6 +589,14 @@ class Window {
   void sheetChanged(float area);
   void pastSheet(const View* v, const SkRect& r);
   void takeSheet(SkCanvas* c, const Ctx& x);
+  void paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, Part part, const View* at);  // what is behind glass, for its picture
+  // full glass windows (glass_windows.cpp)
+  std::shared_ptr<struct WinGlass> fWinGlass;
+  bool isGlass(const View* v) const;
+  bool behindGlass(const View* v, const SkRect& r);
+  bool glassDue() const;
+  void readyGlass(SkCanvas* c, const Ctx& x);
+  void drawGlass(const View* v, SkCanvas* c, const Ctx& x);
   bool fPastGlass = false;  // Part::Before has come to it: the rest of the tree is left out
   sk_sp<SkSurface> fBehind;
   sk_sp<SkImage> fBehindPic;

@@ -405,6 +405,13 @@ class AppCore {
   bool fNewSend = false;  // the send in the hand was closed before
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedReports();
+  void feedLevels();
+  std::vector<song::Engine::DeviceLevel> fLevels;
+  // the channel panel's "=" (Song::even): what a version adds to its track is heard while it plays, in seven seconds
+  struct { std::string track; int v = 0; fm::Value fx; double t0 = -1, in = 0, out = 0; int n = 0, told = 0; } fEven;
+  std::map<std::string, fm::Value> fEvenDone;  // "<track>a", "<track>b": the devices as they were measured
+  void evenStep(const std::string& track, double t);
+  double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
   void feedMeasures();

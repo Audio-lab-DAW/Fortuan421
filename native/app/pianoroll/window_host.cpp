@@ -4,7 +4,10 @@
 //   - one pane (Ilja, 24 Dec 2026: "make the tools at the top together with the window pill, one window"): on top the keys
 //     in named groups (note_bars.h) and the window pill in the corner (name of the clip, "In clip", the window's menu, X);
 //     under them the notes, the boxes at the right, the hint line;
-//   - the pane is glass: the arrangement shows through it, softly (Window::Sheet keeps the picture of what is behind);
+//   - the pane is glass: the arrangement shows through it, softly (Window::Sheet keeps the picture of what is behind). Only its
+//     frame shows it: the top with the keys, the hint line and its rim. Notes, keys, ruler, lanes and the boxes stand on
+//     solid ground (Ilja, 25 Dec 2026: "glass in less places, not change the way the glass works"). Settings > Look > Theme >
+//     Glass windows ("glass.notes") makes all of it glass;
 //   - the pill, every empty place on top and the window's rim move it; the right edge, the bottom edge and the corner
 //     between them resize it; a double-click on its top fills the arrangement, again goes back;
 //   - it stands anywhere: over the devices, the transport bar and the Map too, and part of it past the app window's edges
@@ -27,8 +30,10 @@
 #include "include/effects/SkGradientShader.h"
 #include "pianoroll/piano_roll.h"
 #include "core/ui/materials.h"
+#include "core/ui/glass_windows.h"
 #include "pianoroll/clip_tabs.h"
 #include "pianoroll/note_bars.h"
+#include "pianoroll/note_calm.h"
 #include "pianoroll/select_box.h"
 #include "yoga/Yoga.h"
 
@@ -236,7 +241,6 @@ void PianoRoll::placeWindow() {
 // the window is moved it shows all of the app window, so a move takes no new one.
 void PianoRoll::glassFor() {
   Window* w = window();
-  fCanvas->onGlass = !inClip && texturesOn;
   if (!w) return;
   const bool on = isOpen() && !inClip && parent() == w->root() && parent() != fS;
   if (!on) {
@@ -281,12 +285,18 @@ void PianoRoll::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   if (window() && window()->sheet.v == this && window()->sheet.glass != texturesOn) glassFor();  // Settings > Performance
   if (!c->quickReject(b.makeOutset(32, 32))) drawPaneShade(c, b, th.light);
-  const SkColor body = mix(th.panel, deep(th), 0.85f);
+  const SkColor body = solidBody(th);
   if (fGlassPic && texturesOn) {
     const SkRect w = winRect();
     const float k = std::max(0.01f, winScale());
     const SkRect at = SkRect::MakeXYWH((fGlassAt.left() - w.left()) / k, (fGlassAt.top() - w.top()) / k, fGlassAt.width() / k, fGlassAt.height() / k);
     drawFrost(c, fGlassPic, at, b, windowCorner(), th.light ? body : kGlassSmoke, th.light ? 0.62f : kGlassTint, 1, kGlassVivid);
+    if (!fullGlass("notes")) {
+      SkRect in = fCanvas->hidden() ? fSteps->frame() : fCanvas->frame();  // all the room under the top: tabs, notes and lanes, the column of boxes
+      if (!fTabs->hidden()) in.join(fTabs->frame());
+      in.join(fSide->frame());
+      c->drawRect(in, fillP(body));
+    }
   } else c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), fillP(body));
   // the hint line: the tool, what the hand and the keys do with it, and which notes are selected (left away without room)
   const float base = b.bottom() - 8, end = b.right() - 22;

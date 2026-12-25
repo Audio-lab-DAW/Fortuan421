@@ -373,6 +373,17 @@ int main(int argc, char** argv) {
   }
   click(fx, sw.top() + s0->faderRect().centerY(), 2);
   check(std::fabs(S->tracks[0].vol - 1.0) < 1e-6, "double-click on the fader = 0 dB");
+  if (!s0->volumeRect().isEmpty()) {  // its number: a click types it
+    const SkPoint n = at(s0, s0->volumeRect());
+    click(n.x(), n.y());
+    TextEvent t;
+    t.utf8 = "-6";
+    app.text(t);
+    app.key({true, false, Key::Enter, 0});
+    settle(0.1);
+    check(std::fabs(S->tracks[0].vol - 0.501) < 0.002, "a click on the volume's number: -6 typed (" + std::to_string(S->tracks[0].vol) + ")");
+    click(fx, sw.top() + s0->faderRect().centerY(), 2);
+  }
   // pan
   SkPoint pp = at(s0, s0->panRect());
   drag(pp.x(), pp.y(), pp.x() - 20, pp.y());
@@ -2269,7 +2280,7 @@ int main(int argc, char** argv) {
       };
       // made 150 points taller than the room above the devices: it is not fitted back above them
       const SkRect f0 = M->frame();
-      const float h0 = f0.height(), body0 = h0 - M->tabRect().height();
+      const float h0 = f0.height(), body0 = M->panelHeight();
       M->setPlace(f0.left(), f0.top(), 0, body0 + std::max(0.f, app.devicesDock()->winRect().top() - M->winRect().bottom()) + 150);
       settle(0.3);
       SkRect o = M->winRect();

@@ -218,6 +218,7 @@ class RowView : public View {
           fPrefs.set(fRow.id, Json(sliderAt(v)));
           sync();
         };
+        fSlider->format = [this](float v) { return valueText(fRow, Json(sliderAt(v))); };  // what can be typed
         if (r.id == "look.zoom") {
           fSlider->onRelease = true;
           fSlider->onDrag = [this](float v) { fSlider->setRead(valueText(fRow, Json(sliderAt(v)))); };
@@ -297,6 +298,7 @@ class RowView : public View {
           fPrefs.set(fRow.id, Json(sliderAt(v)));
           sync();  // the knob sits on the step, also when the value stayed the same
         };
+        fSlider->format = [this](float v) { return valueText(fRow, Json(sliderAt(v))); };  // what can be typed
         if (r.id == "look.zoom") {  // Ilja 22 Dec 2026: sized live, the slider moves away under the mouse
           fSlider->onRelease = true;
           fSlider->onDrag = [this](float v) { fValue->setText(valueText(fRow, Json(sliderAt(v)))); };
