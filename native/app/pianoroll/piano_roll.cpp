@@ -259,6 +259,7 @@ void PianoRoll::loadParts(const std::vector<std::string>& want) {
 void PianoRoll::songChanged() {
   if (fCommitting || clipId.empty() || hidden()) return;
   loadNotes();
+  if (inClip && !clipId.empty()) fS->followClip(span().first + songOff(), span().second + songOff());  // undo of a clip's end too
 }
 
 std::vector<int> PianoRoll::selected() const {
@@ -1003,6 +1004,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, dark ? 0.25f : 0.1f)));
   drawGlideRows(c, x);
   drawGrid(c, RUL, gb, line, false);
+  drawLoopEnds(c, RUL, gb, dark);
   drawHits(c, RUL, gb);
   drawStep(c, RUL, gb);
   drawWaveBehind(c, gb);
@@ -1172,7 +1174,7 @@ bool PrCanvas::scrollView(const ScrollEvent& e, SkPoint p) {
   return true;
 }
 
-bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
+bool PrCanvas::pressAll(const PointerEvent& e, SkPoint p) {
   if (!fR->several()) return press(e, p);
   if (e.kind == PointerEvent::Down) {
     if (e.button == 0 && (e.mods & kShift) && part >= 0 && p.y() < RUL0 && p.x() >= KEYW) { fR->joinClip(std::string(own().clipId)); return true; }  // its name: not this one any more
@@ -1246,6 +1248,8 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (const char k = braceAt(p); k && e.button == 0) { fG = k == 'l' ? G::BraceL : G::BraceR; braceDown(); return true; }
+    const bool loopRow = p.x() >= KEYW && p.y() >= RUL0 && p.y() < LOOPB && !R->slotClip;
+    if (fRight && loopRow && LoopHand::inBand(loopSpanHere(), p.x())) { fRight = false; LoopHand::off(R->screen()); return true; }
     if (p.y() >= RUL0 && p.y() < RUL) {  // a chord's name: hear it; right-click = the chord lane's menu
       if (fRight) { R->chordMenu({winRect().left() + p.x(), winRect().top() + p.y()}, fB0 + R->songOff()); fRight = false; fMoved = true; return true; }
       for (size_t i = 0; i < std::min(fPills.size(), R->lane.size()); ++i)
@@ -1254,6 +1258,13 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
           for (int q : fChordHeld) R->preview(q, 0.75f, true);
           return true;
         }
+    }
+    if (p.y() >= RUL0 && p.y() < RUL && !R->slotClip) {  // the loop, as on the arrangement's ruler; a click moves the play position there
+      if (e.button != 0) return true;
+      if (e.clicks >= 2) { R->screen()->play(std::max(0.0, R->snapB(fB0, e.mods & (kShift | kAlt)) + R->songOff())); return true; }
+      fLoop.down(loopSpanHere(), p.x(), fB0 + R->songOff(), loopRow, loopRow);
+      fG = G::Loop;
+      return true;
     }
     if (p.y() < RUL) {  // move the play position there
       R->screen()->locate(std::max(0.0, fB0 + R->songOff()));
@@ -1267,7 +1278,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     if (e.button == 0) if (const int h = handleAt(p)) { fG = G::Stretch; fHand = h; return true; }
     int hit = noteAt(p);
     using T = PianoRoll::Tool;
-    const T tool = R->tool;
+    const T tool = R->toolNow();
     const bool prim = e.mods & (kPrimary | kCtrl), shift = e.mods & kShift, alt = e.mods & kAlt;
     fWasPlaced = fPlaced;
     fToggled = fWasSel = fPlaced = fCopy = fBoxSel = false;
@@ -1338,7 +1349,11 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Move) {
-    if (fG == G::None) return false;
+    if (fG == G::None) {
+      if (const int h = loopHotAt(p); h != fLoopHot) { fLoopHot = h; invalidate(); }
+      return false;
+    }
+    if (fG == G::Loop) { loopMove(p, e.mods); return true; }
     const float dxp = p.x() - fP0.x(), dyp = p.y() - fP0.y();
     if (!fMoved && std::fabs(dxp) < 3 && std::fabs(dyp) < 3 && fG != G::VelLane && fG != G::Cc && fG != G::Paint && fG != G::Erase && fG != G::Press && fG != G::Listen && fG != G::Mute) return true;
     fMoved = true;
@@ -1544,6 +1559,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       case G::Cc: R->commitLane(); break;
       case G::Stretch: if (fMoved) stretchUp(); break;
       case G::BraceL: case G::BraceR: if (fMoved) braceUp(); break;
+      case G::Loop: loopUp(e.mods); break;
       case G::Line:
         if (fMoved) lineUp();
         else if (fRight) R->viewMenu({winRect().left() + p.x(), winRect().top() + p.y()});

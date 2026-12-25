@@ -1,5 +1,5 @@
 // Fortuan Native: a clip of the flat look (docs/native-ui/design-language.md) outside the arrangement: a slot of the Clips
-// view, a docked loop, a parked clip, a clip of the Live page's dock. Body, name strip and edge are the arrangement's own.
+// view, a clip in the Stash. Body, name strip and edge are the arrangement's own.
 #pragma once
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"

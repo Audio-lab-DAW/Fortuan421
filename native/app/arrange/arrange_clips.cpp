@@ -1,4 +1,4 @@
-// Fortuan Native (task NUI stage 11): the arrange screen's view modes (Arrangement / Clips / Live), the loop dock and
+// Fortuan Native (task NUI stage 11): the arrange screen's view modes (Arrangement / Clips / Live) and
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
@@ -24,7 +24,6 @@ void ArrangeScreen::layoutMode() {
   modesScroll();
   fModeTools->invalidate();
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
-  fDockBtn->setOn(fDockOn && !grid);
   fLatBtn->setOn(latencyActive());
   if (fMark) fMark->overlayMoved();  // its blue dot: Low latency mode
   frameStateChanged();
@@ -46,32 +45,12 @@ void ArrangeScreen::setMode(Mode m) {
   if (onMode) onMode();
 }
 
-void ArrangeScreen::setDock(bool on) {
-  if (!fSong) return;
-  if (!liveParts) { openDock(false); return; }  // put away: the dock stays shut and what the song says about it stays as it is
-  openDock(on);
-  if (fSong->viewValue("dock").num() != (on ? 1 : -1)) fSong->setViewValue("dock", fm::Value::num(on ? 1 : -1));
-}
-
-void ArrangeScreen::openDock(bool on) {
-  on = on && liveParts;
-  if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
-  fDockOpen = on;
-  fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
-  if (!on) { fV.y0 = std::max(0.f, fV.y0); fSongView.x0 = std::max(0.0, fSongView.x0); }
-  viewChanged();
-}
-
-void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
-  const auto& all = left ? LoopDock::dockStyles() : LoopDock::rightStyles();
-  if (std::none_of(all.begin(), all.end(), [&](const LoopDock::Style& s) { return id == s.id; })) return;
-  std::string& now = left ? dock()->gridL : dock()->gridR;
-  if (now == id) return;
-  now = id;
-  if (!left) snapOpt.outside = id;
+void ArrangeScreen::setGridAfter(const std::string& id) {
+  const auto& all = SongEdge::styles();
+  if (edge()->gridR == id || std::none_of(all.begin(), all.end(), [&](const SongEdge::Style& s) { return id == s.id; })) return;
+  edge()->gridR = snapOpt.outside = id;
   fTimeline->invalidate();
-  fRuler->invalidate();
-  if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
+  if (onPref) onPref("arrange.gridAfter", id);
 }
 
 // Low latency mode (Ilja, 23 Dec 2026: off by default, and that is its name). Whether it acts now is the button's lit face
@@ -83,7 +62,7 @@ void ArrangeScreen::latencyText() {
 std::vector<MenuItem> ArrangeScreen::latencyItems() {
   std::vector<MenuItem> items;
   const char* nm[3] = {"Off", "Auto", "On"};
-  const char* sub[3] = {"", liveParts ? "in the clip and Live views, and while loops play" : "while clips started from a controller play", "always"};
+  const char* sub[3] = {"", liveParts ? "in the clip and Live views, and while clips play" : "while clips started from a controller play", "always"};
   for (int i = 0; i < 3; ++i) {
     MenuItem m;
     m.label = nm[i];
@@ -115,25 +94,6 @@ void ArrangeScreen::toSlot(const std::string& clipId) {
   if (scene.empty() || !fSong->slotFromClip(clipId, scene, false)) return;
   hEdited(false);
   if (window()) window()->notify("Copied to the Clips view", 0);
-}
-
-void ArrangeScreen::toDock(const std::string& clipId) {
-  if (!fSong || fSong->dockClip(clipId).empty()) return;
-  dock()->showPage(false);
-  setDock(true);
-  hEdited(false);
-  if (window()) window()->notify("Parked in the loop dock", 0);
-}
-
-void ArrangeScreen::hShowInDock(const std::string& track, const std::string& scene) {
-  if (!fSong || !fSong->ses.slot(track, scene)) return;
-  const int t = fSong->trackIndex(track);
-  setMode(Mode::Arrangement);
-  dock()->showPage(false);
-  setDock(true);
-  selectTrack(t);
-  const float y = rowTop(t), h = fTimeline->bounds().height();  // its row in view
-  if (y < fV.y0 || y + rowHeight(t) > fV.y0 + h) { fV.y0 = std::max(0.f, y - h / 3); viewChanged(); }
 }
 
 void ArrangeScreen::hShowInClips(const std::string& track, const std::string& scene) {

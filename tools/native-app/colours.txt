@@ -13,7 +13,6 @@
 3 arrange/bar_extras.cpp
 4 arrange/clip_tabs.cpp
 1 arrange/controls.cpp
-4 arrange/dock_env.cpp
 5 arrange/fortuan_logo.h
 30 arrange/frame_bars.cpp
 3 arrange/frame_bars.h
@@ -23,7 +22,6 @@
 3 arrange/hdr_window.cpp
 5 arrange/lane_hand.cpp
 1 arrange/lane_list.cpp
-4 arrange/loop_dock.cpp
 7 arrange/loudness.cpp
 6 arrange/map_wave.cpp
 7 arrange/master_map.cpp

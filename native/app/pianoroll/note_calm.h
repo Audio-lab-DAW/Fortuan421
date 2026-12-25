@@ -28,7 +28,7 @@ CalmGrid calmGrid(bool inClip);
 SkColor calmGround(SkColor clip, bool light);  // the window's ground, opaque
 struct CalmKeys { SkColor ground, name, c, root, white, black, lamp; };
 CalmKeys calmKeys(const Theme& th, bool inClip);
-SkColor calmAmber(bool light);                 // the brace and the chord names
+SkColor calmAmber(bool light);                 // the chord names
 
 // the colour an open clip's face ends up as (the arrangement paints it in see-through layers)
 SkColor clipGround(const Theme& th, const song::Track& t, const song::Clip& k);

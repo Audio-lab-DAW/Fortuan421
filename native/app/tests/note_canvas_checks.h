@@ -155,15 +155,65 @@ void noteCanvasChecks(T t) {
   click(org().left() + C->overFrame().centerX(), org().top() + 9);
   click(org().left() + C->overFrame().centerX(), org().top() + 9, 0, 0, 2);
   check(C->xOf(clip().off + clip().len) <= C->bounds().width() + 1, "a double-click on it shows the whole clip");
-  // ---- the brace: the clip's end and start
-  const float ry = org().top() + (PrCanvas::RUL0 + PrCanvas::RUL) / 2;
+  // ---- the loop, the same as on the arrangement's ruler
+  const bool songOn = S->loopOn;
+  const double songA = S->loopA, songB = S->loopB;
+  const float ly = org().top() + (PrCanvas::RUL0 + PrCanvas::LOOPB) / 2;
+  auto bx = [&](double beat) { return org().left() + C->xOf(z + beat); };  // beats of the clip
+  auto loopIs = [&](bool on, double a, double b) {
+    bool o = false;
+    double la = 0, lb = 0;
+    A->loopNow(o, la, lb);
+    return o == on && near2(la, start0 + a, 1e-6) && near2(lb, start0 + b, 1e-6);
+  };
+  auto loopSays = [&] { bool o = false; double a = 0, b = 0; A->loopNow(o, a, b); return " (" + std::to_string(o) + " " + std::to_string(a - start0) + ".." + std::to_string(b - start0) + ")"; };
+  {
+    A->setLoopNow(false, 0, 0); A->loopDone();
+    settle(0.1);
+    size_t steps = S->store().undoSteps().size();
+    drag(bx(1) + 1, ly, bx(3) + 1, ly);
+    check(S->loopOn && loopIs(true, 1, 3), "a drag along the note editor's ruler draws the song's loop" + loopSays());
+    check(S->store().undoSteps().size() == steps + 1, "drawing it is one undo step");
+    check(A->loopButton()->on(), "the loop button lights up");
+    shot("canvas-loop");
+    drag(bx(3) - 2, ly, bx(2) - 2, ly);
+    check(loopIs(true, 1, 2), "its end can be pulled" + loopSays());
+    drag(bx(1) + 2, ly, bx(0) + 2, ly);
+    check(loopIs(true, 0, 2), "its start too" + loopSays());
+    drag(bx(1), ly, bx(2), ly);
+    check(loopIs(true, 1, 3), "a drag on the band moves all of it" + loopSays());
+    click(bx(2), ly);
+    check(loopIs(false, 1, 3) && !A->loopButton()->on(), "a click on the band turns looping off, the band stays" + loopSays());
+    shot("canvas-loop-off");
+    click(bx(2), ly);
+    check(loopIs(true, 1, 3), "a click turns it on again");
+    click(bx(2), ly, 1);
+    check(loopIs(false, 1, 3), "a right-click turns it off");
+    const size_t layers = app.ui().layers().size();
+    click(bx(2), ly, 1);
+    check(!(S->loopB > S->loopA) && app.ui().layers().size() == layers, "the next one takes it away, no menu opens");
+    click(bx(2), ly);
+    check(near2(A->cursor(), start0 + 2, 1e-6) && !(S->loopB > S->loopA), "a click beside a loop moves the play position");
+    drag(bx(1) + 1, org().top() + PrCanvas::LOOPB + 5, bx(2) + 1, org().top() + PrCanvas::LOOPB + 5);
+    check(loopIs(true, 1, 2), "the row under it draws a loop too" + loopSays());
+    A->loopTo(true, start0, start0 + len0);
+    settle(0.1);
+  }
+  // ---- the clip as a line at the ruler's foot: its end and start
+  const float ry = org().top() + PrCanvas::RUL - 5;
   drag(org().left() + C->xOf(z + len0) - 1, ry, org().left() + C->xOf(z + len0 - 1) - 1, ry);
-  check(near2(clip().len, len0 - 1, 1e-6) && near2(clip().start, start0, 1e-6), "dragging the brace's end shortens the clip (" + std::to_string(clip().len) + ")");
+  check(near2(clip().len, len0 - 1, 1e-6) && near2(clip().start, start0, 1e-6), "dragging the line's end shortens the clip (" + std::to_string(clip().len) + ")");
+  check(loopIs(true, 0, len0 - 1), "a loop around the clip stays around it" + loopSays());
   drag(org().left() + C->xOf(z) + 1, ry, org().left() + C->xOf(z + 1) + 1, ry);
   check(near2(clip().start, start0 + 1, 1e-6) && near2(clip().off, z + 1, 1e-6) && R->notes.size() == 7, "dragging its start moves the start, the notes keep their time (" + std::to_string(clip().start - start0) + ", " + std::to_string(clip().off - z) + ")");
   shot("canvas-brace");
   A->undo(); A->undo(); settle(0.1);
-  check(near2(clip().len, len0, 1e-6) && near2(clip().start, start0, 1e-6), "each is one undo step");
+  check(near2(clip().len, len0, 1e-6) && near2(clip().start, start0, 1e-6) && loopIs(true, 0, len0), "each is one undo step, with its loop" + loopSays());
+  R->setClipLen(len0 - 4);
+  check(near2(clip().len, len0 - 4, 1e-6) && loopIs(true, 0, len0 - 4), "the length box takes the loop along" + loopSays());
+  A->undo(); settle(0.1);
+  check(near2(clip().len, len0, 1e-6) && loopIs(true, 0, len0), "in one undo step" + loopSays());
+  A->setLoopNow(songOn, songA, songB); A->loopDone();
   // ---- every look of the lane, old settings
   for (auto& k : std::vector<ui::MenuItem>(R->viewItems()[1].kids)) { k.run(); frame(); shot("canvas-lane-" + k.label); }
   R->applySettings("{\"velView\":0}");
@@ -185,13 +235,44 @@ void noteCanvasChecks(T t) {
   settle(0.2);
   check(C->overRect().isEmpty() && R->winRect().top() >= C->winRect().top() - 1, "in the clip the name strip stands where the window has its overview");
   shot("canvas-in-clip");
-  {  // the brace drags the clip's end there too
+  {  // a loop drawn in the clip is the open clip's own: the song's waits
+    const float y = org().top() + (PrCanvas::RUL0 + PrCanvas::LOOPB) / 2;
+    check(loopIs(true, 0, len0), "an open clip loops as a whole" + loopSays());
+    shot("canvas-in-clip-loop-all");
+    const size_t steps = S->store().undoSteps().size();
+    click(bx(1.5), y);
+    check(loopIs(false, 0, len0), "a click on the band turns it off there too" + loopSays());
+    click(bx(1.5), y, 1);
+    check(loopIs(false, songA - start0, songB - start0) || S->loopOn, "taken away, the song's own loop shows");
+    drag(bx(1) + 1, y, bx(2) + 1, y);
+    if (A->clipLoop()) check(false, "no loop of the clip's own any more");
+    A->undo(); settle(0.1);
+    R->close(); settle(0.5);
+    A->openPianoRoll(id); settle(0.5);
+    if (!R->inClip) { R->setHost(true); settle(0.5); }
+    C->needFit = true; C->invalidate(); settle(0.2);
+    drag(bx(len0) - 2, y, bx(len0 - 1) - 2, y);
+    check(loopIs(true, 0, len0 - 1) && near2(clip().len, len0, 1e-6), "pulling its end makes the loop shorter, not the clip" + loopSays());
+    shot("canvas-in-clip-loop");
+    check(S->loopOn == songOn && S->loopA == songA && S->loopB == songB && S->store().undoSteps().size() == steps, "the song keeps its own loop");
+    const SkRect ar = A->ruler()->winRect();
+    auto ax = [&](double beat) { return A->timeline()->winRect().left() + float((start0 + beat - A->view().x0) * A->view().ppb); };
+    drag(ax(len0 - 1), ar.top() + 6, ax(len0 - 2), ar.top() + 6);
+    check(loopIs(true, 0, len0 - 2), "the arrangement's ruler moves the same loop" + loopSays());
+    A->toggleLoop();
+    check(loopIs(false, 0, len0 - 2), "the loop key turns it off");
+    A->toggleLoop();
+    check(loopIs(true, 0, len0 - 2), "and on again");
+    A->loopTo(true, start0, start0 + len0);
+    R->velLane = true; R->refreshBar();
+  }
+  {  // the clip's end can be dragged there too
     const SkRect o = org();
     if (const float ex = C->xOf(z + len0); ex < C->bounds().width() + 1) {
       const double step = std::max(1.0, 40 / C->ppb);
-      drag(o.left() + ex - 1, o.top() + 28, o.left() + C->xOf(z + len0 - step) - 1, o.top() + 28);
+      drag(o.left() + ex - 1, o.top() + PrCanvas::RUL - 5, o.left() + C->xOf(z + len0 - step) - 1, o.top() + PrCanvas::RUL - 5);
       settle(0.2);
-      check(clip().len < len0 - 0.5, "in the clip the brace's end moves the clip's end (" + std::to_string(clip().len) + ")");
+      check(clip().len < len0 - 0.5, "in the clip the line's end moves the clip's end (" + std::to_string(clip().len) + ")");
       A->undo(); settle(0.2);
       check(near2(clip().len, len0, 1e-6), "undone");
     }

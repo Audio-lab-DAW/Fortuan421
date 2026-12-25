@@ -52,6 +52,7 @@
 #include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
+#include "platform/input_devices.h"
 #include "platform/window_place.h"
 
 #ifdef FN_PREVIEW  // the live preview app (tools/native-app/preview_mac.sh): beside the installed Fortuan, never mixed with it
@@ -187,6 +188,14 @@ fn::Key keyOf(NSEvent* e) {
     case 98: return fn::Key::F7;
     case 100: return fn::Key::F8;
     case 114: return fn::Key::Insert;  // Help / Insert
+    case 105: return fn::Key::F13;
+    case 107: return fn::Key::F14;
+    case 113: return fn::Key::F15;
+    case 106: return fn::Key::F16;
+    case 64: return fn::Key::F17;
+    case 79: return fn::Key::F18;
+    case 80: return fn::Key::F19;
+    case 90: return fn::Key::F20;
     default: break;
   }
   NSString* s = e.charactersIgnoringModifiers.lowercaseString;
@@ -506,6 +515,8 @@ class MacWindow : public fn::Host {
 #ifdef FN_PREVIEW
   std::string buildLabel() override { return FN_PREVIEW_LABEL; }  // the live preview's commit; the installed app has none
 #endif
+  std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
+  fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
@@ -728,9 +739,11 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 - (void)rightMouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:1]; }
 - (void)rightMouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:1]; }
 - (void)rightMouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:1]; }
-- (void)otherMouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:2]; }
-- (void)otherMouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:2]; }
-- (void)otherMouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:2]; }
+// 2 = middle, 3 and up = the side buttons
+static int buttonOf(NSEvent* e) { return (int)std::clamp<NSInteger>(e.buttonNumber, 2, 15); }
+- (void)otherMouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:buttonOf(e)]; }
+- (void)otherMouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:buttonOf(e)]; }
+- (void)otherMouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:buttonOf(e)]; }
 - (void)scrollWheel:(NSEvent*)e {
   NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
   fn::ScrollEvent se;

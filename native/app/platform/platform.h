@@ -28,7 +28,7 @@ enum class Phase : uint8_t { None, Begin, Change, End };  // trackpad gestures a
 struct PointerEvent {
   enum Kind : uint8_t { Down, Up, Move, Leave } kind = Move;
   float x = 0, y = 0;  // logical points from the window's top-left (not pixels)
-  int button = 0;      // 0 left, 1 right, 2 middle
+  int button = 0;      // 0 left, 1 right, 2 middle, 3 and up the side buttons (a view that did not ask for them gets 2: View::sideButtons)
   int clicks = 1;
   uint32_t mods = 0;
 };
@@ -60,7 +60,9 @@ enum class Key : uint16_t {
   // the keys the shortcuts of other DAWs need (ease/key_sets.cpp)
   F2, F3, F4, F5, F7, F8, Insert, Semicolon, Quote, LeftBracket, RightBracket, Backslash,
   // the numeric keypad: only ever in KeyEvent::pad and in shortcuts, KeyEvent::key keeps the usual name (Enter, Plus ...)
-  Pad0, Pad1, Pad2, Pad3, Pad4, Pad5, Pad6, Pad7, Pad8, Pad9, PadEnter, PadPlus, PadMinus, PadStar, PadSlash, PadPeriod
+  Pad0, Pad1, Pad2, Pad3, Pad4, Pad5, Pad6, Pad7, Pad8, Pad9, PadEnter, PadPlus, PadMinus, PadStar, PadSlash, PadPeriod,
+  // what the side buttons of some mice send (arrange/mouse_tools.h), and the key between Shift and Z of European keyboards
+  F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, Iso
 };
 inline Key letterKey(char c) {  // 'a'..'z' / 'A'..'Z' / '0'..'9', else Unknown
   if (c >= 'a' && c <= 'z') return Key(int(Key::A) + (c - 'a'));
@@ -157,9 +159,29 @@ struct WindowTop {
 enum class WindowPart : uint8_t { None, Drag, Minimize, Maximize, Close };
 
 // Services the platform gives the core. Everything is called on the UI thread.
+// a mouse that is connected, as the computer knows it (0 = unknown)
+struct MouseDevice {
+  uint16_t vendor = 0, product = 0;  // USB or Bluetooth ids
+  std::string name;                  // what it calls itself
+  bool asking = false;               // a receiver that is being asked which mouse is its own: look again in a moment
+  bool operator==(const MouseDevice&) const = default;
+};
+// The keyboard in use: its shape, and what each key writes without Shift. By place: 1..46 as KeyEvent::pos, 47 the \ key of
+// an American keyboard (on a European one the key left of Enter), 48 the key between the left Shift and Z
+struct KeyboardInfo {
+  enum Shape : uint8_t { Unknown, Ansi, Iso, Jis } shape = Unknown;
+  std::string name;       // "Belgian", "" = the computer does not say
+  std::string device;     // what the keyboard calls itself: "MX MCHNCL M"
+  std::string label[49];  // UTF-8; empty = unknown
+  bool operator==(const KeyboardInfo&) const = default;
+};
+
 class Host {
  public:
   virtual ~Host() = default;
+  // the mice and the keyboard, for Settings > Shortcuts > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
+  virtual std::vector<MouseDevice> mice() { return {}; }
+  virtual KeyboardInfo keyboard() { return {}; }
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
   virtual void wakeFromThread() {}

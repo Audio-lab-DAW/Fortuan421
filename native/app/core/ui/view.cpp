@@ -1665,6 +1665,11 @@ void Window::pointer(const PointerEvent& in) {
   updateHint();
 }
 
+static PointerEvent eventFor(const View* v, PointerEvent e) {
+  if (e.button > 2 && !v->sideButtons()) e.button = 2;
+  return e;
+}
+
 void Window::route(const PointerEvent& in) {
   PointerEvent e = in;
   e.x /= fTheme.zoom;
@@ -1691,7 +1696,7 @@ void Window::route(const PointerEvent& in) {
   fMove = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
-    c->pointer(e, c->toLocal(p));
+    c->pointer(eventFor(c, e), c->toLocal(p));
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
       View* layer = nullptr;
@@ -1749,7 +1754,7 @@ void Window::route(const PointerEvent& in) {
     bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
-      if (v->fEnabled && v->pointer(e, v->toLocal(p))) {
+      if (v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p))) {
         fCapture = View::alive(v) ? v : nullptr;
         grab = false;
         break;
@@ -1853,6 +1858,37 @@ static bool typesText(const KeyEvent& e) {
     case Key::LeftBracket: case Key::RightBracket: case Key::Backslash: return true;
     default: return keyChar(e.key) != 0 || (e.pad != Key::Unknown && e.pad != Key::PadEnter);
   }
+}
+
+bool Window::keyButton(const KeyEvent& e) {
+  auto press = [&](PointerEvent::Kind kind) {
+    PointerEvent p;
+    p.kind = kind;
+    p.x = fPtr.x() * fTheme.zoom;
+    p.y = fPtr.y() * fTheme.zoom;
+    p.button = kKeyButton + (int)e.key;
+    p.mods = e.mods;
+    pointer(p);
+  };
+  if (fKeyHand != Key::Unknown) {
+    if (e.key != fKeyHand) return false;
+    if (!e.down) {
+      press(PointerEvent::Up);
+      fKeyHand = Key::Unknown;
+    }
+    return true;  // the key repeats while it is held
+  }
+  if (!e.down || e.repeat || e.key == Key::Unknown || keyCapture || fCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return false;
+  if (!fHover || !View::alive(fHover)) return false;
+  if (View* top = keyLayer()) {  // under an open menu or window the keys are not for what the pointer rests on
+    View* v = fHover;
+    while (v && v != top) v = v->parent();
+    if (!v) return false;
+  }
+  if (!fHover->keyIsButton(e.key, e.mods, fHover->toLocal(fPtr))) return false;
+  press(PointerEvent::Down);
+  fKeyHand = e.key;
+  return true;
 }
 
 bool Window::key(const KeyEvent& e) {

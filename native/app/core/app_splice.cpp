@@ -55,7 +55,7 @@ void AppCore::browserSplice() {
   h.setListen = [this, B](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); B->setListen(on); };
   h.addAudio = [this](const std::string& path) {
     if (!fArr->song()) { fUi.notify("Open a song first", 2); return; }
-    placeSound(path, fArr->selTrack, fArr->cursor(), false);
+    placeSound(path, fArr->selTrack, fArr->cursor());
   };
   h.drag = [this](const places::Drag& d, int phase, SkPoint win) { placesDrag(d, phase, win); };
   h.pickFolder = [F](std::function<void(const std::string&)> done) { F->sampleHost.pickFolder(std::move(done)); };

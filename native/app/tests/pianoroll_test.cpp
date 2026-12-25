@@ -2069,7 +2069,7 @@ int main(int argc, char** argv) {
     shot("pianoroll-chord-lane");
     size_t layers = app.ui().layers().size();
     SkRect cr = C->winRect();
-    float cy = cr.top() + (ui::PrCanvas::RUL0 + ui::PrCanvas::RUL) / 2;
+    float cy = cr.top() + (ui::PrCanvas::LOOPB + ui::PrCanvas::RUL) / 2;
     click(cr.left() + R->canvas()->KEYW + 30, cy, 1);
     check(app.ui().layers().size() == layers + 1, "right-click on the chord lane opens its menu");
     key(Key::Escape);

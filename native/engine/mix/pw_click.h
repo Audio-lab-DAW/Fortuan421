@@ -8,6 +8,9 @@
 // meters), and only while the project plays: exports, bounces and every meter are untouched; with no click set (or "on":false)
 // the output is the song bit for bit. A new set is handed to the device's thread without a lock (next/old, as the automation
 // lanes); clicks still ringing stop at a hand-over.
+// alengine 1.78 (24 Dec 2026, the metronome's Advanced settings): four levels in place of two. 3 and 4 play the sounds "s3"
+// and "s4" (base64 as "hi" and "lo"; left out = that level is silent): a soft beat and the clicks between the beats. How loud
+// each level is lies in its samples; "gain" stays the one level for all of them.
 #pragma once
 #include <algorithm>
 #include <atomic>
@@ -20,7 +23,8 @@
 
 namespace al { namespace pw {
 
-struct ClickSet { std::vector<float> s[2]; std::vector<double> b; std::vector<uint8_t> lv; };   // s[0] accent, s[1] normal
+struct ClickSet { std::vector<float> s[4]; std::vector<double> b; std::vector<uint8_t> lv; };   // s[0] accent (level 2), s[1] normal (1), s[2] and s[3] levels 3 and 4
+inline int clickSlot(int lv) { return lv == 2 ? 0 : lv == 1 ? 1 : lv == 3 ? 2 : 3; }
 
 inline bool clickB64(const std::string& in, std::vector<float>& out, std::string& err) {
     static const auto val = [](char c) -> int { if (c >= 'A' && c <= 'Z') return c - 'A'; if (c >= 'a' && c <= 'z') return c - 'a' + 26;
@@ -43,7 +47,7 @@ inline bool clickAt(const std::string& s, ClickSet& c, std::string& err) {
         const std::string t = s.substr(i, j - i); const size_t k = t.find(':');
         char* e = nullptr; const double b = std::strtod(t.c_str(), &e);
         if (k == std::string::npos || e != t.c_str() + k || !std::isfinite(b) || b < 0 || b > 1e7 || b < prev) { err = "at is beat:level,... in rising beats"; return false; }
-        const int lv = std::atoi(t.c_str() + k + 1); if (lv != 1 && lv != 2) { err = "level is 1 or 2"; return false; }
+        const int lv = std::atoi(t.c_str() + k + 1); if (lv < 1 || lv > 4) { err = "level is 1 to 4"; return false; }
         c.b.push_back(b); c.lv.push_back((uint8_t)lv); prev = b; i = j + 1;
         if (c.b.size() > 200000) { err = "at most 200000 clicks"; return false; }
     }
@@ -87,7 +91,7 @@ struct Click {
         const float g = gain.load(std::memory_order_relaxed); int t = 0;
         for (int i = 0; i < frames; i++) {
             while (t < tn && ti[t] == i) {
-                const std::vector<float>& s = cur->s[tl[t] == 2 ? 0 : 1];
+                const std::vector<float>& s = cur->s[clickSlot(tl[t])];
                 if (!s.empty()) { int w = 0; for (int k = 0; k < 6; k++) { if (!v[k].p) { w = k; break; } if (v[k].k > v[w].k) w = k; }
                                   v[w].p = s.data(); v[w].n = (int)s.size(); v[w].k = 0; fired++; }
                 t++;

@@ -447,10 +447,10 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
         {"end", Key::End}, {"delete", Key::Delete}, {"backspace", Key::Backspace}, {"left", Key::Left}, {"right", Key::Right},
         {"up", Key::Up}, {"down", Key::Down}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"f6", Key::F6}, {"f11", Key::F11},
         {"f9", Key::F9}, {"f10", Key::F10}, {"f12", Key::F12}, {"period", Key::Period}, {".", Key::Period},
-        {"f1", Key::F1}, {"slash", Key::Slash}, {"/", Key::Slash}, {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
+        {"f1", Key::F1}, {"slash", Key::Slash}, {"semicolon", Key::Semicolon}, {"/", Key::Slash}, {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
       auto it = N.find(l);
       if (it != N.end()) key = it->second;
-      else for (int i = (int)Key::F2; i <= (int)Key::PadPeriod; ++i) if (l == lower(ownName(Key(i)))) key = Key(i);
+      else for (int i = (int)Key::F2; i <= (int)Key::Iso; ++i) if (l == lower(ownName(Key(i)))) key = Key(i);
       if (key == Key::Unknown) return false;
     }
   }
