@@ -150,7 +150,7 @@ void openGrooves(Screen& A) {
   S->setClipNotes(clipOf(A, kLoose, 0).id, bass, false);
   S->setClipNotes(clipOf(A, kStraight, 0).id, chords, false);
   A.edited(false);
-    A.view().ppb = 40;
+  A.view().ppb = 40;
   A.viewChanged();
   auto w = rest::grooveWindow({&A, {}, {}});
   gGrooves = w.get();
