@@ -139,7 +139,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp
-  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp platform/logi_receiver.cpp frame/keyboard_pic.cpp frame/pick_list.cpp mice/mice.cpp mice/mice_data.cpp frame/settings_theme.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp platform/logi_receiver.cpp decks/models.cpp decks/proto.cpp decks/link.cpp decks/actions.cpp decks/draw.cpp decks/decks.cpp frame/settings_decks.cpp frame/keyboard_pic.cpp frame/pick_list.cpp mice/mice.cpp mice/mice_data.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
@@ -215,13 +215,13 @@ endif()
 target_link_libraries(fn_core PRIVATE fn_faad)
 # MIDI (stage 12): Core MIDI on Mac, WinMM on Windows, none elsewhere (tests use ctl::VirtualMidi)
 if(APPLE AND NOT EMSCRIPTEN)
-  target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp platform/mac/input_devices_mac.cpp)
+  target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp platform/mac/input_devices_mac.cpp platform/mac/deck_io_mac.cpp)
   target_link_libraries(fn_core PUBLIC "-framework CoreMIDI" "-framework CoreFoundation" "-framework IOKit" "-framework Carbon")
 elseif(WIN32)
-  target_sources(fn_core PRIVATE platform/win/midi_win.cpp platform/win/input_devices_win.cpp)
-  target_link_libraries(fn_core PUBLIC winmm)
+  target_sources(fn_core PRIVATE platform/win/midi_win.cpp platform/win/input_devices_win.cpp platform/win/deck_io_win.cpp)
+  target_link_libraries(fn_core PUBLIC winmm hid cfgmgr32)
 else()
-  target_sources(fn_core PRIVATE ctl/midi_none.cpp)
+  target_sources(fn_core PRIVATE ctl/midi_none.cpp decks/deck_io_none.cpp)
 endif()
 # task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else native/app/res/daw-version.txt
 # (task NUI16: the web app's desktop/app-version-dev.json is gone; res/daw-version.txt carries its last number on)
@@ -435,6 +435,12 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_mouse_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_mouse_test PRIVATE fn_core)
+  endif()
+  add_executable(fortuan_native_decks_test tests/decks_test.cpp)  # macro devices: how they talk, what their keys do, their settings page, on pretend devices
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_decks_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_decks_test PRIVATE fn_core)
   endif()
   add_executable(fortuan_native_clip_menu_test tests/clip_menu_test.cpp)
   if(FN_ENGINE)
@@ -674,6 +680,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
   add_test(NAME quick COMMAND fortuan_native_quick_test --out ${CMAKE_BINARY_DIR}/quick-out)
   add_test(NAME mouse COMMAND fortuan_native_mouse_test --out ${CMAKE_BINARY_DIR}/mouse-out)
+  add_test(NAME decks COMMAND fortuan_native_decks_test --out ${CMAKE_BINARY_DIR}/decks-out)
   add_test(NAME groove COMMAND fortuan_native_groove_test --out ${CMAKE_BINARY_DIR}/groove-out)
   add_test(NAME clip_menu COMMAND fortuan_native_clip_menu_test --out ${CMAKE_BINARY_DIR}/clip-menu-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)

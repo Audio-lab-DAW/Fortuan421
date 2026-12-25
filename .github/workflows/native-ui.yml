@@ -204,6 +204,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_mouse_test --out nui-out/mouse | tee mouse.txt
           { echo "### Linux mouse tools"; echo; echo '```'; grep -v '^ok' mouse.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Macro devices, how they talk, their settings page
+        run: |
+          set -o pipefail
+          build/fortuan_native_decks_test --out nui-out/decks | tee decks.txt
+          { echo "### Linux macro devices"; echo; echo '```'; grep -v '^ok' decks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
           set -o pipefail
@@ -418,6 +423,7 @@ jobs:
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
+          build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"

@@ -398,7 +398,8 @@ void installAgain(AppCore& app) {
   AppCore* ap = &app;
   frame::Registry& R = app.frame().cmds;
   auto st = std::make_shared<State>();
-  R.onRun = [ap, st](const std::string& id, bool after) {
+  R.onRun = [ap, st, before = std::move(R.onRun)](const std::string& id, bool after) {
+    if (before) before(id, after);  // the macro devices' lights
     if (never(id)) return;
     const song::Song* S = ap->arrangement() ? ap->arrangement()->song() : nullptr;
     if (!after) began(*st, S);

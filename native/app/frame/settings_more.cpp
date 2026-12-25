@@ -230,6 +230,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
     tools.hint = "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like";
     tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
+    R deck; deck.kind = R::Action; deck.id = "deck.page"; deck.label = "Macro devices…"; deck.options = {"Open"};
+    deck.hint = "What the keys and dials of a Stream Deck, a Loupedeck or another macro device do. It is found when you plug it in";
+    deck.keywords = "stream deck elgato loupedeck razer stream controller mirabox ajazz logitech mx creative console tourbox contour shuttle x-keys powermate macro pad keypad dial knob";
     t.push_back({"keys", "Shortcuts", {
       H("Your keyboard"),
       C("keys.set", "Shortcuts like", "fortuan", sets, "The keys of the program you know, on the Mac and on Windows. Keys you set yourself stay as they are",
@@ -238,6 +241,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       m,
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
+      H("Macro devices"),  // frame/settings_decks.cpp
+      deck,
     }});
   }
 }
