@@ -35,6 +35,7 @@
 #include "song/live_log.h"
 #include "song/live_play.h"
 #include "song/live_take.h"
+#include "song/mod_dials.h"
 #include "song/part_macros.h"
 #include "song/song.h"
 
@@ -368,6 +369,24 @@ void mods() {
   for (int r = 0; r < 5; ++r) got += n3(song::modAt(again, r)) + " ";
   check(got == "0.000 0.500 1.000 0.000 0.500 ", "or it starts again: " + got);
   check(dev::newModulator("pass").get("p").get("n").num() == 4, "a new one counts to 4");
+  // a part's own mix, a macro and a Live lane move a modulator's dial as well
+  const std::string amt = song::modPid("t1", "mlfo", "amt"), depth = song::modPid("t1", "mlfo", "d@" + std::string(kPan));
+  S.setPartSnap(1, {{amt, 0.25}}, {}, "Store");
+  check(S.setPoints(0, "p:live|" + depth, "", {pt(8, 0.5), pt(16, 1)}, false, "Draw"), "a Live lane of a modulator's Depth");
+  song::PartsAuto how;
+  song::Song::AutoArgs live;
+  live.parts = &how;
+  auto dial = [&](const std::string& list, const char* k) {
+    const fm::Value M = parse(laneOf(list, "\"k\":\"pan\"")).get("mods").at(0).get("pm");
+    for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("k").str() == k) return fm::json::toText(M.at(i));
+    return std::string();
+  };
+  const std::string with = S.autoListJson(live);
+  check(dial(S.autoListJson(), "amt").empty() && dial(S.autoListJson(), "od").empty(), "with Live off its dials stay where they are");
+  check(eq(lineAt(dial(with, "amt"), 4), 1) && eq(lineAt(dial(with, "amt"), 12), 0.25), "in Live the part brings the Amount " + dial(with, "amt"));
+  check(eq(lineAt(dial(with, "od"), 12), 0.75), "and plays the line of the Depth " + dial(with, "od"));
+  how.hand[amt] = 0.6;
+  check(eq(parse(dial(S.autoListJson(live), "amt")).get("b").num(), 0.6), "a macro in the hand moves it");
 }
 
 // ============================================================================================ what was played, as a song

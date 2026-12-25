@@ -24,6 +24,10 @@ All of this sounds only while Live is on. The song's own values are never change
 
 What holds a knob, the first one counts: the Fill, the hand, Live automation, a macro or the XY pad, the part's own mix, the song.
 
+A modulator's own dials (Amount, Depth and so on) can be held by a part too. Those go over at once, without the glide, and chance on a macro
+leaves them in the middle of its range. A Rate that goes "With the part" shows no lane and no modulator on its dial. The Sigil's Restart
+menu has no "With the part" yet (the engine can do it).
+
 Effect switches (on, off) are not in the mix a part stores.
 
 ## In the file
@@ -49,4 +53,5 @@ Effect switches (on, off) are not in the mix a part stores.
 Nothing at rest. A part's values are steps in the engine's list, no messages while it plays. The dials are drawn once more when a round begins
 and a macro has chance. A Live lane costs what a lane costs.
 
-Test: `fortuan_native_live_mix_test --out DIR [--theme NAME]`, and `--engine 1` = a take with all of it against what was heard, sample for sample.
+Test: `fortuan_native_live_mix_test --out DIR [--theme NAME]`, and `--engine 1` = a take with all of it against what
+was heard. The two are the same, except for about 3 ms where a level jumps between two parts: the engine's blocks lie elsewhere in an export.
