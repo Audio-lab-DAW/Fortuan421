@@ -13,6 +13,12 @@ double wrap(double x, double a, double b) {
   x = std::fmod(x - a, n);
   return a + (x < 0 ? x + n : x);
 }
+// The engine's answers are a hair off (whole samples, rounded numbers). A part that takes over on the grid of the one before begins
+// exactly there: every later place is counted from it
+double onGrid(const LiveLog::Stretch& l, double tick, const TempoMap& m) {
+  const double w = wrap(l.lf + tick - l.t, l.la, l.lb), b = m.unline(w), g = std::round(b * 96) / 96;
+  return std::fabs(g - b) < 4e-3 ? tick + m.line(g) - w : tick;
+}
 }  // namespace
 
 double LiveLog::placeAt(double tick, double* start, int* at) const {
@@ -98,7 +104,7 @@ void LiveLogger::follow(const Song& s, const LivePlay& p, bool busy) {
       const bool jumped = fJump >= 0 || seam < log.end - kTold;
       x.from = jumped ? fJump >= a - 1e-6 && fJump < b && n.beat - fJump < 1 && n.beat >= fJump ? fJump : std::clamp(n.beat, a, b) : a;
       x.lf = jumped ? s.tempo.line(x.from) : x.la;
-      x.t = std::max(l.t, jumped ? n.tick - (here - x.lf) : seam);
+      x.t = std::max(l.t, jumped ? n.tick - (here - x.lf) : onGrid(l, seam, s.tempo));
       if (x.t - l.t < 1e-6) l = x; else log.main.push_back(x);
     }
   }
@@ -119,8 +125,11 @@ void LiveLogger::follow(const Song& s, const LivePlay& p, bool busy) {
     h.la = s.tempo.line(q.a);
     h.lb = s.tempo.line(q.b);
     double at = 0;
-    if (p.heldBeat(q.track, at)) h.base = n.tick - (s.tempo.line(at) - h.la);
-    else log.placeAt(n.tick, &h.base);  // it goes on where it was: in step with the part it was held in
+    log.placeAt(n.tick, &h.base);  // it goes on where it was: in step with the part it was held in
+    if (p.heldBeat(q.track, at)) {
+      const double told = n.tick - (s.tempo.line(at) - h.la), len = std::max(1e-6, h.lb - h.la), off = std::remainder(told - h.base, len);
+      if (std::fabs(off) > 4e-3) h.base = told;
+    }
     log.held.push_back(std::move(h));
   }
   // the song as it is now

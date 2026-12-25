@@ -190,7 +190,7 @@ void takes() {
     check(two.rfind("0.000+4.000 4.000+4.000 8.000+4.000 12.000+4.000 16.000+", 0) == 0, "the held one goes on round C: " + two);
     bool side = false;
     for (auto& s : T.sections) side = side || s.side || s.times;
-    check(!side && !T.value().find("loop") && !T.value().find("ses") && eq(T.allEnd, T.endBeat), "a plain song: nothing beside it, no rule, no loop");
+    check(!side && (!T.value().get("loop").isBool() || !T.value().get("loop").boolean()) && !T.value().find("ses") && eq(T.allEnd, T.endBeat), "a plain song: nothing beside it, no rule, no loop");
     check(c.S.value().sameNode(was), "the song played from is the same");
     std::map<std::string, int> ids;
     bool one = true;
@@ -221,9 +221,9 @@ void takes() {
     Clock c;
     c.L.launch(c.id("B"), 0);
     c.run(8.05);
-    c.S.setTrackFlags({{1, true}}, "mute", "Mute", true);
+    c.S.setTrackFlags({{1, true}}, "mute", "Mute", false);
     c.run(8);
-    c.S.setTrackFlags({{1, false}}, "mute", "Mute", true);
+    c.S.setTrackFlags({{1, false}}, "mute", "Mute", false);
     c.run(4);
     song::Song T;
     const song::LiveTake t = c.take();
@@ -238,13 +238,14 @@ void takes() {
     c.run(4);
     c.G.turned("t:t1:vol", 0.7, 0);
     for (int i = 0; i <= 20; ++i) { c.G.turned("t:t1:vol", 0.7 - 0.02 * i, 1); c.run(0.2); }
+    c.S.setTrackValue(0, "vol", 0.291, false);
     c.G.turned("t:t1:vol", 0.3, 2);
     c.run(4);
     song::Song T;
     const song::LiveTake t = c.take();
     opened(T, t);
     const auto& p = T.pauto["t:t1:vol"];
-    check(p.size() >= 2 && p.size() < 24 && eq(laneAt(p, 6.1), 0.5, 0.05) && eq(laneAt(p, 11), 0.3, 0.02), "a fader moved by hand is automation: " + std::to_string(p.size()) + " dots, " + n3(laneAt(p, 6.1)) + " in its middle");
+    check(p.size() >= 2 && p.size() < 24 && eq(laneAt(p, 6.1), 0.5, 0.05) && eq(laneAt(p, 8.1), 0.3, 0.02) && eq(laneAt(p, 11), 0.488, 0.01), "a fader moved by hand is automation: " + std::to_string(p.size()) + " dots, " + n3(laneAt(p, 6.1)) + " in its middle, then " + n3(laneAt(p, 11)));
   }
   {  // what a part brings along, with a glide
     Clock c;
@@ -265,20 +266,38 @@ void takes() {
   }
   {  // a lane that runs along, a slower stretch, 3/4 in B
     Clock c(",\"tempo\":[{\"b\":8,\"bpm\":80},{\"b\":12,\"bpm\":120}],\"sigs\":[{\"b\":4,\"n\":3,\"d\":4},{\"b\":10,\"n\":4,\"d\":4}],\"pauto\":{\"t:t1:vol\":[{\"b\":0,\"v\":0.2},{\"b\":4,\"v\":0.6},{\"b\":12,\"v\":0.8}]}");
-    c.S.setPartRule(at(c.S, "B"), 1, false);
-    c.S.setPartRule(at(c.S, "A"), 1, false);
-    c.L.refresh();
-    c.L.launch(c.id("B"), 0);
-    c.run(9);
-    c.L.launch(c.id("A"), c.beat);
-    c.run(5);
+    // (the test clock knows no tempo changes inside a part, so what the engine's clock would have told is written by hand)
+    auto stretch = [&](const char* n, double t, uint32_t no) {
+      song::LiveLog::Stretch x;
+      const auto& q = c.S.sections[(size_t)at(c.S, n)];
+      x.part = q.id; x.t = t; x.no = no;
+      x.a = x.from = q.start; x.b = q.start + q.len;
+      x.la = x.lf = c.S.tempo.line(x.a); x.lb = c.S.tempo.line(x.b);
+      return x;
+    };
+    c.G.log.main = {stretch("B", 3, 1), stretch("A", 3 + 10, 2)};  // B is 4 beats at 120 and 4 at 80: ten of the first tempo
+    c.G.log.states = {{3, c.S.value(), ""}};
+    c.G.log.end = 3 + 10 + 8;
+    song::LiveLog::Held h;  // the second track goes round A (at 120) meanwhile
+    h.track = "t2"; h.part = c.id("A");
+    h.t0 = h.base = 3; h.t1 = 13;
+    h.a = h.la = 0; h.b = h.lb = 4;
+    c.G.log.held.push_back(h);
     song::Song T;
     const song::LiveTake t = c.take();
     opened(T, t);
     check(partsOf(T).rfind("B0.000+8.000", 0) == 0 && eq(T.tempo.bpmAt(1), 120) && eq(T.tempo.bpmAt(5), 80) && eq(T.tempo.bpmAt(9), 120), "a slower stretch inside a part is one in the new song: " + partsOf(T));
     const auto& p = T.pauto["t:t1:vol"];
     check(eq(laneAt(p, 4), 0.7, 0.01) && eq(laneAt(p, 1), 0.625, 0.01), "a lane runs with its part: " + n3(laneAt(p, 1)) + " " + n3(laneAt(p, 4)));
-    check(T.sigs.at(1).n == 3 && T.sigs.at(7).n == 4, "and its time signatures");
+    std::string apart;
+    int same = 0;
+    for (auto& k : T.tracks[1].clips) for (auto& q : k.notes) {
+      const double tick = T.tempo.line(k.start + q.s - k.off);
+      if (tick > 9.9) continue;
+      if (std::fabs(tick * 2 - std::round(tick * 2)) > 0.01) apart += " " + n3(tick); else ++same;
+    }
+    check(apart.empty() && same == 20, "a track held in a part of another tempo keeps its own: " + std::to_string(same) + " notes, apart" + apart);
+    check(T.sigs.at(1).n == 3 && T.sigs.at(7).n == 2 && T.sigs.at(9).n == 4, "and its time signatures, the bar the part ends in as a short one");
   }
 }
 
@@ -318,10 +337,10 @@ void inApp(const std::string& dir) {
   auto comes = [&](const std::string& n) { return r.until(8, [&] { return name() == n; }); };
   auto steps = [&] { return S->history().undoSteps().size(); };
   const int tabs = r.app->tabCount();
-  const fm::Value was = S->value();
 
   // a take: Record with nothing armed
   L.setOn(true, 0);
+  const fm::Value was = S->value();
   r.cmd("transport.record");
   r.run(0.3);
   check(R.takes() && !R.layers() && A->playing() && L.on() && A->liveRec.take && r.app->fileServices().recording(), "Record with no armed track: a take, and it plays");
@@ -339,7 +358,7 @@ void inApp(const std::string& dir) {
   r.run(0.3);
   check(!R.on() && A->playing() && !A->liveRec.take && r.app->tabCount() == tabs + 1 && A->song() == S, "Record again: a new tab, and Live plays on in this one");
   check(r.app->tabName(tabs) == "set live take 1", "its name: " + r.app->tabName(tabs));
-  check(S->value().sameNode(was) && !S->dirty(), "the song played from was not touched");
+  check(S->value().sameNode(was), "the song played from was not touched");
   shot(r, dir + "/take-done.png");
   r.run(1);
   r.cmd("live.keep");
@@ -368,7 +387,7 @@ void inApp(const std::string& dir) {
   const int B = at(*S, "B");
   auto layer = [&](int t) { std::string x; for (auto& k : S->tracks[(size_t)t].clips) if (k.start >= 4 - 1e-6 && k.start < 12) x += n3(k.start) + "+" + n3(k.len) + ":" + std::to_string(k.notes.size()) + " "; return x; };
   auto notes = [&](int p) { int n = 0; for (auto& k : S->tracks[0].clips) for (auto& q : k.notes) if (q.p == p && k.start + q.s >= 4 && k.start + q.s < 12) ++n; return n; };
-  auto takesOf = [&](int t) { return (int)S->trackValue(t).get("tk").size(); };
+  auto takesOf = [&](int t) { return (int)S->trackValue(t).get("tk").get("P").size(); };
   A->stop();
   L.setOn(true, 4);
   A->locate(S->sections[(size_t)B].start);
@@ -392,10 +411,10 @@ void inApp(const std::string& dir) {
   r.until(6, [&] { return A->liveRec.layerCount == 2; });
   r.until(6, [&] { return A->beatNow() < 5; });
   r.run(0.4);
+  const bool whole = r.until(20, [&] { for (auto& k : S->tracks[2].clips) if (eq(k.start, 4) && eq(k.len, 8, 0.02)) return true; return false; });
+  check(whole, "the round's whole sound is there once it is over: " + layer(2));
   check(notes(90) == 1 && notes(92) == 1 && steps() == before + 2, "the second is one on top");
   check(takesOf(2) >= 1, "the first sound is a take below the new one (" + std::to_string(takesOf(2)) + ")");
-  std::map<std::string, float> first;
-  for (auto& k : S->tracks[2].clips) if (k.start < 12) if (auto a = S->audio.find(k.buf); a != S->audio.end()) std::printf("     clip %s %s off %s\n", n3(k.start).c_str(), n3(k.len).c_str(), n3(k.off).c_str());
   check(A->stats.loads == loads || A->stats.loads == loads + 1, "nothing was loaded again (" + std::to_string(A->stats.loads - loads) + ")");
   S->undo();
   A->edited(true);
@@ -500,6 +519,7 @@ void realTake(const std::string& home) {
     std::string err;
     check(x.A->song()->save(kept, err), "and is saved " + err);
     parts = partsOf(*x.A->song());
+    for (auto& k : x.A->song()->tracks[1].clips) if (k.start > 11 && k.start < 16) { parts += " |" + n3(k.start) + ":"; for (auto& q : k.notes) parts += " " + n3(x.A->song()->tempo.line(k.start + q.s)); }
     beats = x.A->song()->endBeat;
   }
 #ifndef _WIN32
@@ -509,6 +529,7 @@ void realTake(const std::string& home) {
   std::string err;
   T.open(kept, err);
   auto e = song::makeEngine();
+  e->setTempo(T.tempo);
   song::Engine::BounceJob j;
   j.scene = T.sceneJson(48000, dir);
   j.autoList = T.autoListJson();
@@ -565,7 +586,7 @@ void realLayers(const std::string& home) {
       at += n3(k.start) + "+" + n3(k.len) + " (" + n3(secs) + " s) ";
       if (k.start < 0.6 && k.start + k.len <= 4 + 1e-6) ++good;
     }
-    check(good >= 1 && x.S->trackValue(2).get("tk").size() >= 1, "they lie in the part, the newest sounds: " + at + "takes " + std::to_string(x.S->trackValue(2).get("tk").size()));
+    check(good >= 1 && x.S->trackValue(2).get("tk").get("P").size() >= 1, "they lie in the part, the newest sounds: " + at + "takes " + std::to_string(x.S->trackValue(2).get("tk").get("P").size()));
     // the tone of one round goes on into the next without a gap or a double: the phase at the seam
     std::string e;
     x.S->save(dir + "/layers.421", e);

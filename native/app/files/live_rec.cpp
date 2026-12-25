@@ -248,7 +248,9 @@ void LiveRecorder::rounds() {
 }
 
 void LiveRecorder::write(Round r, bool last) {
-  const std::vector<std::string> audio = fSound || !fFinal.empty() ? tracksOf(fAudio, r.held) : std::vector<std::string>();
+  // Record pressed again just after a round began: what was heard in that first beat is no layer
+  const bool sliver = fEnding && fCount && !r.counted && r.t1 - r.t0 < 1 && r.lb - r.la > 2;
+  const std::vector<std::string> audio = !sliver && (fSound || !fFinal.empty()) ? tracksOf(fAudio, r.held) : std::vector<std::string>();
   if (audio.empty()) { std::vector<Slice> none; place(r, last, none); return; }
   fBusy = true;
   const double t0 = std::max(r.t0, fFrom);

@@ -1,5 +1,6 @@
 // Fortuan Native (task W1-C): song time as a list of pieces, and the values the time edits share with song/edit.cpp.
 #pragma once
+#include <functional>
 #include <cmath>
 #include <vector>
 
@@ -17,6 +18,7 @@ constexpr double kSongEnd = 1e9;  // `b` of the last piece: everything after `a`
 // a clip value cut `loc` beats after its start: left keeps the id, right gets a new one (fades, envelopes, notes offset follow)
 void cutClipValue(const fm::Value& clip, double loc, fm::Value& left, fm::Value& right);
 bool clipRunsFree(const fm::Value& clip);  // a recording without warp: with tempo changes its offset counts beats of the first tempo
+fm::Value clipEnvMoved(fm::Value clip, const std::function<double(double)>& f);  // every dot of its envelopes at f(beat); in edit.cpp
 fm::Value pointsValue(const std::vector<Pt>& pts);
 std::vector<Pt> pointsOf(const fm::Value& pts);  // read, in time order
 // t.tv with the clips, takes and automation of the versions that wait laid out anew; null = nothing in them (song/track_versions.cpp)

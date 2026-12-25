@@ -89,7 +89,7 @@ silent round (below -56 dB) makes no layer.
 `ArrangeScreen::liveRec` tells the screen: `take`, `layers`, `seconds`, `layerCount`; `onParts` is called when one changes.
 Commands: `live.record`, `live.layers`, `live.keep`, `live.recordTo.auto|song|part`.
 
-Limits: a held track with a tempo change inside its round is cut to the time it had; an LFO that runs free follows the new song's
+Where the tempo changes, a held track keeps its own: its notes are moved, a recording is cut to the time it had. Limits: an LFO that runs free follows the new song's
 own time; a track deleted during the take is not in it; a take is lost when the app crashes before the playing stops.
 
 ## Tests

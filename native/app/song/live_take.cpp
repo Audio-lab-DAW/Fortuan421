@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -225,6 +226,23 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     for (const Piece& p : main) if (g >= p.to - 1e-9 && g < p.to + p.b - p.a) return p.t + st[(size_t)p.state].tempo.line(p.a + g - p.to) - p.la;
     return x;
   };
+  // Where the tempo changes, a held part keeps the tempo it had while the bars of the take follow the part that plays: its beats are
+  // not the take's. where = a song beat of the piece in the take
+  auto where = [&](const Piece& p, double b) { return out.beatOf(p.t + st[(size_t)p.state].tempo.line(b) - p.la); };
+  auto elastic = [&](const Piece& p) {
+    if (p.stretch >= 0) return false;
+    const double z = where(p, p.a);
+    for (int k = 1; k <= 16; ++k) { const double b = (p.b - p.a) * k / 16 * 0.999; if (std::fabs(where(p, p.a + b) - z - b) > 2e-3) return true; }
+    return false;
+  };
+  // such a piece for what cannot be stretched: no longer than the time it has
+  auto fitted = [&](std::vector<Piece> v) {
+    for (size_t k = 0; k < v.size(); ++k) if (elastic(v[k])) {
+      v[k].to = where(v[k], v[k].a);
+      v[k].b = std::min(v[k].b, v[k].a + std::max(0.0, (k + 1 < v.size() ? v[k + 1].to : out.beats) - v[k].to));
+    }
+    return v;
+  };
   // what one track played: the main line, and its own part while it was held
   auto line = [&](const std::string& id) {
     std::vector<const LiveLog::Held*> H;
@@ -256,8 +274,6 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
         r[k].to = tidy(out.beatOf(r[k].t));
         r[k].state = (int)stateAt(r[k].t);
       }
-      // with tempo changes a round of the held part may be longer in the take's beats than the time it has
-      for (size_t k = first; k + 1 < r.size(); ++k) r[k].b = std::min(r[k].b, r[k].a + std::max(0.0, r[k + 1].to - r[k].to));
       t = till;
     }
     open(t, t1);
@@ -302,24 +318,23 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
       }
       std::vector<std::pair<double, int>> change;
       for (size_t i = 0; i < c.size(); ++i) change.push_back({c[i].t, (int)i});
-      std::map<int, std::vector<Piece>> by;
-      std::vector<Piece> all = joined(cutAt(own, change), false);
-      for (const Piece& p : all) if (!c[(size_t)p.state].off) by[p.state].push_back(p);
       std::vector<Value> r;
       std::set<std::string> used, chains;
-      for (auto& [i, ps] : by) {
+      // the clips of one look at the song along these pieces
+      auto put = [&](int i, const std::vector<TimeSeg>& segs, int kind, const std::function<Value(Value)>& bend) {  // kind: 0 all, 1 notes, 2 sounds
         const State& s = st[(size_t)c[(size_t)i].k];
         std::vector<Value> in;
         double lo = 1e18, hi = 0;
-        for (const Piece& p : ps) { lo = std::min(lo, p.a); hi = std::max(hi, p.b); }
+        for (const TimeSeg& g : segs) { lo = std::min(lo, g.a); hi = std::max(hi, g.b); }
         for (Value v : items(clipsOf((size_t)c[(size_t)i].k))) {
           const double a = num(v.get("start"));
-          if (a >= hi || a + num(v.get("len"), 4) <= lo) continue;
+          if (a >= hi || a + num(v.get("len"), 4) <= lo || (kind && v.get("notes").isArr() != (kind == 1))) continue;
           for (const char* k : {"ltTk", "ltPass", "ltD", "early"}) v = without(v, k);
           in.push_back(v);
         }
         std::map<std::string, std::string> chain;
-        for (Value v : relayClips(in, segsOf(ps), &s.tempo)) {
+        for (Value v : relayClips(in, segs, &s.tempo)) {
+          if (bend) v = bend(v);
           if (const std::string cid = text(v.get("id")); !used.insert(cid).second) { const std::string n = rid(); used.insert(n); v = with(v, "id", Str(n)); }
           if (const std::string g = text(v.get("rg")); !g.empty()) {
             if (!chain.count(g)) chain[g] = chains.insert(g).second ? g : rid();
@@ -329,7 +344,44 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
           if (std::fabs(bpm0 - s.tempo.first()) > 1e-9 && clipRunsFree(v)) v = with(v, "off", N(num(v.get("off")) * bpm0 / s.tempo.first()));
           r.push_back(std::move(v));
         }
+      };
+      const std::vector<Piece> cut = cutAt(own, change);
+      std::vector<Piece> whole = cut, plainOnes;
+      for (Piece& p : whole) p.state = c[(size_t)p.state].k;
+      const std::vector<Piece> fit = fitted(whole);
+      std::map<int, std::vector<Piece>> by, bent;
+      for (size_t k = 0; k < cut.size(); ++k) {
+        const int i = cut[k].state;
+        if (!elastic(whole[k])) { plainOnes.push_back(cut[k]); continue; }
+        if (c[(size_t)i].off) continue;
+        bent[i].push_back(fit[k]);
+        const Piece& p = whole[k];  // its notes one by one, where they were heard
+        put(i, {{p.a, p.b, 0}}, 1, [&](Value v) {
+          const double a = num(v.get("start")), len = num(v.get("len"), 4), off = num(v.get("off")), at = where(p, p.a + a);
+          auto to = [&](double b) { return r6(where(p, p.a + b) - at); };
+          std::vector<Value> n;
+          for (const Value& q : items(v.get("notes"))) {
+            const double b = a + num(q.get("s")) - off;
+            if (b < a - 1e-6 || b >= a + len - 1e-6) continue;
+            n.push_back(with(with(q, "s", N(to(b))), "l", N(r6(to(b + num(q.get("l"), 0.25)) - to(b)))));
+          }
+          for (const char* k : {"rg", "rgL", "rgO"}) v = without(v, k);
+          v = clipEnvMoved(v, [&](double b) { return to(a + b); });
+          if (Value cc = v.get("cc"); cc.isObj()) {  // the wheel, the pedal, controllers
+            const Value was = cc;
+            for (uint32_t k = 0; k < was.obj()->size(); ++k) {
+              std::vector<Value> dots;
+              for (const Value& q : items(was.obj()->valAt(k))) if (const double b = num(q.get("b")) - off; b >= 0 && b <= len) dots.push_back(with(q, "b", N(to(a + b))));
+              cc = fm::objWith(cc, was.obj()->keyAt(k), fm::makeArr(std::move(dots)));
+            }
+            v = with(v, "cc", cc);
+          }
+          return with(with(with(with(v, "start", N(r6(at))), "len", N(to(a + len))), "off", N(0)), "notes", fm::makeArr(std::move(n)));
+        });
       }
+      for (auto& [i, ps] : bent) put(i, segsOf(ps), 2, nullptr);  // a sound keeps its speed and is cut to the time it had
+      for (const Piece& p : joined(plainOnes, false)) if (!c[(size_t)p.state].off) by[p.state].push_back(p);
+      for (auto& [i, ps] : by) put(i, segsOf(ps), 0, nullptr);
       std::stable_sort(r.begin(), r.end(), [](const Value& x, const Value& y) { return num(x.get("start")) < num(y.get("start")); });
       return fm::makeArr(std::move(r));
     };
@@ -490,7 +542,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
       src.push_back({st[k].t, k, base});
     }
     const auto L = lines.find(pidTrack(pid));
-    std::vector<Piece> ps = cutAt(L == lines.end() ? main : L->second, change);
+    std::vector<Piece> ps = cutAt(L == lines.end() ? main : fitted(L->second), change);
     // every source is a time line of its own, one behind the other; the pieces are taken from them
     constexpr double kApart = 1e6;
     std::map<std::pair<int, std::string>, int> place;
