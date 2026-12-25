@@ -52,7 +52,7 @@ DEVICES = {
    ('orchard', 'Chimes and glass|Glass orchard', dict(count=47, trunk=60, reach=2.5, ring=14, wood=85, sway=80, mix=55, out=-0.5)),
    ('frostbells', 'Chimes and glass|Frost bells', dict(count=23, trunk=52, reach=3.5, ring=9, wood=100, season=3, crown=40, mix=60, out=-2)),
    ('bowl', 'Chimes and glass|One bowl', dict(count=3, trunk=45, reach=1, ring=18, wood=90, sway=100, mix=65, out=1)),
-   ('dry', 'Drums in key|Dry wood', dict(ring=0.35, wood=0, mix=85, out=-1)),
+   ('drywood', 'Drums in key|Dry wood', dict(ring=0.35, wood=0, mix=85, out=-1)),
    ('kicknote', 'Drums in key|The kick finds its note', dict(count=3, trunk=40, reach=1, ring=1.8, wood=40, crown=-30, spread=20, mix=65, out=2.5)),
    ('marimba', 'Drums in key|Marimba from a loop', dict(count=23, trunk=52, reach=3.5, ring=0.8, wood=0, crown=30, mix=88, out=-0.5)),
    ('climb', 'Drums in key|Hits that climb the tree', dict(count=63, ring=0.6, rise=110, wood=15, spread=100, crown=20, mix=80, out=-3.5)),
