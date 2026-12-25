@@ -147,7 +147,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   plugins/settings_page.cpp
   plugins/faces.cpp
-  plugins/pics.cpp plugins/pic_keeper.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
+  plugins/pics.cpp plugins/pic_keeper.cpp plugins/preset_files.cpp plugins/preset_keeper.cpp devices/plug_presets.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   bench/b1.cpp
@@ -380,6 +380,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
   add_executable(fortuan_native_plug_pics_test tests/plug_pics_test.cpp)
   target_link_libraries(fortuan_native_plug_pics_test PRIVATE fn_core)
+  add_executable(fortuan_native_plug_presets_test tests/plug_presets_test.cpp)
+  target_link_libraries(fortuan_native_plug_presets_test PRIVATE fn_core)
   # stage 8: the Mixer with the test clock and made-up meters
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
   if(FN_ENGINE)  # --only engine: the Stage view heard through 421Thalamus
@@ -684,6 +686,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
   add_test(NAME plug_pics COMMAND fortuan_native_plug_pics_test --out ${CMAKE_BINARY_DIR}/plug-pics-out)
+  add_test(NAME plug_presets COMMAND fortuan_native_plug_presets_test --out ${CMAKE_BINARY_DIR}/plug-presets-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
   add_test(NAME light COMMAND fortuan_native_light_test --out ${CMAKE_BINARY_DIR}/light-out)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
