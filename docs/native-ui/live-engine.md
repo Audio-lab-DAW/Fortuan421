@@ -75,7 +75,8 @@ frame, taken with the look LivePlay takes anyway: which part from which beat, he
 turned by hand. Its time is the engine's tick, which no jump interrupts. `makeTake` (song/live_take.h) makes a plain song of it:
 the parts one after the other as sections, each track's clips where they were heard (a held track round its own part), a track left
 out while it was muted, lanes as they ran, a part's own values, macros and glide and your hand's movements as automation, tempo and
-time signatures. It begins on a bar line. The song gets a tab of its own, "<song> live take N" (core/live_takes.cpp), at once and
+time signatures. What the Stage window moves (`onPartHand`: macros, the XY pad, the Fill) is written down like a knob in your hand;
+the new song has it as automation and no macros of its own. It begins on a bar line. The song gets a tab of its own, "<song> live take N" (core/live_takes.cpp), at once and
 without interrupting; its file is written when nothing plays, at the latest when a tab changes or the app ends. `live.keep` makes a
 song of what was just played when Record was not pressed.
 
@@ -101,4 +102,4 @@ written out; `--engine tempo`: a part with a tempo change inside it). The engine
 
 `fortuan_native_liverec_test`: the song made of what was played on the test clock (parts, a held track, rules, mutes, a knob, a part's
 own value, tempo, lanes), layers of notes and sound with their undo, the tab; with the engine the new song's export against what was
-heard (`--engine take`) and a recorded tone round by round (`--engine layers`).
+heard (`--engine take`; `--engine stage` with macros and a glide) and a recorded tone round by round (`--engine layers`).

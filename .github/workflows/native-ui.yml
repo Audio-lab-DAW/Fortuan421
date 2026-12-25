@@ -257,6 +257,7 @@ jobs:
         run: |
           build/fortuan_native_liverec_test --out nui-out/liverec
           build/fortuan_native_liverec_test --out nui-out/liverec-layers --engine layers
+          build/fortuan_native_liverec_test --out nui-out/liverec-stage --engine stage
       - name: Song time, sections, markers, scenes as a song (task W1-C)
         run: |
           set -o pipefail
