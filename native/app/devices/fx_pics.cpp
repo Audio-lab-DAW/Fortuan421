@@ -663,6 +663,7 @@ void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
 // group Ringing and feedback
 void ceibaPics(std::map<std::string, InstPic>& o);  // fx_pics_ceiba.cpp
+void obsidPics(std::map<std::string, InstPic>& o);  // fx_pics_obsid.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
@@ -703,6 +704,7 @@ const InstPic* fxPic(const std::string& type) {
     abacusPics(o);
     // group Ringing and feedback
     ceibaPics(o);
+    obsidPics(o);
     return o;
   }();
   auto it = m.find(type);
