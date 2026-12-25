@@ -16,6 +16,7 @@ using namespace pic::fxc;
 
 namespace {
 constexpr float kWide = 292, kSunL = 22, kSunR = kWide - 22, kSunT = 16, kSunB = 78, kSandT = 84, kSandB = 172, kAmp = 60;
+constexpr float kOver = 8;  // the sand goes on to the edges of the well
 constexpr int kBands = 48, kRows = 9;
 using Ridge = std::array<float, kBands>;  // 0 .. 1 from the lows to the highs
 
@@ -59,13 +60,13 @@ struct DuneBox {
 void ridge(SkCanvas* c, const Ridge& r, float row, bool sieved) {
   const float deep = row / kRows, base = kSandB - (kSandB - kSandT) * deep * (1.35f - .35f * deep), amp = kAmp * (1 - .6f * deep);
   SkPathBuilder b;
-  auto at = [&](int i) { return SkPoint{(float)i / (kBands - 1) * kWide, base - amp * r[(size_t)i] - 3 * std::sin((float)i * .19f + row * 1.7f)}; };
-  b.moveTo(0, kSandB + 40);
+  auto at = [&](int i) { return SkPoint{-kOver + (float)i / (kBands - 1) * (kWide + 2 * kOver), base - amp * r[(size_t)i] - 3 * std::sin((float)i * .19f + row * 1.7f)}; };
+  b.moveTo(-kOver, kSandB + 40);
   SkPoint p = at(0);
   b.lineTo(p);
   for (int i = 1; i < kBands; ++i) { const SkPoint q = at(i); b.quadTo(p, {(p.x() + q.x()) / 2, (p.y() + q.y()) / 2}); p = q; }
   b.lineTo(p);
-  b.lineTo(kWide, kSandB + 40);
+  b.lineTo(kWide + kOver, kSandB + 40);
   b.close();
   const SkPath path = b.detach();
   const SkColor lit = blend(kFront, kBack, deep), shade = blend(lit, SK_ColorBLACK, .5f - .12f * deep);
@@ -75,7 +76,7 @@ void ridge(SkCanvas* c, const Ridge& r, float row, bool sieved) {
 
 void sand(SkCanvas* c, SkSize z, const std::array<Ridge, kRows>& r, float move) {
   c->save();
-  c->clipRect(SkRect::MakeSize(z));
+  c->clipRect(SkRect::MakeLTRB(-kOver, 0, z.width() + kOver, z.height() + kOver));
   for (int i = kRows - 1; i >= 0; --i) ridge(c, r[(size_t)i], (float)i + move, false);
   c->restore();
 }
@@ -102,7 +103,7 @@ void sunDisc(SkCanvas* c, const DuneBox& M, float warm) {
 
 void sieve(SkCanvas* c, const DuneBox& M) {
   if (M.sift <= 0) return;
-  c->drawLine(0, M.sieve(), kWide, M.sieve(), stroke(white(.4f), 1, true));
+  c->drawLine(-kOver, M.sieve(), kWide + kOver, M.sieve(), stroke(white(.4f), 1, true));
 }
 
 void dunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
