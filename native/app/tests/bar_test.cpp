@@ -605,8 +605,8 @@ int main(int argc, char** argv) {
       const ui::View* bs = menu ? sizes(menu) : nullptr;
       check(bs && prefs.text("audio.buffer") == "auto", "the buffer is on Automatic as it comes");
       if (bs) {
-        const SkRect b = bs->winRect();  // Automatic, 64, 128, 256 ...: 16 pt and 6.6 a letter each, 4 between them
-        r.press({b.left() + 12 + 75.4f + 4 + 29.2f + 4 + 18, b.centerY()});
+        const SkRect b = bs->winRect();  // Automatic, 32, 64, 128, 256 ...: 16 pt and 6.6 a letter each, 4 between them
+        r.press({b.left() + 12 + 75.4f + 4 + 2 * (29.2f + 4) + 18, b.centerY()});
         check(prefs.text("audio.buffer") == "128" && r.app->ui().topLayer() == menu, "a click on 128 sets the buffer, the menu stays (" + prefs.text("audio.buffer") + ")");
         const ui::View* lm = row(menu, "Reduced latency when monitoring");
         check(lm && prefs.flag("audio.lowMonitor") && A->engine().lowMonitor, "reduced latency is on as it comes");

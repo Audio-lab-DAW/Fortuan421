@@ -1,6 +1,6 @@
 // Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
 // Everything the pointer does on an automation lane, and how a lane is drawn:
-//   - freehand pencil on empty lane space (thinned to a few bent lines on release), a click adds one dot
+//   - freehand pencil on empty lane space (a few bent lines already while drawing), a click adds one dot
 //   - dots: drag, Shift-click adds to the selection, right-click removes, Shift/Cmd-right-click selects, a right-drag box selects, Delete removes, Shift-drag
 //     copies, arrow keys nudge, Ctrl/Cmd while dragging = no snap
 //   - lines: the diamond in the middle bends, Alt-drag moves the line, right-click = shapes with a preview on hover
@@ -168,6 +168,9 @@ class LaneHand {
   double fOrg = 0;
   std::vector<song::Pt> fPts0;
   double fLastB = 0, fLastV = 0, fLo = 0, fHi = 0;   // the pencil's last place and the stretch it drew
+  std::vector<song::Pt> fRaw;  // the hand's trail in this stroke
+  double fAnchor = 0;          // where the line being drawn starts
+  int fDir = 0;                // 1 = to the right, -1 = to the left
   std::string fTip;
   // dots
   Line fSelLine;

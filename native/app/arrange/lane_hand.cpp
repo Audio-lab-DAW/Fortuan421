@@ -564,29 +564,51 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
 
 // ================================================================================================ dragging
 
-// the pencil: what lies under the stroke goes, a dot every 4 points follows the pointer
+// the pencil: what lies under the stroke goes, and the line is a few bent lines from the start. fRaw keeps the hand's own trail
+// (a dot every 4 points). Only the line being drawn is fitted again; the dots behind it stay where they are.
 void LaneHand::paintTo(double b, double v) {
   double lo, hi;
   range(fLine, lo, hi);
   b = std::clamp(b, lo, hi);
+  auto from = [](std::vector<Pt>& q, double x) { return std::lower_bound(q.begin(), q.end(), x - 1e-9, [](const Pt& y, double z) { return y.b < z; }); };
+  auto past = [](std::vector<Pt>& q, double x) { return std::upper_bound(q.begin(), q.end(), x + 1e-9, [](double z, const Pt& y) { return z < y.b; }); };
+  const double a = std::min(fLastB, b), z = std::max(fLastB, b);
+  std::vector<Pt> N;
+  auto add = [&N](double bb, double vv) { Pt d; d.b = bb; d.v = vv; N.push_back(d); };
+  if (z - a < 1e-9) add(b, v);
+  else {
+    const int n = std::max(1, (int)std::ceil((z - a) * fS->view().ppb / 4));
+    for (int i = 0; i <= n; ++i) {
+      const double bb = i == n ? z : a + (z - a) * i / n;
+      add(bb, fLastV + (v - fLastV) * (bb - fLastB) / (b - fLastB));
+    }
+    const int dir = b > fLastB ? 1 : -1;
+    if (dir != fDir) { fDir = dir; fAnchor = fLastB; }  // the hand turned: a new line starts there
+  }
+  fRaw.insert(fRaw.erase(from(fRaw, a), past(fRaw, z)), N.begin(), N.end());
+  const bool right = fDir >= 0;
+
   std::vector<Pt> q;
   if (const std::vector<Pt>* p = points(fLine)) q = *p;
-  const double a = std::min(fLastB, b), z = std::max(fLastB, b);
-  auto i0 = std::lower_bound(q.begin(), q.end(), a - 1e-9, [](const Pt& x, double y) { return x.b < y; });
-  auto i1 = std::upper_bound(i0, q.end(), z + 1e-9, [](double y, const Pt& x) { return y < x.b; });
-  const int n = std::max(1, (int)std::ceil((z - a) * fS->view().ppb / 4));
-  std::vector<Pt> N;
-  if (z - a < 1e-9) { Pt d; d.b = b; d.v = v; N.push_back(d); }
-  else
-    for (int i = 0; i <= n; ++i) {
-      Pt d;
-      const double t = (double)i / n, bb = a + (z - a) * t;
-      d.b = bb;
-      d.v = fLastV + (v - fLastV) * (bb - fLastB) / (b - fLastB);
-      N.push_back(d);
-    }
-  const auto at = q.erase(i0, i1);
-  q.insert(at, N.begin(), N.end());
+  // going back over the stroke cuts one of its lines: what is left of it, up to its next dot, is fitted again too
+  double far = b;
+  if (right && b < fHi - 1e-9) { if (auto i = past(q, b); i != q.end()) far = std::min(i->b, fHi); }
+  else if (!right && b > fLo + 1e-9) { if (auto i = from(q, b); i != q.begin()) far = std::max((i - 1)->b, fLo); }
+  auto fit = [&](double x, double y, bool fromRight) { return song::fitFrom(std::vector<Pt>(from(fRaw, x), past(fRaw, y)), fromRight, kFitTol); };
+  std::vector<Pt> L = fit(std::min(fAnchor, b), std::max(fAnchor, b), !right);
+  if (L.size() > 2) fAnchor = right ? L[L.size() - 2].b : L[1].b;
+  double l = L.front().b, r = L.back().b;
+  if (std::fabs(far - b) > 1e-9) {  // both lists have the pointer's dot
+    std::vector<Pt> R = fit(std::min(far, b), std::max(far, b), right);
+    if (!right) std::swap(L, R);
+    L.pop_back();
+    L.insert(L.end(), R.begin(), R.end());
+    l = std::min(l, far);
+    r = std::max(r, far);
+  }
+  const auto i0 = from(q, l), i1 = past(q, r);
+  if (i1 != i0 && std::fabs((i1 - 1)->b - r) < 1e-9) { L.back().c = (i1 - 1)->c; L.back().s = (i1 - 1)->s; }  // the line after it stays
+  q.insert(q.erase(i0, i1), L.begin(), L.end());
   put(fLine, std::move(q));
   fLastB = b;
   fLastV = v;
@@ -607,7 +629,9 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
         range(fLine, lo, hi);
         fLastB = std::clamp(beatAt(fP0.x()) - fOrg, lo, hi);
         fLastV = vOf(fP0.y(), P.top, P.h, P.param);
-        fLo = fHi = fLastB;
+        fLo = fHi = fAnchor = fLastB;
+        fDir = 0;
+        fRaw.clear();
       }
       paintTo(b, v);
       return;
@@ -963,8 +987,7 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
         select(fLine, {i});
         return;
       }
-      if (const std::vector<Pt>* q = points(fLine)) put(fLine, song::fitPts(*q, fLo - 1e-4, fHi + 1e-4, kFitTol));
-      commit(fLine, "Draw automation");
+      commit(fLine, "Draw automation");  // as it was drawn: nothing moves on release
       return;
     }
     case G::Dots:

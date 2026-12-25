@@ -770,7 +770,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void overviewOpened();
   void overviewBack(const ArrView& v);  // the view as it was before it
   // the view it leaves to: this scale and row height, with the place in the song under that point of the window
-  void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win);
+  void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win, bool lanes = false);  // lanes: inRow counts the open lanes too
   void playheadShown();
   bool zooming() const;                 // a wheel or pinch zoom still glides: clips stretch the note pictures they have
   struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1, lane = 40; };
