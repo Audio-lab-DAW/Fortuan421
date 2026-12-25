@@ -388,6 +388,7 @@ void ArrangeScreen::played(const std::string& track, int p, float v, bool on, do
 bool ArrangeScreen::editingAudio() const { return fAudioBar && !fAudioBar->clipId().empty(); }
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
+  if (autoEd) autoEd->finish(true);
   fAudioBar->close();
   if (inClip) inClip->close();
   if (tool == Tool::Warp) setTool(Tool::Pointer);  // task WLP5b: the warp view and the note editor are never open together

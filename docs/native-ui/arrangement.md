@@ -131,24 +131,29 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   `s` = h / sc / st / sn / pu. Right-click a line = shape menu (Line, curves, Hold, S-curve, Stairs, Sine, Pulse,
   More / Fewer, Automation editor). Cmd/Ctrl-drag a line bends it. 421Thalamus gets shaped lines baked into plain dots
   (`bake`, in autoListJson and the aclips' envelopes), as the page sends them.
-- Automation editor (`arrange/auto_editor.cpp`, lane menu, shape menu, clip menu): a floating window, so the arrangement stays
-  usable. Range = Selection, Selected dots, Clip, Loop, Whole lane, or N bars from the playhead (goes along with it);
-  outlined on the lane (`paintLane`). Graph: drag / click dots, diamonds bend, double-click or right-click deletes. Shape
-  generator (below), Phase, Shift dots, Scale, Offset, Ramp, the Bend
-  box with Focus, Simplify, Flip, Reverse, Reset.
-  - One pipeline (`run`) from the dots as they were (`fBase`); outside the range the lane is always as it was, with a second
-    dot where the value jumps at an edge. A hand edit in the graph is the new base.
-  - Each control is one undo step while the window is open; undo and redo move the controls along (`songEdited` finds the
-    step by its dots). Apply joins them into one, Cancel / Esc takes them back. An edit made elsewhere in between stays.
-  - It follows the clip that is clicked on its track (`clipPicked`). The clip that is left gets its old line back; its changes
-    are kept aside (8 clips), the Back button brings them back.
-  - Shapes (`arrange/auto_shapes.{h,cpp}`): 11 with a button, 10 extra ones in the Shapes window. Length = bars from the
-    playhead, Cycles in the range, per bar or in Hz (`cycleCount`), Low / High, Curve, Speed ramp (moves the dots so the
-    cycles start fast and slow down, or the other way round). Add a shape to `autoShapes()` and `drawn()`.
-  - Save / Load (`arrange/shapes_window.{h,cpp}`): the range as a shape of its own, time and value 0..1, at most 12, kept in the
-    setting `auto.shapes` as text; loading one fills the range with it.
-  - Cost: nothing runs while it is idle. While playing with the range on the playhead the outline moves 10 times a second,
-    the dots are written 4 times a second (2 for clip envelopes) and only when a control is not at rest.
+- Automation editor (`arrange/auto_editor.{h,cpp}`, from the lane, shape and clip menus). Ilja, 25 Dec 2026: no window with a
+  picture of its own, but zoomed in on the lane like the note editor on a clip, the controls attached, "as much as one thing".
+  - Room (`arrange/auto_room.cpp`): `autoFollow` zooms the arrangement so that the range fills 84 % of the width and the lane grows;
+    the lane's slot (`laneSlot`) holds the range strip over it and the controls under it. `laneHeight(t, l)`, never `fV.laneH`, is
+    the height of one lane. Closing (Done, Escape, another editor) goes back to the view from before. `PicMove` does the way.
+    The editor is one absolute child over the timeline that scrolls with `scrollOff`, so scrolling needs no layout.
+  - Range: the strip over the lane is dragged, pulled at its ends, or drawn anew beside itself; its ends can be pulled on the lane as well.
+    Alt = off the grid. The playhead holds it: then it is "From the playhead" and goes along when the playhead is placed, not
+    while the song plays. Start and Length in bars, half and twice as long; the button lists clip, loop, whole lane, selected dots.
+  - Shapes (`arrange/auto_shapes.{h,cpp}`): the button shows the shape and opens the list of pictures (`shapes_window`); one's own are
+    saved there too (at most 12, setting `auto.shapes`). `AutoShape::params` says which controls a shape has (Width, Peak, Bounces,
+    Curve ...); how many there are in the range, per bar or per second. Add a shape to `autoShapes()` and `autoGenerate()`.
+  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a picture of what it does. At rest it is grey and says off. Dragged from
+    where it is, fine near its rest and faster further out, holds at round values, Shift = finer, double-click = off, right-click = values.
+  - Bend (`arrange/auto_bend.{h,cpp}`): a band under the lane on the same time, worked like an equalizer. Press = a dot, up or down =
+    how much, wheel or its marks = how wide, right-click = Hill, Spike, All before, All after, Swing. At most 8.
+  - One pipeline (`run`): the shape, then `autoWork` (Slide, Timing, Size, Level, Tilt and Bend, Flip, Reverse, Simplify), from the dots as they
+    were (`fBase`). Outside the range the lane is always as it was. A dot moved on the lane makes the result the new start; Reset
+    still goes back to the line from when the editor opened.
+  - Each control is one undo step while it is open, undo and redo move the controls along (`songEdited`); closing joins them into one.
+  - It follows the clip that is clicked on its track (`clipPicked`); the clip that is left gets its old line back and its changes
+    are kept aside (8 clips) for the Back button.
+  - Nothing runs while it is idle. Test: `fortuan_native_autoed_test --out DIR`.
 - Touch / Latch (top bar "Auto: Read / Touch / Latch"): `ArrangeScreen::touchParam(track, "vol"|"pan", v, phase)` is
   the knob hook (the header's pan arc is one; the Mixer can call it). While writing, the line lives in the typed copy
   only (drawing + the engine's list) and goes into the history once, at the end, with a 250 ms glide back to the old

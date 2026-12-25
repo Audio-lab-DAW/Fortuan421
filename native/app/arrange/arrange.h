@@ -637,7 +637,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void dropClipSelection();                                   // dots or envelopes were selected: the clips are not any more
   void lanesMenu(int track, SkPoint at);                      // right-click on the header's pencil or lanes button
   bool writesAuto(int track) const;                           // moves are recorded: this track's pencil, or Touch / Latch when no pencil is on
-  void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor window
+  void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor, on that lane
   void laneRemoveAsk(int track, int lane, SkPoint at);
   AutoEditor* autoEd = nullptr;
   void closeAutoEditor(AutoEditor* e);

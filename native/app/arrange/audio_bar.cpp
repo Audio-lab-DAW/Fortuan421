@@ -92,6 +92,7 @@ bool AudioBar::open(const std::string& id) {
   int t, c;
   if (!S || id == fId || !S->findClip(id, t, c)) return id == fId && !id.empty();
   if (S->tracks[t].clips[c].midi || S->tracks[t].clips[c].buf.empty()) return false;
+  if (fS->autoEd) fS->autoEd->finish(true);
   if (PianoRoll* R = fS->pianoRoll(); R && R->isOpen() && R->inClip) R->close();  // one editor in a clip at a time
   if (fS->inClip) fS->inClip->close();
   if (fS->tool != ArrangeScreen::Tool::Pointer) fS->setTool(ArrangeScreen::Tool::Pointer);

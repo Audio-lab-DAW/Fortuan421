@@ -70,6 +70,7 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 // ============================================================================================ screen: commands
 
 void ArrangeScreen::setTool(Tool t) {
+  if (t == Tool::Warp && autoEd) autoEd->finish(true);
   if (t != Tool::Pointer && fAudioBar) fAudioBar->close();
   if (t != tool && inClip) inClip->close();
   tool = t;

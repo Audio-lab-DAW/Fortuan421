@@ -5,6 +5,8 @@
 #include <cmath>
 #include <utility>
 
+#include "arrange/auto_bend.h"
+#include "arrange/auto_editor.h"
 #include "arrange/quick.h"
 #include "arrange/lane_hand.h"
 #include "arrange/live_row.h"
@@ -74,6 +76,13 @@ At onLane(int t, double beat, double v) {
     const float top = A.laneTop(t, 0) - A.view().y0;
     return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), ui::LaneHand::yOf(v, top, A.view().laneH, true));
   };
+}
+// the Automation editor: a part of its range on the bar over the lane, and of its Bend band
+At onRange(float fx, float dx = 0) {
+  return [=](Screen& A) { ui::AutoEditor* E = A.autoEd; return E ? inWin(E, E->laneX(E->r0 + (E->r1 - E->r0) * fx) + dx, ui::AutoEditor::kStrip / 2) : A.window()->pointerPos(); };
+}
+At onBend(float fx) {
+  return [=](Screen& A) { ui::AutoEditor* E = A.autoEd; return E ? inWin(E->band(), E->laneX(E->r0 + (E->r1 - E->r0) * fx), ui::BendBand::kH / 2) : A.window()->pointerPos(); };
 }
 At onBox(float fx, float fy) { return [=](Screen& A) { const SkRect r = A.timeline()->hand().boxRect(); return inWin(A.timeline(), r.left() + r.width() * fx, r.top() + r.height() * fy); }; }
 
@@ -587,6 +596,24 @@ const std::vector<Tip>& all() {
          a.to(onBox(0.75f, 0)).drag(moved(0, -20), 1.0).wait(0.3).to(onBox(1, 0.5f)).drag(by(4, 0), 1.0);
        },
        [](Screen& A) { return A.range.on() && is(A.range.b, 20) && song::ptsAt(curveOf(A, kDrums), 14, -1) > 0.75; }, "auto.curve"},
+      {"auto.range", "Automation", "Move what the Automation editor works on", "The bar over the lane is its range: drag it along or pull its ends. On the playhead it stays with the playhead.",
+       {{0, Key::Unknown, "drag the bar over the lane"}}, kWide,
+       [](Screen& A) {
+         curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}});
+         A.locate(8);
+         A.openAutoEditor(kDrums, 0, "");
+         if (A.autoEd) { A.autoEd->setRange(ui::AutoEditor::Range::Free); A.autoEd->r0 = 12; A.autoEd->r1 = 20; A.autoEd->pickShape("sine"); A.autoEd->lookAt(); }
+       },
+       [](Act& a) { a.wait(0.4).to(onRange(0.5f)).drag(onRange(0.02f), 1.4).wait(0.4).to(onRange(1, -4)).drag(by(-2, 0), 1.0); },
+       [](Screen& A) { return A.autoEd && is(A.autoEd->r0, 8) && is(A.autoEd->r1, 14) && A.autoEd->range() == ui::AutoEditor::Range::Bars; }},
+      {"auto.bend", "Automation", "Bend a curve like an equalizer", "In the Automation editor press on Bend, under the lane, and pull the dot up or down. The wheel makes it wider or narrower.",
+       {{0, Key::Unknown, "pull dots in the Bend band"}}, kWide,
+       [](Screen& A) {
+         curve(A, kDrums, {{0, 0.45}, {24, 0.45}});
+         A.openAutoEditor(kDrums, 0, "");
+       },
+       [](Act& a) { a.wait(0.4).to(onBend(0.3f)).drag(moved(0, -20), 1.0).wait(0.3).to(onBend(0.7f)).drag(moved(0, 18), 1.0); },
+       [](Screen& A) { return A.autoEd && A.autoEd->bends.size() == 2 && A.autoEd->bends[0].amt > 0.4 && A.autoEd->bends[1].amt < -0.4; }},
       {"auto.random", "Automation", "Let a dot change by itself", "Hold {Mod} and {Alt} and drag a dot up or down: every time the song passes, it picks another value in that range.",
        {{P}, {kAlt}, {0, Key::Unknown, "drag a dot up or down"}}, kMid,
        [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {8, 0.5}, {16, 0.5}, {24, 0.5}}); },
