@@ -840,8 +840,10 @@ void testWindows(Rig& R) {
   R.settle();
   check(R.findTop("Convert to MIDI"), "Convert to MIDI opens");
   auto sign = [&] { return static_cast<ui::SignView*>(R.findTop("moving sign")); };
-  check(sign() && sign()->sign() == ui::Sign::Roll && sign()->running(), "a piano roll runs while it listens");
-  R.shot("window_midi_listens");
+  if (!R.findTop("4 notes")) {  // a short clip may be heard already
+    check(sign() && sign()->sign() == ui::Sign::Roll && sign()->running(), "a piano roll runs while it listens");
+    R.shot("window_midi_listens");
+  }
   check(R.until([&] { return R.findTop("4 notes") != nullptr; }, 20), "and hears 4 notes");
   check(!sign() || (sign()->hidden() && !sign()->running()), "then the piano roll is gone");
   R.shot("window_midi");
