@@ -426,10 +426,23 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
   shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
 - **Snap and grid** (`arrange/snap.{h,cpp}`), the web app's Grid menu: the Grid button (right-click = on / off) and a right-click on the
-  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` by
-  default (you snap to the finest lines you see). Use `snapBeat(beat, free)` for any place and `snapMove(start, delta, len, free)` for
-  something that is moved: it knows clip edges (`arrange.snapEdges`, 8 points, listed once per drag by `snapHold`) and relative moves
-  (`arrange.snapRelative`). `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
+  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` = Smart by
+  default. Use `snapBeat(beat, free)` for any place, `snapMove(start, delta, len, free)` for something that is moved and
+  `landBeat(beat)` for something dragged in from outside. `snapHold(true)` at the start of a drag lists what pulls, once;
+  `snapHand(track, hit)` says whose row the hand is on; `snapHold(false)` at the end takes the line away.
+  A fixed step has two options of its own: magnetic edges (`arrange.snapEdges`, 8 points) and relative (`arrange.snapRelative`).
+- **Smart snap** (24 Dec 2026, sums in `arrange/smart_snap.{h,cpp}`, shared with the note editor): the best of Logic (the step
+  follows the zoom, a line shows what lines up), Ableton (clip edges and markers), Cubase (events + grid + cursor), Bitwig (the
+  timing a clip has is one more place it can go) and REAPER (a reach in points, only what you see).
+  - The step: the finest line that is clearly there (11.3 points apart): bar, beat, 1/8, 1/16, close up 1/32 and 1/64 (from 20
+    points, `SongGridLook::fine` draws them), from very far every fourth bar. Bars and beats are the song's (7/8 too).
+  - It also holds to the edges of clips on the tracks in view (`arrange.snapSmartClips`), to the resting playhead, the loop, markers
+    and sections (`snapSmartPlaces`), to a recording's first hit after silence (`snapSmartHit`), and a clip's end to a bar line.
+    Reach: 5 to 8 points, never more than a third of the way to the next line. The nearest wins; what looks the same as the line is the line.
+  - A clip beside the grid (`snapSmartKeep`): up to 40 ms counts as played timing and stays; an offset you can see (6 points)
+    gives two places, the line and its own timing; what lies between goes to the line. Straight up or down it keeps its place.
+  - The line to what it found: `snapGuide()`, `arrange.snapGuides`. One hairline in the drag's own dirty rectangles.
+  - Alt, Cmd / Ctrl as before: free. `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
 ## Track menus, freeze and bounce, spectrum overlay (task RST-A, 22 Dec 2026)
 
 - `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of

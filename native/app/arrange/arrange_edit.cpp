@@ -1298,6 +1298,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (fS->tool == ArrangeScreen::Tool::Scissors) {  // a line to pull over the tracks; letting go cuts
       fG = G::Cut;
+      fS->snapHold(true);
       fCutY1 = p.y();
       fCutBeat = std::max(0.0, fS->snapBeat(beatAt(p.x()), free));
       cutLine(p, free);
@@ -1488,7 +1489,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (fG == G::Pan || fG == G::Hand) { handDrag(p); return true; }
     if (fG == G::Cut) { cutLine(p, free); return true; }
     if (fG == G::Slide) { slideTo(p); return true; }
-    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) >= 3) fS->snapHold(true);
+    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) >= 3) {
+      fS->snapHold(true);
+      if (int a, bb; fG == G::Move && fOrig.size() == 2 && S->findClip(fClipId, a, bb)) fHandHit = fS->firstHitOf(S->tracks[a].clips[bb]);  // one clip in the hand
+      else fHandHit = -1;
+    }
+    fS->snapHand(handTrack(p), fHandHit);
     if (fRangeG) return rangeDrag(e, p);
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     if (!fMoved && fG == G::Move && !fCopy && S->held(fClipId)) fG = G::Held;

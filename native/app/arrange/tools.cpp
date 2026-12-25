@@ -148,6 +148,7 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   if (tool == Tool::Scissors && !right) return false;  // the left button's scissors are the timeline's own
   if (tool == Tool::Scissors) {  // the same line to pull over the tracks as the left button's
     fG = G::Cut;
+    fS->snapHold(true);
     fCutY1 = p.y();
     fCutBeat = std::max(0.0, fS->snapBeat(beatAt(p.x()), free));
     cutLine(p, free);

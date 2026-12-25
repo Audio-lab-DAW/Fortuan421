@@ -51,6 +51,8 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   // lines
   auto level = [](int i) { return i % 256 == 0 ? 256 : i % 64 == 0 ? 64 : i % 16 == 0 ? 16 : i % 4 == 0 ? 4 : 0; };
   const float f1 = gridFade(ppb), f2 = gridFade(ppb * 0.5), f3 = songGridLook.sixteenths ? gridFade(ppb * 0.25) : 0, fb = gridFade(bar);
+  const bool close = songGridLook.sixteenths && songGridLook.fine;  // these come in later: seen before Smart snap uses them, never a wall
+  const float f4 = close ? gridFade(ppb / 8 * 8 / 14) : 0, f5 = close ? gridFade(ppb / 16 * 8 / 14) : 0;
   auto barLine = [&](int i, float plain) {
     const int n = level(i);
     const double b = barStart(i);
@@ -61,13 +63,14 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   for (int i = barOf(b0) / step * step; barStart(i) <= b1; i += step) {
     barLine(i, beat * (f1 > 0.01f ? f1 : fb));
     if (f1 <= 0.01f) continue;
-    const double s0 = barStart(i), s1 = barStart(i + 1), st = f3 > 0.01f ? 0.25 : f2 > 0.01f ? 0.5 : 1;
+    const double s0 = barStart(i), s1 = barStart(i + 1), st = f5 > 0.01f ? 0.0625 : f4 > 0.01f ? 0.125 : f3 > 0.01f ? 0.25 : f2 > 0.01f ? 0.5 : 1;
     for (int k = 1; s0 + k * st < s1 - 1e-6; ++k) {
       const double b = s0 + k * st;
       if (b < b0 - 1 / ppb) continue;
       if (b > b1) break;
       const bool whole = std::fabs(b - std::round(b)) < 1e-6, half = std::fabs(b * 2 - std::round(b * 2)) < 1e-6;
-      rect(b, snap(b), 1 / dpr, whole ? beat * f1 : half ? six * 1.3f * f2 : six * f3);
+      const bool sixteenth = std::fabs(b * 4 - std::round(b * 4)) < 1e-6, third = std::fabs(b * 8 - std::round(b * 8)) < 1e-6;
+      rect(b, snap(b), 1 / dpr, whole ? beat * f1 : half ? six * 1.3f * f2 : sixteenth ? six * f3 : six * (third ? 0.8f * f4 : 0.65f * f5));
     }
   }
 }

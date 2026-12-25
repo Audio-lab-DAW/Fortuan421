@@ -644,6 +644,8 @@ class Song {
   int setWarpHits(const std::string& id, const std::vector<double>& secs, double sens, bool fresh, bool live);
   double gridLine(double beat, double grid) const;          // the closest line of a grid that starts at every bar
   std::vector<std::string> warpGroup(const std::string& id) const;  // the clips warped together with it, from the top (alone = itself)
+  double beatOfSecond(const Clip& c, double sec) const;    // a second of the clip's recording, as a beat of the song
+  double secondOfBeat(const Clip& c, double beat) const;   // and back
   double warpShift(const Clip& from, const Clip& to) const; // a second of `from`'s recording + this = the same moment in `to`'s
   bool linkWarps(const std::string& lead, const std::vector<std::string>& ids);  // `lead`'s markers count
   bool unlinkWarps(const std::vector<std::string>& ids);
