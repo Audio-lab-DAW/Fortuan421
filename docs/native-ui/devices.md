@@ -119,6 +119,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   drawn on the picture, or belongs to the old app). So: a new setting in an engine needs a control in catalog.json and a
   place in `design.cpp`, or the check fails. A control that does nothing with the other settings as they are is drawn
   pale: say so in `vshape::idle` (vol_shape.cpp), for example FM6's ratio of an operator whose level is 0.
+- The creative devices, group Time (25 Dec 2026; engine in `native/engine/core/dev_*.h`, entries and presets made by
+  `tools/native-lab/creative_time.py`, run it again after a catalog.json conflict):
+  **Abacus** (`fx_pics_abac.cpp`): eight rods from bass to air; a bead as many steps up as its part of the sound comes later.
+  A press anywhere on a rod brings its bead there. Its report is eight levels in dB and which beads are up. Lift, Repeats and
+  Width are pale while no bead they work on is up (`vshape::idle`). The beads are also eight numbers on the tab Beads, for
+  automation and modulators.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
@@ -265,7 +271,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
   Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
-- Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
+- Presets: every preset of every offered device (`makePresets`, about 2,200), those of the plug-ins (plugins.md, "Presets in the Browser") and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
   (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
@@ -463,6 +469,9 @@ device goes to another track.
 - Map: `ModMapper` lies over the window; the line is an overlay, so following the pointer repaints nothing. Targets: the dials that show, the strip's fader and pan, the device's own window.
 - The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
 - Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.
+- Sigil (`sigil`, `devices/sigil.h`, `song/sigil.h`, 25 Dec 2026): a dot on a shape, 8 outputs (`routes[].at` = x y d g, `.x` = 2^x times as fast, `.d` depth, `.c` centre, `.s` laps ahead). The shapes and the dot's place are `engine/core/sigil.h` (std only, the picture uses it too): 16 shapes, or the points of an own drawing (`p.da`, `p.db`, at most 64). In time (`p.syn`) the place is a pure function of the song's beat. When automation or a song-synced modulator moves Speed or Turn, the engine adds the way up ahead from beat 0 (`ModGraph::Way`), so a bar is the same wherever Play starts and in the export. What only the engine knows (notes, a sound, envelopes) is added up while it plays and starts at 0 with Play. Push listens like a Sidechain. A value goes out once per 128 samples (2.7 ms), so it makes no tones of its own.
+- Weather (`weather`, `devices/weather.h`, `song/weather.h`, controls in `devices/mods_move.cpp`): a small sky moves up to 8 knobs together. Outputs (`routes[].at`): wind, warm, press, rain, drops, dir; each has a depth `d`, a centre `c` and `s` = how far ahead (lows). `engine/core/weather.h`: Lorenz' equations of 1984 with two slow seasons and moisture, worked out ahead once per sky number (99 skies), every step rounded so that all computers get the same sky; engine, map, forecast and export read the same track. Only the sky's number chooses the movement; Pace, Storm, Rain, Gusts, Shift and the place on the map are ways to look at it, so all can be turned and automated without a jump. Drag the cross on the map (px, py), drag the forecast sideways (Shift, double-click: back to 0). "Drops as notes" writes the single drops as a clip in the song's key (`song::wtNotes`). Test: `fortuan_native_extras_test --weather`.
+- A hand that moves several knobs at once says so first (`ArrangeScreen::pullKnobs`, from a modulator's picture `ModulatorsView::pull`): their lanes are then recorded together, in one undo step.
 
 ### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
 - One law for playing and exporting: knob = clamp(lane value or own value + sum of depth x modulator, 0..1), then the knob's
@@ -475,6 +484,9 @@ device goes to another track.
   `DevicesDock::updateLooks(beat)` runs from the app's frame, only for dials with a lane or a modulator, nothing at rest.
 - Right click on a dial: Show automation, Automation on / off, Modulate with, Back to the default.
 - Turning a modulated dial sends `autobase` (the middle moves); turning a modulator's dial resends the list. No new scene.
+- A modulator's own dials are knobs too (`song/mod_dials.h`, 25 Dec 2026): `m:<track>:<modulator>:<key>`, and `d@<knob id>` / `c@` / `s@` for an output's depth, centre and place ahead. One table per type gives the lane, Modulate with, map by click and the ring. The list for the engine holds what moves them inside the modulator's own entry (`"pm"`, read by `ModGraph::addSource`). `modLoops` refuses a circle. The rings of such dials, and Sigil's dots, read what the engine plays now from `engine/core/mod_watch.h` (atomic numbers by name). To add a modulator: a type in `mod_graph.h`, its table in `mod_dials.cpp`, its window in `mods.cpp`.
+- A copied track keeps its modulators' links to its own knobs, and the lanes of its devices.
+- Vector Map: only the depths are knobs, not its particle settings (its movement is worked out ahead as one track). Dots of a lane with random values count with their middle when they move a modulator's dial.
 - Not covered: VST3 parameters, Pro EQ bands, on/off and choices, effects on the Master.
 - Test: `fortuan_native_knobs_test --out DIR [--engine]`; engine: `tools/native-lab/nb_mod_check.py`.
 
@@ -584,6 +596,16 @@ device goes to another track.
 - The table is `START` in `tools/native-lab/fx_controls_more.py`. A new effect with presets gets a line there.
 - Code that adds an effect and then sets some of its values must set every value it depends on (`core/templates.cpp`).
 
+### Ringing and feedback: Ceiba (25 Dec 2026, `fx_pics_ceiba.cpp`)
+- Type `ceiba`, engine `native/engine/core/dev_ceiba.h`: a tree of up to 63 ringing tones in the song's notes. `ceiba_tree.h`
+  says which note, length and place every branch has; engine and picture read the same numbers. `ring_bank.h` is the bank of
+  ringing tones for any device: a tone may move, and its level is known at every instant.
+- The picture: pull in the crown for Reach (up and down) and Spread (left and right), on the trunk for its note, on the ground
+  for the season; a click on a branch cuts it off or lets it grow again (the list `cut`, `DeviceState::nest`). `drRead`: 63
+  levels, below 0 while a branch is not there, then the input.
+- Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
+  control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
+
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
 - Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.
@@ -602,6 +624,7 @@ device goes to another track.
 - Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).
 - A new note device needs: its class and a line in `midi::isNoteDevice` (dev_midifx.h), `fm::scene::noteFxType` (model/scene.h), the registry (devices.cpp), the catalog, a row in mixer/fx_table.inc. Checks: `alnotefxcheck` (engine), `fortuan_native_extras_test --chain` (the "+" places with real clicks).
 - Part 2 (dev_notefx3.h): Harmonize (follows the chord lane), Step Sequencer, Bend and Note LFO. The last two send controllers to the instrument; the rule for them is in note-effects.md.
+- Part 3 (dev_canon.h, dev_notefx5.h): Canon, Colony, Habit, Metro, Fireflies, Answer, the devices that make their own notes. A drawn list (cells, pins, stations) is told to the song when the pointer lets go (`PicHandle::part`).
 - What other programs have and what is still open: docs/native-ui/note-effects.md.
 
 ## Own presets, effects on / off, right-click menus
@@ -679,3 +702,13 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   lead: only how high it reads and its range are dials.
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
+
+### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
+- One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
+  the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so
+  what is drawn is what is heard. A new device on water starts from these headers, which need nothing but std.
+- Tide's live picture reads drRead (57 numbers, listed at the top of `dev_tide.h`); at rest it draws the water at Start.
+- Tide Notes' picture asks `TidePlan::step` for the notes to come, from the song's beat; stones are not in it, they come from the keys.
+- `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
+- Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
+  `fx_preset_loudness.py --apply`.

@@ -126,6 +126,7 @@ void LivePlay::restart(const Place& p) {
   fWait.clear();
   fRest = fStopNext = false;
   fNow = {true, false, fMade.no, fMade.no, 1, p.a, fNow.tick};
+  fSeen = false;
   plan();
   send(true);
 }
@@ -234,6 +235,12 @@ bool LivePlay::hold(const std::string& track, bool on) {
   return true;
 }
 
+std::vector<LivePlay::HeldPart> LivePlay::holds() const {
+  std::vector<HeldPart> r;
+  for (const auto& [t, p] : fHold) r.push_back({t, p.part, p.a, p.b});
+  return r;
+}
+
 void LivePlay::releaseAll() {
   if (fHold.empty()) return;
   fHold.clear();
@@ -283,6 +290,7 @@ void LivePlay::update() {
     if (fGiven.empty()) fGiven = {fHeard};
   }
   fNow = n;
+  fSeen = true;
   fBeat = n.beat;
   if (n.rest) {
     if (!fRest) { fRest = true; if (stop) stop(); }

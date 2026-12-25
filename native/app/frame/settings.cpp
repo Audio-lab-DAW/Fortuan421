@@ -3,6 +3,7 @@
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_decks.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_keys.h"
 #include "frame/settings_theme.h"
@@ -805,6 +806,10 @@ class SettingsView : public Box {
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
       else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") {
         fPlaced = addMousePage(c, fPrefs);
+        if (window()) std::exchange(fPlaced, nullptr)();
+      }
+      else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Macro devices") {
+        fPlaced = addDeckPage(c, fPrefs);
         if (window()) std::exchange(fPlaced, nullptr)();
       }
       else if (t.id == "keys" && (subs.empty() || subs[fSub] == "Keys")) fKeys = addKeysPage(c, fPrefs, line, keySay());

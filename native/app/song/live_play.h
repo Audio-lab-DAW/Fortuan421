@@ -44,6 +44,8 @@ class LivePlay {
   bool held(const std::string& track) const { return fHold.count(track) > 0; }
   std::string heldPart(const std::string& track) const { auto i = fHold.find(track); return i == fHold.end() ? "" : i->second.part; }
   bool anyHeld() const { return !fHold.empty(); }
+  struct HeldPart { std::string track, part; double a = 0, b = 0; };
+  std::vector<HeldPart> holds() const;         // every held track and the edges of its part
   void releaseAll();
 
   const std::string& part() const { return fHeard.part; }    // id of the part in your ears ("" = a stretch between parts)
@@ -52,6 +54,7 @@ class LivePlay {
   const std::string& waiting() const { return fWait; }       // id of the part that waits because you chose it, "" = none
   const std::string& following() const { return fNext.part; }  // the part that comes next, chosen or by a rule
   const LiveNow& now() const { return fNow; }                // round, beat, tick; from the last update()
+  bool fresh() const { return fSeen; }                       // now() is the engine's answer (not so for a moment after Play or a jump)
   double left() const;                                       // beats until the next part takes over, -1 = none does
   bool heldBeat(const std::string& track, double& beat) const { return fE && fE->heldBeat(track, fNow, beat); }
   // a new part or round is in your ears: (part id, round, tick). Tasks: snapshots, macros with chance, recording what was played
@@ -76,7 +79,7 @@ class LivePlay {
   void changed() { if (onState) onState(); }
   Song* fS = nullptr;
   Engine* fE = nullptr;
-  bool fOn = false, fRest = false, fStopNext = false;
+  bool fOn = false, fRest = false, fStopNext = false, fSeen = false;
   uint32_t fNo = 0;                            // the last number given away
   Place fMade, fHeard, fNext;                  // fNext.no 0 = nothing comes next
   std::string fWait;

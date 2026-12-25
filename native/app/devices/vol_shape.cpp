@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "scene.h"
+
 namespace fn::dev::vshape {
 
 namespace {
@@ -64,6 +66,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "x2") return bands(s) < 3;
     return false;
   }
+  if (fm::scene::songNotesFx(type)) {  // where its notes come from: only what belongs to it counts
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+  }
+  if (type == "nans") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (key == "when") return text(s, "from", "own") == "track";
+  }
+  if (type == "nffl" && (key == "src" || key == "root" || key == "scale" || key == "srcT") && text(s, "kit", "drums") != "notes") return true;
+  if (type == "colny" && key == "ret") return text(s, "life", "slow") == "off";
+  if (type == "ncan") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (const char n = key.empty() ? 0 : key.back(); n >= '2' && n <= '4' && key.rfind("on", 0) != 0) return !ticked(s, (std::string("on") + n).c_str());
+  }
   // a note value sets the time, the dial waits until it is Milliseconds (or Free) again
   if (key == "time" && (type == "delay" || type == "tdelay")) { const std::string v = text(s, "sync", "free"); return !v.empty() && v != "free"; }
   if (key == "time" && (type == "bdelay" || type == "vdelay")) return text(s, "sync", "1/4") != "free";
@@ -71,6 +88,24 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "util") return (key == "bmf" || key == "width") && ticked(s, "mono");          // nothing is left at the sides
   if (type == "pcorr" && (key == "key" || key == "scaleN"))  // the notes picked by hand take their place; every note is in every key
     return (ticked(s, "cus") && s.nest.count("mask")) || (key == "key" && text(s, "scaleN", "chrom") == "chrom");
+  if (type == "ntide") {
+    if (key == "speed" || key == "calm") return value(s, "stones", 0) <= 0;
+    if (key == "srcT") return text(s, "src", "key") != "track";
+    if (key == "psync" || key == "pwaves") return value(s, "range", 12) <= 0;
+    if (key == "fan") return value(s, "range", 12) <= 0;
+    return false;
+  }
+  if (type == "tide") {
+    const std::string m = text(s, "mode", "filter");
+    const bool boat = m == "boat", stones = value(s, "stones", 0) > 0;
+    if (key == "rate") return text(s, "sync", "1 bar") != "free";
+    if (key == "speed" || key == "calm") return !stones;
+    if (key == "bands" || key == "src" || key == "ring" || key == "hi" || key == "land") return boat;
+    if (key == "srcT") return boat || text(s, "src", "even") != "track";
+    if (key == "st") return m != "filter";
+    if (key == "boat" || key == "drift") return !boat;
+    return false;
+  }
   if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
@@ -89,6 +124,16 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
       for (int i = 0; i < 8; ++i) if (!text(s, ("pg" + std::to_string(i)).c_str(), "").empty()) return false;
       return true;
     }
+  }
+  if (type == "abac" && (key == "slide" || key == "rep" || key == "width")) {  // nothing is late, or only the bass, which stays in the middle
+    for (int k = key == "width" ? 2 : 0; k < 8; ++k) if (value(s, ("b" + std::to_string(k)).c_str(), 0) > 0) return false;
+    return true;
+  }
+  if (type == "ceiba") {  // the key's own choices; the notes let go only where the notes change
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "letgo") return src != "chords" && src != "track";
   }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");

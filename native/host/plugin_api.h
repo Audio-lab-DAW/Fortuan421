@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -85,7 +86,25 @@ struct HostDiag {
     int setComponentStateResult = -999;  // -999: not called
     int stateBytes = 0;
 };
-struct PresetInfo { std::string name, source; int index = 0; };   // source: "program list" or a .vstpreset path
+struct PresetInfo { std::string name, source; int index = 0; };   // source: "program list" or a preset file's path (.vstpreset, .aupreset)
+// What a preset is called from one start to the next, whatever else the plug-in lists by then: "file:<path>" or "list:<name>"
+// (a second one of that name "list:<name>#2"). Songs, the Browser, favourites and tags keep this, never a number.
+inline std::vector<std::string> presetRefs(const std::vector<PresetInfo>& l) {
+    std::vector<std::string> v; std::map<std::string, int> had;
+    for (const PresetInfo& p : l) {
+        if (p.source != "program list") { v.push_back("file:" + p.source); continue; }
+        const int n = ++had[p.name];
+        v.push_back("list:" + p.name + (n > 1 ? "#" + std::to_string(n) : std::string()));
+    }
+    return v;
+}
+// the preset with that name; a file is one also when the plug-in's own list does not have it (its folder has another name)
+inline bool findPreset(const std::vector<PresetInfo>& l, const std::string& ref, PresetInfo& out) {
+    if (ref.compare(0, 5, "file:") == 0) { out = PresetInfo(); out.source = ref.substr(5); return !out.source.empty(); }
+    const std::vector<std::string> r = presetRefs(l);
+    for (size_t i = 0; i < r.size(); i++) if (r[i] == ref) { out = l[i]; return true; }
+    return false;
+}
 
 class PluginInstance {
 public:

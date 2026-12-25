@@ -21,7 +21,8 @@ class Faces : public ui::View {
   void want(const std::string& key);
   void forget();  // another song
   std::function<void(const std::string& key, bool other)> onMoved;  // values changed; other = another description (or the first)
-  std::function<void(const std::string& key, std::string& name, std::string& vendor, bool& inst)> onName;  // what the song says of it
+  std::function<void(const std::string& key, std::string& name, std::string& vendor, bool& inst, std::string& type)> onName;  // what the song says of it
+  void presetsMoved();  // the Browser knows other presets of the plug-ins, or shows them with other names
   void wake(double t) override;
 
  private:
@@ -31,6 +32,7 @@ class Faces : public ui::View {
   PluginHost& fH;
   std::set<std::string> fHeard;          // listened to
   std::map<std::string, std::string> fShape;  // the parameters and presets the description was made from
+  std::map<std::string, std::string> fType, fStock;  // its type in the catalog; how its presets in the store stood then
   std::map<std::string, std::map<uint32_t, Param>> fPar;
   struct Try { int n = 0; double at = -1; };
   std::map<std::string, Try> fTry;       // not loaded yet: asked again a few times

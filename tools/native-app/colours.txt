@@ -40,7 +40,7 @@
 1 clipfx/dock.h
 20 clipfx/dock_pics.cpp
 1 clipfx/gain_edit.cpp
-14 clipfx/panel.cpp
+9 clipfx/panel.cpp
 4 clips/clips.cpp
 8 cmds/more_commands.cpp
 8 cmds/track_menu.cpp
@@ -83,7 +83,7 @@
 7 devices/inst_pics6.cpp
 6 devices/inst_pics_kit.h
 2 devices/macros.cpp
-8 devices/mods.cpp
+7 devices/mods.cpp
 8 devices/mouth_kit.cpp
 10 devices/panel.cpp
 1 devices/panel.h

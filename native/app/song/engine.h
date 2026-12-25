@@ -206,6 +206,9 @@ class Engine {
   // Empty = not here.
   using WindowPicture = std::function<bool(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped)>;
   virtual WindowPicture windowPicture() const { return {}; }
+  // the names of a plug-in's own presets, read into a file in such a process too (plugPresets there, the format of its lines)
+  using PresetNames = WindowPicture;
+  virtual PresetNames presetNames() const { return {}; }
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
@@ -366,8 +369,10 @@ class Engine {
   RoomTest lastRoomTest;
   int roomTests = 0;
   virtual void sendRoomTest(const RoomTest& t) { (void)t; }
-  virtual bool previewing() { return false; }  // one sounds; also lets go of the samples of finished ones
+  bool testSounds = false;  // tests without an engine: a preview counts as heard as long as this is true
+  virtual bool previewing() { return testSounds; }  // one sounds; also lets go of the samples of finished ones
   int previewsPlayed = 0, previewStops = 0;
+  int soundingPreview() { return previewing() ? previewsPlayed : -1; }  // which one sounds now, -1 = none (ui::HeardSound)
   int64_t previewFrames = 0;
   double previewRate = 0, previewAt = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
@@ -444,9 +449,14 @@ class Engine {
   // the system's microphone permission: 1 allowed, 0 not asked yet (ask = the system asks now), -1 refused
   virtual int microphone(bool ask) { (void)ask; return 1; }
   std::string recordInput;   // task NGP8: the input recordStart records from ("" = the default, "computer" = the computer's sound)
+  // the takes as far as they are on the disk now, while the recording goes on: the same answer as recordStop's
+  virtual void recordNow(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
+  // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
+  // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
+  virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }
 
  protected:
   TempoMap fMap;

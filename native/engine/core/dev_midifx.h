@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include "device.h"
+#include "note_play.h"
 
 namespace al {
 namespace midi {
@@ -64,13 +65,6 @@ inline int snapScale(int q, uint16_t m, int root) {   // the nearest scale note,
     for (int d = 0; d < 7; d++) { if (inScale(q - d, m, root)) return q - d; if (inScale(q + d, m, root)) return q + d; }
     return q;
 }
-// a small random generator, seeded from what the note is and where it stands
-struct NoteRnd {
-    uint32_t s;
-    NoteRnd(uint32_t a, uint32_t b, uint32_t c) : s(a * 2654435761u ^ (b + 0x9E3779B9u) * 2246822519u ^ (c + 0x85EBCA6Bu) * 3266489917u) { next(); next(); }
-    double next() { s += 0x6D2B79F5u; uint32_t t = s; t = (t ^ (t >> 15)) * (t | 1u); t ^= t + (t ^ (t >> 7)) * (t | 61u); return (t ^ (t >> 14)) / 4294967296.0; }
-};
-
 struct NoteFx : Pass {
     static constexpr long kNever = LONG_MAX;
     static constexpr int kQ = 256;
@@ -104,7 +98,7 @@ struct NoteFx : Pass {
                 const NoteEvt& e = in.e[i++]; const int k = e.p & 127;
                 if (e.ctl) { NoteEvt x = e; x.at = t - clock; O->add(x); }   // another device's controller passes
                 else if (e.on) {
-                    if (cnt[k]++ > 0) keyOff(t, k); else if (nHeld++ == 0 && !c.rolling) { free0 = t; freeStart(); }
+                    if (cnt[k]++ > 0) keyOff(t, k); else if (nHeld++ == 0 && !c.rolling && startsOver()) { free0 = t; freeStart(); }
                     onAt[k] = t; onLen[k] = e.len; keyOn(t, k, e.v, e.len);
                 } else if (cnt[k] > 0 && --cnt[k] == 0) { nHeld--; keyOff(t, k); }
             }
@@ -127,6 +121,8 @@ struct NoteFx : Pass {
     virtual void own(long) {}
     virtual void blockStart() {}
     virtual void freeStart() {}                 // the first key while the song stands: the pattern starts here
+
+    virtual bool startsOver() const { return true; }   // false: a key after a gap goes on in the running pattern
 
     double beatAt(long t) const { return c.rolling ? c.beat + (double)(t - clock) * c.bpf : (double)(t - free0) * c.bpf; }
     double timeOf(double beat) const { return c.rolling ? (double)clock + (beat - c.beat) / c.bpf : (double)free0 + beat / c.bpf; }
@@ -417,7 +413,7 @@ struct Bouncy : NoteFx {
 };
 
 inline bool isNoteDevice(const std::string& t) {   // the list is also in model/scene.h (noteFxType)
-    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo"};
+    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
     for (auto* k : T) if (t == k) return true;
     return false;
 }

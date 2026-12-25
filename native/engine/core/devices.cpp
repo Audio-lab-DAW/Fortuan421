@@ -33,14 +33,19 @@
 #include "dev_blackhole.h"   // task BH2: Black Hole, native only
 // ==== task PHY2: the physical family's effect ====
 #include "dev_prism.h"
+#include "dev_tide.h"
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
+#include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
 #include "dev_rack.h"    // task NGP8: the Rack (chains side by side)
 #include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
+// ---- creative devices, group Time ----
+#include "dev_abac.h"    // Abacus
+// ---- end group Time ----
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -140,8 +145,16 @@ void registerCoreDevices() {
     // part 2 (dev_notefx3.h)
     deviceRegistry()["nharm"] = mk<midi::Harmonize>();
     deviceRegistry()["nseq"] = mk<midi::StepSeq>();
+    deviceRegistry()["ntide"] = mk<midi::TideNotes>();   // Tide Notes (dev_notefx4.h)
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
+    deviceRegistry()["ncan"] = mk<midi::Canon>();   // dev_canon.h
+    // they make their own notes (dev_notefx5.h)
+    deviceRegistry()["colny"] = mk<midi::Colony>();
+    deviceRegistry()["nhab"] = mk<midi::Habit>();
+    deviceRegistry()["nmet"] = mk<midi::Metro>();
+    deviceRegistry()["nffl"] = mk<midi::Fireflies>();
+    deviceRegistry()["nans"] = mk<midi::Answer>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator
@@ -153,6 +166,7 @@ void registerCoreDevices() {
     deviceRegistry()["bhole"] = mk<bh2::BlackHole>();     // task BH2: Black Hole (dev_blackhole.h), built only in 421Thalamus
     // ==== task PHY2 ====
     deviceRegistry()["prism"] = mk<prism::Prism>();      // Prism, the dispersion effect (dev_prism.h), built only in 421Thalamus
+    deviceRegistry()["tide"] = mk<tide::Tide>();         // Tide, the sound under moving water (dev_tide.h, water.h), built only in 421Thalamus
     // ==== end task PHY2 ====
     deviceRegistry()["glue"] = mk<gdb::Glue>();   // task GDB: the Glue Compressor (dev_gdb.h)
     deviceRegistry()["dbus"] = mk<gdb::Bus>();    // task GDB: the Drum Bus (dev_gdb.h)
@@ -161,6 +175,10 @@ void registerCoreDevices() {
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
     deviceRegistry()["fila"] = mk<filadev::Filament>();   // Filament as an effect (dev_fila.h; the instrument is native/instruments/fila.cpp)
     deviceRegistry()["rmat"] = mk<filadev::Matter>();     // Resonant Matter as an effect (dev_fila.h; the instrument is native/instruments/rmat.cpp)
+    // ---- creative devices, group Time ----
+    deviceRegistry()["abac"] = mk<abac::Abacus>();
+    // ---- end group Time ----
+    deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
     });
 }
 }  // namespace al

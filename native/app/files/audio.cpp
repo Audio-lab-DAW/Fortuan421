@@ -538,11 +538,15 @@ std::string reportText(const std::string& title, const PostReport& r, const std:
 }  // namespace fn::files
 
 namespace fn::song {
-std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr) {
+std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr, int bits) {
   files::Pcm p;
   p.L = L;
   p.R = R;
   p.sr = sr;
-  return files::encodeFlac(p, 24);
+  files::WriteOpts o;
+  o.bits = bits;
+  o.flacBest = false;
+  o.dither = bits != 16;  // 16-bit recordings come here rounded already (Song::addRecording)
+  return files::encodeFlac(p, o);
 }
 }  // namespace fn::song

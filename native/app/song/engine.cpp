@@ -47,14 +47,14 @@ std::string jsonPath(const std::string& p) {
   return o;
 }
 
-bool toneWav(const std::string& path, double secs, double rate) {
+bool toneWav(const std::string& path, double secs, double rate, bool ramp = false) {
   const uint32_t n = (uint32_t)std::max(1.0, std::round(secs * rate)), dl = n * 8;
   std::string b = "RIFF";
   auto p32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) b += (char)(v >> (8 * i)); };
   auto p16 = [&](uint16_t v) { b += (char)v; b += (char)(v >> 8); };
   p32(36 + dl); b += "WAVEfmt "; p32(16); p16(3); p16(2); p32((uint32_t)rate); p32((uint32_t)rate * 8); p16(8); p16(32); b += "data"; p32(dl);
   for (uint32_t i = 0; i < n; ++i) {
-    float v = (float)(0.25 * std::sin(2 * 3.14159265358979 * 220 * i / rate));
+    float v = ramp ? (float)(0.1 + 0.001 * i / rate) : (float)(0.25 * std::sin(2 * 3.14159265358979 * 220 * i / rate));
     b.append((const char*)&v, 4);
     b.append((const char*)&v, 4);
   }
@@ -171,7 +171,7 @@ class SimEngine : public Engine {
   void play(double beat) override {
     fPlaying = true; fFrom = fLast = beat; fT0 = -1; fPass = 0;
     if (fLiveCfg.on) { fLive.pos = frames(beat); fLive.pass = 1; fLive.rest = false; }
-    if (fRecording && fRecBeat < 0) fRecBeat = beat;
+    if (fRecording && fRecBeat < 0) { fRecBeat = beat; fRecTick = fLiveCfg.on ? fLive.tick : -1; }
   }
   void stop() override { fFrom = fLast; fPlaying = false; fLiveT = -1; }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fA = a; fB = b; }
@@ -450,27 +450,37 @@ class SimEngine : public Engine {
     fRecTracks = tracks;
     fRecDir = dir;
     fRecBeat = fPlaying ? fLast : -1;  // else where play starts
+    fRecTick = fPlaying && fLiveCfg.on ? fLive.tick : -1;
     fRecording = true;
     fLater.push_back([done] { done(true, "\"ok\":true"); });
   }
+  void recordNow(std::function<void(bool, std::string)> done) override {
+    if (!fRecording) { done(false, "not recording"); return; }
+    fLater.push_back([done, takes = simTakes()] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
+  }
   void recordStop(std::function<void(bool, std::string)> done) override {
     if (!fRecording) { done(false, "not recording"); return; }
+    fLater.push_back([done, takes = simTakes()] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
     fRecording = false;
-    // one take per track id in the list, one second of tone each
+  }
+  std::string simTakes() {
+    // one take per track id in the list, one second of tone each; in Live as long as it was, its level rises by 0.001 a second
     std::string takes;
     size_t at = 0;
     int k = 0;
+    const bool live = fLiveCfg.on && fRecTick >= 0;
+    const double pre0 = gSimEarly, secs = live ? (double)(fLive.tick - fRecTick) / kFpb * 60 / fBpm : gSimTake;
     while ((at = fRecTracks.find("\"id\":\"", at)) != std::string::npos) {
       at += 6;
       size_t e = fRecTracks.find('"', at);
       std::string id = fRecTracks.substr(at, e - at), path = fRecDir + "/take-" + std::to_string(k++) + ".wav";
-      const double pre = gSimEarly > 0 && fRecTracks.find("\"early\":true") != std::string::npos ? gSimEarly : 0;
-      toneWav(path, gSimTake + pre, 48000);
+      const double pre = !live && pre0 > 0 && fRecTracks.find("\"early\":true") != std::string::npos ? pre0 : 0;
+      if (live) toneWav(path, secs, 48000, true); else toneWav(path, secs + pre, 48000);
       char b[64];
       std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
-      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)((gSimTake + pre) * 48000)) + ",\"pre\":" + std::to_string((int)(pre * 48000)) + ",\"rate\":48000}";
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)((secs + pre) * 48000)) + ",\"pre\":" + std::to_string((int)(pre * 48000)) + ",\"rate\":48000}";
     }
-    fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
+    return takes;
   }
 
  public:
@@ -483,6 +493,7 @@ class SimEngine : public Engine {
   std::vector<std::function<void()>> fLater;
   std::string fRecTracks, fRecDir;
   double fRecBeat = 0;
+  long long fRecTick = -1;
   bool fRecording = false;
   bool fPlaying = false, fLoop = false;
   int fPass = 0;
