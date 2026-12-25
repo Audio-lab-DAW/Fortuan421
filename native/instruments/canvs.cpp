@@ -66,12 +66,12 @@ struct Now {
 
 struct Voice {
     bool on = false, rel = false, kill = false; int key = 60; double vel = .8, t = 0, x = 0, L = 0, Ls = 0, killG = 1; unsigned long born = 0; int held = 1;
-    uint32_t ph[NR]; float lev[NR], off[NR], hold[NR], was[NR], e[NR], gl[NR], gr[NR], n1[NR], n2[NR], q[NR][NH]; bool runs[NR]; double norm = 0; uint32_t rnd = 1; bool first = true; int seed = 1; uint16_t keys = 0, was_ = 0xFFF; double since = 9;   // keys: the notes held (Keys = the rows land on them); since: seconds since other notes were allowed
+    uint32_t ph[NR]; float lev[NR], off[NR], hold[NR], was[NR], e[NR], gl[NR], gr[NR], n1[NR], n2[NR], q[NR][NH]; bool runs[NR]; double norm = 0; uint32_t rnd = 1; bool first = true; int seed = 1; uint16_t keys = 0, was_ = 0xFFF; double since = 9; int ways = -1; double turn = 1;   // keys: the notes held (Keys = the rows land on them); since: seconds since other notes were allowed
     canvas::Reader snd;
     int pos = MT, end = MT; float oL[MT], oR[MT], oS[MT];
 
     void start(int k, double velocity, unsigned long b, int s) {
-        on = true; rel = kill = false; key = k; vel = velocity; t = x = 0; L = Ls = 0; killG = 1; born = b; held = 1; seed = s; norm = 0; first = true; was_ = 0; since = 9; pos = end = 0; rnd = 0x9e3779b9u + (uint32_t)(s * 7919);
+        on = true; rel = kill = false; key = k; vel = velocity; t = x = 0; L = Ls = 0; killG = 1; born = b; held = 1; seed = s; norm = 0; first = true; was_ = 0; since = 9; ways = -1; turn = 1; pos = end = 0; rnd = 0x9e3779b9u + (uint32_t)(s * 7919);
         for (int r = 0; r < NR; r++) { ph[r] = (uint32_t)(canvas::chance((uint32_t)(r * 131 + s * 7907)) * 4294967295.0); lev[r] = off[r] = hold[r] = was[r] = e[r] = gl[r] = gr[r] = n1[r] = n2[r] = 0; runs[r] = false; }
         snd.start();
     }
@@ -85,7 +85,11 @@ struct Voice {
         if (kill) killG = std::max(0.0, killG - dt / .006);
         const double soft = L * L * (3 - 2 * L); Ls = rel ? L : soft;
         bool last = (rel && L < 2e-5) || killG <= 0;
-        const double vs = N.v[VSENS] / 100, level = last ? 0 : (rel ? L * relFrom : Ls) * killG * (1 - vs * .85 * (1 - vel)); if (!rel) relFrom = soft;
+        // rows become keys (or free again, or stand where they are): another set of tones, so the old one goes out in 6 ms and the new one comes in
+        const int asks = (N.free ? 1 : 0) | (N.fixed ? 2 : 0); if (ways < 0) ways = asks;
+        if (ways != asks) { turn -= dt / .006; if (turn <= 0) { turn = 0; ways = asks; since = 9; for (int r = 0; r < NR; r++) { runs[r] = false; lev[r] = gl[r] = gr[r] = was[r] = e[r] = 0; } } } else if (turn < 1) turn = std::min(1.0, turn + dt / .006);
+        const bool free = ways & 1, fixed = ways & 2;
+        const double vs = N.v[VSENS] / 100, level = last ? 0 : (rel ? L * relFrom : Ls) * killG * turn * turn * (3 - 2 * turn) * (1 - vs * .85 * (1 - vel)); if (!rel) relFrom = soft;
         // ---- where the line stands
         const double len = std::max(.02, N.len / std::max(.05, N.v[PACE])), step = dt / len; double x0, x1; bool over = false;
         if (N.way == 3) { x0 = x1 = 0; }
@@ -108,12 +112,12 @@ struct Voice {
           const float fo = (float)N.v[FOCUS] / 100; if (fo > 0) { float s2[NR]; for (int r = 0; r < NR; r++) { const float nb = std::max(raw[r], raw[r + 2]), m = a[r] + 1e-9f, d = (m - nb) / m; s2[r] = d > .15f ? 1.f : d < -.05f ? 0.f : (d + .05f) * 5.f; } for (int r = 0; r < NR; r++) a[r] *= 1 - fo * (1 - s2[r]); } }
         // ---- which tones that is. Free: a row is a tone. In notes: the tones are keys, and each row goes to the nearest one that is allowed
         const uint16_t mask_ = N.held ? keys : N.mask; if (mask_ != was_) { since = was_ ? 0 : 9; was_ = mask_; } else since += dt;
-        const double lo = N.v[LOW], rs = N.v[RANGE] / H, tr = (N.fixed ? 0 : key - 60) + N.v[TUNE] + N.v[FINE] / 100 + N.pmSt; float g[NR] = {}, sd[NR] = {}, cent[NR] = {};
-        if (N.free) {
+        const double lo = N.v[LOW], rs = N.v[RANGE] / H, tr = (fixed ? 0 : key - 60) + N.v[TUNE] + N.v[FINE] / 100 + N.pmSt; float g[NR] = {}, sd[NR] = {}, cent[NR] = {};
+        if (free) {
             const float ln = (float)N.v[LINE] / 100;
             for (int r = 0; r < NR; r++) { g[r] = a[r]; sd[r] = side[r]; const float s3 = raw[r] + raw[r + 1] + raw[r + 2]; cent[r] = s3 > 1e-6f ? ln * (raw[r + 2] - raw[r]) / s3 : 0.f; }
         } else for (int r = 0; r < NR; r++) if (a[r] > 1e-5f) {
-            const int k = SongNotes::snap((int)std::lround(lo + r * rs + (N.fixed ? 0 : key - 60)), mask_); if (k >= 0 && k < 128 && a[r] > g[k]) { g[k] = a[r]; sd[k] = side[r]; }
+            const int k = SongNotes::snap((int)std::lround(lo + r * rs + (fixed ? 0 : key - 60)), mask_); if (k >= 0 && k < 128 && a[r] > g[k]) { g[k] = a[r]; sd[k] = side[r]; }
         }
         // ---- the loudness each tone goes to
         const float ring = (float)N.v[RING], pl = (float)N.v[PLUCK] / 100, up = (float)(1 - std::exp(-dt / .0007)), dn = ring < .002f ? up : 0, tilt = (float)(N.v[TILT] / 6.0206 / 12), rough = (float)N.v[ROUGH] / 100, drift = (float)N.v[DRIFT] / 100;
@@ -123,17 +127,17 @@ struct Voice {
         const float nk = (float)(1 - std::exp(-dt * 6.2831853 * 14));
         for (int r = 0; r < NR; r++) {
             if (g[r] < 1e-5f && lev[r] < 1e-5f && gl[r] == 0 && gr[r] == 0) { lev[r] = 0; runs[r] = false; was[r] = 0; e[r] = 0; continue; }
-            const float nom = N.free ? (float)(lo + r * rs) : (float)r;
+            const float nom = free ? (float)(lo + r * rs) : (float)r;
             // a stroke begins: Pluck strikes the tone, which then rings out
             if (g[r] > was[r] * 1.25f + .004f) { if (!runs[r]) { e[r] = 1; } else e[r] = std::min(1.f, e[r] + (g[r] - was[r]) / (g[r] + .01f)); }
             was[r] = g[r] > was[r] ? g[r] : was[r] + (g[r] - was[r]) * up;
-            const float m0 = nom + (N.free ? (float)tr : (float)(N.v[TUNE] + N.v[FINE] / 100 + N.pmSt)), hi = (m0 - 60.f) / 24.f, tau = std::max(.012f, (ring < .002f ? .35f : ring) * qexp2(-hi * .6f)) / 6.9f;
+            const float m0 = nom + (free ? (float)tr : (float)(N.v[TUNE] + N.v[FINE] / 100 + N.pmSt)), hi = (m0 - 60.f) / 24.f, tau = std::max(.012f, (ring < .002f ? .35f : ring) * qexp2(-hi * .6f)) / 6.9f;
             e[r] *= std::exp(-(float)dt / tau);
-            const bool gone = !N.free && !SongNotes::in(mask_, r);   // its key was let go, or the chord went on: it leaves as a key does, and a new one comes in as softly
+            const bool gone = !free && !SongNotes::in(mask_, r);   // its key was let go, or the chord went on: it leaves as a key does, and a new one comes in as softly
             const float want = g[r] * (1 - pl + pl * e[r]), fall = gone ? out : dn > 0 ? since < .06 ? in : up : (float)(1 - std::exp(-dt / tau));
             if (!runs[r]) {   // a tone begins. Beside one that sounds it is the same line, a row further: it goes on from there
                 runs[r] = true; n1[r] = n2[r] = 0; off[r] = cent[r];
-                if (N.free && cent[r] != 0) { const int k = raw[r] > raw[r + 2] ? r - 1 : r + 1; if (k >= 0 && k < NR && runs[k] && lev[k] > 1e-4f) ph[r] = ph[k]; }
+                if (free && cent[r] != 0) { const int k = raw[r] > raw[r + 2] ? r - 1 : r + 1; if (k >= 0 && k < NR && runs[k] && lev[k] > 1e-4f) ph[r] = ph[k]; }
                 for (int h = 0; h < NH; h++) q[r][h] = -1e9f;
             }
             off[r] += (cent[r] - off[r]) * (float)(1 - std::exp(-dt / .006));
@@ -170,7 +174,7 @@ struct Voice {
         // ---- the sound that was dropped in, where nothing covers it
         if (S && S->ready() && N.v[SND] > 0) {
             double go = a1 - a0; if (go > .5) go -= 1; else if (go < -.5) go += 1;
-            snd.play(*S, over || last ? 0 : level * N.v[SND] / 100, c, go, dt, CT, N.sr, tr, lo, rs, mask, N.free ? 0 : mask_, oL, oR);
+            snd.play(*S, over || last ? 0 : level * N.v[SND] / 100, c, go, dt, CT, N.sr, tr, lo, rs, mask, free ? 0 : mask_, oL, oR);
         }
         for (int k = 0; k < CT; k++) oS[k] = .5f * (oL[k] + oR[k]);   // to the room
         if (over) { bool any = false; for (int r = 0; r < NR; r++) any |= gl[r] != 0 || gr[r] != 0; if (!any) last = true; }
