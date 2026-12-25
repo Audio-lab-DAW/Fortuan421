@@ -15,6 +15,7 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/map_panel.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
 #include "arrange/song_overview.h"
@@ -323,12 +324,12 @@ void installMoreCommands(AppCore& app) {
       if (ui::ArrangeScreen* a = ap->arrangement()) a->toggleMetroPop();
     });
   auto overviewToggle = [A] {
-    if (ui::View* o = A->overview()) { o->setHidden(!o->hidden()); if (o->parent()) o->parent()->relayout(); }
+    A->mapPanel()->show('O', !A->mapPanel()->shows('O'));
   };
   C("view.overview", "Song overview", "View", "overview whole song zoom out automation loudness", [A] { A->toggleSongOverview(); },
     [A] { return A->songOverview()->isOpen(); });
-  C("view.mapOverview", "Song picture in the Map: hide or show", "View", "overview map song", overviewToggle, [A] { return A->overview() && !A->overview()->hidden(); });
-  // task WLP: the Map is the web app's bottom panel again (stereo, spectrum, wave, levels, overview)
+  C("view.mapOverview", "Song picture in the Map: hide or show", "View", "overview map song", overviewToggle, [A] { return A->mapPanel()->shows('O'); });
+  // task WLP: the Map is the web app's bottom panel again (song, wave, spectrum, stereo, levels)
   C("view.mapHide", "Map: hide or show", "View", "overview hide map bottom", [A] { A->toggleMap(true); }, [A] { return !A->mapShown(); });
   C("snap.toggle", "Snap on or off", "Edit", "snap grid magnet", [ap, st, setSnap] {
       std::string cur = ap->frame().prefs.text("arrange.snap");

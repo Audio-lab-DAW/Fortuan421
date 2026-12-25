@@ -1796,11 +1796,20 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     ref.run = [this] { if (runCmd) runCmd("ref.flip"); refChanged(); };
     ref.goes = 7;
     ref.say = "Hear the reference song";
-    ref.also = [this] { return std::vector<MenuItem>{{"Reference songs\xE2\x80\xA6", [this] { if (runCmd) runCmd("ref.panel"); }}}; };
+    ref.also = [this] {
+      MenuItem line;
+      line.label = "Thin line in the Map";
+      line.sub = "the reference's spectrum behind yours";
+      line.check = true;
+      line.checked = fS->mapPanel() && fS->mapPanel()->refLine;
+      line.run = [this] { if (runCmd) runCmd("ref.line"); };
+      return std::vector<MenuItem>{{"Reference songs\xE2\x80\xA6", [this] { if (runCmd) runCmd("ref.panel"); }}, line};
+    };
     ref.tip = "Ref: hear your reference song in place of the mix, at the same loudness. Right-click: the reference songs.";
+    auto also = ref.also;
     fRefBtn = tab->addEndTool(std::move(ref));
     fRefBtn->menuMark = false;
-    fRefBtn->onRightClick = [this] { if (runCmd) runCmd("ref.panel"); };
+    fRefBtn->onRightClick = [this, items = std::move(also)] { const SkRect r = fRefBtn->winRect(); openMenu(*window(), items(), {r.left(), r.bottom() + 4}); };
   }
   fSetBtn = tab->gear;
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";

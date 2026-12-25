@@ -316,7 +316,7 @@ std::string ArrRuler::helpAt(SkPoint, SkRect*) const {
 }
 
 std::string ArrOverview::helpAt(SkPoint, SkRect*) const {
-  return "Song overview|The whole song at a glance. Drag the box to move, pull its edges to zoom.";
+  return "Song overview|The whole song at a glance. Drag the frame to move, pull its edges to zoom. Click a part's name to see it.";
 }
 
 std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {

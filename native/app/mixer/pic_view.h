@@ -35,8 +35,9 @@ class PicView : public View {
     int scope = Cross;
     bool grid = false, trail = false, phase = false;  // Stereo: more lines, fading trails (Dots, Cross), the phase / balance / width read-out
     bool inPan = false;                 // in the pan screen: fewer marks, no ground of its own, no words
+    bool plain = false;                 // no red for what is out of phase (the Map in black and white)
     bool operator==(const Look& o) const {
-      return colors == o.colors && track == o.track && ground == o.ground && scope == o.scope && grid == o.grid && trail == o.trail && phase == o.phase && inPan == o.inPan;
+      return colors == o.colors && track == o.track && ground == o.ground && scope == o.scope && grid == o.grid && trail == o.trail && phase == o.phase && inPan == o.inPan && plain == o.plain;
     }
   };
   void set(Kind k, const Look& l);

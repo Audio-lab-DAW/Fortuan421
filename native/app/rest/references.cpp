@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <set>
 
 #include "arrange/arrange.h"
 #include "include/core/SkCanvas.h"
@@ -144,9 +145,11 @@ std::vector<Value> refList(const song::Song& s) {
   for (size_t i = 0; i < R.size(); ++i) if (R.at(i).get("path").isStr()) v.push_back(R.at(i));
   return v;
 }
+std::function<void()>& lineMoved() { static std::function<void()> f; return f; }  // another reference, or none: the Map's thin line follows
 void setRefs(AppCore& app, std::vector<Value> v) {
   songOf(app)->setSongKey("refs", fm::makeArr(std::move(v)));
   app.arrangement()->edited(false);
+  if (lineMoved()) lineMoved()();
 }
 void setRef(AppCore& app, int i, const char* k, Value v) {
   auto r = refList(*songOf(app));
@@ -169,6 +172,61 @@ FileP fileOf(const std::string& path) {
   return files::readAudio(path, p, e) ? keep(path, std::move(p)) : nullptr;
 }
 std::string pathOf(const Value& r) { return std::string(r.get("path").str()); }
+// the long-term average of a reference: up to 240 windows spread over the file, the quiet ones left out
+void average(AppCore& app, const FileP& f, std::function<void()> done) {
+  if (f->averaging || f->hasAvg) return;
+  f->averaging = true;
+  background(app, [f, done = std::move(done)]() -> std::function<void()> {
+    const files::Pcm& p = *f->pcm;
+    const double len = p.frames() / p.sr, w = kN / p.sr;
+    const int n = std::clamp((int)(len / 0.5), 1, 240);
+    Thirds sum{};
+    int c = 0;
+    std::vector<float> mag;
+    for (int i = 0; i < n; ++i) {
+      if (!magsAt(p, w + (i + 0.5) / n * std::max(0.0, len - w), mag)) continue;
+      const Thirds t = thirdsOf(mag, p.sr);
+      double e = 0;
+      for (double v : t) e += v;
+      if (e < 1e-7) continue;
+      for (int k = 0; k < kThirds; ++k) sum[(size_t)k] += t[(size_t)k];
+      ++c;
+    }
+    if (c) for (double& v : sum) v /= c;
+    return [f, sum, c, done] { f->averaging = false; f->hasAvg = true; if (c) f->avg = sum; done(); };
+  });
+}
+// The reference as a thin line in the Map's spectrum (Ilja, 25 Dec 2026). A file that is not there yet is read and measured on
+// a thread of its own; the Map asks again when it is done.
+bool lineOf(AppCore& app, ui::MapSpectrum::Ref& out) {
+  const song::Song* S = songOf(app);
+  if (!S) return false;
+  const auto refs = refList(*S);
+  const Run& r = run();
+  const int i = r.song != S ? 0 : r.act >= 0 ? r.act : std::max(0, r.last);
+  if (i >= (int)refs.size()) return false;
+  const std::string path = pathOf(refs[(size_t)i]);
+  static std::set<std::string> reading;
+  if (!r.files.count(path) && reading.insert(path).second)
+    background(app, [path]() -> std::function<void()> {
+      auto p = std::make_shared<files::Pcm>();
+      std::string e;
+      const bool ok = files::readAudio(path, *p, e);
+      return [path, p, ok] {
+        reading.erase(path);
+        if (ok && !run().files.count(path)) keep(path, std::move(*p));
+        if (ok && lineMoved()) lineMoved()();
+      };
+    });
+  const auto it = r.files.find(path);
+  if (it == r.files.end() || !it->second) return false;
+  average(app, it->second, [] { if (lineMoved()) lineMoved()(); });
+  if (!it->second->hasAvg) return false;
+  out.name = std::string(refs[(size_t)i].get("name").str());
+  out.db.clear();
+  for (double v : it->second->avg) out.db.push_back((float)dbOf(v));
+  return true;
+}
 
 // ---- the loudness they are brought to
 // The mix itself is measured by rendering it, which waits while the song plays. Until then the reference is matched to the
@@ -476,6 +534,9 @@ class RefWin : public Sheet {
     ui::View* foot = rowOf(body);
     foot->add<ui::Label>("Up to eight. Shift+X flips between the mix and the last reference, at the same place in the song.", 1, ui::Label::Mut)->lines(2).grow().shrink(1);
     foot->add<ui::Button>("Add reference\xE2\x80\xA6", [ap] { add(*ap); })->tip = "Choose one or more audio files (WAV, FLAC or MP3)";
+    ui::View* line = rowOf(body);
+    line->add<ui::Toggle>(fApp.arrangement()->mapPanel()->refLine, [ap](bool) { ap->frame().cmds.run("ref.line"); })->tip = "Off: the Map shows your mix alone";
+    line->add<ui::Label>("Reference as a thin line in the Map's spectrum", 1, ui::Label::Mut);
     note->setText("");
     if (r.target) averages();
   }
@@ -495,33 +556,8 @@ class RefWin : public Sheet {
   }
 
  private:
-  // the long-term average of every reference: up to 240 windows spread over the file, the quiet ones left out
   void averages() {
-    AppCore* ap = &fApp;
-    for (auto& q : refList(*songOf(fApp))) {
-      const FileP f = fileOf(pathOf(q));
-      if (!f || f->averaging || f->hasAvg) continue;
-      f->averaging = true;
-      background(*ap, [f]() -> std::function<void()> {
-        const files::Pcm& p = *f->pcm;
-        const double len = p.frames() / p.sr, w = kN / p.sr;
-        const int n = std::clamp((int)(len / 0.5), 1, 240);
-        Thirds sum{};
-        int c = 0;
-        std::vector<float> mag;
-        for (int i = 0; i < n; ++i) {
-          if (!magsAt(p, w + (i + 0.5) / n * std::max(0.0, len - w), mag)) continue;
-          const Thirds t = thirdsOf(mag, p.sr);
-          double e = 0;
-          for (double v : t) e += v;
-          if (e < 1e-7) continue;
-          for (int k = 0; k < kThirds; ++k) sum[(size_t)k] += t[(size_t)k];
-          ++c;
-        }
-        if (c) for (double& v : sum) v /= c;
-        return [f, sum, c] { f->averaging = false; f->hasAvg = true; if (c) f->avg = sum; refresh(); };
-      });
-    }
+    for (auto& q : refList(*songOf(fApp))) if (const FileP f = fileOf(pathOf(q))) average(fApp, f, refresh);
   }
   bool reference(Thirds& out) {
     song::Song* S = songOf(fApp);
@@ -626,7 +662,10 @@ class RefWin : public Sheet {
   std::vector<float> fMag;
   int fMagOf = -1;
 };
-void refresh() { if (Sheet* s = findSheet("refs")) static_cast<RefWin*>(s)->fill(); }
+void refresh() {
+  if (Sheet* s = findSheet("refs")) static_cast<RefWin*>(s)->fill();
+  if (lineMoved()) lineMoved()();
+}
 
 void RefWin::add(AppCore& app) {
   AppCore* ap = &app;
@@ -838,7 +877,17 @@ void installRefs(AppCore& app, Reg& C) {
     const Run& r = run();
     RefWin::remove(*ap, std::clamp(r.act >= 0 ? r.act : r.last, 0, (int)refs.size() - 1));
   });
+  C("ref.line", "Reference song as a thin line in the Map", "View", "reference line spectrum map compare shape", [ap] {
+    ui::ArrMapPanel* M = ap->arrangement()->mapPanel();
+    M->setRefLine(!M->refLine);
+    const song::Song* S = songOf(*ap);
+    if (M->refLine && (!S || refList(*S).empty())) ap->ui().notify("The line shows once you load a reference song", 0);
+    refresh();
+  }, [ap] { return ap->arrangement() && ap->arrangement()->mapPanel()->refLine; });
   if (ui::ArrangeScreen* A = app.arrangement()) {
+    A->mapPanel()->refAsk = [ap](ui::MapSpectrum::Ref& r) { return lineOf(*ap, r); };
+    lineMoved() = [M = A->mapPanel()] { if (ui::View::alive(M)) M->refChanged(); };  // a file may be ready after the window is gone
+    A->mapPanel()->refChanged();
     A->refIsOn = [] { return run().act >= 0; };
     if (A->mixer()) A->mixer()->refName = [ap] { std::string n; return refName(*ap, n) ? n : std::string(); };  // the Master's key while it sounds
     A->onReference = [ap](const std::vector<std::string>& paths) { RefWin::place(*ap, paths); };

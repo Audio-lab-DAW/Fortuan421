@@ -433,7 +433,12 @@ inline void mixerCompareChecks(MixRig& R) {
     check(l1 < l0 * 0.88 && l1 > l0 * 0.35, "while it sounds the channels step back (brightness " + num(l0) + " to " + num(l1) + ")");
     check(std::fabs(lm1 - lm0) < lm0 * 0.12, "the Master stays lit: it carries the reference (" + num(lm0) + " to " + num(lm1) + ")");
     tapView(M->refButton(), 1, 1);
-    check(got == "ref.panel", "a right-click on Ref opens the reference songs");
+    {  // its menu: the reference songs, and the thin line in the Map
+      std::string all;
+      std::function<void(const ui::View*)> walk = [&](const ui::View* v) { all += v->describe() + "|"; for (auto& k : v->children()) walk(k.get()); };
+      if (app.ui().topLayer()) walk(app.ui().topLayer());
+      check(all.find("Reference songs") != std::string::npos && all.find("Thin line in the Map") != std::string::npos, "a right-click on Ref has the reference songs and the thin line in the Map");
+    }
     closeAll();
     tapView(M->refButton());
     R.settle(0.3);

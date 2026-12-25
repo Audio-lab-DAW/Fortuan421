@@ -22,7 +22,16 @@ namespace fn::ui {
 
 // ============================================================================================ the wave
 
-const char* MapWave::styleName(int s) { return s == Bars ? "Bars" : s == Outline ? "Outline" : "Line"; }
+const char* MapWave::styleName(int s) {
+  static const char* n[kStyles] = {"Double heat", "Half heat", "Double", "Three bands", "Left and right", "Heat line", "Outline"};
+  return n[std::clamp(s, 0, kStyles - 1)];
+}
+const char* MapWave::styleSub(int s) {
+  static const char* n[kStyles] = {"the peaks faint, the loudness solid and coloured by how loud it is", "the same from the foot up: twice as tall",
+                                   "the same in one colour", "bass red, middle yellow, treble turquoise: kicks and hats stand apart",
+                                   "the left side above, the right side below", "one line up and down, as before", "a thin line around the wave"};
+  return n[std::clamp(s, 0, kStyles - 1)];
+}
 const char* MapWave::placeName(int p) { return p == Middle ? "Middle" : p == Beginning ? "Beginning" : p == Off ? "Off" : "End"; }
 
 MapWave::MapWave(ArrangeScreen* s) : fS(s) { outset = 0; clips = true; }
@@ -116,21 +125,34 @@ void MapWave::record(const std::vector<int16_t>& lr, double rate, bool playing, 
     if (t.pos < 0 || std::fabs(from - t.pos) > 0.25 * kBeat) { t.pos = std::max(0.0, from); t.cur = INT64_MIN; }
   }
   const int64_t c0 = (int64_t)std::floor(t.pos);
+  const float kSq = 1 - (float)std::exp(-1 / (0.02 * rate)), kLo = 1 - (float)std::exp(-6.2832 * 200 / rate), kHi = 1 - (float)std::exp(-6.2832 * 2500 / rate),
+              kEnv = (float)std::exp(-1 / (0.025 * rate));
   for (size_t i = 0; i < n; ++i) {
     const int64_t c = (int64_t)std::floor(t.pos + i * per);
     if (c != t.cur) {
       if (t.cur != INT64_MIN) {
         auto q = [](float v) { return (int8_t)std::lround(std::clamp(v, -1.f, 1.f) * 127); };
-        Cell v{q(t.mn), q(t.mx), q(t.mid), uint8_t(std::max(t.mx, -t.mn) >= 0.999f ? 3 : 1)};
+        auto u = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.f, 1.f) * 255); };
+        Cell v{q(t.mn), q(t.mx), q(t.mid), uint8_t(std::max(t.mx, -t.mn) >= 0.999f ? 3 : 1), u(std::sqrt(t.sq)), u(t.env[0]), u(t.env[1]), u(t.env[2]), u(t.l), u(t.r)};
         for (int64_t k = std::max(t.cur, c - 4); k < c; ++k) t.put(k, v);
       }
       t.cur = c;
-      t.mn = t.mx = t.mid = t.amax = 0;
+      t.mn = t.mx = t.mid = t.amax = t.l = t.r = 0;
     }
     const float a = lr[2 * i] / 32767.f, b = lr[2 * i + 1] / 32767.f, m = (a + b) / 2;
     t.mn = std::min({t.mn, a, b});
     t.mx = std::max({t.mx, a, b});
     if (std::fabs(m) > t.amax) { t.amax = std::fabs(m); t.mid = m; }
+    t.l = std::max(t.l, std::fabs(a));
+    t.r = std::max(t.r, std::fabs(b));
+    t.sq += ((a * a + b * b) / 2 - t.sq) * kSq;
+    // two gentle filters in a row on each side: under 200 Hz, over 2.5 kHz, and what is between
+    t.lp[0] += (m - t.lp[0]) * kLo;
+    t.lp[1] += (t.lp[0] - t.lp[1]) * kLo;
+    t.hp[0] += (m - t.hp[0]) * kHi;
+    t.hp[1] += (t.hp[0] - t.hp[1]) * kHi;
+    const float part[3] = {t.lp[1], t.hp[1] - t.lp[1], m - t.hp[1]};
+    for (int k = 0; k < 3; ++k) t.env[k] = std::max(std::fabs(part[k]), t.env[k] * kEnv);
   }
   t.pos += n * per;
   if (fLive) {  // the live view keeps its last ten minutes
@@ -202,6 +224,8 @@ MapWave::Col MapWave::column(int64_t k, double cpp) const {
     if (!b) b = a;
     auto mixv = [fr](int8_t p, int8_t q) { return (p + (q - p) * fr) / 127.f; };
     o.mn = mixv(a->mn, b->mn); o.mx = mixv(a->mx, b->mx); o.mid = mixv(a->mid, b->mid);
+    auto mixu = [fr](uint8_t p, uint8_t q) { return (p + (q - p) * fr) / 255.f; };
+    o.rms = mixu(a->rms, b->rms); o.lo = mixu(a->lo, b->lo); o.md = mixu(a->md, b->md); o.hi = mixu(a->hi, b->hi); o.l = mixu(a->l, b->l); o.r = mixu(a->r, b->r);
     o.clip = a->f & 2;
     o.has = true;
   } else {  // a fixed number of tape columns each, so no column is taller only because it is one wider
@@ -212,6 +236,8 @@ MapWave::Col MapWave::column(int64_t k, double cpp) const {
       const float mn = v->mn / 127.f, mx = v->mx / 127.f;
       o.mn = o.has ? std::min(o.mn, mn) : mn;
       o.mx = o.has ? std::max(o.mx, mx) : mx;
+      auto up = [](float& to, uint8_t q) { to = std::max(to, q / 255.f); };
+      up(o.rms, v->rms); up(o.lo, v->lo); up(o.md, v->md); up(o.hi, v->hi); up(o.l, v->l); up(o.r, v->r);
       if (v->f & 2) o.clip = true;
       o.has = true;
     }
@@ -229,21 +255,51 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
   paint.setAntiAlias(false);
   auto rect = [&](float y0, float y1, SkColor col) { paint.setColor(col); c->drawRect(SkRect::MakeLTRB(x0, y0, x0 + w, y1), paint); };
   const float mid = std::floor(h / 2), A = mid * 0.94f;
-  rect(mid, mid + 1, SkColorSetARGB(18, 255, 255, 255));  // the centre line, only where there is sound history
-  if (q.clip && clipMarks) rect(0, h, SkColorSetARGB(71, 255, 45, 85));
+  constexpr SkColor kGrey = 0xffb9bcc4;
+  auto heat = [&](float v) {
+    const int step = std::min(15, (int)(std::pow(std::max(0.f, v), 0.7f) * 16));
+    return mono ? kGrey : HistoryView::heatColor((step + 0.5f) / 16);
+  };
+  auto mark = [&] { if (q.clip && clipMarks) rect(h - std::max(2.f, 2 * w), h, 0xffff4b5c); };
   // the colour is the middle one of three neighbours, so no single column stands out as a line
-  const float a = p.has && nx.has ? std::max(std::min(p.a, q.a), std::min(std::max(p.a, q.a), nx.a)) : q.a;
-  const int step = a >= 0.999f ? 15 : std::min(15, (int)(std::pow(std::max(0.f, a), 0.7f) * 16));
-  const SkColor col = heat ? HistoryView::heatColor((step + 0.5f) / 16) : 0xffe8ecf4;
+  auto calm = [&](float Col::*v) { return p.has && nx.has ? std::max(std::min(p.*v, q.*v), std::min(std::max(p.*v, q.*v), nx.*v)) : q.*v; };
+  const SkColor faint = withAlpha(kGrey, 0.22f);
+  if (style <= Sides) {
+    const float up = std::min(1.f, q.mx), dn = std::min(1.f, -q.mn), body = std::min(1.f, q.rms * 1.24f);
+    if (style == Half) {
+      const float foot = h - std::max(2.f, 2 * w), A2 = foot * 0.94f;
+      rect(foot - q.a * A2, foot, faint);
+      rect(foot - body * A2, foot, heat(calm(&Col::rms) * 1.5f));
+      mark();
+      return;
+    }
+    auto both = [&](float u, float d, SkColor col) { rect(mid - u * A, mid + std::max(1.f, d * A), col); };
+    if (style == Bands) {  // the tallest behind, so every part shows
+      struct { float v; SkColor c; } b[3] = {{q.lo, mono ? 0xff6b6e76 : 0xffff6a4d}, {q.md, mono ? 0xff9a9da5 : 0xffe9c04a}, {q.hi, mono ? 0xffe4e4e6 : 0xff52d6c8}};
+      std::sort(std::begin(b), std::end(b), [](auto& m, auto& n) { return m.v > n.v; });
+      for (auto& k : b) both(std::min(1.f, k.v), std::min(1.f, k.v), k.c);
+    } else if (style == Sides) {
+      rect(mid - std::min(1.f, q.l) * A, mid, heat(calm(&Col::l)));
+      rect(mid + 1, mid + 1 + std::min(1.f, q.r) * A, heat(calm(&Col::r)));
+    } else {
+      both(up, dn, faint);
+      both(body, body, style == Plain ? (mono ? kGrey : 0xff6ea2ff) : heat(calm(&Col::rms) * 1.5f));
+    }
+    mark();
+    return;
+  }
+  rect(mid, mid + 1, SkColorSetARGB(18, 255, 255, 255));  // the centre line, only where there is sound history
+  const SkColor col = mono ? 0xffe8ecf4 : heat(calm(&Col::a));
   auto yT = [&](const Col& v) { return mid - std::min(1.f, v.mx) * A; };
   auto yB = [&](const Col& v) { return mid - std::max(-1.f, v.mn) * A; };
   const float t = yT(q), b = yB(q);
-  if (style == Bars) {
-    rect(t, std::max(b, t + 1), col);
-  } else if (style == Outline) {
-    const float pt = p.has ? yT(p) : t, pb = p.has ? yB(p) : b;
-    rect(std::min(t, pt) - w / 2, std::max(t, pt) + w / 2, col);
-    rect(std::min(b, pb) - w / 2, std::max(b, pb) + w / 2, col);
+  if (style == Outline) {
+    // the edge of the average level: the peaks of a loud song would only draw a frame
+    auto up = [&](const Col& v) { return std::round(std::min(1.f, v.rms * 1.24f) * A); };
+    const float u = up(q), v = p.has ? up(p) : u, lo = std::min(u, v), hi = std::max(u, v);
+    const SkColor k = mono ? 0xffe8ecf4 : heat(calm(&Col::rms) * 1.5f);
+    rect(mid - hi - w, mid - lo + w * 0.5f, k);
+    rect(mid + lo - w * 0.5f, mid + hi + w, k);
   } else if (cpp < 1.2) {  // one curve
     auto y = [&](const Col& v) { return mid - std::clamp(v.mid, -1.f, 1.f) * A; };
     const float y1 = y(q), y0 = p.has ? y(p) : y1;
@@ -254,6 +310,7 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
     if (p.has) { y0 = std::min(y0, yB(p)); y1 = std::max(y1, yT(p)); }
     rect(y0, y1, col);
   }
+  mark();
 }
 
 void MapWave::paint(SkCanvas* c, const Ctx& x) {
@@ -319,31 +376,31 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
         if (a > b1) break;
         const float lx = float((std::llround(a / bpp) - left) * px);
         if (barLines) {
-          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
+          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(SkColorSetARGB(38, 255, 255, 255)));
           if (lx - last > 26) {
             const std::string t = std::to_string(k + 1);
-            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, numbersY, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, numbersY, f, fillP(x.th.lab));  // never half a number at the edge
             last = lx;
           }
         }
         if (per > 1 || !beatLines) continue;
         const song::SigPt& g = G.at(a);
         for (int i = barLines ? 1 : 0; i < g.n; ++i)
-          c->drawRect(SkRect::MakeXYWH(float((std::llround((a + i * 4.0 / g.d) / bpp) - left) * px), 0, 1, b.height()), fillP(SkColorSetARGB(26, 255, 255, 255)));
+          c->drawRect(SkRect::MakeXYWH(float((std::llround((a + i * 4.0 / g.d) / bpp) - left) * px), 0, 1, b.height()), fillP(SkColorSetARGB(18, 255, 255, 255)));
       }
     } else if (per)
       for (int64_t q = (int64_t)std::ceil(b0 / per) * per; q <= b1; q += per) {
         const float lx = float((std::llround(q / bpp) - left) * px);
         const bool bar = q % 4 == 0;
         if (bar && barLines) {
-          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
+          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(SkColorSetARGB(38, 255, 255, 255)));
           if (lx - last > 26) {
             const std::string t = std::to_string(q / 4 + 1);
-            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, numbersY, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, numbersY, f, fillP(x.th.lab));  // never half a number at the edge
             last = lx;
           }
         } else if (beatLines) {
-          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(SkColorSetARGB(26, 255, 255, 255)));
+          c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(SkColorSetARGB(18, 255, 255, 255)));
         }
       }
   }
@@ -360,22 +417,17 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
   // the playhead
   if (place != Off && !fLive) {
     const float hx = float((std::llround(fS->beatNow() / bpp) - left) * px);
-    if (hx >= -2 && hx <= b.width() + 2) c->drawRect(SkRect::MakeXYWH(hx, 0, std::max(1.f, px), b.height()), fillP(0xff3ecf8e));
+    if (hx >= -2 && hx <= b.width() + 2) c->drawRect(SkRect::MakeXYWH(hx, 0, std::max(1.f, px), b.height()), fillP(withAlpha(0xffffffff, 0.9f)));
   }
   if (b.height() >= 34) {
-    const double sec = b.width() / (90 * zoom);
-    char t[32];
-    std::snprintf(t, sizeof t, sec < 1 ? "%.2f s" : sec < 10 ? "%.1f s" : "%.0f s", sec);
-    const float tw = utf8::width(f, t);
-    utf8::draw(c, t, b.width() - tw - 4, b.height() - 4, f, fillP(SkColorSetARGB(102, 255, 255, 255)));
     if (!fLive && fSongT.chunks.empty()) {
-      const char* e = "Play the song to draw its wave";
+      const char* e = b.width() > 170 ? "Play the song to draw its wave" : "Play to draw it";
       SkFont g = f;
       g.setSize(11);
       const float ew = utf8::width(g, e);
-      // under the row of switches, which takes a second line in a narrow pane; no room there: no hint
+      // under the row of switches; no room there: no hint
       const float y = std::max(b.centerY() - 4, switches ? switches->frame().bottom() - frame().top() + 11 : 0);
-      if (y <= b.height() - 5) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      if (y <= b.height() - 5 && ew < b.width() - 8) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
     }
   }
 }
@@ -431,6 +483,49 @@ std::string peakName(double hz) {
 }
 }  // namespace
 
+const char* MapSpectrum::styleName(int s) {
+  static const char* n[kStyles] = {"Range", "Line", "Filled", "Bars", "Mid and side", "Scrolling"};
+  return n[std::clamp(s, 0, kStyles - 1)];
+}
+const char* MapSpectrum::styleSub(int s) {
+  static const char* n[kStyles] = {"the line, in the range it moved in during the last 8 seconds", "only the line", "the line over a coloured ground",
+                                   "one bar for each third of an octave", "what both sides share, and what only one side has", "the last seconds as a moving picture"};
+  return n[std::clamp(s, 0, kStyles - 1)];
+}
+SkColor MapSpectrum::pitchColor(float u) {
+  static constexpr struct { float at; SkColor c; } k[] = {{0, 0xffff5f46}, {0.2f, 0xffff8a1f}, {0.38f, 0xffffd23f}, {0.56f, 0xff3ecf8e}, {0.74f, 0xff25b8e8}, {0.88f, 0xff5b8cff}, {1, 0xffb583ff}};
+  u = std::clamp(u, 0.f, 1.f);
+  int i = 1;
+  while (i < 6 && u > k[i].at) ++i;
+  return mix(k[i].c, k[i - 1].c, (u - k[i - 1].at) / (k[i].at - k[i - 1].at));
+}
+
+void MapSpectrum::setRef(const Ref& r) {
+  if (r.db == fRef.db && r.name == fRef.name) return;
+  fRef = r;
+  invalidate();
+}
+
+// the lowest and the highest place of each pitch, by half seconds
+void MapSpectrum::past(double now) {
+  const std::vector<float>& a = fT[0].avg;
+  if (a.empty()) return;
+  if (fSlow.size() != a.size()) { fSlow = a; fPastN = 0; }
+  for (size_t i = 0; i < a.size(); ++i) fSlow[i] += (a[i] - fSlow[i]) * 0.03f;
+  const bool next = fPastN == 0 || now - fPastT >= 0.5 || now < fPastT;
+  if (next) {
+    fPastT = now;
+    fPastAt = (fPastAt + 1) % kPast;
+    fPastN = std::min(kPast, fPastN + 1);
+    fMin[fPastAt] = fMax[fPastAt] = a;
+    return;
+  }
+  for (size_t i = 0; i < a.size(); ++i) {
+    fMin[fPastAt][i] = std::min(fMin[fPastAt][i], a[i]);
+    fMax[fPastAt][i] = std::max(fMax[fPastAt][i], a[i]);
+  }
+}
+
 MapSpectrum::MapSpectrum() { outset = 0; clips = true; fT.resize(1); fT[0].src = {"@master", 0xfff2f4f8}; }
 
 void MapSpectrum::sources(const std::vector<Source>& s) {
@@ -455,6 +550,9 @@ void MapSpectrum::clear() {
   fT[0].src = m;
   fPeaks.clear();
   fTopSet = false;
+  fPastN = 0;
+  fSlow.clear();
+  fSide = {};
   invalidate();
 }
 
@@ -465,12 +563,14 @@ void MapSpectrum::feed(const std::string& id, const std::vector<int16_t>& s, int
   bool sound = false;
   for (size_t i = 0; i + ch <= s.size(); i += ch) {
     const float v = ch == 2 ? (s[i] + s[i + 1]) / 65534.f : s[i] / 32767.f;
+    if (ch == 2 && style == Sides) fSide.ring[fSide.w++ % kN] = (s[i] - s[i + 1]) / 65534.f;
     if (std::fabs(v) > 1e-4f) sound = true;
     it->ring[it->w++ % kN] = v;
   }
   if (!sound) return;
   it->last = now;
   it->fresh = true;
+  if (ch == 2 && style == Sides) { fSide.last = now; fSide.fresh = true; }
   if (!fTicking && window()) { fTicking = true; fLastTick = -1; animate(); }
 }
 
@@ -545,6 +645,8 @@ bool MapSpectrum::tick(double t) {
     if (t - fT[i].last < 0.3) alive = true;
     for (float v : fT[i].held) { if (v > fTop - kRange) alive = true; if (!i) top = std::max(top, v); }  // below the picture's edge it may rest
   }
+  if (style == Sides && (fSide.fresh || t - fSide.last > 0.2)) analyse(fSide, false, dt);
+  if (style == Range && t - fT[0].last < 0.3) past(t);
   if (t - fT[0].last > 0.3) fPeaks.clear();
   if (top > -120 && t - fT[0].last < 0.3) {  // the range follows slowly: up at once-ish, down after six quiet seconds
     const float want = std::ceil((top + 6) / 6) * 6;
@@ -558,51 +660,129 @@ bool MapSpectrum::tick(double t) {
   return alive;
 }
 
+void MapSpectrum::paintRef(SkCanvas* c, const Ctx& x, float W, const std::function<float(float)>& Y) {
+  // at the loudness of the mix, so the two shapes can be compared: thirds of an octave hold more the higher they are, and
+  // the picture is tilted, so both are brought to one scale first
+  const std::vector<float>& m = fSlow.size() == fT[0].avg.size() && !fSlow.empty() && fT[0].avg.size() ? fSlow : fT[0].avg;
+  if (fRef.db.size() < 4 || m.empty()) return;
+  const float K = (float)std::log(kHi / kLo);
+  std::vector<SkPoint> p;
+  std::vector<float> v;
+  double d = 0;
+  int n = 0;
+  for (size_t i = 0; i < fRef.db.size(); ++i) {
+    const double hz = 31.5 * std::pow(2, i / 3.0);
+    if (hz > 18000) break;
+    const float u = (float)std::log(hz / kLo) / K, db = fRef.db[i] + (kTilt - 3) * (float)std::log2(hz / 1000);
+    v.push_back(db);
+    p.push_back({u * W, 0});
+    const float mine = m[std::min(m.size() - 1, (size_t)(u * (float)m.size()))];
+    if (mine > -130 && fRef.db[i] > -100) { d += mine - db; ++n; }
+  }
+  if (n < 4) return;
+  for (size_t i = 0; i < p.size(); ++i) p[i].fY = Y(v[i] + (float)(d / n));
+  const SkColor col = mono ? 0xffffffff : 0xffff7ac6;
+  polyline(c, p, 1.2f, col);
+  SkFont f = x.text.mono();
+  f.setSize(9);
+  const float w = std::min(W / 2, utf8::width(f, fRef.name));
+  c->save();
+  c->clipRect(SkRect::MakeXYWH(W - w - 5, top, w + 2, 14));
+  utf8::draw(c, fRef.name, W - w - 4, top + 10, f, fillP(col));
+  c->restore();
+}
+
 void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  const float W = b.width(), strip = b.height() >= 70 && W >= 200 ? 10 : 0, H = b.height() - strip;
-  if (W < 20 || H < 10) return;
+  const float W = b.width(), strip = keys && b.height() >= 70 && W >= 200 ? 10 : 0, foot = strip > 0 ? strip : grid && b.height() >= 60 ? 12 : 2;
+  const float y0 = b.height() >= 60 ? top : 2, H = b.height() - foot, h = H - y0;
+  if (W < 20 || h < 10) return;
   const float K = (float)std::log(kHi / kLo);
   auto X = [&](double f) { return W * (float)std::log(f / kLo) / K; };
-  auto Y = [&](float db) { return H * (fTop - db) / kRange; };
+  const std::function<float(float)> Y = [&](float db) { return y0 + h * (fTop - db) / kRange; };
   SkFont f = x.text.mono();
   if (grid) {
-    f.setSize(8);
+    f.setSize(9);
     const struct { double hz; const char* n; } g[3] = {{100, "100"}, {1000, "1k"}, {10000, "10k"}};
     for (auto& q : g) {
       const float gx = std::floor(X(q.hz));
-      c->drawRect(SkRect::MakeXYWH(gx, 0, 1, H), fillP(SkColorSetARGB(22, 255, 255, 255)));
-      if (gx + 4 + utf8::width(f, q.n) < W) utf8::draw(c, q.n, gx + 3, 24, f, fillP(SkColorSetARGB(80, 255, 255, 255)));
+      c->drawRect(SkRect::MakeXYWH(gx, y0, 1, h), fillP(withAlpha(x.th.ink, 0.08f)));
+      const float tw = utf8::width(f, q.n);
+      if (foot == 12) utf8::draw(c, q.n, std::clamp(gx - tw / 2, 2.f, W - tw - 2), b.height() - 3, f, fillP(x.th.lab));
     }
-    for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(0, std::floor(H * i / 4), W, 1), fillP(SkColorSetARGB(14, 255, 255, 255)));
   }
+  const std::vector<float>& m = fT[0].avg;
+  auto pitch = [&](size_t i, size_t n) { return mono ? 0xffd5d7dc : pitchColor(n > 1 ? (float)i / (float)(n - 1) : 0); };
   c->save();
-  c->clipRect(SkRect::MakeWH(W, H));
+  c->clipRect(SkRect::MakeLTRB(0, y0, W, H));
+  auto runs = [&](const std::vector<float>& v, const std::function<void(const std::vector<SkPoint>&, size_t)>& draw) {
+    const float k = W / (float)std::max<size_t>(1, v.size());
+    std::vector<SkPoint> run;
+    size_t from = 0;
+    for (size_t q = 0; q <= v.size(); ++q) {
+      if (q == v.size() || v[q] < -130) { if (run.size() > 1) draw(run, from); run.clear(); from = q + 1; continue; }
+      run.push_back({(q + 0.5f) * k, Y(v[q])});
+    }
+  };
+  if (style == Range && fPastN > 0 && !m.empty() && fMin[fPastAt].size() == m.size()) {
+    const float k = W / (float)m.size();
+    std::vector<SkPoint> lo(m.size()), hi(m.size());
+    for (size_t i = 0; i < m.size(); ++i) {
+      float a = 1e9f, z = -1e9f;
+      for (int q = 0; q < fPastN; ++q) {
+        const int at = (fPastAt - q + kPast) % kPast;
+        if (fMin[at].size() != m.size()) continue;
+        a = std::min(a, fMin[at][i]);
+        z = std::max(z, fMax[at][i]);
+      }
+      lo[i] = {(i + 0.5f) * k, std::min(H + 2, Y(a))};
+      hi[i] = {(i + 0.5f) * k, std::min(H + 2, Y(z))};
+    }
+    bandBetween(c, lo.data(), hi.data(), m.size(), [&](size_t i) { return withAlpha(pitch(i, m.size()), 0.24f); });
+  }
+  if (style == Filled)
+    runs(m, [&](const std::vector<SkPoint>& r, size_t from) {
+      std::vector<SkPoint> z(r);
+      for (SkPoint& q : z) q.fY = H;
+      bandBetween(c, r.data(), z.data(), r.size(), [&](size_t i) { return withAlpha(pitch(from + i, m.size()), 0.3f); });
+    });
+  if (style == Bars && !m.empty()) {
+    const float bw = K / (float)std::log(std::pow(2, 1 / 3.0)), step = W / std::floor(bw);
+    for (float px = 0; px < W - 1; px += step) {
+      float v = kFloor, hd = kFloor;
+      const size_t a = (size_t)(px / W * (float)m.size()), z = std::min(m.size(), (size_t)((px + step) / W * (float)m.size()) + 1);
+      for (size_t i = a; i < z; ++i) { v = std::max(v, m[i]); hd = std::max(hd, fT[0].held[i]); }
+      const SkColor col = mono ? 0xffb9bcc4 : pitchColor(px / (W - step));
+      if (v > -130) c->drawRect(SkRect::MakeLTRB(px + 1, std::min(H, Y(v)), px + step - 1, H), fillP(col));
+      if (hold && hd > -130) c->drawRect(SkRect::MakeXYWH(px + 1, Y(hd) - 1, step - 2, 1), fillP(withAlpha(col, 0.7f)));
+    }
+  }
+  if (style == Sides) runs(fSide.avg, [&](const std::vector<SkPoint>& r, size_t) { polyline(c, r, 1.2f, mono ? 0xff8a8d95 : 0xffff8a1f); });
   for (size_t i = fT.size(); i-- > 0;) {
     const Trace& t = fT[i];
-    if (t.avg.empty()) continue;
+    if (t.avg.empty() || (style == Bars && !i)) continue;
     const float k = W / (float)t.avg.size();
-    if (hold) {  // the dotted hold line
+    if (hold && !i && style != Range) {  // the dotted hold line
       std::vector<SkPoint> d;
       for (size_t q = 0; q + 2 < t.held.size(); q += 5)
         if (t.held[q] > -130 && t.held[q + 2] > -130) { d.push_back({(q + 0.5f) * k, Y(t.held[q])}); d.push_back({(q + 2.5f) * k, Y(t.held[q + 2])}); }
-      SkPaint p = lineP(withAlpha(t.src.color, i ? 0.45f : 0.7f), 0.75f);
+      SkPaint p = lineP(withAlpha(x.th.ink, 0.45f), 0.75f);
       p.setAntiAlias(true);
       if (!d.empty()) c->drawPoints(SkCanvas::kLines_PointMode, {d.data(), d.size()}, p);
     }
     // the curve: a band of triangles, not a stroked path (arrange/polyline.h: the path took most of this view's time)
-    const SkColor col = withAlpha(t.src.color, i ? 0.85f : 1.f);
-    std::vector<SkPoint> run;
-    run.reserve(t.avg.size());
-    for (size_t q = 0; q <= t.avg.size(); ++q) {
-      if (q == t.avg.size() || t.avg[q] < -130) {
-        polyline(c, run, 1, col);
-        run.clear();
-        continue;
-      }
-      run.push_back({(q + 0.5f) * k, Y(t.avg[q])});
-    }
+    runs(t.avg, [&](const std::vector<SkPoint>& r, size_t from) {
+      if (i) polyline(c, r, 1, withAlpha(mono ? 0xff9a9da5 : t.src.color, 0.85f));
+      else if (style == Sides) polyline(c, r, 1.3f, mono ? 0xffe4e4e6 : 0xff25b8e8);
+      else polylineOf(c, r.data(), r.size(), 1.3f, [&](size_t q) { return pitch(from + q, t.avg.size()); });
+    });
   }
+  if (style == Sides && W > 110) {
+    f.setSize(9);
+    utf8::draw(c, "Mid", 4, y0 + 10, f, fillP(mono ? 0xffe4e4e6 : 0xff25b8e8));
+    utf8::draw(c, "Side", 28, y0 + 10, f, fillP(mono ? 0xff8a8d95 : 0xffff8a1f));
+  }
+  paintRef(c, x, W, Y);
   c->restore();
   if (!strip) return;
   // the piano strip and the names of the strongest notes

@@ -147,6 +147,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Reference tracks… |  | `ref.panel` |
 | Load a reference song… |  | `ref.add` |
 | Remove the reference |  | `ref.remove` |
+| Reference song as a thin line in the Map |  | `ref.line` |
 | Energy arc on / off (loudness, tracks playing and brightness over the song) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
@@ -877,4 +878,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-793 commands.
+794 commands.

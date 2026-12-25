@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
@@ -950,9 +951,9 @@ void testFloating(const std::string& out) {
     check(!up() && A->mapPanel()->hidden() && A->transportRow()->winRect() == bar, "and goes when the pointer leaves");
     move(700, a.H - 2);
     a.settle(0.5);
-    auto press = [&] {  // Hide / Keep, at the right of the song picture
-      const SkRect o = A->overview()->winRect();
-      const float x = o.right() - 26, y = o.top() + 11;
+    auto press = [&] {  // the Map's tab
+      const SkRect o = A->mapHandle()->winRect();
+      const float x = o.centerX(), y = o.centerY();
       move(x, y);
       a.app->pointer({PointerEvent::Down, x, y, 0, 1, 0});
       a.app->pointer({PointerEvent::Up, x, y, 0, 1, 0});

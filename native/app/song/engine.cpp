@@ -20,6 +20,7 @@ namespace {
 EngineFactory gFactory = nullptr;
 bool gSimMeters = false;
 std::string gSimNext;
+std::function<void(double, Meter&)> gSimMaster;
 double gSimTake = 1, gSimEarly = 0;
 std::function<void(const std::string&)> gSimLines;
 std::function<void(const std::string&, double, al::mm::Result&)> gSimMeasure;
@@ -347,6 +348,7 @@ class SimEngine : public Engine {
         }
         for (auto& id : watching) { m.watched.push_back({id, {}}); for (size_t q = 0; q + 1 < m.pcm.size(); q += 2) m.watched.back().second.push_back(m.pcm[q] / 3); }
       }
+      if (i == fIds.size() && gSimMaster) gSimMaster(t, m);
       out.push_back({i < fIds.size() ? fIds[i] : std::string("@master"), m});
     }
     return true;
@@ -551,6 +553,7 @@ class SimEngine : public Engine {
 
 std::unique_ptr<Engine> makeSimEngine() { return std::make_unique<SimEngine>(); }
 void setSimMeters(bool on) { gSimMeters = on; }
+void setSimMaster(std::function<void(double, Meter&)> f) { gSimMaster = std::move(f); }
 void setSimNext(const std::string& how) { gSimNext = how; }
 void setSimTakeSeconds(double s) { gSimTake = s; }
 void setSimEarly(double s, std::function<void(const std::string&)> lines) { gSimEarly = s; gSimLines = std::move(lines); }

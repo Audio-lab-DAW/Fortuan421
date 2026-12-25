@@ -2733,7 +2733,8 @@ int main(int argc, char** argv) {
       auto to = [&](PointerEvent::Kind k, SkPoint p) { const float z = app.ui().zoom(); app.pointer({k, p.x() * z, p.y() * z, 0, 1, 0}); };
       auto& rows = map->chipRows();
       auto lvl = [](bool on) { return on ? 1.f : ui::MapChips::kRest; };
-      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 3 && rows[0]->strength() == lvl(a) && rows[1]->strength() == lvl(b) && rows[2]->strength() == lvl(c); };
+      // the stereo picture, the spectrum, the wave; the song and the levels stay faint in all of this
+      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 5 && rows[3]->strength() == lvl(a) && rows[2]->strength() == lvl(b) && rows[1]->strength() == lvl(c) && rows[0]->strength() == lvl(false) && rows[4]->strength() == lvl(false); };
       const SkRect mr = map->winRect();
       const SkPoint away{r.centerX(), r.bottom() - 8}, tracks{r.centerX(), mr.top() - 200};
       to(PointerEvent::Move, tracks);
@@ -2747,29 +2748,29 @@ int main(int argc, char** argv) {
       to(PointerEvent::Move, away);
       settle(0.5);
       check(seen(0, 0, 0), "Map switches: the lower part of the Map does not bring them up");
-      const SkRect heat = rows[2]->children()[0]->winRect();
+      const SkRect heat = rows[1]->children()[2]->winRect();  // Bars
       to(PointerEvent::Move, {heat.centerX() + 20, heat.bottom() + 15});
       settle(0.5);
       check(seen(0, 0, 1), "Map switches: near the wave's row, that row comes up");
       shot("map-switches-near");
-      const bool h0 = w->heat;
+      const bool h0 = w->barLines;
       to(PointerEvent::Move, heat.center());
       to(PointerEvent::Down, heat.center());
       to(PointerEvent::Up, heat.center());
       settle(0.3);
-      check(w->heat != h0, "Map switches: a click works as before");
+      check(w->barLines != h0, "Map switches: a click works as before");
       to(PointerEvent::Move, away);
       settle(0.5);
-      check(seen(0, 0, 0) && w->heat != h0, "Map switches: they go again and keep what is set");
-      w->heat = h0;
-      const SkRect g = rows[0]->winRect(), sg = rows[1]->winRect();
+      check(seen(0, 0, 0) && w->barLines != h0, "Map switches: they go again and keep what is set");
+      w->barLines = h0;
+      const SkRect g = rows[3]->winRect(), sg = rows[2]->winRect();
       to(PointerEvent::Move, {g.left() + 4, g.centerY()});
       settle(0.5);
       check(seen(1, 0, 0), "Map switches: the stereo picture's own row");
       to(PointerEvent::Move, sg.center());
       settle(0.5);
       check(seen(0, 1, 0), "Map switches: the spectrum's own row");
-      const SkRect dd = rows[2]->children().back()->winRect();  // the waveform style
+      const SkRect dd = rows[1]->children()[1]->winRect();  // the waveform style
       to(PointerEvent::Move, dd.center());
       to(PointerEvent::Down, dd.center());
       to(PointerEvent::Up, dd.center());
@@ -2796,23 +2797,23 @@ int main(int argc, char** argv) {
     // every place and style draws; the choices are kept
     for (int pl = 0; pl < 4; ++pl) {
       w->place = (ui::MapWave::Place)pl;
-      w->style = (ui::MapWave::Style)(pl % 3);
+      w->style = (ui::MapWave::Style)pl;
       w->changed();
       w->playheadMoved();
       settle(0.6);
       const float want = pl == 1 ? 0.5f : pl == 2 ? 0.12f : 0.93f;
       check(std::fabs(w->xOf(A->beatNow()) - w->bounds().width() * want) < 3, std::string("Map wave: playhead ") + ui::MapWave::placeName(pl));
-      shot(std::string("map-wave-") + ui::MapWave::styleName(pl % 3) + "-" + ui::MapWave::placeName(pl));
+      shot(std::string("map-wave-") + ui::MapWave::styleName(pl) + "-" + ui::MapWave::placeName(pl));
     }
     w->zoom = 2.5;
-    w->heat = false;
+    w->barLines = false;
     const std::string kept = map->state();
     map->applyState("1 111 1110 11111 0 0 1.0000");
-    check(w->heat && w->place == ui::MapWave::End && w->zoom == 1 && map->state() != kept, "Map: the starting choices are the old app's");
+    check(w->place == ui::MapWave::End && w->zoom == 1 && map->state() != kept, "Map: the choices of an earlier version are read");
     map->applyState("nonsense");
-    check(w->heat, "Map: a broken saved text changes nothing");
+    check(w->zoom == 1 && !w->barLines, "Map: a broken saved text changes nothing");
     map->applyState(kept);
-    check(map->state() == kept && !w->heat && w->place == ui::MapWave::Off && std::fabs(w->zoom - 2.5) < 1e-6, "Map: switches, place, style and zoom come back");
+    check(map->state() == kept && !w->barLines && w->place == ui::MapWave::Off && std::fabs(w->zoom - 2.5) < 1e-6, "Map: switches, place, style and zoom come back");
     map->applyState("1 111 1110 11111 2 2 1.0000");  // the longest names on the two drop-downs
     settle(0.3);
     shot("map-wave-choices");
