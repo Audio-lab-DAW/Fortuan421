@@ -40,7 +40,7 @@ struct Colibri : Processor {
     RenderContext& c; double sr;
     tape::Ring mem; long long now = 0;                      // now: frames written, the newest one's number (mem.w runs along)
     struct Slot { long long at = -1; float sum = 0, level = 0; int n = 0; } slot[kSlots]; int sl = -1;
-    std::vector<float> hop; int hopLen, hopN = 0; float hopE = 0, dl = 0, dr = 0; long long hops = 0;   // the energy of the top, 32 frames each
+    tape::Hits hits;
     struct Read { double pos = 0, speed = 1, g = 0; bool own = false; };
     struct Bird {
         Read a, b; double x = 1, dx = 1, like = 0; bool on = false, was = false;    // a goes out while b comes in
@@ -57,7 +57,7 @@ struct Colibri : Processor {
     explicit Colibri(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
         mem.make(19.6 * sr);                                 // two bars, four beats of flight and one of a sip at 40 BPM
         for (auto& b : bird) b.keep.make(3.2 * sr);
-        hopLen = sr > 70000 ? 64 : 32; hop.assign((size_t)(mem.size() / hopLen), 0.f);
+        hits.make(mem, sr);
         mix.setTime(12, sr); cut.setTime(20, sr); for (auto& q : pan) q.setTime(30, sr); for (auto& q : in) q.setTime(12, sr);
         for (int& q : pin) q = -1;
         dsp::FracKernel::get(); dsp::sincBank();
@@ -84,24 +84,6 @@ struct Colibri : Processor {
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 14 * 60 / std::max(20.0, double(c.bpm)); }
 
-    float hopAt(long long h) const { return h < 0 || h >= hops || hops - h >= (long long)hop.size() ? 0.f : hop[(size_t)(h % (long long)hop.size())]; }
-    // the strongest hit from frame a to frame b, or -1
-    long long hitIn(long long a, long long b) const {
-        long long best = -1; float most = 2.5f;              // at least 4 dB over all of the 13 ms before: more than the swing of a deep tone
-        auto before = [&](long long h) { float m = 1e-9f; for (int k = 1; k <= 20; k++) m = std::max(m, hopAt(h - k)); return m; };
-        float loud = 1e-9f; for (long long h = a / hopLen; h <= b / hopLen + 24; h++) loud = std::max(loud, hopAt(h));
-        for (long long h = a / hopLen; h <= b / hopLen; h++) {
-            const float e = std::max(hopAt(h), hopAt(h + 1)), was = before(h);
-            if (e > .06f * loud && e / was > most && hopAt(h) > 1.6f * was) { most = std::min(e / was, 400.f) * 1.5f; best = h; }   // a later one only where it is clearly stronger
-        }
-        if (best < 0) return -1;
-        // and in there the frame where it leaves the ground
-        auto rise = [&](long long i) { const unsigned u = (unsigned)i & (unsigned)mem.mask, w = (u - 1) & (unsigned)mem.mask; return std::fabs(mem.l[u] - mem.l[w]) + std::fabs(mem.r[u] - mem.r[w]); };
-        const long long x0 = std::max<long long>(1, best * hopLen - hopLen), x1 = std::min(now, best * hopLen + 2 * hopLen);
-        float m = 0; for (long long i = x0; i < x1; i++) m = std::max(m, rise(i));
-        for (long long i = x0; i < x1; i++) if (rise(i) >= .2f * m) return i;
-        return best * hopLen;
-    }
     double rmsOf(long long a, double len) const {
         double e = 0; const int step = std::max(1, (int)(len / 256)); int n = 0;
         for (int i = 0; i < (int)len; i += step, n++) { const unsigned q = (unsigned)(a + i) & (unsigned)mem.mask; e += (double)mem.l[q] * mem.l[q] + (double)mem.r[q] * mem.r[q]; }
@@ -128,14 +110,14 @@ struct Colibri : Processor {
             long long hitAt = -1;
             for (uint32_t i = 0; i < 10; i++) {
                 const int s = (int)(mixed(h, 11 + i, 3) % kSlots); if (!ripe(s, len) || slot[s].level < least) continue;
-                const long long f = hitIn(slot[s].at - (long long)(.03 * beat), slot[s].at + (long long)(.14 * beat));
+                const long long f = hits.in(mem, now, slot[s].at - (long long)(.03 * beat), slot[s].at + (long long)(.14 * beat));
                 if (to < 0 || (f >= 0 && hitAt < 0)) { to = s; hitAt = f; }
                 if (hitAt >= 0) break;
             }
         }
         b.slotAt = to; b.kept = false; b.copyIn = 0;
         if (to < 0) { b.len = 0; return; }
-        const long long f = hitIn(slot[to].at - (long long)(.03 * beat), slot[to].at + (long long)(.14 * beat));
+        const long long f = hits.in(mem, now, slot[to].at - (long long)(.03 * beat), slot[to].at + (long long)(.14 * beat));
         b.hit = f >= 0; b.start = b.hit ? f : slot[to].at;
         if ((double)(now - b.start) < len + kTail * sr) b.start = now - (long long)(len + kTail * sr);
         b.speed = v; b.len = len; b.back = sp < rev * .5;
@@ -187,8 +169,7 @@ struct Colibri : Processor {
             const long long six = (long long)std::floor(beat * 4 + 1e-6); const int s = (int)(((six % kSlots) + kSlots) % kSlots);
             if (s != sl) { sl = s; slot[s].at = now; slot[s].sum = 0; slot[s].n = 0; slot[s].level = 0; }
             { Slot& q = slot[s]; q.sum += il * il + ir * ir; if (++q.n % 256 == 0) q.level = std::sqrt(q.sum / (2.f * (float)q.n)); }
-            const float a = il - dl, d = ir - dr; dl = il; dr = ir; hopE += a * a + d * d;
-            if (++hopN >= hopLen) { hop[(size_t)(now / hopLen % (long long)hop.size())] = hopE; hops = now / hopLen + 1; hopE = 0; hopN = (int)(now % hopLen); }
+            hits.push(il, ir, now);
             const double lv = std::max(std::fabs((double)il), std::fabs((double)ir));
             env += (lv > env ? fast : rel) * (lv - env); top = std::max(top * forget, env);
             const double pw = .5 * ((double)il * il + (double)ir * ir); if (pw > 1e-7) slow += avg * (std::sqrt(pw) - slow);
