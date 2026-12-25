@@ -743,6 +743,7 @@ float DeckTray::place(float w) {
     Face f = d->actions().face(id);
     if (f.text.empty()) return;
     if (id == "cmd:transport.play") f.text = "Play";
+    if (starts(id, "turn:dev")) f.text = "Knob " + id.substr(8);  // here not the name of what it turns just now
     float tw = 6.2f * (float)f.text.size();
     if (kit) { SkFont t = kit->ui(); t.setSize(11.5f); tw = utf8::width(t, f.text); }
     const float cw = std::ceil(30 + tw);
