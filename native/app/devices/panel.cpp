@@ -1929,6 +1929,7 @@ void DevicePanel::build() {
   YGNodeStyleSetPositionType(corner->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(corner->node(), YGEdgeRight, 1);
   YGNodeStyleSetPosition(corner->node(), YGEdgeBottom, 1);
+  YGNodeStyleSetMaxWidthPercent(corner->node(), 99);  // with a wide font (Windows) the mode button gives way, the row stays in the card
   if (fHost && fHost->modeItems && fS.pad < 0)
     if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // one of a merged device's modes: switch to another
       fModeBtn = corner->add<Button>("", [this] {
@@ -1936,7 +1937,7 @@ void DevicePanel::build() {
         auto items = fHost->modeItems(fS.id);
         if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
       });
-      fModeBtn->height(20);
+      fModeBtn->height(20).shrink(1);
       if (fD.blends()) YGNodeStyleSetMargin(fModeBtn->node(), YGEdgeRight, 6);
       fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
     }
