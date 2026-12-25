@@ -2,7 +2,7 @@
 // Nine ridges of sand, one behind the other: each is the sound that is laid at one moment, its lows at the left and its highs at the
 // right, the newest in front. A new ridge comes 14 times a second while sound passes, and the older ones move back. The sun sideways
 // is Wind (noon: no wind) and its height is Trails; grains fly the way the wind blows. The line across the sand is Sift: what
-// stays below it is sieved out. At rest the ridges stand still, made up from the settings.
+// stays below it is sieved out. Glitter is small crosses of light on the sand. At rest the ridges stand still, made up from the settings.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -29,11 +29,11 @@ SkColor blend(SkColor a, SkColor b, float u) {
 }
 
 struct DuneBox {
-  double sift, trails, wind, slide, drift;
+  double sift, trails, wind, slide, drift, glit;
   bool hold;
   DuneBox(const DeviceDef& d, const DeviceState& st) {
     V v{d, st};
-    sift = clampd(v("sift"), 0, 100) / 100; trails = clampd(v("trails"), 0, 100) / 100; wind = clampd(v("wind"), -800, 800); slide = clampd(v("slide"), 0, 100) / 100; drift = clampd(v("drift"), -12, 12);
+    sift = clampd(v("sift"), 0, 100) / 100; trails = clampd(v("trails"), 0, 100) / 100; wind = clampd(v("wind"), -800, 800); slide = clampd(v("slide"), 0, 100) / 100; drift = clampd(v("drift"), -12, 12); glit = clampd(v("glit"), 0, 100) / 100;
     { const std::string h = v.text("hold", "0"); hold = h == "1" || h == "true"; }
   }
   SkPoint sun() const { return {(kSunL + kSunR) / 2 + (kSunR - kSunL) / 2 * (float)(wind / 800), kSunB - (kSunB - kSunT) * (float)trails}; }
@@ -98,6 +98,22 @@ void grains(SkCanvas* c, SkSize z, const DuneBox& M, double t, float open) {
   c->restore();
 }
 
+// Glitter: grains that catch the sun, each for a moment, more of them the higher the dial
+void sparks(SkCanvas* c, const DuneBox& M, double t, float open) {
+  if (M.glit <= 0 || open <= .02f) return;
+  const int many = 4 + (int)std::lround(18 * M.glit);
+  for (int i = 0; i < many; ++i) {
+    const double turn = t * 1.6 + i * .61803, nth = std::floor(turn);
+    const float u = (float)(turn - nth), lit = std::exp(-u * 5) * open;  // bright at once, then gone
+    if (lit < .06f) continue;
+    const int k = (int)std::fmod(nth * 53 + i * 97, 9973);
+    const float x = 10 + (float)((k * 71) % 997) / 997 * (kWide - 20), y = kSandT + 8 + (float)((k * 29) % 991) / 991 * (kSandB - kSandT - 22), l = 2 + 4.5f * lit;
+    const SkPaint p = stroke(withAlpha(kSun, .25f + .75f * lit), 1.4f);
+    c->drawLine(x - l, y, x + l, y, p);
+    c->drawLine(x, y - l, x, y + l, p);
+  }
+}
+
 void sunDisc(SkCanvas* c, const DuneBox& M, float warm) {
   const SkPoint s = M.sun();
   c->drawCircle(s, 17, fill(withAlpha(kSun, .1f + .16f * warm)));
@@ -120,6 +136,7 @@ void dunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < kRows; ++i) r[(size_t)i] = M.made(i);
   sand(c, z, r, 0);
   grains(c, z, M, .4, 1);
+  sparks(c, M, .4, 1);
   sieve(c, M);
 }
 
@@ -145,6 +162,7 @@ void duneMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   sunDisc(c, M, k.warm);
   sand(c, z, k.r, 0);
   grains(c, z, M, t, .3f + .7f * k.warm);
+  sparks(c, M, t, std::min(1.f, 1.6f * k.warm));
   sieve(c, M);
 }
 

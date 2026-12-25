@@ -52,7 +52,7 @@ You can adjust Keystone's two signature controls straight on the live display (a
 - **Early** (`0 to 100 %`, engine default `25 %`, opening preset `20 %`): level of the 8 stereo early reflections that arrive right after **Pre-delay** without passing through the spectral key mask. Higher settings (`40–70 %`) give tight, realistic room presence; lower settings (`0–15 %`) emphasize the pure, floating spectral tail.
 
 ### `Key` tab
-- **Key's notes** (`Stay` / `Go`): with **Stay** only the notes of the key ring on. **Go** is the other way round: the key's notes are taken out of the reverb, narrow and deep, so whatever plays them stays clear in front of a big space. **Strength** is then how deep they are cut and **Width** how far around each note (up to 45 ct). A click on the word *Keeps* or *Takes out* under the picture changes it too. Presets: **Out of the way**.
+- **Key's notes** (`Stay` / `Go`): with **Stay** only the notes of the key ring on. **Go** is the other way round: the key's notes are taken out of the reverb, narrow and deep, so whatever plays them stays clear in front of a big space. What is left is brought up by as much as 12 dB, so it is as loud as the whole reverb would be. **Strength** is then how deep they are cut and **Width** how far around each note (up to 45 ct). A click on the word *Keeps* or *Takes out* under the picture changes it too. Presets: **Out of the way**.
 - **Strength** (`0 to 100 %`, engine default `80 %`, opening preset `85 %`): how strongly Keystone turns down frequencies that fall outside the allowed notes.
   - **`0 %`**: mask bypassed — acts as a lush, unmasked hall reverb.
   - **`50–75 %`**: gentle harmonic tidying that preserves natural room colour while softening clashes.
