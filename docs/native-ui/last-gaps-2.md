@@ -40,8 +40,8 @@ The 80 command ids still missing after task NGP3 (docs/native-ui/last-gaps.md), 
   (audio.dualPath: the selected track goes to the engine's `played` list), `view.autozoom` (arrange.autozoom: the
   selected track's row 2.6 times as tall).
 
-Not wired yet (stored only): Extra light and half resolution change nothing on screen; MPE, pressure, MIDI In/Out and the
-take mode wait for MIDI input in the native app (controllers, PR 1053).
+Not wired yet (stored only): Extra light and half resolution change nothing on screen. MPE, pressure and MIDI In / Out
+work since update 1.856: controllers.md, "MPE, pressure and the MIDI lights".
 
 Test: `build/fortuan_native_ngp7_test --out DIR` (113 checks, about 30 s: the album renders the song twice).
 

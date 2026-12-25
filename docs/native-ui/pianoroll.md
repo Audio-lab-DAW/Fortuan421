@@ -249,11 +249,10 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
 - Keys: the white keys and the key's own rows say their names from 8.5 points on, lower rows only the root (C without a key).
   In a key: its rows have a lamp at the right edge, the root is amber, the others are dim.
 - Ruler (`RUL0`..`RUL`), two rows. `RUL0`..`LOOPB`: bar numbers and the loop, exactly as on the arrangement's ruler (Ilja, 25 Dec
-  2026: looping here is "the same as looping inside of the arrangement with the yellow"): a yellow band with dark numbers, grey
-  while off, diagonal lines beside it. Drag sideways = a new loop, an end = longer or shorter, the band = move it, a click on
+  2026: looping here is "the same as looping inside of the arrangement with the yellow"): the look is in arrangement.md, "The loop". Drag sideways = a new loop, an end = longer or shorter, the band = move it, a click on
   it = on / off, right-click = off, then gone; a click elsewhere = the play position, double-click = play from there; Shift or
   Alt = off the grid (the note editor's own grid). Both rulers use `arrange/loop_hand.{h,cpp}` (`LoopHand`, `drawLoopBand`,
-  `drawLoopHatch`); a loop inside the clip also has thin lines and darker sides behind the notes (`drawLoopEnds`).
+  `drawLoopHatch`); a loop inside the clip also has a hairline at each end behind the notes (`drawLoopEnds`).
 - `LOOPB`..`RUL`: chord names (click = hear it, right-click = the chord menu), a sideways drag draws a loop here too, and at the
   foot the clip as a line = what of the notes it plays. The line's ends (`brace()`), in a clip also the ends of its name strip,
   drag the clip's end and start (`Song::setClipEdges`, repeats together, a launcher loop only its end), one undo step, Alt = off

@@ -87,6 +87,10 @@ struct DeviceHost {
   std::function<bool(SkRect&)> gridFrame;
   std::function<GridLook*()> gridLook;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
+  // a modulator's own dials (song/mod_dials.h ids): the same three
+  std::function<ui::DialLook(const std::string& pid)> modLook;
+  std::function<int(const std::string& pid, double n, int phase)> modTouch;
+  std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> modMenu;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
@@ -338,6 +342,12 @@ class DevicePanel : public ui::View {
   const DeviceState& state() const { return fS; }
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
+  // note lengths on ms and Hz dials (note_lengths.h), in beats; from the dial's right-click menu
+  void setNote(const std::string& k, double beats);
+  void freeNote(const std::string& k);            // stop following the tempo, the number stays
+  double noteHeld(const std::string& k) const;    // 0 = none
+  std::string valueText(const ParamDef& q, float t) const;  // "1/8D" while held, else the number
+  void setBand(const std::string& k, double v);   // a dial of the Pro EQ's picked band ("band.f")
   void applyPreset(int i);  // the device's own list first, then the user's own presets
   void showPad(int pad);    // Drum kit: the dials show this pad (the song has it as the selected one already)
   int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
@@ -563,6 +573,7 @@ class DevicePanel : public ui::View {
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};
+  std::map<std::string, double> fRcNl;  // the note lengths the Remote Controls read out
   int fRcPage = 0, fRcMap = -1;
   bool fRcOpen = false, fRcDirty = false;
   View* fEqBox = nullptr;

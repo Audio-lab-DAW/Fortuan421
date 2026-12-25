@@ -194,11 +194,14 @@ int main(int argc, char** argv) {
     q.fRight = std::min(1440.f, A->metroPop()->winRect().right() + 240);
     r.png(out + "/" + name + ".png", q);
   };
-  // taps on a spot, `ms` apart by the wall clock (drawing between them takes its own time)
+  // taps on a spot, `ms` apart by the wall clock (drawing between them takes its own time). A machine too busy to keep that
+  // pace taps later: the tempo the taps really had comes back
   auto taps = [&](SkPoint at, int n, int ms) {
-    auto t = std::chrono::steady_clock::now();
+    auto t = std::chrono::steady_clock::now(), first = t, last = t;
     for (int i = 0; i < n; ++i) {
       std::this_thread::sleep_until(t);
+      last = std::chrono::steady_clock::now();
+      if (!i) first = last;
       PointerEvent e;
       e.x = at.x(); e.y = at.y(); e.button = 0; e.clicks = 1;
       e.kind = PointerEvent::Move; r.app->pointer(e);
@@ -207,6 +210,7 @@ int main(int argc, char** argv) {
       t += std::chrono::milliseconds(ms);
     }
     r.frames(6);
+    return 60.0 * (n - 1) / std::chrono::duration<double>(last - first).count();
   };
   const bool was = A->cmdOn("transport.metronome");
   P.set("midi.clickAdvanced", frame::Json(false));
@@ -275,8 +279,8 @@ int main(int argc, char** argv) {
     ui::View* v = part("tap");
     const double bpm0 = S->bpm;
     const size_t layers0 = r.app->ui().layers().size();
-    taps(mid(v), 4, 400);
-    check(std::fabs(S->bpm - 150) < 12 && S->bpm == std::round(S->bpm), "the tap pad: four taps 0.4 s apart set about 150 BPM, a whole number (" + std::to_string(S->bpm) + ")");
+    const double tapped = taps(mid(v), 4, 400);
+    check(std::fabs(S->bpm - tapped) < 12 && S->bpm == std::round(S->bpm), "the tap pad: four taps 0.4 s apart set about 150 BPM, a whole number (" + std::to_string(S->bpm) + ", tapped " + std::to_string(tapped) + ")");
     check(r.app->ui().layers().size() == layers0 && A->metroPop(), "the menu stays open and no notice comes while tapping there");
     shot("2-tapped");
     A->setBpm(bpm0);
@@ -383,8 +387,8 @@ int main(int argc, char** argv) {
       check(!mr.intersects(T->winRect()), "the menu does not cover the tempo: the taps show there");
       r.frames(20);
       r.png(out + "/5-tempo-menu.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 10, mr.right() + 200, A->transportRow()->winRect().bottom()));
-      taps(row, 4, 500);
-      check(std::fabs(S->bpm - 120) < 8 && S->bpm == std::round(S->bpm), "its first row is Tap tempo: four clicks half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ")");
+      const double tapped = taps(row, 4, 500);
+      check(std::fabs(S->bpm - tapped) < 8 && S->bpm == std::round(S->bpm), "its first row is Tap tempo: four clicks half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ", tapped " + std::to_string(tapped) + ")");
       check(std::fabs(A->tempoField()->value() - S->bpm) < 1e-6, "the number in the bar shows the tapped tempo at once (" + std::to_string(A->tempoField()->value()) + ")");
       { const auto ls = r.app->ui().layers(); check(std::find(ls.begin(), ls.end(), menu) != ls.end(), "and the menu stays open for the next tap"); }
       r.png(out + "/6-tempo-menu-tapped.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 60, mr.right() + 200, A->transportRow()->winRect().bottom() + 4));

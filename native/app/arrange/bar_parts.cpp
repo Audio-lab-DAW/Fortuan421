@@ -258,8 +258,8 @@ constexpr float kLoopGap = 1.9f;  // the free piece in front of the arrow
 
 LoopButton::LoopButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
   showText = false;
-  litTop = ArrRuler::kLoop;
-  onInk = ArrRuler::kLoopInk;
+  litTop = loopCol();
+  onInk = loopInk();
 }
 
 void LoopButton::passAt(double pass, int turns) {
@@ -277,6 +277,8 @@ void LoopButton::passAt(double pass, int turns) {
 }
 
 void LoopButton::paint(SkCanvas* c, const Ctx& x) {
+  litTop = loopCol();  // Settings may have changed it
+  onInk = loopInk();
   WebButton::paint(c, x);
   const bool on = onFn ? onFn() : fOn, flat = x.th.flat;
   const SkRect b = bounds();

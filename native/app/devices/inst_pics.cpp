@@ -1403,7 +1403,9 @@ bool penReset(const DeviceDef& d, DeviceState& s, const PicUi& u, std::vector<st
   return true;
 }
 
-void setPicTempo(double bpm) { if (bpm > 1) gBpm = bpm; }
+static bool gBpmMoves = false;
+void setPicTempo(double bpm, bool moves) { if (bpm > 1) gBpm = bpm; gBpmMoves = moves; }
 double picTempo() { return gBpm; }
+bool picTempoMoves() { return gBpmMoves; }
 
 }  // namespace fn::dev

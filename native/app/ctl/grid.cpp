@@ -310,9 +310,9 @@ void Grid::trackButton(char what, int i) {
   if (t < 0) return;
   const CTrack c = fM.tracks()[t];
   if (what == 's') fM.selectTrack(t);
-  else if (what == 'a') { if (!c.group) fM.setArm(t, !c.arm); }
+  else if (what == 'a') { if (!c.group) fM.pressArm(t, false); }
   else if (what == 'm') fM.setMute(t, !c.mute);
-  else fM.setSolo(t, !c.solo);
+  else fM.pressSolo(t, false);
 }
 
 bool Grid::message(const uint8_t* b, size_t len) {

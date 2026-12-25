@@ -19,6 +19,7 @@ namespace fn::splice {
 struct PageHost {
   std::function<void(const std::string& path)> hear;
   std::function<void()> hush;
+  std::function<int()> sounding;                          // the number of the sound heard now, -1 = none
   std::function<bool()> listen;                           // one click plays a sound that is here
   std::function<void(bool)> setListen;
   std::function<void(const std::string& path)> addAudio;  // on the selected track, at the playhead
@@ -67,6 +68,7 @@ class SplicePage : public ui::View {
   void options();
   void web(const Sound& s);
   void use(int row);
+  void hear(const std::string& path);
   void picked();
   void load();
   void save();

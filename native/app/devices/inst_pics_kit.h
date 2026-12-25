@@ -220,6 +220,7 @@ inline double throat(double hz) {  // how loud a sung vowel is over its frequenc
 namespace fxc {
 constexpr SkColor kAmber = 0xffffb454, kSoft = 0xff8fb4ff, kTone = 0xff3ecf8e;
 constexpr SkColor kBand[3] = {0xffff7b6b, 0xfff5c84c, 0xff4cc9f0};
+constexpr SkColor kRod[8] = {0xfff06a5a, 0xfff28b4b, 0xfff2b34b, 0xffc9cf55, 0xff62c98a, 0xff46bcc9, 0xff5b92f0, 0xffa583f5};  // colour: eight parts of the sound, bass to air (Abacus)
 }  // namespace fxc
 
 }  // namespace fn::dev::pic

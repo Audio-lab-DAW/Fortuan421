@@ -222,6 +222,7 @@ const BarLine kBar[] = {
     line(),
     item("Mute", "track.mute"),
     item("Solo", "track.solo"),
+    item("Solo: Add This Track", "track.soloOther"),
     item("Solo Only This, and Back", "track.soloOnly"),
     item("Clear Every Solo", "track.clearSolos"),
     item("Arm for Recording", "rec.arm"),
@@ -239,6 +240,8 @@ const BarLine kBar[] = {
     item("Lattice", "fx.latt.add"),
     item("Prism", "fx.prism.add"),
     item("Synapse", "fx.snps.add"),
+    item("Tide", "fx.tide.add"),
+    item("Abacus", "fx.abac.add"),  // creative devices, group Time
     line(),
     item("Device from a File…", "device.import"),
     end(),

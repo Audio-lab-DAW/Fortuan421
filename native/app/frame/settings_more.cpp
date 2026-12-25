@@ -77,12 +77,14 @@ const std::vector<std::string> kModKeys = {"ctrl|Cmd", "alt|Option", "shift|Shif
 // Ilja, 23 Dec 2026: one key, not two; Control is the one that is free on a Mac
 const std::vector<std::string> kOtherKeys = {"control|Control", "ctrl+shift|Cmd + Shift", "alt+shift|Option + Shift", "none|None"};
 const char* const kOtherKey = "control";
+#define MODNAME "Cmd"
 const char* const kOtherSay = "Hold the key and scroll or pinch: only wider when the style is Like a picture, like a picture when it is Wider only. "
                               "If Control + scroll zooms the whole screen, switch that off in System Settings, Accessibility, Zoom";
 #else
 const std::vector<std::string> kModKeys = {"ctrl|Ctrl", "alt|Alt", "shift|Shift", "ctrl+shift|Ctrl + Shift", "alt+shift|Alt + Shift", "none|None"};
 const std::vector<std::string> kOtherKeys = kModKeys;
 const char* const kOtherKey = "ctrl+shift";
+#define MODNAME "Ctrl"
 const char* const kOtherSay = "Hold the keys and scroll: only wider when the style is Like a picture, like a picture when it is Wider only";
 #endif
 
@@ -212,6 +214,21 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "help.checkUpdates", b);
     after(t, "help.benchmark", c);
   }
+  // ---- Ilja, 25 Dec 2026: six things the other DAWs' settings had and Fortuan could not do
+  front(t, "arrange", {
+    H("Stop, solo and record"),
+    C("arrange.stop", "After Stop, Play goes on from", "start", {"start|Where it started", "stay|Where it stopped"},
+      "Where it started: every Play begins at the same place until you click somewhere else. Where it stopped: like a pause", "stop return to start pause playhead position resume continue"),
+    T("arrange.soloOne", "Solo one track at a time", true, "A click on Solo takes the other solos off. Hold " MODNAME " to keep them. Off: the other way round", "exclusive solo ableton"),
+    T("arrange.armOne", "Arm one track at a time", true, "A click on the record button disarms the other tracks. Hold " MODNAME " to keep them armed. Off: the other way round", "exclusive arm record enable ableton"),
+    H("New clips"),
+    T("arrange.edgeFades", "Short fades at clip edges", true, "A few milliseconds, against clicks where a clip cuts into its recording. For new clips; for older ones: right-click the clip", "auto fade click pop declick crossfade"),
+    T("arrange.autoWarp", "New clips warp by themselves", false, "Loops and songs you add follow the song's tempo with their beats on the grid. Sounds without a steady beat stay as they are", "auto warp stretch tempo sync loop"),
+  });
+  after(t, "rec.early", C("rec.bits", "Bit depth of recordings", "24", {"16|16", "24|24", "32|32 float"},
+    "24 suits every sound card. 16 makes small files. 32 float keeps every bit of a sound card that records in floating point, in much larger files", "bit depth resolution quality record float"));
+  after(t, "look.noteContrast", C("look.middleC", "Middle C is called", "3", {"3|C3", "4|C4"},
+    "Only the names change, never the sound. C3 as in Ableton Live, C4 as in Pro Tools and most music books", "octave note names c3 c4 yamaha roland"));
   // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings
   {
     after(t, "arrange.snap", T("arrange.snapDots", "Snap automation points", true, "Off: a point goes exactly where you drop it", "automation dots magnetic"));
@@ -224,6 +241,10 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps the sound of", "mix", {"mix|The mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
     R s; s.kind = R::Action; s.id = "midi.sync"; s.label = "MIDI clock and time code…"; s.hint = "Send the tempo to other gear, or follow it"; s.keywords = "sync external mtc midi clock drum machine synchronise";
     R o; o.kind = R::Action; o.id = "osc.panel"; o.label = "OSC remote control…"; o.hint = "From a phone, a tablet or another program on the same network"; o.keywords = "osc touchosc remote network";
+    // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)
+    after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two small lights in the transport bar while a MIDI device is on: something came in, something went out", "midi activity display indicator input output monitor"));
+    after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
+    after(t, "midi.pushHold", T("midi.mpe", "MPE input", false, "For keyboards and pads on which every finger bends and presses its own note, such as Seaboard, LinnStrument or Osmose. Built-in instruments follow every finger; slide is not played yet", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend"));
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));
@@ -242,6 +263,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
     tools.hint = "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like";
     tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
+    R deck; deck.kind = R::Action; deck.id = "deck.page"; deck.label = "Macro devices…"; deck.options = {"Open"};
+    deck.hint = "What the keys and dials of a Stream Deck, a Loupedeck or another macro device do. It is found when you plug it in";
+    deck.keywords = "stream deck elgato loupedeck razer stream controller mirabox ajazz logitech mx creative console tourbox contour shuttle x-keys powermate macro pad keypad dial knob";
     t.push_back({"keys", "Shortcuts", {
       H("Your keyboard"),
       C("keys.set", "Shortcuts like", "fortuan", sets, "The keys of the program you know, on the Mac and on Windows. Keys you set yourself stay as they are",
@@ -250,6 +274,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       m,
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
+      H("Macro devices"),  // frame/settings_decks.cpp
+      deck,
     }});
   }
 }

@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 
+#include "arrange/loop_hand.h"
 #include "core/safe_text.h"
 #include "core/ui/flat.h"
 #include "frame/settings_look.h"
@@ -252,6 +253,19 @@ void phShield(const P& p, float X, SkColor col) {
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, col, 1, false, true);
 }
+// the loop in the ruler: its band from a to b, filled up to `at`, a flag at each end (arrange/loop_hand.cpp)
+void loopBand(const P& p, float a, float b, float at, SkColor col) {
+  p.box(a, -12, b - a, 5, p.dim(col, 0.25f), 0);
+  p.box(a, -12, at - a, 5, p.dim(col, 0.65f), 0);
+  p.poly({{a, -12}, {a + 4, -12}, {a + 1, -9}, {a + 1, -7}, {a, -7}}, p.dim(col, 1), 1, true);
+  p.poly({{b, -12}, {b - 4, -12}, {b - 1, -9}, {b - 1, -7}, {b, -7}}, p.dim(col, 1), 1, true);
+}
+void loopColour(const P& p, const char* id) {
+  phBase(p);
+  const SkColor col = loopColOf(id);
+  loopBand(p, -14, 14, 3, col);
+  for (float X : {-13.5f, 13.5f}) p.line(X, -7, X, 12, p.dim(col, 0.8f), 1);
+}
 void phPart(const P& p, int k) {
   const SkColor w = p.hi;
   phBase(p, k != 3 && k != 7);
@@ -288,9 +302,9 @@ void phPart(const P& p, int k) {
       p.dot(11, -1, 3.2f, p.rec);
       break;
     case 5:  // the loop: the marker shows up at its start
-      p.box(-12, -12, 22, 4.5f, 0xffd6a92e, 2);
-      p.line(7, -12, 7, 12, 0xffecc95c, 1.5f);
-      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(0xffecc95c, 0.8f), 1.3f);
+      loopBand(p, -12, 10, 7, loopCol());
+      p.line(7, -12, 7, 12, loopHi(), 1.5f);
+      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(loopHi(), 0.8f), 1.3f);
       p.arrow(4, 9, -9, 9, p.acc);
       break;
     case 6:  // the start mark
@@ -510,6 +524,13 @@ const std::map<std::string, Entry>& table() {
       {"rec.punch", {"Punch in and out", [](const P& p) { p.line(-16, 0, 16, 0, p.lo, 1.6f); p.box(-7, -4, 14, 8, p.rec, 1.5f); p.line(-8, -9, -8, 9, p.hi, 1.4f); p.line(8, -9, 8, 9, p.hi, 1.4f); }}},
       {"rec.fixed", {"Stop by itself", [](const P& p) { p.box(-16, -4, 20, 8, p.rec, 1.5f); p.line(5, -9, 5, 9, p.hi, 1.4f); p.box(10, -3.5f, 7, 7, p.hi, 1); }}},
       {"automation.simplify", {"Simplify moves", [](const P& p) { p.wave(-17, 17, -5, 2, 5, p.dim(p.lo, 0.7f), 1.1f); p.poly({{-15, 8}, {-3, 1}, {5, 6}, {15, 0}}, p.acc, 1.5f); p.dot(-15, 8, 2, p.acc); p.dot(-3, 1, 2, p.acc); p.dot(5, 6, 2, p.acc); p.dot(15, 0, 2, p.acc); }}},
+      {"arrange.stop", {"After Stop", [](const P& p) { p.box(-13, 1, 22, 5, p.trk, 1.5f); p.line(10, -9, 10, 9, p.hi, 1.5f); p.arc(-1.5f, -2, 10, 215, 110, p.acc, 1.5f); p.arrow(-8, -9, -11, -6, p.acc, 3, 1.5f); }}},
+      {"arrange.soloOne", {"Solo one at a time", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-16, -10 + i * 7.5f, 32, 5.5f, p.dim(p.lo, 0.45f), 1.5f); p.box(7, -9.2f + i * 7.5f, 7, 4, i == 1 ? p.acc : p.dim(p.lo, 0.8f), 1); } }}},
+      {"arrange.armOne", {"Arm one at a time", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-16, -10 + i * 7.5f, 32, 5.5f, p.dim(p.lo, 0.45f), 1.5f); p.dot(10.5f, -7.2f + i * 7.5f, 2.3f, i == 1 ? p.rec : p.dim(p.lo, 0.8f)); } }}},
+      {"arrange.edgeFades", {"Fades at clip edges", [](const P& p) { p.poly({{-16, 7}, {-12, -7}, {12, -7}, {16, 7}}, p.dim(p.trk, 0.45f), 1, true); p.poly({{-16, 7}, {-12, -7}}, p.acc, 1.6f); p.poly({{12, -7}, {16, 7}}, p.acc, 1.6f); p.wave(-11, 11, 0, 4, 3, p.hi, 1.2f); }}},
+      {"arrange.autoWarp", {"Warp new clips", [](const P& p) { for (int i = 0; i < 4; ++i) p.line(-15 + i * 10, -10, -15 + i * 10, 10, p.dim(p.lo, 0.7f), 1); p.wave(-15, 15, 0, 5, 3, p.trk, 1.5f); for (int i = 0; i < 4; ++i) p.poly({{-18.f + i * 10, -10}, {-12.f + i * 10, -10}, {-15.f + i * 10, -6}}, p.org, 1, true); }}},
+      {"rec.bits", {"Bit depth", [](const P& p) { static const float h[] = {2, 5, 8, 6, 3, -2, -5, -8, -6, -3}; for (int i = 0; i < 10; ++i) p.box(-16 + i * 3.2f, h[i] > 0 ? -h[i] : 0, 2.6f, std::fabs(h[i]), p.acc, 0.5f); p.line(-17, 0, 17, 0, p.lo, 1); }}},
+      {"look.middleC", {"Middle C", [](const P& p) { p.box(-15, -9, 30, 18, p.face, 2); for (int i = 1; i < 5; ++i) p.line(-15 + i * 6, -9, -15 + i * 6, 9, p.dsp, 1); p.box(-2.6f, 0.5f, 5.2f, 8, p.acc, 1); for (int i : {1, 2, 4}) p.box(-17 + i * 6, -9, 4, 10, p.dsp, 0.8f); }}},
       {"arrange.snapEdges", {"Clip edges and loop too", [](const P& p) { p.box(-17, -8, 16, 6, p.trk, 1.5f); p.box(1, 2, 15, 6, p.org, 1.5f); p.line(0, -11, 0, 11, p.acc, 1.3f); }}},
       {"arrange.snapRelative", {"Keep the offset", [](const P& p) { for (int i = 0; i < 3; ++i) p.line(-14 + i * 14, -10, -14 + i * 14, 10, p.dim(p.lo, 0.7f), 1); p.box(-11, -7, 9, 5, p.dim(p.trk, 0.5f), 1.5f); p.box(3, 2, 9, 5, p.trk, 1.5f); p.arrow(-8, 0, 1, 0, p.hi, 2.2f, 1.1f); }}},
       {"arrange.snapDots", {"Automation points too", [](const P& p) { for (int i = 0; i < 3; ++i) p.line(-12 + i * 12, -10, -12 + i * 12, 10, p.dim(p.lo, 0.7f), 1); p.poly({{-12, 5}, {0, -5}, {12, 2}}, p.acc, 1.5f); p.dot(-12, 5, 2.4f, p.acc); p.dot(0, -5, 2.4f, p.acc); p.dot(12, 2, 2.4f, p.acc); }}},
@@ -517,6 +538,9 @@ const std::map<std::string, Entry>& table() {
       {"arrange.tempoLane", {"Tempo lane", [](const P& p) { p.poly({{-16, 0}, {-4, 0}, {4, -7}, {16, -7}}, p.unit, 1.6f); p.dot(-4, 0, 2.2f, p.unit); p.dot(4, -7, 2.2f, p.unit); p.box(-16, 5, 32, 4, p.dim(p.trk, 0.6f), 1.5f); }}},
       {"arrange.sections", {"Sections and markers", [](const P& p) { p.box(-17, -8, 10, 6, p.acc, 1.5f); p.box(-6, -8, 13, 6, p.org, 1.5f); p.box(8, -8, 9, 6, p.ok, 1.5f); p.box(-17, 1, 34, 3.4f, p.dim(p.lo, 0.7f), 1); p.box(-17, 6, 34, 3.4f, p.dim(p.lo, 0.7f), 1); }}},
       {"browser.listen", {"Play clicked samples", [](const P& p) { p.wave(-17, 3, 0, 6, 3, p.trk, 1.6f); p.poly({{8, -6}, {17, 0}, {8, 6}}, p.ok, 1, true); }}},
+      {"midi.mpe", {"MPE input", [](const P& p) { for (int i = 0; i < 3; ++i) { const float x = -11 + i * 11.f, y = i == 1 ? -4.f : i ? 3.f : 5.f; p.line(x, 11, x, y, p.lo, 1.4f); p.dot(x, y, 3.2f, i == 1 ? p.acc : p.hi); } p.arc(0, -4, 8, -150, 120, p.acc, 1.4f); }}},
+      {"midi.pressure", {"Pressure", [](const P& p) { p.box(-13, 4, 26, 6, p.face, 2); p.arrow(0, -11, 0, 1, p.acc, 3.2f); }}},
+      {"view.midiio", {"MIDI lights", [](const P& p) { p.line(-12, -5, 2, -5, p.hi, 1.8f); p.line(-12, 5, 2, 5, p.lo, 1.8f); p.dot(10, -5, 3.4f, p.ok); p.dot(10, 5, 3.4f, p.dim(p.lo, 0.6f)); }}},
       {"midi.sync", {"MIDI clock…", [](const P& p) { p.ring(-7, 0, 8, p.hi, 1.5f); p.line(-7, 0, -7, -5, p.acc, 1.5f); p.line(-7, 0, -3.5f, 2, p.acc, 1.5f); p.arrow(5, -3, 16, -3, p.ok, 2.8f); p.arrow(16, 4, 5, 4, p.lo, 2.8f); }}},
       {"osc.panel", {"OSC remote…", [](const P& p) { p.frame(-16, -10, 12, 20, p.hi, 2.5f); p.line(-12, 6.5f, -8, 6.5f, p.lo, 1.4f); for (int i = 0; i < 3; ++i) p.arc(-2, 0, 5 + i * 5.f, -40, 80, p.dim(p.acc, 1 - i * 0.25f), 1.5f); }}},
       {"help.assistant", {"Assistant", [](const P& p) { p.box(-15, -9, 30, 15, p.face, 4); p.poly({{-8, 5}, {-8, 11}, {-2, 5}}, p.face, 1, true); for (int i = 0; i < 3; ++i) p.dot(-7 + i * 7, -1.5f, 1.8f, i == 1 ? p.acc : p.hi); }}},
@@ -554,6 +578,9 @@ const std::map<std::string, Entry>& table() {
       {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
       {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
       {"arrange.phRecLook", {"Recording", [](const P& p) { phPart(p, 4); }}},
+      {"arrange.loopColor=yellow", {"Yellow", [](const P& p) { loopColour(p, "yellow"); }}},
+      {"arrange.loopColor=grey", {"Light grey", [](const P& p) { loopColour(p, "grey"); }}},
+      {"arrange.loopColor=blue", {"Bright blue", [](const P& p) { loopColour(p, "blue"); }}},
       {"arrange.phLoopLook", {"Loop", [](const P& p) { phPart(p, 5); }}},
       {"arrange.phStartMark", {"Start mark", [](const P& p) { phPart(p, 6); }}},
       {"arrange.phCountIn", {"Count-in", [](const P& p) { phPart(p, 7); }}},
@@ -782,7 +809,6 @@ const std::map<std::string, std::string>& briefs() {
       {"audio.ceiling", "Limiter holds at"},
       {"automation.mode", "Moving a control"},
       {"automation.glide", "Touch glides back"},
-      {"capture.sound", "Keep sound of"},
       {"project.newTemplate", "Starts from"},
       {"midi.capGap", "Phrase ends after"},
       {"midi.pushHold", "Push hold time"},

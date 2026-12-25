@@ -205,6 +205,27 @@ int main() {
         bool eq = !CTL.empty(); for (auto& c : CTL) { bool f = false; for (auto& d : c1) if (d.f == c.f) { f = true; eq &= std::fabs(d.v - c.v) < 1e-12 && d.kind == 3; } eq &= f; }
         ok(eq, "note lfo by chance on the song's beat: the same steps after a start in the middle");
     }
+    {   // Tide Notes
+        const std::string sea = "\"rate\":\"1/16\",\"sync\":\"1 bar\",\"psync\":\"2 bars\",\"floats\":8,\"most\":2,\"kp\":2741";
+        const auto a = ons(run(fx("ntide", sea), N(60, 0, 15.9), 17)); bool key = !a.empty(); int lo = 127, hi = 0; double soft = 1, loud = 0;
+        for (auto& x : a) { key &= (2741 >> (x.p % 12)) & 1; lo = std::min(lo, x.p); hi = std::max(hi, x.p); soft = std::min(soft, x.v); loud = std::max(loud, x.v); }
+        ok(a.size() > 20 && key && hi - lo >= 7, "tide notes: a held key becomes a melody in C major (" + std::to_string(a.size()) + " notes, " + std::to_string(lo) + " to " + std::to_string(hi) + ")");
+        ok(loud - soft > .08, "tide notes: higher water plays louder");
+        std::vector<Got> b1, b2; for (auto& x : a) { if (x.f < 8 * FPB) b1.push_back(x); else if (x.f < 16 * FPB) { Got y = x; y.f -= (long)(8 * FPB); b2.push_back(y); } }
+        ok(same(b1, b2, 2), "tide notes: after both waves are round, the same notes again");
+        const auto all = run(fx("ntide", sea + ",\"hold\":0"), N(60, 0, 15.9), 17), small = run(fx("ntide", sea), N(60, 0, 15.9), 17, 0, 32);
+        ok(balanced(all) && same(ons(small), a, 2), "tide notes: every note ends, and blocks of 32 play the same");
+        ok(same(ons(run(fx("ntide", sea), N(60, 0, 15.9), 17, 6), 6.5), ons(run(fx("ntide", sea), N(60, 0, 15.9), 17), 6.5), 2), "tide notes: a start in the middle plays the same notes");
+        ok(ons(run(fx("ntide", sea), "", 8)).empty() && ons(run(fx("ntide", sea + ",\"alone\":true"), "", 8)).size() > 10, "tide notes: silent without a key, unless it plays by itself");
+        const auto dry = ons(run(fx("ntide", sea + ",\"level\":-100"), N(60, 0, 15.9), 16)), wet = ons(run(fx("ntide", sea + ",\"level\":-100,\"stones\":100,\"calm\":4"), N(60, 0, 15.9), 16));
+        ok(dry.empty() && !wet.empty(), "tide notes: a key's stone wakes calm water (" + std::to_string(wet.size()) + " notes)");
+        const auto ch = ons(run(fx("ntide", sea + ",\"src\":\"chords\",\"tl\":[0,145,8,548]"), N(60, 0, 15.9), 16)); bool c1 = true, c2 = true;
+        for (auto& x : ch) (x.f < 8 * FPB - 4 ? c1 : c2) &= ((x.f < 8 * FPB - 4 ? 145 : 548) >> (x.p % 12)) & 1;
+        ok(c1 && c2 && !ch.empty(), "tide notes: they follow the chord lane");
+        const auto held = ons(run(fx("ntide", sea + ",\"src\":\"held\""), N(60, 0, 7.9) + "," + N(63, 0, 7.9) + "," + N(67, 0, 7.9), 8)); bool in = !held.empty();
+        for (auto& x : held) in &= x.p % 12 == 0 || x.p % 12 == 3 || x.p % 12 == 7;
+        ok(in, "tide notes: on held notes, only those, in every octave");
+    }
     for (const char* ty : {"nharm", "nseq", "nbend", "nlfo"}) {
         const std::string f = fx(ty, ty == std::string("nharm") ? "\"hcl\":\"0,8,145;8,8,529\",\"add\":2" : ""), song = chords + "," + N(60, 4, .5) + "," + N(64, 4, .5) + "," + N(67, 4.5, .5) + "," + N(57, 5, 1) + "," + N(60, 5, 1);
         auto a = run(f, song, 8), c2 = run(f, song, 8, 0, 512);
