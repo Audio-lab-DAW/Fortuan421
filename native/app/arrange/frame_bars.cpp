@@ -1997,7 +1997,7 @@ void ArrangeScreen::buildBottom() {
 
 void ArrangeScreen::mixerLook(const std::string& id) {
   auto* b = static_cast<MixerButton*>(fMixerBtn);
-  b->look = MixerButton::lookOf(id);
+  b->setLook(MixerButton::lookOf(id));
   fMixerPair();
   b->invalidate();
   if (fTransport) fTransport->relayout();

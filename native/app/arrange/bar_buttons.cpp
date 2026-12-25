@@ -125,6 +125,15 @@ MixerButton::Look MixerButton::lookOf(const std::string& id) {
   return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : id == "line" ? Look::Line : Look::Sliders;
 }
 
+void MixerButton::setLook(Look l) {
+  if (l == look) return;
+  stilled();
+  look = l;
+  for (int& v : fPx) v = 0;
+  for (int& v : fLr) v = 0;
+  invalidate();
+}
+
 float MixerButton::room(bool narrow) const {
   if (look == Look::Sliders) return narrow ? 40 : 48;
   if (look == Look::Line) return narrow ? 46 : 58;  // the name stays

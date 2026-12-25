@@ -369,7 +369,7 @@ int main(int argc, char** argv) {
     const double mid1 = T->shown();
     const auto st = r.app->ui().stats();
     check(T->value() == v0 + 1 && mid1 > v0 + 0.05 && mid1 < v0 + 0.95, "after + the ruler is on its way (" + std::to_string(mid1 - v0) + " of 1 BPM after three frames)");
-    check(st.dirtyRects == 1 && st.dirtyBig.width() <= tb.width() + 8 && st.dirtyBig.height() <= tb.height() + 8, "while it glides only the tempo box is painted (" + std::to_string((int)st.dirtyBig.width()) + " x " + std::to_string((int)st.dirtyBig.height()) + " points, " + std::to_string(st.viewsPainted) + " views)");
+    check(st.dirtyRects <= 2 && st.dirtyBig.width() <= tb.width() + 8 && st.dirtyBig.height() <= tb.height() + 8, "while it glides only the tempo box is painted, and the Time Machine's hands, for the song has changed (" + std::to_string(st.dirtyRects) + " places, " + std::to_string((int)st.dirtyBig.width()) + " x " + std::to_string((int)st.dirtyBig.height()) + " points, " + std::to_string(st.viewsPainted) + " views)");
     film(30);
     check(std::fabs(T->shown() - T->value()) < 1e-9, "and arrives");
     for (int i = 0; i < 6; ++i) { tap(tb.right() - 8); film(5); }  // quick presses run into one another
@@ -910,7 +910,7 @@ int main(int argc, char** argv) {
     // now and then
     ui::AskButton* X = A->askButton();
     ui::SettingsMark* Q = A->settingsMark();
-    double clock = 1000;
+    double clock = 1e7;  // later than anything the app itself has waited for
     int looks = 0, waves = 0;
     for (const double end = clock + 300; clock < end;) {
       clock += A->nowAndThen(clock, true);
@@ -1333,6 +1333,12 @@ int main(int argc, char** argv) {
     const std::vector<SkColor> fresh = look();
     int most = left.size() == fresh.size() && !left.empty() ? 0 : 255;
     for (size_t i = 0; most < 255 && i < left.size(); ++i) most = std::max({most, std::abs((int)SkColorGetR(left[i]) - (int)SkColorGetR(fresh[i])), std::abs((int)SkColorGetB(left[i]) - (int)SkColorGetB(fresh[i]))});
+    if (most > 6 && left.size() == fresh.size()) {
+      const int w = int(open.right() * kScale) - int(open.left() * kScale);
+      SkIRect d = SkIRect::MakeEmpty();
+      for (size_t i = 0; i < left.size(); ++i) if (left[i] != fresh[i]) d.join(SkIRect::MakeXYWH(int(i) % std::max(w, 1), int(i) / std::max(w, 1), 1, 1));
+      std::printf("     left at %d %d %d %d of %d, the place starts at %.0f %.0f\n", d.left(), d.top(), d.right(), d.bottom(), w, open.left(), open.top());
+    }
     check(most <= 6, "and nothing of it is left on the screen");
     r.press(mid(C), 1);
     r.frames(20);

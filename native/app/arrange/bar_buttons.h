@@ -21,6 +21,7 @@ class MixerButton : public WebButton {
   MixerButton(ArrangeScreen* s, std::function<void()> click);
   Look look = Look::Sliders;
   static Look lookOf(const std::string& id);
+  void setLook(Look l);  // the levels start again: each look has its own scale
   bool small = false;     // a narrow window: the picture alone
   float room() const { return room(small); }  // the width it wants
   float room(bool narrow) const;
