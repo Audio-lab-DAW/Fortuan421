@@ -325,7 +325,7 @@ void testTimingAlone(Rig& R) {
     draw("follow_alone");
     std::string head;
     std::function<void(ui::View*)> seek = [&](ui::View* v) { if (const std::string d = v->describe(); d.find(" on average") != std::string::npos) head = d; for (auto& q : v->children()) seek(q.get()); };
-    seek(win.layers().back());
+    for (ui::View* l : win.layers()) seek(l);  // the last layer may be a tip: the pointer is where the X of the window before was
     check(head.rfind("8 beats, 120 to 1", 0) == 0, "a recording that starts right on its first hit keeps that beat: " + head);
     const size_t steps = S->history().undoSteps().size();
     const bool kept = press("Keep");
