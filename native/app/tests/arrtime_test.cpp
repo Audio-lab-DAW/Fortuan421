@@ -11,6 +11,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/sections.h"
+#include "arrange/silence.h"
 #include "arrange/swatches.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
@@ -699,6 +700,130 @@ int main(int argc, char** argv) {
   settle();
   type("3");
   check(eq(A->song()->endBeat, e0 + 12), "three bars inserted at the start");
+  A->undo();
+  {  // Insert silence: how much in bars, beats or seconds, as long as something else, and where
+    using V = ui::SilenceView;
+    check(eq(V::amount("4", V::Bars), 4) && eq(V::amount(" 2,5 ", V::Bars), 2.5) && eq(V::amount("1:30", V::Seconds), 90) && eq(V::amount("0.125", V::Beats), 0.125) &&
+          V::amount("1:30", V::Bars) == 0 && V::amount("", V::Bars) == 0 && V::amount("four", V::Bars) == 0 && V::amount("-2", V::Bars) == 0 && V::amount(".", V::Bars) == 0,
+          "Insert silence reads 4, 2,5 and 1:30, and nothing else");
+    auto find = [&](const std::string& what) {
+      ui::View* hit = nullptr;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) { if (!hit && !v->hidden() && v->describe() == what) hit = v; for (auto& c : v->children()) walk(c.get()); };
+      const auto& L = app.ui().layers();
+      for (auto it = L.rbegin(); it != L.rend() && !hit; ++it) walk(*it);
+      return hit;
+    };
+    auto press = [&](const std::string& what) {
+      ui::View* v = find(what);
+      if (!v) { check(false, "there is no \"" + what + "\""); return; }
+      const SkRect r = v->winRect();
+      move(r.centerX(), r.centerY());
+      down(r.centerX(), r.centerY());
+      up(r.centerX(), r.centerY());
+      settle();
+    };
+    auto open = [&](const char* id) { app.frame().cmds.run(id); settle(); return static_cast<V*>(find("Insert silence")); };
+    A->setRange({});
+    A->loopRange(0, 0);
+    A->locate(16);
+    const auto h0 = heard(*A->song());
+    const std::string n0 = names(*A->song());
+    const double end = A->song()->endBeat;
+    auto moved = [&](double at, double by) {  // every note from `at` on starts `by` later, the others stay
+      std::set<std::pair<long, int>> w;
+      for (auto& [b, p] : h0) w.insert({b >= std::lround(at * 1000) ? b + std::lround(by * 1000) : b, p});
+      const auto h = heard(*A->song());
+      if (h.size() != w.size()) return false;
+      for (auto x = h.begin(), y = w.begin(); x != h.end(); ++x, ++y) if (std::labs(x->first - y->first) > 1 || x->second != y->second) return false;
+      return true;
+    };
+    V* v = open("time.insert");
+    check(v && v->length() == 16 && eq(v->at(), 16), "the key without a range opens the window: 4 bars at the playhead");
+    shot("15-silence");
+    type("2");
+    check(!find("Insert silence") && moved(16, 8) && eq(A->song()->endBeat, end + 8), "2 and Enter: two bars at the playhead, every track moves");
+    A->undo();
+    check(heard(*A->song()) == h0 && names(*A->song()) == n0, "one undo step");
+    v = open("time.silence");
+    press("Seconds");
+    press("8");
+    const double bpm = A->song()->bpm;
+    check(v && eq(v->length(), 8 * bpm / 60), "Seconds and 8: eight seconds at the song's tempo");
+    press("Start of the song");
+    shot("16-silence-seconds");
+    press("Insert");
+    check(moved(0, 8 * bpm / 60) && !find("Insert silence"), "Insert at the start of the song");
+    A->undo();
+    open("time.silence");
+    press("Beats");
+    press("8");
+    KeyEvent en;
+    en.down = true;
+    en.key = Key::Enter;
+    app.key(en);
+    settle();
+    check(moved(16, 8) && !find("Insert silence"), "a press on Beats and 8, then Enter: eight beats");
+    A->undo();
+    v = open("time.silence");
+    TextEvent te;
+    te.utf8 = "x";
+    app.text(te);
+    settle();
+    press("Insert");
+    check(v && find("Insert silence") && heard(*A->song()) == h0, "what is no length inserts nothing, the window stays");
+    press("Cancel");
+    check(!find("Insert silence") && heard(*A->song()) == h0, "Cancel");
+    // a range: at once by the key, offered in the window
+    const std::string row = A->song()->tracks[0].id + "|";
+    A->setRange({32, 42, row, row});
+    v = open("time.silence");
+    press("Range");
+    check(v && eq(v->length(), 10) && eq(v->at(), 32) && v->field->value() == "2.5", "as long as the range, at the range");
+    press("Cancel");
+    check(!open("time.insert") && moved(32, 10), "the key with a range: at once, as long as the range");
+    A->undo();
+    A->setRange({});
+    // a section's right-click menu
+    app.frame().prefs.set("arrange.sections", frame::Json(true));
+    A->setSectionRow(true);
+    settle();
+    const song::Section s1 = A->song()->sections[1];
+    const size_t count = A->song()->sections.size();
+    auto menu = [&] { A->view().x0 = 0; A->viewChanged(); settle(); A->sectionMenu(1, s1.start, {400, 200}); settle(); };
+    menu();
+    shot("17-section-menu");
+    press("Duplicate time");
+    check(A->song()->sections.size() == count + 1 && A->song()->sections[2].name == s1.name && eq(A->song()->sections[2].start, s1.start + s1.len) && eq(A->song()->endBeat, end + s1.len), "Duplicate time on a section");
+    A->undo();
+    menu();
+    press("Delete time");
+    check(A->song()->sections.size() == count - 1 && eq(A->song()->endBeat, end - s1.len), "Delete time on a section");
+    A->undo();
+    menu();
+    press("Copy time");
+    check(heard(*A->song()) == h0 && eq(A->rangeClipLen(), s1.len) && !A->range.on(), "Copy time on a section changes nothing");
+    menu();
+    press("Paste time after it");
+    {
+      const auto& L = A->song()->sections;
+      check(L.size() == count + 1 && L[2].name == s1.name && eq(L[2].start, s1.start + s1.len) && eq(L[2].len, s1.len) && eq(A->song()->endBeat, end + s1.len), "Paste time after it: the music and the section's name (" + names(*A->song()) + ")");
+      const auto h = heard(*A->song());
+      size_t had = 0, got = 0;
+      for (auto& [b, p] : h0) if (b >= std::lround(s1.start * 1000) && b < std::lround((s1.start + s1.len) * 1000)) { ++had; got += h.count({b + std::lround(s1.len * 1000), p}); }
+      check(had && got == had, "its notes are in the copy (" + std::to_string(got) + " of " + std::to_string(had) + ")");
+    }
+    A->undo();
+    check(heard(*A->song()) == h0 && names(*A->song()) == n0, "one undo step takes the paste back");
+    menu();
+    press("Cut time");
+    check(A->song()->sections.size() == count - 1 && eq(A->song()->endBeat, end - s1.len) && eq(A->cursor(), s1.start), "Cut time on a section closes the gap");
+    app.frame().cmds.run("time.paste");
+    settle();
+    check(heard(*A->song()) == h0 && names(*A->song()) == n0, "Paste time puts it back as it was (" + names(*A->song()) + ")");
+    while (names(*A->song()) != n0 || heard(*A->song()) != h0) if (!A->song()->undo()) break;
+    A->edited(true);
+    settle();
+  }
   A->setMode(ui::ArrangeScreen::Mode::Clips);
   settle();
   shot("6-clips-bar");

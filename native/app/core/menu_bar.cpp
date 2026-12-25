@@ -1,4 +1,4 @@
-// Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Track, Clip,
+// Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Create, Track, Clip,
 // Transport, Mix, View, Window, Help, laid out like other DAWs. Every line is a command of the registry (its id), or one of
 // the few fixed Commands that need the focused field (Undo, Copy, Save...). The menus only show commands: a key is never
 // set here (ease/keys.cpp), and the item shows the key its command has now.
@@ -99,6 +99,7 @@ const BarLine kBar[] = {
     menu("Edit"),
     fixed("Undo", Command::Undo, Key::Z),
     fixed("Redo", Command::Redo, Key::Z, true),
+    item("Do That Again", "edit.again"),
     item("Undo History…", "edit.undoHistory"),
     line(),
     fixed("Cut", Command::Cut, Key::X),
@@ -125,7 +126,7 @@ const BarLine kBar[] = {
     line(),
     item("Song Key…", "song.key"),
     sub("Time"),
-    item("Insert Time (a Gap the Size of the Range)", "time.insert"),
+    item("Insert Silence (as Long as the Range)", "time.insert"),
     item("Delete Time (the Range, Closing the Gap)", "time.delete"),
     item("Duplicate Time (the Range, on Every Track)", "time.duplicate"),
     item("Cut Time", "time.cut"),
@@ -174,6 +175,21 @@ const BarLine kBar[] = {
     item("Pad and Key Pressure", "midi.pressure"),
     end(),
 
+    // ---------------------------------------------------------------- Create: put something new into the song
+    menu("Create"),
+    item("New Audio Track", "track.newAudio"),
+    item("New Instrument Track", "track.newInstrument"),
+    item("New Return Track", "track.newReturn"),
+    line(),
+    item("Insert Silence…", "time.silence"),
+    item("Insert an Empty Bar at the Playhead", "arr.insertBars"),
+    item("Insert an Empty MIDI Clip", "clip.newMidi"),
+    fixed("Audio File at the Playhead…", Command::ImportAudio),
+    line(),
+    item("Add a Marker at the Playhead", "arr.marker"),
+    item("Add a Section at the Playhead…", "arr.secAdd"),
+    item("Add a Tempo Change at the Playhead", "arrange.addTempo"),
+
     // ---------------------------------------------------------------- Track: make tracks, and what is done to the selected one
     menu("Track"),
     item("New Audio Track", "track.newAudio"),
@@ -193,6 +209,7 @@ const BarLine kBar[] = {
     line(),
     item("Duplicate Track", "track.duplicate"),
     item("Rename Track", "track.rename"),
+    item("Note on the Track…", "track.note"),
     item("Track Colour…", "track.colour"),
     item("Split Stereo Pan", "track.splitPan"),
     line(),
@@ -251,6 +268,7 @@ const BarLine kBar[] = {
     item("Random Range of the Selected Dots", "auto.random"),
     item("Simplify (Fewer Dots)", "auto.simplify"),
     line(),
+    item("Lock Automation to the Song", "auto.stay"),
     item("Back to Automation", "auto.back"),
     end(),
     line(),
@@ -259,12 +277,15 @@ const BarLine kBar[] = {
     // ---------------------------------------------------------------- Clip: the selected clip
     menu("Clip"),
     item("Rename Clip", "clip.rename"),
+    item("Note on the Clip…", "clip.note"),
     item("Mute or Unmute Clip", "clip.mute"),
     line(),
     item("Double the Clip", "clip.double"),
     item("Duplicate as Linked Copy", "clip.linkedDup"),
     item("Make Unique (Break the Link)", "clip.unique"),
     item("Join Clips and Fill the Gaps", "clip.glue"),
+    item("Tie Clips Together or Untie", "clip.tie"),
+    item("Lock or Unlock Clip", "clip.lock"),
     line(),
     item("Quantize (1/16)", "clip.quantize16"),
     item("Make the Tempo Follow This Clip…", "clip.tempoFollow"),
@@ -281,6 +302,9 @@ const BarLine kBar[] = {
     item("Later by the Finest Step", "clip.nudgeFine"),
     item("To the Track Above", "clip.trackUp"),
     item("To the Track Below", "clip.trackDown"),
+    line(),
+    item("Rotate Its Content Later", "clip.rotateLater"),
+    item("Rotate Its Content Earlier", "clip.rotateEarlier"),
     end(),
     line(),
     sub("Audio"),
@@ -371,6 +395,7 @@ const BarLine kBar[] = {
     end(),
     sub("Capture"),
     item("Capture What You Just Played", "transport.capture"),
+    item("Keep What Was Just Played or Sung (Audio)", "rec.keepPlayed"),
     item("Capture Panel", "capture.window"),
     item("Capture History", "capture.history"),
     item("Capture Settings…", "capture.menu"),
@@ -426,6 +451,7 @@ const BarLine kBar[] = {
     item("Next Listening Mode", "ref.mode"),
     item("Loop the Loudest 8 Bars", "ref.loopLoud"),
     end(),
+    item("Difference: Only What the Last Effect Changes", "fx.difference"),
     sub("Fair Compare"),
     item("The Track's Last Effect Off and On", "fx.fair"),
     item("End Fair Compare", "fx.fairOff"),
@@ -500,6 +526,19 @@ const BarLine kBar[] = {
     item("Zoom Out on Time", "view.zoomTimeOut"),
     item("Taller Tracks", "track.taller"),
     item("Lower Tracks", "track.lower"),
+    end(),
+    sub("Screens"),
+    item("Screen 1", "view.screen1"),
+    item("Screen 2", "view.screen2"),
+    item("Screen 3", "view.screen3"),
+    item("Screen 4", "view.screen4"),
+    item("Screen 5", "view.screen5"),
+    item("Screen 6", "view.screen6"),
+    item("Screen 7", "view.screen7"),
+    item("Screen 8", "view.screen8"),
+    item("Screen 9", "view.screen9"),
+    line(),
+    item("Keep, Name or Remove a Screen…", "view.screens"),
     end(),
     item("Follow the Playhead", "view.follow"),
     item("Auto Track Zoom", "view.autozoom"),
@@ -707,6 +746,7 @@ std::vector<Menu> AppCore::menusNow() const {
       const frame::CommandDef* d = id ? R.find(id) : nullptr;
       if (!d) continue;
       it.keyText = R.keysText(id);
+      if (std::string(id).rfind("view.screen", 0) == 0 && std::isdigit((unsigned char)id[11])) it.title = d->title;  // it carries the name the user gave it
       // The Mac's menu bar takes a key before the app sees it, so it gets Cmd keys only, and of the commands added by id
       // only keys that mean one thing everywhere (Cmd+B is Bounce in the arrangement and Duplicate in the note editor:
       // the app decides, the menu keeps out of it).

@@ -1285,7 +1285,7 @@ void testFloating(const std::string& out) {
       check(at("view.live") == live && at("view.arrange") == modes, "the three buttons stand in the same place in Live");
       check(A->ruler()->winArea() == R, "and the ruler stays where it is");
       const SkRect ab = A->archiveButton()->winRect();
-      check(ab.top() > live.bottom() && ab.bottom() < A->headers()->winRect().top() + A->rowTop(0), "Controls and the archive stand between the Live bar and the first track");
+      check(ab.top() > live.bottom() && ab.bottom() < A->headers()->winRect().top() + A->rowTop(0), "the header buttons and the archive stand between the Live bar and the first track");
       A->scrollBy(0, 60);
       a.settle(0.3);
       check(at("view.live") == live, "in Live they do not scroll away");
@@ -1357,7 +1357,7 @@ void testFloating(const std::string& out) {
       const float g0 = at("top.snap").top(), h0 = arch.top();
       A->scrollBy(0, 10);
       a.settle(0.3);
-      check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "Controls and the archive scroll with the first track");
+      check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the header buttons and the archive scroll with the first track");
       check(std::fabs(at("view.arrange").top() - modes.top() + 10) < 0.6f, "so do Arrange, Clips and Live");
       check(at("top.snap").top() == g0, "Grid and the tools stay where they are");
       {
@@ -1377,7 +1377,7 @@ void testFloating(const std::string& out) {
       a.png("float-over.png");
       {  // on their way up they lie over the ruler and answer there
         const SkRect ar = A->archiveButton()->winRect();
-        check(ar.top() < R.bottom() - 10 && in({ar.centerX(), ar.top() + 4}, A->archiveButton()), "Controls and the archive go over the ruler");
+        check(ar.top() < R.bottom() - 10 && in({ar.centerX(), ar.top() + 4}, A->archiveButton()), "the header buttons and the archive go over the ruler");
       }
       A->scrollBy(0, 60);
       a.settle(0.3);
@@ -1388,7 +1388,7 @@ void testFloating(const std::string& out) {
         check(rowTop < R.top() && in({H.left() + 60, R.top() + 8}, A->headers()) && in({H.left() + 60, R.bottom() - 4}, A->headers()), "the track headers go on over the ruler");
         check(in({H.right() + 60, R.top() + 8}, A->ruler()) && in({H.right() + 60, R.bottom() - 4}, A->ruler()), "over the clips the ruler stays");
       }
-      check(A->archiveButton()->winRect().bottom() < R.top() && at("view.arrange").bottom() < R.top(), "Controls, the archive, Arrange, Clips and Live are gone behind the top bar");
+      check(A->archiveButton()->winRect().bottom() < R.top() && at("view.arrange").bottom() < R.top(), "the header buttons, the archive, Arrange, Clips and Live are gone behind the top bar");
       a.app->frame().cmds.run("view.live");
       a.settle(0.3);
       const bool keyed = A->mode() == ui::ArrangeScreen::Mode::Live && at("view.arrange") == modes;

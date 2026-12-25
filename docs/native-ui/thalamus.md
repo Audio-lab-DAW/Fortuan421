@@ -37,6 +37,8 @@ that nothing names, and a plain archive link drops them (every instrument then c
 | `socket.inc` | the page's sound socket / pipe (Electron's web-engine path) |
 | `device_args.inc` | formats, volume ceiling, `numArg` |
 | `record.inc` | recording, input, monitoring commands, Capture buffer |
+| `early.inc` | the last seconds of the armed inputs (`early`, `mix/early_ring.h`): put before a take, or kept as files |
+| `difference.inc` | hearing one effect's output minus its input (`difference`, `core/difference.h`) in place of the song |
 | `status.inc` | two-buffer status, costs, `statusJson` |
 | `device.inc` | open/close the output, format worker, pending output, device watcher |
 | `commands.inc` | `ping`, `play`/`stop`/`loop`/`status` bodies shared with the API, start, the command dispatch (`commandLine`, every `{"cmd":..}`), shutdown, the ready line with the engine's version |

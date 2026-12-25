@@ -370,6 +370,7 @@ static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl) {
         E.cuTick = 0;
         const int64_t now = steadyNs(); const int b = (int)(E.monSeen & 1);
         for (int ni : g->topo) {
+            if (ni == dfNow()) continue;   // listened to (parts/difference.inc): its difference is made where it plays
             if (ni >= Eng::TBN || !sl.live[ni] || E.tbDecl[ni].load(std::memory_order_relaxed)) continue;
             const BusNode& nd = g->nodes[ni];
             if ((E.tbLastNote[ni] && now - E.tbLastNote[ni] < 4000000000LL) || nd.monOn || nd.monG > 0.f) continue;
@@ -391,7 +392,7 @@ static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl) {
         if (w > E.cuA) { if (E.tbRetOk.load(std::memory_order_acquire) == (long long)E.cuA) E.cuOk = true; else E.tbRetAt.store(-1, std::memory_order_release); E.cuPend = false; }
     }
     if (E.cuOk && r >= E.cuA) { cuEnd(k, false); return false; }   // from this slot on the queue plays it
-    if (!E.cuOk && !E.cuStop && (E.tbDyn[k].load(std::memory_order_relaxed) || E.tbDecl[k].load(std::memory_order_relaxed))) E.cuStop = true;   // a key, an arm
+    if (!E.cuOk && !E.cuStop && (E.tbDyn[k].load(std::memory_order_relaxed) || E.tbDecl[k].load(std::memory_order_relaxed) || k == dfNow())) E.cuStop = true;   // a key, an arm
     if (!E.cuOk && !E.cuStop && !E.cuPend) {
         const uint64_t w = E.tbW.load(std::memory_order_acquire); int extra = 0;
         while (E.cuA < w && (E.cuA <= r || extra < 2)) {   // two ahead per slot: the queue grows by one, so it closes in
@@ -436,8 +437,6 @@ static void mgInstall(Eng::AutoSet* S) {
 }
 // {"cmd":"autobase","n":..,"k":..,"i":..,"key":..,"from":..,"b":0..1}: the hand moves a knob that modulators move ("auto" lane with
 // "b" and no lane of points ruling): its new own value, without sending the whole list again. Command thread; the target's thread takes it.
-enum { FZ_TAKE, FZ_WARM, FZ_NOW };   // parts/freeze.inc: what a PK_FRZ message says (its slot)
-static void frzSend(int node, int what, std::shared_ptr<const FrzTake> t = nullptr);
 static void frzAutoNew();
 static std::string autoBase(const Msg& m) {
     Eng::AutoSet* S = E.mgLast; BusGraph* g = E.graph; const double b = m.num("b", NAN);

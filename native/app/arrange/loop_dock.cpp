@@ -1032,12 +1032,13 @@ void LoopDock::menu(SkPoint at) {
   if (!S || !A->window()) return;
   std::vector<MenuItem> m;
   if (!open()) {  // the empty space before the song
-    m.push_back(item("Show the loop dock", [A] { A->setDock(true); }));
+    m.push_back(item("Show the loop dock", [A] { A->slideDock(true); }));
     openMenu(*A->window(), std::move(m), at);
     return;
   }
   m.push_back(pick("Show the Live page here", page, [this] { showPage(true); }));
   m.push_back(pick("Show the loops here", !page, [this] { showPage(false); }));
+  m.push_back(item("Close the loop dock", [A] { A->slideDock(false); }));
   m.push_back({"-"});
   m.push_back(pick("Record the loops into the song", A->hCommandOn("ses.record"), [A] { A->hCommand("ses.record"); A->ruler()->invalidate(); }));
   m.push_back(item("Stop all loops", [A] { A->launcher().stopAll(A->beatNow()); }));

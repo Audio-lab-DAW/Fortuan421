@@ -118,12 +118,12 @@ struct Eng {
     // thread can tell which beat was heard when a sample came in.
     InputStream input; std::atomic<bool> inOn{false};
     std::vector<float> inRing; size_t inCap = 0; int inCh = 0; std::atomic<uint64_t> inW{0}, inR{0}, inOverruns{0};
-    struct RecEv { int kind = 0; uint64_t at = 0; double beat = 0; };
+    struct RecEv { int kind = 0; uint64_t at = 0; double beat = 0; uint64_t early = ~0ull; };   // early: where the take's first buffer stands in the kept sound (mix/early_ring.h)
     RecEv recEv[64]; std::atomic<uint64_t> evW{0}, evR{0};
     std::atomic<bool> recArmed{false}, recOn{false}, recRun{false}; std::thread recThread;
     std::atomic<long long> outPub{-1}; std::atomic<int64_t> outPubNs{0}; std::atomic<double> outFpb{24000}, outLat{0}, graphLead{0};
     std::atomic<float> inPeak{0}; std::atomic<uint64_t> recFrames{0}, takesDone{0};
-    struct RecTrack { std::string id, name; int c0 = 0, c1 = 0; };
+    struct RecTrack { std::string id, name; int c0 = 0, c1 = 0; bool early = false; };   // early: with the sound from before Record
     std::mutex recM; std::vector<RecTrack> recTracks; std::string recDir; std::string takesJson; int takeN = 0;
     // alengine 0.16: what went wrong while recording (R7), the input's last call, a test hold of the input
     std::atomic<uint64_t> recDrop{0}, recDisk{0}, recStall{0}, recInLost{0}, recOver0{0}; std::atomic<int64_t> inLastNs{0}, inHoldNs{0}, inGapFill{0};
@@ -201,7 +201,12 @@ struct Eng {
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
     int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
     int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
-    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1; };
+    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
+        uint64_t dfId = 0; bool dfOn = false; float dfVol = 1; std::vector<float> df; };   // parts/difference.inc: the difference that belongs to this slot (dfId 0: none)
+    // hear only what an effect changes (parts/difference.inc): the command thread's, then the one the audio threads take, then the device's thread's own
+    std::unique_ptr<Difference> dfObj; std::vector<std::pair<int64_t, std::unique_ptr<Difference>>> dfOld; std::string dfNode, dfFx; int dfAt = -1; uint64_t dfIds = 0;
+    std::atomic<Difference*> dfCur{nullptr};
+    static constexpr int DF_FADE = 256; uint64_t dfHeard = 0; bool dfSome = true; int dfLeft = 0; float dfLastL = 0, dfLastR = 0, dfJumpL = 0, dfJumpR = 0, dfVol = 1;
     std::vector<TbSlot> tbQ; std::atomic<uint64_t> tbW{0}, tbR{0}; std::atomic<long long> tbStart{0};
     std::atomic<uint8_t> tbDecl[TBN] = {}, tbDyn[TBN] = {};          // the page's live tracks; the device's thread's (keys, monitoring)
     int64_t tbLastNote[TBN] = {};                                    // device's thread: the last key per node (ns)

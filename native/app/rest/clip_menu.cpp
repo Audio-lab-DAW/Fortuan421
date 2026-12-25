@@ -10,6 +10,8 @@
 #include "../../engine/jobs/aj_listen.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
+#include "arrange/rename_many.h"
 #include "clipfx/panel.h"
 #include "clipfx/tools.h"
 #include "cmds/track_menu.h"
@@ -766,6 +768,11 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
     if (lane() < 0 && S->showLane(t, "vol", true)) A->edited(false);
     A->openAutoEditor(t, lane(), id);
   }, "The clip's envelopes in a window");
+  if (song::Song* S = songOf(*ap)) {
+    MenuItem& s = m.add("Lock automation to the song", [ap] { ap->frame().cmds.run("auto.stay"); }, "On: a track's automation stays in place when you move a clip. Off: it moves along", "=auto.stay");
+    s.onOff = true;
+    s.checked = S->autoStays();
+  }
 }
 
 // the old menu; `own` holds the native app's entries by their labels
@@ -779,7 +786,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   m.head((c.name.empty() ? S->tracks[ti].name : c.name) + (c.midi ? " · MIDI clip" : " · audio clip"));
   {
     auto cell = [](I k, const char* l, const char* tip, std::function<void()> f) { MenuItem i; i.label = l; i.tip = tip; i.icon = icon(k); i.run = std::move(f); return i; };
-    MenuItem rn = cell(I::Rename, "Rename", "Rename the clip", [ap, A, id] { A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
+    MenuItem rn = cell(I::Rename, "Rename", ui::clipUnits(A).size() > 1 ? "Rename the selected clips" : "Rename the clip", [ap, A, id] { if (!A->sel.count(id)) A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
     MenuItem du = cell(I::Duplicate, "Duplicate", "Duplicate", [A] { A->duplicateSelection(); });
     du.shortcut = "=clip.duplicate";
     MenuItem sp = cell(I::Split, "Split", "Split at the playhead", [A] { A->splitAtPlayhead(); });
@@ -805,6 +812,18 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     for (const song::Clip& k : S->tracks[ti].clips) any |= k.midi == c.midi && k.id != id && k.start > c.start + 1e-6;
     m.add("Join with the next clip", [A, id, ti] { A->glueNext(ti, id); }, "One clip instead of two; the space between them is filled").disabled = !any;
   };
+  m.sep();
+  if (c.tied || sel.size() > 1) m.add(c.tied ? "Untie from the other clips" : "Tie the clips together", [A, S = songOf(*ap), tied = c.tied, id] {
+      if (tied) { if (S->untieClips({id})) A->edited(false); } else A->tieSelection();
+    }, c.tied ? "Each clip is on its own again" : "A click on one selects all of them: they move, copy and delete together", "=clip.tie");
+  m.add(c.held ? "Unlock" : "Lock", [ap, A, id, on = !c.held] { song::Song* S = songOf(*ap); if (S && S->lockClips(A->selected().empty() ? std::vector<std::string>{id} : A->selected(), on)) A->edited(false); },
+        c.held ? "It can be moved, cut and changed again" : "It can't be moved, trimmed, cut or deleted by accident", "=clip.lock");
+  {
+    Menu r;
+    r.add("Later by a step", [A] { A->rotateSelection(1); }, "What leaves at the end comes back at the start", "=clip.rotateLater");
+    r.add("Earlier by a step", [A] { A->rotateSelection(-1); }, "What leaves at the start comes back at the end", "=clip.rotateEarlier");
+    m.sub("Rotate what is in it", std::move(r)).tip = kPrimary == kCmd ? "Or drag the clip with ⇧⌥⌘ held" : "Or drag the clip with Ctrl+Alt+Shift held";
+  }
   m.sep();
   if (c.midi) {
     take(own, "Open in piano roll", m);
@@ -944,6 +963,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   // what the native app added, after the old entries
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
+  m.add(c.note.empty() ? "Add a note…" : "Edit the note…", [A, id, at = ap->ui().pointerPos()] { A->noteMarks->edit(false, id, at); }, "A yellow corner on the clip shows there is one; it is saved with the song and goes with every copy", "=clip.note");
   for (auto& k : own) m.items.push_back(k);
   if (const song::Clip* k = clipOf(songOf(*ap), id); k && k->midi)
     m.add("Split into tracks…", [ap] { ap->frame().cmds.run("clip.splitVoices"); }, "Chords by voice, or a drum clip by drum: each on a new track with the same instrument", "=clip.splitVoices");

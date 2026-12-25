@@ -60,6 +60,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Undo (Ctrl+Z) `edit.undo`
 - Redo (Ctrl+Shift+Z) `edit.redo`
+- Do That Again (Alt+R) `edit.again`
 - Undo History… `edit.undoHistory`
 
 - Cut
@@ -85,7 +86,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Song Key… `song.key`
 - Time
-  - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
+  - Insert Silence (as Long as the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
   - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
   - Duplicate Time (the Range, on Every Track) (Ctrl+Shift+D) `time.duplicate`
   - Cut Time (Ctrl+Shift+X) `time.cut`
@@ -126,6 +127,21 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - MPE Input `midi.mpe`
   - Pad and Key Pressure `midi.pressure`
 
+## Create
+
+- New Audio Track (Ctrl+T / Ctrl+Shift+A) `track.newAudio`
+- New Instrument Track (Ctrl+Shift+T / Ctrl+Shift+I) `track.newInstrument`
+- New Return Track (Ctrl+Alt+T) `track.newReturn`
+
+- Insert Silence… `time.silence`
+- Insert an Empty Bar at the Playhead `arr.insertBars`
+- Insert an Empty MIDI Clip (Ctrl+Shift+M) `clip.newMidi`
+- Audio File at the Playhead… `arr.placeAudio`
+
+- Add a Marker at the Playhead `arr.marker`
+- Add a Section at the Playhead… `arr.secAdd`
+- Add a Tempo Change at the Playhead `arrange.addTempo`
+
 ## Track
 
 - New Audio Track (Ctrl+T / Ctrl+Shift+A) `track.newAudio`
@@ -144,6 +160,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Duplicate Track `track.duplicate`
 - Rename Track `track.rename`
+- Note on the Track… `track.note`
 - Track Colour… `track.colour`
 - Split Stereo Pan `track.splitPan`
 
@@ -194,6 +211,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Box around the Selected Dots `auto.box`
   - Random Range of the Selected Dots `auto.random`
   - Simplify (Fewer Dots) `auto.simplify`
+  - Lock Automation to the Song `auto.stay`
   - Back to Automation `auto.back`
 
 - Colour the Tracks with the Theme's Colours `track.lookColors`
@@ -201,12 +219,15 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 ## Clip
 
 - Rename Clip `clip.rename`
+- Note on the Clip… `clip.note`
 - Mute or Unmute Clip `clip.mute`
 
 - Double the Clip `clip.double`
 - Duplicate as Linked Copy `clip.linkedDup`
 - Make Unique (Break the Link) `clip.unique`
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
+- Tie Clips Together or Untie (Shift+G) `clip.tie`
+- Lock or Unlock Clip `clip.lock`
 
 - Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
@@ -221,6 +242,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Later by the Finest Step `clip.nudgeFine`
   - To the Track Above (Alt+↑) `clip.trackUp`
   - To the Track Below (Alt+↓) `clip.trackDown`
+  - Rotate Its Content Later `clip.rotateLater`
+  - Rotate Its Content Earlier `clip.rotateEarlier`
 
 - Audio
   - Audio Clip Device `clip.device`
@@ -411,6 +434,17 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Zoom Out on Time (-) `view.zoomTimeOut`
   - Taller Tracks (Alt++) `track.taller`
   - Lower Tracks (Alt+-) `track.lower`
+- Screens
+  - Screen 1 (Alt+1) `view.screen1`
+  - Screen 2 (Alt+2) `view.screen2`
+  - Screen 3 (Alt+3) `view.screen3`
+  - Screen 4 (Alt+4) `view.screen4`
+  - Screen 5 (Alt+5) `view.screen5`
+  - Screen 6 (Alt+6) `view.screen6`
+  - Screen 7 (Alt+7) `view.screen7`
+  - Screen 8 (Alt+8) `view.screen8`
+  - Screen 9 (Alt+9) `view.screen9`
+  - Keep, Name or Remove a Screen… `view.screens`
 - Follow the Playhead (Ctrl+Shift+F) `view.follow`
 - Auto Track Zoom `view.autozoom`
 
