@@ -1382,7 +1382,7 @@ void LaneHand::foldTrack(int ti) {
 }
 
 static const char* const kEnvKeys[] = {"vol", "pan", "cut", "res"};
-static float foldY(const SkRect& body, double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); }
+float LaneHand::foldY(const SkRect& body, double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); }
 
 bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
   song::Song* S = fS->song();

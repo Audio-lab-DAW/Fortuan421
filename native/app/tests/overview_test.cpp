@@ -197,6 +197,55 @@ int main(int argc, char** argv) {
     push();
     settle(0.6);
   }
+  {  // left halfway: nothing moves, the clips and lanes stay pixel for pixel where and what they are
+    push();
+    for (int i = 0; i < 40 && O->shown() < 0.35f; ++i) { wheel(m, -1.5f); frame(); }
+    settle(0.12);
+    const double p0 = O->ppb();
+    auto rows = [&] {
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      std::vector<uint32_t> v;
+      const SkRect tl = A->timeline()->winRect();
+      const int x0 = int((tl.left() + 120) * K), y0 = int((tl.top() + 90) * K), y1 = int((O->winRect().top() + O->loudRect().top() - 100) * K);
+      for (int y = y0; y < y1; ++y) for (int px = x0; px < int((W - 20) * K); ++px) v.push_back(*pm.addr32(px, y));
+      return v;
+    };
+    const auto a0 = rows();
+    shot("2-halfway");
+    settle(1);
+    const auto a1 = rows();
+    shot("2-halfway-settled");
+    double d = 0;
+    size_t moved = 0;
+    for (size_t q = 0; q < a0.size(); ++q) {
+      int most1 = 0;
+      for (int b = 0; b < 24; b += 8) { const int e = std::abs(int(a0[q] >> b & 255) - int(a1[q] >> b & 255)); d += e; most1 = std::max(most1, e); }
+      moved += most1 > 24;
+    }
+    d /= 3.0 * (double)a0.size();
+    check(O->isOpen() && O->shown() == 1 && O->ppb() == p0, "left halfway it goes over where it is, without zooming");
+    check(d < 1 && double(moved) / (double)a0.size() < 0.01, "and the clips stay as they are (" + std::to_string(d) + " of 255 a pixel, " + std::to_string(100.0 * (double)moved / (double)a0.size()) + " % of them changed)");
+    // out again: at once, or after a while with a little more
+    const double left = A->view().ppb;
+    settle(1);
+    double p1 = 0;
+    for (int i = 0; i < 200 && O->isOpen(); ++i) { wheel(m, 1.5f); frame(); if (O->shown() == 1) p1 = O->ppb(); }
+    check(!O->isOpen() && p1 > left * 1.25 && A->view().ppb > p1, "after a while in it the way out takes a little more zoom (" + std::to_string(p1 / left) + ")");
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }());
+    A->viewChanged();
+    settle(0.6);
+    push();
+    for (int i = 0; i < 60 && O->shown() < 1; ++i) { wheel(m, -3); frame(); }
+    int steps = 0;
+    for (; steps < 200 && O->isOpen(); ++steps) { wheel(m, 3); frame(); }
+    check(steps < 45 && std::fabs(A->view().ppb / was.ppb - 1) < 0.3, "in it by accident: straight out again (" + std::to_string(steps) + " steps)");
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }());
+    A->viewChanged();
+    settle(0.8);
+    wheel(m, -1);
+    settle(0.5);
+  }
   // slowly all the way: the picture follows the zoom, no step stands out
   auto way = [&](float dy, const char* name, bool in) {
     std::vector<double> steps;

@@ -33,6 +33,7 @@ class LaneHand {
 
   // no lanes open: the track's automation as hairlines over its clips. foldTrack once per track, then each clip
   void foldTrack(int track);
+  static float foldY(const SkRect& body, double v);  // where a folded line stands in a clip's body
   SkColor colour(const std::string& track, const std::string& key);  // the automation's own colour (lane key: "p:<id>", "vol", ...)
   const std::vector<std::string>& idsOf(const std::string& track);   // the track's parameter lanes with dots, in colour order
   // which: 0 = all lines, 1 = all but the one under the pointer, 2 = only that one (bright, the others are faint while there is one)

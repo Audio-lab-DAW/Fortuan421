@@ -111,7 +111,7 @@ void SongEdge::grid(SkCanvas* c, const std::string& st, float xa, float xb, floa
   c->restore();
 }
 
-void SongEdge::paintGrid(SkCanvas* c, const Ctx& x) {
+void SongEdge::paintGrid(SkCanvas* c, const Ctx& x, const SkRect* rows) {  // rows: from where to where the tracks go (the song overview)
   const Theme& th = x.th;
   song::Song* S = fS->song();
   const SkRect clip = c->getLocalClipBounds();
@@ -127,7 +127,7 @@ void SongEdge::paintGrid(SkCanvas* c, const Ctx& x) {
     }, th.lk ? th.lkGrid : pageC(0xffffffff), th.lk ? th.lkGridK : 1);  // a look of another DAW has its own grid colour
   }
   if (!S) return;
-  const float ya = std::max(clip.top(), -fS->view().y0), yb = std::min(clip.bottom(), fS->masterTop() - fS->view().y0);
+  const float ya = std::max(clip.top(), rows ? rows->top() : -fS->view().y0), yb = std::min(clip.bottom(), rows ? rows->bottom() : fS->masterTop() - fS->view().y0);
   if (yb <= ya) return;
   if (const float xe = std::max(xOf(end), clip.left()); xe < clip.right()) {
     SkPaint veil = fillP(veilC(107));

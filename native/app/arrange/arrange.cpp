@@ -2089,6 +2089,33 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   return w.pic;
 }
 
+void ArrTimeline::rowGround(SkCanvas* c, const Theme& th, int i, float y, float h, const SkRect& clip) {
+  const song::Song* S = fS->fSong.get();
+  // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
+  if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(th.flat ? mix(th.trackCol(S->tracks[i].color), th.lkLane, 0.10f) : mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
+  else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
+  if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+}
+void ArrTimeline::groupBars(SkCanvas* c, const Theme& th, int i, float y, float h, double b0, double b1) {
+  const song::Song* S = fS->fSong.get();
+  const song::Track& t = S->tracks[(size_t)i];
+  // task WLP2: a group's row shows every track inside it as thin bars in that track's colour (the web's group lane)
+  std::vector<size_t> kids;
+  for (size_t j = (size_t)i + 1; j < S->tracks.size() && S->tracks[j].depth > t.depth; ++j) if (!S->tracks[j].bus) kids.push_back(j);
+  if (!kids.empty()) {
+    const float step = std::min(8.f, (h - 8) / kids.size()), bh = std::max(2.f, step - 2);
+    for (size_t q = 0; q < kids.size(); ++q) {
+      const song::Track& k = S->tracks[kids[q]];
+      const float by = y + 4 + q * step;
+      for (const song::Clip& cl : k.clips) {
+        if (cl.start + cl.len < b0 || cl.start > b1) continue;
+        SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
+        c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), th.flat ? 1.f : 0.85f)));
+      }
+    }
+  }
+}
+
 void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   fS->liveFit();  // the window got another width
   useOverlay();
@@ -2106,13 +2133,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   SkRect clip = c->getLocalClipBounds();
   const double b0 = beatAt(clip.left()), b1 = beatAt(clip.right());
   // rows
-  auto rowBack = [&](int i, float y) {
-    const float h = fS->rowHeight(i);
-    // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
-    if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(th.flat ? mix(th.trackCol(S->tracks[i].color), th.lkLane, 0.10f) : mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
-    else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
-    if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
-  };
+  auto rowBack = [&](int i, float y) { rowGround(c, th, i, y, fS->rowHeight(i), clip); };
   if (S)
     for (size_t i = 0; i < S->tracks.size(); ++i) {
       const float y = fS->fRowY[i] - v.y0 + fS->shiftOf((int)i);
@@ -2161,23 +2182,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       }
       { SkAutoCanvasRestore r(c, true); c->clipRect(row); overRows(row); }
     }
-    if (t.group && !(y > clip.bottom() || y + h < clip.top())) {
-      // task WLP2: a group's row shows every track inside it as thin bars in that track's colour (the web's group lane)
-      std::vector<size_t> kids;
-      for (size_t j = i + 1; j < S->tracks.size() && S->tracks[j].depth > t.depth; ++j) if (!S->tracks[j].bus) kids.push_back(j);
-      if (!kids.empty()) {
-        const float step = std::min(8.f, (h - 8) / kids.size()), bh = std::max(2.f, step - 2);
-        for (size_t q = 0; q < kids.size(); ++q) {
-          const song::Track& k = S->tracks[kids[q]];
-          const float by = y + 4 + q * step;
-          for (const song::Clip& cl : k.clips) {
-            if (cl.start + cl.len < b0 || cl.start > b1) continue;
-            SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
-            c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), th.flat ? 1.f : 0.85f)));
-          }
-        }
-      }
-    }
+    if (t.group && !(y > clip.bottom() || y + h < clip.top())) groupBars(c, th, (int)i, y, h, b0, b1);
     if (!(y > clip.bottom() || y + h < clip.top())) {
       fHand->foldTrack((int)i);
       for (size_t j = 0; j < t.clips.size(); ++j) {
