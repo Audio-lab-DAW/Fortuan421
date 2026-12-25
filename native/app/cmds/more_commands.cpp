@@ -1,5 +1,6 @@
 // Fortuan Native (task NGP3): the parity list's missing commands (see more_commands.h).
 #include "cmds/more_commands.h"
+#include "core/live_parts.h"
 
 #include <algorithm>
 #include <chrono>
@@ -743,40 +744,44 @@ void installMoreCommands(AppCore& app) {
   C("chord.track", "Chord track and progressions…", "View", "chord track progression", [A] { A->pianoRoll()->openChords(); });
 
   // ---- the clip launcher (stage 11)
-  C("ses.panel", "Clip launcher (clip slots and scenes)…", "View", "clip launcher session scenes", S([](ui::ArrangeScreen* a, song::Song*) {
+  // The launcher's commands that only make sense with the Clips view are put away with it (core/live_parts.h). Back to
+  // arrangement and Stop all clips stay: a Push or a grid controller can still start clips.
+  if (liveParts) C("ses.panel", "Clip launcher (clip slots and scenes)…", "View", "clip launcher session scenes", S([](ui::ArrangeScreen* a, song::Song*) {
       a->setMode(a->mode() == ui::ArrangeScreen::Mode::Clips ? ui::ArrangeScreen::Mode::Arrangement : ui::ArrangeScreen::Mode::Clips);
     }));
   C("ses.back", "Clip launcher: back to arrangement", "Transport", "launcher back arrangement", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().backAll(a->beatNow()); }));
   C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->beatNow()); }));
-  C("ses.fromSections", "Clip launcher: scenes from the sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
-      int n = s->scenesFromSections();
-      a->hEdited(false);
-      a->window()->notify(n ? std::to_string(n) + " scenes made from the sections" : "The song has no sections", n ? 1 : 0);
-    }));
-  C("ses.capture", "Clip launcher: capture the selection as a scene", "Edit", "launcher capture scene", S([](ui::ArrangeScreen* a, song::Song* s) {
-      // the selected clips' range on their tracks, else the section at the playhead on every track
-      double lo = 1e300, hi = -1;
-      std::vector<std::string> only;
-      std::string name;
-      for (const std::string& id : a->sel) {
-        int t, c;
-        if (!s->findClip(id, t, c)) continue;
-        const song::Clip& k = s->tracks[t].clips[c];
-        lo = std::min(lo, k.start);
-        hi = std::max(hi, k.start + k.len);
-        only.push_back(s->tracks[t].id);
-      }
-      if (only.empty()) {
-        const double p = a->beatNow();
-        for (const song::Section& x : s->sections) if (p >= x.start - 1e-6 && p < x.start + x.len - 1e-6) { lo = x.start; hi = x.start + x.len; name = x.name; break; }
-        if (hi < 0) { a->window()->notify("Select some clips first, or put the playhead inside a section.", 0); return; }
-      }
-      if (name.empty()) name = "Bars " + s->sigs.bar(lo) + " to " + s->sigs.bar(hi - 1e-4);
-      int n = 0;
-      if (s->captureScene(lo, hi, only, name, &n).empty()) { a->window()->notify("Nothing to capture there: no clips in that range.", 0); return; }
-      a->hEdited(false);
-      a->window()->notify("New scene " + s->ses.scenes.back().name + " with " + std::to_string(n) + " clip" + (n == 1 ? "." : "s."), 1);
-    }));
+  if (liveParts) {
+    C("ses.fromSections", "Clip launcher: scenes from the sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
+        int n = s->scenesFromSections();
+        a->hEdited(false);
+        a->window()->notify(n ? std::to_string(n) + " scenes made from the sections" : "The song has no sections", n ? 1 : 0);
+      }));
+    C("ses.capture", "Clip launcher: capture the selection as a scene", "Edit", "launcher capture scene", S([](ui::ArrangeScreen* a, song::Song* s) {
+        // the selected clips' range on their tracks, else the section at the playhead on every track
+        double lo = 1e300, hi = -1;
+        std::vector<std::string> only;
+        std::string name;
+        for (const std::string& id : a->sel) {
+          int t, c;
+          if (!s->findClip(id, t, c)) continue;
+          const song::Clip& k = s->tracks[t].clips[c];
+          lo = std::min(lo, k.start);
+          hi = std::max(hi, k.start + k.len);
+          only.push_back(s->tracks[t].id);
+        }
+        if (only.empty()) {
+          const double p = a->beatNow();
+          for (const song::Section& x : s->sections) if (p >= x.start - 1e-6 && p < x.start + x.len - 1e-6) { lo = x.start; hi = x.start + x.len; name = x.name; break; }
+          if (hi < 0) { a->window()->notify("Select some clips first, or put the playhead inside a section.", 0); return; }
+        }
+        if (name.empty()) name = "Bars " + s->sigs.bar(lo) + " to " + s->sigs.bar(hi - 1e-4);
+        int n = 0;
+        if (s->captureScene(lo, hi, only, name, &n).empty()) { a->window()->notify("Nothing to capture there: no clips in that range.", 0); return; }
+        a->hEdited(false);
+        a->window()->notify("New scene " + s->ses.scenes.back().name + " with " + std::to_string(n) + " clip" + (n == 1 ? "." : "s."), 1);
+      }));
+  }
 
   // ---- files (stage 16 names of the page)
   C("project.save", "Save project", "File", "save", [ap, &R] {

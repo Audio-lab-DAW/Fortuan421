@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "core/live_parts.h"
 #include "edits.h"
 #include "files/audio.h"
 #include "frame/frame.h"
@@ -644,23 +645,25 @@ void installClips(AppCore& app, Reg& C) {
     for (auto& g : rec->segs) if (g.track == track && g.b < 0) g.b = beat;
     if (!scene.empty()) rec->segs.push_back({track, scene, beat, -1});
   };
-  C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    rec->armed = !rec->armed;
-    if (rec->armed) {
-      rec->segs.clear();
-      // what plays now counts from here
-      if (song::Song* S = songOf(*ap))
-        for (auto& t : S->tracks)
-          if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
-      rec->wasPlaying = a->playing();
-      watch->animate();
-      ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
-    } else {
-      if (a->playing()) watch->finish(a->beatNow());
-      ap->ui().notify("Record to arrangement is off", 0);
-    }
-  }, [rec] { return rec->armed; });
+  if (liveParts) {  // put away with the Clips view and the loop dock, where its buttons are (core/live_parts.h)
+    C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
+      ui::ArrangeScreen* a = ap->arrangement();
+      rec->armed = !rec->armed;
+      if (rec->armed) {
+        rec->segs.clear();
+        // what plays now counts from here
+        if (song::Song* S = songOf(*ap))
+          for (auto& t : S->tracks)
+            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
+        rec->wasPlaying = a->playing();
+        watch->animate();
+        ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
+      } else {
+        if (a->playing()) watch->finish(a->beatNow());
+        ap->ui().notify("Record to arrangement is off", 0);
+      }
+    }, [rec] { return rec->armed; });
+  }
 }
 
 // ---------------------------------------------------------------- the whole part

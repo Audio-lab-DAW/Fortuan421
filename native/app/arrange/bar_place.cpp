@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/live_parts.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
 #include "arrange/float_glass.h"
@@ -161,7 +162,7 @@ void ArrangeScreen::loopSignTo(double beat, bool looping) {
 // The Dock button's click: the dock comes out of the tracks' left edge and goes back into it, in one movement. The dock is a
 // place left of bar 1, so the view glides there.
 void ArrangeScreen::slideDock(bool on) {
-  if (!fSong) return;
+  if (!fSong || !liveParts) return;
   const double from = on ? std::min(fV.x0, 0.0) : fV.x0;
   if (Tween::instant || (!on && fV.x0 >= 0)) { fDockSlide.on = false; setDock(on); return; }
   if (on) setDock(true);

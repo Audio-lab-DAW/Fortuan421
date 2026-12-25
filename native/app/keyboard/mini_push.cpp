@@ -1,4 +1,5 @@
 #include "keyboard/mini_push.h"
+#include "core/live_parts.h"
 
 #include <yoga/Yoga.h>
 
@@ -213,7 +214,7 @@ void MiniPush::paintSession(SkCanvas* c, const Ctx& x) {
   ctl::Model& M = fHub.model();
   if (!S) return;
   if (!fScenes || !fTracks) {
-    const std::string t = "No clips yet: add scenes in the Clips view";
+    const std::string t = liveParts ? "No clips yet: add scenes in the Clips view" : "No clips yet";
     textAt(c, x, t, area().centerX() - textW(x, t, 12) / 2, area().centerY() + 4, 12, x.th.flat ? x.th.lab : 0xff9aa0ae);
     return;
   }
