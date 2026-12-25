@@ -2,6 +2,8 @@
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
 #include "arrange/float_glass.h"
 #include "core/live_parts.h"
+#include "core/parts_live.h"
+#include "arrange/live_row.h"
 #include "arrange/frame_bars.h"
 
 #include <algorithm>
@@ -82,6 +84,7 @@ const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 // the bar's switches as icons (Ilja, 24 Dec 2026)
+const Icon kLiveParts{16, {{"M1.8 5.2h3v5.6h-3zM11.2 5.2h3v5.6h-3z", 1.2f}, {"M6.5 5.2h3v5.6h-3z", 0}}};                      // Live: three parts, the middle one plays
 const Icon kBolt{16, {{"M9.3 1.8 3.8 9h3.9l-1 5.2L12.2 7H8.3z", 1.4f}}};                                   // Low latency mode
 const Icon kAutoCurve{16, {{"M1.6 11.2c2.6 0 2.8-6.6 5.4-6.6 1.5 0 2.1 1.5 2.8 2.9", 1.6f}}};             // Record automation: a lane; its red ring is drawn on it
 const Icon kModeWrite{16, {{"M3 13l.9-3.3 6.9-6.9 2.4 2.4-6.9 6.9z", 1.4f}, {"M9.4 4.2l2.4 2.4", 1.4f}}};  // a pen: it writes all the time
@@ -1677,6 +1680,18 @@ void ArrangeScreen::buildBottom() {
     addControlItems(items, "transport.latency");
     openBarMenu(lat, std::move(items));
   };
+  if (partsLive) {  // Live, beside Low latency (Ilja, 25 Dec 2026)
+    auto* lv = chip("Live", &kLiveParts, 36, [this] { if (runCmd) runCmd("live.on"); });
+    fLiveBtn = lv;
+    lv->menuMark = false;
+    lv->cmd = "live.on";
+    lv->tip = "Live: the part you are in goes round until you choose another one, with a click on it or its number key. Right-click: when a part takes over, and what the screen does";
+    lv->onRightClick = [this, lv] {
+      std::vector<MenuItem> items = liveItems();
+      addControlItems(items, "transport.live");
+      openBarMenu(lv, std::move(items));
+    };
+  }
   // on the bar, or in the second row: there while the setting says so, or while a narrow window has no room for them
   fChips = [this, bar, gs] {
     const bool row = fShelfTab || fChipsFolded;
@@ -1744,7 +1759,7 @@ void ArrangeScreen::buildBottom() {
     bar->folds.push_back(std::move(f));
   };
   {
-    BottomBar::Fold f{120, [this](bool on) { fChipsFolded = on; fChips(); }};
+    BottomBar::Fold f{partsLive ? 156.f : 120.f, [this](bool on) { fChipsFolded = on; fChips(); }};
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
@@ -1795,9 +1810,10 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
-  gs->width(64 + 2);
+  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
+  gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
   lat->first = true;
   ga->sync(true);
   // the Map
@@ -1932,7 +1948,7 @@ void ArrangeScreen::setFoot(float h) {
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
-  for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
+  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::toggleMap(bool slide) {

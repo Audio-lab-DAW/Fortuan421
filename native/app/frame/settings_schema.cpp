@@ -257,6 +257,9 @@ std::vector<SettingTab> build() {
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at the edge"}, "Also on a right-click on the playhead"),
+    H("Live"),
+    T("live.zoom", "Zoom to the playing part", false, "While Live is on the view goes to the part that plays, and back when Live goes off. Off: the song stays as it stands", "live part zoom follow stage"),
+    T("live.lowLatency", "Low latency while Live is on", false, "Low latency mode goes on and off with Live", "live delay perform stage"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
     // does what they say (frame/settings_playhead.cpp); arrange/playhead.h says what each one draws
     H("Playhead marker"),

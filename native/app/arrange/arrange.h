@@ -21,6 +21,7 @@
 #include "arrange/split_pan.h"
 #include "arrange/note_art.h"
 #include "arrange/playhead.h"
+#include "core/ui/anim.h"
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
@@ -94,6 +95,9 @@ class ClipBar : public Box {
   bool fSync = false;
 };
 
+class LiveRow;
+class LiveCell;
+class HoldCol;
 class ArrTimeline;
 class LaneHand;
 class ArrHeaders;
@@ -1041,6 +1045,25 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher& launcher() { return fLaunch; }
   song::LivePlay& livePlay() { return fPartPlay; }    // Live: the parts of the song (song/live_play.h)
   std::function<void()> onParts;                      // which part plays, waits or is held changed
+  struct LiveRec { bool take = false, layers = false; double seconds = 0; int layerCount = 0; } liveRec;  // recording in Live, as the row of parts shows it
+  // ---- Live on the screen (live_screen.cpp, live_row.h)
+  LiveRow* liveRow() const { return fLiveRow; }
+  LiveCell* liveCell() const { return fLiveCell; }
+  HoldCol* holdCol() const { return fHoldCol; }
+  Button* liveButton() const { return fLiveBtn; }
+  void livePartsChanged();                            // what the row, the tracks and the ruler show of Live changed
+  bool liveShown() const { return fLiveH > 0; }       // also while it slides in or out
+  float liveRowH() const { return fLiveH; }           // the height the row of parts has now
+  float rowsTop() const;                              // from the row's top to the first track
+  bool liveSpan(double& a, double& b) const;          // what goes round in Live now, song beats; false = Live is off
+  bool liveSpanOf(int track, double& a, double& b) const;  // the same for this track, which may be held in another part
+  std::vector<MenuItem> liveItems();                  // when a part takes over, and what the screen does
+  void liveMenu(SkPoint at);
+  void newPartMenu(SkPoint at);
+  void partMenu(int section, SkPoint at);
+  void playPart(int section);                         // Live from this part (the arrow on a part's name)
+  bool liveZoom = false, liveLow = false;             // Settings: zoom to the playing part, Low latency while Live is on
+  void setLiveOptions(bool zoom, bool low);
   ClipsView* clipsView() const { return fClipsV; }
   SongEdge* edge() const;
   // a launcher clip in the hand, in window points; false = the song does not lie free under the pointer
@@ -1048,7 +1071,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool dropSlot(SkPoint win);
   LiveView* live() const { return fLive; }
   int latency = 0;                          // 0 off, 1 auto, 2 on
-  bool latencyActive() const { return latency == 2 || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying())); }
+  bool latencyActive() const { return latency == 2 || (liveLow && fPartPlay.on()) || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying() || fPartPlay.on())); }
   void setLatency(int m);
   void latencyText();
   // ClipsHost
@@ -1190,6 +1213,17 @@ class ArrangeScreen : public View, public ClipsHost {
   int fLanesOff = -1;
   song::Launcher fLaunch;
   song::LivePlay fPartPlay;
+  LiveRow* fLiveRow = nullptr;
+  LiveCell* fLiveCell = nullptr;
+  HoldCol* fHoldCol = nullptr;
+  Button* fLiveBtn = nullptr;
+  float fLiveH = 0;
+  Glide fLiveSlide;
+  struct { bool saved = false, on = false; double x0 = 0, ppb = 0, a0 = 0, b0 = 0, a1 = 0, b1 = 0, t0 = -1, seenA = -1, seenB = -1; bool back = false; } fLiveView;  // the view on its way to a part, and the one from before
+  bool stepLiveScreen(double now);                     // the row slides, the view goes to a part; true = still moving
+  void liveViewTo(double a, double b);
+  void liveViewBack();
+  double liveFollow(double beat, float width) const;   // where the view goes while a part plays and the song stays
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;
   void clipOnly();
@@ -1459,10 +1493,16 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB; arrange/playhead_live.cpp)
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
+  void heldTo();                  // Live: the held tracks' playheads moved
   // what the playhead's line crosses, row by row: looked up again only when the playhead leaves the stretch it holds for,
   // or rows and clips change (ArrangeScreen::phEpoch)
   struct PhRow { int track; float top, bottom; bool clip; };
   const std::vector<PhRow>& phRows() const;
+  // Live (live_paint.cpp): what does not go round is a little darker; a held track's own thin playhead
+  void paintAway(SkCanvas* c, const Ctx& x, const SkRect& clip);
+  void paintHeld(SkCanvas* c, const Ctx& x);
+  bool heldAt(int track, float& x) const;
+  std::map<std::string, LinePos> fHeldPos;
   void dropPictures() { fPics.clear(); fNotePics.clear(); fWavePics.clear(); }
   // ---- hands.cpp
   bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
@@ -1875,6 +1915,7 @@ class ArrRuler : public View {
   bool tick(double now) override;   // the playhead's small motions: only while one runs
   void wake(double now) override;   // the pointer rested on the marker: the quick actions come out
   static constexpr ph::Rows kRows{kRowA, kRowB, kH};
+  SkRect partTag(int section) const;  // in Live or not: a part's name with a play arrow, while the pointer is on its line
   SkRect actionsRect() const;       // the quick actions' pill, local
   bool offscreen(bool* left = nullptr, std::string* text = nullptr) const;  // the playhead is out of sight: which side, how far
   SkRect offRect() const { return fOffR; }
@@ -1895,6 +1936,8 @@ class ArrRuler : public View {
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
   bool fZoom = false;
   int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
+  int fPart = -1;  // the part whose name shows, with an arrow that plays it in Live
+  void setPart(int i);
   double fPpb0 = 0;
   float fY0 = 0;
 };

@@ -9,6 +9,7 @@
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
 #include "core/library.h"
+#include "core/parts_live.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -1705,6 +1706,18 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
+// 1 to 9 play the parts while Live is on, unless something is typed or asked, or the note editor has the keyboard (there they
+// are its tools)
+bool AppCore::partKey(const KeyEvent& e) {
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num1 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
+  if (const ui::View* f = fUi.focused()) {
+    if (f->typing()) return false;
+    for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
+  }
+  return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
+}
+
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
   if (heldKey && heldKey(e)) return;
@@ -1714,6 +1727,7 @@ void AppCore::key(const KeyEvent& e) {
   if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
     if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
   if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
   if (used) return;

@@ -2990,13 +2990,16 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);
   const float phx = float((fS->fBeat - v.x0) * v.ppb);
-  const LoopSpan L = loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
+  double la = 0, lb = 0;
+  const bool parts = fS->liveSpan(la, lb);  // Live: the band is the part that plays; it is chosen, not dragged
+  const LoopSpan L = parts ? LoopSpan{} : loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
   if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop handles light up
     const int h = LoopHand::edgeAt(L, p.x());
     if (h != fHover) { fHover = h; invalidate(); }
+    setPart(partTag(fPart).contains(p.x(), p.y()) ? fPart : p.y() >= kRowB && S ? S->sectionAt(b) : -1);
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { if (fHover) { fHover = 0; invalidate(); } return false; }
+  if (e.kind == PointerEvent::Leave) { setPart(-1); if (fHover) { fHover = 0; invalidate(); } return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
@@ -3012,6 +3015,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
+    if (!onPh && partTag(fPart).contains(p.x(), p.y())) { fS->playPart(fPart); return true; }
     if (e.clicks >= 2) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
@@ -3032,6 +3036,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     const float dx = p.x() - fHand.x0, dy = p.y() - fY0;
     if (fHand.d == LoopHand::D::Pending) {
+      if (parts && std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) return true;  // no new loop in Live
       if (std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) fHand.newLoop(fS);
       else if (std::fabs(dy) > 5) { fHand.d = LoopHand::D::None; fZoom = true; }
       else return true;

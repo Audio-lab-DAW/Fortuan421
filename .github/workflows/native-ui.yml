@@ -337,7 +337,10 @@ jobs:
           set -o pipefail
           build/fortuan_native_stash_test --out nui-out/stash | tee stash.txt
           build/fortuan_native_stash_test --out nui-out/stash-orbit --theme orbit | tee -a stash.txt
+          build/fortuan_native_live_screen_test --out nui-out/live-screen | tee live-screen.txt
+          build/fortuan_native_live_screen_test --out nui-out/live-screen-orbit --theme orbit | tee -a live-screen.txt
           { echo "### Linux Stash tab"; echo; echo '```'; grep -v '^ok' stash.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux Live on the screen"; echo; echo '```'; grep -v '^ok' live-screen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Splice tab (with a stand-in for Splice)
         run: |
           set -o pipefail
@@ -454,6 +457,7 @@ jobs:
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
+          build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"

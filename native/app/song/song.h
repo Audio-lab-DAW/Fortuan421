@@ -611,6 +611,9 @@ class Song {
   bool sideIntoSong(int i, double at);                        // it goes into the song at that beat, what follows moves back
   bool removePart(int i);                                     // beside the song: with its clips; in the song: the section only
   bool setPartRule(int i, int times, bool thenStop);
+  // its length in beats. In the song the next part gives way or takes over (the music stays where it is); beside the song the parts
+  // after it move on when it needs their room
+  bool setPartLength(int i, double beats);
   bool setPartGlide(int i, double beats);
   // What a part keeps for Live and the engine does not know of. Keys in use: "macros" (8 of {n, v, to:[{id, a, b}]}), "snap"
   // ({control id: value}), "lanes" ({control id: dots, beats from the part's start}). Null takes a key off.
