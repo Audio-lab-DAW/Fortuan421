@@ -512,6 +512,29 @@ def _tala():
             else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
     return out + [S(curve, 1.6, GHOST)]
 P["tala"] = _tala()
+def _chim():
+    """two animals and the one between them that has something of both"""
+    def blob(x, y, r, v):
+        pts = []
+        for i in range(24):
+            a = math.pi * (i + .5) / 12; q = r * (.62 + .5 * v[i if i < 12 else 23 - i])
+            pts.append((x + q * math.sin(a), y + q * math.cos(a)))
+        return poly(pts) + "Z"
+    a = [.6, .5, .7, .5, .4, .3, .3, .3, .4, .9, .5, .2]; b = [.3, .5, .3, .7, .3, .7, .3, .7, .3, .4, .7, .6]
+    m = [(x + y) / 2 for x, y in zip(a, b)]; out = []
+    for x, y, r, v, c, w in ((17, 34, 13, a, INK, .55), (91, 34, 13, b, INK, .55), (54, 31, 23, m, C, 1)):
+        p = blob(x, y, r, v); out += [F(p, c, .28 * w), S(p, 1.9, c, w)]
+        for s in (-1, 1): out.append(F(circ(x + s * r * .28, y - r * .05, r * .12), c, w))
+    return out
+P["chim"] = _chim()
+def _dune():
+    """ridges of sand one behind the other under a low sun, grains flying off the crest"""
+    out = [F(circ(78, 13, 7), INK, .85)]
+    for k, (y, h, a) in enumerate(((30, 11, .3), (40, 14, .5), (52, 17, .85))):
+        top = [(x, y - h * max(0, math.sin((x + k * 23) / 13.5)) ** 1.6 - 2 * math.sin(x / 8 + k)) for x in range(2, 103, 4)]
+        out += [F(poly([(2, 60)] + top + [(102, 60)]) + "Z", C, a * .45), S(poly(top), 1.6, C, a)]
+    return out + [S("M20 20h9M33 15h6M44 22h11M60 27h5", 1.4, GHOST)]
+P["dune"] = _dune()
 # ---- end G3
 # group Ringing and feedback
 def _ceiba():
@@ -530,6 +553,15 @@ P["obsid"] = [F("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", GHOST, .5), S("M8 20
               F("M50 32L38 18L66 15Z", C, .3), F("M50 32L70 44L52 50Z", C, .3),
               S("M50 32L43 27L38 18L31 13M50 32L57 25L66 15L73 13M50 32L62 35L70 44L82 46M50 32L49 42L52 50L48 56M50 32L38 36L28 34L17 40", 2.4, C),
               S("M38 18L66 15M70 44L52 50L28 34", 1, C, .7), D(50, 32, 3.2, INK)]
+
+def _serp():   # a snake that bites its tail: thinner and paler towards the tail, the head on top looks right
+    out, N = [], 26
+    at = lambda u, r=22: (52 + r * math.sin(-.2 - u * (2 * math.pi - .55)), 34 - r * math.cos(-.2 - u * (2 * math.pi - .55)))
+    for i in range(N):
+        (x, y), (x2, y2) = at(i / N), at((i + 1.15) / N)
+        out.append(S(f"M{n(x)} {n(y)}L{n(x2)} {n(y2)}", 7.5 - 5.5 * i / N, C, round(1 - .6 * i / N, 2)))
+    return out + [F("M44 11C45 6 53 5 62 8L51 12Z"), F("M44 12C45 19 52 19 60 17L51 12Z"), D(50, 9.5, 1.2, INK)]
+P["serp"] = _serp()
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -630,9 +662,12 @@ L = {
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
     # G3 spectrum
     "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
+    "chim": [lf("M12 3a9 9 0 0 0 0 18z"), ls("M12 3a9 9 0 0 1 0 18", 2.2, 1), ld(8.6, 10.5, 1.5, 1), ld(15.4, 10.5, 1.7, 1)],
+    "dune": [ld(17, 6.5, 2.6, 1), lf("M2 20c3-1 5-9 8.5-9s4 6 6.500 6 3-2 5-2v5z"), ls("M4 7h5M6 4h4", 1.8, 1)],
     # group Ringing and feedback
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
     "obsid": [ls("M12 12L9.5 8.5L5 4M12 12l3-4L20 5.5M12 12l5 2.5 2.5 5M12 12l-1.5 4.5L12 21M12 12l-4.5.5L3 15", 2.2), ld(12, 12, 2.5, 1)],
+    "serp": [ls("M9.5 5C5.5 6.2 3 9.5 3 13c0 4.7 4 8 9 8s9-3.5 9-8c0-2.3-1.1-4.2-2.7-5.6", 2.8), lf("M8.5 5.5C9.5 1.5 14 1.5 18 3.5L12.5 5.7L16.5 9C12.5 9.8 8.8 9 8.5 5.5Z", 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

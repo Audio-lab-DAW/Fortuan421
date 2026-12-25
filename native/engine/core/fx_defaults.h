@@ -68,9 +68,12 @@ static const FxDefault kFxDefaults[] = {
     {"pcard", "tears", 0}, {"pcard", "slack", 5}, {"pcard", "skip", 0}, {"pcard", "seed", 1}, {"pcard", "hit", -60}, {"pcard", "mix", 100},
     {"bsig", "squeeze", 60}, {"bsig", "lost", 25}, {"bsig", "jump", 20}, {"bsig", "recep", 85}, {"bsig", "seed", 1}, {"bsig", "hold", 0}, {"bsig", "mix", 100},
     {"tala", "size", 80}, {"tala", "layers", 4}, {"tala", "faith", 100}, {"tala", "stick", 40}, {"tala", "rhythm", 100}, {"tala", "pitch", 0}, {"tala", "rev", 0}, {"tala", "keep", 0}, {"tala", "width", 100}, {"tala", "seed", 1}, {"tala", "mix", 100},   // G3 spectrum
+    {"chim", "colour", 100}, {"chim", "rhythm", 100}, {"chim", "note", 0}, {"chim", "breath", 40}, {"chim", "size", 0}, {"chim", "detail", 80}, {"chim", "smooth", 0}, {"chim", "keep", 0}, {"chim", "mix", 100},   // G3
+    {"dune", "sift", 0}, {"dune", "trails", 0}, {"dune", "wind", 0}, {"dune", "slide", 0}, {"dune", "drift", 0}, {"dune", "damp", 30}, {"dune", "hits", 0}, {"dune", "mix", 100},
     // G4 ringing and feedback (tools/native-lab/creative_ringing.py)
     {"ceiba", "count", 31}, {"ceiba", "trunk", 33}, {"ceiba", "ring", 3.5}, {"ceiba", "wood", 35}, {"ceiba", "season", 1}, {"ceiba", "reach", 4.5}, {"ceiba", "spread", 70}, {"ceiba", "sway", 35}, {"ceiba", "rise", 0}, {"ceiba", "crown", 0}, {"ceiba", "leaves", 0}, {"ceiba", "letgo", 1.2}, {"ceiba", "mix", 45}, {"ceiba", "out", 0},
     {"obsid", "force", 60}, {"obsid", "brittle", 60}, {"obsid", "shards", 90}, {"obsid", "pieces", 5}, {"obsid", "freeze", 40}, {"obsid", "turn", 10}, {"obsid", "steps", 30}, {"obsid", "ring", 35}, {"obsid", "ringt", 0.6}, {"obsid", "glass", 90}, {"obsid", "spread", 70}, {"obsid", "fly", 0}, {"obsid", "flyt", 2}, {"obsid", "whole", 110}, {"obsid", "mix", 100}, {"obsid", "out", 0},
+    {"serp", "len", 180}, {"serp", "note", 45}, {"serp", "glide", 80}, {"serp", "bite", 70}, {"serp", "climb", 0}, {"serp", "step", 0}, {"serp", "venom", 30}, {"serp", "shade", 40}, {"serp", "thin", 30}, {"serp", "wide", 20}, {"serp", "duck", 0}, {"serp", "mix", 40}, {"serp", "out", 0},
     // end G4
     {nullptr, nullptr, 0}
 };

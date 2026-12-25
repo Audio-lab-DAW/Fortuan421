@@ -53,15 +53,19 @@ double tailOf(const song::Song& S, const std::string& track) {  // seconds: echo
 }
 
 bool gBusy = false;
+void over(AppCore& app) {
+  gBusy = false;
+  if (app.arrangement()) app.arrangement()->making("");
+}
 
 // renders each span, then `land` for each and one undo step of all of it; nothing is changed when one fails
 void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool level, const char* label, std::function<bool(const Span&)> land, std::function<void(int)> done,
                std::function<bool()> also = {}) {  // also: an edit that belongs to the same undo step
   AppCore* ap = &app;
   song::Song* S = songOf(app);
-  if (!S) { gBusy = false; return; }
+  if (!S) { over(app); return; }
   if (i == L->size()) {
-    gBusy = false;
+    over(app);
     ui::ArrangeScreen* A = app.arrangement();
     const size_t steps = S->history().undoSteps().size();
     std::vector<std::string> made;
@@ -76,7 +80,8 @@ void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool l
   }
   gBusy = true;
   Span& s = (*L)[i];
-  if (S->trackIndex(s.track) < 0) { gBusy = false; return; }  // deleted meanwhile
+  if (S->trackIndex(s.track) < 0) { over(app); return; }  // deleted meanwhile
+  app.arrangement()->making(s.track, ui::Sign::Press);
   song::Song::BouncePart part;
   part.tracks = {s.track};
   part.clips = s.heard.empty() ? s.ids : s.heard;
@@ -85,7 +90,7 @@ void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool l
   renderPart(app, part, s.a, s.b, fx ? tailOf(*S, s.track) : 0, [=](files::Pcm a) {
     (*L)[i].pcm = std::move(a);
     renderAll(*ap, L, i + 1, fx, level, label, land, done, also);
-  }, [] { gBusy = false; });
+  }, [ap] { over(*ap); });
 }
 
 bool start(AppCore& app, Spans L, bool fx, bool level, const char* label, std::function<bool(const Span&)> land, std::function<void(int)> done, std::function<bool()> also = {}) {

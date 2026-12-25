@@ -162,6 +162,7 @@ DevicesDock::DevicesDock() {
     return touch ? touch(pid, n, phase) : 0;
   };
   fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
+  fHost.modTrack = [this](const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) { flush(); if (editTrack && !onMaster()) editTrack(fTrack, label, f); };
   fHost.modPull = [this](const std::vector<std::string>& pids) { return pullKnobs && pullKnobs(pids); };
   fHost.modMenu = [this](const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) { modMenu(pid, at, std::move(more)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
@@ -220,6 +221,7 @@ DevicesDock::DevicesDock() {
   fHost.modsTrack = [this] { return cur() >= 0 && (size_t)cur() < fTracks.size() ? trackValue() : fm::Value(); };
   fHost.seconds = [this](double b) { return seconds ? seconds(b) : b / 2; };
   fHost.modsTracks = [this] { return fTracks; };
+  fHost.partAt = [this](song::PartAt& at) { return partAt && partAt(cur(), at); };
   fHost.setMods = [this](const fm::Value& m) { put("mods", song::vmFix(m), !mods); looks(); syncMods(); };
   fHost.mapMod = [this](const std::string& id, SkRect from) { mapMod(id, from); };
   fHost.addMacros = [this] { addMacros(); };
@@ -356,6 +358,8 @@ DevicesDock::DevicesDock() {
   fMods->touch = fHost.modTouch;
   fMods->rainNotes = fHost.modNotes;
   fMods->pullKnobs = fHost.modPull;
+  fMods->editTrack = fHost.modTrack;
+  fMods->askName = [this](const std::string& t, const std::string& a, std::function<void(const std::string&)> f) { if (askName) askName(t, a, std::move(f)); };
   fMods->knobMenu = fHost.modMenu;
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
@@ -1241,14 +1245,15 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::Me
 }
 
 void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
-  if (fTrack < 0 || (size_t)fTrack >= fTracks.size() || onMaster()) return;
+  if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return;
   auto add = [&](const std::string& pid, const View* v, SkRect r) {
     const SkRect a = v->winRect(), b = winRect();
-    out.push_back({pid, r.makeOffset(a.left() - b.left(), a.top() - b.top())});
+    const float to = 1 / winScale(), k = v->winScale() * to;  // the devices are drawn at a size of their own
+    out.push_back({pid, SkRect::MakeXYWH((a.left() - b.left()) * to + r.left() * k, (a.top() - b.top()) * to + r.top() * k, r.width() * k, r.height() * k)});
   };
   const std::string t = "t:" + trackId() + ":";
-  add(t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
-  add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
+  add(onMaster() ? "ms" : t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
+  if (!onMaster()) add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
   for (DevicePanel* p : fChain->panels()) {
     p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
     if (PicControls* c = p->picControls(); !c->hidden())
@@ -1836,6 +1841,24 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     v = fm::makeArr(std::move(xs));
   } else return;
   put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "noteLen" && key != "gpos");  // the Pro EQ's spectrum, the Remote Controls and a note length let go are no sound: no new scene
+}
+
+fm::Value DevicesDock::fxList(const std::string& tid, const std::string& id, const char* key) const {
+  if (cur() < 0 || trackId() != tid) return {};
+  const DevicePanel* p = panelOf(id);
+  if (!p) return {};
+  auto it = p->state().nest.find(key);
+  return it == p->state().nest.end() ? fm::Value() : it->second;
+}
+
+bool DevicesDock::setFxList(const std::string& tid, const std::string& id, const char* key, fm::Value v) {
+  DevicePanel* p = cur() < 0 || trackId() != tid ? nullptr : panelOf(id);
+  if (!p) return false;
+  DeviceState s = p->state();
+  s.nest[key] = std::move(v);
+  p->setState(s);
+  changed(s, key);
+  return true;
 }
 
 // Sample Delay moves the whole track (and, played earlier, all the others): that is a new plan for the engine, not a knob

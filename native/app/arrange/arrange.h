@@ -667,7 +667,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string laneHistory;                                    // which controls got a lane, how often (lane_list.h; kept in the settings)
   std::function<void(const std::string&)> onLaneHistory;
   bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
-  bool showKnobLane(const std::string& pid);                  // its lane shown, its track selected, scrolled into view
+  bool showKnobLane(const std::string& pid, bool live = false);                  // its lane shown, its track selected, scrolled into view
   bool showLastKnob();
   void knobLaneOff(const std::string& pid, bool off);
   struct KnobLook { bool lane = false, on = false; double v = 0; song::ModReach mod; };
@@ -1013,6 +1013,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // the tracks that record now, each with how loud it is (0..1): their headers show a microphone that fills
   void recLevels(std::map<std::string, float> now);
   float recLevel(const std::string& id) const { const auto it = fRecLevels.find(id); return it == fRecLevels.end() ? -1 : it->second; }
+  // the track that is frozen or bounced now: its header shows the sign of it until making("")
+  void making(const std::string& id, Sign sign = Sign::Press);
+  TrackSign trackSign(const std::string& id) const;  // what a track does now: it records, or it is being made
   bool recordingAudio = false;                       // nothing is skipped while audio records
   void setClockFormat(const std::string& f);         // hms | ms | tc
   std::function<void(const std::string&)> onClockFormat;
@@ -1144,6 +1147,39 @@ class ArrangeScreen : public View, public ClipsHost {
   bool liveSpanOf(int track, double& a, double& b) const;  // the same for this track, which may be held in another part
   std::vector<MenuItem> liveItems();                  // when a part takes over, and what the screen does
   void liveMenu(SkPoint at);
+  // ---- the macros, the XY pad and the Fill of Live's parts (part_hands.cpp, song/part_macros.h). m: 0..7 a macro, 8 and 9 the
+  // pad's two sides, kFillKey the Fill. A controller reaches those of the part that plays as "lm:0".."lm:7", "lm:x", "lm:y", "lm:fill"
+  static constexpr int kFillKey = song::kPartHands, kMixKey = kFillKey + 1;  // kMixKey: mapping() while knobs go into a part's own mix
+  static int liveMacroOf(const std::string& pid);     // -1 = another knob
+  static std::string liveMacroPid(int m);
+  std::string liveMacroName(int m) const;             // "Macro 3", or the name it was given
+  int handsPart() const;                              // whose macros the controllers move: the part that plays, else the one under the cursor; -1 = none
+  song::PartMacro partHand(int part, int m) const;    // as it stands, a turn in progress included
+  void turnPartHand(int part, int m, double v);       // heard at once, written once a frame, one turn = one undo step
+  void holdPartHand(int part, int m, bool on);        // in the hand: the turn ends on release, not by itself
+  bool editPartHand(int part, int m, const song::PartMacro& x, const char* label, bool live = false);  // its name or its knobs; live: a drag goes on, endPartEdit() ends it
+  void endPartEdit();
+  bool editFill(const std::vector<song::FillTo>& f, const char* label, bool live = false);
+  // a part's own mix (docs/native-ui/live-part-mix.md): knobs and Mutes it holds while it plays in Live
+  bool editPartMix(int part, const std::map<std::string, double>& put, const std::vector<std::string>& take, const char* label, bool live = false);
+  bool storePartMix(int part);                        // every level, pan, send and Mute as they stand now
+  bool storePartKnob(int part, const std::string& pid);  // one knob, as it stands now; stored already: it comes off
+  std::vector<MenuItem> partMixItems(int part);       // the menu of it, for the part's menu and the Stage window
+  void partKnobItems(const std::string& pid, std::vector<MenuItem>& out);  // the same for one knob's menu
+  bool partAtNow(const std::string& track, song::PartAt& at) const;  // the round a track is in, for the modulators that go by it
+  void setFill(bool on);                              // the Fill key; it lets go by itself when another part takes over
+  bool fillOn() const { return fPartsAuto.fill; }
+  bool liveKnob(const std::string& pid, double& v) const;  // the part that plays there, or the Fill, holds this knob at v (0..1)
+  // a knob was moved by a macro, the pad or the Fill; phases as touchKnob. What records in Live writes it down
+  std::function<void(const std::string& pid, double v, int phase)> onPartHand;
+  class LiveStage* stageWin = nullptr;                // the Stage window while it is open (live_stage.h)
+  std::function<void()> onHands;                      // a macro, the pad, the Fill or the mapping changed: the Stage window redraws
+  // mapping (part_map.cpp): click knobs anywhere, each one goes to the macro (again: it comes off)
+  void mapPartHand(int part, int m);                  // the same one again, or -1: stop
+  int mapping() const { return fMapping.m; }              // -1 = none
+  const std::string& mappingPart() const { return fMapping.part; }
+  bool mapKnob(const std::string& pid, bool only = false);  // only: never takes it off (a controller's knob sends many steps)
+  std::string knobTitle(const std::string& pid) const;  // "Bass, Filter · Cutoff"; "" = it is gone
   void newPartMenu(SkPoint at);
   void partMenu(int section, SkPoint at);
   void playPart(int section);                         // Live from this part (the arrow on a part's name)
@@ -1360,6 +1396,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   std::set<std::string> fArmed;
   std::map<std::string, float> fRecLevels;
+  struct { std::string id; Sign sign = Sign::Press; float part = 0; SignRun run; } fMaking;
   struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
   std::unordered_map<std::string, TakeCache> fTakeRows;          // by track id, while the lanes are shown
   struct Rec {
@@ -1403,6 +1440,26 @@ class ArrangeScreen : public View, public ClipsHost {
   double fMixHeldV = 0, fMixHeldAt = 0;
   unsigned fMixWrites = 0;
   bool fMixPush = false, fMixGlides = false;
+  // Live's macros (part_hands.cpp)
+  struct PartTurn { std::string part; int m = 0; song::PartMacro x; double at = 0; bool dirty = false, held = false; };
+  std::vector<PartTurn> fPartTurns;
+  // a knob the part holds by its own mix or by a Live lane, in the hand: the mix takes the value, the lane goes on afterwards
+  struct KnobTurn { std::string part, id; double v = 0, at = 0; bool dirty = false, held = false, lane = false; };
+  std::vector<KnobTurn> fKnobTurns;
+  uint64_t fRounds = 0;                            // which rounds are heard; a macro with chance stands elsewhere in the next
+  void roundsMoved();
+  void hearPartMutes(const std::string& part, const std::map<std::string, std::string>& held);
+  song::PartsAuto fPartsAuto;
+  std::string fFillPart, fHandsOf, fPartSent;      // the part the Fill was pressed in; what was heard last; what a standing engine has
+  struct { std::string part; int m = -1; } fMapping;
+  bool touchPartKnob(const std::string& pid, double v, int phase);  // a knob a macro holds is moved by hand: its macro goes along
+  std::string partAt(const std::string& pid) const;  // the part this knob's track plays
+  void takeHands(bool send);                       // which knobs follow the hand now
+  bool stepPartTurns(double now);
+  void endPartTurns(bool all);
+  void partsHeard();                               // another part, or other holds, are in your ears
+  void sendPartValues(bool again = false);         // a standing song's lanes rest: what the part brings goes as plain values
+  void handsMoved();
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine
@@ -1901,7 +1958,8 @@ class ArrHeaders : public View {
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)
   float boxLeft(int track) const { return contentX(track) - 2; }
   SkRect iconRect(int track) const;                // the instrument picture box
-  bool recInPicture(int t) const;  // a track that records shows its microphone in the picture box; without one, before the name
+  bool signInPicture(int t) const;  // a track that records or is being made shows its sign in the picture box; without one, before the name
+  void signChanged(const std::string& id);   // draws the sign's place again
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes

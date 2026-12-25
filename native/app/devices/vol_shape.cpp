@@ -116,6 +116,14 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "srcT") return text(s, "tune", "follow") != "key" || src != "track";
     return false;
   }
+  if (type == "chim") {  // Chimera: another track brings its own notes
+    const bool own = text(s, "tiles", "speak") == "track";
+    const std::string src = text(s, "src", "song");
+    if (key == "src") return own;
+    if (key == "root" || key == "scale") return own || src != "scale";
+    if (key == "srcT") return own || src != "track";
+    return false;
+  }
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
@@ -163,6 +171,15 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "turn") return number(s, "freeze", 40) <= 0;
     if (key == "ringt" || key == "glass") return number(s, "ring", 35) <= 0;
     if (key == "flyt") return number(s, "fly", 0) <= 0;
+  }
+  if (type == "serp") {
+    const std::string src = text(s, "src", "chords"), lap = text(s, "lap", "free");
+    const bool sung = lap == "note", gated = ticked(s, "gate");
+    if (key == "len") return lap != "free";
+    if (key == "note") return !sung;
+    if (key == "src") return !sung && !gated;
+    if (key == "root" || key == "scale") return src != "scale" || !sung;
+    if (key == "srcT") return src != "track" || (!sung && !gated);
   }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");

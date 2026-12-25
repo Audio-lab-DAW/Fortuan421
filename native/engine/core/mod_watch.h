@@ -12,7 +12,7 @@
 namespace al {
 
 struct ModWatch {
-    static constexpr int N = 12;
+    static constexpr int N = 32;
     std::atomic<double> v[N] = {};
     std::atomic<long long> ms{-1};   // when it was written last (-1: never)
     static long long clock() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }

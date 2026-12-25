@@ -38,7 +38,8 @@
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
 #include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
-#include "dev_obsid.h"     // Obsidian
+#include "dev_obsid.h"     // Crystal
+#include "dev_serp.h"      // Serpent
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -51,6 +52,8 @@
 #include "dev_pcard.h"   // Punch Card
 // ---- end group Time ----
 #include "dev_tala.h"    // G3 spectrum: Talavera
+#include "dev_chim.h"    // G3 spectrum: Chimera
+#include "dev_dune.h"    // G3 spectrum: Dune
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -188,9 +191,12 @@ void registerCoreDevices() {
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
+    deviceRegistry()["chim"] = mk<chim::Chimera>();       // Chimera, two sounds melted into one (dev_chim.h)
+    deviceRegistry()["dune"] = mk<dune::Dune>();          // Dune, the sound as sand (dev_dune.h)
     // ==== end G3 ====
     deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
-    deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Obsidian, the glass that breaks when it is hit (dev_obsid.h)
+    deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal Forest, the glass that breaks when it is hit (dev_obsid.h)
+    deviceRegistry()["serp"] = mk<serp::Serpent>();       // Serpent, a loop with effects inside it (dev_serp.h)
     });
 }
 }  // namespace al

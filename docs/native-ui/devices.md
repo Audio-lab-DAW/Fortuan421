@@ -284,8 +284,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
   the user's own tabs: Favourites and all eight colour tags, renamed in their place by a double-click (Ilja, 23 Dec 2026). Where
   the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
-- Look (pref `browser.look`): `BrowseView` List, Small, Large (cards with pictures; Large takes the devices' place), `Sort`, and
-  No groups = one single list. The same three for every tab except Samples. An effect's preset card shows its own curve.
+- Look (pref `browser.look`): the view (next section), `Sort`, and No groups = one single list. An effect's preset card shows
+  its own curve.
 - The window pill (`addWinTab`): X, gear, and "Own window": `DevicesDock::placeBrowser` moves the same view into a `BrowserWindow`
   layer and back (pref `browser.float`); dragging the pill or an empty place pulls it out. Closed, the view is always in the dock.
 - Pictures of plug-ins: every view draws through `drawPicture` with `thumb`; `BrowserDrawer::setPicsVersion` gets a number that
@@ -314,6 +314,29 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   pictures keep their own colours. Every other theme shows all of this as before.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument, with `--theme flat`
   it makes the same checks and pictures in another theme (`fortuan_native_places_test` too).
+
+### The views (`browse_look.h`, 25 Dec 2026)
+Ilja, 25 Dec: "I have a few different ways to look at everything in the browser. So also have like a list mode and look at other
+DAWs ... and also like a real like the Apple Finder." Which views, their names and what is on by default is our choice.
+
+- One choice for the whole Browser (`BrowseLook`), as in the Finder: the view stays while one goes from tab to tab. The switch
+  (`ViewSwitch`) stands at the right end of the search row, in the gear's menu, and on Cmd/Ctrl+1 to 5 while the Browser has the keys.
+  - Overview: everything at once, small rows in as many columns as fit (what the Browser had before; still the default).
+  - List: one line for each thing. `TableHead` over it: a click sorts by a column, again turns it round, the line between two is
+    dragged, a right-click hides columns, the star puts favourites first. Too narrow for all: the last columns go first (`TableColumns::slots`).
+  - Columns (`browser_columns.*`): a group, its devices, a device's presets (more than twelve: by their sound first), side by side.
+  - Pictures: cards, 80 to 224 points wide (the slider). From 112 on they take the devices' place; that is decided when the slider is let go.
+  - Gallery: one thing large, the others in a strip that runs sideways. It takes the devices' place.
+- The preview (`browser_preview.*`): a large picture, what it is, maker, how many presets, tags, star, Listen and Add. On in List and
+  Columns until it is put away; every view remembers its own (`BrowseLook::panes`). In the Gallery it is the large part.
+- Headings fold on a click, Alt+click folds or opens all of them (Overview of the lists, List, Pictures).
+- Instruments and Effects draw a `DeviceCard` each only in Overview and Pictures (`cardsMode`); every other view, and every other
+  tab, is a `BrowseList` or the `ColumnsView`: one view that paints the rows in sight. Pictures come from one `ItemPics`.
+- A page of the app's joins with `BrowserDrawer::join(tab, switch, look)` and shows the closest view it has (`BrowseLook::in`).
+  Files: List (the tree, with Kind, Size, Changed), Columns, Pictures, Gallery; the preview shows a sound's wave, length and format
+  (`Scanner::sound`, on its thread) and a song's tracks. Samples: List, Columns (by folder), Pictures. Stash: tiles, larger tiles,
+  List. Splice keeps its own list.
+- Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
@@ -492,7 +515,10 @@ device goes to another track.
 - The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
 - Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.
 - Sigil (`sigil`, `devices/sigil.h`, `song/sigil.h`, 25 Dec 2026): a dot on a shape, 8 outputs (`routes[].at` = x y d g, `.x` = 2^x times as fast, `.d` depth, `.c` centre, `.s` laps ahead). The shapes and the dot's place are `engine/core/sigil.h` (std only, the picture uses it too): 16 shapes, or the points of an own drawing (`p.da`, `p.db`, at most 64). In time (`p.syn`) the place is a pure function of the song's beat. When automation or a song-synced modulator moves Speed or Turn, the engine adds the way up ahead from beat 0 (`ModGraph::Way`), so a bar is the same wherever Play starts and in the export. What only the engine knows (notes, a sound, envelopes) is added up while it plays and starts at 0 with Play. Push listens like a Sidechain. A value goes out once per 128 samples (2.7 ms), so it makes no tones of its own.
+- Tide (`tide`, `devices/tide_mod.h`, `devices/mods_tide.cpp`, `song/tide_mod.h`, 25 Dec 2026): the water of `engine/core/water.h` (the same as the effect's and Tide Notes') with up to 8 floats (`routes[].at` = h r o, `.d` depth, `.c` centre, `.s` place between the banks). `engine/core/tide_mod.h` has the value and In key; engine and picture both use it. Without stones it is a pure function of the song's beat. The stones are state in `ModGraph::SrcSt`: a note on the track, or a hit heard by a Sidechain source of its own, starts one of 8 rings; the picture gets the engine's rings through `mod_watch.h`. In key needs the scale and the knob's span in semitones, which `song::knobs.cpp` sends in the list (`tmSpan`: frequency and pitch knobs only).
 - Weather (`weather`, `devices/weather.h`, `song/weather.h`, controls in `devices/mods_move.cpp`): a small sky moves up to 8 knobs together. Outputs (`routes[].at`): wind, warm, press, rain, drops, dir; each has a depth `d`, a centre `c` and `s` = how far ahead (lows). `engine/core/weather.h`: Lorenz' equations of 1984 with two slow seasons and moisture, worked out ahead once per sky number (99 skies), every step rounded so that all computers get the same sky; engine, map, forecast and export read the same track. Only the sky's number chooses the movement; Pace, Storm, Rain, Gusts, Shift and the place on the map are ways to look at it, so all can be turned and automated without a jump. Drag the cross on the map (px, py), drag the forecast sideways (Shift, double-click: back to 0). "Drops as notes" writes the single drops as a clip in the song's key (`song::wtNotes`). Test: `fortuan_native_extras_test --weather`.
+- Web (`web`, `devices/web.h`, `song/web.h`): 3 to 16 knots on elastic threads (spider web, rope, net, star, ring), each output hangs on a knot (`routes[].kn`, `.at` = d x y). `engine/core/web.h` steps the springs exactly (each way the net can swing on its own, solved by formula), so no setting is unstable and a bar is the same wherever Play starts while the beat plucks it; notes and sounds pluck it in the engine only. The hand goes to the engine at once (`al::web::desk`) and is recorded as three lanes (gk the knot, gx, gy). Test: `fortuan_native_extras_test --web`.
+- Morph pad (`morph`, `devices/morph.h`, `song/morph.h`): up to five settings of its device as dots, one finger (px, py: knobs like any other) between them. The dots count by natural neighbours (`engine/core/morph.h`), each dial moves in its own scale (Hz by ratio, dB as dB), so it is one route per dial that differs, made by `song::mpStore`, never by hand. Storing a dot keeps what is heard and puts the device's own dials back to what the dots count from (`p.o`). Choices of effects are the closest dot's (`song::morphChoices`, entries with "vals"): the engine fades the device out over one block, switches, and fades it in (`ChainSlot::cut`). Choices of instruments and plug-ins stay. "Fill the pad": 12 ready-made pads. Test: `fortuan_native_extras_test --morph`.
 - A hand that moves several knobs at once says so first (`ArrangeScreen::pullKnobs`, from a modulator's picture `ModulatorsView::pull`): their lanes are then recorded together, in one undo step.
 
 ### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
@@ -628,13 +654,24 @@ device goes to another track.
 - Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
   control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
 
-### Ringing and feedback: Obsidian (25 Dec 2026, `fx_pics_obsid.cpp`)
-- Type `obsid`, engine `native/engine/core/dev_obsid.h`: quiet sound passes clean; a hard hit breaks off up to eight pieces that
+### Ringing and feedback: Crystal Forest (25 Dec 2026, `fx_pics_obsid.cpp`)
+- Type `obsid` (it was called Obsidian while it was built), engine `native/engine/core/dev_obsid.h`: quiet sound passes clean; a hard hit breaks off up to eight pieces that
   are folded, stand in steps or freeze, and glass rings in the song's notes. `glass_modes.h` holds the tones of glass splinters
   (made by `tools/native-lab/glass_modes.py`); `band_step.h` is a step without fold-back for any device.
 - The picture: pull the middle of the crack for Force (up and down) and Brittle (left and right), the end of its ray for Shards,
   the ring for the ring time. A press on the glass breaks it (`c:brk`). `drRead`: input, hits so far, strength of the last, its
   pieces, the glass, how much of the sound is taken away.
+
+### Ringing and feedback: Serpent (25 Dec 2026, `fx_pics_serp.cpp`, `rest/serpent.cpp`)
+- Type `serp`, engine `native/engine/core/dev_serp.h`: a feedback loop. Bite is what is left after one lap whatever stands inside:
+  the energy of the last whole lap is measured before and after the treatment, and what the treatment added is taken back. Climb
+  moves all tones by Hz, Step by semitones, Venom bends the wave (4x oversampled), Shade darkens. The lap is ms, a note length or
+  one swing of a note of the song's key or chords.
+- The effects inside are one chain in the Rack's form (`p.ch = [{fx: [...]}]`, `dev_rack.h`); what they are late is taken off the
+  lap. A dial of one goes to the engine as the whole `ch` (`liveText`), a new, moved or switched one is a new scene.
+- The picture: pull the head for Bite, click it for Hold (mouth shut), the dot on the track round the snake is the lap, the last
+  bar on the right is Climb. A click on the body or on the line below opens the window "Inside the Serpent" with the whole
+  panel of each effect. `drRead`: input, lap in ms, how much is taken back, the loop, 1 while played, 48 peaks round the lap.
 
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
@@ -673,13 +710,19 @@ device goes to another track.
 - Ducker window: `devices/duck.{h,cpp}` (`DuckWindow`, `DuckGraph`), opened with `DevicesDock::openDuck(track id, device id)` from the device's Window button or its right-click menu. It changes the song through the device's own host, so dials, automation and undo are the same as in the device. The live picture reads `Engine::deviceReports`; only Duckers on screen are asked for (`reportIds`), and it rests when the song stops. Spectral and "Only this band" are in `native/engine/core/dev_nb.h`, checked by `alduckcheck`. Swap writes two tracks as one undo step (`Song::setEffects`).
 - Play: the engine starts on its own thread, so `ArrangeScreen::tick` keeps going after `play()` until it has started (`fStarting`). Before, the playhead, clock and meters could stand still while the song sounded.
 
-## Spectrum devices (25 Dec 2026: Talavera; Chimera and Dune follow)
+## Spectrum devices (25 Dec 2026: Talavera, Chimera, Dune)
 
 - Shared in the engine: `core/spectral_kit.h` (bands that follow the ear, the same at every rate; a finder of hits that works while the sound passes; `sized()` for windows that last as long at every rate). Their catalog entries, presets and Talavera's sets are made by `tools/native-lab/creative_spectrum.py`; it replaces its own entries only and can be run again.
 - **Talavera** (`tala`, `core/dev_tala.h`, picture `fx_pics_tala.cpp`): lays the sound again out of short pieces of other sounds. The head of the file says how a tile is chosen, joined and levelled, and what that was compared with. Its sets are presets of our own instruments (`tala_sets.inc`), played once at 48 kHz when the first Talavera with that set is made (0.1 to 1 s, on the loading thread), judged there and brought to the song's rate, so every rate picks the same tiles. A new set: a line in `SETS` and a choice in `talavera()`.
 - Its tiles can also be **My sounds** (`p.own`: ids of the song's sounds with commas between; `Song::sceneFrom` adds their files as `p.sfiles`, `scene_load.h` joins them and hands them over with `Processor::giveSound`), **Another track** (the sidechain row, `p.sc.src`) or **Its own past** (the last 20 seconds). Until there is a tile the sound itself passes.
 - `src` of Talavera says where its notes come from (`songNotesFx`). The sidechain code, which writes a track into `src` for older devices, leaves it alone for all of these.
 - It is late by 55 ms (Response "Quick": 32 ms) and says so with `lookAhead()`.
+
+- **Chimera** (`chim`, `core/dev_chim.h`, picture `fx_pics_chim.cpp`): takes this sound and a second one apart into colour, rhythm and notes and mixes each of the three on its own. The head of the file says how, and what it was compared with. The second sound is another track (`p.tiles` "track" and the sidechain row, `p.sc.src`) or one of six built-in animals: parts and what they play in eight beats stand in `ANIMALS` of `creative_spectrum.py` and go into `chim_sets.inc`. They play on the song's beat, in the notes that `src` names. A new animal: an entry there, a choice in `chimera()`, a shape in `ChimBox::second()`.
+- Its Notes dial moves each line of the one sound to its line in the other ("Gliding") or cross-fades ("Fading"). Late by 76 ms (Quick 41), with Fading 55 (30), and it says so.
+- **Keystone the other way round** (`kstone`, `side` = "out"): the mask over the spectrum is turned round, and from E1 to G4, where it cannot part two neighbours, the notches of `core/key_out.h` do it. A dial from -100 to 100 instead of the switch would have changed the automation of Strength in songs that exist (lanes hold 0 to 1).
+- **Dune** (`dune`, `core/dev_dune.h`, picture `fx_pics_dune.cpp`): every line of the spectrum is a grain that is followed from frame to frame and can be sieved out, left to trail, blown and sorted. The head of the file says how, and what it was compared with. A trail is a pure tone of its own at the pitch the line's phase told, so it stays in tune for as long as you like. With all dials at rest the sound comes back as it was. Late by 64 ms (Quick 32), and it says so.
+- Its picture: the ridges are the sound that is laid (48 bands of drRead), the newest in front; the sun is Wind and Trails, the line across is Sift.
 
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).

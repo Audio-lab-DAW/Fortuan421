@@ -25,6 +25,7 @@ void SoundBuffer::forget() {
   fFirst = 0;
   fW = 0;
   fLive = false;
+  fSeen = -1;
 }
 
 void SoundBuffer::start(Source s) {
@@ -60,6 +61,7 @@ void SoundBuffer::apply(bool quiet) {
   forget();
   fPer = std::max(1, (int)std::lround(fSec * 48000 / 128 / 1000));  // about a thousand peaks across the lane
   if (onChange) onChange();
+  if (onSource) onSource();
   if (!send) return;
   const int ask = ++fAsk;  // answers to older lines no longer count
   fBusy = false;
@@ -105,6 +107,15 @@ void SoundBuffer::poll() {
          while (fPeaks.size() > 2 && (double)(fPeaks.size() - 2) * step() > fSec) { fPeaks.pop_front(); ++fFirst; }
          if (changed && onChange) onChange();
        });
+}
+
+float SoundBuffer::fresh() {
+  const int64_t end = fFirst + (int64_t)fPeaks.size();
+  float top = 0;
+  if (fSeen >= 0) for (int64_t i = std::max(fSeen, fFirst); i < end; ++i) top = std::max(top, peak(i));
+  if (end > 0) fSeen = end;  // what the buffer held before the first look is not new
+  poll();
+  return top;
 }
 
 std::vector<SoundPart> SoundBuffer::parts() const {

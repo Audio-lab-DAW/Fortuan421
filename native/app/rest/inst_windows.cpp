@@ -717,7 +717,7 @@ void installInstWindows(AppCore& app) {
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [before] {
     if (before) before();
-    for (const char* id : {"zones", "tables", "cast-edit", "cast-blend"}) if (auto* s = static_cast<TrackSheet*>(findSheet(id))) s->songChanged();
+    for (const char* id : {"zones", "tables", "cast-edit", "cast-blend", "serpent"}) if (auto* s = static_cast<TrackSheet*>(findSheet(id))) s->songChanged();
   };
 }
 

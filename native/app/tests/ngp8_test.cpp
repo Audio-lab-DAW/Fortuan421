@@ -345,6 +345,34 @@ int main(int argc, char** argv) {
       P.set("rack.presets", frame::Json(std::string("[{\"id\":\"p\",\"n\":\"Wide\",\"p\":{\"ch\":[{\"id\":\"a\",\"fx\":[{\"id\":\"q\",\"type\":\"chorus\",\"p\":{}}]},{\"id\":\"b\",\"fx\":[]}]}}]")));
       check(rest::rackAddPreset(*app, t, parse(P.text("rack.presets")).at(0)) && S->trackValue(t).get("fx").size() == n0 + 1,
             "Add a saved rack: a rack with its two chains at the end of the track");
+      // the effects inside Serpent
+      const dev::DeviceDef* se = dev::Catalog::get().fx("serp");
+      const dev::Preset* tunnel = nullptr;
+      for (auto& p : se->presets) if (p.id == "tunnelb") tunnel = &p;
+      S->editTrack(t, "Add Serpent", [&](Value& tr) {
+        std::vector<Value> L;
+        for (size_t k = 0; k < tr.get("fx").size(); ++k) L.push_back(tr.get("fx").at(k));
+        L.push_back(dev::newDevice(*se, "snake", *tunnel));
+        tr = fm::objWith(tr, fm::key("fx"), fm::makeArr(std::move(L)));
+        return true;
+      });
+      A->edited(true);
+      settle(0.3);
+      dev::DevicesDock* D = app->devicesDock();
+      const std::string tid(S->trackValue(t).get("id").str());
+      D->rackWindow(tid, "snake");
+      settle(0.3);
+      check(rest::findSheet("serpent") != nullptr, "a click on Serpent opens the window with the effects inside");
+      const Value ch = D->fxList(tid, "snake", "ch");
+      check(ch.size() == 1 && ch.at(0).get("fx").size() == 1, "it holds the phaser of the preset");
+      if (ch.size()) {
+        const Value inside = ch.at(0).get("fx").at(0), louder = fm::objWith(inside, fm::key("p"), fm::objWith(inside.get("p"), fm::key("mix"), Value::num(77)));
+        check(D->setFxList(tid, "snake", "ch", fm::makeArr({fm::objWith(ch.at(0), fm::key("fx"), fm::makeArr({louder}))})), "a dial inside is turned");
+        settle(0.8);
+        const Value F = S->trackValue(t).get("fx");
+        check(F.at(F.size() - 1).get("p").get("ch").at(0).get("fx").at(0).get("p").get("mix").num() == 77, "the song has it once the hand rests");
+        check(rest::findSheet("serpent") != nullptr, "and the window is still open");
+      }
     }
   }
 

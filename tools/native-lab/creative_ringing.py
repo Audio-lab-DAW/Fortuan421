@@ -27,10 +27,16 @@ def key(first='song'):   # the choices of a device that follows the song's notes
 KEYTIPS = dict(src='Where the notes come from: the key of the song, the chord lane, a scale of its own, the notes of another track, or every note', root='The root of its own scale',
                scale='Its own scale', srcT='The track whose notes it follows')
 
+def inside(*fx):   # effects that stand inside a loop, as a Rack holds its chain (engine/core/dev_rack.h): type, preset, what differs from it
+    cat = {f['type']: f for f in json.load(open(CATALOG, encoding='utf-8'))['fx']}
+    one = lambda t, p: next(q['v'] for q in cat[t]['presets'] if q['id'] == p)
+    return [{'id': 'in', 'n': 'Inside', 'g': 0, 'pan': 0, 'm': False, 's': False, 'fx': [{'id': 'in%d' % (i + 1), 'type': t, 'on': True, 'p': {**one(t, p), **v}} for i, (t, p, v) in enumerate(fx)]}]
+
+
 # type: name, colour, group, line, dials (key, label, from, to, start, unit, log), choices (key, label, words, start), presets
 DEVICES = {
  'ceiba': dict(
-  name='Ceiba', color='#7ccf6a', group='Physical', start='old',
+  name='Ceiba', color='#7ccf6a', group='Physical', start='forest',
   desc='A tree that rings when sound runs through it: up to 63 branches in the key of the song, long and low at the trunk, short and high in the crown',
   p=[('count', 'Branches', 3, 63, 31, '', 0), ('trunk', 'Trunk', 24, 72, 33, 'note', 0), ('ring', 'Ring', .1, 20, 3.5, 's', 1), ('wood', 'Material', 0, 100, 35, 'wood', 0),
      ('season', 'Season', 0, 3, 1, 'season', 0), ('reach', 'Reach', 1, 6, 4.5, 'oct', 0), ('spread', 'Spread', 0, 100, 70, '%', 0), ('sway', 'Sway', 0, 100, 35, '%', 0),
@@ -43,32 +49,23 @@ DEVICES = {
             rise='How long the sound takes from one level of branches to the next', crown='More of the twigs or more of the trunk', leaves='Twigs knock on each other while the crown swings',
             letgo='How long the old notes ring on when the chord changes', mix='The dry sound against the tree', out='How loud the tree is; the dry sound stays as it is'),
   presets=[
-   ('old', 'Trees|Old ceiba', dict(ring=6, rise=8, mix=55, out=-1)),
    ('sapling', 'Trees|Sapling', dict(count=7, trunk=57, ring=0.9, wood=20, reach=3, mix=65, out=-1)),
    ('forest', 'Trees|Whole forest', dict(count=63, ring=9, spread=100, sway=65, rise=40, mix=60, out=-3)),
-   ('hollow', 'Trees|Hollow trunk', dict(count=9, trunk=28, reach=2.5, ring=0.6, wood=0, crown=-50, mix=70, out=3.5)),
-   ('bamboo', 'Trees|Bamboo in the wind', dict(count=27, trunk=52, reach=2.5, ring=0.45, wood=0, leaves=75, rise=25, spread=100, crown=25, mix=70, out=-0.5)),
-   ('chimes', 'Chimes and glass|Wind chimes', dict(count=31, trunk=57, reach=3, ring=8, wood=100, leaves=60, spread=90, mix=55, out=-1.5)),
-   ('orchard', 'Chimes and glass|Glass orchard', dict(count=47, trunk=60, reach=2.5, ring=14, wood=85, sway=80, mix=55, out=-0.5)),
+   ('bamboob', 'Trees|Bamboo in the wind', dict(count=63, trunk=50, reach=3, ring=0.35, wood=5, leaves=100, rise=75, spread=100, crown=20, mix=75, out=-3.5)),
+   ('chimesb', 'Chimes and glass|Wind chimes', dict(count=47, trunk=64, reach=3, ring=2.5, wood=100, leaves=85, rise=50, spread=100, crown=35, mix=60, out=-4)),
    ('frostbells', 'Chimes and glass|Frost bells', dict(count=23, trunk=52, reach=3.5, ring=9, wood=100, season=3, crown=40, mix=60, out=-2)),
-   ('bowl', 'Chimes and glass|One bowl', dict(count=3, trunk=45, reach=1, ring=18, wood=90, sway=100, mix=65, out=1)),
-   ('drywood', 'Drums in key|Dry wood', dict(ring=0.35, wood=0, mix=85, out=-1)),
-   ('kicknote', 'Drums in key|The kick finds its note', dict(count=3, trunk=40, reach=1, ring=1.8, wood=40, crown=-30, spread=20, mix=65, out=2.5)),
    ('marimba', 'Drums in key|Marimba from a loop', dict(count=23, trunk=52, reach=3.5, ring=0.8, wood=0, crown=30, mix=88, out=-0.5)),
    ('climb', 'Drums in key|Hits that climb the tree', dict(count=63, ring=0.6, rise=110, wood=15, spread=100, crown=20, mix=80, out=-3.5)),
-   ('voice', 'Voices and pads|A voice in the crown', dict(count=63, trunk=45, reach=4, ring=6, rise=15, sway=60, mix=45, out=-1)),
-   ('roots', 'Voices and pads|Roots under a pad', dict(count=15, trunk=24, reach=2.5, ring=15, crown=-70, letgo=4, mix=60, out=3)),
-   ('halo', 'Voices and pads|Halo of the chord lane', dict(count=47, trunk=48, reach=3, ring=7, src='chords', letgo=3.5, sway=70, spread=100, mix=55, out=-1.5)),
-   ('only', 'Voices and pads|Only the tree', dict(count=63, ring=12, wood=55, sway=60, letgo=3, rise=20, mix=100, out=-2.5)),
+   ('crownb', 'Voices and pads|A voice in the crown', dict(count=63, trunk=52, reach=4, ring=2.2, rise=60, sway=70, spread=100, crown=35, leaves=25, mix=50, out=-3.5)),
+   ('halob', 'Voices and pads|Halo of the chord lane', dict(count=63, trunk=55, reach=3.5, ring=2.5, src='chords', letgo=1.2, rise=100, sway=70, spread=100, crown=30, leaves=30, mix=60, out=-3.5)),
+   ('onlyb', 'Voices and pads|Only the tree', dict(count=63, trunk=38, ring=3, wood=45, season=0, rise=75, sway=60, spread=100, crown=25, mix=100, out=-4)),
    ('spring', 'Seasons|Spring, it grows while you play', dict(count=63, season=0, trunk=40, reach=4, ring=2, spread=90, mix=65, wood=60, out=-2.5)),
-   ('summer', 'Seasons|High summer', dict(count=47, season=1, ring=6, trunk=40, wood=30, sway=50, mix=60, out=-1)),
    ('autumn', 'Seasons|Falling leaves', dict(count=63, season=2, ring=5, leaves=55, spread=100, crown=30, mix=65, out=-1.5)),
-   ('winter', 'Seasons|Bare in winter', dict(count=31, season=3, ring=1.6, wood=25, mix=78, trunk=38, reach=5, crown=-20, out=-1)),
    ('rustle', 'Seasons|Only the leaves move', dict(count=63, trunk=57, reach=3.5, ring=0.5, wood=20, leaves=100, season=1.6, spread=100, crown=45, mix=70, out=-3.5)),
   ]),
  'obsid': dict(
-  name='Obsidian', color='#b9a4ff', group='Drive', start='splinter',
-  desc='Volcanic glass: quiet sound passes clean, a hard hit breaks it, and for a moment the sound splinters, rattles and rings in key. Then the glass heals',
+  name='Crystal Forest', color='#b9a4ff', group='Drive', start='splinter',
+  desc='A plate of crystal: quiet sound passes clean, a hard hit breaks it, and for a moment the sound splinters, rattles and rings in key. Then it heals',
   p=[('force', 'Force', 0, 100, 60, '%', 0), ('brittle', 'Brittle', 0, 100, 60, '%', 0), ('shards', 'Shards', 20, 240, 90, 'ms', 1), ('pieces', 'Pieces', 1, 8, 5, '', 0),
      ('freeze', 'Freeze', 0, 100, 40, '%', 0), ('turn', 'Turn', 4, 80, 10, 'ms', 1), ('steps', 'Steps', 0, 100, 30, '%', 0), ('ring', 'Ring', 0, 100, 35, '%', 0), ('ringt', 'Ring time', .05, 6, .6, 's', 1),
      ('glass', 'Glass note', 60, 108, 90, 'note', 0), ('spread', 'Spread', 0, 100, 70, '%', 0), ('fly', 'Fly', 0, 100, 0, '%', 0), ('flyt', 'Room', .3, 10, 2, 's', 1),
@@ -96,6 +93,36 @@ DEVICES = {
    ('chipsb', 'Voices and chords|Chords that chip', dict(force=15, brittle=70, shards=110, pieces=8, freeze=0, steps=85, ring=85, ringt=1.1, src='chords', glass=91, spread=100, whole=250, out=-5)),
    ('frozenb', 'Voices and chords|Frozen in key', dict(force=20, brittle=80, shards=240, pieces=3, freeze=100, turn=26, steps=0, ring=90, ringt=2, src='chords', glass=80, spread=100, whole=60, out=-6.5)),
    ('ruinb', 'Voices and chords|A ruin of glass', dict(force=100, brittle=100, shards=240, pieces=8, freeze=35, turn=20, steps=60, ring=85, ringt=2.4, glass=74, fly=25, flyt=2, spread=100, whole=150, out=-5)),
+  ]),
+ 'serp': dict(
+  name='Serpent', color='#5fd38a', group='Delay & space', start='climbecho',
+  desc='A loop that eats its own tail: on every lap the sound gets a little warmer, darker, higher or dirtier. Any effect can stand inside it. From a living echo to a drone that never dies and never screams',
+  p=[('len', 'Length', 1, 2000, 180, 'ms', 1), ('note', 'Note', 28, 96, 45, 'note', 0), ('glide', 'Glide', 0, 4000, 80, 'ms', 0), ('bite', 'Bite', 0, 110, 70, '%', 0),
+     ('climb', 'Climb', -200, 200, 0, 'Hz', 0), ('step', 'Step', -12, 12, 0, 'st', 0), ('venom', 'Venom', 0, 100, 30, '%', 0), ('shade', 'Shade', 0, 100, 40, '%', 0), ('thin', 'Low cut', 10, 3000, 30, 'Hz', 1),
+     ('wide', 'Width', 0, 100, 20, '%', 0), ('duck', 'Duck', 0, 100, 0, '%', 0), ('mix', 'Mix', 0, 100, 40, '%', 0), ('out', 'Loop level', -24, 24, 0, 'dB', 0)],
+  sel=[('lap', 'Lap', [['free', 'Milliseconds'], ['note', 'A note'], ['1/32', '1/32'], ['1/16', '1/16'], ['1/8 triplet', '1/8 triplet'], ['1/8', '1/8'], ['1/8 dotted', '1/8 dotted'], ['1/4 triplet', '1/4 triplet'], ['1/4', '1/4'],
+                       ['1/4 dotted', '1/4 dotted'], ['1/2', '1/2'], ['1/1', '1 bar']], 'free')] + key('chords') + [('gate', 'Only while played', [], False), ('hold', 'Hold', [], False)],
+  lists=dict(ch=[]),
+  tips=dict(KEYTIPS, len='How long one lap round the loop takes', note='The loop is as long as one swing of this note, so it rings on it. It goes to the closest note of the chord or key', glide='How long the loop takes to a new length. At 0 it jumps there without a click',
+            bite='How much is left after every lap. At 100 % it goes round for ever, over that it grows until it is as loud as what you fed it', climb='Every lap moves all tones by so many Hz: the sound gets stranger as it climbs or falls',
+            step='Every lap moves all tones by so many semitones: the sound stays in tune with itself', venom='Every lap bites into the wave: from warm to dirty', shade='Every lap gets darker', thin='Takes the lows out on every lap',
+            wide='The right side runs a little later than the left', duck='The loop steps back while you play', mix='Dry or loop', out='How loud the loop is; the dry sound stays as it is',
+            lap='What sets the length of a lap: milliseconds, a note length of the song, or a note it rings on', gate='The loop goes round only while the chord lane or the track plays a note', hold='Closes the mouth: nothing new goes in, and what is inside goes round for ever'),
+  presets=[
+   ('climbecho', 'Echoes|Climbing echo', dict(lap='1/8 dotted', bite=72, climb=14, venom=20, shade=28, thin=120, mix=45, out=-5.5)),
+   ('fallb', 'Echoes|Falling', dict(lap='1/8 dotted', bite=74, climb=-18, venom=22, shade=8, thin=140, mix=45, wide=60, out=-6.5)),
+   ('worn', 'Echoes|A tape that wears out', dict(lap='1/4 dotted', bite=78, venom=45, shade=52, thin=160, mix=45, wide=30, ch=inside(('chorus', 'tape', {})), out=-3.5)),
+   ('stairs', 'Echoes|Stairs in fifths', dict(lap='1/8', bite=66, step=7, venom=0, shade=30, thin=100, mix=45, wide=60, out=-5.5)),
+   ('crumbsb', 'Echoes|Crumbs', dict(lap='1/4 triplet', bite=70, climb=0, venom=35, shade=0, thin=320, mix=42, wide=70, ch=inside(('crush', '8bit', dict(bits=4, post=15000))), out=-6)),
+   ('choirb', 'Echoes|Choir from one voice', dict(lap='1/4', bite=68, step=12, venom=0, shade=34, thin=180, mix=48, wide=100, ch=inside(('chorus', 'choir', {})), out=-6.5)),
+   ('barberb', 'Echoes|It climbs and never arrives', dict(lap='1/16', bite=82, climb=38, venom=18, shade=6, thin=150, mix=48, wide=80, out=-7.5)),
+   ('singerb', 'Echoes|The loop answers higher', dict(lap='1/4 dotted', bite=64, step=7, climb=0, venom=35, shade=20, thin=170, mix=46, wide=70, duck=40, out=-4.5)),
+   ('frozen', 'Frozen|One frozen lap', dict(lap='1/2', bite=106, venom=4, shade=6, thin=30, mix=60, wide=30, out=-9.5)),
+   ('skinb', 'Frozen|A lap that got stuck', dict(lap='1/8', bite=104, venom=10, shade=4, thin=90, mix=58, wide=60, duck=75, out=-5.5)),
+   ('tunnelb', 'Echoes|Tunnel', dict(lap='1/8 triplet', bite=76, step=5, venom=12, shade=26, thin=160, mix=48, wide=100, ch=inside(('phaser', 'classic-slow-sweep', {})), out=-6.5)),
+   ('spiralb', 'Echoes|Hats in a spiral', dict(lap='1/16', bite=76, climb=70, venom=8, shade=0, thin=700, mix=52, wide=90, out=-1.5)),
+   ('stringsb', 'In key|A string that bites', dict(lap='note', note=52, bite=93, venom=66, shade=30, mix=52, wide=50, glide=60, out=-7)),
+   ('bassbite', 'In key|Bass that bites', dict(lap='note', note=36, bite=94, venom=75, shade=36, mix=55, glide=60, wide=10, out=-5.5)),
   ]),
 }
 INSTRUMENTS = {}
