@@ -20,7 +20,7 @@
 #include "song/live_play.h"
 #include "song/song.h"
 
-namespace fn::song { std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr); }
+namespace fn::song { std::string flacBytes(const std::vector<float>& L, const std::vector<float>& R, double sr, int bits = 24); }
 
 namespace fn::files {
 namespace fs = std::filesystem;
