@@ -14,6 +14,7 @@
 #include "include/core/SkPath.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/corner.h"
 #include "devices/eq.h"
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
@@ -100,6 +101,9 @@ struct DeviceHost {
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
+  std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
+  std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
+  std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
   std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
   std::function<bool(const std::string& id)> differs;        // is it this one that is heard so?
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
@@ -301,21 +305,6 @@ class TwinButton : public ui::View {
   IconButton *fVis, *fPar;
 };
 
-// the device's Gain at its right edge: -24 to +24 dB after the device; double-click = 0 dB, wheel = half a dB
-class GainFader : public ui::ValueView {
- public:
-  GainFader();
-  double db() const { return fV * 48 - 24; }
-  void setDb(double db) { setValue((float)((db + 24) / 48)); }
-  bool held() const { return fDragging; }
-  std::string describe() const override { return "device gain"; }
-  void paint(SkCanvas* c, const ui::Ctx& x) override;
-  bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void hoverChanged() override { invalidate(); }
-  void valueChanged() override { invalidate(); }
-};
-
 constexpr float kRemotesW = 262;  // the Remote Controls, in the picture's place
 
 // the preset name: click = the preset wheel, right click = the list, scroll = step through the presets
@@ -346,6 +335,7 @@ class DevicePanel : public ui::View {
   DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host);
   const DeviceDef& def() const { return fD; }
   const DeviceState& state() const { return fS; }
+  DeviceHost* host() const { return fHost; }
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
   // note lengths on ms and Hz dials (note_lengths.h), in beats; from the dial's right-click menu
@@ -389,7 +379,17 @@ class DevicePanel : public ui::View {
   ui::Dial* dial(const std::string& k) const;
   ui::Slider* slider(const std::string& k) const;  // the parameter's one-line slider, where the layout chose one
   void eachDial(const std::function<void(const std::string& key, const ui::View*)>& f) const;  // the ones that show
-  GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
+  // the Gain and the Mix in its corner (corner.h); null: a MIDI device, it has no sound of its own
+  DeviceCorner* corner() const { return fCorner; }
+  CornerValue* gain() const;
+  void openCorner();                                // the card of their right click
+  void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
+  void cornerBack();                                // all of them as they were, one undo step
+  void matchLevel();
+  void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`
+  bool matching() const { return fMatching; }
+  void setLevel(const LevelNow& l);                 // what the engine measures at it now
+  const LevelNow& levelNow() const { return fLevelNow; }
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void setDifference(bool on);  // its Difference button is lit
   void updateLooks(bool moving);
@@ -546,7 +546,10 @@ class DevicePanel : public ui::View {
   GridView* fGrid = nullptr;
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
-  GainFader* fGain = nullptr;
+  DeviceCorner* fCorner = nullptr;
+  void buildCorner(View* to);
+  LevelNow fLevelNow;
+  bool fMatching = false;
   PictureView* fPic = nullptr;
   ui::MeterView *fMeter = nullptr, *fRed = nullptr;
   std::vector<View*> fPages;

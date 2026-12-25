@@ -670,6 +670,7 @@ static double framesPerBeat();
 #include "parts/live.inc"
 #include "parts/bridge.inc"
 #include "parts/difference.inc"
+#include "parts/levels.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"

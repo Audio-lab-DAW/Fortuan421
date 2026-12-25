@@ -16,6 +16,7 @@
 #include "arrange/takes.h"
 #include "devices/catalog.h"
 #include "devices/dev_mods.h"
+#include "devices/corner.h"
 #include "devices/dock.h"
 #include "devices/sigil.h"
 #include "devices/song_link.h"
@@ -143,18 +144,8 @@ void openDevices(Screen& A, int t, const std::function<void(dev::DevicesDock&)>&
   D->setTracks(dev::tracksAndMaster(A.song()->value()));
   D->setTrack(t);
 }
-// the drums' Drive with these modulators, the first one open; the real devices write into the song as in the app
-void openModulators(Screen& A, std::initializer_list<const char*> types) {
-  song::Song* S = A.song();
-  if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) S->addFx(kDrums, dev::newFx(*d, "tips-fx"));
-  std::vector<fm::Value> m;
-  for (const char* t : types) m.push_back(fm::objWith(dev::ModulatorsView::modNew(t, "tips-fx"), fm::key("id"), fm::Value::str("tips-m" + std::to_string(m.size() + 1))));
-  S->setTrackDevices(kDrums, "mods", fm::makeArr(std::move(m)), false);
-  A.edited(false);
-  fm::ObjBuilder v;
-  v.set(fm::key("open"), fm::Value::boolean(true));
-  v.set(fm::key("ed"), fm::Value::str("tips-m1"));
-  S->setViewValue("devMods", fm::objWith(fm::emptyObj(), fm::key(S->tracks[kDrums].id + "/tips-fx"), v.build()));
+// the drums' devices, tied to the song as in the app
+void openTied(Screen& A) {
   auto again = [&A] { if (dev::DevicesDock* D = devicesOf(A)) D->setTracks(dev::tracksAndMaster(A.song()->value())); };
   A.onSongChanged = again;
   openDevices(A, kDrums, [&A, again](dev::DevicesDock& D) {
@@ -174,6 +165,20 @@ void openModulators(Screen& A, std::initializer_list<const char*> types) {
       return l;
     };
   });
+}
+// the drums' Drive with these modulators, the first one open; the real devices write into the song as in the app
+void openModulators(Screen& A, std::initializer_list<const char*> types) {
+  song::Song* S = A.song();
+  if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) S->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+  std::vector<fm::Value> m;
+  for (const char* t : types) m.push_back(fm::objWith(dev::ModulatorsView::modNew(t, "tips-fx"), fm::key("id"), fm::Value::str("tips-m" + std::to_string(m.size() + 1))));
+  S->setTrackDevices(kDrums, "mods", fm::makeArr(std::move(m)), false);
+  A.edited(false);
+  fm::ObjBuilder v;
+  v.set(fm::key("open"), fm::Value::boolean(true));
+  v.set(fm::key("ed"), fm::Value::str("tips-m1"));
+  S->setViewValue("devMods", fm::objWith(fm::emptyObj(), fm::key(S->tracks[kDrums].id + "/tips-fx"), v.build()));
+  openTied(A);
 }
 dev::ModulatorsView* openMod(Screen& A) {
   dev::DevicesDock* D = devicesOf(A);
@@ -561,6 +566,20 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
+      {"fx.corner", "Tracks", "Let an effect touch only a part of the sound", "Right-click the Gain in a device's corner: cut the bass out of the effect, or let it work on the sides only.",
+       {{0, Key::Unknown, "right-click the numbers in the corner"}}, kStage,
+       [](Screen& A) {
+         if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+         A.edited(false);
+         openTied(A);
+       },
+       [](Act& a) {
+         auto numbers = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p ? p->gain()->winRect().center() : A.window()->pointerPos(); };
+         auto edge = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::CornerCard* c = D ? D->cornerCard() : nullptr; return c ? inWin(c->picture(), 20, 32) : A.window()->pointerPos(); };
+         a.wait(0.4).to(numbers).down(1, 1).up().wait(0.7).to(edge).drag(moved(70, 0), 1.3).wait(0.6);
+         a.click([](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::CornerCard* c = D ? D->cornerCard() : nullptr; return c ? c->part("2") : A.window()->pointerPos(); }).wait(1.4);
+       },
+       [](Screen& A) { const fm::Value p = A.song()->trackValue(kDrums).get("fx").at(A.song()->trackValue(kDrums).get("fx").size() - 1).get("p"); return p.get("olc").num() > 40 && p.get("oms").num() == 2; }},
       // ---- modulators
       {"mod.onMod", "Modulators", "Let one modulator move another", "Click Map on a modulator, then a dial of another one: from now on it moves that dial.",
        {{0, Key::Unknown, "click Map, then a dial"}}, kDevices, [](Screen& A) { openModulators(A, {"lfo", "lfo"}); },

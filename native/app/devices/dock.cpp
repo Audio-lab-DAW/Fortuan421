@@ -275,6 +275,18 @@ DevicesDock::DevicesDock() {
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.difference = [this](const std::string& id) { listenDifference(id); };
+  fHost.match = [this](const std::string& id, std::function<void(bool, double)> done) {
+    flush();
+    if (!onMaster() && added) { added(cur(), id, std::move(done)); return; }
+    const DevicePanel* p = panelOf(id);  // the Master: what the engine told last
+    const bool known = p && p->levelNow().in > -70 && p->levelNow().out > -90;
+    done(known, known ? p->levelNow().louder : 0);
+  };
+  fHost.openCorner = [this](DevicePanel& p, SkRect at) {
+    fCornerCard = CornerCard::open(p, p.host(), at);
+    fCornerTrack = trackId();
+  };
+  fHost.cornerSync = [this](const std::string& id) { if (CornerCard* c = cornerCard(); c && c->deviceId() == id && fCornerTrack == trackId()) c->sync(); };
   fHost.differs = [this](const std::string& id) { return cur() >= 0 && differs(trackId(), id); };
   fHost.delay = [this](const std::string& id) -> std::string {
     if (!delay) return "";
@@ -2119,6 +2131,22 @@ bool DevicesDock::wantsLive() const {
   return false;
 }
 
+CornerCard* DevicesDock::cornerCard() const { return fCornerCard && window() && window()->hasLayer(fCornerCard) ? fCornerCard : nullptr; }
+
+std::string DevicesDock::levelsOf() const {
+  if (shows() && fTrack >= 0 && (size_t)fTrack < fTracks.size()) return std::string(fTracks.at((size_t)fTrack).get("id").str());
+  std::string of;
+  eachFloat([&](int t, DevicePanel&) { if (of.empty() && t >= 0 && (size_t)t < fTracks.size()) of = fTracks.at((size_t)t).get("id").str(); });
+  return of;
+}
+
+void DevicesDock::setLevel(const std::string& track, const std::string& id, const LevelNow& l) {
+  if (shows() && fTrack >= 0 && (size_t)fTrack < fTracks.size() && fTracks.at((size_t)fTrack).get("id").str() == track)
+    for (DevicePanel* p : fChain->panels()) if (p->state().id == id) p->setLevel(l);
+  eachFloat([&](int t, DevicePanel& p) { if (p.state().id == id && t >= 0 && (size_t)t < fTracks.size() && fTracks.at((size_t)t).get("id").str() == track) p.setLevel(l); });
+  if (CornerCard* c = cornerCard(); c && c->deviceId() == id && fCornerTrack == track) c->setLevel(l);
+}
+
 void DevicesDock::setReductions(const std::function<float(const std::string&)>& dB) {
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsReduction()) p->setReduction(dB(p->state().id));
@@ -2221,6 +2249,9 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->drag = within(tid, fHost.drag);
   h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
+  h->match = within(tid, fHost.match);
+  h->openCorner = within(tid, fHost.openCorner);
+  h->cornerSync = within(tid, fHost.cornerSync);
   h->trackId = within(tid, fHost.trackId);
   h->deviceValue = within(tid, fHost.deviceValue);
   h->putDevice = within(tid, fHost.putDevice);

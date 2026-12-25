@@ -26,6 +26,7 @@ class ChoiceStrip : public ui::View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { fHot = -1; invalidate(); }
   std::string hintAt(SkPoint p) const override;
+  SkPoint placeOf(const std::string& v) const;  // the middle of that choice, window points
   std::string describe() const override { return "choice " + fName; }
 
  private:
