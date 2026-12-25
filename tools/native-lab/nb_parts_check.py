@@ -154,7 +154,7 @@ def soft():
 def levels(x, ch, n=8):   # the level of every eighth of a beat from the first sound on
     a = int(np.argmax(np.abs(x).max(1) > 1e-9)); w = FPB // n; m = (len(x) - a) // w; return np.sqrt((x[a:a + m * w, ch].reshape(m, w) ** 2).mean(1))
 def lanes(two):
-    tag = "two buffers: " if two else "one path: "; one = os.path.join(out, "one.wav"); write_wav(one, np.ones(SR * 12, dtype="<f4"))
+    tag = "two buffers: " if two else "one path: "; one = os.path.join(out, "one.wav"); write_wav(one, np.minimum(1, np.arange(SR * 12) / 240).astype("<f4"))   # rises as the cut one before it is taken away: together they stay level
     s = {"sr": SR, "quantum": 128, "bpm": 120, "frames": SR * 20, "master": 1, "masterFx": [], "nodes": [{"id": k, "kind": "audio", "vol": 1, "pan": p, "fx": [], "aclips": [{"file": one, "at": 0, "off": 0, "dur": 12, "gain": 0.5}]} for k, p in (("l", -1), ("r", 1))], "inputs": {"@master": [{"from": "l"}, {"from": "r"}]}}
     p = os.path.join(out, "one.json"); json.dump(s, open(p, "w")); step = [0, .2, 0, 4, .2, 0, 4, .8, 0, 16, .8, 0, 16, .5, 0, 24, .5, 0]
     def run(name, auto, glide=0, hold=0):
@@ -162,7 +162,7 @@ def lanes(two):
         ok = L.taken(); L.send("C"); time.sleep(2); x, st = L.end(); return levels(x, 0), levels(x, 1), ok and not a.get("missing")
     vol = lambda n, **k: dict({"n": n, "k": "vol", "map": [0, 1]}, **k)
     a, b, ok = run("steps", [vol("l", pts=step), vol("r", pts=step)], 0, 1); k = a[4] / .2
-    check(ok and np.allclose(a[1:63] / k, .2, atol=.01) and np.allclose(a[65:84] / k, .5, atol=.01) and np.allclose(b[1:84] / k, .2, atol=.02), tag + "a value per part comes on the seam, the held track keeps its part's", {"at": [round(float(v / k), 2) for v in a[60:68]], "held": [round(float(v / k), 3) for v in b[24:84:2]]})
+    check(ok and np.allclose(a[1:63] / k, .2, atol=.01) and np.allclose(a[65:84] / k, .5, atol=.01) and np.allclose(b[1:84] / k, .2, atol=.01), tag + "a value per part comes on the seam, the held track keeps its part's", {"at": [round(float(v / k), 2) for v in a[60:68]], "held": [round(float(v / k), 3) for v in b[24:84:2]]})
     a, b, ok = run("glide", [vol("l", pts=step, part=1), vol("r", pts=step)], 2); k = a[4] / .2
     check(ok and np.allclose(a[64:80] / k, .2 + .3 * (np.arange(16) + .5) / 16, atol=.015) and np.allclose(b[65:84] / k, .5, atol=.01), tag + "a value that belongs to the part glides in over 2 beats", {"at": [round(float(v / k), 2) for v in a[62:82:2]]})
     ramp = {"t": "lfo", "sh": 2, "uni": 1, "rt": 3, "per": 0, "amt": 1, "d": .8}; cnt = {"t": "pass", "n": 3, "mode": 0, "amt": 1, "d": .8}
