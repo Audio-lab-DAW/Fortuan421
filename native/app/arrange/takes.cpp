@@ -329,7 +329,7 @@ int recorded(song::Song& s, int ti, const std::string& id, bool loop, double la,
     if (under == 0) return 0;
     return add(s, ti, {{a, b, {without(c, "name")}}}, label, id);
   }
-  auto part = [&](double from, double x, double len) { return with(with(with(without(without(c, "id"), "name"), "start", N(x)), "len", N(len)), "off", N(r6(off + from))); };
+  auto part = [&](double from, double x, double len) { return with(with(with(without(without(from > 0 ? without(c, "early") : c, "id"), "name"), "start", N(x)), "len", N(len)), "off", N(r6(off + from))); };
   // the recording runs at its own speed: counted in beats of the first tempo (the same as song beats without tempo changes)
   const Tempo& m = s.tempo;
   const double wa = m.line(a), wla = m.line(la), wlb = m.line(lb);

@@ -23,9 +23,8 @@ void ArrangeScreen::layoutMode() {
   modesScroll();
   fModeTools->invalidate();
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
-  fDockBtn->setOn(fDockOpen);
+  fDockBtn->setOn(fDockOn && !grid);
   fLatBtn->setOn(latencyActive());
-  if (fDockGrip) fDockGrip->invalidate();
   if (fMark) fMark->overlayMoved();  // its blue dot: Low latency mode
   frameStateChanged();
 }
@@ -54,8 +53,6 @@ void ArrangeScreen::setDock(bool on) {
 void ArrangeScreen::openDock(bool on) {
   if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
   fDockOpen = on;
-  fDockBtn->setOn(on);
-  if (fDockGrip) fDockGrip->invalidate();
   fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
   if (!on) { fV.y0 = std::max(0.f, fV.y0); fSongView.x0 = std::max(0.0, fSongView.x0); }
   viewChanged();

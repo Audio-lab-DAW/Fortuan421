@@ -239,7 +239,7 @@ void ArrangeScreen::openBarMenu(View* at, std::vector<MenuItem> items) {
   if (!w) return;
   const SkRect r = at->winRect();
   float h = 12;
-  for (auto& m : items) h += m.label == "-" ? 9 : m.sub.empty() ? 24 : 36;
+  for (auto& m : items) h += m.label == "-" ? 9 : m.chips ? 28 : m.head ? 26 : m.sub.empty() ? 24 : 36;
   const bool top = r.centerY() < w->size().height() / 2;
   openMenu(*w, std::move(items), {r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
 }
@@ -291,6 +291,28 @@ void ArrangeScreen::cpuMenu() {
   addCmd(v, "CPU per track and device", "view.cpuPer");
   addCmd(v, "Performance settings…", "settings.performance");
   openBarMenu(fCpu, std::move(v));
+}
+
+// Right-click on the Low latency button (Ilja, 25 Dec 2026): everything that decides the delay, in one place. The buffer sizes
+// and the switch are the rows of Settings > Audio; they leave the menu open, so both can be set in one go.
+std::vector<MenuItem> ArrangeScreen::latencyMenu() {
+  std::vector<MenuItem> v{head("Low latency mode")};
+  for (MenuItem& m : latencyItems()) v.push_back(std::move(m));
+  if (!prefItem) return v;
+  MenuItem sizes = prefItem("audio.buffer", "Buffer size, in samples");
+  if (!sizes.kids.empty()) {
+    v.push_back(head(sizes.label));
+    sizes.chips = true;
+    for (MenuItem& k : sizes.kids) k.keep = true;
+    v.push_back(std::move(sizes));
+  }
+  MenuItem low = prefItem("audio.lowMonitor", "Reduced latency when monitoring");
+  low.sub = "the track you play or sing on answers at once";
+  low.onOff = low.keep = true;
+  v.push_back(line());
+  v.push_back(std::move(low));
+  addCmd(v, "Audio settings…", "settings.audio");
+  return v;
 }
 
 void ArrangeScreen::logoMenu(View* at) {

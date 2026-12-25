@@ -195,9 +195,13 @@ bool ArrangeScreen::rangeCopy(bool cut) {
   fRangeClipTop = 1 << 30;
   for (const Range& q : ranges()) if (const auto rows = rangeRows(q); !rows.empty()) fRangeClipTop = std::min(fRangeClipTop, rows.front().track);
   fRangeClipAt = a;
+  fTimeMarks = {};
   if (cut && fSong->clearRanges(rangeSels(), "Cut range")) edited(true);
   return true;
 }
+
+void ArrangeScreen::keepTimeMarks(double a, double b) { if (fSong) fTimeMarks = fSong->copyMarks(a, b); }
+bool ArrangeScreen::pasteTimeMarks(double at) { return fSong && fSong->pasteMarks(fTimeMarks, at); }
 
 double ArrangeScreen::rangeClipLen() const {
   double len = 0;
@@ -338,7 +342,9 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   MenuItem all;
   all.label = "On every track";
   auto kid = [&](const char* l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; all.kids.push_back(std::move(m)); };
-  kid("Insert empty time here", [this, a, b] { if (fSong->editTime(0, a, b)) edited(true); });
+  kid("Cut this time", [this] { if (runCmd) runCmd("time.cut"); });
+  kid("Copy this time", [this] { if (runCmd) runCmd("time.copy"); });
+  kid("Insert silence here", [this, a, b] { if (fSong->editTime(0, a, b)) edited(true); });
   kid("Duplicate this time", [this, a, b] { if (fSong->editTime(2, a, b)) edited(true); });
   kid("Make it a section…", [this, a, b] {
     askText(*window(), "New section", "Section " + std::to_string(fSong->sections.size() + 1), [this, a, b](const std::string& n) {
@@ -416,7 +422,7 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
     return false;
   }
   if (z == 1 && !fS->rangeNarrow() && slipKey(e.mods)) {  // what is in the clips moves, within the range only
-    fG = G::Slip;
+    fG = turnKey(e.mods) ? G::Turn : G::Slip;
     fB0 = beatAt(p.x());
     fClipId.clear();
     fShiftOff.clear();
@@ -479,14 +485,14 @@ bool ArrTimeline::slipOpen() {
   fSlipOpen = true;
   if (!fSlipRange) return S->openSlip(fStretchSel ? fS->selected() : std::vector<std::string>{fClipId}, fSlip);
   const song::RangeSel r = fS->rangeSel();
-  auto inside = [&] {
-    std::vector<std::string> ids;
-    for (int t : r.tracks)
-      for (const song::Clip& c : S->tracks[(size_t)t].clips) if (c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) ids.push_back(c.id);
-    return ids;
-  };
   S->splitRange(r);
-  return S->openSlip(inside(), fSlip, false);
+  return S->openSlip(inRange(r), fSlip, false);
+}
+std::vector<std::string> ArrTimeline::inRange(const song::RangeSel& r) const {
+  std::vector<std::string> ids;
+  for (int t : r.tracks)
+    for (const song::Clip& c : fS->song()->tracks[(size_t)t].clips) if (c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) ids.push_back(c.id);
+  return ids;
 }
 
 void ArrTimeline::slipDrop() {

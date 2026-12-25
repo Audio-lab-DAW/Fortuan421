@@ -69,8 +69,6 @@ const Icon kAxolotl{20, {{"M5.3 9.6Q3.5 8.3 3.4 6.1M4.8 11.3Q2.7 10.9 1.7 9.2M5.
 const Icon kLocL{16, {{"M3 2h2v12H3zM5 2l8 0-8 6z", 0}}};
 const Icon kLocR{16, {{"M11 2h2v12h-2zM11 2H3l8 6z", 0}}};
 const Icon kHome{16, {{"M3.5 3v10M12.5 3.5 6 8l6.5 4.5z", 1.6f}}};
-// the loop (Ilja, 24 Dec 2026: "like the Cubase one"): one flat, wide loop that runs into its own arrow, as in the picked drawing
-const Icon kCycle{16, {{"M10.9 4.3a3.7 3.7 0 0 1 0 7.4H5.1a3.7 3.7 0 0 1 0-7.4h3.6", 1.6f}, {"M6.7 2.1l2.3 2.2-2.3 2.2", 1.6f}}};
 const Icon kStop{16, {{"M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", 1.8f}}};
 const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
@@ -1154,6 +1152,14 @@ void ArrangeScreen::buildTopBar() {
   smp->first = true;
   smp->grow();
   smp->tip = "Browser: instruments, effects, every preset, your samples, your favourites and colour tags";
+  // The loop dock, the other drawer on this side: quiet beside the Browser, lit while the dock is in view, and the same click
+  // closes it (Ilja, 24 Dec 2026: on the transport bar and on the tracks' edge it was "too much in your face")
+  WebGroup* gd = group(28);
+  auto* dk = gd->add<WebButton>("", &kDock, [this] { slideDock(!fDockOn); });
+  fDockBtn = dk;
+  dk->first = true;
+  dk->grow();
+  dk->tip = "Loop dock: loops that play on their own, left of the song start. Click to open it, and again to close it";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -1213,10 +1219,11 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : {smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : {smp, dk, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 81, false, smp, true);
+  barControl("view.dock", "Loop dock button", dk, 26, false, dk, true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
@@ -1256,17 +1263,12 @@ class FloatTools : public View {
 }  // namespace
 
 // Over the arrangement (Ilja, 23 Dec 2026). On the left, scrolling with the tracks and going over the time ruler: Arrange / Clips /
-// Live, which stand over the ruler from the start, and Controls and the archive on top of the first track. Always in reach at the
+// Live, which stand over the ruler from the start, and the header buttons and the archive on top of the first track. Always in reach at the
 // right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap, the two tools and Follow. The view switch is a
 // layer of its own over all three views, so it stands in the same place in each.
 void ArrangeScreen::buildFloats() {
   fHeadTools = fHeaders->parent()->add<FloatTools>();
   fHeadTools->gap(4).padding(4, 0);
-  // the loop dock's grip at the song start (Ilja's pick LD1): near it a small Dock button shows
-  fDockGrip = fTimeline->parent()->add<DockGrip>(&kDock);
-  fDockGrip->onClick = [this] { slideDock(!fDockOn); };
-  fDockGrip->onDrag = [this](int phase, float dx) { dragDock(phase, dx); };
-  fDockGrip->isOpen = [this] { return fDockOn; };
   fTools = fTimeline->parent()->add<FloatTools>();
   fTools->justify(2).gap(5).padding(6, 8);
   fModeTools = fLeftV->parent()->parent()->add<FloatTools>();
@@ -1489,11 +1491,9 @@ void ArrangeScreen::buildBottom() {
   home->first = true;
   home->tip = "Go to start";
   home->cmd = "transport.home";
-  auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
+  auto* loop = fLoopSign = gt->add<LoopButton>([this] { toggleLoop(); });
+  tset(loop, 32, 0xffc9ccd4);
   fLoopBtn = loop;
-  // on: the whole face lit in violet with a white sign, as Cubase's cycle button
-  loop->litTop = 0xff8a6cf0;
-  loop->onInk = 0xffffffff;
   loop->tip = "Cycle: loop the loop range";
   loop->cmd = "transport.loop";
   // stopped: a green triangle. Playing: the square, dark on a green face. Stopped, pressed twice quickly: back to the start
@@ -1658,9 +1658,9 @@ void ArrangeScreen::buildBottom() {
   auto* grip = fShelfGrip = outer->add<ShelfGrip>();
   grip->onClick = [this] { fShelf->pinned = !fShelf->pinned; openShelf(fShelf->pinned); };
   grip->placeNow(SkRect::MakeXYWH(0, 0, ShelfGrip::kW, ShelfGrip::kTall));
-  // Loop dock, Spectrum and Low latency mode: icons with their names in very small text. They stand on the bar again
+  // Spectrum and Low latency mode: icons with their names in very small text. They stand on the bar
   // (Ilja, 24 Dec 2026); Settings > Look can send them to the second row.
-  WebGroup* gs = group(40 + 50 + 64 + 2);
+  WebGroup* gs = group(50 + 64 + 2);
   auto chip = [&](const char* text, const Icon* ic, float w, std::function<void()> f) {
     auto* b = gs->add<WebButton>(text, ic, std::move(f));
     b->stacked = true;
@@ -1670,21 +1670,18 @@ void ArrangeScreen::buildBottom() {
     b->onInk = 0xff8fb8ff;
     return b;
   };
-  auto* dk = chip("Dock", &kDock, 40, [this] { slideDock(!fDockOpen); });
-  fDockBtn = dk;
-  dk->first = true;
-  dk->tip = "The loop dock left of the song start: loops that play on their own. It stays off until you switch it on. Also: the grip at the song start";
   auto* sp = chip("Spectrum", &kSpectrum, 50, [this] { toggleSpectrum(); });
   fSpecBtn = sp;
+  sp->first = true;
   sp->onFn = [this] { return analysers.isOpen(); };
   sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Also in the Map's menu";
   auto* lat = chip("Low latency", &kBolt, 64, nullptr);
   fLatBtn = lat;
   lat->menuMark = false;  // its name takes the corner; the tip tells of the right-click
-  lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Also in the Settings pill's right-click menu. Right-click: Off, Auto or On";
+  lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Right-click: when it acts, the buffer size, and reduced latency when monitoring";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
-    std::vector<MenuItem> items = latencyItems();
+    std::vector<MenuItem> items = latencyMenu();
     addControlItems(items, "transport.latency");
     openBarMenu(lat, std::move(items));
   };
@@ -1755,7 +1752,7 @@ void ArrangeScreen::buildBottom() {
     bar->folds.push_back(std::move(f));
   };
   {
-    BottomBar::Fold f{160, [this](bool on) { fChipsFolded = on; fChips(); }};
+    BottomBar::Fold f{120, [this](bool on) { fChipsFolded = on; fChips(); }};
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
@@ -1770,7 +1767,7 @@ void ArrangeScreen::buildBottom() {
   //   between left and centre, alone in the middle of the free room: Capture (Ilja, 24 Dec 2026)
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
-  //   right: the keyboard piano first, then Loop dock, Spectrum and Low latency mode, CPU
+  //   right: the keyboard piano first, then Low latency mode, CPU
   bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
@@ -1792,8 +1789,8 @@ void ArrangeScreen::buildBottom() {
       openBarMenu(b, std::move(items));
     };
   }
-  // The loop dock has its grip at the tracks' left edge and the Spectrum its button in the Map's corner (Ilja, 24 Dec 2026: "too
-  // much out in the open" on the bar). Customise the buttons can put both on the bar.
+  // The loop dock has its button beside the Browser's and the Spectrum has its own in the Map's corner (Ilja, 24 Dec 2026: "too
+  // much out in the open" on the bar). Customise the buttons can put the Spectrum on the bar.
   // the two stand in one box, which moves as a button group does (and so can be put on another island)
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
   barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
@@ -1802,13 +1799,12 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
-  barControl("view.dock", "Loop dock button", fDockBtn, 40, false, fDockBtn, true);
   barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "view.dock" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
-  for (auto& k : fBarControls) if (k.id == "view.dock" || k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
   gs->width(64 + 2);
   lat->first = true;
   ga->sync(true);
@@ -1934,7 +1930,6 @@ void ArrangeScreen::placeFloats() {
   if (!fFoot) return;
   setFoot(fFoot->place(hidden() ? nullptr : this));
   placeBarParts();
-  placeDockGrip();
 }
 
 void ArrangeScreen::setFoot(float h) {

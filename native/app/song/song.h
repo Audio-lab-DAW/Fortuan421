@@ -67,6 +67,7 @@ struct WarpPt {
 
 struct Clip {
   std::string id, name, buf;  // buf = the audio clip's buffer id ("" for MIDI)
+  std::string note;           // a note to oneself (c.note): the clip's own, not shared with its linked copies
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
   double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)
@@ -93,6 +94,11 @@ struct Clip {
   bool linked = false;     // shares its content with another clip (c.link)
   bool rev = false;        // plays backwards (c.cd.rev)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
+  double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
+  std::string tie;         // tied with the clips of the same id (c.tie): picked, moved, copied and deleted together (song/clip_hold.cpp)
+  bool tied = false;       // there are others with this tie in the song
+  bool lock = false;       // locked by the user (c.lock)
+  bool held = false;       // locked, or tied to a clip that is: nothing moves, trims, cuts or deletes it
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 
@@ -158,10 +164,32 @@ struct Track {
   std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
 };
 
+// "Make the tempo follow this clip": the beats in it, in seconds of the song as it is now
+struct FollowAsk {
+  std::vector<std::string> stay;  // the clips that keep sounding as they do (the clip itself, recordings made with it)
+  std::vector<double> beats;
+  int one = 0;        // which of them is beat 1 of a bar
+  double unit = 1;    // how long one is, in quarter notes (1.5 in 6/8)
+  bool bars = false;  // the tempo changes on bar lines only
+};
+struct FollowPlan {
+  bool ok = false;
+  std::vector<TempoPt> tempo;  // [0] = the first tempo
+  double first = 0, one = 0;   // the song beats of the first beat and of beat 1
+  double shift = 0;            // how much later the staying clips are, in seconds
+  double slow = 0, fast = 0, average = 0;
+};
+
 struct Section {
   std::string name;
   double start = 0, len = 4;
   SkColor color = 0xff4cc9f0;
+};
+
+// Cut and Copy time: the parts of sections and chords, and the markers, of that time (beats from its start)
+struct TimeMarks {
+  double len = 0;
+  std::vector<fm::Value> sections, chords, markers;
 };
 
 // a named place in the song (S.markers, task W1-C)
@@ -279,6 +307,15 @@ class Song {
   double barBeats(double beat = 0) const { return sigs.at(beat).barLen(); }  // how long a bar is there
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
+  // ---- song/tempo_follow.cpp: the tempo follows a recording, a second voice goes onto the lead (docs/native-ui/tempo-lineup.md)
+  FollowPlan followPlan(const FollowAsk& q) const;  // what followClip would write
+  bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
+  // ties = (second of the song where a word is, where the lead has it), rising; amount 0..1; `was` = the clip before any of it
+  fm::Value linedUp(const fm::Value& was, const std::vector<std::pair<double, double>>& ties, double amount) const;
+  struct LineUp { std::string id; fm::Value was; std::vector<std::pair<double, double>> ties; };
+  bool lineUpClips(const std::vector<LineUp>& list, double amount);  // one undo step (after amendNext() part of the newest)
+  std::vector<std::pair<double, double>> recordingLine(const std::string& id) const;  // (second of its recording, second of the song)
+  double recordingLength(const Clip& c) const;      // seconds, 0 = not known
   bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
   bool addSig(double beat, int n, int d);  // from the bar line nearest to the beat
   bool setSkip(double a, double b);        // b <= a: nothing is skipped
@@ -373,8 +410,7 @@ class Song {
   struct ClipMove { std::string id; double start = 0; int track = -1; };
   bool moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::vector<std::string>* newIds = nullptr);
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
-  // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
-  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
+  fm::Value edged(fm::Value c, double start, double len, bool keepEnd = false) const;  // the same for a clip value; keepEnd: a left edge that stops at the recording's start
   struct Repeats {
     int track = -1;
     double a = 0, b = 0;          // where the chain is now
@@ -385,6 +421,34 @@ class Song {
     std::vector<std::string> ids; // in time order; reused, so a repeat keeps its id
     int n = 1;
   };
+  // ---- one amount for several clips (song/clip_group.cpp): `was` = the clips as they were when the drag began, each stops at its
+  // own limit. A repeated clip counts as one: its first repeat fades in, its last one out, all get the gain and the new length
+  struct Group {
+    std::vector<std::pair<std::string, fm::Value>> was, reps;  // the clips without repeats · every repeat of the others
+    struct Chain { Repeats from, now; };
+    std::vector<Chain> chains;
+    std::set<std::string> in, out, bodies;               // who fades in, who fades out, who gets the gain
+    size_t size() const { return was.size() + chains.size(); }
+  };
+  bool openGroup(const std::vector<std::string>& ids, const std::string& pressed, Group& g) const;  // locked ones stay out; false = fewer than two
+  bool groupEdges(Group& g, double d, bool left, bool live);
+  bool groupFades(const Group& g, double d, bool in, bool live);   // d beats longer
+  bool groupCurve(const Group& g, double d, bool in, bool live);
+  bool groupGain(const Group& g, double d, bool live);             // d dB louder
+  bool eachWas(const Group& g, const std::set<std::string>* who, const char* label, bool live, const std::function<fm::Value(const fm::Value&)>& f);
+  // ---- a crossfade over the border of two audio clips (song/blend.cpp): a ends where b begins, or they overlap by it already
+  struct Blend {
+    std::string a, b;
+    fm::Value was[2];
+    double at = 0, w = 0;                 // the middle, and how many beats they overlap
+    double lo = 0, hi = 0, before = 0, after = 0;  // how far b can start and a can end · where a's own fade in ends, b's fade out begins
+  };
+  static bool blends(const Clip& a, const Clip& b);                    // b follows a on one track: they touch, or share a crossfade
+  bool openBlend(const std::string& a, const std::string& b, Blend& x) const;  // false: they don't touch, or one is locked or MIDI
+  bool setBlend(const Blend& x, double at, double left, double right, bool live);  // from at - left to at + right; 0 and 0 = none
+  bool blendCurve(const Blend& x, double curve, bool live);
+  // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
+  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
   bool openRepeats(const std::string& id, Repeats& r) const;
   bool layRepeats(Repeats& r, double a, double b, bool live, const char* name = "Repeat clip");
   // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its
@@ -409,6 +473,33 @@ class Song {
   };
   bool openSlip(const std::vector<std::string>& ids, Slip& s, bool chains = true) const;  // chains: with all repeats of each; false = nothing has room
   bool slipClips(const Slip& s, double d, bool live);                                    // d beats from where it was in `was`
+  // ---- rotate (song/rotate.cpp): what leaves a clip on one side comes back on the other. `was` = the clips at the press, with all
+  // repeats of each. Notes turn in the song while the hand moves; a recording is put together anew when it lets go (turnSound)
+  struct Turn {
+    struct Part { std::string id; fm::Value was; double a = 0, len = 0; bool midi = false; };  // a, len: the beats that go round, in the clip's content
+    std::vector<Part> parts;
+    std::string why;  // a clip that can't: the reason
+  };
+  bool openTurn(const std::vector<std::string>& ids, Turn& t) const;
+  bool turnNotes(const Turn& t, double d, bool live);
+  // read = a recording's samples; false = nothing to do, or it can't be read (err)
+  using ReadSound = std::function<bool(const std::string& buf, std::vector<float>& L, std::vector<float>& R, double& sr)>;
+  bool turnSound(const Turn& t, double d, const ReadSound& read, std::string& err);
+  // ---- tied and locked clips (song/clip_hold.cpp)
+  bool tieClips(const std::vector<std::string>& ids);    // two or more clips: one group; false = they are one already
+  bool untieClips(const std::vector<std::string>& ids);
+  std::vector<std::string> tiedTo(const std::string& id) const;  // the clip with all it is tied to, and their repeats
+  bool lockClips(const std::vector<std::string>& ids, bool on);
+  bool held(const std::string& id) const;
+  std::vector<std::string> freeOf(const std::vector<std::string>& ids) const;  // without the locked ones; tells the user when there were some
+  static std::function<void()> onHeld;  // an edit wanted to change a locked clip
+  // ---- automation under the clips (song/lane_carry.cpp): it goes along when a clip is moved, copied, cut or pasted, unless
+  // it is locked to the song (S.autoStay, saved with it)
+  bool autoStays() const { return fAutoStays; }
+  bool setAutoStays(bool on);
+  int lanesLeft() const { return fCarryLeft; }  // lanes of devices that stayed behind when the last clips changed their track
+  bool showCarried();                           // the lanes that came onto other tracks with a drag are shown (at its end)
+  bool cutOut(const std::vector<std::string>& ids);  // Cut: the clips go, and the automation under them
   // ---- song/pieces.cpp: from how the clips were when the key or the mouse went down
   struct Chop {
     struct One { fm::Value clip; std::vector<std::string> now; };  // the clip as it was, and the pieces that stand for it now
@@ -450,6 +541,8 @@ class Song {
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
+  TimeMarks copyMarks(double a, double b) const;
+  bool pasteMarks(const TimeMarks& m, double at);  // into the gap that editTime(0, ...) made
   // ---- song time, sections, markers (task W1-C, song/arrange_time.cpp), each one undo step. Clips, sections, chords,
   // markers, bar notes and every automation lane go where the pieces of time go.
   bool relayTime(const std::vector<TimeSeg>& segs, const char* label);
@@ -558,6 +651,7 @@ class Song {
   std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
   static std::vector<WarpPt> warpPts(const fm::Value& warp);
   static fm::Value warpPtsValue(std::vector<WarpPt> w);
+  static std::vector<Pt> pointsFrom(const fm::Value& list);  // a lane's or an envelope's dots, in order
   // ---- the clip launcher (stage 11), each one undo step
   std::string addScene(const std::string& name);
   bool renameScene(const std::string& id, const std::string& name);
@@ -652,8 +746,8 @@ class Song {
   // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
   std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, songClips(track)); }
-  void endGesture() { fStore.closeStep(); fLive = false; }
-  void endLive() { fLive = false; }  // the same, but amendNext() can still join the next edit to this step
+  void endGesture() { fStore.closeStep(); fLive = false; fCarryRoot = {}; }
+  void endLive() { fLive = false; fCarryRoot = {}; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);  // "vol" | "pan" | "panl" | "panr" (the split's two sides)
   // the same for several tracks at once (a selection moves together); lanesOff: these knobs' automation goes off with it
@@ -710,6 +804,12 @@ class Song {
   std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it
   bool editTracks(const std::vector<int>& ts, const char* label, const std::function<void(fm::Value&)>& f);
   std::vector<std::string> duplicateTracks(const std::vector<int>& ts);  // each copy right after its track; the new ids
+  // The whole song to another key (song/song_key.h): `to` = where these tracks' count of half steps goes, `total` = the song's;
+  // other tracks stay. live = a step of a drag. apart, at its end: the tracks that moved away from the others, whose linked
+  // copies on tracks that stayed become a family of their own.
+  bool moveKey(const std::map<std::string, int>& to, int total, bool live, const std::set<std::string>* apart = nullptr);
+  // One track per voice of the picked MIDI clips (song/voice_split.h), below their tracks; the new clips' ids
+  std::vector<std::string> splitVoices(const std::vector<std::string>& ids, const struct VoiceSplit& how);
   bool groupTracks(const std::vector<int>& ts, std::string* id = nullptr);
   bool ungroup(int track);                                           // the group goes, its tracks stay
   bool leaveGroup(int track);
@@ -925,6 +1025,17 @@ class Song {
   std::set<std::string> fPlugKeys;
   std::map<std::string, std::string> fPlugFrom;  // a copy -> the key it was made from, until its settings are known
   bool fLive = false;
+  bool fAutoStays = false;
+  fm::Value fCarryRoot;                         // the song before the clips in the hand moved
+  std::map<std::string, std::string> fCarryOf;  // a copy made since -> the clip it is a copy of
+  int fCarryLeft = 0;
+  std::set<std::string> fCarryShow;             // lanes that got something on another track
+  void carryFrom(bool live);
+  void carryLanes(fm::Tx& t, bool live);
+  fm::Value withLanes(const fm::Value& clip, const std::string& track) const;  // a copied clip with the automation over it
+  struct PastedLanes { fm::Value lanes; std::string track; double at = 0, len = 0; };
+  void pasteLanes(fm::Tx& t, const std::vector<PastedLanes>& in);
+  void holdFlags();
   std::string named(const char* own) { return fLabel.empty() ? std::string(own) : std::exchange(fLabel, {}); }  // label()'s name for the next step, else its own
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
