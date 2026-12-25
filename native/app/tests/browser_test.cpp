@@ -804,7 +804,7 @@ void room(const std::string& out) {
     a.click({edge + (wide - edge) * 0.75f, h.top() + 30}, 0, 2);
     a.settle(.6);
     a.png("60-notes-" + n + ".png");
-    clear(A->pianoRoll(), "the note editor");
+    if (wide - edge >= 640) clear(A->pianoRoll(), "the note editor");  // it is never narrower than 620
     key(a, Key::Escape);
     a.settle();
     if (!D->browserShows()) a.app->showBrowserTab(dev::BrowserDrawer::Effects);

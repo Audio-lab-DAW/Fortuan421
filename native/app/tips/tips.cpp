@@ -591,7 +591,7 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
-      {"fx.quick", "Tracks", "Add an effect by typing", "Click + Add effect and type a few letters. The arrows go through the list, Enter adds the marked one. A double-click beside the devices opens the same search.",
+      {"fx.quick", "Tracks", "Add an effect by typing", "Click + Add effect and type a few letters. Enter adds the marked one. A double-click beside the devices opens it too.",
        {{0, Key::Unknown, "click + Add effect, type"}, {0, Key::Enter}}, kDevices,
        [](Screen& A) {
          if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));

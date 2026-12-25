@@ -1641,7 +1641,7 @@ void testChainPlus(const std::string& out) {
   a.settle();
   press(plus("add note effect")[0]);
   std::string have;
-  for (auto* c : D->browser()->visibleCards()) have += c->def().type + " ";
+  if (dev::QuickAdd* q = D->quickWindow()) for (int i = 0; i < (int)q->list()->count(); ++i) if (q->list()->at(i)->def) have += q->list()->at(i)->def->type + " ";
   bool four = true;
   for (const char* t : {"nharm ", "nseq ", "nbend ", "nlfo "}) four &= have.find(t) != std::string::npos;
   check(four, "Harmonize, Step Sequencer, Bend and Note LFO are among the note effects");
@@ -1783,10 +1783,16 @@ void testCloseRow(const std::string& out) {
     a.settle(1);
     check(std::fabs(width(2) - 30) < 0.6f && width(0) < 9 && width(1) < 9, "it stays expanded while the search is open for it, the others do not");
     a.png("plus-held.png");
+    D->focus();  // away from the search field, whose caret blinks
+    a.settle(0.7);
     const long held = a.frames;
     a.settle(1);
     check(a.frames - held <= 1, "and takes no frames: " + std::to_string(a.frames - held));
-    const SkRect now = plus[2]->winRect();  // the row is a little smaller under the open browser
+    D->quickWindow()->close();
+    a.settle(0.5);
+    const SkRect now = plus[2]->winRect();
+    move(now.centerX(), now.centerY() - 50);
+    a.settle(0.5);
     a.click({now.centerX(), now.centerY() - 50});
     a.settle(0.5);
     check(D->quickWindow() && D->quickWindow()->list()->count() > 40, "the upper one with every effect");
@@ -1814,7 +1820,7 @@ void testCloseRow(const std::string& out) {
     find();
     check(width(0) > 29, "undone, it stands open before the instrument again");
     dev::Catalog::setPlugins({});
-    D->closeBrowser();
+    if (dev::QuickAdd* q = D->quickWindow()) q->close();
     move(700, 200);
     a.settle(0.6);
     if (const auto now = cards(); now != R) {
