@@ -659,3 +659,13 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   lead: only how high it reads and its range are dials.
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
+
+### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
+- One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
+  the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so
+  what is drawn is what is heard. A new device on water starts from these headers, which need nothing but std.
+- Tide's live picture reads drRead (57 numbers, listed at the top of `dev_tide.h`); at rest it draws the water at Start.
+- Tide Notes' picture asks `TidePlan::step` for the notes to come, from the song's beat; stones are not in it, they come from the keys.
+- `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
+- Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
+  `fx_preset_loudness.py --apply`.

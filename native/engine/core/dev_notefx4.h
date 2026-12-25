@@ -2,8 +2,8 @@
 // step of the grid each float whose water has just come up plays a note (or every step for as long as it is up). The second water
 // says how high: the notes wander around the held key, or around Middle when the device plays by itself, and always land on the
 // notes that are allowed: the song's key, the chord lane, a MIDI track's notes, or the notes held (in every octave).
-// The faster the water comes up under a float (or the higher it stands), the louder and the longer its note. And every key that is played throws a stone in at its own
-// place, so the playing itself stirs the water (water.h, the same law as Tide the effect).
+// The faster the water comes up under a float (or the higher it stands), the louder and the longer its note. And every key that is
+// played throws a stone in at its own place, so the playing itself stirs the water (water.h, the same law as Tide the effect).
 // Everything is worked out from the song's beat and the keys held: the same bar plays the same notes, also in an export. A step's
 // notes come from one function (TidePlan::step), which the picture calls too.
 #pragma once
