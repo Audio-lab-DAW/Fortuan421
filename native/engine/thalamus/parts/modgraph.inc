@@ -52,9 +52,9 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
         else if (k == "panr" && !mst) L.kind = PK_PANR;
         else if (k == "gain" && mst) L.kind = PK_MASTER;
         else if (k == "fx" && !L.key.empty()) {
-            const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[L.node].fxMap; const int i = (int)e["i"].num(-1);
-            if (i < 0 || i >= (int)mp.size() || mp[i] < 0) { bad(id + " fx " + std::to_string(i)); continue; }
-            L.kind = PK_FX; L.slot = mp[i];
+            const std::string d = e["d"].str(); const int i = (int)e["i"].num(-1), sl = fxSlot(g, L.node, d, i);
+            if (sl < 0) { bad(id + " fx " + (d.empty() ? std::to_string(i) : d)); continue; }
+            L.kind = PK_FX; L.slot = sl;
             L.obj.t = JValue::Object; JValue num; num.t = JValue::Number; num.n = 0; L.obj.o.push_back({L.key, num});   // made here: the device's thread only changes the number
         }
         else if (k == "inst" && !mst && !L.key.empty() && g->nodes[L.node].inst) L.kind = PK_INST;
@@ -482,7 +482,7 @@ static std::string autoBase(const Msg& m) {
     if (node == -1) return "\"ok\":false";
     if (k == "vol") kind = PK_VOL; else if (k == "pan") kind = PK_PAN; else if (k == "panl") kind = PK_PANL; else if (k == "panr") kind = PK_PANR; else if (k == "gain") kind = PK_MASTER; else if (k == "inst") kind = PK_INST;
     else if (k == "send" && node >= 0) { kind = PK_SEND; slot = sendSlot(g, node, m.str("from")); }
-    else if (k == "fx") { kind = PK_FX; const std::vector<int>& mp = node == -2 ? g->masterFxMap : g->nodes[node].fxMap; const int i = (int)m.num("i", -1); if (i < 0 || i >= (int)mp.size()) return "\"ok\":false"; slot = mp[i]; }
+    else if (k == "fx") { kind = PK_FX; slot = fxSlot(g, node, m.str("d"), (int)m.num("i", -1)); if (slot < 0) return "\"ok\":false"; }
     for (size_t i = 0; i < S->lanes.size(); i++) { const ModGraph::Lane& L = S->lanes[i];
         if (L.node == node && L.kind == kind && L.slot == slot && L.key == key) { if (node >= 0 && (kind == PK_FX || kind == PK_INST)) frzSend(node, FZ_NOW); S->ls[i].hand.store(std::max(0.0, std::min(1.0, b))); return "\"ok\":true"; } }
     return "\"ok\":false";

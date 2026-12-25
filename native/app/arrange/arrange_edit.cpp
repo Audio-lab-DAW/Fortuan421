@@ -13,6 +13,8 @@
 #include <thread>
 
 #include "arrange/range_box.h"
+#include "core/ui/type_value.h"
+#include "song/auto_trim.h"
 #include "arrange/auto_editor.h"
 #include "arrange/live_icons.h"
 #include "core/live_parts.h"
@@ -71,6 +73,7 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 // ============================================================================================ screen: commands
 
 void ArrangeScreen::setTool(Tool t) {
+  if (t == Tool::Warp && autoEd) autoEd->finish(true);
   if (t != Tool::Pointer && fAudioBar) fAudioBar->close();
   if (t != tool && inClip) inClip->close();
   tool = t;
@@ -198,6 +201,14 @@ void ArrangeScreen::autoChanged() {
   updateLiveValues(fBeat);
   if (autoEd) autoEd->songEdited();
   if (onAutoChanged) onAutoChanged();
+}
+
+void ArrangeScreen::trimShown(const std::string& track, const std::string& key) {
+  updateLiveValues(fBeat);
+  const int t = fSong->trackIndex(track);
+  if (t < 0) return;
+  for (size_t l = 0; l < fSong->tracks[t].lanes.size(); ++l) if (fSong->tracks[t].lanes[l].key == key) fHeaders->laneChanged(t, (int)l);
+  fTimeline->overlayMoved();
 }
 
 void ArrangeScreen::laneHeld() {
@@ -342,7 +353,7 @@ bool ArrangeScreen::showKnobLane(const std::string& pid, bool live) {
   for (size_t l = 0; l < L.size(); ++l) {
     if (L[l].key != key) continue;
     const float top = laneTop(ti, (int)l), h = fTimeline->frame().height();
-    if (h > 0 && (top < fV.y0 || top + fV.laneH > fV.y0 + h)) fV.y0 = std::clamp(top - h / 2, 0.f, std::max(0.f, contentHeight() - h));
+    if (h > 0 && (top < fV.y0 || top + laneHeight(ti, (int)l) > fV.y0 + h)) fV.y0 = std::clamp(top - h / 2, 0.f, std::max(0.f, contentHeight() - h));
   }
   viewChanged();
   return true;
@@ -384,7 +395,7 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
       if (on) showKnobLane(pid);
       else if (fSong->showLane(ti, key, false)) edited(false);
     };
-    if (k.kind == song::Knob::Vol || k.kind == song::Knob::Pan) { out.push_back(m); continue; }
+    if (k.kind == song::Knob::Vol || k.kind == song::Knob::Pan || k.kind == song::Knob::Own) { out.push_back(m); continue; }
     if (k.kind == song::Knob::Send) { m.label = k.label.substr(std::string("Send to ").size()); sends.kids.push_back(m); continue; }
     const std::string id = k.kind == song::Knob::Mod ? k.pid.substr(0, k.pid.size() - k.key.size()) : k.pid.substr(0, k.pid.rfind(':'));
     if (id != dev) {
@@ -429,7 +440,7 @@ void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
       for (size_t l = 0; l < fSong->tracks[i].lanes.size(); ++l)
         if (const song::Lane& L = fSong->tracks[i].lanes[l]; L.param && !fSong->tracks[i].hidden)
           if (auto it = fSong->pauto.find(L.key.substr(2)); it != fSong->pauto.end() && song::anyRandom(it->second))
-            fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), laneTop((int)i, (int)l) - (float)fV.y0 - 1, fTimeline->area().width(), fV.laneH + 2));
+            fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), laneTop((int)i, (int)l) - (float)fV.y0 - 1, fTimeline->area().width(), laneHeight((int)i, (int)l) + 2));
   }
   for (size_t i = 0; i < fSong->tracks.size(); ++i) {
     const song::Track& t = fSong->tracks[i];
@@ -842,6 +853,13 @@ std::vector<MenuItem> ArrangeScreen::laneMenuItems(int ti, int li) {
       for (const song::Clip& c : fSong->tracks[ti].clips) if (c.env.count(fSong->tracks[ti].lanes[li].key)) { cid = c.id; break; }
     openAutoEditor(ti, li, cid);
   });
+  if (const std::string pid = fTimeline->hand().trimPid(ti, li); !pid.empty())
+    if (const auto t = fSong->trims.find(pid); t != fSong->trims.end() && !t->second.none()) {  // its trim (lane_trim.cpp)
+      items.push_back({"-"});
+      if (t->second.level != 0) add("Trim back to 0", [this, ti, li] { fTimeline->hand().trimSet(ti, li, 0); });
+      if (!t->second.dots.empty()) add("Straight trim line", [this, ti, li] { fTimeline->hand().trimStraight(ti, li); });
+      add("Keep the trim: this is the line now", [this, pid] { if (fSong->keepTrim(pid)) { edited(false); autoChanged(); } });
+    }
   items.push_back({"-"});
   add("Simplify", each("Simplify", [](std::vector<song::Pt> p, double) { return song::fewerPts(p, 0.01); }));
   add("Reverse", each("Reverse", [](std::vector<song::Pt> p, double end) {
@@ -2050,12 +2068,113 @@ SkRect ArrHeaders::foldRect(int t) const {  // the fold arrow in a group's colou
   const float h = fS->rowHeight(t);
   return SkRect::MakeXYWH(fS->fSong->tracks[t].depth * 14.f + 2, h < 38 ? y + h / 2 - 7 : y + 22, 14, 14);
 }
+// a lane's trim fader: under its name, left of the buttons; its number at the right end (lane_trim.cpp)
+SkRect ArrHeaders::trimRect(int t, int lane) const {
+  if (fS->laneHeight(t, lane) < 30 || fS->fTimeline->hand().trimPid(t, lane).empty()) return SkRect::MakeEmpty();
+  const float x = fS->fSong->tracks[t].depth * 14.f + 24, y = laneTopV(t, lane) + laneLine2(t, lane) + 1;
+  return SkRect::MakeLTRB(x, y, bounds().width() - (lane ? 54 : 76), y + 14);
+}
+SkRect ArrHeaders::trimNumber(int t, int lane) const {
+  const SkRect r = trimRect(t, lane);
+  return r.width() < 70 ? r : SkRect::MakeLTRB(r.right() - 48, r.top(), r.right(), r.bottom());
+}
+void ArrHeaders::paintTrim(SkCanvas* c, const Ctx& x, int t, int lane) {
+  const SkRect r = trimRect(t, lane);
+  if (r.isEmpty()) return;
+  const Theme& th = x.th;
+  const LaneHand& H = fS->timeline()->hand();
+  const std::string pid = H.trimPid(t, lane);
+  const song::AutoTrim& a = H.trimAt(pid);
+  const bool held = H.trimHeld() == pid, off = fS->fSong->tracks[t].lanes[lane].off;
+  const SkColor col = off ? th.dis : th.warn;
+  const float rad = markCorner(2);
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(th.well));
+  const SkRect n = trimNumber(t, lane);
+  if (n.left() > r.left()) {  // the travel: from the middle to where it stands; at 0 only its middle mark, as every control that does nothing
+    const float l = r.left() + 4, e = n.left() - 2, m = (l + e) / 2;
+    const float at = m + float(std::clamp(a.level / song::trimFader(pid), -1.0, 1.0)) * (e - l) / 2;
+    if (std::fabs(at - m) > 0.5f) c->drawRect(SkRect::MakeLTRB(std::min(at, m), r.top() + 2, std::max(at, m), r.bottom() - 2), fillP(withAlpha(col, 0.45f)));
+    c->drawRect(SkRect::MakeLTRB(m - 0.5f, r.top() + 4, m + 0.5f, r.bottom() - 4), fillP(th.mut));
+    c->drawRect(SkRect::MakeLTRB(at - 1, r.top() + 2, at + 1, r.bottom() - 2), fillP(off ? th.dis : held ? th.ink : a.level == 0 ? th.mut : th.lab));
+  }
+  const std::string s = song::trimText(a.level, song::trimInDb(pid));
+  textAt(c, x, s, n.right() - 5 - textW(x, s, 10, true), n.top() + 10.5f, 10, a.level == 0 && !held ? th.mut : off ? th.dis : th.ink, true);
+}
+bool ArrHeaders::trimPointer(const PointerEvent& e, SkPoint p) {
+  LaneHand& H = fS->timeline()->hand();
+  if (e.kind == PointerEvent::Down) {
+    if (e.button != 0) return false;
+    int lane = -1;
+    const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
+    if (t < 0 || lane < 0 || t >= (int)fS->fSong->tracks.size() || !trimRect(t, lane).contains(p.x(), p.y())) return false;
+    const std::string pid = H.trimPid(t, lane);
+    fTrimT = t, fTrimL = lane;
+    fP0 = p;
+    fTrimMoved = false;
+    if (e.clicks >= 2) { H.trimSet(t, lane, 0); fTrimT = -1; return true; }  // back to 0, the trim line's dots stay
+    fTrimV0 = H.trimAt(pid).level;
+    return true;
+  }
+  if (fTrimT < 0) return false;
+  const std::string pid = H.trimPid(fTrimT, fTrimL);
+  if (e.kind == PointerEvent::Move) {
+    if (!fTrimMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
+    if (!fTrimMoved) { fTrimMoved = true; fP0 = p; if (!H.trimHold(fTrimT, fTrimL)) { fTrimT = -1; return true; } }
+    const bool db = song::trimInDb(pid);
+    const double F = song::trimFader(pid), k = db ? 10 : 100;  // tenths of a dB, whole percent
+    double v = fTrimV0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / 90.0 * F * (e.mods & kShift ? 0.1 : 1);
+    if (!(e.mods & kShift) && std::fabs(v) < F * 0.025) v = 0;  // it holds a little at 0
+    H.trimTo(std::round(std::clamp(v, std::min(-F, fTrimV0), std::max(F, fTrimV0)) * k) / k);
+    return true;
+  }
+  if (e.kind == PointerEvent::Up) {
+    const int t = fTrimT, l = fTrimL;
+    fTrimT = -1;
+    if (fTrimMoved) H.trimDrop("Trim automation");
+    else if (trimNumber(t, l).contains(p.x(), p.y())) typeTrim(t, l);
+    laneChanged(t, l);
+  }
+  return true;
+}
+void ArrHeaders::typeTrim(int t, int lane) {
+  LaneHand& H = fS->timeline()->hand();
+  const std::string pid = H.trimPid(t, lane);
+  if (pid.empty()) return;
+  const std::string track = fS->fSong->tracks[t].id;
+  typeOver(this, trimNumber(t, lane), song::trimText(H.trimAt(pid).level, song::trimInDb(pid)), [this, track, pid](const std::string& s) {
+    const TypedNumber n = readNumber(s);
+    const int ti = fS->fSong ? fS->fSong->trackIndex(track) : -1;
+    if (ti < 0 || !n.ok) return;
+    for (size_t l = 0; l < fS->fSong->tracks[ti].lanes.size(); ++l)
+      if (fS->fSong->tracks[ti].lanes[l].key == "p:" + pid) fS->timeline()->hand().trimSet(ti, (int)l, song::trimInDb(pid) ? n.v : n.v / 100);
+  });
+}
+void ArrHeaders::typeVolume(int t) {
+  if (t < 0 || t >= (int)fS->fSong->tracks.size()) return;
+  const std::string track = fS->fSong->tracks[t].id;
+  const double vol = fS->volNow(fS->fSong->tracks[t]);
+  char now[24];
+  std::snprintf(now, sizeof now, vol > 1e-3 ? "%.1f dB" : "-inf dB", 20 * std::log10(std::max(1e-6, vol)));
+  typeOver(this, volRect(t), now, [this, track](const std::string& s) {
+    const TypedNumber n = readNumber(s);
+    const int ti = fS->fSong ? fS->fSong->trackIndex(track) : -1;
+    if (ti < 0 || !n.ok) return;
+    const double v = n.v <= -60 ? 0 : std::pow(10, std::min(n.v, 6.0) / 20);
+    fS->withStart(ti, "vol", fS->fSong->tracks[ti].vol);  // several selected: all of them, as with the hand
+    fS->touchParam(ti, "vol", v, 0);
+    fS->withMove(v);
+    fS->touchParam(ti, "vol", v, 2);
+    fS->withEnd();
+    invalidate();
+  });
+}
+
 SkRect ArrHeaders::laneButton(int t, int lane, int which) const {
   float y = laneTopV(t, lane);
-  return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + laneLine2(), 19, 16);
+  return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + laneLine2(t, lane), 19, 16);
 }
 // the name has the first line for itself, the value and the buttons are under it; a very low lane has one line
-float ArrHeaders::laneLine2() const { const float h = fS->fV.laneH; return h < 30 ? std::min(4.f, std::max(0.f, (h - 16) / 2)) : std::min(20.f, h - 18); }
+float ArrHeaders::laneLine2(int t, int l) const { const float h = fS->laneHeight(t, l); return h < 30 ? std::min(4.f, std::max(0.f, (h - 16) / 2)) : std::min(20.f, h - 18); }
 std::string ArrHeaders::laneName(int t, int lane) const {
   const song::Track& T = fS->fSong->tracks[t];
   const std::string own = T.name + " \xC2\xB7 ", &l = T.lanes[lane].label;  // the lane is under its track: without the track's name
@@ -2615,7 +2734,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (fS->laneSlide && !lanes.empty()) c->clipRect(SkRect::MakeLTRB(0, y + h, w, std::max(y + h, yEnd)));
     for (size_t l = 0; l < lanes.size() && !fS->rowGone((int)i); ++l) {
       const song::Lane& L = lanes[l];
-      float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
+      float ly = laneTopV((int)i, (int)l), lh = fS->laneHeight((int)i, (int)l);
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(th.flat ? shaded(th.panel) : pageC(0xff15171a)));
       if (th.flat) c->drawRect(SkRect::MakeXYWH(ind, ly, 3, lh), fillP(t.mute ? th.dis : tc));  // the track's bar runs on
       else c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(tc, 0.55f)));
@@ -2623,7 +2742,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
       const bool two = lh >= 30 && L.take < 0;
-      const float line2 = laneLine2(), left = w - (l ? 50 : 72);  // where the buttons begin
+      const float line2 = laneLine2((int)i, (int)l), left = w - (l ? 50 : 72);  // where the buttons begin
       c->clipRect(SkRect::MakeLTRB(ind + 22, ly, two ? w - 4 : left, ly + lh));
       const std::string own = t.name + " \xC2\xB7 ";  // the lane is under its track: without the track's name
       if (L.take >= 0) {  // a take: a record dot and its name; a click plays all of it
@@ -2634,7 +2753,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         textAt(c, x, L.label, ind + 43, ly + lh / 2 + 4, 11, th.lab);
       } else {
         std::string nm = L.label.rfind(own, 0) == 0 ? L.label.substr(own.size()) : L.label;
-        const float room = (two ? w - 6 : left) - (ind + 24);
+        // with a trim fader on its second line the value stands at the end of the name's line
+        const SkRect fader = trimRect((int)i, (int)l);
+        std::string val;
+        if (auto it = fS->liveValues.find(t.id + "|" + L.key); !fader.isEmpty() && it != fS->liveValues.end())
+          if (const song::Knob k = song::findKnob(S->shown().get("tracks"), song::laneKnob(L.key.substr(2)))) val = k.text(it->second);
+        const float vw = val.empty() ? 0 : textW(x, val, 10, true) + 8;
+        if (!val.empty()) textAt(c, x, val, w - 6 - vw + 8, ly + std::min(15.f, line2 - 1.5f), 10, L.off ? th.dis : th.unit, true);
+        const float room = (two ? w - 6 : left) - (ind + 24) - vw;
         if (textW(x, nm, 11) > room) {  // still too long: the hint line at the top has all of it
           while (!nm.empty() && textW(x, nm + "\xE2\x80\xA6", 11) > room) utf8::pop(nm);
           nm += "\xE2\x80\xA6";
@@ -2643,7 +2769,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       }
       if (two) c->clipRect(SkRect::MakeLTRB(ind + 22, ly, left, ly + lh));
       auto it = fS->liveValues.find(t.id + "|" + L.key);
-      if (it != fS->liveValues.end()) {
+      if (!trimRect((int)i, (int)l).isEmpty()) paintTrim(c, x, (int)i, (int)l);
+      else if (it != fS->liveValues.end()) {
         const song::Knob k = L.param ? song::findKnob(S->shown().get("tracks"), song::laneKnob(L.key.substr(2))) : song::Knob();
         textAt(c, x, k ? k.text(it->second) : pct(it->second), ind + 24, ly + (two ? line2 + 11.5f : 30), 10, th.unit, true);
       }
@@ -2810,6 +2937,21 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (const SkRect r = card((int)i); fS->rowShown((int)i) && !fS->picRow((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), p);
     c->drawRRect(SkRRect::MakeRectXY(masterRect(0), masterR(), masterR()), p);
   }
+  if (const SkRect slot = fS->autoSlot(); !slot.isEmpty()) {  // the Automation editor on a lane: its controls go on under the lane's header, the other tracks are darker
+    const float ly = laneTopV(fS->fAutoT, fS->fAutoL), lb = ly + fS->laneHeight(fS->fAutoT, fS->fAutoL);
+    const SkPaint body = fillP(winBody(th.panel2)), line = fillP(winEdge(th.line));
+    c->drawRect(SkRect::MakeLTRB(0, slot.top(), w, ly), body);
+    c->drawRect(SkRect::MakeLTRB(0, lb, w, slot.bottom()), body);
+    c->drawRect(SkRect::MakeXYWH(0, slot.top(), w, 1), line);
+    c->drawRect(SkRect::MakeXYWH(0, slot.bottom() - 1, w, 1), line);
+    if (fS->autoEd && fS->autoEd->alpha >= 1)  // what each of its rows is about
+      for (const auto& [y, n] : fS->autoEd->names()) textAt(c, x, n, w - 12 - textW(x, n, 11.5f), slot.top() + y + 4, 11.5f, th.lab);
+    SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * fS->autoShade()));
+    p.setAntiAlias(true);
+    for (size_t i = 0; i < S->tracks.size(); ++i)
+      if (const SkRect r = card((int)i); (int)i != fS->fAutoT && fS->rowShown((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), p);
+    c->drawRRect(SkRRect::MakeRectXY(masterRect(0), masterR(), masterR()), p);
+  }
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
   if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
     const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
@@ -2833,10 +2975,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
   if (mixHidden()) return e.kind == PointerEvent::Down;  // covered during the Mixer's Blind test
+  if (e.kind != PointerEvent::Down && trimPointer(e, p)) return true;
   if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {  // the edges light up
     int ti = -1, l = -1;
     const int g = edgeAt(p, &ti, &l);
-    const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->fV.laneH : 0)) - fS->fV.y0;
+    const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->laneHeight(ti, l) : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
     int over = 0;
     for (int b = 6; b <= 9; ++b) if (masterRect(b).contains(p.x(), p.y())) over = b;
@@ -2908,6 +3051,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     SkPoint at{wr.left() + p.x(), wr.top() + p.y()};
     if (ti < 0 || ti >= (int)S->tracks.size()) { if (e.button == 1) fS->emptyMenu(at); return true; }
     if (lane >= 0) {
+      if (trimPointer(e, p)) return true;
       if (lane == 0 && laneButton(ti, 0, -1).makeOutset(1, 2).contains(p.x(), p.y())) {
         const SkRect r = laneButton(ti, 0, -1);
         if (e.button == 1) fS->laneMenu(ti, 0, at);
@@ -3003,6 +3147,8 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
       if (!grp && volRect(ti).contains(p.x(), p.y())) {  // the volume box: drag sideways (or up), double click = 0 dB
         fVolTrack = ti;
+        fVolMoved = false;
+        fVolTwice = e.clicks >= 2;
         fP0 = p;
         fVolV0 = e.clicks >= 2 ? 1.0 : T.vol;
         fS->withStart((e.mods & kPrimary) ? -1 : ti, "vol", T.vol);  // several selected: all of them (Cmd: only this one)
@@ -3076,12 +3222,18 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (fVolTrack >= 0 && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    if (std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) >= 3) fVolMoved = true;
     const float span = std::max(60.f, volRect(fVolTrack).width() - 8);  // a short slider on a thin track stays easy to set
     double v = fVolV0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / span * ((e.mods & kShift) ? 0.2 : 1.0);
     fS->withMove(std::clamp(v, 0.0, 2.0));
     fS->touchParam(fVolTrack, "vol", v, e.kind == PointerEvent::Up ? 2 : 1);
     invalidate();
-    if (e.kind == PointerEvent::Up) { fVolTrack = -1; fS->withEnd(); }
+    if (e.kind == PointerEvent::Up) {
+      const int t = fVolTrack;
+      fVolTrack = -1;
+      fS->withEnd();
+      if (!fVolMoved && !fVolTwice) typeVolume(t);  // a click on the number: type it
+    }
     return true;
   }
   if (fSplit.held()) { fSplit.drag(e, p); invalidate(); return true; }

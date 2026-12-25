@@ -53,6 +53,7 @@ View::View() : fNode(YGNodeNewWithConfig(cfg())) {
 
 View::~View() {
   liveViews().erase(this);
+  if (!fGlassId.empty()) dropGlass();
   if (fWin) { fWin->forget(this); fWin->dropOverlay(this); }
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);
   fKids.clear();
@@ -330,6 +331,7 @@ void Window::fitZoom() {
 
 void Window::invalidateFrom(const View* v, const SkRect& r) {
   if (onInvalid) onInvalid(v, r);
+  if (v && fWinGlass && behindGlass(v, r)) return;
   if (v && split()) {  // a window behind the Mixer: what the Mixer hides of it is not drawn (a level that moves there costs nothing)
     const View* top = v;
     while (top->fParent) top = top->fParent;
@@ -429,15 +431,21 @@ void Window::takeSheet(SkCanvas* c, const Ctx& x) {
   const SkIRect px = SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).roundOut();
   sk_sp<SkSurface> s = c->makeSurface(SkImageInfo::MakeN32Premul(px.size(), c->imageInfo().refColorSpace()));
   if (!s) return;
-  SkCanvas* q = s->getCanvas();
+  paintAside(s->getCanvas(), x, px, Part::Before, sheet.v);
+  sheet.take(c, s->makeImageSnapshot(), SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k), k);
+  fSheetTaken = fNow;
+}
+
+void Window::paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, Part part, const View* at) {
+  const float k = pixelScale();
   q->translate(-(float)px.left(), -(float)px.top());
   q->scale(k, k);
   q->drawColor(fTheme.bg, SkBlendMode::kSrc);
   auto told = std::move(onPaint);  // it counts what the screen shows
   onPaint = nullptr;
   if (fMat) fMat->meters.beginRect();
-  fPart = Part::Before;
-  fPartAt = sheet.v;
+  fPart = part;
+  fPartAt = at;
   fPastGlass = false;
   fAside = true;
   paintTree(fRoot.get(), q, x, SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k));
@@ -446,8 +454,6 @@ void Window::takeSheet(SkCanvas* c, const Ctx& x) {
   fPastGlass = false;
   if (fMat) fMat->meters.flush(q, fTheme);
   onPaint = std::move(told);
-  sheet.take(c, s->makeImageSnapshot(), SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k), k);
-  fSheetTaken = fNow;
 }
 
 static constexpr size_t kMaxDirty = 24;  // changed areas kept apart in one frame
@@ -750,6 +756,8 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden || v == fSkip) return;
+  const bool onGlass = fWinGlass && isGlass(v);
+  if (onGlass && fAside && fPart != Part::Before) return;  // the picture the glass shows has none of these windows
   if (v->screen && x.th.screen) {
     const ScreenColours dark;
     return paintTree(v, c, Ctx{*x.th.screen, x.text, x.now}, clip);
@@ -804,7 +812,10 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   const size_t metersBefore = fMat ? fMat->meters.pending() : 0;
   if (onPaint) onPaint(v);
   if (fPart != Part::From) {
+    if (onGlass) drawGlass(v, c, x);
+    glassBody = onGlass;
     v->paint(c, x);
+    glassBody = false;
     ++fStats.viewsPainted;
   }
   if (!v->fKids.empty()) {
@@ -1213,7 +1224,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
   fStats.layoutMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
-  return fPresent || fAllDirty || fGlassDue || fSheetDue || !fDirty.empty();
+  return fPresent || fAllDirty || fGlassDue || fSheetDue || glassDue() || !fDirty.empty();
 }
 
 void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
@@ -1247,6 +1258,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       invalidateWin(SkRect::MakeLTRB(in.left() / k, in.top() / k, in.right() / k, in.bottom() / k));
     }
   }
+  readyGlass(fBacking->getCanvas(), Ctx{fTheme, fText, now});
   fSheetWay = fAllDirty && sheet.glass && sheetOn();
   if (fSheetDue && !fAllDirty) {
     takeSheet(fBacking->getCanvas(), Ctx{fTheme, fText, now});

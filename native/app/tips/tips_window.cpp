@@ -124,6 +124,7 @@ class TipsWindow : public ui::Box {
   static constexpr float kList = 236, kStageW = 660, kStageH = 388;
   TipsWindow() : ui::Box(ui::Box::Panel2, ui::kWindowCorner, true) {
     winId = "help.tips";
+    setGlass("tips");
     outset = 14;
     row().padding(14).gap(14);
     ui::addFloatPill(this, "Tips");

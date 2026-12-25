@@ -27,6 +27,7 @@
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
 #include "rest/spectrum_overlay.h"
+#include "scene.h"
 
 namespace fn::cmds {
 using fm::Value;
@@ -178,6 +179,7 @@ std::string recordingAuto(const Song& S, int ti, bool fxToo) {
     const Value v = L.at(i);
     const std::string n(v.get("n").str()), k(v.get("k").str());
     if (!std::count(a.only.begin(), a.only.end(), n) || k == "send") continue;
+    if (n == S.tracks[ti].id && v.get("d").str() == fm::scene::kOwnFx) continue;  // stays live behind the recording
     if (n == S.tracks[ti].id && (k == "vol" || k == "pan" || k == "panl" || k == "panr" || (k == "fx" && !fxToo))) continue;
     out.push_back(v);
   }

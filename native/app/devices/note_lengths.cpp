@@ -130,7 +130,7 @@ bool retimeMods(Value& mods, double was, double now) {
 }
 }  // namespace
 
-bool timeDial(const ParamDef& q) { return unitOf(q) != Unit::None; }
+bool timeDial(const ParamDef& q) { return q.k != "olc" && q.k != "ohc" && unitOf(q) != Unit::None; }
 
 double noteValue(const ParamDef& q, double beats, double bpm) {
   const double sec = beats * 60 / std::clamp(bpm, 1.0, 9999.0);

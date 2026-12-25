@@ -60,7 +60,7 @@ static void pvApplyOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
     if (direct) E.autoDirty = true;   // as 'params': a value put straight into the sound; a lane without a handle on the same knob takes it back at the next quantum
 }
 // {"cmd":"pmap","gen":G,"list":"[...]"} (the list as JSON text: commands are flat objects). Each entry: {"h":<handle>,"n":"<node id>"|"@master",
-// "k":"vol"|"pan"|"gain"|"fx"|"inst"|"send"|"control","i":<the scene's fx index>,"key":"<knob>","from":"<sending track>","map":[raw at 0 .. raw at 1],
+// "k":"vol"|"pan"|"gain"|"fx"|"inst"|"send"|"control","i":<the scene's fx index> (or "d":"<the device's id>"),"key":"<knob>","from":"<sending track>","map":[raw at 0 .. raw at 1],
 // "ramp":1}. Replaces the table. Handles that do not resolve are listed in "missing" (the editor then uses 'params' for them, or
 // sends the project). "control" (task VE7): a macro, on the track "n" whose audio thread computes it; "vst3" handles come with task VE12.
 // The table for a list against a graph (command thread; also an export's own table and a reloaded project's). null: err says why.
@@ -87,9 +87,9 @@ static std::unique_ptr<ParamTable> pmapBuild(const std::string& list, uint64_t g
         else if (k == "panr" && !mst) x.kind = PK_PANR;
         else if (k == "gain" && mst) x.kind = PK_MASTER;
         else if (k == "fx" && !x.key.empty()) {
-            const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[x.node].fxMap; const int i = (int)e["i"].num(-1);
-            if (i < 0 || i >= (int)mp.size() || mp[i] < 0) { bad(); continue; }
-            x.kind = PK_FX; x.slot = mp[i];
+            const int sl = fxSlot(g, x.node, e["d"].str(), (int)e["i"].num(-1));
+            if (sl < 0) { bad(); continue; }
+            x.kind = PK_FX; x.slot = sl;
             x.obj.t = JValue::Object; JValue num; num.t = JValue::Number; num.n = 0; x.obj.o.push_back({x.key, num});
         }
         else if (k == "inst" && !mst && !x.key.empty() && g->nodes[x.node].inst) x.kind = PK_INST;

@@ -16,6 +16,7 @@
 
 #include "ai/audio.h"
 #include "arrange/arrange.h"
+#include "cmds/track_menu.h"
 #include "core/app_core.h"
 #include "devices/dock.h"
 #include "include/core/SkCanvas.h"
@@ -113,6 +114,38 @@ void testTide() {
   std::set<int> on;
   for (int i = 0; i < 400; ++i) on.insert((int)std::lround(100 * value(S, .3, i / 100., 0, HEIGHT)));
   check(on == std::set<int>{-100, 0, 100}, "three steps are three heights");
+}
+
+// Gain and Mix, which the app gives every device, as knobs
+void testGainAndMix() {
+  const auto& C = dev::Catalog::get();
+  auto has2 = [&](const char* type, const char* key) { const dev::DeviceDef* d = C.fx(type); return d && d->param(key); };
+  check(has2("filter", "og") && has2("filter", "omx") && has2("eq", "omx") && has2("limit", "omx"), "a filter, an EQ and a limiter have a Gain and a Mix");
+  check(has2("drive", "og") && !has2("drive", "omx") && !has2("reverb", "omx"), "a drive and a reverb keep the Mix they have, and get the Gain");
+  check(!has2("tuner", "omx") && !has2("sdly", "omx") && !has2("arp", "og"), "no Mix for a tuner and Sample Delay, no Gain for a note device");
+  check(C.inst("saw")->param("og") && !C.inst("saw")->param("omx"), "an instrument has the Gain");
+  check(C.fx("limit")->param("og")->label == "Device gain" && C.fx("filter")->param("og")->label == "Gain", "beside a Gain of its own it is called Device gain");
+  int both = 0;
+  std::string twice;
+  for (const dev::DeviceDef& d : C.effects()) {
+    both += d.blends();
+    for (auto& q : d.params) if (d.blends() && (q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
+  }
+  check(both == 19 && twice.empty(), "the 18 effects without a balance of their own, and plug-ins (" + std::to_string(both) + ") " + twice);
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"inst":{"preset":"saw","og":-3},"sends":{},"clips":[],"lanes":[],
+    "fx":[{"id":"f1","type":"filter","on":true,"p":{"og":6}},{"id":"f2","type":"filter","on":true,"p":{"omx":40,"olc":200,"oms":2}}],
+    "mods":[{"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"f:ta:f1:omx","d":-0.4},{"pid":"i:ta:og","d":0.1}]}]}]})"), "Gain and Mix");
+  const Value T = s.value().get("tracks");
+  const song::Knob g = song::findKnob(T, "f:ta:f1:og"), m = song::findKnob(T, "f:ta:f2:omx"), rest = song::findKnob(T, "f:ta:f1:omx"), in = song::findKnob(T, "i:ta:og");
+  check(g && g.value == 6 && m && m.value == 40 && rest && rest.value == 100 && in && in.value == -3, "their values: what the song has, 0 dB and 100 % when it says nothing");
+  int seen = 0;
+  for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.key == "og" || k.key == "omx" || k.key == "olc" || k.key == "ohc";
+  check(seen == 9, "they are in the list of what can be automated (" + std::to_string(seen) + ")");
+  const std::string j = s.autoListJson(song::Song::AutoArgs{});
+  check(has(j, "\"key\":\"omx\"") && has(j, "\"key\":\"og\""), "a modulator on them goes to the engine");
+  auto st = dev::devicesOfTrack(s.value().get("tracks").at(0));
+  check(st.size() == 3 && st[0].v["og"] == -3 && st[1].v["og"] == 6 && st[2].v["omx"] == 40 && st[2].v["olc"] == 200 && st[2].v["oms"] == 2, "a device's state carries them");
 }
 
 // Sigil and the modulators' own dials as knobs, without the engine
@@ -484,6 +517,7 @@ int main(int argc, char** argv) {
   std::string err;
 
   testSigil();
+  testGainAndMix();
   testTide();
   testWeather();
   testPressure();
@@ -715,12 +749,12 @@ int main(int argc, char** argv) {
     auto items = A->laneItems(1);
     std::string names;
     for (auto& m : items) names += m.label + (m.kids.empty() ? "" : "(" + std::to_string(m.kids.size()) + ")") + " ";
-    check(items.size() == 8 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Sends" && items[3].kids.size() > 3 && items[4].label == "Low-pass filter" && items[4].kids[0].checked, "the lane list: " + names);
+    check(items.size() == 10 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Gain" && items[3].label == "Width" && items[4].label == "Sends" && items[5].kids.size() > 3 && items[6].label == "Low-pass filter" && items[6].kids[0].checked, "the lane list: " + names);
     A->trackMenu(1, {60, 200});
     settle(0.1);
     png("track-menu.png");
     app->key({true, false, Key::Escape, 0});
-    items[2].kids[0].run();
+    items[4].kids[0].run();
     settle(0.2);
     check(has(lanes(), "p:" + SD), "choosing one adds its lane");
   }
@@ -803,7 +837,7 @@ int main(int argc, char** argv) {
     s.setPoints(1, "p:" + SX, "", up, false);
     {
       const std::string l = s.autoListJson();
-      check(has(l, "\"n\":\"ts\",\"k\":\"fx\",\"i\":3,\"key\":\"x\"") && has(l, "\"map\":[-20,") && has(l, ",20]"), "a lane on Left / right goes to the engine as a lane of its place, in metres");
+      check(has(l, "\"n\":\"ts\",\"k\":\"fx\",\"d\":\"@stage\",\"key\":\"x\"") && has(l, "\"map\":[-20,") && has(l, ",20]"), "a lane on Left / right goes to the engine as a lane of its place, in metres");
       s.setSpace("on", Value::boolean(false));
       check(!has(s.autoListJson(), "\"key\":\"x\""), "with the room off the lane rests");
       s.undo();
@@ -943,6 +977,73 @@ int main(int argc, char** argv) {
     ramp[0].b = 0; ramp[0].v = 0; ramp[1].b = 8; ramp[1].v = 1;
     { song::Song s; fresh(s); s.setPoints(1, "p:" + FQ, "", ramp, false); auto x = render(s);
       check(rms(x, 0.5, 1) < 0.6 * p1 && highs(x, 6, 7) > 1.3 * highs(P, 6, 7) && has(answer, "\"autoMissing\":[]"), "a lane on the filter's Cutoff is in the export (" + std::to_string(rms(x, 0.5, 1) / p1) + ", " + std::to_string(highs(x, 6, 7) / highs(P, 6, 7)) + ")"); }
+    {  // Gain and Mix, which the song says nothing about until they are moved
+      song::Song s; fresh(s); s.setPoints(1, "p:f:ts:f2:og", "", ramp, false); auto x = render(s);
+      check(rms(x, 0.5, 1) < 0.2 * p1 && rms(x, 6, 7) > 4 * p7 && has(answer, "\"autoMissing\":[]"), "a lane on a device's Gain (" + std::to_string(rms(x, 0.5, 1) / p1) + ", " + std::to_string(rms(x, 6, 7) / p7) + ")");
+      song::Song m; fresh(m); m.setTrackDevices(1, "mods", parse("[" + mod("lfo", "\"sh\":4,\"sync\":4,\"syn\":true", "f:ts:f1:omx", -1) + "]"), false); auto y = render(m);
+      const double shut = highs(P, .5, 1.5), a = highs(y, .5, 1.5), b = highs(y, 2.5, 3.5);
+      check(std::max(a, b) > 1.3 * shut && std::min(a, b) < 1.1 * shut && has(answer, "\"autoMissing\":[]"), "an LFO on the filter's Mix lets the untouched saw through, half a bar at a time (" + std::to_string(a / shut) + ", " + std::to_string(b / shut) + ")");
+    }
+    {  // the track's own Gain and Width (the channel panel): the Gain drives the devices, in an older song it is a second volume behind them
+      const std::string G = "t:ts:gain", W = "t:ts:width";
+      const char* drive = R"([{"id":"d1","type":"drive","on":true,"p":{"drive":60,"mix":100}}])";
+      song::Song d; fresh(d); d.setTrackDevices(1, "fx", parse(drive), false);
+      const double dry = rms(render(d), 1, 7);
+      check(d.setKnob(G, 12, false) && d.trackValue(1).get("trimIn").boolean(), "a Gain turned for the first time sits before the devices");
+      const double in = rms(render(d), 1, 7) / dry;
+      d.setMixValue(1, "trimIn", Value::boolean(false));
+      const double out = rms(render(d), 1, 7) / dry;
+      check(std::fabs(out - 3.981) < 0.01 && in < 0.8 * out && std::fabs(in - 1) > 0.01, "+12 dB: behind a Distortion exactly that, before it the Distortion is driven harder (" + std::to_string(in) + ", " + std::to_string(out) + ")");
+      song::Song o; fresh(o); o.setMixValue(1, "trim", Value::num(-6));
+      const auto x = render(o);
+      double worst = 0;
+      for (size_t i = 0; i < std::min(x.size(), P.size()); ++i) worst = std::max(worst, std::fabs(x[i] - P[i] * std::pow(10, -.3)));
+      check(worst < 2e-5 && !o.trackValue(1).find("trimIn"), "an older song's Gain stays behind the devices (" + std::to_string(worst) + ")");
+      check(o.setKnob(G, 0, false) && o.setKnob(G, 3, false) && !song::findKnob(o.value().get("tracks"), G).front, "also when it is turned, and through 0");
+      std::vector<song::Pt> up(2);
+      up[0].b = 0; up[0].v = .25; up[1].b = 8; up[1].v = .75;  // -12 to +12 dB
+      song::Song l; fresh(l); l.setPoints(1, "p:" + G, "", up, false);
+      const auto y = render(l);
+      check(rms(y, .5, 1) < 0.45 * p1 && rms(y, 6.5, 7.5) > 2 * rms(P, 6.5, 7.5) && has(answer, "\"autoMissing\":[]"), "a lane on the Gain, at rest in the song (" + std::to_string(rms(y, .5, 1) / p1) + ", " + std::to_string(rms(y, 6.5, 7.5) / rms(P, 6.5, 7.5)) + ")");
+      check(l.sendLinks() == std::vector<std::string>{G}, "its device is in the scene because of the lane");
+      song::Song w; fresh(w); w.setPoints(1, "p:" + W, "", up, false); render(w);
+      check(has(answer, "\"autoMissing\":[]") && has(w.autoListJson(), "\"d\":\"@own\",\"key\":\"width\""), "a lane on the Width");
+      const std::string post = d.trackRenderScene(1, song::Song::Render::Post, false, 48000);
+      d.setMixValue(1, "trimIn", Value::boolean(true));
+      check(!has(post, "@in") && !has(post, "@own") && has(d.trackRenderScene(1, song::Song::Render::Post, false, 48000), "@in") && !has(d.trackRenderScene(1, song::Song::Render::Pre, false, 48000), "@in"),
+            "a freeze with the effects has the Gain before them in it, and the one behind them stays live");
+      const std::string wide = w.trackRenderScene(1, song::Song::Render::Post, false, 48000);
+      check(!has(wide, "@own") && !has(cmds::recordingAuto(w, 1, true), "@own") && has(cmds::recordingAuto(w, 1, true) + w.autoListJson(), "@own"),
+            "a moving Width is not in the recording, it stays live behind it");
+      // "=": what a version adds is taken off the level that plays, not off the song or an export
+      song::Song q; fresh(q); const double v0 = q.liveVols()[1];
+      q.setEven("ts", true); q.even["ts"].db[0] = -6;
+      check(std::fabs(q.liveVols()[1] / v0 - 0.5012) < 1e-3 && render(q) == P, "same loudness: only what you hear");
+      q.setMixValue(1, "fxByp", Value::boolean(true));
+      check(q.liveVols()[1] == v0, "Dry plays as it is");
+    }
+    {  // the level at each device of the track in sight
+      song::Song s; fresh(s);
+      s.setTrackDevices(1, "fx", parse(R"([{"id":"f1","type":"filter","on":true,"p":{"freq":60,"q":0.7}},{"id":"f2","type":"delay","on":true,"p":{"mix":0,"og":6}}])"), false);
+      bool done = false;
+      e->load(s.sceneJson(48000, ""), dir, [&](bool, std::string) { done = true; });
+      wait(done);
+      std::vector<song::Engine::DeviceLevel> got, last;
+      e->deviceLevels(got);
+      e->play(0);
+      auto listen = [&] { last.clear(); for (int i = 0; i < 150; ++i) { e->poll(); if (e->deviceLevels(got)) last = got; std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      listen();
+      check(last.empty(), "no track in sight: no levels");
+      e->showLevels("ts");
+      listen();
+      auto of = [&](const char* id) { for (auto& l : last) if (l.id == id) return l; return song::Engine::DeviceLevel{}; };
+      check(last.size() == 3 && of("inst").peak > 0.005 && of("f2").peak > 0.005 && std::fabs(of("f2").louder - 6) < 0.2 && of("f1").louder < 0, "the level at each device: 6 dB louder at the one with that Gain (" + std::to_string(last.size()) + ", " + std::to_string(of("f2").louder) + ", " + std::to_string(of("f1").louder) + ")");
+      e->showLevels("");
+      listen();
+      listen();
+      check(last.empty(), "and none again when the devices are out of sight");
+      e->stop();
+    }
     {  // a dot with a random range, on a shaped line: an export plays the first pass, and what the lane shows for it is what is heard
       song::Song s, t; fresh(s); fresh(t);
       std::vector<song::Pt> r(2);

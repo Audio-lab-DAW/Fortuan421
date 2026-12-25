@@ -54,6 +54,13 @@ bool Song::setKnob(const std::string& pid, double v, bool live) {
   };
   const Value t = T.at((size_t)k.ti);
   if (k.kind == Knob::Stage) return setPlace(k.ti, k.key.c_str(), Value::num(v), live);  // its place in the Stage's room
+  if (k.kind == Knob::Own) {  // its own Gain or Width
+    const bool gain = k.key == "gain";
+    fm::Tx x = tx(gain ? "Track gain" : "Track width", live);
+    putMix(x, k.ti, gain ? "trim" : "width", Value::num(std::round(std::clamp(v, k.def->lo, k.def->hi) * 100) / 100));
+    if (gain && !t.find("trimIn")) putMix(x, k.ti, "trimIn", Value::boolean(k.front));  // it stays where it is, also through 0
+    return done(x, live);
+  }
   if (k.kind == Knob::Inst) return setTrackDevices(k.ti, "inst", with(t.get("inst"), k.key, v), live);
   if (k.kind == Knob::Mod) {  // a dial of a modulator
     std::string tr, id, key;

@@ -154,6 +154,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   strength = slider("Strength", 118, "How far the notes go from where they were played (0 %) to the grid (100 %). You hear it while you drag");
   strength->onChange = [r](float v) { r->quant().setStrength((int)std::lround(v * 100), false); };
   swing = slider("Swing", 98, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle");
+  swing->format = [](float v) { return std::to_string(50 + (int)std::lround(v * 25)) + " %"; };
   swing->onChange = [r](float v) { r->q.sw = 50 + (int)std::lround(v * 25); r->quant().moved(false); };
 
   ghost = make(Show, Ic::Ghost, "Ghosts", false, true, [this] { fR->ghostMenu(under(ghost)); }, "Ghosts: show other tracks' notes faintly behind these, to compare");

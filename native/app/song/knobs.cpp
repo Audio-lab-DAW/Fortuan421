@@ -92,6 +92,27 @@ Knob stageKnob(const Value& T, const Value& t, int ti, const std::string& id, co
   k.fx = b.staged(t) ? fm::scene::Builder::stageFxAt(t) : -1;
   return k;
 }
+// the track's own Gain and Width: for the engine two 'util' devices of the scene, found by their ids (scene.h)
+const dev::ParamDef& ownDef(bool gain) {
+  static const dev::ParamDef defs[2] = {
+      [] { dev::ParamDef d; d.k = "width"; d.label = "Width"; d.unit = "%"; d.lo = 0; d.hi = 200; d.def = 100; d.tip = "How wide the track is: 0 % is mono, 100 % as it was made"; return d; }(),
+      [] { dev::ParamDef d; d.k = "gain"; d.label = "Gain"; d.unit = "dB"; d.lo = -24; d.hi = 24; d.def = 0; d.tip = "How loud the track goes into its devices"; return d; }()};
+  return defs[gain];
+}
+Knob ownKnob(const Value& t, int ti, const std::string& id, const std::string& key) {
+  using B = fm::scene::Builder;
+  Knob k;
+  k.kind = Knob::Own;
+  k.pid = "t:" + id + ":" + key;
+  k.track = id; k.key = key; k.ti = ti;
+  k.def = &ownDef(key == "gain");
+  k.label = k.def->label;
+  k.front = key == "gain" && B::gainFront(t);
+  k.value = key == "gain" ? B::ownGain(t) : num(t, "width", 100);
+  const B b(fm::objWith(fm::emptyObj(), fm::key("tracks"), fm::makeArr({t})));
+  k.fx = (k.front ? b.ownBefore(t) : b.ownBehind(t)) ? 0 : -1;
+  return k;
+}
 Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const dev::ParamDef& q, const std::string& fxId, int fx, const Value& vals) {
   Knob k;
   k.kind = d.inst ? Knob::Inst : Knob::Fx;
@@ -100,6 +121,12 @@ Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const de
   k.label = q.label; k.device = d.name; k.def = &q;
   k.value = paramValue(vals, q);
   return k;
+}
+// a plug-in's Gain, Mix or cuts: the chain's, not the plug-in's, so the song has its value
+const dev::ParamDef* plugCommon(const Value& dv, bool inst, const std::string& key) {
+  const dev::DeviceDef* def = key.size() == 2 || key.size() == 3 ? dev::defOf(dv, inst) : nullptr;
+  if (def) for (const dev::ParamDef* q : def->common()) if (q->k == key) return q;
+  return nullptr;
 }
 // a parameter of a plug-in; devs: the instrument or the effect as the song has it
 Knob plugKnobOf(int ti, const std::string& id, const Value& devs, const dev::ParamDef& q, bool inst, const std::string& fxId, int fx) {
@@ -258,11 +285,13 @@ Knob findKnob(const Value& T, const std::string& pid) {
   if (pid[0] == 't') {
     if (rest == "vol" || rest == "pan") return trackKnob(t, ti, id, rest);
     if (rest == "panl" || rest == "panr") return splitOn(t) ? sideKnob(t, ti, id, rest) : none;
+    if (rest == "gain" || rest == "width") return ownKnob(t, ti, id, rest);
     if (rest == "sx" || rest == "sy" || rest == "sz") return stageKnob(T, t, ti, id, rest);
     return rest.rfind("sd-", 0) == 0 ? sendKnob(T, ti, id, rest.substr(3)) : none;
   }
   if (pid[0] == 'i') {
     if (const Value p = dev::songPlug(t.get("inst")); p.isObj()) {
+      if (const dev::ParamDef* q = plugCommon(t.get("inst"), true, rest)) return deviceKnob(ti, id, *dev::defOf(t.get("inst"), true), *q, "", -1, t.get("inst"));
       const dev::ParamDef* q = dev::plugKnob(text(p.get("key")), rest);
       return q ? plugKnobOf(ti, id, t.get("inst"), *q, true, "", -1) : none;
     }
@@ -284,6 +313,8 @@ Knob findKnob(const Value& T, const std::string& pid) {
   for (size_t i = 0; i < F.size(); ++i) {
     if (fxIdOf(F.at(i), i) != fid) continue;
     if (const Value p = dev::songPlug(F.at(i)); p.isObj()) {
+      const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
+      if (const dev::ParamDef* q = plugCommon(F.at(i), false, key)) return deviceKnob(ti, id, *dev::defOf(F.at(i), false), *q, fid, at, p);
       const dev::ParamDef* q = dev::plugKnob(text(p.get("key")), key);
       return q ? plugKnobOf(ti, id, F.at(i), *q, false, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")))) : none;
     }
@@ -306,6 +337,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   o.push_back(trackKnob(t, ti, id, "vol"));
   o.push_back(trackKnob(t, ti, id, "pan"));
   if (splitOn(t)) for (const char* key : {"panl", "panr"}) o.push_back(sideKnob(t, ti, id, key));
+  for (const char* key : {"gain", "width"}) o.push_back(ownKnob(t, ti, id, key));
   if (text(t.get("kind")) != "return")
     for (size_t i = 0; i < T.size(); ++i)
       if (text(T.at(i).get("kind")) == "return")
@@ -316,20 +348,27 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   const dev::Catalog& cat = dev::Catalog::get();
   auto plugKnobs = [&](const Value& d, bool inst, const std::string& fxId, int fx) {
     if (!dev::songPlug(d).isObj()) return false;
-    if (const dev::DeviceDef* def = dev::defOf(d, inst))
+    if (const dev::DeviceDef* def = dev::defOf(d, inst)) {
       for (const dev::ParamDef& q : def->params) o.push_back(plugKnobOf(ti, id, d, q, inst, fxId, fx));
+      for (const dev::ParamDef* q : def->common()) o.push_back(deviceKnob(ti, id, *def, *q, fxId, fx, inst ? d : dev::songPlug(d)));
+    }
     return true;
   };
   if (t.get("inst").isObj() && !plugKnobs(t.get("inst"), true, "", -1))
-    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates())
+    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates()) {
       for (const dev::ParamDef& q : d->params)
         if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
           o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+      for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")));
+    }
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
-    else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates())
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
+    else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates()) {
+      const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
+      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+      for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+    }
   const Value M = t.get("mods");
   for (size_t i = 0; i < M.size(); ++i) {
     const Value m = M.at(i);
@@ -793,12 +832,16 @@ std::vector<std::string> modulatedPids(const Value& T) {
   return o;
 }
 
+// the track's own devices are found by their ids: their places in the list say nothing
+static const char* ownDevice(const Knob& k) { return k.kind == Knob::Stage ? fm::scene::kStageFx : k.front ? fm::scene::kFrontFx : fm::scene::kOwnFx; }
+
 std::string knobAddress(const Knob& k) {
   switch (k.kind) {
+    case Knob::Own: case Knob::Stage: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"d\":\"" + ownDevice(k) + "\",\"key\":" + jstr(k.key);
     case Knob::Vol: case Knob::Pan: return "\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\"";
     case Knob::Send: return "\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track);
     case Knob::Inst: return "\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"key\":" + jstr(k.key);
-    case Knob::Fx: case Knob::Stage: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
+    case Knob::Fx: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
     default: return "";
   }
 }
@@ -806,10 +849,11 @@ std::string knobAddress(const Knob& k) {
 std::string knobParam(const Knob& k, double n, double gain) {
   const std::string v = jnum(k.real(n) * (k.kind == Knob::Vol ? gain : 1));
   switch (k.kind) {
+    case Knob::Own: case Knob::Stage: return k.kind == Knob::Stage && k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"d\":\"" + ownDevice(k) + "\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
     case Knob::Vol: case Knob::Pan: return "{\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\",\"v\":" + v + "}";
     case Knob::Send: return "{\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track) + ",\"v\":" + v + "}";
     case Knob::Inst: return "{\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
-    case Knob::Fx: case Knob::Stage: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
+    case Knob::Fx: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
     default: return "";
   }
 }

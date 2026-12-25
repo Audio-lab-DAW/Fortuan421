@@ -21,7 +21,7 @@ bool gBusy = false;
 // While the song plays the effect is heard in it, not measured apart: two seconds, or up to eight until it has sounded.
 class FairEar : public ui::View {
  public:
-  FairEar(AppCore& app, std::string track, int fx, std::function<void(bool, double)> done) : fApp(app), fTrack(std::move(track)), fFx(fx), fDone(std::move(done)) { setHidden(true); }
+  FairEar(AppCore& app, std::string track, int fx, std::function<void(bool, bool, double)> done) : fApp(app), fTrack(std::move(track)), fFx(fx), fDone(std::move(done)) { setHidden(true); }
   void begin() { ask(true); }
   void wake(double) override {
     fSec += 2;
@@ -31,7 +31,7 @@ class FairEar : public ui::View {
       auto done = std::move(fDone);
       const double db = ok && sounds ? 10 * std::log10(out / in) : 0;
       setHidden(true);
-      done(ok, db);
+      done(ok, sounds, db);
     });
   }
 
@@ -41,7 +41,7 @@ class FairEar : public ui::View {
   std::string fTrack;
   int fFx;
   double fSec = 0;
-  std::function<void(bool, double)> fDone;
+  std::function<void(bool, bool, double)> fDone;
 };
 
 const song::Fx* slotOf(const song::Song& S, const std::string& track, const std::string& fx, int& t, int& i) {
@@ -87,6 +87,41 @@ bool addedDb(AppCore& app, const MixStore::Snap& m, int t, const std::string& fx
 }
 }  // namespace
 
+// How much louder the effect makes its track: heard in the song while it plays, else measured over the loop. done: ok = it could be
+// measured, sounds = there was something to measure. False: another one is being measured
+bool addedLevel(AppCore& app, int track, const std::string& fx, std::function<void(bool ok, bool sounds, double db)> done) {
+  song::Song* S = songOf(app);
+  if (!S || gBusy || track < 0 || track >= (int)S->tracks.size()) return false;
+  int t, i;
+  const std::string id = S->tracks[track].id;
+  const auto* f = slotOf(*S, id, fx, t, i);
+  if (!f || !f->on) return false;
+  AppCore* ap = &app;
+  auto finish = [done = std::move(done)](bool ok, bool sounds, double db) { gBusy = false; done(ok, sounds, db); };
+  const auto* d = dev::Catalog::get().fx(f->type);
+  gBusy = true;
+  auto listen = [ap, S, id, fx, finish] {
+    int t, i;
+    if (songOf(*ap) != S || !slotOf(*S, id, fx, t, i)) return finish(false, false, 0);
+    auto* e = ap->ui().root()->add<FairEar>(*ap, id, dev::sceneFxIndex(S->trackValue(t).get("fx"), i), finish);
+    e->begin();
+  };
+  auto measured = [ap, S, id, fx, finish, listen](MixStore::Snap m, bool again) {
+    if (!m && again && ap->arrangement()->playing()) return listen();  // somebody pressed Play meanwhile
+    int t, i;
+    double db = 0;
+    const bool sounds = m && songOf(*ap) == S && slotOf(*S, id, fx, t, i) && addedDb(*ap, m, t, fx, db);
+    finish(!!m, sounds, db);
+  };
+  MixStore& st = MixStore::of(app, MixStore::Bars);
+  if (st.fresh() || (d && d->midi)) { measured(st.latest() ? st.latest() : std::make_shared<const MixSnap>(), false); return true; }
+  if (app.arrangement()->playing()) { listen(); return true; }
+  double a, b;
+  st.bars(a, b);
+  st.pass(a, b, "", measured, id);
+  return true;
+}
+
 void fairCompare(AppCore& app, int track, const std::string& fx) {
   song::Song* S = songOf(app);
   if (!S || gBusy || track < 0 || track >= (int)S->tracks.size()) return;
@@ -96,8 +131,8 @@ void fairCompare(AppCore& app, int track, const std::string& fx) {
   if (!f) return;
   if (!f->on) return setOn(app, t, i, true, 0);
   AppCore* ap = &app;
-  auto finish = [ap, S, id, fx](bool ok, double db) {
-    gBusy = false;
+  if (!MixStore::of(app, MixStore::Bars).fresh()) ap->ui().notify("Measuring " + nameOf(f->type) + "\xE2\x80\xA6", 0);
+  addedLevel(app, track, fx, [ap, S, id, fx](bool ok, bool, double db) {
     if (songOf(*ap) != S) return;
     int t, i;
     const auto* f = slotOf(*S, id, fx, t, i);
@@ -110,34 +145,15 @@ void fairCompare(AppCore& app, int track, const std::string& fx) {
     if (db != 0) ap->ui().notify(nm + " is off and " + tn + " is " + (db > 0 ? "lifted" : "lowered") + " by " + n + ", the level " + nm + " was adding. Switch " + nm + " on again to hear it as it is.", 0);
     else if (!ok) ap->ui().notify(nm + " is off. Its level could not be measured, so the track is not changed.", 2);
     else ap->ui().notify(nm + " is off. There was no level to match here, so the track is not changed.", 0);
-  };
-  const auto* d = dev::Catalog::get().fx(f->type);
-  gBusy = true;
-  auto listen = [ap, S, id, fx, finish] {
-    int t, i;
-    if (songOf(*ap) != S || !slotOf(*S, id, fx, t, i)) return finish(false, 0);
-    auto* e = ap->ui().root()->add<FairEar>(*ap, id, dev::sceneFxIndex(S->trackValue(t).get("fx"), i), finish);
-    e->begin();
-  };
-  auto done = [ap, S, id, fx, finish, listen](MixStore::Snap m, bool again) {
-    if (!m && again && ap->arrangement()->playing()) return listen();  // somebody pressed Play meanwhile
-    int t, i;
-    double db = 0;
-    if (m && songOf(*ap) == S && slotOf(*S, id, fx, t, i)) addedDb(*ap, m, t, fx, db);
-    finish(!!m, db);
-  };
-  MixStore& st = MixStore::of(app, MixStore::Bars);
-  if (st.fresh() || (d && d->midi)) return done(st.latest() ? st.latest() : std::make_shared<const MixSnap>(), false);
-  ap->ui().notify("Measuring " + nameOf(f->type) + "…", 0);
-  if (app.arrangement()->playing()) return listen();
-  double a, b;
-  st.bars(a, b);
-  st.pass(a, b, "", done, id);
+  });
 }
 
 void installFair(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   app.arrangement()->onPlace = [ap] { mixPlaced(*ap); refsPlaced(*ap); };
+  app.arrangement()->onAdded = [ap](int t, const std::string& fx, std::function<void(bool, double)> done) {
+    if (!addedLevel(*ap, t, fx, [done](bool ok, bool sounds, double db) { done(ok && sounds, db); })) done(false, 0);
+  };
   app.arrangement()->onFair = [ap](int t, const std::string& fx) { fairCompare(*ap, t, fx); };
   C("fx.fair", "Fair compare: the selected track's last effect off and on", "Edit", "compare bypass a b fair", [ap] {
     song::Song* S = songOf(*ap);

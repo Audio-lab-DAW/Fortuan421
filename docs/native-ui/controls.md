@@ -78,6 +78,22 @@ Used: `Text` in the note editor's Quantize and Feel windows and one Settings row
 note editor's bars, `Named`, `Under` and `Blocks` for a device's parameters, `Plain` everywhere else.
 A name inside gives way to the number: it is cut where the number begins, so the two never lie over each other.
 
+## Typing a value
+
+Ilja, 25 Dec 2026: typing should work "with pretty much all sliders". One way everywhere (`core/ui/type_value.h`), as in Bitwig:
+
+- A click on the number opens a field over it, with the number marked. Enter, Tab or a click elsewhere takes it, Escape leaves it.
+- Cmd- or Ctrl-click opens it anywhere on the control (a `Count` dial and a `Plain` slider have no number of their own to click).
+- A drag that begins on the number still turns the control. A double-click on the control itself is its default, as before.
+- What was typed is found through the control's own `format`, so a new control needs nothing but a `format`: "800", "1.2k", "-6", "250 ms",
+  "50%" (half of the travel, where the control does not count in percent), "20 L", "1/8", or the beginning of a name. A slider with
+  only `setRead` can be typed when what stands there is its value in percent; else give it a `format` too.
+- Own drawn controls call `typeOver()` and `readNumber()`: a track's volume and the trim fader in the headers, the Mixer's volume
+  number, the tiles of the Automation editor.
+- `NumberField` and the tempo open on a click too.
+
+Test: `fortuan_native_trim_test --out DIR`.
+
 ## Fader
 
 `ui::drawFader(canvas, theme, travel, value, rest, kind, hot)`: `FaderKind::Narrow` (a sunk groove with a thin line;

@@ -378,6 +378,7 @@ class ThemePage : public View {
     };
     addStripSection(col(300), "look", "Changes by itself", {"look.follow", "look.dayTheme", "look.nightTheme", "look.stageLive"}, p, addRow);
     addStripSection(col(260), "look", "Colours", {"look.safe", "look.accentTrack", "look.recolourTracks", "theme.fromPicture"}, p, addRow);
+    addGlassSection(this, p);
 
     fObs = p.observe([this](const std::string& id) {
       if (id == "look.ownThemes") fStale = true;
