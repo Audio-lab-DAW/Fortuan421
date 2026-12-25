@@ -1,6 +1,6 @@
 # Capture and Chord Match in the native app (task NGP, worker midiwin)
 
-Code: `native/app/midiwin/`. Test: `fortuan_native_midiwin_test --out DIR` (196 checks, about 7 s, PNGs of every window).
+Code: `native/app/midiwin/`. Test: `fortuan_native_midiwin_test --out DIR` (207 checks, about 7 s, PNGs of every window).
 Web sources read: index.html RETRO/capGroup/capBuild/capMenu, tools/edits/cpx_block.js, cpx3_block.js, tools/edits/cmb_block.js,
 docs/chord-sets.md, tools/edits/cmh/cmh_test.js, tools/edits/duo/duo_test.js.
 
@@ -14,7 +14,34 @@ docs/chord-sets.md, tools/edits/cmh/cmh_test.js, tools/edits/duo/duo_test.js.
 | `silence_gate.h` | the engine's np_gate.h by its old name: the sound buffer's silence gate (stops writing after 1.5 s below -74 dBFS; positions counted in written samples), `gatedPush(ring, gate, l, r, n)` in front of the engine's `al::np::Retro` (native/engine/mix/np_retro.h) |
 | `sinks.{h,cpp}` | the plug points: `NoteSink` (place a MIDI clip on track T at beat B) with `SongSink` over today's `song::Song` (one undo step "Capture MIDI"); the chord lane `S.chords` read / write / `chordAt` |
 | `midiwin.{h,cpp}` | `Hub` (ring + Chord Match + settings), the commands, `install()` (one line in app_core.cpp) |
-| `windows.cpp` | Capture window, Capture history, the ck() menu, Chord Match window, preset picker, the cmbMenu() menu |
+| `capture_window.cpp` | the Capture window: two shelves of clips (`NoteShelf`, `SoundShelf` over `Shelf`) |
+| `capture_parts.h` | what the Capture window and the history share: the window's box, the ghost and the drag onto a track (`OutDrag`) |
+| `windows.cpp` | Capture history, the ck() menu, Chord Match window, preset picker, the cmbMenu() menu |
+
+## The window: two shelves of clips (Ilja, 25 Dec 2026)
+
+Ilja: "something broken about the capture window", "make it more simple and straightforward, and make the graphics a little bit
+more visible. Because right now there are a lot of ticks going on and it's kind of confusing to look at."
+
+What was broken: the lanes (one per track) grew only when something was played. Choosing a track that had not played yet
+added a lane without making room for it, so the buttons lay on that lane. The shelves have one height whatever is on them.
+
+- **What you played**: every phrase of every track is one clip, drawn as clips are in the arrangement (track colour, name
+  strip, notes that fill the body), oldest left, newest right. No lanes per track, no time axis, no ticks, no strip. Under
+  a clip: its bars and how long ago, "playing now", or "✓ placed" (then it is dimmed). More clips than fit: the wheel goes
+  back to older ones, a double-click beside the clips returns to the newest.
+- **What you heard** (Off / Mix / Input): every stretch of sound is one clip; together they are as wide as the shelf. The
+  loudest moment kept fills a clip's height, so a quiet song can be seen too; the usual height is full, the peaks are
+  faint. Off: only the choice stays, no empty shelf. "The last 1 minute" is the buffer's length (`midi.capLength`).
+- **A clip**: its play button = Listen, again = stop (now for sound too, `SoundBuffer::hear`: the part is written as for
+  Keep and goes to 421Thalamus's preview, which the buffer does not hear). Drag = onto a track. Click = chosen (Shift up
+  to there, Cmd / Ctrl one more), double-click = kept, right-click = the rest.
+- **A part of it**: a chosen clip has two handles, which pull it shorter as a clip's ends do; Alt and a drag draw a part in one go.
+- One button at the foot: Keep the latest / Keep this / Keep these 3 / Keep this part. One choice in the window: choosing on
+  one shelf lets go of the other. The line beside it says what is under the pointer or chosen.
+- History, and everything else, is in the gear. `SoundBuffer::keep` of the whole buffer: right-click on a sound clip.
+- Frames: a look four times a second, drawn only when a clip or a text changed; 30 a second while a key is held or a clip is
+  heard; the sound shelf when new peaks came (7 a second).
 
 ## Phrases: what belongs together comes as one (Ilja, 24 Dec 2026)
 
@@ -35,7 +62,7 @@ played, splits it into ideas, or lets one be heard before it is kept. That is wh
   (`takes()` = the phrases with the knobs moved during them) and the transport's Capture button.
 - **By hand**: `cutAt(track, clock)` starts a phrase at a note, `joinBefore(firstNote)` joins one to the phrase before
   (`PlayedNote::edge`), `forgetNotes(ids)` takes notes out of the ring.
-- **The window** (`CapLanes` in windows.cpp): every phrase is a block, like a clip. The pointer on it lights it and the
+- **The window until 25 Dec 2026** (lanes; see above for what is there now): every phrase is a block, like a clip. The pointer on it lights it and the
   line at the window's top says what it is (track, notes, bars, how long ago); the app's hint line says what the mouse
   does. Drag it = its ghost follows onto a track (nothing chosen first). Click = chosen (Shift up to there, Cmd / Ctrl
   one more or less); a drag of a chosen one takes all chosen. Double-click = kept where Place it says. Right-click =
@@ -59,7 +86,7 @@ played, splits it into ideas, or lets one be heard before it is kept. That is wh
   double-click to keep it; the strip along the top or Alt chooses a part by hand.
 
 Not done, ideas for Ilja: the knob moves of a phrase placed as automation with its notes; Listen for the sound lane; a
-drop below the last track making a new track.
+drop below the last track making a new track. (Listen for sound came with the shelves.)
 
 ## The tempo of free playing (task CPT, Ilja 24 Dec 2026)
 

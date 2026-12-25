@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include "arrange/range_box.h"
 #include "arrange/arrange.h"
 #include "arrange/rename_many.h"
 #include "core/app_core.h"
@@ -131,6 +132,11 @@ void installArrangeCommands(AppCore& app) {
   C("range.addNext", "Another range after this one", "Edit", "time range several second add", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeNext(); }));
   C("range.stretchHalf", "Stretch the range to half its length", "Edit", "time range stretch shorter faster", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(0.5); }));
   C("range.stretchTwice", "Stretch the range to twice its length", "Edit", "time range stretch longer slower", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(2); }));
+  C("range.transform", "Marquee transform: handles on / off", "Edit", "marquee time range transform free stretch slant bend tilt handles photoshop", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->toggle(); }), [A] { return A->box()->on(); });
+  C("range.again", "Marquee: copy it and change it again", "Edit", "marquee transform again step repeat duplicate echo", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->again(); }));
+  C("range.backwards", "Marquee backwards", "Edit", "marquee transform reverse flip horizontal", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnTime(); }));
+  C("range.upsideDown", "Marquee upside down", "Edit", "marquee transform invert flip vertical mirror", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnOver(); }));
+  C("range.play", "Marquee: play only what is in it", "Transport", "marquee time range play audition selection", [A] { A->playRange(); }, [A] { return A->playsRange(); });
   C("range.stretch", "Stretch the range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
   C("take.next", "Next take (the lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
   C("take.prev", "Previous take (the lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));

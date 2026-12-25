@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 
+#include "arrange/range_box.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "clipfx/tools.h"
@@ -401,7 +402,9 @@ void ArrTimeline::cutNow() {
 }
 
 bool ArrTimeline::cancelHand() {  // Esc while the scissors' line is out: nothing is cut
+  if (fS->box()->cancel()) return true;
   if (quickCancel()) return true;
+  if (fG == G::Lasso) { fG = G::None; fLasso.clear(); invalidate(); fS->box()->walk(); return true; }
   if (fG != G::Cut) return false;
   invalidate(cutRect().makeOutset(4, 4));
   fG = G::None;

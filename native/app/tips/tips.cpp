@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "arrange/quick.h"
+#include "arrange/range_box.h"
 #include "arrange/lane_hand.h"
 #include "arrange/live_row.h"
 #include "arrange/live_stage.h"
@@ -76,6 +77,9 @@ At onLane(int t, double beat, double v) {
     return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), ui::LaneHand::yOf(v, top, A.view().laneH, true));
   };
 }
+At onRange(float fx, float fy, float dx = 0) { return [=](Screen& A) { const SkRect r = A.rangeRect(); return inWin(A.timeline(), r.left() + r.width() * fx + dx, r.top() + r.height() * fy); }; }
+At onStrip(double beat) { return [=](Screen& A) { return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), 3); }; }
+void marquee(Screen& A) { A.setTool(Screen::Tool::Marquee); }
 At onBox(float fx, float fy) { return [=](Screen& A) { const SkRect r = A.timeline()->hand().boxRect(); return inWin(A.timeline(), r.left() + r.width() * fx, r.top() + r.height() * fy); }; }
 
 // a note of the clip that is open in the note editor
@@ -665,6 +669,57 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("song key number")).drag(moved(0, -42), 1.6).wait(0.8).drag(moved(0, -28), 1.2); },
        [](Screen& A) { return song::keyMoved(A.song()->value()) == 5; }, "song.key"},
+      // ---- the marquee (arrange/range_box.h)
+      {"marquee.transform", "Marquee", "Transform it like a picture", "Press {Mod} T: handles. Sides stretch it, top and bottom make it stronger or weaker, corners tilt it.",
+       {{P, Key::T}, {0, Key::Unknown, "pull a handle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {24, 0.4}}); marquee(A); },
+       [](Act& a) {
+         a.to(clip(kDrums, 0, 0, 0.6f, 2)).drag(onLane(kDrums, 8, 0.3), 1.0).wait(0.2).key(Key::T, P, [](Screen& A) { A.box()->toggle(); }).wait(0.3);
+         a.to(onRange(1, 0.5f)).drag(by(4, 0), 1.0).wait(0.2).to(onRange(0.25f, 0)).drag(moved(0, 24), 1.0);
+       },
+       [](Screen& A) { return A.range.on() && is(A.range.b, 12) && A.box()->shape().strength() < 0.95; }, "range.transform"},
+      {"marquee.slant", "Marquee", "Slant it", "Hold {Mod} on a side: one end up, the other down. The top or bottom leans sideways, a corner squeezes its end.",
+       {{P}, {0, Key::Unknown, "pull a side"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {4, 0.65}, {8, 0.5}, {12, 0.65}, {16, 0.5}, {24, 0.5}}); marquee(A); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 2, 0.8)).drag(onLane(kDrums, 14, 0.3), 1.0).wait(0.3);
+         a.to(onBox(1, 0.5f)).hold(P).drag(moved(0, -22), 1.2).hold(0).wait(0.3).to(onBox(0.25f, 0)).hold(P).drag(by(2, 0), 1.0).hold(0);
+       },
+       [](Screen& A) { return A.range.on() && A.box()->shape().slant > 0.1 && A.box()->shape().leanT > 0.5; }, "range.transform"},
+      {"marquee.bend", "Marquee", "Bend it, or move its middle", "Pull the middle dot up or down: a bend. Sideways: the middle comes earlier or later, the ends stay.",
+       {{0, Key::Unknown, "pull the dot in the middle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {4, 0.6}, {8, 0.5}, {12, 0.6}, {16, 0.5}, {24, 0.5}}); marquee(A); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 2, 0.8)).drag(onLane(kDrums, 14, 0.3), 1.0).wait(0.3);
+         a.to(onBox(0.5f, 0.5f)).drag(moved(0, -24), 1.1).wait(0.4).to(onBox(0.5f, 0.5f)).drag(by(2, 0), 1.1);
+       },
+       [](Screen& A) { return A.range.on() && A.box()->shape().bend > 0.1 && A.box()->shape().mid > 0.55; }, "range.transform"},
+      {"marquee.move", "Marquee", "Move it while you draw", "Keep the button down and hold Space: it moves as it is. Let go of Space and it grows again.",
+       {{0, Key::Space}, {0, Key::Unknown, "while you draw"}}, kMid, [](Screen& A) { marquee(A); },
+       [](Act& a) {
+         a.to(clip(kDrums, 0, 0.1f, 0.6f)).down().to(clip(kGuitar, 0, 0.4f, 0.6f), 0.9).keep(Key::Space, 0, [](Screen& A) { A.timeline()->hold(true); }).to(clip(kGuitar, 0, 0.7f, 0.6f), 0.9);
+         a.let([](Screen& A) { A.timeline()->hold(false); }).to(clip(kGuitar, 0, 0.9f, 0.6f), 0.7).up();
+       },
+       [](Screen& A) { return A.range.on() && A.range.a > 1.5; }},
+      {"marquee.phrase", "Marquee", "Take a whole phrase", "Double-click a sound, a melody or a curve with the Marquee tool: it goes from one silence to the next.",
+       {{0, Key::Num2}, {0, Key::Unknown, "double-click"}}, kMid, {},
+       [](Act& a) { a.key(Key::Num2, 0, marquee).click(clip(kVocal, 0, 0.3f, 0.6f), 2); },
+       [](Screen& A) { return A.range.on() && A.range.b - A.range.a > 0.3 && A.range.b - A.range.a < clipOf(A, kVocal, 0).len - 0.5; }, "tool.range"},
+      {"marquee.all", "Marquee", "All tracks at once", "Drag in the thin strip along the top, right under the bar numbers: the marquee takes every track.",
+       {{0, Key::Unknown, "drag in the strip"}}, kMid, [](Screen& A) { marquee(A); },
+       [](Act& a) { a.to(onStrip(2)).drag(onStrip(8), 1.4); },
+       [](Screen& A) { return A.range.on() && A.rangeRows().size() >= A.song()->tracks.size() - 1; }},
+      {"marquee.lasso", "Marquee", "Take single dots or notes", "The Lasso is in the tools menu. Draw round some dots or notes: only they get the handles.",
+       {{0, Key::Unknown, "draw round them"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {6, 0.55}, {8, 0.7}, {12, 0.4}, {24, 0.4}}); A.setTool(Screen::Tool::Lasso); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 3, 0.6)).down().to(onLane(kDrums, 4, 0.9), 0.4).to(onLane(kDrums, 8.5, 0.9), 0.6).to(onLane(kDrums, 9, 0.62), 0.4).to(onLane(kDrums, 6, 0.42), 0.5).to(onLane(kDrums, 3.2, 0.58), 0.5).up().wait(0.3);
+         a.to(onBox(1, 0.5f)).drag(by(3, 0), 1.1);
+       },
+       [](Screen& A) { auto& p = curveOf(A, kDrums); return p.size() == 6 && p[1].b > 3.9 && p[1].b < 4.1 && p[3].b + p[4].b > 22.5; }, "tool.lasso"},
+      {"marquee.again", "Marquee", "Copy and change again", "Change a marquee, then press {Alt} D: a copy behind it, changed once more. Each press goes one step further.",
+       {{kAlt, Key::D}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.3}, {1, 0.8}, {2, 0.3}, {24, 0.3}}); A.setRange({0, 2, A.song()->tracks[kDrums].id + "|p:t:" + A.song()->tracks[kDrums].id + ":vol", A.song()->tracks[kDrums].id + "|p:t:" + A.song()->tracks[kDrums].id + ":vol"}); },
+       [](Act& a) {
+         a.to(onBox(0.75f, 0)).drag(moved(0, 14), 0.9).wait(0.3);
+         for (int i = 0; i < 3; ++i) a.key(Key::D, kAlt, [](Screen& A) { A.box()->again(); }).wait(0.4);
+       },
+       [](Screen& A) { return A.range.on() && is(A.range.a, 6); }, "range.again"},
       // ---- time
       {"time.range", "Time", "Select time over several tracks", "Hold {Mod} and drag with the right button. Copy, cut, mute and delete then work on just that part.",
        {{P}, {0, Key::Unknown, "drag with the right button"}}, kMid, {},

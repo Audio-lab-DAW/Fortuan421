@@ -140,34 +140,65 @@ std::vector<SoundPart> SoundBuffer::parts() const {
   return out;
 }
 
-void SoundBuffer::keep(double a, double b, int track, double at) {
-  auto say = [this](const std::string& s, int k) { if (notify) notify(s, k); };
-  if (fSrc == Off || !send) { say("Choose Mix or Input first, then keep what you heard.", 0); return; }
+bool SoundBuffer::write(double& a, double& b, std::function<void(const std::string&, uint64_t, const std::string&)> done) {
+  auto no = [this](const char* why) { if (notify) notify(why, 0); return false; };
+  if (fSrc == Off || !send) return no("Choose Mix or Input first, then keep what you heard.");
   if (a > b) std::swap(a, b);
   a = std::max(a, oldest());
   b = std::min(b, now());
-  if (now() <= 0) { say("The sound buffer is still empty.", 0); return; }
-  if (b - a < 0.05) { say("That part is too short to keep.", 0); return; }
+  if (now() <= 0) return no("The sound buffer is still empty.");
+  if (b - a < 0.05) return no("That part is too short.");
   static int count = 0;
   const std::string path = (folder ? folder() : std::string(".")) + "/capture-" + std::to_string(++count) + ".wav";
   const uint64_t end = (uint64_t)std::llround(b * fRate), n = (uint64_t)std::llround((b - a) * fRate);
-  const bool input = fSrc == Input;
   send("{\"cmd\":\"retro\",\"out\":" + quoted(path) + ",\"n\":" + std::to_string(n) + ",\"end\":" + std::to_string(end) + "}",
-       [this, say, path, end, input, track, at](const std::string& ans) {
-         const Json j = Json::parse(ans);
-         const double rate = std::max(1.0, j.getNum("fileRate", 48000)), frames = j.getNum("frames");
-         if (!good(j) || frames < 1) { say(good(j) ? "Nothing was left of that part." : "The sound could not be kept: " + j.get("error") + ".", 3); return; }
-         Part p;
-         p.path = path;
-         p.seconds = frames / rate;
-         p.ago = (j.getNum("w") - (double)end) / rate + p.seconds;
-         if (j.find("beat")) p.beat = j.getNum("beat");
-         p.input = input;
-         const std::string msg = place ? place(p, track, at) : std::string();
+       [path, end, done = std::move(done)](const std::string& ans) {
+         done(path, end, ans);
          std::error_code ec;
          std::filesystem::remove(path, ec);
-         if (!msg.empty()) say(msg, 1);
        });
+  return true;
+}
+
+void SoundBuffer::keep(double a, double b, int track, double at) {
+  const bool input = fSrc == Input;
+  write(a, b, [this, input, track, at](const std::string& path, uint64_t end, const std::string& ans) {
+    auto say = [this](const std::string& s, int k) { if (notify) notify(s, k); };
+    const Json j = Json::parse(ans);
+    const double rate = std::max(1.0, j.getNum("fileRate", 48000)), frames = j.getNum("frames");
+    if (!good(j) || frames < 1) { say(good(j) ? "Nothing was left of that part." : "The sound could not be kept: " + j.get("error") + ".", 3); return; }
+    Part p;
+    p.path = path;
+    p.seconds = frames / rate;
+    p.ago = (j.getNum("w") - (double)end) / rate + p.seconds;
+    if (j.find("beat")) p.beat = j.getNum("beat");
+    p.input = input;
+    const std::string msg = place ? place(p, track, at) : std::string();
+    if (!msg.empty()) say(msg, 1);
+  });
+}
+
+void SoundBuffer::hear(double a, double b) {
+  stopHear();
+  const int mine = ++fHear;
+  double qa = a, qb = b;
+  if (a > b) std::swap(qa, qb);
+  qa = std::max(qa, oldest());
+  qb = std::min(qb, now());
+  write(a, b, [this, mine, qa, qb](const std::string& path, uint64_t, const std::string& ans) {
+    if (mine != fHear) return;  // stopped, or another part was asked for meanwhile
+    const Json j = Json::parse(ans);
+    if (!good(j) || j.getNum("frames") < 1 || !play || !play(path)) { if (notify) notify("That part could not be played.", 3); return; }
+    fHa = qa;
+    fHb = qb;
+    if (onHear) onHear();
+  });
+}
+
+void SoundBuffer::stopHear() {
+  ++fHear;
+  if (hearing() && stopPlay) stopPlay();
+  fHa = fHb = 0;
 }
 
 }  // namespace fn::midiwin

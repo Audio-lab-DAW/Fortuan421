@@ -4,6 +4,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "core/ui/widgets.h"
 
@@ -15,6 +16,8 @@ struct PushControl;
 struct PushLight;
 
 // the picture; places from pushControls(), millimetres times a scale
+std::string fitText(const std::string& s, const SkFont& f, float w);  // cut to that width
+
 class PushPicture : public ui::View {
  public:
   PushPicture(Controllers& c, float scale);
@@ -26,6 +29,11 @@ class PushPicture : public ui::View {
   std::function<void(const std::string& id)> onSelect;
   std::string sel, layer = "all|";
   bool play = false;  // clicks press the Push's buttons instead of choosing them
+  // the Push window: exact lights, what is written on the pads and buttons now, dials and strip to turn; onSelect hears what is touched
+  bool live = false;
+  std::vector<std::string> marks;  // the tutorial: these ones
+  std::function<void(const std::string& id, SkPoint at)> onMenu;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
 
  private:
   const PushControl* hit(SkPoint p) const;
@@ -34,6 +42,8 @@ class PushPicture : public ui::View {
   Controllers& fC;
   float fK;
   const PushControl* fDown = nullptr;
+  SkPoint fAt{0, 0};
+  float fWheel = 0;
 };
 
 class PushEditor : public ui::Box {

@@ -402,8 +402,12 @@ void ArrangeScreen::handsMoved() {
   if (!fMixer->hidden()) fMixer->valuesChanged();
   if (onMix) onMix();      // the devices' dials
   if (onNumbers) onNumbers();
-  if (stageWin) stageWin->hands();
+  tellHands();
   if (onHands) onHands();
+}
+void ArrangeScreen::tellHands() {
+  if (stageWin) stageWin->hands();
+  for (auto& w : liveWatch) w.second();
 }
 
 }  // namespace fn::ui

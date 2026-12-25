@@ -79,6 +79,19 @@ struct CLiveRow {             // a track against the parts
   int heldPart = -1;          // it stays in this one while the others go on
 };
 
+// ---- what the Push's pads draw like a small screen
+struct CSection {             // a part of the song where it stands (beats)
+  std::string name;
+  uint32_t rgb = 0x7a8bff;
+  double start = 0, len = 4;
+};
+struct CNote { int pitch = 60; double start = 0, len = 1; float vel = .8f; };  // from the clip's start
+struct CStep {                // a drum step with how it is played
+  bool on = false;
+  float vel = .8f;
+  double len = 1, shift = 0;  // in steps; shift -.25 .. .25
+};
+
 enum class Slot : uint8_t { Empty, Stopped, Playing, Queued, Recording };
 
 struct CDrumPad {
@@ -191,6 +204,29 @@ class Model {
   virtual std::vector<bool> steps(int track, int pitch, int count, double stepBeats, int* playStep, int first = 0) { if (playStep) *playStep = -1; return {}; }
   virtual double stepBeats(int track) { return 0; }  // how long the clip of the step lane is (0 = none yet)
   virtual void setStep(int track, int pitch, int step, double stepBeats, bool on, float vel) {}
+
+  virtual CStep step(int track, int pitch, int step, double stepBeats) {
+    const auto v = steps(track, pitch, 1, stepBeats, nullptr, step);
+    CStep r;
+    r.on = !v.empty() && v[0];
+    return r;
+  }
+  virtual void shapeStep(int track, int pitch, int step, double stepBeats, const CStep& to) {}  // its strength, length, place; one undo step
+  virtual bool clearPitch(int track, int pitch) { return false; }   // every note of a drum pad in that clip
+
+  // ---- the song as a picture, its history, what is about to start
+  virtual std::vector<CSection> sections() { return {}; }           // in the order they are played
+  virtual double songBeats() { return 0; }                          // where the song ends
+  // the clip under the playhead (else its first); at = how far the playhead is in it, -1 = it is not
+  virtual std::vector<CNote> clipNotes(int track, double* len, double* at) { if (len) *len = 0; if (at) *at = -1; return {}; }
+  virtual int undoSteps(std::string* last = nullptr) { return -1; } // how many can be taken back, and what the last was; -1 = not known
+  virtual int redoSteps() { return -1; }
+  virtual int countIn(double* part = nullptr) { return 0; }         // beats until it starts, now; part = how far through this one
+  virtual double metroLevel() { return .7; }                        // 0..1
+  virtual void setMetroLevel(double v) {}
+  virtual bool loopRange(double* a, double* b) { return false; }
+  virtual void setLoopRange(double a, double b) {}                  // and the loop is on
+  virtual bool deleteTrack(int track) { return false; }
 
   // ---- Chord Match (midiwin): chords on the top pad rows, matching notes below. null = not in this app (tests, start screen)
   virtual midiwin::Hub* chordMatch() { return nullptr; }

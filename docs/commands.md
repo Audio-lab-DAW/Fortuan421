@@ -96,6 +96,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Plug-ins… |  | `plugins.list` |
 | Look for new plug-ins |  | `plugins.scan` |
 | Push window |  | `view.push` |
+| Live setup: your songs, parts and dials for the Push |  | `push.liveSetup` |
+| Push: light check |  | `push.lightCheck` |
 | Push editor (what the buttons do and how they light) |  | `ctl.pushEditor` |
 | Chord Match on the Push pads (Shift + Note) |  | `ctl.chordMatchPush` |
 | Sample browser: listen, find similar, fits this song… |  | `smp.panel` |
@@ -240,6 +242,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Keyboard shortcuts | Cmd/Ctrl+/ | `help.shortcuts` |
 | What is new |  | `help.whatsNew` |
 | Controllers and MIDI mappings |  | `ctl.mappings` |
+| Learn the Push, step by step |  | `push.learn` |
 | Run the benchmark with an Instruments trace… |  | `help.benchmarkTrace` |
 | Run the benchmark, Light only… |  | `help.benchmarkLight` |
 | Stop the benchmark |  | `help.benchmarkStop` |
@@ -868,4 +871,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-784 commands.
+787 commands.

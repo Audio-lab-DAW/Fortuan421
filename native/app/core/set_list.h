@@ -4,6 +4,7 @@
 // core/set_window.cpp, the seam is the engine's (thalamus/parts/setlist.inc), what waits is song::LivePlay's.
 #pragma once
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -28,7 +29,8 @@ class SetList {
  public:
   explicit SetList(AppCore& app);
   ~SetList();
-  std::function<void()> onChanged;                // the list, or what one of its songs does
+  std::function<void()> onChanged;                // the list, or what one of its songs does: the Set list window
+  std::map<const void*, std::function<void()>> watch;  // the same for others who show it (the Push window's Live setup)
 
   // ---- the list. Kept in the settings folder at every change; several sets, each with a name
   const std::vector<SetSong>& songs() const { return fSets[fSet].songs; }
