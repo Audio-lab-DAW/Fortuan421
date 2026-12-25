@@ -315,7 +315,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 46 && n == 2033, "instrument presets: 2033 in 46 instruments");
+  check(with == 47 && n == 2059, "instrument presets: 2059 in 47 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -367,6 +367,38 @@ static void instSettings() {
   const fm::Value fv = instValue(fm::Value(), f), cv = instValue(fm::Value(), c);
   check(fv.get("alg").isNum() && fv.get("alg").num() == 3 && cv.get("oc").isNum() && cv.get("oc").num() == -1 && cv.get("wv").str() == "sq" && cv.get("rtg").isBool() && cv.get("rtg").boolean(),
         "FM6's Algorithm and the Fractal's Octave are numbers in the song, Sound is a word, Restart is on or off");
+  {  // Carousel: every place that has a note can be pulled, at every size of the picture; all the way down it is empty and can be pulled up again
+    const DeviceDef& cd = of("carou");
+    const InstPic* wheel = instPic("carou");
+    bool inside = wheel && wheel->handles && wheel->move, named = true;
+    for (size_t i = 0; inside && i < cd.presets.size(); ++i)
+      for (float height : {150.f, 202.f, 320.f}) {
+        DeviceState w = DeviceState::fresh(cd, "wheel");
+        w.apply(cd, cd.presets[i]);
+        const SkSize z = SkSize::Make(wheel->width, height);
+        std::vector<PicHandle> h;
+        wheel->handles(cd, w, z, PicUi(), h);
+        const size_t want = 2 + (w.s["fill"] == "keys" ? 3 : (size_t)std::lround(w.v.count("strs") ? w.v["strs"] : 8));
+        named = named && h.size() == want;
+        for (auto& q : h) inside = inside && q.x > 6 && q.x < z.width() - 6 && q.y > 6 && q.y < z.height() - 6;
+      }
+    check(inside && named, "Carousel: every place, the pins and the turning can be taken hold of in every preset");
+    DeviceState w = DeviceState::fresh(cd, "wheel");
+    const SkSize z = SkSize::Make(wheel->width, 202);
+    auto grab = [&](const char* id) { std::vector<PicHandle> h; wheel->handles(cd, w, z, PicUi(), h); for (auto& q : h) if (q.id == id) return q; return PicHandle(); };
+    PicHandle p3 = grab("s3");
+    p3.set(w, {p3.x, p3.y - 12}, {0, -12});
+    const double up = w.v["s3"];
+    const float higher = grab("s3").y;
+    grab("s3").set(w, {0, 0}, {0, 400});
+    const bool empty = w.v["s3"] == -13 && grab("s3").tag == "Place 3: empty";
+    grab("s3").set(w, {0, 0}, {0, -400});
+    check(up > 0 && std::fabs(higher - (p3.y - 12)) < 3 && empty && w.v["s3"] == 12, "Carousel: a string follows the hand, all the way down its place is empty");
+    const float slow = grab("turn").x;
+    w.v["turn"] = 40;
+    check(grab("turn").x > slow + 60 && grab("turn").tag.find("bows") != std::string::npos && vshape::idle("carou", w, "r3") && !vshape::idle("carou", w, "r2") && vshape::idle("carou", w, "s9") && !vshape::idle("carou", w, "space"),
+          "Carousel: turned fast it bows; pins and places that are not there have no dials to turn");
+  }
   // the picture shows the chosen algorithm
   auto points = [&](const char* alg) {
     f.s["alg"] = alg;

@@ -16,7 +16,7 @@ STUFF = [('string', 'Strings'), ('comb', 'Steel comb'), ('bell', 'Bells'), ('woo
 DEVICES = {'carou': dict(
     name='Carousel', group='Physical', color='#e39a5b',
     desc='A turning drum that plays a ring of strings, bells, wood, skins or glass. Every pin turns at its own speed and skips its own places, so a few pins play for minutes without repeating. Turned fast, the plucks melt into a bow.',
-    p=[dial('turn', 'Turn', .05, 64, .5, 'rounds/bar', 1), dial('pins', 'Pins', 1, 5, 2, 'n'), dial('gap', 'Pins apart', 0, 11, 3, 'n'), dial('acc', 'Accent', 0, 100, 40, '%'),
+    p=[dial('turn', 'Turn', .05, 64, .5, 'rounds', 1), dial('pins', 'Pins', 1, 5, 2, 'n'), dial('gap', 'Pins apart', 0, 11, 3, 'n'), dial('acc', 'Accent', 0, 100, 40, '%'),
        dial('loose', 'Loose', 0, 100, 10, '%'), dial('miss', 'Gaps', 0, 100, 0, '%')]
       + [dial('r%d' % (i + 1), 'Speed %d' % (i + 1), .1, 4, v, 'x', 1) for i, v in enumerate((1, .5, .75, 1.25, .25))]
       + [dial('k%d' % (i + 1), 'Skip %d' % (i + 1), 0, 7, v, 'n') for i, v in enumerate((0, 1, 0, 2, 0))]
@@ -30,7 +30,7 @@ DEVICES = {'carou': dict(
     sel=[choice('mat', 'Made of', STUFF, 'string'), choice('mat2', 'Every other', [('same', 'The same')] + STUFF, 'same'), choice('pin', 'The pins', [('pluck', 'Pluck'), ('hit', 'Hit')], 'pluck'),
          choice('tun', 'One key plays', [('oct', 'Octaves'), ('fifth', 'Fifths'), ('pentmin', 'Minor, five notes'), ('pentmaj', 'Major, five notes'), ('maj', 'Major chord'), ('min', 'Minor chord'), ('sus', 'Suspended'), ('maj7', 'Major seventh'), ('min7', 'Minor seventh')], 'pentmin'),
          choice('ord', 'Round the ring', [('up', 'Rising'), ('wave', 'Up and down'), ('zig', 'Low and high'), ('star', 'In leaps'), ('mixed', 'Mixed up')], 'up'),
-         choice('fill', 'Places', [('all', 'All are filled'), ('keys', 'One for each key')], 'all'),
+         choice('fill', 'Fill the ring', [('all', 'All are filled'), ('keys', 'One for each key')], 'all'),
          choice('dir', 'Way round', [('fwd', 'Forwards'), ('back', 'Backwards'), ('both', 'Against each other')], 'fwd'),
          choice('start', 'Turns with', [('song', 'The song'), ('key', 'The first key')], 'song')] + song_notes('Tuned to', 'Held keys'),
     presets=[
@@ -70,6 +70,50 @@ DEVICES = {'carou': dict(
     ])}
 
 
+# what the help says about every control; the manual page is written from the same words
+TIPS = dict(
+    turn='How many rounds the drum makes in a bar. Slow is a melody, fast is a roll, and once every place is touched more than about twelve times a second, the plucks melt into a bow',
+    pins='How many pins turn inside the ring. Each has its own speed and its own skip list, on the Pins tab',
+    gap='How many places lie between one pin and the next when the drum starts',
+    acc='The first pin plays loud, the others up to this much softer',
+    loose='Worn works: the touches come a little late and not all equally strong',
+    miss='How many touches are left out by chance. The song plays the same ones every time',
+    **{'r%d' % i: 'How fast pin %d turns, against the drum: 1 is with it, 0.5 half as fast' % i for i in range(1, 6)},
+    **{'k%d' % i: 'How many places pin %d passes before it touches one again. 0 touches every one' % i for i in range(1, 6)},
+    rub='Rosin on the pins: they hold on to what they touch and bow it. 0 plucks, 100 only bows',
+    press='How hard the pins press while they bow: soft and airy, or dense and rough',
+    strs='How many things stand round the ring. An odd number and a skip make a pattern that takes long to come back',
+    reach='How many octaves the ring climbs before it begins again at the lowest note',
+    **{'s%d' % i: 'Tunes place %d up or down in semitones. All the way down the place stands empty and the pins pass it in silence. In the picture: drag it' % i for i in range(1, 13)},
+    ring='How long a touched thing rings on. Wood and skins ring shorter than strings, bells longer',
+    bright='How long the high tones live beside the low ones',
+    hard='What the pins are made of: felt at 0, steel at 100',
+    place='Where along its length a thing is touched: at the very end thin and bright, in the middle round and hollow',
+    stiff='A stiff string: its overtones stand higher than they should, up to the clang of a bar',
+    damp='A brush in front of every pin quiets the thing just before it is touched again. Tight lines, no blur',
+    bend='A hard touch starts a little too high and falls into tune, as slack strings and drums do',
+    wear='How far each place stands from its note, like an old instrument',
+    tick='The knock of the works themselves, heard through the case',
+    case='How much of the wooden case is heard',
+    size='How large the case is: a cigar box or a wardrobe',
+    drone='One low string that is bowed all the while a key is held, on the lowest note',
+    width='How far the ring stands around you, left to right',
+    whirl='The whole ring turns around you, by this share of the drum\'s own turning. Below 0 it goes the other way',
+    space='The room the instrument stands in',
+    rel='How long everything takes to fall silent once you let go',
+    vsens='How much your touch on the keys makes it louder and brighter',
+    tune='Tunes the whole ring, in semitones', fine='Tunes the whole ring, in cents', gain='How loud the instrument is',
+    mat='What stands round the ring', mat2='Every other place can be made of something else',
+    pin='Pluck pulls a thing aside and lets it go. Hit strikes it like a mallet',
+    tun='What one held key puts round the ring. With several keys held, or tuned to the chords, those notes stand there instead',
+    ord='In which order the notes stand round the ring: that is the melody the pins play',
+    fill='Fill every place, going on in higher octaves, or give each held key one place and leave the rest empty',
+    dir='Which way the pins go round. Against each other: every second one goes back',
+    start='Turns with the song: the same bar always sounds the same. With the first key: every phrase begins at the first place',
+    src='Where the ring takes its notes from: the held keys, the chord lane, the song\'s key, a scale of your own or another track',
+    root='The first note of your own scale', scale='Your own scale', srcT='The track whose notes the ring follows')
+
+
 def main():
     if '--levels' in sys.argv:
         g5.DEVICES.clear(); g5.DEVICES.update(DEVICES)
@@ -78,7 +122,9 @@ def main():
     cat = json.load(open(g5.CATALOG, encoding='utf-8')); was = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     text = new = open(g5.PRESETS, encoding='utf-8').read()
     for t, d in DEVICES.items():
-        e = g5.entry(t, d); at = [i for i, q in enumerate(cat['inst']) if q['type'] == t]
+        e = g5.entry(t, d); assert {q['k'] for q in e['p'] + e['sel']} == set(TIPS), {q['k'] for q in e['p'] + e['sel']} ^ set(TIPS)
+        for q in e['p'] + e['sel']: q['t'] = TIPS[q['k']]
+        at = [i for i, q in enumerate(cat['inst']) if q['type'] == t]
         if at: cat['inst'][at[0]] = e
         else: cat['inst'].append(e)
         new = re.sub(r',\n"%s":\{"def".*?\n\]\}' % t, '', new, flags=re.S)

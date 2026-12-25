@@ -196,6 +196,11 @@ emblem("bfly", "Butterfly", "#b8407c", "#ffd3ea", glow(.4),   # the two wings of
        ("F", "M31.6 27a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0Z"))
 
 # ------------------------------------------------------------------------------------------------- Physical (golds)
+emblem("carou", "Carousel", "#a8602a", "#ffd9ae",   # the ring from above, its strings, one arm with its pin
+       ("S2.4", "M8 27a26 8.5 0 1 0 52 0a26 8.5 0 1 0-52 0Z"),
+       ("S2.6", "M13 23V11M22.5 19.6V5M34 18.5V8.5M45.5 19.6V3M55 23V13"),
+       ("S3a", "M34 27L49 31.4"),
+       ("Fa", circ(34, 27, 3.4) + circ(50, 31.7, 2.8)))
 emblem("rmat", "Resonant Matter", "#e0b24a", "#fff0b8", glow(.45),
        ("Fa@.9", "M34 20L48 12V28L34 36Z"),
        ("Fh@.5", "M34 20L20 12V28L34 36Z"),
