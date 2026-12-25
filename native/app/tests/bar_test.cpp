@@ -1071,7 +1071,8 @@ int main(int argc, char** argv) {
       const int w = q.width();
       for (int i = 0; i < (int)off.size(); ++i) if (off[i] != on[i]) d.join(SkIRect::MakeXYWH(q.left() + i % w, q.top() + i / w, 1, 1));
       const SkRect c = b->winRect(), got = SkRect::MakeLTRB(d.left() / kScale, d.top() / kScale, d.right() / kScale, d.bottom() / kScale);
-      check(!d.isEmpty() && got.left() >= c.left() - 0.01f && got.right() <= c.right() + 0.01f && got.top() >= G->winRect().top() - 0.01f && got.bottom() <= G->winRect().bottom() + 0.01f,
+      if (std::string(id) == "transport.record") check(std::fabs(got.right() - G->winRect().right()) < 0.51f, "Record's face goes to the end of its group");
+      check(!d.isEmpty() && got.left() >= c.left() - 0.01f && got.right() <= std::min(c.right() + 1, G->winRect().right()) + 0.01f && got.top() >= G->winRect().top() - 0.01f && got.bottom() <= G->winRect().bottom() + 0.01f,
             std::string("on, it changes nothing outside its own place: ") + id + " (" + std::to_string(got.left() - c.left()) + " to " + std::to_string(got.right() - c.right()) + ")");
       b->onFn = real;
       G->invalidate();

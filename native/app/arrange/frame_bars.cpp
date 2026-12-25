@@ -503,16 +503,20 @@ void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
   l.edge(bounds(), x.th.flat ? rad : std::max(rad, 4.f));
 }
 
+SkRect WebButton::flatCell() const {
+  SkRect b = bounds().makeOutset(0, 1);
+  if (first) b.fLeft -= 1;
+  if (outset >= 1 && parent() && frame().right() > parent()->bounds().right() - 1.5f) b.fRight += 1;  // where that point is redrawn too
+  return b;
+}
+
 // The face of a bar's button in the flat look. At rest it is its group's control grey, on a bar or in a sunk row nothing; one
 // grey lighter under the pointer; one solid colour while it is on.
 void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   SkRect b = bounds();
   if (style == Lcd) { drawLcd(c, b, 6); return; }
   const bool hot = hovered() && enabled(), down = fPressed && hovered(), alone = style == Plain && ground == Own;
-  if (style == Seg && ground == Own) {  // as high as its group, the first one up to its end
-    b.outset(0, 1);
-    if (first) b.fLeft -= 1;
-  }
+  if (style == Seg && ground == Own) b = flatCell();
   const SkColor rest = shaded(ground == Well ? th.well : th.strip);
   SkColor face = on ? flatOn(th) : ground == Ghost ? rest : hot || down ? mix(rest, th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.94f) : rest;
   if (down) face = mix(face, SK_ColorBLACK, 0.86f);
@@ -1614,6 +1618,7 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gt = group(136);
   auto tset = [&](WebButton* b, float w, SkColor ink) {
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
+    b->outset = 1;        // the flat face is a point bigger than its place in the group (flatCell)
     b->width(w);
     b->height(26);
     b->ink = ink;

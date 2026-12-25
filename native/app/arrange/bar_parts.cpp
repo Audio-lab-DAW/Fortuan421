@@ -230,7 +230,7 @@ void TransportButton::paint(SkCanvas* c, const Ctx& x) {
 
 bool TransportButton::tick(double now) {
   const bool run = fLit.step(now);
-  refresh();
+  invalidate();
   return run;
 }
 
@@ -238,12 +238,12 @@ void TransportButton::settle() {
   fWasLit = onFn ? onFn() : fOn;
   fLit.aim(fWasLit ? 1.f : 0.f, 0);
   fLit.end();
-  refresh();
+  invalidate();
 }
 
 void TransportButton::strip(SkCanvas* c, const Ctx& x, float from, float to, bool strong) const {
   SkRect f = bounds();
-  if (x.th.flat) { f.outset(0, 1); f.fLeft += 1; } else f.inset(0.5f, 0.5f);
+  if (x.th.flat) { f = flatCell(); f.fLeft += 1; } else f.inset(0.5f, 0.5f);
   const float q = x.th.flat ? ctlCorner(4) : 4, w = f.width();
   SkAutoCanvasRestore ar(c, true);
   c->clipRRect(SkRRect::MakeRectXY(f, q, q), true);
@@ -256,7 +256,7 @@ void PlayStop::beatAt(int beat, int of) {
   if (beat == fBeat && of == fOf) return;
   fBeat = beat;
   fOf = of;
-  refresh();
+  invalidate();
 }
 
 bool PlayStop::tick(double now) {
@@ -308,7 +308,7 @@ void RecordButton::levelAt(float v) {
   v = std::clamp(v, 0.f, 1.f);
   if (v == fLevel) return;
   fLevel = v;
-  refresh();
+  invalidate();
 }
 
 void RecordButton::paint(SkCanvas* c, const Ctx& x) {
@@ -362,7 +362,7 @@ void LoopButton::passAt(double pass, int turns) {
   if (fill == fFill && (turn == fTurn || (turn != 0 && std::min(d, 1 - d) < 0.012f))) return;
   fFill = fill;
   fTurn = turn;
-  refresh();
+  invalidate();
 }
 
 void LoopButton::paint(SkCanvas* c, const Ctx& x) {

@@ -75,6 +75,7 @@ class WebButton : public Button {
  protected:
   virtual void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const;  // in the icon's place
   void drawFlat(SkCanvas* c, const Ctx& x, bool on);  // all of it in the flat look, on or off
+  SkRect flatCell() const;  // its face there: as high as its group, the first one and the last one up to the group's ends
 
  private:
   void flatPaint(SkCanvas* c, const Theme& th, bool on);

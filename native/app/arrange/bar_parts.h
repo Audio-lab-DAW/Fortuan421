@@ -77,7 +77,6 @@ class TransportButton : public WebButton {
 
  protected:
   virtual void over(SkCanvas*, const Ctx&, bool /*on*/) {}  // drawn on the face: its own sign, its strip
-  void refresh() { invalidate(bounds().makeOutset(0, 1)); }  // the flat face is as high as its group, a point more on both sides
   // a piece of the strip, from..to = 0..1 of the button's width; strong = the part that counts
   void strip(SkCanvas* c, const Ctx& x, float from, float to, bool strong) const;
 
