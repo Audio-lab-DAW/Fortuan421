@@ -268,6 +268,53 @@ void testWeather() {
   }
 }
 
+// Web: the springs, and the engine's movement from any start and at any buffer size
+void testWeb() {
+  namespace wb = al::web;
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":64,"off":0}],"mods":[
+    {"id":"wb1","type":"web","p":{"net":"orb","by":"g","pg":2},"routes":[{"pid":"t:ta:vol","d":0.3},{"pid":"t:ta:pan","d":0.4}]}]}]})"), "Web");
+  auto M = [&] { return s.value().get("tracks").at(0).get("mods").at(0); };
+  auto put = [&](const Value& m) { s.setTrackDevices(0, "mods", song::vmFix(fm::makeArr({m})), false); };
+  put(M());
+  check(song::wbOut(M(), 0).kn == 1 && song::wbOut(M(), 1).kn == 2, "the first outputs hang on knots of their own");
+  const song::Knob sw = song::findKnob(s.value().get("tracks"), "m:ta:wb1:sync"), hand = song::findKnob(s.value().get("tracks"), "m:ta:wb1:gk");
+  check(sw && sw.name() == "Web 1 \xC2\xB7 Swing" && hand && !song::findKnob(s.value().get("tracks"), "m:ta:wb1:s@t:ta:vol"), "its Swing and the hand are knobs, it has no Ahead");
+  std::set<std::string> names;
+  bool fine = true;
+  std::string worst;
+  for (auto& [id, name] : song::wbPresets()) {
+    names.insert(name);
+    put(fm::objWith(M(), fm::key("p"), song::wbWith(M().get("p"), id)));
+    const std::string l = s.autoListJson(), by(M().get("p").get("by").str());
+    if (by != "g") continue;  // notes and sounds come from the engine itself
+    Heard a(l, "pan");
+    double most = 0, off = 0, size = 0;
+    Heard b(l, "pan");
+    for (int i = 0; i <= 3200; ++i) {
+      const double at = i / 100.0, v = a.value(at);
+      if (!std::isfinite(v)) off = 9;
+      most = std::max(most, std::fabs(v));
+      if (i % 7 == 0) size = std::max(size, std::fabs(b.value(at) - v));                       // another buffer size
+      if (i % 800 == 500) { Heard g(l, "pan"); off = std::max(off, std::fabs(g.value(at) - v)); }  // Play in the middle
+    }
+    if (off > .002 || size > 1e-5 || most < .01) { fine = false; worst += name + " (" + std::to_string(off) + ", " + std::to_string(size) + ", " + std::to_string(most) + ") "; }
+  }
+  check(names.size() == 12 && fine, "twelve ready-made webs move the same from every start and at every buffer size " + worst);
+  // a recorded pull: three lanes hold knot 3 to the right from beat 4 to 6
+  Value m = fm::objWith(fm::objWith(M(), fm::key("p"), fm::objWith(song::wbDefaults("rubber"), fm::key("pg"), Value::num(0))), fm::key("routes"), parse(R"([{"pid":"t:ta:pan","d":1,"at":"x","kn":2},{"pid":"t:ta:vol","d":1,"at":"x","kn":5}])"));
+  put(m);
+  auto lane = [&](const char* k, std::vector<std::pair<double, double>> v) { std::vector<song::Pt> q; for (auto& [b, x] : v) { song::Pt p; p.b = b; p.v = x; q.push_back(p); } s.setPoints(0, std::string("p:m:ta:wb1:") + k, "", q, false); };
+  lane("gk", {{4, 0}, {4.001, 3 / 16.0}, {6, 3 / 16.0}, {6.001, 0}});
+  lane("gx", {{4, .5}, {5, .6}});
+  Heard h(s.autoListJson(), "pan"), o(s.autoListJson(), "vol");
+  const double before = h.value(3.9), in = h.value(5.5), other = o.value(5.5);
+  double after = 0, last = 0, jump = 0, was = h.value(5.5);
+  for (int i = 0; i < 3000; ++i) { const double b = 5.5 + i / 250.0, v = h.value(b); jump = std::max(jump, std::fabs(v - was)); was = v; if (b > 6.05) after = std::min(after, v); if (b > 16) last = std::max(last, std::fabs(v)); }
+  check(std::fabs(before) < 1e-6 && std::fabs(in - al::web::value(.2, 0, 1)) < .02 && other > .02 && other < in, "a recorded hand holds a knot where the lanes say, its neighbours follow (" + std::to_string(in) + ", " + std::to_string(other) + ")");
+  check(after < -.15 && last < .02 && jump < .05, "let go, it swings through to the other side and rests, without a jump (" + std::to_string(after) + ", " + std::to_string(last) + ", " + std::to_string(jump) + ")");
+}
+
 int main(int argc, char** argv) {
   bool engine = false;
   std::string out = "knobs-out";
@@ -288,6 +335,7 @@ int main(int argc, char** argv) {
 
   testSigil();
   testWeather();
+  testWeb();
   // ---- the list for the engine
   {
     song::Song s;

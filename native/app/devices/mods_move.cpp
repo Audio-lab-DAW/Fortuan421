@@ -1,4 +1,4 @@
-// Fortuan Native: the controls of the Weather modulator, and what it shares with Web: ready-made settings, tabs, dials
+// Fortuan Native: the controls of the Weather and the Web modulator, and what they share: ready-made settings, tabs, dials
 // from the list of knobs (song/mod_dials.h), one row per output, and a hand in the picture that moves dials (ModulatorsView::pull).
 #include <algorithm>
 #include <cmath>
@@ -272,6 +272,118 @@ void ModulatorsView::weatherNow() {
   const Value m = fMods.at((size_t)fSel);
   const bool off = song::modOff(m);
   for (size_t i = 0; i < fDepths.size(); ++i) fDepths[i]->setNow(off ? 0 : fWeather->value((int)i), !al::weather::oneWay(song::wtOut(m, i).at));
+}
+
+// ---------------------------------------------------------------- Web
+// The net on the left. Beside it the knobs its knots move, the net itself, or who plucks it.
+void ModulatorsView::buildWeb() {
+  const Value m = fMods.at((size_t)fSel), P = m.get("p");
+  const std::string tab = P.get("tab").str() == "w" ? "w" : P.get("tab").str() == "p" ? "p" : "o";
+  const int n = song::wbKnots(P);
+  View* all = fBody->add<View>();
+  all->row().gap(8).alignItems(3).height(fIn ? 162.f : 136.f);
+  fWeb = all->add<WebField>(fIn ? 160.f : 134.f);
+  fWeb->setMod(m);
+  for (size_t i = 0; i < m.get("routes").size(); ++i) fWeb->names.push_back(knobName(std::string(m.get("routes").at(i).get("pid").str())));
+  fWeb->onMove = [this] { webNow(); };
+  // the hand itself goes to the engine at once (al::web::desk); here it is only written, as three lanes
+  fWeb->onPull = [this](int knot, double x, double y, int phase) {
+    if (phase == 0) fPulls = pullKnobs && pullKnobs({dialPid("gk"), dialPid("gx"), dialPid("gy")});
+    if (!fPulls || !touch) return;
+    const double k = (knot + 1) / 16.0, X = x * .5 + .5, Y = y * .5 + .5;
+    auto all = [&](double a, double b, double c, int ph) { touch(dialPid("gx"), b, ph); touch(dialPid("gy"), c, ph); touch(dialPid("gk"), a, ph); };
+    if (phase == 0) all(0, X, Y, 0);
+    if (phase < 2) all(k, X, Y, 1); else { all(0, X, Y, 2); fPulls = false; }
+  };
+  View* box = all->add<View>();
+  box->gap(5).grow(1).shrink(1);
+  Side s{this, m, P, "web", colorOf(m), box};
+  s.head(song::wbPresets(), song::wbWith, "Ready-made webs. Your outputs stay as they are", tab,
+         {{"o", "Outputs", "The knobs it moves"}, {"w", "Net", "The net, and how it swings"}, {"p", "Plucks", "Who plucks it"}});
+  const bool syn = num(P, "syn", 1) != 0;
+  const std::string by(P.get("by").str());
+  if (tab == "w") {
+    s.dials({{syn ? "sync" : "hz", "Swing", "how long the net takes to swing out and back once"},
+             {"sw", nullptr, "how many times it swings until it rests"},
+             {"ho", nullptr, "how much a knot pulls its neighbours along. At 0 every knot swings alone"},
+             {"wi", nullptr, "a wind from the left that keeps the net moving while the song plays"},
+             {"amt", nullptr, "how far all its knobs move"}});
+    View* r = s.row();
+    r->wrap();
+    auto* t = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
+    t->setOn(syn);
+    t->tip = "In time: a swing is a note length, and every bar of the song always moves the same. Free: a speed in Hz";
+    const int kind = song::wbKind(P);
+    s.list(r, song::kWbNets[kind].name, "What the net is tied like", [this, kind] {
+      std::vector<Choice> o;
+      for (int k = 0; k < al::web::KINDS; ++k) o.push_back({song::kWbNets[k].name, song::kWbNets[k].tip, [this, k] { setP("net", Value::str(song::kWbNets[k].id)); later(); }, k == kind});
+      return o;
+    });
+    s.list(r, std::to_string(n) + " knots", "How many knots the net has", [this, n] {
+      std::vector<Choice> o;
+      for (int k = 3; k <= al::web::MOST; ++k) o.push_back({std::to_string(k) + " knots", "", [this, k] { setP("num", Value::num(k)); later(); }, k == n});
+      return o;
+    });
+  } else if (tab == "p") {
+    s.dials({{"pl", nullptr, "how hard a pluck throws a knot"}, {"gx", nullptr, "the recorded hand: how far it pulls to the side"},
+             {"gy", nullptr, "the recorded hand: how far it pulls up or down"}, {"gk", nullptr, "the recorded hand: the knot it holds, 0 for none"}});
+    View* r = s.row();
+    r->wrap();
+    const double pg = num(P, "pg", 0);
+    static const std::pair<const char*, double> kPlucks[] = {{"Every 8 bars", 32}, {"Every 4 bars", 16}, {"Every 2 bars", 8}, {"Every bar", 4}, {"Every 1/2", 2}, {"Every 1/4", 1}, {"Every 1/8", .5}};
+    std::string word = by == "n" ? "Notes pluck" : by == "s" ? "A sound plucks" : "Only the hand";
+    if (by == "g") for (auto& [name, b] : kPlucks) if (std::fabs(b - pg) < 1e-6) word = name;
+    auto with = [this](const char* who, double grid) {
+      return [this, who, grid] {
+        const Value now = fMods.at((size_t)fSel);
+        put(fm::objWith(now, fm::key("p"), fm::objWith(fm::objWith(now.get("p"), fm::key("by"), Value::str(who)), fm::key("pg"), Value::num(grid))));
+        later();
+      };
+    };
+    s.list(r, word, "Who plucks the net besides your hand", [with, by, pg] {
+      std::vector<Choice> o{{"Only the hand", "", with("g", 0), by == "g" && pg <= 0}};
+      for (auto& [name, b] : kPlucks) o.push_back({name, "", with("g", b), by == "g" && std::fabs(b - pg) < 1e-6});
+      o.push_back({"Notes pluck", "Every note on this track", with("n", 0), by == "n"});
+      o.push_back({"A sound plucks", "Every hit of a track, a kick for example", with("s", 0), by == "s"});
+      return o;
+    });
+    const int pk = std::clamp((int)std::lround(num(P, "pk", -1)), -1, n - 1);
+    s.list(r, pk < 0 ? "Each knot in turn" : "Knot " + std::to_string(pk + 1), "Which knot is plucked", [this, n, pk] {
+      std::vector<Choice> o{{"Each knot in turn", "", [this] { setP("pk", Value::num(-1)); later(); }, pk < 0}};
+      for (int k = 0; k < n; ++k) o.push_back({"Knot " + std::to_string(k + 1), "", [this, k] { setP("pk", Value::num(k)); later(); }, k == pk});
+      return o;
+    });
+    if (by == "s") {
+      std::string src = "this track";
+      if (tracks) { const Value T = tracks(); for (size_t i = 0; i < T.size(); ++i) if (!P.get("src").str().empty() && T.at(i).get("id").str() == P.get("src").str()) src = std::string(T.at(i).get("name").str()); }
+      auto* sb = r->add<Button>("Plucked by: " + src + kArrow);
+      sb->tip = "The track whose hits pluck the net";
+      sb->onClick = [this, sb] { const SkRect q = sb->winRect(); if (window()) openMenu(*window(), sources(), {q.left(), q.bottom() + 2}); };
+    }
+  } else {
+    s.outputs("No outputs yet. Add one, then click any knob in the devices. That knob then hangs on a knot.", song::kWbOutputs, false, [&](View* row, size_t i) {
+      const song::WbOut out = song::wbOut(m, i);
+      const int kn = std::min(out.kn, n - 1);
+      s.list(row, "Knot " + std::to_string(kn + 1), "The knot this knob hangs on", [this, i, n, kn] {
+        std::vector<Choice> o;
+        for (int k = 0; k < n; ++k) o.push_back({"Knot " + std::to_string(k + 1), "", [this, i, k] { setRoute(i, "kn", Value::num(k)); later(); }, k == kn});
+        return o;
+      })->width(76);
+      s.list(row, song::kWbValues[out.at].name, song::kWbValues[out.at].tip, [this, i, at = out.at] {
+        std::vector<Choice> o;
+        for (int k = 0; k < al::web::VALUES; ++k) o.push_back({song::kWbValues[k].name, song::kWbValues[k].tip, [this, i, k] { setRoute(i, "at", Value::str(song::kWbValues[k].id)); later(); }, k == at});
+        return o;
+      })->width(112);
+    });
+  }
+  webNow();
+}
+
+void ModulatorsView::webNow() {
+  if (!fWeb || fSel >= count()) return;
+  const Value m = fMods.at((size_t)fSel);
+  const bool off = song::modOff(m);
+  for (size_t i = 0; i < fDepths.size(); ++i) fDepths[i]->setNow(off ? 0 : fWeb->value((int)i), !al::web::oneWay(song::wbOut(m, i).at));
 }
 
 }  // namespace fn::dev

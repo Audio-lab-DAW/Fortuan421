@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|weather, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|weather|web, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -15,6 +15,7 @@
 #include "devices/sigil.h"
 #include "devices/vector_map.h"
 #include "devices/weather.h"
+#include "devices/web.h"
 
 namespace fn::dev {
 
@@ -60,6 +61,7 @@ class ModulatorsView : public ui::View {
   VectorField* field() const { return fField; }  // of a Vector Map that shows, else null
   SigilField* sigil() const { return fSigil; }   // of a Sigil that shows, else null
   WeatherField* weather() const { return fWeather; }  // of a Weather that shows, else null
+  WebField* web() const { return fWeb; }          // of a Web that shows, else null
   static bool wide(const fm::Value& mod);        // its controls need more room
   // its own dials are knobs too (song/mod_dials.h): what they draw, the hand on one (2 = its lane takes it), right click
   std::function<ui::DialLook(const std::string& pid)> lookOf;
@@ -118,6 +120,10 @@ class ModulatorsView : public ui::View {
   void setRoute(size_t i, const char* k, fm::Value v);
   void pull(const std::vector<std::pair<std::string, double>>& to, int phase);  // the hand in a picture moves these dials to these values
   WeatherField* fWeather = nullptr;
+  void buildWeb();
+  void webNow();
+  WebField* fWeb = nullptr;
+  bool fPulls = false;                     // the hand on a knot is recorded
   char fDraw = 0;                          // the shape of a Sigil that is drawn on
   std::vector<std::pair<std::string, ui::Dial*>> fKnobs;
   std::vector<std::pair<std::string, DepthBar*>> fBars;
