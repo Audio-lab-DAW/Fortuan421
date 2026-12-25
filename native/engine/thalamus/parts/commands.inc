@@ -475,7 +475,7 @@ static bool commandLine(const std::string& line) {
         if (ok) { err = thal::roomTest(t); ok = err.empty(); }
         say(re + "\"ok\":" + tf(ok) + (ok ? std::string(",\"on\":") + tf(t.on) + ",\"sound\":" + jstr(TS[t.sound].id) + ",\"starts\":" + std::to_string(SPT.starts.load()) : std::string(",\"error\":") + jstr(err)) + "}");
     }
-    else if (c == "quit") { say(re + "\"ok\":true}"); return false; }
+    else if (c == "quit") { std::string e; partsSet("", e); say(re + "\"ok\":true}"); return false; }
     else say(re + "\"ok\":false,\"error\":\"unknown command\"}");
     return true;
 }

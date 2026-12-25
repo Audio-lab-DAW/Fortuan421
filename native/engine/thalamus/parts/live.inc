@@ -32,6 +32,7 @@ static bool partsSet(const std::string& text, std::string& err) {   // command t
         const JValue& h = o["hold"];
         if (h.t == JValue::Array && g) for (auto& q : h.a) { PartCfg::Hold k; k.node = g->find(q["n"].str()); if (k.node < 0 || k.node >= Eng::TBN || !part(q, k.a, k.b) || c.holds >= PartCfg::HOLDS) continue; c.hold[c.holds++] = k; }
     }
+    if (c.on && !E.lvOn) E.lvRun.store(++c.turn, std::memory_order_relaxed);
     { std::lock_guard<std::mutex> l(E.lvM); c.gen = E.lvGen.load() + 1; E.lvCfg = c; }   // the audio threads only try this lock
     E.lvGen.store(c.gen, std::memory_order_release); E.lvOn = c.on; E.lvText = text;
     return true;
@@ -51,7 +52,7 @@ static void partsNodes(BusGraph* g, const PartNow& s, const PartCfg& c, const ui
 // Play or a jump (device's thread, every node just placed at sk): the round starts anew, a held track keeps its distance to the others
 static void partsSeek(BusGraph* g, long long sk) {
     partsTake(E.lvDevCfg); PartNow& s = E.lvDev; const long long d = sk - s.pos;
-    if (!E.lvDevCfg.on) { s.on = s.leave = s.rest = false; for (size_t i = 0; i < g->nodes.size(); i++) { g->nodes[i].hA = g->nodes[i].hB = 0; g->nodes[i].partNext = BusNode::PART_PLACED; if (i < (size_t)Eng::TBN) E.lvHA[i] = E.lvHB[i] = 0; } }
+    if (!E.lvDevCfg.on || E.lvDevCfg.turn != s.turn) { s.on = s.leave = s.rest = false; for (size_t i = 0; i < g->nodes.size(); i++) { g->nodes[i].hA = g->nodes[i].hB = 0; g->nodes[i].partNext = BusNode::PART_PLACED; if (i < (size_t)Eng::TBN) E.lvHA[i] = E.lvHB[i] = 0; } }
     else for (auto& n : g->nodes) if (n.heldPart()) n.hBase -= d;
     s.pos = sk; s.rest = false; s.leave = false; s.pass = 1; s.since = s.tick; s.glide = 0; s.seamAt = s.tick; s.seamFrom = s.seamTo = sk; s.seamId = s.id; s.seamPass = 1; s.pa = s.pb = -1;
 }
@@ -72,7 +73,7 @@ static inline PartOf partOf(const PartNow* s, int node, long long frame, int Q) 
 }
 // the device's thread, at the start of a callback: the clock of the next sample handed over (sequence count: odd while it is written)
 static void partsPublish(long long behind) {
-    const PartNow& s = E.lvDev; const long long v[] = {(s.on ? 1 : 0) | (s.rest ? 2 : 0), (long long)s.id, (long long)s.pass, s.tick - behind, s.pos - (s.rest ? 0 : behind), s.a, s.b, s.seamAt, s.seamFrom, s.seamTo, (long long)s.seamId, (long long)s.seamPass, steadyNs()};
+    const PartNow& s = E.lvDev; const long long v[] = {(s.on ? 1 : 0) | (s.rest ? 2 : 0) | ((long long)s.turn << 8), (long long)s.id, (long long)s.pass, s.tick - behind, s.pos - (s.rest ? 0 : behind), s.a, s.b, s.seamAt, s.seamFrom, s.seamTo, (long long)s.seamId, (long long)s.seamPass, steadyNs()};
     static_assert(sizeof v / sizeof v[0] == Eng::LVP, "");
     const uint32_t q = E.lvSeq.load(std::memory_order_relaxed); E.lvSeq.store(q + 1, std::memory_order_relaxed); std::atomic_thread_fence(std::memory_order_release);
     for (int i = 0; i < Eng::LVP; i++) E.lvPub[i].store(v[i], std::memory_order_relaxed);

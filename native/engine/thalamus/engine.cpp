@@ -896,7 +896,7 @@ PartsNow partsNow(long long ns) {
     PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;
     if (!ns) ns = steadyNs();
     const long long t = v[3] + (E.playing.load() ? (long long)std::llround((double)(ns - v[12]) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) : 0);   // what is heard then
-    r.on = v[0] & 1; r.rest = v[0] & 2; r.id = (uint32_t)v[1]; r.pass = (uint32_t)v[2]; long long p = v[4] + (r.rest ? 0 : t - v[3]);
+    r.on = (v[0] & 1) && (uint32_t)(v[0] >> 8) == E.lvRun.load(std::memory_order_relaxed); r.rest = v[0] & 2; r.id = (uint32_t)v[1]; r.pass = (uint32_t)v[2]; long long p = v[4] + (r.rest ? 0 : t - v[3]);
     if (t < v[7]) { r.id = (uint32_t)v[10]; r.pass = (uint32_t)v[11]; p = v[8] - (v[7] - t); r.rest = false; }   // the seam is still on its way out
     r.beat = (double)std::max(0LL, p) / fpb; r.tick = (double)t / fpb; r.made = (uint32_t)v[1];
     return r;

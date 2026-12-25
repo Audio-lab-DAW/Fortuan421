@@ -49,6 +49,7 @@ track), `live.release`, `live.when.bar|beat|end|now`, `live.new.4|8|16`, `live.c
 line is `{"cmd":"parts"}`, described at the top of `native/engine/thalamus/parts/live.inc`. The clock alone is
 `native/engine/mix/part_clock.h`; the test clock (SimEngine) uses the same one.
 
+- The app's part numbers rise as long as Live is on; each time Live goes on they may begin at 1 again (`PartCfg::turn`).
 - Quanta stay whole. A seam lies at any frame in one: the first frames are the old place's, the rest the new one's. Notes end and
   start at that frame; tails, delays, devices and keys held by hand go on. A recording cut in the middle fades out over 5 ms.
 - The path that renders ahead steps the clock, every queued quantum carries it, so with two buffers both paths make the same
@@ -67,4 +68,4 @@ part's start.
 
 `tools/native-lab/nb_parts_check.py` (the engine on its null device against a song written out, with one path and two buffers) and
 `fortuan_native_parts_test` (the model, Live on the test clock, the commands, the app with the real engine against the song
-written out).
+written out; `--engine tempo`: a part with a tempo change inside it). The engine starts once in a process, so it is one or the other.

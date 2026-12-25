@@ -89,7 +89,7 @@ void LivePlay::plan() {
     }
   if (next.part.empty() && !stopNext) { fNext = {}; fStopNext = false; return; }
   if (fNext.no && fNext.part == next.part && fStopNext == stopNext) next.no = fNext.no;  // the same one still waits
-  else { next.no = ++fNo; fGiven.push_back(next); if (fGiven.size() > 32) fGiven.erase(fGiven.begin()); }
+  else { next.no = ++fNo; fGiven.push_back(next); }
   fNext = next;
   fStopNext = stopNext;
 }
@@ -277,7 +277,11 @@ void LivePlay::update() {
     }
   }
   const bool other = n.id > fHeard.no, round = other || n.pass != fNow.pass;
-  if (other && !n.rest) seen(n.id, fHeard);
+  if (other && !n.rest) {
+    seen(n.id, fHeard);
+    fGiven.erase(fGiven.begin(), std::find_if(fGiven.begin(), fGiven.end(), [&](const Place& p) { return p.no >= n.id; }));  // the ones before are over
+    if (fGiven.empty()) fGiven = {fHeard};
+  }
   fNow = n;
   fBeat = n.beat;
   if (n.rest) {

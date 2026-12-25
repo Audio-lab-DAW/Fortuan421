@@ -17,6 +17,7 @@ struct PartNow {
     bool chase = false;                             // the seam goes into the middle of something: notes held there start now
     long long pos = 0, a = 0, b = 0;                // the place of this quantum's first frame; the part
     int cut = -1; long long old = 0;                // a seam in this quantum (-1: none)
+    uint32_t turn = 0;                              // which switching on of Live this is (PartCfg::turn)
     uint32_t id = 0, pass = 1;                      // which part (the app's own rising number), how many times it plays now
     long long tick = 0, since = 0, glide = 0;       // frames since Live runs (never back), when this part took over, how long its values glide
     long long pa = -1, pb = -1, poff = 0;           // the part before: a track held a moment late goes on in it (its place = pa + (tick - poff) round pb - pa)
@@ -28,6 +29,7 @@ struct PartNow {
 struct PartCfg {
     static constexpr int PTS = 1024, HOLDS = 128;
     uint64_t gen = 0;
+    uint32_t turn = 0;                              // rises each time Live goes on: the app may count its parts from 1 again
     bool on = false; long long to = -1;             // leaving: on to this place (-1: from where it is)
     uint32_t id = 0; long long a = 0, b = 0;
     struct Next { uint32_t id = 0; long long a = 0, b = 0, glide = 0; bool now = false, stop = false; int pass = 0, n = 0; long long at[PTS]; } next;
@@ -53,9 +55,9 @@ inline void partClock(PartNow& s, const PartCfg& c, int Q) {
         if (to >= 0) { seam(s.pos, to); s.chase = !s.rest && c.to > 0; }
         s.rest = false; return;
     }
-    if (!s.on || c.id > s.id) {   // Live goes on, or the app says where it stands (Play)
-        if (!s.on) { s.since = s.tick; s.pa = s.pb = -1; }
-        s.on = true; s.id = c.id; s.a = c.a; s.b = c.b; s.pass = 1; s.glide = 0; s.rest = false;
+    if (!s.on || c.turn != s.turn || c.id > s.id) {   // Live goes on, or the app says where it stands (Play)
+        if (!s.on || c.turn != s.turn) { s.since = s.tick; s.pa = s.pb = -1; }
+        s.on = true; s.turn = c.turn; s.id = c.id; s.a = c.a; s.b = c.b; s.pass = 1; s.glide = 0; s.rest = false;
     } else if (c.id == s.id) { s.a = c.a; s.b = c.b; }   // its edges were moved
     const auto& x = c.next; const bool waits = x.id > s.id && x.id > c.id;
     const long long e = s.pos + Q;
