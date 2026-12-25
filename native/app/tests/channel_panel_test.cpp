@@ -355,6 +355,28 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 130 && st->listening(); ++i) { st->heard(.708f, .5f, .0316f, 1); R.settle(1 / 30.0); }
     check(like(val(kLead, "trim").num(), -3, .3), "with peaks at -3 dB it keeps them below -6 (" + num(val(kLead, "trim").num()) + ")");
     R.click(R.at({g.left() + 12, g.centerY()}), 0, 2);
+    {  // the Gain before the devices: heard while it moves, and Auto listens to what goes into them
+      const SkPoint q = R.at({g.left() + 12, g.centerY()});
+      const float k = st->winScale();
+      R.ev(PointerEvent::Move, {q.x(), q.y()});
+      R.ev(PointerEvent::Down, {q.x(), q.y()});
+      R.ev(PointerEvent::Move, {q.x() + 10 * k, q.y()});
+      R.ev(PointerEvent::Move, {q.x() + 20 * k, q.y()});
+      R.settle(.1);
+      check(like(val(kLead, "trim").num(), 6, .3) && val(kLead, "trimIn").boolean() && st->gainFront(), "in the hand it is in the song already, before the devices (" + num(val(kLead, "trim").num()) + ")");
+      R.ev(PointerEvent::Up, {q.x() + 20 * k, q.y()});
+      R.settle(.1);
+      R.click(R.mid(P::AutoGain));
+      for (int i = 0; i < 130 && st->listening(); ++i) { st->source(-30, .0631f); st->heard(.9f, .9f, .5f, 1); R.settle(1 / 30.0); }
+      check(like(val(kLead, "trim").num(), 12, .2), "Auto: what goes into the devices counts, not what comes out (" + num(val(kLead, "trim").num()) + ")");
+      R.click(q, 1);
+      check(R.menu("After the devices") && !val(kLead, "trimIn").boolean() && !st->gainFront() && val(kLead, "trim").num() > 11, "its menu moves it behind the devices");
+      R.click(q, 1);
+      check(R.menu("Before the devices") && st->gainFront(), "and back");
+      R.click(q, 0, 2);
+      R.settle(.1);
+      check(val(kLead, "trim").num() == 0 && st->gainFront(), "at 0 dB");
+    }
     R.click(R.mid(P::Phase));
     check(val(kLead, "phase").boolean(), "phase");
     R.click(R.mid(P::Phase));
@@ -401,6 +423,16 @@ int main(int argc, char** argv) {
     const SkPoint a = R.mid(P::A), b = R.mid(P::B);
     R.drag(a, (b.x() - a.x()) / st->winScale(), 0);
     check(val(kLead, "fxAB").get("cur").str() == "a" && fm::equal(val(kLead, "fxAB").get("b"), val(kLead, "fx")), "A dragged onto B: B is a copy of it, A still plays");
+    R.click(R.mid(P::Even));
+    check(S->even.count("lead") == 1 && !S->even["lead"].b, "=: same loudness is on");
+    S->even["lead"].db[0] = -6;
+    R.shot("same-loudness", st->winRect());
+    const double as = S->liveVols()[(size_t)kLead];
+    R.click(R.mid(P::Dry));
+    check(like(as / S->liveVols()[(size_t)kLead], .501, .002), "A plays 6 dB lower than Dry, by what its devices add");
+    R.click(R.mid(P::A));
+    R.click(R.mid(P::Even));
+    check(S->even.empty(), "and off again");
     R.click(R.mid(P::Name), 0, 2);
     R.type("Bells");
     check(T(kLead).name == "Bells" && st->describe() == "track strip Bells", "a double-click on the name: a new one");
