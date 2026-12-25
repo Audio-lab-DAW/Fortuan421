@@ -273,6 +273,7 @@ void ArrangeScreen::pushAuto(bool fresh) {
 
 // a knob in the hand, heard now
 void ArrangeScreen::sendKnob(const song::Knob& k, double n) {
+  if (k.kind == song::Knob::Mod) { laneHeld(); return; }  // a modulator's dial is part of what it moves: the list goes again, at most 20 times a second
   if (std::find(fAutoPids.begin(), fAutoPids.end(), k.pid) != fAutoPids.end()) {
     char b[32];
     std::snprintf(b, sizeof b, ",\"b\":%.6g}", n);
@@ -371,7 +372,7 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
     };
     if (k.kind == song::Knob::Vol || k.kind == song::Knob::Pan) { out.push_back(m); continue; }
     if (k.kind == song::Knob::Send) { m.label = k.label.substr(std::string("Send to ").size()); sends.kids.push_back(m); continue; }
-    const std::string id = k.pid.substr(0, k.pid.rfind(':'));
+    const std::string id = k.kind == song::Knob::Mod ? k.pid.substr(0, k.pid.size() - k.key.size()) : k.pid.substr(0, k.pid.rfind(':'));
     if (id != dev) {
       if (devFx == -2 && !sends.kids.empty()) out.push_back(sends);
       dev = id;
