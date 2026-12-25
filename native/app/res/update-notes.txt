@@ -5,6 +5,7 @@ v1.857 Solo and record take one track at a time, hold Cmd or Ctrl for several. S
 v1.857 Small moving signs show what is going on: a cassette for the sound you listen to, a winding tape in the song's tab and in Export, a reel for Capture, and a red microphone that fills with the level on a track that records.
 v1.857 Tips also shows how one modulator moves another, and how to draw a shape in Sigil.
 v1.856 The Browser has a new tab, Stash: drag clips there to keep them out of the song, and drag them back when you want them. It replaces the loop dock. The clips you had parked are in it.
+v1.856 The Browser's Presets tab also lists the presets of your plug-ins, with each plug-in's own logo and tidy names.
 v1.856 Settings has a Shortcuts tab: your own keyboard with what is on every key, and every command with its keys, which you change with a click.
 v1.856 Settings are easier to read: every setting is one clear line, with its picture, its name and its control at the same height. Many more settings have a picture.
 v1.856 Right-click the metronome for its settings: volume, sound, count-in and a tap tempo pad. Advanced opens accents for every beat, clicks between the beats, levels and silent bars to practise. The right-click on the tempo has tap tempo too.

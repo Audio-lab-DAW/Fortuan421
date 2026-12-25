@@ -294,6 +294,14 @@ public:
         return v;
     }
     bool loadPreset(const PresetInfo& p, std::string& err) override {
+        if (p.source != "program list") {   // an .aupreset file: the same property list its settings are
+            NSData* d = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:p.source.c_str()] ?: @""];
+            std::vector<uint8_t> b = {'A', 'L', 'A', 'U'};
+            if (d) b.insert(b.end(), (const uint8_t*)d.bytes, (const uint8_t*)d.bytes + d.length);
+            if (!d || !setState(b)) { err = d ? "the preset file was not accepted (another plug-in's, or damaged)" : "could not open " + p.source; return false; }
+            if (sink_) sink_(evPresetLoaded, 0);
+            return true;
+        }
         NSString* name = [NSString stringWithUTF8String:p.name.c_str()] ?: @"";
         AUPreset q{(SInt32)p.index, (__bridge CFStringRef)name};
         const OSStatus e = AudioUnitSetProperty(unit, kAudioUnitProperty_PresentPreset, kAudioUnitScope_Global, 0, &q, sizeof q);

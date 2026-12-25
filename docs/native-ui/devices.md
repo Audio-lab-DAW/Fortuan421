@@ -271,7 +271,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
   Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
-- Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
+- Presets: every preset of every offered device (`makePresets`, about 2,200), those of the plug-ins (plugins.md, "Presets in the Browser") and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
   (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref

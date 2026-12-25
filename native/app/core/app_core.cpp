@@ -26,6 +26,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -1589,6 +1590,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fPresets) fPresets->pump();
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }
