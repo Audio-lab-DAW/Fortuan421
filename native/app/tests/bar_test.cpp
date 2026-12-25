@@ -216,14 +216,51 @@ int main(int argc, char** argv) {
   r.frames(5);
   check(C->count() == 8, "eight notes played: eight on the button");
   bar("bar-captured");
-  {  // the reel turns while notes come in, and a second after (Ilja, 25 Dec 2026)
-    const double t = C->turned();
-    r.frames(20);
-    check(C->turned() > t, "notes come in: the reel turns");
-    r.frames(120);
-    const double rest = C->turned();
+  {  // the reel turns only while something is captured, notes or sound (Ilja, 25 Dec 2026)
+    auto turns = [&](int n) { const double t = C->turned(); r.frames(n); return C->turned() > t; };
+    r.frames(60);
+    check(!turns(30), "nothing is played: the reel stands, also with notes waiting");
+    A->onPlayed(tr, 60, 0.8f, true, 0);
+    check(turns(20), "a key goes down: the reel turns");
+    r.frames(90);
+    check(turns(20), "it is still held: it turns on");
+    A->onPlayed(tr, 60, 0, false, 0);
+    r.frames(40);
+    check(!turns(30), "the key is up: it stands again");
+    const auto keeps = C->keeps;
+    const auto peak = C->inputPeak;
+    auto kept = ui::CaptureButton::Mix;
+    float in = 0;
+    int asked = 0;
+    C->keeps = [&] { return kept; };
+    C->inputPeak = [&] { ++asked; return in; };
+    for (int i = 0; i < 10; ++i) { C->mixLevel(0.0005f); r.frames(2); }
+    check(!turns(10), "the mix is silent: it stands");
+    C->mixLevel(0.2f);
+    check(turns(10), "sound in the mix, which Capture keeps: it turns");
+    r.frames(60);
+    check(!turns(30) && asked == 0, "the sound is over: it stands, and nothing asks for the input");
+    kept = ui::CaptureButton::NoSound;
+    C->mixLevel(0.2f);
+    check(!turns(20), "Capture keeps no sound: the mix does not turn it");
+    kept = ui::CaptureButton::Input;
+    C->listen();
+    C->mixLevel(0.2f);
+    r.frames(60);
+    check(!turns(30) && asked >= 4 && asked <= 10, "it keeps the input, which is silent: it stands, and looks about 5 times a second (" + std::to_string(asked) + ")");
+    in = 0.1f;
+    r.frames(15);
+    check(turns(60), "someone sings into the input: it turns");
+    in = 0;
+    r.frames(60);
+    check(!turns(30), "and stands when they stop");
+    kept = ui::CaptureButton::NoSound;
     r.frames(30);
-    check(C->turned() == rest, "nothing more comes: it stands");
+    asked = 0;
+    r.frames(60);
+    check(asked == 0, "the input is let go: nobody looks any more");
+    C->keeps = keeps;
+    C->inputPeak = peak;
   }
   A->runCmd("transport.capture");
   r.frames(5);
@@ -233,7 +270,12 @@ int main(int argc, char** argv) {
 
   // ---- the Mixer button's looks, with levels
   A->play(64);
-  r.frames(240);
+  r.frames(120);
+  {
+    const double t = C->turned();
+    r.frames(120);
+    check(C->keeps && (C->turned() > t) == (C->keeps() == ui::CaptureButton::Mix), "the song plays: the reel turns when Capture keeps the mix");
+  }
   for (const char* l : {"faders", "bars", "line", "volume"}) {
     r.app->frame().prefs.set("look.mixerButton", frame::Json(l));
     r.frames(30);

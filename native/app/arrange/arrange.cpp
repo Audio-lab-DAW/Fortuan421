@@ -1566,6 +1566,7 @@ bool ArrangeScreen::tick(double now) {
           fMasterNow = v;
           masterLv = std::max(v.l, v.r);
           masterMeter(v.l, v.r);
+          fCapture->mixLevel(masterLv);
           if (pl) {
             const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
             if (fSongOv->isOpen()) fSongOv->heard(a, b);

@@ -286,7 +286,7 @@ Ilja's picks from 24 designs, 25 Dec 2026. One file draws them all, `native/app/
 |---|---|---|
 | Browser (Files, Samples, Splice) | Cassette, in the row of the sound that is heard | turns until the sound is over (`HeardSound`, `song::Engine::soundingPreview`) |
 | The open song's tab | Cartouche | turns while the song plays; its tape is wound as far as the song is. Always there, so no tab moves at Play |
-| Capture | Reel and roller, beside the small picture of the notes | turns while notes come in and a second after |
+| Capture | Reel and roller, beside the small picture of the notes | turns only while Capture takes something in: a key is held, or sound over -54 dBFS comes into what it keeps (the mix or the input) |
 | Export window | Cartouche, 32 high (`SignView`) | its tape winds from left to right with the progress |
 | Track header | Microphone in the record colour, in the picture box while the track records (before the name where a layout has no picture) | fills with the level: the input's for sound, the track's own meter for notes |
 

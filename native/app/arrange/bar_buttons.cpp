@@ -165,9 +165,16 @@ void CaptureButton::refresh() {
   bool held = false;
   std::vector<BarNote> n = read(&held);
   auto same = [](const BarNote& a, const BarNote& b) { return a.a == b.a && a.b == b.b && a.p == b.p; };
-  if (held || n.size() > fNotes.size()) { fCame = true; animate(); }
+  if (held) came();
   if (n.size() != fNotes.size() || !std::equal(n.begin(), n.end(), fNotes.begin(), same)) { fNotes = std::move(n); invalidate(); }
   if (held) wakeAt(window()->now() + 0.1);
+}
+
+void CaptureButton::listen() {
+  if (fListens || !window() || !keeps || !inputPeak || keeps() != Input) return;
+  if (inputPeak() >= kHeard) came();
+  fListens = true;
+  wakeAt(window()->now() + 0.2);
 }
 
 SkRect CaptureButton::signBox() const {
@@ -176,13 +183,14 @@ SkRect CaptureButton::signBox() const {
 }
 
 bool CaptureButton::tick(double now) {
-  if (std::exchange(fCame, false)) fUntil = now + 1;
-  if (now >= fUntil) { fRun.rest(); return false; }
+  if (std::exchange(fCame, false)) fUntil = now + kLast;
+  if (now >= fUntil) { fRun.rest(); return fTurns = false; }
   if (fRun.step(now) && !Tween::instant) invalidate(signBox());
   return true;
 }
 
 void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
+  listen();  // shown again
   WebButton::paint(c, x);
   const SkRect b = bounds();
   const SkColor cyan = pageC(0xff4cc9f0);
