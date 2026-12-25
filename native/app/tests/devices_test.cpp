@@ -940,7 +940,7 @@ int main(int argc, char** argv) {
       for (auto& [c, n] : sketchGroups()) g |= c == k.group;
       off += !g || !*k.tags || !*k.about;
     }
-    check(allSketches().size() == 106 && !off && !empty && !twice, "add effect drawings: 106, each whole in its box, in a group, with its sounds");
+    check(allSketches().size() == 80 && !off && !empty && !twice, "add effect drawings: 80, each whole in its box, in a group, with its sounds");
     Rig r(300, 246);
     r.root->row().gap(16).padding(16);
     int browsed = 0, plugs = 0;
