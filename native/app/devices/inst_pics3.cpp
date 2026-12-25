@@ -698,6 +698,7 @@ double picSeconds(const std::string& id) {
   });
   return t;
 }
+sk_sp<SkImage> soundPicture(const std::string& id) { return spectrum(id).img; }
 void setPicAudio(std::function<std::vector<float>(const std::string&, double&)> f) { gAudio = std::move(f); }
 
 void addPics3(std::map<std::string, InstPic>& o) {

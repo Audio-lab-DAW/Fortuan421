@@ -79,6 +79,7 @@ struct InstPic {
   bool (*right)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // the right button
   bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
   bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
+  bool (*paper)(SkSize, SkPoint) = nullptr;  // a press there beside the grab points paints (sheetStroke)
   bool tapFirst = false;  // with jump: a press beside the grab points is that click where there is something to click, and takes the nearest one along elsewhere
   const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
@@ -107,7 +108,11 @@ void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector
 void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament, Monolith, Lattice, Topograph, Piano (inst_pics4.cpp)
 void addPics5(std::map<std::string, InstPic>& o);  // Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (inst_pics5.cpp)
 void addPics6(std::map<std::string, InstPic>& o);  // Ballistic (inst_pics6.cpp)
-void addPics7(std::map<std::string, InstPic>& o);  // the creative instruments of group G5: Starlings (inst_pics7.cpp)
+void addPics7(std::map<std::string, InstPic>& o);  // the creative instruments of group G5: Starlings, Butterfly, Throat (inst_pics7.cpp)
+void addPics8(std::map<std::string, InstPic>& o);  // and Canvas (inst_pics8.cpp)
+// a stroke on Canvas's sheet: 0 the press, 1 on, 2 let go; wipe = Shift. true: the engine hears of it now (keys: what)
+bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std::vector<std::string>& keys);
+sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 40 Hz to 16 kHz bottom to top (Emit's; inst_pics3.cpp); null: no such sound
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);

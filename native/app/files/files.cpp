@@ -1009,9 +1009,9 @@ std::string recordProblem(const std::string& answer) {
   return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + utf8::cut(e, 160) + "). Check it in Settings > Audio.";
 }
 
-void FileServices::importSample(std::function<void(const std::string&)> done) {
+void FileServices::importSample(std::function<void(const std::string&)> done, const std::string& path) {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
-  fHost.openFileDialog([this, done = std::move(done)](std::vector<std::string> paths) {
+  auto take = [this, done = std::move(done)](std::vector<std::string> paths) {
     if (paths.empty() || !fArr->song()) return;
     Pcm p;
     std::string err, id;
@@ -1019,7 +1019,8 @@ void FileServices::importSample(std::function<void(const std::string&)> done) {
     if (id.empty()) { fWin.notify("Could not read that file: " + err, 3); return; }
     done(id);
     fWin.notify(fs::path(paths[0]).filename().string() + " loaded into the instrument", 1);
-  });
+  };
+  if (path.empty()) fHost.openFileDialog(std::move(take)); else take({path});
 }
 
 // ---- the Electron app's migrate folder (first start)

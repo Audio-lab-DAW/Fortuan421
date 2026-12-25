@@ -143,6 +143,10 @@ const Line kLines[] = {
      " || Words > Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
      " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
      " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
+    {"canvs", true,
+     "Picture > Sheet: c:pic / c:@tools | Line: c:len c:way / c:play c:rep / pace! secs | Rows: c:src c:root c:scale c:srcT / low range | ~Output: gain*"
+     " || Paint > Colour: col! / tilt cut* | Strokes: soft* / line contr focus | Ring: ring* pluck | Life: drift* / rough vib"
+     " || Play > Keys: c:keys / vsens* | Envelope: att* rel* | Sound in it: c:buf / snd! | Level: even / seed= | Room: space! / width | Tune: tune= fine="},
     {"thrt", false,
      "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls | ~Output: mix* / gain"
      " || Moves > Word: c:word c:tsync / c:start c:once / talk! trate | Follows: loud* / copy* dyn | Way: slide"

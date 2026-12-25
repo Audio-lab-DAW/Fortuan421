@@ -205,6 +205,17 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
   }
+  if (type == "canvs") {
+    const std::string src = text(s, "src", "off");
+    const bool still = text(s, "way", "on") == "still";
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "line") return src != "off";
+    if (key == "secs") return still || text(s, "len", "4") != "off";
+    if (key == "len" || key == "pace" || key == "play") return still;
+    if (key == "rep") return still || text(s, "play", "note") == "song";
+    if (key == "snd") return text(s, "buf", "").empty();
+  }
   if (type == "thrt") {
     const double talk = value(s, "talk", 0);
     if (key == "word" || key == "tsync" || key == "once" || key == "start") return talk <= 0 || (key == "once" && !s.inst && text(s, "start", "song") != "hits");

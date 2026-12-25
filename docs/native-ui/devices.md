@@ -177,6 +177,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (`mouth_words.h`), a singer's mouth read from their sound (`singer_ear.h`, used by the effect; the singer's track is its Sidechain). The picture of
   both is `throatPaint`: it draws the widths of the tube that sounds. `drRead` tells the loudness, front, open, lips, tip, nose, squeeze, size, note and
   voice; the effect also whether it copies.
+  **Canvas** (`canvs`, `inst_pics8.cpp`; `native/instruments/canvs.cpp`): the sheet is `al::canvas` (`native/engine/core/canvas_pic.h`): 512 columns of
+  192 rows, a loudness and a side for each place, as a short text (`pic`; `@name` is one of the 28 it can draw itself). The app paints with the engine's own
+  brush (`sheetStroke`), tells a playing engine thirty times a second (`liveText`, `instTextLive`: the track is not built anew) and keeps the drawn image
+  by its text. The brush itself (`hand()`) is no part of the song. A sound that was dropped in lies under it (`buf` in the song, `sfile` in the scene,
+  `canvas_sound.h`); a photo becomes a sheet in `canvasPhoto` (`canvas_paper.h`). `drRead`: 8 places of lines, 48 loudnesses from low to high, voices,
+  whether the sound is ready.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.

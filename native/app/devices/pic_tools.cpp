@@ -52,6 +52,13 @@ void drawToolSign(SkCanvas* c, const std::string& id, SkPoint m, SkColor ink) {
     const float d = id == "shl" ? -1 : 1;
     arrow(x - 5.5f * d, y, x + 4 * d, y);
     b.moveTo(x + 6.5f * d, y - 4.5f).lineTo(x + 6.5f * d, y + 4.5f);
+  } else if (id == "photo") {  // a frame with a hill and the sun
+    c->drawRRect(cornered(SkRect::MakeXYWH(x - 7, y - 5.5f, 14, 11), 2), p);
+    b.moveTo(x - 5, y + 3.5f).lineTo(x - 1.5f, y - 1).lineTo(x + 1.5f, y + 2).lineTo(x + 3, y + .5f).lineTo(x + 5, y + 3.5f);
+    c->drawCircle(x + 3, y - 2.5f, .9f, p);
+  } else if (id == "sound") {
+    static const float kBars[5] = {2, 5, 3.2f, 6, 2.4f};
+    for (int i = 0; i < 5; ++i) { const float k = kBars[i]; b.moveTo(x - 6 + 3 * (float)i, y - k).lineTo(x - 6 + 3 * (float)i, y + k); }
   } else if (id == "clr") {
     b.moveTo(x - 4.5f, y - 4.5f).lineTo(x + 4.5f, y + 4.5f).moveTo(x + 4.5f, y - 4.5f).lineTo(x - 4.5f, y + 4.5f);
   } else {  // a die

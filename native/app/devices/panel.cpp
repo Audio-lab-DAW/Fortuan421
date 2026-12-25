@@ -607,6 +607,11 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
       invalidate();
       return true;
     }
+    if (i < 0 && fInst->paper && fInst->paper(z, p)) {
+      fDrag = fPen = fPaper = true;
+      if (sheetStroke(fS, z, p, 0, e.mods & kShift, keys)) sent(keys); else invalidate();
+      return true;
+    }
     if (i < 0) {
       const bool tapped = fInst->tap && fInst->tap(fD, fS, z, p, keys);
       if (tapped) sent(keys);
@@ -632,6 +637,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move) {
     if (fInst->live && fUi.at != p) { fUi.at = p; View::invalidate(); }  // the reading under the pointer
+    if (fPaper) { if (sheetStroke(fS, z, p, 1, e.mods & kShift, keys)) sent(keys); else invalidate(); return true; }
     if (fPen) { if (penMove(fD, fS, fUi, z, p, keys)) sent(keys); return true; }
     if (fHeard) return true;
     if (fDrag && fHeld.look == PicHandle::Throw) { fUi.pts = {fLast, p}; invalidate(); return true; }
@@ -651,7 +657,10 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   if (fHeard) { fHeard = false; onHear(fHeardPitch, false); return true; }
   if (!fDrag) return false;
   fDrag = false;
-  if (fPen) {
+  if (fPaper) {
+    fPen = fPaper = false;
+    if (sheetStroke(fS, z, p, 2, false, keys)) sent(keys);
+  } else if (fPen) {
     fPen = false;
     const bool more = penUp(fD, fS, fUi, keys);
     if (more) sent(keys);
@@ -2295,9 +2304,26 @@ void DevicePanel::linkMenu(const std::string& key, SkPoint at) {
   openMenu(*window(), items, at);
 }
 
+void DevicePanel::canvasPut(const char* key, const std::string& text) {
+  fS.s[key] = text;
+  fS.preset.clear();
+  sync();
+  fPic->invalidate();
+  emit(std::string("c:") + key);
+}
+
+// Canvas: a photo that becomes the picture, a sound that lies under it
+void DevicePanel::canvasFile(bool photo) {
+  if (!fHost) return;
+  auto put = [this, w = std::weak_ptr<int>(fAlive)](const char* key, const std::string& text) { if (!w.expired() && !text.empty()) canvasPut(key, text); };
+  if (!photo) { if (fHost->loadSample) fHost->loadSample([put](const std::string& id) { put("buf", id); }); return; }
+  if (fHost->loadPicture) fHost->loadPicture([put](const std::string& sheet) { put("pic", sheet); });
+}
+
 // one of the picture's tools: the whole curve or row of steps changes at once, one undo step
 void DevicePanel::runTool(const std::string& id) {
   const InstPic* pic = fPic->inst();
+  if (fD.type == "canvs" && (id == "photo" || id == "sound")) { canvasFile(id == "photo"); return; }
   std::vector<std::string> keys;
   if (!pic || !pic->tool || !pic->tool(fD, fS, id, keys)) return;
   fS.preset.clear();
@@ -2788,6 +2814,7 @@ void DevicePanel::sync() {
         shown = (name.empty() ? "" : name + ": ") + "your audio";
         if (fHost && fHost->samples) for (auto& [id, file] : fHost->samples()) if (id == v) shown = (name.empty() ? "" : name + ": ") + file;
       }
+      if (fD.type == "canvs" && k == "pic" && v.compare(0, 1, "C") == 0) shown = name + ": yours";
       if (modelChoice(k) && v.rfind("mine-", 0) == 0) {
         opt = "your own model";
         if (fHost && fHost->models) for (auto& [id, n] : fHost->models()) if (id == v) opt = n;

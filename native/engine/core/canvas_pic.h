@@ -83,7 +83,7 @@ inline void stroke(uint8_t* c, double x0, double y0, double x1, double y1, const
         uint8_t& q = c[(size_t)y * W + (size_t)x];
         if (b.wipe) { q = kWiped; continue; }
         const int v = b.soft ? (int)std::lround(b.level - 14 * (d / r) * (d / r)) : b.level;
-        if (v > levelOf(q) || !b.soft) q = cell(std::max(1, v), b.side);
+        if (v > levelOf(q) || !b.soft || d < .5 * r) q = cell(std::max(1, v), b.side);
     }
 }
 

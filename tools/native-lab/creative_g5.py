@@ -180,6 +180,52 @@ DEVICES['thrt'] = dict(
     ])
 
 
+# ------------------------------------------------------------------------------------------------- Canvas
+# the pictures it is made with stand in native/engine/core/canvas_pic.h (names); one that was painted is a text that begins with C1
+PICTURES = [('@' + a, b) for a, b in re.findall(r'\{"(\w+)", "([^"]+)"\}', open(os.path.join(HERE, '..', '..', 'native', 'engine', 'core', 'canvas_pic.h'), encoding='utf-8').read().split('static const Named N[]')[1].split('n = (int)')[0])]
+DEVICES['canvs'] = dict(
+    name='Canvas', group='Synths', color='#ffb454',
+    desc='Paint the sound: left to right is time, up and down is pitch, bright is loud. Nearly two hundred pure tones follow your brush, free or on the song\'s notes, and a photo or a sound can be dropped in and painted over.',
+    p=[dial('pace', 'Speed', .125, 8, 1, 'x', 1), dial('secs', 'Length', .05, 60, 4, 's', 1), dial('pos', 'Position', 0, 100, 0, '%'), dial('soft', 'Soft edges', 0, 100, 25, '%'),
+       dial('line', 'Joined lines', 0, 100, 100, '%'), dial('ring', 'Ring', 0, 10, 0, 's'), dial('pluck', 'Pluck', 0, 100, 0, '%'), dial('att', 'Attack', .001, 10, .004, 's', 1),
+       dial('rel', 'Release', .004, 15, .4, 's', 1), dial('low', 'Lowest note', 12, 84, 24, 'st'), dial('range', 'Range', 12, 120, 96, 'st'), dial('col', 'Colour', 0, 100, 0, '%'),
+       dial('tilt', 'Tilt', -12, 6, -3, 'dB'), dial('cut', 'Bright', 60, 20000, 20000, 'Hz', 1), dial('rough', 'Breath', 0, 100, 0, '%'), dial('drift', 'Drift', 0, 100, 25, '%'),
+       dial('vib', 'Vibrato', 0, 100, 0, '%'), dial('focus', 'Focus', 0, 100, 0, '%'), dial('contr', 'Contrast', 0, 100, 0, '%'), dial('even', 'Even', 0, 100, 70, '%'),
+       dial('width', 'Width', 0, 100, 60, '%'), dial('space', 'Space', 0, 100, 25, '%'), dial('snd', 'Sound', 0, 200, 100, '%'), dial('seed', 'Seed', 1, 99, 1, 'n'),
+       dial('tune', 'Tune', -24, 24, 0, 'st'), dial('fine', 'Fine', -100, 100, 0, 'ct'), dial('vsens', 'Velocity', 0, 100, 50, '%'), dial('gain', 'Volume', -24, 12, 0, 'dB')],
+    sel=[choice('pic', 'Picture', PICTURES, '@421'), choice('len', 'Lasts', [('off', 'Free'), ('1/4', '1/4'), ('1/2', '1/2'), ('1', '1 bar'), ('2', '2 bars'), ('4', '4 bars'), ('8', '8 bars'), ('16', '16 bars')], '4'),
+         choice('way', 'Line goes', [('on', 'Left to right'), ('back', 'Right to left'), ('both', 'There and back'), ('still', 'Stands still')], 'on'),
+         choice('rep', 'Then', [('loop', 'Again and again'), ('once', 'Ends')], 'loop'), choice('play', 'Begins', [('note', 'With the note'), ('song', 'With the song')], 'note'),
+         choice('keys', 'Keys', [('move', 'Move the picture'), ('fixed', 'Only play it')], 'move'), choice('buf', 'Sound in it', [('', 'None'), ('@load', 'Load a file\u2026')], '')]
+        + [dict(c, o=[['off', 'Free'], ['semi', 'Every semitone']] + c['o'][1:]) if c['k'] == 'src' else c for c in song_notes('Rows on', 'Free')],
+    presets=[
+        ('init', 'Default', 'Init', {}),
+        ('highplains', 'High Plains', 'Pad', dict(pic='@mountains', len='8', soft=45, att=.8, rel=2.5, space=55, drift=40, col=22, cut=3500, width=85)),
+        ('loom', 'Loom', 'Pad', dict(pic='@weave', len='4', col=48, cut=2200, soft=40, att=.5, rel=2, space=50, width=95, tilt=-2)),
+        ('longwater', 'Long Water', 'Pad', dict(pic='@waves', len='4', way='both', soft=55, col=8, vib=20, att=1.1, rel=3, space=62, tilt=-5, width=80)),
+        ('basementhum', 'Basement Hum', 'Pad', dict(pic='@low', len='8', soft=70, col=0, att=1.4, rel=2.2, space=35, tilt=-1, rough=22, drift=45, width=70, tune=12)),
+        ('bowedlight', 'Bowed Light', 'Strings', dict(pic='@string', len='off', secs=3, way='both', att=.24, rel=.8, vib=48, drift=55, rough=14, cut=4500, space=46, tilt=-2, width=90)),
+        ('ghostvowels', 'Ghost Vowels', 'Lead', dict(pic='@mouth', len='1', att=.03, rel=.22, vib=42, tune=12, drift=20, rough=8, space=34, tilt=-1.5, cut=4200, width=40, soft=35)),
+        ('neonline', 'Neon Line', 'Lead', dict(pic='@string', way='still', pos=10, att=.004, rel=.14, vib=30, tilt=3.5, cut=13000, drift=12, width=28, space=22, even=40)),
+        ('tinhorns', 'Tin Horns', 'Brass', dict(pic='@brass', len='off', secs=3.6, att=.02, rel=.16, tilt=-.5, cut=3400, vib=14, drift=30, space=30, width=55, col=20)),
+        ('paperorgan', 'Paper Organ', 'Organ', dict(pic='@organ', way='still', att=.006, rel=.08, tilt=0, drift=6, space=38, col=12, width=70)),
+        ('fourchords', 'Four Postcards', 'Keys', dict(pic='@bars', len='4', att=.004, rel=.5, ring=.9, pluck=45, col=30, cut=2600, space=36, tilt=-4)),
+        ('struckbronze', 'Struck Bronze', 'Bell', dict(pic='@bell', len='off', secs=4.5, rep='once', rel=2, ring=.6, space=48, tilt=-1, drift=30, width=85)),
+        ('glassrain', 'Glass Drops', 'Bell', dict(pic='@glass', len='2', ring=2.6, pluck=85, rel=2.4, space=58, tilt=-1.5, width=100, drift=10)),
+        ('inkdrop', 'Ink Drop', 'Pluck', dict(pic='@pluck', len='off', secs=.55, rep='once', rel=.1, tilt=-1, space=18, drift=10, width=55, even=30)),
+        ('stairwell', 'Stairwell', 'Arp', dict(pic='@stairs', len='1', col=42, cut=3800, rel=.12, ring=.12, space=30, tilt=-2, width=70)),
+        ('inkrain', 'Ink Rain', 'Arp', dict(pic='@rain', len='1', ring=.35, pluck=70, rel=.3, space=40, width=100, tilt=-2.5)),
+        ('pulsegrid', 'Pulse Grid', 'Stab', dict(pic='@pulse', len='1', col=62, cut=5200, rel=.08, space=16, tilt=-1, width=80, soft=8)),
+        ('blackink', 'Black Ink', 'Bass', dict(pic='@pluck', len='off', secs=.34, rep='once', rel=.03, tune=-24, tilt=1.5, cut=1700, space=0, drift=0, width=0, even=20, soft=0, col=70)),
+        ('graphite', 'Graphite', 'Sub bass', dict(pic='@pluck', len='off', secs=.42, rep='once', rel=.05, tune=-24, tilt=-10, cut=130, space=0, drift=0, width=0, even=20, soft=0)),
+        ('riverstones', 'River Stones', 'Texture', dict(pic='@river', len='4', soft=10, ring=.5, rel=1.6, space=52, width=100, rough=30, tilt=-3.5)),
+        ('starmap', 'Star Map', 'Texture', dict(pic='@stars', len='4', ring=3.4, pluck=90, rel=3, space=72, width=100, tilt=-2, tune=-12)),
+        ('dawnbirds', 'Dawn Birds', 'FX', dict(pic='@birds', len='2', rel=.6, space=60, width=100, tilt=0, soft=5, tune=-12)),
+        ('firstsun', 'First Sun', 'FX', dict(pic='@sunrise', len='2', rep='once', col=55, cut=8500, rel=1.4, space=44, tilt=-1.5, width=100)),
+        ('whirl', 'Whirlpool', 'FX', dict(pic='@spiral', len='2', col=75, cut=3000, rel=.8, space=50, width=90, rough=35, tilt=-3)),
+    ])
+
+
 # ------------------------------------------------------------------------------------------------- upgrade U2: the motion Flock of the Vector devices
 # (native/engine/core/flock.h): the third choice of Motion, and presets that show it. Each starts from one that was there.
 FLOCK_CHOICE = ['k', 'Flock']
@@ -308,7 +354,7 @@ def entry(t, d):
 
 def block(t, d, levels):
     start = {q['k']: q['s'][2] for q in d['p']}
-    start.update({c['k']: c.get('def', c['o'][0][0]) for c in d['sel'] if c['k'] not in ('root', 'scale', 'srcT')})   # whose notes: the song's, a preset leaves them
+    start.update({c['k']: c.get('def', c['o'][0][0]) for c in d['sel'] if c['k'] not in ('root', 'scale', 'srcT', 'buf')})   # a sound that was dropped in and whose notes: the song's, a preset leaves them
     start.pop('src', None)
     known = {q['k']: q for q in d['p']}
     out = []

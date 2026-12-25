@@ -5,6 +5,8 @@
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
 
+#include "devices/canvas_paper.h"
+#include "frame/store.h"
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
 #include "devices/drum_pads.h"
@@ -153,6 +155,10 @@ DevicesDock::DevicesDock() {
     // the file dialog can outlive the panel: the sample goes to the track that was open, if it still has its Sampler
     const std::string t = trackId();
     if (loadSample) loadSample([this, t, done = std::move(done)](const std::string& id) { if (trackId() == t) done(id); });
+  };
+  fHost.loadPicture = [this](std::function<void(const std::string&)> done) {
+    const std::string t = trackId();
+    if (loadPicture) loadPicture([this, t, done = std::move(done)](const std::string& sheet) { if (trackId() == t) done(sheet); });
   };
   fHost.knobMenu = [this](const DeviceState& s, const std::string& k, SkPoint at) { knobMenu(s, k, at); };
   fHost.look = [this](const std::string& id, const std::string& k) { return look ? look(pidOf(id, k)) : ui::DialLook(); };
@@ -955,6 +961,25 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
 void DevicesDock::tablesChanged() {
   DevicePanel* p = fTrack >= 0 ? fChain->panel("inst") : nullptr;
   if (p && (p->def().type == "wtab" || p->def().type == "venom")) p->setState(DeviceState(p->state()));
+}
+
+bool DevicesDock::canvasDrop(SkPoint win, const std::string& path) {
+  if (!shows() || fTrack < 0) return false;
+  DevicePanel* p = fChain->panel("inst");
+  if (!p || p->def().type != "canvs" || !p->picture()) return false;
+  for (const View* v = p->picture(); v; v = v->parent()) if (v->hidden()) return false;
+  if (!p->picture()->winRect().contains(win.x(), win.y())) return false;
+  auto put = [this, t = trackId()](const char* key, const std::string& text) {
+    DevicePanel* q = trackId() == t ? fChain->panel("inst") : nullptr;
+    if (q && q->def().type == "canvs" && !text.empty()) q->canvasPut(key, text);
+  };
+  if (!canvasPhotoFile(path)) { if (soundFile) soundFile(path, [put](const std::string& id) { put("buf", id); }); return true; }
+  std::string bytes;
+  frame::readFile(path, &bytes);
+  const std::string sheet = canvasPhoto(bytes);
+  if (sheet.empty() && window()) window()->notify("Could not read that picture: PNG and JPEG work", 3);
+  put("pic", sheet);
+  return true;
 }
 
 bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
