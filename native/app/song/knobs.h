@@ -78,6 +78,8 @@ ModReach modReach(const fm::Value& track, const std::string& pid, double beat, d
 using LaneText = std::function<std::string(const std::string& pid)>;
 std::string modsJson(const fm::Value& tracks, int track, const std::string& pid, double secs = 240, double beats = 1024, const LaneText& lane = nullptr);
 // every knob id some modulator of the song moves
+// the choices that a track's Morph pads switch, as entries of the engine's list ("" = none; song/morph.h)
+std::string morphChoices(const fm::Value& tracks, int track, double secs = 240, double beats = 1024, const LaneText& lane = nullptr);
 std::vector<std::string> modulatedPids(const fm::Value& tracks);
 // what follows {"n":.. in the engine's 'auto' entry and its live 'autobase' line: "\"n\":..,\"k\":..[,\"i\":..,\"key\":..][,\"from\":..]"
 std::string knobAddress(const Knob& k);

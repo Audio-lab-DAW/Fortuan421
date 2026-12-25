@@ -1,6 +1,7 @@
 // Fortuan Native: every knob a lane or a modulator can move (knobs.h).
 #include "song/knobs.h"
 #include "song/mod_dials.h"
+#include "song/morph.h"
 #include "song/sigil.h"
 #include "song/weather.h"
 #include "song/web.h"
@@ -389,6 +390,14 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
     for (size_t r = 0; r < R.size(); ++r) {
       if (text(R.at(r).get("pid")) != pid) continue;
       const std::string ty = text(m.get("type"));
+      if (ty == "morph") {
+        double lo, hi;
+        mpReach(m, pid, lo, hi);
+        o.any = true;
+        o.lo += lo; o.hi += hi;
+        o.now += mpValue(m, pid, num(p, "px", .5), num(p, "py", .5));
+        continue;
+      }
       const double d = depthOf(R.at(r)) * num(p, "amt", 1);
       double a = -1, b = 1;
       if (ty == "env") a = 0;
@@ -622,6 +631,25 @@ struct ModText {
       if (by == "n") n("rt", 1); else if (by == "s") e += ",\"by\":\"s\""; else n("pg", num(p, "pg", 0));
       depth = true;
       e += ",\"m\":" + jstr(text(m.get("id")));
+    } else if (ty == "morph") {  // r: past its routes for a choice (morphChoices), then the engine asks for the closest dot
+      e += "\"morph\"";
+      const al::morph::Pad P = mpPad(p);
+      if (!P.n) return "";
+      const Value dots = p.get("dots");
+      const std::string key = mpKey(m, pid);
+      const double o = num(p.get("o").get("v"), key.c_str(), 0);
+      e += ",\"pt\":[";
+      for (int i = 0; i < P.n; ++i) e += (i ? "," : "") + jnum(P.x[i]) + "," + jnum(P.y[i]);
+      e += "]";
+      if (r >= R.size()) n("val", 1);
+      else {
+        e += ",\"mv\":[";
+        for (int i = 0; i < P.n; ++i) e += (i ? "," : "") + jnum(num(dots.at((size_t)i).get("v"), key.c_str(), o));
+        e += "]";
+        n("mo", o);
+      }
+      n("px", num(p, "px", .5)); n("py", num(p, "py", .5));
+      d = 1;
     } else return "";
     if (ty == "side" || ty == "sigil" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
     n("amt", num(p, "amt", 1));
@@ -642,6 +670,29 @@ std::string modsJson(const Value& T, int ti, const std::string& pid, double secs
     for (size_t r = 0; r < R.size(); ++r) w.inner = w.inner || R.at(r).get("pid").str().rfind("m:", 0) == 0;
   }
   return w.list(pid, true);
+}
+
+std::string morphChoices(const Value& T, int ti, double secs, double beats, const LaneText& lane) {
+  std::string o;
+  if (ti < 0 || (size_t)ti >= T.size()) return o;
+  const Value t = T.at((size_t)ti), F = t.get("fx");
+  ModText w{T, ti, text(t.get("id")), t.get("mods"), secs, beats, lane, true};
+  for (size_t i = 0; i < w.M.size(); ++i) {
+    const Value m = w.M.at(i);
+    if (!isMp(m) || modOff(m)) continue;
+    int fx = -1;
+    for (size_t f = 0; f < F.size(); ++f) if (fxIdOf(F.at(f), f) == text(m.get("dev"))) fx = dev::sceneFxIndex(F, (int)f, fm::scene::truthy(t.get("fxByp")));
+    if (fx < 0) continue;
+    w.on = {text(m.get("id"))};
+    const std::string e = w.one(m, m.get("routes").size(), false);
+    for (const MpChoice& c : mpChoices(t, m)) {
+      o += (o.empty() ? "" : ",") + ("{\"n\":" + jstr(w.id)) + ",\"k\":\"fx\",\"i\":" + std::to_string(fx) + ",\"key\":" + jstr(c.key) + ",\"pts\":[],\"b\":0,\"mods\":[" + e + "],\"vals\":[";
+      for (size_t q = 0; q < c.vals.size(); ++q) o += (q ? "," : "") + fm::json::toText(c.vals[q]);
+      o += "]}";
+    }
+    w.on.clear();
+  }
+  return o;
 }
 
 std::vector<std::string> modulatedPids(const Value& T) {

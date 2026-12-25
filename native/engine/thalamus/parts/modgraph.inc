@@ -74,6 +74,8 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
                 if (const int ty = S->src[(size_t)i].type; !w.empty() && (ty == ModGraph::SIGIL || ty == ModGraph::WEATHER)) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
                 L.routes.push_back({i, d});
             }
+            const JValue& V = e["vals"];   // a choice that a Morph switches: its text (or number) at every dot
+            if (V.t == JValue::Array) { if (L.routes.size() != 1 || S->src[(size_t)L.routes[0].src].type != ModGraph::MORPH || V.a.empty() || L.kind != PK_FX) { bad(id + " " + k + " choice"); continue; } for (auto& x : V.a) { JValue o; o.t = JValue::Object; o.o.push_back({L.key, x}); L.picks.push_back(o); } }
             if (!w.empty() && !L.routes.empty()) L.watch = modWatch(w, true);
             for (size_t i = 0; i < L.routes.size(); i++)   // the id: where a Note LFO stands goes on when the same lane comes again with as many modulators
                 S->nameSource(L.routes[i].src, "a:" + std::to_string(L.node) + ":" + std::to_string(L.kind) + ":" + std::to_string(L.slot) + ":" + L.key + "#" + std::to_string(i) + "/" + std::to_string(L.routes.size()));
@@ -195,6 +197,21 @@ static bool applyAutoStand(BusGraph* g, long long frame) {
 // THE VALUE LAW (core/mod_graph.h) for a graph on any graph of tracks (the live one above, or an export's own copy).
 // own (task NB H26): 0 every target; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i]); 3 one node's.
 // playing false: the song stands (lanes rest; sources only for an "idle" graph).
+// A choice that a Morph switches: the device itself says which one is on. Switched while it sounds it would click, so the device fades
+// out over one block, changes, and comes back over the next; several choices of one device change together
+static void pickNow(BusGraph* g, Eng::AutoSet* S, ModGraph::Lane& L, const ModGraph::Now& t) {
+    Chain* c = L.node == -2 ? g->masterChain.get() : L.node >= 0 && L.node < (int)g->nodes.size() ? g->nodes[(size_t)L.node].chain.get() : nullptr;
+    if (!c || L.slot < 0 || L.slot >= (int)c->size()) return;
+    const JValue& to = L.picks[(size_t)std::max(0, std::min((int)L.picks.size() - 1, (int)std::lround(S->valueOf(L.routes[0].src, t))))];
+    auto& slot = c->slot((size_t)L.slot); const Processor& pr = slot.dev->proc();
+    const int at = pr.numIdx(L.key);
+    if (at >= 0) {
+        const JValue &a = pr.p.v.o[(size_t)at].second, &b = to.o[0].second;
+        if (a.t == b.t && (a.t == JValue::String ? a.s == b.s : a.t == JValue::Bool ? a.b == b.b : a.t == JValue::Number && a.n == b.n)) return;
+    }
+    if (slot.ogOn && slot.cut != 2) { slot.cut = 1; return; }
+    slot.take(to); if (L.node >= 0) devLatCheck(g, L.node);
+}
 static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec, bool playing, uint32_t songPass, const PartNow* pn) {
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     if (!playing && !S->standWork) return;
@@ -272,6 +289,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         ModGraph::LaneSt& st = S->ls[li];
         const PartOf po = partOf(pn, L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size() ? g->nodes[(size_t)L.node].in[(size_t)L.slot].from : L.node, frame, g->quantum);
         const double bEnd = (double)std::max(po.from, po.place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)po.place + 0.5 * g->quantum) * bpf;
+        if (!L.picks.empty()) { if (srcOn) pickNow(g, S, L, {bMid, f0 + 0.5 * g->quantum / g->sr, bpm, playing, (double)po.a * bpf, (double)po.len * bpf, po.round}); continue; }
         const uint32_t pass = po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;
         const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;
         const bool laneOn = !L.b.empty() && playing && !held;

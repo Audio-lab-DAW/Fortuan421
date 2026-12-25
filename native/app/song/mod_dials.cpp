@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "song/morph.h"
 #include "song/sigil.h"
 #include "song/vector_map.h"
 #include "song/weather.h"
@@ -68,11 +69,14 @@ const std::vector<ModDial>& modDials(const std::string& t) {
       {def("ho", "Together", "x%", 0, 1, .5), "ho"}, {def("pl", "Pluck", "x%", 0, 1, .6), "pl"}, {def("wi", "Wind", "x%", 0, 1, 0), "wi"},
       {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, {def("gk", "Hand on knot", "n", 0, 16, 0, false, true), "gk"},
       {def("gx", "Pull left and right", "x%", -1, 1, 0), "gx"}, {def("gy", "Pull up and down", "x%", -1, 1, 0), "gy"}};
+  static const std::vector<ModDial> morph = {{def("px", "Left and right", "x%", 0, 1, .5), "px"}, {def("py", "Up and down", "x%", 0, 1, .5), "py"},
+                                             {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
   static const std::vector<ModDial> none;
-  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "weather" ? weather : t == "web" ? web : none;
+  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "weather" ? weather : t == "web" ? web : t == "morph" ? morph : none;
 }
 const ModDial* modDial(const std::string& type, const std::string& key) {
   static const ModDial d{def("d", "Depth", "x%", -1, 1, .35), "od"}, c{def("c", "Centre", "x%", -1, 1, 0), "oc"}, s{def("s", "Ahead", "x%", 0, 1, 0), "ah"};
+  if (type == "morph" && routeKey(key)) return nullptr;
   if (routeKey(key)) return key[0] == 'd' ? &d : type != "sigil" && type != "weather" && type != "web" ? nullptr : key[0] == 'c' ? &c : type == "web" ? nullptr : &s;
   for (const ModDial& q : modDials(type)) if (q.def.k == key) return &q;
   return nullptr;
@@ -84,7 +88,7 @@ bool modDialShows(const Value& m, const ModDial& d) {
   return d.notes ? syn : d.def.k == "hz" ? !syn : true;
 }
 std::string modTypeName(const std::string& t) {
-  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "weather" ? "Weather" : t == "web" ? "Web" : "LFO";
+  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "weather" ? "Weather" : t == "web" ? "Web" : t == "morph" ? "Morph pad" : "LFO";
 }
 
 int modIndex(const Value& M, const std::string& id) {
@@ -121,7 +125,7 @@ bool modPidParts(const std::string& pid, std::string& track, std::string& mod, s
   track = pid.substr(2, a - 2); mod = pid.substr(a + 1, b - a - 1); key = pid.substr(b + 1);
   return true;
 }
-size_t modMost(const Value& m) { return isWb(m) ? kWbOutputs : isVm(m) || isSg(m) || isWt(m) ? kVmOutputs : 100000; }
+size_t modMost(const Value& m) { return isMp(m) ? 0 : isWb(m) ? kWbOutputs : isVm(m) || isSg(m) || isWt(m) ? kVmOutputs : 100000; }
 bool modFull(const Value& m) { return m.get("routes").size() >= modMost(m); }
 
 bool modLoops(const Value& M, const std::string& mod, const std::string& pid) {

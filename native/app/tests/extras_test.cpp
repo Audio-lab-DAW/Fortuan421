@@ -2286,9 +2286,253 @@ void testWeather(const std::string& out, const std::string& file) {
   check(c.open(out + "/weather.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && c.value().get("tracks").at(0).get("mods").at(0).get("p").get("sky").num() == num("sky"), "and opens again with all of it " + err);
 }
 
+void testMorph(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* D = a.dock();
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+  auto dots = [&] { return mod().get("p").get("dots"); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) { ui::View* v = in(root, what); check(v, "there is \"" + what + "\""); if (v) a.click(v->winRect().center(), 0); a.settle(); };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.pick("Morph pad");
+  check(song::isMp(mod()) && E() && E()->morph(), "a Morph pad is added");
+  if (!E() || !E()->morph()) return;
+  a.settle(1);
+  a.png("morph-empty.png");
+  auto at = [&](double x, double y) { const SkPoint q = E()->morph()->toView(x, y); const SkRect r = E()->morph()->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
+  auto press = [&](std::vector<SkPoint> to, int clicks = 1, int button = 0) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), button, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) { a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), button, clicks, 0}); a.settle(.05); }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), button, clicks, 0});
+    a.settle();
+  };
+  const double f0 = a.param(0, 0, "freq").num();
+  press({at(.2, .8)});
+  press({at(.2, .8)}, 2);
+  check(dots().size() == 1 && std::fabs(num("px") - .2) < .02 && std::fabs(num("py") - .8) < .02, "a double-click keeps the sound as a dot there");
+  P()->setValue("freq", f0 > 2000 ? 300 : 6000);
+  a.settle();
+  press({at(.8, .25)});
+  press({at(.8, .25)}, 2);
+  check(dots().size() == 2 && mod().get("routes").size() == 1 && std::fabs(a.param(0, 0, "freq").num() - f0) < f0 * .001, "the changed device is the second dot, its own dial is back");
+  const uint64_t d0 = E()->morph()->drawn;
+  a.settle(1);
+  check(E()->morph()->drawn == d0, "untouched it rests");
+  press({at(.8, .25), at(.6, .4), at(.5, .5)});
+  check(std::fabs(num("px") - .5) < .02 && std::fabs(num("py") - .5) < .02 && dots().size() == 2, "dragged from a dot the finger glides away from it");
+  a.png("morph-two.png");
+  press({at(.2, .8), at(.15, .6)});
+  check(std::fabs(dots().at(0).get("x").num() - .15) < .02 && std::fabs(num("px") - .5) < .02, "a dot is dragged, the finger stays");
+  press({at(.15, .6)});
+  check(std::fabs(num("px") - .15) < .02, "a click on a dot takes the finger there");
+  hit(E(), "Five dots at once: from the device's own presets, or variations of the sound as it is now");
+  a.png("morph-menu.png");
+  a.pick("Cousins");
+  check(dots().size() == 5 && mod().get("routes").size() >= 2, "Fill the pad makes five dots");
+  press({at(.5, .5), at(.62, .55), at(.7, .6)});
+  a.app->pointer({PointerEvent::Move, 1500, 200});
+  a.settle(.5);
+  a.png("morph-five.png");
+  press({at(.12, .15)}, 1, 1);
+  check(a.find("Store this sound here") && a.find("Rename"), "right click on a dot has its menu");
+  a.pick("Remove");
+  check(dots().size() == 4, "Remove takes the dot away");
+}
+
+void testWeb(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+  auto mod = [&] { return mods().at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center(), 0);
+  };
+  auto drag = [&](std::vector<SkPoint> to, int clicks = 1) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) {
+      a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, clicks, 0});
+      a.settle(.1);
+    }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, clicks, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("web-menu.png");
+  a.pick("Web");
+  check(song::isWb(mod()) && E() && E()->web(), "a Web is added, its net shows");
+  if (!E() || !E()->web()) return;
+  auto W = [&] { return E()->web(); };
+  a.settle(2);
+  a.png("web-empty.png");
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  mapTo("freq");
+  mapTo("q");
+  check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("kn").num() == 1 && mod().get("routes").at(1).get("kn").num() == 2, "every output hangs on a knot of its own");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(12);
+  uint64_t d0 = W()->drawn;
+  a.settle(1);
+  check(W()->drawn == d0, "stopped and untouched it rests");
+  a.png("web-rest.png");
+  // pull a knot, hold it, let go
+  auto at = [&](int k) { const auto N = song::wbNet(mod().get("p")); const auto p = W()->knot(k); const SkPoint q = W()->toView(N->x[k] + p.x, N->y[k] + p.y); const SkRect r = W()->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  {
+    const SkPoint c = at(1);
+    a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+    a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+    for (int i = 1; i <= 10; ++i) { a.app->pointer({PointerEvent::Move, c.x() + i * 4, c.y() - i * 2, 0, 1, 0}); a.frame(); }
+    a.settle(.6);
+    check(W()->held() == 1 && std::fabs(W()->knot(1).x - .25) < .01 && std::fabs(W()->knot(1).y - .125) < .01, "a pulled knot stays in the hand (" + std::to_string(W()->knot(1).x) + ")");
+    check(W()->knot(2).x > .01 && W()->knot(2).x < .24, "its neighbour follows (" + std::to_string(W()->knot(2).x) + ")");
+    a.png("web-pulled.png");
+    d0 = W()->drawn;
+    a.app->pointer({PointerEvent::Up, c.x() + 40, c.y() - 20, 0, 1, 0});
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    double low = 0;
+    for (int i = 0; i < 90; ++i) { a.frame(); low = std::min(low, W()->knot(1).x); }
+    check(W()->held() < 0 && low < -.08, "let go, it swings to the other side (" + std::to_string(low) + ")");
+    const uint64_t n = W()->drawn - d0;
+    check(n > 20 && n <= 50, "at most 30 pictures a second (" + std::to_string(n) + ")");
+    a.app->pointer({PointerEvent::Move, 900, 300});  // under the pointer the beat goes on plucking it, as a preview
+    a.settle(12);
+    d0 = W()->drawn;  // (the hand's pull of .25 is gone; the beat's last pluck stands where the preview stopped)
+    a.settle(1);
+    check(W()->drawn == d0 && std::fabs(W()->knot(1).x) < .02, "and then all of it rests (" + std::to_string(W()->drawn - d0) + " pictures, " + std::to_string(W()->knot(1).x) + ")");
+    check(!a.song()->pauto.size(), "nothing was written");
+  }
+  {
+    const SkPoint c = at(3);  // (App::click waits until the knot is on its way back)
+    a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+    a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, c.x(), c.y(), 0, 1, 0});
+  }
+  double most = 0;
+  for (int i = 0; i < 60; ++i) { a.frame(); most = std::max(most, std::hypot(W()->knot(3).x, W()->knot(3).y)); }
+  check(most > .12 && W()->held() < 0, "a click plucks a knot (" + std::to_string(most) + ")");
+  a.settle(8);
+  // while the song records, a pull is written
+  const std::string id(mod().get("id").str());
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+  A->play(0);
+  a.settle(.4);
+  {
+    const SkPoint c = at(2);
+    std::vector<SkPoint> l;
+    for (int i = 0; i <= 12; ++i) l.push_back({c.x() - i * 3, c.y() + i});
+    drag(l);
+  }
+  a.settle(.5);
+  A->stop();
+  a.settle(.3);
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  auto& PA = a.song()->pauto;
+  auto lane = [&](const char* k) { const auto i = PA.find("m:ta:" + id + ":" + k); return i == PA.end() ? std::vector<song::Pt>() : i->second; };
+  check(lane("gk").size() >= 4 && lane("gx").size() >= 2 && lane("gy").size() >= 2, "a pull while the song records writes the hand in three lanes (" + std::to_string(lane("gk").size()) + ", " + std::to_string(lane("gx").size()) + ")");
+  if (lane("gk").size() >= 4) {
+    double top = 0;
+    for (auto& p : lane("gk")) top = std::max(top, p.v);
+    check(top == 3 / 16.0 && lane("gk").front().v == 0 && lane("gk").back().v == 0, "on the knot that was held, and nowhere before or after");
+    double low = 1;
+    for (auto& p : lane("gx")) low = std::min(low, p.v);
+    check(low < .42 && low > .3, "as far as it was pulled (" + std::to_string(low) + ")");
+  }
+  a.png("web-recorded.png");
+  a.song()->undo(); A->edited(true); a.settle();
+  check(!PA.size(), "one Undo takes the pull away");
+  A->play(0);
+  a.settle(2.2);
+  a.png("web-play.png");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.hi > .3, "the knob shows how far it goes");
+  A->stop();
+  a.settle(1);
+  // the outputs, the net, who plucks
+  hit(E(), "The knot this knob hangs on");
+  a.pick("Knot 6");
+  check(mod().get("routes").at(0).get("kn").num() == 5, "an output hangs on knot 6");
+  hit(E(), song::kWbValues[0].tip);
+  a.pick("Up and down");
+  check(mod().get("routes").at(0).get("at").str() == "y", "and follows it up and down");
+  hit(E(), "The net, and how it swings");
+  a.settle(1);
+  a.png("web-net.png");
+  hit(E(), "What the net is tied like");
+  a.png("web-nets.png");
+  a.pick("Net");
+  hit(E(), "How many knots the net has");
+  a.pick("16 knots");
+  check(mod().get("p").get("net").str() == "mesh" && num("num") == 16, "a net of sixteen knots");
+  check(E()->dial("sync") && E()->dial("sw") && E()->dial("ho") && E()->dial("wi"), "the net has its dials");
+  E()->setNote(*dev::modTime("web", "hz"), .5);
+  a.settle();
+  check(mod().get("p").get("syn").boolean() && num("sync") == .5, "a note length from the right-click menu is the net's own");
+  hit(E(), "Who plucks it");
+  hit(E(), "Who plucks the net besides your hand");
+  a.png("web-who.png");
+  a.pick("A sound plucks");
+  check(mod().get("p").get("by").str() == "s" && in(E(), "The track whose hits pluck the net"), "a sound plucks it, its track can be chosen");
+  a.settle(1);
+  a.png("web-plucks.png");
+  hit(E(), "The knobs it moves");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 16, "sixteen outputs (" + std::to_string(mod().get("routes").size()) + ")");
+  a.png("web-tab.png");
+  D->openModulators("f1");
+  a.settle();
+  for (const auto& [pre, name] : song::wbPresets()) {
+    hit(E(), "Ready-made webs. Your outputs stay as they are");
+    a.pick(name);
+    a.settle(.6);
+    a.png(("web-pre-" + pre + ".png").c_str());
+  }
+  check(mod().get("routes").size() == 16, "ready-made webs keep the outputs");
+  std::string err;
+  check(a.song()->save(out + "/web.421", err), "the song saves");
+  song::Song c;
+  check(c.open(out + "/web.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 16, "and opens again with all of it " + err);
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false, chain = false, sigil = false, weather = false;
+  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
@@ -2296,6 +2540,8 @@ int main(int argc, char** argv) {
     else if (std::string(argv[i]) == "--chain") chain = true;  // only the scrolling of the devices
     else if (std::string(argv[i]) == "--sigil") sigil = true;  // only the Sigil modulator
     else if (std::string(argv[i]) == "--weather") weather = true;  // only the Weather modulator
+    else if (std::string(argv[i]) == "--web") web = true;  // only the Web modulator
+    else if (std::string(argv[i]) == "--morph") morph = true;  // only the Morph pad
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -2312,9 +2558,11 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  if (sigil || weather) {
+  if (sigil || weather || web || morph) {
     if (sigil) testSigil(out, file);
     if (weather) testWeather(out, file);
+    if (web) testWeb(out, file);
+    if (morph) testMorph(out, file);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -3386,6 +3634,7 @@ int main(int argc, char** argv) {
   }
   if (gEngine <= 0) testSigil(out, file);
   if (gEngine <= 0) testWeather(out, file);
+  if (gEngine <= 0) testWeb(out, file);
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testPicTools(out);

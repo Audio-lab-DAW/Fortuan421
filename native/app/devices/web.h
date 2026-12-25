@@ -46,6 +46,7 @@ class WebField : public ui::View {
   double fBeat = 0, fSec = 0, fSetAt = -1, fLast = -1, fShown = -1, fUntil = -1;
   int fGrab = -1, fOver = -1;
   double fHx = 0, fHy = 0, fPluck = -1;         // fPluck: a click holds the knot out until then
+  int fOut = 0;  // steps a click has held its knot out
   SkPoint fFrom{0, 0};
   bool fPulled = false, fMoves = false;
 };

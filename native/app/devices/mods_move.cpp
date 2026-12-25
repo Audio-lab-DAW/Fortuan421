@@ -1,4 +1,4 @@
-// Fortuan Native: the controls of the Weather modulator, and what it shares with Web: ready-made settings, tabs, dials
+// Fortuan Native: the controls of the Weather, the Web and the Morph pad, and what they share: ready-made settings, tabs, dials
 // from the list of knobs (song/mod_dials.h), one row per output, and a hand in the picture that moves dials (ModulatorsView::pull).
 #include <algorithm>
 #include <cmath>
@@ -272,6 +272,234 @@ void ModulatorsView::weatherNow() {
   const Value m = fMods.at((size_t)fSel);
   const bool off = song::modOff(m);
   for (size_t i = 0; i < fDepths.size(); ++i) fDepths[i]->setNow(off ? 0 : fWeather->value((int)i), !al::weather::oneWay(song::wtOut(m, i).at));
+}
+
+// ---------------------------------------------------------------- Web
+// The net on the left. Beside it the knobs its knots move, the net itself, or who plucks it.
+void ModulatorsView::buildWeb() {
+  const Value m = fMods.at((size_t)fSel), P = m.get("p");
+  const std::string tab = P.get("tab").str() == "w" ? "w" : P.get("tab").str() == "p" ? "p" : "o";
+  const int n = song::wbKnots(P);
+  View* all = fBody->add<View>();
+  all->row().gap(8).alignItems(3).height(fIn ? 162.f : 136.f);
+  fWeb = all->add<WebField>(fIn ? 160.f : 134.f);
+  fWeb->setMod(m);
+  for (size_t i = 0; i < m.get("routes").size(); ++i) fWeb->names.push_back(knobName(std::string(m.get("routes").at(i).get("pid").str())));
+  fWeb->onMove = [this] { webNow(); };
+  // the hand itself goes to the engine at once (al::web::desk); here it is only written, as three lanes
+  fWeb->onPull = [this](int knot, double x, double y, int phase) {
+    if (phase == 0) fPulls = pullKnobs && pullKnobs({dialPid("gk"), dialPid("gx"), dialPid("gy")});
+    if (!fPulls || !touch) return;
+    const double k = (knot + 1) / 16.0, X = x * .5 + .5, Y = y * .5 + .5;
+    auto all = [&](double a, double b, double c, int ph) { touch(dialPid("gx"), b, ph); touch(dialPid("gy"), c, ph); touch(dialPid("gk"), a, ph); };
+    if (phase == 0) all(0, X, Y, 0);
+    if (phase < 2) all(k, X, Y, 1); else { all(0, X, Y, 2); fPulls = false; }
+  };
+  View* box = all->add<View>();
+  box->gap(5).grow(1).shrink(1);
+  Side s{this, m, P, "web", colorOf(m), box};
+  s.head(song::wbPresets(), song::wbWith, "Ready-made webs. Your outputs stay as they are", tab,
+         {{"o", "Outputs", "The knobs it moves"}, {"w", "Net", "The net, and how it swings"}, {"p", "Plucks", "Who plucks it"}});
+  const bool syn = num(P, "syn", 1) != 0;
+  const std::string by(P.get("by").str());
+  if (tab == "w") {
+    s.dials({{syn ? "sync" : "hz", "Swing", "how long the net takes to swing out and back once"},
+             {"sw", nullptr, "how many times it swings until it rests"},
+             {"ho", nullptr, "how much a knot pulls its neighbours along. At 0 every knot swings alone"},
+             {"wi", nullptr, "a wind from the left that keeps the net moving while the song plays"},
+             {"amt", nullptr, "how far all its knobs move"}});
+    View* r = s.row();
+    r->wrap();
+    auto* t = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
+    t->setOn(syn);
+    t->tip = "In time: a swing is a note length, and every bar of the song always moves the same. Free: a speed in Hz";
+    const int kind = song::wbKind(P);
+    s.list(r, song::kWbNets[kind].name, "What the net is tied like", [this, kind] {
+      std::vector<Choice> o;
+      for (int k = 0; k < al::web::KINDS; ++k) o.push_back({song::kWbNets[k].name, song::kWbNets[k].tip, [this, k] { setP("net", Value::str(song::kWbNets[k].id)); later(); }, k == kind});
+      return o;
+    });
+    s.list(r, std::to_string(n) + " knots", "How many knots the net has", [this, n] {
+      std::vector<Choice> o;
+      for (int k = 3; k <= al::web::MOST; ++k) o.push_back({std::to_string(k) + " knots", "", [this, k] { setP("num", Value::num(k)); later(); }, k == n});
+      return o;
+    });
+  } else if (tab == "p") {
+    s.dials({{"pl", nullptr, "how hard a pluck throws a knot"}, {"gx", nullptr, "the recorded hand: how far it pulls to the side"},
+             {"gy", nullptr, "the recorded hand: how far it pulls up or down"}, {"gk", nullptr, "the recorded hand: the knot it holds, 0 for none"}});
+    View* r = s.row();
+    r->wrap();
+    const double pg = num(P, "pg", 0);
+    static const std::pair<const char*, double> kPlucks[] = {{"Every 8 bars", 32}, {"Every 4 bars", 16}, {"Every 2 bars", 8}, {"Every bar", 4}, {"Every 1/2", 2}, {"Every 1/4", 1}, {"Every 1/8", .5}};
+    std::string word = by == "n" ? "Notes pluck" : by == "s" ? "A sound plucks" : "Only the hand";
+    if (by == "g") for (auto& [name, b] : kPlucks) if (std::fabs(b - pg) < 1e-6) word = name;
+    auto with = [this](const char* who, double grid) {
+      return [this, who, grid] {
+        const Value now = fMods.at((size_t)fSel);
+        put(fm::objWith(now, fm::key("p"), fm::objWith(fm::objWith(now.get("p"), fm::key("by"), Value::str(who)), fm::key("pg"), Value::num(grid))));
+        later();
+      };
+    };
+    s.list(r, word, "Who plucks the net besides your hand", [with, by, pg] {
+      std::vector<Choice> o{{"Only the hand", "", with("g", 0), by == "g" && pg <= 0}};
+      for (auto& [name, b] : kPlucks) o.push_back({name, "", with("g", b), by == "g" && std::fabs(b - pg) < 1e-6});
+      o.push_back({"Notes pluck", "Every note on this track", with("n", 0), by == "n"});
+      o.push_back({"A sound plucks", "Every hit of a track, a kick for example", with("s", 0), by == "s"});
+      return o;
+    });
+    const int pk = std::clamp((int)std::lround(num(P, "pk", -1)), -1, n - 1);
+    s.list(r, pk < 0 ? "Each knot in turn" : "Knot " + std::to_string(pk + 1), "Which knot is plucked", [this, n, pk] {
+      std::vector<Choice> o{{"Each knot in turn", "", [this] { setP("pk", Value::num(-1)); later(); }, pk < 0}};
+      for (int k = 0; k < n; ++k) o.push_back({"Knot " + std::to_string(k + 1), "", [this, k] { setP("pk", Value::num(k)); later(); }, k == pk});
+      return o;
+    });
+    if (by == "s") {
+      std::string src = "this track";
+      if (tracks) { const Value T = tracks(); for (size_t i = 0; i < T.size(); ++i) if (!P.get("src").str().empty() && T.at(i).get("id").str() == P.get("src").str()) src = std::string(T.at(i).get("name").str()); }
+      auto* sb = r->add<Button>("Plucked by: " + src + kArrow);
+      sb->tip = "The track whose hits pluck the net";
+      sb->onClick = [this, sb] { const SkRect q = sb->winRect(); if (window()) openMenu(*window(), sources(), {q.left(), q.bottom() + 2}); };
+    }
+  } else {
+    s.outputs("No outputs yet. Add one, then click any knob in the devices. That knob then hangs on a knot.", song::kWbOutputs, false, [&](View* row, size_t i) {
+      const song::WbOut out = song::wbOut(m, i);
+      const int kn = std::min(out.kn, n - 1);
+      s.list(row, "Knot " + std::to_string(kn + 1), "The knot this knob hangs on", [this, i, n, kn] {
+        std::vector<Choice> o;
+        for (int k = 0; k < n; ++k) o.push_back({"Knot " + std::to_string(k + 1), "", [this, i, k] { setRoute(i, "kn", Value::num(k)); later(); }, k == kn});
+        return o;
+      })->width(76);
+      s.list(row, song::kWbValues[out.at].name, song::kWbValues[out.at].tip, [this, i, at = out.at] {
+        std::vector<Choice> o;
+        for (int k = 0; k < al::web::VALUES; ++k) o.push_back({song::kWbValues[k].name, song::kWbValues[k].tip, [this, i, k] { setRoute(i, "at", Value::str(song::kWbValues[k].id)); later(); }, k == at});
+        return o;
+      })->width(112);
+    });
+  }
+  webNow();
+}
+
+void ModulatorsView::webNow() {
+  if (!fWeb || fSel >= count()) return;
+  const Value m = fMods.at((size_t)fSel);
+  const bool off = song::modOff(m);
+  for (size_t i = 0; i < fDepths.size(); ++i) fDepths[i]->setNow(off ? 0 : fWeb->value((int)i), !al::web::oneWay(song::wbOut(m, i).at));
+}
+
+// ---------------------------------------------------------------- Morph pad
+// The pad on the left. Beside it what fills it, its dials, and one row per dot.
+void ModulatorsView::buildMorph() {
+  const Value m = fMods.at((size_t)fSel), P = m.get("p"), dots = P.get("dots");
+  const std::string id(m.get("id").str());
+  View* all = fBody->add<View>();
+  all->row().gap(8).alignItems(3).height(fIn ? 162.f : 136.f);
+  fMorph = all->add<MorphField>(fIn ? 160.f : 134.f);
+  fMorph->setMod(m);
+  auto keep = [this, id](int dot, double x, double y, double fx, double fy) {
+    if (!editTrack) return;
+    if (dot < 0 && fMods.at((size_t)fSel).get("p").get("dots").size() >= song::kMpDots) {
+      if (window()) window()->notify("The pad has five dots, the most it can hold. Right-click one to store this sound there.");
+      return;
+    }
+    editTrack("Morph pad", [=](const Value& T, int t) { return song::mpStore(T, t, id, dot, x, y, fx, fy); });
+  };
+  auto rename = [this](int dot) {
+    if (!askName) return;
+    const std::string now(fMods.at((size_t)fSel).get("p").get("dots").at((size_t)dot).get("name").str());
+    askName("Name of the dot", now, [this, dot](const std::string& to) {
+      if (to.empty() || fSel >= count()) return;
+      const Value one = fMods.at((size_t)fSel);
+      if (!song::isMp(one)) return;
+      put(fm::objWith(one, fm::key("p"), song::mpDotSet(one.get("p"), (size_t)dot, "name", Value::str(to.substr(0, 24)))));
+      later();
+    });
+  };
+  auto drop = [this, id](int dot) { if (editTrack) editTrack("Remove a dot", [=](const Value& T, int t) { return song::mpWithout(T.at((size_t)t), id, (size_t)dot); }); };
+  fMorph->onFinger = [this](double x, double y, int phase) { pull({{"px", x}, {"py", y}}, phase); };
+  fMorph->onDot = [this](int k, double x, double y) {
+    const Value now = fMods.at((size_t)fSel);
+    auto r = [](double v) { return Value::num(std::round(v * 1e4) / 1e4); };
+    put(fm::objWith(now, fm::key("p"), song::mpDotSet(song::mpDotSet(now.get("p"), (size_t)k, "x", r(x)), (size_t)k, "y", r(y))));
+  };
+  fMorph->onKeep = keep;
+  fMorph->onMenu = [this, keep, rename, drop](int k, SkPoint at) {
+    if (!window()) return;
+    const SkPoint f = fMorph->finger();
+    std::vector<ui::MenuItem> o;
+    if (k < 0) {
+      double x, y;
+      fMorph->toPad(at, x, y);
+      o.push_back({"Keep this sound as a dot here", [=] { keep(-1, x, y, f.x(), f.y()); }});
+    } else {
+      o.push_back({"Store this sound here", [=] { keep(k, 0, 0, f.x(), f.y()); }});
+      o.push_back({"Rename", [=] { rename(k); }});
+      ui::MenuItem d{"Remove", [=] { drop(k); }};
+      d.danger = true;
+      o.push_back(std::move(d));
+    }
+    const SkRect r = fMorph->winRect();
+    openMenu(*window(), std::move(o), {r.left() + at.x(), r.top() + at.y()});
+  };
+  View* box = all->add<View>();
+  box->gap(5).grow(1).shrink(1);
+  Side s{this, m, P, "morph", colorOf(m), box};
+  View* top = s.row();
+  s.list(top, "Fill the pad", "Five dots at once: from the device's own presets, or variations of the sound as it is now", [this, id] {
+    std::vector<Choice> o;
+    for (auto& [key, name, tip] : song::mpFills())
+      o.push_back({name, tip, [this, id, key = key] { if (editTrack) editTrack("Fill the Morph pad", [=](const Value& T, int t) { return song::mpFill(T, t, id, key); }); }, false});
+    return o;
+  });
+  auto* k = top->add<Button>("Keep this sound", [this, keep] {
+    // a free place: where the finger is, or the corner with the most room
+    const Value p = fMods.at((size_t)fSel).get("p");
+    const al::morph::Pad D = song::mpPad(p);
+    const SkPoint f = fMorph->finger();
+    double bx = f.x(), by = f.y();
+    auto room = [&](double x, double y) { double d = 9; for (int i = 0; i < D.n; ++i) d = std::min(d, std::hypot(x - D.x[i], y - D.y[i])); return d; };
+    if (room(bx, by) < .12)
+      for (auto [x, y] : {std::pair<double, double>{.12, .85}, {.88, .85}, {.88, .15}, {.12, .15}, {.5, .5}}) if (room(x, y) > room(bx, by) + 1e-9) { bx = x; by = y; }
+    keep(-1, bx, by, f.x(), f.y());
+  });
+  k->tip = "The device as it sounds now becomes a dot. Turn its dials, press here again, and the finger glides between the two";
+  if (!fIn) {
+    top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
+    top->add<View>()->grow(1);
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+  }
+  s.dials({{"px", "Across", "the finger from left to right. A lane or another modulator can move it"},
+           {"py", "Up", "the finger from the bottom to the top. A lane or another modulator can move it"},
+           {"amt", nullptr, "how far the pad moves the device. At 0 it stands at its own settings"}});
+  View* rows = box->add<View>();
+  rows->row().wrap().gap(4).alignItems(1);
+  for (size_t i = 0; i < dots.size(); ++i) {
+    auto* b = rows->add<Button>(std::string(dots.at(i).get("name").str()), [this, i] {
+      const al::morph::Pad D = song::mpPad(fMods.at((size_t)fSel).get("p"));
+      if ((int)i >= D.n) return;
+      const SkPoint f = fMorph->finger();
+      pull({{"px", f.x()}, {"py", f.y()}}, 0);
+      pull({{"px", D.x[i]}, {"py", D.y[i]}}, 1);
+      pull({{"px", D.x[i]}, {"py", D.y[i]}}, 2);
+    });
+    b->label()->colorFn = [c = morphColor((int)i)](const Theme&) { return c; };
+    b->label()->refresh();
+    b->tip = "Go to this dot. Right-click it on the pad to store, rename or remove it";
+  }
+  const size_t n = m.get("routes").size();
+  if (dots.size() > 1) rows->add<Label>(n == 1 ? "1 dial moves" : std::to_string(n) + " dials move", 1, Label::Lab);
+  morphNow();
+}
+
+void ModulatorsView::morphNow() {
+  if (!fMorph || fSel >= count()) return;
+  auto at = [&](const char* k) {
+    const Dial* d = dial(k);
+    if (!d) return .5;
+    const ui::DialLook& l = d->look();
+    const double base = l.lane && l.on ? l.v : d->value();
+    return std::clamp(base + (l.mod && (l.live || l.shown) ? l.now : 0), 0.0, 1.0);
+  };
+  fMorph->setFinger(at("px"), at("py"));
 }
 
 }  // namespace fn::dev
