@@ -340,6 +340,10 @@ const Line kLines[] = {
      " || Matrix> Macros: m1* m2* m3* m4*"
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
+    // ---- creative devices, group Time
+    {"abac", false,
+     "Echo > Steps: c:step c:split / slide! + rep* width* | ~Output: mix*"
+     " || Beads > Low: b0= b1= b2= b3= | High: b4= b5= b6= b7="},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det= | Filter: cutoff! + res* | Envelope: a ^ d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det= | Filter: cutoff! + res* | Envelope: a ^ d / s r | ~Output: gain*"},

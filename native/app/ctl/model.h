@@ -87,6 +87,9 @@ class Model {
   virtual void setArm(int i, bool on) = 0;
   virtual void setMute(int i, bool on) = 0;
   virtual void setSolo(int i, bool on) = 0;
+  // a Solo or record button pressed: one track at a time, as the settings say. other = with Shift, the other way round
+  virtual void pressSolo(int i, bool /*other*/) { setSolo(i, !tracks()[(size_t)i].solo); }
+  virtual void pressArm(int i, bool /*other*/) { setArm(i, !tracks()[(size_t)i].arm); }
   virtual void newTrack() {}                 // New: an instrument track after the selected one (inside its group)
 
   // ---- parameters (one id space with MIDI learn and automation)

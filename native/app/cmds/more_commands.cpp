@@ -501,7 +501,8 @@ void installMoreCommands(AppCore& app) {
       if (s->editTime(2, x->start, x->start + x->len)) a->edited(true);
     }));
   C("track.mute", "Mute the selected track", "Edit", "mute track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "mute"); }));
-  C("track.solo", "Solo the selected track", "Edit", "solo track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "solo"); }));
+  C("track.solo", "Solo the selected track", "Edit", "solo track", S([](ui::ArrangeScreen* a, song::Song*) { a->pressFlag(ui::ArrangeScreen::Flag::Solo, selTracks(a)); }));
+  C("track.soloOther", "Solo the selected track: add it, or only it", "Edit", "solo together several more exclusive opposite", S([](ui::ArrangeScreen* a, song::Song*) { a->pressFlag(ui::ArrangeScreen::Flag::Solo, selTracks(a), true); }));
   C("track.soloOnly", "Solo only the selected tracks, and back", "Edit", "solo exclusive alone only this track", S([](ui::ArrangeScreen* a, song::Song*) { a->soloOnly(selTracks(a)); }));
   C("track.clearSolos", "Clear every solo", "Edit", "solo off unsolo all tracks", S([](ui::ArrangeScreen* a, song::Song*) { a->clearSolos(); }));
   C("track.group", "Group the selected tracks", "Edit", "group folder bus", S([ap](ui::ArrangeScreen* a, song::Song* s) {
@@ -678,6 +679,8 @@ void installMoreCommands(AppCore& app) {
   C("fx.fila.add", "Add Filament to the selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to the selected track", "Insert", "lattice", fxAdd("latt"));
   C("fx.prism.add", "Add Prism to the selected track", "Insert", "prism", fxAdd("prism"));
+  // creative devices, group Time
+  C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {

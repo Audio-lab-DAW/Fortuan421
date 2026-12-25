@@ -36,6 +36,8 @@ class SongModel : public Model {
   void setArm(int i, bool on) override;
   void setMute(int i, bool on) override;
   void setSolo(int i, bool on) override;
+  void pressSolo(int i, bool other) override;
+  void pressArm(int i, bool other) override;
   void newTrack() override;
   CParam param(const std::string& id) override;
   void setParam(const std::string& id, double norm) override;
