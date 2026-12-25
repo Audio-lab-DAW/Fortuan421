@@ -11,6 +11,7 @@ static const FxCat kFxCats[] = {
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
   {"Stereo & utility", {"ftrot", "sdly"}},
   {"More", {"prism"}},
+  {"Spectrum", {"tala"}},  // G3, 25 Dec 2026
 };
 static const FxDef kFxDefs[] = {
   {"afilt", "Auto Filter", "AutoFlt", {}},

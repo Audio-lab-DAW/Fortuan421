@@ -442,6 +442,25 @@ def _snps():
     return out
 P["snps"] = _snps()
 
+# ---- G3 spectrum (25 Dec 2026)
+def _tala():
+    """the sound going in as a grey outline, laid again out of tiles"""
+    lv = [3, 5, 4, 2, 4, 6, 5, 3, 2, 4, 3]
+    top = [(6 + i * 9.2, BASE - v * 8.2 - 1.5) for i, v in enumerate(lv)]
+    curve = f"M2 {n(BASE - 14)}" + "".join(f"Q{n(x)} {n(y)} {n(x + 4.6)} {n((y + top[min(i + 1, len(top) - 1)][1]) / 2)}" for i, (x, y) in enumerate(top))
+    out, r = [], Rnd(5)
+    for i, v in enumerate(lv):
+        for k in range(v):
+            x, y = 2 + i * 9.2, BASE - (k + 1) * 8.2
+            out.append(R(x, y, 7.8, 7.4, C, .35 + .11 * k))
+            q = int(r() * 3)
+            if q == 0: out.append(F(f"M{n(x)} {n(y)}h5a5 5 0 0 1 -5 5z", INK, .75))
+            elif q == 1: out.append(F(poly([(x + 3.9, y + .8), (x + 6.8, y + 3.7), (x + 3.9, y + 6.6), (x + 1, y + 3.7)]) + "Z", INK, .75))
+            else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
+    return out + [S(curve, 1.6, GHOST)]
+P["tala"] = _tala()
+# ---- end G3
+
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
 def lf(d, col=0, a=1.0): return (0, col, a, 0, d)
@@ -526,6 +545,8 @@ L = {
     "nlfo": [ls("M3 12c1.8-7.5 4.4-7.5 6.2 0s4.4 7.5 6.2 0", 2.6), ld(19.5, 12, 2.2, 1)],
     "sing": [lf("M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z"), ls("M6 11a6 6 0 0 0 12 0M12 17v4", 2.2)],
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
+    # G3 spectrum
+    "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""The spectrum devices of 25 Dec 2026 (Talavera, Chimera, Dune): their built-in sounds, dials and presets.
+
+    python3 tools/native-lab/creative_spectrum.py
+
+Writes native/engine/core/tala_sets.inc (Talavera's tile sets: presets of our own instruments, with the notes that are
+played) and puts the devices into native/app/devices/catalog.json. Run it again after a change; it replaces its own entries only.
+"""
+import json
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CATALOG = os.path.join(ROOT, 'native/app/devices/catalog.json')
+
+# ---- Talavera's tile sets: instrument, preset, notes, seconds per note
+SETS = {
+'bells': [
+    ('fm6','bell',[60,67,72,79,86,93],1.0),
+    ('fm6','m_crystal',[64,71,76,84],1.0),
+    ('perc','glock',[72,77,81,88],.7),
+    ('rmat','churchbell',[48,55,62],1.6),
+    ('perc','crystal',[69,74,83],.9),
+    ('mlth','glasschimes',[65,70,78,90],.9),
+    ('perc','m_triangle',[84],.8),
+    ('fm6','m_musicbox',[67,73,80,87],.6)],
+'choir': [
+    ('venom','p_choir',[48,55,60,64,67,72],1.5),
+    ('growl','m_vox',[50,57,62,69],1.0),
+    ('growl','oo2ah',[45,52],1.6),
+    ('plant','choirpad',[53,58,65,70],1.4),
+    ('fila','m_airpad',[60,67],1.3),
+    ('growl','m_choir',[47,54,61,66],1.2)],
+'growls': [
+    ('growl','yoi',[33,38,45],1.0),
+    ('growl','robot',[36,41,48],1.0),
+    ('growl','talkbox',[43,52,60],.9),
+    ('venom','b_formant',[31,40],1.0),
+    ('growl','tear',[35,47],1.0),
+    ('venom','b_metal',[29,42],.9),
+    ('growl','neuro',[33,45],1.0),
+    ('acid','squelch',[34,39,46,51],.6),
+    ('growl','screech',[50,57],.8)],
+'drums': [
+    ('kick',p,[36],.45) for p in ('n_909','psyzap','house','t808k')]+[('zsnare',p,[38],.35) for p in ('t909','n_909','jungle','brush','rim')]+[('zclap',p,[39],.35) for p in ('c909','snap')]+[('zhat',p,[42],.25) for p in ('c909','tick','psyc','shk','trap')]+[('zhat','o909',[42],.5),
+    ('zhat','ride',[42],.6)]+[('ztom',p,[41,48],.4) for p in ('t808','bongo','conga','timb')]+[('perc',p,[60,67],.25) for p in ('block','clave')]+[('perc','m_cowbell',[62],.3),
+    ('latt','m_tamb',[60],.4)],
+'strings': [
+    ('fila','bowedcello',[36,43,48,53],1.5),
+    ('fila','m_violin',[57,62,69,76],1.3),
+    ('fila','m_section',[48,55,60,67],1.4),
+    ('fila','glassbow',[64,72],1.4),
+    ('fila','m_bridge',[50,59],1.2)],
+'plucks': [
+    ('fila','nylonpluck',[40,47,52,59,64,71],.8),
+    ('rmat','m_harp',[55,62,69,76],.8),
+    ('fila','steelharp',[43,57,66,74],.8),
+    ('pno','studiogrand',[36,48,53,60,67,77,84],.8),
+    ('perc','m_koto',[58,65,72],.7),
+    ('fila','m_pizz',[45,56,63],.5)],
+'wood': [
+    ('perc','marimba',[45,52,57,64,69,76],.6),
+    ('perc','xylo',[72,79,84,91],.4),
+    ('perc','block',[60,66,72],.3),
+    ('perc','logdrum',[40,47,55],.5),
+    ('perc','m_balafon',[50,59,66,74],.5),
+    ('perc','clave',[78],.3),
+    ('rmat','woodblock',[62,70],.35),
+    ('mlth','woodenbox',[43,53],.5),
+    ('perc','psyblip',[60,72],.3)],
+'metal': [
+    ('latt','springplate',[40,52],1.4),
+    ('latt','clangplate',[45,57],1.2),
+    ('latt','chainhit',[50,62],.9),
+    ('mlth','m_slam',[45],1.2),
+    ('rmat','m_anvil',[55,67],.8),
+    ('rmat','m_lid',[50],.9),
+    ('latt','m_cymbal',[60],1.4),
+    ('fm6','metal',[48,60],.8),
+    ('rmat','psymetaltick',[72,84],.4),
+    ('rmat','gongbloom',[38],2.),
+    ('mlth','springrattle',[52],1.2)],
+'creatures': [
+    ('growl','door',[45,52],1.2),
+    ('growl','chair',[40,50],1.2),
+    ('growl','rubber',[55,64],1.0),
+    ('growl','foghorn',[33],1.4),
+    ('growl','forest',[43,55],1.0),
+    ('venom','f_alien',[50,62],1.4),
+    ('growl','m_whistle',[69,76],.9),
+    ('growl','m_scrape',[45],1.0),
+    ('acid','zap',[57,69],.6),
+    ('growl','m_alarm',[60],1.0)],
+'air': [
+    ('fila','breathflute',[60,67,72,79],1.2),
+    ('rmat','m_bottle',[53,60,65],1.0),
+    ('mlth','breathtube',[48,55,64],1.2),
+    ('rmat','m_windbell',[60,72],1.4),
+    ('plant','air',[60],1.6),
+    ('mlth','m_flute',[62,74],1.1),
+    ('sampler','rain',[60],1.4),
+    ('fila','m_panflute',[69,76],1.0)],
+}
+
+PITCHED = {'bells', 'choir', 'growls', 'strings', 'plucks', 'wood', 'metal', 'creatures', 'air'}
+
+
+def write_sets():
+    out = ['// Made by tools/native-lab/creative_spectrum.py: Talavera\'s built-in tile sets. {set, pitched, instrument, seconds per note,',
+           '// notes, how many, the preset}', '']
+    presets = json.load(open(os.path.join(ROOT, 'native/app/devices/inst_presets.json'), encoding='utf-8'))
+    for name, parts in SETS.items():
+        for typ, pre, notes, sec in parts:
+            p = next(q for q in presets[typ]['list'] if q['id'] == pre)['p']
+            js = json.dumps(p, separators=(',', ':'), ensure_ascii=True)
+            out.append('{"%s", %s, "%s", %.2ff, {%s}, %d, R"~(%s)~"},' % (name, 'true' if name in PITCHED else 'false', typ, sec,
+                       ', '.join(str(n) for n in notes), len(notes), js))
+    path = os.path.join(ROOT, 'native/engine/core/tala_sets.inc')
+    open(path, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+    print('tala_sets.inc:', sum(len(x) for x in out), 'bytes')
+
+
+
+# ---- the devices in the catalog. dial: key, label, lowest, highest, start, unit, 1 = logarithmic
+def dial(k, label, lo, hi, start, unit, log=0):
+    return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, start, unit, log]}
+
+
+def pick(k, label, *opts):
+    return {'chk': False, 'k': k, 'l': label, 'o': [list(o) for o in opts]}
+
+
+NOTE_NAMES = ['C', 'C\u266f', 'D', 'D\u266f', 'E', 'F', 'F\u266f', 'G', 'G\u266f', 'A', 'A\u266f', 'B']
+
+
+def notes_from(cat):
+    """the four choices of song_notes.h, as Keystone has them"""
+    k = next(d for d in cat['fx'] if d['type'] == 'kstone')
+    scale = next(c for c in k['sel'] if c['k'] == 'scale')
+    return [pick('src', 'Notes from', ('song', 'Song key'), ('scale', 'Own scale'), ('chords', 'Chord lane'), ('track', 'MIDI track')),
+            pick('root', 'Root', *[(str(i), n) for i, n in enumerate(NOTE_NAMES)]), scale, pick('srcT', 'MIDI track', ('', 'Pick a track'))]
+
+
+TALAVERA = dict(size=80, layers=4, faith=100, stick=40, rhythm=100, pitch=0, rev=0, keep=0, width=100, seed=1, mix=100,
+                tiles='bells', own='', tune='follow', src='song', root='0', scale='minor', srcT='', sync='off', resp='best')
+TALAVERA_PRESETS = [
+    ('glassdrums', 'Drums|Drums of glass', dict(tiles='bells', size=60, layers=3, stick=10, keep=90, pitch=12)),
+    ('kitchen', 'Drums|Kitchen percussion', dict(tiles='metal', size=70, layers=2, stick=5, keep=70, faith=80)),
+    ('woodkit', 'Drums|Carved out of wood', dict(tiles='wood', size=110, layers=2, stick=0, keep=60)),
+    ('otherkit', 'Drums|Another drummer', dict(tiles='drums', size=140, layers=3, stick=20)),
+    ('choir', 'Voices|The choir takes over', dict(tiles='choir', size=130, layers=5, stick=70, tune='key')),
+    ('beast', 'Voices|Beast in the loop', dict(tiles='growls', size=90, layers=3, stick=35, keep=110)),
+    ('kicks', 'Voices|Choir of kicks', dict(tiles='drums', size=45, layers=6, stick=0, rhythm=70, width=130)),
+    ('carillon', 'Melody|Carillon', dict(tiles='bells', size=170, layers=4, stick=75, tune='key', pitch=12, width=75)),
+    ('bowed', 'Melody|Bowed by many', dict(tiles='strings', size=200, layers=6, stick=90, tune='key', width=130)),
+    ('harpdust', 'Melody|Harp dust', dict(tiles='plucks', size=48, layers=4, stick=0, pitch=12, width=110)),
+    ('pipes', 'Melody|Wind in the pipes', dict(tiles='air', size=150, layers=4, stick=60, tune='key')),
+    ('puzzle', 'Strange|Wrong puzzle', dict(tiles='creatures', size=120, layers=2, stick=0, faith=25, sync='1/16')),
+    ('backwards', 'Strange|Laid backwards', dict(tiles='bells', size=220, layers=3, stick=0, rev=100, rhythm=60, width=70)),
+    ('scrapyard', 'Strange|Scrapyard in eighths', dict(tiles='metal', sync='1/8', layers=2, stick=0, faith=60, rhythm=75)),
+    ('memory', 'Strange|Its own memory', dict(tiles='self', size=55, layers=3, stick=10, faith=85, rhythm=80)),
+    ('finegrout', 'Subtle|Fine grout', dict(tiles='strings', size=30, layers=5, stick=30, mix=60)),
+    ('veil', 'Subtle|Choir behind it', dict(tiles='choir', size=160, layers=4, stick=80, tune='key', pitch=12, width=150, mix=32)),
+    ('live', 'Subtle|Quick hands', dict(tiles='plucks', size=60, layers=3, stick=20, resp='quick', mix=80, keep=100)),
+]
+
+
+def talavera(cat):
+    return {
+        'color': '#3f6fd8', 'desc': 'Lays the sound again out of small pieces of other sounds: bells, a choir, growls, your own files, another track',
+        'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Talavera',
+        'p': [dial('size', 'Tile size', 25, 400, 80, 'ms', 1), dial('layers', 'Layers', 1, 6, 4, 'n'), dial('faith', 'Faithful', 0, 100, 100, '%'),
+              dial('stick', 'Sticky', 0, 100, 40, '%'), dial('rhythm', 'Rhythm', 0, 100, 100, '%'), dial('pitch', 'Pitch', -24, 24, 0, 'st'),
+              dial('rev', 'Backwards', 0, 100, 0, '%'), dial('keep', 'Keep lows', 0, 600, 0, 'Hz'), dial('width', 'Width', 0, 150, 100, '%'),
+              dial('seed', 'Dice', 0, 99, 1, 'n'), dial('mix', 'Mix', 0, 100, 100, '%')],
+        'sel': [pick('tiles', 'Tiles', ('bells', 'Bells'), ('choir', 'Choir'), ('growls', 'Growls'), ('drums', 'Drums'), ('strings', 'Strings'),
+                     ('plucks', 'Plucks'), ('wood', 'Wood'), ('metal', 'Metal'), ('creatures', 'Creatures'), ('air', 'Air'),
+                     ('own', 'My sounds'), ('track', 'Another track'), ('self', 'Its own past')),
+                pick('own', 'My sounds', ('', 'Pick sounds')),
+                pick('tune', 'Tuning', ('follow', 'Follows the sound'), ('key', 'In key'), ('off', 'As they are'))] + notes_from(cat) +
+               [pick('sync', 'Beat', ('off', 'Free'), ('1/64', '1/64'), ('1/32', '1/32'), ('1/24', '1/16 T'), ('1/16', '1/16'), ('1/12', '1/8 T'), ('1/8', '1/8'), ('1/4', '1/4')),
+                pick('resp', 'Response', ('best', 'Best (55 ms)'), ('quick', 'Quick (32 ms)'))],
+        'presets': [{'id': i, 'name': n, 'v': {**TALAVERA, **v}} for i, n, v in TALAVERA_PRESETS],
+        'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'choir'}
+
+
+def write_catalog():
+    text = open(CATALOG, encoding='utf-8').read()
+    cat = json.loads(text)
+    for d in (talavera(cat),):
+        at = [i for i, x in enumerate(cat['fx']) if x['type'] == d['type']]
+        if at:
+            cat['fx'][at[0]] = d
+        else:
+            cat['fx'].append(d)
+    new = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
+    if new != text:
+        open(CATALOG, 'w', encoding='utf-8').write(new)
+    print('catalog.json:', 'the same' if new == text else 'written')
+
+
+if __name__ == '__main__':
+    write_sets()
+    write_catalog()

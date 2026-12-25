@@ -2152,6 +2152,56 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
   if (!items.empty()) openMenu(*window(), std::move(items), at);
 }
 
+// ---- Talavera's own sounds
+static std::vector<std::string> commaList(const std::string& s) {
+  std::vector<std::string> o;
+  for (size_t i = 0; i < s.size();) {
+    const size_t e = std::min(s.find(',', i), s.size());
+    if (e > i) o.push_back(s.substr(i, e - i));
+    i = e + 1;
+  }
+  return o;
+}
+
+void DevicePanel::soundsMenu(const ChoiceDef* ch, SkPoint at) {
+  if (!window()) return;
+  const std::vector<std::string> has = commaList(fS.s[ch->k]);
+  auto put = [this, ch](const std::vector<std::string>& ids) {
+    std::string s;
+    for (const std::string& i : ids) s += (s.empty() ? "" : ",") + i;
+    fS.s[ch->k] = s;
+    if (!s.empty()) fS.s["tiles"] = "own";
+    fS.preset.clear();
+    sync();
+    emit("c:" + ch->k);
+  };
+  std::vector<ui::MenuItem> items;
+  if (fHost && fHost->loadSample) items.push_back({"Load a file\xE2\x80\xA6", [this, put, has] {
+    fHost->loadSample([put, has](const std::string& id) { if (id.empty()) return; auto v = has; if (std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id); put(v); });
+  }});
+  if (fHost && fHost->samples) {
+    const auto all = fHost->samples();
+    if (!all.empty()) items.push_back(ui::MenuItem{"-"});
+    for (const auto& [id, name] : all) {
+      const bool in = std::find(has.begin(), has.end(), id) != has.end();
+      ui::MenuItem m{name, [put, has, id = id, in] { auto v = has; if (in) std::erase(v, id); else v.push_back(id); put(v); }};
+      m.check = true;
+      m.checked = in;
+      items.push_back(std::move(m));
+    }
+  }
+  if (!has.empty()) { items.push_back(ui::MenuItem{"-"}); items.push_back({"Take all out", [put] { put({}); }}); }
+  if (!items.empty()) openMenu(*window(), std::move(items), at);
+}
+
+void DevicePanel::tilesPicked(const std::string& key) {
+  if (fD.type != "tala" || fD.inst || key != "c:tiles" || !window()) return;
+  const std::string t = fS.s["tiles"];
+  if (t == "track" && fS.keySrc.empty() && fKeyBtn && fHost && fHost->sidechainMenu) sidechainMenu();
+  if (t == "own" && fS.s["own"].empty())
+    for (auto& [k, b] : fChoices) if (k == "own") if (const ChoiceDef* ch = fD.choice(k)) { const SkRect r = b->winRect(); soundsMenu(ch, {r.left(), r.bottom() + 2}); }
+}
+
 // ---- the Volume Shaper (vol_shape.h)
 bool DevicePanel::keyed() const { return !fS.keySrc.empty() && (fD.type != "ftvs" || vshape::start(fS) != vshape::Start::Bars); }
 
@@ -2178,6 +2228,13 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
     const std::string n = fHost && fHost->trackLook ? fHost->trackLook(v).first : std::string();
     return n.empty() ? "missing track" : n;
   }
+  if (soundsChoice(ch->k)) {
+    const std::vector<std::string> ids = commaList(v);
+    if (ids.empty()) return {};
+    if (ids.size() > 1) return std::to_string(ids.size()) + " sounds";
+    if (fHost && fHost->samples) for (auto& [id, name] : fHost->samples()) if (id == ids[0]) return name;
+    return "missing sound";
+  }
   if (!ownList(ch->k) || fD.type != "ftvs") return {};
   if (ch->k == "nf") {
     if (v.empty()) return {};
@@ -2192,6 +2249,7 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   if (castChoice(ch->k)) { castMenu(ch, at); return; }
+  if (soundsChoice(ch->k)) { soundsMenu(ch, at); return; }
   if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
     std::vector<std::pair<std::string, std::string>> opts = ch->opts;
     const std::string says = choiceSays(ch);
@@ -2579,6 +2637,7 @@ void DevicePanel::sidechainMenu(const SkPoint* at) {
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
     if (fD.type == "ftvs") fS.s["trig"] = fS.keySrc.empty() ? "" : notes ? "note" : "audio";  // these two start by themselves unless told to listen
+    if (fD.type == "tala" && !fS.keySrc.empty()) fS.s["tiles"] = "track";
     if (fD.type == "bhole") fS.s["trig"] = fS.keySrc.empty() ? "Onsets" : "Sidechain";
     sync();
     emit("sidechain");
@@ -2879,6 +2938,7 @@ void DevicePanel::emit(const std::string& k) {
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
   if (!fD.inst && fD.type == "pcorr" && ownNotesPicked(fD, fS, k)) sync();
   volShaped(k);
+  tilesPicked(k);
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }

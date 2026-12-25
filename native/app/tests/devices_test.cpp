@@ -98,6 +98,15 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  // ---- G3 spectrum
+  if (type == "tala") {  // where the sound is, how loud, what comes out, hits, six tiles with their gains, the cells with tiles
+    std::vector<float> r(22, 0.f);
+    r[0] = w; r[1] = quiet ? 0 : .3f + .5f * w; r[2] = lin / 2;
+    for (int i = 0; i < 6; ++i) { r[4 + 2 * (size_t)i] = quiet || i > 3 ? -1.f : (float)((int)(t * 9) * 31 + i * 23) - 140 * (float)(((int)(t * 9) * 31 + i * 23) / 140); r[5 + 2 * (size_t)i] = i > 3 ? 0 : 1.f / (float)(i + 1); }
+    for (size_t i = 16; i < 22; ++i) r[i] = (float)0xfff7ff;
+    return r;
+  }
+  // ---- end G3
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -1395,6 +1404,15 @@ int main(int argc, char** argv) {
       check(notesOf("", kE) == "2906 4 " && notesOf("", "none") == "4095 -1 ", ("Song notes: the song's key, or every note without one (" + notesOf("", kE) + ")").c_str());
       check(notesOf(R"("src":"scale","root":"2","scale":"minor pentatonic")", kE) == "677 2 " && notesOf(R"("src":"off")", kE) == "4095 -1 ", "Song notes: an own scale; any note");
       check(notesOf(R"("src":"chords")", kE) == "2906 4 " + steps(kc.get("tl")) && notesOf(R"("src":"track","srcT":"n")", kE) == "2906 4 " + steps(kt.get("tl")), "Song notes: the chord lane and a track, as Keystone has them");
+      {  // Talavera: its "src" is where the notes come from, its track is the sidechain's: neither may take the other away
+        const DeviceDef* td = Catalog::get().fx("tala");
+        const fm::Value t0 = td ? withP(withP(newFx(*td, "t1"), "src", fm::Value::str("chords")), "own", fm::Value::str("a,b")) : fm::Value();
+        const fm::Value t1 = withSidechain(t0, "trk");
+        const DeviceState ts = first(t1);
+        const fm::Value back = fxValue(t1, ts).get("p");
+        check(td && t1.get("p").get("src").str() == "chords" && t1.get("p").get("tiles").str() == "track" && sidechainOf(t1) == "trk", "Talavera: a track as its tiles leaves its notes alone");
+        check(ts.keySrc == "trk" && ts.s.count("src") && ts.s.at("src") == "chords" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk" && back.get("own").str() == "a,b", "Talavera: notes, track and own sounds come back from the song");
+      }
       // one from a song of an older version: the engine never got a key and kept the notes of C major
       const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();
       const DeviceState ko = first(kOld);
@@ -1967,7 +1985,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 32 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown == 33 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

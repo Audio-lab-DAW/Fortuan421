@@ -72,6 +72,15 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "pcorr" && (key == "key" || key == "scaleN"))  // the notes picked by hand take their place; every note is in every key
     return (ticked(s, "cus") && s.nest.count("mask")) || (key == "key" && text(s, "scaleN", "chrom") == "chrom");
   if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
+  if (type == "tala") {  // Talavera: the song's notes count with In key, its own list of sounds with My sounds
+    if (key == "own") return text(s, "tiles", "bells") != "own";
+    if (key == "size") { const std::string v = text(s, "sync", "off"); return !v.empty() && v != "off"; }
+    const std::string src = text(s, "src", "song");
+    if (key == "src") return text(s, "tune", "follow") != "key";
+    if (key == "root" || key == "scale") return text(s, "tune", "follow") != "key" || src != "scale";
+    if (key == "srcT") return text(s, "tune", "follow") != "key" || src != "track";
+    return false;
+  }
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
