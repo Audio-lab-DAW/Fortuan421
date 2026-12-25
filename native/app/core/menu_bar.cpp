@@ -483,6 +483,7 @@ const BarLine kBar[] = {
     line(),
     item("Flip Between Mix and Reference", "ref.flip"),
     item("Next Listening Mode", "ref.mode"),
+    item("Thin Line in the Map", "ref.line"),
     item("Loop the Loudest 8 Bars", "ref.loopLoud"),
     end(),
     item("Difference: Only What the Last Effect Changes", "fx.difference"),

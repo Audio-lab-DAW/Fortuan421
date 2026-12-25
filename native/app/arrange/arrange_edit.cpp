@@ -161,6 +161,7 @@ void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
   ++phEpoch;
   syncLive();
+  if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) fOverview->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start);
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
@@ -3728,6 +3729,13 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   o.sub = n && refs.at(0).get("name").isStr() ? std::string(refs.at(0).get("name").str()) : "none loaded";
   o.run = cmd("ref.flip");
   v.push_back(o);
+  MenuItem l;
+  l.label = "Thin line in the Map";
+  l.sub = "its spectrum behind yours";
+  l.check = true;
+  l.checked = fMap && fMap->refLine;
+  l.run = cmd("ref.line");
+  v.push_back(l);
   MenuItem x;
   x.label = "Remove reference";
   x.danger = true;

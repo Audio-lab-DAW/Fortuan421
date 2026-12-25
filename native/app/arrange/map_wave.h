@@ -1,9 +1,12 @@
 // Fortuan Native (task MWV, Ilja 22 Dec 2026): the Map's scrolling wave and spectrum as they were in the web app.
 //   MapWave: the song's wave kept by song position as it plays (480 columns a beat), so the view follows the playhead,
 //     can be dragged back and zoomed, and a part played again is drawn again. Heat colours, beat and bar lines with bar
-//     numbers, clip marks, Follow, where the playhead sits (end, middle, beginning, off), line / bars / outline.
-//   MapSpectrum: the master's spectrum as a line (20 Hz - 20 kHz, 72 dB, tilted 4.5 dB/octave), the dotted average-and-hold
-//     line, the selected tracks in their own colours, and a piano strip that names the strongest notes.
+//     numbers, clip marks, Follow, where the playhead sits (end, middle, beginning, off), seven looks. The standard one
+//     is the double wave: the peaks faint, the loudness solid over them in heat colours (Ilja's pick WA2, 25 Dec 2026).
+//   MapSpectrum: the master's spectrum (20 Hz - 20 kHz, 72 dB, tilted 4.5 dB/octave) in six looks, coloured from low to
+//     high; the standard one is a line in the range it moved in during the last seconds (FR3). The dotted
+//     average-and-hold line, the selected tracks and the reference in their own colours, a piano strip that names the
+//     strongest notes.
 // Cost (docs/perf/cpu-rules.md): each wave column is drawn once into one small ring image, a frame is one image drawn in
 // whole pixels plus the few new columns; no timers; nothing runs while the song stands still and the view has settled.
 #pragma once
@@ -25,15 +28,16 @@ class ArrangeScreen;
 class MapWave : public View {
  public:
   explicit MapWave(ArrangeScreen* s);
-  enum Style { Line, Bars, Outline };
+  enum Style { Double, Half, Plain, Bands, Sides, Line, Outline, kStyles };
   enum Place { End, Middle, Beginning, Off };  // where the playhead sits; Off = no line, scrolls as End
-  bool heat = true, beatLines = true, barLines = true, clipMarks = true, follow = true;
-  Style style = Line;
+  bool mono = false, beatLines = false, barLines = true, clipMarks = true, follow = true;
+  Style style = Double;
   Place place = End;
   float numbersY = 27;  // the bar numbers stand here, under the row of switches (ArrMapPanel::clearOfTab)
   const View* switches = nullptr;  // that row, beside this view in the same pane
   double zoom = 1;  // 1 = 90 points a second (0.08 .. 60)
   static const char* styleName(int s);
+  static const char* styleSub(int s);
   static const char* placeName(int p);
   // the master's newest samples (interleaved L R), which end where the playhead is now
   void record(const std::vector<int16_t>& lr, double rate, bool playing, double now);
@@ -59,17 +63,20 @@ class MapWave : public View {
   int columnsDrawn = 0, frames = 0;
 
  private:
-  struct Cell { int8_t mn = 0, mx = 0, mid = 0; uint8_t f = 0; };  // f: 1 = there is sound data, 2 = it clips
+  // f: 1 = there is sound data, 2 = it clips; rms = the average level of the last moment; lo, md, hi = the three parts of
+  // the sound; l, r = the two sides (0..255)
+  struct Cell { int8_t mn = 0, mx = 0, mid = 0; uint8_t f = 0, rms = 0, lo = 0, md = 0, hi = 0, l = 0, r = 0; };
   static constexpr int kBeat = 480, kSec = 960, kChunk = 4096;
   struct Tape {
     std::unordered_map<int64_t, std::unique_ptr<std::array<Cell, kChunk>>> chunks;
     double pos = -1;  // columns, where the recording is
     int64_t cur = INT64_MIN;
-    float mn = 0, mx = 0, mid = 0, amax = 0;
+    float mn = 0, mx = 0, mid = 0, amax = 0, l = 0, r = 0;
+    float sq = 0, lp[2] = {0, 0}, hp[2] = {0, 0}, env[3] = {0, 0, 0};  // the running average and the three filters
     const Cell* at(int64_t c) const;
     void put(int64_t c, const Cell& v);
   };
-  struct Col { float mn = 0, mx = 0, mid = 0, a = 0; bool has = false, clip = false; };
+  struct Col { float mn = 0, mx = 0, mid = 0, a = 0, rms = 0, lo = 0, md = 0, hi = 0, l = 0, r = 0; bool has = false, clip = false; };
   Tape& tape() { return fLive ? fLiveT : fSongT; }
   const Tape& tape() const { return fLive ? fLiveT : fSongT; }
   int perUnit() const { return fLive ? kSec : kBeat; }
@@ -102,7 +109,17 @@ class MapWave : public View {
 class MapSpectrum : public View {
  public:
   MapSpectrum();
-  bool grid = true, hold = true;
+  enum Style { Range, Line, Filled, Bars, Sides, Scroll, kStyles };  // Scroll: the panel shows its scrolling picture instead
+  static const char* styleName(int s);
+  static const char* styleSub(int s);
+  static SkColor pitchColor(float u);  // 0 = the lowest pitch .. 1 = the highest
+  Style style = Range;
+  bool grid = true, hold = true, keys = false, mono = false;
+  float top = 17;  // the row of switches stands above the curve
+  // the reference song's average: dB in thirds of an octave from 31.5 Hz up; drawn at the mix's own loudness
+  struct Ref { std::string name; std::vector<float> db; };
+  void setRef(const Ref& r);
+  bool refShown() const { return !fRef.db.empty(); }
   struct Source { std::string id; SkColor color; };
   // the first is the master; the rest are the watched tracks
   void sources(const std::vector<Source>& s);
@@ -133,6 +150,14 @@ class MapSpectrum : public View {
     bool fresh = false;
     std::vector<float> avg, held;  // dB per point of the width
   };
+  static constexpr int kPast = 16;  // half seconds the range looks back
+  void past(double now);
+  void paintRef(SkCanvas* c, const Ctx& x, float W, const std::function<float(float)>& Y);
+  std::vector<float> fMin[kPast], fMax[kPast], fSlow;
+  int fPastAt = 0, fPastN = 0;
+  double fPastT = -1;
+  Trace fSide;                       // left minus right (Sides)
+  Ref fRef;
   void analyse(Trace& t, bool master, double dt);
   std::vector<Trace> fT;
   double fRate = 48000, fLastTick = -1, fPeakT = -1;

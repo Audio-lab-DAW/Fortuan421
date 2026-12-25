@@ -2268,16 +2268,32 @@ class ArrOverview : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void hoverChanged() override;
-  void drop() { fPic.reset(); }
+  void drop() { fPic.reset(); fSoundPic.reset(); fNextBar = -1; }
   void themeChanged() override { drop(); }
   void playheadTo(double beat);
+  // what the picture shows (map_song.cpp). Clips and sound stand one over the other; one of the two always stays
+  bool clipsOn = true, soundOn = true, autoOn = true;
+  bool partsOn = true, loopOn = true, loudOn = true, nextOn = true, selOn = true, minutesOn = true, recentOn = true, mono = false;
+  void heard(int a, int b);         // playing measured these cells of the loudness map
+  void editedAt(double beat);       // a change in the song: "where last worked" remembers the last three places
+  void songOpened() { fRecent.clear(); fNext.clear(); drop(); }
+  const std::vector<double>& recent() const { return fRecent; }
+  const std::string& next() const { return fNext; }  // "Final in 8 bars"
+  std::string hintAt(SkPoint p) const override;
+  float rowRight = 0;               // where the row of switches ends: the words beside it begin after it
+  // from top to bottom: the row of switches, the parts' names, the clips, the sound, the automation
+  struct Geo { float row = 0, names = 0, clipsA = 0, clipsB = 0, soundA = 0, soundB = 0, end = 0; };
+  Geo geo() const;
   SkRect viewBox() const;  // what the arrangement shows
   bool holding() const { return fGrab != Grab::None; }
 
  private:
   enum class Grab { None, Out, Move, Left, Right, Top, Bottom };
-  static constexpr float kTop = 9, kAutoH = 26;  // the first track's row; the automation strip's height
-  float clipsBottom() const { return bounds().height() - kAutoH; }
+  int partAt(SkPoint p) const;           // the part whose name is there, -1 = none
+  int recentAt(SkPoint p) const;
+  std::string nextText(double beat) const;
+  void drawSong(SkCanvas* c, const Ctx& x, const Geo& g) const;
+  void drawSound(SkCanvas* c, const Geo& g) const;
   float rowStep() const;                 // the height of one track's row
   float mapY(float yContent) const;
   float contentY(float mapY) const;
@@ -2296,11 +2312,15 @@ class ArrOverview : public View {
   double beatAt(float x) const;
   float xOf(double b) const;
   ArrangeScreen* fS;
-  sk_sp<SkPicture> fPic;
+  sk_sp<SkPicture> fPic, fSoundPic;
   float fPicW = 0, fPicH = 0;
+  int fPicSel = -1;
+  double fHeardAt = -1;
+  std::vector<double> fRecent;           // beats, the newest last
+  std::string fNext;
+  int fNextBar = -1;
   LinePos fPlay;
-  bool fHide = false, fPhDrag = false;
-  SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
+  bool fPhDrag = false, fPart = false;
 };
 
 
