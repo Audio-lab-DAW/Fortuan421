@@ -36,6 +36,7 @@
 #include "devices/design.h"
 #include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
+#include "mixer/mixer.h"
 #include "pianoroll/note_ops.h"
 #include "include/core/SkCanvas.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -921,7 +922,7 @@ void fractalTitle(SkCanvas* c, float cx, float cy, float room, SkColor col, floa
 }  // namespace
 class DeviceRail : public View {
  public:
-  DeviceRail(std::string name, SkColor col, const bool* on) : fName(std::move(name)), fCol(col), fOn(on) {}
+  DeviceRail(std::string name, SkColor col, const bool* on, std::string brief = "") : fName(std::move(name)), fBrief(std::move(brief)), fCol(col), fOn(on) {}
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
     SkPaint p;
@@ -943,8 +944,12 @@ class DeviceRail : public View {
     float len = bot - top - 12;
     if (len < 20) return;
     if (wordmark) { fractalTitle(c, b.centerX(), (top + bot) / 2, len, fCol, *fOn ? 1.f : 0.45f); return; }
-    auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(pageC(0xffe6e8ee), *fOn ? 1.f : 0.45f), 1000, true);
-    // a long name is written smaller, never cut (task CTX)
+    auto text = [&](const std::string& s) { return x.text.paragraph(s, x.th.fs2, withAlpha(pageC(0xffe6e8ee), *fOn ? 1.f : 0.45f), 1000, true); };
+    auto para = text(fName);
+    // no room for the whole name: first the Mixer's short name (Ilja, 25 Dec 2026), and only when that is too long as well
+    // is it written smaller; never cut (task CTX)
+    fShort = !fBrief.empty() && para->getMaxIntrinsicWidth() + 1 > len;
+    if (fShort) para = text(fBrief);
     const float w = para->getMaxIntrinsicWidth() + 1, k = std::min(1.f, len / w);
     const float h = para->getHeight();
     c->save();
@@ -959,11 +964,14 @@ class DeviceRail : public View {
   std::string describe() const override { return "rail " + fName; }
   const View* room = nullptr;  // the spacer the name stands in
   bool wordmark = false;  // Fractal: its own title
+  bool shortened() const { return fShort; }  // the short name stands there: the tooltip says the whole one
+  std::string shownName() const { return fShort ? fBrief : fName; }
   bool picked = false;
   void pick(bool on) { if (on != picked) { picked = on; invalidate(); } }
 
  private:
-  std::string fName;
+  std::string fName, fBrief;  // fBrief: the Mixer's short name, "" = none
+  bool fShort = false;
   SkColor fCol;
   const bool* fOn;
 };
@@ -1667,12 +1675,15 @@ void DevicePanel::build() {
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
   const bool fractal = fS.type == "crk" && fS.pad < 0;
-  auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on);
+  auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on, fS.pad >= 0 ? "" : fxBrief(fD.type));
   rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
   fRail = rail;
   if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy. Cmd / Ctrl or Shift + click: pick several, to group them";
   else if (fHost && fHost->delay) rail->tip = "Right-click: the device's menu";
-  if (fHost && fHost->delay && fS.pad < 0) rail->tipFirst = [this] { return fHost->delay(fS.id); };
+  rail->tipFirst = [this, rail] {
+    const std::string late = fHost && fHost->delay && fS.pad < 0 ? fHost->delay(fS.id) : "";
+    return !rail->shortened() ? late : late.empty() ? fD.name : fD.name + " \xC2\xB7 " + late;
+  };
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;

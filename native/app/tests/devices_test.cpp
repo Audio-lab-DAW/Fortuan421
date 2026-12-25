@@ -34,6 +34,7 @@
 #include "devices/panel.h"
 #include "devices/track_pick.h"
 #include "devices/vol_shape.h"
+#include "mixer/mixer.h"
 #include "scene.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -746,6 +747,35 @@ int main(int argc, char** argv) {
     for (auto& t : types)
       if (!cat.fx(t) && !cat.inst(t)) { ++missing; std::printf("     no device for id type %s\n", t.c_str()); }
     check(missing == 0, "every device id type in ids-devices.txt has a native device (" + std::to_string(types.size()) + ")");
+  }
+  {  // no room for the whole name on the rail: the Mixer's short name, and only then smaller letters (Ilja, 25 Dec 2026)
+    std::string none;
+    for (bool inst : {false, true})
+      for (auto& d : inst ? cat.instruments() : cat.effects())
+        if (d.type != "vst3" && ui::fxBrief(d.type).empty()) none += d.type + " ";
+    check(none.empty(), "every device has a short name for the Mixer and the rail (none: " + none + ")");
+    check(ui::fxBrief("vst3").empty(), "a plug-in keeps its own name on the rail");
+    Rig r(3000, 250);
+    r.root->row().gap(8);
+    DeviceHost host;
+    host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+    host.setRemotesView = [](const std::string&, bool, int) {};
+    host.drag = [](const std::string&, int, SkPoint, bool) {};
+    host.change = host.difference = host.modulators = [](const std::string&) {};
+    host.delay = [](const std::string&) { return std::string("no delay"); };
+    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", true}, {"gate", false}, {"clip", false}};  // shortened?
+    std::vector<DevicePanel*> ps;
+    for (auto& [type, brief] : want) {
+      const DeviceDef& d = *cat.fx(type);
+      ps.push_back(r.root->add<DevicePanel>(d, DeviceState::fresh(d, type), &host));
+    }
+    r.settle(30);
+    r.png(out + "/rail-short-names.png");
+    for (size_t i = 0; i < ps.size(); ++i) {
+      const std::string name = cat.fx(want[i].first)->name, tip = r.win.tipText(ps[i]->children()[0].get());
+      check((tip.rfind(name + " \xC2\xB7 no delay\n", 0) == 0) == want[i].second && (tip.rfind("no delay\n", 0) == 0) != want[i].second,
+            name + (want[i].second ? ": the short name stands on the rail, the tooltip says the whole one" : ": the whole name fits, nothing is shortened"));
+    }
   }
   {  // the drawings behind "+ Add effect" (Ilja, 23 Dec): centred in the box, room at the sides, every slot shows its own
     Rig r(16 + kAddSketches * 146, 246);
