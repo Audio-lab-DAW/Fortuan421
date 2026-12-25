@@ -236,8 +236,11 @@ int surfacesAppChecks(const std::string& out) {
   wait();
   check(got({0xF0, 0, 0x20, 0x29, 2, 0x0C, 0x0E, 1, 0xF7}), "a Launchpad X is put in programmer mode");
   Model& M = hub.model();
-  const std::string sc = S->addScene("One");
-  S->newSlotClip(S->tracks[1].id, sc, 4);
+  std::vector<std::string> old;
+  for (auto& t : S->tracks) for (auto& c : t.clips) old.push_back(c.id);
+  if (!old.empty()) S->deleteClips(old);
+  S->addSection("Verse", 0, 4);
+  S->addMidiClip(1, 0, 4);
   A->edited(true);
   A->selectTrack(0);
   m.sent.clear();
@@ -247,11 +250,12 @@ int surfacesAppChecks(const std::string& out) {
   send("LPX MIDI", {0x90, 82, 100});  // top row, second pad
   check(A->selTrack == 1, "the pad selects its track");
   wait();
-  check(M.slot(1, 0) != Slot::Stopped && A->playing() && (got({0x90, 82, 21}) || got({0x92, 82, 3})), "and starts its clip: green, or white and pulsing while it waits");
+  check(M.slot(1, 0) != Slot::Stopped && A->playing() && (got({0x90, 82, 21}) || got({0x92, 82, 3})), "and plays its part in Live: green, or white and pulsing while it waits");
   A->stop();
   frames(3);
   send("LPX MIDI", {0xB0, 89, 127});
-  check(M.slot(1, 0) != Slot::Stopped, "the button on the right starts the scene");
+  wait();
+  check(A->playing() && M.slot(1, 0) != Slot::Stopped, "the button on the right starts the part");
   A->stop();
   frames(3);
   A->selectTrack(other);

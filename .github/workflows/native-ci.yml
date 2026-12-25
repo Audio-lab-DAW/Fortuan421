@@ -120,6 +120,7 @@ jobs:
           python3 tools/native-lab/nb_difference_check.py build/alengine build/albus out/difference | tee out/engine-difference.txt   # hear only what an effect changes (24 Dec)
           python3 tools/native-lab/nb_played_check.py build/alengine build/albus out/played | tee out/engine-played.txt   # reduced latency: the played track waits for nobody, its clips stay in time (24 Dec)
           python3 tools/native-lab/nb_parts_check.py build/alengine build/albus out/parts | tee out/engine-parts.txt   # Live with parts: take-overs on the bar, held tracks, lanes, against a song written out (25 Dec)
+          python3 tools/native-lab/nb_setlist_check.py build/alengine build/albus out/setlist | tee out/engine-setlist.txt   # Live, the set list: one song goes over into the next without a gap (25 Dec)
           python3 tools/native-lab/nb_lowbuffer_check.py build/alengine build/albus out/lowbuffer | tee out/engine-lowbuffer.txt   # and the small buffer meanwhile; what 'lat' says (24 Dec)
           python3 tools/native-lab/nb_oldlook_check.py build/albus out/oldlook | tee out/engine-oldlook.txt   # songs from before 24 Dec keep their look-ahead
           python3 tools/native-lab/nb_stems_check.py build/alengine build/albus out/stems | tee out/engine-stems.txt   # several stems of an export at once (22 Dec)
@@ -279,6 +280,9 @@ jobs:
           # task NB RL1: a plug-in added into an open song is switched on and called at once (stopped, playing, saved and reopened, two in a row, Try again)
           python3 tools/native-lab/nb_vst3_late_add_check.py build/alengine build/VST3/Release out/l | tee -a vst3.txt
           ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_late_add_check.py build-asan/alengine build/VST3/Release out/la | tail -1 | tee -a vst3.txt
+          # Live's set list: the next song's plug-ins beside the ones that play, the change, a copy with the same plug-ins
+          python3 tools/native-lab/nb_vst3_setlist_check.py build/alengine build/VST3/Release out/s | tee -a vst3.txt
+          ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_setlist_check.py build-asan/alengine build/VST3/Release out/sa | tail -1 | tee -a vst3.txt
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/p | tail -1 | tee -a vst3.txt
       - name: ARA with Celemony's test plug-in (task ARA) - it checks every call of the host against ARA's rules
         env:

@@ -83,6 +83,24 @@ struct LiveNow {                      // what is heard now
   int pass = 0;                       // which round of the part (1 = the first)
   double beat = 0, tick = 0;          // tick: beats since Live runs, on the engine's straight line; it never jumps
 };
+// The set list (core/set_list.h): the next song, made ready beside the one that plays, so that it takes over where a part would, on
+// the bar and without a gap. `start` is the part it begins with; its number has to be higher than every number the playing song
+// gives its parts (LivePlay::songNumber). The change is a waiting part of the playing song with that number and `stop`.
+struct NextScene {
+  fm::Value scene;                    // Song::sceneLive
+  std::string dir, autoList;          // Song::autoListJson
+  TempoMap tempo;
+  LiveSet start;
+};
+struct NextSong {
+  // Ready: the change will have no gap. Failed: it has to be loaded the usual way, at the change. Taken: it is the engine's song
+  // now and has been heard since the change; the app shows it and says so (nextShown)
+  enum State { None, Loading, Ready, Failed, Taken } state = None;
+  uint32_t id = 0;
+  bool shares = false;                // Failed: both songs use the same plug-in (one is a copy of the other)
+  bool again = false;                 // Failed: only the sound card's rate is another one now; ask again
+  std::string why;
+};
 // The Stage's test sound (docs/stage-space.md, "Test sounds"): one of the room's own sounds stands in the room, or goes round
 // the listener, so a room is heard without the song. Song::roomTest fills one in from the song's room.
 struct RoomTest {
@@ -145,6 +163,11 @@ class Engine {
   // Live with parts. While it is on the loop above rests. A set takes effect with nothing loaded again and no gap
   virtual void setParts(const LiveSet& s) { (void)s; }
   virtual LiveNow liveNow() { return {}; }
+  // the set list. Between the change and nextShown() everything the app still says about the song before is left out
+  virtual void prepareNext(const NextScene& n) { (void)n; }
+  virtual void dropNext() {}
+  virtual NextSong nextSong() { return {}; }
+  virtual void nextShown() {}
   virtual bool heldBeat(const std::string& track, const LiveNow& now, double& beat) { (void)track; (void)now; (void)beat; return false; }  // where a held track is; false = it is not held
   virtual bool heldRound(const std::string& track, const LiveNow& now, uint32_t& no, int& round) { (void)track; (void)now; (void)no; (void)round; return false; }  // the part's number it is held in and which round of it
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
@@ -486,6 +509,7 @@ class ScopeHold {
 
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
+void setSimNext(const std::string& how);  // the test clock's set list: "" = made ready, "shares" = refused, the songs share a plug-in
 void setSimEarly(double seconds, std::function<void(const std::string& line)> lines = nullptr);  // sound from before Record in the takes that ask for it; the "early" and "difference" lines the app sends
 void setSimTakeSeconds(double s);  // the length of the test clock's recorded takes (1 s)
 // tests: what the test clock's measuring passes find (null = a tone per track)
