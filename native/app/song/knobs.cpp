@@ -679,6 +679,7 @@ struct ModText {
       if (ty == "rnd") n("mode", num(p, "mode", 1));
       if (ty == "lfo" && num(p, "sh", 0) >= 7) n("sa", num(p, "sa", al::shop::kShape));
       const al::shop::Par S = modShop(m);
+      if (ty == "steps" && S.on()) n("sd", modSeed(m));  // Dice throws by it
       for (int i = 0; i < 2; ++i) if (S.f[i]) { n(i ? "f2" : "f1", S.f[i]); n(i ? "v2" : "v1", S.a[i]); }
       if (ty == "steps") {
         n("n", std::round(num(p, "n", 16))); n("gl", num(p, "gl", 0)); n("bi", uniOf(ty, p) ? 0 : 1);

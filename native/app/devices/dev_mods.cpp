@@ -21,7 +21,7 @@ using fm::Value;
 
 namespace {
 constexpr int kRows = 3;
-constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kMoveW = 520, kVectorW = 540, kSigilW = 700, kTideW = 800, kWeatherW = 850, kWebW = 740, kMorphW = 560;
+constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kMoveW = 640, kVectorW = 540, kSigilW = 700, kTideW = 800, kWeatherW = 850, kWebW = 740, kMorphW = 560;
 const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps, smooth or slow drift",
                       "4 to 16 steps you draw, in time with the song", "Opens and closes with the notes on this track",
                       "Follows the level of another track (ducking, pumping)", "How hard a pad or key is pressed",

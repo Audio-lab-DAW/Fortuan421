@@ -2445,8 +2445,9 @@ void testMovement(const std::string& out, const std::string& file) {
                     kCopy = "Makes a second modulator that follows this one, with one difference. Change this one and the copy changes too";
   auto fits = [&](const char* what) {  // nothing of the controls sticks out
     bool ok = true;
-    const SkRect r = E()->winRect();
-    std::function<void(ui::View*)> go = [&](ui::View* v) { if (v->hidden()) return; if (!v->tip.empty() && v != E() && !r.makeOutset(1, 1).contains(v->winRect())) { ok = false; std::printf("  sticks out: %s\n", v->tip.c_str()); } for (auto& k : v->children()) go(k.get()); };
+    SkRect r = E()->winRect();
+    if (ui::View* m = in(E(), "Choose a knob this modulator moves (or right-click a dial)")) while (m && m->parent() != E()) m = m->parent(), r.fBottom = std::min(r.fBottom, m->winRect().top());  // the knobs it moves lie under the controls
+    std::function<void(ui::View*)> go = [&](ui::View* v) { if (v->hidden() || v->tip == "Choose a knob this modulator moves (or right-click a dial)" || v->tip == "Stop moving this knob" || v->tip.rfind("Depth on", 0) == 0) return; if (!v->tip.empty() && v != E() && !r.makeOutset(1, 1).contains(v->winRect())) { ok = false; std::printf("  sticks out: %s\n", v->tip.c_str()); } for (auto& k : v->children()) go(k.get()); };
     go(E());
     check(ok, std::string("everything fits: ") + what);
   };
@@ -2486,6 +2487,7 @@ void testMovement(const std::string& out, const std::string& file) {
   A->play(0);
   a.settle(1.2);
   check(A->knobLook("f:ta:f1:q").mod.any && A->knobLook("f:ta:f1:q").mod.live, "the copy's knob moves");
+  { const auto l = A->knobLook("f:ta:f1:q").mod; std::printf("     any %d live %d shown %d now %f playing %d\n", l.any, l.live, l.shown, l.now, A->playing()); }
   a.png("move-play.png");
   A->stop();
   a.settle(.5);
