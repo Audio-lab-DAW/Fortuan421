@@ -140,7 +140,6 @@ def punch(at, **more):
     return {'card': card, **more}
 
 
-SECOND, LAST = (5, 6, 7, 8, 13, 14, 15, 16), (13, 14, 15, 16)
 PUNCHCARD = device(
     'pcard', 'Punch Card', '#ecd9ae', 'Delay & space',
     'An old computer card tells the tape head what to do: punch a hole for back, reverse, half speed, octave up, roll or silence; holes under each other add up',
@@ -151,26 +150,25 @@ PUNCHCARD = device(
      choice('row', 'Holes in a row', [('long', 'One long hole'), ('each', 'Each by itself')], 'long'),
      choice('curve', 'Reverse', [('even', 'Even'), ('up', 'Gets faster'), ('down', 'Gets slower'), ('pull', 'Slow, fast, slow')], 'even'),
      choice('mode', 'Octave up', [('exact', 'In time, 65 ms late'), ('live', 'Live, never late')], 'exact')],
-    [('first', 'Loops|First program', punch({4: B1, 7: B2, 8: ROLL, 11: B1 | B2, 14: B4, 15: B4, 16: ROLL}, roll='2')),
-     ('twice', 'Loops|Everything twice', punch({SECOND: B4})),
-     ('newgroove', 'Loops|A new groove from the old', punch({3: B1, 6: B2, 8: B1, 11: B1 | B2, 14: B2, 15: B1}, step='1/16')),
-     ('catch', 'Loops|The needle catches', punch({(4, 8, 12): B1, 15: B1, 16: B2}, step='1/16')),
-     ('fill', 'Rolls|Roll into the next bar', punch({8: ROLL, 15: ROLL, 16: ROLL}, row='each')),
-     ('ratchet', 'Rolls|Short rolls', punch({(4, 11): ROLL, 7: ROLL, 14: ROLL | B1, 16: ROLL}, step='1/16', roll='3')),
+    # Marked good by Ilja and never to change: catch, skyroll, sparks. What they have in common: single sixteenths or short
+    # rolls, the groove and the bass stay where they are, and what is new lies higher than the sound (25 Dec 2026).
+    [('catch', 'Loops|The needle catches', punch({(4, 8, 12): B1, 15: B1, 16: B2}, step='1/16')),
+     ('slips', 'Loops|Two small slips', punch({4: B1, 7: B2, 12: B1, 15: B1 | UP, 16: ROLL}, step='1/16', roll='2')),
+     ('eighth', 'Loops|The last eighth twice', punch({(7, 8, 15, 16): B2}, step='1/16')),
      ('skyroll', 'Rolls|Roll up an octave', punch({7: ROLL, 8: ROLL | UP | B1, 15: ROLL, 16: ROLL | UP | B1}, roll='4', row='each')),
-     ('sky', 'Octaves|The answer an octave up', punch({SECOND: B4 | UP})),
+     ('climb', 'Rolls|Climb into the next bar', punch({15: ROLL, 16: ROLL | UP | B1}, roll='3', row='each')),
+     ('spray', 'Rolls|A spray on top', punch({(4, 12, 16): ROLL | UP | B1}, step='1/16', roll='3')),
      ('sparks', 'Octaves|Sparks', punch({(3, 7, 10, 15): B1 | UP, 12: B2 | UP}, step='1/16')),
-     ('lowend', 'Half speed|Slows down for the end', punch({LAST: HALF})),
-     ('lowhalf', 'Half speed|Half the bar at half speed', punch({SECOND: HALF})),
-     ('stretch', 'Half speed|Half time, same pitch', punch({SECOND: HALF | UP | B4})),
-     ('suck', 'Backwards|Into the beat', punch({(8, 16): REV}, curve='up')),
-     ('rewind', 'Backwards|Rewind', punch({(14, 15, 16): REV}, curve='pull')),
-     ('snaresback', 'Backwards|Only loud hits turn round', punch({(4, 8, 12, 16): REV}, hit=-14)),
-     ('breathe', 'Silence|Room to breathe', punch({(3, 6, 11, 14): MUTE}, step='1/16')),
-     ('chop', 'Silence|Chopped', punch({tuple(range(1, 17)): ROLL | MUTE}, step='1/4', roll='4', row='each', slack=3)),
-     ('dice', 'By chance|Never the same twice', punch({2: B1, (3, 9): ROLL, 5: B4, 7: REV, 8: B1 | UP, 10: B2, 12: B4 | UP, 13: HALF, 14: B1, 15: ROLL, 16: B2 | B1}, step='1/16', skip=60)),
-     ('wornout', 'By chance|Worn out', punch({SECOND: B4, 4: ROLL, (8, 12): B1 | B4, 16: ROLL}, skip=25, tears=45, roll='3'))],
-    'first', more={'card': [0] * 16})
+     ('beatup', 'Octaves|The beat answers up high', punch({(3, 11): B2 | UP, 8: B1 | UP, 16: B1 | B2 | UP}, step='1/16')),
+     ('offup', 'Octaves|The off-beats go up', punch({(3, 7, 11, 15): UP}, step='1/16')),
+     ('higher', 'Octaves|Again, and higher', punch({(7, 15): B2, (8, 16): B1 | B2 | UP}, step='1/16')),
+     ('breath', 'Backwards|A breath before the beat', punch({(4, 8, 12, 16): REV}, step='1/16', curve='up')),
+     ('bounce', 'Backwards|Loud hits bounce off, higher', punch({(2, 6, 10, 14): REV | UP}, step='1/16', curve='down', hit=-12)),
+     ('stumble', 'Half speed|A short stumble', punch({(15, 16): HALF | UP | B2}, step='1/16')),
+     ('gap', 'Silence|A gap, then a spark', punch({(3, 11): MUTE, (4, 12): B2 | UP, 16: B1}, step='1/16')),
+     ('dice2', 'By chance|Never the same bar', punch({(3, 7, 10): B1 | UP, (4, 12, 16): B1, 8: ROLL, 14: B2 | UP, 15: ROLL | UP | B1}, step='1/16', skip=50, roll='3')),
+     ('worn2', 'By chance|A little worn', punch({(4, 15): B1, 8: B1 | UP, 12: ROLL}, step='1/16', skip=30, tears=20, roll='2'))],
+    'catch', more={'card': [0] * 16})
 
 DEVICES = [ABACUS, COLIBRI, BADSIGNAL, PUNCHCARD]
 
