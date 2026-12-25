@@ -244,7 +244,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_section_mix_test --out nui-out/section-mix | tee section-mix.txt
-          { echo "### Linux section mixes"; echo; echo '```'; grep -v '^ok' section-mix.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux section mixes"; echo; echo '```'; grep -v '^ok ' section-mix.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lessons (four lessons, live checks, Do it for me; task NGP4)
         run: |
           set -o pipefail
