@@ -68,8 +68,7 @@ std::vector<CTrack> SongModel::tracks() {
     c.mute = t.mute;
     c.solo = t.solo;
     c.arm = fArr.armed(t.id);
-    c.drum = c.inst && (str(s->trackValue((int)r.size()).get("inst").get("preset")) == "drums" ||
-                        t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
+    c.drum = c.inst && song::playsAsKit(str(s->trackValue((int)r.size()).get("inst").get("preset")), t.name);
     r.push_back(c);
   }
   return r;
