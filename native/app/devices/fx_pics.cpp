@@ -155,7 +155,8 @@ struct EchoBox {
   float L, R, T, B;      // the repeats
   float fT, fB;          // the tone band under them
   double time, fb, lo, hi, mix, tMax, beat;
-  bool tape, ping;
+  bool tape, ping, band = false;  // band: only the part from b0 to b1 comes back
+  double b0 = 300, b1 = 3400;
   std::string sync;      // the time as a note value; "free": the Time dial's milliseconds
   EchoBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
@@ -165,6 +166,7 @@ struct EchoBox {
     wow = tape ? v("wow", 0) / 100 : 0;
     ping = v.text("ping", "0") == "1";
     sync = v.text("sync", "free");
+    band = !tape && v.text("part", "all") == "band"; b0 = v("blo", 300); b1 = std::max(b0 * 1.12, v("bhi", 3400));  // as dev_nb.h: two semitones at least
     beat = 60 / std::max(20., picTempo());
     if (synced()) time = clampd(echoBeats(sync) * beat, .001, 4);  // as the engines do: the note value wins over Time
   }
@@ -222,7 +224,27 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const float X = E.fx(f), Y = base - (base - top) * (float)m;
     if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
   }
-  area(c, p, E.L, E.R, base, down(top, base, withAlpha(kTone, .32f), withAlpha(kTone, .03f)), stroke(kTone, 1.6f));
+  area(c, p, E.L, E.R, base, down(top, base, withAlpha(kTone, E.band ? .12f : .32f), withAlpha(kTone, .03f)), stroke(withAlpha(kTone, E.band ? .5f : 1.f), 1.6f));
+  if (E.band) {  // the part that comes back: steep sides, half an octave to -40 dB
+    const float x0 = E.fx(E.b0), x1 = E.fx(E.b1), foot = E.fx(E.b0 * 1.4142) - x0;
+    SkPathBuilder q;
+    q.moveTo(std::max(E.L, x0 - foot), base); q.lineTo(x0, top); q.lineTo(x1, top); q.lineTo(std::min(E.R, x1 + foot), base);
+    c->drawPath(q.detach(), fill(withAlpha(col, .45f)));
+    vline(c, x0, top, base, stroke(col, 1.5f)); vline(c, x1, top, base, stroke(col, 1.5f));
+  }
+}
+
+// a double-click in the strip under the repeats: only an octave and a half around the pointer comes back, or all of it again
+bool echoTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const EchoBox E(d, V{d, s}, z);
+  if (E.tape || p.y() < E.fT - 2 || p.y() > E.fB + 4) return false;
+  s.s["part"] = E.band ? "all" : "band";
+  keys.push_back("c:part");
+  if (E.band) return true;
+  const double f = E.hz(p.x());
+  s.v["blo"] = std::round(clampd(f / 1.68, 20, 16000)); s.v["bhi"] = std::round(clampd(f * 1.68, 40, 20000));
+  keys.push_back("blo"); keys.push_back("bhi");
+  return true;
 }
 
 void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -252,6 +274,10 @@ void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                      [E, loLo, loHi](DeviceState& s, SkPoint p, SkPoint) { s.v["lowcut"] = clampd(E.hz(p.x()), loLo, loHi); }));
   o.push_back(handle("hi", E.fx(E.hi), mid, kTone, "High cut " + hzText(E.hi), {"highcut"},
                      [E, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["highcut"] = clampd(E.hz(p.x()), hiLo, hiHi); }));
+  if (!E.band) return;
+  const std::string says = "Only " + hzText(E.b0) + " to " + hzText(E.b1) + " comes back";
+  o.push_back(handle("blo", E.fx(E.b0), E.fT + 4, d.color, says, {"blo"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["blo"] = std::round(clampd(E.hz(p.x()), 20, std::min(16000., E.b1 / 1.12))); }));
+  o.push_back(handle("bhi", E.fx(E.b1), E.fT + 4, d.color, says, {"bhi"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["bhi"] = std::round(clampd(E.hz(p.x()), std::max(40., E.b0 * 1.12), 20000)); }));
 }
 
 // while it sounds: what went in travels along the time and lights every repeat it comes to, as loud as that repeat sounds now
@@ -696,6 +722,7 @@ const InstPic* fxPic(const std::string& type) {
     o["hall"] = {300, spacePaint, spaceHandles};
     o["conv"] = {300, spacePaint, spaceHandles};
     for (const char* type : {"delay", "tdelay"}) { shows(type, addsTold, echoMove); o[type].waits = echoWaits; }
+    o["delay"].twice = echoTwice;
     for (const char* type : {"reverb", "hall", "conv"}) { shows(type, addsTold, spaceMove); o[type].waits = spaceWaits; }
     InstPic key{260, keyRoomPaint, keyRoomHandles};  // In key: the same room picture as the other reverbs, and the notes it keeps
     key.tap = keyRoomTap;

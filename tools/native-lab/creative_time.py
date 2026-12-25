@@ -202,15 +202,24 @@ TAPE = {'age': 0, 'blend': 40, 'dlink': 0, 'drag': 20, 'drate': 0.7, 'drive': 0,
         'offset': 8, 'oheat': 0, 'patlen': 2, 'patpan': 'Alternate', 'patshape': 'Flat', 'pulse': 0, 'rep': 25, 'smear': 0, 'splace': 'After',
         'spread': 100, 'ssize': 50, 'swing': 0, 'sync': 'note', 'time': 350, 'timeR': 350, 'tone': 0, 'unlock': False, 'warm': 30, 'wtype': '',
         'xbias': 0, 'xfeed': 0}
+ECHO = {'an': 'post', 'auto': False, 'diff': 0, 'duck': 0, 'feedback': 45, 'gs': 100, 'highcut': 20000, 'lin': False, 'lowcut': 20, 'mix': 45, 'part': 'band',
+        'ping': False, 'sync': '1/8 dotted', 'time': .25}
 HEADLEV = {3: 100, 6: 80, 8: 60}   # a new device and every old song: three heads down, on 3, 6 and 8
 HEADS = ([dial('hp%d' % i, 'Head %d place' % i, 1, 100, 12.5 * i, '%') for i in range(1, 9)] + [dial('hl%d' % i, 'Head %d level' % i, 0, 100, HEADLEV.get(i, 0), '%') for i in range(1, 9)]
          + [dial('ht%d' % i, 'Head %d tone' % i, -100, 100, 0, '%') for i in range(1, 9)] + [dial('hs%d' % i, 'Head %d side' % i, -100, 100, 0, '%') for i in range(1, 9)])
 # What this group adds to devices that were there before: (type, dials, choices, presets). The older presets get the new
 # settings at rest, so they sound as before.
 UPGRADES = [
+    ('delay', [dial('blo', 'Band from', 20, 16000, 300, 'Hz', 1), dial('bhi', 'Band to', 40, 20000, 3400, 'Hz', 1)],
+     [choice('part', 'Comes back', [('all', 'All of the sound'), ('band', 'Only a band of it')], 'all')], [
+        ('w-hats', 'Only a band|Only the hats come back', {**ECHO, 'blo': 7500, 'bhi': 19000, 'mix': 38}),
+        ('w-words', 'Only a band|Only the words come back', {**ECHO, 'blo': 420, 'bhi': 3400, 'sync': '1/4', 'feedback': 36, 'mix': 32, 'duck': 35}),
+        ('w-crack', 'Only a band|The crack of the snare, left and right', {**ECHO, 'blo': 1800, 'bhi': 5200, 'sync': '1/8', 'feedback': 50, 'ping': True, 'mix': 45}),
+        ('w-air', 'Only a band|Air in triplets', {**ECHO, 'blo': 5000, 'bhi': 14000, 'sync': '1/8 triplet', 'feedback': 62, 'ping': True, 'diff': 15}),
+        ('w-whistle', 'Only a band|A whistle is left behind', {**ECHO, 'blo': 1150, 'bhi': 1500, 'sync': '1/16', 'feedback': 66, 'mix': 42, 'diff': 25})]),
     ('ftsf', [HIT], [CURVE], [
-        ('u1-pull', 'Reverse and gate|Pulled into the next bar', {'div': '16', 'mix': 100, 'steps': fxsteps({8: (2, 1), 16: (2, 1)}), 'hit': -60, 'curve': 'up'}),
-        ('u1-echo', 'Reverse and gate|Loud hits bounce off', {'div': '16', 'mix': 100, 'steps': fxsteps({i: (2, 1) for i in range(2, 17, 2)}), 'hit': -14, 'curve': 'down'})]),
+        ('u1-pull', 'Reverse and gate|Catches, and a pull into the bar', {'div': '16', 'mix': 100, 'steps': fxsteps({4: (1, .1), 8: (2, 1), 12: (1, .1), 15: (1, .5), 16: (2, 1)}), 'hit': -60, 'curve': 'up'}),
+        ('u1-echo', 'Reverse and gate|Loud hits turn, the rest catches', {'div': '16', 'mix': 100, 'steps': fxsteps({3: (2, 1), 4: (1, .1), 7: (2, 1), 10: (2, 1), 12: (1, .3), 15: (2, 1), 16: (1, .5)}), 'hit': -14, 'curve': 'down'})]),
     ('tstop', [HIT], [CURVE], [
         ('u1-loud', 'Reverse and stutter|Loud hits bounce off', stopsteps(range(2, 17, 2), rate='1/16', hit=-12, curve='down')),
         ('u1-suck', 'Reverse and stutter|Pulled into the beat', stopsteps((4, 8, 12, 16), rate='1/16', hit=-60, curve='up'))]),

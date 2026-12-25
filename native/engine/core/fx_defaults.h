@@ -22,7 +22,7 @@ static const FxDefault kFxDefaults[] = {
     {"crush", "bits", 8}, {"crush", "rate", 1}, {"crush", "jit", 0}, {"crush", "dith", 0}, {"crush", "aa", 20000}, {"crush", "post", 20000}, {"crush", "drive", 0}, {"crush", "mix", 100}, {"crush", "out", 0},
     {"dbus", "drive", 20}, {"dbus", "crunch", 0}, {"dbus", "damp", 20000}, {"dbus", "trans", 0}, {"dbus", "boom", 0}, {"dbus", "freq", 60}, {"dbus", "decay", 40}, {"dbus", "out", 0}, {"dbus", "mix", 100},
     {"deess", "freq", 6500}, {"deess", "q", 1.5}, {"deess", "thr", -30}, {"deess", "ratio", 4}, {"deess", "range", 12}, {"deess", "att", 1}, {"deess", "rel", 60}, {"deess", "out", 0},
-    {"delay", "time", 0.25}, {"delay", "feedback", 40}, {"delay", "mix", 25}, {"delay", "lowcut", 150}, {"delay", "highcut", 7000}, {"delay", "diff", 0}, {"delay", "duck", 0},
+    {"delay", "time", 0.25}, {"delay", "feedback", 40}, {"delay", "mix", 25}, {"delay", "lowcut", 150}, {"delay", "highcut", 7000}, {"delay", "diff", 0}, {"delay", "duck", 0}, {"delay", "blo", 300}, {"delay", "bhi", 3400},
     {"drive", "drive", 30}, {"drive", "mix", 100}, {"drive", "tone", 20000}, {"drive", "bias", 0},
     {"duck", "amt", 70}, {"duck", "th", -30}, {"duck", "gain", 0}, {"duck", "at", 1}, {"duck", "hd", 30}, {"duck", "rl", 200}, {"duck", "cv", 0}, {"duck", "la", 0}, {"duck", "ff", 120},
     {"eq", "out", 0},
