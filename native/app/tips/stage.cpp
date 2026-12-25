@@ -128,6 +128,7 @@ void Stage::reset() {
   fScr->chop = {};
   fScr->chopN = 0;
   fScr->setTool(Screen::Tool::Pointer);
+  fScr->setMoreTools({});
   fScr->select({}, false);
   fScr->setRange({});
   fScr->setTrackSel({});  // several tracks from the tip before: a fader would move them all

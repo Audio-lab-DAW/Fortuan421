@@ -180,7 +180,7 @@ bool SelectBar::scroll(const ScrollEvent& e, SkPoint p) {
 // the box
 SkRect PrCanvas::boxRect() const {
   using T = PianoRoll::Tool;
-  const T t = fR->tool;
+  const T t = fR->toolNow();
   if (hidden() || fFresh || fG == G::Box || (t != T::Select && t != T::Hand && t != T::Draw && t != T::Paint)) return SkRect::MakeEmpty();
   SkRect r = SkRect::MakeEmpty();
   int n = 0;

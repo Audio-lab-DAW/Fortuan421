@@ -8,6 +8,7 @@
 #include "core/app_core.h"
 #include "frame/frame.h"
 #include "frame/json.h"
+#include "frame/settings_mouse.h"
 #include "song/song.h"
 
 namespace fn::cmds {
@@ -103,6 +104,7 @@ void installArrangeCommands(AppCore& app) {
     }));
   C("tool.range", "Marquee tool (time range)", "Edit", "time range select tracks lanes", [A] { A->setTool(A->tool == ui::ArrangeScreen::Tool::Marquee ? ui::ArrangeScreen::Tool::Pointer : ui::ArrangeScreen::Tool::Marquee); },
     [A] { return A->tool == ui::ArrangeScreen::Tool::Marquee; });
+  C("tool.more", "More mouse tools…", "Edit", "third tool add key hold command click middle side button settings logic", [ap] { frame::openMouseSettings(ap->frame().window(), ap->frame().prefs, [ap](const std::string& id) { ap->frame().cmds.run(id); }); });
   auto rng = [S](std::function<void(ui::ArrangeScreen*, song::Song*)> f) {
     return S([f](ui::ArrangeScreen* a, song::Song* s) {
       double x, y;

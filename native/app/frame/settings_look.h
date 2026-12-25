@@ -15,7 +15,7 @@ namespace fn::frame {
 
 // a 16-point line icon of a Settings tab ("general", "look", ...); an unknown id draws nothing
 void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor col);
-// task VMN: every page has a colour of its own, in the tab list, the page's title and its section marks
+// task VMN: every page has a colour of its own, in the tab list and the page's title
 SkColor tabColor(const std::string& tab, const ui::Theme& t);
 // the page's title: its picture on a tile of its colour, the name, one line about it; `right` = a control at the right end
 ui::View* addPageHead(ui::View* page, const std::string& tab, const std::string& title, const std::string& about);
@@ -31,7 +31,7 @@ class PageTitle : public ui::View {
   std::string fTab;
   ui::Label* fName;
 };
-// a section title inside a page, with a mark in the page's colour
+// a section title inside a page, as over the rows of the other pages
 void addSectionHead(ui::View* page, const std::string& tab, const std::string& title);
 // one line under the page's title
 std::string tabAbout(const std::string& tab);
@@ -54,6 +54,7 @@ class SegRow : public ui::View {
   const std::string& value() const { return fValue; }
   std::function<void(const std::string& value)> onPoint;  // the pointer came onto that option ("" = it left)
   std::function<void(SkPoint)> onMenu;                    // right-click, window point
+  bool quiet = false;                                     // in a row: a faint tint instead of the dark well (ui::quietFace)
   std::function<SkColor(const ui::Theme&)> color;         // the lit option's colour (none = the theme's accent)
   static bool fits(const std::vector<std::pair<std::string, std::string>>& opts);  // few and short enough to stand side by side
   static float widthOf(const std::vector<std::pair<std::string, std::string>>& opts);
@@ -68,11 +69,12 @@ class SegRow : public ui::View {
 };
 
 // The rows of the Settings pages (settings_visual.cpp): the small picture at the left, the name beside it, the control behind
-// the column of names. What belongs together is the ROW: a line runs from the picture to the right edge between any two
-// rows, and nothing is drawn around the pictures alone (Ilja, 25 Dec 2026: with "a box around every icon together as a
-// group, it's hard to see which icon is which with what text and what toggle").
+// the column of names. What belongs together is the ROW: nothing is drawn around the pictures or around a section, only a
+// hair-thin line stands between any two rows, from the name to the right edge (Ilja, 25 Dec 2026: with "a box around every icon together as a
+// group, it's hard to see which icon is which with what text and what toggle"; then "a more cleaner design for each line
+// and have it more subtle"). Pictures and controls are quiet until the pointer is on their row (ui::quietFace).
 // kStripW = the room of the picture, kStripGap = from there to the name (the ↺ of a changed row stands in it).
-constexpr float kStripW = 42, kStripGap = 16, kRowH = 30;
+constexpr float kStripW = 36, kStripGap = 16, kRowH = 30;
 // The names of a column of sections stand in one column of their own, as wide as the longest of them, and every control
 // begins right behind it (Ilja, 24 Dec 2026: the controls at the far right edge were "way too far from the text", "a lot of
 // work for your eye to go from left to right the whole time"; Live's and Bitwig's settings are built the same way: a column
