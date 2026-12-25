@@ -18,6 +18,8 @@ void LivePlay::bind(Song* s, Engine* e) {
   fHold.clear();
   fSent = {};
   fNow = {};
+  fSongNo = fSongGiven = 0;
+  fSongWait = fDue = fThrough = fMore = false;
   if (fS) fS->playSides = false;
 }
 
@@ -75,6 +77,80 @@ void LivePlay::members(const std::string& track, std::vector<std::string>& out) 
   for (const Track& t : fS->tracks) if (t.grp == track) members(t.id, out);
 }
 
+// ------------------------------------------------------------------------------------------------ the set list
+
+LivePlay::Place LivePlay::firstOf(const Song& s, const std::string& part) {
+  int i = s.partById(part);
+  if (i < 0)
+    if (const std::vector<int> o = s.partOrder(); !o.empty()) i = o[0];
+  if (i >= 0) return {s.sections[(size_t)i].id, s.sections[(size_t)i].start, s.sections[(size_t)i].start + s.sections[(size_t)i].len, 0};
+  return {"", 0, s.sigs.barEnd(std::max(s.endBeat, 1e-3)), 0};  // a song without parts is one part
+}
+
+LiveSet LivePlay::startOf(Song& s, const std::string& part, uint32_t number) {
+  const Place p = firstOf(s, part);
+  LiveSet r;
+  r.on = true;
+  r.id = number;
+  r.a = p.a;
+  r.b = p.b;
+  return r;
+}
+
+bool LivePlay::lastPart(const Place& p) const {
+  if (const int i = fS->partById(p.part); i >= 0 && fS->sections[(size_t)i].side) return false;
+  for (const Section& s : fS->sections) if (!s.side && s.start >= p.b - 1e-6) return false;
+  return true;
+}
+
+void LivePlay::songNext(uint32_t number) {
+  if (number == fSongNo) return;
+  fSongNo = number;
+  if (!number) fSongWait = false;
+  if (fOn && fS) { plan(); send(); }
+}
+
+void LivePlay::setThrough(bool through, bool more) {
+  if (through == fThrough && more == fMore) return;
+  fThrough = through;
+  fMore = more;
+  if (fOn && fS) { plan(); send(); changed(); }
+}
+
+bool LivePlay::launchSong(uint32_t number) {
+  if (!fOn || !fS || !transport || !number) return false;
+  fSongNo = number;
+  fSongWait = true;
+  fWait.clear();
+  plan();
+  send();
+  changed();
+  return true;
+}
+
+void LivePlay::adopt(Song* s, const std::string& part, uint32_t number) {
+  const Place p = firstOf(*s, part);
+  if (fS) fS->playSides = false;
+  fS = s;
+  fS->playSides = true;
+  fMade = p;
+  fMade.no = number;
+  fHeard = fMade;
+  fGiven = {fMade};
+  fNext = {};
+  fWait.clear();
+  fHold.clear();
+  fNo = number;
+  fSongs = 0;
+  fSongNo = fSongGiven = 0;
+  fOn = true;
+  fRest = fStopNext = fSongWait = fDue = fThrough = fMore = false;
+  fSeen = false;
+  fNow = {true, false, number, number, 1, p.a, 0};
+  fBeat = p.a;
+  fSent = startOf(*s, part, number);
+}
+
 // ------------------------------------------------------------------------------------------------ what comes next
 
 void LivePlay::plan() {
@@ -84,13 +160,19 @@ void LivePlay::plan() {
     next.part = fWait;
     if (!find(next)) { fWait.clear(); next = {}; }
   }
-  if (next.part.empty())
-    if (const int i = fS->partById(fMade.part); i >= 0 && fS->sections[(size_t)i].times > 0) {
-      if (fS->sections[(size_t)i].thenStop) stopNext = true;
+  const auto song = [&] { next = {"", 0, 0, fSongNo}; stopNext = true; };
+  if (next.part.empty() && fSongWait && fSongNo) song();
+  if (next.part.empty() && !stopNext && fThrough && lastPart(fMade)) {
+    if (fSongNo) song();
+    else if (!fMore) stopNext = true;
+  } else if (next.part.empty() && !stopNext)
+    if (const int i = fS->partById(fMade.part); i >= 0 && (fThrough || fS->sections[(size_t)i].times > 0)) {
+      if (fS->sections[(size_t)i].times > 0 && fS->sections[(size_t)i].thenStop) stopNext = true;
       else { next.part = after(fMade.part); if (next.part == fMade.part || !find(next)) next = {}; }  // the only part goes round
     }
   if (next.part.empty() && !stopNext) { fNext = {}; fStopNext = false; return; }
-  if (fNext.no && fNext.part == next.part && fStopNext == stopNext) next.no = fNext.no;  // the same one still waits
+  if (next.no) fSongGiven = next.no;
+  else if (fNext.no && fNext.no != fSongGiven && fNext.part == next.part && fStopNext == stopNext) next.no = fNext.no;  // the same one still waits
   else { next.no = ++fNo; fGiven.push_back(next); }
   fNext = next;
   fStopNext = stopNext;
@@ -108,7 +190,7 @@ void LivePlay::send(bool again) {
     s.next.a = fNext.a;
     s.next.b = fNext.b;
     s.next.stop = fStopNext;
-    if (fWait.empty()) { const int i = fS->partById(fMade.part); s.next.pass = i >= 0 ? std::max(1, fS->sections[(size_t)i].times) : 1; }
+    if (fWait.empty() && !fSongWait) { const int i = fS->partById(fMade.part); s.next.pass = i >= 0 ? std::max(1, fS->sections[(size_t)i].times) : 1; }
     else if (when() == "now") s.next.now = true;
     else s.next.at = points(fMade);
     if (const int i = fS->partById(fNext.part); i >= 0) s.next.glide = fS->sections[(size_t)i].glide;
@@ -126,7 +208,7 @@ void LivePlay::restart(const Place& p) {
   fGiven = {fMade};
   fNext = {};
   fWait.clear();
-  fRest = fStopNext = false;
+  fRest = fStopNext = fSongWait = fDue = false;
   fNow = {true, false, fMade.no, fMade.no, 1, p.a, fNow.tick};
   fSeen = false;
   plan();
@@ -158,6 +240,7 @@ void LivePlay::setOn(bool on, double beat) {
     fMade = fHeard = fNext = {};
     fWait.clear();
     fHold.clear();
+    fSongWait = fDue = false;
     fNow = {};
     LiveSet s;
     if (side) s.to = 0;
@@ -186,6 +269,7 @@ bool LivePlay::launch(const std::string& id, double beat) {
     return true;
   }
   fWait = id == fWait || id == fMade.part ? "" : id;
+  fSongWait = false;
   plan();
   send();
   changed();
@@ -210,8 +294,9 @@ bool LivePlay::step(int dir, double beat) {
 }
 
 void LivePlay::cancel() {
-  if (!fOn || fWait.empty()) return;
+  if (!fOn || (fWait.empty() && !fSongWait)) return;
   fWait.clear();
+  fSongWait = false;
   plan();
   send();
   changed();
@@ -282,6 +367,10 @@ double LivePlay::playFrom(double beat) {
 void LivePlay::update() {
   if (!fOn || !fE || !fS) return;
   const LiveNow n = fE->liveNow();
+  if (n.on && n.rest && fSongGiven && n.id == fSongGiven) {  // the next song's turn: whoever holds the set goes on from here
+    if (!fDue) { fDue = true; if (songDue) songDue(); else if (stop) stop(); }
+    return;
+  }
   if (!n.on || n.id < fGiven.front().no) return;  // the engine has not come to the last set yet
   if (n.made > fMade.no) {
     const bool stops = n.made == fNext.no && fStopNext;

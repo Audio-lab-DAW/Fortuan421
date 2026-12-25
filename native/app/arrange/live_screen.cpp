@@ -82,6 +82,13 @@ void ArrangeScreen::livePartsChanged() {
   wake();
 }
 
+void ArrangeScreen::setLiveNext(const LiveNext& n) {
+  if (n == liveNext) return;
+  liveNext = n;
+  if (fLiveRow) fLiveRow->sync();
+  if (onState) onState();  // the Push
+}
+
 void ArrangeScreen::setLiveOptions(bool zoom, bool low) {
   if (zoom == liveZoom && low == liveLow) return;
   liveZoom = zoom;
@@ -181,6 +188,10 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     z.onOff = z.keep = l.onOff = l.keep = true;
     v.push_back(std::move(z));
     v.push_back(std::move(l));
+  }
+  if (hasCmd && hasCmd("set.list")) {
+    v.push_back(entry("Set list…", [this] { if (runCmd) runCmd("set.list"); }, "several songs in a row, without a gap"));
+    v.back().shortcut = "=set.list";
   }
   if (!stageWin) {
     v.push_back(entry("Stage window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));

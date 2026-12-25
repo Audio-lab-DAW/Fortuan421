@@ -1,5 +1,6 @@
 v1.857 Live has a Stage window: big buttons for the parts, and for each part its own macros, an XY pad and a Fill. What you move there while you record goes into the new song.
 v1.857 In Live each part can bring its own mix, Mutes and automation, macros can move by chance each round, and modulators can go by the part.
+v1.857 Live works on Push 1, with the parts of the song under the display and your tracks on the pads, and the new Set List plays several songs in a row for a show without a gap between them.
 v1.857 Tips shows how to play the parts of a song in Live, the Fill, a dial for one part only and the pad.
 v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from the sky and lands on your chord, with the mouse as the hawk that scatters it. The Vector devices have the same flock as a third Motion.
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
