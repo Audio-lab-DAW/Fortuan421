@@ -702,14 +702,13 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
   if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "=view.noteEditor"); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "=clip.split");
   add("Duplicate", [this] { duplicateSelection(); }, "=clip.duplicate");
-  if (liveParts && !fSong->liveOn) {  // these three lines lead into the parts that are put away (core/live_parts.h)
+  if (liveParts && !fSong->liveOn) {  // these lines lead into the parts that are put away (core/live_parts.h)
     const std::string cid = id;
     add(sel.size() > 1 ? "Copy " + std::to_string(sel.size()) + " clips to Live" : "Copy to Live", [this, cid] { toLive(cid); });
   }
   if (liveParts && sel.size() == 1) {
     std::string cid0 = id;
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
-    add("Park in the loop dock", [this, cid0] { toDock(cid0); });
   }
   if (sel.size() > 1) add("Join clips", [this] { glueSelection(); }, "=clip.glue");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
@@ -1172,7 +1171,7 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   return h;
 }
 
-ArrTimeline::ArrTimeline(ArrangeScreen* s) : dock(s, this), fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; scrolls = 7; outset = 0; }
+ArrTimeline::ArrTimeline(ArrangeScreen* s) : edge(s, this), fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; scrolls = 7; outset = 0; }
 ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;
@@ -1186,6 +1185,27 @@ void ArrTimeline::hoverChanged() {
   fS->noteMarks->leave();
 }
 
+// The clips in the hand may leave the tracks for the Browser's Stash (ArrangeScreen::onCarryOut). While they are over it they wait
+// at home. With Shift a copy stays there: once it is made, the clips in the hand are the ones that go
+bool ArrTimeline::carryOut(int phase, SkPoint p) {
+  song::Song* S = fS->fSong.get();
+  if (!fS->onCarryOut || S->liveOn) return false;
+  std::vector<std::string> ids;
+  std::vector<song::Song::ClipMove> home;
+  for (const Orig& o : fOrig)
+    if (std::find(ids.begin(), ids.end(), o.id) == ids.end()) { ids.push_back(o.id); home.push_back({o.id, o.start, o.track}); }
+  const SkRect w = winRect();
+  const bool was = fOut;
+  fOut = fS->onCarryOut(ids, phase, {w.left() + p.x(), w.top() + p.y()}, fCopy && !(phase == 2 && fCopied));
+  if (fOut && !was && phase == 1) {
+    fGhost = -1;
+    S->moveClips(home, false, true);
+    fS->liveEdited();
+    invalidate();
+  }
+  return fOut;
+}
+
 bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
@@ -1193,7 +1213,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   const bool free = e.mods & kAlt;  // no snap while it is held
   if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
-  if (fG == G::None && dock.pointer(e, p)) return true;  // left of the song start
+  if (fG == G::None && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
     ArrHit h = hitAt(p);
@@ -1230,11 +1250,15 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fS->snapHold(false);  // the clip edges are taken when the drag begins: by then it is known what is in the hand
     fP0 = p;
     fMoved = false;
-    fCopied = false;
+    fCopied = fOut = false;
     fGhost = -1;
     stopGlide();
     fView0 = fS->viewState();
     if (e.button == 2) { fG = G::Pan; handDown(p); return true; }  // the middle button grabs the arrangement anywhere
+    if (!S->liveOn && p.x() < xOf(0)) {  // the empty space before bar 1: a drag moves the view, nothing else is there
+      if (e.button == 0) { fS->select({}, false); fG = G::Pan; handDown(p); }
+      return true;
+    }
     if (quickDown(e, p)) return true;
     if (fS->range.on() && fHand->boxPress(e, p)) return true;  // the box around an automation curve
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
@@ -1550,15 +1574,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         return true;
       }
       case G::Move: {
+        if (carryOut(1, p)) return true;  // over the Browser's Stash
         const Orig& me = fOrig.back();
-        // out of the song: the clips wait at home while the pressed one is carried to the loop dock or the clip dock
-        if (!fCopied && fOrig.size() == 2) {
-          const bool was = dock.zone() != LoopDock::Zone::None;
-          if (dock.drag(me.id, p, fB0 - me.start)) {
-            if (!was) { S->moveClips({{me.id, me.start, me.track}}, false, true); fS->liveEdited(); }
-            return true;
-          }
-        }
         double d = fS->snapMove(me.start, b - fB0, me.len, free) - me.start;
         double lo = 1e300;
         for (const Orig& o : fOrig) lo = std::min(lo, o.start);
@@ -1806,10 +1823,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fBox = SkRect::MakeEmpty();
       return true;
     }
-    if (g == G::Move && dock.zone() != LoopDock::Zone::None) {
+    if (g == G::Move && fOut) {
       S->endGesture();
-      const std::string id = fOrig.back().id;
-      if (dock.drop(id, p, fCopy)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
+      if (carryOut(2, p)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
+      fOut = false;
+      if (!fCopyIds.empty()) fS->select(fCopyIds, false);  // a copy: what stays in the song is still selected
       return true;
     }
     if ((g == G::StretchR || g == G::StretchL) && fMoved) {
@@ -2967,7 +2985,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
-  if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && fS->dock()->rulerPointer(e, p)) return true;
+  if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);

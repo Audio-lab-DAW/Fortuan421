@@ -77,7 +77,7 @@ void testKey(Rig& R) {
     R.at(PointerEvent::Move, x, y - 14 * 3);
     R.at(PointerEvent::Up, x, y - 14 * 3);
     R.settle(); }
-  check(places(S) == all(63), "three half steps up, in every place that keeps notes (versions, track versions, takes, step clips, Clips view, Live page, clip dock, archive): " + places(S));
+  check(places(S) == all(63), "three half steps up, in every place that keeps notes (versions, track versions, takes, step clips, Clips view, Live page, Stash, archive): " + places(S));
   check(steps() == s0 + 1 && S->undoLabel() == "Song key", "the drag is one undo step");
   check(R.findTop("D minor to F minor") || R.findTop("D Minor to F Minor"), "the window says from which key to which");
   R.shot("song_key");

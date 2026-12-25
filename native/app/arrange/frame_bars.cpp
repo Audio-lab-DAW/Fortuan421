@@ -81,7 +81,6 @@ const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}
 const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
-const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
 // the bar's switches as icons (Ilja, 24 Dec 2026)
 const Icon kBolt{16, {{"M9.3 1.8 3.8 9h3.9l-1 5.2L12.2 7H8.3z", 1.4f}}};                                   // Low latency mode
 const Icon kAutoCurve{16, {{"M1.6 11.2c2.6 0 2.8-6.6 5.4-6.6 1.5 0 2.1 1.5 2.8 2.9", 1.6f}}};             // Record automation: a lane; its red ring is drawn on it
@@ -1150,16 +1149,7 @@ void ArrangeScreen::buildTopBar() {
   auto* smp = gs->add<WebButton>("Browser", &kBrowser, [this] { if (onSamples) onSamples(); });
   smp->first = true;
   smp->grow();
-  smp->tip = "Browser: instruments, effects, every preset, your samples, your favourites and colour tags";
-  // The loop dock, the other drawer on this side: quiet beside the Browser, lit while the dock is in view, and the same click
-  // closes it (Ilja, 24 Dec 2026: on the transport bar and on the tracks' edge it was "too much in your face")
-  WebGroup* gd = group(28);
-  auto* dk = gd->add<WebButton>("", &kDock, [this] { slideDock(!fDockOn); });
-  fDockBtn = dk;
-  dk->first = true;
-  dk->grow();
-  dk->tip = "Loop dock: loops that play on their own, left of the song start. Click to open it, and again to close it";
-  gd->setHidden(!liveParts);  // put away with the dock (core/live_parts.h)
+  smp->tip = "Browser: instruments, effects, every preset, your samples, the Stash with clips you keep out of the song, your favourites and colour tags";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -1219,11 +1209,10 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : {smp, dk, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : {smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 81, false, smp, true);
-  if (liveParts) barControl("view.dock", "Loop dock button", dk, 26, false, dk, true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
@@ -1788,7 +1777,7 @@ void ArrangeScreen::buildBottom() {
       openBarMenu(b, std::move(items));
     };
   }
-  // The loop dock has its button beside the Browser's and the Spectrum has its own in the Map's corner (Ilja, 24 Dec 2026: "too
+  // The Spectrum has its own button in the Map's corner (Ilja, 24 Dec 2026: "too
   // much out in the open" on the bar). Customise the buttons can put the Spectrum on the bar.
   // the two stand in one box, which moves as a button group does (and so can be put on another island)
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);

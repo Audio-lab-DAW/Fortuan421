@@ -298,7 +298,7 @@ void ArrangeScreen::snapMenu(SkPoint at) {
 
 void ArrangeScreen::setSnapOptions(const SnapOptions& o) {
   snapOpt = o;
-  dock()->gridR = o.outside;  // the loop dock draws the grid and what lies outside the song (loop_dock.cpp)
+  edge()->gridR = o.outside;
   if (fTimeline) fTimeline->invalidate();
   snapChanged();
 }
