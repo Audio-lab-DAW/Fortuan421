@@ -166,7 +166,12 @@ class ArrangeScreen : public View, public ClipsHost {
   // so it may run on another thread while the window goes on drawing; openRead() shows what it read, on the UI thread
   std::unique_ptr<song::Song> read(const std::string& path, std::string& err, std::string& audioErr) const;
   bool openRead(std::unique_ptr<song::Song> s, const std::string& audioErr, const std::function<void(song::Song&)>& before = nullptr);
-  bool openSong(std::unique_ptr<song::Song> s);  // a song already read (tests)
+  // A song of the set list that the engine plays already (Engine::nextSong: Taken): shown as it plays, without a load or a stop.
+  // The automation list is the one the engine was given with it
+  const std::string& workDir() const { return fWorkDir; }
+  struct Adopted { std::string part, autoText; std::vector<std::string> autoPids; uint32_t number = 0; };
+  bool openSong(std::unique_ptr<song::Song> s, const Adopted* now = nullptr);  // a song already read
+  std::function<void()> onSongDue;             // Live came to rest for the next song of the set list
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
   struct TabInfo { std::string name; bool dirty = false; };
@@ -1045,6 +1050,13 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher& launcher() { return fLaunch; }
   song::LivePlay& livePlay() { return fPartPlay; }    // Live: the parts of the song (song/live_play.h)
   std::function<void()> onParts;                      // which part plays, waits or is held changed
+  struct LiveNext {                                    // the next song of the set list, as the row of parts shows it
+    std::string name, words;                           // name "" = there is none
+    bool ready = false, waits = false;
+    bool operator==(const LiveNext&) const = default;
+  } liveNext;
+  void setLiveNext(const LiveNext& n);
+  void frames() { wake(); }                            // something it shows is about to change: draw again
   struct LiveRec { bool take = false, layers = false; double seconds = 0; int layerCount = 0; } liveRec;  // recording in Live, as the row of parts shows it
   // ---- Live on the screen (live_screen.cpp, live_row.h)
   LiveRow* liveRow() const { return fLiveRow; }

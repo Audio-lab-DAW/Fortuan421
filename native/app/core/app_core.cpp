@@ -10,6 +10,7 @@
 #include "ctl/focus_box.h"
 #include "core/library.h"
 #include "core/parts_live.h"
+#include "core/set_list.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -399,6 +400,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     song::Song* s = fArr->song();
     if (!s) return;
     themeTrack();
+    if (fSet) fSet->screenChanged();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
@@ -881,6 +883,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
@@ -1263,6 +1266,7 @@ void AppCore::feedNotes() {
 AppCore::~AppCore() {
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
+  fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;
   dev::gauges().onReset = nullptr;
@@ -1557,7 +1561,7 @@ void AppCore::browserSounds() {
 }
 
 void AppCore::engineReady() {
-  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
+  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); if (fSet) fSet->frame(); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   placesPump();  // a folder is read, a song's tracks are known
@@ -1596,6 +1600,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  if (fSet) fSet->frame();
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
@@ -1706,15 +1711,16 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
-// 1 to 9 play the parts while Live is on, unless something is typed or asked, or the note editor has the keyboard (there they
+// 1 to 9 play the parts while Live is on, 0 the next song of the set list, unless something is typed or asked, or the note editor has the keyboard (there they
 // are its tools)
 bool AppCore::partKey(const KeyEvent& e) {
-  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num1 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num0 || e.key > Key::Num9 || fUi.keyCapture) return false;
   if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
   if (const ui::View* f = fUi.focused()) {
     if (f->typing()) return false;
     for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
   }
+  if (e.key == Key::Num0) return fArr->liveNext.name.empty() ? false : fFrame->cmds.run("set.next");
   return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
 }
 
@@ -1758,6 +1764,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (setListTakes(*this, paths, x / fUi.zoom(), y / fUi.zoom())) return;
   if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();

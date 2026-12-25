@@ -3218,9 +3218,7 @@ void ArrangeScreen::prepareWarps() {
       const song::Clip& c = *pc;
       std::string key;
       if (fSong->warpJob(c, fWorkDir + "/audio", "", key).empty()) continue;
-      char h[24];
-      std::snprintf(h, sizeof h, "%016llx", (unsigned long long)std::hash<std::string>{}(key));
-      const std::string wav = dir + "/w_" + h + ".wav", raw = dir + "/w_" + h + ".raw";
+      const std::string h = song::Song::warpName(key), wav = dir + "/" + h + ".wav", raw = dir + "/" + h + ".raw";
       if (std::filesystem::exists(wav, ec)) { fSong->warpWav[c.id] = wav; fWarpBuf[c.id] = c.buf; continue; }
       if (!fWarpTried.insert(h).second) { meanwhile(c); continue; }  // rendering, or it failed once: plays unwarped
       std::filesystem::create_directories(dir, ec);

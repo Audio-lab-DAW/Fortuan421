@@ -1062,6 +1062,7 @@ class Song {
   // audio start), with key = what the render depends on; "" when the clip has nothing to render.
   std::string warpJob(const Clip& c, const std::string& audioDir, const std::string& outRaw, std::string& key) const;
   // the render's raw parts (O0 [O1], float) as a WAV; false when the file is not a whole render
+  static std::string warpName(const std::string& key);  // the name of its files, without the ending
   static bool warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr);
   std::unordered_map<std::string, std::string> warpWav;  // clip id -> its rendered WAV (absolute path), used by sceneJson
   bool setWarpMode(const std::string& clipId, const std::string& mode);

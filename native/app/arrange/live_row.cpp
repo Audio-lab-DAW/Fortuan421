@@ -57,11 +57,11 @@ void LiveRow::sync() {
 }
 
 float LiveRow::buttonW() const {
-  const float room = bounds().width() - kPad - (recRect().isEmpty() ? 0 : kRec + kGap) - kPlus - kGap - kPad;
+  const float room = (recRect().isEmpty() ? endX() : bounds().width() - kPad - kRec - kGap - (nextRect().isEmpty() ? 0 : kNext + kGap)) - kPlus - kGap - kPad;
   return fIds.empty() ? 0 : std::floor(std::clamp(room / (float)fIds.size() - kGap, kLeast, kMost));
 }
 float LiveRow::most() const {
-  const float end = bounds().width() - kPad - (recRect().isEmpty() ? 0 : recRect().width() + kGap) - kPlus - kGap;
+  const float end = endX() - kPlus - kGap;
   return std::max(0.f, kPad + (float)count() * (buttonW() + kGap) - end);
 }
 SkRect LiveRow::partRect(int n) const {
@@ -73,10 +73,18 @@ SkRect LiveRow::recRect() const {
   const float w = kRec + (fS->liveRec.take ? kTime : 0.f);
   return SkRect::MakeXYWH(bounds().width() - kPad - w, topOf(this), w, kButtonH);
 }
+SkRect LiveRow::nextRect() const {
+  if (fS->liveNext.name.empty()) return SkRect::MakeEmpty();
+  const SkRect rec = recRect();
+  return SkRect::MakeXYWH((rec.isEmpty() ? bounds().width() - kPad : rec.left() - kGap) - kNext, topOf(this), kNext, kButtonH);
+}
+float LiveRow::endX() const {
+  const SkRect next = nextRect(), rec = recRect();
+  return !next.isEmpty() ? next.left() - kGap : !rec.isEmpty() ? rec.left() - kGap : bounds().width() - kPad;
+}
 // after the last part, and in sight when the row is longer than its room
 SkRect LiveRow::plusRect() const {
-  const SkRect rec = recRect();
-  const float end = (rec.isEmpty() ? bounds().width() - kPad : rec.left() - kGap) - kPlus;
+  const float end = endX() - kPlus;
   return SkRect::MakeXYWH(std::min(end, kPad + (float)count() * (buttonW() + kGap) - fX), topOf(this), kPlus, kButtonH);
 }
 void LiveRow::reveal(int n) {
@@ -167,13 +175,21 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
   c->restore();
   if (count() == 0) {
     const std::string say = "No parts yet. Plus makes an empty one; or mark the parts of your song under the ruler";
-    textAt(c, x, cutTo(x, say, 12, (rec.isEmpty() ? b.right() : rec.left()) - plus.right() - 16), plus.right() + 10, plus.centerY() + 4, 12, quiet(th));
+    textAt(c, x, cutTo(x, say, 12, endX() - plus.right() - 12), plus.right() + 10, plus.centerY() + 4, 12, quiet(th));
   }
   {  // a new part
     c->drawRRect(SkRRect::MakeRectXY(plus, r, r), fillP(fHot == -2 ? shade(th.strip, 0.08f) : th.strip));
     const float cx = std::round(plus.centerX()), cy = std::round(plus.centerY());
     c->drawRect(SkRect::MakeXYWH(cx - 5, cy - 0.75f, 10, 1.5f), fillP(th.ink));
     c->drawRect(SkRect::MakeXYWH(cx - 0.75f, cy - 5, 1.5f, 10), fillP(th.ink));
+  }
+  if (const SkRect q = nextRect(); !q.isEmpty()) {  // the next song of the set
+    const ArrangeScreen::LiveNext& N = fS->liveNext;
+    c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(fHot == -4 ? shade(th.strip, 0.08f) : th.strip));
+    if (N.waits) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), dashes(th.accent, 1.5f));
+    playArrow(c, {q.right() - 11, q.centerY()}, 4, N.waits ? th.accent : N.ready ? th.ink : withAlpha(th.ink, 0.4f));
+    textAt(c, x, cutTo(x, N.name, 12, q.width() - 32), q.left() + 9, q.top() + 14.5f, 12, th.ink);
+    textAt(c, x, cutTo(x, N.words, 10, q.width() - 32), q.left() + 9, q.top() + 27, 10, N.waits ? th.accent : th.lab);
   }
   if (!rec.isEmpty()) {
     const bool on = fS->liveRec.take;
@@ -235,6 +251,7 @@ void LiveRow::setHot(int h) {
   if (h == fHot) return;
   fHot = h;
   tip = h == -2 ? "A new empty part beside the song, or a copy of the one that plays. Only Live plays the parts beside the song"
+        : h == -4 ? "The next song of the set: it takes over like a part. Click again: it does not. Key 0. Right-click: the set list"
         : h == -3 ? "Record what you play in Live as a new song" : "";
   invalidate();
 }
@@ -294,7 +311,7 @@ bool LiveRow::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     const int n = partAt(p);
-    setHot(n >= 0 ? n : plusRect().contains(p.x(), p.y()) ? -2 : recRect().contains(p.x(), p.y()) ? -3 : -1);
+    setHot(n >= 0 ? n : plusRect().contains(p.x(), p.y()) ? -2 : recRect().contains(p.x(), p.y()) ? -3 : nextRect().contains(p.x(), p.y()) ? -4 : -1);
     return false;
   }
   if (e.kind == PointerEvent::Leave) { setHot(-1); return false; }
@@ -306,6 +323,7 @@ bool LiveRow::pointer(const PointerEvent& e, SkPoint p) {
     if (n < 0) {
       const SkRect q = plusRect();
       if (q.contains(p.x(), p.y())) fS->newPartMenu({winRect().left() + q.left() * winScale(), winRect().top() + q.bottom() * winScale() + 2});
+      else if (nextRect().contains(p.x(), p.y())) { if (fS->runCmd && e.clicks < 2) fS->runCmd(e.button == 1 ? "set.list" : "set.next"); }
       else if (e.button == 0 && recRect().contains(p.x(), p.y())) { if (fS->runCmd) fS->runCmd("live.record"); }
       else if (e.button == 1) fS->liveMenu(at);
       return true;

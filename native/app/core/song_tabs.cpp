@@ -10,6 +10,7 @@
 
 #include "clips/clips.h"
 #include "core/app_core.h"
+#include "core/set_list.h"
 #include "core/templates.h"
 #include "devices/dock.h"
 #include "files/audio.h"
@@ -52,9 +53,10 @@ void AppCore::showTabs() {
     v.push_back({s ? s->name : t.name, s ? s->dirty() : t.dirty});
   }
   fArr->setTabs(v, fTab);
+  if (fSet) fSet->screenChanged();
 }
 
-void AppCore::lookBack(const SongTab& t) {
+void AppCore::lookBack(const SongTab& t, bool place) {
   if (!t.look) return;
   ui::ArrView& v = fArr->view();
   v.ppb = std::clamp(t.view.ppb, 0.05, 2000.0);
@@ -64,7 +66,7 @@ void AppCore::lookBack(const SongTab& t) {
   fArr->rowsChanged();
   v.y0 = std::max(0.f, t.view.y0);
   fArr->selectTrack(std::clamp(t.track, 0, std::max(0, (int)fArr->song()->tracks.size() - 1)));
-  fArr->locate(std::max(0.0, t.cursor));
+  if (place) fArr->locate(std::max(0.0, t.cursor));
   fUi.invalidateAll();
 }
 
@@ -164,6 +166,73 @@ bool AppCore::switchTab(int i) {
   songOpened(true);
   showTabs();
   noteSession();
+  return true;
+}
+
+// ---- the set list (core/set_list.h)
+void AppCore::showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab, const ui::ArrangeScreen::Adopted* now) {
+  if (fDevices) fDevices->flush();
+  noteTab();
+  showArrangement(true);
+  const int from = fTab;
+  int to = -1;
+  for (int i = 0; i < (int)fTabs.size(); ++i)
+    if (tab ? fTabs[(size_t)i].song.get() == tab : i != from && !fTabs[(size_t)i].song && fTabs[(size_t)i].path == own->path) to = i;
+  if (to < 0) {  // beside the one before
+    to = from + 1;
+    fTabs.insert(fTabs.begin() + to, SongTab());
+    fTabs[(size_t)to].bySet = true;
+  }
+  std::unique_ptr<song::Song> s = own ? std::move(own) : std::move(fTabs[(size_t)to].song);
+  fArr->onPark = [this, from](std::unique_ptr<song::Song> x) { fTabs[(size_t)from].song = std::move(x); };
+  fTabBusy = true;
+  fArr->openSong(std::move(s), now);
+  fTabBusy = false;
+  fArr->onPark = nullptr;
+  fTab = to;
+  leaveNoSong();
+  lookBack(fTabs[(size_t)to], !now);
+  if (fCtl) fCtl->hub().appChanged();
+  songOpened(true);
+  noteTab();
+  leaveSetTab(from);
+  showTabs();
+  noteSession();
+}
+
+void AppCore::leaveSetTab(int i) {
+  if (i < 0 || i >= (int)fTabs.size() || i == fTab) return;
+  SongTab& t = fTabs[(size_t)i];
+  const bool changed = t.song ? t.song->dirty() : t.dirty;
+  if (t.song && changed) keepSong(*t.song);
+  if (changed || !t.bySet) return;
+  fTabs.erase(fTabs.begin() + i);
+  if (fTab > i) --fTab;
+}
+
+bool AppCore::openSetSong(const std::string& path, std::unique_ptr<song::Song> own, std::string& err) {
+  if (fDevices) fDevices->flush();
+  settlePlugs();
+  for (int i = 0; i < (int)fTabs.size(); ++i) {
+    const SongTab& t = fTabs[(size_t)i];
+    if (i == fTab || (t.song ? t.song->path : t.path) != path || (!t.song && own)) continue;
+    const int from = fTab;
+    if (!switchTab(i)) return false;
+    leaveSetTab(from);
+    showTabs();
+    noteSession();
+    return true;
+  }
+  if (!own) {
+    std::string audio;
+    own = fArr->read(path, err, audio);
+    if (!own) return false;
+    if (!audio.empty()) fUi.notify("Some audio could not be read: " + audio, 2);
+  }
+  versionLeave();
+  const song::Song* s = fArr->song();
+  if (fNoSong || fTabs.empty() || (fTabs[(size_t)fTab].blank && s && !s->dirty() && s->path.empty())) return inNewTab([&] { return fArr->openSong(std::move(own)); });
+  showSetSong(std::move(own), nullptr, nullptr);
   return true;
 }
 

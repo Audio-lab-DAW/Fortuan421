@@ -110,6 +110,7 @@ class SongModel : public Model {
   void setLive(bool on) override;
   std::string livePart(int part, bool copy) override;
   void liveHold(int track) override;
+  void nextSong() override { run("set.next"); }
   CList browse(int kind, int level, const std::vector<int>& path) override;
   std::vector<int> browseStart(int kind, int device, int row) override;
   void browseAdd(int kind, const std::vector<int>& path) override;

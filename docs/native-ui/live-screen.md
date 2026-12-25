@@ -23,6 +23,8 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
   typed or the note editor has the keyboard (`AppCore::partKey`).
 
 - **On the Push** (task 6): Session, see [controllers.md](controllers.md) "Live on the Push".
+- **The set list** (task 6): several songs in a row, [set-list.md](set-list.md). The next song has a button at the right end of the row
+  (`ArrangeScreen::liveNext`), its key is 0.
 
 ## The view
 

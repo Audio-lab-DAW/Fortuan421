@@ -433,6 +433,7 @@ CLive SongModel::live() {
     else if (p.id == L.following()) r.next = n;
   }
   if (r.on) { r.round = std::max(1, L.now().pass); r.left = L.left(); }
+  if (r.on) { r.song = fArr.liveNext.name; r.songSays = fArr.liveNext.words; r.songWaits = fArr.liveNext.waits; }
   return r;
 }
 CLiveRow SongModel::liveRow(int track) {

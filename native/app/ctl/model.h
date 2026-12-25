@@ -69,6 +69,8 @@ struct CLive {
   int round = 1, times = 0;   // which time it plays, of how many (0 = until another is chosen)
   double left = -1;           // beats until the next one takes over, -1 = none does
   std::string when = "bar";   // "bar", "beat", "end", "now"
+  std::string song, songSays; // the next song of the set list and how it stands ("" = there is none)
+  bool songWaits = false;     // it takes over at its moment
 };
 struct CLiveRow {             // a track against the parts
   enum Clip : uint8_t { None, Muted, Sounds };
@@ -201,6 +203,7 @@ class Model {
   virtual void setLive(bool on) {}
   virtual std::string livePart(int part, bool copy = false) { return {}; }
   virtual void liveHold(int track) {}  // hold it in its part, or let it go
+  virtual void nextSong() {}           // the next song of the set list takes over; again = it does not
 
   // ---- browser on the Push display: kind 0 instruments and effects, 1 effects, 2 presets of the track's devices, 3 new track
   // three lists side by side: level 0 groups, 1 devices, 2 presets. path = the cursor of all three lists.

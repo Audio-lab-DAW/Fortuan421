@@ -96,7 +96,12 @@ void Push1::wantLiveScreen(Want& w) const {
   }
   L[0] = cells8(names);
   L[1] = cells4({fLive.on ? fLive.part >= 0 ? name(fLive.part) : "Live" : "Live is off", round, next, tracks});
-  L[2] = "";
+  if (fLive.song.empty()) L[2] = "";
+  else {
+    std::string a = "Next song: " + (fLive.songWaits ? ">" + shortName(fLive.song, 20) : shortName(fLive.song, 21));
+    a.resize(34, ' ');  // half of the display
+    L[2] = a + shortName(fLive.songSays, 17) + (fLive.songSays.empty() ? "" : ", ") + "Shift+Session";
+  }
   for (int x = 0; x < 8 && fPartBank + x <= n; ++x) {
     const int p = fPartBank + x;
     parts.push_back(p == n ? "+" : p == fLive.part ? std::string(1, kSelGlyph) + shortName(name(p), 7) : p == fLive.wait ? ">" + shortName(name(p), 7) : shortName(name(p), 8));

@@ -112,6 +112,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   Pads: a row = a track (Up / Down), a column = a part. In the track's colour: full where it plays, dim where it has something, blinking
   in the waiting part, grey for the rest of the playing column and for muted clips, pale in a held track's own part. A pad plays its
   part. The button at the right end of a row holds the track (lit = held). The display says how the playing part goes on.
+  With a [set list](set-list.md) the third line is the next song and how it stands; Shift + Session = it takes over (again = it does not).
   Launchpads and APCs show the same grid. With `fn::partsLive` false the clips' session grid is there as before.
 - Left out: chord voicing (was in the old panel only), and the Push following a Mixer that was opened in the app.
 

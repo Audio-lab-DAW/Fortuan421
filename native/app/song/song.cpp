@@ -1629,6 +1629,12 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
   return j;
 }
 
+std::string Song::warpName(const std::string& key) {
+  char h[24];
+  std::snprintf(h, sizeof h, "w_%016llx", (unsigned long long)std::hash<std::string>{}(key));
+  return h;
+}
+
 bool Song::warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr) {
   std::ifstream f(raw, std::ios::binary | std::ios::ate);
   if (!f) return false;

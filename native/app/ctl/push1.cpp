@@ -1015,6 +1015,7 @@ void Push1::press(int cc, bool down) {
       fMode = Mode::Note;
       break;
     case Session:
+      if (fShift && liveShown() && !fLive.song.empty()) { fM.nextSong(); break; }
       if (fLive.can) { livePress(); break; }
       closeOverlays();
       if (fMode == Mode::Chord) setChordMatch(false);

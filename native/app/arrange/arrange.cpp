@@ -723,7 +723,7 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
   return true;
 }
 
-bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
+bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) {
   if (!s) return false;
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
@@ -736,7 +736,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (autoEd) autoEd->finish(true);
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
-  if (playing()) fEngine->stop();
+  if (playing() && !now) fEngine->stop();
   fSlotRec.drop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   picLand();
@@ -748,7 +748,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fTone.reset();
   fToneTried.clear();
   fSong = std::move(s);
-  fOtherSong = true;
+  fOtherSong = !now;
   ++fSongsOpened;
   fOvers.clear();
   fSoloed.clear();
@@ -757,11 +757,12 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fWith = With{};
   if (partsLive) fSong->partsFromOld();
   fLaunch.bind(fSong.get(), fEngine.get());
-  fPartPlay.bind(fSong.get(), fEngine.get());
+  if (now) fPartPlay.adopt(fSong.get(), now->part, now->number); else fPartPlay.bind(fSong.get(), fEngine.get());
   fPartPlay.start = [this](double b) { play(b); };
   fPartPlay.stop = [this] { stop(); };
   fPartPlay.reload = [this] { reloadEngine(); };
   fPartPlay.locate = [this](double b) { locate(b); };
+  fPartPlay.songDue = [this] { if (onSongDue) onSongDue(); else stop(); };
   fPartPlay.onState = [this] {
     hRestoreLoop();  // the song's loop rests while Live is on
     livePartsChanged();
@@ -781,7 +782,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   // fit the song (or 64 bars) into the width
   float w = timelineWidth() > 50 ? timelineWidth() : 1000;
   fV.ppb = std::clamp(w / std::min(fSong->endBeat + 8, 256.0), 2.0, 60.0);
-  fCursor = fBeat = 0;
+  fCursor = fBeat = now ? fPartPlay.partStart() : 0;
   liveValues.clear();
   fHdrDrawn.clear();
   sel.clear();
@@ -798,7 +799,18 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fTempo->setValue(fSong->bpm);
   { bool on = false; double a, b; loopNow(on, a, b); fLoopBtn->setOn(on); }
   updateRows();
-  songChanged(true);
+  if (now) {  // the engine has it, with its automation
+    fLaunch.transport = fPartPlay.transport = playing();
+    { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
+    fAutoText = now->autoText;
+    fAutoPids = now->autoPids;
+    fSentAtLoad = fLaunch.sent;
+    fReloadAt = 0;
+    fReloadAgain = false;
+    syncLiveTracks();
+    if (onBeforeLoad) onBeforeLoad(true);
+  }
+  songChanged(!now);
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
   loud.reset();
