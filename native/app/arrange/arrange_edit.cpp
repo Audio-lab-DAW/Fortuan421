@@ -1038,7 +1038,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     c->save();
     c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), chained ? std::max(end, whole.left() + 3) : whole.right() - 3, top.bottom()));
     const SkColor ground = th.lk ? mix(base, th.lkLane, clipFill(th, dim, seld)) : mix(base, pageC(0xff1e2023), 0.62f);
-    drawClipName(c, x, r, nm, lx, chained ? end : whole.right() - 4, nameInk, ground, 1 - 0.6f * (1 - strip) * nameBack(head->id));
+    drawClipName(c, x, r, nm, lx, chained ? end : whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
     float after = lx + nw + 6;
     if (k.linked && after + 18 < end && r.height() >= 14) {  // linked copy: a small chain on a dark chip
       SkRect chip = SkRect::MakeXYWH(after, r.top() + 2.5f, 14, 11);

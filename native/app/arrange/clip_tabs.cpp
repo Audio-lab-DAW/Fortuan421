@@ -60,7 +60,7 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
     if (strip < 1 && seld) c->drawRect(rim, fillP(head));
     if (strip < 1) {  // the name stands on the body
       const bool bright = 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 150;
-      ink = mix(withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), ink, strip);
+      ink = mix(ink, withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), strip);
     }
     return ink;
   }
@@ -80,7 +80,7 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
     const SkColor head = shade(base, 0.6f);
     if (strip > 0) c->drawRect(top, fillP(withAlpha(head, (dim ? 0.6f : 1.f) * strip)));
     if (strip < 1) c->drawRect(rim, fillP(withAlpha(head, dim ? 0.6f : 1.f)));
-    return mix(mix(base, pageC(0xffffffff), 0.58f), shade(base, -0.74f), strip);
+    return mix(shade(base, -0.74f), mix(base, pageC(0xffffffff), 0.58f), strip);
   }
   c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1.5f), fillP(withAlpha(base, dim ? 0.5f : 1.f)));
   return dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);  // shade(col, .42)

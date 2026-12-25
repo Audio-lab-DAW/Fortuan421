@@ -508,7 +508,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
         n += "...";
       }
       c->save();
-      c->clipRect(r);
+      c->clipRect(r.makeOutset(0, 2));  // a g's foot hangs a little under a thin row's name
       textAt(c, x, n, l, cy + size * 0.36f, size, s.mute ? (th.flat ? th.lab : th.dis) : pageC(0xfff1f2f5), false, true);
       c->restore();
       break;
