@@ -10,6 +10,7 @@
 #include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
+#include "arrange/range_box.h"
 #include "arrange/song_overview.h"
 #include "arrange/sections.h"
 #include "arrange/audio_bar.h"
@@ -114,7 +115,11 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
     v->grow();
     return v;
   };
-  fTimeline = layered(right)->add<ArrTimeline>(this);
+  View* tracksV = layered(right);
+  fTimeline = tracksV->add<ArrTimeline>(this);
+  fRangeBox = tracksV->add<RangeBox>(this);
+  YGNodeStyleSetPositionType(fRangeBox->node(), YGPositionTypeAbsolute);
+  for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(fRangeBox->node(), e, 0);
   fLineV = fHoldCol = body->add<HoldCol>(this);  // the gap beside the headers; in Live it holds their Hold buttons
   fLineV->width(kHeadGap);
   View* left = body->add<SeeThrough>();
@@ -782,6 +787,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
     livePartsChanged();
     if (onState) onState();  // the controllers' lights and displays
     if (stageWin) stageWin->sync();
+    for (auto& w : liveWatch) w.second();
     if (onParts) onParts();
   };
   fLiveView = {};  // the view Live keeps was the other song's
@@ -898,6 +904,7 @@ void ArrangeScreen::songChanged(bool reload) {
   syncSectionRow();
   if (fPartPlay.on() || fLiveH > 0) livePartsChanged();
   if (stageWin) stageWin->sync();
+  for (auto& w : liveWatch) w.second();
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();
@@ -1003,6 +1010,7 @@ void ArrangeScreen::viewChanged() {
   fHeaders->placeMeters();
   if (fPiano) fPiano->syncFromArrange();
   if (fAudioBar) fAudioBar->place();
+  if (fRangeBox) fRangeBox->changed();
   if (inClip) inClip->place();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
@@ -1166,6 +1174,7 @@ void ArrangeScreen::pressStop() {
 }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
+  if (std::exchange(fPlayEnd, -1) >= 0) restLoop(false);
   const bool was = playing();
   if (fSong->liveOn && beat >= fSong->liveBeats()) beat = 0;
   beat = fPartPlay.playFrom(beat);
@@ -1236,6 +1245,7 @@ void ArrangeScreen::stop() {
     fLaunch.stopped(fBeat);
     if (only) { hRestoreLoop(); fBeat = fCursor; fClock->set(fBeat, fSong.get()); }  // the song's playhead never moved
   }
+  if (std::exchange(fPlayEnd, -1) >= 0) { restLoop(false); locate(fCursor); }  // only the marquee was played: back to where it was
   fPlayBtn->setOn(false);
   fPlayBtn->setText("▶ Play");
   if (fSong && fSong->liveOn) fLive->beatTo(fBeat, false);  // a waiting page length goes in now
@@ -1543,6 +1553,7 @@ bool ArrangeScreen::tick(double now) {
       if (std::fabs(b - fFreshBeat) < 2 || now - fFreshAt > 0.5) fFresh = false; else b = fFreshBeat;
     }
     b = hearBeat(b, pl);
+    if (pl && !fFresh && fPlayEnd >= 0 && b >= fPlayEnd) { stop(); return true; }  // Option+Space: the marquee is over
     const bool alone = !fHear->id.empty();  // one clip is listened to: the song itself stands
     fBeat = b;
     const bool only = pl && fLaunch.only();  // only launched clips play: the song's playhead stays where it was
@@ -1697,6 +1708,7 @@ bool ArrangeScreen::tick(double now) {
 }
 
 bool ArrangeScreen::keyUp(const KeyEvent& e) {
+  if (e.key == Key::Space && fTimeline->sweeps()) { fTimeline->hold(false); return true; }
   if (e.key != Key::Grave || !crosses) return false;
   crosses = false;
   fTimeline->invalidate();
@@ -1759,6 +1771,7 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
 
 bool ArrangeScreen::key(const KeyEvent& e) {
   if (!e.down) return false;
+  if (e.key == Key::Space && ownsSpace()) { fTimeline->hold(true); return true; }
   if (e.key == Key::Grave && !(e.mods & (kPrimary | kAlt | kCtrl)) && measureLook.grid && !(keyTaken && keyTaken(e))) {
     if (!crosses) { crosses = true; fTimeline->invalidate(); }
     return true;
@@ -2254,15 +2267,25 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(pageC(0x1fffd35a)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(pageC(0xb3ffd35a)));
   }
+  if (fG == G::Lasso) RangeBox::lasso(c, x, fLasso);
   if (fG == G::Marquee && !fBox.isEmpty()) {
-    c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
-    c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
+    // what it touches lights up whole, the box itself is a walking line (range_box.cpp)
+    for (size_t i = 0; i < fS->fSong->tracks.size(); ++i) {
+      if (fS->fSong->tracks[i].hidden) continue;
+      for (size_t j = 0; j < fS->fSong->tracks[i].clips.size(); ++j)
+        if (const SkRect r = clipRect((int)i, (int)j); SkRect::Intersects(r, fBox)) {
+          c->drawRect(r, fillP(withAlpha(SK_ColorWHITE, 0.16f)));
+          c->drawRect(r.makeInset(0.75f, 0.75f), lineP(SK_ColorWHITE, 1.5f));
+        }
+    }
+    RangeBox::pickBox(c, x, fBox);
   }
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
   if (fS->clipWork) fS->clipWork->drawOver(c, x);
   fHand->drawOver(c, x);
   if (fS->autoEd) fS->autoEd->paintLane(c, x);
   edge.paintOver(c, x);
+  paintStrip(c, x);
   if (fS->range.on() || !fS->more.empty()) paintRange(c, x);
   if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
     c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), area().height()), fillP(withAlpha(x.th.accent, 0.10f)));
@@ -2472,10 +2495,10 @@ SkRect ArrHeaders::masterRect(int which) const {
   switch (which) {
     case 0: return SkRect::MakeXYWH(0, y, w, h);
     case 5: return SkRect::MakeXYWH(0, y0, w, kA);
-    case 6: return SkRect::MakeXYWH(26, y0 + kA - 23, 62, 17);
-    case 7: return SkRect::MakeXYWH(94, y0 + kA - 23, 86, 17);
-    case 8: return SkRect::MakeXYWH(w - 74, y0 + 6, 30, 19);
-    case 9: return SkRect::MakeXYWH(w - 40, y0 + 6, 30, 19);
+    case 6: return SkRect::MakeXYWH(20, y0 + 5, 55, 24);
+    case 7: return SkRect::MakeXYWH(76, y0 + 5, 84, 24);
+    case 8: return SkRect::MakeXYWH(w - 54, y0 + 5, 26, 24);
+    case 9: return SkRect::MakeXYWH(w - 28, y0 + 5, 26, 24);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }

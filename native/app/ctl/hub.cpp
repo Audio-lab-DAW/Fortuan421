@@ -242,6 +242,7 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
 }
 
 Hub::~Hub() {
+  if (fPractice) fPractice->detach();
   for (auto& d : fDevs)
     if (d->s) d->s->detach();  // goodbye: screens cleared, lights dark
   if (fMidi) {
@@ -323,6 +324,7 @@ void Hub::startSurface(Device& d) {
   const auto toDevice = [this, out](const uint8_t* b, size_t n) { send(out, b, n); };
   const std::string kind = kindOf(d);
   if (kind == "push1") {
+    if (fPractice) { fPractice->detach(); fPractice.reset(); }  // the real one is here
     d.s = std::make_unique<Push1>(*this, toDevice);
   } else if (kind == "mcu" || kind == "hui") {
     d.s = std::make_unique<Mackie>(*this, d.name, kind == "hui", toDevice);
@@ -518,10 +520,24 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   return (ago <= 0.05 && !finger) || light;
 }
 
+void Hub::practise(bool on) {
+  if (on == practising()) return;
+  if (on) {
+    if (push()) return;
+    fPractice = std::make_unique<Push1>(*this, [](const uint8_t*, size_t) {});
+    fPractice->attach();
+  } else {
+    fPractice->detach();
+    fPractice.reset();
+  }
+  changed();
+  rewake();
+}
+
 Push1* Hub::push() {
   for (auto& d : fDevs)
     if (d->s && std::string(d->s->profile()) == "push1") return static_cast<Push1*>(d->s.get());
-  return nullptr;
+  return fPractice.get();
 }
 
 Grid* Hub::grid() {
@@ -566,6 +582,7 @@ void Hub::tick() {
     fMaps.songChanged();
     for (auto& d : fDevs)
       if (d->s) d->s->refresh();
+    if (fPractice) fPractice->refresh();
     paintApp();
     if (fFbDue < 0) fFbDue = t;
   }
@@ -579,6 +596,8 @@ void Hub::tick() {
       double due = d->s->nextDue();
       if (due >= 0 && due <= t + 0.002) d->s->tick(t);
     }
+  if (fPractice)
+    if (const double due = fPractice->nextDue(); due >= 0 && due <= t + 0.002) fPractice->tick(t);
   rewake();
 }
 
@@ -606,6 +625,8 @@ double Hub::nextDue() const {
       if (due >= 0 && (best < 0 || due < best)) best = due;
       if (!d->again.empty() && (best < 0 || d->again.front() < best)) best = d->again.front();
     }
+  if (fPractice)
+    if (const double due = fPractice->nextDue(); due >= 0 && (best < 0 || due < best)) best = due;
   return best;
 }
 

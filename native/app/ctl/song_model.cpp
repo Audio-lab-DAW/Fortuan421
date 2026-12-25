@@ -940,4 +940,116 @@ std::string SongModel::nextAutoMode() {
 
 midiwin::Hub* SongModel::chordMatch() { return &midiwin::hub(); }
 
+// ---- the Push's second screen, its history and loop pages, the shape of a drum step
+CStep SongModel::step(int track, int pitch, int step, double stepBeats) {
+  CStep r;
+  auto* s = fArr.song();
+  const std::string id = stepClip(track, false);
+  int t, ci;
+  if (!s || id.empty() || !s->findClip(id, t, ci)) return r;
+  const double at = s->tracks[(size_t)t].clips[(size_t)ci].off + step * stepBeats;
+  for (auto& n : s->clipNotes(id))
+    if (n.p == pitch && std::fabs(n.s - at) < stepBeats * .25 + 1e-9) return {true, (float)n.v, n.l / stepBeats, (n.s - at) / stepBeats};
+  return r;
+}
+void SongModel::shapeStep(int track, int pitch, int step, double stepBeats, const CStep& to) {
+  auto* s = fArr.song();
+  const std::string id = stepClip(track, false);
+  int t, ci;
+  if (!s || id.empty() || !s->findClip(id, t, ci)) return;
+  const double at = s->tracks[(size_t)t].clips[(size_t)ci].off + step * stepBeats;
+  auto ns = s->clipNotes(id);
+  for (auto& n : ns) {
+    if (n.p != pitch || std::fabs(n.s - at) >= stepBeats * .25 + 1e-9) continue;
+    n.v = std::clamp(to.vel, .05f, 1.f);
+    n.l = std::max(.25, to.len) * stepBeats;
+    n.s = std::max(0.0, at + std::clamp(to.shift, -.24, .24) * stepBeats);
+    if (s->setClipNotes(id, std::move(ns), false, "Shape a step")) fArr.edited(true);
+    return;
+  }
+}
+bool SongModel::clearPitch(int track, int pitch) {
+  auto* s = fArr.song();
+  const std::string id = stepClip(track, false);
+  if (!s || id.empty()) return false;
+  auto ns = s->clipNotes(id);
+  const size_t was = ns.size();
+  ns.erase(std::remove_if(ns.begin(), ns.end(), [&](auto& n) { return n.p == pitch; }), ns.end());
+  if (ns.size() == was || !s->setClipNotes(id, std::move(ns), false, "Delete a pad's notes")) return false;
+  fArr.edited(true);
+  return true;
+}
+
+std::vector<CSection> SongModel::sections() {
+  std::vector<CSection> r;
+  if (auto* s = fArr.song())
+    for (const int i : s->partOrder()) {
+      const song::Section& p = s->sections[(size_t)i];
+      if (!p.side) r.push_back({p.name, p.color & 0xffffff, p.start, p.len});
+    }
+  return r;
+}
+double SongModel::songBeats() {
+  double end = 0;
+  if (auto* s = fArr.song()) {
+    double side = 1e18;
+    for (auto& p : s->sections) {
+      if (p.side) side = std::min(side, p.start);
+      else end = std::max(end, p.start + p.len);
+    }
+    for (auto& t : s->tracks)
+      for (auto& c : t.clips)
+        if (c.start < side) end = std::max(end, c.start + c.len);
+  }
+  return end;
+}
+std::vector<CNote> SongModel::clipNotes(int track, double* len, double* at) {
+  std::vector<CNote> r;
+  if (len) *len = 0;
+  if (at) *at = -1;
+  auto* s = fArr.song();
+  const std::string id = stepClip(track, false);
+  int t, ci;
+  if (!s || id.empty() || !s->findClip(id, t, ci)) return r;
+  const song::Clip& c = s->tracks[(size_t)t].clips[(size_t)ci];
+  if (len) *len = c.len;
+  if (const double b = beat(); at && b >= c.start && b < c.start + c.len) *at = b - c.start;
+  for (auto& n : s->clipNotes(id))
+    if (n.s + n.l > c.off && n.s < c.off + c.len) r.push_back({n.p, n.s - c.off, n.l, (float)n.v});
+  return r;
+}
+int SongModel::undoSteps(std::string* last) {
+  auto* s = fArr.song();
+  if (!s) return 0;
+  const auto& u = s->history().undoSteps();
+  if (last) *last = u.empty() ? "" : u.back().label;
+  return (int)u.size();
+}
+int SongModel::redoSteps() {
+  auto* s = fArr.song();
+  return s ? (int)s->history().redoSteps().size() : 0;
+}
+int SongModel::countIn(double* part) {
+  const auto& F = fArr.phFx;
+  if (F.cinT < 0 || !fArr.window() || !fArr.playing() || F.cinBeat <= 0) return 0;
+  const double left = F.cinLen - (fArr.window()->now() - F.cinT);
+  if (left <= 0) return 0;
+  const int n = (int)std::ceil(left / F.cinBeat - 1e-6);
+  if (part) *part = n - left / F.cinBeat;
+  return n;
+}
+bool SongModel::loopRange(double* a, double* b) {
+  bool on = false;
+  return fArr.loopNow(on, *a, *b) && on;
+}
+void SongModel::setLoopRange(double a, double b) {
+  fArr.loopTo(true, a, b);
+}
+bool SongModel::deleteTrack(int track) {
+  const std::string id = idOf(track);
+  if (id.empty()) return false;
+  fArr.deleteTracksAsk({id});
+  return idOf(track) != id;
+}
+
 }  // namespace fn::ctl

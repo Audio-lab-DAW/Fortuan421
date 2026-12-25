@@ -79,6 +79,7 @@ class TransportButton : public WebButton {
   virtual void over(SkCanvas*, const Ctx&, bool /*on*/) {}  // drawn on the face: its own sign, its strip
   // a piece of the strip, from..to = 0..1 of the button's width; strong = the part that counts
   void strip(SkCanvas* c, const Ctx& x, float from, float to, bool strong) const;
+  void strip(SkCanvas* c, const Ctx& x, float from, float to, SkColor col) const;
 
  private:
   Glide fLit;
@@ -110,11 +111,14 @@ class RecordButton : public TransportButton {
   RecordButton(const Icon* icon, std::function<void()> click) : TransportButton("", icon, std::move(click)) {}
   void levelAt(float v);  // 0..1, the loudest track that records
   float level() const { return fLevel; }
+  // the input while nothing records: 0..1, below 0 = none is open. A very faint strip says that the microphone works
+  void heardAt(float v);
+  float heard() const { return fHeard; }
   void paint(SkCanvas* c, const Ctx& x) override;
 
  private:
   void over(SkCanvas* c, const Ctx& x, bool on) override;
-  float fLevel = 0;
+  float fLevel = 0, fHeard = -1;
 };
 
 // The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a soft tint of the

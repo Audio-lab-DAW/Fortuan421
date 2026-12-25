@@ -12,6 +12,7 @@
 #include <functional>
 #include <thread>
 
+#include "arrange/range_box.h"
 #include "arrange/auto_editor.h"
 #include "arrange/live_icons.h"
 #include "core/live_parts.h"
@@ -1225,6 +1226,7 @@ ArrTimeline::ArrTimeline(ArrangeScreen* s) : edge(s, this), fS(s), fHand(std::ma
 ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;
+  fS->box()->line(-1);
   fHand->hover({-1, -1}, ArrHit());
   fHand->nearFolded({-1, -1}, ArrHit());
   int a, b;  // the clip the pointer was on: its edge marks go, its automation lines come back
@@ -1264,6 +1266,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   const bool free = e.mods & kAlt;  // no snap while it is held
   if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
+  if (e.kind == PointerEvent::Move) {
+    const bool tool = fS->toolShown() == ArrangeScreen::Tool::Marquee && !S->liveOn && p.x() >= xOf(0);
+    fS->box()->line(tool && (fG == G::None || fG == G::Range) && !fRangeG && !fS->box()->held() ? p.x() : -1);
+    if (fG == G::None && fS->box()->lines()) fS->box()->walk();
+  }
   if (fG == G::None && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
@@ -1283,6 +1290,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (e.kind != PointerEvent::Down && fS->box()->held()) return fS->box()->drag(e, p);
   if (e.kind != PointerEvent::Down && quickDrag(e, p, free)) return true;
   if (fG == G::Playhead) {
     if (e.kind == PointerEvent::Move) fS->dragPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
@@ -1311,13 +1319,40 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (quickDown(e, p)) return true;
-    if (fS->range.on() && fHand->boxPress(e, p)) return true;  // the box around an automation curve
+    if (fS->range.on() && fS->box()->press(e, p)) return true;  // the handles of a marquee
+    fHold = fAllRows = false;
+    fHoldP = p;
+    const ArrangeScreen::Tool now = fS->toolNow();
+    if (e.button == 0 && p.y() < kStrip && !S->liveOn && (now == ArrangeScreen::Tool::Marquee || (now == ArrangeScreen::Tool::Pointer && !e.mods))) {  // the strip along the top: all tracks
+      if (!(fRangeAdd = (e.mods & kShift) && fS->addRange())) fS->setRange({});
+      fS->select({}, false);
+      fAllRows = true;
+      fG = G::Range;
+      return true;
+    }
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->toolNow() == ArrangeScreen::Tool::Marquee && e.button == 0) {
+      if (e.clicks >= 2 && !e.mods) {  // the whole phrase under the pointer
+        int lane = -1;
+        const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
+        ArrangeScreen::Range r;
+        fG = G::None;
+        if (t >= 0 && fS->phraseAt(beatAt(p.x()), t, lane, r.a, r.b)) {
+          r.top = r.bottom = S->tracks[(size_t)t].id + "|" + (lane >= 0 ? S->tracks[(size_t)t].lanes[(size_t)lane].key : "");
+          fS->setRange(r);
+        } else if (window()) window()->notify("It is silent here: double-click on a sound, a melody or a curve to take the whole phrase.", 0);
+        return true;
+      }
       fRangeAdd = (e.mods & kShift) && fS->addRange();  // Shift: one more beside the ranges there are
       fS->select({}, false);
       fG = G::Range;
+      return true;
+    }
+    if (now == ArrangeScreen::Tool::Lasso && e.button == 0) {
+      fS->select({}, false);
+      fLasso = {p};
+      fG = G::Lasso;
       return true;
     }
     ArrHit h = hitAt(p);
@@ -1581,7 +1616,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       else fHandHit = -1;
     }
     fS->snapHand(handTrack(p), fHandHit);
-    if (fRangeG) return rangeDrag(e, p);
+    if (fRangeG) {
+    const bool r = rangeDrag(e, p);
+    if (!fRangeG) fS->box()->changed();  // let go: its numbers come back
+    return r;
+  }
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     if (!fMoved && fG == G::Move && !fCopy && S->held(fClipId)) fG = G::Held;
     if (!fMoved && fG == G::Held) fS->heldNote();
@@ -1609,7 +1648,14 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       if (rg && fG != G::Range) { invalidate(fBox.makeOutset(2, 2)); fBox = SkRect::MakeEmpty(); fS->select({}, false); fG = G::Range; fRangeAdd = (e.mods & kShift) && fS->addRange(); if (!fRangeAdd) fS->setRange({}); }
       if (!rg && fG == G::Range) { if (std::exchange(fRangeAdd, false)) fS->dropRange(); else fS->setRange({}); fG = G::Marquee; }
     }
+    if (fG == G::Range || fG == G::Marquee || fG == G::Lasso) holdMove(p);
     if (fG == G::Range) { drawRange(p, e.mods); return true; }
+    if (fG == G::Lasso) {
+      if (!fHold && std::hypot(p.x() - fLasso.back().x(), p.y() - fLasso.back().y()) >= 2) fLasso.push_back(p);
+      invalidate();
+      fS->box()->walk();
+      return true;
+    }
     switch (fG) {
       case G::Hook: {
         int a, bb;
@@ -1800,7 +1846,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   }
 
   if (e.kind == PointerEvent::Up) {
-    if (fRangeG) return rangeDrag(e, p);
+    if (fRangeG) {
+    const bool r = rangeDrag(e, p);
+    if (!fRangeG) fS->box()->changed();  // let go: its numbers come back
+    return r;
+  }
     G g = fG;
     fG = G::None;
     if (g == G::WarpPiece) hoverPiece(p, e.mods);
@@ -1828,11 +1878,13 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         return true;
       }
     }
+    if (g == G::Lasso) { lassoEnd(); fS->box()->walk(); return true; }
     if (g == G::Range) {  // a click with the Range tool: no range
       const bool added = std::exchange(fRangeAdd, false);
       if (added && (!fMoved || !fS->range.on() || fS->rangeNarrow())) fS->dropRange();  // nothing drawn: the others stay as they were
       else if (!fMoved) fS->setRange({});
       else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line
+      fS->box()->changed();  // it stands: its numbers come
       return true;
     }
     if (g == G::Hook) {
@@ -2353,7 +2405,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   if (fS->masterSelected()) lit.lamp(masterRect(2), kLaneLit);
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);
   if (fS->autoRec != ArrangeScreen::AutoRec::Off) lit.lamp(masterRect(8), kArmLit);
-  if (fS->allLanesOn()) lit.lamp(masterRect(9), kLaneLit);
+  if (fS->allLanesOn() && !hdrBare(th, HpLanes, true)) lit.lamp(masterRect(9), kLaneLit);
   lit.ready();
   for (size_t q = 0; q < S->tracks.size(); ++q) {
     const size_t i = (size_t)fS->drawRow((int)q);
@@ -2620,22 +2672,46 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect ar = masterRect(5);
     if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
-      for (int b = 6; b <= 7; ++b) {
-        SkRect r = masterRect(b);
-        hdrButton(lit, c, x, r, "", false, 0, 0);
-        const char* l = b == 6 ? "+  Audio" : "+  Instrument";
-        textAt(c, x, l, r.centerX() - textW(x, l, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, th.flat ? th.ink : pageC(0xffc9ccd3), false, true);
+      // No boxes (Ilja, 25 Dec 2026): words and signs on the song's own ground; a flat box only under the pointer. The ground is
+      // drawn here because the arrangement leaves out what a card covers (eachCard).
+      auto ground = [&](int b, const SkRect& r) {
+        SkPaint g = fillP(b == fAddHover ? th.strip : th.bg);
+        g.setAntiAlias(true);
+        c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), g);
+      };
+      // One "+ Add track"; under the pointer it opens into "+ Audio" and "+ Instrument", the second coming out of the first
+      {
+        const float t = fAddOpen, one = std::clamp(1 - 2 * t, 0.f, 1.f), two = std::clamp(2 * t - 1, 0.f, 1.f);
+        const SkRect a = masterRect(6), i = masterRect(7);
+        const float cy = a.centerY(), slide = -14 * (1 - t);
+        ground(6, a);
+        ground(7, i);
+        const SkFont f = x.text.inter(400, 11.5f);
+        auto plus = [&](int b, float px, float k) {
+          SkPaint pl = lineP(withAlpha(b == fAddHover ? th.ink : th.lab, k), 1.3f);
+          pl.setAntiAlias(true);
+          c->drawLine(px - 4, cy, px + 4, cy, pl);
+          c->drawLine(px, cy - 4, px, cy + 4, pl);
+        };
+        auto word = [&](const char* w, float px, float k) { if (k > 0) utf8::draw(c, w, px, cy + 4.1f, f, fillP(withAlpha(th.ink, k))); };
+        plus(6, a.left() + 10, 1);
+        word("Add track", a.left() + 19, one);
+        word("Audio", a.left() + 19, two);
+        if (two > 0) plus(7, i.left() + 10 + slide, two);
+        word("Instrument", i.left() + 19 + slide, two);
       }
-      // the page's Write and Lanes buttons, for every track at once
+      // the page's Write and Lanes buttons, for every track at once: as a track's own signs, Write is a solid button while it is on
       for (int b = 8; b <= 9; ++b) {
         const SkRect r = masterRect(b);
         const bool on = b == 8 ? fS->autoRec != ArrangeScreen::AutoRec::Off : fS->allLanesOn();
-        hdrButton(lit, c, x, r, "", on, b == 8 ? kArmLit : kLaneLit, 0xffffffff);
-        const SkColor ink = signInk(th, on, 0xffd9dce2);
+        const bool face = on && !hdrBare(th, b == 8 ? HpWrite : HpLanes, true);
+        if (face) hdrButton(lit, c, x, r, "", true, b == 8 ? kArmLit : kLaneLit, 0xffffffff);
+        else ground(b, r);
+        const SkColor ink = face ? signInk(th, true, 0xffd9dce2) : on ? th.accent : b == fAddHover ? th.ink : th.lab;
         SkPaint lp = lineP(ink, 1.4f);
         lp.setAntiAlias(true);
         SkPath z;
-        const float l = r.left() + 8, t = r.top() + 4;
+        const float l = r.centerX() - 7, t = r.centerY() - 5.5f;
         if (b == 8) {
           z.moveTo(l, t + 10); z.lineTo(l + 4, t + 6); z.lineTo(l + 7, t + 8); z.lineTo(l + 14, t + 1);
         } else {
@@ -2741,6 +2817,18 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+void ArrHeaders::addHover(int button, bool open) {
+  if (button != fAddHover) { fAddHover = button; invalidate(masterRect(5)); }
+  if (fAddGlide.aim(open ? 1.f : 0.f, 0.14)) animate();
+}
+
+// "+ Add track" opens or closes (at once with Fewer animations)
+bool ArrHeaders::addStep(double t) {
+  const bool runs = fAddGlide.step(t);
+  if (const float v = fAddGlide.at(t); v != fAddOpen) { fAddOpen = v; invalidate(masterRect(5)); }
+  return runs;
+}
+
 bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
@@ -2750,6 +2838,9 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const int g = edgeAt(p, &ti, &l);
     const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->fV.laneH : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
+    int over = 0;
+    for (int b = 6; b <= 9; ++b) if (masterRect(b).contains(p.x(), p.y())) over = b;
+    addHover(over, SkRect::MakeLTRB(masterRect(6).left(), masterRect(6).top(), masterRect(7).right(), masterRect(7).bottom()).contains(p.x(), p.y()));
     const int n = noteAt(p);
     fS->noteMarks->move(this, true, n >= 0 ? S->tracks[n].id : "", n >= 0 ? card(n) : SkRect::MakeEmpty(), p);
     return false;

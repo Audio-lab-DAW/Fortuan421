@@ -113,12 +113,12 @@ bool CornerValue::tick(double t) {
 void CornerValue::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float v = shown(), rest = defaultValue;
-  const bool set = std::fabs(v - rest) > 0.002f, near = hovered() || fDragging;
+  const bool set = std::fabs(v - rest) > 0.002f, touched = hovered() || fDragging;
   if (const float k = fFill.at(x.now); k > 0.004f) {  // faint, and only while a hand moves it
     const float a = b.width() * std::min(v, rest), z = b.width() * std::max(v, rest);
     c->drawRect(SkRect::MakeLTRB(a, 0, z, b.height()), solid(withAlpha(x.th.accent, 0.20f * k)));
   }
-  const SkColor ink = set || near ? x.th.ink : x.th.lab;
+  const SkColor ink = set || touched ? x.th.ink : x.th.lab;
   auto n = x.text.paragraph(fName, x.th.fs2, x.th.lab, 80);
   const float y = std::round((b.height() - 3 - n->getHeight()) / 2);
   n->paint(c, kPadX, y);

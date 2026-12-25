@@ -2,6 +2,7 @@
 // the window's frame clock, registers the commands (MIDI learn, stop all controllers, Controllers window, Push window,
 // pad pressure) and keeps the Push in step with Settings. AppCore makes one; the song layer gives the ctl::Model.
 #pragma once
+#include <functional>
 #include <memory>
 
 #include "ctl/hub.h"
@@ -19,7 +20,8 @@ class Controllers {
   Hub& hub() { return *fHub; }
   ui::Window& window() { return fWin; }
   ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
-  ui::View* openPush();        // the Push window
+  class PushView* openPush();  // the Push window
+  std::function<std::unique_ptr<ui::View>()> livePage;  // its page Live setup (core/live_setup.cpp makes it: it needs the whole app)
   void syncPushList();         // the Presets window opens, follows and closes with the list on the Push
   ui::View* openPushEditor(const std::string& control = "");  // what the Push's buttons do and how they light
   frame::AppFrame& frame() { return fFr; }

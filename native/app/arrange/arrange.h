@@ -59,7 +59,7 @@ struct ArrView {
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
   float scale = 1;    // every track's height times this (part of the view: an editor inside a clip puts it back with the rest)
-  float masterH = 118;  // the add-track rows (kAddH = 54) and the Master row (64) under the tracks
+  float masterH = 98;  // the add-track row (kAddH = 34) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -101,6 +101,7 @@ class LiveCell;
 class HoldCol;
 class ArrTimeline;
 class LaneHand;
+class RangeBox;
 class ArrHeaders;
 class ArrRuler;
 // How a hit shows in the faint part of a sound wave, at the hardest hit: the share of white mixed in, and how solid it gets (0.45
@@ -440,7 +441,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu, Listen };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
+  enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu, Listen, Lasso };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   // ---- more mouse tools (arrange/mouse_tools.h): one on a key held with a click, or on another mouse button; none until the
   // user adds them. What has to be pressed: the keys, and the button (0 left, 1 right, 2 middle, 3 and up the side buttons)
@@ -810,7 +811,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   static constexpr float kBand = 32;  // a row of floating buttons over the first track
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
-  static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
+  static constexpr float kAddH = 34;  // the row between the tracks and the Master: + Audio, + Instrument, Write, Lanes
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
   bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
@@ -1034,6 +1035,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
   std::function<bool(const KeyEvent&)> keyTaken;  // a command has this key (the measuring crosses leave ` alone then)
   bool canFocus() const override { return true; }
+  bool ownsSpace() const override;  // while a marquee, a box or a lasso is drawn: Space held moves it (marquee_draw.cpp)
 
   // ---- the piano roll (stage 10): inside the clip or a floating window over the tracks
   bool openPianoRoll(const std::string& clipId);
@@ -1067,6 +1069,14 @@ class ArrangeScreen : public View, public ClipsHost {
   // task W1-C: the time range over tracks and lanes (arrange/range.cpp). top / bottom = "track id|lane key" ("" = the clips)
   struct Range { double a = 0, b = 0; std::string top, bottom; bool on() const { return b > a && !top.empty(); } };
   Range range;                                   // the one drawn or touched last
+  // ---- marquee_draw.cpp: Option+Space hears only the marquee, Record keeps only it, its edges find the hits, a double-click takes a phrase
+  void playRange();
+  bool playsRange() const { return fPlayEnd >= 0; }
+  void restLoop(bool on);                        // the loop waits while one piece is played or recorded
+  bool recordPiece(double& a, double& b) const;  // what Record would replace: the marquee; false = there is none
+  double hitNear(double beat, int t0, int t1, double reach) const;  // a hit in the audio of these tracks, -1 = none that near
+  bool phraseAt(double beat, int track, int lane, double& a, double& b) const;  // from one silence to the next; one hump of a curve
+  RangeBox* box() const { return fRangeBox; }    // its handles, its tooltip and its walking lines (range_box.h)
   std::vector<Range> more;                       // the ones drawn before it with Shift held; what is done, is done in all
   void setRange(const Range& r, bool keep = false);  // {} = none. keep: the others stay
   std::vector<Range> ranges() const;             // all, `range` last
@@ -1219,6 +1229,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // a knob was moved by a macro, the pad or the Fill; phases as touchKnob. What records in Live writes it down
   std::function<void(const std::string& pid, double v, int phase)> onPartHand;
   class LiveStage* stageWin = nullptr;                // the Stage window while it is open (live_stage.h)
+  std::map<const void*, std::function<void()>> liveWatch;  // others who show the parts and their dials (the Push window's Live setup)
+  void tellHands();                                   // a macro, the pad, the Fill or the mapping changed: to all of them
   std::function<void()> onHands;                      // a macro, the pad, the Fill or the mapping changed: the Stage window redraws
   // mapping (part_map.cpp): click knobs anywhere, each one goes to the macro (again: it comes off)
   void mapPartHand(int part, int m);                  // the same one again, or -1: stop
@@ -1287,7 +1299,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hSoundStop(std::function<void(SlotSound&&)> done) override;
   void hPlayClips() override { clipOnly(); play(fCursor); }
   void hPref(const char* key, const std::string& value) override { if (onPref) onPref(key, value); }
-  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only() && !fPartPlay.on() && fSong->hearClip.empty(), a, b); }  // clip-only play never jumps
+  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only() && !fPartPlay.on() && fSong->hearClip.empty() && !fLoopRests, a, b); }  // clip-only play never jumps
   void pressPlay();                                   // Play while only the dock's loops play: the song, from where it was
   void hPlayFrom(double beat) override { play(beat); }
   Window* hWindow() override { return window(); }
@@ -1423,6 +1435,9 @@ class ArrangeScreen : public View, public ClipsHost {
   song::TimeMarks fTimeMarks;                    // Cut and Copy time: the sections, chords and markers that were in it
   double fRangeClipAt = 0;                       // the beat it was copied from
   void rangeShift(int dTracks);
+  RangeBox* fRangeBox = nullptr;
+  double fPlayEnd = -1;                          // Option+Space: it stops here
+  bool fLoopRests = false;
   void rangeRedraw();
   void stretchMenu(std::vector<MenuItem>& out);
   bool takesInRanges() const;
@@ -1703,6 +1718,14 @@ class ArrTimeline : public View {
   void hoverChanged() override;
   float waveScaleOf(const std::string& id) const { return waveZoom(id); }  // tests
   SkRect clipWinRect(int track, int clip) const { return clipRect(track, clip).makeOffset(winRect().left(), winRect().top()); }
+  // what is being picked with Select, for its walking line (range_box.cpp): a box or a loose shape. drawing(): a marquee grows
+  SkRect pickRect() const;
+  SkRect pickArea() const;
+  const std::vector<SkPoint>& lassoPath() const { return fLasso; }
+  bool drawing() const { return fG == G::Range || fRangeG; }
+  bool sweeps() const { return fG == G::Range || fG == G::Marquee || fG == G::Lasso; }  // a box is being drawn: Space held moves it
+  void hold(bool on) { fHold = on; }
+  static constexpr float kStrip = 7;      // along the top: a drag there is a marquee over all tracks
   LaneHand& hand() const { return *fHand; }  // the automation lanes: drawing, gestures, their selection
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -1857,7 +1880,7 @@ class ArrTimeline : public View {
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
   enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
-                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip } fG = G::None;
+                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip, Lasso } fG = G::None;
   // ---- quick.cpp
   bool quickDown(const PointerEvent& e, SkPoint p);
   bool quickDrag(const PointerEvent& e, SkPoint p, bool free);
@@ -1956,6 +1979,15 @@ class ArrTimeline : public View {
   std::vector<song::WarpPt> fWarp0;
   double fWarpNew = 0;                    // a press away from every marker: the clip's beat where a drag sets a new one
   SkRect fBox = SkRect::MakeEmpty();
+  std::vector<SkPoint> fLasso;            // the loose shape the Lasso draws
+  bool fHold = false, fAllRows = false;   // Space is down; the marquee began in the strip along the top
+  SkPoint fHoldP{0, 0};                   // where the pointer was last, while a box is drawn
+  bool holdMove(SkPoint p);               // Space held: what is drawn goes along instead of growing
+  void lassoEnd();
+  std::vector<SkRect> noteRects(int track, int clip) const;  // where a clip's notes lie on the screen
+  friend class RangeBox;
+  double edgeBeat(double beat, bool free, const std::string& top, const std::string& bottom) const;  // the Snap grid, or a hit nearer than it
+  void paintStrip(SkCanvas* c, const Ctx& x);
   // a quiet audio clip's wave is drawn taller while the pointer is on it (task LGF F of the old app): 120 ms, then nothing moves
   struct WaveZoom { std::string id; float z = 1, from = 1, to = 1; double t0 = 0; };
   std::vector<WaveZoom> fWaves;
@@ -2013,7 +2045,8 @@ class ArrHeaders : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
   void metersChanged(const std::vector<song::Meter>& old);
-  void hoverChanged() override { fEdgeHover = 0; invalidate(); }
+  void hoverChanged() override { fEdgeHover = 0; addHover(0, false); invalidate(); }
+  bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
@@ -2027,7 +2060,7 @@ class ArrHeaders : public View {
   void signChanged(const std::string& id);   // draws the sign's place again
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
-                                                   // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
+                                                   // 5 the add-track row, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
@@ -2103,6 +2136,11 @@ class ArrHeaders : public View {
   bool sizeDown(SkPoint p);
   void sizeDrag(SkPoint p);
   int fSizeSide = 0, fSizeTrack = -1, fSizeLane = -1, fEdgeHover = 0;
+  int fAddHover = 0;  // the button of the add-track row under the pointer, as in masterRect; 0 = none
+  float fAddOpen = 0;                     // 0 = one button, 1 = Audio and Instrument
+  ui::Glide fAddGlide;                        // moves it
+  void addHover(int button, bool open);
+  bool addStep(double t);
   float fSizeH0 = 0, fSizeMid = 0, fEdgeY = 0;
   int fMasterEdge = 0;
   bool fMasterDrag = false;

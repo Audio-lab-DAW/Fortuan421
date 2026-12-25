@@ -43,7 +43,7 @@ const std::vector<LightName>& lightNames(PushControl::Led led) {
                                                 {53, "Magenta"}, {57, "Pink"}};
   return led == PushControl::Single ? one : led == PushControl::Two ? two : colour;
 }
-const char* const kMotions[] = {"Steady", "Wave", "Soft wave", "Pulse", "Blink", "Rainbow"};
+const char* const kMotions[] = {"Steady", "Wave", "Soft wave", "Pulse", "Blink", "Rainbow", "Short dip", "Heartbeat", "Fast blink", "On the beat"};
 struct SpeedName { int i; const char* name; };
 const SpeedName kSpeeds[] = {{0, "Very slow"}, {1, "Slow"}, {2, "Calm"}, {5, "Medium"}, {3, "Quick"}, {4, "Very quick"}};  // slowest first
 
@@ -71,6 +71,8 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
   Push1* ps = push();
   const PushMap& map = fC.hub().pushMap();
   SkFont f = fontOf(x, std::max(6.5f, 4.1f * fK));
+  const auto texts = live && ps ? ps->padTexts() : std::array<std::string, 64>{};
+  SkFont tiny = fontOf(x, std::max(7.f, 4.4f * fK));
   for (const PushControl& k : pushControls()) {
     const SkRect r = rectOf(k);
     if (k.kind == PushControl::Screen) {
@@ -83,6 +85,14 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
     } else if (k.kind == PushControl::Strip) {
       p.setColor(SkColorSetRGB(30, 30, 34));
       c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5)), p);
+      if (live && ps) {  // its 24 lights
+        const float h = (r.height() - 8) / 24;
+        for (int i = 0; i < 24; i++)
+          if (const int v = ps->strip(i)) {
+            p.setColor(ui::withAlpha(SkColorSetRGB(255, 176, 64), v >= 3 ? 1.f : .45f));  // colour: the strip's own lamps
+            c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.centerX() - 5, r.bottom() - 4 - (i + 1) * h + 1, 10, h - 2), 1, 1), p);
+          }
+      }
     } else {
       const bool pad = k.kind == PushControl::Pad;
       uint8_t v = 0;
@@ -104,11 +114,24 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
         if (k.led == PushControl::Single && v < 4) lit = SkColorSetARGB(255, SkColorGetR(lit) * 2 / 5, SkColorGetG(lit) * 2 / 5, SkColorGetB(lit) * 2 / 5);
       }
       const bool named = !pad && k.column < 0;
+      if (pad && live && ps) {
+        const uint32_t rgb = ps->padColor(k.num - 36);
+        v = rgb ? 1 : 0;
+        lit = SkColorSetRGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+      }
       if (v && !named) {
         p.setColor(lit);
         c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), ui::markCorner(2), ui::markCorner(2)), p);
       }
-      if (named) {  // the lettering lights, as on the real one
+      if (live && ps && (pad || k.column >= 0 || k.id.rfind("sc", 0) == 0)) {  // what it is now
+        const std::string t = fitText(pad ? texts[(size_t)(k.num - 36)] : ps->buttonText(k.num), tiny, r.width() - 4);
+        if (!t.empty()) {
+          const float lum = v ? SkColorGetR(lit) * .3f + SkColorGetG(lit) * .59f + SkColorGetB(lit) * .11f : 0;
+          p.setColor(lum > 130 ? SkColorSetRGB(12, 12, 14) : SkColorSetRGB(236, 238, 244));  // colour: writing on a lamp
+          utf8::draw(c, t, r.centerX() - utf8::width(tiny, t) / 2, r.centerY() + tiny.getSize() * .36f, tiny, p);
+        }
+      }
+      if (named && !(live && k.id.rfind("sc", 0) == 0 && ps && !ps->buttonText(k.num).empty())) {  // the lettering lights, as on the real one
         const size_t sp = k.label.find(' ');
         const std::string a = k.label.substr(0, sp), b = sp == std::string::npos ? "" : k.label.substr(sp + 1);
         p.setColor(v ? lit : SkColorSetRGB(92, 92, 98));
@@ -127,7 +150,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
         c->drawCircle(r.right() - 3.5f, r.top() + 3.5f, 2, p);
       }
     }
-    if (k.id == sel) {
+    if (k.id == sel || std::find(marks.begin(), marks.end(), k.id) != marks.end()) {
       p.setStyle(SkPaint::kStroke_Style);
       p.setStrokeWidth(2);
       p.setColor(x.th.accent);
@@ -149,20 +172,58 @@ void PushPicture::press(const PushControl& c, bool down) {
   else if (c.kind == PushControl::Button) ps->mirrorButton(c.num, down);
 }
 
+std::string fitText(const std::string& s, const SkFont& f, float w) {
+  if (utf8::width(f, s) <= w) return s;
+  std::string t = s;
+  while (!t.empty() && utf8::width(f, t + "\u2026") > w) utf8::pop(t);
+  return t.empty() ? t : t + "\u2026";
+}
+
 bool PushPicture::pointer(const PointerEvent& e, SkPoint p) {
+  Push1* ps = push();
   if (e.kind == PointerEvent::Down) {
     const PushControl* k = hit(p);
     if (!k) return false;  // the body: drag the window
-    if (play && e.button == 0) press(*(fDown = k), true);
-    else if (onSelect) onSelect(k->id);
+    if (live && e.button == 1) {
+      if (onMenu) onMenu(k->id, {winRect().left() + p.x() * winScale(), winRect().top() + p.y() * winScale()});
+      return true;
+    }
+    if (play && e.button == 0) {
+      fDown = k;
+      fAt = p;
+      if (live && onSelect) onSelect(k->id);
+      if (k->kind == PushControl::Knob && ps && k->num >= p1::Enc0) ps->mirrorTouch(k->num - p1::Enc0, true);
+      else if (k->kind == PushControl::Strip && ps) ps->mirrorStrip(1 - 2 * (p.y() - rectOf(*k).top()) / rectOf(*k).height(), true);
+      else press(*k, true);
+    } else if (onSelect) onSelect(k->id);
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDown && ps) {
+    if (fDown->kind == PushControl::Knob) {  // up or to the right = more
+      const int n = (int)((p.x() - fAt.x() - (p.y() - fAt.y())) / (fDown->num == p1::Tempo ? 8 : 3));
+      if (n) { fAt = p; ps->mirrorDial(fDown->num, n); }
+    } else if (fDown->kind == PushControl::Strip) {
+      ps->mirrorStrip(std::clamp(1 - 2 * (p.y() - rectOf(*fDown).top()) / rectOf(*fDown).height(), -1.f, 1.f), true);
+    }
     return true;
   }
   if (e.kind == PointerEvent::Up && fDown) {
-    press(*fDown, false);
+    if (fDown->kind == PushControl::Knob && ps && fDown->num >= p1::Enc0) ps->mirrorTouch(fDown->num - p1::Enc0, false);
+    else if (fDown->kind == PushControl::Strip && ps) ps->mirrorStrip(0, false);
+    else press(*fDown, false);
     fDown = nullptr;
     return true;
   }
   return fDown != nullptr;
+}
+
+bool PushPicture::scroll(const ScrollEvent& e, SkPoint p) {
+  const PushControl* k = live ? hit(p) : nullptr;
+  Push1* ps = push();
+  if (!k || !ps || k->kind != PushControl::Knob) return false;
+  fWheel += e.precise ? e.dy / 4 : e.dy / 8;
+  if (const int n = (int)fWheel) { fWheel -= n; ps->mirrorDial(k->num, n); }
+  return true;
 }
 
 // ================================================================ the window
@@ -359,7 +420,7 @@ void PushEditor::light(View* v, const PushControl& c, bool on) {
   });
   menuButton(row, kMotions[l.motion], [c, l, put] {
     std::vector<MenuItem> m;
-    for (int k = 0; k < 6; k++) {
+    for (int k = 0; k < (int)std::size(kMotions); k++) {
       if (k == PushLight::Rainbow && c.led != PushControl::Colour) continue;
       if (k == PushLight::SoftWave && c.led != PushControl::Colour) continue;
       MenuItem i{kMotions[k], [put, l, k] { PushLight q = l; q.motion = (PushLight::Motion)k; put(q); }};
