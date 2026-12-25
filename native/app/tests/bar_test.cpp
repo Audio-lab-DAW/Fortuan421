@@ -1187,7 +1187,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> seen;  // what every visible button of the window says of itself
     std::function<void(const ui::View*)> walk = [&](const ui::View* v) {
       if (v->hidden()) return;
-      seen.push_back(v->describe());
+      if (v != A->liveButton()) seen.push_back(v->describe());  // the new Live's own button, beside Low latency
       for (auto& k : v->children()) walk(k.get());
     };
     walk(r.app->ui().root());
@@ -1280,7 +1280,9 @@ int main(int argc, char** argv) {
     size_t clips1 = 0;
     for (auto& t : S->tracks) clips1 += t.clips.size();
     check(A->mode() == Mode::Arrangement && !S->liveOn && std::fabs(line() - x0) <= 1, "put away: it opens in the arrangement");
-    check(S->ses.anyDock() && S->livePageClips.size() == page && clips1 == clips0, "and it still has its loop, its Live page and every clip of the song");
+    check(S->ses.anyDock() && S->livePageClips.size() == page && clips1 > clips0, "and it still has its loop, its Live page and every clip of the song");
+    const auto beside = std::count_if(S->sections.begin(), S->sections.end(), [](const auto& q) { return q.side; });
+    check(beside >= 2, "Live: the loop and the Live page are parts beside the song now (" + std::to_string(beside) + ")");
     r.png(out + "/song-with-loops-opens.png");
     left("and scrolled left of bar 1 its loops do not show", "left-of-bar-1-song-with-loops");
     check(r.app->openSong(song), "(the test's song again)");

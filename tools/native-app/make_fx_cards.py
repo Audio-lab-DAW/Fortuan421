@@ -427,6 +427,19 @@ P["nharm"] = notes([(4, 2, 18), (28, 4.6, 18), (52, 6.4, 18), (76, 3.3, 18)], [(
 P["ntide"] = notes([], [(4 + i * 12, (2, 4, 5, 7, 8, 6, 4, 3)[i], 9) for i in range(8)], [S(poly([(2 + i, 50 + 5 * math.sin(i / 100 * 2 * math.pi * 2.5)) for i in range(101)]), 1.6, INK)])
 P["nseq"] = notes([(2, 0, 94)], [(2 + i * 12, (3, 5, 3, 8, 6, 3, 5, 7)[i], 9) for i in range(8) if i != 2])
 P["nbend"] = [S("M4 14.5H100M4 30.7H100M4 46.9H100", 1, GRID), S("M6 46C22 46 20 18 40 18H98", 4), S("M6 18h30", 1, GHOST, 1, 1)]
+# one melody, and the voices it becomes: slower and lower, higher and later
+P["ncan"] = notes([(4, 6, 9), (14, 8, 9), (24, 5, 9), (34, 7, 9)], [(4, 1, 20), (25, 2.4, 20), (46, .4, 20), (67, 1.6, 20), (52, 6, 9), (62, 8, 9), (72, 5, 9), (82, 7, 9)])
+def _cells(rows, x0=6, y0=6, d=8, new=()):   # a drawing of cells; those in `new` are white
+    return [R(x0 + x * d, y0 + y * d, d - 1.6, d - 1.6, INK if (x, y) in new else C, 1 if ch == "#" else .14) for y, r in enumerate(rows) for x, ch in enumerate(r)]
+P["colny"] = _cells(["...#........", "....#...##..", "..###...##..", "......#.....", ".....##.....", "......##...."], 5, 6, 8, {(3, 0), (6, 3)})
+def _ring(cx, cy, rx, ry, k): return [(cx + rx * q * math.cos(i * math.tau / len(k) - math.pi / 2), cy + ry * q * math.sin(i * math.tau / len(k) - math.pi / 2)) for i, q in enumerate(k)]
+def _nhab():
+    p = _ring(52, 30, 40, 24, (.9, .6, 1, .72, .5, .85, .6, .95))
+    return [S(poly(p) + "Z", 1.4, C, .5), S(poly(p[:4]), 4.5, C, .75)] + [F(circ(x, y, 3.6), INK if i == 1 else C) for i, (x, y) in enumerate(p)]
+P["nhab"] = _nhab()
+P["nmet"] = [S("M10 16L38 10L68 12L94 24", 4, C), S("M10 16L26 48L54 33L68 12", 4, GHOST, .9), S("M26 48L60 52L86 46L94 24", 4, C, .5)] + [F(circ(x, y, 4), INK) for x, y in ((10, 16), (38, 10), (68, 12), (94, 24), (26, 48), (54, 33), (60, 52), (86, 46))]
+P["nffl"] = [F(circ(x, y, r * 2.4), C, .2) for x, y, r in ((22, 20, 4), (50, 36, 4), (80, 16, 4))] + [F(circ(x, y, r), INK if r > 3 else C, 1 if r > 3 else .6) for x, y, r in ((22, 20, 3.4), (50, 36, 3.4), (80, 16, 3.4), (36, 12, 2), (64, 22, 2), (14, 42, 2), (90, 42, 2), (70, 48, 2), (34, 50, 2))]
+P["nans"] = [R(4, 8, 45, 38, GHOST, .22), R(55, 8, 45, 38, C, .2)] + [note(*q, col=GHOST) for q in ((8, 6, 8), (17, 7.6, 8), (26, 5, 8), (36, 3.4, 9))] + [note(*q) for q in ((59, 3.4, 8), (68, 1.8, 8), (77, 4.4, 8), (87, 6, 9))]
 def _nlfo():
     pts = [(6 + i, 30 - 16 * min(1, max(0, (i - 26) / 40)) * math.sin((i - 26) * 0.42)) for i in range(0, 93)]
     return [S("M4 14.5H100M4 30.7H100M4 46.9H100", 1, GRID), S(poly(pts), 3)]
@@ -456,6 +469,24 @@ def _abac():
         out += [S(f"M{n(x)} 4V56", 1.2, GHOST), F(f"M{n(x - 5)} {n(y)}l2.5 -4h5l2.5 4l-2.5 4h-5Z", C if s else INK, 1 if s else 0.8)]
     return out
 P["abac"] = _abac()
+# ---- G3 spectrum (25 Dec 2026)
+def _tala():
+    """the sound going in as a grey outline, laid again out of tiles"""
+    lv = [3, 5, 4, 2, 4, 6, 5, 3, 2, 4, 3]
+    top = [(6 + i * 9.2, BASE - v * 8.2 - 1.5) for i, v in enumerate(lv)]
+    curve = f"M2 {n(BASE - 14)}" + "".join(f"Q{n(x)} {n(y)} {n(x + 4.6)} {n((y + top[min(i + 1, len(top) - 1)][1]) / 2)}" for i, (x, y) in enumerate(top))
+    out, r = [], Rnd(5)
+    for i, v in enumerate(lv):
+        for k in range(v):
+            x, y = 2 + i * 9.2, BASE - (k + 1) * 8.2
+            out.append(R(x, y, 7.8, 7.4, C, .35 + .11 * k))
+            q = int(r() * 3)
+            if q == 0: out.append(F(f"M{n(x)} {n(y)}h5a5 5 0 0 1 -5 5z", INK, .75))
+            elif q == 1: out.append(F(poly([(x + 3.9, y + .8), (x + 6.8, y + 3.7), (x + 3.9, y + 6.6), (x + 1, y + 3.7)]) + "Z", INK, .75))
+            else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
+    return out + [S(curve, 1.6, GHOST)]
+P["tala"] = _tala()
+# ---- end G3
 # group Ringing and feedback
 def _ceiba():
     out, d = [S("M30 56H74", 1, GHOST)], {}
@@ -469,6 +500,10 @@ def _ceiba():
     out += [D(22, 9, 1.8, INK), D(52, 5, 1.8, INK), D(80, 12, 1.8, INK)]
     return out
 P["ceiba"] = _ceiba()
+P["obsid"] = [F("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", GHOST, .5), S("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", 1, GHOST),
+              F("M50 32L38 18L66 15Z", C, .3), F("M50 32L70 44L52 50Z", C, .3),
+              S("M50 32L43 27L38 18L31 13M50 32L57 25L66 15L73 13M50 32L62 35L70 44L82 46M50 32L49 42L52 50L48 56M50 32L38 36L28 34L17 40", 2.4, C),
+              S("M38 18L66 15M70 44L52 50L28 34", 1, C, .7), D(50, 32, 3.2, INK)]
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -553,13 +588,22 @@ L = {
     "ntide": [ls("M2.5 17c3.2-4.6 6.4-4.6 9.5 0s6.3 4.6 9.5 0", 2.6), ld(6, 9, 2.3, 1), ld(12, 6, 2.3, 1), ld(18, 9.5, 2.3, 1)],
     "nseq": [ld(5.5, 5.5, 2.1), ld(12, 5.5, 2.1, 0, .45), ld(18.5, 5.5, 2.1, 0, .45), ld(5.5, 12, 2.1, 0, .45), ld(12, 12, 2.1), ld(18.5, 12, 2.1, 0, .45), ld(5.5, 18.5, 2.1, 0, .45), ld(12, 18.5, 2.1, 0, .45), ld(18.5, 18.5, 2.1)],
     "nbend": [ls("M4 19.5c9 0 14-4.5 14-13", 2.6), ls("M13.8 9.5L18 5l4.2 4.5", 2.2)],
+    "ncan": [ls("M4 7h9M4 12h15M4 17h6", 2.4), lf("M15 4.2l5 2.8-5 2.8z", 1), lf("M12.5 14.2l5 2.8-5 2.8z", 1)],
+    "colny": [lf(rect(9.4, 3, 5.2, 5.2)), lf(rect(15.8, 9.4, 5.2, 5.2)), lf(rect(3, 15.8, 5.2, 5.2)), lf(rect(9.4, 15.8, 5.2, 5.2), 1), lf(rect(15.8, 15.8, 5.2, 5.2))],
+    "nhab": [ls(circ(12, 12, 8.2), 2), ld(12, 3.8, 3, 1), ld(19.1, 16.1, 2.4), ld(4.9, 16.1, 2.4)],
+    "nmet": [ls("M4 7h7l5 10h4", 2.6), ls("M4 17h7l5-10h4", 2.6, 1), ld(13.5, 12, 3)],
+    "nffl": [ld(12, 12, 3.2, 1), ls("M12 3v2.6M12 18.4V21M3 12h2.6M18.4 12H21M5.6 5.6l1.9 1.9M16.5 16.5l1.9 1.9M18.4 5.6l-1.9 1.9M7.5 16.5l-1.9 1.9", 2)],
+    "nans": [lf("M3 4h11v8H8l-3 3v-3H3z"), lf("M10 13.5h6V9h5v8.5h-2v3l-3-3h-6z", 1)],
     "nlfo": [ls("M3 12c1.8-7.5 4.4-7.5 6.2 0s4.4 7.5 6.2 0", 2.6), ld(19.5, 12, 2.2, 1)],
     "sing": [lf("M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z"), ls("M6 11a6 6 0 0 0 12 0M12 17v4", 2.2)],
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    # G3 spectrum
+    "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
     # group Ringing and feedback
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
+    "obsid": [ls("M12 12L9.5 8.5L5 4M12 12l3-4L20 5.5M12 12l5 2.5 2.5 5M12 12l-1.5 4.5L12 21M12 12l-4.5.5L3 15", 2.2), ld(12, 12, 2.5, 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

@@ -90,7 +90,9 @@ struct DeviceHost {
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
   std::function<int(const std::string& pid, double n, int phase)> modTouch;
-  std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> modMenu;
+  std::function<void(const std::string& mod)> modNotes;                     // its drops as notes (Weather)
+  std::function<bool(const std::vector<std::string>& pids)> modPull;  // several of them in one hand
+  std::function<void(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more)> modMenu;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
@@ -461,12 +463,16 @@ class DevicePanel : public ui::View {
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
-  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
-  bool ownList(const std::string& k) const { return trackChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  // Talavera's My sounds: any number of the song's sounds, their ids with commas between
+  bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
+  void soundsMenu(const ChoiceDef* ch, SkPoint at);
+  void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
   void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }

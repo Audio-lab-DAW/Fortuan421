@@ -74,6 +74,7 @@ class VirtualMidi : public MidiSystem {
   bool send(const std::string& outId, const uint8_t* b, size_t n) override;
 
   void plug(MidiPort in, MidiPort out);   // a device with one input and one output (out.id may be empty)
+  void setPorts(std::vector<MidiPort> p) { fPorts = std::move(p); if (onPortsChanged) onPortsChanged(); }  // the whole list
   void unplug(const std::string& name);
   void inject(const std::string& inId, std::vector<uint8_t> msg);  // as if it came from the device (sync goes to onSync)
   bool isOpen(const std::string& id) const;

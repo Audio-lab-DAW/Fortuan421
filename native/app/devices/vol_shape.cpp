@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "scene.h"
+
 namespace fn::dev::vshape {
 
 namespace {
@@ -64,6 +66,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "x2") return bands(s) < 3;
     return false;
   }
+  if (fm::scene::songNotesFx(type)) {  // where its notes come from: only what belongs to it counts
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+  }
+  if (type == "nans") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (key == "when") return text(s, "from", "own") == "track";
+  }
+  if (type == "nffl" && (key == "src" || key == "root" || key == "scale" || key == "srcT") && text(s, "kit", "drums") != "notes") return true;
+  if (type == "colny" && key == "ret") return text(s, "life", "slow") == "off";
+  if (type == "ncan") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (const char n = key.empty() ? 0 : key.back(); n >= '2' && n <= '4' && key.rfind("on", 0) != 0) return !ticked(s, (std::string("on") + n).c_str());
+  }
   // a note value sets the time, the dial waits until it is Milliseconds (or Free) again
   if (key == "time" && (type == "delay" || type == "tdelay")) { const std::string v = text(s, "sync", "free"); return !v.empty() && v != "free"; }
   if (key == "time" && (type == "bdelay" || type == "vdelay")) return text(s, "sync", "1/4") != "free";
@@ -90,6 +107,15 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     return false;
   }
   if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
+  if (type == "tala") {  // Talavera: the song's notes count with In key, its own list of sounds with My sounds
+    if (key == "own") return text(s, "tiles", "bells") != "own";
+    if (key == "size") { const std::string v = text(s, "sync", "off"); return !v.empty() && v != "off"; }
+    const std::string src = text(s, "src", "song");
+    if (key == "src") return text(s, "tune", "follow") != "key";
+    if (key == "root" || key == "scale") return text(s, "tune", "follow") != "key" || src != "scale";
+    if (key == "srcT") return text(s, "tune", "follow") != "key" || src != "track";
+    return false;
+  }
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
@@ -117,6 +143,14 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "root" || key == "scale") return src != "scale";
     if (key == "srcT") return src != "track";
     if (key == "letgo") return src != "chords" && src != "track";
+  }
+  if (type == "obsid") {
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "turn") return number(s, "freeze", 40) <= 0;
+    if (key == "ringt" || key == "glass") return number(s, "ring", 35) <= 0;
+    if (key == "flyt") return number(s, "fly", 0) <= 0;
   }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");
@@ -193,6 +227,23 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "bspd") return rings || x != "Bow";
     if (key == "bpres") return rings || (x != "Bow" && x != "Breath");
     if (key.rfind("free", 0) == 0) return text(s, "shape", "Bar") != "Free";
+  }
+  if (type == "starl") {
+    const std::string src = text(s, "src", "off"), from = text(s, "start", "sky");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "hx" || key == "hy") return value(s, "hk", 0) <= 0;
+    if (key == "land") return from == "notes" || text(s, "lsync", "off") != "off";
+    if (key == "lsync") return from == "notes";
+    if (key == "fdec") return value(s, "fenv", 0) == 0;
+    if (key == "vow") return value(s, "vox", 0) <= 0;
+  }
+  if (type == "bfly") {
+    if (key == "det" || key == "spread") return value(s, "uni", 1) < 1.5;
+    if (key == "flyr") return value(s, "flya", 0) <= 0 || text(s, "flys", "off") != "off";
+    if (key == "flys") return value(s, "flya", 0) <= 0;
+    if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
+    if (key == "subo") return value(s, "sub", 0) <= 0;
   }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
