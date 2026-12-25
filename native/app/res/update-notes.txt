@@ -1,3 +1,4 @@
+v1.859 The marquee has handles now: stretch, slant, bend and squeeze what is in it, on several tracks and lanes at once, and Select, Marquee and the new Lasso each look different.
 v1.859 The Push shows a picture for every function, a new Push window shows the whole Push live with a step-by-step tutorial, and in it you build your live set with your own dials.
 v1.859 The Capture window is simpler: what you played and heard are clips you can play, trim and drag onto a track.
 v1.859 The channel panel beside the devices is new: level, stereo picture, Dry/A/B, sends, input and output of the track in one place.
@@ -8,6 +9,7 @@ v1.859 Zooming out opens the song overview much later and only when you push on,
 v1.859 The About window is new and calmer: an axolotl that swims while you look, the six main things Fortuan does, and everything else behind More features.
 v1.859 The buffer now goes from 32 up to 8192 samples, and Settings says so when your sound card doesn't take the size you chose.
 v1.859 As fast as the screen now says how fast your screen is, for example 240 a second.
+v1.859 A device whose name does not fit on its side now shows the Mixer's short name instead of smaller letters.
 v1.858 New instrument Carousel: a turning drum that plucks a ring of strings, bells, wood, skins or glass tuned to your chord, and bows them when it turns fast.
 v1.858 New instrument Canvas: paint a sound. Left to right is time, up is higher, bright is loud. Drop a photo on it to hear it, or a sound to paint over it.
 v1.858 New instrument and effect Throat: a voice that is built, not recorded. Drag tongue, lips and size, pick a word, or let any sound speak through it and copy a singer's mouth.
