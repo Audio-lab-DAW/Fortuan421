@@ -67,6 +67,9 @@ PRESETS = [
     ('weave', 'Colour|Woven stereo', dict(st='weave', width=80, hold=True, level=60, amt=20, waves=1, bands='32')),
 ]
 
+# what a preset takes away it gets back, up to 6 dB (more, and an open wave would jump out): measured with fx_preset_loudness.cpp, about 2.5 dB under the dry sound
+LEVELS = dict(swell=2.5, shallow=4, open=2.5, harbour=5.5, standing=5, islands=2, still=2.5, down=4, up8=2, trip=3, dotted=2.5, gate16=1, build=6, pond=6, splash=6, echo=6, keyring=1.5, chordsea=6, harp=2.5, drone=6, boat=1.5, ferry=3, tremolo=2, vowel=1, phase=2.5, under=6)
+
 NOTES = dict(
     type='ntide', name='Tide Notes', group='MIDI',
     desc='Two waters play the instrument: floats on the first one play a note whenever a wave lifts them, the second one says how high. Always on the notes of the song, and every key you play throws a stone in',
@@ -119,10 +122,7 @@ def entry(d, base, presets):
 def main():
     cat = json.load(open(PATH, encoding='utf-8'))
     new = [entry(TIDE, BASE, PRESETS), entry(NOTES, NBASE, NPRESETS)]
-    for e in new[:1]:
-        old = {q['id']: q['v'].get('out') for f in cat['fx'] if f['type'] == e['type'] for q in f['presets']}
-        for q in e['presets']:   # the output levels fx_preset_loudness.py measured stay
-            if old.get(q['id']) is not None and q['v']['out'] == 0: q['v']['out'] = old[q['id']]
+    for q in new[0]['presets']: q['v']['out'] = LEVELS.get(q['id'], 0)
     kinds = {e['type'] for e in new}
     at = next((i for i, f in enumerate(cat['fx']) if f['type'] in kinds), None)
     if at is None: at = 1 + next(i for i, f in enumerate(cat['fx']) if f['type'] == 'comb')
