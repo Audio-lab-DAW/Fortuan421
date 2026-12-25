@@ -341,6 +341,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Another range after this one |  | `range.addNext` |
 | Stretch the range to half its length |  | `range.stretchHalf` |
 | Stretch the range to twice its length |  | `range.stretchTwice` |
+| Marquee transform: handles on / off |  | `range.transform` |
+| Marquee: copy it and change it again | Alt+D (arrangement) | `range.again` |
+| Marquee backwards |  | `range.backwards` |
+| Marquee upside down |  | `range.upsideDown` |
 | Stretch the range… |  | `range.stretch` |
 | Next take (the lane below) | Cmd/Ctrl+↓ (arrangement) | `take.next` |
 | Previous take (the lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
@@ -417,6 +421,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Pointer tool | 1 (arrangement) | `tool.pointer` |
 | Draw (pencil) tool on / off | B / 3 (arrangement) | `tool.pencil` |
 | Eraser tool on / off | 4 (arrangement) | `tool.eraser` |
+| Lasso tool on / off: a loose shape around notes or automation dots |  | `tool.lasso` |
 | Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub) | Y (arrangement) | `tool.listen` |
 | Fade tool on / off | F (arrangement) | `tool.fade` |
 | Narrower grid | Cmd/Ctrl+1 / , | `grid.narrow` |
@@ -609,6 +614,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Loop the section at the playhead |  | `arr.secLoop` |
 | Jump to next section or marker |  | `transport.nextMark` |
 | Jump to previous section or marker |  | `transport.prevMark` |
+| Marquee: play only what is in it | Alt+Space | `range.play` |
 | Skip the loop range when playing (on or off) |  | `arrange.skip` |
 | Flip between mix and reference | Shift+X | `ref.flip` |
 | Next listening mode (stereo, mono, side, sub, small speaker) |  | `ref.mode` |
@@ -872,4 +878,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-788 commands.
+794 commands.

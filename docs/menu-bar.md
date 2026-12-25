@@ -115,6 +115,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Eraser Tool (4) `tool.eraser`
   - Fade Tool (F) `tool.fade`
   - Marquee Tool (Time Range) (2) `tool.range`
+  - Lasso Tool `tool.lasso`
   - Scissors Tool (5) `tool.scissors`
   - Listen Tool (Y) `tool.listen`
   - Warp Tool (Shift+W) `wz.tool`
