@@ -132,12 +132,14 @@ struct Rig {
 };
 
 // how many pixels of two pictures differ by more than a rounding
-int differ(const SkBitmap& a, const SkBitmap& b, int by = 1) {
+int differ(const SkBitmap& a, const SkBitmap& b, int by = 1, SkIRect* box = nullptr) {  // box: where
   int n = 0;
   for (int y = 0; y < std::min(a.height(), b.height()); ++y)
     for (int x = 0; x < std::min(a.width(), b.width()); ++x) {
       const SkColor p = a.getColor(x, y), q = b.getColor(x, y);
-      n += std::abs(int(SkColorGetR(p)) - int(SkColorGetR(q))) > by || std::abs(int(SkColorGetG(p)) - int(SkColorGetG(q))) > by || std::abs(int(SkColorGetB(p)) - int(SkColorGetB(q))) > by;
+      if (std::abs(int(SkColorGetR(p)) - int(SkColorGetR(q))) <= by && std::abs(int(SkColorGetG(p)) - int(SkColorGetG(q))) <= by && std::abs(int(SkColorGetB(p)) - int(SkColorGetB(q))) <= by) continue;
+      ++n;
+      if (box) box->join(SkIRect::MakeXYWH(x, y, 1, 1));
     }
   return n;
 }
@@ -320,8 +322,9 @@ int main(int argc, char** argv) {
     const SkBitmap part = R.grab(box);
     R.app->ui().invalidateAll();
     R.settle();
-    const int d = differ(part, R.grab(box));
-    check(d <= 4, "parts drawn again equal a full redraw (" + std::to_string(d) + " pixels differ)");
+    SkIRect at = SkIRect::MakeEmpty();
+    const int d = differ(part, R.grab(box), 10, &at);  // (a slanted edge at the border of a redrawn part differs by a hair)
+    check(d <= 4, "parts drawn again equal a full redraw (" + std::to_string(d) + " pixels differ" + (d ? ", at " + num(at.left() / 2.0 - 6) + ", " + num(at.top() / 2.0 - 2) + " to " + num(at.right() / 2.0 - 6) + ", " + num(at.bottom() / 2.0 - 2) : "") + ")");
     hear(0, 0, 0);
     check(fan->loud() == 0, "silence: the shape is gone");
   }

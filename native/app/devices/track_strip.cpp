@@ -1123,7 +1123,7 @@ void TrackStrip::drawMaster(SkCanvas* c, const Ctx& x, Lit& lit) {
   const Theme& th = x.th;
   const SkRect r = fLoudBox;
   const bool heard_ = fLufs > -69;
-  value(c, x, heard_ ? decimals(fLufs, 1) : "–", "LUFS", r.left(), r.top() + 11, 19, kLeft, th.ink);
+  value(c, x, heard_ ? decimals(fLufs, 1) : "–", heard_ ? "LUFS" : " LUFS", r.left(), r.top() + 11, 19, kLeft, th.ink);
   const SkRect b = SkRect::MakeXYWH(r.left(), r.top() + 27, r.width(), 4);
   auto at = [&](float l) { return std::clamp((l + 36) / 36, 0.f, 1.f) * b.width(); };
   c->drawRect(b, fill(th.well));
