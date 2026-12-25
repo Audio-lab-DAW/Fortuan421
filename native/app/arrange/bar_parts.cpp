@@ -562,21 +562,31 @@ MapHandle::MapHandle() {
 
 void MapHandle::hoverChanged() {
   invalidate();
+  fRested = false;
   if (hovered() && !Tween::instant) { fT0 = -1; animate(); }
 }
 
 // under the pointer the arrow nods twice the way the Map will go, then rests: nothing moves for longer than that
 bool MapHandle::tick(double now) {
-  if (fT0 < 0) fT0 = now;
   fNow = now;
+  const bool fades = fClear.step(now);
   invalidate();
-  if (hovered() && now - fT0 < kNods) return true;
+  if (hovered() && !Tween::instant && !fRested) {
+    if (fT0 < 0) fT0 = now;
+    if (now - fT0 < kNods) return true;
+    fRested = true;
+  }
   fT0 = -1;
-  return false;
+  return fades;
+}
+
+void MapHandle::setNear(bool on) {
+  if (fClear.aim(on ? 1 : kRest, on ? 0.12 : 0.25)) animate();
 }
 
 void MapHandle::paint(SkCanvas* c, const Ctx&) {
   const SkRect b = bounds();
+  const float s = strength();
   const bool hot = hovered() || keeps;  // on a Map that is only up it is a button: one click keeps the Map
   // it grows out of the edge it belongs to: square there, its free corners a little round
   SkRRect rr;
@@ -586,10 +596,10 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
   rr.setRectRadii(b, rad);
   // at rest: the colour of the bar it belongs to. Under the pointer: a button
   const SkColor face = flatLook() ? shaded(hot ? pageTheme().strip : pageTheme().panel) : pageC(hot ? 0xff2e3038 : 0xff17181c);
-  c->drawRRect(rr, fillP(face));
+  c->drawRRect(rr, fillP(withAlpha(face, s)));
   if (flatLook() && !inBar) {
     // a hairline round its free sides, as the bar's own; none where it joins the bar
-    SkPaint e = lineP(pageTheme().line, 1);
+    SkPaint e = lineP(withAlpha(pageTheme().line, s), 1);
     e.setAntiAlias(true);
     c->save();
     c->clipRect(lowRound ? SkRect::MakeLTRB(b.left(), b.top() + 1, b.right(), b.bottom()) : SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.bottom() - 1));
@@ -598,14 +608,14 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
     c->drawRRect(in, e);
     c->restore();
   } else if (hot && !flatLook()) {
-    SkPaint e = lineP(SkColorSetARGB(130, 0, 0, 0), 1);
+    SkPaint e = lineP(SkColorSetARGB((int)(130 * s), 0, 0, 0), 1);
     e.setAntiAlias(true);
     c->drawRRect(rr, e);
   }
   // the arrow says where the Map goes on a click; under the pointer it nods that way
   const int dir = (open && !keeps ? 1 : -1) * (atTop ? -1 : 1);
   const float nod = hot && fT0 >= 0 ? (float)(0.5 - 0.5 * std::cos((fNow - fT0) * 2 * 3.14159265 * 1.4)) * 1.6f : 0;
-  chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, pageC(hot ? 0xffffffff : 0xff6f7380), hot ? 1.4f : 1.2f);
+  chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, withAlpha(pageC(0xffffffff), s), hot ? 1.4f : 1.2f);
 }
 
 // It only clicks (pick MR1): a press that slips a little is still a click, and never changes the Map's height.

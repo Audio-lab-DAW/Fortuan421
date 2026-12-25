@@ -276,6 +276,12 @@ class ThalEngine : public Engine {
     beat = fHeard.unline(beat);
     return true;
   }
+  bool heldRound(const std::string& track, const LiveNow& now, uint32_t& no, int& round) override {
+    uint32_t r = 1;
+    if (!thal::partHeldRound(track, now.tick, no, r)) return false;
+    round = (int)r;
+    return true;
+  }
   void live(const std::string& id, const char* kind, int p, double v) override {
     std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
     for (char c : id) if (c != '"' && c != '\\') q += c;

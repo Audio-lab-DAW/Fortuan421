@@ -299,6 +299,8 @@ int main(int argc, char** argv) {
     S->setBpm(m.bpm);
     S->name = m.name;
     S->nameParts();
+    if (files.size() == 1)  // the second song's first part has a mix of its own: the track at 0.3, another one muted
+      check(S->setPartSnap(0, {{"t:" + S->tracks[(size_t)t].id + ":vol", 0.3}, {song::Song::partMutePid(S->tracks[t ? 0 : 1].id), 1}}, {}, "Store"), "its first part gets its own mix");
     A->edited(true);
     std::string err;
     files.push_back(out + "/songs/" + m.name + ".421");
@@ -355,10 +357,15 @@ int main(int argc, char** argv) {
   a.run("set.next");
   check(L.songWaits(), "Next song: it waits");
   bool stood = false;
-  const bool over = a.until([&] { stood |= !A->playing(); return a.song()->path == files[1]; }, 5);
+  int lists = 0;
+  const bool over = a.until([&] { stood |= !A->playing(); if (a.song()->path == files[1]) return true; lists = (int)A->engine().autosSent; return false; }, 5);
   check(over && !stood, "on the bar the screen has the second song, and the song never stood");
   check(L.on() && L.part() == idOf(1, 0) && set.now() == 1 && std::fabs(a.song()->bpm - 96) < 0.01, "Live goes on in its first part, at its tempo");
   a.settle(0.5);
+  int muted = 0;
+  for (const song::Track& t : a.song()->tracks) muted += t.mute;
+  check(muted == 1 && !a.song()->partMix(0).snap.empty(), "its first part's own mix is on: " + std::to_string(muted) + " track muted");
+  check((int)A->engine().autosSent == lists, "and the engine had it with the song, nothing was sent after (" + std::to_string((int)A->engine().autosSent - lists) + ")");
   check(A->playing() && A->beatNow() >= 0 && A->beatNow() < 16, "the playhead is in that part: beat " + std::to_string(A->beatNow()));
   a.png("second.png");
   a.run("edit.undo");

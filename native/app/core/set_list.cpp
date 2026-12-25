@@ -18,6 +18,7 @@
 #include "frame/frame.h"
 #include "frame/store.h"
 #include "song/live_play.h"
+#include "song/part_macros.h"
 
 namespace fn {
 namespace fs = std::filesystem;
@@ -93,6 +94,7 @@ struct SetList::Prep {
     if (partsLive) S.partsFromOld();
     S.nameParts();
     S.playSides = true;
+    S.hearParts(song::LivePlay::partOf(S, part), {});  // the part it starts with has its own Mutes
     scene.scene = S.sceneLive(48000, dir + "/audio");
     scene.dir = dir;
     scene.tempo = S.tempo;
@@ -101,7 +103,10 @@ struct SetList::Prep {
     a.pids = &autoPids;
     a.silent = &silent;
     a.live = true;
+    const song::PartsAuto parts;  // each part's own mix and Live automation; no macro is in the hand yet
+    a.parts = &parts;
     scene.autoList = autoText = S.autoListJson(a);
+    S.hearParts("", {});  // it may stand open in a tab and be looked at without Live
   }
 };
 

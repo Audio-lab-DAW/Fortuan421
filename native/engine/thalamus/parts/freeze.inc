@@ -82,7 +82,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     // (dev_stage.h), and a recording could not
     for (size_t k = 0; k < J["fx"].a.size(); k++) if (J["fx"].a[k]["type"].str() == "stage")
         for (auto& e : lanes.a) if (e["n"].str() == nd.id && e["k"].str() == "fx" && (int)e["i"].num(-1) == (int)k) return "moves in the room";
-    if (Eng::AutoSet* S = E.mgLast) if (S->g == g) for (auto& s : S->src) if (s.node == ni && (s.rt == 1 || s.type == ModGraph::ENV)) return "its notes move a modulator";
+    if (Eng::AutoSet* S = E.mgLast) if (S->g == g) for (auto& s : S->src) if (s.node == ni && s.notes()) return "its notes move a modulator";
     if (E.tbDecl[ni].load() || E.plFlag[ni].load()) return "selected or armed";
     { const int b = (int)(E.monGen.load() & 1); for (int i = 0; i < E.monCnt[b]; i++) if (nd.id == E.monCfg[b][i].id && (E.monCfg[b][i].armed || E.monCfg[b][i].mode == 1)) return "listens to an input"; }
     if (J["clips"].a.empty() && J["aclips"].a.empty()) return "no clips";

@@ -170,6 +170,7 @@ struct PartsNow { bool on = false, rest = false; uint32_t id = 0, pass = 0, made
 std::string parts(const std::string& state);
 PartsNow partsNow(long long ns = 0);
 bool partHeld(const std::string& track, double tick, double& beat);
+bool partHeldRound(const std::string& track, double tick, uint32_t& no, uint32_t& round);   // which part (its number) and which round of it
 // Live's set list: the next song without a gap (parts/setlist.inc has the whole story). setPrepare loads it beside the one that plays:
 // its scene, its automation list ('auto') and its parts ('parts': the part it starts with). When the song that plays comes to rest at
 // a waiting part {"id":id,"stop":1}, the next one starts at that sample by itself; setNext then says Plays, and setTake (within a

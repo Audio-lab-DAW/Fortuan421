@@ -1,6 +1,7 @@
 // Fortuan Native: the Vector Map modulator's settings (vector_map.h).
 #include "song/vector_map.h"
 #include "song/sigil.h"
+#include "song/tide_mod.h"
 #include "song/weather.h"
 #include "song/web.h"
 
@@ -113,8 +114,8 @@ Value vmFix(const Value& mods) {
   std::vector<Value> ms;
   for (size_t i = 0; i < mods.size(); ++i) {
     Value m = mods.at(i);
-    if (isSg(m) || isWt(m) || isWb(m)) {
-      ms.push_back(isSg(m) ? sgFix(m) : isWt(m) ? wtFix(m) : wbFix(m));
+    if (isSg(m) || isTm(m) || isWt(m) || isWb(m)) {
+      ms.push_back(isSg(m) ? sgFix(m) : isTm(m) ? tmFix(m) : isWt(m) ? wtFix(m) : wbFix(m));
       any = any || !ms.back().sameNode(m);
       continue;
     }

@@ -25,6 +25,8 @@ struct LiveLog {
     double t0 = 0, t1 = -1;  // t1 < 0: it still is
     double a = 0, b = 0, la = 0, lb = 0;
     double base = 0;      // a tick at which a round of it begins
+    uint32_t no = 0;      // LivePlay's number of the part it is held in
+    int round = 1;        // which round of it began at base
   };
   struct State {          // the song from this tick on
     double t = 0;
@@ -48,6 +50,8 @@ struct LiveLog {
   double begin() const { return main.empty() ? 0 : main.front().t; }
   // where the main line stands at a tick (song beats); start = the tick its round began at, i = the stretch
   double placeAt(double tick, double* start = nullptr, int* i = nullptr) const;
+  int roundAt(const Stretch& s, double tick) const;  // which round of the stretch, 1 = the first
+  int roundAt(const Held& h, double tick) const;
   // the last tick not after `by` at which the main line stood at this beat (-1 = it did not)
   double tickOf(double beat, double by) const;
 };

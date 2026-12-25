@@ -43,8 +43,21 @@ struct LiveRecorder::Job {
   ~Job() { if (thread.joinable()) thread.join(); }
 };
 
-LiveRecorder::LiveRecorder(FileServices& f, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen& arr) : fF(f), fWin(win), fFrame(frame), fArr(arr) {}
-LiveRecorder::~LiveRecorder() = default;
+LiveRecorder::LiveRecorder(FileServices& f, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen& arr) : fF(f), fWin(win), fFrame(frame), fArr(arr) {
+  // the macros, the XY pad and the Fill of the parts (arrange/part_hands.cpp): what a hand moves is written down like a knob
+  fArr.onPartHand = [this](const std::string& pid, double v, int phase) {
+    if (!fArr.livePlay().on() || !fArr.playing()) return;
+    const bool fill = fArr.fillOn();
+    if (fill && phase == 0) fFill.insert(pid);
+    else if (!fill && fFill.count(pid)) {  // the Fill was let go: its knobs go back
+      if (phase != 2) return;
+      fFill.erase(pid);
+      phase = 4;
+    }
+    fArr.liveLog.turned(pid, v, phase);
+  };
+}
+LiveRecorder::~LiveRecorder() { fArr.onPartHand = nullptr; }
 
 bool LiveRecorder::song() const { return fArr.song() && fArr.song() == fSong; }
 double LiveRecorder::tickNow() const { return fArr.liveLog.log.end; }
@@ -526,9 +539,9 @@ void LiveRecorder::draw(SkCanvas* c, const SkRect& area) const {
   const auto& v = fArr.view();
   auto X = [&](double b) { return float((b - v.x0) * v.ppb); };
   SkPaint body, head, ink;
-  body.setColor(SkColorSetARGB(60, 216, 64, 74));  // colour: recording is red in every theme
-  head.setColor(SkColorSetARGB(190, 216, 64, 74));  // colour: recording is red in every theme
-  ink.setColor(SkColorSetARGB(235, 255, 214, 214));  // colour: recording is red in every theme
+  body.setColor(SkColorSetARGB(60, 216, 64, 74));  // colour: the red of a recording is the same in every theme
+  head.setColor(SkColorSetARGB(190, 216, 64, 74));  // colour: the red of a recording is the same in every theme
+  ink.setColor(SkColorSetARGB(235, 255, 214, 214));  // colour: the red of a recording is the same in every theme
   for (const auto* list : {&fAudio, &fNotes})
     for (const std::string& t : *list) {
       const int ti = s.trackIndex(t);

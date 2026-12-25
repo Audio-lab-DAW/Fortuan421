@@ -29,16 +29,6 @@ namespace {
 
 constexpr float kW = 560, kHead = 30, kChipW = 100, kChipH = 28, kGap = 4, kSide = 10, kPassW = 116, kBetween = 6, kMostH = 470;
 
-std::string cutTo(const ui::Ctx& x, std::string s, float size, float room) {
-  if (room <= 0) return {};
-  if (textW(x, s, size) <= room) return s;
-  while (!s.empty()) {
-    utf8::pop(s);
-    if (textW(x, s + "…", size) <= room) return s + "…";
-  }
-  return s;
-}
-
 class SetView : public ui::View {
  public:
   explicit SetView(AppCore& a) : fA(a), fS(a.setList()) { clips = true; outset = 0; }

@@ -86,6 +86,7 @@ class LiveRecorder {
   double fT0 = -1, fFrom = -1, fT1 = -1;         // the take's and the layers' first tick (-1 = where Live's log begins), the end
   std::vector<std::string> fAudio, fNotes;       // the tracks
   std::vector<Note> fPlayed;
+  std::set<std::string> fFill;                   // the knobs the Fill holds
   std::map<std::string, Round> fRound;           // what goes round now, by held track
   std::map<std::string, double> fDrawn;          // how far each track's picture reaches
   std::vector<Round> fOver;                      // rounds that wait to be written

@@ -57,6 +57,8 @@ class LivePlay {
   bool fresh() const { return fSeen; }                       // now() is the engine's answer (not so for a moment after Play or a jump)
   double left() const;                                       // beats until the next part takes over, -1 = none does
   bool heldBeat(const std::string& track, double& beat) const { return fE && fE->heldBeat(track, fNow, beat); }
+  bool heldRound(const std::string& track, uint32_t& no, int& round) const { return fE && fHold.count(track) && fE->heldRound(track, fNow, no, round); }
+  uint32_t roundOf(const std::string& track) const;          // the round a track is in, as al::partPass names it; 0 = nothing plays
   // a new part or round is in your ears: (part id, round, tick). Tasks: snapshots, macros with chance, recording what was played
   std::function<void(const std::string& part, int round, double tick)> onRound;
 
@@ -64,6 +66,7 @@ class LivePlay {
   // of this song (startOf sends it to the engine), and the change is a waiting part that says stop.
   uint32_t songNumber() { return fNo + 100000 + ++fSongs; }
   static LiveSet startOf(Song& s, const std::string& part, uint32_t number);  // "" or unknown = its first part
+  static std::string partOf(const Song& s, const std::string& part) { return firstOf(s, part).part; }  // the id of that part ("" = it has none)
   void songNext(uint32_t number);              // that song can take over by a rule (`through`); 0 = there is none
   bool launchSong(uint32_t number);            // it waits for its moment now, as a part you clicked. false = Live is off, the song stands
   bool songWaits() const { return fSongWait; }

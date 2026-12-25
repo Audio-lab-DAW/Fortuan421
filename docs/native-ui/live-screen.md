@@ -37,7 +37,7 @@ With the setting `live.zoom` the view glides to the part that starts to play (0.
 ## For the tasks that build on it
 
 - `ArrangeScreen::livePartsChanged()` is called for every change (`LivePlay::onState`, an edit of the song, `liveRec`); it redraws the row,
-  the Hold buttons, the tracks and the ruler. `onParts` comes after it and is free for the Stage window.
+  the Hold buttons, the tracks and the ruler. `onParts` comes after it and is free. The Stage window ([live-stage.md](live-stage.md)) is told in the same places.
 - `liveSpan(a, b)` = what goes round now, `liveSpanOf(track, a, b)` = for one track. `partMenu`, `newPartMenu`, `liveItems` can be opened
   from any window. `LiveRow::drawLayers` draws the red dot with the number of layers.
 - `rowsTop()` = from the top of the body to the first track, with the row of parts.

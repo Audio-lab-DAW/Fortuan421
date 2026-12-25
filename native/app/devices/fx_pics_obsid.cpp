@@ -1,5 +1,5 @@
-// Fortuan Native: Obsidian's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
-// A plate of black glass with the crack a hard hit makes in it now: as many rays as pieces, as long as they last (Shards), more
+// Fortuan Native: Crystal Forest's picture (type obsid; 25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
+// A plate of crystal with the crack a hard hit makes in it now: as many rays as pieces, as long as they last (Shards), more
 // jagged with Force; the fields between them are filled where pieces freeze, rays that stand in steps are drawn as steps, and
 // the rings around are the ringing splinters. Pull the middle for Brittle (left, right) and Force (up, down), the end of a ray
 // for Shards, the ring for Ring and its time. A press on the glass beside them breaks it. While sound passes every hit throws
@@ -92,7 +92,7 @@ void hoops(SkCanvas* cv, SkPoint c, float r, double loud, float a, SkColor col) 
 void glassPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const Glass G(a.d, a.s, z);
   const SkPath P = plate(z);
-  c->drawPath(P, fill(0xff17151f));  // colour: obsidian is black glass in every theme
+  c->drawPath(P, fill(withAlpha(a.col, .1f)));
   c->save();
   c->clipPath(P, true);
   const float w = z.width(), h = z.height();

@@ -13,7 +13,6 @@
 #include "include/effects/SkDashPathEffect.h"
 
 namespace fn::ui {
-namespace {
 
 std::string cutTo(const Ctx& x, std::string s, float size, float room) {
   if (room <= 0) return {};
@@ -25,13 +24,16 @@ std::string cutTo(const Ctx& x, std::string s, float size, float room) {
   }
   return s;
 }
-SkPaint dashes(SkColor col, float w) {
+SkPaint partDashes(SkColor col, float w) {
   SkPaint p = lineP(col, w);
   p.setAntiAlias(true);
   static const SkScalar on[2] = {4, 3};
   p.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(on, 2), 0));
   return p;
 }
+
+namespace {
+
 SkColor ground(const Theme& th) { return th.lk ? th.lkRuler : shaded(pageC(ArrRuler::kBarTop)); }
 // the row slides out from under the bar above it: what stands in it keeps to its lower edge
 float topOf(const View* v) { return v->bounds().height() - LiveRow::kH + (LiveRow::kH - LiveRow::kButtonH) / 2; }
@@ -47,9 +49,9 @@ void LiveRow::sync() {
     S->nameParts();
     for (int i : S->partOrder()) fIds.push_back(S->sections[(size_t)i].id);
   }
-  fX = std::clamp(fX, 0.f, most());
+  fX = std::clamp(fX, 0.f, bounds().width() > kLeast ? most() : 0.f);
   const std::string& now = fS->livePlay().part();
-  if (now != fPlaying) {
+  if (now != fPlaying && bounds().width() > kLeast) {  // (before it is laid out there is nothing to bring into sight)
     fPlaying = now;
     for (int n = 0; n < count(); ++n) if (fIds[(size_t)n] == now) reveal(n);
   }
@@ -96,8 +98,11 @@ void LiveRow::reveal(int n) {
 std::string LiveRow::under(int n) const {
   const song::Song* S = fS->song();
   const int i = S && n >= 0 && n < count() ? S->partById(fIds[(size_t)n]) : -1;
-  if (i < 0) return {};
-  const song::Section& s = S->sections[(size_t)i];
+  return i < 0 ? std::string() : partSays(fS, S->sections[(size_t)i]);
+}
+
+std::string partSays(ArrangeScreen* fS, const song::Section& s) {
+  const song::Song* S = fS->song();
   const song::LivePlay& L = fS->livePlay();
   if (L.waiting() == s.id) {
     const std::string w = L.when();
@@ -169,8 +174,8 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
       SkPaint e = lineP(loopCol(), 1.5f);
       e.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), e);
-    } else if (wait) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), dashes(th.accent, 1.5f));
-    else if (s.side) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.5f, 0.5f), r, r), dashes(withAlpha(th.ink, 0.45f), 1));
+    } else if (wait) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), partDashes(th.accent, 1.5f));
+    else if (s.side) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.5f, 0.5f), r, r), partDashes(withAlpha(th.ink, 0.45f), 1));
     if (now && fS->liveRec.layers) drawLayers(c, x, q, fS->liveRec.layerCount);
   }
   c->restore();
@@ -187,7 +192,7 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
   if (const SkRect q = nextRect(); !q.isEmpty()) {  // the next song of the set
     const ArrangeScreen::LiveNext& N = fS->liveNext;
     c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(fHot == -4 ? shade(th.strip, 0.08f) : th.strip));
-    if (N.waits) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), dashes(th.accent, 1.5f));
+    if (N.waits) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), partDashes(th.accent, 1.5f));
     playArrow(c, {q.right() - 11, q.centerY()}, 4, N.waits ? th.accent : N.ready ? th.ink : withAlpha(th.ink, 0.4f));
     textAt(c, x, cutTo(x, N.name, 12, q.width() - 32), q.left() + 9, q.top() + 14.5f, 12, th.ink);
     textAt(c, x, cutTo(x, N.words, 10, q.width() - 32), q.left() + 9, q.top() + 27, 10, N.waits ? th.accent : th.lab);
