@@ -442,6 +442,15 @@ def _snps():
     return out
 P["snps"] = _snps()
 
+# creative devices, group Time
+def _abac():
+    out, late = grid(), [0, 0, 1, 2, 0, 3, 1, 2]
+    for k, s in enumerate(late):
+        x, y = 8 + k * 12.6, 50 - s * 12
+        out += [S(f"M{n(x)} 4V56", 1.2, GHOST), F(f"M{n(x - 5)} {n(y)}l2.5 -4h5l2.5 4l-2.5 4h-5Z", C if s else INK, 1 if s else 0.8)]
+    return out
+P["abac"] = _abac()
+
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
 def lf(d, col=0, a=1.0): return (0, col, a, 0, d)
@@ -526,6 +535,8 @@ L = {
     "nlfo": [ls("M3 12c1.8-7.5 4.4-7.5 6.2 0s4.4 7.5 6.2 0", 2.6), ld(19.5, 12, 2.2, 1)],
     "sing": [lf("M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z"), ls("M6 11a6 6 0 0 0 12 0M12 17v4", 2.2)],
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
+    # creative devices, group Time
+    "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with
