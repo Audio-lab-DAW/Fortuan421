@@ -1,5 +1,5 @@
 // Filters that fit inside one note (25 Dec 2026), used by the Filter and the Auto Filter (dev_filt.h), the Grid's Type filter
-//  Every one works on one channel, one sample at a time (Ring: 32 at a time), at whatever rate it is
+// Every one works on one channel, one sample at a time (Ring: 32 at a time), at whatever rate it is
 // told, and has no memory outside itself. What costs time to work out stands apart (Coef), so that left and right, or all the
 // voices of a note, share it.
 //
