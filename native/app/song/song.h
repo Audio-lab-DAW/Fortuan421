@@ -45,6 +45,15 @@ struct Pt {
   bool tie = false;   // worked out: it stands for the dot before it and shares its pick
 };
 
+// a lane's trim: one amount for the whole line and dots that bend it (song/auto_trim.h)
+struct AutoTrim {
+  double level = 0;       // the fader in the lane's header
+  std::vector<Pt> dots;   // v = the amount on top of the fader; between two dots the way is round
+  std::vector<Pt> base;   // the lane without its trim
+  bool none() const { return level == 0 && dots.empty(); }
+  double at(double beat) const;   // the fader and the dots together
+};
+
 // one layer of a clip envelope, and one visible piece of an envelope lane (song/env_layers.h)
 struct EnvLayer {
   std::string id;
@@ -219,6 +228,9 @@ struct RangeData;
 struct MixPlan;                               // song/section_mix.h
 struct Knob;                                  // song/knobs.h
 struct RangeStretch;
+struct RangeShape;
+struct RangeHold;
+struct RangeWork;
 
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
 struct Peaks {
@@ -350,6 +362,7 @@ class Song {
   std::unordered_map<std::string, Audio> audio;  // by buffer id
   uint32_t pass = 0;  // which pass of the song plays now (Engine::pass), 0 while it stands: what random dots picked
   std::unordered_map<std::string, std::vector<Pt>> pauto;  // parameter lanes by id ("t:<track>:vol", ...)
+  std::unordered_map<std::string, AutoTrim> trims;               // S.pautoT: the lanes that have a trim, as kept (song/auto_trim.h)
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;
   Session ses;
@@ -425,7 +438,7 @@ class Song {
   // Mute / Solo changed: the levels that differ from `was` (liveVols before), as a list for Engine::params; "" = none
   std::string levelParams(const std::vector<double>& was) const;
   // sends at 0 that a lane or a modulator opens: they need their connection in the engine's scene
-  std::vector<std::string> sendLinks() const;
+  std::vector<std::string> sendLinks() const;  // (and the tracks' own Gains and Widths that have a device in the scene)
   // ---- arrangement edits (stage 7). Each is one undo step; live = part of a drag (one step from press to release,
   // the caller passes absolute values computed from the press and calls endGesture() on release)
   struct ClipMove { std::string id; double start = 0; int track = -1; };
@@ -610,6 +623,13 @@ class Song {
   // a range stretched with its clips, notes and automation: split it first, then live from what openRangeStretch kept
   bool openRangeStretch(const RangeSel& r, RangeStretch& s) const;
   bool stretchRange(const RangeStretch& s, double k, bool left, bool live);
+  // a range in the shape its handles give it (song/range_shape.h): split it first, then live from what openRangeShape kept
+  bool openRangeShape(const RangeSel& r, RangeHold& h) const;
+  double shapeLeast(const RangeHold& h) const;               // how much shorter and longer what is in it can be, 1 = as it was
+  double shapeMost(const RangeHold& h) const;
+  bool shapeRange(const RangeHold& h, const RangeShape& f, const char* label, bool live);
+  bool shapePick(const RangeHold& h, const RangeShape& f, const char* label, bool live);  // the same for what the Lasso took
+  bool dropPick(const RangeHold& h, const char* label);                                   // it is deleted
   bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track of its kind
   int sectionAt(double beat) const;                          // -1 = none
   int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index
@@ -718,6 +738,10 @@ class Song {
   int lanesOff() const;  // how many parameter lanes with a line on them are off (by their switch, or a knob moved by hand)
   bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
+  // a lane's trim (song/auto_trim.h), with the line as it is without it
+  AutoTrim trimOf(const std::string& pid) const;
+  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label);
+  bool keepTrim(const std::string& pid);  // the line stays as it sounds, its trim is 0 again
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the warp bar (song/warp_group.cpp)
   bool setWarpQuantize(const std::string& id, double grid, double amount, bool live);  // a setting of the clip; grid 0 = off, the markers go back
@@ -1014,7 +1038,13 @@ class Song {
   // you hear: not in the file, not in exports, not in undo, and gone as soon as the device is on again (from anywhere).
   struct Fair { std::string fx; double gain = 1; };
   std::unordered_map<std::string, Fair> fair;  // by track id
-  double fairGain(const std::string& trackId) const { auto i = fair.find(trackId); return i == fair.end() ? 1 : i->second.gain; }
+  // The channel panel's "=": the versions A and B of a track's devices as loud as the track without them, so Dry, A and B
+  // are judged by their sound. Only what you hear, like a fair compare. db: what each version is turned by, measured while it
+  // plays (AppCore::evenStep); b, dry: which one is on, as the song has it.
+  struct Even { double db[2] = {0, 0}; bool b = false, dry = false; };
+  std::unordered_map<std::string, Even> even;  // by track id
+  void setEven(const std::string& trackId, bool on);
+  double fairGain(const std::string& trackId) const;
   struct Vca { std::string id, name; double db = 0; bool mute = false; };
   std::vector<Vca> vcas;
 
@@ -1205,6 +1235,7 @@ class Song {
   std::string fAudioDir;
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
+  void readEven();
   std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;

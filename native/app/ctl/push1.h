@@ -17,7 +17,9 @@
 #include "core/note_name.h"
 #include "ctl/arp.h"
 #include "ctl/hub.h"
+#include "ctl/push_light.h"
 #include "ctl/push_map.h"
+#include "ctl/push_pics.h"
 
 namespace fn::ctl {
 
@@ -73,6 +75,13 @@ class Push1 : public Surface {
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
   bool wideLines() const { return fWide; }                                 // see p1::selSpans
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
+  uint32_t padColor(int i) const { return padShown(fShown[(size_t)i]); }  // as the eye sees it, 0xRRGGBB
+  PadLight padLight(int i) const { return fShown[(size_t)i]; }
+  uint8_t strip(int i) const { return fSentStrip[(size_t)i]; }  // the 24 lights beside the strip: 0, 1, 3
+  // the picture that runs over the pads now (pic::None = none), and whether it stands for on
+  pic::Id picture(bool* on = nullptr) const { if (on) *on = fMotion.on; return fMotion.kind == Motion::Picture || fMotion.kind == Motion::Door ? fMotion.what : pic::None; }
+  bool moving() const { return fMotion.kind != Motion::None || buttonsMove(); }  // a picture, the ripple or the sweep runs
+  bool still = false;  // tests: nothing of that runs, so the lights say at once what they stand for
   // the list on the screen (presets, devices, effects, instruments), for the window that shows the same one
   int listKind() const { return fBrKind; }     // -1 = closed
   int listLevel() const { return fBrLevel; }
@@ -97,6 +106,32 @@ class Push1 : public Surface {
   static constexpr int kChordTypes = 10, kAutoInv = 4;
   static const char* chordTypeName(int type);
   static const char* inversionName(int inv);
+  // the pads as a second screen, over what they play (push1_second.cpp)
+  enum class View : uint8_t { None, Pages, Song, Loop, Notes, Delete, History, Copies, Click, Help };
+  View view() const { return fView; }
+  void showView(View v);             // it stays until another page or the same again
+  void goPage(pic::Id p);            // one of the sixteen pages of the map
+  pic::Id pageNow() const;
+  bool deviceDials() const { return page() == Page::Device && fView == View::None && !fHub.maps().learnOn() && mode() != Mode::Session; }  // the pads play, the dials turn the device           // where the Push is, as one of them
+  std::string pageName() const;      // "Notes", "Mixer", ...
+  std::vector<std::string> switchedOn() const;  // "Repeat", "Accent", ...
+  int lastControl() const { return fLastCc; }   // the button pressed last, -1 none
+  double lastControlAt() const { return fLastCcT; }
+  bool shiftHeld() const { return fShift; }
+  // the light check (push_light.h): two pads, press the brighter one
+  void startLightCheck();
+  void stopLightCheck();
+  const LightCheck& lightCheck() const { return fCheck; }
+  const LightEye& eye() const { return fEye; }
+  // the tutorial (push_learn.h) lets one button or pad blink, and hears of what is done
+  void setHint(const std::vector<int>& buttons, uint64_t pads, uint32_t rgb = 0xffffff);
+  std::function<void(int cc, bool down)> onButton;
+  std::function<void(int knob)> onTurn;
+  std::function<void(int pad, bool down)> onPad;
+  std::function<void()> onStrip;
+  void teach(const std::string& line);          // what to do next, on the display's last line; "" = nothing
+  void cheer() { picture(pic::Tick); fHub.rewake(); }
+  std::string buttonText(int cc) const;         // what a button of the two rows or the right column does now, "" = its own label says it
   std::vector<int> padChord(int pitch, int type, int inv) const;  // the notes of a pad's chord, the pad's own first
   bool scalesOn() const { return fScalesOn; }
   void showSets(bool on);            // Chord Match's presets on the pads without holding Note
@@ -110,6 +145,8 @@ class Push1 : public Surface {
   void mirrorButton(int cc, bool down);
   void mirrorTouch(int knob, bool on);    // knob 0..8, the ones over the display
   void mirrorTurn(int knob, int clicks);
+  void mirrorDial(int cc, int clicks);    // any of the eleven, also the two at the left
+  void mirrorStrip(float v, bool on);     // -1 .. 1
   // the Push window's tabs: each shows its page on the Push, and has a switch
   enum class Tab : uint8_t { Arp, Scales, Chords, Match };
   int tab() const;          // the one on the display, -1 none
@@ -139,6 +176,9 @@ class Push1 : public Surface {
     bool wide = false;
     std::array<uint8_t, 64> pad{};
     std::array<bool, 64> padRaw{};
+    std::array<PadLight, 64> px{};       // the exact light where one is said, else pad[] decides
+    std::array<int32_t, 64> drive;       // the light check: the values themselves, -1 = none
+    std::array<uint8_t, 24> strip{};
     std::array<uint8_t, 128> btn{};
     std::array<bool, 128> own{};         // this light is a meter or a beat: sent as it is
     std::map<int, PushGlow> glow;        // lights that move by themselves
@@ -190,16 +230,114 @@ class Push1 : public Surface {
   void wantSetPads(Want& w);
   void wantSetScreen(Want& w) const;
   double holdSec() const;  // how long the pressed hold button must be down
-  // ---- push1_cues.cpp: waves and flashes over the pads
-  enum class Cue : uint8_t { None, OctUp, OctDn, AccentOn, AccentOff, RepeatOn, RepeatOff, ScalesOn, ScalesOff, Ripple, MixerOn, MixerOff };
-  static double cueSec(Cue k);
-  static float cueAt(Cue k, int x, int y, float t);
-  static uint8_t oppositeColor(uint32_t rgb, int turn);
-  void cue(Cue k);
-  void flashText(const std::string& s, Cue wave = Cue::None);
-  void flashKeys(uint64_t mask, uint64_t root, Cue wave = Cue::None);
-  void endCue();
-  void wantCue(Want& w) const;
+  // ---- push1_cues.cpp: what moves over the pads: the picture of a function that goes on or off, numbers, the page's door
+  struct Motion {
+    enum Kind : uint8_t { None, Picture, Door, Text, Roll, Keys, Sign } kind = None;
+    pic::Id what = pic::None;
+    bool on = true;
+    int cc = -1;                 // the button it comes from
+    double t = -1, len = 0;      // t -1 = starts with the next frame
+    std::string text, was;
+    int dir = 0, step = 0;       // Roll: up or down, the step of the ladder it stands at now
+    uint64_t mask = 0, root = 0;
+  } fMotion;
+  double fMotionAt = 0;                // its next step
+  void startMotion(Motion m);
+  void picture(pic::Id p, bool on = true);
+  void door(pic::Id p);
+  void flashText(const std::string& s);
+  void flashKeys(uint64_t mask, uint64_t root);
+  void rollNumber(int from, int to, int step, int dir);
+  void endMotion();
+  void wantMotion(Want& w) const;
+  // the state before a button and after it: what changed gets its picture
+  struct Now {
+    Mode md; Page pg; View view;
+    bool repeat, accent, scales, metro, muteRow, soloRow, fixed, automation, loop, learn, countIn, track;
+    uint64_t mute, solo, arm;
+  };
+  Now now() const;
+  void showChange(const Now& was);
+  std::string fTeach;
+  bool fPictured = false;              // this press has its picture already
+  int fCc = -1;                        // the button pressed now, where the picture starts from
+  Now fHoldNow{};                      // before a button that waits whether it is a tap
+  static pic::Id picOf(Mode m, Page p, bool pageFirst);
+  // the lights: exact steps
+  static void lit(Want& w, int i, uint32_t rgb, int step, bool raw = true);
+  PadLight lightOf(const Want& w, int i) const;
+  void dim(Want& w, float k) const;
+  LightEye fEye;
+  PadLevels fLv;
+  // the ripple around a pressed button, and the sweep over the usable ones when the page changes
+  struct { int cc = -1; double t = -1; } fRipple;
+  double fSweep = -1;
+  void wantButtonMotion(Want& w) const;
+  bool buttonsMove() const;
+  // ---- push1_second.cpp: the second screen, quick access, the left dial, the strip
+  View fView = View::None;
+  bool fViewStay = false;
+  double fViewT = 0;
+  std::set<int> fViewPads;             // pads pressed in a view: their release plays nothing
+  struct { int cc = -1; std::string action; double t = 0; bool used = false; } fWait;  // a button that acts when it is let go
+  static View viewOf(const std::string& action);
+  void openView(View v, bool stay);
+  void closeView();
+  void viewPad(int i, bool on, int vel);
+  void wantViewPads(Want& w);
+  void wantViewScreen(Want& w) const;
+  void leftDial(int dl);
+  double fDialT = -1;                  // the left dial moved the song position: the song shows for a moment
+  int fCopies = 1;
+  int fUndone = 0;                     // steps the dial has gone back so far
+  int fLoopTop = 0, fLoopFrom = -1;    // the loop page: its first bar, the bar held
+  std::string fHelpId;                 // the control explained last
+  void explain(const std::string& id);
+  void wantSong(Want& w, bool whole) const;
+  // hold a page's button: let go and you are back
+  struct Peek { int cc = -1; double t = 0; Mode md; Page pg; bool scales, repeat, track, mixer; int device; } fPeek;
+  void startPeek(int cc);
+  bool endPeek(int cc);
+  // a knob draws what it does
+  struct { std::string id; int k = -1; double t = -1; } fTurned;
+  void wantTurned(Want& w);
+  // recorded sound runs past
+  std::array<float, 8> fRun{};
+  double fRunAt = -1;
+  bool soundRuns() const;
+  // drums: sixteen strengths, the shape of a held step
+  int fStrength = -1;                  // the pad of the sixteen pressed last
+  struct { int pad = -1, step = -1; bool was = false, shaped = false; } fStep;
+  void drumExtra(int x, int y, bool on);
+  void wantDrumExtra(Want& w);
+  // the Mixer: a level glides to where a pad was pressed
+  struct Glide { std::string id; double from, to, t; };
+  std::vector<Glide> fGlide;
+  void stepGlides(double now);
+  std::array<double, 64> fHitT{};      // when a pad was pressed: it flashes for a tenth of a second
+  double fHitEnd = -1;                 // the last flash of a hit pad ends
+  void stripMsg(float v);              // the finger is at v, -1 .. 1
+  void stripLeft();
+  double fSelectT = -1;                // Select went down
+  double barStart(int bar) const;
+  float fStripV = 0;
+  bool fStripDown = false;
+  int fStripAt = -1;                   // the strum's last string
+  // Chord Match in three zones: its four dials, the new chord's colour that runs down, the chords that play by themselves
+  bool zoneDials() const;
+  bool zoneTurn(int knob, int step);
+  void stepChords(double now);
+  int fPourCur = -1;
+  double fPourT = -1, fToolT = -1, fProgT0 = 0;
+  void wantStrip(Want& w) const;
+  LightCheck fCheck;
+  std::vector<int> fHint;
+  uint64_t fHintPads = 0;
+  uint32_t fHintRgb = 0xffffff;
+  double fSignAt = -100;
+  int fLastCc = -1;
+  double fLastCcT = -100;
+  std::string header(const std::string& page, const std::string& mid) const;
   std::array<int, 11> flashState() const;
   void flashChange(const std::array<int, 11>& was);  // a setting changed: its new value flashes
   int nearestPad(int pitch, const std::vector<int>& around) const;
@@ -243,6 +381,9 @@ class Push1 : public Surface {
   // shown on the hardware
   std::array<std::string, 4> fSentLine;
   std::array<uint8_t, 64> fSentPad{};
+  std::array<PadLight, 64> fShown{};
+  std::array<int32_t, 64> fSentDrive{};
+  std::array<uint8_t, 24> fSentStrip{};
   std::array<uint8_t, 128> fSentBtn{};
   bool fWide = false;                   // the lines shown have four boxes, not eight cells
   bool fAttached = false, fFirst = true;
@@ -286,10 +427,6 @@ class Push1 : public Surface {
   std::vector<Lamp> fLamps;            // Note mode: the hand on the pads, also what the arpeggiator's Hold keeps
   std::vector<StrumNote> fStrum;       // a strum's notes still to come
   std::vector<int> fLastChord;         // voice leading starts from here
-  Cue fCue = Cue::None;
-  double fCueT = -1, fCueLen = 0;      // len 0 = nothing runs; T -1 = starts with the next frame
-  double fCueAt = 0;                   // the next step of a cue or a list wave
-  uint64_t fCueMask = 0, fCueRoot = 0;
   unsigned fArpCount = 0;
   std::vector<int> fNoteFlash;
   double fNoteFlashEnd = -1;

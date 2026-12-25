@@ -10,11 +10,11 @@ namespace fn::ui {
 
 class TickLine : public View {
  public:
-  explicit TickLine(const std::string& name, std::function<void()> click = {}) : onClick(std::move(click)), fName(name) {
-    row().alignItems(1).gap(6).height(22).shrink(0);
+  explicit TickLine(const std::string& name, std::function<void()> click = {}, bool big = false) : onClick(std::move(click)), fName(name) {
+    row().alignItems(1).gap(big ? 8 : 6).height(big ? 34 : 22).shrink(0);
     cursor = Cursor::Point;
     fBox = add<Mark>(false);
-    fText = add<Label>(name, 2, Label::Lab);
+    fText = add<Label>(name, big ? 3 : 2, big ? Label::Ink : Label::Lab, big ? 600 : 400);
     fText->oneLine();
   }
   bool on() const { return fBox->on(); }

@@ -259,7 +259,7 @@ class SetSheet : public rest::Sheet {
     a.setList().onChanged = [this] { sync(); };
     sync();
   }
-  ~SetSheet() override { fA.setList().onChanged = nullptr; }
+  ~SetSheet() override { if (SetList* s = fA.setListIf()) s->onChanged = nullptr; }
   void sync() {
     SetList& S = fA.setList();
     fName->setText(S.names()[(size_t)S.set()]);

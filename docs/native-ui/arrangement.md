@@ -98,17 +98,24 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   whose window is there plays; covering, shrinking, moving and cutting never delete a dot. `deriveEnv` works out the
   visible pieces (`Track::envP`) and each clip's visible dots (`Clip::env`); `envPlay` is what a clip plays.
 - Automation by hand (`arrange/lane_hand.h`, class LaneHand, `ArrTimeline::hand()`), as in the web app: freehand pencil,
-  thinned to a few bent lines on release (`fitPts`, 1 %); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
+  a few bent lines already while drawing (`paintTo`, `fitFrom`, 1 %; only the line at the pointer is fitted again, letting go changes nothing). A bent line that a range, a cut or moved time parts stays a few bent lines (`cutLine`); Simplify also clears rows of dots from older versions (`fewerPts`); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
   each other too, Shift-click selects, a right-click removes it at once (Shift / Cmd-right-click selects), Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
   the play position, double-click deletes. Lines: the diamond in the middle or Cmd-drag bends, Alt-drag moves the line,
-  Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
-  Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
+  Alt-drag elsewhere moves the whole line, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
+  A clip envelope has a trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
   Left of a lane's first dot the lane is background (moves the view).
-- The box (`arrange/lane_box.{h,cpp}`): a time range on one automation lane (right-drag in it with Shift, Alt or Ctrl held, or the
-  Marquee tool; from dots: "Box around the selected dots", `auto.box`) puts a box around the curve in it. Top or bottom =
-  stronger or weaker, a corner tilts, a side stretches in time and takes the range along. Alt = the other side the other way,
-  Shift = ten times finer (sides: off the grid). Nothing outside changes, except what a longer piece covers; a shorter one holds its end value
-  up to its old end. Each step starts from the dots at the press (`boxApply`), one undo step. By command: `auto.curve`.
+- The trim of a parameter lane (Ilja, 25 Dec 2026; `arrange/lane_trim.cpp`, sums in `song/auto_trim.h`): one amount for the whole line,
+  dB for a volume, percent of the travel for the rest. Three places, one value: the fader under the lane's name (double-click = 0, a click
+  on its number types it, further than the fader goes if you like), the grip beside the playhead's dot (the line follows the
+  hand there), and the trim line. That is a yellow hairline behind the automation: hardly there at rest, clearer once something is
+  trimmed or the pointer is on it. A click puts a dot on it, a pull up or down bends the amount there; the dot brings one on each side, so the rest
+  stays. Sideways the hand draws as anywhere else in the lane, and left of the first dot the lane is background as before. Right-click or double-click deletes a dot, Alt-drag on the line moves the whole line. A lane under 30 high shows neither fader nor line.
+  `S.pauto` always holds the line as it is heard, so the engine, the Mixer and exports need not know of trims; `S.pautoT` =
+  {l: level, d: dots of the trim line, o: the line without its trim}, so a line pushed flat gets its form back. After an edit by
+  hand the line without trim is worked out from what is there. Lane menu: Trim back to 0, Straight trim line, Keep the trim.
+  Test: `fortuan_native_trim_test --out DIR`.
+- The box around a curve: a time range on one automation lane always has the marquee's handles (below; from dots: "Box around the
+  selected dots", `auto.box`). By command: `auto.curve`. The pieces of a lane are cut and laid in `arrange/lane_box.{h,cpp}`.
 - A random range per dot (`Pt::r`, saved as `r` on the dot, `song/auto_random.h`): Ctrl/Cmd+Alt-drag a dot up or down, or
   `auto.random` for the selected ones. Every pass (Play, a jump, each round of the loop) picks a value between v - r and v + r,
   inside 0 to 100 %. 421Thalamus picks (`engine/core/rand_range.h`): the pick is worked out from the pass, the lane and which random dot it is,
@@ -131,24 +138,29 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   `s` = h / sc / st / sn / pu. Right-click a line = shape menu (Line, curves, Hold, S-curve, Stairs, Sine, Pulse,
   More / Fewer, Automation editor). Cmd/Ctrl-drag a line bends it. 421Thalamus gets shaped lines baked into plain dots
   (`bake`, in autoListJson and the aclips' envelopes), as the page sends them.
-- Automation editor (`arrange/auto_editor.cpp`, lane menu, shape menu, clip menu): a floating window, so the arrangement stays
-  usable. Range = Selection, Selected dots, Clip, Loop, Whole lane, or N bars from the playhead (goes along with it);
-  outlined on the lane (`paintLane`). Graph: drag / click dots, diamonds bend, double-click or right-click deletes. Shape
-  generator (below), Phase, Shift dots, Scale, Offset, Ramp, the Bend
-  box with Focus, Simplify, Flip, Reverse, Reset.
-  - One pipeline (`run`) from the dots as they were (`fBase`); outside the range the lane is always as it was, with a second
-    dot where the value jumps at an edge. A hand edit in the graph is the new base.
-  - Each control is one undo step while the window is open; undo and redo move the controls along (`songEdited` finds the
-    step by its dots). Apply joins them into one, Cancel / Esc takes them back. An edit made elsewhere in between stays.
-  - It follows the clip that is clicked on its track (`clipPicked`). The clip that is left gets its old line back; its changes
-    are kept aside (8 clips), the Back button brings them back.
-  - Shapes (`arrange/auto_shapes.{h,cpp}`): 11 with a button, 10 extra ones in the Shapes window. Length = bars from the
-    playhead, Cycles in the range, per bar or in Hz (`cycleCount`), Low / High, Curve, Speed ramp (moves the dots so the
-    cycles start fast and slow down, or the other way round). Add a shape to `autoShapes()` and `drawn()`.
-  - Save / Load (`arrange/shapes_window.{h,cpp}`): the range as a shape of its own, time and value 0..1, at most 12, kept in the
-    setting `auto.shapes` as text; loading one fills the range with it.
-  - Cost: nothing runs while it is idle. While playing with the range on the playhead the outline moves 10 times a second,
-    the dots are written 4 times a second (2 for clip envelopes) and only when a control is not at rest.
+- Automation editor (`arrange/auto_editor.{h,cpp}`, from the lane, shape and clip menus). Ilja, 25 Dec 2026: no window with a
+  picture of its own, but zoomed in on the lane like the note editor on a clip, the controls attached, "as much as one thing".
+  - Room (`arrange/auto_room.cpp`): `autoFollow` zooms the arrangement so that the range fills 84 % of the width and the lane grows;
+    the lane's slot (`laneSlot`) holds the range strip over it and the controls under it. `laneHeight(t, l)`, never `fV.laneH`, is
+    the height of one lane. Closing (Done, Escape, another editor) goes back to the view from before. `PicMove` does the way.
+    The editor is one absolute child over the timeline that scrolls with `scrollOff`, so scrolling needs no layout.
+  - Range: the strip over the lane is dragged, pulled at its ends, or drawn anew beside itself; its ends can be pulled on the lane as well.
+    Alt = off the grid. The playhead holds it: then it is "From the playhead" and goes along when the playhead is placed, not
+    while the song plays. Start and Length in bars, half and twice as long; the button lists clip, loop, whole lane, selected dots.
+  - Shapes (`arrange/auto_shapes.{h,cpp}`): the button shows the shape and opens the list of pictures (`shapes_window`); one's own are
+    saved there too (at most 12, setting `auto.shapes`). `AutoShape::params` says which controls a shape has (Width, Peak, Bounces,
+    Curve ...); how many there are in the range, per bar or per second. Add a shape to `autoShapes()` and `autoGenerate()`.
+  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a picture of what it does. At rest it is grey and says off. Dragged from
+    where it is, fine near its rest and faster further out, holds at round values, Shift = finer, double-click = off, right-click = values.
+  - Bend (`arrange/auto_bend.{h,cpp}`): a band under the lane on the same time, worked like an equalizer. Press = a dot, up or down =
+    how much, wheel or its marks = how wide, right-click = Hill, Spike, All before, All after, Swing. At most 8.
+  - One pipeline (`run`): the shape, then `autoWork` (Slide, Timing, Size, Level, Tilt and Bend, Flip, Reverse, Simplify), from the dots as they
+    were (`fBase`). Outside the range the lane is always as it was. A dot moved on the lane makes the result the new start; Reset
+    still goes back to the line from when the editor opened.
+  - Each control is one undo step while it is open, undo and redo move the controls along (`songEdited`); closing joins them into one.
+  - It follows the clip that is clicked on its track (`clipPicked`); the clip that is left gets its old line back and its changes
+    are kept aside (8 clips) for the Back button.
+  - Nothing runs while it is idle. Test: `fortuan_native_autoed_test --out DIR`.
 - Touch / Latch (top bar "Auto: Read / Touch / Latch"): `ArrangeScreen::touchParam(track, "vol"|"pan", v, phase)` is
   the knob hook (the header's pan arc is one; the Mixer can call it). While writing, the line lives in the typed copy
   only (drawing + the engine's list) and goes into the history once, at the end, with a 250 ms glide back to the old
@@ -208,7 +220,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
   drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
-  trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
+  the whole line. Lane header: trim fader, live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
   Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop bar (the top half): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
@@ -221,7 +233,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 
 ## Partly done / not yet (parity notes)
 Shapes between dots and bends; Touch / Latch recording (no
-native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
+native knobs yet); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
 Editor; linked warp, warp modes, Find hits; the look of the repeat handle; "Make this repeat a single clip".
 
@@ -464,6 +476,28 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Cmd / Ctrl = a copy, Alt + Shift = slips what is in its clips; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
   is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
   there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
+- **The Marquee's handles** (Ilja's picks, 25 Dec 2026; `arrange/range_box.{h,cpp}` = the hand, the looks and the tooltip,
+  `song/range_shape.{h,cpp}` = the sum). A double-click inside, Cmd / Ctrl+T while there is a marquee (without one it is New
+  audio track) or `range.transform`; one curve alone always has them. One shape (`RangeShape`) for sound, notes and curves:
+  sides = time, top and bottom = strength (loudness, velocity, height of a curve), corner = tilt, the middle dot = bend (up,
+  down) or rubber time (sideways). Cmd / Ctrl: a side slants up and down, the top or bottom slants sideways (what lies high
+  comes later than what lies low), a corner squeezes its end. Alt = both sides, Shift = finer or off the grid, Shift+Alt on a
+  side = the contents repeat. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
+  lanes of the tracks only follow in time. A marquee over curves alone, dragged up or down inside, moves them as they are.
+  - Everything is worked out from the song as it was at the first handle (`RangeHold`), so going back and forth wears nothing
+    out; it starts anew when the song or the range changed otherwise. One undo step a drag.
+  - The tooltip under it (`RangeTip`) says length and strength; under the pointer it opens: type, or ½, ×2, Backwards, Upside
+    down, Soft edges, Make room (what comes after moves along), Handles.
+  - Alt+D (`range.again`): a copy behind it that gets the last change once more.
+- **Drawing a marquee** (`arrange/marquee_draw.cpp`): Space held moves it; an edge takes a hit in the recordings under it when that is
+  nearer than the grid line (30 ms or less apart: the line); a double-click with the tool takes the phrase (0.3 s of silence,
+  a beat without notes, one hump of a curve); a drag in the 7 points along the top takes all tracks; Alt+Space
+  (`range.play`) plays only it, and Record replaces only it, from a bar before (`recordPiece`, files/record.cpp).
+- **Lasso** (`tool.lasso`): a loose shape around notes and automation dots. Only those get the handles (`RangeHold::Pick`, `Song::shapePick`):
+  drag inside moves them, Delete takes them away. Nothing is cut or covered, a note stays in its clip.
+- **Looks**: Marquee = a blue block with posts and a length band, light blue lines walk around it; Select = a white walking line with
+  a dark hairline on both sides, the clips it touches light up. The lines are drawn in the overlay ten times a second and
+  rest half a minute after the last move; with Fewer animations they stand still. Test: `fortuan_native_marquee_test --out DIR`.
 - **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and
   warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
   shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
@@ -618,8 +652,11 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 - `arrange/song_overview.*`: `SongOverview`, one view over the headers, the rulers and the timeline (not over docked analysers). Every shown
   track is one row; clips with their notes and waves faint, every automation (parameter lanes and clip envelopes) as a hairline in its own
   colour over the whole row, the sections and bars on top, the master's loudness (`MasterMap::paintSimple`) in a row at the very bottom.
-- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` (the song fills 66 % of the
-  width) and gives the rest of the zoom to `pushed()`. Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
+- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` and gives the
+  rest of the zoom to `pushed()`. The far end (Ilja, 25 Dec 2026: it opened much too soon): the song, its automation included and at least
+  64 beats, fills 45 % of the width; when the tracks get thinner with the zoom it goes on until they are at their lowest, down to 25 %. The
+  movement that gets there ends there, however long it is. Only a new one (after 0.25 s of rest), and more than 0.35 of it in the log
+  of the scale, goes on into the overview (`pastEnd()`). Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
   editor is open in a clip, nor on Live and Clips.
 - The way in is one movement (Ilja, 23 Dec 2026: gradual, no snapping). By zoom it lies on a stretch of the scale, from `fLeaveAt` (all
   arrangement) down to `bandEnd()` (0.36 in the log of the scale further, all overview), and goes exactly as far as the zoom has gone, in both
@@ -627,7 +664,8 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
   double-click play it by time, 0.26 s with the quartic ease-out of the zoom into a clip; a press or a zoom ends that at once (`land()`).
 - Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The
   overview takes over the arrangement's scale, place and row heights as they are and does not go to bar 1 or the first track, also with empty
-  space around the song. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
+  space around the song. A track with open automation lanes keeps their room there and their lines stay in them (`layRows()`), so it lies
+  exactly over what was there. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
   or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
   may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
   editor is open in a clip.

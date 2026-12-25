@@ -34,6 +34,7 @@
 #include "devices/panel.h"
 #include "devices/track_pick.h"
 #include "devices/vol_shape.h"
+#include "mixer/mixer.h"
 #include "scene.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -692,6 +693,61 @@ static void turnWaves(const std::string& out) {
   run(true);
 }
 
+// the numbers in the corner of every device, with the mark for a big jump and a merged device's mode switch beside them,
+// cover no control of any tab
+static void cornersClear() {
+  std::string bad, wide;
+  int seen = 0;
+  for (int inst = 0; inst < 2; ++inst)
+    for (auto& d : inst ? Catalog::get().instruments() : Catalog::get().effects()) {
+      if (d.midi) continue;
+      TestHost host;
+      TextKit text(host.fm);
+      ui::Window win(host, text);
+      win.setTheme("dark");
+      constexpr int W = 1900, H = 256;
+      auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+      auto root = std::make_unique<View>();
+      root->padding(10).alignItems(0);
+      DeviceHost dev;
+      dev.modeItems = [](const std::string&) { return std::vector<ui::MenuItem>{{"One", [] {}}}; };
+      auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
+      win.setRoot(std::move(root));
+      double at = 0;
+      auto settle = [&] { for (int i = 0; i < 3; ++i) win.draw(surf->getCanvas(), W, H, 1, at += 1 / 60.0, false); };
+      settle();
+      LevelNow loud;
+      loud.peak = 0.5f; loud.louder = inst ? 0 : 24; loud.in = -30; loud.out = -6;
+      p->corner()->setLevel(loud);
+      ++seen;
+      const std::string tag = (inst ? " inst-" : " fx-") + d.type;
+      for (int t = 0; t < p->tabCount(); ++t) {
+        p->selectTab(t);
+        settle();
+        const View* row = p->corner()->parent();
+        const SkRect card = row->parent()->winRect();
+        std::vector<SkRect> held;
+        const SkRect c = row->winRect();
+        for (auto& k : row->children()) if (!k->hidden()) held.push_back(k->winRect());
+        if (c.left() < card.left()) wide += tag + " by " + std::to_string((int)(card.left() - c.left()));
+        std::string hit;
+        std::function<void(const View*)> go = [&](const View* v) {
+          if (v->hidden() || v == row || !hit.empty()) return;
+          bool kids = false;
+          for (auto& k : v->children()) if (!k->hidden()) { kids = true; go(k.get()); }
+          const SkRect r = v->winRect();
+          if (kids || r.width() <= 1 || r.height() <= 1) return;
+          for (const SkRect& h : held) if (SkRect q = r; hit.empty() && q.intersect(h) && q.width() > 1 && q.height() > 1)
+            hit = v->describe() + " (" + std::to_string((int)q.width()) + " x " + std::to_string((int)q.height()) + ")";
+        };
+        go(row->parent());
+        if (!hit.empty()) bad += tag + " tab " + std::to_string(t) + ": " + hit;
+      }
+    }
+  check(seen > 90 && wide.empty(), "the numbers in the corner stay inside their card (" + std::to_string(seen) + " devices)" + wide);
+  check(bad.empty(), "the numbers in the corner cover no control in any tab" + bad);
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -704,6 +760,11 @@ int main(int argc, char** argv) {
     instSettings();
     touchPictures(out);
     turnWaves(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--corner") {
+    cornersClear();
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -732,6 +793,7 @@ int main(int argc, char** argv) {
       }
     return 0;
   }
+  cornersClear();
   const Catalog& cat = Catalog::get();
   check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");
   check(cat.instruments().size() >= 40, "catalog has the page's instruments (" + std::to_string(cat.instruments().size()) + ")");
@@ -746,6 +808,35 @@ int main(int argc, char** argv) {
     for (auto& t : types)
       if (!cat.fx(t) && !cat.inst(t)) { ++missing; std::printf("     no device for id type %s\n", t.c_str()); }
     check(missing == 0, "every device id type in ids-devices.txt has a native device (" + std::to_string(types.size()) + ")");
+  }
+  {  // no room for the whole name on the rail: the Mixer's short name, and only then smaller letters (Ilja, 25 Dec 2026)
+    std::string none;
+    for (bool inst : {false, true})
+      for (auto& d : inst ? cat.instruments() : cat.effects())
+        if (d.type != "vst3" && ui::fxBrief(d.type).empty()) none += d.type + " ";
+    check(none.empty(), "every device has a short name for the Mixer and the rail (none: " + none + ")");
+    check(ui::fxBrief("vst3").empty(), "a plug-in keeps its own name on the rail");
+    Rig r(3000, 250);
+    r.root->row().gap(8);
+    DeviceHost host;
+    host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+    host.setRemotesView = [](const std::string&, bool, int) {};
+    host.drag = [](const std::string&, int, SkPoint, bool) {};
+    host.change = host.difference = host.modulators = [](const std::string&) {};
+    host.delay = [](const std::string&) { return std::string("no delay"); };
+    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", true}, {"gate", false}, {"clip", false}};  // shortened?
+    std::vector<DevicePanel*> ps;
+    for (auto& [type, brief] : want) {
+      const DeviceDef& d = *cat.fx(type);
+      ps.push_back(r.root->add<DevicePanel>(d, DeviceState::fresh(d, type), &host));
+    }
+    r.settle(30);
+    r.png(out + "/rail-short-names.png");
+    for (size_t i = 0; i < ps.size(); ++i) {
+      const std::string name = cat.fx(want[i].first)->name, tip = r.win.tipText(ps[i]->children()[0].get());
+      check((tip.rfind(name + " \xC2\xB7 no delay\n", 0) == 0) == want[i].second && (tip.rfind("no delay\n", 0) == 0) != want[i].second,
+            name + (want[i].second ? ": the short name stands on the rail, the tooltip says the whole one" : ": the whole name fits, nothing is shortened"));
+    }
   }
   {  // the drawings behind "+ Add effect" (Ilja, 23 Dec): centred in the box, room at the sides, every slot shows its own
     Rig r(16 + kAddSketches * 146, 246);
@@ -2807,6 +2898,7 @@ int main(int argc, char** argv) {
         tracks = fm::makeArr(std::move(xs));
         dock->setTracks(tracks);
       };
+      st->onOwn = [&](const char* k, double v, int phase) { if (phase >= 2) dock->trackKey(1, std::string(k) == "gain" ? "trim" : k, fm::Value::num(v)); };
       dock->toggleTrack = [&](int t, const char* k) { toggles.push_back(std::to_string(t) + k); };
       SkRect sr = st->winRect();
       check(st->describe() == "track strip Bass" && sr.left() < ps[0]->winRect().left() && sr.height() > 200,
@@ -2829,32 +2921,33 @@ int main(int argc, char** argv) {
       r.win.pointer({PointerEvent::Up, w.x() - 30, w.y(), 0, 1, 0});
       check(keys.size() == 1 && keys[0] == "1width" && tracks.at(1).get("width").num() < 100 && st->widthPct() < 100,
             "strip: Width drag writes the track's width (" + std::to_string(st->widthPct()) + ")");
-      r.click(at(TrackStrip::Mono));
-      check(tracks.at(1).get("width").num() == 0, "strip: Mono = width 0 %");
-      r.click(at(TrackStrip::Mono));
-      check(tracks.at(1).get("width").num() == 100, "strip: Mono again = full width");
+      r.win.pointer({PointerEvent::Down, w.x(), w.y(), 0, 2, 0});
+      r.win.pointer({PointerEvent::Up, w.x(), w.y(), 0, 2, 0});
+      check(tracks.at(1).get("width").num() == 100, "strip: a double-click on Width = full width again");
       int rl = reloads;
-      r.click(at(TrackStrip::FxOn));
+      r.click(at(TrackStrip::Dry));
       r.settle();
       fm::Value F = tracks.at(1).get("fx");
-      check(reloads == rl + 1 && tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX off keeps every device's own switch");
-      check(sceneFxIndex(F, 0, true) == -1 && sceneFxIndex(F, 2, false) == 1, "strip: with FX off no effect is in the scene");
+      check(reloads == rl + 1 && tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: Dry keeps every device's own switch");
+      check(sceneFxIndex(F, 0, true) == -1 && sceneFxIndex(F, 2, false) == 1, "strip: with Dry no effect is in the scene");
       {
         fm::Value sc = fm::scene::build(fm::objWith(fm::emptyObj(), fm::key("tracks"), tracks));
-        check(sc.get("nodes").at(1).get("fx").size() == 0, "strip: the scene of a track with FX off has no effects");
+        check(sc.get("nodes").at(1).get("fx").size() == 0, "strip: the scene of a track on Dry has no effects");
       }
-      r.click(at(TrackStrip::FxOn));
+      r.click(at(TrackStrip::A));
       r.settle();
       F = tracks.at(1).get("fx");
-      check(!tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX on again, the device that was off is still off");
+      check(!tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: A plays them again, the device that was off is still off");
       r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});
       check(tracks.at(1).get("bmono").get("on").boolean() && tracks.at(1).get("bmono").get("f").num() == 120, "strip: Bass mono on at 120 Hz");
       std::string abs;
       dock->trackAB = [&](int t, char a) { abs += std::to_string(t) + a; };
       r.click(at(TrackStrip::B));
       r.click(at(TrackStrip::A));
-      r.click(at(TrackStrip::AtoB));
-      check(abs == "1b1a1c", "strip: A, B and the copy arrow ask for the other version of the devices (" + abs + ")");
+      check(abs == "1b", "strip: B asks for the other version of the devices, A plays already (" + abs + ")");
+      r.drag(at(TrackStrip::A), at(TrackStrip::B));
+      r.drag(at(TrackStrip::B), at(TrackStrip::A));
+      check(abs == "1b1c1o", "strip: A dragged onto B copies it there, B onto A takes it from there (" + abs + ")");
       r.settle();
       r.png(out + "/dock-strip.png");
       r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});

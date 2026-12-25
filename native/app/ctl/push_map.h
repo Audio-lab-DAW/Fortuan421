@@ -31,7 +31,9 @@ const PushControl* pushButton(int cc);            // null = not a button
 const PushControl* pushControl(const std::string& id);
 
 struct PushLight {
-  enum Motion { Steady, Wave, SoftWave, Pulse, Blink, Rainbow } motion = Steady;
+  // Dip: a short dark moment once a second (the page you are on). Heart: two dark beats (held or locked). Fast: it waits for
+  // something. Beat: dark just before every beat of the song (it records)
+  enum Motion { Steady, Wave, SoftWave, Pulse, Blink, Rainbow, Dip, Heart, Fast, Beat } motion = Steady;
   int v = 0;            // Single: 0 off, 1 dim, 4 bright. Two: 0, or 1 + 6k dim / 4 + 6k bright (k = red, amber, yellow, green).
                         // Colour: the Push's palette, -1 = the track's colour
   int speed = 4;        // index into kPushPeriods
@@ -44,10 +46,12 @@ struct PushGlow {
   std::vector<uint8_t> levels;
   double period = 1;
   bool saw = false, cut = false;  // cut = on and off, no steps between
+  std::vector<double> from;       // or: each level from this part of the period on (the first at 0)
+  double origin = 0;              // when a period starts
   uint8_t at(double t) const;
   double next(double t) const;    // when it changes next
 };
-PushGlow pushGlow(PushControl::Led led, const PushLight& l, int trackColour);
+PushGlow pushGlow(PushControl::Led led, const PushLight& l, int trackColour, double beat = .5, double beatAt = 0);  // the song's beat: how long, and when one was
 
 struct PushEntry {
   std::string action;
@@ -81,7 +85,7 @@ class PushMap {
   bool load(const std::string& text);  // also a file of the old Push 1 editor; false = not one
   std::function<void()> onChange;
   static PushEntry builtIn(const std::string& layer, const std::string& id);  // action "" = nothing in this layer
-  static PushLight builtInLight(const PushControl& c, bool on);
+  static PushLight builtInLight(const PushControl& c, bool on, const std::string& action = {});  // on: what kind of on it is hangs on the action
 
  private:
   void save();

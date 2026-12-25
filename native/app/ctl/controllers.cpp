@@ -97,6 +97,9 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
          }});
   R.add({"ctl.mappings", "Controllers and MIDI mappings", "Help", "midi devices push keyboard", Key::Unknown, 0, [this] { openWindow(); }});
   R.add({"view.push", "Push window", "View", "ableton push 1 pads screen", Key::Unknown, 0, [this] { openPush(); }});
+  R.add({"push.learn", "Learn the Push, step by step", "Help", "ableton push 1 tutorial lessons teach how", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Learn); }});
+  R.add({"push.liveSetup", "Live setup: your songs, parts and dials for the Push", "View", "ableton push 1 live set macros prepare build", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Live); }});
+  R.add({"push.lightCheck", "Push: light check", "View", "ableton push 1 pads brightness steps", Key::Unknown, 0, [this] { openPush()->learn("light"); }});
   R.add({"ctl.pushEditor", "Push editor (what the buttons do and how they light)", "View", "ableton push 1 buttons colours lights remap", Key::Unknown, 0, [this] { openPushEditor(); }});
   R.add({"ctl.chordMatchPush", "Chord Match on the Push pads (Shift + Note)", "View", "chord match push pads chords", Key::Unknown, 0, [this] {
            if (Push1* p = fHub->push()) {
@@ -137,7 +140,12 @@ void Controllers::syncPushList() {
   const bool on = p && p->listKind() >= 0;
   if (!on) { if (v) fWin.closeLayer(v); return; }
   if (v) { v->sync(); return; }
-  v = static_cast<PushList*>(fWin.openLayer(std::make_unique<PushList>(*fHub), {std::max(20.f, fWin.size().width() - PushList::kW - 30), 90}, false, false));
+  SkPoint at{std::max(20.f, fWin.size().width() - PushList::kW - 30), 90};
+  if (PushView* w = pushWindow(fWin)) {  // beside the picture of the Push, under its pages: neither is covered
+    const SkRect r = w->winRect();
+    at = {std::min(r.right() - PushView::kSide - 14, fWin.size().width() - PushList::kW - 8), r.top() + 150};
+  }
+  v = static_cast<PushList*>(fWin.openLayer(std::make_unique<PushList>(*fHub), at, false, false));
   v->setMark(ui::View::MarkOn);
 }
 
@@ -151,6 +159,6 @@ ui::View* Controllers::openPushEditor(const std::string& control) {
   return v;
 }
 
-ui::View* Controllers::openPush() { return openPushWindow(fWin, *fHub); }
+PushView* Controllers::openPush() { return openPushWindow(*this); }
 
 }  // namespace fn::ctl

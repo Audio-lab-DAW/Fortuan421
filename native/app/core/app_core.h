@@ -173,6 +173,7 @@ class AppCore {
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
+  SetList* setListIf() { return fSet.get(); }  // null while the app closes: windows go after it
   SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
@@ -400,8 +401,17 @@ class AppCore {
   void unwireAra();
   void araTick(double now);
   void feedDock();
+  void wireStrip();
+  bool fNewSend = false;  // the send in the hand was closed before
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedReports();
+  void feedLevels();
+  std::vector<song::Engine::DeviceLevel> fLevels;
+  // the channel panel's "=" (Song::even): what a version adds to its track is heard while it plays, in seven seconds
+  struct { std::string track; int v = 0; fm::Value fx; double t0 = -1, in = 0, out = 0; int n = 0, told = 0; } fEven;
+  std::map<std::string, fm::Value> fEvenDone;  // "<track>a", "<track>b": the devices as they were measured
+  void evenStep(const std::string& track, double t);
+  double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
   void feedMeasures();

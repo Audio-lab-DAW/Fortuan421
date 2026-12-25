@@ -2748,10 +2748,10 @@ int main(int argc, char** argv) {
     // ---- track effects on / off: each device keeps its own switch
     a.app->arrangement()->selectTrack(0);
     a.settle();
-    a.part(dev::TrackStrip::FxOn);
+    a.part(dev::TrackStrip::Dry);
     Value t = a.song()->value().get("tracks").at(0);
     check(fm::scene::truthy(t.get("fxByp")) && a.fx(0).at(0).get("on").boolean() && !a.fx(0).at(1).get("on").boolean(), "FX off: the track skips its effects, every device keeps its own switch");
-    a.part(dev::TrackStrip::FxOn);
+    a.part(dev::TrackStrip::A);
     t = a.song()->value().get("tracks").at(0);
     check(!fm::scene::truthy(t.get("fxByp")) && a.fx(0).at(0).get("on").boolean() && !a.fx(0).at(1).get("on").boolean(), "FX on again: the device that was off stays off");
 
@@ -2808,8 +2808,8 @@ int main(int argc, char** argv) {
       a.settle();
       check(a.song()->value().get("tracks").at(0).get("inst").get("preset").str() == "saw", "Escape brings the instrument back");
 
-      // ---- the Gain fader
-      dev::GainFader* g = D->chain()->panel("f1")->gain();
+      // ---- the Gain in the corner
+      dev::CornerValue* g = D->chain()->panel("f1")->gain();
       D->chain()->reveal("f1");
       a.settle(0.6);
       SkRect r = g->winRect();
@@ -2818,17 +2818,74 @@ int main(int argc, char** argv) {
       a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
       a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() + 40});
       a.settle(0.1);
-      check(a.app->ui().layers().size() == layers0, "nothing pops up over the Gain fader while it is dragged");
+      check(a.app->ui().layers().size() == layers0, "nothing pops up over the Gain while it is dragged");
+      check(g->fillShown() > 0.9f, "a faint fill shows how far it is turned, while a hand turns it");
       a.png("device-gain-drag.png");
       a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() + 40, 0, 1, 0});
       a.settle(0.8);
       const double og = a.param(0, 0, "og").num();
-      check(og < -3 && og > -24 && std::abs(og - g->db()) < 0.06, "the Gain fader turns the device down in the song (" + std::to_string(og) + " dB)");
+      check(og < -3 && og > -24 && std::abs(og - g->db()) < 0.06, "the Gain turns the device down in the song (" + std::to_string(og) + " dB)");
       a.png("device-gain.png");
       a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 2, 0});
       a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 2, 0});
       a.settle(0.8);
       check(a.param(0, 0, "og").num() == 0, "a double-click is 0 dB");
+      check(g->fillShown() == 0, "the fill goes when the hand lets go");
+      {  // its line, the jump and the card of the right click
+        dev::DevicePanel* P = D->chain()->panel("f1");
+        dev::DeviceCorner* K = P->corner();
+        check(K->mix() && !K->jumps() && g->level() == 0, "a filter has a Mix beside its Gain, no level while nothing plays");
+        const std::string tid(a.song()->value().get("tracks").at(0).get("id").str());
+        D->setLevel(tid, "f1", {0.5f, 8.f, -20, -12});
+        a.settle(0.05);
+        check(g->level() > 0.7f && K->jumps(), "8 dB louder: the line moves and the number shows");
+        a.png("device-corner-jump.png");
+        a.settle(1);
+        check(g->level() == 0, "the line goes back when nothing is told any more");
+        const std::string was = P->state().preset;
+        r = K->mix()->winRect();
+        a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+        a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+        a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() + 95});
+        a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() + 95, 0, 1, 0});
+        a.settle(0.8);
+        check(a.param(0, 0, "omx").num() == 50 && P->state().preset == was, "the Mix goes to half, the preset keeps its name (" + std::to_string(a.param(0, 0, "omx").num()) + ")");
+        a.click({r.centerX(), r.centerY()}, 1);
+        a.settle(0.2);
+        dev::CornerCard* C = D->cornerCard();
+        check(C && C->deviceId() == "f1" && std::fabs(C->slider("omx")->value() - 0.5f) < 0.01f && C->winRect().bottom() <= r.top() + 1, "a right click opens the card over the numbers");
+        if (C) {
+          check(C->says() == "The effect works on the whole sound.", "the card says what the effect touches: " + C->says());
+          D->setLevel(tid, "f1", {0.5f, 8.f, -20, -12});
+          a.png("device-corner-card.png");
+          C->slider("olc")->setValue((float)P->def().param("olc")->toNorm(200), true);
+          a.settle(0.1);
+          check(C->says() == "The effect works only above 200 Hz. The rest of the sound stays untouched.", C->says());
+          P->setCommon("oms", 2);
+          a.settle(0.1);
+          check(C->says() == "The effect works only on the sides above 200 Hz. The rest of the sound stays untouched.", C->says());
+          a.png("device-corner-card-sides.png");
+          SkRect q = C->picture()->winRect();
+          a.app->pointer({PointerEvent::Move, q.right() - 2, q.centerY()});
+          a.app->pointer({PointerEvent::Down, q.right() - 2, q.centerY(), 0, 1, 0});
+          a.app->pointer({PointerEvent::Move, q.right() - 60, q.centerY()});
+          a.app->pointer({PointerEvent::Up, q.right() - 60, q.centerY(), 0, 1, 0});
+          a.settle(0.8);
+          const double hi = a.param(0, 0, "ohc").num();
+          check(hi > 1500 && hi < 12000 && a.param(0, 0, "olc").num() == 200 && a.param(0, 0, "oms").num() == 2, "an edge of the picture is the High cut (" + std::to_string(hi) + ")");
+          C->sync();
+          P->matched(true, 8, 0);
+          a.settle(0.8);
+          check(a.param(0, 0, "og").num() == -8, "Match level: 8 dB louder makes a Gain of -8 dB");
+          C->button("back")->onClick();
+          a.settle(0.8);
+          P = D->chain()->panel("f1");
+          check(a.param(0, 0, "og").num() == 0 && a.param(0, 0, "omx").num() == 100 && a.param(0, 0, "olc").num() == 20 && a.param(0, 0, "ohc").num() == 20000 && a.param(0, 0, "oms").num() == 0 && D->cornerCard() == C, "Set back puts all of it back, the card stays");
+          a.app->key({true, false, Key::Escape, 0});
+          a.settle(0.3);
+          check(!D->cornerCard(), "Escape closes it");
+        }
+      }
       check(press(railButton("f1", kMap)) && D->modulatorsOpen(), "the modulators button in the rail opens them");
       press(railButton("f1", kMap));
       check(!D->modulatorsOpen(), "and closes them");

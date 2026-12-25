@@ -471,6 +471,46 @@ colour, cut-outs, the plate); it writes `devices/emblems.inc` and, with `--sheet
 A new instrument needs a mark there (devices_test checks). Rules for a mark: one idea, readable at 34 x 20, no text.
 The paths are parsed once; drawing is a few gradients and paths, no blur, no timers.
 
+## The channel panel (`track_strip.*`, Ilja's picks of 25 Dec 2026: LY1 ST5 LV3 CM1 GP1 HD2 LT2 F1 F2 F4 F5 F6 F7 F8 F12)
+
+The shown track's own controls, the first card of the devices row. 198 x 214 points, slim 52 (remembered, `devices.slimChannel`).
+Ilja: "a little bit more clean and simple, but also have more features at the same time, intuitively implemented".
+
+- **Rules of the hand.** Nothing jumps to the pointer: a value moves on from where it stood (`drag`), Shift is an eighth of
+  that, the wheel turns whatever it is over, a click on a number types one (`type`, `take` reads "-6,5 dB", "L20", "off"),
+  a double-click is the default, a right-click opens the same menu everywhere (`menu`: the value's own entries, the lane, the
+  modulators, type, copy, paste, default). A new value needs `valueOf`, `setValue`, `defaultOf`, `textOf`, `take` and a rect.
+- **Rows.** `place()` gives every kind of track its own: an audio track has its input and Listen, a group no record, a return
+  no sends, the Master its loudness, Bass mono and Mono / Dim / L-R. The Fan takes what the other rows leave; when they need
+  more, one send goes. `fortuan_native_channel_panel_test` checks that nothing overlaps for every kind, wide and slim.
+- **Level.** Two bars of one `MeterView` and one thin orange bar for what the track's compressors take away
+  (`DevicesDock::stripTrack` finds them with `ArrangeScreen::signKind`, `setReductions` adds them up). The fader is a line over
+  them (`paintOver`).
+- **The Fan** (`StereoFan`) is seen from where you sit: it opens with the width, turns with the pan, orange is wider than the
+  recording. The bright shape is the sound now, worked out from the two levels and the correlation every meter line already
+  carries (`reach`), so the engine sends nothing more. It steps on the window's beat, 30 times a second at most.
+- **Light.** Every lit button is a lamp as everywhere (`Lit`). The level is one too: in steps of six points, 15 times a second at
+  most, never in the lightest look.
+- **Dry | A | B** is one switch for `fxByp` and `fxAB`. A dragged onto B copies it there, B onto A takes it from there
+  (`Song::fxAB` 'c' and 'o').
+- **Sends** go through `ArrangeScreen::turnKnob` like a controller's, so lanes, Touch / Latch and a send's first connection
+  work as elsewhere. The two rows are the sends in use first, then the song's other returns; the menu brings another one.
+- **Dots** are automation as on the dials: red = a lane moves it, a ring = its lane is off, a click shows the lane.
+- **Gain and Width** are knobs like any other (`Knob::Own`, `t:<track>:gain`, `t:<track>:width`): live in the hand, with lanes,
+  modulators and MIDI learn. For the engine they are two `util` devices of the scene, found by their ids and not by their place:
+  `@in` before the devices (the Gain; `"front"` in `scene_load.h`) and `@own` behind them (Width, phase, Bass mono). At rest,
+  with nothing moving them, neither is there (`Builder::ownBefore`, `ownBehind`); the first turn loads the scene again, as a
+  closed send does (`Song::sendLinks`).
+- **Where the Gain sits** (GP1): before the devices, so it drives them. A song from before 1.859 that uses its Gain keeps it
+  behind them and sounds the same (`trim` without `trimIn`, `Builder::gainFront`); the Gain's right-click menu moves it. A
+  freeze with the effects has the Gain before them in the recording.
+- **Same loudness** (`=`, `Song::even`): each version is turned by what its devices add, so Dry, A and B are judged by their
+  sound. It is heard while the version plays (`AppCore::evenStep`, the levels at the devices): matched after half a second,
+  final after seven. Only what you hear: not in the song, an undo step or an export.
+- **Auto gain** hears three seconds of sound and sets Gain once: -18 dB on average, no peak over -6 dB. Before the devices it
+  hears what goes into them, else the track behind its fader, with the fader taken out.
+- The app's side is `AppCore::wireStrip`.
+
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
   `p.bands`). Track picker; the browser drawer opens above the devices.
@@ -485,6 +525,33 @@ effect's sound minus what went into it. The engine delays the dry sound by the e
 (thalamus.md, `difference`). One effect at a time. It lives in `DevicesDock` (`fDiffTrack`, `fDiffFx`), never in the song: no
 undo step, no export. `syncDifference` ends it when its button goes out of sight (another track, folded, the clip's page) or
 the effect is off or gone; saving ends it too. Checks: tests/early_test.cpp, tools/native-lab/nb_difference_check.py.
+
+## Gain, Mix and the level of every device (`corner.h`, 25 Dec 2026)
+
+Ilja's picks: numbers in the bent corner of the line round the controls, in a dark box with the level as a line under the Gain; a faint
+fill only while a hand turns them; the rest in a card on the right click, which must show what part of the sound an effect touches. There
+is no Gain fader any more, and no "Push" or input control (left out on purpose).
+
+- `DeviceCorner` (in the parameter card, beside a merged device's mode switch): `CornerValue` Mix and Gain, the level line, and an amber
+  number when the device makes the sound more than 6 dB louder (click = Match level). Right click = `CornerCard`: sliders, In and Out,
+  `TouchPicture` (what the effect touches, its edges are the cuts) with the same in a sentence (`touchText`), Works on, Match level,
+  Difference, Compare, Automate, Set back.
+- State keys, the app's own and in no catalog (`kCommonRest`: where each rests; a preset does not change them and keeps its name):
+  `og` Gain, dB, after everything. `omx` Mix, %, before the Gain, for the 19 effect types without a balance of their own
+  (`DeviceDef::blends`, the engine's `Chain::blends`, plug-ins too). `olc`, `ohc` Low and High cut, Hz, and `oms` Works on (0 all, 1 middle,
+  2 sides, 3 left, 4 right) for every effect but the measuring ones and Sample Delay (`parts`). A new effect type without a Mix goes into
+  both `blends` lists, one that adds a sound of its own (a delay, a reverb) into `Chain::adds`.
+- The engine (`core/graph.h`, `ChainSlot`): the untouched sound waits as long as the device is late. The cuts are two crossovers of 24 dB an
+  octave: past them the untouched sound plays in place of the device's, turned in phase alike, so nothing combs. An all-wet delay or reverb
+  has no untouched sound there. Works on hands the device that part on both channels; a change waits until the device is faded out.
+- `DeviceDef::common()` describes Gain, Mix and the cuts and `param()` finds them, so lanes, modulators and Remote Controls take them like any
+  knob, plug-ins included (their value is the song's, not the plug-in's).
+- Levels: `song::Engine::showLevels(track)` names the track whose devices are in sight ("" = none); only that one is measured, and
+  `AppCore::feedLevels` hands the newest to the corners 30 times a second. `inst` is what the instrument gives.
+- Match level hears the effect in the playing song or measures it over the loop (`rest/fair.cpp`, `addedLevel`, shared with fair compare).
+- The corner is kept free: `cornerRoom` (panel.cpp) widens the pages that reach into it, a merged device's mode switch stands over the numbers
+  when there is a Mix. devices_test (`--corner` alone: 10 s) says which control of which tab is covered.
+- Checks: tests/knobs_test.cpp (`testGainAndMix`), tests/extras_test.cpp, tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py.
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
@@ -530,7 +597,7 @@ device goes to another track.
 ### Inside a device (`dev_mods.h`)
 - The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The map button carries the word MAP (`IconButton::word`). The Map icon at the card's top right still opens the Modulators tab with the same list.
 - A modulator belongs to `mod.dev` ("inst" or the effect's id), else to the device of its first target (`ModulatorsView::deviceOf`). `mod.off` = switched off. Open or closed is kept in the song without an undo step (`devMods`).
-- Fractal has its own title in the rail (`fractalTitle` in `panel.cpp`): sliced letters over a scale, #36a6e6. Every other device writes its name.
+- Fractal has its own title in the rail (`fractalTitle` in `panel.cpp`): sliced letters over a scale, #36a6e6. Every other device writes its name. Where the whole name does not fit between the buttons it writes the Mixer's short name (`fxBrief`, `mixer/fx_table.inc`; the tooltip then starts with the whole one), and only when that is too long as well smaller letters (Ilja, 25 Dec 2026). A new device needs its short name in that table; plug-ins have none and are written smaller.
 - Map: `ModMapper` lies over the window; the line is an overlay, so following the pointer repaints nothing. Targets: the dials that show, the strip's fader and pan, the device's own window.
 - The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
 - Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.

@@ -1,12 +1,14 @@
 // Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
 // Everything the pointer does on an automation lane, and how a lane is drawn:
-//   - freehand pencil on empty lane space (thinned to a few bent lines on release), a click adds one dot
+//   - freehand pencil on empty lane space (a few bent lines already while drawing), a click adds one dot
 //   - dots: drag, Shift-click adds to the selection, right-click removes, Shift/Cmd-right-click selects, a right-drag box selects, Delete removes, Shift-drag
 //     copies, arrow keys nudge, Ctrl/Cmd while dragging = no snap
 //   - lines: the diamond in the middle bends, Alt-drag moves the line, right-click = shapes with a preview on hover
 //   - Ctrl/Cmd+Alt-drag on a dot gives it a random range; a time range on one lane has a box to scale, tilt and stretch the curve
 //     (lane_box.cpp)
-//   - the trim handle moves a whole line (Shift stretches it), only the selected dots when there are some
+//   - a whole parameter lane goes up and down with its trim: the fader in its header, the faint trim line, the grip at the playhead
+//     (lane_trim.cpp)
+//   - a clip envelope has a trim handle (Shift stretches it), only the selected dots when there are some
 //   - clip envelopes are blocks (song/env_layers.h): the name bar moves them (Alt copies, Ctrl/Cmd slides the line inside), the tabs
 //     at the ends of a selected one resize it (Alt stretches), several can be selected, moved, merged, bypassed, deleted
 // While something is held only the typed copy of the song changes and only its lanes redraw; the song gets one undo step on
@@ -24,6 +26,7 @@
 #include "arrange/lane_box.h"
 #include "song/auto_colours.h"
 
+namespace fn::song { struct RangeShape; }
 namespace fn::ui {
 
 class LaneHand {
@@ -43,8 +46,7 @@ class LaneHand {
   // true = the event was for a lane. pan: set when a press on a lane's empty background should move the view
   bool pointer(const PointerEvent& e, SkPoint p, const ArrHit& h, bool* pan);
   bool active() const { return fG != G::None; }
-  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim || fG == G::Random || (fG == G::Shape && (fBoxPart & 3)); }
-  bool sideways() const { return fG == G::Shape && !(fBoxPart & 3); }  // for the pointer's shape
+  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim || fG == G::Random || fG == G::Lift || fG == G::TrimDot; }
   void hover(SkPoint p, const ArrHit& h);
   bool key(const KeyEvent& e);
 
@@ -87,20 +89,40 @@ class LaneHand {
   void bypass(const std::set<EnvSel>& which);
   bool handleAt(int track, int lane, SkPoint* at) const;  // where the trim handle of the hovered line is (false = none shown)
 
-  // the box around the piece of a curve in the time range (lane_box.cpp). part: 1 top, 2 bottom, 4 left, 8 right, two = a corner
-  int boxPart(SkPoint p) const;                 // what of it lies under the pointer, 0 = nothing
-  bool boxPress(const PointerEvent& e, SkPoint p);
-  bool boxDo(const std::string& op);            // stronger, weaker, tiltUp, tiltDown, longer, shorter
-  bool boxSelected();                           // the range from the first to the last selected dot
+  // the piece of a curve in a time range on one lane (lane_box.cpp); its handles are arrange/range_box.h
+  bool boxSpan(SkRect& r, float& unit, double& lo, double& hi) const;  // the box around it, the points from 0 to 100 %, its values
+  SkRect pickBox() const { return fBox; }       // the box around dots or envelopes while it is drawn
   SkRect boxRect() const;                       // in the timeline; empty = there is none
-  void drawBox(SkCanvas* c, const Ctx& x);
+  bool boxSelected();                           // the range from the first to the last selected dot
+  bool envLane() const;                         // it is on a clip envelope: that one is written here
+  bool envOpen();
+  void envRoom(double& lo, double& hi) const;   // song beats: how far the piece can reach
+  void envSpan(double& lo, double& hi) const;   // its values when it was opened
+  void envPut(const song::RangeShape& s);
+  void envDone(const char* label, bool keep);
   void drawTip(SkCanvas* c, const Ctx& x);
   // the selected dots' random range, 0 = off
   bool randomDots(double r);
   std::vector<MenuItem> randomItems();
 
+  // the trim of a whole lane (lane_trim.cpp): the fader in its header, the trim line, the grip at the playhead
+  std::string trimPid(int track, int lane) const;               // the knob of a lane that can be trimmed (one with a line on it), else ""
+  const song::AutoTrim& trimAt(const std::string& pid) const;   // as it is now, also while it is held
+  bool trimHold(int track, int lane);
+  void trimTo(double level);                                    // the fader, dB for a volume, else parts of the travel
+  void trimDrop(const char* label);                             // let go: one undo step
+  bool trimSet(int track, int lane, double level);              // all of it at once
+  bool trimStraight(int track, int lane);                       // the trim line's dots away
+  const std::string& trimHeld() const { return fTrimPid; }
+  struct TrimHit { enum W { None, Trail, Dot, Playhead } what = None; int dot = -1; };
+  TrimHit trimHit(int track, int lane, SkPoint p) const;
+  std::string trimHint(int track, int lane, SkPoint p) const;
+  float trimY(double by, const std::string& pid, float y, float h) const;
+  bool gripShown() const { return fG == G::Lift || fTrimHot.what == TrimHit::Playhead; }
+  void drawGrip(SkCanvas* c, const Ctx& x, int track, int lane, float px, float cy, float y, float h);
+
  private:
-  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge, Shape, Random };
+  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge, Random, Lift, TrimDot, TrimWait };
   // where a lane is now
   struct Place { int track = -1, lane = -1; float top = 0, h = 0; bool param = true; const song::Lane* L = nullptr; };
   Place place(const std::string& track, const std::string& key) const;
@@ -115,7 +137,7 @@ class LaneHand {
   float xOf(double b) const;
   double beatAt(float x) const;
   int dotAt(const Line& l, const Place& P, SkPoint p, float r) const;
-  int segAt(const Line& l, const Place& P, SkPoint p, float near) const;       // the line between two dots under the pointer
+  int segAt(const Line& l, const Place& P, SkPoint p, float isNear) const;       // the line between two dots under the pointer
   int bendAt(const Line& l, const Place& P, SkPoint p) const;                  // its diamond
   const song::EnvPiece* pieceAt(const Place& P, double beat, int* idx = nullptr) const;
   song::EnvLayer* layer(const std::string& track, const std::string& key, const std::string& clip, const std::string& id) const;
@@ -145,10 +167,19 @@ class LaneHand {
   void envsMenu(SkPoint at);
   void editEnv(const EnvSel& s, const char* label, const std::function<void(song::Clip&, song::EnvLayer&)>& f);
   void boxSelect();
-  bool boxAt(Line& l, Place& P, BoxShape& s) const;
-  void boxCorners(const Line& l, const Place& P, const BoxShape& s, SkPoint q[4]) const;  // from the top left, clockwise
-  void boxDrag(const PointerEvent& e, SkPoint p);
-  void boxDrop();
+  bool boxAt(Line& l, Place& P, double& a, double& z) const;
+  bool trimPress(const PointerEvent& e, SkPoint p, const Place& P, const Line& l);
+  bool trimStart(SkPoint p);
+  PointerEvent fWaitE;  // a press on the trim line that is not a pull yet
+  Line fWaitL;
+  bool fNoTrim = false;
+  void trimDrag(const PointerEvent& e, SkPoint p);
+  void trimHover(SkPoint p, const ArrHit& h);
+  void trimPut();
+  int trimAdd(double beat);
+  void trimDelete(int dot);
+  void drawTrim(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h);
+  void trimSay(SkCanvas* c, const Ctx& x, const std::string& t, float px, float cy, float y, float h) const;
   void randomPress(int dot);
   void randomDrag(SkPoint p);
   // a parameter lane's dots as this pass plays them, and the bars from their lowest to their highest value
@@ -168,6 +199,9 @@ class LaneHand {
   double fOrg = 0;
   std::vector<song::Pt> fPts0;
   double fLastB = 0, fLastV = 0, fLo = 0, fHi = 0;   // the pencil's last place and the stretch it drew
+  std::vector<song::Pt> fRaw;  // the hand's trail in this stroke
+  double fAnchor = 0;          // where the line being drawn starts
+  int fDir = 0;                // 1 = to the right, -1 = to the left
   std::string fTip;
   // dots
   Line fSelLine;
@@ -190,11 +224,18 @@ class LaneHand {
   struct Land { bool on = false; std::string clip; double s = 0, e = 0, shift = 0; int track = -1; SkRect r = SkRect::MakeEmpty(); } fLand;
   SkRect fBox = SkRect::MakeEmpty();
   bool fBoxEnv = false;
-  BoxShape fShape;          // the box in the hand
-  int fBoxPart = 0;
-  SkPoint fBoxP{0, 0};
+  double fEnvA = 0, fEnvZ = 0;  // the piece envOpen() took
   std::set<EnvSel> fEnv0;
   double fSent = 0;
+  // the trim in the hand, and what of a trim lies under the pointer
+  song::AutoTrim fTrim, fTrim0;
+  std::string fTrimPid, fTrimTrack, fTrimHotPid;
+  TrimHit fTrimHot;
+  SkPoint fTrimP{0, 0};
+  int fTrimIdx = -1;
+  bool fTrimMoved = false;
+  double fTrimV0 = 0;
+  float fTrimSpan = 1;
 };
 
 }  // namespace fn::ui

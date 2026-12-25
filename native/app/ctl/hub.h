@@ -76,7 +76,9 @@ class Hub {
   // a control surface gets the values of what it moves back (motor faders, LED rings). Off until the user says so
   bool surface(const std::string& name) const;
   void setSurface(const std::string& name, bool on);
-  class Push1* push();                           // the first Push 1 that is on, or null
+  class Push1* push();                           // the first Push 1 that is on, else the one to practise on, or null
+  void practise(bool on);                        // a Push that is only a picture, to learn on and to prepare Live without one
+  bool practising() const { return fPractice != nullptr; }
   class Grid* grid();                            // the first Launchpad or APC that is on, or null
 
   // timed work: the AppCore calls tick() when the wake it asked for comes due
@@ -140,6 +142,7 @@ class Hub {
   std::unique_ptr<MidiSystem> fMidi;
   Model& fModel;
   frame::Prefs* fPrefs;
+  std::unique_ptr<Push1> fPractice;
   std::function<double()> fClock;
   std::vector<std::unique_ptr<Device>> fDevs;
   Maps fMaps;

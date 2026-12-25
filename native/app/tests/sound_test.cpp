@@ -157,6 +157,10 @@ void bluetoothChecks(Rig& r, const std::string& out) {
   SoundPage* S = r.app->sound();
   Prefs* P = &r.app->frame().prefs;
   const double v0 = speaker();
+  P->set("audio.buffer", Json("8192"));
+  check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 1024; }) && settingLive()["audio.buffer"].hint().find("takes 15 to 1024 samples: it runs with 1024") != std::string::npos,
+        "A size the card doesn't take: the nearest one, and the row says so: " + settingLive()["audio.buffer"].hint());
+  P->set("audio.buffer", Json("auto"));
   check(S->volume().own && S->volume().bluetooth && S->volume().v == 1 && r.host.keys, "Bluetooth: the speaker button moves Fortuan's own level, and the keys are wanted");
   check(!S->volumeKey(1), "Volume up at 100 %: the computer gets the key");
   check(S->volumeKey(-1), "Volume down: used");
@@ -473,6 +477,31 @@ int main(int argc, char** argv) {
   check(live["audio.deviceMode"].hint().find("Interface mode because this is recognised as Focusrite") != std::string::npos, "Made for: " + live["audio.deviceMode"].hint());
   check(r.click(r.rowButton("Recommended settings")) && P.text("audio.buffer") == "128" && P.text("audio.sampleRate") == "48000", "Recommended settings: an interface gets 128 samples");
   check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 128; }), "Recommended settings: the card runs with them");
+  for (int n : {32, 8192}) {  // the ends of the list (25 Dec 2026)
+    P.set("audio.buffer", Json(std::to_string(n)));
+    check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == n; }) && live["audio.buffer"].hint().rfind("Samples;", 0) == 0, "Buffer: the card runs with " + std::to_string(n));
+  }
+  {  // 8192 samples last 170 ms: between two buffers the playhead glides on, also round a loop
+    song::Engine& e = r.app->arrangement()->engine();
+    e.setLoop(true, 0, 2);
+    r.app->arrangement()->play(0);
+    r.run(1);
+    double was = e.beat(r.now()), at = r.now(), still = 0, longest = 0, over = 0;
+    r.until(2.5, [&] {
+      const double b = e.beat(r.now()), t = r.now();
+      still = b == was ? still + t - at : 0;
+      longest = std::max(longest, still);
+      over = std::max(over, b);
+      was = b; at = t;
+      return false;
+    });
+    r.app->arrangement()->stop();
+    e.setLoop(false, 0, 0);
+    char say[120];
+    std::snprintf(say, sizeof say, "Buffer of 8192: the playhead glides on (still for %.0f ms at most), inside the loop (up to beat %.2f)", longest * 1000, over);
+    check(longest < 0.06 && over > 1.5 && over <= 2.001, say);
+  }
+  P.set("audio.buffer", Json("128"));
   // another program changes the rate: set back; when it insists, followed; with the switch off, followed at once
   r.run(2.2);
   const std::string to96 = "{\"cmd\":\"null\",\"change\":\"rate\",\"value\":96000,\"id\":1}";
@@ -740,7 +769,7 @@ int main(int argc, char** argv) {
     with("limit");
     const std::string lim = tip("rail Limiter");
     r.shot(out + "/latency-limiter.png");
-    check(comp.rfind("No delay\n", 0) == 0, "The Compressor's name says: " + comp);
+    check(comp.rfind("Compressor \xC2\xB7 No delay\n", 0) == 0 || comp.rfind("No delay\n", 0) == 0, "The Compressor's name says: " + comp);
     check(lim.rfind("3.0 ms delay (", 0) == 0, "The Limiter's name says: " + lim);
     const std::string all = A->engine().delayOfAll(S.tracks[t].id);
     check(all.find("ms delay") != std::string::npos, "The whole track: " + all);

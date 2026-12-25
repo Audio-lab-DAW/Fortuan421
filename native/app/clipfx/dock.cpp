@@ -46,6 +46,68 @@ Value with(const Value& o, const std::string& k, Value v) { return v.isNull() ? 
 std::string many(int n, const char* one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
 constexpr float kCardH = 214;
 
+// the level of the clip before any device
+class GainFader : public ValueView {
+ public:
+  GainFader() { width(44); defaultValue = fV = 0.5f; }
+  double db() const { return fV * 48 - 24; }
+  void setDb(double db) { setValue((float)((db + 24) / 48)); }
+  bool held() const { return fDragging; }
+  std::string describe() const override { return "clip gain"; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void hoverChanged() override { invalidate(); }
+  void valueChanged() override { invalidate(); }
+};
+
+void GainFader::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const float cx = b.centerX(), top = 22, bot = b.height() - 24;
+  x.text.paragraph("Gain", x.th.fs1, x.th.lab, 60)->paint(c, cx - 11, 3);
+  // the narrow fader of the universal controls: a sunk groove, the bar from 0 dB, a thin light line where it stands
+  const float mid = (top + bot) / 2;
+  drawFader(c, x.th, SkRect::MakeLTRB(cx - 7, top, cx + 7, bot), fV, 0.5f, FaderKind::Narrow, fDragging || hovered());
+  SkPaint stroke;
+  stroke.setAntiAlias(true);
+  stroke.setStyle(SkPaint::kStroke_Style);
+  stroke.setStrokeWidth(1);
+  stroke.setColor(x.th.lab);
+  c->drawLine(cx - 13, mid, cx - 10, mid, stroke);  // 0 dB
+  c->drawLine(cx + 10, mid, cx + 13, mid, stroke);
+  char t[16];
+  const double d = db();
+  if (std::abs(d) < 0.05) std::snprintf(t, sizeof t, "0.0");
+  else std::snprintf(t, sizeof t, d < 0 ? "\xE2\x88\x92%.1f" : "+%.1f", std::abs(d));
+  auto v = x.text.paragraph(t, x.th.fs1, x.th.ink, 60);
+  v->paint(c, cx - v->getMaxIntrinsicWidth() / 2, b.height() - 18);
+}
+
+bool GainFader::pointer(const PointerEvent& e, SkPoint p) {
+  const float len = std::max(1.f, bounds().height() - 46);
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.clicks >= 2) { fDragging = false; setValue(defaultValue, true); return true; }
+    fDragging = true;
+    fDragStart = p.y();
+    fV0 = fV;
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDragging) {
+    const float want = fV0 + (fDragStart - p.y()) / len * ((e.mods & kShift) ? fine : 1.f);
+    setValue(std::abs(want - 0.5f) < 0.006f ? 0.5f : want, true);
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  return false;
+}
+
+bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
+  if (e.dy == 0 || std::abs(e.dx) > std::abs(e.dy)) return false;  // sideways moves the chain
+  setValue(fV + (e.dy > 0 ? 0.5f : -0.5f) / 48, true);  // up = louder
+  return true;
+}
+
 // a dial or fader that says when a change is over: the mouse lets go, a double-click, the wheel or the keys pause
 template <class Base>
 class Ends : public Base {
@@ -448,7 +510,7 @@ class Builder {
     else if (t == "warp") warp(s);
     else if (t == "spread") spread(s);
     else basics(s);
-    auto* g = c->children().back()->add<Ends<dev::GainFader>>();
+    auto* g = c->children().back()->add<Ends<GainFader>>();
     g->width(44).height(172).shrink(0);
     g->tip = "Clip gain: the level of this clip before any device (−24 to +24 dB). Double-click for 0 dB.";
     g->onChange = [d, g](float) { d->set({{"gain", N(std::round(g->db() * 10) / 10)}}, "Clip gain", true); };

@@ -144,7 +144,7 @@ inline void mixerFocusChecks(MixRig& R) {
   }
   std::string send;
   for (const auto& t : S->tracks) if (t.kind == "return") { send = "t:" + kid + ":sd-" + t.id; break; }
-  check(P->dial("width") && P->dial("width")->read() == "100%", "Width stands at 100% on a channel that has none of its own (" + (P->dial("width") ? P->dial("width")->read() : "") + ")");
+  check(P->dial("width") && P->dial("width")->read() == "100 %", "Width stands at 100% on a channel that has none of its own (" + (P->dial("width") ? P->dial("width")->read() : "") + ")");
   check(P->dial("t:" + kid + ":pan") && P->dial("width") && P->dial(send) && !P->noteRect().isEmpty(), "beside them its sends, pan and width as dials, and its note");
   {
     bool apart = true;  // no dial over another one, none outside the panel

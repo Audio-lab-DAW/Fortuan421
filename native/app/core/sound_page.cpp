@@ -11,6 +11,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "json.h"
+#include "song/input_peak.h"
 #include "song/song.h"
 
 namespace fn {
@@ -165,6 +166,7 @@ void SoundPage::setLive() {
     const std::string w = d ? trouble(*d, false) : "";
     return w.empty() ? std::string("Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output") : d->name + " " + w;
   };
+  live("audio.buffer").hint = [this] { return bufferText(); };
   live("audio.keepRate").hint = [this] { return rateText(); };
   live("audio.deviceVolume").hint = [this] { return volumeText(); };
   live("audio.volumeFull").button = [this] {
@@ -240,6 +242,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       v.rate = x.getNum("rate");
       if (v.rate > 0) v.delayMs = (x.getNum("latencyFrames") + x.getNum("safetyOffsetFrames") + x.getNum("streamLatencyFrames") + x.getNum("buffer")) / v.rate * 1000;
       if (const frame::Json* r = x.find("rates")) for (auto& k : r->a) if (k.num() > 0) v.rates.push_back(k.num());
+      v.bufMin = (int)x.getNum("bufferMin"); v.bufMax = (int)x.getNum("bufferMax");
       auto yes = [&x](const char* k) { const frame::Json* b = x.find(k); return b && b->boolean(); };
       v.rateSettable = yes("rateSettable");
       v.volumeSettable = yes("volumeSettable");
@@ -425,7 +428,7 @@ std::string SoundPage::inputHint() {
   }
   fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
     if (!fTesting) return;
-    fTestNow = frame::Json::parse(a).getNum("inPeak");
+    fTestNow = song::inputPeak(song::InReader::Test, frame::Json::parse(a).getNum("inPeak"));
     fTestPeak = std::max(fTestPeak, fTestNow);
   });
   const double db = fTestNow > 1e-5 ? 20 * std::log10(fTestNow) : -100;
@@ -743,6 +746,17 @@ void SoundPage::recommended() {
   p.set("audio.buffer", frame::Json(in ? "128" : "1024"));
   fBusy = was;
   fUi.notify(in ? "Set for recording: a buffer of 128 samples" : "Set for listening: a steady buffer, the rate follows the sound card", 1);
+}
+
+std::string SoundPage::bufferText() const {
+  const frame::SettingRow* r = frame::findSetting("audio.buffer");
+  const std::string usual = r ? r->hint : std::string();
+  const Device* d = device(outputNow(), true);
+  const int want = std::atoi(fFrame.prefs.text("audio.buffer").c_str());
+  if (!d || d->bufMax <= 0 || want <= 0 || (want >= d->bufMin && want <= d->bufMax)) return usual;
+  return d->name + (d->bufMin == d->bufMax ? " has one size here, " + std::to_string(d->bufMax)
+                                           : " takes " + std::to_string(d->bufMin) + " to " + std::to_string(d->bufMax)) +
+         " samples: it runs with " + std::to_string(std::clamp(want, d->bufMin, d->bufMax));
 }
 
 std::string SoundPage::rateText() const {

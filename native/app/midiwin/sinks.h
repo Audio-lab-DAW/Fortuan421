@@ -24,6 +24,7 @@ class NoteSink {
   virtual int trackCount() const = 0;
   virtual std::string trackId(int i) const = 0;
   virtual std::string trackName(int i) const = 0;
+  virtual uint32_t trackColor(int i) const { (void)i; return 0; }  // ARGB, 0 = none
   virtual bool canHoldNotes(int i) const = 0;  // an instrument track
   virtual int selectedTrack() const = 0;       // -1 none
   virtual double playhead() const = 0;         // beats
@@ -55,6 +56,7 @@ class SongSink : public NoteSink {
   int trackCount() const override;
   std::string trackId(int i) const override;
   std::string trackName(int i) const override;
+  uint32_t trackColor(int i) const override;
   bool canHoldNotes(int i) const override;
   int selectedTrack() const override { return selected ? selected() : -1; }
   double playhead() const override { return beat ? beat() : 0; }

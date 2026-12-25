@@ -17,6 +17,7 @@
 #include "midiwin/midiwin.h"
 #include "scene.h"
 #include "song/engine.h"
+#include "song/input_peak.h"
 #include "song/song.h"
 
 namespace fn::files {
@@ -699,7 +700,7 @@ void VoiceIn::level(const std::string& track) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
     if (!ok || !j.find("inPeak")) return;
-    const double pk = j.getNum("inPeak"), db = pk > 1e-6 ? 20 * std::log10(pk) : -120;
+    const double pk = song::inputPeak(song::InReader::Voice, j.getNum("inPeak")), db = pk > 1e-6 ? 20 * std::log10(pk) : -120;
     VoiceLive& v = fLive[track];
     if (testing) {
       if (fTest != track) return;

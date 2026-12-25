@@ -37,9 +37,12 @@ class SongOverview : public View {
   void leaveAt(SkPoint p);                  // double-click: the arrangement, zoomed far in around this point
   void land();                              // ends a movement by time at once
   void drop();                              // at once, without a movement (another song, another view)
-  // the arrangement's zoom at its far end: how far out it goes, and what is pushed past it (the log of a factor, <= 0)
-  double farEnd() const;
-  void pushed(double f, float x, float y, bool tall);  // zoomed out by f past the far end; x, y in the timeline's points
+  // the arrangement's zoom at its far end: how far out it goes. tall = the tracks get thinner with it: then it goes on until
+  // they are at their lowest too
+  double farEnd(bool tall = true) const;
+  // zoomed out by f past the far end; x, y in the timeline's points. The movement that got there (arrived) ends there: only a
+  // new one, and more than a touch of it, goes on into the overview (Ilja, 25 Dec 2026: it opened much too soon)
+  void pushed(double f, float x, float y, bool tall, bool arrived);
   // the arrangement's wheel, pinch and Map zoom while this is open; x, y in the timeline's points
   void zoomBy(double f, float x, float y);
   void zoomAround(double f, double beat);
@@ -72,13 +75,15 @@ class SongOverview : public View {
 
  private:
   static constexpr float kCol = 128, kTop = 34;
-  struct Line { SkPath path; SkColor color; };          // beats across, 0..1 down
-  struct Row { int track; std::vector<Line> lines; double a = 0, b = 0; };  // a..b: a group's clips
+  struct Line { SkPath path; SkColor color; std::string key; int lane = -1; };  // beats across, 0..1 down; lane = the open lane it lies in
+  struct Row { int track; std::vector<Line> lines; double a = 0, b = 0; int lanes = 0; float body = 1; };  // a..b: a group's clips; body = the clips' share of the height, its open lanes have the rest
   struct Art { SkPath path; sk_sp<SkVertices> notes; double px = 0; float h = 0; SkColor ink = 0; };  // beats from the clip's start, 0..1 down; the notes for one zoom and height (note_art.h)
   // where everything is on the way: k = how far it looks like the overview, w = how far things have moved to their place
   struct Geo { float k, w, q, qy; double ppb; float x0, col, pl, pr, top, bot, low; };
   Geo geo() const;
   void rowAt(const Geo& g, int row, float& y, float& h) const;
+  double songEnd() const;                               // the last clip or automation dot, whichever is later
+  float tall(int track) const;                          // the arrangement's height for this row: opened by zoom with its open lanes
   void layRows();                                       // how tall the rows are among each other
   int rowUnder(float y, float& in) const;               // y in the view -> the row (the nearest one) and how far down in it
   void begin();                                         // shown, over the arrangement
@@ -113,6 +118,9 @@ class SongOverview : public View {
   bool fTimed = false;                                  // on the way by time
   float fK = 0, fK0 = 0, fK1 = 0;
   double fT0 = -1;
+  double pastEnd(double f, bool arrived);               // what is left of a push at the far end; 1 = nothing, it stays there
+  double fEndPpb = 0, fEndT = 0, fEndLog = 0;           // the far end it stands at, the last push there and how much was pushed
+  bool fEndNew = false;                                 // ... by a movement that began there
   bool fGrab = false, fGrabbed = false;
   sk_sp<SkImage> fPic;
   SkRect fPicAt = SkRect::MakeEmpty();

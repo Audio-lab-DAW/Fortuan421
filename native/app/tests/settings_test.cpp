@@ -60,7 +60,8 @@ struct TestHost : Host {
   std::string settingsDir() override { return dir; }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "CPU raster"; }
-  double displayHz() override { return 60; }
+  double hz = 60;
+  double displayHz() override { return hz; }
 };
 
 struct Rig {
@@ -236,7 +237,7 @@ void testWired() {
   int dead = 0;
   for (auto& t : settingsSchema())
     for (auto& r : t.rows) {
-      if (!hasValue(r)) continue;
+      if (!hasValue(r) || r.id.rfind("glass.", 0) == 0) continue;  // the glass switches are read in one loop (app_settings.cpp)
       if (all.find("\"" + r.id + "\"") == std::string::npos) { ++dead; std::printf("     nothing reads %s\n", r.id.c_str()); }
     }
   check(all.size() > 100000 && dead == 0, "Every setting is read somewhere (" + std::to_string(dead) + " dead)");
@@ -1653,6 +1654,39 @@ void testLastPage(const std::string& out) {
   check(back, "Settings opens again on the page last looked at");
 }
 
+// "As fast as the screen" says how fast that is (Ilja, 25 Dec 2026: "In my case, it's 240 frames a second"), in the closed
+// button, in the open list and in the CPU menu, and follows the window to another screen
+void testScreenRate(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "screenrate").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  r.host.hz = 240;
+  r.app->newSong("");
+  openSettings(r.win(), r.fr().prefs, nullptr, "performance");
+  r.settle(0.3);
+  auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
+  check(closed("Frame limit", "As fast as the screen (240 a second)") && closed("Mixer levels and pictures", "As fast as the screen (240 a second)"),
+        "Frame limit and Mixer levels: the closed button says the screen's rate");
+  if (View* row = r.findAny("Frame limit")) if (View* drop = r.find(row, "As fast as the screen (240 a second)  ▾")) r.click(drop);
+  r.settle(0.3);
+  r.shot("settings-screen-rate");
+  check(r.findAny("As fast as the screen (240 a second)") && r.findAny("120 a second"), "Frame limit: the open list says it too");
+  r.closeAll();
+  openSettings(r.win(), r.fr().prefs, nullptr, "performance");
+  r.settle(0.3);
+  r.host.hz = 59.94;  // the window went to another screen
+  r.settle(1.2);
+  check(closed("Frame limit", "As fast as the screen (60 a second)"), "Frame limit: another screen, another rate, while the page is open");
+  r.host.hz = 0;
+  r.settle(1.2);
+  check(closed("Frame limit", "As fast as the screen"), "Frame limit: no number where the rate is not known");
+  r.closeAll();
+  r.host.hz = 144;
+  const ui::MenuItem m = r.app->arrangement()->prefItem("performance.frameLimit", "Frame limit");
+  check(m.value == "As fast as the screen (144 a second)" && !m.kids.empty() && m.kids[0].label == m.value, "The CPU menu says it too");
+  r.fr().shutdown();
+}
+
 // Every Settings page in pictures. Each row of each tab has its place on one of the tab's pages (a row says its whole
 // label, a choice that stands side by side "label: option"), nothing overlaps the page's width, and the pages are pictured
 // at 2x: page-<tab>-<n>.png, the pages inside a tab one after the other
@@ -1663,6 +1697,7 @@ void testPages(const std::string& out) {
   Rig r(dir, out);
   r.W = 1100; r.H = 920;
   const float k = 2;
+  r.host.hz = 240;  // the widest text of the Frame limit
   r.fr().prefs.set("general.splash", Json(false));
   if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
@@ -2040,6 +2075,7 @@ int main(int argc, char** argv) {
   testHoverOfReusedView(out);
   testTools(out);
   testLastPage(out);
+  testScreenRate(out);
   testPages(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;

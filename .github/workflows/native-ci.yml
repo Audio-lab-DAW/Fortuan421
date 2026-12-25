@@ -118,10 +118,12 @@ jobs:
           python3 tools/native-lab/nb_pdc_check.py build/alengine build/albus out/pdc | tee out/engine-pdc.txt   # delay compensation for look-ahead devices (22 Dec)
           python3 tools/native-lab/nb_early_check.py build/alengine build/albus out/early | tee out/engine-early.txt   # sound from before Record (24 Dec)
           python3 tools/native-lab/nb_difference_check.py build/alengine build/albus out/difference | tee out/engine-difference.txt   # hear only what an effect changes (24 Dec)
+          python3 tools/native-lab/nb_device_gain_check.py build/alengine build/albus out/device-gain | tee out/engine-device-gain.txt   # Mix and Gain of every device, the level at each (25 Dec)
           python3 tools/native-lab/nb_played_check.py build/alengine build/albus out/played | tee out/engine-played.txt   # reduced latency: the played track waits for nobody, its clips stay in time (24 Dec)
           python3 tools/native-lab/nb_parts_check.py build/alengine build/albus out/parts | tee out/engine-parts.txt   # Live with parts: take-overs on the bar, held tracks, lanes, against a song written out (25 Dec)
           python3 tools/native-lab/nb_setlist_check.py build/alengine build/albus out/setlist | tee out/engine-setlist.txt   # Live, the set list: one song goes over into the next without a gap (25 Dec)
           python3 tools/native-lab/nb_lowbuffer_check.py build/alengine build/albus out/lowbuffer | tee out/engine-lowbuffer.txt   # and the small buffer meanwhile; what 'lat' says (24 Dec)
+          python3 tools/native-lab/nb_buffersizes_check.py build/alengine build/albus out/buffersizes | tee out/engine-buffersizes.txt   # every size from 32 to 8192 (25 Dec)
           python3 tools/native-lab/nb_oldlook_check.py build/albus out/oldlook | tee out/engine-oldlook.txt   # songs from before 24 Dec keep their look-ahead
           python3 tools/native-lab/nb_stems_check.py build/alengine build/albus out/stems | tee out/engine-stems.txt   # several stems of an export at once (22 Dec)
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)

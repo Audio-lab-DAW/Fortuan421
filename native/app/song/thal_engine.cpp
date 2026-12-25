@@ -329,11 +329,12 @@ class ThalEngine : public Engine {
       if (fParts && now >= fStartT && now - fStartT < 0.5) return fSongBeat = fStartAt;
       fStartAt = -1;
     }
-    // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
+    // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms, with a big buffer as long as it lasts)
     countPass(p);
     if (f != fLastHeard) { fLastHeard = f; fAt = now; }
-    double ahead = std::min(0.06, std::max(0.0, now - fAt)) * (p.rate > 0 ? p.rate : 48000);
-    const double b = fHeard.unline((f + ahead) / p.framesPerBeat);
+    const double rate = p.rate > 0 ? p.rate : 48000, ahead = std::min(std::max(0.06, 1.1 * p.block / rate), std::max(0.0, now - fAt)) * rate;
+    double b = fHeard.unline((f + ahead) / p.framesPerBeat);
+    if (fLoop && b >= fLoopB && fLoopB > fLoopA && fHeard.unline(f / p.framesPerBeat) < fLoopB) b = fLoopA + std::fmod(b - fLoopB, fLoopB - fLoopA);  // the loop turns inside this buffer
     if (fJump >= 0) {  // the tempo changes were swapped while playing: until the engine is at the new place, stay put
       if (fJumpT < 0) fJumpT = now;
       if (std::fabs(b - fJump) > 0.75 && now - fJumpT < 0.25) return fSongBeat = fJump;
@@ -511,6 +512,16 @@ class ThalEngine : public Engine {
     out.swap(fReports);
     return !out.empty();
   }
+  void showLevels(const std::string& track) override {
+    { std::lock_guard<std::mutex> g(fM); if (levelsOf == track) return; levelsOf = track; fLevels.clear(); }
+    ask("{\"cmd\":\"levels\",\"n\":\"" + esc(track) + "\"}", [](bool, std::string) {});
+  }
+  bool deviceLevels(std::vector<DeviceLevel>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fLevels);
+    return !out.empty();
+  }
   void measureFor(const std::vector<MeasureAsk>& shown) override {
     { std::lock_guard<std::mutex> g(fM); measuring = shown; ++fMeasureVer; }
     std::string q;
@@ -577,6 +588,7 @@ class ThalEngine : public Engine {
     if (any) out = std::move(got);
     return any;
   }
+  int blockFrames() override { return thal::position().block; }
   long long dropouts() override { return (long long)thal::load().overloads; }
   void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {
@@ -972,6 +984,13 @@ class ThalEngine : public Engine {
       if (p.instrument) { if (p.id == fReportOf) fReport = std::move(p.v); }
       else if (!reportIds.empty() && ("," + reportIds + ",").find("," + p.id + ",") != std::string::npos) fReports.push_back(DeviceReport{std::move(p.id), p.count, std::move(p.v)});
     }
+    if (!levelsOf.empty())
+      for (auto& p : f.levels) {
+        const float in = p.v[1], went = p.v[2];
+        DeviceLevel l{std::move(p.id), p.v[0], in > 1e-7f && went > 1e-9f ? 10 * std::log10(went / in) : 0.f, 10 * std::log10(std::max(in, 1e-12f)), 10 * std::log10(std::max(went, 1e-12f))};
+        auto at = std::find_if(fLevels.begin(), fLevels.end(), [&](const DeviceLevel& q) { return q.id == l.id; });
+        if (at == fLevels.end()) fLevels.push_back(std::move(l)); else { l.peak = std::max(l.peak, at->peak); *at = std::move(l); }
+      }
     if (fReports.size() > 128) fReports.erase(fReports.begin(), fReports.end() - 128);
     if (f.newIds && f.ids != fIds) { fIds = f.ids; fLines.clear(); }  // new track list: older lines index the old one
     fLines.push_back(std::move(ln));
@@ -1010,6 +1029,7 @@ class ThalEngine : public Engine {
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li;
                 std::vector<int16_t> pcm; std::vector<std::pair<std::string, std::vector<int16_t>>> wa; double rate = 48000; };
   std::vector<DeviceReport> fReports;
+  std::vector<DeviceLevel> fLevels;
   std::vector<DeviceMeasure> fMeasured;  // the measuring devices, since the UI last looked
   uint64_t fMeasureVer = 0;
   std::string fMeasureIds;               // UI thread: the ids the engine was told

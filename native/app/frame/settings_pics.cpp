@@ -457,11 +457,15 @@ const std::map<std::string, Entry>& table() {
       {"audio.sampleRate=48000", {"", [](const P& p) { p.num("48", "kHz"); }}},
       {"audio.sampleRate=96000", {"", [](const P& p) { p.num("96", "kHz"); }}},
       {"audio.buffer=auto", {"", [](const P& p) { p.num("Auto"); }}},
+      {"audio.buffer=32", {"", [](const P& p) { p.num("32", "samples"); }}},
       {"audio.buffer=64", {"", [](const P& p) { p.num("64", "samples"); }}},
       {"audio.buffer=128", {"", [](const P& p) { p.num("128", "samples"); }}},
       {"audio.buffer=256", {"", [](const P& p) { p.num("256", "samples"); }}},
       {"audio.buffer=512", {"", [](const P& p) { p.num("512", "samples"); }}},
       {"audio.buffer=1024", {"", [](const P& p) { p.num("1024", "samples"); }}},
+      {"audio.buffer=2048", {"", [](const P& p) { p.num("2048", "samples"); }}},
+      {"audio.buffer=4096", {"", [](const P& p) { p.num("4096", "samples"); }}},
+      {"audio.buffer=8192", {"", [](const P& p) { p.num("8192", "samples"); }}},
       {"audio.lowMonitor", {"Reduced latency", [](const P& p) { p.mic(-14, 0, 9, p.hi); p.arrow(-7, -3, 3, -3, p.acc, 2.4f); p.arrow(-7, 3, 3, 3, p.acc, 2.4f); p.phones(13, 1, 6.5f, p.hi); }}},
       {"audio.checkDevice", {"Check the output", [](const P& p) { p.speaker(-14, 0, 16, p.hi); p.check(9, 0, 6, p.ok); }}},
       {"audio.setup=listen", {"Listening", [](const P& p) { p.phones(0, 2, 10, p.hi); }}},
@@ -702,6 +706,7 @@ const std::map<std::string, Entry>& table() {
       // ------------------------------------------------------------------------------------------------ Chord sets
       {"cmb.padPage=groups", {"Groups", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return j == 0 ? (i == 1 ? p.acc : kViolet & (p.lit ? 0xffffffff : 0x80ffffff)) : i < 4 ? p.dim(p.hi, 0.6f) : p.dim(p.lo, 0.4f); }); }}},
       {"cmb.padPage=grid", {"Everything", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return p.dim((i + j) % 3 == 0 ? kViolet : (i + j) % 3 == 1 ? kTrack : kOrange, 0.9f); }); }}},
+      {"cmb.zones", {"Three zones", [](const P& p) { p.pads(-17, -12, 6, 5, 4.6f, 1.2f, [&](int i, int j) { return j < 2 ? p.acc : j == 2 ? p.hi : i % 3 == 0 ? p.ok : p.dim(p.lo, 0.5f); }); }}},
       {"cmb.hint", {"Next chords", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return (i * 2 + j * 3) % 5 == 0 ? p.ok : i == 2 && j == 1 ? p.hi : p.dim(p.lo, 0.5f); }); }}},
       // ------------------------------------------------------------------------------------------------ Developer
       {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
@@ -824,6 +829,12 @@ const std::map<std::string, std::string>& briefs() {
       {"file.exportStemsOnly", "Export stems"},
       {"mixer.sendsOnOpen", "Sends open with Mixer"},
       {"mixer.clipFlash", "Flash red on clipping"},
+      {"glass.cpu", "Glass: CPU per track"},
+      {"glass.clock", "Glass: MIDI clock"},
+      {"glass.bundle", "Glass: Bundle and notes"},
+      {"glass.device", "Glass: Device window"},
+      {"glass.notetools", "Glass: Shape and Feel"},
+      {"glass.tempofollow", "Glass: Tempo follows"},
   };
   return m;
 }

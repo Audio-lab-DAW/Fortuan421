@@ -3,6 +3,7 @@
 
 #include "frame/settings.h"
 #include "core/live_parts.h"
+#include "core/ui/glass_windows.h"
 
 namespace fn::frame {
 namespace {
@@ -89,6 +90,7 @@ std::vector<SettingTab> build() {
     T("look.accentTrack", "Accent follows the track", false, "Values and lit buttons take the colour of the selected track", "highlight colour hue"),
     T("look.recolourTracks", "Also recolour the tracks in this project", false, "When you pick the colours of another DAW", "daw style colours"),
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
+    H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     S("look.clipAlpha", "Clip transparency", 60, 10, 100, 1, " %", "How strong a clip's own colour is. Lower is more see-through", "clips opacity"),
     H("Note editor"),
@@ -156,7 +158,7 @@ std::vector<SettingTab> build() {
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.inputChannels", "Input channels", "1+2", {"1+2|Stereo: inputs 1 + 2", "1|Input 1 only", "2|Input 2 only"}, "A track can have its own: right-click its record button. One input = one microphone", "mono stereo left right"),
     C("audio.sampleRate", "Sample rate", "auto", {"auto|Follow the device", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
-    C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency. Automatic takes 1024 for Bluetooth, and 128 while you play or record"),
+    C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "32|32", "64|64", "128|128", "256|256", "512|512", "1024|1024", "2048|2048", "4096|4096", "8192|8192"}, "Samples; smaller = lower latency, larger = steadier in heavy songs. Automatic takes 1024 for Bluetooth, and 128 while you play or record"),
     T("audio.lowMonitor", "Reduced latency when monitoring", true, "A track that you play or sing on answers as fast as it can: it doesn't wait for slower tracks, and with the buffer on Automatic the sound card takes 128 samples meanwhile", "low delay live play record dual path compensation"),
     A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
     T("audio.checkDevice", "Check the output device", true, "Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
@@ -380,6 +382,7 @@ std::vector<SettingTab> build() {
   t.push_back({"chords", "Chord sets", {
     C("cmb.padPage", "Hold Note on the Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
       "Groups: one pad row of groups, the sets of the open group under it", "push pads presets chord match"),
+    T("cmb.zones", "Push pads in three zones", true, "Two rows of chords, a row that changes the chord you hold, and a melody below that always fits. Off: as many rows of chords as the set has", "push pads chord match layout melody tools hold strum"),
     T("cmb.hint", "Show which chords fit next", true, "The pads of chords that lead on well from the one played are lit", "hints chord match"),
   }});
   t.push_back({"developer", "Developer", {
@@ -389,6 +392,16 @@ std::vector<SettingTab> build() {
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),
   }});
+  for (SettingTab& tab : t)  // Look > Theme > Glass windows: a switch for every window, all off as standard
+    for (size_t i = 0; i < tab.rows.size(); ++i) {
+      if (tab.rows[i].label != "Glass windows") continue;
+      std::vector<SettingRow> rows;
+      for (const ui::GlassGroup& g : ui::glassGroups())
+        for (const ui::GlassWindow& w : g.windows)
+          rows.push_back(T(std::string("glass.") + w.id, std::string("Glass: ") + w.name, false, "The song shows softly through this window. Many glass windows at once cost speed"));
+      tab.rows.insert(tab.rows.begin() + i + 1, rows.begin(), rows.end());
+      break;
+    }
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.

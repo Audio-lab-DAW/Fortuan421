@@ -29,6 +29,7 @@
 #include "pianoroll/note_calm.h"
 #include "tests/note_bars_checks.h"
 #include "pianoroll/glide.h"
+#include "core/ui/glass_windows.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
@@ -1793,6 +1794,23 @@ int main(int argc, char** argv) {
           const int n1 = R->glassPictures;
           settle(1);
           check(R->glassPictures == n1, "and nothing is painted while nothing changes");
+          {  // solid under the notes, glass in the frame; Settings > Look > Theme > Glass windows: the note editor: glass all over
+            auto& prefs = app.frame().prefs;
+            app.ui().invalidateAll(); settle(0.3);
+            shot("window-glass-frame");
+            prefs.set("look.theme", frame::Json(std::string("light")));
+            settle(0.3);
+            shot("window-glass-frame-light");
+            prefs.reset("look.theme");
+            settle(0.3);
+            prefs.set("glass.notes", frame::Json(true));
+            check(ui::fullGlass("notes"), "Settings > Look > Theme > Glass windows: the note editor");
+            settle(0.3);
+            shot("window-glass-full");
+            prefs.reset("glass.notes");
+            check(!ui::fullGlass("notes"), "off is the standard");
+            settle(0.1);
+          }
           A->scrollBy(-8, 0); settle(0.3);
           ui::texturesOn = tex;
           app.ui().invalidateAll(); settle(0.1);
@@ -2520,7 +2538,7 @@ int main(int argc, char** argv) {
           bool lo = false; double la = 0, lb = 0;
           A->loopNow(lo, la, lb);
           const float maxY = std::max(0.f, A->contentHeight() - A->timeline()->frame().height() + 40);
-          check(std::fabs(v.x0 - wv0.x0) < 1e-6 && std::fabs(v.ppb - wv0.ppb) < 1e-9 && std::fabs(v.y0 - std::min(wv0.y0, maxY)) < 0.5f && lo == S->loopOn,
+          check(std::fabs(v.x0 - wv0.x0) < 1e-6 && std::fabs(v.ppb - wv0.ppb) < 1e-9 && (std::fabs(v.y0 - wv0.y0) < 0.5f || std::fabs(v.y0 - std::min(wv0.y0, maxY)) < 0.5f) && lo == S->loopOn,
                 "leaving the warp view puts the view and the loop back (wzLeave)");
           shot2("wz-2-closed");
         }

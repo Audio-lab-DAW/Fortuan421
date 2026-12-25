@@ -6,6 +6,7 @@
 #include <tuple>
 
 #include "arrange/arrange.h"
+#include "arrange/range_box.h"
 #include "arrange/notes_mark.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
@@ -151,14 +152,16 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
   if (fS->range.on())
-    if (const int part = fHand->boxPart(p)) {
-      if (part == 4 || part == 8) return "Drag: stretch the curve in time · Alt: both sides · Shift: off the grid";
-      if (part & 12) return "Drag: tilt the curve · Alt: the other end goes the other way · Shift: fine";
-      return "Drag: make the curve stronger or weaker · Alt: both sides · Shift: fine";
+    if (const int part = fS->box()->part(p)) {
+      if (part == RangeBox::Mid) return "Drag up or down: bend it · Drag sideways: its middle comes earlier or later, the ends stay · Shift: fine";
+      if (part == RangeBox::Left || part == RangeBox::Right) return "Drag: stretch · Across the other side: backwards · Mod: slant, one side up, the other down · Alt: both sides · Shift: off the grid · Shift+Alt: repeat";
+      if (part & (RangeBox::Left | RangeBox::Right)) return "Drag: tilt · Mod: squeeze this end · Alt: the other end goes the other way · Shift: fine";
+      return "Drag: stronger or weaker · Mod: slant it sideways · Alt: both edges · Shift: fine";
     }
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
+    if (const std::string t = fHand->trimHint(h.track, h.lane, p); !t.empty()) return t;
     if (fHand->onDot(p, h)) return "Drag: move the dot · Mod+Alt-drag up or down: a random range, a new value every pass · Shift: copy it · Double-click or right-click: delete it";
     return "Drag: draw · Click: one dot · Double-click a dot: delete it · Mod: bend the line, or off the grid · Alt: move the line · Shift: copy dots · Right-click: shapes and menu";
   }
@@ -175,7 +178,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     if (z & 6) return "Drag: resize the range · Shift: stretch what is in it · Shift+Mod: stretch it off the grid · Alt: off the grid";
     if (z) return "Drag: more or fewer tracks in the range";
   }
-  if (tool == T::Marquee) return fS->range.on() ? "Drag: select a time range over the tracks · Shift: one more, the others stay" : "Drag: select a time range over the tracks";
+  if (tool == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
+  if (tool == T::Marquee) return std::string("Drag: a marquee over the tracks, its edges find the hits · Space held: move it · Double-click: the whole phrase · Alt: off the grid") + (fS->range.on() ? " · Shift: one more, the others stay" : "");
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";
   if (h.zone == ArrHit::None) {
     if (tool == T::Pencil) return "Click: a new MIDI clip of one bar · Drag: a clip as long as you draw · Alt: off the grid";
@@ -260,6 +264,8 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (lane == 0 && in(laneButton(t, 0, -1).makeOutset(1, 2))) return "Add an automation lane · Right-click: menu";
     if (in(laneButton(t, lane, 0).makeOutset(2, 2))) return "This automation on or off";
     if (in(laneButton(t, lane, 1).makeOutset(2, 2))) return "Remove or archive this automation";
+    if (in(trimNumber(t, lane))) return "Trim · Click: type how much, as +3 or -2.5 · Double-click: back to 0";
+    if (in(trimRect(t, lane))) return "Trim · Drag: the whole automation up or down · Shift: fine · Double-click: back to 0";
     return "Automation lane · Right-click: menu";
   }
   static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "", "", "Devices · Show this track's instrument and effects",

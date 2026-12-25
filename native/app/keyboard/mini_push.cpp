@@ -124,7 +124,8 @@ void MiniPush::sync() {
         const int i = (7 - r) * 8 + x;
         Look k;
         if (x == 8 && p) k.rgb = ctl::pushButtonColor(ctl::p1::RateHi - r, p->button(ctl::p1::RateHi - r)) & 0xffffff;
-        else if (const uint8_t v = p ? p->pad(i) : g->lightAt(x, r); v && v != 255) k.rgb = ctl::p1::rgbOf(v);
+        else if (p) k.rgb = p->padColor(i);
+        else if (const uint8_t v = g->lightAt(x, r); v && v != 255) k.rgb = ctl::p1::rgbOf(v);
         if (x < 8 && p) {
           k.text = texts[i];
           if (notes) if (const int n = p->padPitch(x, 7 - r); n >= 0 && held.count(n)) k.text = pr::noteName(n);

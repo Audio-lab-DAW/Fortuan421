@@ -5,7 +5,10 @@
 #include <cmath>
 #include <utility>
 
+#include "arrange/auto_bend.h"
+#include "arrange/auto_editor.h"
 #include "arrange/quick.h"
+#include "arrange/range_box.h"
 #include "arrange/lane_hand.h"
 #include "arrange/live_row.h"
 #include "arrange/live_stage.h"
@@ -15,11 +18,13 @@
 #include "arrange/takes.h"
 #include "devices/catalog.h"
 #include "devices/dev_mods.h"
+#include "devices/corner.h"
 #include "devices/dock.h"
 #include "devices/sigil.h"
 #include "devices/song_link.h"
 #include "mixer/mixer.h"
 #include "pianoroll/note_bars.h"
+#include "core/ui/type_value.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/groove_window.h"
 #include "rest/key_voice_windows.h"
@@ -75,6 +80,26 @@ At onLane(int t, double beat, double v) {
     return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), ui::LaneHand::yOf(v, top, A.view().laneH, true));
   };
 }
+// the Automation editor: a part of its range on the bar over the lane, and of its Bend band
+At onEdRange(float fx, float dx = 0) {
+  return [=](Screen& A) { ui::AutoEditor* E = A.autoEd; return E ? inWin(E, E->laneX(E->r0 + (E->r1 - E->r0) * fx) + dx, ui::AutoEditor::kStrip / 2) : A.window()->pointerPos(); };
+}
+At onBend(float fx) {
+  return [=](Screen& A) { ui::AutoEditor* E = A.autoEd; return E ? inWin(E->band(), E->laneX(E->r0 + (E->r1 - E->r0) * fx), ui::BendBand::kH / 2) : A.window()->pointerPos(); };
+}
+// the trim of a lane: its fader in the header, the trim line at a beat, the grip beside the playhead
+At onTrim(int t, float fx) { return [=](Screen& A) { const SkRect r = A.headers()->trimRect(t, 0); return inWin(A.headers(), r.left() + r.width() * fx, r.centerY()); }; }
+At onTrimLine(int t, double beat) {
+  return [=](Screen& A) {
+    const std::string pid = "t:" + A.song()->tracks[(size_t)t].id + ":vol";
+    const float top = A.laneTop(t, 0) - A.view().y0;
+    return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), A.timeline()->hand().trimY(A.timeline()->hand().trimAt(pid).at(beat), pid, top, A.view().laneH));
+  };
+}
+double trimOf(Screen& A, int t) { return A.timeline()->hand().trimAt("t:" + A.song()->tracks[(size_t)t].id + ":vol").level; }
+At onRange(float fx, float fy, float dx = 0) { return [=](Screen& A) { const SkRect r = A.rangeRect(); return inWin(A.timeline(), r.left() + r.width() * fx + dx, r.top() + r.height() * fy); }; }
+At onStrip(double beat) { return [=](Screen& A) { return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), 3); }; }
+void marquee(Screen& A) { A.setTool(Screen::Tool::Marquee); }
 At onBox(float fx, float fy) { return [=](Screen& A) { const SkRect r = A.timeline()->hand().boxRect(); return inWin(A.timeline(), r.left() + r.width() * fx, r.top() + r.height() * fy); }; }
 
 // a note of the clip that is open in the note editor
@@ -139,18 +164,8 @@ void openDevices(Screen& A, int t, const std::function<void(dev::DevicesDock&)>&
   D->setTracks(dev::tracksAndMaster(A.song()->value()));
   D->setTrack(t);
 }
-// the drums' Drive with these modulators, the first one open; the real devices write into the song as in the app
-void openModulators(Screen& A, std::initializer_list<const char*> types) {
-  song::Song* S = A.song();
-  if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) S->addFx(kDrums, dev::newFx(*d, "tips-fx"));
-  std::vector<fm::Value> m;
-  for (const char* t : types) m.push_back(fm::objWith(dev::ModulatorsView::modNew(t, "tips-fx"), fm::key("id"), fm::Value::str("tips-m" + std::to_string(m.size() + 1))));
-  S->setTrackDevices(kDrums, "mods", fm::makeArr(std::move(m)), false);
-  A.edited(false);
-  fm::ObjBuilder v;
-  v.set(fm::key("open"), fm::Value::boolean(true));
-  v.set(fm::key("ed"), fm::Value::str("tips-m1"));
-  S->setViewValue("devMods", fm::objWith(fm::emptyObj(), fm::key(S->tracks[kDrums].id + "/tips-fx"), v.build()));
+// the drums' devices, tied to the song as in the app
+void openTied(Screen& A) {
   auto again = [&A] { if (dev::DevicesDock* D = devicesOf(A)) D->setTracks(dev::tracksAndMaster(A.song()->value())); };
   A.onSongChanged = again;
   openDevices(A, kDrums, [&A, again](dev::DevicesDock& D) {
@@ -170,6 +185,20 @@ void openModulators(Screen& A, std::initializer_list<const char*> types) {
       return l;
     };
   });
+}
+// the drums' Drive with these modulators, the first one open; the real devices write into the song as in the app
+void openModulators(Screen& A, std::initializer_list<const char*> types) {
+  song::Song* S = A.song();
+  if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) S->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+  std::vector<fm::Value> m;
+  for (const char* t : types) m.push_back(fm::objWith(dev::ModulatorsView::modNew(t, "tips-fx"), fm::key("id"), fm::Value::str("tips-m" + std::to_string(m.size() + 1))));
+  S->setTrackDevices(kDrums, "mods", fm::makeArr(std::move(m)), false);
+  A.edited(false);
+  fm::ObjBuilder v;
+  v.set(fm::key("open"), fm::Value::boolean(true));
+  v.set(fm::key("ed"), fm::Value::str("tips-m1"));
+  S->setViewValue("devMods", fm::objWith(fm::emptyObj(), fm::key(S->tracks[kDrums].id + "/tips-fx"), v.build()));
+  openTied(A);
 }
 dev::ModulatorsView* openMod(Screen& A) {
   dev::DevicesDock* D = devicesOf(A);
@@ -509,6 +538,10 @@ const std::vector<Tip>& all() {
        {{P}, {0, Key::Unknown, "click Solo"}}, kMid, {},
        [](Act& a) { a.click(button(1, 1)).wait(0.6).click(button(2, 1)).wait(0.9).to(button(3, 1)).hold(P).down().up().wait(0.6).hold(0); },
        [](Screen& A) { auto& t = A.song()->tracks; return !t[1].solo && t[2].solo && t[3].solo; }, "track.soloOther"},
+      {"track.type", "Tracks", "Type a value", "Click the number of a slider, dial or fader and type. {Mod}-click does it anywhere on the control.",
+       {{0, Key::Unknown, "click the number"}}, kMid, {},
+       [](Act& a) { a.to([](Screen& A) { const SkRect r = A.headers()->volRect(kBass); return inWin(A.headers(), r.centerX(), r.centerY()); }).down().up().wait(1.6).run([](Screen& A) { gHeard = ui::typingOver(A.headers()); if (gHeard) { TextEvent t; t.utf8 = "-6"; A.window()->text(t); } }).wait(0.9).key(Key::Enter, 0, [](Screen& A) { A.window()->key({true, false, Key::Enter, 0}); }); },
+       [](Screen& A) { return std::exchange(gHeard, false) && std::fabs(A.song()->tracks[kBass].vol - 0.501) < 0.01; }},
       {"track.together", "Tracks", "Volume and pan of several tracks", "Select tracks, then move the volume or pan of one: the others go along and keep their distance.",
        {{kShift}, {0, Key::Unknown, "click tracks, then drag one volume"}}, kMid, {},
        [](Act& a) { a.click(header(1)).hold(kShift).click(header(3)).hold(0).to(volume(2, 0.75f)).drag(volume(2, 0.35f), 1.6); },
@@ -557,6 +590,20 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
+      {"fx.corner", "Tracks", "Let an effect touch only a part of the sound", "Right-click the Gain in a device's corner: cut the bass out of the effect, or let it work on the sides only.",
+       {{0, Key::Unknown, "right-click the numbers in the corner"}}, kStage,
+       [](Screen& A) {
+         if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+         A.edited(false);
+         openTied(A);
+       },
+       [](Act& a) {
+         auto numbers = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p ? p->gain()->winRect().center() : A.window()->pointerPos(); };
+         auto edge = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::CornerCard* c = D ? D->cornerCard() : nullptr; return c ? inWin(c->picture(), 20, 32) : A.window()->pointerPos(); };
+         a.wait(0.4).to(numbers).down(1, 1).up().wait(0.7).to(edge).drag(moved(70, 0), 1.3).wait(0.6);
+         a.click([](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::CornerCard* c = D ? D->cornerCard() : nullptr; return c ? c->part("2") : A.window()->pointerPos(); }).wait(1.4);
+       },
+       [](Screen& A) { const fm::Value p = A.song()->trackValue(kDrums).get("fx").at(A.song()->trackValue(kDrums).get("fx").size() - 1).get("p"); return p.get("olc").num() > 40 && p.get("oms").num() == 2; }},
       // ---- modulators
       {"mod.onMod", "Modulators", "Let one modulator move another", "Click Map on a modulator, then a dial of another one: from now on it moves that dial.",
        {{0, Key::Unknown, "click Map, then a dial"}}, kDevices, [](Screen& A) { openModulators(A, {"lfo", "lfo"}); },
@@ -587,6 +634,39 @@ const std::vector<Tip>& all() {
          a.to(onBox(0.75f, 0)).drag(moved(0, -20), 1.0).wait(0.3).to(onBox(1, 0.5f)).drag(by(4, 0), 1.0);
        },
        [](Screen& A) { return A.range.on() && is(A.range.b, 20) && song::ptsAt(curveOf(A, kDrums), 14, -1) > 0.75; }, "auto.curve"},
+      {"auto.trim", "Automation", "Turn a whole automation up or down", "The fader under a lane's name moves the whole line. Click its number to type, double-click the fader for 0.",
+       {{0, Key::Unknown, "drag the fader in the lane's header"}}, kMid,
+       [](Screen& A) { curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}}); },
+       [](Act& a) { a.to(onTrim(kDrums, 0.35f)).drag(moved(40, 0), 1.2).wait(0.5).drag(moved(-60, 0), 1.4); },
+       [](Screen& A) { return trimOf(A, kDrums) < -0.5 && song::ptsAt(curveOf(A, kDrums), 12, -1) < 0.61; }},
+      {"auto.trimLine", "Automation", "Turn it up or down only in one place", "Drag the faint yellow line in a lane: it bends there, and the automation goes along.",
+       {{0, Key::Unknown, "drag the faint yellow line"}}, kMid,
+       [](Screen& A) { curve(A, kDrums, {{0, 0.35}, {24, 0.35}}); },
+       [](Act& a) { a.to(onTrimLine(kDrums, 10)).drag(moved(0, 24), 1.3); },
+       [](Screen& A) { return A.timeline()->hand().trimAt("t:" + A.song()->tracks[kDrums].id + ":vol").dots.size() >= 2 && song::ptsAt(curveOf(A, kDrums), 10, -1) < 0.3; }},
+      {"auto.trimHead", "Automation", "Set the value at the playhead", "Drag the line beside the playhead: the whole automation goes along, and so does the lane's fader.",
+       {{0, Key::Unknown, "drag beside the playhead's dot"}}, kMid,
+       [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {8, 0.4}, {12, 0.6}, {24, 0.45}}); A.locate(8); },
+       [](Act& a) { a.to([](Screen& A) { SkPoint p = onLane(kDrums, 8, 0.4)(A); p.fX += 13; return p; }).drag(moved(0, -20), 1.3); },
+       [](Screen& A) { return trimOf(A, kDrums) > 0.5 && song::ptsAt(curveOf(A, kDrums), 8, -1) > 0.5; }},
+      {"auto.range", "Automation", "Move what the Automation editor works on", "The bar over the lane is its range: drag it along or pull its ends. On the playhead it stays with the playhead.",
+       {{0, Key::Unknown, "drag the bar over the lane"}}, kWide,
+       [](Screen& A) {
+         curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}});
+         A.locate(8);
+         A.openAutoEditor(kDrums, 0, "");
+         if (A.autoEd) { A.autoEd->setRange(ui::AutoEditor::Range::Free); A.autoEd->r0 = 6; A.autoEd->r1 = 20; A.autoEd->lookAt(); A.autoEd->r0 = 12; A.autoEd->r1 = 18; A.autoEd->pickShape("sine"); }  // in view from before the playhead on
+       },
+       [](Act& a) { a.wait(0.4).to(onEdRange(0.5f)).drag(by(-4, 0), 1.4).wait(0.4).to(onEdRange(1, -4)).drag(by(-2, 0), 1.0); },
+       [](Screen& A) { return A.autoEd && is(A.autoEd->r0, 8) && is(A.autoEd->r1, 12) && A.autoEd->range() == ui::AutoEditor::Range::Bars; }},
+      {"auto.bend", "Automation", "Bend a curve like an equalizer", "In the Automation editor press on Bend, under the lane, and pull the dot up or down. The wheel makes it wider or narrower.",
+       {{0, Key::Unknown, "pull dots in the Bend band"}}, kWide,
+       [](Screen& A) {
+         curve(A, kDrums, {{0, 0.45}, {24, 0.45}});
+         A.openAutoEditor(kDrums, 0, "");
+       },
+       [](Act& a) { a.wait(0.4).to(onBend(0.3f)).drag(moved(0, -20), 1.0).wait(0.3).to(onBend(0.7f)).drag(moved(0, 18), 1.0); },
+       [](Screen& A) { return A.autoEd && A.autoEd->bends.size() == 2 && A.autoEd->bends[0].amt > 0.4 && A.autoEd->bends[1].amt < -0.4; }},
       {"auto.random", "Automation", "Let a dot change by itself", "Hold {Mod} and {Alt} and drag a dot up or down: every time the song passes, it picks another value in that range.",
        {{P}, {kAlt}, {0, Key::Unknown, "drag a dot up or down"}}, kMid,
        [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {8, 0.5}, {16, 0.5}, {24, 0.5}}); },
@@ -646,6 +726,57 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("song key number")).drag(moved(0, -42), 1.6).wait(0.8).drag(moved(0, -28), 1.2); },
        [](Screen& A) { return song::keyMoved(A.song()->value()) == 5; }, "song.key"},
+      // ---- the marquee (arrange/range_box.h)
+      {"marquee.transform", "Marquee", "Transform it like a picture", "Press {Mod} T: handles. Sides stretch it, top and bottom make it stronger or weaker, corners tilt it.",
+       {{P, Key::T}, {0, Key::Unknown, "pull a handle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {24, 0.4}}); marquee(A); },
+       [](Act& a) {
+         a.to(clip(kDrums, 0, 0, 0.6f, 2)).drag(onLane(kDrums, 8, 0.3), 1.0).wait(0.2).key(Key::T, P, [](Screen& A) { A.box()->toggle(); }).wait(0.3);
+         a.to(onRange(1, 0.5f)).drag(by(4, 0), 1.0).wait(0.2).to(onRange(0.25f, 0)).drag(moved(0, 24), 1.0);
+       },
+       [](Screen& A) { return A.range.on() && is(A.range.b, 12) && A.box()->shape().strength() < 0.95; }, "range.transform"},
+      {"marquee.slant", "Marquee", "Slant it", "Hold {Mod} on a side: one end up, the other down. The top or bottom leans sideways, a corner squeezes its end.",
+       {{P}, {0, Key::Unknown, "pull a side"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {4, 0.65}, {8, 0.5}, {12, 0.65}, {16, 0.5}, {24, 0.5}}); marquee(A); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 2, 0.8)).drag(onLane(kDrums, 14, 0.3), 1.0).wait(0.3);
+         a.to(onBox(1, 0.5f)).hold(P).drag(moved(0, -22), 1.2).hold(0).wait(0.3).to(onBox(0.25f, 0)).hold(P).drag(by(2, 0), 1.0).hold(0);
+       },
+       [](Screen& A) { return A.range.on() && A.box()->shape().slant > 0.1 && A.box()->shape().leanT > 0.5; }, "range.transform"},
+      {"marquee.bend", "Marquee", "Bend it, or move its middle", "Pull the middle dot up or down: a bend. Sideways: the middle comes earlier or later, the ends stay.",
+       {{0, Key::Unknown, "pull the dot in the middle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {4, 0.6}, {8, 0.5}, {12, 0.6}, {16, 0.5}, {24, 0.5}}); marquee(A); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 2, 0.8)).drag(onLane(kDrums, 14, 0.3), 1.0).wait(0.3);
+         a.to(onBox(0.5f, 0.5f)).drag(moved(0, -24), 1.1).wait(0.4).to(onBox(0.5f, 0.5f)).drag(by(2, 0), 1.1);
+       },
+       [](Screen& A) { return A.range.on() && A.box()->shape().bend > 0.1 && A.box()->shape().mid > 0.55; }, "range.transform"},
+      {"marquee.move", "Marquee", "Move it while you draw", "Keep the button down and hold Space: it moves as it is. Let go of Space and it grows again.",
+       {{0, Key::Space}, {0, Key::Unknown, "while you draw"}}, kMid, [](Screen& A) { marquee(A); },
+       [](Act& a) {
+         a.to(clip(kDrums, 0, 0.1f, 0.6f)).down().to(clip(kGuitar, 0, 0.4f, 0.6f), 0.9).keep(Key::Space, 0, [](Screen& A) { A.timeline()->hold(true); }).to(clip(kGuitar, 0, 0.7f, 0.6f), 0.9);
+         a.let([](Screen& A) { A.timeline()->hold(false); }).to(clip(kGuitar, 0, 0.9f, 0.6f), 0.7).up();
+       },
+       [](Screen& A) { return A.range.on() && A.range.a > 1.5; }},
+      {"marquee.phrase", "Marquee", "Take a whole phrase", "Double-click a sound, a melody or a curve with the Marquee tool: it goes from one silence to the next.",
+       {{0, Key::Num2}, {0, Key::Unknown, "double-click"}}, kMid, {},
+       [](Act& a) { a.key(Key::Num2, 0, marquee).click(clip(kVocal, 0, 0.3f, 0.6f), 2); },
+       [](Screen& A) { return A.range.on() && A.range.b - A.range.a > 0.3 && A.range.b - A.range.a < clipOf(A, kVocal, 0).len - 0.5; }, "tool.range"},
+      {"marquee.all", "Marquee", "All tracks at once", "Drag in the thin strip along the top, right under the bar numbers: the marquee takes every track.",
+       {{0, Key::Unknown, "drag in the strip"}}, kMid, [](Screen& A) { marquee(A); },
+       [](Act& a) { a.to(onStrip(2)).drag(onStrip(8), 1.4); },
+       [](Screen& A) { return A.range.on() && A.rangeRows().size() >= A.song()->tracks.size() - 1; }},
+      {"marquee.lasso", "Marquee", "Take single dots or notes", "The Lasso is in the tools menu. Draw round some dots or notes: only they get the handles.",
+       {{0, Key::Unknown, "draw round them"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {6, 0.55}, {8, 0.7}, {12, 0.4}, {24, 0.4}}); A.setTool(Screen::Tool::Lasso); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 3, 0.6)).down().to(onLane(kDrums, 4, 0.9), 0.4).to(onLane(kDrums, 8.5, 0.9), 0.6).to(onLane(kDrums, 9, 0.62), 0.4).to(onLane(kDrums, 6, 0.42), 0.5).to(onLane(kDrums, 3.2, 0.58), 0.5).up().wait(0.3);
+         a.to(onBox(1, 0.5f)).drag(by(3, 0), 1.1);
+       },
+       [](Screen& A) { auto& p = curveOf(A, kDrums); return p.size() == 6 && p[1].b > 3.9 && p[1].b < 4.1 && p[3].b + p[4].b > 22.5; }, "tool.lasso"},
+      {"marquee.again", "Marquee", "Copy and change again", "Change a marquee, then press {Alt} D: a copy behind it, changed once more. Each press goes one step further.",
+       {{kAlt, Key::D}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.3}, {1, 0.8}, {2, 0.3}, {24, 0.3}}); A.setRange({0, 2, A.song()->tracks[kDrums].id + "|p:t:" + A.song()->tracks[kDrums].id + ":vol", A.song()->tracks[kDrums].id + "|p:t:" + A.song()->tracks[kDrums].id + ":vol"}); },
+       [](Act& a) {
+         a.to(onBox(0.75f, 0)).drag(moved(0, 14), 0.9).wait(0.3);
+         for (int i = 0; i < 3; ++i) a.key(Key::D, kAlt, [](Screen& A) { A.box()->again(); }).wait(0.4);
+       },
+       [](Screen& A) { return A.range.on() && is(A.range.a, 6); }, "range.again"},
       // ---- time
       {"time.range", "Time", "Select time over several tracks", "Hold {Mod} and drag with the right button. Copy, cut, mute and delete then work on just that part.",
        {{P}, {0, Key::Unknown, "drag with the right button"}}, kMid, {},

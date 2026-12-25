@@ -1617,6 +1617,7 @@ class DeviceLayer : public View {  // a plug-in's device panel as a floating lay
     View* bar = add<View>();
     bar->row();
     addWinTab(this, bar, x.name);
+    setGlass("plugin");
     dev = add<PluginDevice>(h, x);
   }
   PluginDevice* dev;

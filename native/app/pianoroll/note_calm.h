@@ -10,6 +10,7 @@ namespace fn::ui {
 
 // Settings > Look > Note editor (look.noteContrast): 0 Soft (the standard), 1 Medium, 2 Strong
 extern int noteContrast;
+SkColor solidBody(const Theme& th);  // the note window's body where it is not glass: under the notes and the boxes
 
 struct CalmNotes {
   SkColor body0, body1;   // a note's fill at velocity 0 and 1

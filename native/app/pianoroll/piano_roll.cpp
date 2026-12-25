@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 10): the piano roll (see piano_roll.h).
 #include "core/ui/materials.h"
+#include "core/ui/glass_windows.h"
 #include "pianoroll/clip_tabs.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/select_box.h"
@@ -991,7 +992,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (pic) bright = drawClipBack(c, x);
   else {
     fGround = calmGround(th.lk ? th.clipCol(fR->color) : fR->color, th.light);
-    c->drawRect(SkRect::MakeLTRB(KEYW, RUL, W, gb), fillP(withAlpha(fGround, onGlass ? 0.5f : 0.92f)));
+    c->drawRect(SkRect::MakeLTRB(KEYW, RUL, W, gb), fillP(withAlpha(fGround, texturesOn && fullGlass("notes") ? 0.5f : 0.92f)));
   }
   const bool dark = pic ? !bright : !th.light;
   const SkColor line = dark ? SK_ColorWHITE : SK_ColorBLACK;

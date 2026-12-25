@@ -1,5 +1,6 @@
 // Fortuan Native: automation by hand. See lane_hand.h.
 #include "arrange/lane_hand.h"
+#include "arrange/range_box.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +47,7 @@ LaneHand::Place LaneHand::place(int ti, int li) const {
   P.L = &S->tracks[ti].lanes[li];
   P.param = P.L->param;
   P.top = fS->laneTop(ti, li) - fS->view().y0;
-  P.h = fS->view().laneH;
+  P.h = fS->laneHeight(ti, li);
   return P;
 }
 LaneHand::Place LaneHand::place(const std::string& track, const std::string& key) const {
@@ -353,11 +354,11 @@ int LaneHand::bendAt(const Line& l, const Place& P, SkPoint p) const {
   return std::hypot(x - p.x(), y - p.y()) < kBendHit ? i : -1;
 }
 
-// the trim handle: just left of the line's first dot when there is room, else inside, off the dots and near the middle of the
+// a clip envelope's trim handle: just left of the line's first dot when there is room, else inside, off the dots and near the middle of the
 // line's height (with dots selected: theirs). Worked out from song positions, only for the line under the pointer.
 SkRect LaneHand::handleRect(const Line& l, const Place& P) const {
   const std::vector<Pt>* q = points(l);
-  if (!q || q->empty() || !P.L || P.h < 30 || dotA() < 0.15f) return SkRect::MakeEmpty();
+  if (!q || q->empty() || !P.L || P.param || P.h < 30 || dotA() < 0.15f) return SkRect::MakeEmpty();
   if (fG == G::Trim) return fHandle0;
   double lo, hi;
   range(l, lo, hi);
@@ -404,6 +405,8 @@ bool LaneHand::onDot(SkPoint p, const ArrHit& h) const {
 }
 
 void LaneHand::hover(SkPoint p, const ArrHit& h) {
+  fTrimP = p;
+  trimHover(p, h);
   Line l;
   if (h.zone == ArrHit::Lane) l = lineAt(place(h.track, h.lane), beatAt(p.x()), false);
   if (h.zone == ArrHit::Lane && !l.ok()) {  // the handle of the next envelope may reach a little to the left
@@ -483,6 +486,7 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
       }
     }
   }
+  if (P.param && !fNoTrim && trimPress(e, p, P, l0)) return;
   Line l = l0;
   // the trim handle can sit a little outside its line
   for (const Line& c : {l, fHover}) {
@@ -552,7 +556,7 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
   const int seg = segAt(l, P, p, kLineHit);
   if (seg >= 0 && (e.mods & kPrimary)) { fIdx = seg; fG = G::BendKey; return; }
   if (e.mods & kAlt) {
-    if (seg >= 0) { fIdx = seg; fG = G::Seg; } else if (!fPts0.empty()) startTrim();
+    if (seg >= 0) { fIdx = seg; fG = G::Seg; } else if (P.param && trimHold(P.track, P.lane)) { fTrimV0 = song::ptsAt(fPts0, beat, 0); fTrimSpan = std::max(1.f, P.h - 8); fG = G::Lift; } else if (!fPts0.empty()) startTrim();
     return;
   }
   // more than 24 pt left of a parameter lane's first dot the lane is background
@@ -564,29 +568,51 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
 
 // ================================================================================================ dragging
 
-// the pencil: what lies under the stroke goes, a dot every 4 points follows the pointer
+// the pencil: what lies under the stroke goes, and the line is a few bent lines from the start. fRaw keeps the hand's own trail
+// (a dot every 4 points). Only the line being drawn is fitted again; the dots behind it stay where they are.
 void LaneHand::paintTo(double b, double v) {
   double lo, hi;
   range(fLine, lo, hi);
   b = std::clamp(b, lo, hi);
+  auto from = [](std::vector<Pt>& q, double x) { return std::lower_bound(q.begin(), q.end(), x - 1e-9, [](const Pt& y, double z) { return y.b < z; }); };
+  auto past = [](std::vector<Pt>& q, double x) { return std::upper_bound(q.begin(), q.end(), x + 1e-9, [](double z, const Pt& y) { return z < y.b; }); };
+  const double a = std::min(fLastB, b), z = std::max(fLastB, b);
+  std::vector<Pt> N;
+  auto add = [&N](double bb, double vv) { Pt d; d.b = bb; d.v = vv; N.push_back(d); };
+  if (z - a < 1e-9) add(b, v);
+  else {
+    const int n = std::max(1, (int)std::ceil((z - a) * fS->view().ppb / 4));
+    for (int i = 0; i <= n; ++i) {
+      const double bb = i == n ? z : a + (z - a) * i / n;
+      add(bb, fLastV + (v - fLastV) * (bb - fLastB) / (b - fLastB));
+    }
+    const int dir = b > fLastB ? 1 : -1;
+    if (dir != fDir) { fDir = dir; fAnchor = fLastB; }  // the hand turned: a new line starts there
+  }
+  fRaw.insert(fRaw.erase(from(fRaw, a), past(fRaw, z)), N.begin(), N.end());
+  const bool right = fDir >= 0;
+
   std::vector<Pt> q;
   if (const std::vector<Pt>* p = points(fLine)) q = *p;
-  const double a = std::min(fLastB, b), z = std::max(fLastB, b);
-  auto i0 = std::lower_bound(q.begin(), q.end(), a - 1e-9, [](const Pt& x, double y) { return x.b < y; });
-  auto i1 = std::upper_bound(i0, q.end(), z + 1e-9, [](double y, const Pt& x) { return y < x.b; });
-  const int n = std::max(1, (int)std::ceil((z - a) * fS->view().ppb / 4));
-  std::vector<Pt> N;
-  if (z - a < 1e-9) { Pt d; d.b = b; d.v = v; N.push_back(d); }
-  else
-    for (int i = 0; i <= n; ++i) {
-      Pt d;
-      const double t = (double)i / n, bb = a + (z - a) * t;
-      d.b = bb;
-      d.v = fLastV + (v - fLastV) * (bb - fLastB) / (b - fLastB);
-      N.push_back(d);
-    }
-  const auto at = q.erase(i0, i1);
-  q.insert(at, N.begin(), N.end());
+  // going back over the stroke cuts one of its lines: what is left of it, up to its next dot, is fitted again too
+  double farEnd = b;
+  if (right && b < fHi - 1e-9) { if (auto i = past(q, b); i != q.end()) farEnd = std::min(i->b, fHi); }
+  else if (!right && b > fLo + 1e-9) { if (auto i = from(q, b); i != q.begin()) farEnd = std::max((i - 1)->b, fLo); }
+  auto fit = [&](double x, double y, bool fromRight) { return song::fitFrom(std::vector<Pt>(from(fRaw, x), past(fRaw, y)), fromRight, kFitTol); };
+  std::vector<Pt> L = fit(std::min(fAnchor, b), std::max(fAnchor, b), !right);
+  if (L.size() > 2) fAnchor = right ? L[L.size() - 2].b : L[1].b;
+  double l = L.front().b, r = L.back().b;
+  if (std::fabs(farEnd - b) > 1e-9) {  // both lists have the pointer's dot
+    std::vector<Pt> R = fit(std::min(farEnd, b), std::max(farEnd, b), right);
+    if (!right) std::swap(L, R);
+    L.pop_back();
+    L.insert(L.end(), R.begin(), R.end());
+    l = std::min(l, farEnd);
+    r = std::max(r, farEnd);
+  }
+  const auto i0 = from(q, l), i1 = past(q, r);
+  if (i1 != i0 && std::fabs((i1 - 1)->b - r) < 1e-9) { L.back().c = (i1 - 1)->c; L.back().s = (i1 - 1)->s; }  // the line after it stays
+  q.insert(q.erase(i0, i1), L.begin(), L.end());
   put(fLine, std::move(q));
   fLastB = b;
   fLastV = v;
@@ -599,6 +625,7 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
   if (!P.L) return;
   const double v = vOf(p.y(), P.top, P.h, P.param), b = beatAt(p.x()) - fOrg;
   const float span = std::max(1.f, P.h - inset(P.param) - 8);
+  if (fG == G::TrimWait) trimStart(p);
   switch (fG) {
     case G::Paint: {
       if (fLo <= fHi && fTip != "paint") {  // the stroke starts where the button went down
@@ -607,7 +634,9 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
         range(fLine, lo, hi);
         fLastB = std::clamp(beatAt(fP0.x()) - fOrg, lo, hi);
         fLastV = vOf(fP0.y(), P.top, P.h, P.param);
-        fLo = fHi = fLastB;
+        fLo = fHi = fAnchor = fLastB;
+        fDir = 0;
+        fRaw.clear();
       }
       paintTo(b, v);
       return;
@@ -702,8 +731,9 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
       boxSelect();
       return;
     }
-    case G::Shape: boxDrag(e, p); return;
     case G::Random: randomDrag(p); return;
+    case G::Lift:
+    case G::TrimDot: trimDrag(e, p); return;
     case G::Env:
     case G::Edge: envDrag(e, p); return;
     default: return;
@@ -887,8 +917,8 @@ void LaneHand::envDrag(const PointerEvent& e, SkPoint p) {
   fLand.s = s;
   fLand.e = z;
   const Place P = place(t.id, fHeld.key);
-  const float top = P.L ? P.top : fS->rowTop(row) - fS->view().y0 + fS->rowHeight(row) - fS->view().laneH;
-  const SkRect r = SkRect::MakeLTRB(xOf(s), top, xOf(z), top + fS->view().laneH);
+  const float top = P.L ? P.top : fS->rowTop(row) - fS->view().y0 + fS->rowHeight(row) - fS->view().laneH, high = P.L ? P.h : fS->view().laneH;
+  const SkRect r = SkRect::MakeLTRB(xOf(s), top, xOf(z), top + high);
   fT->invalidate(unite(fLand.r, r).makeOutset(3, 3));
   fLand.r = r;
 }
@@ -940,6 +970,7 @@ void LaneHand::envDrop(const PointerEvent&) {
 
 void LaneHand::release(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->song();
+  if (fG == G::TrimWait) trimStart(fP0);  // a click on the trim line: a dot
   const G g = fG;
   const bool moved = fMoved;
   const Place P = place(fPT, fPK);
@@ -963,8 +994,7 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
         select(fLine, {i});
         return;
       }
-      if (const std::vector<Pt>* q = points(fLine)) put(fLine, song::fitPts(*q, fLo - 1e-4, fHi + 1e-4, kFitTol));
-      commit(fLine, "Draw automation");
+      commit(fLine, "Draw automation");  // as it was drawn: nothing moves on release
       return;
     }
     case G::Dots:
@@ -988,7 +1018,8 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
       if (P.L) touch(fPT, fPK);
       return;
     }
-    case G::Shape: boxDrop(); return;
+    case G::Lift:
+    case G::TrimDot: trimDrop(g == G::Lift ? "Trim automation" : "Trim line"); return;
     case G::Random:
       if (moved) { const std::vector<int> d = fTrIdx; commit(fLine, "Random range"); select(fLine, d); }
       fTrIdx.clear();
@@ -1024,6 +1055,10 @@ void LaneHand::rightClick(const PointerEvent& e, SkPoint p) {
   if (!P.L || !fT->window()) return;
   const SkRect wr = fT->winRect();
   const SkPoint at{wr.left() + p.x(), wr.top() + p.y()};
+  if (const TrimHit t = trimHit(P.track, P.lane, p); t.what == TrimHit::Dot) {
+    if (trimHold(P.track, P.lane)) trimDelete(t.dot);
+    return;
+  }
   const Line l = lineAt(P, beatAt(p.x()), false);
   if (l.ok()) {
     const int dot = dotAt(l, P, p, 9);
@@ -1482,6 +1517,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
+  drawTrim(c, x, ti, li, y, h);  // behind the line
   auto line = [&](const std::vector<Pt>& p, double o, double lo, double hi, SkColor k, const std::vector<int>* sel, bool diamonds) {
     if (p.empty()) return;
     const double A = std::max(lo, b0 - 1), B = std::min(hi, b1 + 1);
@@ -1687,8 +1723,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
 void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   if (!fBox.isEmpty()) {
-    c->drawRect(fBox, fillP(withAlpha(th.accent, 0.12f)));
-    c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(th.accent, 0.8f)));
+    RangeBox::pickBox(c, x, fBox);
     if (fBox.width() >= 60 && fBox.height() >= 14) textAt(c, x, fBoxEnv ? "Envelopes" : "Dots", fBox.left() + 5, fBox.top() + 12, 10, th.ink);
   }
   drawTip(c, x);

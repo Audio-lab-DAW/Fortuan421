@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "arrange/range_box.h"
 #include "arrange/lane_hand.h"
 #include "arrange/frame_bars.h"
 #include "clips/clips.h"
@@ -81,7 +82,12 @@ namespace ui {
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
-  if (fHand->active()) return fHand->sideways() ? Cursor::Stretch : fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
+  if (const int g = fS->box()->held() ? fS->box()->held() : fS->range.on() && fG == G::None && !fHand->active() ? fS->box()->part(p) : 0) {
+    const bool cmd = mods & kPrimary, side = g == RangeBox::Left || g == RangeBox::Right, edge = g == RangeBox::Top || g == RangeBox::Bottom;
+    if (g == RangeBox::Mid) return Cursor::Move;
+    return side ? (cmd ? Cursor::SizeV : Cursor::Stretch) : edge && cmd ? Cursor::SizeH : Cursor::SizeV;
+  }
+  if (fHand->active()) return fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
@@ -91,7 +97,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Blend: return fBlendZone == ArrHit::Blend || fBlendZone == ArrHit::BlendCurve ? Cursor::Curve : Cursor::SizeH;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;
-    case G::Marquee: case G::ZoomBox: return Cursor::Cross;
+    case G::Marquee: case G::Lasso: case G::ZoomBox: return Cursor::Cross;
     case G::Hear: return Cursor::Point;
     case G::Scrub: return Cursor::SizeH;
     case G::Chop: return Cursor::SizeV;
@@ -102,18 +108,17 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (const int i = fS->moreLit(); i >= 0) mods &= ~fS->moreTools()[(size_t)i].on.mods;  // these keys only call the tool
   if (fS->chopDrag) return Cursor::SizeV;
   if (fS->zoomKey || fS->zoomOnce) return Cursor::Cross;
-  if (fS->range.on())
-    if (const int part = fHand->boxPart(p)) return part & 3 ? Cursor::SizeV : Cursor::Stretch;
   if (fRangeStr) return Cursor::Stretch;
   if (fS->range.on() && !fS->rangeNarrow() && stretchKey(mods) && (rangeZone(p) & 6)) return Cursor::Stretch;  // the range's edge
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && fHand->trimHit(h.track, h.lane, p).what) return Cursor::SizeV;
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
   const bool added = fS->moreLit() >= 0 && tool != ArrangeScreen::Tool::Pointer;
   if (!added && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) return Cursor::SizeH;  // the playhead can be grabbed
   if (tool == ArrangeScreen::Tool::Listen) return h.zone == ArrHit::None ? Cursor::SizeH : Cursor::Point;
   if (tool == ArrangeScreen::Tool::Pencil) return Cursor::Pen;
-  if (tool == ArrangeScreen::Tool::Marquee) return Cursor::Cross;
+  if (tool == ArrangeScreen::Tool::Marquee || tool == ArrangeScreen::Tool::Lasso) return Cursor::Cross;
   if (h.zone == ArrHit::None) return added && tool == ArrangeScreen::Tool::Scissors ? Cursor::Scissors : Cursor::Grab;  // empty room: drag to move around
   if (tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
   if (tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;
@@ -137,10 +142,12 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   if (fDragTrack >= 0 && fMoved) return Cursor::Grabbing;
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return Cursor::SizeH;
-  for (int i : {2, 3, 4, 6, 7}) if (in(masterRect(i))) return Cursor::Point;
+  for (int i : {2, 3, 4, 6, 7, 8, 9}) if (in(masterRect(i))) return Cursor::Point;
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
+  if (fTrimT >= 0) return Cursor::SizeH;
+  if (lane >= 0 && in(trimRect(t, lane))) return in(trimNumber(t, lane)) ? Cursor::Text : Cursor::SizeH;
   if (lane >= 0) return in(laneButton(t, lane, 0).makeOutset(2, 2)) || in(laneButton(t, lane, 1).makeOutset(2, 2)) ? Cursor::Point : Cursor::None;
   if (buttonAt(t, p) >= 0 || versionAt(t, p) >= 0) return Cursor::Point;
   if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return Cursor::Point;
@@ -226,14 +233,15 @@ Cursor ClipsCanvas::cursorAt(SkPoint p, uint32_t) const {
 
 namespace dev {
 
-// ---- the devices' channel strip
+// ---- the channel panel beside the devices
 
 Cursor TrackStrip::cursorAt(SkPoint p, uint32_t) const {
+  if (fDrag == None && dotAt(p) != None) return Cursor::Point;
   switch (fDrag != None ? (Part)fDrag : partAt(p)) {
     case None: return Cursor::None;
+    case Loud: return Cursor::Arrow;
     case Fader: case Readout: return Cursor::SizeV;
-    case Pan: case Gain: case Width: return Cursor::SizeH;
-    case BassMono: case A: case B: case AtoB: return Cursor::Arrow;  // not connected yet
+    case Pan: case Gain: case Width: case BassMono: case Send0: case Send1: return Cursor::SizeH;
     default: return Cursor::Point;
   }
 }

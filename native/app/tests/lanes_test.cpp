@@ -10,6 +10,7 @@
 #include <string>
 #include <tuple>
 
+#include "arrange/range_box.h"
 #include "arrange/lane_hand.h"
 #include "arrange/lane_list.h"
 #include "core/app_core.h"
@@ -273,15 +274,26 @@ int main(int argc, char** argv) {
     size_t s0 = steps();
     press(X(4), Y(0.5));
     rec = true;
-    for (int i = 1; i <= 160; ++i) { const double b = 4 + i * 0.4; move(X(b), Y(0.5 + 0.4 * std::sin((b - 4) / 64 * 2 * 3.14159265))); }
+    size_t most = 0, stayed = 0, seen = 0;
+    std::vector<Pt> last;
+    for (int i = 1; i <= 160; ++i) {
+      const double b = 4 + i * 0.4;
+      move(X(b), Y(0.5 + 0.4 * std::sin((b - 4) / 64 * 2 * 3.14159265)));
+      const auto now = pts();
+      most = std::max(most, now.size());
+      for (size_t k = 0; k + 2 < last.size(); ++k) { ++seen; stayed += k < now.size() && now[k].b == last[k].b && now[k].v == last[k].v; }
+      last = now;
+    }
     rec = false;
-    const size_t raw = pts().size();
     release(X(68), Y(0.5));
     const auto p = pts();
+    check(most <= 16, "the line is simple while it is drawn: never more than " + std::to_string(most) + " dots");
+    check(seen > 0 && stayed == seen, "the dots behind the pencil stay where they are (" + std::to_string(seen - stayed) + " moved)");
+    check(p.size() == last.size() && say(p) == say(last), "letting go changes nothing " + say(p));
     double worst = 0;
     for (double b = 6; b < 67; b += 0.5) worst = std::max(worst, std::fabs(song::ptsAt(p, b, 0) - (0.5 + 0.4 * std::sin((b - 4) / 64 * 2 * 3.14159265))));
     check(worst < 0.05, "the pencil follows the hand along a wave (off by " + n2(worst) + " at most)");
-    check(p.size() >= 4 && p.size() < raw / 3, "the drawn line is thinned on release: " + std::to_string(raw) + " to " + std::to_string(p.size()) + " dots");
+    check(p.size() >= 4, "a wave keeps its dots (" + std::to_string(p.size()) + ")");
     check(steps() == s0 + 1, "a stroke is one undo step (" + std::to_string(steps() - s0) + ")");
     std::sort(ms.begin(), ms.end());
     std::sort(share.begin(), share.end());
@@ -294,6 +306,32 @@ int main(int argc, char** argv) {
     check(about(song::ptsAt(pts(), 25, 0), 0.1) && about(song::ptsAt(pts(), 40, 0), 0.5 + 0.4 * std::sin(36 / 64.0 * 2 * 3.14159265), 0.05), "drawing over a part replaces that part only");
     A->undo(); A->undo();
     check(pts().empty(), "undo takes the strokes back");
+    // to the left, then back to the right over a part of it: the last pass counts there, the rest of the first one stays
+    auto w1 = [](double b) { return 0.5 + 0.4 * std::sin((b - 4) / 64 * 2 * 3.14159265); };
+    auto w2 = [](double b) { return 0.3 + 0.2 * std::cos((b - 4) / 20 * 2 * 3.14159265); };
+    s0 = steps();
+    press(X(68), Y(w1(68)));
+    most = 0;
+    for (int i = 159; i >= 0; --i) { const double b = 4 + i * 0.4; move(X(b), Y(w1(b))); most = std::max(most, pts().size()); }
+    worst = 0;
+    for (double b = 5; b < 67; b += 0.25) worst = std::max(worst, std::fabs(song::ptsAt(pts(), b, 0) - w1(b)));
+    check(most <= 16 && worst < 0.05, "drawing to the left is as simple (" + std::to_string(most) + " dots, off by " + n2(worst) + ")");
+    double off = 0;
+    for (int i = 1; i <= 75; ++i) {
+      const double b = 4 + i * 0.4;
+      move(X(b), Y(w2(b)));
+      most = std::max(most, pts().size());
+      for (double t = b + 1; t < 67; t += 0.5) off = std::max(off, std::fabs(song::ptsAt(pts(), t, 0) - w1(t)));
+    }
+    worst = 0;
+    for (double b = 6; b < 33; b += 0.25) worst = std::max(worst, std::fabs(song::ptsAt(pts(), b, 0) - w2(b)));
+    check(worst < 0.05 && off < 0.05 && most <= 30, "drawing back over it replaces only what is passed (" + n2(worst) + ", ahead " + n2(off) + ", " + std::to_string(most) + " dots)");
+    release(X(34), Y(w2(34)));
+    bool sorted = true;
+    { const auto r = pts(); for (size_t i = 1; i < r.size(); ++i) sorted = sorted && r[i].b >= r[i - 1].b; }
+    check(sorted && steps() == s0 + 1, "still one undo step, its dots in order");
+    A->undo();
+    check(pts().empty(), "undo takes that stroke back too");
   }
   // ================================================================ dots
   {
@@ -404,36 +442,11 @@ int main(int argc, char** argv) {
     click(X(6), Y(0.6), 1);
     pick("S-curve");
     check(pts()[0].s == "sc" && steps() == s0 + 1, "a click keeps the shape: one undo step (" + pts()[0].s + ")");
+    // a whole parameter lane goes up and down with its trim (tests/trim_test.cpp), not with a handle
     set({{4, 0.4}, {10, 0.8}, {20, 0.5}});
     move(X(6), Y(0.2));
     SkPoint at;
-    const bool shown = hand.handleAt(pad, lane(key), &at);
-    check(shown, "the trim handle shows on the line under the pointer");
-    shot("trim");
-    if (shown) {
-      const float hx = tw.left() + at.x(), hy = tw.top() + at.y();
-      drag(hx, hy, hx, hy - 0.1f * (A->view().laneH - 8));
-      p = pts();
-      check(about(p[0].v, 0.5) && about(p[1].v, 0.9) && about(p[2].v, 0.6), "the handle moves the whole line " + say(p));
-      move(X(6), Y(0.2));
-      hand.handleAt(pad, lane(key), &at);  // it went along with the line
-      drag(tw.left() + at.x(), tw.top() + at.y(), tw.left() + at.x(), tw.top() + at.y() - 300);
-      check(about(pts()[0].v, 1) && about(pts()[2].v, 1), "pushed against the top it is flat " + say(pts()));
-      move(X(6), Y(0.2));
-      if (hand.handleAt(pad, lane(key), &at)) drag(tw.left() + at.x(), tw.top() + at.y(), tw.left() + at.x(), tw.top() + at.y() + 0.7f * (A->view().laneH - 8));
-      p = pts();
-      check(p[1].v > p[0].v + 0.2, "pulled back, its form returns " + say(p));
-    }
-    set({{4, 0.4}, {10, 0.8}, {20, 0.5}});
-    move(X(6), Y(0.2));
-    if (hand.handleAt(pad, lane(key), &at)) {
-      const float hx = tw.left() + at.x(), hy = tw.top() + at.y();
-      drag(hx, hy, hx, hy + 0.25f * (A->view().laneH - 8), 0, kShift);
-      p = pts();
-      check(about(p[1].v - p[0].v, 0.2, 0.03) && about((p[0].v + p[1].v) / 2, 0.6, 0.03), "with Shift it stretches around the middle " + say(p));
-    }
-    A->undo();
-    check(about(pts()[1].v, 0.8), "undo gives the line back");
+    check(!hand.handleAt(pad, lane(key), &at), "no trim handle on a parameter lane");
   }
   // ================================================================ clip envelopes
   {
@@ -793,10 +806,10 @@ int main(int argc, char** argv) {
     check(app.frame().cmds.run("auto.curve"), "the command opens its menu");
     pick("Stronger");
     check(about(at(12), 0.62, 0.002) && about(at(8.001), 0.38, 0.002), "Stronger " + say(pts()));
-    check(hand.boxDo("tiltUp") && at(15.9) > at(8.1) + 0.08, "Tilt up");
-    check(hand.boxDo("shorter") && about(A->range.b, 12, 0.001), "Half as long");
+    check(A->box()->doOp("tiltUp") && at(15.9) > at(8.1) + 0.08, "Tilt up");
+    check(A->box()->doOp("shorter") && about(A->range.b, 12, 0.001), "Half as long");
     A->setRange({});
-    check(!hand.boxDo("stronger"), "without a range it says what to do first");
+    check(!A->box()->doOp("stronger"), "without a range it says what to do first");
     set(hill);
     click(X(8), Y(0.4));
     click(X(16), Y(0.4), 0, kShift);

@@ -116,7 +116,7 @@ void ArrangeScreen::mapPartHand(int part, int m) {
       if (View* q = layerNamed(*w, "Mapping")) { fSong->endGesture(); w->closeLayer(q); }
       if (View* l = layerNamed(*w, kName)) { w->closeLayer(l); if (!layerNamed(*w, kLearn)) w->pressFilter = nullptr; }
     }
-    if (stageWin) stageWin->hands();
+    tellHands();
     if (onHands) onHands();
     return;
   }
@@ -136,7 +136,7 @@ void ArrangeScreen::mapPartHand(int part, int m) {
     };
   }
   static_cast<MapMarks*>(layerNamed(*w, kName))->refresh();
-  if (stageWin) stageWin->hands();
+  tellHands();
   if (onHands) onHands();
 }
 

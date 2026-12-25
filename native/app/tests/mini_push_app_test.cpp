@@ -104,6 +104,9 @@ int miniPushAppChecks(const std::string& out) {
   for (ui::View* l : app->ui().layers()) second = second || l->describe() == "Push 1";
   check(!second, "and no second Push over them");
   if (!p || !P) return gFails;
+  p->still = true;
+  wait();
+  for (int i = 0; i < 200 && p->moving(); ++i) wait(20);  // a picture that began before that still runs to its end over the pads
   int inst = 0;
   while (inst < (int)S->tracks.size() && (!hub.model().tracks()[inst].inst || hub.model().tracks()[inst].drum || S->tracks[inst].name.find("Drum") == 0)) ++inst;
   A->edited(true);
@@ -117,7 +120,7 @@ int miniPushAppChecks(const std::string& out) {
   auto winAt = [&](int x, int r) { const SkRect w = P->winRect(), c = P->cell(x, r); return SkPoint{w.left() + c.centerX(), w.top() + c.centerY()}; };
   pad(0, true);
   pad(2, true);
-  frames(2);
+  wait();
   check(P->line().find("Note") == 0 && P->line().find("C") != std::string::npos && P->line().find('\n') != std::string::npos, "the notes played stand under the pads (" + P->line().substr(P->line().find('\n') + 1) + ")");
   shot("mini-push-note");
   {
@@ -125,17 +128,18 @@ int miniPushAppChecks(const std::string& out) {
     SkPixmap pm;
     const bool ok = surf->makeImageSnapshot()->peekPixels(&pm);
     const SkColor col = ok ? pm.getColor(int((r.left() + k.centerX()) * 2), int((r.top() + k.centerY()) * 2)) : 0;
-    check(SkColorGetR(col) > 180 && SkColorGetG(col) > 180, "the pads are as bright as on the Push");
+    const int want = (int)((p->padColor(6 * 0 + 9) >> 8 & 255) * .88f);
+    check(want > 60 && std::abs((int)SkColorGetG(col) - want) < 14, "the pads are as bright as on the Push (" + std::to_string(SkColorGetG(col)) + " of " + std::to_string(want) + ")");
   }
   pad(0, false);
   pad(2, false);
-  frames(2);
+  wait();
   check(P->line().find('\n') == std::string::npos, "let go: no notes");
   auto& eng = A->engine();
   const SkPoint q = winAt(3, 7);
   mouse(PointerEvent::Move, q);
   mouse(PointerEvent::Down, q);
-  check(p->heldNotes().size() == 1 && p->pad(3) != p1::kWhite, "a click on a pad plays it and lights it on the Push");
+  check(p->heldNotes().size() == 1 && p->padLight(3).step >= 7, "a click on a pad plays it and lights it on the Push (" + std::to_string(p->heldNotes().size()) + " " + std::to_string(p->padLight(3).step) + ")");
   mouse(PointerEvent::Up, q);
   check(p->heldNotes().empty(), "letting go ends it");
   const int n0 = eng.notesOn;

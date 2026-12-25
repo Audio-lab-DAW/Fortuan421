@@ -20,6 +20,7 @@ class NoteWindow : public Box {
     fHead->row().alignItems(1).gap(6);
     fCount = fHead->add<Label>("", 1, Label::Mut);
     addWinTab(this, fHead, title, [this] { closeMe(); });
+    setGlass("notetools");
   }
   bool key(const KeyEvent& e) override {
     if (e.down && e.key == Key::Escape) { closeMe(); return true; }

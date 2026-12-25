@@ -1,4 +1,6 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
+#include "core/ui/type_value.h"
+#include "core/ui/glass_windows.h"
 #include "core/ui/win_tab.h"
 #include "mixer/blind.h"
 #include "mixer/mixer.h"
@@ -111,7 +113,7 @@ class StripsArea : public View {
   void hoverChanged() override { if (!hovered()) light(-1); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkColor ground = pageC(kSlate);
-    c->drawRect(bounds(), fillP(ground));
+    if (!fP->glassOn()) c->drawRect(bounds(), fillP(ground));
     song::Song* S = fP->song();
     const auto& st = fP->strips();
     if (!S || st.empty()) return;
@@ -243,11 +245,15 @@ const FxInfo* fxInfo(const std::string& t) {
     if (t == f.type) return &f;
   return nullptr;
 }
-std::string fxShortName(const std::string& t) {
+std::string fxBrief(const std::string& t) {
   if (const FxInfo* f = fxInfo(t)) return f->shortName;
   for (auto& [k, v] : kInstShort)
-    if (t == k) return v;
-  return t.substr(0, 7);
+    if (t == k && t != "vst3") return v;
+  return "";
+}
+std::string fxShortName(const std::string& t) {
+  const std::string s = fxBrief(t);
+  return t == "vst3" ? "VST3" : s.empty() ? t.substr(0, 7) : s;
 }
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories() {
   std::vector<std::pair<std::string, std::vector<std::string>>> o;
@@ -440,6 +446,16 @@ SkRect MixerStrip::foldRect() const {
   return SkRect::MakeXYWH(fName.left() - 1, fName.top(), 16, 16);
 }
 
+void MixerStrip::typeGain() {
+  typeOver(this, fNum, dbText(gain()), [this](const std::string& s) {
+    const TypedNumber n = readNumber(s);
+    if (!n.ok) return;
+    const double g = n.v <= -60 ? 0 : std::pow(10, std::min(n.v, 6.0) / 20);
+    fP->linkStart(fTrack);  // the selected channels move with it, as with the cap
+    setGain(g, true);
+    fP->linkMove(fTrack, g, true);
+  });
+}
 MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (in(gripRect())) return {Grip, -1};
@@ -473,7 +489,7 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   if (in(fPan)) return {Pan, -1};
   SkRect fz = fFader.makeOutset(14, 8);
   if (fP->opts.meters) fz = fNum;  // the volume is a number there
-  if (in(fz)) return {Fader, -1};
+  if (in(fz) || (!slim() && in(fNum))) return {Fader, -1};
   // the dB numbers beside the level, and the numbers of an opened channel: a click opens the level (or closes it again)
   if (!fP->opts.meters && !master() && !fShortMaster && !fFader.isEmpty() && p.y() >= fFader.top() && p.y() <= fFader.bottom() &&
       ((opt().scale && p.x() < fFader.left() - 14) || in(fOpenReads)))
@@ -533,7 +549,8 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   // body: a dark rounded card with the page's paper grain, the track's colour as a line along its top (the web Mixer)
   const SkRRect card = SkRRect::MakeRectXY(b, corner(6, kBoxR), corner(6, kBoxR));
   SkColor col = t ? shownCol(t->color) : th.accent;
-  c->drawRRect(card, fillP(mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, deep(th), 0.55f)));
+  const SkColor ground = mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, deep(th), 0.55f);
+  c->drawRRect(card, fillP(fP->glassOn() ? withAlpha(ground, 0.5f) : ground));  // a glass Mixer shows through its channels too
   drawTexture(c, card, Texture::Paper, 0.16f);
   Lit lit(this, c, x);
   if (t && !fMute.isEmpty()) {
@@ -1083,13 +1100,13 @@ std::vector<MenuItem> MixerPanel::faderItems() {
   return items;
 }
 
-void MixerStrip::outMenu(const SkPoint* at) {
-  song::Song* S = fP->song();
-  const song::Track* t = trk();
-  if (!S || !t) return;
-  MixerPanel* P = fP;
-  int tr = fTrack;
+// where a track goes: also the menu of the Focus view and of the channel panel beside the devices
+std::vector<MenuItem> MixerPanel::outputItems(int tr) {
+  song::Song* S = song();
   std::vector<MenuItem> items;
+  if (!S || tr < 0 || tr >= (int)S->tracks.size()) return items;
+  const song::Track* t = &S->tracks[(size_t)tr];
+  MixerPanel* P = this;
   auto item = [&](const std::string& label, const std::string& v) {
     MenuItem m;
     m.label = label;
@@ -1122,8 +1139,14 @@ void MixerStrip::outMenu(const SkPoint* at) {
     items.push_back(ng);
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
   }
-  SkRect r = winRect();
-  fP->lastLayer = openMenu(*window(), items, at ? *at : SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
+  return items;
+}
+
+void MixerStrip::outMenu() {
+  std::vector<MenuItem> items = fP->outputItems(fTrack);
+  if (items.empty()) return;
+  const SkRect r = winRect();
+  fP->lastLayer = openMenu(*window(), std::move(items), SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
 }
 
 bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
@@ -1291,7 +1314,14 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (h.part == Fader) {
       fP->linkStart(e.mods & kPrimary ? -1 : fTrack);  // the other selected channels move with it, by the same dB (Cmd: only this one)
-      fSoft = false;
+      fSoft = fSoftNum = false;
+      if (!slim() && e.clicks < 2 && !fNum.isEmpty() && fNum.contains(p.x(), p.y())) {  // on its number: a click types it, a drag moves the cap
+        fSoft = fSoftNum = true;
+        fDrag = Fader;
+        fGrab = p.y();
+        fStartV = faderPos(gain());
+        return true;
+      }
       if (slim() && std::fabs(p.y() - capRect().centerY()) > 8) {  // a slim channel, not on the cap: a click selects it, a drag moves the cap from where it is
         fSoft = true;
         fDrag = Fader;
@@ -1432,7 +1462,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (d == Fader && fSoft) {  // it stayed a click
       fSoft = false;
-      if (e.mods & kShift) fP->selectToggle(fTrack);
+      if (std::exchange(fSoftNum, false)) typeGain();
+      else if (e.mods & kShift) fP->selectToggle(fTrack);
       else fP->selectOnly(fTrack);
     } else if (d == Fader && fLiveGain >= 0) { const double g = fLiveGain; setGain(g, true); fP->linkMove(fTrack, g, true); }
     else if (d == Pan && fLivePan > -2) { const double v = fLivePan; setPan(v, true); fP->linkMove(fTrack, v, true); }
@@ -1608,6 +1639,7 @@ void MixerStrip::meter(const song::Meter& m) {
 
 // ============================================================================================ panel
 
+bool MixerPanel::glassOn() const { return texturesOn && fullGlass("mixer"); }
 MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   mixHiddenFlag() = false;  // mixer/blind.h: no Blind test runs in a new Mixer
   clips = true;
@@ -1642,6 +1674,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   WinTab* tab = add<WinTab>("Mixer", [this] { if (!hidden()) fS->toggleMixer(); }, nullptr, false);
   fHeader = tab;
   tab->stand();
+  setGlass("mixer");
   tab->stays = true;  // it shows which mix is on, how many channels are linked and the picture in use: it does not hide
   hitPad = 6;  // the few points around it are a place to take it by
   tab->onGear = [this](SkPoint at) { if (settingsOpen()) closeSettings(); else openSettings(at); };
@@ -2639,12 +2672,12 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame; none in the flat look) and the floating window's body with its tab
   for (int i = th.flat ? 0 : 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
-  c->drawPath(win, fillP(pageC(kSlate)));
+  if (!glassBody) c->drawPath(win, fillP(pageC(kSlate)));
   if (fMaster && fPinned && !fMaster->hidden()) {
     const SkRect m = fMaster->frame().makeOffset(fBody->frame().left(), fBody->frame().top());
     // the Master's ground once more as a plain box, as the row paints its own: the window's shape above is a path (tab, round
     // corners), and the layout check takes only a box as hiding the arrangement's texts under the Mixer
-    c->drawRect(m, fillP(pageC(kSlate)));
+    if (!glassBody) c->drawRect(m, fillP(pageC(kSlate)));
     paintMasterBox(c, m);
   }
   // the bottom border: a handle in the middle (drag = height), the corner (drag = both)

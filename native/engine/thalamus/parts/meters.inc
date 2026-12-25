@@ -99,7 +99,7 @@ static void meterLoop() {
     uint64_t dropSeen = E.dropN.load(); std::chrono::steady_clock::time_point dropT{};
     TapRead taps;   // task NB FX run 47
     std::vector<std::string> diIdsL;   // task NB 0.79
-    std::vector<std::vector<std::string>> drIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
+    std::vector<std::vector<std::string>> drIdsL; std::vector<std::string> dmIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
     std::vector<std::string> waIds; uint32_t waVer = 0; uint64_t waGen = UINT64_MAX, waRd[WATCHN] = {}; std::vector<int16_t> waPcm;   // task MWV
     PvRep pvRep; uint64_t pvTick = 0;   // task VE8: the value report, every second meter period
     auto f4 = [](double v) { char b[24]; if (!(v > 1e-7)) return std::string("0"); snprintf(b, sizeof b, "%.4g", v); return std::string(b); };
@@ -118,7 +118,7 @@ static void meterLoop() {
         const uint64_t pg = E.mtPubGen.load(std::memory_order_acquire); const uint32_t nn = E.mtNodes.load(std::memory_order_relaxed);
         std::string ids; uint64_t gen;
         { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) { ids = E.mtIds; if (typed) F.ids = E.mtIdL; } }
-        F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear(); F.taps.clear();
+        F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear(); F.levels.clear(); F.taps.clear();
         if (const uint64_t dn = E.dropN.load(std::memory_order_acquire); dn != dropSeen && now - dropT > std::chrono::milliseconds(500)) {   // at most two lines a second
             const uint64_t k = dn - std::min(dn, dropSeen); dropSeen = dn; dropT = now;
             std::string id; { std::lock_guard<std::mutex> l(E.mtIdM); if (E.dropGen.load(std::memory_order_relaxed) == E.mtGen) id = nthId(E.mtIds, E.dropNode.load(std::memory_order_relaxed)); }
@@ -152,7 +152,11 @@ static void meterLoop() {
         const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
         if (rate != luRate) { lu.setRate(rate); tpl.reset(); tpr.reset(); luRate = rate; luI = -70; luRange = 0; }
         if (E.luReset.exchange(false)) { lu.resetProgramme(); luI = -70; luRange = 0; tpMax = 0; }   // the loudness window's Reset, or another song
-        const uint64_t w = E.mrW.load(std::memory_order_acquire);
+        uint64_t w = E.mrW.load(std::memory_order_acquire);
+        if (const int b = E.mrB.load(std::memory_order_relaxed); b > 1024) {   // a big buffer comes in one go: read on at the pace it is played, or the meters stand still between two
+            const double gone = (double)(steadyNs() - E.mrNs.load(std::memory_order_relaxed)) * 1e-9 * rate;
+            w = std::max(rd, w - std::min(w, (uint64_t)std::max(0.0, b - gone)));
+        }
         if (w - rd > Eng::MRN / 2) rd = w - Eng::MRN / 2;   // behind (a line was late): keep up
         const uint64_t n = w - rd;
         float pkL = 0, pkR = 0, tpL = 0, tpR = 0; double sl = 0, sr2 = 0, slr = 0;
@@ -218,28 +222,34 @@ static void meterLoop() {
             line += al::sptap::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // the app's analyser
         }
         if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
-            if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
-            std::string dr, di; const uint32_t dn1 = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
+            if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; dmIdsL = E.dmIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
+            std::string dr, di, dl; const uint32_t dn1 = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
             const int tbs = E.tbState.load(std::memory_order_acquire);   // the playback thread's table counts only while it runs (two buffers)
             const uint32_t dn = dn1 + ((tbs == 2 || tbs == 3) ? std::min<uint32_t>(E.drN2.load(std::memory_order_relaxed), (uint32_t)Eng::DRN) : 0);
             for (uint32_t j = 0; j < dn; j++) { const Eng::DrSlot& ds = j < dn1 ? E.dr[j] : E.dr2[j - dn1];
                 struct { uint32_t seq; uint16_t node, slot; uint8_t n; } d{ds.seq.load(std::memory_order_relaxed), ds.node.load(std::memory_order_relaxed), ds.slot.load(std::memory_order_relaxed), (uint8_t)std::min<int>(ds.n.load(std::memory_order_relaxed), Processor::DR_MAX)};
                 const bool isI = d.slot == Eng::DR_INST;   // task NB 0.79: an instrument's report, under its track's id
-                if (isI ? d.node >= diIdsL.size() : (d.node >= drIdsL.size() || d.slot >= drIdsL[d.node].size())) continue;
-                const std::string& id = isI ? diIdsL[d.node] : drIdsL[d.node][d.slot];
+                const bool isL = !isI && (d.slot & Eng::DR_LEVEL); const size_t at = isL ? d.slot & ~Eng::DR_LEVEL : d.slot;   // a device's level (parts/levels.inc)
+                if (isI ? d.node >= diIdsL.size() : !(isL && d.node == Eng::DR_MASTER) && d.node >= drIdsL.size()) continue;
+                const std::vector<std::string>& ids = isI ? diIdsL : isL && d.node == Eng::DR_MASTER ? dmIdsL : drIdsL[d.node];
+                static const std::string instId = "inst"; const bool isS = isL && at == Eng::DR_SOURCE;
+                if (!isS && (isI ? d.node : at) >= ids.size()) continue;
+                const std::string& id = isS ? instId : ids[isI ? d.node : at];
                 if (id.empty() || !al::npsg::idOk(id)) continue;
                 const uint32_t key = (uint32_t)d.node << 16 | d.slot; auto it = drSeen.find(key);
                 const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;
+                if (typed && isL) { thal::MeterFrame::DeviceLevel q{id, {}}; for (int z = 0; z < 3 && z < d.n; z++) q.v[z] = ds.v[z].load(std::memory_order_relaxed); F.levels.push_back(std::move(q)); continue; }
                 if (typed) {
                     F.reports.push_back({id, isI, (int)std::min<uint32_t>(dd, 16), {}}); std::vector<float>& o = F.reports.back().v;
                     for (int q = 0; q < d.n; q++) { const float vq = ds.v[q].load(std::memory_order_relaxed); o.push_back(std::isfinite(vq) ? vq : 0.f); }
                     (isI ? E.diSent : E.drSent)++; continue;
                 }
-                std::string& o = isI ? di : dr;
+                std::string& o = isI ? di : isL ? dl : dr;
                 o += (o.empty() ? "" : ",") + std::string("\"") + id + "\":[" + std::to_string(std::min<uint32_t>(dd, 16));
                 for (int q = 0; q < d.n; q++) { char b[24]; const float vq = ds.v[q].load(std::memory_order_relaxed); snprintf(b, sizeof b, ",%.4g", std::isfinite(vq) ? (double)vq : 0.0); o += b; }
                 o += "]"; }
             if (!dr.empty()) { line += ",\"dr\":{" + dr + "}"; E.drSent++; }
+            if (!dl.empty()) line += ",\"dl\":{" + dl + "}";
             if (!di.empty()) { line += ",\"di\":{" + di + "}"; E.diSent++; }
         }
         if (typed) gMeterSink(F);

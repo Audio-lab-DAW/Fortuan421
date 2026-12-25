@@ -117,6 +117,7 @@ struct FxInfo {
 const std::vector<FxInfo>& fxCatalogue();
 const FxInfo* fxInfo(const std::string& type);
 std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::string fxBrief(const std::string& type);  // the same, "" for a device without one (a plug-in)
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
 
 // fader law: position 0..1 <-> linear gain 0..2 (+6 dB at the top, 0 dB at 0.707)
@@ -251,7 +252,7 @@ class MixerStrip : public View {
   void setPan(double p, bool commit);
   void fxMenu(int slot, SkPoint at);
   bool hiddenFxMenu(SkPoint at);
-  void outMenu(const SkPoint* at = nullptr);  // null = under its output
+  void outMenu();  // under its output
   bool slim() const;                          // a thin channel of the Focus view
   const MixerOpts& opt() const;               // what this channel shows: the Mixer's options, or the slim ones
   void faderMenu(SkPoint at);  // the fader and meter designs
@@ -385,6 +386,8 @@ class MixerStrip : public View {
   Hit fWheelOn;
   double fWheelT = -9, fWheelV = 0;
   bool fCabling = false;  // the press became a drag (a cable, an effect, or the strips themselves)
+  bool fSoftNum = false;  // the press is on the volume's number: a click types it
+  void typeGain();
   bool fSoft = false;     // a slim channel: the press on the level is not a drag yet, and may stay a click that selects
   bool fWasOnly = false;  // the press was on the name of the only selected channel: letting go deselects it
 };
@@ -544,6 +547,7 @@ class MixerPanel : public View {
   View* viewButton(int v) const { return v >= 0 && v < MixerOpts::kViews ? (View*)fViewBtn[v] : nullptr; }
   void effectMenu(int track, int slot, SkPoint at);          // the menus a channel has, opened from the panel (window points)
   void outputMenu(int track, SkPoint at);
+  std::vector<MenuItem> outputItems(int track);
   void sendMenu(int track, const std::string& ret, SkPoint at);
   // ---- the Stage view (mixer/stage.h, docs/native-ui/mixer.md)
   bool stageView() const { return view() == MixerOpts::kStage; }
@@ -635,6 +639,7 @@ class MixerPanel : public View {
   View* stripsArea() const { return fArea; }
   void focusStrip(int track);  // scrolls to the track's channel and lights it up for a moment (-1 = Master)
   SkRect stripRect(int track) const;  // where this channel is, window points (-1 = Master; empty = none)
+  bool glassOn() const;  // Settings > Look > Theme > Glass windows
   bool focused(int track) const { return fFocusOn && track == fFocus; }
   void wake(double now) override;
   SkRect resizeGrip() const;

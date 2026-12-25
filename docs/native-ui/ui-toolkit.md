@@ -90,6 +90,23 @@ One design language for every window (Ilja, 22 Dec 2026). `core/ui/win_tab.h`.
   (`fortuan_native_wintab_test --scan 1` finds windows without a pill).
 - CPU: the pill animates only while it slides (`animate()`), wakes once to hide, and has no timer of its own.
 
+## Glass windows (Ilja, 25 Dec 2026)
+
+Ilja: every window can be glass, each switched on by itself, all off as standard. Settings > Look > Theme, at the foot of
+the page: "Glass windows", folded (`frame/settings_glass.cpp`). Three big ticks (Everything glass, A reasonable amount,
+All off), a line that says glass costs speed, then a tick for each group of windows, which unfolds to the single ones.
+
+- One list: `ui::glassGroups()` in `core/ui/glass_windows.cpp` (id, name, the pill names it goes by, whether it is in the
+  reasonable amount). The settings `glass.<id>`, the ticks and the search all come from it.
+- A window with a pill is found by its pill's name. Any other says `setGlass("id")` once.
+- The glass is painted for the window, under it. Its own ground then has to stay away: `winBody()` and `Box` do it by
+  themselves; a window that fills its ground by hand checks `ui::glassBody` first.
+- One picture for all of them: what is behind (the song without any glass window), softened once, taken again only after
+  something behind has changed, at most 30 times a second (8 for a small change). A window that is moved uses a picture of
+  the whole screen. Nothing on: no picture, no cost. A glass window over another one shows the song, not that window.
+- The note editor has its own glass (`Window::Sheet`, pianoroll.md): its frame always, all of it with `glass.notes`.
+- Test: `tests/glass_test.cpp`. A new window: one line in the list.
+
 ## Menus with pictures (task VMN, 22 Dec 2026)
 
 Ilja: every menu more visual, easier to find your way in, a little movement where it helps. All menus are `ui::openMenu`, so
@@ -226,6 +243,9 @@ the pictures of a section to each other. What belongs together is the row, so th
 - **Down the page** every section that begins at the left edge shares one column of names, whether it has the whole width
   or half of it, so the controls begin on one line. Two columns get room for their widest name with their widest control
   behind it, as far as the page has it (`want` in `VisualPage`).
+- **"As fast as the screen" says how fast that is** (Ilja, 25 Dec 2026: "In my case, it's 240 frames a second"): the
+  option `display` of any choice is shown through `optionText` (settings.h), which adds the rate of the screen the window
+  is on, "(240 a second)", in the closed button, the open list and the CPU menu. The open page reads it twice a second.
 - **A picture says which row it is.** settings_pics.cpp takes a picture under the plain id of any row (a number, a bar, a
   list, a text, a read-out too); the pictures by kind (an arrow for a button, a gauge for a bar) are only what a new row
   gets until it has one. Under a number stands its unit when that is short, never words: they were too small to read.

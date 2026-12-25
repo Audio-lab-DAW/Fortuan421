@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 
+#include "arrange/range_box.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "clipfx/tools.h"
@@ -264,7 +265,8 @@ int ArrHeaders::edgeAt(SkPoint p, int* track, int* lane) const {
   const float yc = p.y() + fS->fV.y0;
   const int ti = fS->fSong ? fS->trackAtY(yc, &l) : -1;
   if (ti < 0 || yc >= fS->masterTop()) return 0;
-  const float top = l < 0 ? fS->fRowY[ti] : fS->laneTop(ti, l), h = l < 0 ? fS->rowHeight(ti) : fS->fV.laneH;
+  const float top = l < 0 ? fS->fRowY[ti] : fS->laneTop(ti, l), h = l < 0 ? fS->rowHeight(ti) : fS->laneHeight(ti, l);
+  if (l >= 0 && fS->autoLane(ti, l) && (yc < top || yc > top + h)) return 0;  // the Automation editor's part of it
   if (track) *track = ti;
   if (lane) *lane = l;
   constexpr float kGrab = 4;
@@ -281,15 +283,16 @@ bool ArrHeaders::sizeDown(SkPoint p) {
     fS->fV.scale = fS->minTrackScale();
     fS->updateRows();
   }
-  fSizeH0 = lane ? fS->fV.laneH : fS->fV.rowH * fS->fV.scale;
-  fSizeMid = (lane ? fS->laneTop(fSizeTrack, fSizeLane) + fS->fV.laneH / 2 : fS->fRowY[fSizeTrack] + fS->rowHeight(fSizeTrack) / 2) - fS->fV.y0;
+  fSizeH0 = lane ? fS->laneHeight(fSizeTrack, fSizeLane) : fS->fV.rowH * fS->fV.scale;
+  fSizeMid = (lane ? fS->laneTop(fSizeTrack, fSizeLane) + fS->laneHeight(fSizeTrack, fSizeLane) / 2 : fS->fRowY[fSizeTrack] + fS->rowHeight(fSizeTrack) / 2) - fS->fV.y0;
   return true;
 }
 void ArrHeaders::sizeDrag(SkPoint p) {
   const float h = fSizeH0 + 2 * fSizeSide * (p.y() - fP0.y());
-  if (fSizeLane >= 0) fS->setLaneHeight(h);
+  if (fSizeLane >= 0 && fS->autoLane(fSizeTrack, fSizeLane)) fS->setAutoTall(h);
+  else if (fSizeLane >= 0) fS->setLaneHeight(h);
   else fS->setTrackScale(std::clamp(h, 24.f, 240.f) / fS->fV.rowH);
-  fS->fV.y0 = (fSizeLane >= 0 ? fS->laneTop(fSizeTrack, fSizeLane) + fS->fV.laneH / 2 : fS->fRowY[fSizeTrack] + fS->rowHeight(fSizeTrack) / 2) - fSizeMid;
+  fS->fV.y0 = (fSizeLane >= 0 ? fS->laneTop(fSizeTrack, fSizeLane) + fS->laneHeight(fSizeTrack, fSizeLane) / 2 : fS->fRowY[fSizeTrack] + fS->rowHeight(fSizeTrack) / 2) - fSizeMid;
   fS->viewChanged();
 }
 
@@ -401,7 +404,9 @@ void ArrTimeline::cutNow() {
 }
 
 bool ArrTimeline::cancelHand() {  // Esc while the scissors' line is out: nothing is cut
+  if (fS->box()->cancel()) return true;
   if (quickCancel()) return true;
+  if (fG == G::Lasso) { fG = G::None; fLasso.clear(); invalidate(); fS->box()->walk(); return true; }
   if (fG != G::Cut) return false;
   invalidate(cutRect().makeOutset(4, 4));
   fG = G::None;

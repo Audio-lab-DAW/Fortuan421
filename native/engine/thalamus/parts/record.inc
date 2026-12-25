@@ -349,9 +349,9 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     if (E.inOn.load()) for (auto& x : sl) if (x.c1 >= E.input.channels && x.c0 < E.input.channels) x.c1 = x.c0;   // a one-channel microphone: both sides
     const bool rsOn = !sl.empty() && std::fabs(E.input.rate - E.rate.load()) > 0.5;   // task CXR (alengine 1.57): converted on the input's thread, no longer refused
     if (rsOn && !E.monWant.load()) gCxrReset.store(true);
-    // the table the device's thread is not reading: wait (at most 100 ms) until it has taken the last one
+    // the table the device's thread is not reading: wait (at most 400 ms, a big buffer is 186) until it has taken the last one
     const bool live = E.isOpen.load() && E.source.load() == 4;
-    for (int i = 0; i < 50 && live && E.monAck.load() != E.monGen.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    for (int i = 0; i < 200 && live && E.monAck.load() != E.monGen.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
     const uint32_t ng = E.monGen.load() + 1; const int b = (int)(ng & 1);
     for (size_t i = 0; i < sl.size(); i++) E.monCfg[b][i] = sl[i];
     E.monCnt[b] = (int)sl.size();
