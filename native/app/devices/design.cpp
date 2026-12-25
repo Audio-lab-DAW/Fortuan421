@@ -343,7 +343,7 @@ const Line kLines[] = {
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
     // ---- creative devices, group Time
-    {"bsig", false, "Faults: squeeze! lost! jump! recep! | Chance: c:when / seed hold | ~Output: mix*"},
+    {"bsig", false, "Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold | ~Output: mix*"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

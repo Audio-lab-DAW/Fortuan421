@@ -5,10 +5,12 @@
 //               swing of the voice is repeated, after 10 ms the last two, after 20 ms the last three, and it fades until 60 ms.
 //   Jump        the laser slips back one turn of the disc, 130 to 210 ms, and plays it again, one to six times, with the small
 //               tick a player leaves after its error correction. Then the music is back where it would have been.
-//   Reception   a station that fades: noise shaped like FM's (more of it the higher, taken back by the receiver's treble cut),
-//               the sides lost first, then the highs, a second path that combs the sound, pops when it is nearly gone. 100 = perfect.
+//   Reception   a station that fades: the sides are lost first, then the highs and the lows, a second path combs the sound, and a
+//               little noise shaped like FM's comes up (more of it the higher, taken back by the receiver's treble cut), with
+//               pops when the station is nearly gone. 100 = perfect.
 //
-//   When        faults anywhere, or on the beat: a gap or a jump then begins on a note value and a turn is one.
+//   When        faults anywhere, or on the beat: a gap then begins on that note value, and a jump goes back to the beat itself, so
+//               the hit on it is what comes again, until the next beat. `turn`: one turn of the disc, or a note value.
 //   Chance      from the song's place and `seed` alone, so an export is what was heard.
 //   Hold still  `hold`: 0 = off, else the number of a bar (1 to 64, counted round): every bar has that bar's faults.
 //
@@ -38,7 +40,7 @@ struct BadSignal : Processor {
     RenderContext& c; double sr;
     poor::Codec codec; int M; tape::Ring in, line, air;   // what comes in; after the codec; after the gaps
     std::vector<float> outL, outR; int at = 0, warm = 0;                     // the codec's last block
-    dsp::Smoother mix, coded, recep, sharp; double sq = 0, lost = 0, jump = 0; uint32_t seed = 1; int hold = 0; double grid = 0; bool first = true;
+    dsp::Smoother mix, coded, recep, sharp; double sq = 0, lost = 0, jump = 0; uint32_t seed = 1; int hold = 0; double grid = 0, turnB = 0; bool first = true;
 
     // a gap
     struct Gap { bool on = false; double until = 0; int n = 0, period = 1, swings = 1, next = 1, idx = 0, len = 1, look = 1; std::vector<float> l, r; double g = 0; } gap;
@@ -47,8 +49,8 @@ struct BadSignal : Processor {
     double jFrom = 0, jTo = 0, jTurn = 0; long long jSlot = INT64_MIN; int turn = -1, turns = 0; double d0 = 0, d1 = 0, jx = 1, jdx = 1, like = 0; double tick = 0, tickPh = 0, tickAmp = 0;
     // the air
     uint32_t rnd = 1; double ls = 0, env = 0, popAmp = 0, popD; long long rndAt = INT64_MIN;
-    struct Two { double a = 0, b = 0; } lpL, lpR; double nzL = 0, nzR = 0, deL = 0, deR = 0, deA, hissG;
-    double lpG = 0, lpA = 0, side = 1, sig = 1, noise = 0, combD = 20, combM = 0, tSide = 1, tSig = 1, tNoise = 0, tComb = 20, tCombM = 0; int airIn = 0;
+    struct Two { double a = 0, b = 0; } lpL, lpR, hpL, hpR; double nzL = 0, nzR = 0, deL = 0, deR = 0, deA, hissG;
+    double lpG = 0, lpA = 0, hpG = 0, hpA = 1, thin = 0, tThin = 0, side = 1, sig = 1, noise = 0, combD = 20, combM = 0, tSide = 1, tSig = 1, tNoise = 0, tComb = 20, tCombM = 0; int airIn = 0;
     double strength = 1, lastBeat = -1e300;
 
     explicit BadSignal(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
@@ -56,7 +58,7 @@ struct BadSignal : Processor {
         outL.assign((size_t)M, 0.f); outR.assign((size_t)M, 0.f);
         gap.l.assign((size_t)(.085 * sr) + 8, 0.f); gap.r = gap.l;
         for (auto* q : {&mix, &coded, &recep}) q->setTime(12, sr);
-        sharp.setTime(20, sr); deA = 1 - std::exp(-2 * M_PI * 3183 / sr); popD = std::pow(.55, 48000 / sr); hissG = 2.4 * std::pow(sr / 48000, 1.5);
+        sharp.setTime(20, sr); deA = 1 - std::exp(-2 * M_PI * 3183 / sr); popD = std::pow(.55, 48000 / sr); hissG = .75 * std::pow(sr / 48000, 1.5);
         dsp::FracKernel::get();
     }
     int lookAhead() const override { return codec.late(); }
@@ -67,6 +69,7 @@ struct BadSignal : Processor {
         sq = part("squeeze", 60); lost = part("lost", 25); jump = part("jump", 20); recep.set(part("recep", 85)); mix.set(part("mix", 100));
         coded.set(sq > 0 ? 1 : 0); seed = (uint32_t)std::lround(tape::clamp(num("seed", 1), 1, 99)); hold = (int)std::lround(tape::clamp(num("hold", 0), 0, kBars));
         const std::string w = p.orStr("when", "free"); grid = w == "1/16" ? .25 : w == "1/8" ? .5 : w == "1/4" ? 1 : 0;
+        const std::string t = p.orStr("turn", "disc"); const double tb = t == "1/32" ? .125 : t == "1/16" ? .25 : t == "1/8" ? .5 : 0; if (tb != turnB) { turnB = tb; jSlot = INT64_MIN; }
         if (first) for (auto* q : {&mix, &coded, &recep}) q->snap(q->target);
     }
     void set(const JValue& np) override { Processor::set(np); read(); }
@@ -125,15 +128,17 @@ struct BadSignal : Processor {
         const long long s = (long long)std::floor(beat / 2 + 1e-7); jSlot = s; jFrom = jTo = 0; turns = 0;
         const uint32_t h = luck(beat, 23, (uint32_t)(inBar(beat + 1e-7) / 2)); if (jump <= 0 || chance(h) >= std::min(1.0, 1.15 * jump)) return;
         const double at = s * 2.0, spb = 60 / bpm();
-        double T, o;
-        if (grid > 0) { T = .25; while (T * spb > .21) T *= .5; while (T * spb < .105) T *= 2; o = grid * std::floor(chance(h * 5u + 3) * 1.25 / grid); }
-        else { T = (.13 + .08 * chance(h * 3u + 1)) / spb; o = 1.1 * chance(h * 5u + 3); }
-        turns = std::min(1 + (int)(chance(h * 9u + 5) * (1.5 + 5 * jump)), (int)std::floor((1.98 - o) / T)); if (turns < 1) return;
+        double T = turnB, o;
+        if (T <= 0 && grid > 0) { T = .25; while (T * spb > .21) T *= .5; while (T * spb < .105) T *= 2; }
+        else if (T <= 0) T = (.13 + .08 * chance(h * 3u + 1)) / spb;
+        if (grid > 0) { o = (chance(h * 5u + 3) < .5 ? 0 : 1) + T; turns = std::max(1, (int)std::lround(1 / T) - 1); if (chance(h * 9u + 5) < .35) turns = std::max(1, turns / 2); }
+        else { o = 1.1 * chance(h * 5u + 3); turns = std::min(1 + (int)(chance(h * 9u + 5) * (1.5 + 5 * jump)), (int)std::floor((1.98 - o) / T)); }
+        if (turns < 1) return;
         jFrom = at + o; jTo = jFrom + turns * T; jTurn = T;
     }
     void splice(double to, bool ticks) {
         d0 = d1; d1 = to; jx = 0; jdx = 1 / (.0025 * sr); like = tape::likeness(line, std::max(0.0, d0), std::max(0.0, d1), (int)(.004 * sr));
-        if (ticks) { tick = 1; tickPh = 0; tickAmp = .35 * std::min(env, 1.0); }
+        if (ticks) { tick = 1; tickPh = 0; tickAmp = .1 * std::min(env, 1.0); }
     }
     double hiss() { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return (int32_t)rnd * (1.0 / 2147483648.0); }
 
@@ -182,15 +187,18 @@ struct BadSignal : Processor {
                 const double m = .5 * (l + r), s = .5 * (l - r) * side; l = m + s; r = m - s;
                 air.push((float)l, (float)r);
                 if (combM > 1e-4) { double a, b; air.read(combD, a, b); const double k = 1 / std::sqrt(1 + combM * combM); l = (l + combM * a) * k; r = (r + combM * b) * k; }
-                const double cut = std::exp(sharp.tick()); if (!(airIn & 7)) { lpG = std::tan(M_PI * std::min(cut, .45 * sr) / sr); lpA = 1 / (1 + lpG * (lpG + M_SQRT2)); }
+                const double cut = std::exp(sharp.tick()); if (!(airIn & 7)) { lpG = std::tan(M_PI * std::min(cut, .45 * sr) / sr); lpA = 1 / (1 + lpG * (lpG + M_SQRT2)); hpG = std::tan(M_PI * (12 + 150 * thin * thin) / sr); hpA = 1 / (1 + hpG * (hpG + M_SQRT2)); }
+                thin += .3 * glide * (tThin - thin);
                 // the noise: white, made steeper by FM, taken back above 3.2 kHz by the receiver
                 const double n0 = hiss(), n1 = hiss(), na = n0 - nzL, nb = n1 - nzR; nzL = n0; nzR = n1; deL += deA * (na - deL); deR += deA * (nb - deR);
-                double pop = 0; if (strength < .4 && chance(rnd) < (.4 - strength) * 260 / sr) popAmp = (rnd & 1 ? 1 : -1) * (.3 + .7 * chance(rnd * 7u)) / std::pow(sr / 48000, 1.5); popAmp *= popD; pop = popAmp * .6;
+                double pop = 0; if (strength < .25 && chance(rnd) < (.25 - strength) * 200 / sr) popAmp = (rnd & 1 ? 1 : -1) * (.3 + .7 * chance(rnd * 7u)) / std::pow(sr / 48000, 1.5); popAmp *= popD; pop = popAmp * .6;
                 const double lvl = noise * env * hissG, nm = .5 * (deL + deR), nw = std::max(side, .15);
                 l = l * sig + lvl * (nm + (deL - nm) * nw + pop); r = r * sig + lvl * (nm + (deR - nm) * nw + pop);
                 auto lp = [&](Two& z, double x) { const double hp = (x - (M_SQRT2 + lpG) * z.a - z.b) * lpA, bp = lpG * hp + z.a, y = lpG * bp + z.b; z.a = lpG * hp + bp; z.b = lpG * bp + y; return y; };
                 l = lp(lpL, l); r = lp(lpR, r);
-            } else { air.push((float)l, (float)r); sharp.snap(std::log(.44 * sr)); lpL = lpR = Two(); strength = 1; }
+                auto hp = [&](Two& z, double x) { const double y = (x - (M_SQRT2 + hpG) * z.a - z.b) * hpA, bp = hpG * y + z.a, lo = hpG * bp + z.b; z.a = hpG * y + bp; z.b = hpG * bp + lo; return y; };
+                l = hp(hpL, l); r = hp(hpR, r);
+            } else { air.push((float)l, (float)r); sharp.snap(std::log(.44 * sr)); lpL = lpR = hpL = hpR = Two(); thin = 0; strength = 1; }
             const double m = mix.tick(); if (m <= 0) { oL[i] = (float)dl; oR[i] = (float)dr; } else if (m >= 1) { oL[i] = (float)l; oR[i] = (float)r; } else { oL[i] = (float)(dl + m * (l - dl)); oR[i] = (float)(dr + m * (r - dr)); }
         }
         heard = begin - late * bpf; if ((w0 += n) >= 512) { w0 = 0; drSeq++; }
@@ -198,9 +206,9 @@ struct BadSignal : Processor {
     // how the station comes in now, 32 frames apart
     void weather(double beat, double bad) {
         const long long six = (long long)std::floor(beat * 4 + 1e-7); if (six != rndAt) { rndAt = six; rnd = luck(beat, 41, (uint32_t)(inBar(beat + 1e-7) * 4)) | 1u; }   // the same hiss at the same place
-        if (bad <= 0) { tSide = tSig = 1; tNoise = tCombM = 0; strength = 1; sharp.set(std::log(.44 * sr)); return; }
+        if (bad <= 0) { tSide = tSig = 1; tNoise = tCombM = tThin = 0; strength = 1; sharp.set(std::log(.44 * sr)); return; }
         const double f = wander(beat, 31, 2) * .7 + wander(beat, 32, 5) * .3, s = strength = tape::clamp(1 - bad * (.35 + .95 * f), 0, 1);
-        tSide = tape::clamp((s - .35) / .5, 0, 1); tSig = .18 + .82 * std::pow(s, .6); tNoise = .9 * std::pow(1 - s, 2.2); { const double up = 1 + .75 * std::pow(1 - s, 1.5); tSig *= up; tNoise *= up; }
+        tSide = tape::clamp((s - .35) / .5, 0, 1); tThin = 1 - s; tSig = .18 + .82 * std::pow(s, .6); tNoise = .9 * std::pow(1 - s, 2.2); { const double up = 1 + .75 * std::pow(1 - s, 1.5); tSig *= up; tNoise *= up; }
         tCombM = .65 * std::min(1.0, 2.5 * bad) * (1 - s * s); tComb = sr * (.00022 + .0009 * wander(beat, 33, 3));
         sharp.set(std::log(std::min(.44 * sr, 2600 * std::pow(6.5, std::min(1.0, 1.15 * s)))));
     }
@@ -213,7 +221,7 @@ struct BadSignal : Processor {
         const int nb = std::min(codec.nb, 32); for (int k = 0; k < 32; k++) o[8 + k] = k < nb && (coded.target <= 0 || codec.has[k]);
         return 40;
     }
-    void flushTiny() override { for (double* v : {&env, &deL, &deR, &popAmp, &lpL.a, &lpL.b, &lpR.a, &lpR.b, &tick}) if (std::fabs(*v) < 1e-25) *v = 0; }
+    void flushTiny() override { for (double* v : {&env, &deL, &deR, &popAmp, &lpL.a, &lpL.b, &lpR.a, &lpR.b, &hpL.a, &hpL.b, &hpR.a, &hpR.b, &tick}) if (std::fabs(*v) < 1e-25) *v = 0; }
 };
 
 }  // namespace bsig
