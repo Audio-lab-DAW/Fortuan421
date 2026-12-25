@@ -184,7 +184,7 @@ struct PresetWork::Shared {
         const std::string path = str(it->path());
         if (path.find_first_of("\t\n\r") != std::string::npos) continue;
         std::vector<std::string> in;  // the folders between the root and the file
-        for (auto& part : it->path().parent_path().lexically_relative(r)) if (part != ".") in.push_back(str(part));
+        for (const auto& part : it->path().parent_path().lexically_relative(r)) if (part != ".") in.push_back(str(part));
         Item* to = nullptr;
         std::string kind;
         if (ext == ".aupreset") {
