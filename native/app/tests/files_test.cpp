@@ -569,8 +569,8 @@ int main(int argc, char** argv) {
     A->locate(41);
     fr.cmds.run("transport.record");
     check(FS.recording() && A->playing(), "R with an instrument track selected records and plays at once (no microphone): " + S->tracks[(size_t)A->selTrack].kind + " " + S->tracks[(size_t)A->selTrack].name);
-    check(A->recLevel(a) >= 0 && A->recLevel(b) < 0, "the track that records shows the microphone, the other one does not");
     settle(0.5);  // beat 42
+    check(A->recLevel(a) >= 0 && A->recLevel(b) < 0, "the track that records shows the microphone, the other one does not");
     key(a, 60, true);
     settle(0.5);  // 43
     key(a, 60, false);
