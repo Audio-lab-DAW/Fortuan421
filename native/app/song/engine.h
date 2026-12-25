@@ -289,6 +289,13 @@ class Engine {
   virtual void wantReports(const std::string& ids) { reportIds = ids; }
   virtual bool deviceReports(std::vector<DeviceReport>& out) { (void)out; return false; }
   std::string reportIds;
+  // the level at each device of the track whose devices are in sight ("" = none, "@master"): the engine measures only that one. peak:
+  // of what comes out (0..1 and over), louder: how many dB the device makes the sound louder, over about a second (0 while it is
+  // silent), in and out: how loud it is there (dB). "inst": what the instrument gives. The newest of each since the last call, by the devices' ids (false = none).
+  struct DeviceLevel { std::string id; float peak = 0, louder = 0, in = -120, out = -120; };
+  virtual void showLevels(const std::string& track) { levelsOf = track; }
+  virtual bool deviceLevels(std::vector<DeviceLevel>& out) { (void)out; return false; }
+  std::string levelsOf;
   // the measuring devices (Loudness, Meter, Spectrum, Tuner; song/measure.h): what the pictures that show need now, empty = none
   // shows. measured: one report per device since the last call; the loudness of a Loudness or Meter comes also while nothing shows
   virtual void measureFor(const std::vector<MeasureAsk>& shown) { measuring = shown; }

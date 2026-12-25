@@ -322,7 +322,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 std::string pe; std::unique_ptr<Processor> pr;
                 if (plugHooks().makeFx) pr = plugHooks().makeFx(d["p"], g.ctx, pe); else pe = "this engine was built without VST3";
                 if (!pr) { if (!opt.lenient) { err = plugLabel(d["p"]) + ": " + pe; return false; } if (opt.skipped) opt.skipped->push_back("plug-in " + plugLabel(d["p"]) + ": " + pe); return true; }
-                ch->addMade("vst3", d["p"], std::move(pr)); gateOf(*ch, d); made.sig.push_back(""); made.from.push_back(-1);
+                ch->addMade("vst3", Chain::withDefaults("vst3", d["p"]), std::move(pr)); gateOf(*ch, d); made.sig.push_back(""); made.from.push_back(-1);
                 return true;
             }
             if (opt.lenient && !deviceRegistry().count(d["type"].str())) { if (opt.skipped) opt.skipped->push_back("device " + d["type"].str()); return true; }

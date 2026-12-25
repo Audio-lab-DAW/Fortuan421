@@ -39,6 +39,7 @@ that nothing names, and a plain archive link drops them (every instrument then c
 | `record.inc` | recording, input, monitoring commands, Capture buffer |
 | `early.inc` | the last seconds of the armed inputs (`early`, `mix/early_ring.h`): put before a take, or kept as files |
 | `difference.inc` | hearing one effect's output minus its input (`difference`, `core/difference.h`) in place of the song |
+| `levels.inc` | the level at each device of the one track in sight (`levels`): peak out, energy in and out, in the meter frames (`dl`) |
 | `status.inc` | two-buffer status, costs, `statusJson` |
 | `device.inc` | open/close the output, format worker, pending output, device watcher |
 | `commands.inc` | `ping`, `play`/`stop`/`loop`/`status` bodies shared with the API, start, the command dispatch (`commandLine`, every `{"cmd":..}`), shutdown, the ready line with the engine's version |

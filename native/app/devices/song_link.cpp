@@ -164,7 +164,8 @@ static DeviceState plugDevice(const Value& v, const std::string& id) {
   for (const char* k : {"name", "key", "path", "uid"})
     if (p.get(k).isStr()) s.s[k] = std::string(p.get(k).str());
   s.rc = remotesOf(v.get("rc"));
-  if (const Value og = (v.get("preset").isStr() ? v : p).get("og"); og.isNum()) s.v["og"] = og.num();  // the device's Gain
+  for (auto [k, rest] : kCommonRest)  // the device's Gain, Mix, cuts and Works on
+    if (const Value x = (v.get("preset").isStr() ? v : p).get(k); x.isNum()) s.v[k] = x.num();
   if (auto k = s.s.find("key"); k != s.s.end())
     if (const PlugFace* f = plugFace(k->second)) {
       for (auto& x : f->v) s.v.insert(x);
@@ -176,9 +177,10 @@ static DeviceState plugDevice(const Value& v, const std::string& id) {
 
 // what the song keeps of a plug-in device besides the plug-in's own settings
 static Value withGain(const Value& o, const DeviceState& s) {
-  auto og = s.v.find("og");
-  if (og == s.v.end()) return o;
-  return og->second == 0 ? fm::objWithout(o, fm::key("og")) : fm::objWith(o, fm::key("og"), Value::num(og->second));
+  Value r = o;
+  for (auto [k, rest] : kCommonRest)
+    if (auto x = s.v.find(k); x != s.v.end()) r = x->second == rest ? fm::objWithout(r, fm::key(k)) : fm::objWith(r, fm::key(k), Value::num(x->second));
+  return r;
 }
 
 static Value newPlug(const DeviceDef& d) {

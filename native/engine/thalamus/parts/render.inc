@@ -82,6 +82,14 @@ static inline void drPut(Eng::DrSlot& d, const float* v, int m, uint32_t sq, uin
 // what the device's process() writes (ThreadSanitizer, nb_twobuf_check: Duck::drRead against Duck::process on the other thread).
 static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPath, const uint8_t* live) {
     uint32_t dn = 0;
+    auto levels = [&](Chain* c, uint16_t node) {   // the track in sight (parts/levels.inc)
+        if (!c || !c->levels.load(std::memory_order_relaxed)) return;
+        if (node != Eng::DR_MASTER && dn < (uint32_t)Eng::DRN) { const float v[3] = {c->source.pk, 0.f, (float)c->source.out}; drPut(tab[dn], v, 3, c->source.seq, node, (uint16_t)(Eng::DR_SOURCE | Eng::DR_LEVEL)); dn++; }
+        for (size_t k = 0; k < c->size() && k < Eng::DR_SOURCE && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = c->slot(k); if (!s.on) continue;
+            const float v[3] = {s.level.pk, (float)s.level.in, (float)s.level.out}; drPut(tab[dn], v, 3, s.level.seq, node, (uint16_t)(k | Eng::DR_LEVEL)); dn++; }
+    };
+    if (!playbackPath) levels(g->masterChain.get(), Eng::DR_MASTER);
+    for (int i = 0; i < n; i++) if (playbackPath ? live[i] == 0 : cbOwns(i)) levels(g->nodes[i].chain.get(), (uint16_t)i);
     for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
         if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
         for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
