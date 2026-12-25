@@ -199,7 +199,7 @@ void snakeHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const Pic
     const double ms = std::pow(2000., turned(p));
     s.v["len"] = clampd(ms < 10 ? std::round(ms * 100) / 100 : ms < 100 ? std::round(ms * 10) / 10 : std::round(ms), 1, 2000);
   }));
-  o.push_back(handle("climb", G.lx(kLaps - 1) + 4, G.base() - G.rise(kLaps - 1), kSoft, "Climb " + fmt("%+.0f Hz", G.climb), {"climb"}, [G](DeviceState& s, SkPoint, SkPoint m) {
+  o.push_back(handle("climb", G.lx(kLaps - 1) + 4, G.base() - G.rise(kLaps - 1), fxc::kSoft, "Climb " + fmt("%+.0f Hz", G.climb), {"climb"}, [G](DeviceState& s, SkPoint, SkPoint m) {
     const double at = std::copysign(std::sqrt(std::fabs(G.climb) / 200), G.climb) * 34 - m.y(), u = clampd(at / 34, -1, 1);
     s.v["climb"] = std::fabs(at) < 2 ? 0 : std::round(std::copysign(u * u, u) * 200);
   }));
