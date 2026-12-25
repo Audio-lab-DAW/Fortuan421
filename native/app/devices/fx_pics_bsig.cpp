@@ -57,8 +57,8 @@ void card(SkCanvas* c, const PicArgs& a, const Tv& T, const Faults& F) {
   for (int i = -1; i <= kCols; ++i) {
     const int q = (i + kCols) % kCols;
     const float x = s.left() + w * (float)i - shift;
-    c->drawRect(SkRect::MakeLTRB(x, s.top(), x + w + 1, foot), fill(mix(grey, kCard[q], .75f * (float)F.weak)));
-    c->drawRect(SkRect::MakeLTRB(x, foot, x + w + 1, s.bottom()), fill(mix(grey, kFoot[q], .4f * (float)F.weak)));
+    c->drawRect(SkRect::MakeLTRB(x, s.top(), x + w + 1, foot), fill(ui::mix(grey, kCard[q], .75f * (float)F.weak)));
+    c->drawRect(SkRect::MakeLTRB(x, foot, x + w + 1, s.bottom()), fill(ui::mix(grey, kFoot[q], .4f * (float)F.weak)));
   }
   // the codec: 32 bands from left to right, a band that is left out is a stack of blocks
   if (F.coarse > .02) {
@@ -98,7 +98,7 @@ void slider(SkCanvas* c, const PicArgs& a, const Tv& T, int k, float lit) {
   const float from = k == 3 ? x : T.x0(k), to = k == 3 ? T.x1(k) : x;  // Reception is at rest on the right
   text(c, a, kName[k], T.x0(k), y - 10, lit > .02f ? SK_ColorWHITE : white(.6f), 9, 0, true);
   c->drawRect(SkRect::MakeLTRB(T.x0(k), y - 1, T.x1(k), y + 1), fill(white(.18f)));
-  if (to > from) c->drawRect(SkRect::MakeLTRB(from, y - 1.5f, to, y + 1.5f), fill(lit > .02f ? mix(SK_ColorWHITE, a.col, .6f * lit) : a.col));
+  if (to > from) c->drawRect(SkRect::MakeLTRB(from, y - 1.5f, to, y + 1.5f), fill(lit > .02f ? ui::mix(SK_ColorWHITE, a.col, .6f * lit) : a.col));
 }
 
 void bsigPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
