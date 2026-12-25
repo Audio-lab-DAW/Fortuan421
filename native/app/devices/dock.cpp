@@ -1710,6 +1710,10 @@ void DevicesDock::pickSketch(SkPoint at) {
     if (saveHiddenSketches) saveHiddenSketches(ids);
     syncSketch();
   };
+  // the dock lets go when the window does: View::alive() alone says only that some view lives at that address
+  p->onGone = [this, a = std::weak_ptr<int>(fAlive)] {
+    if (a.lock()) fSketchPick = nullptr;
+  };
   fSketchPick = P;
   // over the strip, or beside it where there is no room: the drawing on the track stays in sight
   const SkRect s = fChain->addSlot() ? fChain->addSlot()->winRect() : SkRect::MakeXYWH(at.x(), at.y(), 1, 1);

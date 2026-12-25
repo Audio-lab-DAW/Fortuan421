@@ -14,8 +14,10 @@ namespace fn::dev {
 class SketchPicker : public ui::View {
  public:
   SketchPicker(const fm::Value& track, const Sketch* now);
+  ~SketchPicker() override;
   std::function<void(const std::string& id)> onPick;  // "" = the app chooses one that fits
   std::function<void()> onHide;                       // hiddenSketches changed
+  std::function<void()> onGone;                       // closed, whatever the way
   ui::TextField* searchField() const { return fSearch; }
   void show(const Sketch* now);  // the one on the track
   void group(int i);             // 0 fits this track, 1 all, then sketchGroups(), the last one hidden

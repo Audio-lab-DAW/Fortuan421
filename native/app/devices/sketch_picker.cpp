@@ -182,7 +182,12 @@ void SketchPicker::hide(const Sketch& s, bool on) {
   if (onHide) onHide();
 }
 
+SketchPicker::~SketchPicker() {
+  if (auto f = std::exchange(onGone, nullptr)) f();
+}
+
 void SketchPicker::close() {
+  if (auto f = std::exchange(onGone, nullptr)) f();
   if (window()) window()->closeLayer(this);
 }
 
