@@ -17,6 +17,7 @@
 #include "places/scan.h"
 #include "samples/install.h"
 #include "samples/library.h"
+#include "timing/auto_warp.h"
 
 namespace fn {
 
@@ -123,11 +124,13 @@ bool AppCore::placeSound(const std::string& path, int track, double beat) {
   const std::string buf = S->addAudio(p.L, p.R, p.sr, err);
   if (buf.empty()) { fUi.notify("The sound could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const int n = (int)S->tracks.size();
+  const size_t steps = S->history().undoSteps().size();
   const bool own = track >= 0 && track < n && S->tracks[(size_t)track].kind == "audio";
   int t = -1;
   const std::string id = own || track < 0 || track >= n ? S->addAudioClip(own ? track : -1, buf, beat, name, &t)
                                                         : S->addAudioTrack(track, name, buf, beat, name, "Add audio", &t);
   if (id.empty()) { fUi.notify("The clip could not be added", 3); return false; }
+  if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   return true;

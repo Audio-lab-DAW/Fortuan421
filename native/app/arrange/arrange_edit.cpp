@@ -2804,18 +2804,17 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     }
     const int hb = buttonAt(ti, p);
     const std::vector<int> several = fS->severalTracks(ti);
-    if (hb >= 0 && hb <= 2) {  // Mute, Solo and record: on one of several selected tracks all of them (Cmd or Shift: only this one)
+    if (hb >= 0 && hb <= 2) {  // Mute, Solo and record: on one of several selected tracks all of them (Shift, and Cmd on Mute: only this one)
       using Flag = ArrangeScreen::Flag;
-      const std::vector<int> ts = several.empty() || (e.mods & (kPrimary | kShift)) ? std::vector<int>{ti} : several;
+      const std::vector<int> ts = several.empty() || (e.mods & (hb == 0 ? kPrimary | kShift : kShift)) ? std::vector<int>{ti} : several;
       const Flag what = hb == 0 ? Flag::Mute : hb == 1 ? Flag::Solo : Flag::Arm;
       if (what == Flag::Arm && (S->tracks[ti].group || S->tracks[ti].bus)) return true;
-      const bool on = !fS->flagOf(what, ti);
       if (what == Flag::Arm && ts.size() == 1) fS->selectTrack(ti);
       fSwipeTrack = ti;  // held and moved on, the other tracks follow (many_tracks.cpp)
       fSwipeBtn = hb;
       fP0 = fSwipeP = p;
       if (what == Flag::Solo && (e.mods & kAlt)) { if (fS->soloOnly(ts, true)) fS->swipeStart(what, ts, true); }
-      else fS->swipeStart(what, ts, on);
+      else fS->pressFlag(what, ts, e.mods & kPrimary, true);
       return true;
     }
     if (fS->hdrGrid(ti))  // the parts only a grid layout has

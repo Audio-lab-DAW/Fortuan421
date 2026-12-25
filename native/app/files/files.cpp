@@ -32,6 +32,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "timing/auto_warp.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
@@ -951,8 +952,10 @@ std::string FileServices::placePcm(const Pcm& p, const std::string& name, int tr
   std::string buf = s.addAudio(p.L, p.R, p.sr, err);
   if (buf.empty()) return "";
   int t = -1;
+  const size_t steps = s.history().undoSteps().size();
   std::string id = s.addAudioClip(track, buf, beat, name, &t);
   if (id.empty()) { err = "the clip could not be added"; return ""; }
+  if (fArr->autoWarp) timing::warpNewClip(s, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   return id;

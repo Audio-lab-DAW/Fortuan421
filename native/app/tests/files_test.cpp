@@ -530,6 +530,148 @@ int main(int argc, char** argv) {
     S = A->song();
   }
 
+  // ---- what Settings offers since 25 Dec 2026: Stop, bit depth, short fades at clip edges, clips that warp by themselves
+  {
+    auto set = [&](const char* k, frame::Json v) { fr.prefs.set(k, v); };
+    std::string err;
+    // Stop: back to where Play began, or stay
+    A->locate(8);
+    fr.cmds.run("transport.play");
+    settle(0.5);
+    fr.cmds.run("transport.play");
+    settle(0.1);
+    check(!A->playing() && A->cursor() == 8, "Stop: the next Play begins where the last one did");
+    set("arrange.stop", frame::Json("stay"));
+    fr.cmds.run("transport.play");
+    settle(0.5);
+    fr.cmds.run("transport.play");
+    settle(0.1);
+    const double at = A->cursor();
+    check(at > 8.5 && at < 10 && A->playBeat() == at, "Where it stopped: the next Play goes on from there (" + fmt(at) + ")");
+    fr.cmds.run("transport.play");
+    settle(0.3);
+    A->stop();
+    check(A->cursor() == at, "a stop of the app's own leaves the start alone");
+    fr.cmds.run("transport.play");
+    settle(0.2);
+    fr.cmds.run("transport.stop");
+    fr.cmds.run("transport.stop");
+    check(A->cursor() == 0, "Stop twice still goes to the song's start");
+    set("arrange.stop", frame::Json("start"));
+
+    // bit depth: 16 is what a 16-bit file holds, 32 keeps every bit through a save
+    files::Pcm in = sine(317, 0.25, 0.4);
+    for (size_t i = 0; i < in.L.size(); ++i) { in.L[i] = in.L[i] * 1.0000001f + 1e-7f; in.R[i] *= i % 1000 < 3 ? 5.f : 1.f; }
+    std::map<std::string, std::string> kept;
+    for (const char* bits : {"16", "24", "32"}) {
+      set("rec.bits", frame::Json(bits));
+      kept[bits] = S->addRecording(in.L, in.R, in.sr, err);
+      check(S->addAudioClip(-1, kept[bits], 0, bits).size() > 0, std::string("a recording at ") + bits);
+    }
+    set("rec.bits", frame::Json("24"));
+    check(S->audio[kept["16"]].enc == "flac" && S->audio[kept["24"]].enc == "flac" && S->audio[kept["32"]].enc == "f32z", "32 float is kept as floating point");
+    files::Pcm live;
+    check(files::readAudio(S->wavPath(kept["16"]), live, err), "the 16-bit take plays");
+    bool whole = true;
+    float off = 0;
+    for (size_t i = 0; i < live.L.size(); ++i) { const float v = live.L[i] * 32768; whole &= v == std::round(v); off = std::max(off, std::fabs(live.L[i] - in.L[i])); }
+    check(whole && off < 2.1f / 32768, "16 bits: every sample is a whole step, less than two steps away");
+    check(S->save("", err), "saved " + err);
+    song::Song again;
+    check(again.open(out + "/Saved As.421", err) && again.writeAudio(out + "/bits-audio", err) > 0, "and opened again " + err);
+    auto back = [&](const char* bits) { files::Pcm p; files::readAudio(out + "/bits-audio/a_" + kept[bits] + ".wav", p, err); return p; };
+    const files::Pcm p16 = back("16"), p24 = back("24"), p32 = back("32");
+    check(p16.L == live.L && p16.R == live.R, "16 bits: what comes back is what played");
+    check(p32.L == in.L && p32.R == in.R, "32 float: every bit comes back, also above 0 dB");
+    check(p24.L.size() == in.L.size() && p24.L != in.L && maxDiff(p24, files::Pcm{in.L, p24.R, in.sr}) < 3e-7, "24 bits: as before");
+
+    // short fades at the edges of new clips
+    auto sceneOf = [&] { std::string e; fm::Value v; fm::json::read(S->sceneJson(48000, S->audioDir()), v, e); return v.get("nodes"); };
+    auto fades = [&](const std::string& id) {  // what the engine gets for this clip: fade in, fade out in ms
+      const fm::Value N = sceneOf();
+      for (size_t i = 0; i < N.size(); ++i) {
+        const fm::Value a = N.at(i).get("aclips");
+        for (size_t k = 0; k < a.size(); ++k)
+          if (a.at(k).get("id").str() == id) return fmt(a.at(k).get("fi").isNum() ? a.at(k).get("fi").num() * 1000 : 0) + " " + fmt(a.at(k).get("fo").isNum() ? a.at(k).get("fo").num() * 1000 : 0);
+      }
+      return std::string("none");
+    };
+    const files::Pcm tone = sine(200, 0.4, 4);  // 8 beats at 120
+    S->setBpm(120);
+    const std::string file = S->addAudio(tone.L, tone.R, tone.sr, err);
+    int on = -1;
+    const std::string c1 = S->addAudioClip(-1, file, 0, "tone", &on);
+    check(fades(c1) == fmt(0) + " " + fmt(5), "a whole file: its beginning is untouched, its end is safe: " + fades(c1));
+    check(S->splitClips({c1}, 3), "split");
+    std::vector<std::string> part;
+    for (auto& c : S->tracks[(size_t)on].clips) part.push_back(c.id);
+    check(part.size() == 2 && fades(part[0]) == fmt(0) + " " + fmt(0) && fades(part[1]) == fmt(0) + " " + fmt(5), "a split alone changes nothing in the sound: " + fades(part[0]) + " | " + fades(part[1]));
+    S->moveClips({{part[1], 6, on}}, false, false);
+    check(fades(part[0]) == fmt(0) + " " + fmt(5) && fades(part[1]) == fmt(2) + " " + fmt(5), "pulled apart: both cuts fade: " + fades(part[0]) + " | " + fades(part[1]));
+    S->setFades(part[1], 1, 0, false);
+    check(fades(part[1]) == fmt(500) + " " + fmt(5), "a fade of one's own stays as it is: " + fades(part[1]));
+    check(S->setEdgeFades(part, false) && fades(part[0]) == fmt(0) + " " + fmt(0) && S->undoLabel() == "No short fades at the edges", "switched off for these clips");
+    check(S->setEdgeFades(part, true) && fades(part[0]) == fmt(0) + " " + fmt(5), "and on");
+    const std::string take = S->addAudioClip(on, S->addRecording(tone.L, tone.R, tone.sr, err), 40, "take");
+    check(fades(take) == fmt(2) + " " + fmt(5), "a recording fades at its own ends too: " + fades(take));
+    set("arrange.edgeFades", frame::Json(false));
+    const std::string plain = S->addAudioClip(on, file, 60, "plain");
+    S->setClipEdges(plain, 61, 3, false);
+    check(fades(plain) == fmt(0) + " " + fmt(0), "with the setting off, and in older songs: hard edges as before");
+    set("arrange.edgeFades", frame::Json(true));
+
+    // new clips warp by themselves
+    auto beatFile = [&](double bpm, double secs, double first, const std::string& name) {  // kick on every beat, a hat between
+      files::Pcm a;
+      a.sr = 48000;
+      a.L.assign((size_t)std::lround(secs * a.sr), 0.f);
+      uint32_t seed = 7;
+      for (int k = 0;; ++k) {
+        const double t = first + k * 30 / bpm;
+        const size_t i0 = (size_t)std::lround(t * a.sr);
+        if (i0 >= a.L.size()) break;
+        for (size_t i = i0; i < a.L.size() && i < i0 + 7000; ++i) {
+          const double x = (double)(i - i0) / a.sr;
+          seed = seed * 1664525u + 1013904223u;
+          a.L[i] += k % 2 ? 0.2f * (float)std::exp(-x * 90) * ((float)(seed >> 8) / 8388608.f - 1) : 0.8f * (float)(std::exp(-x * 22) * std::sin(6.2832 * (50 * x + 6 * (1 - std::exp(-x * 40)))));
+        }
+      }
+      a.R = a.L;
+      files::WriteOpts wo;
+      files::writeAudio(out + "/" + name + ".wav", a, wo, err);
+      return out + "/" + name + ".wav";
+    };
+    auto newest = [&]() -> const song::Clip& { return A->song()->tracks[(size_t)A->selTrack].clips.back(); };
+    const std::string loop = beatFile(100, 4.8, 0, "Beat");
+    A->selTrack = -1;
+    A->locate(0);
+    check(FS.placeAudio(loop, err) && !newest().warpOn && std::fabs(newest().len - 9.6) < 1e-6, "off as it comes: a loop at 100 keeps its own speed");
+    set("arrange.autoWarp", frame::Json(true));
+    A->selTrack = -1;
+    const size_t steps = S->history().undoSteps().size();
+    check(FS.placeAudio(loop, err), "on: the same loop");
+    check(newest().warpOn && std::fabs(newest().len - 8) < 1e-6 && newest().warp.size() == 2 && std::fabs(newest().warp[1].b - 8) < 1e-6 && newest().warpMode == "beats",
+          "two bars at 100 are two bars at 120: " + fmt(newest().len) + " beats, " + newest().warpMode);
+    check(S->history().undoSteps().size() == steps + 1 && S->undoLabel() == "Add audio", "one undo step");
+    A->selTrack = -1;
+    const bool slow = FS.placeAudio(beatFile(61, 16 * 60 / 61., 0, "Slow_61bpm"), err);
+    check(slow && std::fabs(newest().len - 32) < 1e-6, "61 in a song at 120 counts as 122: " + fmt(newest().len));
+    A->selTrack = -1;
+    const auto t0 = std::chrono::steady_clock::now();
+    const bool longOk = FS.placeAudio(beatFile(93, 70, 0.35, "Song"), err);
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    const song::Clip& L = newest();
+    const double firstAt = L.warp.size() == 2 ? 0.35 * (L.warp[1].b / L.warp[1].s) - L.off : -9;  // the first kick, in beats from the clip's start
+    check(longOk && L.warpOn && std::fabs(L.warp[1].b / L.warp[1].s * 60 - 93) < 0.05 && std::fabs(firstAt - std::round(firstAt)) < 0.03,
+          "a whole song at 93 with a bit of silence before it: its beats lie on the grid (" + fmt(L.warp.size() == 2 ? L.warp[1].b / L.warp[1].s * 60 : 0) + ", " + fmt(firstAt) + ", " + fmt(took) + " s)");
+    files::WriteOpts wo;
+    files::writeAudio(out + "/Pad.wav", sine(220, 0.3, 6), wo, err);
+    A->selTrack = -1;
+    check(FS.placeAudio(out + "/Pad.wav", err) && !newest().warpOn && std::fabs(newest().len - 12) < 1e-6, "a sound without a beat stays as it is");
+    set("arrange.autoWarp", frame::Json(false));
+    S = A->song();
+  }
+
   // a recording that does not start says why in plain words
   {
     auto why = [](const char* e) { return files::recordProblem(std::string("\"ok\":false,\"error\":\"") + e + "\""); };

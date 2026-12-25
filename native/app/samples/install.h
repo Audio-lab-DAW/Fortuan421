@@ -27,7 +27,7 @@ class ArrangeSampleHost : public SampleHost {
   void pickFolder(std::function<void(const std::string&)> done) override;
 
  private:
-  std::string intoSong(const Sample& s, std::string* why);
+  std::string intoSong(const Sample& s, std::string* why, Pcm* sound = nullptr);  // sound: what was read
   Host& fHost;
   ui::ArrangeScreen* fArr;
 };

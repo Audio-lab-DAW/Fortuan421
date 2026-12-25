@@ -221,6 +221,7 @@ const BarLine kBar[] = {
     line(),
     item("Mute", "track.mute"),
     item("Solo", "track.solo"),
+    item("Solo: Add This Track", "track.soloOther"),
     item("Solo Only This, and Back", "track.soloOnly"),
     item("Clear Every Solo", "track.clearSolos"),
     item("Arm for Recording", "rec.arm"),

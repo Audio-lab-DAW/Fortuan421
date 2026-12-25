@@ -541,6 +541,12 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   press, `swipeOver(the tracks passed by now)` at every move, `swipeEnd` at the release. The state from before is kept, so a track that is
   left again is as it was. A track counts from the edge of its button on (`ArrHeaders::swipeAt`, `MixerPanel::passed`), so a hand that
   shakes takes no other track along. At the list's top or bottom edge it runs along. Only the levels go to the engine, as for one click.
+- **One track at a time** (Ilja, 25 Dec 2026, as in Ableton Live): a click on Solo or record takes the others off (`pressFlag`; settings
+  `arrange.soloOne`, `arrange.armOne`, both on). Cmd / Ctrl held is the opposite: the track is added, or with the setting off the others
+  go. On one of several that are on, only that one is left. On one of several selected tracks it is about all of them (Shift: only the
+  one under the pointer). Moved on while held, the tracks passed are added. The same in the headers, the Mixer, beside the devices, the
+  commands (`track.solo`, `track.soloOther`, `rec.arm`, `rec.armOther`), the track menu and the controllers (Push, Mackie, HUI: Shift is
+  the opposite). `toggleTrack` stays the plain switch for the app's own use: lessons, tips, benchmark, the assistant.
 - **Alt-click on Solo**: only this track is soloed (all the selected ones, when it is one of them); again: the solos from before
   (`soloOnly`; command `track.soloOnly`). From one Alt-click to the next the first solos stay the ones to go back to.
 - **Volume and pan of several selected tracks**: a volume moves the others by the same dB, a pan by the same way, each as far as it can go
@@ -548,6 +554,24 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   the one in the hand. A volume or pan lane of one that goes along is turned off, as for the one in the hand; while that one is written as
   automation the others stay where they are, because one knob at a time can be written. The Mixer has the same for its pans and sends
   (`MixerPanel::linkStart`, `linkMove`); a send that a selected channel did not have yet is made.
+
+## Stop, clip edges and new clips (Ilja, 25 Dec 2026)
+
+Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`habits`).
+
+- **After Stop, Play goes on from** (`arrange.stop`): where it started (as always, the standard) or where it stopped. `pressStop()` is Stop
+  as a person presses it and moves the start mark when the setting says so; `stop()` is for the app's own reasons and leaves it alone.
+- **Short fades at clip edges** (`arrange.edgeFades`, on): new audio clips get a mark (`c.ef`: 1, or 2 for a recording). `Edges` in
+  `song/song.cpp` works out the fades when the scene is made: 2 ms in, 5 ms out, only where the clip cuts into its recording. None where
+  the next clip goes on in the same recording (a split) or a loop comes round to its start, and none at a file's own beginning, so a kick
+  keeps its attack. Songs from before have no mark and sound as they did; the clip menu has "Short fades at the edges" for them.
+- **New clips warp by themselves** (`arrange.autoWarp`, off): `timing/auto_warp.*`, called where a file becomes a clip (`placePcm`,
+  `placeSound`, the sample browser's insert). The tempo comes from the name, else from the sound; loops up to 40 s are cut to whole beats,
+  longer recordings need one steady tempo and begin on their first beat. Half and double are chosen by the song's tempo. Without a steady
+  beat nothing happens. Recordings made in the song are not warped.
+- **Bit depth of recordings** (`rec.bits`, 24): `Song::addRecording`. 16 with triangular dither, 32 as floating point (`f32z` in the file).
+- **Middle C is called** (`look.middleC`, C3): `middleC()` in `core/note_name.h`. Only what is shown and typed changes; sample file names
+  and the names the engine reads keep theirs.
 
 ## Solo lamp and too-loud marks
 
