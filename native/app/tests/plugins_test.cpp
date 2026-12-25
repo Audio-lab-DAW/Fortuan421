@@ -688,6 +688,7 @@ int main(int argc, char** argv) {
       auto* dock = r.app->devicesDock();
       auto* B = dock->browser();
       r.app->showDevices(true);
+      dock->setBrowserWide(true);  // the wide drawer: beside the song the presets come folded by device
       dock->openBrowser(true);
       B->showTab(dev::BrowserDrawer::Presets);
       r.settle(30);

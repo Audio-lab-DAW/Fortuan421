@@ -123,7 +123,7 @@ void ArrangeScreen::applyControls() {
     float w = k.width;
     if (!name.empty() || k.named) {
       k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
-      if (k.button && !k.text.empty() && k.rename) {
+      if (k.button && (!k.text.empty() || k.id == "top.samples") && k.rename) {  // the Browser's is a picture alone until the user names it
         k.button->setText(name.empty() ? k.text : name);
         if (k.group && YGNodeStyleGetFlexGrow(k.view->node()) > 0) w += std::max(0.f, ((float)name.size() - (float)k.text.size()) * 6.5f);
       }
