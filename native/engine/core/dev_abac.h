@@ -31,12 +31,13 @@ inline double stepBeats(const std::string& s) { return s == "1/32" ? .125 : s ==
 struct Abacus : Processor {
     static constexpr int kMax = 4096;
     // how long a splice takes, bass to air: about one swing of the band, always under the split's lateness
+    static constexpr double kSideDb = .85, kSideDbQuick = 1.3;
     static constexpr double kFadeMs[B] = {16, 13, 10, 8, 6, 5, 4, 3.5};
     RenderContext& c; double sr;
     split8::Even even; split8::Quick quick; bool isQuick = false;
     tape::Ring mem[B];
     // one read of a band's memory: how late, where it stands left to right
-    struct Read { double d = 0, want = 0, pl = 1, pr = 1; };
+    struct Read { double d = 0, want = 0, pl = 1, pr = 1, tl = 1, tr = 1; };   // tl, tr: where pl and pr glide to
     struct Rod { Read a, b; int len = 1, at = 0; double like = 0; bool fades = false; int arm = -1; float peak = 0, shown = 0; } rod[B];
     dsp::Smoother mix, rep;
     double beat[B] = {0}, slide = 1, wide = .5, step = .25; bool first = true;
@@ -78,11 +79,15 @@ struct Abacus : Processor {
         r.d = r.want = std::min((double)std::lround(s * one), std::floor(mem[k].most() / one) * one);
         // the two sides in turn, the two lowest rods stay in the middle; both together keep the band's level
         const double x = k < 2 ? 0 : (k & 1 ? 1 : -1) * wide * .85, a = (x + 1) * M_PI / 4;
-        r.pl = std::cos(a) * M_SQRT2; r.pr = std::sin(a) * M_SQRT2;
+        // two bands that meet add up in level where they overlap, but only while both are equally late: apart they lose a part
+        // of their power there, and the moved one brings it back
+        int apart = 0; if (k > 0) apart += steps(k - 1) != s; if (k < B - 1) apart += steps(k + 1) != s;
+        const double g = std::pow(10.0, apart * (isQuick ? kSideDbQuick : kSideDb) / 20);
+        r.pl = r.tl = std::cos(a) * M_SQRT2 * g; r.pr = r.tr = std::sin(a) * M_SQRT2 * g;
         return r;
     }
-    static bool same(const Read& a, const Read& b) { return a.want == b.want && std::fabs(a.pl - b.pl) < 1e-9; }
-    // the tempo has moved a little: the read follows it without a splice
+    static bool same(const Read& a, const Read& b) { return a.want == b.want; }
+    // the same steps, only the tempo or the side has moved a little: the read follows without a splice
     bool drift(const Read& a, const Read& b) const { return a.want > 0 && b.want > 0 && std::fabs(a.want - b.want) < .004 * sr; }
 
     void begin(int k) {   // the bead's new place is taken now
@@ -133,7 +138,7 @@ struct Abacus : Processor {
         if (g != grid) { const double f = (double)g * .125; note = (int)tape::clamp(std::ceil((f - at) / bpf - 1e-6), 0, n - 1); grid = g; }
         for (int k = 0; k < B; k++) {
             Rod& q = rod[k]; const Read t = target(k);
-            if (!q.fades && drift(q.a, t)) { q.a.want = t.want; }
+            if (!q.fades && drift(q.a, t)) { q.a.want = t.want; q.a.tl = t.pl; q.a.tr = t.pr; }
             else if (!q.fades && q.arm < 0 && !same(q.a, t)) {
                 if (!plays) q.arm = 0;
                 else if (note >= 0) {   // finished when the note is heard
@@ -144,6 +149,7 @@ struct Abacus : Processor {
         }
         for (int i = 0; i < n; i++) { mixV[i] = mix.tick(); repV[i] = rep.tick(); evenV[i] = std::sqrt(1 - repV[i] * repV[i]); outL[i] = outR[i] = 0; }
 
+        const double side = 1 - std::exp(-1 / (.015 * sr));
         bool moved = false;
         for (int k = 0; k < B; k++) {
             Rod& q = rod[k]; tape::Ring& m = mem[k];
@@ -158,6 +164,7 @@ struct Abacus : Processor {
                 }
                 moved = true;
                 if (q.a.d != q.a.want) glide(q.a);
+                q.a.pl += side * (q.a.tl - q.a.pl); q.a.pr += side * (q.a.tr - q.a.pr);
                 double l, r, el = 0, er = 0;
                 get(k, q.a, bl[i], br[i], l, r);
                 double yl, yr;
