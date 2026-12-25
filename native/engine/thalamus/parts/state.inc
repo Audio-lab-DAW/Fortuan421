@@ -133,7 +133,7 @@ struct Eng {
     // quantum at a time, keeping monMargin frames in hand (a jittery input never clicks), and puts it in the place of
     // each listening track's source. The 'monitor' command fills one of two slot tables and flips monGen; the device's
     // thread maps the slots to the graph's nodes (again after a reload) and says so in monAck.
-    static constexpr int MONS = 8; static constexpr size_t MONCAP = 16384;
+    static constexpr int MONS = 8; static constexpr size_t MONCAP = 65536;
     std::vector<float> monRing = std::vector<float>(MONCAP * MONS, 0.f), monBuf = std::vector<float>(4096 * MONS, 0.f);
     std::atomic<uint64_t> monW{0}, monR{0}, monDrop{0}, monUnder{0}, monSkip{0}; std::atomic<bool> monWant{false}, monLive{false}; std::atomic<int> monCh{0};
     struct MonSlot { char id[48] = {}; int c0 = 0, c1 = 0, mode = 0; bool armed = false; float gain = 1.f; };   // task NP 25: mode 3 = "add", gain
@@ -163,6 +163,7 @@ struct Eng {
     MtSlot mt[MTN]; std::atomic<uint32_t> mtTick{0}, mtNodes{0}; uint32_t mtSeen = 0; std::atomic<uint64_t> mtPubGen{0};
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
+    std::atomic<int> mrB{0}; std::atomic<int64_t> mrNs{0};   // the size of the block that came last, and when: with a big buffer the meters read it as it is heard
     std::shared_ptr<al::eqs::Ring> mrSpec;   // task RST-A: the master's live spectrum ("trk:@master"), made with the first project
     std::mutex mtIdM; std::string mtIds = "[]"; std::vector<std::string> mtIdL; uint64_t mtGen = 0;
     std::atomic<bool> mtRun{false}, mtWanted{true}, luReset{false}; std::thread mtThread;

@@ -133,7 +133,7 @@ static void tbAlloc() {
     }
     if (!g || !E.tbOn.load() || g->nodes.size() > (size_t)Eng::TBN) { E.cbLive.assign(g ? g->nodes.size() : 0, 1); return; }
     const size_t N = g->nodes.size(); const int Q = g->quantum;
-    const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
+    const int dmax = std::max({2, (int)std::ceil(0.25 * g->sr / Q), 2 * hvoNeed(g, BUF_MAX)});   // up to 250 ms ahead, and twice the largest buffer
     E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
     if (E.tbQ.size() != (size_t)dmax + 1) E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
     for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.resize(N * 2 * (size_t)Q); sl.df.resize(2 * (size_t)Q); sl.dfId = 0; }   // task W2-C: not cleared: a slot is written before it is read

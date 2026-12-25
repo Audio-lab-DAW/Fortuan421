@@ -160,6 +160,7 @@ struct Position {
     long long heardFrame = -1;   // the graph frame of the next sample handed to the device (-1 when unknown)
     double rate = 0;             // the device's rate
     double framesPerBeat = 0;
+    int block = 0;               // frames the device takes at once (0 before the first)
 };
 Position position();        // atomics only: any thread, any time
 // which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of

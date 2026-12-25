@@ -119,6 +119,8 @@ class ShelfGrip;
 class MapHandle;
 class MetroButton;
 class LoopButton;
+class PlayStop;
+class RecordButton;
 class MixerPanel;
 class CaptureButton;
 class ShelfButton;
@@ -334,9 +336,12 @@ class ArrangeScreen : public View, public ClipsHost {
   View* topRow() const { return fTopRow; }  // the song tabs and the app window's own buttons
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
   MetroButton* metronomeButton() const { return fMetro; }
+  PlayStop* playStop() const { return fPlayStop; }     // the same button as playButton()
+  RecordButton* recordLit() const { return fRecLit; }
   LoopButton* loopSign() const { return fLoopSign; }  // the same button as loopButton()
   void tabSignTo(double beat, double now, bool playing);
   void loopSignTo(double beat, bool looping);        // where the song is in the loop, for its picture
+  void playBeatTo(double beat, bool playing);        // the beat of the bar, for the blocks under Play
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
   void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
@@ -771,7 +776,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void overviewOpened();
   void overviewBack(const ArrView& v);  // the view as it was before it
   // the view it leaves to: this scale and row height, with the place in the song under that point of the window
-  void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win);
+  void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win, bool lanes = false);  // lanes: inRow counts the open lanes too
   void playheadShown();
   bool zooming() const;                 // a wheel or pinch zoom still glides: clips stretch the note pictures they have
   struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1, lane = 40; };
@@ -1625,6 +1630,8 @@ class ArrangeScreen : public View, public ClipsHost {
   struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
   MetroButton* fMetro = nullptr;
   LoopButton* fLoopSign = nullptr;
+  PlayStop* fPlayStop = nullptr;     // fPlayBtn
+  RecordButton* fRecLit = nullptr;   // fRecordB
   Button* fAutoMode = nullptr;
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built

@@ -219,8 +219,14 @@ Built 24 December from the drawing on the review page. Other themes keep their s
   `Well` (Arrange / Clips / Live, the loudness): a sunk row, the chosen one a solid block. `Own` (everything else): the
   control grey of its group, one line of the panel between two buttons. On is a solid colour in all three:
   `litColor(theme, litTop)`, with `inkOn` for the writing, so an old blue is the accent and the loop stays violet.
-- **Light**: only the transport's own buttons (`WebButton::catches`) catch the light of a lit neighbour, on the edge that
-  faces it, as in the drawing. The top row and the tools over the tracks stay plain (Ilja, 23 December).
+- **Light**: no button of the bars takes part in it: the top row and the tools over the tracks since 23 December, the
+  transport's own since 25 December. A lit edge on the neighbours made a button look bigger while it was on. On and off
+  have the same size: what changes stays inside the button's own cell (`bar_test`).
+- **The transport while it is on** (`TransportButton`, Ilja's picks B4 and W2, 25 December): what runs, Play and Record,
+  is a solid block with a dark sign; what is only switched on, the loop, is a soft tint with its sign in the full colour,
+  and the tint gets stronger from the left with the pass. They fade in and out in 0.12 s. A strip of 4 points along the
+  bottom in a darker tone is live: under Play one block for each beat of the bar (in a long bar one for each quarter),
+  under Record the level of the loudest track that records, in steps of a twentieth. Each is drawn only when it changes.
 - **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The loop is
   a soft band in its own colour with very faint diagonal lines beside it (arrangement.md, "The loop").
 - **Loop ends**: no box. The part's name in its own colour with the mark chosen in Settings, the position under it;

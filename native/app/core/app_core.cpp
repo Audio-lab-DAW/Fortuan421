@@ -909,11 +909,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     for (const std::string& o : r->options) {
       const size_t bar = o.find('|');
       ui::MenuItem k;
-      k.label = o.substr(bar == std::string::npos ? 0 : bar + 1);
+      const std::string value = o.substr(0, bar);
+      k.label = frame::optionText(value, o.substr(bar == std::string::npos ? 0 : bar + 1));
       k.check = true;
-      k.checked = fFrame->prefs.text(id) == o.substr(0, bar);
-      if (k.checked) m.value = k.label.substr(0, k.label.find(" ("));  // what is chosen now stands in the row
-      k.run = [this, id, v = o.substr(0, bar)] { fFrame->prefs.set(id, frame::Json(v)); };
+      k.checked = fFrame->prefs.text(id) == value;
+      if (k.checked) m.value = value == "display" ? k.label : k.label.substr(0, k.label.find(" ("));  // what is chosen now stands in the row
+      k.run = [this, id, v = value] { fFrame->prefs.set(id, frame::Json(v)); };
       m.kids.push_back(std::move(k));
     }
     return m;
@@ -923,6 +924,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     cpu->playing = [this] { return fArr->playing(); };
     fFrame->engineLoad = [cpu] { return cpu->value(); };
   }
+  fFrame->engineBlock = [this] { return fArr->engine().blockFrames(); };
   fFrame->engineLines = [this]() -> std::vector<std::string> {
     if (!fArr->engine().hasSound()) return {};
     char b[64];

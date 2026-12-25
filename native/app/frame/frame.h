@@ -78,6 +78,7 @@ class AppFrame {
   std::function<bool()> keepVersion;                 // a version by hand, now (false = no song is open)
   HistoryModel* history = nullptr;
   std::function<double()> engineLoad;   // the sound engine's load in %, as the CPU meter shows it (-1 or unset = no engine)
+  std::function<int()> engineBlock;     // samples the sound card takes at once, as it really runs (0 = not known)
   std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)
   std::function<std::vector<BenchStep>()> benchmarkSteps;       // set by the screens that exist
   ui::Window& window() { return fWin; }

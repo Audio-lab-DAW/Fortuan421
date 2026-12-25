@@ -2555,6 +2555,43 @@ int main(int argc, char** argv) {
       E->finish(false);
       frame();
       check(S->pauto.at(pv).size() == 4 && close(at(6.4), 0.4) && steps() == s0, "Cancel leaves no undo step");
+      {  // the edge of a range on a bent line: it keeps its course in a few dots, also after many rounds
+        const size_t back = steps();
+        song::Pt bent = pt(0, 0.2), down = pt(20, 0.8);
+        bent.c = 0.45;
+        down.c = -0.6;
+        const std::vector<song::Pt> P = {bent, down, pt(40, 0.3)};
+        lane(P);
+        double off = 0;
+        const double cut[3][2] = {{9, 27}, {5, 33}, {13, 22}};
+        for (auto& c : cut) {
+          E = open();
+          E->setRange(R::Loop);
+          E->r0 = c[0]; E->r1 = c[1];
+          E->offset = 0.1;
+          E->apply();
+          for (double b = 0; b <= 40; b += 0.25) if (b < c[0] - 0.01 || b > c[1] + 0.01) off = std::max(off, std::fabs(at(b) - song::ptsAt(P, b, 0)));
+          for (double b = c[0] + 0.25; b < c[1]; b += 0.25) off = std::max(off, std::fabs(at(b) - song::ptsAt(P, b, 0) - 0.1));
+          E->finish(true);
+          const size_t n = S->pauto.at(pv).size();
+          check(n <= 13 && off < 0.005, "a range that cuts bent lines leaves no rows of dots: " + std::to_string(n) + " dots, off by " + num(off));
+          lane(P);
+        }
+        for (auto& c : cut) { E = open(); E->setRange(R::Loop); E->r0 = c[0]; E->r1 = c[1]; E->offset = 0.05; E->apply(); E->finish(true); }
+        check(S->pauto.at(pv).size() <= 30, "nor do three ranges one after another (" + std::to_string(S->pauto.at(pv).size()) + " dots)");
+        // rows that an older version left: Simplify in the lane's menu
+        std::vector<song::Pt> row;
+        for (int k = 0; k < 16; ++k) { const double b = k * 20 / 16.0; row.push_back(pt(b, song::ptsAt(P, b, 0))); }
+        row.push_back(down);
+        row.push_back(pt(40, 0.3));
+        lane(row);
+        for (auto& m : A->laneMenuItems(pad, li)) if (m.label == "Simplify" && m.run) { m.run(); break; }
+        frame();
+        off = 0;
+        for (double b = 0; b <= 40; b += 0.25) off = std::max(off, std::fabs(at(b) - song::ptsAt(P, b, 0)));
+        check(S->pauto.at(pv).size() <= 5 && off < 0.02, "Simplify clears such a row: 18 to " + std::to_string(S->pauto.at(pv).size()) + " dots, off by " + num(off));
+        while (steps() > back) A->undo();
+      }
       // phase and dot shift on a triangle
       lane({pt(0, 0), pt(8, 1), pt(16, 0)});
       E = open();

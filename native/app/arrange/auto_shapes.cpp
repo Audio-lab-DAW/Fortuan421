@@ -109,25 +109,15 @@ Dots autoGenerate(const AutoControls& o, double a, double b, double n) {
   return r;
 }
 
-namespace {
-// the line between p[i] and p[i + 1] as plain dots, both ends too
-Dots plain(const Pt& a, const Pt& z, int n) {
-  if (!a.s.empty()) return song::bake({a, z});
-  Dots r;
-  for (int k = 0; k <= n; ++k) r.push_back(P(a.b + (z.b - a.b) * k / n, a.v + (z.v - a.v) * song::segF((double)k / n, a)));
-  return r;
-}
-
-}  // namespace
-
-// the part of a lane from a to b, with a dot on each edge. A bent line that an edge cuts turns into short straight ones
+// the part of a lane from a to b, with a dot on each edge. A bent line that an edge cuts keeps its course there (cutLine)
 Dots autoSlice(const Dots& p, double a, double b) {
   if (p.empty()) return {};
   Dots q;
   for (size_t i = 0; i < p.size(); ++i) {
     if (i + 1 < p.size() && p[i].s != "h" && (!p[i].s.empty() || p[i].c != 0)) {
-      auto cuts = [&](double e) { return e > p[i].b + 1e-9 && e < p[i + 1].b - 1e-9; };
-      if (cuts(a) || cuts(b)) { Dots f = plain(p[i], p[i + 1], 16); q.insert(q.end(), f.begin(), f.end() - 1); continue; }
+      std::vector<double> at;
+      for (double e : {a, b}) if (e > p[i].b + 1e-9 && e < p[i + 1].b - 1e-9 && (at.empty() || e > at.back() + 1e-9)) at.push_back(e);
+      if (!at.empty()) { Dots f = song::cutLine(p[i], p[i + 1], at); q.insert(q.end(), f.begin(), f.end() - 1); continue; }
     }
     q.push_back(p[i]);
   }
