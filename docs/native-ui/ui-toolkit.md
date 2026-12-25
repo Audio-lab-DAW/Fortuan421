@@ -123,10 +123,7 @@ side". What was looked at first: the settings guidance of Windows 11, Apple and 
 segmented control, Logic's and Live's settings, and the options screen of Gears Tactics.
 
 - Every tab but Plug-ins is built from the schema, row by row (`addVisualPage`, frame/settings_visual.cpp). A `Header`
-  row starts a section. A section is **one strip down its left side** with a small picture for every row (lit when on,
-  the chosen option's picture or its short value for a choice, a small gauge for an amount, a keycap for a key), a thin
-  line from the picture to the name, and the control right behind the column of names (see the next section). One
-  line per setting (`kRowH`).
+  row starts a section (how a section and a row look: "The rows" below). One line per setting (`kRowH`).
 - One kind of control per kind of setting, chosen by `RowView` in frame/settings.cpp: a switch; two to five short
   options side by side in one sunk-in row (`SegRow`, when `SegRow::fits`); a longer or a live list as a drop-down that
   shows the pictures in its menu; an amount as a bar with its number inside; a number field; a text field; a button.
@@ -160,7 +157,7 @@ segmented control, Logic's and Live's settings, and the options screen of Gears 
   and a down arrow per block, a lock on the top bar (it stays), a two-way handle on the track headers and an eye on the
   Map. Blocks glide to their place; `Tween::instant` ends that. The line under it explains the signs, the presets are
   small pictures in the same colours.
-- Cost: a strip draws only when a value or the pointer changes; the foot is three small texts, a new row under the
+- Cost: a section draws only when a value or the pointer changes; the foot is three small texts, a new row under the
   pointer costs no layout; nothing on these pages has a clock except the glide of the Layout picture while a block
   moves. `fortuan_native_settings_test` checks that every page comes to rest.
 - Test: `fortuan_native_settings_test --pages 1 --out DIR` runs only the page checks and writes `page-<tab>-N.png`
@@ -205,10 +202,32 @@ Plug-ins). Both have a column of names with the control right beside it.
   from Look to Layout ("Top bar and transport bar"); the grid outside the song into Look's Arrangement grid; the
   recording input and the recording delay onto Audio's first page; Processing threads and the CPU box to Performance;
   the ARA switch to Plug-ins; Follow onto the Playhead page; count-in and metronome to the top of Record and MIDI.
-- **The search** shows what it finds as the same strips with pictures, one per page ("Look › Theme and colours"),
+- **The search** shows what it finds as the same sections of rows, one per page ("Look › Theme and colours"),
   with the controls behind the names (`addStripSection`).
-- Pages that are not built from the schema: Plug-ins (`RowView::nearName` gives its rows a fixed column of names),
-  Mixer and Playhead (`addStripSection`, which joins the column of names by itself).
+- Pages that are not built from the schema: Plug-ins, Mixer and Playhead (`addStripSection`, which joins the column of
+  names by itself).
+
+## Settings: the rows (25 Dec 2026)
+
+Ilja, 25 Dec 2026: "it's hard to see at which height everything is. So because you have a box around every icon together
+as a group, it's hard to see which icon is which with what text and what toggle box or button." The strip of 23 Dec tied
+the pictures of a section to each other. What belongs together is the row, so the row is what is drawn:
+
+- **A section** is its title (white, a small mark in the tab's colour before it) and one outline around its rows, with a
+  line of the same colour between any two rows, from edge to edge (`Section` in settings_visual.cpp). Nothing is drawn
+  around the pictures alone, and no tick leads from a picture to its name.
+- **A row** (`kRowH` = 30 points): picture, name and control stand on the row's middle, also in a row that is taller
+  because of a line that is worked out now. The picture has `kStripW` points of room, the ↺ of a changed row stands
+  between it and the name. The row under the pointer has a veil in the accent from line to line.
+- **Down the page** every section that begins at the left edge shares one column of names, whether it has the whole width
+  or half of it, so the controls begin on one line. Two columns get room for their widest name with their widest control
+  behind it, as far as the page has it (`want` in `VisualPage`).
+- **A picture says which row it is.** settings_pics.cpp takes a picture under the plain id of any row (a number, a bar, a
+  list, a text, a read-out too); the pictures by kind (an arrow for a button, a gauge for a bar) are only what a new row
+  gets until it has one. Under a number stands its unit when that is short, never words: they were too small to read.
+- Plug-ins' rows are such rows too (`addStripSection`), and cards on these pages have the same outline (`Card`) and a
+  white title (`lookHead(..., strong)`).
+- `fortuan_native_settings_test --pages 1` holds that name and control of every row stand at one height.
 
 ## Settings > Shortcuts, and the rows only menus had (25 Dec 2026)
 

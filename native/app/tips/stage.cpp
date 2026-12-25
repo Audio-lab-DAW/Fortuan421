@@ -125,6 +125,7 @@ void Stage::reset() {
   fScr->setMoreTools({});
   fScr->select({}, false);
   fScr->setRange({});
+  fScr->setTrackSel({});  // several tracks from the tip before: a fader would move them all
   fScr->selectTrack(0);
   ui::ArrView& v = fScr->view();
   v.x0 = 0;

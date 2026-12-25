@@ -1668,7 +1668,7 @@ void testPages(const std::string& out) {
   r.app->newSong("");
   r.settle(0.3);
   auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
-  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0, apart = 0, beside = 0, twoLines = 0;
+  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0, apart = 0, beside = 0, twoLines = 0, crooked = 0;
   double slowest = 0;
   std::set<std::string> rowNames;
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.kind != SettingRow::Header) rowNames.insert(row.label);
@@ -1716,6 +1716,8 @@ void testPages(const std::string& out) {
               if (kids[i].get() != n->parent()) continue;
               const float gap = kids[i + 1]->winRect().left() - n->winRect().right();
               ++beside;
+              // name and control of a row stand at one height (Ilja, 25 Dec 2026: "it's hard to see at which height everything is")
+              if (const float off = std::fabs(kids[i + 1]->winRect().centerY() - n->winRect().centerY()); off > 1.01f) { ++crooked; std::printf("     name and control not at one height on %s: %s (%.1f points)\n", t.id.c_str(), d.c_str(), off); }
               if (n->winRect().height() > 24) { ++twoLines; std::printf("     a name on two lines on %s: %s (give it a short name: briefs() in settings_pics.cpp)\n", t.id.c_str(), d.c_str()); }
               if (gap > 12.5f || gap < -0.5f || n->winRect().width() > kNameMost + 1) { ++apart; std::printf("     control not right behind its name on %s: %s (%.1f points away, name %.1f wide)\n", t.id.c_str(), d.c_str(), gap, n->winRect().width()); }
             }
@@ -1823,6 +1825,7 @@ void testPages(const std::string& out) {
   check(cut == 0, "Pages in pictures: no name or value is cut short");
   check(moving == 0, "Pages in pictures: every page comes to rest, no frame is asked for while nothing moves");
   check(apart == 0 && beside > 150, "Pages in pictures: every control stands right behind the column of names (" + std::to_string(beside) + " rows)");
+  check(crooked == 0, "Pages in pictures: the name and the control of every row stand at one height");
   check(twoLines == 0, "Pages in pictures: every name of a row stands on one line at the full window");
   {  // the size of everything is the first row of the first tab, above all others (Ilja, 24 Dec 2026)
     const auto& first = settingsSchema().front();
