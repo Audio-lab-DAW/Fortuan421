@@ -101,9 +101,9 @@ DEVICES['bfly'] = dict(
          choice('play', 'Play', [('poly', 'Chords'), ('mono', 'One note, legato')], 'poly')],
     presets=[
         ('init', 'Default', 'Init', dict(path='pend', turns='2', place=42, chaos=5, heat=45, uni=4, det=14, spread=22, drive=15, cut=1300, res=16, fenv=44, fdec=0.5, dec=0.8, sus=48, rel=0.35, sub=24, space=44, width=95)),
-        ('monarch', 'Monarch', 'Pad', dict(path='pend', turns='2', place=46, chaos=4, heat=42, uni=7, det=18, spread=32, cut=1500, res=12, fenv=50, fdec=2.4, att=0.1, dec=2.4, sus=72, rel=2.2, sub=26, space=60, width=100, flya=14, flyr=0.12)),
+        ('monarch', 'Monarch', 'Pad', dict(path='pend', turns='2', place=46, chaos=4, heat=42, uni=4, det=16, spread=32, cut=1500, res=12, fenv=50, fdec=2.4, att=0.1, dec=2.4, sus=72, rel=2.2, sub=26, space=60, width=100, flya=14, flyr=0.12)),
         ('paintedlady', 'Painted Lady', 'Pad', dict(path='spiral', turns='3', place=36, heat=36, seam=34, uni=6, det=16, spread=40, cut=3600, res=10, fenv=-26, fdec=1.8, att=0.3, dec=2, sus=84, rel=2.6, sub=20, space=62, width=100, flya=34, flys='2')),
-        ('swarmlead', 'Swarm Lead', 'Lead', dict(path='pend', turns='3', place=44, chaos=8, heat=52, uni=5, det=21, spread=28, drive=32, cut=1700, res=20, fenv=46, fdec=0.38, att=0.003, dec=0.7, sus=62, rel=0.35, sub=28, space=48, width=100)),
+        ('swarmlead', 'Swarm Lead', 'Lead', dict(path='pend', turns='2', place=44, chaos=8, heat=52, uni=3, det=18, spread=28, drive=32, cut=1700, res=20, fenv=46, fdec=0.38, att=0.003, dec=0.7, sus=62, rel=0.35, sub=28, space=48, width=100)),
         ('hotwings', 'Hot Wings', 'Lead', dict(turns='2', place=52, chaos=10, heat=70, uni=4, det=15, spread=24, drive=48, cut=1300, res=30, fenv=54, fdec=0.26, att=0.002, dec=0.5, sus=50, rel=0.25, sub=34, glide=0.05, space=42, width=85, play='mono')),
         ('stingbass', 'Stinger Bass', 'Bass', dict(path='pend', turns='3', place=58, chaos=10, heat=55, uni=2, det=9, spread=14, drive=55, cut=420, res=30, fenv=64, fdec=0.085, att=0.001, dec=0.14, sus=0, rel=0.05, sub=62, space=7, width=45)),
         ('waspbass', 'Wasp', 'Bass', dict(path='spiral', turns='4', place=62, chaos=16, heat=78, uni=3, det=12, spread=20, drive=78, cut=900, res=40, ft='bp', fenv=44, fdec=0.11, att=0.001, dec=0.15, sus=0, rel=0.05, sub=80, subo='0', space=10, width=60, penv=22)),

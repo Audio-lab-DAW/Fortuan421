@@ -1,6 +1,6 @@
 {
-"starl": {"init":-2.0,"wingchoir":-2.1,"stringswell":-1.6,"fallchord":-5.7,"peck":2.5,"chapel":-2.6,"eveninggold":-4.5,"landingstr":-3.8,"flocklead":-0.1,"singingflock":0.6,"beakbass":-0.4,"wingpluck":6.9,"choirkeys":4.8,"pecking":7.5,"flockstab":3.2,"fanfare":1.0,"skyclimbs":-5.3},
-"bfly": {"init":-5.9,"stung":-3.3,"monarch":-11.2,"paintedlady":-11.9,"swarmlead":-7.0,"hotwings":-4.2,"stingbass":5.5,"waspbass":9.5,"wingdust":-1.0,"nectar":-4.2,"beewaltz":3.0,"stungtwice":-5.4,"wingfanfare":-6.8,"leashsnaps":-4.5},
-"thrt": {"init":-9.1,"choirah":-12.5,"monks":-13.2,"talkbass":12,"lalakeys":-0.1,"chatter":8.9,"rosewindow":-10.9,"abbey":-15.9,"soloists":0.1,"nanana":-12.1,"yobass":9.8,"wowbass":6.2,"badabap":4.9,"mamakeys":-3.0,"gossip":5.8,"choirhit":3.8,"crowdwow":-10.0},
+"starl": {"init":-2.0,"wingchoir":-2.1,"stringswell":-1.6,"fallchord":-5.7,"peck":2.5,"chapel":-2.6,"eveninggold":-4.5,"landingstr":-3.8,"flocklead":-0.1,"singingflock":0.6,"beakbass":-0.4,"wingpluck":6.9,"choirkeys":4.8,"pecking":7.5,"flockstab":3.1,"fanfare":1.1,"skyclimbs":-5.3},
+"bfly": {"init":-5.8,"stung":-3.3,"monarch":-11.0,"paintedlady":-11.9,"swarmlead":-6.9,"hotwings":-4.2,"stingbass":5.5,"waspbass":9.5,"wingdust":-1.0,"nectar":-4.2,"beewaltz":2.9,"stungtwice":-5.4,"wingfanfare":-6.8,"leashsnaps":-4.5},
+"thrt": {"init":-9.1,"choirah":-12.5,"monks":-13.2,"talkbass":12,"lalakeys":-0.1,"chatter":8.9,"rosewindow":-10.9,"abbey":-15.8,"soloists":0.2,"nanana":-12.2,"yobass":9.9,"wowbass":6.2,"badabap":4.9,"mamakeys":-3.0,"gossip":5.8,"choirhit":3.8,"crowdwow":-10.0},
 "fx.thrt": {"growl":3.5,"radio":1.1,"snarldog":4.5,"drumthroat":7.2,"ogreloop":-2.0,"bassyeah":-1.1,"basswow":-3.8,"kitwah":8.4,"megaphone":7.6,"tinradio":0.0}
 }
