@@ -12,7 +12,9 @@
 //                bird only goes where there was sound.
 //   A held bird  p1 to p4: the flower it stays on (0 to 31). It keeps the sound of it for itself; when the flower sounds again
 //                two bars later it takes the new one, and when it is silent then it keeps the old. It sings while the song runs.
-//   When         always, or in the gaps: the birds are quiet while something louder than a tenth of the last peaks comes in.
+//   When         always; when I stop: the birds are quiet while something louder than a tenth of the last peaks comes in; or
+//                between the notes: they already come when a note has fallen to a third of them.
+//   Low cut      the birds leave the bass to what is played.
 #pragma once
 #include <array>
 #include <cmath>
@@ -48,17 +50,16 @@ struct Colibri : Processor {
         float peak = 0, shown = 0;
     } bird[kBirds];
     dsp::Smoother mix, pan[kBirds], in[kBirds];
-    int birds = 2, pin[kBirds]; double sip = .25, stay = 1, oct = .5, rev = 0; uint32_t seed = 1; bool gaps = false, first = true;
+    int birds = 2, pin[kBirds]; double sip = .25, stay = 1, oct = .5, rev = 0; uint32_t seed = 1; int when = 0, how = 0; bool first = true;
     double lastBeat = -1e300, env = 0, top = 0, open = 1, slow = 1e-6;
-    double s1[2] = {0, 0}, s2[2] = {0, 0}, hg, hk = 1.4142135623730951, ha;   // the wet sound's low cut, 90 Hz
+    double s1[2] = {0, 0}, s2[2] = {0, 0}, hg = 0, hk = 1.4142135623730951, ha = 1; dsp::Smoother cut; int cutIn = 0;   // the wet sound's low cut
 
     explicit Colibri(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
         mem.make(19.6 * sr);                                 // two bars, four beats of flight and one of a sip at 40 BPM
         for (auto& b : bird) b.keep.make(3.2 * sr);
         hopLen = sr > 70000 ? 64 : 32; hop.assign((size_t)(mem.size() / hopLen), 0.f);
-        mix.setTime(12, sr); for (auto& q : pan) q.setTime(30, sr); for (auto& q : in) q.setTime(12, sr);
+        mix.setTime(12, sr); cut.setTime(20, sr); for (auto& q : pan) q.setTime(30, sr); for (auto& q : in) q.setTime(12, sr);
         for (int& q : pin) q = -1;
-        hg = std::tan(M_PI * 90 / sr); ha = 1 / (1 + hg * (hg + hk));
         dsp::FracKernel::get(); dsp::sincBank();
     }
     void read() {
@@ -67,7 +68,8 @@ struct Colibri : Processor {
         const double s = sipBeats(p.orStr("sip", "1/16")), q = tape::clamp(std::atof(p.orStr("stay", "2").c_str()), .5, 4);
         if (s != sip || q != stay) { sip = s; stay = q; for (auto& b : bird) b.next = -1e300; }   // every bird looks again where it is in its stay
         oct = tape::clamp(num("oct", 50) / 100, 0, 1); rev = tape::clamp(num("rev", 0) / 100, 0, 1);
-        seed = (uint32_t)std::lround(tape::clamp(num("seed", 1), 1, 99)); gaps = p.is("when", "gaps");
+        seed = (uint32_t)std::lround(tape::clamp(num("seed", 1), 1, 99)); when = p.is("when", "gaps") ? 1 : p.is("when", "between") ? 2 : 0; how = p.is("how", "up") ? 1 : p.is("how", "down") ? 2 : 0;
+        cut.set(std::log(tape::clamp(num("lo", 90), 40, 1500)));
         mix.set(tape::clamp(num("mix", 45) / 100, 0, 1));
         const double w = tape::clamp(num("width", 70) / 100, 0, 1); static const double P[kBirds] = {-.75, .75, -.3, .4};
         static const char* const K[kBirds] = {"p1", "p2", "p3", "p4"};
@@ -76,7 +78,7 @@ struct Colibri : Processor {
             const int to = (int)std::lround(tape::clamp(num(K[k], 0), 0, kSlots)) - 1;      // 0: free, 1 to 32: the flower it stays on
             if (to != pin[k]) { pin[k] = to; bird[k].stay = INT64_MIN; bird[k].next = -1e300; bird[k].kept = false; }
         }
-        if (first) { mix.snap(mix.target); for (int k = 0; k < kBirds; k++) { pan[k].snap(pan[k].target); in[k].snap(in[k].target); } }
+        if (first) { mix.snap(mix.target); cut.snap(cut.target); for (int k = 0; k < kBirds; k++) { pan[k].snap(pan[k].target); in[k].snap(in[k].target); } }
     }
     void set(const JValue& np) override { Processor::set(np); read(); }
     bool runsOnSilence() const override { return true; }
@@ -116,7 +118,7 @@ struct Colibri : Processor {
         Bird& b = bird[k]; const double beat = 60 / bpm() * sr;
         float loud = 0; for (auto& q : slot) loud = std::max(loud, q.level);
         const uint32_t h = mixed(seed * 7u + (uint32_t)k, (uint32_t)at, (uint32_t)k);
-        const double r = chance(h), sp = chance(mixed(h, 1, 2)), v = r < oct * .4 ? 2 : r < oct * .75 ? .5 : 1;
+        const double r = chance(h), sp = chance(mixed(h, 1, 2)), v = how == 1 ? (r < oct ? 2 : 1) : how == 2 ? (r < oct ? .5 : 1) : r < oct * .4 ? 2 : r < oct * .75 ? .5 : 1;
         const double len = std::min(sip * beat * v, 2.9 * sr); const float least = std::max(.003f, loud * .06f);
         int to = -1;
         if (pin[k] >= 0) {
@@ -176,8 +178,8 @@ struct Colibri : Processor {
         const double bpf = bpm() / 60 / sr, at = double(c.beat0) + (winStart + winOff) * bpf, pre = .0015 * sr * bpf;
         if (std::fabs(at - lastBeat) > .02) { sl = -1; for (auto& b : bird) b.next = -1e300; }   // the song went elsewhere
         lastBeat = at + n * bpf;
-        const double fast = 1 - std::exp(-1 / (.004 * sr)), rel = 1 - std::exp(-1 / (.12 * sr)), forget = std::exp(-1 / (4 * sr));
-        const double op = 1 - std::exp(-1 / (.12 * sr)), cl = 1 - std::exp(-1 / (.03 * sr)), avg = 1 - std::exp(-1 / (1.5 * sr));
+        const double fast = 1 - std::exp(-1 / (.004 * sr)), rel = 1 - std::exp(-1 / ((when == 2 ? .04 : .12) * sr)), forget = std::exp(-1 / (4 * sr));
+        const double hush = when == 2 ? .33 : .1, op = 1 - std::exp(-1 / ((when == 2 ? .04 : .12) * sr)), cl = 1 - std::exp(-1 / (.03 * sr)), avg = 1 - std::exp(-1 / (1.5 * sr));
         for (int i = 0; i < n; i++) {
             const float il = L[i], ir = R[i]; const double beat = at + i * bpf;
             mem.push(il, ir); now++;
@@ -190,7 +192,7 @@ struct Colibri : Processor {
             const double lv = std::max(std::fabs((double)il), std::fabs((double)ir));
             env += (lv > env ? fast : rel) * (lv - env); top = std::max(top * forget, env);
             const double pw = .5 * ((double)il * il + (double)ir * ir); if (pw > 1e-7) slow += avg * (std::sqrt(pw) - slow);
-            const double want = !gaps || env < 1e-3 || env < .1 * top ? 1 : 0; open += (want > open ? op : cl) * (want - open);
+            const double want = !when || env < 1e-3 || env < hush * top ? 1 : 0; open += (want > open ? op : cl) * (want - open);
 
             double wl = 0, wr = 0, there = 0;
             for (int k = 0; k < kBirds; k++) {
@@ -222,6 +224,7 @@ struct Colibri : Processor {
                 const float pk = (float)(g * open * std::max(std::fabs(l), std::fabs(r))); if (pk > b.peak) b.peak = pk;
             }
             const double crowd = open / std::sqrt(std::max(1.0, there)); wl *= crowd; wr *= crowd;   // four birds are as loud as one
+            const double at1 = cut.tick(); if (--cutIn <= 0) { cutIn = 16; hg = std::tan(M_PI * std::exp(at1) / sr); ha = 1 / (1 + hg * (hg + hk)); }
             double* W[2] = {&wl, &wr};
             for (int q = 0; q < 2; q++) { const double v = *W[q], hp = (v - (hk + hg) * s1[q] - s2[q]) * ha, bp = hg * hp + s1[q], lp = hg * bp + s2[q]; s1[q] = hg * hp + bp; s2[q] = hg * bp + lp; *W[q] = hp; }
             const double m = mix.tick();

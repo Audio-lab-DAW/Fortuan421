@@ -344,7 +344,7 @@ const Line kLines[] = {
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
     // ---- creative devices, group Time
     {"colib", false,
-     "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:when / width seed | ~Output: mix*"
+     "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},
     {"abac", false,
      "Echo > Steps: c:step c:split / slide! + rep* width* | ~Output: mix*"
