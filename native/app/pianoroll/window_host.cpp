@@ -63,7 +63,9 @@ void PianoRoll::buildWindow() {
   fWinTab = add<WinTab>("Notes", [this] { close(); }, [this] { return winMenu(); }, true);
   fWinTab->shut->tip = "Close the note editor (Esc)";
   fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes inside the clip in the arrangement, lined up with the other clips"});
+  fWinTab->leadIn(this);
   fWinTab->setHidden(true);
+  fWinTab->lead->setHidden(true);
 }
 
 std::vector<MenuItem> PianoRoll::winMenu() {
@@ -88,6 +90,7 @@ void PianoRoll::nameWindow(const std::string& track) {
 
 void PianoRoll::hostLook() {
   fWinTab->setHidden(inClip);
+  fWinTab->lead->setHidden(inClip);
   fSide->setHidden(inClip);
   if (inClip) fTabs->setHidden(true);
   if (!inClip) fTrackBoxes->setHidden(true);
@@ -199,9 +202,11 @@ void PianoRoll::placeWindow() {
   YGNodeStyleSetPosition(node(), YGEdgeTop, r.top());
   width(r.width());
   height(r.height());
-  // on top the keys, the pill in the corner; under them the notes, the boxes at the right, the hint line at the foot
+  // on top the name, the keys, the gear and the X; under them the notes, the boxes at the right, the hint line at the foot
   const float W = r.width(), H = r.height();
-  fHeadH = fBar->layWindow(W, fWinTab->fullWidth() + 2 * WinTab::kInset);
+  const float named = std::min(150.f, fWinTab->leadWidth());
+  fHeadH = fBar->layWindow(W, fWinTab->fullWidth() + 2 * WinTab::kInset, named + 14);
+  setAbs(fWinTab->lead, NoteBar::kPadX, NoteBar::kTop + NoteBar::kTitleH + (NoteBar::kKeyH - WinTab::kH) / 2, named, WinTab::kH);  // in line with the buttons
   setAbs(fBar, 0, 0, W, fHeadH);
   const float ch = std::max(40.f, H - fHeadH - kIn - kHint), cw = W - 2 * kIn - kColumn - 7;
   const float row = fTabs->sync() ? ClipTabs::kH + 4 : 0;  // one clip and no ghosts: no tabs

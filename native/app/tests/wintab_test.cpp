@@ -1,6 +1,6 @@
-// Fortuan Native (task WCN): the window pill on every window. Opens each window in turn; it must have the pill with its name,
-// the gear and the X: inside its upper right corner with nothing under it, or floating above its upper edge, where it goes
-// behind the window while the pointer is away and comes out when it is near. Then each one is used: the gear and a
+// Fortuan Native (task WCN): the title on every window. Opens each window in turn; it must have its name, the gear and the X:
+// in its first row, the name at the left, the X at the right with nothing under it and the gear only while the pointer is over
+// the window, or set into its upper line, where it fades while the pointer is away and comes back when it is near. Then each one is used: the gear and a
 // right-click open the window's menu, a drag by the name moves it, so do the few points around its edge, the X closes it.
 //   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND,COMMAND] [--design 1] [--scan 1] [--theme ID]
 // --scan 1: runs every command first to find the ones that open a window (slow; names the windows without a pill).
@@ -307,14 +307,30 @@ int main(int argc, char** argv) {
     if (!t) { check(false, who + "its pill is gone after a while"); continue; }
     const SkRect T = t->winRect();
     if (out) {
-      if (T.bottom() > L.top() + .5f || T.bottom() < L.top() - 4 || T.right() > L.right() + .5f || T.top() < 0) bad += " not above the edge;";
+      const bool in = std::fabs(T.centerY() - L.top()) < 1.5f, on = std::fabs(T.bottom() - L.top()) < 1.5f;  // a plug-in's stands on the line
+      if (const std::string u = under(l, t, T); in && !u.empty()) bad += " \"" + u + "\" lies under it;";
+      if (!(in || on) || T.right() > L.right() + .5f || T.top() < 0) bad += " not in the upper line;";
     } else {
       const float in = ui::WinTab::kInset;
-      if (std::fabs(T.right() - L.right() + in) > 1 || std::fabs(T.top() - L.top() - in) > 1) bad += " not in the corner;";
+      if (std::fabs(T.right() - L.right() + in) > 1 || T.top() < L.top() || T.bottom() > L.top() + 64) bad += " not at the right end;";
+      if (t->lead && !t->lead->hidden()) {
+        const SkRect N = t->lead->winRect();
+        if (std::fabs(N.centerY() - T.centerY()) > 1.5f) bad += " the name and the X are not in line;";
+        if (N.left() > L.left() + 24 || N.left() < L.left() + 4) bad += " the name is not at the left;";
+        if (N.width() < 24 || N.right() > T.left()) bad += " no room for the name;";
+        if (const std::string u = under(l, t, N); !u.empty()) bad += " \"" + u + "\" lies under the name;";
+      }
+      if (!t->gear->hidden() && !design) {
+        away();
+        if (t->gear01() > 0) bad += " the gear does not go;";
+        r.ptr(PointerEvent::Move, {L.centerX(), L.centerY()});
+        r.settle(0.4);
+        if (t->gear01() < 1) bad += " the gear does not come;";
+      }
       if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
     }
     if (T.left() < L.left() - .5f) bad += " wider than the window;";
-    if (t->shut->winRect().right() > L.right() - 10 || t->shut->winRect().left() < L.left()) bad += " its X is cut off;";
+    if (t->shut->winRect().right() > L.right() - 3 || t->shut->winRect().left() < L.left()) bad += " its X is cut off;";
     if (!t->gear->hidden() && t->gear->winRect().right() > t->shut->winRect().left() + .5f) bad += " the gear lies under the X;";
     // the gear, and a right-click on the name
     const auto tab = [&]() -> ui::WinTab* {  // a window that rebuilt itself has a new pill, or is a new layer of the same name
@@ -322,8 +338,12 @@ int main(int argc, char** argv) {
         for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
       return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
     };
-    // a pill with only its X (Settings) is taken left of the X
-    const auto grip = [&] { const SkRect q = tab()->winRect(); return SkPoint{q.left() + (tab()->gear->hidden() ? 3.5f : 14.f), q.top() + ui::WinTab::kH / 2}; };
+    // one with only its X (Settings) is taken left of the X
+    const auto grip = [&] {
+      if (View* n = tab()->lead; n && !n->hidden()) return mid(n);
+      const SkRect q = tab()->winRect();
+      return SkPoint{q.left() + (tab()->gear->hidden() ? 3.5f : 14.f), q.top() + ui::WinTab::kH / 2};
+    };
     for (int k = 0; k < 2 && tab(); ++k) {
       if (out) comeNear();
       if (!tab()) break;

@@ -47,7 +47,8 @@ constexpr float kIconMinName = 56;  // a narrower channel keeps the room for its
 constexpr float kStripTop = 18;  // room above the strips for the groups' outlines and their names
 constexpr float kEdge = 5;
 float kRadius() { return WinTab::corner(); }  // the floating Mixer's corner radius, edge padding
-float tabH() { return WinTab::lift(); }  // its tab stands on the window: the room above the channels
+float edgeY() { return WinTab::lift(); }           // the window's upper line: the title is set into it
+float tabH() { return WinTab::kH + 3; }            // the room above the channels
 constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
 
 
@@ -1629,7 +1630,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
   height(fHeight + tabH());
   padding(0, kEdge);
-  YGNodeStyleSetPadding(node(), YGEdgeTop, tabH());  // the tab stands on the window, as in the old app: it covers nothing
+  YGNodeStyleSetPadding(node(), YGEdgeTop, tabH());  // the title has its own room over the channels: it covers nothing
   fCmpBar = addChild(makeCompareBar(this));  // under the pill, opened by the square arrow (mixer/compare.cpp)
   fCmpBar->setHidden(true);
   fBody = add<View>();
@@ -1652,6 +1653,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   WinTab* tab = add<WinTab>("Mixer", [this] { if (!hidden()) fS->toggleMixer(); }, nullptr, false);
   fHeader = tab;
   tab->stand();
+  tab->ground = [] { return pageC(kSlate); };
   tab->stays = true;  // it shows which mix is on, how many channels are linked and the picture in use: it does not hide
   hitPad = 6;  // the few points around it are a place to take it by
   tab->onGear = [this](SkPoint at) { if (settingsOpen()) closeSettings(); else openSettings(at); };
@@ -2407,7 +2409,7 @@ void MixerPanel::fitWidth() {
 void MixerPanel::setWidth() {
   const float w = panelWidth();
   width(w);
-  if (fHeader) fHeader->asWinTab()->fit(w - 2 * WinTab::kInset);  // the pills in the same layout as the window
+  if (fHeader) fHeader->asWinTab()->fit(w - 2 * WinTab::kEnds);  // the title's pieces in the same layout as the window
   if (compareTakes() != fCmpTook) { fCmpTook = compareTakes(); placeAll(); }  // the compare bar needs a second row now, or no longer
 }
 
@@ -2441,7 +2443,7 @@ void MixerPanel::clampPlace() {
   // The X stays in view: to the left the window may leave the screen as far as its right end still holds the pills, to
   // the right it gets narrower down to its least width and goes no further.
   const WinTab* t = fHeader ? fHeader->asWinTab() : nullptr;
-  const float w = panelWidth(), pills = std::max(kLeastW, t ? t->fullWidth() + 2 * WinTab::kInset : 0.f);
+  const float w = panelWidth(), pills = std::max(kLeastW, t ? t->fullWidth() + 2 * WinTab::kEnds : 0.f);
   fX = std::clamp(fX, std::min(0.f, pills - w), std::max(0.f, a.width() - kLeastW - 10));
   fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - tabH() - 8));
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
@@ -2494,7 +2496,7 @@ void MixerPanel::moveTo(float x, float y) {
 }
 
 SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(kRadius(), b.bottom() - 8, b.right() - kRadius(), b.bottom()); }
-SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, tabH(), b.right(), b.bottom()); }
+SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, edgeY(), b.right(), b.bottom()); }
 SkRect MixerPanel::tabRect() const { return fHeader ? fHeader->frame() : SkRect::MakeEmpty(); }
 
 void MixerPanel::showStrips(int first, int last) {
@@ -2628,7 +2630,7 @@ bool MixerPanel::metersIdle() {
 
 SkPath MixerPanel::outline(float in) const {
   const SkRect b = bounds().makeInset(in, in);
-  return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), tabH() + in, b.right(), b.bottom()), kRadius(), kRadius()));
+  return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), edgeY() + in, b.right(), b.bottom()), kRadius(), kRadius()));
 }
 
 // what of it hides a line painted before it: the window under its pills, with its round corners (0.85 of the radius fits
@@ -2636,11 +2638,11 @@ SkPath MixerPanel::outline(float in) const {
 void MixerPanel::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
   const float s = winScale(), r = kRadius() * 0.85f * s;
-  out.push_back(SkRRect::MakeRectXY(SkRect::MakeLTRB(w.left(), w.top() + tabH() * s, w.right(), w.bottom()), r, r));
+  out.push_back(SkRRect::MakeRectXY(SkRect::MakeLTRB(w.left(), w.top() + edgeY() * s, w.right(), w.bottom()), r, r));
   if (fHeader) fHeader->covers(out);  // and its pills while they are out
 }
 
-bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH(); }
+bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= edgeY(); }
 
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
@@ -2693,7 +2695,10 @@ void MixerPanel::markStrips(int a, int b, SkColor col) {
 void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   // the window's edge over everything inside it (the strips area is square, the window round)
+  c->save();
+  if (fHeader) fHeader->asWinTab()->cutLine(c);
   c->drawPath(outline(0.5f), strokeP(fMoving ? th.accent : th.line, 1));
+  c->restore();
   if (fCmpOpen && fCmpBtn && !fCmpBtn->hidden() && fCmpBar && !fCmpBar->hidden()) {  // the open bar is joined to the square arrow that opened it
     const SkRect w = winRect(), a = fCmpBtn->winRect().makeOffset(-w.left(), -w.top()), bar = fCmpBar->frame();
     const SkRect neck = SkRect::MakeLTRB(a.left() + 1, a.bottom() - 2, a.right() - 1, bar.top() + 6);

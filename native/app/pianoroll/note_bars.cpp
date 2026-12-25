@@ -25,7 +25,7 @@
 namespace fn::ui {
 
 namespace {
-constexpr float kKeyH = 22, kBetween = 3, kPadX = 10, kTitleH = 16, kLineW = 9, kTop = 3;
+constexpr float kKeyH = NoteBar::kKeyH, kBetween = 3, kPadX = NoteBar::kPadX, kTitleH = NoteBar::kTitleH, kLineW = 9, kTop = NoteBar::kTop;
 SkPoint under(const View* b, float d = 4) { const SkRect r = b->winRect(); return {r.left(), r.bottom() + d}; }
 void put(View* v, float l, float t, float w, float h) {
   YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
@@ -175,18 +175,18 @@ NoteKey* NoteBar::keyNamed(const std::string& n) const {
 
 float NoteBar::widthOf(const Item& i) const { return i.w > 0 ? i.w : static_cast<NoteKey*>(i.v)->keyW(); }
 
-float NoteBar::layWindow(float w, float winW) {
+float NoteBar::layWindow(float w, float winW, float lead) {
   fClip = false;
   fFold = 0;
-  const float room = w - winW - kGap / 2;  // of the first row; the pill has the corner
+  const float room = w - winW - kGap / 2;  // of the first row; the gear and the X have its end
   float need[kGroups] = {};
   for (const bool tight : {false, true, false}) {  // shorter sliders when that keeps all groups in one row
-    float all = kPadX;
+    float all = kPadX + lead;
     std::fill(need, need + kGroups, 0.f);
     for (Item& i : fItems) {
       if (i.v == strength) i.w = tight ? 92 : 118;
       if (i.v == swing) i.w = tight ? 88 : 98;
-      i.v->setHidden(i.group == Win);  // the window's own pill has them
+      i.v->setHidden(i.group == Win);  // the window's title has them
       if (i.group == Win) continue;
       float& n = need[i.group];
       n += (n > 0 && i.v != adv ? kBetween : 0) + (i.v == capture ? kLineW : 0) + widthOf(i);
@@ -198,9 +198,9 @@ float NoteBar::layWindow(float w, float winW) {
   fIsles.clear();
   fNames.clear();
   fLines.clear();
-  float x = kPadX, y = kTop;
+  float x = kPadX + lead, y = kTop;
   for (int g = 0; g < Win; ++g) {
-    if (x > kPadX && x + need[g] > (y == kTop ? room : w - kPadX)) { x = kPadX; y += kIsleH; }
+    if (x > kPadX + (y == kTop ? lead : 0) && x + need[g] > (y == kTop ? room : w - kPadX)) { x = kPadX; y += kIsleH; }
     fIsles.push_back(SkRect::MakeXYWH(x, y, need[g], kIsleH));
     fNames.push_back(kNames[g]);
     float at = x;

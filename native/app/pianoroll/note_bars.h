@@ -38,8 +38,9 @@ class NoteBar : public View {
   explicit NoteBar(PianoRoll* r);
   static constexpr float kFootCorner = 5;  // in the clip: the clip's corners
   static constexpr float kIsleH = 42, kGap = 17;  // a group's height, and what is between two
-  // the window's groups in `w` points; the pill takes `winW` at the right end of the first row; returns their height
-  float layWindow(float w, float winW);
+  static constexpr float kKeyH = 22, kPadX = 10, kTitleH = 16, kTop = 3;  // a key's height, the bar's sides, a group's name over its keys, above all
+  // the window's groups in `w` points; the gear and the X take `winW` at the right end of the first row; returns their height
+  float layWindow(float w, float winW, float lead);  // lead: the room of the window's name, before the first group
   // the clip's bar: as wide as the clip, or as it needs when `room` allows that; returns its width
   float layClip(float clipW, float room);
   int fold() const { return fFold; }

@@ -3461,7 +3461,7 @@ int main(int argc, char** argv) {
     lineAt((m.left() + tab) / 2, body, false, "beside its tab");
     shot("mixer-playhead");
     lineAt(m.left() + 2, body, true, "at its round corner");
-    lineAt(tab + 6, m.top(), true, "at its pill");  // left of its name
+    lineAt(tab + 4, m.top(), true, "at its title");  // left of its name
     ui::WinTab::alwaysOut = out;
     A->phLook = lookWas;
     A->playheadLookChanged();

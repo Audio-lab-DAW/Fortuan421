@@ -199,8 +199,8 @@ like the web app's window and float. Code: `pianoroll/window_host.cpp`.
   are built once. `place()` puts them under the clip, `placeWindow()` at the top of the window (side by side when both fit
   left of the pill, else two rows; the quantize row folds into More as before). `PicBar::flat` = the look inside a window.
   The old text bar, its second row and the dock edge are gone; `toolButton()` returns the round bar's buttons.
-- The window: a solid rounded body (`kWindowCorner`), the window pill inside its upper right corner (`WinTab`, the clip's
-  name, "In clip", the gear's menu, X). Ghosts has a button here only (in a clip an Alt+Shift-click on a clip does that).
+- The window: a solid rounded body (`kWindowCorner`), the window's title in its first row (`WinTab`: the clip's
+  name at the left; "In clip", the gear's menu and X at the right). Ghosts has a button here only (in a clip an Alt+Shift-click on a clip does that).
 - Moving and sizing (`PianoRoll::pointer`): every empty place of the top and the rim moves it, the right edge, the bottom edge
   and the corner between them resize it, a double-click on the top fills the arrangement and again goes back
   (`fillWindow`). `winFit` keeps it inside `ArrangeScreen::bounds()` (the part in the clear: never under the devices or
@@ -222,8 +222,8 @@ standard; in a clip always folded; the arrangement shows through. This section w
 - Place: `winFit` only keeps enough of the window on the screen to take hold of it (`kTake`) and leaves the song tabs' row
   free. `win` and `winOut` are in "pianoroll.state"; a double-click on the top still fills the arrangement and goes back.
 - Which one opens: "opens" ("window" when there is none, "clip" once the editor was last put into the clip). The older key "host" is not read.
-- One strip: `NoteBar::layWindow` puts the groups Tools, Grid, Key, Timing, Show beside the pill with small names and
-  hairlines between them. The Window group is gone: In clip, the gear and X are in the pill.
+- One strip: `NoteBar::layWindow` puts the groups Tools, Grid, Key, Timing, Show after the window's name with small names
+  and hairlines between them. The Window group is gone: In clip, the gear and X stand at the row's right end.
 - Fold: the button over the keys always shows (right-click: its choices). `startFold`: a clip always opens folded, to the key
   when there is one, else to the rows that hold notes. The window keeps its own state. "clipFolds" is not read any more.
 - A folded clip with only one or two pitches shows them as a line in the middle (`kFewRowMost`), not as rows as tall as the clip.
