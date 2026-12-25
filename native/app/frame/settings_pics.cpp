@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 
+#include "arrange/loop_hand.h"
 #include "core/safe_text.h"
 #include "core/ui/flat.h"
 #include "frame/settings_look.h"
@@ -89,8 +90,9 @@ struct P {
   }
   // a number as the picture: big, with its unit small under it
   void num(const std::string& big, const std::string& small = "") const {
-    text(big, 0, small.empty() ? 5.5f : 2, 15, hi, true, 64);
-    if (!small.empty()) text(small, 0, 12.5f, 8.5f, lo);
+    const bool unit = !small.empty() && small.size() <= 6;  // words under a number are too small to read here, and the control says them
+    text(big, 0, unit ? 2 : 5.5f, 15, hi, true, 48);
+    if (unit) text(small, 0, 12.5f, 8.5f, lo);
   }
   // a wave from x0 to x1 around Y
   void wave(float x0, float x1, float Y, float amp, float cycles, SkColor col, float w = 1.5f, float phase = 0) const {
@@ -251,6 +253,19 @@ void phShield(const P& p, float X, SkColor col) {
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, col, 1, false, true);
 }
+// the loop in the ruler: its band from a to b, filled up to `at`, a flag at each end (arrange/loop_hand.cpp)
+void loopBand(const P& p, float a, float b, float at, SkColor col) {
+  p.box(a, -12, b - a, 5, p.dim(col, 0.25f), 0);
+  p.box(a, -12, at - a, 5, p.dim(col, 0.65f), 0);
+  p.poly({{a, -12}, {a + 4, -12}, {a + 1, -9}, {a + 1, -7}, {a, -7}}, p.dim(col, 1), 1, true);
+  p.poly({{b, -12}, {b - 4, -12}, {b - 1, -9}, {b - 1, -7}, {b, -7}}, p.dim(col, 1), 1, true);
+}
+void loopColour(const P& p, const char* id) {
+  phBase(p);
+  const SkColor col = loopColOf(id);
+  loopBand(p, -14, 14, 3, col);
+  for (float X : {-13.5f, 13.5f}) p.line(X, -7, X, 12, p.dim(col, 0.8f), 1);
+}
 void phPart(const P& p, int k) {
   const SkColor w = p.hi;
   phBase(p, k != 3 && k != 7);
@@ -287,9 +302,9 @@ void phPart(const P& p, int k) {
       p.dot(11, -1, 3.2f, p.rec);
       break;
     case 5:  // the loop: the marker shows up at its start
-      p.box(-12, -12, 22, 4.5f, 0xffd6a92e, 2);
-      p.line(7, -12, 7, 12, 0xffecc95c, 1.5f);
-      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(0xffecc95c, 0.8f), 1.3f);
+      loopBand(p, -12, 10, 7, loopCol());
+      p.line(7, -12, 7, 12, loopHi(), 1.5f);
+      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(loopHi(), 0.8f), 1.3f);
       p.arrow(4, 9, -9, 9, p.acc);
       break;
     case 6:  // the start mark
@@ -516,7 +531,7 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followMode=page", {"Page by page", [](const P& p) { follow(p, 0.92f, 3); }}},
       {"arrange.followMode=edge", {"Push at the edge", [](const P& p) { follow(p, 0.9f, 4); }}},
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
-      {"live.zoom", {"Zoom", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
+      {"live.zoom", {"Zoom to the part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
       {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
       {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
@@ -541,6 +556,9 @@ const std::map<std::string, Entry>& table() {
       {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
       {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
       {"arrange.phRecLook", {"Recording", [](const P& p) { phPart(p, 4); }}},
+      {"arrange.loopColor=yellow", {"Yellow", [](const P& p) { loopColour(p, "yellow"); }}},
+      {"arrange.loopColor=grey", {"Light grey", [](const P& p) { loopColour(p, "grey"); }}},
+      {"arrange.loopColor=blue", {"Bright blue", [](const P& p) { loopColour(p, "blue"); }}},
       {"arrange.phLoopLook", {"Loop", [](const P& p) { phPart(p, 5); }}},
       {"arrange.phStartMark", {"Start mark", [](const P& p) { phPart(p, 6); }}},
       {"arrange.phCountIn", {"Count-in", [](const P& p) { phPart(p, 7); }}},
@@ -670,6 +688,84 @@ const std::map<std::string, Entry>& table() {
       {"help.shortcuts", {"Keyboard shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
       {"help.whatsNew", {"What is new", [](const P& p) { for (int i = 0; i < 4; ++i) { const float a = i * 0.7854f; p.line(-std::cos(a) * (i % 2 ? 5 : 10), -std::sin(a) * (i % 2 ? 5 : 10), std::cos(a) * (i % 2 ? 5 : 10), std::sin(a) * (i % 2 ? 5 : 10), p.unit, 1.6f); } p.dot(13, -8, 1.6f, p.unit); }}},
       {"view.cpu", {"CPU box", [](const P& p) { p.box(-8, -8, 16, 16, p.face, 2.5f); p.box(-4, -4, 8, 8, p.acc, 1.5f); for (int i = 0; i < 3; ++i) for (float s : {-1.f, 1.f}) { p.line(-5 + i * 5, s * 8, -5 + i * 5, s * 11.5f, p.lo, 1.3f); p.line(s * 8, -5 + i * 5, s * 11.5f, -5 + i * 5, p.lo, 1.3f); } }}},
+      // ------------------------------------------------------------------------------------------------ rows whose sign once was
+      // only the one of their kind (an arrow for every button, a gauge for every bar): a picture says which row it is (25 Dec 2026)
+      {"help.checkUpdates", {"", [](const P& p) { p.arrow(0, -10, 0, 3, p.acc, 4, 1.8f); p.poly({{-10, 3}, {-10, 9}, {10, 9}, {10, 3}}, p.hi, 1.6f); }}},
+      {"look.zoom", {"", [](const P& p) { p.text("A", -7, 7, 12, p.lo, true); p.text("A", 6, 7, 20, p.hi, true); }}},
+      {"look.clipAlpha", {"", [](const P& p) { p.box(-16, -7, 11, 14, p.trk, 2); p.box(-5, -7, 11, 14, p.dim(p.trk, 0.55f), 2); p.box(6, -7, 10, 14, p.dim(p.trk, 0.22f), 2); }}},
+      {"look.gridBright", {"", [](const P& p) { for (int i = 0; i < 5; ++i) p.line(-14 + i * 7, -10, -14 + i * 7, 10, i % 2 ? p.lo : p.hi, 1.3f); }}},
+      {"comfort.brightness", {"", [](const P& p) { p.sun(0, 0, 11, p.hi); }}},
+      {"comfort.warmth", {"", [](const P& p) { p.sun(0, 0, 11, p.org); }}},
+      {"view.controls", {"", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-17 + i * 12, -5, 10, 10, i == 1 ? p.acc : p.face, 2); p.pointer(3, 0, p.hi); }}},
+      {"view.controlsReset", {"", [](const P& p) { for (int i = 0; i < 2; ++i) p.box(-17 + i * 11, -5, 9, 10, p.face, 2); p.turn(11, 0, 6, p.acc); }}},
+      {"look.barIslands", {"", [](const P& p) { p.box(-18, -4, 10, 8, p.hi, 3); p.box(-6, -4, 12, 8, p.hi, 3); p.box(8, -4, 10, 8, p.hi, 3); }}},
+      {"look.barMoreTab", {"", [](const P& p) { p.box(-17, -8, 34, 8, p.face, 2); p.box(-8, 2, 16, 7, p.acc, 2); }}},
+      {"hdr.window", {"", [](const P& p) { p.box(-17, -8, 34, 16, p.face, 2.5f); p.ring(-10, 0, 4, p.hi); p.box(-2, -3, 6, 6, p.org, 1); p.box(7, -3, 6, 6, p.unit, 1); }}},
+      {"hdr.reset", {"", [](const P& p) { p.box(-17, -8, 20, 16, p.face, 2.5f); p.ring(-11, 0, 3.5f, p.hi); p.box(-4, -3, 5, 6, p.org, 1); p.turn(11, 0, 6, p.acc); }}},
+      {"audio.outPair", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); p.speaker(2, 0, 14, p.acc); }}},
+      {"audio.refresh", {"", [](const P& p) { p.box(-16, -7, 17, 14, p.face, 2); p.ring(-8, 0, 3.5f, p.hi); p.turn(10, 0, 6, p.acc); }}},
+      {"audio.testInput", {"", [](const P& p) { p.mic(-9, 0, 10, p.hi); p.bars(2, 0, 4, 4, 2.4f, p.ok, 14, 1); }}},
+      {"audio.measure", {"", [](const P& p) { p.clock(0, 1, 9, p.hi); p.line(-3, -12, 3, -12, p.hi, 1.8f); }}},
+      {"audio.useMeasured", {"", [](const P& p) { p.clock(-7, 1, 8, p.hi); p.check(10, 2, 5, p.ok); }}},
+      {"audio.recOffset", {"", [](const P& p) { p.line(12, -10, 12, 10, p.rec, 1.6f); p.wave(-4, 11, 0, 5, 1.5f, p.lo); p.arrow(-5, 0, -16, 0, p.acc, 3.4f, 1.6f); }}},
+      {"audio.setupAuto", {"", [](const P& p) { p.box(-16, -7, 20, 14, p.face, 2.5f); p.dot(-6, 0, 4, p.rec); p.turn(11, 0, 6, p.acc); }}},
+      {"audio.setupUses", {"", [](const P& p) { p.phones(-9, 2, 7, p.lo); p.dot(10, 1, 5, p.rec); }}},
+      {"audio.deviceIs", {"", [](const P& p) { p.box(-17, -7, 34, 14, p.face, 2.5f); p.ring(-9, 0, 3.6f, p.hi); p.ring(1, 0, 3.6f, p.hi); p.dot(11, 0, 2, p.ok); }}},
+      {"audio.recommended", {"", [](const P& p) { p.box(-17, -7, 20, 14, p.face, 2.5f); p.ring(-7, 0, 3.6f, p.hi); p.check(11, 0, 6, p.ok); }}},
+      {"audio.deviceVolume", {"", [](const P& p) { p.speaker(-13, 0, 16, p.hi); p.arc(-2, 0, 5, -50, 100, p.acc, 1.6f); p.arc(-2, 0, 10, -45, 90, p.acc, 1.6f); }}},
+      {"audio.volumeFull", {"", [](const P& p) { p.speaker(-18, 0, 14, p.hi); p.text("100", 7, 4, 11, p.org, true); }}},
+      {"audio.bitCheck", {"", [](const P& p) { p.text("01", -7, 5, 13, p.hi, true); p.check(11, 1, 5, p.ok); }}},
+      {"audio.newDeviceLevel", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); for (int i = 0; i < 4; ++i) p.box(1 + i * 4, 6 - (3 + i * 3.f), 2.6f, 3 + i * 3.f, i < 1 ? p.acc : p.lo, 1); }}},
+      {"audio.normalLevel", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); for (int i = 0; i < 4; ++i) p.box(1 + i * 4, 6 - (3 + i * 3.f), 2.6f, 3 + i * 3.f, p.acc, 1); }}},
+      {"audio.nowDevice", {"", [](const P& p) { p.speaker(-11, 0, 16, p.hi); p.arc(1, 0, 6, -50, 100, p.ok, 1.6f); }}},
+      {"audio.nowRate", {"", [](const P& p) { p.wave(-16, 16, 0, 6, 1, p.lo); for (int i = 0; i < 7; ++i) p.dot(-15 + i * 5, -std::sin(i / 6.4f * 6.2832f) * 6, 1.7f, p.hi); }}},
+      {"audio.nowDelay", {"", [](const P& p) { p.clock(-7, 0, 7, p.hi); p.arrow(4, 0, 15, 0, p.lo, 3.4f, 1.6f); }}},
+      {"audio.nowDrops", {"", [](const P& p) { p.wave(-17, -4, 0, 6, 1, p.hi); p.wave(5, 17, 0, 6, 1, p.hi); p.line(-2, 0, 3, 0, p.rec, 1.6f); }}},
+      {"audio.restartEngine", {"", [](const P& p) { p.turn(0, 0, 9, p.hi, 1.7f); p.bars(-4, 0, 3, 3.4f, 2, p.acc, 7, 1); }}},
+      {"audio.panic", {"", [](const P& p) { p.speaker(-13, 0, 16, p.hi); p.cross(8, 0, 5, p.rec, 1.9f); }}},
+      {"audio.balance", {"", [](const P& p) { p.line(-15, 0, 15, 0, p.lo, 2); p.line(0, -4, 0, 4, p.lo, 1.4f); p.dot(0, 0, 4, p.acc); p.text("L", -13, 12, 8, p.hi, true); p.text("R", 13, 12, 8, p.hi, true); }}},
+      {"audio.tone", {"", [](const P& p) { p.speaker(-17, 0, 14, p.hi); p.wave(-3, 17, 0, 6, 1.5f, p.acc); }}},
+      {"audio.toneHz", {"", [](const P& p) { p.wave(-17, -2, 0, 7, 1, p.lo); p.wave(-2, 17, 0, 7, 3, p.acc); }}},
+      {"audio.toneDb", {"", [](const P& p) { for (int i = 0; i < 5; ++i) p.box(-13 + i * 5.6f, 9 - (4 + i * 3.5f), 3.6f, 4 + i * 3.5f, i < 3 ? p.ok : p.lo, 1); }}},
+      {"midi.capGap", {"", [](const P& p) { p.box(-17, -4, 9, 8, p.org, 1.5f); p.box(9, -4, 8, 8, p.org, 1.5f); p.line(-5, 0, 6, 0, p.lo, 1.4f); p.line(-5, -3, -5, 3, p.lo, 1.4f); p.line(6, -3, 6, 3, p.lo, 1.4f); }}},
+      {"midi.capLookBack", {"", [](const P& p) { p.clock(5, 0, 9, p.hi); p.arrow(-6, 0, -17, 0, p.acc, 3.6f, 1.7f); }}},
+      {"midi.capLength", {"", [](const P& p) { p.frame(-17, -8, 34, 16, p.lo); for (int i = 0; i < 4; ++i) p.box(-13 + i * 7, -4 + ((i * 2) % 3) * 3, 6, 2.6f, p.org, 1); }}},
+      {"ctl.mappings", {"", [](const P& p) { p.ring(-10, 0, 6, p.hi, 1.6f); p.line(-10, 0, -7, -4, p.hi, 1.6f); p.line(-3, 0, 5, 0, p.lo, 1.4f); p.box(6, -6, 11, 12, p.acc, 2); }}},
+      {"view.push", {"", [](const P& p) { p.pads(-9, -10, 4, 4, 3.8f, 1.2f, [&](int i, int j) { return (i + j) % 3 == 0 ? p.acc : p.dim(p.hi, 0.6f); }); }}},
+      {"project.save", {"", [](const P& p) { p.sheet(-8, -10, 16, 20); p.arrow(0, -6, 0, 5, p.acc, 3.6f, 1.8f); }}},
+      {"project.autosaveMin", {"", [](const P& p) { p.clock(0, 0, 9.5f, p.hi); }}},
+      {"project.backups", {"", [](const P& p) { p.sheet(-14, -11, 14, 17, p.dim(p.lo, 0.5f)); p.sheet(-8, -8, 14, 17, p.dim(p.lo, 0.8f)); p.sheet(-2, -5, 14, 17); }}},
+      {"project.folder", {"", [](const P& p) { p.folder(-13, -8, 26, 18); }}},
+      {"project.timeMachineKeep", {"", [](const P& p) { p.clock(7, 0, 8, p.hi); for (int i = 0; i < 3; ++i) p.box(-17 + i * 4, -6 + i * 1.f, 2.6f, 12 - i * 2.f, p.lo, 1); }}},
+      {"export.preset", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-12, -7 + i * 7, 12, -7 + i * 7, p.lo, 1.5f); p.dot(i == 1 ? 6 : -5 + i * 2, -7 + i * 7, 3, p.acc); } }}},
+      {"export.savePreset", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-17, -7 + i * 7, 1, -7 + i * 7, p.lo, 1.5f); p.dot(i == 1 ? -4 : -11, -7 + i * 7, 2.6f, p.hi); } p.line(11, -5, 11, 5, p.acc, 1.9f); p.line(6, 0, 16, 0, p.acc, 1.9f); }}},
+      {"export.deletePreset", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-17, -7 + i * 7, 1, -7 + i * 7, p.lo, 1.5f); p.dot(i == 1 ? -4 : -11, -7 + i * 7, 2.6f, p.hi); } p.cross(11, 0, 4.5f, p.rec, 1.9f); }}},
+      {"export.seed", {"", [](const P& p) { p.text("#", 0, 7, 19, p.hi, true); }}},
+      {"export.fileName", {"", [](const P& p) { p.text("A", -7, 6, 15, p.hi, true); p.line(4, -8, 4, 8, p.acc, 1.7f); p.line(1.5f, -8, 6.5f, -8, p.acc, 1.5f); p.line(1.5f, 8, 6.5f, 8, p.acc, 1.5f); }}},
+      {"file.export", {"", [](const P& p) { p.sheet(-13, -10, 16, 20); p.arrow(-3, 0, 15, 0, p.acc, 4, 1.8f); }}},
+      {"file.exportStemsOnly", {"", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) p.box(-15, -9 + i * 7, 14, 4.6f, p.dim(a[i], 1), 1.5f); p.arrow(3, 0, 16, 0, p.acc, 4, 1.8f); }}},
+      {"view.performance", {"", [](const P& p) { p.sheet(-9, -11, 18, 22); p.poly({{-6, 5}, {-2, 0}, {1, 3}, {6, -4}}, p.ok, 1.6f); }}},
+      {"help.benchmark", {"", [](const P& p) { p.arc(0, 4, 11, 180, 180, p.lo, 2.4f); p.line(0, 4, 6, -3, p.acc, 2); p.dot(0, 4, 2, p.hi); }}},
+      {"arrange.zoomSpeed", {"", [](const P& p) { p.magnifier(-7, -2, 6.5f, p.hi); for (int i = 0; i < 3; ++i) p.line(8, -6 + i * 5, 17 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
+      {"arrange.snap", {"", [](const P& p) { for (int i = 0; i < 4; ++i) p.line(-15 + i * 10, -10, -15 + i * 10, 10, i == 1 ? p.acc : p.lo, 1.4f); p.box(-5, -4, 17, 8, p.trk, 1.5f); }}},
+      {"rec.early", {"", [](const P& p) { p.wave(-17, 2, 0, 6, 2, p.lo); p.dot(10, 0, 5.5f, p.rec); }}},
+      {"midi.capTempo", {"", [](const P& p) { p.metro(-7, 0, p.face, p.hi); p.magnifier(8, -1, 4.6f, p.acc); }}},
+      {"midi.capPhrases", {"", [](const P& p) { p.poly({{-17, -4}, {-17, -8}, {-3, -8}, {-3, -4}}, p.acc, 1.4f); p.poly({{3, -4}, {3, -8}, {17, -8}, {17, -4}}, p.acc, 1.4f); for (int i = 0; i < 4; ++i) p.box(-16 + i * 7 + (i > 1 ? 6 : 0), -1 + (i % 2) * 4, 5, 3, p.org, 1.2f); }}},
+      {"audio.threads", {"", [](const P& p) { p.box(-10, -10, 20, 20, p.face, 2.5f); for (int i = 0; i < 4; ++i) p.box(-7 + (i % 2) * 8, -7 + (i / 2) * 8, 6, 6, p.acc, 1.2f); }}},
+      {"audio.profile", {"", [](const P& p) { p.box(-17, -7, 34, 14, p.face, 2.5f); p.ring(-9, 0, 3.6f, p.hi); p.line(0, -2.5f, 12, -2.5f, p.acc, 1.5f); p.line(0, 2.5f, 8, 2.5f, p.lo, 1.5f); }}},
+      {"theme.fromPicture", {"", [](const P& p) { p.box(-17, -9, 20, 18, p.dsp, 2); p.poly({{-15, 7}, {-9, -1}, {-5, 3}, {-2, 0}, {1, 7}}, p.ok, 1, true); p.dot(-3, -5, 1.8f, p.unit); static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) p.box(8, -9 + i * 6.5f, 8, 5, p.dim(a[i], 1), 1.2f); }}},
+      {"look.dayTheme", {"", [](const P& p) { p.sun(0, 0, 11, p.unit); }}},
+      {"look.nightTheme", {"", [](const P& p) { p.moon(0, 0, 8.5f, p.hi); }}},
+      {"comfort.nightFrom", {"", [](const P& p) { p.moon(-6, 0, 8, p.hi); p.arrow(6, 0, 16, 0, p.acc, 3.4f, 1.6f); }}},
+      {"comfort.nightTo", {"", [](const P& p) { p.arrow(-17, 0, -7, 0, p.acc, 3.4f, 1.6f); p.moon(5, 0, 8, p.hi); }}},
+      {"plugins.scanAtStart", {"Look at each start", [](const P& p) { p.magnifier(-6, -2, 7, p.hi); p.turn(11, -3, 5, p.acc); }}},
+      {"plugins.windowsFollow", {"Window follows track", [](const P& p) { p.box(-17, -8, 13, 5, p.lo, 1.5f); p.box(-17, -1, 13, 5, p.trk, 1.5f); p.arrow(-2, 1.5f, 4, 1.5f, p.acc, 2.8f); p.box(6, -7, 12, 15, p.face, 2); p.box(6, -7, 12, 3.6f, p.acc, 1.5f); }}},
+      {"plugins.everyFormat", {"Every format", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-16 + i * 5, -9 + i * 4, 20, 9, i == 2 ? p.acc : i ? p.face : p.dim(p.lo, 0.5f), 2); }}},
+      {"plugins.onlineLogos", {"Makers' logos online", [](const P& p) { p.ring(0, 0, 9.5f, p.hi); p.line(-9.5f, 0, 9.5f, 0, p.hi, 1.2f); p.line(0, -9.5f, 0, 9.5f, p.hi, 1.2f); p.arc(-9, 0, 11.5f, -50, 100, p.hi, 1.2f); p.arc(9, 0, 11.5f, 130, 100, p.hi, 1.2f); }}},
+      {"plugins.list", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -9 + i * 7, 5, 5, p.acc, 1.2f); p.line(-5, -6.5f + i * 7, 13 - (i % 2) * 5, -6.5f + i * 7, p.lo, 1.6f); } }}},
+      {"mixer.stripPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
+      {"mixer.masterPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.text("M", 0, 4, 9, p.hi, true); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
+      {"mixer.faderPx", {"", [](const P& p) { p.line(0, -11, 0, 11, p.lo, 2); p.box(-6, -3, 12, 6, p.hi, 1.5f); p.arrow(12, 0, 12, -10, p.acc, 3); p.arrow(12, 0, 12, 10, p.acc, 3); }}},
   };
   return m;
 }
@@ -706,7 +802,7 @@ const std::map<std::string, std::string>& briefs() {
 bool hasSettingPic(const std::string& key) { return table().count(key) != 0; }
 
 std::string settingPicName(const std::string& key) {
-  if (auto it = table().find(key); it != table().end()) return it->second.name;
+  if (auto it = table().find(key); it != table().end() && *it->second.name) return it->second.name;
   auto b = briefs().find(key);
   return b == briefs().end() ? std::string() : b->second;
 }

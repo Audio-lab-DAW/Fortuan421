@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "arrange/draw_util.h"
+#include "arrange/loop_hand.h"
 #include "core/ui/anim.h"
 #include "frame/settings_look.h"
 #include "include/core/SkPath.h"
@@ -309,12 +310,20 @@ class PlayheadPreview : public View {
     c->drawRect(SkRect::MakeLTRB(0, 0, W, R.a), fillP(th.lk ? th.lkRuler : pageC(0xff2b2d32)));
     c->drawRect(SkRect::MakeLTRB(0, R.a, W, R.h), fillP(th.lk ? th.lkRuler : pageC(0xff24262a)));
     c->drawRect(SkRect::MakeLTRB(0, R.h - 0.5f, W, R.h), fillP(pageC(0xff0f1113)));
-    if (q.loopOn) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X(8), 0.5f, X(16), R.a - 1.5f), ui::ctlCorner(3), ui::ctlCorner(3)), fillP(0xffd6a92e));
+    LoopSpan loop;
+    loop.has = loop.on = q.loopOn;
+    loop.a = 8; loop.b = 16; loop.x1 = X(8); loop.x2 = X(16);
+    if (q.loopOn) {
+      drawLoopHatch(c, th, 0, loop.x1, 0, R.a - 1, q.x0, ppb);
+      drawLoopHatch(c, th, loop.x2, W, 0, R.a - 1, q.x0, ppb);
+      drawLoopBand(c, th, this, loop, 0, R.a - 1, {});
+      drawLoopFill(c, th, this, loop, q.beat, 0, R.a - 1);
+    }
     for (int bar = int(q.x0 / 4); bar * 4 < q.x0 + 33; ++bar) {
       const float gx = std::floor(float((bar * 4 - q.x0) * ppb)) + 0.5f;
-      const bool onLoop = q.loopOn && bar * 4 >= 8 && bar * 4 < 16;
-      c->drawRect(SkRect::MakeXYWH(gx - 0.5f, 0, 1, R.a - 1), fillP(withAlpha(onLoop ? 0xff1d1604 : th.ink, onLoop ? 0.5f : 0.22f)));
-      textAt(c, x, std::to_string(bar + 1), gx + 3, R.a - 3, 8.5f, onLoop ? 0xff1d1604 : withAlpha(th.ink, 0.6f), false, true);
+      const float share = loopShare(loop, bar * 4);
+      c->drawRect(SkRect::MakeXYWH(gx - 0.5f, 0, 1, R.a - 1), fillP(withAlpha(th.ink, 0.22f * share)));
+      textAt(c, x, std::to_string(bar + 1), gx + loopLabelAt(loop, {}, bar * 4, 3), R.a - 3, 8.5f, withAlpha(th.ink, 0.6f * share), false, true);
       for (int k = 1; k < 4; ++k) c->drawRect(SkRect::MakeXYWH(gx - 0.5f + k * ppb, R.b - 3, 1, 3), fillP(withAlpha(th.ink, 0.14f)));
     }
 
@@ -545,13 +554,13 @@ class PlayheadPage : public View {
     left->width(262);  // beside the switches, so that the picture stays in sight while a switch is pointed at
     Card* c = left->add<Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, "The playhead", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")) + ", " + optionName("arrange.phColor", p.text("arrange.phColor")); });
+    lookHead(c, "The playhead", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")) + ", " + optionName("arrange.phColor", p.text("arrange.phColor")); }, true);
     fPrev = c->add<PlayheadPreview>(p);
     c->add<Label>("Point at a setting and the playhead shows it. A click on the picture plays it again", 1, Label::Mut)->lines(2);
 
     c = left->add<Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, "Marker", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")); });
+    lookHead(c, "Marker", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")); }, true);
     View* tiles = c->add<View>();
     tiles->row().wrap().gap(4);
     if (const SettingRow* r = findSetting("arrange.phHead"))
@@ -562,7 +571,7 @@ class PlayheadPage : public View {
 
     c = left->add<Card>();
     c->padding(9, 10).gap(5);
-    lookHead(c, "Colour", [&p] { return optionName("arrange.phColor", p.text("arrange.phColor")); });
+    lookHead(c, "Colour", [&p] { return optionName("arrange.phColor", p.text("arrange.phColor")); }, true);
     View* dots = c->add<View>();
     dots->row().wrap().gap(4);
     for (auto& [id, col] : kColors) dots->add<ColorDot>(p, id, optionName("arrange.phColor", id), col);

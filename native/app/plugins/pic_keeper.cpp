@@ -186,7 +186,7 @@ class PicturesCard : public frame::Card {
  public:
   PicturesCard() {
     padding(9, 10).gap(7);
-    lookHead(this, "Pictures in the browser");
+    lookHead(this, "Pictures in the browser", {}, true);
     View* r = add<View>();
     r->row().alignItems(1).gap(8);
     fText = r->add<Label>("", 1, Label::Mut);

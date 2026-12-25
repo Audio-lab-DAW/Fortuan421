@@ -153,7 +153,7 @@ class SectionHead : public View {
     padding(0, 4);
     YGNodeStyleSetPadding(node(), YGEdgeTop, 8);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 14);
-    add<Label>(title, 2, Label::Lab, 600);
+    add<Label>(title, 2, Label::Ink, 600);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     const float y = bounds().bottom() - 14;
@@ -220,7 +220,7 @@ Card::Card() { gap(0).padding(2, 8); }
 void Card::paint(SkCanvas* c, const Ctx& x) {
   const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), x.th.radiusL, x.th.radiusL);
   if (!x.th.flat) c->drawRRect(r, fillOf(mix(x.th.ink, x.th.panel2, 0.035f)));  // the flat look: a group is its outline, so its buttons stand on the window's grey
-  SkPaint s = fillOf(x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f));
+  SkPaint s = fillOf(withAlpha(x.th.ink, 0.11f));  // as the sections of rows beside it
   s.setStyle(SkPaint::kStroke_Style);
   c->drawRRect(r, s);
 }

@@ -794,10 +794,10 @@ std::string ChannelMap::hintAt(SkPoint p) const {
 
 // ============================================================================================ sections
 
-View* lookHead(View* to, const std::string& title, std::function<std::string()> now) {
+View* lookHead(View* to, const std::string& title, std::function<std::string()> now, bool strong) {
   class Head : public View {
    public:
-    Head(std::string t, std::function<std::string()> n) : fT(std::move(t)), fN(std::move(n)) { height(16); }
+    Head(std::string t, std::function<std::string()> n, bool s) : fT(std::move(t)), fN(std::move(n)), fStrong(s) { height(16); }
     bool hitSelf(SkPoint) const override { return false; }
     std::string describe() const override { return fT; }
     void paint(SkCanvas* c, const Ctx& x) override {
@@ -806,13 +806,14 @@ View* lookHead(View* to, const std::string& title, std::function<std::string()> 
       f.setSize(11.5f);
       f.setEmbolden(true);
       const float w = f.measureText(fT.data(), fT.size(), SkTextEncoding::kUTF8);
-      lookText(c, x, fT, 0, 12, 11.5f, x.th.lab, b.width(), false, true);
+      lookText(c, x, fT, 0, 12, 11.5f, fStrong ? x.th.ink : x.th.lab, b.width(), false, true);
       if (fN) lookText(c, x, fN(), w + 8, 12, 11.5f, x.th.accent, b.width() - w - 8);
     }
     std::string fT;
     std::function<std::string()> fN;
+    bool fStrong;
   };
-  return to->add<Head>(title, std::move(now));
+  return to->add<Head>(title, std::move(now), strong);
 }
 
 // ============================================================================================ a drop-down, a choice of words
