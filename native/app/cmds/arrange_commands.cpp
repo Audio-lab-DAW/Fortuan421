@@ -1,4 +1,5 @@
 #include "cmds/arrange_commands.h"
+#include "core/live_parts.h"
 
 #include <cmath>
 
@@ -127,7 +128,7 @@ void installArrangeCommands(AppCore& app) {
   C("range.stretch", "Stretch the range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
   C("take.next", "Next take (the lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
   C("take.prev", "Previous take (the lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));
-  C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
+  if (liveParts) C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
 }
 
 }  // namespace fn::cmds

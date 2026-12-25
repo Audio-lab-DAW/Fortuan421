@@ -5,6 +5,7 @@
 #include "arrange/bar_parts.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
+#include "core/live_parts.h"
 
 #include <algorithm>
 
@@ -30,6 +31,7 @@ void ArrangeScreen::layoutMode() {
 }
 
 void ArrangeScreen::setMode(Mode m) {
+  if (!liveParts) m = Mode::Arrangement;  // the Clips and Live views are put away (core/live_parts.h)
   if (m == fMode) return;
   fSongOv->drop();
   const bool live = m == Mode::Live || fMode == Mode::Live;
@@ -46,11 +48,13 @@ void ArrangeScreen::setMode(Mode m) {
 
 void ArrangeScreen::setDock(bool on) {
   if (!fSong) return;
+  if (!liveParts) { openDock(false); return; }  // put away: the dock stays shut and what the song says about it stays as it is
   openDock(on);
   if (fSong->viewValue("dock").num() != (on ? 1 : -1)) fSong->setViewValue("dock", fm::Value::num(on ? 1 : -1));
 }
 
 void ArrangeScreen::openDock(bool on) {
+  on = on && liveParts;
   if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
   fDockOpen = on;
   fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
@@ -79,7 +83,7 @@ void ArrangeScreen::latencyText() {
 std::vector<MenuItem> ArrangeScreen::latencyItems() {
   std::vector<MenuItem> items;
   const char* nm[3] = {"Off", "Auto", "On"};
-  const char* sub[3] = {"", "in the clip and Live views, and while loops play", "always"};
+  const char* sub[3] = {"", liveParts ? "in the clip and Live views, and while loops play" : "while clips started from a controller play", "always"};
   for (int i = 0; i < 3; ++i) {
     MenuItem m;
     m.label = nm[i];

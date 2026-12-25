@@ -18,6 +18,8 @@
 #include "frame/settings_tools.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
+#include "frame/settings.h"
 #include "mixer/mixer.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -96,6 +98,7 @@ int main(int argc, char** argv) {
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string a = argv[i];
     if (a == "--out") out = argv[i + 1]; else if (a == "--song") song = argv[i + 1]; else if (a == "--theme") theme = argv[i + 1];  // the same checks in another theme
+    else if (a == "--live-parts") fn::liveParts = std::string(argv[i + 1]) == "1";  // with the switch and the loop dock that are put away (core/live_parts.h)
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out + "/state");
@@ -119,7 +122,9 @@ int main(int argc, char** argv) {
   ui::CaptureButton* C = A->captureButton();
 
   check(!A->findControl("transport.soloLamp"), "no solo lamp on the bar");
-  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome",
+  if (fn::liveParts)
+    for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock"}) check(!static_cast<ui::WebButton*>(view(id))->lit, std::string("no light: ") + id);
+  for (const char* id : {"transport.latency", "transport.mixer", "transport.capture", "transport.metronome",
                          "top.samples", "top.undo", "top.redo", "top.timeMachine", "top.help", "top.notifications", "top.follow", "top.archive", "top.snap", "top.drag"})
     check(!static_cast<ui::WebButton*>(view(id))->lit, std::string("no light: ") + id);
   {  // Ilja, 23 Dec: the top bar's buttons are plain: one that is on changes nothing on the button beside it
@@ -191,15 +196,17 @@ int main(int argc, char** argv) {
   if (row) r.press(mid(row));
   check(S->loopOn && S->loopA == 32 && S->loopB == 96, "picking one loops it");
 
-  // ---- one view at a time, the switches beside it
-  r.press(mid(view("view.clips")));
-  check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Clips");
-  bar("bar-clips");
-  r.press(mid(view("view.live")));
-  check(A->mode() == ui::ArrangeScreen::Mode::Live, "Live");
-  bar("bar-live");
-  r.press(mid(view("view.live")));
-  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Live once more: back to the arrangement");
+  // ---- one view at a time, the switches beside it (put away for now: --live-parts 1 runs this)
+  if (fn::liveParts) {
+    r.press(mid(view("view.clips")));
+    check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Clips");
+    bar("bar-clips");
+    r.press(mid(view("view.live")));
+    check(A->mode() == ui::ArrangeScreen::Mode::Live, "Live");
+    bar("bar-live");
+    r.press(mid(view("view.live")));
+    check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Live once more: back to the arrangement");
+  }
 
   // ---- Capture draws what was played
   check(C->count() == 0, "nothing played: nothing on the Capture button");
@@ -978,7 +985,7 @@ int main(int argc, char** argv) {
     if (!was) { A->showMap(false); r.frames(20); }
     r.away();
   }
-  {  // the loop dock's button, beside the Browser's in the top row (Ilja, 24 Dec 2026): nothing of it lies on the tracks
+  if (fn::liveParts) {  // the loop dock's button, beside the Browser's in the top row (Ilja, 24 Dec 2026): nothing of it lies on the tracks
     auto* K = static_cast<ui::WebButton*>(view("view.dock"));
     A->home();
     r.frames(20);
@@ -1181,6 +1188,120 @@ int main(int argc, char** argv) {
   r.frames(300);
   const int idle = r.frames(120);
   check(idle <= 10, "stopped: " + std::to_string(idle) + " frames drawn in two seconds");
+  if (!fn::liveParts) {
+    // The live parts are put away (Ilja, 25 Dec 2026; core/live_parts.h): the Arrange / Clips / Live switch, the Clips and
+    // Live views and the loop dock. No way leads into them, and a song keeps what it has in them.
+    using Mode = ui::ArrangeScreen::Mode;
+    A->home();
+    r.frames(20);
+    r.away();
+    std::vector<std::string> seen;  // what every visible button of the window says of itself
+    std::function<void(const ui::View*)> walk = [&](const ui::View* v) {
+      if (v->hidden()) return;
+      seen.push_back(v->describe());
+      for (auto& k : v->children()) walk(k.get());
+    };
+    walk(r.app->ui().root());
+    int sw = 0, dk = 0;
+    for (const std::string& t : seen) { sw += t == "Arrange" || t == "Clips" || t == "Live"; dk += t.rfind("Loop dock", 0) == 0; }
+    check(seen.size() > 40 && sw == 0, "put away: no Arrange / Clips / Live switch over the ruler (" + std::to_string(sw) + ")");
+    check(dk == 0, "put away: no loop dock button beside the Browser");
+    for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock"}) check(!A->findControl(id), std::string("put away: not a button of the bars: ") + id);
+    bool rows = false, rulerRow = false;
+    for (const frame::ControlRow& k : frame::controlsApi().rows()) {
+      rows = rows || k.id.rfind("view.", 0) == 0 && (k.id == "view.arrange" || k.id == "view.clips" || k.id == "view.live" || k.id == "view.dock");
+      rulerRow = rulerRow || k.bar == "Over the time ruler";
+    }
+    check(!rows && !rulerRow, "put away: Customise the buttons does not offer them");
+    const SkRect smp = view("top.samples")->winRect();
+    r.png(out + "/top-row-without-dock.png", SkRect::MakeLTRB(0, 0, smp.right() + 260, 60));
+    r.png(out + "/ruler-without-switch.png", SkRect::MakeLTRB(0, A->ruler()->winRect().top() - 6, 520, A->ruler()->winRect().bottom() + 90));
+
+    frame::Registry& Rg = r.app->frame().cmds;
+    for (const char* id : {"view.clips", "view.live", "ses.panel", "ses.record", "ses.fromSections", "ses.capture", "ses.layOut"})
+      check(!Rg.find(id), std::string("put away: no command ") + id);
+    check(Rg.find("view.arrangement") && Rg.find("ses.back") && Rg.find("ses.stopAll"), "the ways back to the arrangement stay");
+    for (const frame::Match& m : Rg.search("clips view")) check(m.cmd->id != "view.clips", "put away: the palette does not find the Clips view");
+    bool inMenu = false;
+    std::function<void(const std::vector<MenuItem>&)> menu = [&](const std::vector<MenuItem>& items) {
+      for (const MenuItem& it : items) {
+        inMenu = inMenu || it.title == "Clips View" || it.title == "Live View" || it.title == "Clip Launcher" || it.title == "Clip Launcher…";
+        menu(it.sub);
+      }
+    };
+    for (const Menu& m : AppCore::menus()) menu(m.items);
+    check(!inMenu, "put away: the menu bar has no Clips View, Live View or Clip Launcher");
+    check(!frame::findSetting("look.stageLive") && !frame::findSetting("arrange.gridDock") && frame::findSetting("arrange.gridAfter"), "put away: Settings has no row for the Live view or the loop dock");
+
+    // Tab, a call, a saved screen: the arrangement stays
+    r.app->key({true, false, Key::Tab, 0});
+    r.frames(5);
+    check(A->mode() == Mode::Arrangement, "put away: Tab does not open the Clips view");
+    A->setMode(Mode::Clips);
+    check(A->mode() == Mode::Arrangement && A->clipsView()->hidden(), "put away: nothing switches to the Clips view");
+    A->setMode(Mode::Live);
+    check(A->mode() == Mode::Arrangement && A->live()->hidden() && !S->liveOn, "put away: nothing switches to the Live view");
+    auto line = [&] { return A->timeline()->winRect().left() + A->timeline()->xOf(0); };  // the song start
+    const float x0 = line();
+    const double dock0 = S->viewValue("dock").num();
+    A->slideDock(true);
+    r.frames(30);
+    A->setDock(true);
+    r.frames(10);
+    check(!A->dockShown() && std::fabs(line() - x0) <= 1 && S->viewValue("dock").num() == dock0, "put away: nothing opens the loop dock, and the song's note about it stays");
+    {  // scrolling to the left stops at the song start
+      ScrollEvent w;
+      const SkRect t = A->timeline()->winRect();
+      w.x = t.centerX(); w.y = t.centerY(); w.dx = 1600; w.precise = true;
+      r.app->scroll(w);
+      r.frames(40);
+      check(!A->dockShown() && line() <= x0 + 1, "put away: scrolling left stops at the song start");
+      A->home();
+      r.frames(10);
+    }
+
+    // a clip's menu has no line that leads there
+    std::string cid;
+    for (auto& t : S->tracks) if (!t.clips.empty() && cid.empty()) cid = t.clips[0].id;
+    A->select({cid}, false);
+    bool lead = false;
+    for (const ui::MenuItem& it : A->clipItems(cid)) lead = lead || it.label.find("to Live") != std::string::npos || it.label.find("Clips view") != std::string::npos || it.label.find("loop dock") != std::string::npos;
+    check(!cid.empty() && !lead, "put away: a clip's menu has no Copy to Live, Copy to the Clips view or Park in the loop dock");
+
+    // A song that has loops in the dock and a Live page, saved with the dock open: it opens in the arrangement with the
+    // dock shut, and everything is still in it. (The parts are switched on only to make that song.)
+    size_t clips0 = 0;
+    for (auto& t : S->tracks) clips0 += t.clips.size();
+    fn::liveParts = true;
+    A->toDock(cid);
+    r.frames(10);
+    const bool made = A->dockShown() && S->ses.anyDock() && S->viewValue("dock").num() == 1;
+    A->toLive(cid);
+    const size_t page = S->livePageClips.size();
+    A->setMode(Mode::Live);
+    r.frames(10);
+    const bool inLive = A->mode() == Mode::Live && S->liveOn;
+    std::string err;
+    const std::string file = out + "/state/with-live-parts.421";
+    const bool saved = S->save(file, err);
+    A->setMode(Mode::Arrangement);
+    r.frames(10);
+    fn::liveParts = false;
+    check(made && inLive && page > 0 && saved, "(a song with a loop in the dock and a clip on the Live page is made and saved in the Live view " + err + ")");
+    check(r.app->openSong(file), "that song opens");
+    r.frames(30);
+    S = A->song();
+    size_t clips1 = 0;
+    for (auto& t : S->tracks) clips1 += t.clips.size();
+    check(A->mode() == Mode::Arrangement && !S->liveOn && !A->dockShown() && std::fabs(line() - x0) <= 1, "put away: it opens in the arrangement, with the dock shut");
+    check(S->ses.anyDock() && S->viewValue("dock").num() == 1 && S->livePageClips.size() == page && clips1 == clips0, "and it still has its loop, its Live page and every clip of the song");
+    r.png(out + "/song-with-loops-opens.png");
+    check(r.app->openSong(song), "(the test's song again)");
+    r.frames(30);
+    S = A->song();
+    A->home();
+    r.away();
+  }
   r.app.reset();
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;

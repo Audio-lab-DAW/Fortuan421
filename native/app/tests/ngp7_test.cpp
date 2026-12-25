@@ -16,6 +16,7 @@
 #include "../engine/mix/np_reference.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -71,6 +72,7 @@ Value num(double d) { return Value::num(d); }
 }  // namespace
 
 int main(int argc, char** argv) {
+  fn::liveParts = true;  // this test is also about the live parts that are put away for now (core/live_parts.h)
   std::string out = "ngp7-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
