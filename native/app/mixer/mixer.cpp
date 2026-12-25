@@ -2839,6 +2839,7 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
   top->add<Label>("Add effect to " + who, 2, Label::Ink, 700)->oneLine().grow(1).shrink(1);
   // typing finds one (Ilja, 25 Dec 2026, BR7): the tiles that do not fit go pale, the first that does has a line around it
   auto* find = top->add<TextField>("", "Type, Enter adds it", 170);
+  find->height(20);  // no taller than the words beside it: the grid stays small
   auto tiles = std::make_shared<std::vector<FxTile*>>();
   for (auto& [cat, types] : fxCategories()) {
     View* line = P->add<View>();
