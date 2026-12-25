@@ -562,7 +562,7 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
-      {"fx.corner", "Tracks", "Let an effect touch only a part of the sound", "Right-click the Mix or the Gain in a device's corner. Cut the bass out of the effect, or let it work on the sides: the rest of the sound stays untouched.",
+      {"fx.corner", "Tracks", "Let an effect touch only a part of the sound", "Right-click the Gain in a device's corner: cut the bass out of the effect, or let it work on the sides only.",
        {{0, Key::Unknown, "right-click the numbers in the corner"}}, kStage,
        [](Screen& A) {
          if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));

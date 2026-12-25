@@ -16,6 +16,7 @@ using namespace ui;
 
 namespace {
 constexpr float kPadX = 7, kBent = 9, kSoft = 4;
+constexpr float kMixW = 84, kGainW = 82, kJumpW = 40;
 constexpr double kFillIn = 0.08, kFillOut = 0.45;
 SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 // the box: its lower right corner follows the bent line round the controls, the one across from it is a little soft
@@ -119,7 +120,7 @@ void CornerValue::paint(SkCanvas* c, const Ctx& x) {
   }
   const SkColor ink = set || near ? x.th.ink : x.th.lab;
   auto n = x.text.paragraph(fName, x.th.fs2, x.th.lab, 80);
-  const float y = std::round((b.height() - (fLine ? 3 : 0) - n->getHeight()) / 2);
+  const float y = std::round((b.height() - 3 - n->getHeight()) / 2);
   n->paint(c, kPadX, y);
   const double r = fQ.fromNorm(v);
   auto t = x.text.paragraph(fQ.unit == "dB" ? signedDb(r) : fQ.format(r), x.th.fs2, ink, 80);
@@ -189,7 +190,7 @@ bool CornerValue::scroll(const ScrollEvent& e, SkPoint) {
 class DeviceCorner::Jump : public View {
  public:
   Jump(DeviceCorner* o) : fO(o) {
-    width(40).height(kH).shrink(0);
+    width(kJumpW).height(kH).shrink(0);
     cursor = Cursor::Point;
     setHidden(true);
     tip = "This device makes the sound this much louder. Click to match: as loud as without it, so you judge the sound and not the loudness";
@@ -225,9 +226,11 @@ DeviceCorner::DeviceCorner(const DeviceDef& d, bool bent) : fBent(bent) {
   fJump = add<Jump>(this);
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0};
   const ParamDef* g = d.param("og");
-  for (const ParamDef* q : d.common()) if (q->k == "omx") fMix = add<CornerValue>(*q, "Mix", 76, false);
-  fGain = add<CornerValue>(g ? *g : gain, "Gain", 82, true);
+  for (const ParamDef* q : d.common()) if (q->k == "omx") fMix = add<CornerValue>(*q, "Mix", kMixW, false);
+  fGain = add<CornerValue>(g ? *g : gain, "Gain", kGainW, true);
 }
+
+float DeviceCorner::widest(const DeviceDef& d) { return kGainW + (d.blends() ? kMixW : 0) + (d.inst ? 0 : kJumpW); }
 
 bool DeviceCorner::jumps() const { return !fJump->hidden(); }
 
@@ -374,7 +377,7 @@ class CornerCard::Bars : public View {  // how loud the sound goes in and comes 
 CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, true), fHost(host), fId(p.state().id) {
   const DeviceDef& d = p.def();
   const bool fx = !d.inst;
-  width(316).padding(12).gap(8);
+  width(334).padding(12).gap(8);
   View* head = add<View>();
   head->row().alignItems(1).gap(8);
   head->add<Label>(d.name, 2, Label::Ink, 600)->oneLine().grow(1);
@@ -454,6 +457,7 @@ void CornerCard::addSlider(View* to, const ParamDef* q, const char* name) {
   s->nameWidth = 56;
   s->alignSelf(3);
   s->bipolar = q->lo < 0;
+  s->fromEnd = q->k == "ohc";
   s->defaultValue = (float)q->toNorm(q->def);
   const ParamDef def = *q;
   s->format = [def](float t) {

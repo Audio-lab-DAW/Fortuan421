@@ -60,6 +60,7 @@ class CornerValue : public ui::ValueView {
 class DeviceCorner : public ui::View {
  public:
   static constexpr float kH = 22;
+  static float widest(const DeviceDef& d);  // with the mark for a big jump
   DeviceCorner(const DeviceDef& d, bool bent);
   CornerValue* gain() const { return fGain; }
   CornerValue* mix() const { return fMix; }  // null: the device has a balance of its own, or is no effect
