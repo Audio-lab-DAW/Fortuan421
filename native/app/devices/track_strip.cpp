@@ -369,7 +369,8 @@ void TrackStrip::place() {
           fR[Pre0 + i] = SkRect::MakeXYWH(r - 14, at.top() + i * 19, 14, 16);
         }
       } else {
-        const float one = (w - 4) / 3;
+        fR[Even] = SkRect::MakeLTRB(r - 18, at.top(), r, at.bottom());
+        const float one = (w - 22 - 4) / 3;
         for (int i = 0; i < 3; ++i) fR[Dry + i] = SkRect::MakeLTRB(std::round(l + 1 + i * (one + 1)), at.top() + 1, std::round(l + 1 + i * (one + 1) + one), at.bottom() - 1);
       }
       y += q.h + gap;
@@ -469,10 +470,18 @@ void TrackStrip::heard(float l, float r, float average, float alike) {
 }
 
 // ---- Auto gain: hears three seconds of the track, then sets Gain once. It asks for an average of -18 dB, where most
-// devices are made to work, and keeps the loudest peak at -6 dB. The level is measured behind the fader, so the fader is
-// taken out of it.
+// devices are made to work, and keeps the loudest peak at -6 dB. Before the devices it hears what goes into them; else the
+// level is measured behind the fader, and the fader is taken out of it.
+void TrackStrip::source(float dB, float peak) {
+  fSrcDb = dB;
+  fSrcPeak = peak;
+  fSrcAt = now();
+}
 void TrackStrip::autoGain(float l, float r, float average) {
-  const double f = vol(), t = now(), dt = fAuto.last < 0 ? 0 : std::clamp(t - fAuto.last, 0.0, 0.1);
+  const double t = now(), dt = fAuto.last < 0 ? 0 : std::clamp(t - fAuto.last, 0.0, 0.1);
+  const bool in = fFront && fHasFx && t - fSrcAt < 0.5;  // the Gain sits before the devices: what goes into them counts
+  const double f = in ? 1 : vol();
+  if (in) { l = r = fSrcPeak; average = fSrcDb > -119 ? std::pow(10.f, fSrcDb / 20) : 0; }
   fAuto.last = t;
   const float top = std::max(l, r);
   if (f < 1e-3 || average < 0 || top < 0.0032f) return;  // nothing to hear (below -50 dB)
@@ -483,7 +492,7 @@ void TrackStrip::autoGain(float l, float r, float average) {
   if (!rect(AutoGain).isEmpty()) invalidate(rect(AutoGain));
   if (fAuto.secs < kListen) return;
   const double av = 10 * std::log10(fAuto.sum / fAuto.n), pk = 20 * std::log10(fAuto.peak);
-  const double to = std::clamp(std::round((fTrim + std::min(kAimAverage - av, kAimPeak - pk)) * 10) / 10, -24.0, 24.0);
+  const double to = std::clamp(std::round(((in ? 0 : fTrim) + std::min(kAimAverage - av, kAimPeak - pk)) * 10) / 10, -24.0, 24.0);
   fAuto = {};
   invalidate();
   if (std::fabs(to - fTrim) < 0.1) { if (say) say("Auto gain: the level is already right"); return; }
@@ -934,6 +943,7 @@ void TrackStrip::click(Part p, SkPoint at, uint32_t mods) {
     case Input: if (onInput) onInput(at); break;
     case NewSend: if (onNewSend) onNewSend(at); break;
     case Slim: setSlim(!fSlim); if (onSlim) onSlim(fSlim); break;
+    case Even: if (onEven) onEven(); invalidate(); break;
     case CheckMono: case CheckDim: case CheckSwap: if (onCheck) onCheck(p - CheckMono); invalidate(); break;
     default: break;
   }
@@ -1005,6 +1015,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         "A return with a reverb or a delay, and this track sends to it",
         "Dry: without the effects for a moment, to hear the difference (the instrument and note effects stay on)",
         "A: the first version of this track's devices. Drag it onto B to copy it there", "B: a second version of this track's devices, to compare. Drag it onto A to copy it there",
+        "Same loudness: Dry, A and B play equally loud, so you compare the sound and not the volume. It listens while a version plays. Only what you hear, an export stays as it is",
         "How loud the whole song is over the last three seconds, and the target",
         "Hear the song in mono", "Everything 20 dB quieter for a moment", "Left and right the other way round"};
     if (h != fHot) {
@@ -1285,6 +1296,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
       cap(lit, c, x, rect(p), p == to ? "Copy" : p == A ? "A" : "B", live && plays == p, hot(p) || p == to, !live, 0, 11);
       if (p == to) c->drawRRect(cornered(rect(p).makeInset(0.5f, 0.5f), 3), stroke(th.ink, 1));
     }
+    cap(lit, c, x, rect(Even), "=", live && even && even(), hot(Even), !live || !fHasFx, 0, 12);
   }
 }
 

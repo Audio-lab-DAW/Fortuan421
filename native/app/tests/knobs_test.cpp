@@ -836,7 +836,7 @@ int main(int argc, char** argv) {
     s.setPoints(1, "p:" + SX, "", up, false);
     {
       const std::string l = s.autoListJson();
-      check(has(l, "\"n\":\"ts\",\"k\":\"fx\",\"i\":3,\"key\":\"x\"") && has(l, "\"map\":[-20,") && has(l, ",20]"), "a lane on Left / right goes to the engine as a lane of its place, in metres");
+      check(has(l, "\"n\":\"ts\",\"k\":\"fx\",\"d\":\"@stage\",\"key\":\"x\"") && has(l, "\"map\":[-20,") && has(l, ",20]"), "a lane on Left / right goes to the engine as a lane of its place, in metres");
       s.setSpace("on", Value::boolean(false));
       check(!has(s.autoListJson(), "\"key\":\"x\""), "with the room off the lane rests");
       s.undo();
@@ -982,6 +982,41 @@ int main(int argc, char** argv) {
       song::Song m; fresh(m); m.setTrackDevices(1, "mods", parse("[" + mod("lfo", "\"sh\":4,\"sync\":4,\"syn\":true", "f:ts:f1:omx", -1) + "]"), false); auto y = render(m);
       const double shut = highs(P, .5, 1.5), a = highs(y, .5, 1.5), b = highs(y, 2.5, 3.5);
       check(std::max(a, b) > 1.3 * shut && std::min(a, b) < 1.1 * shut && has(answer, "\"autoMissing\":[]"), "an LFO on the filter's Mix lets the untouched saw through, half a bar at a time (" + std::to_string(a / shut) + ", " + std::to_string(b / shut) + ")");
+    }
+    {  // the track's own Gain and Width (the channel panel): the Gain drives the devices, in an older song it is a second volume behind them
+      const std::string G = "t:ts:gain", W = "t:ts:width";
+      const char* drive = R"([{"id":"d1","type":"drive","on":true,"p":{"drive":60,"mix":100}}])";
+      song::Song d; fresh(d); d.setTrackDevices(1, "fx", parse(drive), false);
+      const double dry = rms(render(d), 1, 7);
+      check(d.setKnob(G, 12, false) && d.trackValue(1).get("trimIn").boolean(), "a Gain turned for the first time sits before the devices");
+      const double in = rms(render(d), 1, 7) / dry;
+      d.setMixValue(1, "trimIn", Value::boolean(false));
+      const double out = rms(render(d), 1, 7) / dry;
+      check(std::fabs(out - 3.981) < 0.01 && in < 0.8 * out && std::fabs(in - 1) > 0.01, "+12 dB: behind a Distortion exactly that, before it the Distortion is driven harder (" + std::to_string(in) + ", " + std::to_string(out) + ")");
+      song::Song o; fresh(o); o.setMixValue(1, "trim", Value::num(-6));
+      const auto x = render(o);
+      double worst = 0;
+      for (size_t i = 0; i < std::min(x.size(), P.size()); ++i) worst = std::max(worst, std::fabs(x[i] - P[i] * std::pow(10, -.3)));
+      check(worst < 2e-5 && !o.trackValue(1).find("trimIn"), "an older song's Gain stays behind the devices (" + std::to_string(worst) + ")");
+      check(o.setKnob(G, 0, false) && o.setKnob(G, 3, false) && !song::findKnob(o.value().get("tracks"), G).front, "also when it is turned, and through 0");
+      std::vector<song::Pt> up(2);
+      up[0].b = 0; up[0].v = .25; up[1].b = 8; up[1].v = .75;  // -12 to +12 dB
+      song::Song l; fresh(l); l.setPoints(1, "p:" + G, "", up, false);
+      const auto y = render(l);
+      check(rms(y, .5, 1) < 0.45 * p1 && rms(y, 6.5, 7.5) > 2 * rms(P, 6.5, 7.5) && has(answer, "\"autoMissing\":[]"), "a lane on the Gain, at rest in the song (" + std::to_string(rms(y, .5, 1) / p1) + ", " + std::to_string(rms(y, 6.5, 7.5) / rms(P, 6.5, 7.5)) + ")");
+      check(l.sendLinks() == std::vector<std::string>{G}, "its device is in the scene because of the lane");
+      song::Song w; fresh(w); w.setPoints(1, "p:" + W, "", up, false); render(w);
+      check(has(answer, "\"autoMissing\":[]") && has(w.autoListJson(), "\"d\":\"@own\",\"key\":\"width\""), "a lane on the Width");
+      const std::string post = d.trackRenderScene(1, song::Song::Render::Post, false, 48000);
+      d.setMixValue(1, "trimIn", Value::boolean(true));
+      check(!has(post, "@in") && !has(post, "@own") && has(d.trackRenderScene(1, song::Song::Render::Post, false, 48000), "@in") && !has(d.trackRenderScene(1, song::Song::Render::Pre, false, 48000), "@in"),
+            "a freeze with the effects has the Gain before them in it, and the one behind them stays live");
+      // "=": what a version adds is taken off the level that plays, not off the song or an export
+      song::Song q; fresh(q); const double v0 = q.liveVols()[1];
+      q.setEven("ts", true); q.even["ts"].db[0] = -6;
+      check(std::fabs(q.liveVols()[1] / v0 - 0.5012) < 1e-3 && render(q) == P, "same loudness: only what you hear");
+      q.setMixValue(1, "fxByp", Value::boolean(true));
+      check(q.liveVols()[1] == v0, "Dry plays as it is");
     }
     {  // the level at each device of the track in sight
       song::Song s; fresh(s);

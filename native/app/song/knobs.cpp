@@ -832,15 +832,16 @@ std::vector<std::string> modulatedPids(const Value& T) {
   return o;
 }
 
-static const char* ownDevice(const Knob& k) { return k.front ? fm::scene::kFrontFx : fm::scene::kOwnFx; }
+// the track's own devices are found by their ids: their places in the list say nothing
+static const char* ownDevice(const Knob& k) { return k.kind == Knob::Stage ? fm::scene::kStageFx : k.front ? fm::scene::kFrontFx : fm::scene::kOwnFx; }
 
 std::string knobAddress(const Knob& k) {
   switch (k.kind) {
-    case Knob::Own: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"d\":\"" + ownDevice(k) + "\",\"key\":" + jstr(k.key);
+    case Knob::Own: case Knob::Stage: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"d\":\"" + ownDevice(k) + "\",\"key\":" + jstr(k.key);
     case Knob::Vol: case Knob::Pan: return "\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\"";
     case Knob::Send: return "\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track);
     case Knob::Inst: return "\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"key\":" + jstr(k.key);
-    case Knob::Fx: case Knob::Stage: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
+    case Knob::Fx: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
     default: return "";
   }
 }
@@ -848,11 +849,11 @@ std::string knobAddress(const Knob& k) {
 std::string knobParam(const Knob& k, double n, double gain) {
   const std::string v = jnum(k.real(n) * (k.kind == Knob::Vol ? gain : 1));
   switch (k.kind) {
-    case Knob::Own: return "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"d\":\"" + ownDevice(k) + "\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
+    case Knob::Own: case Knob::Stage: return k.kind == Knob::Stage && k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"d\":\"" + ownDevice(k) + "\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
     case Knob::Vol: case Knob::Pan: return "{\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\",\"v\":" + v + "}";
     case Knob::Send: return "{\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track) + ",\"v\":" + v + "}";
     case Knob::Inst: return "{\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
-    case Knob::Fx: case Knob::Stage: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
+    case Knob::Fx: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
     default: return "";
   }
 }

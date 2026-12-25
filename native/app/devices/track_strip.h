@@ -28,13 +28,15 @@ class TrackStrip : public ui::View {
   // what the track sounds like now: its two peaks, the average of the louder side (below 0 = not measured) and how alike
   // left and right are (-1..1)
   void heard(float l, float r, float average = -1, float alike = 1);
+  // what goes into its devices now (dB, over about a second) and its peak: Auto gain listens to that when the Gain sits before them
+  void source(float dB, float peak);
   void setReduction(float dB);  // what its effects take away now, all together
   ui::MeterView* meter() const { return fMeter; }
   StereoFan* fan() const { return fFan; }
 
   // the parts (local rects; tests click them)
   enum Part { None = -1, Name, Slim, Out, Fader, Readout, Mute, Solo, Rec, Listen, Pan, Width, BassMono, Input, Gain, AutoGain, Phase,
-              Send0, Send1, Pre0, Pre1, NewSend, Dry, A, B, Loud, CheckMono, CheckDim, CheckSwap, kParts };
+              Send0, Send1, Pre0, Pre1, NewSend, Dry, A, B, Even, Loud, CheckMono, CheckDim, CheckSwap, kParts };
 
   // out (the dock wires them to the app)
   std::function<void()> onPick;                                       // the name, right-click: the list of tracks
@@ -44,6 +46,7 @@ class TrackStrip : public ui::View {
   std::function<void(const char* key)> onToggle;                      // "mute" | "solo" | "soloOther"
   std::function<void(bool other)> onRecord;                           // other: Cmd / Ctrl was held
   std::function<void(char act)> onAB;                                 // 'a' / 'b' = switch, 'c' = copy to the other, 'o' = take the other's
+  std::function<void()> onEven;                                       // "=": Dry, A and B equally loud, on / off
   std::function<void()> onFxOn;                                       // all the track's effects on / off
   std::function<void(const std::string& ret, double v, int phase)> onSend;  // phase 0 taken, 1 moved, 2 let go, 3 one step (the wheel, a number)
   std::function<void(const char* key, double v, int phase)> onOwn;    // "gain" (dB) | "width" (%): the same phases
@@ -59,6 +62,7 @@ class TrackStrip : public ui::View {
   std::function<void(const std::string&)> say;                        // one line for the person
 
   // in
+  std::function<bool()> even;                                         // "=" is lit
   std::function<bool()> armed;                                        // the record button is lit
   std::function<int()> listens;                                       // the input monitor: -1 none, 0 off, 1 auto, 2 in
   std::function<std::string()> input;                                 // "1", "1+2": what an audio track records
@@ -130,6 +134,8 @@ class TrackStrip : public ui::View {
   void drag(SkPoint d);
   void setBass(bool on, double hz);
   void autoGain(float l, float r, float average);
+  float fSrcDb = -120, fSrcPeak = 0;
+  double fSrcAt = -10;
   void drawLevel(SkCanvas* c, const ui::Ctx& x, ui::Lit& lit);
   void drawSend(SkCanvas* c, const ui::Ctx& x, ui::Lit& lit, int row);
   void drawMaster(SkCanvas* c, const ui::Ctx& x, ui::Lit& lit);

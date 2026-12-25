@@ -1467,6 +1467,11 @@ void ArrangeScreen::clearSolos() {
   if (onMix) onMix();
 }
 
+void ArrangeScreen::levelsNow(const std::vector<double>& was) {
+  sendLevels(was, fSong->heard());
+  pushAuto();  // a volume lane has the match in its map
+}
+
 // Mute and Solo change only how loud tracks are, so the engine gets those levels as live values, like a fader in the hand.
 // Before, every click built the whole song for the engine again: 17 to 29 ms of the frame with 64 tracks (benchmark B1,
 // 23 Dec 2026). Levels that come this way are marked in the engine, so the next scene sets them again (parts/edit.inc).

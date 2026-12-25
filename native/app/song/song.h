@@ -1014,7 +1014,13 @@ class Song {
   // you hear: not in the file, not in exports, not in undo, and gone as soon as the device is on again (from anywhere).
   struct Fair { std::string fx; double gain = 1; };
   std::unordered_map<std::string, Fair> fair;  // by track id
-  double fairGain(const std::string& trackId) const { auto i = fair.find(trackId); return i == fair.end() ? 1 : i->second.gain; }
+  // The channel panel's "=": the versions A and B of a track's devices as loud as the track without them, so Dry, A and B
+  // are judged by their sound. Only what you hear, like a fair compare. db: what each version is turned by, measured while it
+  // plays (AppCore::evenStep); b, dry: which one is on, as the song has it.
+  struct Even { double db[2] = {0, 0}; bool b = false, dry = false; };
+  std::unordered_map<std::string, Even> even;  // by track id
+  void setEven(const std::string& trackId, bool on);
+  double fairGain(const std::string& trackId) const;
   struct Vca { std::string id, name; double db = 0; bool mute = false; };
   std::vector<Vca> vcas;
 
@@ -1205,6 +1211,7 @@ class Song {
   std::string fAudioDir;
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
+  void readEven();
   std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;

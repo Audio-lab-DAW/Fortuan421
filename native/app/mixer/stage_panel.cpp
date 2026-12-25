@@ -102,7 +102,7 @@ void StagePanel::live(const char* key, double v) {
   S->setPlace(fTrack, key, fm::Value::num(v), true);
   if (const song::Knob k = song::findKnob(S->shown().get("tracks"), axisPid(*S, fTrack, 0)); k && k.fx >= 0) {
     char b[160];
-    std::snprintf(b, sizeof b, "[{\"n\":\"%s\",\"k\":\"fx\",\"i\":%d,\"p\":{\"%s\":%.6g}}]", S->tracks[(size_t)fTrack].id.c_str(), k.fx, key, v);
+    std::snprintf(b, sizeof b, "[{\"n\":\"%s\",\"k\":\"fx\",\"d\":\"%s\",\"p\":{\"%s\":%.6g}}]", S->tracks[(size_t)fTrack].id.c_str(), fm::scene::kStageFx, key, v);
     fP->engine().params(b);
   }
   fS->sync();
