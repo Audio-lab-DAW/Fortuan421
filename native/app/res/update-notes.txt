@@ -1,4 +1,5 @@
 v1.857 New effect Abacus: eight rods from bass to air. Slide a bead up and only that part of the sound comes later, by exactly that many steps, so one drum loop becomes a new groove.
+v1.857 New effect Ceiba: a tree of up to 63 branches that ring in the key of the song when sound runs through it, long and low at the trunk, short and high in the crown, with seasons, falling leaves and branches you can cut off.
 v1.857 New modulator Sigil: a dot travels on a shape, one of sixteen or one you draw, and moves up to eight knobs in time with the song. Every dial of a modulator can now be automated and moved by another modulator.
 v1.857 Stream Deck, Loupedeck and other macro devices work in Fortuan: plug one in and it is found by itself, and its keys show and do Fortuan's tools and commands. Settings, Shortcuts, Macro devices shows a picture of it where you press a key and pick what it does.
 v1.857 Solo and record take one track at a time, hold Cmd or Ctrl for several. Settings lets you choose where Play goes on after Stop, short fades at clip edges, warping of new clips, the bit depth of recordings and C3 or C4 for middle C.
