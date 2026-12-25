@@ -752,7 +752,7 @@ int main(int argc, char** argv) {
         std::function<void(View*)> go = [&](View* v) {
           if (v->hidden()) return;
           if (v->describe() == "twin button") two = v->winRect();
-          if (v->tip.rfind("Presets: click", 0) == 0) box = v->winRect();
+          if (v->tip.rfind("Presets: click", 0) == 0) box = v->parent()->winRect();  // the box holds the arrows too
           for (auto& k : v->children()) go(k.get());
         };
         go(p);
