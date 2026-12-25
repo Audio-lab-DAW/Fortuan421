@@ -2199,7 +2199,7 @@ void DevicePanel::soundsMenu(const ChoiceDef* ch, SkPoint at) {
 }
 
 void DevicePanel::tilesPicked(const std::string& key) {
-  if (fD.type != "tala" || fD.inst || key != "c:tiles" || !window()) return;
+  if ((fD.type != "tala" && fD.type != "chim") || fD.inst || key != "c:tiles" || !window()) return;
   const std::string t = fS.s["tiles"];
   if (t == "track" && fS.keySrc.empty() && fKeyBtn && fHost && fHost->sidechainMenu) sidechainMenu();
   if (t == "own" && fS.s["own"].empty())
@@ -2641,7 +2641,7 @@ void DevicePanel::sidechainMenu(const SkPoint* at) {
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
     if (fD.type == "ftvs") fS.s["trig"] = fS.keySrc.empty() ? "" : notes ? "note" : "audio";  // these two start by themselves unless told to listen
-    if (fD.type == "tala" && !fS.keySrc.empty()) fS.s["tiles"] = "track";
+    if ((fD.type == "tala" || fD.type == "chim") && !fS.keySrc.empty()) fS.s["tiles"] = "track";
     if (fD.type == "bhole") fS.s["trig"] = fS.keySrc.empty() ? "Onsets" : "Sidechain";
     sync();
     emit("sidechain");

@@ -8,6 +8,9 @@ v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from 
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
 v1.857 New effect Crystal Forest: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.
 v1.857 New effect Serpent: a feedback loop that climbs, falls, darkens or gets dirtier with every lap, with any of Fortuan's effects inside it.
+v1.857 New effect Chimera: melts your sound with a speaking voice, a choir, a beast, drums, bells, strings or another track. Mix colour, rhythm and notes one by one.
+v1.857 New effect Dune: your sound as sand. Sieve it, let it trail into long shadows, blow it up or down, or start a landslide.
+v1.857 Keystone can now take the notes of your key out of the reverb instead of keeping them, so your melody stays clear in front of it.
 v1.857 On the Ableton Push the chosen item is a lit bar again. The Push window has pages for Arpeggiator, Scales, Chords and Chord Match, its drawn knobs turn, and it opens when you switch a Push on (Settings can stop that).
 v1.857 New modulator Tide: water runs between two banks and lifts up to eight controls, one after the other, in time with the song; notes or your drums throw stones into it.
 v1.857 New modulator Web: up to 16 knots on elastic threads, plucked by the beat, a note, a kick or your hand, move up to 16 of your dials together.

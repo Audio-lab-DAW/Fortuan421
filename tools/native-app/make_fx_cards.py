@@ -503,6 +503,29 @@ def _tala():
             else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
     return out + [S(curve, 1.6, GHOST)]
 P["tala"] = _tala()
+def _chim():
+    """two animals and the one between them that has something of both"""
+    def blob(x, y, r, v):
+        pts = []
+        for i in range(24):
+            a = math.pi * (i + .5) / 12; q = r * (.62 + .5 * v[i if i < 12 else 23 - i])
+            pts.append((x + q * math.sin(a), y + q * math.cos(a)))
+        return poly(pts) + "Z"
+    a = [.6, .5, .7, .5, .4, .3, .3, .3, .4, .9, .5, .2]; b = [.3, .5, .3, .7, .3, .7, .3, .7, .3, .4, .7, .6]
+    m = [(x + y) / 2 for x, y in zip(a, b)]; out = []
+    for x, y, r, v, c, w in ((17, 34, 13, a, INK, .55), (91, 34, 13, b, INK, .55), (54, 31, 23, m, C, 1)):
+        p = blob(x, y, r, v); out += [F(p, c, .28 * w), S(p, 1.9, c, w)]
+        for s in (-1, 1): out.append(F(circ(x + s * r * .28, y - r * .05, r * .12), c, w))
+    return out
+P["chim"] = _chim()
+def _dune():
+    """ridges of sand one behind the other under a low sun, grains flying off the crest"""
+    out = [F(circ(78, 13, 7), INK, .85)]
+    for k, (y, h, a) in enumerate(((30, 11, .3), (40, 14, .5), (52, 17, .85))):
+        top = [(x, y - h * max(0, math.sin((x + k * 23) / 13.5)) ** 1.6 - 2 * math.sin(x / 8 + k)) for x in range(2, 103, 4)]
+        out += [F(poly([(2, 60)] + top + [(102, 60)]) + "Z", C, a * .45), S(poly(top), 1.6, C, a)]
+    return out + [S("M20 20h9M33 15h6M44 22h11M60 27h5", 1.4, GHOST)]
+P["dune"] = _dune()
 # ---- end G3
 # group Ringing and feedback
 def _ceiba():
@@ -629,6 +652,8 @@ L = {
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
     # G3 spectrum
     "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
+    "chim": [lf("M12 3a9 9 0 0 0 0 18z"), ls("M12 3a9 9 0 0 1 0 18", 2.2, 1), ld(8.6, 10.5, 1.5, 1), ld(15.4, 10.5, 1.7, 1)],
+    "dune": [ld(17, 6.5, 2.6, 1), lf("M2 20c3-1 5-9 8.5-9s4 6 6.500 6 3-2 5-2v5z"), ls("M4 7h5M6 4h4", 1.8, 1)],
     # group Ringing and feedback
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
     "obsid": [ls("M12 12L9.5 8.5L5 4M12 12l3-4L20 5.5M12 12l5 2.5 2.5 5M12 12l-1.5 4.5L12 21M12 12l-4.5.5L3 15", 2.2), ld(12, 12, 2.5, 1)],

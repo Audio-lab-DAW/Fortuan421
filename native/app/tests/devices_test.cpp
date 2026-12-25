@@ -143,6 +143,18 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 16; i < 22; ++i) r[i] = (float)0xfff7ff;
     return r;
   }
+  if (type == "chim") {  // three animals of 16 bands in dB below their loudest, their levels, what comes out
+    std::vector<float> r(52, 0.f);
+    for (size_t s = 0; s < 3; ++s) { for (size_t i = 0; i < 16; ++i) r[s * 16 + i] = quiet ? -60.f : -21 - 20 * (float)std::sin(t * 5 + (double)(i * (s + 2)) * .7); r[48 + s] = quiet ? -100.f : -18 - 20 * w; }
+    r[51] = lin / 2;
+    return r;
+  }
+  if (type == "dune") {  // 48 bands in dB, what comes out, how many grains sound and how many trail
+    std::vector<float> r(51, 0.f);
+    for (size_t i = 0; i < 48; ++i) r[i] = quiet ? -100.f : -24 - 30 * std::fabs((float)std::sin(t * 4 + (double)i * .45));
+    r[48] = lin / 2;
+    return r;
+  }
   // ---- end G3
   if (type == "abac") {  // eight rods in dB, then which of them are up
     std::vector<float> r(16, 1.f);
@@ -1543,6 +1555,13 @@ int main(int argc, char** argv) {
         const fm::Value back = fxValue(t1, ts).get("p");
         check(td && t1.get("p").get("src").str() == "chords" && t1.get("p").get("tiles").str() == "track" && sidechainOf(t1) == "trk", "Talavera: a track as its tiles leaves its notes alone");
         check(ts.keySrc == "trk" && ts.s.count("src") && ts.s.at("src") == "chords" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk" && back.get("own").str() == "a,b", "Talavera: notes, track and own sounds come back from the song");
+      }
+      {  // Chimera: the same, its second animal is then the track
+        const DeviceDef* cd = Catalog::get().fx("chim");
+        const fm::Value c1 = withSidechain(cd ? withP(newFx(*cd, "c1"), "src", fm::Value::str("chords")) : fm::Value(), "trk");
+        const DeviceState cs = first(c1);
+        const fm::Value back = fxValue(c1, cs).get("p");
+        check(cd && c1.get("p").get("tiles").str() == "track" && sidechainOf(c1) == "trk" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk", "Chimera: a track as its second animal, and its notes stay where they come from");
       }
       // Tide's bands and Tide Notes' melody get the same notes from the song
       for (const char* type : {"tide", "ntide"}) {

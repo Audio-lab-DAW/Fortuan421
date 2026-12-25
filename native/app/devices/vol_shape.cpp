@@ -116,6 +116,14 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "srcT") return text(s, "tune", "follow") != "key" || src != "track";
     return false;
   }
+  if (type == "chim") {  // Chimera: another track brings its own notes
+    const bool own = text(s, "tiles", "speak") == "track";
+    const std::string src = text(s, "src", "song");
+    if (key == "src") return own;
+    if (key == "root" || key == "scale") return own || src != "scale";
+    if (key == "srcT") return own || src != "track";
+    return false;
+  }
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
