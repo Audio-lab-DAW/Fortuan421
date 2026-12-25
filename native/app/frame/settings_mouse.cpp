@@ -1008,7 +1008,7 @@ void ToolTray::paint(SkCanvas* c, const Ctx& x) {
     const bool hot = (int)i == fHot;
     const SkRRect face = SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5));
     c->drawRRect(face, fillP(withAlpha(th.ink, hot ? 0.13f : 0.07f)));
-    c->drawRRect(face, ring(withAlpha(th.ink, hot ? 0.34f : 0.16f), 1));
+    if (hot) c->drawRRect(face, ring(withAlpha(th.ink, 0.3f), 1));
     drawToolIcon(c, fChips[i].tool, SkRect::MakeXYWH(r.left() + 6, r.centerY() - 7, 14, 14), th.ink);
     textAt(c, x, toolInfo(fChips[i].tool).name, r.left() + 24, r.centerY() + 4, 11.5f, th.ink);
   }
@@ -1049,8 +1049,8 @@ void MouseView::paint(SkCanvas* c, const Ctx& x) {
     c->drawCircle(q.spot, 2.6f, ring(withAlpha(SK_ColorBLACK, 0.5f), 1));
     // the words
     const SkRRect face = SkRRect::MakeRectXY(q.r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5));
-    c->drawRRect(face, fillP(has ? withAlpha(th.accent, hot ? 0.24f : 0.13f) : withAlpha(th.ink, hot ? 0.1f : 0.04f)));
-    c->drawRRect(face, ring(has ? withAlpha(th.accent, 0.7f) : withAlpha(th.ink, hot ? 0.34f : 0.13f), 1));
+    c->drawRRect(face, fillP(has ? withAlpha(th.accent, hot ? 0.24f : 0.13f) : withAlpha(th.ink, hot ? 0.1f : 0.05f)));
+    if (has || hot || learn) c->drawRRect(face, ring(has || learn ? withAlpha(th.accent, 0.7f) : withAlpha(th.ink, 0.3f), 1));  // the free ones stay quiet, like the rows of Settings
     c->save();
     c->clipRect(q.r.makeInset(3, 0));
     const float base = q.r.centerY() + 4;
