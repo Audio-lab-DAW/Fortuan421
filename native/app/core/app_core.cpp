@@ -219,6 +219,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return (int)fArr->touchKnob(pid, n, phase);
   };
+  fDevices->rainNotes = [this](int t, const std::string& id) {  // over the loop when it is on, else four bars from the playhead
+    song::Song* s = fArr->song();
+    if (!s || t < 0) return;
+    const fm::Value M = s->value().get("tracks").at((size_t)t).get("mods");
+    for (size_t i = 0; i < M.size(); ++i) {
+      if (M.at(i).get("id").str() != id) continue;
+      const song::SigMap::Pos bar = s->sigs.pos(std::max(0.0, fArr->cursor()));
+      const double a = s->loopOn ? s->loopA : bar.start, b = s->loopOn ? s->loopB : bar.start + 4 * bar.len;
+      std::string why;
+      if (song::wtNotes(*s, t, M.at(i), a, b, &why).empty()) fUi.notify(why, 1);
+      else { fArr->edited(true); fUi.notify("The rain is a clip now", 0); }
+      return;
+    }
+  };
   fDevices->pullKnobs = [this](const std::vector<std::string>& pids) { fArr->pullKnobs(pids); };
   fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
   fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };

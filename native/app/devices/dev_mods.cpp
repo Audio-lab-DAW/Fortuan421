@@ -223,6 +223,7 @@ void DeviceMods::rebuild() {
       fEdit->write = [this](const Value& m) { fHost->setMods(m); };
       fEdit->lookOf = fHost->modLook;
       fEdit->touch = fHost->modTouch;
+      fEdit->rainNotes = fHost->modNotes;
       fEdit->pullKnobs = fHost->modPull;
       fEdit->knobMenu = fHost->modMenu;
       fEdit->onClose = [this] { open(""); };

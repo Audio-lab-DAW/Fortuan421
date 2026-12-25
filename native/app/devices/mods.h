@@ -64,6 +64,7 @@ class ModulatorsView : public ui::View {
   std::function<ui::DialLook(const std::string& pid)> lookOf;
   std::function<int(const std::string& pid, double n, int phase)> touch;
   std::function<void(const std::string& pid, SkPoint at)> knobMenu;
+  std::function<void(const std::string& mod)> rainNotes;               // a Weather's drops as a clip; empty where a track takes no notes
   std::function<void(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on
   void updateLooks(bool moving);
   bool dialsMove() const { return fMove; }       // after updateLooks: one that shows is moved by something

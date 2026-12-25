@@ -251,6 +251,8 @@ void ModulatorsView::buildWeather() {
     const bool lo = num(P, "lo", 0) != 0;
     auto* b = r->add<Button>("Loose", [this, lo] { setP("lo", Value::boolean(!lo)); later(); });
     b->setOn(lo);
+    auto* w = r->add<Button>("Drops as notes", [this] { if (rainNotes) rainNotes(std::string(fMods.at((size_t)fSel).get("id").str())); });
+    w->tip = "Writes the drops into a new clip on this track, in the song's key: over the loop when it is on, else four bars from the playhead";
     b->tip = "Drops fall a little after the grid, never twice the same way, but the same each time the song plays";
   } else {
     s.outputs("No outputs yet. Add one, then click any knob in the devices. That knob then follows the weather.", song::kVmOutputs, true, [&](View* row, size_t i) {

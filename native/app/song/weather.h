@@ -25,6 +25,10 @@ struct WtOut { int at = 0; double d = .35, c = 0, s = 0; };
 WtOut wtOut(const fm::Value& mod, size_t route);
 double wtWay(const fm::Value& p, double beat, double sec);             // how many lows have passed, as far as the settings alone tell
 double wtValue(const fm::Value& mod, const WtOut& o, double beat, double sec);
+// its single drops between two beats, as notes in the song's key: a new clip on that track. The dials as they stand, without their
+// lanes. Returns the clip, "" when nothing falls; *why says so
+class Song;
+std::string wtNotes(Song& s, int track, const fm::Value& mod, double from, double to, std::string* why);
 fm::Value wtFix(const fm::Value& mod);                                 // every output says what it follows
 
 }  // namespace fn::song

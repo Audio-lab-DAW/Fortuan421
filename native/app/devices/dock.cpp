@@ -160,6 +160,7 @@ DevicesDock::DevicesDock() {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
     return touch ? touch(pid, n, phase) : 0;
   };
+  fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
   fHost.modPull = [this](const std::vector<std::string>& pids) { if (pullKnobs) pullKnobs(pids); };
   fHost.modMenu = [this](const std::string& pid, SkPoint at) { modMenu(pid, at); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
@@ -352,6 +353,7 @@ DevicesDock::DevicesDock() {
   fMods->onClose = [this] { closeModulators(); };
   fMods->lookOf = fHost.modLook;
   fMods->touch = fHost.modTouch;
+  fMods->rainNotes = fHost.modNotes;
   fMods->pullKnobs = fHost.modPull;
   fMods->knobMenu = fHost.modMenu;
 
@@ -2118,6 +2120,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->setMods = within(tid, fHost.setMods);
   h->mapMod = within(tid, fHost.mapMod);
   h->modTouch = within(tid, fHost.modTouch);
+  h->modNotes = within(tid, fHost.modNotes);
   h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
   h->difference = within(tid, fHost.difference);

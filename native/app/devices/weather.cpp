@@ -227,16 +227,21 @@ void WeatherField::paintForecast(SkCanvas* c, const Ctx& x, const Sight& s, floa
   // single drops: where one falls on the grid
   {
     const double beat = num(p, "syn", 1) != 0 ? 1 / std::max(.01, num(p, "sync", 16)) : 0, step = beat * std::max(1 / 16.0, num(p, "dg", .25));
-    if (step * per >= 1.5) {
-      SkPathBuilder b;
+    if (step * per >= .2) {
+      SkPathBuilder b;  // (drops closer than two points: the largest of them)
+      double cellAt = -1e18;
+      float dropX = 0, dropV = 0;
+      auto put = [&] { if (dropV > 0) { b.moveTo(dropX, r.bottom() - 3); b.lineTo(dropX, r.bottom() - 3 - dropV * 9); } dropV = 0; };
       const double ph = num(p, "ph", 0);
       for (long long k = (long long)std::ceil((s.t - kBefore - ph) / step); k * step + ph < s.t + kAhead; ++k) {
         const double at = (double)k * step + ph, v = k < 0 ? 0 : wt::drop(T->at(at), s.look, at, s.sky, k);
         if (v <= 0) continue;
         const float X = nowX + (float)(at - s.t) * per;
-        b.moveTo(X, r.bottom() - 3);
-        b.lineTo(X, r.bottom() - 3 - (float)v * 9);
+        const double cell = std::floor(at * per / 2);  // (of the sky, so that nothing flickers as it passes)
+        if (cell != cellAt) { put(); cellAt = cell; }
+        if (v > dropV) { dropV = (float)v; dropX = X; }
       }
+      put();
       c->drawPath(b.detach(), stroke(withAlpha(weatherColor(wt::DROPS), .75f * al), 1.4f));
     }
   }
@@ -245,8 +250,9 @@ void WeatherField::paintForecast(SkCanvas* c, const Ctx& x, const Sight& s, floa
     const SkColor col = weatherColor(at);
     const bool one = wt::oneWay(at);
     SkPathBuilder b, back;
-    for (float X = r.left(); X <= r.right() + 1; X += 1.5f) {
-      const double t = s.t + (X - nowX) / per;
+    const double dt = 1.5 / per;
+    for (double t = std::floor((s.t - kBefore) / dt) * dt; t < s.t + kAhead + dt; t += dt) {  // the same places of the sky in every picture
+      const float X = nowX + (float)(t - s.t) * per;
       const SkPoint a{X, Y(i, wt::value(T->at(t), s.look, t, s.sky, at), one)};
       SkPathBuilder& B = X <= nowX ? back : b;
       B.isEmpty() ? B.moveTo(a) : B.lineTo(a);

@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../model/scene.h"
+#include "song/song.h"
+
 namespace fn::song {
 using fm::Value;
 namespace wt = al::weather;
@@ -93,6 +96,40 @@ double wtValue(const Value& m, const WtOut& o, double beat, double sec) {
   if (o.at != wt::DROPS) return wt::value(T->at(t), L, t, sky, o.at);
   const double a = wtWay(p, 1, .5) - wtWay(p, 0, 0);  // lows a beat
   return wt::drops(*T, L, sky, beat, .5, std::max(1 / 16.0, num(p, "dg", .25)), num(p, "dlen", .4), num(p, "lo", 0) != 0, [&](double on) { return t + (on - beat) * a; });
+}
+
+std::string wtNotes(Song& s, int track, const Value& m, double from, double to, std::string* why) {
+  auto no = [&](const char* t) { if (why) *why = t; return std::string(); };
+  if (track < 0 || track >= (int)s.tracks.size() || to <= from) return no("There is no room for notes here");
+  for (const Clip& c : s.tracks[(size_t)track].clips) if (c.start < to - 1e-6 && c.start + c.len > from + 1e-6) return no("A clip is here already. Put the playhead or the loop where the track is empty");
+  const Value p = m.get("p"), K = s.value().get("prKey");
+  const int sky = wtSky(p), root = K.isObj() ? (int)num(K, "root", 0) : 0;
+  int bits = K.isObj() ? fm::scene::scaleBits(K.get("scale").str()) : 0;
+  if (!bits) bits = 0x295;  // no key: the five black-key steps from C
+  const wt::Look L = wtLook(p);
+  const double g = std::max(1 / 16.0, num(p, "dg", .25)), len = std::clamp(num(p, "dlen", .4), .05, 4.0);
+  const bool loose = num(p, "lo", 0) != 0;
+  std::vector<Song::ENote> ns;
+  for (long long c = (long long)std::ceil(from / g - 1e-9); (double)c * g < to - 1e-9; ++c) {
+    const double on = ((double)c + (loose ? wt::dice((uint32_t)c, (uint32_t)sky + 5000) / 4294967296.0 * .8 : 0)) * g;  // as wt::drops
+    const double t = wtWay(p, on, s.tempo.secOf(on));
+    const double v = wt::drop(wt::sky(sky, std::fabs(t))->at(t), L, t, sky, c);
+    if (v <= 0 || on >= to) continue;
+    int q = 60 + (int)(wt::dice((uint32_t)c, (uint32_t)sky + 9000) / 4294967296.0 * 24) + (v < .6 ? 7 : 0);  // small drops are higher
+    while (!(bits >> (((q - root) % 12 + 12) % 12) & 1)) ++q;
+    Song::ENote n;
+    n.s = on - from;
+    n.l = std::min(len, to - on);
+    n.p = q;
+    n.v = .3 + .65 * v;
+    ns.push_back(n);
+  }
+  if (ns.empty()) return no("It stays dry here. Turn Rain up, or choose another place");
+  const std::string id = s.addMidiClip(track, from, to - from, "Rain as notes");
+  if (id.empty()) return no("This track takes no notes");
+  s.amendNext();
+  s.setClipNotes(id, ns, false, "Rain as notes");
+  return id;
 }
 
 Value wtFix(const Value& m) {
