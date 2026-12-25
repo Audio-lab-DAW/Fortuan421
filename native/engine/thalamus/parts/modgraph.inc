@@ -283,13 +283,13 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
     for (size_t li = 0; li < S->lanes.size(); li++) {
         ModGraph::Lane& L = S->lanes[li];
         if (!mine(L.node)) continue;
-        if (!L.picks.empty()) { if (srcOn) pickNow(g, S, L, {bMid, f0 + 0.5 * g->quantum / g->sr, bpm, playing}); continue; }
         ParamTable::Ent* x = L.ent;
         const bool rt = srcOn && !L.routes.empty();
         if (!playing && !x && L.drv < 0 && !rt) continue;   // a lane without a handle rests while the song stands, as always
         ModGraph::LaneSt& st = S->ls[li];
         const PartOf po = partOf(pn, L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size() ? g->nodes[(size_t)L.node].in[(size_t)L.slot].from : L.node, frame, g->quantum);
         const double bEnd = (double)std::max(po.from, po.place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)po.place + 0.5 * g->quantum) * bpf;
+        if (!L.picks.empty()) { if (srcOn) pickNow(g, S, L, {bMid, f0 + 0.5 * g->quantum / g->sr, bpm, playing, (double)po.a * bpf, (double)po.len * bpf, po.round}); continue; }
         const uint32_t pass = po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;
         const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;
         const bool laneOn = !L.b.empty() && playing && !held;
