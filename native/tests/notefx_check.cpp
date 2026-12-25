@@ -241,7 +241,7 @@ int main() {
         std::vector<float> l(48000), r(48000); if (!g.prepare(err)) return -1.0; g.render(48000, l.data(), r.data()); double e = 0; for (size_t j = 24000; j < 48000; j++) e = std::max(e, (double)std::fabs(l[j])); return e; };
       const double own = level(""), post = level(",\"sc\":{\"src\":\"k\"}"), pre = level(",\"sc\":{\"src\":\"k\",\"tap\":\"fx\"}"); printf("     levels: own %.5f, after the fader %.5f, before it %.5f\n", own, post, pre);
       ok(own > 0 && std::fabs(post - own) < own * .2 && pre < own * .3, "sidechain before the fader: a muted kick still ducks"); }
-    // ---- the Canon (core/dev_notefx4.h). A phrase of 2 beats, C D E G in eighths, played three times one after the other
+    // ---- the Canon (core/dev_canon.h). A phrase of 2 beats, C D E G in eighths, played three times one after the other
     {
         const std::string cn = "\"cn\":{\"ph\":[[2, 0,0.5,60,0.8, 0.5,0.5,62,0.8, 1,0.5,64,0.8, 1.5,0.5,67,0.8]],\"sg\":[0,6,0]},", no = "\"thru\":\"0\",", key = "\"src\":\"song\",\"kp\":2741,\"kr\":0,";
         auto can = [&](const std::string& q, double b, double from = 0, int Q = 128) { return run(fx("ncan", cn + no + q), "", b, from, Q); };

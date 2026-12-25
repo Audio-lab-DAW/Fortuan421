@@ -16,7 +16,7 @@
 #include <atomic>
 #include "device.h"
 #include "dev_midifx.h"   // Pass, Chord, Arp, Toolkit, Bouncy
-#include "dev_notefx5.h"  // Colony, Habit, Metro, Fireflies, Answer (includes dev_notefx4.h, the Canon)
+#include "dev_notefx5.h"  // Colony, Habit, Metro, Fireflies, Answer (includes dev_canon.h, the Canon)
 #include "dev_notefx3.h"  // Harmonize, Step Sequencer, Bend, Note LFO (includes dev_notefx2.h)
 #include "dev_notefx2.h"  // Note Delay, Note Length, Latch, Strum, Quantize, Velocity, Note Filter, Mono, Randomize, Note Repeats, Accent
 #include <memory>

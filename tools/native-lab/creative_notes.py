@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts the note devices that play by themselves (25 Dec 2026, native/engine/core/dev_notefx4.h and dev_notefx5.h) into
+"""Puts the note devices that play by themselves (25 Dec 2026, native/engine/core/dev_canon.h and dev_notefx5.h) into
 native/app/devices/catalog.json: their dials, choices and presets. Running it again replaces its own entries only.
    python3 tools/native-lab/creative_notes.py"""
 import json

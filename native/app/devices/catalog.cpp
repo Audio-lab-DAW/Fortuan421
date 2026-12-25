@@ -17,6 +17,11 @@
 #include "json.h"
 
 namespace fn::dev {
+namespace {
+void nameNote(ChoiceDef& c, std::pair<std::string, std::string>& o) {
+  if (c.k == "knote") if (const auto n = readNote(o.first, kEngineMiddleC)) o.second = noteName(*n);
+}
+}  // namespace
 using frame::Json;
 
 static double gRate = 48000;
@@ -121,7 +126,8 @@ static bool isCount(const ParamDef& p) {
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
                                                 "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave"};
   auto whole = [](double x) { return x == std::floor(x); };
-  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && kCounts.count(p.label);
+  static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus
+  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
 }
 
 const ParamDef* DeviceDef::param(const std::string& k) const {
@@ -339,8 +345,8 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* o = x.find("o"))
         for (auto& v : o->a)
           if (v.a.size() >= 2) {
-            const auto note = c.k == "knote" ? readNote(v.a[0].str(), kEngineMiddleC) : std::nullopt;
-            c.opts.push_back({v.a[0].str(), note ? noteName(*note) : v.a[1].str()});
+            c.opts.push_back({v.a[0].str(), v.a[1].str()});
+            nameNote(c, c.opts.back());
           }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
@@ -404,6 +410,11 @@ bool Catalog::load(const std::string& text) {
   if (auto* a = j.find("fx")) for (auto& x : a->a) fFx.push_back(readDef(x, false));
   if (auto* a = j.find("inst")) for (auto& x : a->a) fInst.push_back(readDef(x, true));
   return !fFx.empty();
+}
+
+void Catalog::renameNotes() {
+  Catalog& c = const_cast<Catalog&>(get());  // (get() keeps a plain one)
+  for (auto* l : {&c.fFx, &c.fInst}) for (DeviceDef& d : *l) for (ChoiceDef& q : d.choices) for (auto& o : q.opts) nameNote(q, o);
 }
 
 const Catalog& Catalog::get() {

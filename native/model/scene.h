@@ -673,7 +673,7 @@ private:
         }
         return k.value();
     }
-    // The Canon's melody (engine/core/dev_notefx4.h): the notes of a track's clips as phrases, and where each is played. Clips
+    // The Canon's melody (engine/core/dev_canon.h): the notes of a track's clips as phrases, and where each is played. Clips
     // with the same notes share a phrase; the same clip again right behind itself makes one long piece.
     Value canonNotes(const std::string& tid) const {
         std::vector<Value> ph, sg;

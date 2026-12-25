@@ -14,6 +14,7 @@
 #include <imm.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <tlhelp32.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
 
@@ -376,6 +377,19 @@ class WinWindow : public fn::Host {
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
   }
   void wakeFromThread() override { PostMessageW(hwnd, kEngineReady, 0, 0); }
+  bool programRuns(const std::string& name) override {  // "Elgato Stream Deck" is StreamDeck.exe, "TourBox Console" is TourBoxConsole.exe
+    std::wstring exe(name.rfind("Elgato ", 0) == 0 ? name.begin() + 7 : name.begin(), name.end());
+    std::erase(exe, L' ');
+    exe += L".exe";
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W p{};
+    p.dwSize = sizeof p;
+    bool runs = false;
+    for (BOOL on = Process32FirstW(all, &p); on && !runs; on = Process32NextW(all, &p)) runs = _wcsicmp(p.szExeFile, exe.c_str()) == 0;
+    CloseHandle(all);
+    return runs;
+  }
   bool openUrl(const std::string& url) override {
     if (url.rfind("https://", 0) != 0) return false;
     return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;

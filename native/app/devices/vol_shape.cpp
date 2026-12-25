@@ -107,6 +107,10 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
       return true;
     }
   }
+  if (type == "abac" && (key == "slide" || key == "rep" || key == "width")) {  // nothing is late, or only the bass, which stays in the middle
+    for (int k = key == "width" ? 2 : 0; k < 8; ++k) if (value(s, ("b" + std::to_string(k)).c_str(), 0) > 0) return false;
+    return true;
+  }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");

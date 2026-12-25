@@ -60,6 +60,11 @@ class DepthBar : public ui::ValueView {
   DepthBar(std::string name, float depth, SkColor color);
   float depth() const { return fV * 2 - 1; }
   void setNow(double v, bool twoWays);
+  // another value than a depth: double-click brings its default back; oneWay: 0 to 100 %
+  void setPlain(bool oneWay, float def) { fPlain = true; fOneWay = oneWay; defaultValue = def; invalidate(); }
+  void setMoved(bool on, float lo, float hi);           // a lane or a modulator moves it: a line shows how far
+  std::function<void(SkPoint at)> onMenu;               // right click, window coordinates
+  std::function<void()> onPress, onRelease;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -70,8 +75,8 @@ class DepthBar : public ui::ValueView {
  private:
   std::string fName;
   SkColor fColor;
-  float fNow = 0;
-  bool fTwo = true;
+  float fNow = 0, fLo = 0, fHi = 0;
+  bool fTwo = true, fPlain = false, fOneWay = false, fMoved = false;
 };
 
 }  // namespace fn::dev

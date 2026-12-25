@@ -11,7 +11,7 @@
 #include <array>
 #include <memory>
 #include "dev_midifx.h"
-#include "dev_notefx4.h"
+#include "dev_canon.h"
 #include "song_notes.h"
 
 namespace al {

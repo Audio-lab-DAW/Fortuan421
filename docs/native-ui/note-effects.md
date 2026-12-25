@@ -37,7 +37,7 @@ plug-ins, Cubase's MIDI inserts.
 - Note LFO (nlfo): a wave that starts with the note (or runs with the song) and moves the pitch (up to two semitones each way), the mod wheel or the pressure, with a delay and a fade in.
 - Controllers from note devices: Bend and Note LFO send `NoteEvt::ctl` events (dev_midifx.h) that pass through the devices after them and reach the instrument in BusNode::noteFxRun. A value holds for one block; a device says it again each block, and the engine sets pitch, wheel or pressure back to 0 once no device does, so a device that is switched off or removed leaves nothing bent. The instrument has one pitch bend, one wheel and one pressure for all its notes: these two suit a single line, and of two devices on the same controller the later one in the chain wins. A pitch slide drawn in a clip's notes uses the same bend, so the two do not add up.
 
-## Part 3, 25 Dec: devices that make their own notes (native/engine/core/dev_notefx4.h, dev_notefx5.h)
+## Part 3, 25 Dec: devices that make their own notes (native/engine/core/dev_canon.h, dev_notefx5.h)
 Six of the 23 creative devices Ilja picked (`/mnt/project-files/creative-devices/build-briefs.md`).
 - Canon `ncan`: reads the clip itself (the scene hands it the phrases, `canonNotes` in model/scene.h), with up to four heads: own speed, direction, height, start, mirrored. Its own notes replace the clip's.
 - Colony `colny`: 16 x 12 cells, Conway's Game of Life on a torus; the line that reads them plays the living ones. Life sets how often the cells live on one round, and the drawing comes back after so many rounds (Back to the drawing).
