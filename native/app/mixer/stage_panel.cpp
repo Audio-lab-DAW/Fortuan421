@@ -100,7 +100,7 @@ void StagePanel::live(const char* key, double v) {
   song::Song* S = fP->song();
   if (fSyncing || !S || fTrack < 0 || fTrack >= (int)S->tracks.size()) return;
   S->setPlace(fTrack, key, fm::Value::num(v), true);
-  if (const song::Knob k = song::findKnob(S->value().get("tracks"), axisPid(*S, fTrack, 0)); k && k.fx >= 0) {
+  if (const song::Knob k = song::findKnob(S->shown().get("tracks"), axisPid(*S, fTrack, 0)); k && k.fx >= 0) {
     char b[160];
     std::snprintf(b, sizeof b, "[{\"n\":\"%s\",\"k\":\"fx\",\"i\":%d,\"p\":{\"%s\":%.6g}}]", S->tracks[(size_t)fTrack].id.c_str(), k.fx, key, v);
     fP->engine().params(b);
@@ -492,7 +492,7 @@ double MixerPanel::panNow(int track) const {
   if (track < 0 || track >= (int)fStrips.size()) return 0;
   const MixerStrip* s = fStrips[(size_t)track];
   const song::Track* t = s->trk();
-  return !t ? 0 : s->fLivePan > -2 ? t->split ? song::panSide((t->panL + t->panR) / 2, s->fLivePan) : s->fLivePan : t->panMid();
+  return !t ? 0 : s->fLivePan > -2 ? t->split ? song::panSide((t->panL + t->panR) / 2, s->fLivePan) : s->fLivePan : t->split ? t->panMid() : fS->mixValue("t:" + t->id + ":pan", t->pan);
 }
 void MixerPanel::showLive(int track, double gain, double pan) {
   if (track < 0 || track >= (int)fStrips.size()) return;

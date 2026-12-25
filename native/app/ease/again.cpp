@@ -21,6 +21,7 @@
 #include "frame/frame.h"
 #include "json.h"
 #include "pianoroll/piano_roll.h"
+#include "scene.h"
 
 namespace fn::ease {
 using fm::Value;
@@ -287,8 +288,21 @@ std::string applyTracks(Screen* A, song::Song* S, const Did& d, const std::strin
     if (d.track.size() == 1) return any ? "" : "Nothing changed";
   }
   const Value was = S->history().root();
+  auto mixes = [&](const std::string& k) { return S->mixesOn() && (k == "vol" || k == "pan" || k == "mute" || k == "solo"); };
+  for (auto& [key, x] : d.track) {  // a section with a mix of its own keeps these itself (song/section_mix.h)
+    if (!mixes(key)) continue;
+    if (key == "vol" || key == "pan") {
+      std::vector<std::pair<int, double>> to;
+      for (int t : ts) to.push_back({t, numOf(x, key == "vol" ? 0.8 : 0)});
+      S->setTrackValues(to, key.c_str(), {}, false);
+    } else {
+      std::vector<std::pair<int, bool>> to;
+      for (int t : ts) to.push_back({t, fm::scene::truthy(x)});
+      S->setTrackFlags(to, key.c_str(), label.c_str(), false);
+    }
+  }
   S->editTracks(ts, label.c_str(), [&](Value& v) {
-    for (auto& [key, x] : d.track) if (key != "name") v = x.isNull() ? fm::objWithout(v, fm::key(key)) : fm::objWith(v, fm::key(key), x);
+    for (auto& [key, x] : d.track) if (key != "name" && !mixes(key)) v = x.isNull() ? fm::objWithout(v, fm::key(key)) : fm::objWith(v, fm::key(key), x);
   });
   return fm::equal(was, S->history().root()) ? "Nothing changed: the selected track has it already" : "";
 }

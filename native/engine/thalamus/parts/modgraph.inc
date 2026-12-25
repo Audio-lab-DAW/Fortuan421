@@ -324,14 +324,14 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         if (x) mgOut(x, std::max(0.0, std::min(1.0, base + ms)), own, frame);
         if (L.viaTab) { pvSet(g, *x, v, ep); continue; }   // by its place in the device, in steps where the handle asks
         if (L.kind == PK_MASTER) { g->master = (float)v; continue; }
-        if (L.kind == PK_FX && L.node == -2) { Chain* c = g->masterChain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); } continue; }
+        if (L.kind == PK_FX && L.node == -2) { Chain* c = g->masterChain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).take(L.obj); } continue; }
         if (L.node < 0 || L.node >= (int)g->nodes.size()) continue;
         BusNode& nd = g->nodes[L.node];
         if (L.kind == PK_VOL) nd.vol = (float)v;
         else if (L.kind == PK_PAN) nd.pan = (float)std::max(-1.0, std::min(1.0, v));
         else if (L.kind == PK_PANL) nd.panL = BusGraph::splitAt(v);
         else if (L.kind == PK_PANR) nd.panR = BusGraph::splitAt(v);
-        else if (L.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); devLatCheck(g, L.node); } }
+        else if (L.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).take(L.obj); devLatCheck(g, L.node); } }
         else if (L.kind == PK_INST && nd.inst) nd.inst->set(L.key, v);
         else if (L.kind == PK_SEND) { if (L.slot >= 0 && L.slot < (int)nd.in.size()) nd.in[L.slot].level = (float)std::max(0.0, std::min(4.0, v)); }   // glides over the quantum (BusConn::levelNow)
     }

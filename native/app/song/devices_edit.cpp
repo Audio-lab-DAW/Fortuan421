@@ -25,21 +25,21 @@ bool Song::setTrackDevices(int track, const char* key, fm::Value v, bool live) {
   fm::Tx t = tx(label, live);
   const fm::Path at{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track)};
   if (v.isNull()) t.erase(at, fm::key(key));  // (the macro device removed)
-  else t.set({at[0], at[1], fm::Seg::key(fm::key(key))}, std::move(v));
+  else putMix(t, track, key, std::move(v));
   return done(t, live);
 }
 
 bool Song::setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label) {
   for (auto& [t, v] : perTrack) if (t < -1 || t >= (int)tracks.size()) return false;  // -1 = the Master
   fm::Tx t = tx(label, false);
-  for (auto& [i, v] : perTrack) if (i < 0) t.set({fm::Seg::key(fm::key("mfx"))}, v); else t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("fx"))}, v);
+  for (auto& [i, v] : perTrack) putMix(t, i, i < 0 ? "mfx" : "fx", v);
   return done(t, false);
 }
 
 bool Song::setKnob(const std::string& pid, double v, bool live) {
   using fm::Seg;
   using fm::Value;
-  const Value T = knobTracks(value(), pid);
+  const Value T = knobTracks(shown(), pid);
   const Knob k = findKnob(T, pid);
   if (!k || !std::isfinite(v)) return false;
   if (!k.plug.empty()) { dev::turnPlug(k.plug, k.key, std::clamp(v, 0.0, 1.0)); return true; }  // the plug-in keeps it, not the song
@@ -56,7 +56,7 @@ bool Song::setKnob(const std::string& pid, double v, bool live) {
   if (k.kind == Knob::Inst) return setTrackDevices(k.ti, "inst", with(t.get("inst"), k.key, v), live);
   if (k.kind == Knob::Send) {
     fm::Tx x = tx("Send", live);
-    x.set({Seg::key(fm::key("tracks")), Seg::idx((uint32_t)k.ti), Seg::key(fm::key("sends"))}, with(t.get("sends"), k.key, std::clamp(v, 0.0, 1.0)));
+    putMix(x, k.ti, "sends", with(t.get("sends"), k.key, std::clamp(v, 0.0, 1.0)));
     return done(x, live);
   }
   const std::string head = "f:" + k.track + ":";  // "f:<track>:<effect id>:<key>"
@@ -150,7 +150,7 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
   };
   auto num = [](const Value& o, const char* k, double d) { return o.get(k).isNum() ? o.get(k).num() : d; };
   auto depth = [&](Value r, const KnobGoes& m, const std::string& pid) {  // as far from where the knob stands
-    const Knob k = findKnob(knobTracks(value(), pid), pid);
+    const Knob k = findKnob(knobTracks(shown(), pid), pid);
     const double d = num(r, "d", 0), n = k ? k.base() : .5;
     const double moved = m.norm(std::clamp(n + d, 0.0, 1.0)) - m.norm(n);
     return std::fabs(m.norm(n) - n) < 1e-6 && std::fabs(m.norm(0)) < 1e-6 && std::fabs(m.norm(1) - 1) < 1e-6 ? r : fm::objWith(r, fm::key("d"), Value::num(moved));
@@ -159,12 +159,13 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
     return fm::objWith(fm::objWith(r, fm::key("a"), Value::num(m.norm(num(r, "a", 0)))), fm::key("b"), Value::num(m.norm(num(r, "b", 1))));
   };
   fm::Tx t = tx(label, false);
+  if (id != "inst") putMix(t, track, "fx", swapIn(shown().get("tracks").at((size_t)track).get("fx")));  // (the same device with other settings: into the section's mix)
   const Value R = t.root(), T = R.get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     const Value was = T.at(i);
     Value k = was;
     if ((int)i == track) {
-      k = id == "inst" ? fm::objWith(k, fm::key("inst"), v) : fm::objWith(k, fm::key("fx"), swapIn(k.get("fx")));
+      k = id == "inst" ? fm::objWith(k, fm::key("inst"), v) : k;
       for (const char* key : {"lanes", "lanesPrev"}) {
         const Value L = k.get(key);
         if (!L.isArr()) continue;

@@ -15,6 +15,7 @@
 #include "scene.h"
 #include "song/arrange_time.h"
 #include "song/knobs.h"
+#include "song/section_mix.h"
 #include "song/song.h"
 #include "song/env_layers.h"
 #include "song/auto_random.h"
@@ -230,9 +231,9 @@ bool Song::setTrackValues(const std::vector<std::pair<int, double>>& v, const ch
     if (i < 0 || i >= (int)tracks.size()) continue;
     const Value n = N(std::round(x * 1e4) / 1e4);
     if (k == "panl" || k == "panr") {
-      const Value s = t.root().get("tracks").at((size_t)i).get("split");
-      t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("split"))}, with(s.isObj() ? s : fm::emptyObj(), k == "panl" ? "l" : "r", n));
-    } else t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K(key))}, n);
+      const Value s = shown().get("tracks").at((size_t)i).get("split");
+      putMix(t, i, "split", with(s.isObj() ? s : fm::emptyObj(), k == "panl" ? "l" : "r", n));
+    } else putMix(t, i, key, n);
   }
   if (!lanesOff.empty()) {
     Value O = t.root().get("pautoOff").isObj() ? t.root().get("pautoOff") : fm::emptyObj();
@@ -245,7 +246,7 @@ bool Song::setTrackValues(const std::vector<std::pair<int, double>>& v, const ch
 bool Song::setTrackFlags(const std::vector<std::pair<int, bool>>& v, const char* key, const char* label, bool live) {
   fm::Tx t = tx(label, live);
   for (const auto& [i, on] : v)
-    if (i >= 0 && i < (int)tracks.size()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K(key))}, Value::boolean(on));
+    if (i >= 0 && i < (int)tracks.size()) putMix(t, i, key, Value::boolean(on));
   return done(t, live);
 }
 
@@ -1329,10 +1330,11 @@ bool Song::throwSends(const std::vector<Throw>& list, const std::string& label, 
   fm::Tx t = amend ? fStore.amend() : fStore.begin(label);
   for (const Throw& w : list) {
     if (w.track < 0 || w.track >= (int)tracks.size()) continue;
-    Value tr = t.root().get("tracks").at(w.track), s = tr.get("sends");
+    Value tr = t.root().get("tracks").at(w.track), s = shown().get("tracks").at(w.track).get("sends");
     if (!s.isObj()) s = fm::emptyObj();
     s = w.level > 0 ? fm::objWith(s, K(w.ret.c_str()), Value::num(std::min(1.0, w.level))) : fm::objWithout(s, K(w.ret.c_str()));
-    tr = with(tr, "sends", s);
+    if (!s.sameNode(shown().get("tracks").at(w.track).get("sends"))) putMix(t, w.track, "sends", s);
+    tr = t.root().get("tracks").at(w.track);
     if (!w.pts.empty()) {
       const std::string id = "t:" + tracks[w.track].id + ":sd-" + w.ret;
       const Value PA = t.root().get("pauto"), PL = t.root().get("pautoL");
@@ -1527,25 +1529,39 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   auto kept = [&](int ti) { return a.only.empty() || std::count(a.only.begin(), a.only.end(), tracks[ti].id) > 0; };
   bool solo = false;
   if (a.only.empty()) for (const Track& t : tracks) solo = solo || t.solo;
+  const bool mixes = bool(mixPlan());  // sections with a mix of their own (song/section_mix.h)
   auto sig7 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.7g", v); return std::string(b); };  // short numbers: the list is long
   std::vector<std::string> ids;
   for (const auto& [id, pts] : pauto) if (!pts.empty() && !fm::scene::truthy(PO.get(id))) ids.push_back(id);
   std::sort(ids.begin(), ids.end());  // the same song, the same text
   const std::vector<std::string> mod = modulatedPids(T);
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  std::vector<std::string> listed;
   std::string o = "[";
   for (const std::string& id : ids) {
     const Knob k = findKnob(T, id);
     if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     if (k.kind == Knob::Stage && (k.fx < 0 || !room)) continue;  // the Stage's room is off, or this track is not in it
     const Track& t = tracks[k.ti];
-    if (k.kind == Knob::Vol && (!audible(k.ti, solo) || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
-    const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
+    std::vector<char> heard;  // per mix
+    if (k.kind == Knob::Vol && mixes) { heard = heardIn(k.ti, a.only); if (!a.sections) heard.assign(1, heard[0]); }
+    const bool never = heard.empty() ? !audible(k.ti, solo) : std::count(heard.begin(), heard.end(), 1) == 0;
+    if (k.kind == Knob::Vol && (never || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
+    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
     std::vector<al::RandPt> rnd;
     if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bakeRandom(pa->second, rnd);
+    if (mixes && a.sections && !held) {
+      if (pts.empty() && !mods.empty()) pts = sectionSteps(id, k);  // (a knob nothing else moves: sectionList below)
+      if (!heard.empty() && std::count(heard.begin(), heard.end(), 0) > 0) {  // muted in some section
+        if (pts.empty()) { Pt p; p.v = k.base(); pts.push_back(p); }
+        else if (!rnd.empty()) { pts = bake(pa->second); rnd.clear(); }  // (random dots stand in their middle there)
+        pts = mutedLane(pts, heard);
+        mods.clear();  // a modulator would open it there
+      }
+    }
     if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";
@@ -1577,13 +1593,20 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     }
     o += "}";
     if (a.pids) a.pids->push_back(id);
+    listed.push_back(id);
   }
+  sectionList(a, listed, o);
   return o + "]";
 }
 
 // Is this track heard? The same law as the scene's (native/model/scene.h, audible): muted itself or inside a muted group = no;
 // while any track is soloed: only the soloed tracks, tracks inside a soloed group, groups with a soloed track in them, and returns
 bool Song::audible(int track, bool solo) const {
+  std::vector<char> m(tracks.size()), s(tracks.size());
+  for (size_t i = 0; i < tracks.size(); ++i) { m[i] = tracks[i].mute; s[i] = tracks[i].solo; }
+  return audibleWith(track, solo, m, s);
+}
+bool Song::audibleWith(int track, bool solo, const std::vector<char>& mute, const std::vector<char>& soloed) const {
   if (track < 0 || track >= (int)tracks.size()) return false;
   auto groups = [this](int ti, int* out) {  // the groups it sits in, the nearest first
     int n = 0;
@@ -1597,13 +1620,13 @@ bool Song::audible(int track, bool solo) const {
   const Track& t = tracks[track];
   int anc[12];
   const int n = groups(track, anc);
-  if (t.mute) return false;
-  for (int i = 0; i < n; ++i) if (tracks[anc[i]].mute) return false;
-  if (!solo || t.kind == "return" || t.solo) return true;
-  for (int i = 0; i < n; ++i) if (tracks[anc[i]].solo) return true;
+  if (mute[track]) return false;
+  for (int i = 0; i < n; ++i) if (mute[anc[i]]) return false;
+  if (!solo || t.kind == "return" || soloed[track]) return true;
+  for (int i = 0; i < n; ++i) if (soloed[anc[i]]) return true;
   if (t.kind == "group")
     for (size_t m = 0; m < tracks.size(); ++m) {
-      if (!tracks[m].solo || tracks[m].mute) continue;
+      if (!soloed[m] || mute[m]) continue;
       int up[12];
       const int k = groups((int)m, up);
       if (std::find(up, up + k, track) != up + k) return true;
@@ -1657,6 +1680,7 @@ std::vector<std::string> Song::sendLinks() const {
   };
   for (const auto& [id, pts] : pauto) if (!pts.empty()) add(id);
   for (const std::string& id : modulatedPids(T)) add(id);
+  for (const MixPlan::Var& q : mixPlan().vars) if (q.kind == MixPlan::Var::Send && !std::count(o.begin(), o.end(), q.pid)) o.push_back(q.pid);
   return o;
 }
 

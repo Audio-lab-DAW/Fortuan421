@@ -162,6 +162,8 @@ void ArrangeScreen::masterMeter(float l, float r) {
   if (*fMasterPop) (*fMasterPop)->level(l, r);
 }
 
+void ArrangeScreen::refreshMaster() { if (*fMasterPop) (*fMasterPop)->refresh(); }
+
 // the master's level: heard at once; `commit` writes one step into the history
 void ArrangeScreen::setMaster(double db, bool commit) {
   if (!fSong) return;
