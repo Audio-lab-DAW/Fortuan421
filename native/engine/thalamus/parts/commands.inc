@@ -245,7 +245,7 @@ static bool commandLine(const std::string& line) {
         else al::aj::runner().push([m, re]() { say(re + al::aj::run(m) + "}"); });
     }
     else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"clickLevels\":4,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
     else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
         std::string e; bool ok = true; al::np::CinSet* S = nullptr;
         if (m.has("on") && !m.flag("on")) NPC.put(nullptr);
@@ -253,7 +253,7 @@ static bool commandLine(const std::string& line) {
             S = new al::np::CinSet();
             const double gn = m.has("gain") ? m.num("gain", -1) : 0.5;
             if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; }
-            ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && al::np::cinBefore(m.str("before"), *S, e);
+            ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::np::cinBefore(m.str("before"), *S, e);   // alengine 1.79: s3, s4
             if (ok) { S->gain = (float)gn; NPC.put(S); } else delete S;
         }
         if (!ok) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
@@ -264,7 +264,7 @@ static bool commandLine(const std::string& line) {
         al::pw::ClickSet* S = nullptr;
         if (ok && m.has("on")) {
             S = new al::pw::ClickSet();
-            if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && al::pw::clickAt(m.str("at"), *S, e);
+            if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::pw::clickAt(m.str("at"), *S, e);   // alengine 1.79: s3, s4
         }
         if (!ok) { delete S; say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         if (m.has("gain")) PWK.gain.store((float)m.num("gain", 0.5));

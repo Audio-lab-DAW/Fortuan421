@@ -119,6 +119,7 @@ jobs:
           build/fortuan_native_mixer_test --only engine --out nui-out/mixer-engine --song nui-out/Fractals.421
           build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
           build/fortuan_native_bar_test --out nui-out/bar --song nui-out/Fractals.421
+          build/fortuan_native_metro_test --out nui-out/metro --song nui-out/Fractals.421   # the metronome's menu and tap tempo (24 Dec)
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
         run: |
@@ -199,6 +200,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_quick_test --out nui-out/quick --engine | tee quick.txt
           { echo "### Linux quick moves"; echo; echo '```'; grep -v '^ok' quick.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: More mouse tools, their settings page, the pictures of mice and keyboards
+        run: |
+          set -o pipefail
+          build/fortuan_native_mouse_test --out nui-out/mouse | tee mouse.txt
+          { echo "### Linux mouse tools"; echo; echo '```'; grep -v '^ok' mouse.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
           set -o pipefail
@@ -434,6 +440,7 @@ jobs:
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
+          build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"
@@ -484,6 +491,7 @@ jobs:
           bad=""
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab || bad="$bad mixer"
           build/Release/fortuan_native_bar_test.exe --out nui-out/bar || bad="$bad bar"
+          build/Release/fortuan_native_metro_test.exe --out nui-out/metro || bad="$bad metro"
           build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab || bad="$bad loud"
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab || bad="$bad pianoroll"
           [ -z "$bad" ] || { echo "::error title=Windows mixer checks::failed:$bad"; exit 1; }

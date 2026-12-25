@@ -104,8 +104,7 @@ platform reports light/dark).
 Left out: Export "Pick a folder first when the browser allows it" (browser only); scan noise rows ("saves", Audio slider "C");
 Shortcuts tab's per-key editor (not in the parity rows; the keys window lists the Registry's keys read-only).
 
-Windows: Keyboard shortcuts (#ovKeys: Registry keys by group, search, "N KEYS · M IN CONFLICT"; command `help.shortcuts` replaces the old
-dialog), CPU and frame box (#cpuPop: fps, UI ms median/95 %, load = UI ms / display frame, dropped frames of the last 5 s, latency from the
+Windows: Keyboard shortcuts (since 25 Dec 2026 the page Settings > Shortcuts, `help.shortcuts` opens it there), CPU and frame box (#cpuPop: fps, UI ms median/95 %, load = UI ms / display frame, dropped frames of the last 5 s, latency from the
 buffer setting, engine lines; one wake a second; `view.cpu`), What is new (#uywM: desktop/update-notes.txt compiled in as
 `notes/update-notes.txt`, newest first, Copy; `help.whatsNew`). Toast (#toast) and notifications were already there (notices.cpp).
 Not done: Grid (#gridWin) is the Grid instrument's big module editor (stage 9 devices, not a frame window); Fit to headroom (#fhWin) needs an

@@ -60,6 +60,8 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "Backspace") return fn::Key::Backspace;
   if (c == "Delete") return fn::Key::Delete;
   if (c == "Space") return fn::Key::Space;
+  if (c == "IntlBackslash") return fn::Key::Iso;
+  if (c.size() == 3 && c[0] == 'F' && c >= "F13" && c <= "F24") return fn::Key(int(fn::Key::F13) + std::stoi(c.substr(1)) - 13);
   if (c == "ArrowLeft") return fn::Key::Left;
   if (c == "ArrowRight") return fn::Key::Right;
   if (c == "ArrowUp") return fn::Key::Up;
@@ -162,6 +164,21 @@ class WebHost : public fn::Host {
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "WebGL 2"; }
   int systemDark() override { return EM_ASM_INT({ return matchMedia("(prefers-color-scheme: dark)").matches ? 1 : 0; }); }
+  // Chromium tells which character each key writes; others say nothing
+  fn::KeyboardInfo keyboard() override {
+    fn::KeyboardInfo k;
+    char* t = (char*)EM_ASM_PTR({
+      if (navigator.keyboard && navigator.keyboard.getLayoutMap && !window.fnKeyMap) {
+        window.fnKeyMap = "";
+        navigator.keyboard.getLayoutMap().then(m => { window.fnKeyMap = UTF8ToString($0).split(" ").map(c => m.get(c) || "").join("\n"); }).catch(() => {});
+      }
+      return stringToNewUTF8(window.fnKeyMap || "");
+    }, "Backquote Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash Backslash IntlBackslash");
+    int i = 1;
+    for (const char* p = t; *p && i < 49; ++p) { if (*p == '\n') ++i; else k.label[i] += *p; }
+    free(t);
+    return k;
+  }
   double displayHz() override { return 0; }
 
   // ---- surface ----
@@ -236,7 +253,7 @@ class WebHost : public fn::Host {
                                                  : fn::PointerEvent::Move;
     p.x = (float)e->targetX;
     p.y = (float)e->targetY;
-    p.button = e->button == 2 ? 1 : e->button == 1 ? 2 : 0;
+    p.button = e->button == 2 ? 1 : e->button == 1 ? 2 : e->button;  // 3 and up: the side buttons
     p.clicks = 1;
     p.mods = modsOf(e->shiftKey, e->ctrlKey, e->altKey, e->metaKey);
     h->core->pointer(p);

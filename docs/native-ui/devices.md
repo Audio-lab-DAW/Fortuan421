@@ -22,7 +22,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## The flat theme (24 Dec 2026)
 
 - A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the
-  side strip to the controls (`DevicePanel::paint`); the controls stand on the panel, with no card around them.
+  side strip to the controls (`DevicePanel::paint`). A thin rounded line stands around the controls (`ParamCard`), and the
+  presets with their arrows are one dark box (`PresetPill`), as in the other themes: Ilja, 25 Dec 2026, "otherwise, it
+  looks too empty". The show / hide pair is exactly as high as that box (`TwinButton::kH`).
 - A picture paints its ground with `wellGround(own)`, never a black of its own, or a rectangle shows in the well. Boxes ask
   `cornered(rect, own)`, greys `flatPage(own)` (`inst_pics_kit.h` brings all three). Colours that say something stay.
 - To look at them: `fortuan_native_devices_test --out DIR --flat` draws every device at two pixels a point in 25 seconds;
@@ -677,3 +679,13 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   lead: only how high it reads and its range are dials.
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
+
+### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
+- One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
+  the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so
+  what is drawn is what is heard. A new device on water starts from these headers, which need nothing but std.
+- Tide's live picture reads drRead (57 numbers, listed at the top of `dev_tide.h`); at rest it draws the water at Start.
+- Tide Notes' picture asks `TidePlan::step` for the notes to come, from the song's beat; stones are not in it, they come from the keys.
+- `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
+- Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
+  `fx_preset_loudness.py --apply`.

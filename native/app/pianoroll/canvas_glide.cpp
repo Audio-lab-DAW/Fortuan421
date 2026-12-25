@@ -115,7 +115,7 @@ bool PrCanvas::dotsShown(int i) const {
   if (!mine(fR->notes[(size_t)i]) || !bent(fR->notes[(size_t)i])) return false;
   if (fG == G::Dot || fG == G::Bend) return i == fIdx;
   using T = PianoRoll::Tool;
-  return fR->tool == T::Slide || ((fR->tool == T::Select || fR->tool == T::Draw) && i < (int)fR->sel.size() && fR->sel[(size_t)i]);
+  return fR->toolNow() == T::Slide || ((fR->toolNow() == T::Select || fR->toolNow() == T::Draw) && i < (int)fR->sel.size() && fR->sel[(size_t)i]);
 }
 
 int PrCanvas::glideDotAt(SkPoint p, int* note) const {
@@ -297,7 +297,7 @@ void PrCanvas::drawGlideDots(SkCanvas* c, const Ctx& x) {
 bool PrCanvas::glideDown(const PointerEvent& e, SkPoint p, int hit) {
   using T = PianoRoll::Tool;
   PianoRoll* R = fR;
-  const T tool = R->tool;
+  const T tool = R->toolNow();
   if (tool != T::Select && tool != T::Draw && tool != T::Slide) return false;
   const bool prim = e.mods & (kPrimary | kCtrl);
   if (R->drums()) {  // hits do not slide

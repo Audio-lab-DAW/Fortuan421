@@ -181,8 +181,10 @@ class Engine {
   // poll()). Plug-in events ({"ev":"editor"}, {"ev":"plug"}) reach onEvent on the UI thread. Builds without a plug-in
   // host answer {"ok":false,"error":...} at once.
   virtual void send(const std::string& line, std::function<void(const std::string& answer)> done) {
+    if (line.rfind("{\"cmd\":\"click\"", 0) == 0) lastClick = line;  // the test clock keeps the metronome's last line
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
+  std::string lastClick;
   std::function<void(const std::string& line)> onEvent;
   // The UI thread waits for answers (a song is being saved and wants its plug-ins' settings): poll() until ready() says so, at
   // most `seconds`. The plug-in calls that need this thread go on meanwhile, nothing else of the window does. False = too long.
@@ -447,6 +449,9 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
+  // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
+  // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
+  virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }
 
  protected:
   TempoMap fMap;

@@ -3,6 +3,8 @@
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_mouse.h"
+#include "frame/settings_keys.h"
 #include "frame/settings_theme.h"
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
@@ -182,18 +184,21 @@ class RowView : public View {
         for (auto& q : o) if (const std::string n = settingPicName(r.id + "=" + q.first); !n.empty()) q.second = n;
         if (sideBySide(r, o)) {  // two to five short choices: all in sight, one click
           fSeg = ctl->add<SegRow>(o, r.label, [this](const std::string& v) { fPrefs.set(fRow.id, Json(v)); });
+          fSeg->quiet = true;
           fSeg->onPoint = [this](const std::string& v) { if (fPoint && fHot) fPoint(&fRow, v); };
           fSeg->onMenu = [this](SkPoint at) { backMenu(at); };
           break;
         }
         fChoice = ctl->add<Button>("", [this] { openChoices(); });
         small(fChoice);
+        fChoice->quiet = true;
         YGNodeStyleSetMaxWidth(fChoice->node(), 330);
         break;
       }
       case SettingRow::Slider:
         fSlider = ctl->add<Slider>(r.id == "look.zoom" ? 230.f : 150.f);  // the size of everything: a long bar, easy to set
         fSlider->setLook(Slider::Text);
+        fSlider->quiet = true;
         // where a column is short of room the bar gives way, not the name: the name stays on one line and the bar still
         // begins in the column of the controls
         fSlider->shrink(1);
@@ -216,14 +221,17 @@ class RowView : public View {
         fNumber->step = r.step;
         fNumber->onChange = [this](double v) { fPrefs.set(fRow.id, Json(v)); };
         fNumber->minWidth(72);
+        fNumber->quiet = true;
         break;
       case SettingRow::Text:
         fText = ctl->add<TextField>("", "default", 150.f);
+        fText->quiet = true;
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
         fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : r.options.empty() ? std::string("Open…") : r.options[0], [run, id = r.id] { if (run) run(id); });
         small(fAction);
+        fAction->quiet = true;
         break;
       case SettingRow::Info:
         fValue = ctl->add<Label>(fLive && fLive->value ? fLive->value() : "", 2, Label::Lab);
@@ -386,11 +394,11 @@ class RowView : public View {
       SkPaint p;
       p.setAntiAlias(true);
       if (fHot) {
-        p.setColor(withAlpha(x.th.accent, x.th.flat ? 0.1f : 0.13f));  // a veil: the picture and a grey button still show on it
+        p.setColor(withAlpha(x.th.ink, 0.05f));  // a veil: the picture and a quiet button still show on it
         c->drawRect(bounds().makeInset(1, 0.5f), p);  // from line to line, all of the row
       }
       if (changed()) {  // not the default: a small ↺ between the picture and the name
-        const float cx = kStripW + kStripGap / 2 + 1, cy = fName->winRect().centerY() - winRect().top(), q = 3.6f;
+        const float cx = kStripW + kStripGap / 2 - 1.5f, cy = fName->winRect().centerY() - winRect().top(), q = 3.6f;
         p.setColor(x.th.accent);
         p.setStyle(SkPaint::kStroke_Style);
         p.setStrokeWidth(1.4f);
@@ -684,6 +692,7 @@ class SettingsView : public Box {
       else wakeAt(fUndoUntil);
     }
     liveRows();
+    if (fPlaced) std::exchange(fPlaced, nullptr)();
   }
   void select(int i) {
     fTab = i;
@@ -703,6 +712,7 @@ class SettingsView : public Box {
   int sub() const { return fSub; }
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
   bool key(const KeyEvent& e) override {
+    if (fKeys && fKeys->key(e)) return true;  // a line of the Shortcuts page waits for its new keys, Esc too
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
     return false;
   }
@@ -740,7 +750,7 @@ class SettingsView : public Box {
     if (!r) {
       const SettingTab& t = settingsSchema()[fTab];
       const auto subs = settingSubPages(t.id);
-      if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting that matches, from all tabs. Clear the field to go back to the tabs");
+      if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting and every shortcut that matches, from all tabs. Clear the field to go back to the tabs");
       else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read what it does; right-click puts it back to the default"));
       return;
     }
@@ -752,8 +762,15 @@ class SettingsView : public Box {
     if (r->restart) sub += (sub.empty() ? "" : " · ") + std::string("from the next start");
     fInfo->set(std::move(name), std::move(sub), std::move(text));
   }
+  KeySay keySay() {  // the foot tells about a line of the list of shortcuts as it does about a row
+    return [this](const std::string& name, const std::string& sub, const std::string& text) {
+      if (name.empty()) point(nullptr, "");
+      else fInfo->set(name, sub, text);
+    };
+  }
   void fill() {
     View* c = fScroll->content();
+    fKeys = nullptr;
     c->clearChildren();
     c->gap(8);
     YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);  // clear of the scroll bar
@@ -786,6 +803,11 @@ class SettingsView : public Box {
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, line);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
+      else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") {
+        fPlaced = addMousePage(c, fPrefs);
+        if (window()) std::exchange(fPlaced, nullptr)();
+      }
+      else if (t.id == "keys" && (subs.empty() || subs[fSub] == "Keys")) fKeys = addKeysPage(c, fPrefs, line, keySay());
       else if (t.id == "look" && fSub == 0) addThemePage(c, fPrefs, line);
       else {
         // every other page: sections of rows, a small picture at the left of each row
@@ -798,7 +820,6 @@ class SettingsView : public Box {
       fTitle->setTab("search", "Search");
       fSubs->setHidden(true);
       auto hits = searchSettings(q);
-      if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
       // what was found looks as it does on its page: a section for each page it comes from, with the page's
       // name over it ("Look › On screen"), so the place to find it next time is learned on the way
       const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
@@ -815,6 +836,8 @@ class SettingsView : public Box {
         addStripSection(c, t->id, t->title + (sub < (int)subs.size() ? " › " + subs[sub] : ""), ids, fPrefs, line);
         i = j;
       }
+      fKeys = addKeyHits(c, q, keySay());  // the commands with a key that match: "split" finds Ctrl+E
+      if (hits.empty() && !fKeys) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
     }
     endCard();
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
@@ -881,12 +904,14 @@ class SettingsView : public Box {
     fCard = nullptr;
   }
   Prefs& fPrefs;
+  std::function<void()> fPlaced;  // the page waits for its window (addMousePage)
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
   AxolotlCard* fArt = nullptr;  // the Fortuan card: a click opens About
   View *fSide = nullptr, *fCard = nullptr, *fSubs = nullptr;
   PageTitle* fTitle = nullptr;
+  KeyList* fKeys = nullptr;   // the list of shortcuts, while it is on the page
   SegRow* fSubRow = nullptr;  // the pages inside the tab, when it has more than one
   InfoLine* fInfo = nullptr;
   const SettingRow* fAbout = nullptr;  // the row the foot tells about

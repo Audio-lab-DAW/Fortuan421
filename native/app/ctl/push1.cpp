@@ -430,7 +430,7 @@ bool Push1::message(const uint8_t* b, size_t n) {
   } else if (c == 0x90 || c == 0x80) {
     touch(d1, c == 0x90 && d2 > 0);
   } else if (c == 0xA0 || c == 0xD0) {
-    if (fO.pressure == 0) return true;
+    if (fO.pressure == 0 || !fHub.pressure()) return true;
     const float v = (c == 0xA0 ? d2 : d1) / 127.f;
     if (c == 0xA0) {
       if (auto it = fPlayed.find(d1); it != fPlayed.end())

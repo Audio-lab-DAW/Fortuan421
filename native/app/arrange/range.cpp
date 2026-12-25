@@ -418,7 +418,7 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   }
   if (e.button != 0) return false;
   if (!z) {
-    if (!next || fS->tool != ArrangeScreen::Tool::Marquee) fS->setRange({});
+    if (!next || fS->toolNow() != ArrangeScreen::Tool::Marquee) fS->setRange({});
     return false;
   }
   if (z == 1 && !fS->rangeNarrow() && slipKey(e.mods)) {  // what is in the clips moves, within the range only

@@ -192,6 +192,7 @@ struct DeviceState {
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
   std::vector<RemotePage> rc;  // Remote Controls; empty = never changed: one page with the device's first dials
+  std::map<std::string, double> nl;  // dials held to a note length, in beats (note_lengths.h)
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
   static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
   void apply(const DeviceDef& d, const Preset& p);

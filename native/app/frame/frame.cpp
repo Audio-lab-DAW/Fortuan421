@@ -1,4 +1,5 @@
 #include "frame/frame.h"
+#include "frame/settings_keys.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +62,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
   registerCommands();
+  settingsKeys() = {&cmds, &fHost};
 }
 
 std::filesystem::path AppFrame::safeNextFile() const {
@@ -68,7 +70,10 @@ std::filesystem::path AppFrame::safeNextFile() const {
   return std::filesystem::path(std::u8string(d.begin(), d.end()));
 }
 
-AppFrame::~AppFrame() { shutdown(); }
+AppFrame::~AppFrame() {
+  shutdown();
+  if (settingsKeys().cmds == &cmds) settingsKeys() = {};
+}
 
 // What older versions saved for the look, carried over once: the default was called "flat" before 1.853, and the background
 // sliders are the theme's own Brightness and Warmth now.
@@ -473,14 +478,8 @@ void AppFrame::registerCommands() {
       fHost.setClipboardText("https://github.com/Audio-lab-DAW/Fortuan421/issues");
       notices.post("Address copied: github.com/Audio-lab-DAW/Fortuan421/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
     }, Key::Unknown, 0, "bug issue feedback assistant ai inappropriate support");
-  C("help.shortcuts", "Keyboard shortcuts", "Help", [this] {
-      std::string body;
-      for (auto& c : cmds.all()) {
-        std::string k = Registry::shortcutText(c.key, c.mods);
-        if (!k.empty() && !c.title.empty()) body += k + "   " + c.title + "\n";
-      }
-      openDialog(fWin, "Keyboard shortcuts", body, {"Close"}, nullptr);
-    }, Key::Unknown, 0, "keys key sheet");
+  C("help.shortcuts", "Keyboard shortcuts", "Help", [this] { openKeySettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); },
+    Key::Unknown, 0, "keys key sheet hotkeys change key set daw keyboard");
   C("view.notifications", "Notifications…", "View", [this] { notices.openList(); });
   C("edit.settingsSearch", "Search settings…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "", " "); });
 }

@@ -48,6 +48,10 @@ struct Ctx {
   double now;
 };
 
+// The side buttons of many mice (all with a number pad under the thumb) send keys of the keyboard, not buttons. A key the user
+// taught as a button counts as one: kKeyButton + its Key, in PointerEvent::button.
+constexpr int kKeyButton = 100;
+
 class View {
  public:
   View();
@@ -215,6 +219,8 @@ class View {
   virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
   virtual void behind() {}                       // something changed in a view this one stands for (see stand)
   virtual void hoverChanged() { invalidate(); }
+  virtual bool sideButtons() const { return false; }  // true: a mouse's side buttons reach it as 3, 4 ...; the others get them as the middle one
+  virtual bool keyIsButton(Key k, uint32_t mods, SkPoint local) const { return false; }  // true: this key is a button of the mouse here (Window::keyButton)
   virtual void keysChanged(SkPoint local, uint32_t mods) {}  // Shift, Cmd or Alt went down or up while the pointer rests on it
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }
@@ -333,6 +339,7 @@ class Window {
   void focus(View* v);
   View* focused() const { return fFocus; }
   View* hovered() const { return fHover; }
+  bool keyButton(const KeyEvent& e);  // before key(): a key that is a button of the mouse where the pointer is becomes a press there
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
   View* fScrollTo = nullptr;  // the view the last wheel turn went to, with where, when and the keys held
@@ -550,6 +557,7 @@ class Window {
   uint32_t fMods = 0;
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   std::vector<View*> fWithin;  // the hovered view and what it is in
+  Key fKeyHand = Key::Unknown;  // the key that is held as a button of the mouse
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;
