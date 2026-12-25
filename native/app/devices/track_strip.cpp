@@ -185,6 +185,8 @@ float StereoFan::spread() const {
 }
 
 void StereoFan::heard(float l, float r, float alike) {
+  // nothing new: no frame is asked for (the dock tells it with every frame, so asking again would never end)
+  if (!fNew && (std::max(l, r) <= 0.001f ? fLoud <= 0 : l == fPend[0] && r == fPend[1] && std::fabs(alike - fSeen[2]) < 0.005f)) return;
   fPend[0] = l; fPend[1] = r; fPend[2] = alike;
   fNew = true;
   step(now());
@@ -404,7 +406,11 @@ void TrackStrip::setCovered(bool on) {
   fCovered = on;
   place();
 }
-void TrackStrip::setReduction(float dB) { if (!fRed->hidden()) fRed->setLevel(std::sqrt(std::clamp(dB / 24, 0.f, 1.f))); }
+void TrackStrip::setReduction(float dB) {  // comes with every frame: only a new value moves the bar, or it would ask for the next frame for ever
+  if (fRed->hidden() || dB == fReduction) return;
+  fReduction = dB;
+  fRed->setLevel(std::sqrt(std::clamp(dB / 24, 0.f, 1.f)));
+}
 
 void TrackStrip::setLoudness(float lufs, float target, float range) {
   if (std::fabs(lufs - fLufs) < 0.05f && target == fTarget && std::fabs(range - fRange) < 0.05f) return;
@@ -1167,7 +1173,7 @@ void TrackStrip::drawMaster(SkCanvas* c, const Ctx& x, Lit& lit) {
   const Theme& th = x.th;
   const SkRect r = fLoudBox;
   const bool heard_ = fLufs > -69;
-  value(c, x, heard_ ? decimals(fLufs, 1) : "–", "LUFS", r.left(), r.top() + 11, 19, kLeft, th.ink);
+  value(c, x, heard_ ? decimals(fLufs, 1) : "–", heard_ ? "LUFS" : " LUFS", r.left(), r.top() + 11, 19, kLeft, th.ink);
   const SkRect b = SkRect::MakeXYWH(r.left(), r.top() + 27, r.width(), 4);
   auto at = [&](float l) { return std::clamp((l + 36) / 36, 0.f, 1.f) * b.width(); };
   c->drawRect(b, fill(th.well));
