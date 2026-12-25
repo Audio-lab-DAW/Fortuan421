@@ -115,6 +115,7 @@ class DevicesDock : public ui::View {
   // a knob by its id (song/knobs.h), n = 0..1: 0 press, 1 move, 2 release, 3 one step without a press. 0 = the dock sets the
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
+  std::function<void(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on
   std::function<ui::DialLook(const std::string& pid)> look;
   std::function<double(double beat)> seconds;  // the song's seconds at a beat
   std::function<void(const std::string& pid)> showLane;

@@ -141,7 +141,7 @@ add_library(fn_core STATIC
   arrange/map_wave.cpp
   arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
-  song/sigil.cpp song/mod_dials.cpp devices/sigil.cpp
+  song/sigil.cpp song/weather.cpp song/web.cpp song/mod_dials.cpp devices/sigil.cpp devices/weather.cpp devices/mods_move.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
   devices/heard.cpp

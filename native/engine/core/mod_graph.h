@@ -43,6 +43,8 @@
 #include "rand_range.h"
 #include "sigil.h"
 #include "vector_map.h"
+#include "weather.h"
+#include "web.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -72,10 +74,12 @@ struct ModGraph {
     // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
     // quantum (SrcSt::lv), followed by the thread that owns the source.
     // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
-    // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route.
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TYPES = 8 };
+    // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route. (8 is kept for Tide.)
+    // Weather (WEATHER): a small sky (weather.h), one of its values per route. Web (WEB): knots on elastic threads (web.h), one knot per route.
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, WEATHER = 9, WEB = 10, TYPES = 11 };
     // a source's dials that a lane or other sources move, in the order of dialNames()
-    enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK, D_COUNT };
+    enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK,
+           D_STO, D_RN, D_GU, D_DL, D_PX, D_PY, D_SW, D_HO, D_WI, D_PL, D_GK, D_GX, D_GY, D_COUNT };
     struct Moved {
         int dial = 0; Lane L; double b = 0;            // L: its lane's points and its routes; b: where the hand has it, 0..1
         double lo = 0, hi = 1; bool log = false; std::vector<double> list;   // its scale; a list: whole steps from one to the next (note lengths)
@@ -111,7 +115,11 @@ struct ModGraph {
         // SIGIL: the shapes, how they are looked at; turns of the shape in 4 bars (free: in 8 s); the push of a sound; direction;
         // this route's value, how many times faster it goes, how far ahead of the dot it is
         sigil::Look look; std::shared_ptr<const sigil::Path> pa, pb; double tu = 0, pu = 0, mul = 1, ah = 0; int dir = 0, val = 0;
-        int push = -1;                               // SIGIL: the Sidechain source that hears the push
+        int push = -1;                               // SIGIL, WEB: the Sidechain source that hears the push
+        // WEATHER: the sky (sd: its number), how it is looked at; its drops: the grid they fall on (beats), how long one rings (beats), not quite on the grid
+        weather::Look wx; std::shared_ptr<const weather::Track> wt; double dg = .25, dl = .5; bool loose = false;
+        // WEB: the net, how it moves, the recorded hand (gk: the knot from 1, 0 none), plucks: every so many beats, which knot (-1: in turn); this route's knot
+        web::Look wb; std::shared_ptr<web::Run> run; std::shared_ptr<const web::Net> net; std::string web; double gk = 0, gx = 0, gy = 0, pg = 0; int pk = -1, kn = 0;
         std::vector<Moved> moved; bool pure = false, runs = false;   // pure: a function of the song alone; runs: its speed is moved
         std::shared_ptr<const Way> way; std::shared_ptr<ModWatch> watch;
         int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
@@ -168,6 +176,7 @@ struct ModGraph {
             const int k = O.findSrc(src[i].id); if (k < 0 || O.src[(size_t)k].type != src[i].type) continue;
             ss[i].trig.store(O.ss[k].trig.load()); ss[i].fLast.store(O.ss[k].fLast.load()); ss[i].ons.store(O.ss[k].ons.load()); ss[i].x.store(O.ss[k].x.load());
             ss[i].lv.store(O.ss[k].lv.load()); ss[i].pw.store(O.ss[k].pw.load()); ss[i].stg.store(O.ss[k].stg.load()); ss[i].gate.store(O.ss[k].gate.load()); ss[i].next.store(O.ss[k].next.load());
+            if (src[i].run && O.src[(size_t)k].run && src[i].web == O.src[(size_t)k].web) src[i].run = O.src[(size_t)k].run;   // (only audio threads look inside)
             ss[i].lx.store(O.ss[k].lx.load()); ss[i].ly.store(O.ss[k].ly.load()); ss[i].lf.store(O.ss[k].lf.load()); ss[i].lt.store(O.ss[k].lt.load());
         }
         if (targets) for (size_t i = 0; i < lanes.size(); i++) {
@@ -264,7 +273,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -276,7 +285,7 @@ struct ModGraph {
         const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
         M.a = q["a"].num(10); M.dc = q["dc"].num(200); M.su = std::max(0.0, std::min(1.0, q["su"].num(.6))); M.rl = q["rl"].num(M.type == SIDE ? 120 : 300);
         M.at = q["at"].num(5); M.th = q["th"].num(-40); M.inv = q["inv"].num(1) != 0;
-        bool ok = M.type >= LFO && M.type < TYPES && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        bool ok = M.type >= LFO && M.type < TYPES && M.type != 8 && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
         for (double x : M.st) ok = ok && std::isfinite(x);
         if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
         if (ok && M.type == VMAP) {   // "vp": the field's numbers in the order of vmap::Par::put, "len": the song's seconds
@@ -299,19 +308,33 @@ struct ModGraph {
             M.dir = std::max(0, std::min(2, (int)q["dir"].num(0))); M.val = std::max(0, std::min(sigil::VALUES - 1, (int)q["val"].num(0)));
             const double mul = q["mul"].num(1); M.mul = std::isfinite(mul) ? std::max(1 / 64.0, std::min(64.0, mul)) : 1;
         }
+        if (ok && M.type == WEATHER) {
+            M.sd = std::max(1, std::min(weather::SKIES, M.sd)); M.wt = weather::sky(M.sd, 0);
+            M.val = std::max(0, std::min(weather::VALUES - 1, (int)q["val"].num(0)));
+            const double g = q["dg"].num(.25); M.dg = std::isfinite(g) ? std::max(1 / 16.0, std::min(16.0, g)) : .25; M.loose = q["lo"].num(0) != 0;
+        }
+        if (ok && M.type == WEB) {
+            M.net = web::net((int)q["net"].num(0), (int)q["n"].num(8));
+            M.val = std::max(0, std::min(web::VALUES - 1, (int)q["val"].num(0))); M.kn = std::max(0, std::min(web::MOST - 1, (int)q["kn"].num(0)));
+            const double g = q["pg"].num(0); M.pg = std::isfinite(g) && g > 0 ? std::max(1 / 16.0, std::min(256.0, g)) : 0; M.pk = std::max(-1, std::min(web::MOST - 1, (int)q["pk"].num(-1)));
+        }
         if (ok) for (int d = D_OD; d < D_COUNT; d++) if (const JValue* v = q.get(dialNames()[d])) { if (!std::isfinite(v->num(0))) return false; dial(M, d) = v->num(0); }
         return ok;
     }
 
     // ---- a source's own dials, moved ----
-    static const char* const* dialNames() { static const char* const n[D_COUNT] = {"hz", "per", "ph", "amt", "gl", "n", "a", "dc", "su", "rl", "at", "th", "od", "oc", "ah", "tu", "pu", "ang", "size", "str", "ro", "re", "mo", "sk"}; return n; }
+    static const char* const* dialNames() { static const char* const n[D_COUNT] = {"hz", "per", "ph", "amt", "gl", "n", "a", "dc", "su", "rl", "at", "th", "od", "oc", "ah", "tu", "pu", "ang", "size", "str", "ro", "re", "mo", "sk",
+        "sto", "rn", "gu", "dl", "px", "py", "sw", "ho", "wi", "pl", "gk", "gx", "gy"}; return n; }
     static double& dial(Src& M, int d) {
         switch (d) {
             case D_HZ: return M.hz; case D_PER: return M.per; case D_PH: return M.ph; case D_GL: return M.gl; case D_N: return M.n;
             case D_A: return M.a; case D_DC: return M.dc; case D_SU: return M.su; case D_RL: return M.rl; case D_AT: return M.at; case D_TH: return M.th;
             case D_OD: return M.od; case D_OC: return M.oc; case D_AH: return M.ah; case D_TU: return M.tu; case D_PU: return M.pu;
             case D_ANG: return M.look.ang; case D_SIZE: return M.look.size; case D_STR: return M.look.str; case D_RO: return M.look.ro;
-            case D_RE: return M.look.re; case D_MO: return M.look.mo; case D_SK: return M.look.sk; default: return M.amt;
+            case D_RE: return M.look.re; case D_MO: return M.look.mo; case D_SK: return M.look.sk;
+            case D_STO: return M.wx.storm; case D_RN: return M.wx.rain; case D_GU: return M.wx.gust; case D_DL: return M.dl; case D_PX: return M.wx.px; case D_PY: return M.wx.py;
+            case D_SW: return M.wb.swings; case D_HO: return M.wb.hold; case D_WI: return M.wb.wind; case D_PL: return M.wb.pluck;
+            case D_GK: return M.gk; case D_GX: return M.gx; case D_GY: return M.gy; default: return M.amt;
         }
     }
     // Adds a source read from q, with the sources of its own dials before it: "pm": [{"k":<dial>,"b":0..1,"pts":[beat,value,curve, ...],
@@ -345,12 +368,22 @@ struct ModGraph {
                 if (place(q, S)) { M.push = (int)src.size(); src.push_back(S); M.runs = true; }
             }
         }
-        if (M.type >= EXT && M.type <= VMAP) M.runs = false;   // (they have no speed of their own)
-        M.pure = M.type == VMAP || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type <= STEPS && M.rt == 0 && M.per > 0);
+        if (M.type == WEB) {   // its outputs on one thread share one net
+            if (q["by"].str() == "s") { Src S; S.type = SIDE; S.inv = false; S.at = 1; S.rl = 90; S.th = -40; if (place(q, S)) { M.push = (int)src.size(); src.push_back(S); } }
+            M.web = q["m"].str() + ":" + std::to_string(M.owner());
+            for (auto& s : src) if (s.run && s.web == M.web) { M.run = s.run; break; }
+            if (!M.run) { M.run = std::make_shared<web::Run>(); M.run->desk = web::desk(q["m"].str()); }
+        }
+        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB) M.runs = false;   // (they have no speed of their own)
+        M.pure = M.type == VMAP || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type == WEB ? M.rt == 0 && M.push < 0 && M.per > 0 : (M.type <= STEPS || M.type == WEATHER) && M.rt == 0 && M.per > 0);
         for (auto& D : M.moved) for (auto& r : D.L.routes) M.pure = M.pure && src[(size_t)r.src].pure;
         if (M.runs && M.rt == 0 && (M.per > 0 || M.type == SIGIL)) {
             for (double v : {M.per, M.hz, M.tu, bpm, q["lb"].num(1024)}) text += std::to_string(v) + ",";
             M.way = wayOf(text, M, bpm, q["lb"].num(1024));
+        }
+        if (M.type == WEATHER) {   // as much sky as the song needs
+            const double b = q["lb"].num(1024), k = M.way ? M.way->at(std::isfinite(b) ? b : 1024, 0) : b * (M.per > 0 ? 1 / M.per : M.hz * 60 / bpm);
+            M.wt = weather::sky(M.sd, std::isfinite(k) ? k + 16 : 0);
         }
         src.push_back(std::move(M));
         return (int)src.size() - 1;
@@ -412,13 +445,66 @@ struct ModGraph {
             v = sigil::value(p, M.val) * M.amt;
             if (M.watch) { const double w[] = {laps, x[1], M.look.ang, M.look.size, M.look.str, M.look.ro, M.look.re, M.look.mo, M.look.sk, r0(M, t.bpm), v}; M.watch->put(w, 11); }
         }
+        else if (M.type == WEATHER) v = weatherNow(i, t) * M.amt;
+        else if (M.type == WEB) v = webNow(i, t) * M.amt;
         else if (M.type >= ENV) v = stateVal(M, ss[(size_t)i]);
         else if (M.runs) { double x[2]; wayNow(i, t, x); v = srcAt(M, x[0]); }
         else v = srcVal(M, ss[(size_t)i].trig.load(std::memory_order_relaxed), t.beat, t.fs, t.bpm);
         return v * M.od + M.oc;
     }
 
+    double weatherNow(int i, const Now& t) {
+        Src& M = src[(size_t)i]; double x[2]; wayNow(i, t, x);
+        const double at = x[0] + M.ph + M.ah; double v;
+        double r[2]; speed(M, t.bpm, r); const double k = t.bpm / 60;
+        if (M.val == weather::DROPS) {   
+            const double trig = ss[(size_t)i].trig.load(std::memory_order_relaxed), b = M.rt == 1 ? (trig >= 0 ? std::max(0.0, t.fs - trig) * k : 0) : M.rt == 2 || !t.playing ? t.fs * k : t.beat;
+            v = weather::drops(*M.wt, M.wx, M.sd, b, 1 / k, M.dg, M.dl, M.loose, [&](double on) { return at + (M.way ? M.way->at(on, 0) - M.way->at(b, 0) : (on - b) * r[0]); });
+        } else v = weather::value(M.wt->at(at), M.wx, at, M.sd, M.val);
+        if (M.watch) { const double w[] = {at - M.ah, M.wx.storm, M.wx.rain, M.wx.gust, M.wx.px, M.wx.py, r[0] * k, v}; M.watch->put(w, 8); }
+        return v;
+    }
+    double webNow(int i, const Now& t) {
+        Src& M = src[(size_t)i]; web::Run& R = *M.run; R.use(M.net); const web::Net& N = *R.net;
+        const double k = M.per > 0 ? t.bpm / 60 : 1, b = M.per > 0 ? t.beat : t.fs;   // its time: beats, or seconds
+        auto look = [&](Src& S, web::Look& L, web::Hand& H) { L = S.wb; L.per = S.per > 0 ? S.per : 1 / std::max(.01, S.hz); H.knot = (int)std::lround(S.gk) - 1; H.x = S.gx; H.y = S.gy; };
+        const int kn = std::min(M.kn, N.n - 1); web::Look L; web::Hand H; look(M, L, H);
+        const bool plays = t.playing || M.per <= 0; const bool alone = M.pg <= 0 && L.wind <= 0 && H.knot < 0 && M.moved.empty();
+        web::Place p;
+        if (!plays && R.on) R.rest();
+        if (plays && (!alone || R.on)) {
+            R.on = !alone || !still(R.song);
+            p = R.song.read(N, [&](double c, web::Look& l, web::Hand& h) {
+                if (M.moved.empty()) { l = L; h = H; return; }
+                Now n = t; n.beat = t.beat + (c - b) * (M.per > 0 ? 1 : t.bpm / 60); n.fs = t.fs + (c - b) / k; turnDials(M, n, false); look(M, l, h);
+            }, M.pg, M.pk, b, kn);
+            if (!M.moved.empty()) turnDials(M, t, false);
+        }
+        // what comes from outside, once a quantum for all its outputs
+        const double dt = R.fs < 0 || t.fs < R.fs ? 0 : std::min(.25, t.fs - R.fs);
+        if (dt > 0 || R.fs < 0 || t.fs < R.fs) {
+            const long long now = web::Desk::clock(); web::Hand h = R.desk->held(now);
+            if (h.knot >= 0 && h.knot < N.n) { const web::Place s = R.on ? R.song.inside(N, b, h.knot) : web::Place(); h.x -= s.x; h.y -= s.y; }
+            R.out.go(N, L, dt * k, h);
+            if (M.rt == 1) { const double g = ss[(size_t)i].trig.load(std::memory_order_relaxed); if (g >= 0 && g != R.trig) R.throwOne(L, M.pk, 1); R.trig = g; }
+            if (M.push >= 0) {   // a hit: clearly louder than just before
+                const double e = ss[(size_t)M.push].lv.load(std::memory_order_relaxed); R.wait -= dt;
+                if (e > .12 && e > R.slow * 1.35 + .06 && R.wait <= 0) { R.throwOne(L, M.pk, std::min(1.0, .35 + e)); R.wait = .09; }
+                R.slow += (e - R.slow) * (1 - std::exp(-dt / (e > R.slow ? .03 : .12)));
+            }
+            R.fs = t.fs;
+            if (now - R.told >= 12) {
+                R.told = now; R.desk->n.store(N.n, std::memory_order_relaxed);
+                for (int q = 0; q < N.n; q++) { const web::Place o = web::place(N, R.out.q, q), s = R.on ? R.song.inside(N, b, q) : web::Place(); R.desk->x[q].store((float)(o.x + s.x), std::memory_order_relaxed); R.desk->y[q].store((float)(o.y + s.y), std::memory_order_relaxed); }
+                R.desk->shown.store(now, std::memory_order_release);
+            }
+        }
+        const web::Place o = web::place(N, R.out.q, kn);
+        return web::value(p.x + o.x, p.y + o.y, M.val);
+    }
+
 private:
+    static bool still(const web::Cells& c) { double e = 0; for (int m = 0; m < web::MOST; m++) e += std::fabs(c.z.px[m]) + std::fabs(c.z.py[m]) + (std::fabs(c.z.vx[m]) + std::fabs(c.z.vy[m])) * .02; return e < 1e-5; }
     static double r0(const Src& M, double bpm) { double r[2]; speed(M, bpm, r); return r[0] * M.mul * bpm / 60; }   // laps a second
     static void put(const JValue& v, std::string& o) {   // any value as text, for wayOf
         if (v.t == JValue::Number) o += std::to_string(v.n); else if (v.t == JValue::String) o += v.s;

@@ -1,0 +1,275 @@
+// Fortuan Native: the controls of the Weather modulator, and what it shares with Web: ready-made settings, tabs, dials
+// from the list of knobs (song/mod_dials.h), one row per output, and a hand in the picture that moves dials (ModulatorsView::pull).
+#include <algorithm>
+#include <cmath>
+
+#include "devices/mods.h"
+#include "song/knobs.h"
+#include "song/mod_dials.h"
+
+namespace fn::dev {
+using namespace fn::ui;
+using fm::Value;
+
+namespace {
+double num(const Value& o, const char* k, double d) { const Value v = o.get(k); return v.isNum() ? v.num() : v.isBool() ? v.boolean() : d; }
+const char* kArrow = " \xE2\x96\xBE";
+
+struct Grid { const char* name; double beats; };
+const Grid kGrids[] = {{"1 bar", 4}, {"1/2", 2}, {"1/4", 1}, {"1/8", .5}, {"1/8T", 1 / 3.0}, {"1/16", .25}, {"1/16T", 1 / 6.0}, {"1/32", .125}};
+}  // namespace
+
+// ---------------------------------------------------------------- shared
+struct ModulatorsView::Side {
+  ModulatorsView* v;
+  Value m, P;
+  std::string type;
+  SkColor col;
+  View* box;
+
+  View* row() { View* r = box->add<View>(); r->row().gap(4).alignItems(1); return r; }
+  std::function<void()> set(const char* k, Value x) { return [v = v, k, x] { v->setP(k, x); v->later(); }; }
+  Button* list(View* in, const std::string& word, const std::string& tip, std::function<std::vector<Choice>()> items) {
+    auto* b = in->add<Button>(word + kArrow);
+    b->tip = tip;
+    b->onClick = [v = v, b, items = std::move(items)] {
+      std::vector<ui::MenuItem> o;
+      for (Choice& i : items()) {
+        ui::MenuItem k{i.name, i.run};
+        k.check = true;
+        k.checked = i.on;
+        k.sub = i.tip;
+        o.push_back(std::move(k));
+      }
+      const SkRect r = b->winRect();
+      if (v->window()) openMenu(*v->window(), std::move(o), {r.left(), r.bottom() + 2});
+    };
+    return b;
+  }
+  // the ready-made settings, then the tabs
+  void head(const std::vector<std::pair<std::string, std::string>>& presets, Value (*with)(const Value&, const std::string&), const char* tip,
+            const std::string& tab, std::initializer_list<Tab> tabs) {
+    View* top = row();
+    const std::string pre(P.get("pre").str());
+    std::string name = presets[0].second;
+    for (auto& [id, n] : presets) if (id == pre) name = n;
+    list(top, name, tip, [v = v, &presets, with, pre] {
+      std::vector<Choice> o;
+      for (auto& [id, n] : presets)
+        o.push_back({n, "", [v, with, id = id] {
+          const Value now = v->fMods.at((size_t)v->fSel);
+          v->put(fm::objWith(now, fm::key("p"), with(now.get("p"), id)));
+          v->later();
+        }, id == pre});
+      return o;
+    });
+    for (const Tab& t : tabs) {
+      auto* b = top->add<Button>(t.name, set("tab", Value::str(t.id)));
+      b->setOn(tab == t.id);
+      b->tip = t.tip;
+    }
+    if (v->fIn) return;
+    top->add<Button>("Remove", [v = v] { v->removeSelected(); })->tip = "Remove this modulator";
+    top->add<View>()->grow(1);
+    top->add<Button>("\xE2\x9C\x95", [v = v] { if (v->onClose) v->onClose(); })->tip = "Close the modulators";
+  }
+  void dials(std::initializer_list<DialTip> keys) {
+    DialRow* dr = box->add<DialRow>();
+    dr->row().padding(2, 3).gap(4);
+    for (const DialTip& t : keys) {
+      const song::ModDial* q = song::modDial(type, t.key);
+      const std::string key = t.key;
+      const auto& notes = song::modNotes(type);
+      std::string word = t.word ? t.word : q->def.label;
+      Dial* d = dr->addDial(word, col, 30);
+      const std::string ty = type;
+      auto norm = [q, key, ty](double x) { return key == "sync" ? song::noteNorm(ty, x) : q->def.toNorm(x); };
+      auto real = [q, key, ty, &notes](double t) { return key == "sync" ? notes[(size_t)song::noteAt(ty, t)].beats : q->def.fromNorm(t); };
+      d->bipolar = q->def.lo < 0;
+      if (key == "sync") d->steps = (int)notes.size();
+      d->defaultValue = (float)norm(q->def.def);
+      d->setValue((float)norm(num(P, t.key, q->def.def)));
+      d->format = [key, real, q, ty, &notes](float t) { return key == "sync" ? std::string(notes[(size_t)song::noteAt(ty, t)].name) : q->def.format(real(t)); };
+      d->refresh();
+      d->tip = std::string(q->def.label) + ": " + t.tip;
+      v->wire(d, key, [v = v, k = std::string(t.key), real](float t) {
+        const double x = k == "sync" ? real(t) : std::round(real(t) * 1e4) / 1e4;
+        if (num(v->fMods.at((size_t)v->fSel).get("p"), k.c_str(), -1e9) != x) v->setP(k, Value::num(x));
+      });
+    }
+  }
+  // one row per output: its number, what `extra` puts there, how far it moves its knob, its centre and, with ahead, how far ahead it is
+  void outputs(const char* empty, size_t most, bool ahead, const std::function<void(View* row, size_t i)>& extra) {
+    auto* sc = box->add<ScrollView>();
+    sc->grow(1).shrink(1);
+    sc->height(80);
+    View* rows = sc->content();
+    rows->gap(3);
+    const Value R = m.get("routes");
+    if (!R.size()) rows->add<Label>(empty, 1, Label::Lab)->width(360);
+    for (size_t i = 0; i < R.size(); ++i) {
+      const std::string pid(R.at(i).get("pid").str());
+      const SkColor pc = sigilColor((int)i);
+      View* r = rows->add<View>();
+      r->row().gap(3).alignItems(1);
+      auto* n = r->add<Label>(std::to_string(i + 1), 1, Label::Ink, 600);
+      n->colorFn = [pc](const Theme&) { return pc; };
+      n->refresh();
+      n->width(i > 8 ? 14 : 10);
+      extra(r, i);
+      auto* bar = r->add<DepthBar>(v->knobName(pid), (float)num(R.at(i), "d", .35), pc);
+      v->wire(bar, "d@" + pid, [v = v, i](float t) { v->setRoute(i, "d", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); });
+      v->fDepths.push_back(bar);
+      auto* ce = r->add<DepthBar>("Centre", (float)num(R.at(i), "c", 0), pc);
+      ce->setPlain(false, .5f);
+      ce->grow(0).shrink(0).minWidth(88);
+      ce->tip = "Centre: shifts the whole movement up or down. Drag sideways, double-click for 0";
+      v->wire(ce, "c@" + pid, [v = v, i](float t) { v->setRoute(i, "c", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); });
+      if (ahead) {
+        auto* ah = r->add<DepthBar>("Ahead", (float)num(R.at(i), "s", 0) * 2 - 1, pc);
+        ah->setPlain(true, 0);
+        ah->grow(0).shrink(0).minWidth(84);
+        ah->tip = "Ahead: this knob gets the weather earlier, up to one low. Drag sideways, double-click for 0";
+        v->wire(ah, "s@" + pid, [v = v, i](float t) { v->setRoute(i, "s", Value::num(std::round(t * 1000) / 1000)); });
+      }
+      if (!v->fIn) bar->grow(0).minWidth(240);
+      r->add<Button>("\xE2\x9C\x95", [v = v, i] {
+        const Value now = v->fMods.at((size_t)v->fSel), L = now.get("routes");
+        std::vector<Value> rs;
+        for (size_t k = 0; k < L.size(); ++k) if (k != i) rs.push_back(L.at(k));
+        v->put(fm::objWith(now, fm::key("routes"), fm::makeArr(std::move(rs))));
+        v->later();
+      })->tip = "Stop moving this knob";
+    }
+    if (R.size() >= most) { rows->add<Label>("All " + std::to_string(most) + " outputs are in use.", 1, Label::Lab); return; }
+    View* r = rows->add<View>();
+    r->row().gap(4).alignItems(1);
+    if (v->fIn) {
+      auto* b = r->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of " + std::to_string(most));
+      b->tip = "Click here, then click any knob in the devices, also one of another modulator";
+      b->onClick = [v = v, b] { if (v->onMap) v->onMap(b); };
+    }
+    auto* c = r->add<Button>(std::string("Move a knob ") + kArrow);
+    c->tip = "Choose a knob this modulator moves (or right-click a dial)";
+    c->onClick = [v = v, c] { const SkRect q = c->winRect(); if (v->window()) openMenu(*v->window(), v->targets(), {q.left(), q.bottom() + 2}); };
+  }
+};
+
+void ModulatorsView::setRoute(size_t i, const char* k, Value x) {
+  const Value now = fMods.at((size_t)fSel), L = now.get("routes");
+  if (i >= L.size()) return;
+  std::vector<Value> rs;
+  for (size_t q = 0; q < L.size(); ++q) rs.push_back(q == i ? fm::objWith(L.at(q), fm::key(k), x) : L.at(q));
+  put(fm::objWith(now, fm::key("routes"), fm::makeArr(std::move(rs))));
+}
+
+void ModulatorsView::pull(const std::vector<std::pair<std::string, double>>& to, int phase) {
+  if (fSel >= count()) return;
+  const std::string type(fMods.at((size_t)fSel).get("type").str());
+  if (phase == 0 && pullKnobs) {
+    std::vector<std::string> pids;
+    for (auto& [k, v] : to) pids.push_back(dialPid(k));
+    pullKnobs(pids);
+  }
+  Value p = fMods.at((size_t)fSel).get("p");
+  bool some = false;
+  for (auto& [k, v] : to) {
+    const song::ModDial* q = song::modDial(type, k);
+    if (!q) continue;
+    const double n = q->def.toNorm(v);
+    if (touch && touch(dialPid(k), n, phase) == 2) continue;  // its lane takes it
+    if (Dial* d = dial(k)) d->setValue((float)n);
+    if (phase == 0) continue;
+    const double x = std::round(v * 1e4) / 1e4;
+    if (num(p, k.c_str(), -1e9) == x) continue;
+    p = fm::objWith(p, fm::key(k), Value::num(x));
+    some = true;
+  }
+  if (some) put(fm::objWith(fMods.at((size_t)fSel), fm::key("p"), p));
+}
+
+// ---------------------------------------------------------------- Weather
+// The map and the forecast on the left. Beside them the knobs it moves, the weather itself, or the place and its drops.
+void ModulatorsView::buildWeather() {
+  const Value m = fMods.at((size_t)fSel), P = m.get("p");
+  const std::string tab = P.get("tab").str() == "w" ? "w" : P.get("tab").str() == "p" ? "p" : "o";
+  View* all = fBody->add<View>();
+  all->row().gap(8).alignItems(3).height(fIn ? 162.f : 136.f);
+  fWeather = all->add<WeatherField>(fIn ? 160.f : 134.f);
+  fWeather->setMod(m);
+  fWeather->onMove = [this] { weatherNow(); };
+  fWeather->onPlace = [this](double x, double y, int phase) { pull({{"px", x}, {"py", y}}, phase); };
+  fWeather->onShift = [this](double lows, int phase) { pull({{"ph", lows}}, phase); };
+  View* box = all->add<View>();
+  box->gap(5).grow(1).shrink(1);
+  Side s{this, m, P, "weather", colorOf(m), box};
+  s.head(song::wtPresets(), song::wtWith, "Ready-made weather. Your outputs stay as they are", tab,
+         {{"o", "Outputs", "The knobs it moves"}, {"w", "Weather", "How stormy it is and how fast it passes"}, {"p", "Place and drops", "Where it is listened to, and the single drops"}});
+  const bool syn = num(P, "syn", 1) != 0;
+  if (tab == "w") {
+    s.dials({{syn ? "sync" : "hz", "Pace", "how long one low takes to pass"},
+             {"storm", nullptr, "how far everything swings, from a calm day to a hurricane"},
+             {"rain", nullptr, "how easily it rains. At 0 it stays dry"},
+             {"gust", nullptr, "quick gusts on top of the wind"},
+             {"ph", nullptr, "moves the whole sky in time, in lows. Drag the forecast for it"},
+             {"amt", nullptr, "how far all its knobs move"}});
+    View* r = s.row();
+    r->wrap();
+    auto* t = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
+    t->setOn(syn);
+    t->tip = "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz";
+    const int sky = song::wtSky(P);
+    auto go = [this](int k) { return [this, k] { setP("sky", Value::num(k)); later(); }; };
+    r->add<Button>("\xE2\x80\xB9", go((sky + al::weather::SKIES - 2) % al::weather::SKIES + 1))->tip = "The sky before";
+    s.list(r, "Sky No. " + std::to_string(sky), "The number of the sky. Every number is another weather, and always the same one", [sky, go] {
+      std::vector<Choice> o;
+      for (int k = 1; k <= al::weather::SKIES; ++k) o.push_back({"Sky No. " + std::to_string(k), "", go(k), k == sky});
+      return o;
+    });
+    r->add<Button>("\xE2\x80\xBA", go(sky % al::weather::SKIES + 1))->tip = "The next sky";
+    static const char* kStart[] = {"With the song", "On every note", "Free"};
+    const int rt = std::clamp((int)num(P, "rt", 0), 0, 2);
+    s.list(r, kStart[rt], "Where the weather starts over", [set = &s, this, rt] {
+      std::vector<Choice> o;
+      for (int i = 0; i < 3; ++i) o.push_back({kStart[i], "", [this, i] { setP("rt", Value::num(i)); later(); }, i == rt});
+      return o;
+    });
+  } else if (tab == "p") {
+    s.dials({{"px", nullptr, "where on the map it is listened to, from left to right. Drag the cross in the picture"},
+             {"py", nullptr, "further up on the map. Lows pass in the middle, at the edges it stays calmer"},
+             {"dlen", nullptr, "how long one drop rings"}});
+    View* r = s.row();
+    r->wrap();
+    const double dg = num(P, "dg", .25);
+    std::string g = "1/16";
+    for (const Grid& q : kGrids) if (std::fabs(q.beats - dg) < 1e-6) g = q.name;
+    s.list(r, "Drops on " + g, "The grid that single drops fall on", [this, dg] {
+      std::vector<Choice> o;
+      for (const Grid& q : kGrids) o.push_back({q.name, "", [this, b = q.beats] { setP("dg", Value::num(b)); later(); }, std::fabs(q.beats - dg) < 1e-6});
+      return o;
+    });
+    const bool lo = num(P, "lo", 0) != 0;
+    auto* b = r->add<Button>("Loose", [this, lo] { setP("lo", Value::boolean(!lo)); later(); });
+    b->setOn(lo);
+    b->tip = "Drops fall a little after the grid, never twice the same way, but the same each time the song plays";
+  } else {
+    s.outputs("No outputs yet. Add one, then click any knob in the devices. That knob then follows the weather.", song::kVmOutputs, true, [&](View* row, size_t i) {
+      const int at = song::wtOut(m, i).at;
+      s.list(row, song::kWtValues[at].name, song::kWtValues[at].tip, [this, i, at] {
+        std::vector<Choice> o;
+        for (int k = 0; k < al::weather::VALUES; ++k) o.push_back({song::kWtValues[k].name, song::kWtValues[k].tip, [this, i, k] { setRoute(i, "at", Value::str(song::kWtValues[k].id)); later(); }, k == at});
+        return o;
+      })->width(82);
+    });
+  }
+  weatherNow();
+}
+
+void ModulatorsView::weatherNow() {
+  if (!fWeather || fSel >= count()) return;
+  const Value m = fMods.at((size_t)fSel);
+  const bool off = song::modOff(m);
+  for (size_t i = 0; i < fDepths.size(); ++i) fDepths[i]->setNow(off ? 0 : fWeather->value((int)i), !al::weather::oneWay(song::wtOut(m, i).at));
+}
+
+}  // namespace fn::dev
