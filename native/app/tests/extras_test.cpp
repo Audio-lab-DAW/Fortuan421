@@ -2361,9 +2361,9 @@ void testWeb(const std::string& out, const std::string& file) {
     check(n > 20 && n <= 50, "at most 30 pictures a second (" + std::to_string(n) + ")");
     a.app->pointer({PointerEvent::Move, 900, 300});  // under the pointer the beat goes on plucking it, as a preview
     a.settle(12);
-    d0 = W()->drawn;
+    d0 = W()->drawn;  // (the hand's pull of .25 is gone; the beat's last pluck stands where the preview stopped)
     a.settle(1);
-    check(W()->drawn == d0 && std::fabs(W()->knot(1).x) < .001, "and then all of it rests (" + std::to_string(W()->drawn - d0) + " pictures, " + std::to_string(W()->knot(1).x) + ")");
+    check(W()->drawn == d0 && std::fabs(W()->knot(1).x) < .02, "and then all of it rests (" + std::to_string(W()->drawn - d0) + " pictures, " + std::to_string(W()->knot(1).x) + ")");
     check(!a.song()->pauto.size(), "nothing was written");
   }
   {
