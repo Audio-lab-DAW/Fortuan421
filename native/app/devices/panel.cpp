@@ -2030,8 +2030,10 @@ std::unordered_map<std::string, std::string>& castMemo() {
 
 bool DevicePanel::holds(const std::string& when) const {
   const bool off = when[0] == '!';
-  const std::string k = when.substr(off);
+  std::string k = when.substr(off), is;  // "key": it is on; "key=a,b": its word is a or b
+  if (const size_t e = k.find('='); e != std::string::npos) { is = "," + k.substr(e + 1) + ","; k.resize(e); }
   const auto s = fS.s.find(k);
+  if (!is.empty()) return (s != fS.s.end() && is.find("," + s->second + ",") != std::string::npos) != off;
   const auto v = fS.v.find(k);
   const bool on = s != fS.s.end() ? s->second == "true" || std::atof(s->second.c_str()) != 0 : v != fS.v.end() && v->second != 0;
   return on != off;

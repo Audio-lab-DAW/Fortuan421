@@ -210,7 +210,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The Sampler's Sample list holds the built-in sounds, the song's own audio and "Load a file…" (`DeviceHost::samples`, `loadSample`).
 
 ## Grid (`grid_patch.*`, `grid_view.*`)
-- `grid_patch.h`: the 30 modules, the patch (`inst.g` = {mods, cables, v: 3}), where every knob and socket sits, add / copy / remove / plug.
+- `grid_patch.h`: the 31 modules, the patch (`inst.g` = {mods, cables, v: 3}), where every knob and socket sits, add / copy / remove / plug.
   No drawing. `grid_view.h`: `GridView`, used in the device (640 wide) and in the big editor (`GridWindow`, a floating window the dock owns).
 - Edits go through `DevicePanel::editGrid(g, key)`: key `g` = a new scene (modules, cables, words), `gk:<module>:<knob>` = a number, sent
   live as `g<module>_<knob>`, `gpos` = only places, the engine hears nothing. The window stays on its track while the dock shows another.

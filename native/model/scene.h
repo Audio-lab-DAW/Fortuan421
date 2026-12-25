@@ -128,6 +128,8 @@ inline bool songNotesFx(std::string_view t) {
         // G3 spectrum
         "tala",
         "chim", "dune",
+        // Meld filters: the Filter's Ring in key
+        "filter2",
         // G4 ringing and feedback
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments

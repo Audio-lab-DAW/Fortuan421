@@ -77,6 +77,11 @@ static const FxDefault kFxDefaults[] = {
     // end G4
     // creative devices, group G5 (written by hand)
     {"thrt", "front", 15}, {"thrt", "open", 90}, {"thrt", "lips", 60}, {"thrt", "tip", 0}, {"thrt", "nose", 0}, {"thrt", "sqz", 0}, {"thrt", "size", 16.9}, {"thrt", "walls", 15}, {"thrt", "slide", 40}, {"thrt", "talk", 0}, {"thrt", "trate", 1}, {"thrt", "loud", 0}, {"thrt", "copy", 0}, {"thrt", "dyn", 0}, {"thrt", "drive", 20}, {"thrt", "breath", 10}, {"thrt", "lows", 60}, {"thrt", "wide", 20}, {"thrt", "mix", 100}, {"thrt", "gain", 0},
+    // P4 filters (tools/native-lab/meld_filters.py)
+    {"filter2", "ty", 0}, {"filter2", "dirt", 50}, {"filter2", "mat", 0},
+    {"afilt", "ty", 0},
+    {"util", "tone", 0},
+    // end P4
     {nullptr, nullptr, 0}
 };
 }  // namespace al

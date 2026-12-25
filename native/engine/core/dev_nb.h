@@ -13,6 +13,7 @@
 #include "../../dsp/al_fft.h"
 #include "device.h"
 #include "../../dsp/al_dsp.h"
+#include "voice_filt.h"
 
 namespace al {
 namespace nb {
@@ -321,9 +322,9 @@ struct Duck : Processor {
     void flushTiny() override {}
 };
 
-// ---- Utility: gain, pan, stereo width, mono, phase per side ----
+// ---- Utility: gain, pan, stereo width, mono, phase per side; Tone (tone -100 .. 100): vfilt::Tone, not there at 0 ----
 struct Util : Processor {
-    RenderContext& c; Smoother gl, gr, wd; bool first = true;
+    RenderContext& c; Smoother gl, gr, wd, tn; vfilt::Tone tone; bool first = true;
     // Bass mono (the app's t.bmono, task MX-4): under bmf Hz the side goes away. Side = Linkwitz-Riley high-pass, 48 dB per
     // octave (Butterworth 4, twice); mid = the matching all-pass, so the sum stays flat.
     dsp::Biquad hp[4], ap[2]; double bmF = 0;
@@ -334,7 +335,7 @@ struct Util : Processor {
         for (int k = 0; k < 4; k++) hp[k].shape(dsp::Biquad::highpass(f, Q[k & 1], c.sampleRate));
         for (int k = 0; k < 2; k++) ap[k].shape(dsp::Biquad::allpass(f, Q[k], c.sampleRate));
     }
-    explicit Util(RenderContext& cx) : c(cx) { gl.setTime(10, cx.sampleRate); gr.setTime(10, cx.sampleRate); wd.setTime(10, cx.sampleRate); }
+    explicit Util(RenderContext& cx) : c(cx) { gl.setTime(10, cx.sampleRate); gr.setTime(10, cx.sampleRate); wd.setTime(10, cx.sampleRate); tn.setTime(40, cx.sampleRate); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double g = dbToGain(clampd(p.nnNum("gain", 0), -60, 36));
         const double pan = clampd(p.nnNum("pan", 0), -1, 1);
@@ -344,13 +345,17 @@ struct Util : Processor {
         const double bl = pan > 0 ? 1 - pan : 1, br = pan < 0 ? 1 + pan : 1;
         const double sl = p.truthy("phl") ? -1 : 1, sr2 = p.truthy("phr") ? -1 : 1;
         gl.set(g * bl * sl); gr.set(g * br * sr2); wd.set(w);
-        if (first) { gl.snap(g * bl * sl); gr.snap(g * br * sr2); wd.snap(w); first = false; }
+        if (first) { gl.snap(g * bl * sl); gr.snap(g * br * sr2); wd.snap(w); }
+        tn.set(clampd(p.nnNum("tone", 0), -100, 100) / 100); if (first) { tn.snap(tn.target); first = false; }
         const double bf = p.nnNum("bmf", 0); setBassMono(bf > 0 ? clampd(bf, 50, 500) : 0);
         for (int i = 0; i < n; i++) {
             const double W = wd.tick(); double m = 0.5 * (L[i] + R[i]), s = 0.5 * (L[i] - R[i]) * W;
             if (bmF > 0) { for (auto& q : ap) m = q.run(m); for (auto& q : hp) s = q.run(s); }
-            oL[i] = (float)((m + s) * gl.tick());
-            oR[i] = (float)((m - s) * gr.tick());
+            double l = m + s, r = m - s;
+            tone.set(tn.tick(), c.sampleRate);
+            if (!tone.off()) { l = tone.tick(0, l); r = tone.tick(1, r); }
+            oL[i] = (float)(l * gl.tick());
+            oR[i] = (float)(r * gr.tick());
         }
     }
     void flushTiny() override { for (auto& q : hp) q.flushState(); for (auto& q : ap) q.flushState(); }

@@ -113,6 +113,14 @@ std::string ParamDef::format(double v) const {
     static const char* const brief[] = {"Soft ", "Hard ", "Metal "};
     return brief[i] + number(f * 100, 0) + "%";
   }
+  if (u == "type") {  // one dial through every filter: the four it passes, and which two it stands between
+    static const char* const n[] = {"Low", "Band", "High", "Notch"};
+    const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
+    const int i = (int)std::round(x);
+    return std::fabs(x - i) < 0.06 ? n[i] : std::string(n[(int)x]) + "/" + (x > 2 ? "Not" : n[(int)x + 1]);
+  }
+  if (u == "plate") return v < 1 ? "Plate" : v > 99 ? "Skin" : number(v, 0) + "% skin";
+  if (u == "tone") return a < 0.5 ? "Flat" : (v < 0 ? "Darker " : "Thinner ") + number(a, 0);
   if (u == "Cubic") {  // the lattice's shape, between four forms
     static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};
     const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
