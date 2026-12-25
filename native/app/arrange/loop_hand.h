@@ -29,6 +29,8 @@ struct LoopSpan {
 };
 LoopSpan loopSpan(const ArrangeScreen* A, double beat0, double ppb);  // beat0 = the song beat at x 0
 
+LoopSpan roundSpan(const ArrangeScreen* A, double beat0, double ppb);  // what the arrangement shows: in Live the part that goes round, else loopSpan (live_paint.cpp)
+
 // what lights up under the pointer or in the hand: 1 / 2 = the loop's start / end, 3 = its band
 struct LoopGlow {
   int at = 0;

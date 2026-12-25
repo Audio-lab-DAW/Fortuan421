@@ -280,7 +280,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
         s.steps[j] = Step{x.get("v").isNum() ? x.get("v").num() : .8, (int)x.get("tr").num()};
       }
     if (hasSidechain(s.type)) {
-      s.s.erase("src");
+      if (!fm::scene::songNotesFx(s.type)) s.s.erase("src");  // theirs says where the notes come from
       s.s.erase("src0");
       s.keySrc = triggerOf(f);
       Value sc = p.get("sc");
@@ -379,13 +379,14 @@ Value fxValue(const Value& old, const DeviceState& s) {
     const bool hears = s.type != "ftvs" || trig == "audio";
     const bool own = s.keySrc.empty() || !hears, inSrc = s.type == "duck" || s.type == "ftvs";
     if (s.type == "ftvs") p = fm::objWithout(p, fm::key("src0"));
-    if (own) p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
+    const bool notesSrc = fm::scene::songNotesFx(s.type);  // its "src" says where the notes come from
+    if (own) { p = fm::objWithout(p, fm::key("sc")); if (!notesSrc) p = fm::objWithout(p, fm::key("src")); }
     else {
       fm::ObjBuilder sc;
       sc.set(fm::key("src"), Value::str(s.keySrc));
       sc.set(fm::key("tap"), Value::str(s.keyPre ? "fx" : "fader"));
       p = fm::objWith(p, fm::key("sc"), sc.build());
-      p = inSrc ? fm::objWith(p, fm::key("src"), Value::str(s.keySrc)) : fm::objWithout(p, fm::key("src"));
+      if (!notesSrc) p = inSrc ? fm::objWith(p, fm::key("src"), Value::str(s.keySrc)) : fm::objWithout(p, fm::key("src"));
     }
     if (!hears && !s.keySrc.empty()) p = fm::objWith(p, fm::key(trig == "note" ? "src" : "src0"), Value::str(s.keySrc));
   }
@@ -419,7 +420,11 @@ Value newInst(const DeviceDef& d) {
 }
 
 Value newDevice(const DeviceDef& d, const std::string& id, const Preset& p) {
-  if (d.plug()) return d.inst ? newInst(d) : newFx(d, id);
+  if (d.plug()) {  // "prs": the engine loads it into the new plug-in once; from then on the song has the plug-in's settings
+    const Value v = d.inst ? newInst(d) : newFx(d, id);
+    const auto k = fm::key(d.inst ? "vst3" : "p");
+    return fm::objWith(v, k, fm::objWith(v.get(d.inst ? "vst3" : "p"), fm::key("prs"), Value::str(p.id)));
+  }
   DeviceState s = DeviceState::fresh(d, d.inst ? "inst" : id);
   if (d.inst) s.read(d, d.start, "preset");
   s.apply(d, p);

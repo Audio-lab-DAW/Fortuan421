@@ -150,6 +150,42 @@ public:
     size_t historyBytes() const { return bytes_; }
     uint64_t droppedSteps() const { return dropped_; }
     void setLimits(size_t bytes, size_t steps) { limitBytes_ = bytes; limitSteps_ = steps; trim(); }
+    // An edit that a window tries out in the song while it is open: the step that began at the root `before` is made again
+    // (`put` lays the new state into any later root of the song), and the steps that came after it stay. False: there is no
+    // such step any more (undone, or a song was loaded).
+    bool redoStep(const Value& before, const std::function<void(Tx&)>& put, const std::string& label) {
+        const size_t i = stepFrom(before);
+        if (i == undo_.size()) return false;
+        std::vector<Op> ops;
+        again(before, put, &ops);
+        Step& s = undo_[i];
+        s.label = label;
+        bytes_ -= s.bytes;
+        s.after = again(s.after, put);
+        s.ops = std::move(ops);
+        s.bytes = approxBytes(s.ops);
+        bytes_ += s.bytes;
+        relay(i + 1, put);
+        return true;
+    }
+    // that step goes as if it had never been, with no redo; `back` lays what was there before into the later roots
+    bool dropStep(const Value& before, const std::function<void(Tx&)>& back) {
+        const size_t i = stepFrom(before);
+        if (i == undo_.size()) return false;
+        const bool newest = i + 1 == undo_.size();
+        const Value was = undo_[i].before;
+        bytes_ -= undo_[i].bytes;
+        undo_.erase(undo_.begin() + (std::ptrdiff_t)i);
+        if (newest && redo_.empty()) {
+            Value now = root_;
+            root_ = was; seq_++; amendable_ = false;
+            notify(Cause::Undo, now, root_, {});
+        } else {
+            relay(i, back);
+        }
+        return true;
+    }
+
     // marks the newest step closed: the next amend() starts a new step (call on gesture end)
     void closeStep() { amendable_ = false; }
 
@@ -187,6 +223,26 @@ private:
         tx.abort();
         trim();
         return true;
+    }
+    size_t stepFrom(const Value& before) const {
+        size_t i = undo_.size();
+        while (i && !undo_[i - 1].before.sameNode(before)) --i;
+        return i ? i - 1 : undo_.size();
+    }
+    Value again(const Value& root, const std::function<void(Tx&)>& put, std::vector<Op>* ops = nullptr) {
+        Tx t(this, root, {}, {}, false);
+        put(t);
+        if (ops) *ops = t.ops_;
+        return t.root_;
+    }
+    void relay(size_t from, const std::function<void(Tx&)>& put) {
+        for (size_t i = from; i < undo_.size(); ++i) { undo_[i].before = again(undo_[i].before, put); undo_[i].after = again(undo_[i].after, put); }
+        for (Step& s : redo_) { s.before = again(s.before, put); s.after = again(s.after, put); }
+        Value now = root_;
+        std::vector<Op> ops;
+        root_ = again(root_, put, &ops);
+        seq_++; amendable_ = false;
+        notify(Cause::Amend, now, root_, ops);
     }
     void trim() {
         // whole steps only, the newest always stays

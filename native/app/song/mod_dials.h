@@ -1,6 +1,6 @@
 // Fortuan Native: a modulator's own dials as knobs (25 Dec 2026; Ilja: every dial can be modulated). Their ids are
 //   m:<track>:<modulator>:<key>          a dial of the modulator: its p's key
-//   m:<track>:<modulator>:d@<knob id>    how far it moves that knob; c@ a Sigil output's shift, s@ how far ahead of the dot it is
+//   m:<track>:<modulator>:d@<knob id>    how far it moves that knob; c@ the shift of a Sigil's, Weather's or Web's output, s@ how far ahead it is (not a Web's)
 // so a lane can hold them and another modulator can move them like any knob of a device. The engine gets what moves them inside the
 // modulator's own entry ("pm", song/knobs.cpp modsJson; engine/core/mod_graph.h addSource).
 #pragma once
@@ -31,7 +31,8 @@ double modDialValue(const fm::Value& mod, const std::string& key);
 fm::Value modDialSet(const fm::Value& mod, const std::string& key, double v);
 std::string modPid(const std::string& track, const std::string& mod, const std::string& key);
 bool modPidParts(const std::string& pid, std::string& track, std::string& mod, std::string& key);
-bool modFull(const fm::Value& mod);                                    // Vector Map and Sigil: eight outputs at most
+size_t modMost(const fm::Value& mod);                                  // so many outputs at most: Vector Map, Sigil, Weather eight, Web sixteen
+bool modFull(const fm::Value& mod);
 // would the modulator, moving pid, be moved by itself in the end?
 bool modLoops(const fm::Value& mods, const std::string& mod, const std::string& pid);
 

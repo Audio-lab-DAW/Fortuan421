@@ -293,11 +293,25 @@ void Hub::scan() {
       (*it)->on = old->on;
       (*it)->s = std::move(old->s);
       (*it)->halt = old->halt;
+      (*it)->startedOut = old->startedOut;
+      (*it)->startedAs = old->startedAs;
+      (*it)->again = old->again;
     }
   }
   fDevs = std::move(next);
-  for (auto& d : fDevs)
+  for (auto& d : fDevs) {
+    // a box that has just been switched on shows its ports one by one: the input first, its name or its output a moment
+    // later. What was started on half of it starts again with the whole.
+    if (d->s && (d->startedOut != d->outId || kindOf(*d) != d->startedAs)) stopSurface(*d);
     if (!d->s && autoOn(*d)) startSurface(*d);
+  }
+  if (log) {
+    std::string l = !fMidi->error().empty() ? fMidi->error() : fDevs.empty() ? "no MIDI devices" : "";
+    for (auto& d : fDevs)
+      l += (l.empty() ? "" : "; ") + d->name + (d->outId.empty() ? " (no output)" : "") + ": " +
+           (d->s ? d->s->profile() : !d->halt.empty() ? "stopped, " + d->halt : fStopped ? "all stopped" : d->isVirtual ? "off, software" : "off");
+    if (l != fLogged) log(fLogged = l);
+  }
   changed();
   rewake();
 }
@@ -323,7 +337,12 @@ void Hub::startSurface(Device& d) {
            ". To let it control Fortuan, open Controllers and turn on Control surface.");
   }
   d.on = true;
+  d.startedOut = d.outId;
+  d.startedAs = kind;
   d.s->attach();
+  // a Push still shows its own start picture when its ports appear, and forgets what it was sent: say it again
+  d.again.clear();
+  if (d.s->saysAgain()) d.again = {now() + 1, now() + 3, now() + 6};
   if (std::string(d.s->profile()) == "generic") d.s->refresh();
 }
 
@@ -354,6 +373,7 @@ void Hub::stopSurface(Device& d) {
     d.s.reset();
   }
   d.on = false;
+  d.again.clear();
   fMidi->close(d.inId);
 }
 
@@ -552,6 +572,10 @@ void Hub::tick() {
   if (fFbDue >= 0 && fFbDue <= t + 0.002) feedback(t);
   for (auto& d : fDevs)
     if (d->s) {
+      if (!d->again.empty() && d->again.front() <= t + 0.002) {
+        d->again.erase(d->again.begin());
+        d->s->sayAgain();
+      }
       double due = d->s->nextDue();
       if (due >= 0 && due <= t + 0.002) d->s->tick(t);
     }
@@ -580,6 +604,7 @@ double Hub::nextDue() const {
     if (d->s) {
       double due = d->s->nextDue();
       if (due >= 0 && (best < 0 || due < best)) best = due;
+      if (!d->again.empty() && (best < 0 || d->again.front() < best)) best = d->again.front();
     }
   return best;
 }
