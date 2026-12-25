@@ -749,12 +749,12 @@ int main(int argc, char** argv) {
     auto items = A->laneItems(1);
     std::string names;
     for (auto& m : items) names += m.label + (m.kids.empty() ? "" : "(" + std::to_string(m.kids.size()) + ")") + " ";
-    check(items.size() == 8 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Sends" && items[3].kids.size() > 3 && items[4].label == "Low-pass filter" && items[4].kids[0].checked, "the lane list: " + names);
+    check(items.size() == 10 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Gain" && items[3].label == "Width" && items[4].label == "Sends" && items[5].kids.size() > 3 && items[6].label == "Low-pass filter" && items[6].kids[0].checked, "the lane list: " + names);
     A->trackMenu(1, {60, 200});
     settle(0.1);
     png("track-menu.png");
     app->key({true, false, Key::Escape, 0});
-    items[2].kids[0].run();
+    items[4].kids[0].run();
     settle(0.2);
     check(has(lanes(), "p:" + SD), "choosing one adds its lane");
   }

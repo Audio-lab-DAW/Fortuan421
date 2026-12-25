@@ -295,10 +295,15 @@ int main(int argc, char** argv) {
     check(val(kLead, "width").num() > 20, "closed, it opens again by one of its sides");
     R.click(R.mid(P::Width), 0, 2);
     check(val(kLead, "width").num() == 100, "a double-click: as it was recorded");
-    R.wheel(R.mid(P::Width), 1, .1);
-    const double before = val(kLead, "width").num();
+    R.settle(.6);  // (what follows a turn at once is still the same step)
+    for (int i = 0; i < 3; ++i) R.wheel(R.mid(P::Width), 1, .1);
     R.settle(.6);
-    check(before == 100 && val(kLead, "width").num() > 100, "the wheel: written once it rests (" + num(val(kLead, "width").num()) + ")");
+    const double wide = val(kLead, "width").num();
+    S->undo(); A->edited(true);
+    R.settle(.3);
+    check(wide > 110 && val(kLead, "width").num() == 100, "the wheel: three notches are one step to undo (" + num(wide) + ", " + num(val(kLead, "width").num()) + ")");
+    S->redo(); A->edited(true);
+    R.settle(.3);
     R.click(R.mid(P::Width), 0, 2);
   }
 

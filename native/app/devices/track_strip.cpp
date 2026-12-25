@@ -986,10 +986,10 @@ bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
     case Fader: case Readout: setValue(pt, std::clamp(v + d, 0.0, 1.0), 3); return true;
     case Pan: setValue(pt, std::clamp(v + d, -1.0, 1.0), 3); return true;
     case Send0: case Send1: setValue(pt, std::clamp(v + d, 0.0, 1.0), 3); return true;
-    // written when the wheel rests: each of them asks the engine for a new scene
-    case Width: setValue(pt, v + (std::fabs(d) < 0.01 ? (d > 0 ? 1 : -1) : d * 125), 1); break;
-    case Gain: setValue(pt, v + (std::fabs(d) < 0.01 ? (d > 0 ? 0.1 : -0.1) : d * 12.5), 1); break;
-    default: setValue(pt, bassOn() ? std::max(0.0, bassPos(bassHz()) + (d > 0 ? std::max(d, 0.02) : std::min(d, -0.02))) : d > 0 ? bassPos(50) : 0, 1);
+    case Width: setValue(pt, v + (std::fabs(d) < 0.01 ? (d > 0 ? 1 : -1) : d * 125), 3); return true;
+    case Gain: setValue(pt, v + (std::fabs(d) < 0.01 ? (d > 0 ? 0.1 : -0.1) : d * 12.5), 3); return true;
+    default:  // Bass mono, written when the wheel rests: it asks the engine for a new scene
+      setValue(pt, bassOn() ? std::max(0.0, bassPos(bassHz()) + (d > 0 ? std::max(d, 0.02) : std::min(d, -0.02))) : d > 0 ? bassPos(50) : 0, 1);
   }
   fLate = pt;
   fLateAt = now() + 0.3;
