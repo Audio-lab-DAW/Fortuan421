@@ -25,7 +25,7 @@ SkPaint stroke(SkColor col, float w) { SkPaint p = fill(col); p.setStyle(SkPaint
 }  // namespace
 
 SkColor morphColor(int i) {
-  static const SkColor c[] = {0xff4cc9f0, 0xfff2b35e, 0xffb583ff, 0xff6ee7b7, 0xffff7a7a};
+  static const SkColor c[] = {0xff4cc9f0, 0xfff2b35e, 0xffb583ff, 0xff6ee7b7, 0xffff7a7a};  // colour: each dot keeps its own in every theme, as the kinds of modulators do
   return c[std::clamp(i, 0, 4)];
 }
 
