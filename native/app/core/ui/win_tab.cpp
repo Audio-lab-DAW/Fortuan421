@@ -1,4 +1,4 @@
-// Fortuan Native (task WCN): the window pill (see win_tab.h).
+// Fortuan Native (task WCN): a window's title (see win_tab.h).
 #include "core/ui/win_tab.h"
 #include "core/ui/glass_windows.h"
 
@@ -22,37 +22,21 @@ float WinTab::firstHold = 1.6f;
 
 namespace {
 constexpr SkColor kRed = 0xffff6a6a;
-constexpr float kBox = 14, kGlyph = 18, kPad = 7, kFont = 10, kName = 11, kNameL = 3, kNameR = 6, kArrow = 9;
+constexpr float kBox = 14, kGlyph = 18, kPad = 4, kFont = 10, kName = 11, kNameL = 3, kNameR = 6, kArrow = 9;
 
 SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = solid(c); p.setStroke(true); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
 
-// A pill's shape (a box with half-round ends) from straight pieces. Skia draws a round rect's curve a little differently
-// when a redraw cuts through it, and such cuts happen here: a lit button on the pill (the Mixer's A and B) redraws a
-// little around itself, through its neighbours and the pill's end. A polygon is drawn the same however it is cut.
-SkPath pillOutline(const SkRect& q) {
-  const float rad = std::min(q.width(), q.height()) / 2;
-  constexpr int n = 12;
-  const SkPoint mid[4] = {{q.right() - rad, q.top() + rad}, {q.right() - rad, q.bottom() - rad}, {q.left() + rad, q.bottom() - rad}, {q.left() + rad, q.top() + rad}};
-  SkPathBuilder o;
-  for (int k = 0; k < 4; ++k)
-    for (int i = 0; i <= n; ++i) {
-      const float a = (float)((k - 1) * 1.5707963267948966 + i * 1.5707963267948966 / n);
-      const SkPoint at{mid[k].x() + rad * std::cos(a), mid[k].y() + rad * std::sin(a)};
-      if (k == 0 && i == 0) o.moveTo(at);
-      else o.lineTo(at);
-    }
-  o.close();
-  return o.detach();
-}
+// a small patch with the theme's corners
+void patch(SkCanvas* c, const SkRect& r, SkColor col) { const float k = ctlCorner(3); c->drawRRect(SkRRect::MakeRectXY(r, k, k), solid(col)); }
 
-class Piece : public Button {  // the gear, the X or a window's own button: only its sign, the pill is drawn by the tab
+class Piece : public Button {  // the gear, the X or a window's own button: only its sign, the ground is drawn by the tab
  public:
   enum Kind { Gear, Shut, Tool };
   Piece(Kind k, TabTool t) : Button("", std::move(t.run)), fKind(k), fT(std::move(t)) {
     fLabel->setHidden(true);
     glows = false;
-    outset = 0;
+    outset = 1;  // the line under a word that is on
     padding(0);
     tip = fT.tip;
     YGNodeStyleSetMinHeight(node(), 0);
@@ -68,27 +52,13 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
     if (fT.lit) fOn = fT.lit();
     SkColor ink = hovered() ? bright : th.lab;
-    if (fOn) ink = th.flat ? th.onAccent : mix(th.accent, bright, .45f);
-    const SkRect h = b.makeInset(1, .5f);  // a quiet patch under the pointer, a tinted one while on
-    if (fT.lamp) {  // a button of the light engine: the same face lit or not, so it never changes its size
-      // A lamp that goes on or off has what is around it drawn again (the light engine, Lit::kHalo). That area's side
-      // would run through the pill's round end, where what lies under the pill shows, and a round shape drawn in two
-      // parts is not the same to the last bit as one drawn whole. So the whole piece of the pill is drawn with it.
-      if (fLampWas != (int)fOn && window() && parent()) {
-        const SkRect seg = parent()->winRect(), me = winRect();
-        if (fLampWas >= 0 || fOn) window()->invalidateWin(SkRect::MakeLTRB(seg.left() - 1, me.top() - Lit::kHalo, seg.right() + 1, me.bottom() + Lit::kHalo));
-        fLampWas = (int)fOn;
-      }
-      Lit lit(this, c, x);
-      if (fOn) lit.lamp(h, fT.lamp);
-      lit.ready();
-      lit.button(h, {.on = fOn, .onColor = fT.lamp, .radius = h.height() / 2});
-      const float l = (.299f * SkColorGetR(fT.lamp) + .587f * SkColorGetG(fT.lamp) + .114f * SkColorGetB(fT.lamp)) / 255;
-      if (fOn) ink = l > .6f ? 0xff0b0c0f : SK_ColorWHITE;
-    } else if (fOn) c->drawPath(pillOutline(h), solid(th.flat ? th.accentFill : withAlpha(th.accent, .26f)));
-    if (hovered()) c->drawPath(pillOutline(h), solid(withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f)));
+    const bool word = fKind == Tool && !fT.icon && !fT.square && !fT.lamp;  // while on, a word has a line under it, a sign a filled square
+    if (fOn) ink = word ? bright : th.onAccent;
+    const SkRect h = b.makeInset(1, 0);
+    if (fOn && !word) patch(c, h, fT.lamp && !th.flat ? fT.lamp : th.accentFill);
+    if (hovered()) patch(c, h, withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
-    if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the pill, up = it is open
+    if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the title, up = it is open
       const bool open = fT.square();
       const float d = open ? -1.f : 1.f;
       const SkRect q = SkRect::MakeXYWH(mx - 6.5f, my - 6.5f, 13, 13);  // its square
@@ -109,6 +79,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
         s += "…";
       }
       const float w = utf8::width(f, s), x0 = mx - (w + (fT.arrow ? kArrow : 0)) / 2;
+      if (fOn && word) c->drawRect(SkRect::MakeLTRB(std::floor(x0), b.bottom() - 1, std::ceil(x0 + w), b.bottom() + 1), solid(th.accent));
       utf8::draw(c, s, x0, my + kFont * .36f, f, solid(ink));
       if (fT.arrow) {  // drawn: the fonts of the three systems draw ▾ in different widths
         const float ax = x0 + w + kArrow / 2 + 1;
@@ -143,8 +114,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
  private:
   Kind fKind;
   TabTool fT;
-  bool fBrief = false;  // the pill is short of room (WinTab::fit)
-  int fLampWas = -1;  // a lamp piece: lit at the last paint (-1 = not painted yet)
+  bool fBrief = false;  // the title is short of room (WinTab::fit)
 };
 
 float pt(YGValue v) { return v.unit == YGUnitPoint ? v.value : 0; }
@@ -156,12 +126,36 @@ float padOf(YGNodeRef n, std::initializer_list<YGEdge> edges) {  // the first of
   return 0;
 }
 
+// the name as the first thing in a window's row. A press on it is the window's (it moves), a right-click opens the menu
+class Lead : public View {
+ public:
+  explicit Lead(WinTab* t) : fTab(t) { setMeasured(); shrink(1); minWidth(24); YGNodeStyleSetMargin(node(), YGEdgeRight, 4); cursor = Cursor::Move; tip = t->tip; }
+  SkSize measure(float w, bool, float, bool) override {
+    const float n = fTab->leadWidth();
+    return {w > 0 ? std::min(n, w) : n, WinTab::kH};
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkFont f = x.text.inter(500, kName);
+    std::string s = labelCase(fTab->name());
+    const float room = std::min(bounds().width(), WinTab::kMaxName) + .5f;
+    if (utf8::width(f, s) > room) {
+      while (!s.empty() && utf8::width(f, s + "…") > room) utf8::pop(s);
+      s += "…";
+    }
+    utf8::draw(c, s, 0, bounds().centerY() + kName * .363f, f, solid(x.th.lab));
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override { return View::alive(fTab) && fTab->pointer(e, p); }
+
+ private:
+  WinTab* fTab;
+};
+
 class Quiet : public View {  // takes no press: the tab under it does
  public:
   bool hitSelf(SkPoint) const override { return false; }
 };
 
-// the name's place in its pill: as wide as the name
+// the name's place in its piece: as wide as the name
 class NameRoom : public View {
  public:
   explicit NameRoom(WinTab* t) : fTab(t) { setMeasured(); shrink(0); }
@@ -172,7 +166,7 @@ class NameRoom : public View {
   WinTab* fTab;
 };
 
-// stands at the right end of the window's first row, as wide as the part of an inside pill that hangs into the row
+// stands at the right end of the window's first row, as wide as what an inside title has at the right end
 class TabRoom : public View {
  public:
   TabRoom(WinTab* t, View* win) : fTab(t), fTop(win) { setMeasured(); shrink(0); YGNodeStyleSetMarginAuto(node(), YGEdgeLeft); }
@@ -184,7 +178,7 @@ class TabRoom : public View {
       top += padOf(v->node(), {YGEdgeTop, YGEdgeVertical, YGEdgeAll});
       if (v == fTop) break;
     }
-    return {std::max(0.f, fTab->fullWidth() + WinTab::kInset - right), std::max(0.f, WinTab::kH + WinTab::kInset - top)};
+    return {std::max(0.f, fTab->fullWidth() + WinTab::kInset - right), std::max(0.f, WinTab::kH - top)};
   }
 
  private:
@@ -251,23 +245,23 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
   row().alignItems(1).gap(kSplit);
   if (inside) {
     YGNodeStyleSetPosition(node(), YGEdgeTop, kInset);
-    height(kH);
-  } else {  // above the window's edge: it slides down behind the window, what is below the edge is cut off
+    gap(kInset);
+    fGear = alwaysOut ? 1.f : 0.f;
+  } else {  // set into the window's upper line
     YGNodeStyleSetPosition(node(), YGEdgeTop, -lift());
-    YGNodeStyleSetPosition(node(), YGEdgeLeft, kInset);
-    height(lift());
-    YGNodeStyleSetPadding(node(), YGEdgeBottom, kGap);
-    clips = true;
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, kEnds);
+    YGNodeStyleSetPosition(node(), YGEdgeRight, kEnds);
   }
-  outset = 0;
+  height(kH);
+  outset = 4;  // it sinks a little while it fades
   coversMeters = true;
   cursor = Cursor::Move;
   tip = "Drag to move the window · right-click for its menu";
   auto seg = [this] {
     View* s = add<Quiet>();
     s->row().alignItems(1).gap(0).height(kH);
-    YGNodeStyleSetPadding(s->node(), YGEdgeLeft, kPad);
-    YGNodeStyleSetPadding(s->node(), YGEdgeRight, kPad);
+    if (!fInside) YGNodeStyleSetPadding(s->node(), YGEdgeLeft, kPad);
+    if (!fInside) YGNodeStyleSetPadding(s->node(), YGEdgeRight, kPad);
     return s;
   };
   TabTool g, s;
@@ -275,7 +269,7 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
   g.tip = "Settings of this window";
   s.run = [this] { this->close(); };
   s.tip = "Close";
-  // inside: [its own buttons] [NAME gear X]. Outside, two pills at the two ends: [NAME] ......... [its own buttons] [gear X]
+  // inside: [its own buttons] [NAME gear X], the NAME mostly in the window's row (leadIn). In the line, two pieces at the two ends: [NAME] ......... [its own buttons] [gear X]
   if (inside) { fTools = seg(); fNameSeg = seg(); fBtnSeg = fNameSeg; }
   else {
     fNameSeg = seg();
@@ -283,7 +277,7 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
     fSide->setHidden(true);
     View* gap = add<Quiet>();
     gap->grow();
-    YGNodeStyleSetMargin(gap->node(), YGEdgeLeft, -kSplit);  // full pills: the two ends stand kSplit apart, like the pills beside each other
+    YGNodeStyleSetMargin(gap->node(), YGEdgeLeft, -kSplit);  // the two ends stand kSplit apart, like the pieces beside each other
     fTools = seg();
     fBtnSeg = seg();
   }
@@ -291,7 +285,25 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
   fNameRoom = fNameSeg->add<NameRoom>(this);
   gear = fBtnSeg->add<Piece>(Piece::Gear, std::move(g));
   shut = fBtnSeg->add<Piece>(Piece::Shut, std::move(s));
+  gear->alpha = fGear;
 }
+
+void WinTab::leadIn(View* row) {
+  lead = row->add<Lead>(this);
+  fNameRoom->setHidden(true);
+}
+
+float WinTab::leadWidth() const {
+  const std::string s = labelCase(fName);
+  return std::ceil(std::min(kMaxName, window() ? utf8::width(window()->text().inter(500, kName), s) : .62f * kName * (float)s.size()));
+}
+
+void WinTab::aboveLine() {
+  fHang = 0;
+  YGNodeStyleSetPosition(node(), YGEdgeTop, -up());
+}
+
+SkColor WinTab::groundOf(const Theme& th) const { return ground ? ground() : th.flat ? th.panel : th.panel2; }
 
 void WinTab::plain() {
   fPlain = true;
@@ -304,7 +316,9 @@ void WinTab::onlyX() {
   fOnlyX = true;
   gear->setHidden(true);
   fNameRoom->setHidden(true);
+  if (View::alive(lead)) lead->setHidden(true);
   tip = "Right-click for the window's menu";
+  YGNodeStyleSetPadding(fBtnSeg->node(), YGEdgeLeft, kNameR);  // the place for that
   if (View::alive(rowRoom)) rowRoom->relayout();
 }
 
@@ -314,7 +328,7 @@ void WinTab::stand() {
 }
 
 Button* WinTab::addSideTool(TabTool t) {
-  if (!fSide) return addTool(std::move(t));  // inside a window there is one row of pills
+  if (!fSide) return addTool(std::move(t));  // inside a window there is one row
   Button* b = fSide->add<Piece>(Piece::Tool, t);
   hold(b, fSide, std::move(t));
   fSide->setHidden(false);
@@ -398,8 +412,9 @@ int WinTab::lastStep() const {
 }
 
 float WinTab::needAt(int step, float name) const {
-  const bool named = !fOnlyX && !(nameGoes && step >= nameGoes);
-  float tools = 0, side = 0, w = 2 * kPad + (fPlain || fOnlyX ? 1 : 2) * kGlyph + (named ? name : 0);
+  const bool named = !fOnlyX && !lead && !(nameGoes && step >= nameGoes);
+  const float ends = fInside ? (fOnlyX ? kNameR : 0) : 2 * kPad, split = fInside ? kInset : kSplit;
+  float tools = 0, side = 0, w = ends + (fPlain || fOnlyX ? 1 : 2) * kGlyph + (named ? name : 0);
   bool gone = false;
   for (const Held& h : fHeld) {
     if (!out(h, step)) { gone = gone || (h.t.goes && !h.t.folds && (!h.t.there || h.t.there())); continue; }
@@ -407,9 +422,9 @@ float WinTab::needAt(int step, float name) const {
     (h.seg == fTools ? tools : h.seg == fSide ? side : w) += v;
   }
   if (gone) tools += kGlyph;
-  if (!fInside && named) w += 2 * kPad + kSplit;       // the name's own pill
-  if (tools > 0) w += tools + 2 * kPad + kSplit;
-  if (side > 0) w += side + 2 * kPad + kSplit;
+  if (!fInside && named) w += ends + split;  // the name's own piece
+  if (tools > 0) w += tools + ends + split;
+  if (side > 0) w += side + ends + split;
   return std::ceil(w);
 }
 
@@ -451,7 +466,14 @@ void WinTab::fit(float room) {
   if (const float w = nameWidth(); w != fNameWas) { fNameWas = w; fNameRoom->relayout(); invalidate(); }
 }
 
-void WinTab::laidOut() { if (!fInside) fit(bounds().width()); }  // what changes here is laid out on the same or the next frame
+void WinTab::laidOut() {  // what changes here is laid out on the same or the next frame
+  if (!fInside) { fit(bounds().width()); return; }
+  if (!lead || !View::alive(lead) || !parent()) return;  // in line with the name, wherever the window's row has it
+  const float k = parent()->winScale(), top = std::round(((lead->hidden() && View::alive(rowRoom) ? rowRoom : lead)->winRect().centerY() - parent()->winRect().top()) / std::max(.01f, k) - kH / 2);
+  if (std::fabs(top - pt(YGNodeStyleGetPosition(node(), YGEdgeTop))) < .5f) return;
+  YGNodeStyleSetPosition(node(), YGEdgeTop, top);
+  relayout();
+}
 
 std::vector<MenuItem> WinTab::moreItems() const {
   std::vector<MenuItem> m;
@@ -475,6 +497,7 @@ void WinTab::setName(const std::string& n) {
   refit();
   fNameRoom->relayout();
   if (View::alive(rowRoom)) rowRoom->relayout();  // the room in the first row follows
+  if (lead && View::alive(lead)) { lead->relayout(); lead->invalidate(); }
   invalidate();
 }
 
@@ -483,100 +506,108 @@ void WinTab::setShow(float s) {
   if (s == fShow) return;
   fShow = s;
   const float e = s * s * (3 - 2 * s);  // eased
-  scrollOff = {0, std::round((1 - e) * lift() * 2) / 2};
+  alpha = e;
+  scrollOff = {0, s > 0 ? std::round((1 - e) * 8) / 2 : 4 * kH};  // it sinks a little; once gone, its buttons are out of the pointer's way
   invalidate();
 }
 
-// ---- an outside pill comes out when the pointer is near the window's upper edge, and goes back behind the window after
+// ---- a title in the line comes when the pointer is near the window's upper edge, the gear inside a window when it is over it
 bool WinTab::nearPill(SkPoint p) const {
   if (!parent()) return false;
   const SkRect w = parent()->winRect();
-  const float edge = w.top() + (stands ? lift() : 0);  // the window's upper edge
-  return p.x() > w.left() - 16 && p.x() < w.right() + 16 && p.y() > edge - lift() - 18 && p.y() < edge + 30;
+  const float edge = w.top() + (stands ? up() : 0);  // the window's upper edge
+  return p.x() > w.left() - 16 && p.x() < w.right() + 16 && p.y() > edge - up() - 18 && p.y() < edge + 30;
+}
+
+bool WinTab::wanted(SkPoint p) const {
+  if (alwaysOut || (!fInside && stays)) return true;
+  if (!fInside) return nearPill(p);
+  const View* w = layer() ? layer() : parent();  // the whole window, also where the title is on its top bar
+  return w && w->winRect().contains(p.x(), p.y());
 }
 
 void WinTab::want(float s) {
   if (s == fWant) return;
   fWant = s;
   fLast = now();
-  animate();  // only while it slides (docs/perf/cpu-rules.md)
+  animate();  // only while it fades (docs/perf/cpu-rules.md)
 }
 
 void WinTab::pointerAt(SkPoint p) {
-  if (fInside || hidden()) return;
-  if (alwaysOut || stays || nearPill(p)) { fHideAt = -1; want(1); return; }
-  if (fWant > 0 && fHideAt < 0) { fHideAt = now() + .4; wakeAt(fHideAt); }
+  if (fInside && gear->hidden()) return;
+  for (const View* v = this; v; v = v->parent()) if (v->hidden()) return;  // its window is away: nothing to bring out
+  if (wanted(p)) { fHideAt = -1; want(1); return; }
+  if (fWant > 0 && fHideAt < 0) { fHideAt = now() + (fInside ? .1 : .4); wakeAt(fHideAt); }
 }
 
 void WinTab::wake(double t) {
   if (fHideAt < 0 || t < fHideAt - .01 || !window()) return;
-  if (alwaysOut || stays || nearPill(window()->pointerPos())) { fHideAt = -1; return; }
+  if (wanted(window()->pointerPos())) { fHideAt = -1; want(1); return; }
   if (window()->menuOpen(this)) { fHideAt = t + .4; wakeAt(fHideAt); return; }  // its menu is open: it waits
   fHideAt = -1;
   want(0);
 }
 
 bool WinTab::tick(double t) {
-  const float step = (float)std::clamp(t - fLast, 0., .05) / .14f;
+  const float step = (float)std::clamp(t - fLast, 0., .05) / (fInside ? .12f : .14f), is = fInside ? fGear : fShow;
   fLast = t;
-  setShow(fWant > fShow ? std::min(fWant, fShow + step) : std::max(fWant, fShow - step));
-  return fShow != fWant;
+  const float to = fWant > is ? std::min(fWant, is + step) : std::max(fWant, is - step);
+  if (!fInside) setShow(to);
+  else if (to != fGear) { fGear = gear->alpha = to; gear->invalidate(); }
+  return to != fWant;
 }
 
-bool WinTab::hitSelf(SkPoint p) const {  // the pills take the pointer, not what is between them
+bool WinTab::hitSelf(SkPoint p) const {  // the pieces take the pointer, not what is between them
   if (fShow < .5f) return false;
   for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg})
     if (s && !s->hidden() && s->frame().contains(p.x(), p.y())) return true;
   return false;
 }
 
+void WinTab::cutLine(SkCanvas* c) const {
+  if (fInside || fShow <= 0 || hidden()) return;
+  for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg})
+    if (s && !s->hidden()) c->clipRect(s->frame().makeOffset(frame().left(), frame().top() + scrollOff.y()), SkClipOp::kDifference);
+}
+
 void WinTab::covers(std::vector<SkRRect>& out) const {
   if (fShow <= 0 || hidden()) return;
   const SkRect w = winRect();
-  const float k = winScale(), q = kH / 2 * 0.85f * k;
+  const float k = winScale();
   const View* last = nullptr;
   for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg}) {
     if (!s || s == last || s->hidden()) continue;
     last = s;
-    SkRect r = s->frame().makeOffset(0, fInside ? 0 : scrollOff.y());
-    r = SkRect::MakeLTRB(w.left() + r.left() * k, w.top() + r.top() * k, w.left() + r.right() * k, w.top() + r.bottom() * k);
-    if (!fInside && !r.intersect(w)) continue;  // the part that is behind the window is not there
-    if (r.height() > 2) out.push_back(SkRRect::MakeRectXY(r, q, q));
+    const SkRect r = s->frame().makeOffset(0, scrollOff.y());
+    out.push_back(SkRRect::MakeRect(SkRect::MakeLTRB(w.left() + r.left() * k, w.top() + r.top() * k, w.left() + r.right() * k, w.top() + r.bottom() * k)));
   }
 }
 
 void WinTab::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  if (!fInside && window()) {
+  if (window() && !fSeen) {
+    fSeen = true;
     window()->watchPointer(this);
-    if (!fSeen) {  // a new window shows its pill for a moment, then it goes behind the window
-      fSeen = true;
-      if (!alwaysOut && !stays) { fHideAt = now() + firstHold; wakeAt(fHideAt); }
+    if (fInside) {  // the gear comes with the pointer
+      fWant = fGear;
+      if (!alwaysOut) { fHideAt = now(); wakeAt(fHideAt); }
+    } else if (!alwaysOut && !stays) { fHideAt = now() + firstHold; wakeAt(fHideAt); }  // a new window shows its title for a moment
+  }
+  if (!fInside || fPlain) {  // its pieces on the window's ground: they interrupt the line under them
+    const float k = ctlCorner(3);
+    const SkColor g = groundOf(th);
+    const View* last = nullptr;
+    for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg}) {
+      if (!s || s == last || s->hidden()) continue;
+      last = s;
+      const SkRect r = s->frame().makeOffset(0, scrollOff.y()).makeOutset(fInside ? kPad : 0, 0);
+      c->drawRect(r.makeInset(k, 0), solid(g));  // a box first: the layout check takes it as covering what lies under it
+      c->drawRRect(SkRRect::MakeRectXY(r, k, k), solid(g));
     }
   }
-  if (fShow <= 0) return;
-  c->save();
-  if (!fInside) {
-    c->clipRect(bounds());
-    c->translate(0, scrollOff.y());
-  }
-  const SkColor face = th.flat ? th.strip : th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f);
-  const SkColor rim = th.flat ? th.tipEdge : withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f);
-  const View* last = nullptr;
-  for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg}) {
-    if (!s || s == last || s->hidden()) continue;
-    last = s;
-    const SkRect r = s->frame();
-    // The middle is a box first, which is what the layout check takes as covering what lies under the pill; the round
-    // ends come with the outline (pillOutline above).
-    if (r.width() > kH) c->drawRect(SkRect::MakeLTRB(r.left() + kH / 2, r.top(), r.right() - kH / 2, r.bottom()), solid(face));
-    c->drawPath(pillOutline(r), solid(face));
-    c->drawPath(pillOutline(r.makeInset(.5f, .5f)), line(rim, 1));
-  }
-  if (fOnlyX || fNameSeg->hidden()) { c->restore(); return; }
-  const SkRect N = fNameRoom->frame().makeOffset(fNameSeg->frame().left(), fNameSeg->frame().top());
-  utf8::draw(c, shown(nullptr), N.left() + kNameL, N.centerY() + kName * .363f, x.text.inter(600, kName), solid(hovered() ? th.ink : th.lab));
-  c->restore();
+  if (fOnlyX || lead || fNameSeg->hidden()) return;
+  const SkRect N = fNameRoom->frame().makeOffset(fNameSeg->frame().left(), fNameSeg->frame().top() + scrollOff.y());
+  utf8::draw(c, shown(nullptr), N.left() + kNameL, N.centerY() + kName * .363f, x.text.inter(600, kName), solid(fInside ? th.lab : th.ink));
 }
 
 void WinTab::settings(SkPoint at) {
@@ -627,13 +658,26 @@ WinTab* put(View* win, View* row, bool inside, const std::string& name, std::fun
   WinTab* t = win->add<WinTab>(name, std::move(close), std::move(own), inside);
   if (const std::string g = glassIdOf(name); !g.empty()) win->setGlass(g);
   if (win->winId.empty() && win->describe().empty()) win->winId = name;  // its remembered place keeps the name it had
-  win->setCornerRadius(kWindowCorner);  // every window has the theme's window corner on all four corners (the pill's curve unless the theme names another)
+  win->setCornerRadius(kWindowCorner);  // every window has the theme's window corner on all four corners
   if (inside) {
-    if (row) t->rowRoom = row->add<TabRoom>(t, win);
+    t->leadIn(row ? row : win);
+    if (row) {
+      std::vector<View*> order{t->lead};
+      for (const auto& k : row->children()) if (k.get() != t->lead) order.push_back(k.get());
+      row->orderChildren(order);
+      t->rowRoom = row->add<TabRoom>(t, win);
+    } else {
+      const float left = padOf(win->node(), {YGEdgeLeft, YGEdgeHorizontal, YGEdgeAll});
+      YGNodeStyleSetPositionType(t->lead->node(), YGPositionTypeAbsolute);
+      YGNodeStyleSetPosition(t->lead->node(), YGEdgeLeft, left > 0 ? left : 12);
+      YGNodeStyleSetPosition(t->lead->node(), YGEdgeTop, 2 * WinTab::kInset);
+    }
   } else {
     win->ear = t;
-    win->headRoom = WinTab::lift() + 2;
-    win->outset = std::max(win->outset, WinTab::lift() + 4);
+    win->headRoom = WinTab::kH + 2;
+    if (const float top = padOf(win->node(), {YGEdgeTop, YGEdgeVertical, YGEdgeAll}); top > 0 && top < WinTab::kHang + 7)
+      YGNodeStyleSetPadding(win->node(), YGEdgeTop, WinTab::kHang + 7);  // the title hangs into the window: its content keeps clear of it
+    win->outset = std::max(win->outset, WinTab::kH + 4);
   }
   return t;
 }
@@ -645,17 +689,6 @@ WinTab* addWinTab(View* win, View* row, const std::string& name, std::function<v
 
 WinTab* addFloatPill(View* win, const std::string& name, std::function<void()> close, std::function<std::vector<MenuItem>()> own) {
   return put(win, nullptr, false, name, std::move(close), std::move(own));
-}
-
-void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r) {
-  const float q = r.height() / 2;
-  if (th.flat) {
-    c->drawRRect(SkRRect::MakeRectXY(r, q, q), solid(th.strip));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), q, q), line(th.tipEdge, 1));
-    return;
-  }
-  c->drawRRect(SkRRect::MakeRectXY(r, q, q), solid(th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), q, q), line(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f), 1));
 }
 
 PillButton::PillButton(std::string name, std::function<void()> click, bool arrow) : Button("", std::move(click)), fName(std::move(name)), fArrow(arrow) {
@@ -703,9 +736,8 @@ void PillButton::paint(SkCanvas* c, const Ctx& x) {
     if (const float w = wide(&x.text); std::fabs(w - bounds().width()) > .5f) { width(w); relayout(); }
   }
   const SkRect b = bounds();
-  drawPillFace(c, th, b);
   const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
-  if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), b.height() / 2, b.height() / 2), solid(withAlpha(bright, fPressed ? .16f : .08f)));
+  if (hovered()) patch(c, b, withAlpha(bright, fPressed ? .16f : .08f));
   const SkColor ink = hovered() ? bright : th.lab;
   utf8::draw(c, labelCase(fName), b.left() + kPad + kNameL, b.centerY() + kName * .363f, x.text.inter(600, kName), solid(ink));
   if (!fArrow) return;

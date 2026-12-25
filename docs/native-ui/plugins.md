@@ -43,13 +43,13 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
   (the plug-in's own resize) or scaling. Kept per plug-in name in the pref `plugwin.looks`, and the scale per song (`zm`).
   Mac: the view is shown scaled by its parent (`plugUiZoom`); Windows: `PluginInstance::scaleEditor` (VST3 content scale,
   CLAP set_scale; one that has neither says so). A drag sends one request at a time (`EditorFrame::ask`).
-- `EditorFrame`: the in-app window. It has no header of its own (Ilja, 23 Dec 2026): its name, gear and X are the two
-  pills that float above its upper edge (`addFloatPill`) and go behind it while the pointer is away; the strip under the
+- `EditorFrame`: the in-app window. It has no header of its own (Ilja, 23 Dec 2026): its name, gear and X
+  stand on its upper edge (`addFloatPill`, `aboveLine`) and fade while the pointer is away; the strip under the
   plug-in moves it and its corner resizes or scales. The
   plug-in's view is a borderless panel the engine puts over the frame's black hole: `Host::screenPoint` gives the screen
   place (Mac points top-left of the main screen, Windows pixels); `place()` sends `frame` only when the place changed
   (layout, layer move, `AppCore::windowMoved` from windowDidMove / WM_MOVE).
-- The top of the window: three pills (`WinTab::addSideTool`): the name; on/off (`Song::plugOn`, `setPlugOn`) with the
+- The top of the window: three pieces (`WinTab::addSideTool`): the name; on/off (`Song::plugOn`, `setPlugOn`) with the
   preset arrows and list of a plug-in that has presets (they come when its face is read); gear and X.
 - Opening (Ilja, 23 Dec 2026; core/plug_keep.cpp, "a plug-in's window and its device"): the device's picture shows the
   plug-in (`drawPlugPic`) and is the door (`PlugDoor` in devices/panel.cpp: a click opens, the next closes, an accent rim

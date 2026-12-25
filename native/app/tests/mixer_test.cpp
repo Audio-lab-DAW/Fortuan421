@@ -2280,7 +2280,7 @@ int main(int argc, char** argv) {
       };
       // made 150 points taller than the room above the devices: it is not fitted back above them
       const SkRect f0 = M->frame();
-      const float h0 = f0.height(), body0 = h0 - M->tabRect().height();
+      const float h0 = f0.height(), body0 = M->panelHeight();
       M->setPlace(f0.left(), f0.top(), 0, body0 + std::max(0.f, app.devicesDock()->winRect().top() - M->winRect().bottom()) + 150);
       settle(0.3);
       SkRect o = M->winRect();

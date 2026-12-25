@@ -388,10 +388,10 @@ void looks(App& a) {
     a.app->pointer({PointerEvent::Up, from.x() + by.x(), from.y() + by.y(), 0, 1, 0});
     a.settle(.3);
   };
-  auto grip = [&] { const SkRect g = pill->gear->winRect(); return SkPoint{g.left() - 12, g.centerY()}; };
+  auto grip = [&] { const SkRect g = pill->lead->winRect(); return SkPoint{g.centerX(), g.centerY()}; };  // its name
   drag(grip(), {-60, 40});
   const SkRect r1 = w->winRect();
-  check(std::fabs(r1.left() - r0.left() + 60) < 2 && std::fabs(r1.top() - r0.top() - 40) < 2, "its pill moves it");
+  check(std::fabs(r1.left() - r0.left() + 60) < 2 && std::fabs(r1.top() - r0.top() - 40) < 2, "its name moves it");
   drag({r1.right() - 6, r1.bottom() - 6}, {-120, 60});
   check(std::fabs(w->winRect().width() - r1.width() + 120) < 2 && std::fabs(w->winRect().height() - r1.height() - 60) < 2, "its corner gives it another size");
   a.press("Presets");
@@ -412,7 +412,7 @@ void looks(App& a) {
   check(a.dock()->browserOpen() && !a.dock()->browserFloats() && B->parent() == a.dock(), "its button puts it back above the devices");
   const float top = B->winRect().top();
   drag(grip(), {-200, -200});
-  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().top() < top - 100, "dragged by its pill it comes out of the dock");
+  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().top() < top - 100, "dragged by its name it comes out of the dock");
   a.png("31-pulled-out.png");
   a.press("Own window");
   a.settle();

@@ -255,9 +255,9 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   guard, Fit, VCA, snapshots, routing, mono loss and copy A/B are in the ⚙ menu only.
 - **Lit buttons** in the Mixer (M, S, record, Mono, Dim, L/R, A and B on the pill) get half the app's glow
   (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
-- **The pill** (`WinTab`): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
+- **The title** (`WinTab`, set into the window's upper line since 25 Dec 2026): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
   Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
-  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus, Stage)
+  The Mixer's title never hides (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus, Stage)
   stands beside the name, see "The Focus view"; the compare arrow, Ref and the history are described with part 3.
 - **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
   curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
@@ -470,11 +470,8 @@ marks and 6.11 ms without, a fader drag frame 6.35 and 6.38 ms, a full redraw 42
 that can be measured; the notes, the history and the compare bar draw only when they change. Not measured against a build
 of part 2 on the same machine (part 2's own numbers, 3.0 / 3.3 / 25 ms, come from another one).
 
-A lamp on a window's pill (A and B here): when it goes on or off, its whole piece of the pill is drawn again, not only the
-lamp and the light engine's reach (`Piece::paint` in `core/ui/win_tab.cpp`). The side of the smaller area ran through the
-pill's round end, where the arrangement's tool pill shows under it, and Skia does not draw a round shape cut in two the same
-to the last bit as one drawn whole (arrange_test, "with the Mixer open too"). For the same reason the pills are drawn from
-straight pieces (`pillOutline`).
+A and B in the window's title are plain filled squares while on (since 25 Dec 2026): they shine on nothing, so only they are
+drawn again when they change.
 
 ## Live effect signs (24 Dec 2026, Mixer redesign part 4)
 
