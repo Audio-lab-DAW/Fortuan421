@@ -13,6 +13,11 @@
 //   Drift   the trails sink or rise while they die away
 //   Wind    every grain moved by as many Hz, whole, with its phase running on at the new place; what would fall below 20 Hz is gone
 //   Landslide  the grains change places until the strongest lies lowest; each one slides to its place in its own time
+//   Glitter (after Ilja's first marks, 25 Dec 2026) the held grains stop humming and flash up one after another, on the song's beat:
+//           a short plucked tone each, three at a time and five on a beat, never the same one twice within four steps, as loud as its
+//           grain was in proportion, at its own pitch or the nearest note in key. The trails fade as Glitter comes up
+//   Width   every trail and every flash has its own place between left and right
+//   Keep lows  below it the sound itself passes
 //   Hits    how much of the sound's own hits stands in front of the sand
 // With all of it at rest the sound comes back as it was (the lumps lie where they were, and add up to it).
 // Late by 64 ms, "quick" 32 ms. Real-time rules: process() does not allocate or lock.
@@ -26,6 +31,7 @@
 #include "../../dsp/al_fft.h"
 #include "../../dsp/al_loudness.h"
 #include "device.h"
+#include "song_notes.h"
 #include "spectral_kit.h"
 
 namespace al {
@@ -44,7 +50,7 @@ inline double angle(double y, double x) {   // atan2 to 2e-6
 }
 
 struct Dune : Processor {
-    static constexpr int kMax = 1024, kTrail = 256, kRidge = 48;
+    static constexpr int kMax = 1024, kTrail = 256, kRidge = 48, kSparks = 40;
     RenderContext& ctx; double sr;
     int V = 4096, W = 2048, H = 512, NV = 2048, S = 1024, lat = 3072, M = 0;   // window that is read, that is laid, hop, bins, how much earlier the first begins, delay, ring
     dsp::ComplexFft<float> fft; std::vector<float> winV, outV, aR, aI, yR, yI, lr, li, rr, ri, P, blk, rnd, uR, uI, vR, vI, dec; double decT = -1, decD = -1; std::vector<double> run;
@@ -53,10 +59,13 @@ struct Dune : Processor {
     struct Grain {
         double f = 0, out = 0, hf = 0, ph = 0, turn = 0;   // where it is and where it is laid (bins); where it was at its loudest: there its own tone stands, and that tone's phase; how far its lump is turned
         float l = 0, r = 0, pan = 0, hl = 0, hr = 0, gate = 0, tone = 0;   // the live line left and right; what is held; its gate; how much of its own tone sounds
-        int a = 0, b = 0, p = 0; bool live = false, open = false; bool had = false; float rank = 0; int place = -1; double back = 0, in = 0; bool fresh = false;   // its lump; the phase between right and left; its own phase as it came in; it is as loud as ever
+        int a = 0, b = 0, p = 0; bool live = false, open = false; bool had = false; float rank = 0; int place = -1; long long lit = -100; double back = 0, in = 0; bool fresh = false;   // its lump; the phase between right and left; its own phase as it came in; it is as loud as ever
     };
     std::vector<Grain> g, was; int n = 0, nWas = 0; std::vector<int> order, byF; std::vector<double> places; double windTurn = 0;
     spk::Hits hitF; struct Hit { long long at, told; } hits[8]; int hitN = 0; double hitG = 0, wetG = 1;
+    // a flash: a plucked tone, five partials that turn and die away
+    static constexpr int kParts = 5; struct Spark { float c[kParts] = {}, s[kParts] = {}, rc[kParts] = {}, rs[kParts] = {}, l = 0, r = 0; int age = 0, wait = 0; bool on = false; }; std::vector<float> tmp; float glitWas = 0, attack = .01f; Spark sparks[kSparks]; SongNotes notes; long long step = -1; uint32_t seed = 1; double beatNow = 0, bps = 0; int sparkN = 0;
+    double glit = 0, glitS = 0, width = 0, keep = 0, pitch = 0, every = .25; bool inKey = false;
     // settings
     double sift = 0, trails = 0, wind = 0, slide = 0, drift = 0, damp = 0, hit = 0, mix = 1; bool hold = false; int lastPv = -1;
     double windS = 0, slideS = 0, siftS = 0, mixS = 1, hitS = 0, sm = 0; double apart = 0, level = 1, eIn = 0, eOut = 0, sec = 0, inPk = 0, cap = 1, capTo = 1, capStep = 0; float hopPk[8] = {};   // as loud as what comes in, in the long run
@@ -67,7 +76,8 @@ struct Dune : Processor {
     static double num(const Params& p, const char* k, double d) { const double x = p.num(k); return std::isfinite(x) ? x : d; }
     int lookAhead() const override { return lat; }
     bool runsOnSilence() const override { return true; }
-    double tailSleepSec() const override { return hold || trails >= .995 ? 0 : 1 + 1.3 * seconds(); }
+    double tailSleepSec() const override { return hold || trails >= .995 ? 0 : 1 + 1.3 * held() + (glit > 0 ? 2 : 0); }
+    double held() const { return glit > 0 ? std::max(seconds(), .8) : seconds(); }   // glitter needs something to pick from
     double seconds() const { return trails <= 0 ? 0 : .12 * std::pow(250.0, trails); }   // to -60 dB: 0.12 to 30 s
 
     void ready() override {
@@ -79,12 +89,14 @@ struct Dune : Processor {
         g.resize((size_t)(kMax + kTrail)); was = g; order.resize(g.size()); byF = order; places.resize(g.size());
         hitF.init(sr); for (Hit& h : hits) h = {-1000000000, 0}; sm = 1 - std::exp(-1 / (.02 * sr)); for (dsp::Biquad* k : {kA, kA + 2, kB, kB + 2}) dsp::kWeighting(sr, k[0], k[1]);
         for (int k = 0; k <= NV; k++) { const double f = std::max(1.0, k * sr / V), q = f * f; const double w = 148693636.0 * q * q / ((q + 424.36) * std::sqrt((q + 11599.29) * (q + 544496.41)) * (q + 148693636.0)); ear[k] = (float)std::sqrt(w + .02); }   // the ear's weight, a gentle one
-        apply(true);
+        tmp.assign((size_t)H, 0.f); attack = (float)(1 / (.0015 * sr)); apply(true);
     }
     void apply(bool first = false) {
         lastPv = pv; auto pct = [&](const char* k, double d) { return cl(num(p, k, d), 0, 100) / 100; };
-        sift = pct("sift", 0); trails = pct("trails", 0); slide = pct("slide", 0); hit = pct("hits", 0); damp = pct("damp", 30); mix = pct("mix", 100); wind = cl(num(p, "wind", 0), -800, 800); drift = cl(num(p, "drift", 0), -12, 12); hold = p.truthy("hold");
-        if (first) { siftS = sift; slideS = slide; windS = wind; mixS = mix; hitS = hit; }
+        sift = pct("sift", 0); trails = pct("trails", 0); slide = pct("slide", 0); hit = pct("hits", 0); damp = pct("damp", 30); mix = pct("mix", 100); glit = pct("glit", 0); width = pct("width", 0); keep = cl(num(p, "keep", 0), 0, 600); pitch = cl(num(p, "pitch", 0), -24, 24); inKey = p.orStr("tune", "off") == "key"; notes.read(p);
+        { const std::string b = p.orStr("beat", "1/16"); every = b == "1/32" ? .125 : b == "1/24" ? 1 / 6. : b == "1/12" ? 1 / 3. : b == "1/8" ? .5 : b == "1/4" ? 1 : .25; }
+        wind = cl(num(p, "wind", 0), -800, 800); drift = cl(num(p, "drift", 0), -12, 12); hold = p.truthy("hold");
+        if (first) { siftS = sift; slideS = slide; windS = wind; mixS = mix; hitS = hit; glitS = glit; }
     }
 
     // ---- one frame
@@ -93,7 +105,7 @@ struct Dune : Processor {
         const int mask = M - 1; const long long s0 = now - V; const double adv = 2 * kPi * H / V, dt = H / sr;
         for (int i = 0; i < V; i++) { const size_t w = (size_t)((s0 + i) & mask), c = (size_t)i; aR[c] = inL[w] * winV[c]; aI[c] = inR[w] * winV[c]; }
         const double fs = 1 - std::exp(-dt / .025); auto go = [&](double& s, double t) { s += (t - s) * fs; if (std::fabs(t - s) < 1e-4) s = t; };
-        go(siftS, sift); go(slideS, slide); go(windS, wind);
+        go(siftS, sift); go(glitS, glit); go(slideS, slide); go(windS, wind);
         fft.run(aR.data(), aI.data(), false); const float nn = 2.f / (float)V;   // a full-scale sine is a line of 1
         for (int k = 0; k <= NV; k++) { const size_t c = (size_t)k, q = k ? (size_t)(V - k) : 0; const float s = (k & 1 ? -.5f : .5f) * nn * 2; lr[c] = s * (aR[c] + aR[q]); li[c] = s * (aI[c] - aI[q]); rr[c] = s * (aI[c] + aI[q]); ri[c] = s * (aR[q] - aR[c]); P[c] = .5f * (lr[c] * lr[c] + li[c] * li[c] + rr[c] * rr[c] + ri[c] * ri[c]); }
         run[0] = 0; for (int k = 0; k <= NV; k++) run[(size_t)k + 1] = run[(size_t)k] + P[(size_t)k];
@@ -108,7 +120,7 @@ struct Dune : Processor {
         const int live = n; for (int i = 0, w = 0; i < live; i++) meet(g[(size_t)i], w, adv);
         choose(live, dt);
         // what goes on after its line: every grain of before that no line took over
-        const double t60 = seconds(); int c0 = 0; auto high = [&](int a) { return was[(size_t)a].hl + was[(size_t)a].hr; };
+        const double t60 = held(); int c0 = 0; auto high = [&](int a) { return was[(size_t)a].hl + was[(size_t)a].hr; };
         for (int i = 0; i < nWas; i++) if (was[(size_t)i].p >= 0 && high(i) > 4e-5f) order[(size_t)c0++] = i;
         if (c0 > kTrail) { std::nth_element(order.begin(), order.begin() + kTrail, order.begin() + c0, [&](int a, int b) { return high(a) > high(b); }); c0 = kTrail; }
         for (int i = 0; i < c0 && n < (int)g.size(); i++) { Grain& t = g[(size_t)n++]; t = was[(size_t)order[(size_t)i]]; t.live = false; t.open = true; t.l = t.r = 0; t.out += t.hf - t.f; t.f = t.hf; }
@@ -119,8 +131,10 @@ struct Dune : Processor {
         for (int i = 0; i < n; i++) {
             Grain& o = g[(size_t)i]; const double d = o.out - o.f; if (o.out < 20 * V / sr || o.out > NV - 6) { if (!(still && o.live)) continue; }
             if (o.live) { if (o.gate > 1e-4f) put(o, d, windTurn + o.turn, o.gate); }
-            if (o.tone > 5e-4f && o.hl + o.hr > 3e-6f) tone(o, o.hf + d, o.tone);
+            if (o.tone > 5e-4f && o.hl + o.hr > 3e-6f && glitS < 1) tone(o, o.hf + d, o.tone * (1 - glitS));
         }
+        if (glitS > 0 || sparkN > 0) glitter(s0 + S + H, dt);   // one hop ahead, so the peak keeper below sees a flash before it is heard
+        if (keep > 0) { const double kb = keep * V / sr, un1 = lowShare() / std::max(.25, level); for (int k = 0; k < kb + 2; k++) { const float w = (float)cl((kb + 1.5 - k) / 3, 0, 1), y = 1 - w, z = (float)(w * un1); const size_t c = (size_t)k; uR[c] = uR[c] * y + lr[c] * z; uI[c] = uI[c] * y + li[c] * z; vR[c] = vR[c] * y + rr[c] * z; vI[c] = vI[c] * y + ri[c] * z; } }
         yR[0] = yI[0] = yR[(size_t)NV] = yI[(size_t)NV] = 0; const float un = .5f * (float)V * .5f;
         for (int k = 0; k < NV; k++) { const size_t c = (size_t)k, z = (size_t)(V - k); const float s = (k & 1 ? -un : un), a = uR[c] * s, b = uI[c] * s, x = vR[c] * s, y = vI[c] * s; if (!k) { yR[0] = a; yI[0] = x; continue; } yR[c] = a - y; yI[c] = b + x; yR[z] = a + y; yI[z] = x - b; }
         fft.run(yR.data(), yI.data(), true);
@@ -139,10 +153,15 @@ struct Dune : Processor {
         for (int k = std::max(0, w - 2); k <= std::min(nWas - 1, w + 2); k++) if (old(k).p >= 0) { const double d = std::fabs(old(k).f - o.f) + (old(k).live ? 0 : .6); if (d < bd) { bd = d; best = k; } }
         if (best >= 0) {
             Grain& b = old(best); if (b.live) { const double f = o.p + wrap(here - b.in - adv * o.p) / adv; if (std::fabs(f - o.f) < .4) o.f = f; }
-            o.gate = b.gate; o.open = b.open; o.rank = b.rank; o.out = o.f + (b.out - b.f); o.hl = b.hl; o.hr = b.hr; o.turn = b.turn; o.tone = b.tone; o.ph = b.ph; o.hf = b.hf; o.had = true; b.p = -1;
+            o.gate = b.gate; o.open = b.open; o.rank = b.rank; o.out = o.f + (b.out - b.f); o.hl = b.hl; o.hr = b.hr; o.turn = b.turn; o.tone = b.tone; o.ph = b.ph; o.hf = b.hf; o.pan = b.pan; o.lit = b.lit; o.had = true; b.p = -1;
         }
+        else o.pan = chance() * 2 - 1;
         o.in = here;
     }
+    // what the lows and the hits need so that the balance of Mix (below) leaves them as loud as they came in
+    double balance() const { return mixS == 1 || mixS == 0 || apart == 0 ? 1 : 1 + apart * (1 / std::sqrt(mixS * mixS + (1 - mixS) * (1 - mixS)) - 1); }
+    double lowShare() const { const double c = balance(); return c == 1 || mixS < .02 ? 1 : (1 / c - (1 - mixS)) / mixS; }
+    float chance() { seed = seed * 1664525u + 1013904223u; return (float)(seed >> 8) / 16777216.f; }
     double windBins() const { return windS * V / sr; }
     // which grains may sound. Each line's block (three bins over the last 40 ms) is set against what lies around it (+-0.5 kHz over
     // 130 ms), and what does not stand out is taken down in proportion, not cut: block thresholding (Yu, Mallat and Bacry, 2008).
@@ -205,8 +224,48 @@ struct Dune : Processor {
         auto at = [&](const std::vector<float>& x, int q) { const float* z = &x[(size_t)(q - 1)]; return w0 * z[0] + w1 * z[1] + w2 * z[2] + w3 * z[3]; };
         for (int k = a; k < b; k++) { const int q = k + di; const float x = at(lr, q), y = at(li, q), z = at(rr, q), w = at(ri, q); uR[(size_t)k] += c * x - e * y; uI[(size_t)k] += e * x + c * y; vR[(size_t)k] += c * z - e * w; vI[(size_t)k] += e * z + c * w; }
     }
+    // the flashes: at every step the ones that stand out among the held grains, with luck, but none again so soon. They are laid
+    // sample by sample, not in the frames, so each one starts on its beat and with an edge
+    void glitter(long long from, double dt) {
+        const double b0 = beatNow - (double)(now - from) * bps; const long long st = (long long)std::floor((b0 + H * bps) / every - 1e-9);
+        if (st < step || st > step + 8) { for (int i = 0; i < n; i++) g[(size_t)i].lit = st - 100; step = st - 1; }   // the song was moved, or it begins
+        if (st > step) { step = st; const double at = ((double)st * every - b0) / bps; if (glitS > .01) flash(st, (int)cl(std::lround(at), 0, H - 1)); }
+        const int mask = M - 1; sparkN = 0; const float g0 = glitWas, g1 = (float)(glitS / std::max(.25, level)); glitWas = g1;
+        for (Spark& x : sparks) if (x.on) {
+            float top = 0;
+            for (int h = 0; h < kParts; h++) {
+                float c = x.c[h], d = x.s[h]; const float rc = x.rc[h], rs_ = x.rs[h]; if (rc == 0 && rs_ == 0) continue;
+                for (int i = x.wait; i < H; i++) { const float e = c * rc - d * rs_; d = c * rs_ + d * rc; c = e; tmp[(size_t)i] += d; }
+                const float e = c * c + d * d; if (e < 1e-8f) x.rc[h] = x.rs[h] = 0; x.c[h] = c; x.s[h] = d; top = std::max(top, e);
+            }
+            for (int i = x.wait; i < H; i++) { const float v = tmp[(size_t)i] * (g0 + (g1 - g0) * (float)i / (float)H) * std::min(1.f, (float)(++x.age) * attack); tmp[(size_t)i] = 0; const size_t w = (size_t)((from + i) & mask); oL_[w] += v * x.l; oR_[w] += v * x.r; }
+            x.wait = 0; if (top < 1e-8f) x.on = false; else sparkN++;
+        }
+        (void)dt;
+    }
+    void flash(long long st, int wait) {
+        seed = (uint32_t)(st & 31) * 2654435761u + 77u; chance(); const double b = (double)st * every; const bool on = std::fabs(b - std::round(b)) < 1e-6;
+        auto of = [&](const Grain& o) { return std::sqrt(o.hl * o.hl + o.hr * o.hr) * ear[(int)cl(o.f, 0, NV)]; }; const double lo = std::max(keep, 90.0) * V / sr, hi = 7000 * V / sr;
+        float mx = 0; for (int i = 0; i < n; i++) if (g[(size_t)i].f > lo && g[(size_t)i].f < hi) mx = std::max(mx, of(g[(size_t)i]));
+        if (mx < 2e-4f) return;
+        const uint16_t in = inKey ? notes.at(b) : 0xFFF; double had[5]; int got = 0; const int many = on ? 5 : 3;
+        for (int i = 0; i < n; i++) { Grain& o = g[(size_t)i]; const float v = of(o); o.rank = o.f > lo && o.f < hi && v > mx * .004f ? ln(v / mx) * .5f + 2.2f * chance() - (st - o.lit < 4 ? 5 : 0) : -1e9f; }
+        for (int tries = 0; got < many && tries < 24; tries++) {
+            int best = -1; for (int i = 0; i < n; i++) if (g[(size_t)i].rank > -1e8f && (best < 0 || g[(size_t)i].rank > g[(size_t)best].rank)) best = i;
+            if (best < 0) break;
+            Grain& o = g[(size_t)best]; o.rank = -1e9f; double m = 69 + 12 * std::log2(o.f * sr / V / 440) + pitch; if (in != 0xFFF) m = SongNotes::snap((int)std::lround(m), in); while (m > 105) m -= 12;
+            bool twice = false; for (int j = 0; j < got; j++) if (std::fabs(had[j] - m) < .8) twice = true;
+            if (twice) continue;
+            had[got++] = m; o.lit = st; const double f = 440 * std::exp2((m - 69) / 12); const float e = ear[(int)cl(f * V / sr, 0, NV)], a = std::pow(of(o), .45f) * std::pow(mx, .55f) / std::max(.35f, e) * (on ? 1.f : .6f + .35f * chance());
+            Spark* w = sparks; auto size = [](const Spark& x) { return x.on ? x.c[0] * x.c[0] + x.s[0] * x.s[0] : -1.f; }; for (Spark& x : sparks) if (size(x) < size(*w)) w = &x;
+            const double turn = (.5 + .5 * width * (chance() * 2 - 1)) * kPi / 2, ring = (.07 + .6 * trails * trails) * std::sqrt(std::min(1.5, 700 / f)); static constexpr float kLoud[kParts] = {1, .5f, .3f, .16f, .09f};
+            *w = Spark(); w->on = true; w->wait = wait; w->l = (float)std::cos(turn); w->r = (float)std::sin(turn);
+            for (int h = 0; h < kParts; h++) { const double fh = f * (h + 1) * (1 + .0004 * h * h), k = std::exp(-1 / (ring / (1 + .8 * h) * sr)); if (fh > .42 * sr || fh > 15000) break; w->c[h] = a * 2.3f * kLoud[h]; w->s[h] = 0; w->rc[h] = (float)(k * std::cos(2 * kPi * fh / sr)); w->rs[h] = (float)(k * std::sin(2 * kPi * fh / sr)); }
+        }
+    }
     void tone(const Grain& o, double at, double gain) {   // a grain's own tone: the shape a pure tone has in the window
-        const bool left = o.hl >= o.hr; const double pl = left ? o.ph : o.ph + o.back, pr = left ? o.ph + o.back : o.ph; const float a = (float)(gain * o.hl * std::cos(pl)), b = (float)(gain * o.hl * std::sin(pl)), c = (float)(gain * o.hr * std::cos(pr)), d = (float)(gain * o.hr * std::sin(pr));
+        float hl = o.hl, hr = o.hr; if (width > 0) { const float m = std::sqrt(hl * hl + hr * hr), t = (float)((.5 + .5 * o.pan) * kPi / 2), w = (float)width; hl += (m * std::cos(t) - hl) * w; hr += (m * std::sin(t) - hr) * w; }
+        const bool left = o.hl >= o.hr; const double pl = left ? o.ph : o.ph + o.back, pr = left ? o.ph + o.back : o.ph; const float a = (float)(gain * hl * std::cos(pl)), b = (float)(gain * hl * std::sin(pl)), c = (float)(gain * hr * std::cos(pr)), d = (float)(gain * hr * std::sin(pr));
         const int k0 = std::max(1, (int)std::ceil(at) - 4), k1 = std::min(NV - 1, (int)std::floor(at) + 4); const double s = std::sin(kPi * (k0 - at)); double sg = 1;
         for (int k = k0; k <= k1; k++, sg = -sg) { const double x = k - at, ax = std::fabs(x); const float w = (float)(ax < 1e-6 ? 1 : std::fabs(ax - 1) < 1e-4 ? .5 : sg * s / (kPi * x * (1 - x * x))); const size_t q = (size_t)k; uR[q] += a * w; uI[q] += b * w; vR[q] += c * w; vI[q] += d * w; }
     }
@@ -215,7 +274,8 @@ struct Dune : Processor {
     static double heard(dsp::Biquad* k, double l, double r) { const double a = k[1].run(k[0].run(l)), b = k[3].run(k[2].run(r)); return a * a + b * b; }
     void process(const float* L, const float* R, float* oL, float* oR, int cnt) override {
         if (lastPv != pv) apply();
-        for (int d = 0; d < cnt;) { const int m = std::min(cnt - d, H - (int)(now % H)); part(L + d, R + d, oL + d, oR + d, m); d += m; }
+        bps = std::max(1.0, (double)ctx.bpm) / 60 / sr; const double b0 = (double)ctx.beat0 + (double)ctx.currentFrame * bps;
+        for (int d = 0; d < cnt;) { const int m = std::min(cnt - d, H - (int)(now % H)); beatNow = b0 + (d + m) * bps; part(L + d, R + d, oL + d, oR + d, m); d += m; }
     }
     void part(const float* L, const float* R, float* oL, float* oR, int m) {
         const int mask = M - 1; const long long first = now; const double pkDn = 1 / (.25 * sr);
@@ -232,7 +292,7 @@ struct Dune : Processor {
             const double h = hitG * hitS; if (h > 0) { wl = wl * (1 - h) + x * h; wr = wr * (1 - h) + z * h; }
             pk = std::max(pk, std::max(std::fabs(wl), std::fabs(wr)));
             if (!((d) & 31)) { const double to = eOut > 1e-9 && sec > .05 ? cl(std::sqrt(eIn / eOut), .25, 4) : 1; level += (to - level) * levelK; }
-            if (mixS == 0) { oL[i] = x; oR[i] = z; } else { const double c = mixS == 1 || apart == 0 ? 1 : 1 + apart * (1 / std::sqrt(mixS * mixS + (1 - mixS) * (1 - mixS)) - 1); oL[i] = (float)(c * (x + mixS * (wl - x))); oR[i] = (float)(c * (z + mixS * (wr - z))); }
+            if (mixS == 0) { oL[i] = x; oR[i] = z; } else { const double c = 1 + (balance() - 1) * (1 - h); oL[i] = (float)(c * (x + mixS * (wl - x))); oR[i] = (float)(c * (z + mixS * (wr - z))); }
         }
         pkO = std::max(pkO * std::exp(-m / (.15 * sr)), pk);
         if (now % H == 0) { 

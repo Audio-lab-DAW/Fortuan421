@@ -12,7 +12,8 @@
 //         [beat, bits] pairs from the page, looked up at the song's beat), or Listen (what rings, ~2.5 s memory). Hold notes
 //         keeps the last chord in gaps (Listen: stops listening).
 //         Side 'out' (25 Dec 2026): the notes of the key are taken out of the tail instead: the mask turned round, and below 400 Hz
-//         the notches of key_out.h after the frames are laid together.
+//         the notches of key_out.h after the frames are laid together. What is left is brought up to the loudness the whole tail
+//         had, 12 dB at the most: a sound in key left a tail 20 dB under itself, and nobody heard it (Ilja, 25 Dec 2026).
 //         FREEZE holds the spectrum heard when it was pressed (before the mask: a new chord recolours it), phases turning.
 //         SHIMMER: the kept bins an octave up (twice the frequency and phase), mono, fed back into the network.
 //      -> wet tail, N frames late (the late part of the reverb; the dry sound is not delayed)                            -> wet
@@ -56,7 +57,7 @@ struct Keystone : Processor {
     uint32_t seed = 0x2545f491u, rs = 0;
     double fzE = 0, hs = 0, env = 0, eA = 0, eR = 0, mixS = 0, dgS = 1, sm = 0, fzA = 0, mi = 0, mo = 0, q = 0;
     double size = 0.55, rt = 4, dA = 0, hA = 0, early = 0.25, str = 0.8, wd = 30, shim = 0, duck = 0, mix = 0.35;
-    bool out = false; KeyOut ko; std::vector<double> kx;
+    bool out = false; double tail0 = 0, tail1 = 0, lift = 1, liftTo = 1, liftStep = 0; KeyOut ko; std::vector<double> kx;
     bool fz = false, hold = false, fzOn = false, zz = true, first = true;
     int lastPv = -1;
     explicit Keystone(RenderContext& c) : ctx(c), sr(c.sampleRate) {
@@ -117,7 +118,7 @@ struct Keystone : Processor {
         fzOn = fz;
         fzA += ((fz ? 1 : 0) - fzA) * 0.25; if (!fz && fzA < 1e-3) fzA = 0; const double fa = fzA; const bool sh = shim > 0;
         std::memset(ke, 0, sizeof ke); std::memset(cu, 0, sizeof cu); if (sh) { std::fill(fr.begin(), fr.end(), 0.0); std::fill(fi.begin(), fi.end(), 0.0); }
-        for (int k = 0; k < K; k++) { const int k2 = (N - k) & (N - 1); const double a = re[k], bb = im[k], c = re[k2], d = im[k2];
+        double all = 0, left = 0; for (int k = 0; k < K; k++) { const int k2 = (N - k) & (N - 1); const double a = re[k], bb = im[k], c = re[k2], d = im[k2];
             double xr = 0.5 * (a + c), xi = 0.5 * (bb - d), zr = 0.5 * (bb + d), zi = 0.5 * (c - a); if (k == 0 || k == K - 1) { xi = 0; zi = 0; }
             double t = 1;
             if (lf[k] > 0) { const double W = wd > mw[k] ? wd : mw[k], V = W * 0.5 > 15 ? W * 0.5 : 15, e1 = d1[k], e2 = 100 - e1,
@@ -126,6 +127,7 @@ struct Keystone : Processor {
             G[k] += 0.35 * (t - G[k]); const double gk = G[k];
             const double mL = std::sqrt(xr * xr + xi * xi), mR = std::sqrt(zr * zr + zi * zi); A[k] = 0.75 * A[k] + 0.25 * mL; A[K + k] = 0.75 * A[K + k] + 0.25 * mR;
             if (bd[k] >= 0) { cu[p1[k]] += (mL * mL + mR * mR) * (1 - gk * gk); ke[bd[k] * 12 + p1[k]] += (mL * mL + mR * mR) * gk * gk; }
+            if (out) { const double e = (mL * mL + mR * mR) * k / (k + 200.0 * N / sr); all += e; left += e * gk * gk; }
             xr *= gk; xi *= gk; zr *= gk; zi *= gk;
             if (fa > 0) { const double s1 = 0.6 * (rnd() - 0.5), s2 = 0.6 * (rnd() - 0.5); ph[k] += 1.5707963267948966 * k + s1; ph[K + k] += 1.5707963267948966 * k + s2;
                 if (ph[k] > 1e4) ph[k] -= TAU * std::floor(ph[k] / TAU); if (ph[K + k] > 1e4) ph[K + k] -= TAU * std::floor(ph[K + k] / TAU);
@@ -144,8 +146,11 @@ struct Keystone : Processor {
             for (int j = 0; j < H; j++) { const int k = (pos + j) % N; kx[(size_t)j * 2] = yL[k]; kx[(size_t)j * 2 + 1] = yR[k]; }
             ko.run(kx.data(), H, want, std::min(wd, 45.0));
             for (int j = 0; j < H; j++) { const int k = (pos + j) % N; yL[k] = kx[(size_t)j * 2]; yR[k] = kx[(size_t)j * 2 + 1]; }
-            for (int i = 0; i < 12; i++) { const double left = 1 - want[i]; cu[i] += ko.gone[i] * 0.75 * (N / 2.0) * (N / 2.0); ke[i] *= left * left; }
+            for (int i = 0; i < 12; i++) { const double rest = 1 - want[i], gone = ko.gone[i] * 0.75 * (N / 2.0) * (N / 2.0); cu[i] += gone; left -= 0.5 * gone; ke[i] *= rest * rest; }
         }
+        if (out) { const double a = 1 - std::exp(-H / (0.35 * sr)); tail0 += (all - tail0) * a; tail1 += (std::max(left, 0.0) - tail1) * a; liftTo = tail0 > 1e-9 ? cl(std::sqrt(tail0 / (tail1 + 1e-12)), 1, 4) : liftTo; liftTo = lift + (liftTo - lift) * 0.2; }
+        else { tail0 = tail1 = 0; liftTo = 1; }
+        liftStep = (liftTo - lift) / H;
         const double nz = 2.0 / N; int mb = 0; for (int i = 0; i < 12; i++) if (w[i] > 0.5) mb |= 1 << i;
         rep[0] = mb; rep[1] = mi; rep[2] = mo; rep[3] = fa;
         for (int i = 0; i < 48; i++) rep[4 + i] = std::sqrt(ke[i]) * nz; for (int i = 0; i < 12; i++) rep[52 + i] = std::sqrt(cu[i]) * nz;
@@ -186,7 +191,8 @@ struct Keystone : Processor {
             const int P = pos; bL[P] = tL; bR[P] = tR; const double yl = yL[P], yr = yR[P]; yL[P] = 0; yR[P] = 0; pos = P + 1 >= N ? 0 : P + 1;
             if (++hc >= H) { hc = 0; hop(beat + (i + N * 0.5) * bps, on); }
             const double dg = 1 / (1 + duck * 12 * env); dgS += sm * (dg - dgS); mixS += sm * (mix - mixS);
-            const double wl = sclip((yl + eS * eL) * dgS), wr = sclip((yr + eS * eRr) * dgS), l = xl + mixS * (wl - xl), r = xr + mixS * (wr - xr);
+            if (lift != liftTo) lift = std::fabs(liftTo - lift) <= std::fabs(liftStep) ? liftTo : lift + liftStep;
+            const double wl = sclip((yl * lift + eS * eL) * dgS), wr = sclip((yr * lift + eS * eRr) * dgS), l = xl + mixS * (wl - xl), r = xr + mixS * (wr - xr);
             oL[i] = (float)l; oR[i] = (float)r; const double ol = std::fabs(l), orr = std::fabs(r); if (ol > mo) mo = ol; if (orr > mo) mo = orr;
             const double lv = std::fabs(tL) + std::fabs(yl) + std::fabs(eL) + a; q = lv > 1e-7 ? 0 : q + 1; }
         for (double& v : lp) if (v < 1e-30 && v > -1e-30) v = 0; if (hs < 1e-30 && hs > -1e-30) hs = 0;

@@ -300,42 +300,49 @@ DUNE_TIPS = {
     'wind': 'Blows the whole sound up or down by so many hertz: a little makes it beat, a lot turns notes into bells',
     'slide': 'A landslide sorts the grains: the strongest slide down to the lowest place, the weakest up to the highest',
     'drift': 'The trails sink or rise while they die away', 'damp': 'High trails die away sooner than low ones, as in a real room',
-    'hits': 'How much of the sound\'s own hits stands in front of the sand', 'mix': 'Between the sound itself and the sand',
+    'hits': 'How much of the sound\'s own hits stands in front of the sand',
+    'glit': 'The trails stop humming and flash up one after another on the beat, each a short plucked tone. Trails sets how long they ring',
+    'beat': 'How often new flashes come', 'pitch': 'The flashes this much higher or lower', 'tune': 'The flashes go to the nearest note in key, or stay at the pitch the grain had',
+    'width': 'Every trail and every flash gets its own place between left and right', 'keep': 'Below this the sound itself stays, so a kick or a bass keeps its weight', 'mix': 'Between the sound itself and the sand',
     'hold': 'Holds the trails as they are. New sound still comes on top', 'resp': 'Best tells close notes apart. Quick is late by less, for playing live'}
-DUNE = dict(sift=0, trails=0, wind=0, slide=0, drift=0, damp=30, hits=0, mix=100, hold='0', resp='best')
-DUNE_PRESETS = [   # marked so-so by Ilja, 25 Dec 2026, a better round is being made; the four marked no are out
-    ('shadows', 'Shadows|Long shadows', dict(sift=25, trails=66, damp=35, hits=40)),
-    ('halo', 'Shadows|Halo at dusk', dict(sift=45, trails=80, damp=20, mix=55)),
-    ('sinking', 'Shadows|Sinking sun', dict(sift=50, trails=72, drift=-5, damp=40, hits=50)),
-    ('rising', 'Shadows|Heat rises', dict(sift=55, trails=70, drift=7, damp=60, hits=30, mix=80)),
-    ('bones', 'Sieve|Only the bones', dict(sift=88, trails=22, damp=20)),
-    ('four', 'Sieve|Four grains', dict(sift=100, trails=38, damp=0)),
-    ('clean', 'Sieve|Brushed clean', dict(sift=22, hits=60)),
-    ('footprints', 'Sieve|Footprints', dict(sift=72, trails=30, damp=50, hits=85)),
-    ('shimmer', 'Wind|Air over hot sand', dict(sift=10, trails=35, wind=5, mix=50)),
-    ('bellwind', 'Wind|Bells in the wind', dict(sift=70, trails=60, wind=173, damp=15)),
-    ('undertow', 'Wind|Pulled under', dict(sift=35, trails=40, wind=-95, drift=-4, hits=45)),
-    ('avalanche', 'Landslide|Halfway down the slope', dict(sift=40, trails=30, slide=45, hits=70)),
-    ('upside', 'Landslide|Loose ground', dict(sift=55, trails=45, slide=22, drift=3, hits=60, mix=85)),
+DUNE = dict(sift=0, trails=0, wind=0, slide=0, drift=0, damp=30, hits=0, mix=100, hold='0', resp='best', glit=0, pitch=0, width=0, keep=0, beat='1/16', tune='key', src='song', root='0', scale='minor', srcT='')
+DUNE_PRESETS = [   # Ilja marked none of the first seventeen good (25 Dec 2026): a hum behind everything, the lows smeared, in the middle. These leave the lows and the hits alone, are wide, and most of them pluck
+    ('sparks', 'Glitter|Sparks on the beat', dict(glit=85, trails=35, pitch=12, width=100, keep=120)),
+    ('goldrain', 'Glitter|Gold rain', dict(glit=75, trails=28, beat='1/32', pitch=12, width=100, keep=120)),
+    ('embers', 'Glitter|Embers', dict(glit=90, trails=60, beat='1/8', width=100, keep=150)),
+    ('caravan', 'Glitter|Caravan bells', dict(glit=85, trails=46, beat='1/24', pitch=12, width=90, keep=120)),
+    ('flint', 'Glitter|Flint and steel', dict(glit=100, trails=24, sift=15, hits=100, pitch=12, width=100, keep=150)),
+    ('strings', 'Glitter|Strings under the sand', dict(glit=90, trails=50, beat='1/8', pitch=-12, width=80, keep=90)),
+    ('glints', 'Glitter|A few glints', dict(glit=90, trails=45, pitch=24, width=100, keep=200, sift=25, mix=65)),
+    ('wideshade', 'Shadows|Wide shadows', dict(sift=30, trails=62, hits=100, width=100, keep=150, mix=80)),
+    ('halob', 'Shadows|Halo at dusk', dict(sift=55, trails=80, hits=100, damp=15, width=100, keep=200, mix=80)),
+    ('risingb', 'Shadows|Heat rises', dict(sift=60, trails=68, drift=9, damp=50, hits=100, width=100, keep=180, mix=80)),
+    ('sinkingb', 'Shadows|Sinking sun', dict(sift=55, trails=70, drift=-9, damp=30, hits=100, width=100, keep=150, mix=80)),
+    ('feetb', 'Sieve|Footprints', dict(sift=45, trails=38, hits=100, glit=75, width=100, keep=120)),
+    ('airb', 'Wind|Air over hot sand', dict(sift=10, trails=40, wind=5, hits=100, width=100, keep=180, mix=50)),
+    ('groundb', 'Landslide|Loose ground', dict(sift=50, trails=45, slide=25, drift=3, hits=100, width=100, keep=150, mix=70)),
 ]
 
 
 def dune(cat):
     return with_tips({
-        'color': '#e0ab63', 'desc': 'Your sound as sand: sieve it, let it trail into long shadows, blow it up or down, or start a landslide',
+        'color': '#e0ab63', 'desc': 'Your sound as sand: let it glitter on the beat, sieve it, let it trail into long shadows, blow it up or down, or start a landslide',
         'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Dune',
         'p': [dial('sift', 'Sift', 0, 100, 0, '%'), dial('trails', 'Trails', 0, 100, 0, '%'), dial('wind', 'Wind', -800, 800, 0, 'Hz'),
               dial('slide', 'Landslide', 0, 100, 0, '%'), dial('drift', 'Drift', -12, 12, 0, 'st'), dial('damp', 'Dusk', 0, 100, 30, '%'),
-              dial('hits', 'Hits', 0, 100, 0, '%'), dial('mix', 'Mix', 0, 100, 100, '%')],
-        'sel': [tick('hold', 'Hold'), pick('resp', 'Response', ('best', 'Best (64 ms)'), ('quick', 'Quick (32 ms)'))],
+              dial('hits', 'Hits', 0, 100, 0, '%'), dial('glit', 'Glitter', 0, 100, 0, '%'), dial('pitch', 'Pitch', -24, 24, 0, 'st'),
+              dial('width', 'Width', 0, 100, 0, '%'), dial('keep', 'Keep lows', 0, 600, 0, 'Hz'), dial('mix', 'Mix', 0, 100, 100, '%')],
+        'sel': [tick('hold', 'Hold'), pick('beat', 'Beat', ('1/32', '1/32'), ('1/24', '1/16 T'), ('1/16', '1/16'), ('1/12', '1/8 T'), ('1/8', '1/8'), ('1/4', '1/4')),
+                pick('tune', 'Tuning', ('key', 'In key'), ('off', 'As they are'))] + notes_from(cat) +
+               [pick('resp', 'Response', ('best', 'Best (64 ms)'), ('quick', 'Quick (32 ms)'))],
         'presets': [{'id': i, 'name': n, 'v': {**DUNE, **v}} for i, n, v in DUNE_PRESETS],
-        'sec': None, 'tabs': None, 'type': 'dune', 'viz': True, 'start': 'shadows'}, DUNE_TIPS)
+        'sec': None, 'tabs': None, 'type': 'dune', 'viz': True, 'start': 'sparks'}, DUNE_TIPS)
 
 
-KEYSTONE_OUT = [   # the reverb without the key's notes, so what plays stays clear in front of it
-    ('o-room', 'Out of the way|Clear in front of it', dict(size=70, decay=5, pdly=30, damp=8000, lo=60, early=15, strength=90, width=30, mix=30)),
-    ('o-halo', 'Out of the way|Strange halo', dict(size=100, decay=14, pdly=20, damp=12000, lo=150, early=0, strength=100, width=35, shimmer=30, mix=36)),
-    ('o-chord', 'Out of the way|Room between the chords', dict(src='chords', hold=True, size=85, decay=8, pdly=40, damp=6000, lo=60, early=10, strength=100, width=40, mix=32)),
+KEYSTONE_OUT = [   # the reverb without the key's notes. Ilja heard no difference between the first three (25 Dec 2026): what was left was too quiet
+    ('o-clear', 'Out of the way|Big room behind the notes', dict(size=80, decay=7, pdly=70, damp=6500, lo=150, early=0, strength=65, width=30, duck=35, mix=45)),
+    ('o-haunt', 'Out of the way|Haunted cellar', dict(size=28, decay=1.6, pdly=0, damp=4500, lo=90, early=45, strength=100, width=40, mix=50)),
+    ('o-halo2', 'Out of the way|Light from the wrong side', dict(size=100, decay=16, pdly=20, damp=14000, lo=350, early=0, strength=100, width=35, shimmer=65, mix=42)),
 ]
 
 
@@ -347,7 +354,7 @@ def keystone(cat):
     d['sel'] = [c] + [x for x in d['sel'] if x['k'] != 'side']
     base = dict(damp=7000, decay=4, duck=0, early=25, freeze=False, hold=False, lo=120, mix=35, pdly=20, root='0', scale='minor', shimmer=0, size=55, src='song', srcT='', strength=80, width=30)
     mine = {i for i, _, _ in KEYSTONE_OUT}
-    d['presets'] = [x for x in d['presets'] if x['id'] not in mine] + [{'id': i, 'name': n, 'v': {**base, **v}} for i, n, v in KEYSTONE_OUT]
+    d['presets'] = [x for x in d['presets'] if x['id'] not in mine and not x['id'].startswith('o-')] + [{'id': i, 'name': n, 'v': {**base, **v}} for i, n, v in KEYSTONE_OUT]
     for x in d['presets']:
         x['v']['side'] = 'out' if x['id'] in mine else 'keep'
 
