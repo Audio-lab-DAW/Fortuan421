@@ -56,6 +56,33 @@ struct LiveSpectrum {
 };
 
 struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+// Live with parts (song/live_play.h decides, native/engine/thalamus/parts/live.inc plays): what goes round, what takes over and
+// which tracks go on round their own part. Beats of the song. Numbers of parts only rise: a new one for every start of the
+// transport and for every waiting part; once the engine says that `next` has taken over, its number is the playing part's.
+struct LiveSet {
+  bool on = false;
+  double to = -1;                     // off: the song goes on from there (-1 = from where it is)
+  uint32_t id = 0;
+  double a = 0, b = 0;
+  struct Next {
+    uint32_t id = 0;                  // 0 = nothing waits
+    double a = 0, b = 0;
+    std::vector<double> at;           // beats in the playing part where it may take over, rising; the part's end always is one
+    bool now = false, stop = false;   // at once; no part, everything rests
+    int pass = 0;                     // not before the end of this round (then `at` is empty)
+    double glide = 0;
+    bool operator==(const Next&) const = default;
+  } next;
+  struct Hold { std::string track; double a = 0, b = 0; bool operator==(const Hold&) const = default; };
+  std::vector<Hold> hold;
+  bool operator==(const LiveSet&) const = default;
+};
+struct LiveNow {                      // what is heard now
+  bool on = false, rest = false;      // rest: a part's rule said stop
+  uint32_t id = 0, made = 0;          // made: the part the engine works on already, a moment ahead of the ear
+  int pass = 0;                       // which round of the part (1 = the first)
+  double beat = 0, tick = 0;          // tick: beats since Live runs, on the engine's straight line; it never jumps
+};
 // The Stage's test sound (docs/stage-space.md, "Test sounds"): one of the room's own sounds stands in the room, or goes round
 // the listener, so a room is heard without the song. Song::roomTest fills one in from the song's room.
 struct RoomTest {
@@ -113,7 +140,12 @@ class Engine {
   virtual void stop() = 0;
   virtual void hush() { ++hushes; }           // every sound ends now: held notes, pedals and tails
   int hushes = 0;
+  int partsSent = 0;                          // sets of parts given to the test clock
   virtual void setLoop(bool on, double a, double b) = 0;
+  // Live with parts. While it is on the loop above rests. A set takes effect with nothing loaded again and no gap
+  virtual void setParts(const LiveSet& s) { (void)s; }
+  virtual LiveNow liveNow() { return {}; }
+  virtual bool heldBeat(const std::string& track, const LiveNow& now, double& beat) { (void)track; (void)now; (void)beat; return false; }  // where a held track is; false = it is not held
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
   // there: the default plays instead and ok is false.

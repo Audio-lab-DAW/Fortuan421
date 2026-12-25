@@ -237,6 +237,8 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp3_test --out nui-out/ngp3 | tee ngp3.txt
           { echo "### Linux NGP3"; echo; echo '```'; grep -v '^ok' ngp3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Live with parts - the song model, the commands, and the app with 421Thalamus against the song written out
+        run: build/fortuan_native_parts_test --out nui-out/parts
       - name: Song time, sections, markers, scenes as a song (task W1-C)
         run: |
           set -o pipefail
@@ -426,6 +428,7 @@ jobs:
           build/Release/fortuan_native_even_test.exe --out nui-out/even || bad="$bad even"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
+          build/Release/fortuan_native_parts_test.exe --out nui-out/parts --engine 0 || bad="$bad parts"
           build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
