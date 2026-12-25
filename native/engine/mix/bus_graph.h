@@ -197,6 +197,7 @@ struct BusNode {
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
     float livePress = 0;                     // how hard the pads or keys are pressed now, 0..1 (a Pressure modulator)
+    uint8_t liveLast = 60;                   // the live key pressed last (a modulator that goes in key)
     uint32_t liveOns = 0;                    // task SLF: live keys pressed so far (a Note modulator restarts on a new one)
     int userDelay = -1;                      // the delay the scene asked for; prepare() adds the instruments' alignment
     int ownLat = 0;                          // task NB defaults (NP 5): the node's own latency (instrument + devices), set by planDelays()
