@@ -151,7 +151,7 @@ Family familyOf(const std::string& t, const std::string& g, bool inst) {
     if (g.rfind("Sampl", 0) == 0) return Family::Sampler;
     return Family::Synth;
   }
-  if (in({"eq", "filter", "filter2", "afilt", "comb"})) return Family::Eq;
+  if (in({"eq", "filter", "filter2", "afilt", "comb", "tide"})) return Family::Eq;
   if (in({"drive", "sat", "crush", "dbus", "clip"})) return Family::Drive;
   if (in({"reverb", "hall", "conv", "blur", "clouds", "bhole"})) return Family::Space;
   if (in({"imager", "ftrot", "ftrack", "sdly", "util"})) return Family::Stereo;

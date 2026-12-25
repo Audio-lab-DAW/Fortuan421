@@ -91,6 +91,15 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
     return r;
   }
+  if (type == "tide") {  // in and out in dB, the water's time, the boat, 8 stones, 28 levels in dB, how many bands
+    std::vector<float> r(57, 0.f);
+    r[0] = r[1] = quiet ? -120.f : -8 - 12 * w;
+    r[2] = (float)(t * .25 - std::floor(t * .25)); r[3] = w;
+    if (!quiet) { r[4] = .3f; r[5] = w; r[6] = .8f; }
+    for (size_t i = 28; i < 56; ++i) r[i] = quiet ? -120.f : -20 - 30 * w;
+    r[56] = 16;
+    return r;
+  }
   if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
   if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
     std::vector<float> r(56, 0.f);
@@ -1384,6 +1393,15 @@ int main(int argc, char** argv) {
       check(steps(kc.get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && kc.get("kp").num() == 2906, ("Keystone: the chord lane's chords one after the other, with the gap (" + steps(kc.get("tl")) + ")").c_str());
       check(steps(kt.get("tl")) == "4,17,5,144,6,0", ("Keystone: a track's notes as they sound, without muted notes and clips and what the clip cuts off (" + steps(kt.get("tl")) + ")").c_str());
       check(kn.get("tl").size() == 0 && kn.get("kp").num() == 2906, "Keystone: no track picked yet: the song's key");
+      // Tide's bands and Tide Notes' melody get the same notes from the song
+      for (const char* type : {"tide", "ntide"}) {
+        const DeviceDef* wd = Catalog::get().fx(type);
+        const fm::Value w0 = wd ? newFx(*wd, "w1") : fm::Value();
+        auto of = [&](const char* src) { return sceneP(withP(withP(w0, "src", fm::Value::str(src)), "srcT", fm::Value::str("n")), kE); };
+        const fm::Value none = of(std::string(type) == "tide" ? "even" : "held");
+        check(of("key").get("kp").num() == 2906 && steps(of("chords").get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && steps(of("track").get("tl")) == "4,17,5,144,6,0" && !none.find("kp") && !none.find("tl"),
+              (std::string(type) + ": gets the song's key, the chord lane's chords or a track's notes, and none where it needs none").c_str());
+      }
       // one from a song of an older version: the engine never got a key and kept the notes of C major
       const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();
       const DeviceState ko = first(kOld);
@@ -1956,7 +1974,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 32 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown == 33 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");
