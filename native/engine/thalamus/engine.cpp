@@ -189,7 +189,8 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
-// alengine 1.87 (25 Dec): buffer sizes from 32 to 8192 samples; status says what the card takes (thal::Position has "block").
+// alengine 1.87 (25 Dec): buffer sizes from 32 to 8192 samples; status says what the card takes (thal::Position has "block"). Gain, Mix, cuts
+//   and Mid/Side/Left/Right at the corner of every device (core/graph.h, parts/levels.inc).
 // alengine 1.86 (25 Dec): the modulator Pressure (core/mod_graph.h, PRESS); the instruments Carousel, Throat and Canvas (canvas_sound.h: a
 //   sound under the sheet, "liveText": the sheet while it is painted) and the effect Throat; Echo Tape's eight heads, Echo delay on one band,
 //   Reverse on loud hits, Bad Signal's crushers, Dune's Glitter.
