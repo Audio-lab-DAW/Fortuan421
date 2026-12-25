@@ -660,6 +660,8 @@ void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
 void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 // creative devices, group Time
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
+void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
+void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
 // group Ringing and feedback
 void ceibaPics(std::map<std::string, InstPic>& o);  // fx_pics_ceiba.cpp
@@ -702,6 +704,8 @@ const InstPic* fxPic(const std::string& type) {
     bodyFxPics(o);
     // creative devices, group Time
     abacusPics(o);
+    colibriPics(o);
+    badSignalPics(o);
     // group Ringing and feedback
     ceibaPics(o);
     obsidPics(o);

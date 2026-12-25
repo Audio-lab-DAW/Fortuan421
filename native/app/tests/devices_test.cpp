@@ -122,6 +122,19 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands
+    std::vector<float> r(40, 1.f);
+    r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
+    for (size_t i = 0; i < 32; ++i) r[8 + i] = (i * 7 + (size_t)(t * 20)) % 5 > 1;
+    return r;
+  }
+  if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
+    std::vector<float> r(45, 0.f);
+    for (size_t i = 0; i < 32; ++i) r[i] = quiet ? 0.f : .05f + .3f * std::fabs((float)std::sin((double)i));
+    r[32] = (float)((int)(t * 8) % 32);
+    for (size_t k = 0; k < 4; ++k) { r[33 + 3 * k] = quiet ? -1.f : (float)((int)(t * 2 + 9. * (double)k) % 32); r[34 + 3 * k] = k == 1 ? 2.f : k == 2 ? .5f : 1.f; r[35 + 3 * k] = quiet ? 0.f : .2f * w; }
+    return r;
+  }
   // ---- G3 spectrum
   if (type == "tala") {  // where the sound is, how loud, what comes out, hits, six tiles with their gains, the cells with tiles
     std::vector<float> r(22, 0.f);
@@ -2106,7 +2119,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown >= 39 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown >= 41 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

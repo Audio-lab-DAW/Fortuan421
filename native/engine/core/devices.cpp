@@ -46,6 +46,8 @@
 #include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
 // ---- creative devices, group Time ----
 #include "dev_abac.h"    // Abacus
+#include "dev_colib.h"   // Colibri
+#include "dev_bsig.h"    // Bad Signal
 // ---- end group Time ----
 #include "dev_tala.h"    // G3 spectrum: Talavera
 
@@ -179,6 +181,8 @@ void registerCoreDevices() {
     deviceRegistry()["rmat"] = mk<filadev::Matter>();     // Resonant Matter as an effect (dev_fila.h; the instrument is native/instruments/rmat.cpp)
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
+    deviceRegistry()["colib"] = mk<colib::Colibri>();
+    deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
