@@ -91,14 +91,40 @@ def signal(squeeze=0, lost=0, jump=0, recep=100, **more):
     return dict(squeeze=squeeze, lost=lost, jump=jump, recep=recep, **more)
 
 
+def crush(amount, clock, kind='stairs', **more):
+    return signal(crush=amount, clock=clock, kind=kind, **more)
+
+
 BADSIGNAL = device(
     'bsig', 'Bad Signal', '#f25fa2', 'Colour & distortion',
-    'Every broken connection in one box: a file squeezed too far, lost packets on a call, a disc that jumps, a station that fades',
-    [dial('squeeze', 'Squeeze', 0, 100, 60, '%'), dial('lost', 'Lost', 0, 100, 25, '%'), dial('jump', 'Jump', 0, 100, 20, '%'),
+    'Every bad connection in one box: five sorts of bit crusher with dithering, a file squeezed too far, lost packets, a disc that jumps, a station that fades',
+    [dial('crush', 'Crush', 0, 100, 0, '%'), dial('clock', 'Clock', 500, 24000, 8000, 'Hz', 1), dial('ride', 'Follow level', 0, 100, 50, '%'),
+     dial('low', 'Clean below', 20, 1000, 150, 'Hz', 1), dial('hop', 'Clock jumps', 0, 100, 0, '%'), dial('flips', 'Wrong bits', 0, 100, 0, '%'),
+     dial('squeeze', 'Squeeze', 0, 100, 60, '%'), dial('lost', 'Lost', 0, 100, 25, '%'), dial('jump', 'Jump', 0, 100, 20, '%'),
      dial('recep', 'Reception', 0, 100, 85, '%'), dial('seed', 'Luck', 1, 99, 1, 'n'), dial('hold', 'Hold still', 0, 64, 0, 'n'), dial('mix', 'Mix', 0, 100, 100, '%')],
-    [choice('when', 'Faults', [('free', 'Any time'), ('1/16', 'On 1/16'), ('1/8', 'On 1/8'), ('1/4', 'On the beat')], 'free'),
+    [choice('kind', 'Crusher', [('stairs', 'Few bits'), ('phone', 'Phone line'), ('cart', 'Game cartridge'), ('onebit', 'One bit'), ('wrong', 'Wrong code')], 'stairs'),
+     choice('dith', 'Dither', [('plain', 'None'), ('noise', 'Noise'), ('up', 'Noise, pushed up'), ('pattern', 'Pattern')], 'plain'),
+     choice('edge', 'Clock sound', [('soft', 'Soft'), ('steps', 'Bright steps'), ('fold', 'Folded')], 'steps'),
+     choice('comes', 'Comes', [('always', 'Always'), ('hits', 'On hits'), ('after', 'After hits'), ('off', 'On off-beats'), ('luck', 'By luck, on 1/16')], 'always'),
+     choice('when', 'Faults', [('free', 'Any time'), ('1/16', 'On 1/16'), ('1/8', 'On 1/8'), ('1/4', 'On the beat')], 'free'),
      choice('turn', 'Turn', [('disc', 'One turn of the disc'), ('1/8', '1/8'), ('1/16', '1/16'), ('1/32', '1/32')], 'disc')],
-    [('call', 'Calls|Video call', signal(58, 45))],
+    # Marked good by Ilja and never to change: call. Not good: jumps, radio, holes in time, everything at once (25 Dec 2026).
+    [('call', 'Calls|Video call', signal(58, 45)),
+     ('pixels', 'Dither|Pixel dither', crush(81, 9000, dith='pattern', ride=75)),
+     ('grain', 'Dither|Grain behind every hit', crush(82, 12000, dith='noise', ride=85, comes='after')),
+     ('airgrain', 'Dither|Hiss pushed into the air', crush(62, 16000, dith='up', ride=80, edge='soft')),
+     ('line', 'Machines|Long distance call', crush(100, 4200, 'phone', ride=70, low=350, edge='soft')),
+     ('cart', 'Machines|Game cartridge', crush(92, 8000, 'cart', ride=35, low=120, edge='soft')),
+     ('toy', 'Machines|Toy from a flea market', crush(100, 4500, 'phone', ride=95, low=180, edge='fold', dith='plain')),
+     ('updown', 'One bit|Only up or down', crush(92, 2800, 'onebit', ride=95, low=140, comes='after')),
+     ('velvet', 'One bit|Velvet fuzz', crush(100, 2500, 'onebit', ride=100, low=220)),
+     ('code', 'Wrong code|Read in the wrong code', crush(82, 22000, 'wrong', ride=100, low=160, edge='soft')),
+     ('bells', 'Wrong code|Folded into bells', crush(15, 1900, 'wrong', ride=70, low=350, edge='fold')),
+     ('hops', 'In time|The clock jumps on sixteenths', crush(74, 3400, hop=100, ride=85, low=250)),
+     ('snap', 'In time|Only the hits are crushed', crush(96, 7000, ride=60, comes='hits', low=120)),
+     ('offs', 'In time|Crushed off-beats', crush(100, 2600, 'cart', ride=85, comes='off', low=180)),
+     ('lucky', 'In time|A few sixteenths break', crush(86, 2700, ride=90, comes='luck', hop=60, low=180)),
+     ('flips', 'In time|Bits that fall over', crush(12, 22000, flips=60, ride=100, low=200, edge='soft'))],
     'call')
 
 # -------------------------------------------------------------------------------------------- Punch Card (dev_pcard.h)

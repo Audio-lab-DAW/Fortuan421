@@ -392,7 +392,9 @@ const Line kLines[] = {
     {"pcard", false,
      "Card: c:step c:roll / tears! slack! | Card tools: c:@tools | ~Output: mix*"
      " || More > Holes: c:row c:mode / skip seed | Reverse: c:curve / hit"},
-    {"bsig", false, "Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold | ~Output: mix*"},
+    {"bsig", false,
+     "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
+     " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

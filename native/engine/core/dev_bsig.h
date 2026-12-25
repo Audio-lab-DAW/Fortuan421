@@ -1,6 +1,9 @@
-// Bad Signal ('bsig', 25 Dec 2026): a broken connection in four parts, one after the other, each doing what the real one does.
+// Bad Signal ('bsig', 25 Dec 2026): a broken connection in five parts, one after the other, each doing what the real one does.
 //
 //   Squeeze     a transform codec with too few bits (poor_codec.h), 128 kbit/s down to 6.
+//   Crush       five bad converters at a clock of their own (bad_bits.h). `hop` lets the clock jump on the sixteenths, `flips` turns
+//               a bit round for a sixteenth now and then, `comes` says when the crusher is heard: always, on hits, after hits,
+//               on the off-beats, or on some sixteenths by luck. Everything below `low` stays clean.
 //   Lost        packets of 20 ms go missing, now and then two or three in a row. The gap is filled as phones fill it: the last
 //               swing of the voice is repeated, after 10 ms the last two, after 20 ms the last three, and it fades until 60 ms.
 //   Jump        the laser slips back one turn of the disc, 130 to 210 ms, and plays it again, one to six times, with the small
@@ -14,7 +17,7 @@
 //   Chance      from the song's place and `seed` alone, so an export is what was heard.
 //   Hold still  `hold`: 0 = off, else the number of a bar (1 to 64, counted round): every bar has that bar's faults.
 //
-// With all four at rest the output is the input, late by the codec's window (21 ms), which is reported.
+// With all five at rest the output is the input, late by the codec's window (21 ms) and the crusher's (1.3 ms), which is reported.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -22,6 +25,7 @@
 #include <vector>
 #include "../../dsp/al_smooth.h"
 #include "device.h"
+#include "bad_bits.h"
 #include "poor_codec.h"
 #include "tape_read.h"
 
@@ -42,6 +46,8 @@ struct BadSignal : Processor {
     std::vector<float> outL, outR; int at = 0, warm = 0;                     // the codec's last block
     dsp::Smoother mix, coded, recep, sharp; double sq = 0, lost = 0, jump = 0; uint32_t seed = 1; int hold = 0; double grid = 0, turnB = 0; bool first = true;
 
+    // the crusher
+    bits::Crusher crush; dsp::Smoother crushed; std::vector<float> ringL, ringR; size_t ra = 0; double clock = 8000, hop = 0, flips = 0, low = 150, gate = 1, gateK; int comes = 0; long long sixth = INT64_MIN; double slotClock = 8000; int slotFlip = -1; bool slotOn = false; float dirt = 0; bool resting = true;
     // a gap
     struct Gap { bool on = false; double until = 0; int n = 0, period = 1, swings = 1, next = 1, idx = 0, len = 1, look = 1; std::vector<float> l, r; double g = 0; } gap;
     long long pktAt = INT64_MIN;
@@ -54,14 +60,14 @@ struct BadSignal : Processor {
     double strength = 1, lastBeat = -1e300;
 
     explicit BadSignal(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
-        codec.make(sr); M = codec.M; in.make(4 * M + 64); line.make(2.2 * sr); air.make(.01 * sr + 256);
+        codec.make(sr); M = codec.M; crush.make(sr); ringL.assign((size_t)crush.late, 0.f); ringR = ringL; gateK = 1 - std::exp(-1 / (.0025 * sr)); in.make(4 * M + 256); line.make(2.2 * sr); air.make(.01 * sr + 256);
         outL.assign((size_t)M, 0.f); outR.assign((size_t)M, 0.f);
         gap.l.assign((size_t)(.085 * sr) + 8, 0.f); gap.r = gap.l;
-        for (auto* q : {&mix, &coded, &recep}) q->setTime(12, sr);
+        for (auto* q : {&mix, &coded, &recep, &crushed}) q->setTime(12, sr);
         sharp.setTime(20, sr); deA = 1 - std::exp(-2 * M_PI * 3183 / sr); popD = std::pow(.55, 48000 / sr); hissG = .75 * std::pow(sr / 48000, 1.5);
         dsp::FracKernel::get();
     }
-    int lookAhead() const override { return codec.late(); }
+    int lookAhead() const override { return codec.late() + crush.late; }
     double tailSleepSec() const override { return 3; }
     void read() {
         auto num = [&](const char* k, double d) { const double v = p.nnNum(k, d); return std::isfinite(v) ? v : d; };
@@ -70,7 +76,10 @@ struct BadSignal : Processor {
         coded.set(sq > 0 ? 1 : 0); seed = (uint32_t)std::lround(tape::clamp(num("seed", 1), 1, 99)); hold = (int)std::lround(tape::clamp(num("hold", 0), 0, kBars));
         const std::string w = p.orStr("when", "free"); grid = w == "1/16" ? .25 : w == "1/8" ? .5 : w == "1/4" ? 1 : 0;
         const std::string t = p.orStr("turn", "disc"); const double tb = t == "1/32" ? .125 : t == "1/16" ? .25 : t == "1/8" ? .5 : 0; if (tb != turnB) { turnB = tb; jSlot = INT64_MIN; }
-        if (first) for (auto* q : {&mix, &coded, &recep}) q->snap(q->target);
+        crush.amount = part("crush", 0); crushed.set(crush.amount > 0 ? 1 : 0); clock = tape::clamp(num("clock", 8000), 500, 24000); hop = part("hop", 0); flips = part("flips", 0); crush.ride = part("ride", 50); low = tape::clamp(num("low", 150), 20, 1000);
+        auto pick = [&](const char* k, std::initializer_list<const char*> l) { const std::string v = p.orStr(k, *l.begin()); int i = 0; for (const char* q : l) { if (v == q) return i; i++; } return 0; };
+        crush.kind = pick("kind", {"stairs", "phone", "cart", "onebit", "wrong"}); crush.dith = pick("dith", {"plain", "noise", "up", "pattern"}); crush.edge = pick("edge", {"soft", "steps", "fold"}); comes = pick("comes", {"always", "hits", "after", "off", "luck"}); sixth = INT64_MIN;
+        if (first) for (auto* q : {&mix, &coded, &recep, &crushed}) q->snap(q->target);
     }
     void set(const JValue& np) override { Processor::set(np); read(); }
     double bpm() const { return double(c.bpm) > 1 ? double(c.bpm) : 120; }
@@ -90,6 +99,13 @@ struct BadSignal : Processor {
     void block() {
         const double rate = 128 * std::pow(6.0 / 128, sq), cut = std::min(16000.0, 5600 * std::pow(rate / 32, .7));
         codec.block([&](int i, float& l, float& r) { l = in.backL(2 * M - 1 - i); r = in.backR(2 * M - 1 - i); }, [&] { codec.squeeze(rate, cut); }, outL.data(), outR.data());
+    }
+    // ---- Crush: what belongs to the sixteenth that sounds
+    void slot(double beat) {
+        const uint32_t i = (uint32_t)(inBar(beat + 1e-7) * 4); static constexpr double kHop[8] = {1, .5, 2, 1, .667, 1.5, .333, .75};
+        slotClock = clock * (chance(luck(beat, 51, i)) < hop ? kHop[(int)(7.999 * chance(luck(beat, 52, i)))] : 1);
+        const uint32_t h = luck(beat, 53, i); slotFlip = chance(h) < .8 * flips ? 3 + (int)(2.999 * chance(h * 7u + 1)) : -1;
+        slotOn = comes != 3 && comes != 4 ? true : comes == 3 ? (i & 3) >= 2 : chance(luck(beat, 54, i)) < .42; crush.rnd = luck(beat, 55, i) | 1u;
     }
     // ---- Lost: which 20 ms are gone, and what stands in for them
     bool gone(double beat, double pb) const {
@@ -144,18 +160,28 @@ struct BadSignal : Processor {
 
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (first) { read(); first = false; tSide = side = 1; }
-        const double bpf = bpm() / 60 / sr, begin = double(c.beat0) + (winStart + winOff) * bpf, pb = .02 * bpm() / 60; const int late = 2 * M;
-        if (std::fabs(begin - lastBeat) > .02) { jSlot = INT64_MIN; pktAt = INT64_MIN; }
+        const double bpf = bpm() / 60 / sr, begin = double(c.beat0) + (winStart + winOff) * bpf, pb = .02 * bpm() / 60; const int late = 2 * M + crush.late, own = 2 * M;
+        if (std::fabs(begin - lastBeat) > .02) { jSlot = sixth = INT64_MIN; pktAt = INT64_MIN; }
         lastBeat = begin + n * bpf;
         const double up = 1 - std::exp(-1 / (.003 * sr)), dn = 1 - std::exp(-1 / (.5 * sr)), glide = 1 - std::exp(-1 / (.012 * sr)), tickW = 2 * M_PI * 2600 / sr, tickD = std::exp(-1 / (.0005 * sr));
         for (int i = 0; i < n; i++) {
             const float il = L[i], ir = R[i]; in.push(il, ir); const double beat = begin + (i - late) * bpf;      // what is heard now went in then
             // the codec works a block at a time; with Squeeze at 0 it sleeps
             const double cx = coded.tick(); const bool works = cx > 0 || coded.target > 0;
-            const double dl = in.backL(late), dr = in.backR(late); double l = dl, r = dr;
+            const double dl = in.backL(late), dr = in.backR(late); double l = in.backL(own), r = in.backR(own);
             if (works && warm >= 2) { l += cx * (outL[(size_t)at] - l); r += cx * (outR[(size_t)at] - r); }
             else if (works) coded.v = 0;   // it has to hear two blocks first
             if (++at >= M) { at = 0; if (works) { if (!warm) codec.clear(); block(); if (warm < 2) warm++; } else warm = 0; }
+
+            // Crush works on the frame that is not heard yet
+            { const double nl = l, nr = r; l = ringL[ra]; r = ringR[ra]; ringL[ra] = (float)nl; ringR[ra] = (float)nr; if (++ra >= ringL.size()) ra = 0;
+              const double k = crushed.tick();
+              if (k > 0 || crushed.target > 0) {
+                  const long long six = (long long)std::floor(beat * 4 + 1e-7); if (six != sixth) { sixth = six; slot(beat); }
+                  double a, b; crush.frame(nl, nr, slotClock, low, slotFlip, a, b);
+                  const double h = comes == 1 || comes == 2 ? crush.hit() : 0, want = comes == 1 ? h : comes == 2 ? 1 - h : slotOn ? 1 : 0; gate += gateK * (want - gate);
+                  l += k * gate * a; r += k * gate * b; dirt = (float)(k * gate); resting = false;
+              } else if (!resting) { crush.clear(); resting = true; dirt = 0; } }
 
             const double lv = std::max(std::fabs(l), std::fabs(r)); env += (lv > env ? up : dn) * (lv - env);
             // Lost
@@ -214,14 +240,16 @@ struct BadSignal : Processor {
     }
     int w0 = 0; uint32_t drSeq = 0; double heard = 0;
     // the display report: the song's bar for Hold still (1 to 64), the place in it (beats), kbit/s, the share of silent bands, a gap
-    // now, the turn of a jump (0: none), how strong the station is, how loud the input is; then the codec's bands, 0 or 1
+    // now, the turn of a jump (0: none), how strong the station is, how loud the input is; then the codec's bands, 0 or 1; then how much the
+    // crusher is heard, its clock in kHz, its bits, the bit that is turned round (-1: none)
     int drRead(float* o, uint32_t& seq) const override {
         seq = drSeq; const long long b = (long long)std::floor(heard / 4); o[0] = (float)(((b % kBars) + kBars) % kBars + 1); o[1] = (float)inBar(heard);
         o[2] = coded.target > 0 ? (float)codec.kbps : 0; o[3] = codec.all ? 1 - (float)codec.kept / (float)codec.all : 0; o[4] = gap.on; o[5] = (float)(turn + 1); o[6] = (float)strength; o[7] = (float)env;
         const int nb = std::min(codec.nb, 32); for (int k = 0; k < 32; k++) o[8 + k] = k < nb && (coded.target <= 0 || codec.has[k]);
-        return 40;
+        o[40] = dirt; o[41] = crushed.target > 0 ? (float)(crush.clockNow / 1000) : 0; o[42] = crush.bitsNow; o[43] = crushed.target > 0 ? (float)slotFlip : -1;
+        return 44;
     }
-    void flushTiny() override { for (double* v : {&env, &deL, &deR, &popAmp, &lpL.a, &lpL.b, &lpR.a, &lpR.b, &hpL.a, &hpL.b, &hpR.a, &hpR.b, &tick}) if (std::fabs(*v) < 1e-25) *v = 0; }
+    void flushTiny() override { crush.flushTiny(); for (double* v : {&env, &deL, &deR, &popAmp, &lpL.a, &lpL.b, &lpR.a, &lpR.b, &hpL.a, &hpL.b, &hpR.a, &hpR.b, &tick}) if (std::fabs(*v) < 1e-25) *v = 0; }
 };
 
 }  // namespace bsig

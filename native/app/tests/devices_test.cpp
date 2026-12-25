@@ -123,10 +123,11 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
-  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands
-    std::vector<float> r(40, 1.f);
+  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands; the crusher, its clock, its bits, a wrong bit
+    std::vector<float> r(44, 1.f);
     r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
     for (size_t i = 0; i < 32; ++i) r[8 + i] = (i * 7 + (size_t)(t * 20)) % 5 > 1;
+    r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1;
     return r;
   }
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds

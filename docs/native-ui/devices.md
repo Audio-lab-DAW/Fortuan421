@@ -133,10 +133,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   does so along the way (`card`: 16 numbers, a bit for each row from the top). "Print" makes a card by chance, "Copy code" and
   "Paste code" pass one on as 22 signs. Its report: the place on the card, the holes that work there, how many columns back the
   head reads, its speed, the level of the worked sound, the input's.
-  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, four sliders under it.
+  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, five sliders under it.
+  With Crush up the screen shows a wave as the crusher (`bad_bits.h`) makes it, and the sixteenths on which it is heard.
   "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
   has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the
-  level, then 32 bands of the codec (0 = left out).
+  level, then 32 bands of the codec (0 = left out), how much the crusher is heard, its clock in kHz, its bits, the bit turned round (-1: none).
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).

@@ -1,7 +1,8 @@
 // Fortuan Native: Bad Signal's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics9.cpp).
-// An old television with its test card, and four sliders under it, one for each fault (engine/core/dev_bsig.h). The card suffers
+// An old television with its test card, and five sliders under it, one for each fault (engine/core/dev_bsig.h). The card suffers
 // what the sound suffers: blocks where the codec leaves bands out, a black strip where a packet is gone, the picture thrown back
-// while the disc jumps, snow and a pale ghost where the station fades. "Hold still" keeps the faults of the bar that sounds.
+// while the disc jumps, snow and a pale ghost where the station fades. With the crusher on, the screen shows a wave as the converter
+// makes it, and the sixteenths of the bar on which it is heard. "Hold still" keeps the faults of the bar that sounds.
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -13,9 +14,9 @@ using namespace pic;
 using namespace pic::fxc;
 
 namespace {
-constexpr int kParts = 4, kCols = 7;
-constexpr const char* kKey[kParts] = {"squeeze", "lost", "jump", "recep"};
-constexpr const char* kName[kParts] = {"Squeeze", "Lost", "Jump", "Reception"};
+constexpr int kParts = 5, kCols = 7;
+constexpr const char* kKey[kParts] = {"crush", "squeeze", "lost", "jump", "recep"};
+constexpr const char* kName[kParts] = {"Crush", "Squeeze", "Lost", "Jump", "Reception"};
 constexpr SkColor kCard[kCols] = {0xffe8e9eb, 0xfff2c43d, 0xff3fd0d6, 0xff41c98b, 0xffee6bb5, 0xfff0565b, 0xff4a8dfa};  // colour: a television's test card
 constexpr SkColor kFoot[kCols] = {0xff1d2b63, 0xffe8e9eb, 0xff4a226b, 0xff17181b, 0xff0e0f11, 0xff26282c, 0xff17181b};  // colour: a television's test card
 
@@ -25,12 +26,20 @@ struct Tv {
   SkRect screen;
   float L = 12, R, y;  // the sliders' row
   double part[kParts];
-  int hold;
+  int hold, kind, dith, comes;
+  double clock, hop, flips;
   Tv(const DeviceDef& d, const DeviceState& st, SkSize z) {
     V v{d, st};
-    static constexpr double kDef[kParts] = {60, 25, 20, 85};
+    static constexpr double kDef[kParts] = {0, 60, 25, 20, 85};
     for (int k = 0; k < kParts; ++k) part[k] = clampd(v(kKey[k], kDef[k]), 0, 100) / 100;
     hold = (int)std::lround(clampd(v("hold"), 0, 64));
+    auto pick = [&](const char* k, std::initializer_list<const char*> l) { const auto at = st.s.find(k); int i = 0; if (at != st.s.end()) for (const char* q : l) { if (at->second == q) return i; ++i; } return 0; };
+    kind = pick("kind", {"stairs", "phone", "cart", "onebit", "wrong"});
+    dith = pick("dith", {"plain", "noise", "up", "pattern"});
+    comes = pick("comes", {"always", "hits", "after", "off", "luck"});
+    clock = clampd(v("clock", 8000), 500, 24000);
+    hop = clampd(v("hop"), 0, 100) / 100;
+    flips = clampd(v("flips"), 0, 100) / 100;
     R = z.width() - 12;
     y = z.height() - 14;
     screen = SkRect::MakeLTRB(L + 4, 32, R - 4, z.height() - 46);
@@ -93,9 +102,61 @@ void card(SkCanvas* c, const PicArgs& a, const Tv& T, const Faults& F) {
   }
 }
 
+// a wave as the crusher makes it (engine/core/bad_bits.h, the same steps with a slower clock), and when it is heard; at: the
+// sixteenth that sounds (-1: none), loud: how much of the crusher is heard now
+void wave(SkCanvas* c, const PicArgs& a, const Tv& T, int at, float loud) {
+  const SkRect s = T.screen;
+  const double amt = T.part[0], n = std::max(6., 14 + 14.5 * std::log2(T.clock / 1500));
+  const float x0 = s.left() + 10, w = s.width() - 20, foot = s.bottom() - 9, y = (s.top() + foot) / 2 - 3, h = (foot - s.top()) * .36f;
+  auto sound = [](double t) { return .86 * std::sin(4 * M_PI * t); };
+  SkPath plain;
+  for (int i = 0; i <= 80; ++i) { const SkPoint p{x0 + w * (float)i / 80, y - h * (float)sound(i / 80.)}; i ? plain.lineTo(p) : plain.moveTo(p); }
+  double e1 = 0, e2 = 0, pred = 0, step = .05;
+  int run = 0, last = 0;
+  auto crushed = [&](double v, int i) {
+    static constexpr double kPat[8] = {0, 4, 2, 6, 1, 5, 3, 7};
+    if (T.kind == 1) { const double L = std::pow(2, 6 - 5 * amt), q = std::round(std::log1p(255 * std::fabs(v)) / std::log(256.) * L) / L; return std::copysign((std::pow(256., q) - 1) / 255, v); }
+    if (T.kind == 2) { const int N = std::max(1, (int)std::lround(7 * std::pow(1 / 7., 1.1 * amt))), k = std::clamp((int)std::lround((v - pred) / step), -N, N); pred += k * step; const double u = std::abs(k) / (double)N; step = clampd(step * (u > .7 ? 1.55 : u < .4 ? .82 : 1), .05, .6); return pred; }
+    if (T.kind == 3) { const int b = v > pred ? 1 : -1; run = b == last ? run + 1 : 0; last = b; step = clampd(run >= 2 ? step * 1.3 : step * .93, .07, .4); pred += b * step; return pred; }
+    if (T.kind == 4) { const int k = 1 + (int)std::lround(6 * amt), m = (int)(std::fabs(v) * 127.9), q = (1 << k) - 1; return std::copysign(((m & ~q) | ((m ^ (m >> 1)) & q)) / 127., v); }
+    const double L = std::pow(2, 8 - 7.7 * std::pow(amt, .75)), x = T.dith == 2 ? v - (2 * e1 - e2) : v;
+    const double d = T.dith == 0 ? 0 : T.dith == 3 ? (kPat[i & 7] + .5) / 8 - .5 : toss(5, (uint32_t)i) + toss(6, (uint32_t)i) - 1, o = std::round(x * L + d) / L;
+    if (T.dith == 2) { e2 = e1; e1 = clampd(o - x, -1.5 / L, 1.5 / L); }
+    return o;
+  };
+  SkPath steps;
+  int i = 0;
+  for (double t = 0; t < 1 && i < 200; ++i) {
+    static constexpr double kHop[8] = {1, .5, 2, 1, .667, 1.5, .333, .75};
+    const uint32_t k = (uint32_t)(t * 16);
+    const double to = std::min(1., t + 1 / std::max(5., n * (toss(8, k) < T.hop ? kHop[(int)(7.99 * toss(9, k))] : 1)));
+    double v = crushed(sound(t), i);
+    if (toss(10, k) < .8 * T.flips && std::fabs(v) > .02) v = std::copysign((double)((int)(std::min(1., std::fabs(v)) * 127) ^ 32) / 127, v);
+    const float py = y - h * (float)clampd(v, -1.2, 1.2);
+    i ? steps.lineTo(x0 + w * (float)t, py) : steps.moveTo(x0, py);
+    steps.lineTo(x0 + w * (float)to, py);
+    t = to;
+  }
+  c->drawPath(plain, stroke(white(.35f), 1));
+  c->drawPath(steps, stroke(ui::mix(a.col, SK_ColorWHITE, .45f * loud), 1.8f));
+  for (int k = 0; k < 16; ++k) {
+    const bool on = T.comes == 1 ? k % 4 == 0 : T.comes == 2 ? k % 4 != 0 : T.comes == 3 ? k % 4 >= 2 : T.comes == 4 ? (0x6c8cu >> k & 1) != 0 : true;
+    const SkRect q = SkRect::MakeXYWH(x0 + w / 16 * (float)k, foot - 3, w / 16 - 2, 5);
+    c->drawRect(q, fill(k == at ? SK_ColorWHITE : on ? a.col : white(.16f)));
+  }
+}
+// what stands on the screen: the card as the faults leave it, and over it the crusher's wave
+void screen(SkCanvas* c, const PicArgs& a, const Tv& T, const Faults& F, int at, float loud) {
+  const bool other = T.part[1] > 0 || T.part[2] > 0 || T.part[3] > 0 || T.part[4] < 1;
+  if (T.part[0] <= 0 || other) card(c, a, T, F);
+  if (T.part[0] <= 0) return;
+  c->drawRRect(cornered(T.screen, 6), fill(withAlpha(SkColorSetRGB(0x12, 0x13, 0x16), other ? .78f : 1.f)));  // colour: a screen that is off
+  wave(c, a, T, at, loud);
+}
+
 void slider(SkCanvas* c, const PicArgs& a, const Tv& T, int k, float lit) {
   const float y = T.y - 4, x = T.x(k);
-  const float from = k == 3 ? x : T.x0(k), to = k == 3 ? T.x1(k) : x;  // Reception is at rest on the right
+  const float from = k == 4 ? x : T.x0(k), to = k == 4 ? T.x1(k) : x;  // Reception is at rest on the right
   text(c, a, kName[k], T.x0(k), y - 10, lit > .02f ? SK_ColorWHITE : white(.6f), 9, 0, true);
   c->drawRect(SkRect::MakeLTRB(T.x0(k), y - 1, T.x1(k), y + 1), fill(white(.18f)));
   if (to > from) c->drawRect(SkRect::MakeLTRB(from, y - 1.5f, to, y + 1.5f), fill(lit > .02f ? ui::mix(SK_ColorWHITE, a.col, .6f * lit) : a.col));
@@ -109,34 +170,34 @@ void bsigPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawRRect(cornered(T.screen.makeOutset(5, 5), 10), fill(SkColorSetRGB(0x26, 0x28, 0x2c)));  // colour: the television's case
   if (a.under) return;
   Faults F;
-  F.coarse = T.part[0];
-  F.weak = 1 - T.part[3];
-  card(c, a, T, F);
+  F.coarse = T.part[1];
+  F.weak = 1 - T.part[4];
+  screen(c, a, T, F, -1, 0);
   for (int k = 0; k < kParts; ++k) slider(c, a, T, k, 0);
 }
 
-bool bsigTold(const std::vector<float>& r) { return r.size() >= 40 && r[7] > kQuiet; }
+bool bsigTold(const std::vector<float>& r) { return r.size() >= 44 && r[7] > kQuiet; }
 void bsigMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const std::vector<float>& r = a.heard->report;
-  if (r.size() < 40) return;
+  if (r.size() < 44) return;
   barNow()[a.s.id] = (int)r[0];
   const Tv T(a.d, a.s, z);
   Faults F;
-  F.coarse = r[2] > 0 ? T.part[0] : 0;
+  F.coarse = r[2] > 0 ? T.part[1] : 0;
   F.bands = r[2] > 0 ? &r[8] : nullptr;
   F.gap = r[4] > .5f;
   F.turn = (int)r[5];
   F.weak = 1 - r[6];
   F.now = 1 + (uint32_t)std::max(0., a.heard->now * (Heard::calm ? 2 : 12));
-  card(c, a, T, F);
-  const auto& lit = falling(a, {{r[2] > 0 ? clampd(r[3] * 2., 0, 1) : 0, 6}, {F.gap ? 1. : 0, 6}, {F.turn ? 1. : 0, 6}, {F.weak, 6}});
+  screen(c, a, T, F, std::clamp((int)(r[1] * 4), 0, 15), r[40]);
+  const auto& lit = falling(a, {{r[40], 6}, {r[2] > 0 ? clampd(r[3] * 2., 0, 1) : 0, 6}, {F.gap ? 1. : 0, 6}, {F.turn ? 1. : 0, 6}, {F.weak, 6}});
   for (int k = 0; k < kParts; ++k) slider(c, a, T, k, (float)lit[(size_t)k]);
 }
 
 PicHandle partHandle(const Tv& T, int k) {
   const std::string key = kKey[k];
   const double v = T.part[k];
-  return handle(key, T.x(k), T.y - 4, kTone, std::string(kName[k]) + " " + (k == 3 && v > .995 ? std::string("perfect") : pct(v * 100)), {key},
+  return handle(key, T.x(k), T.y - 4, kTone, std::string(kName[k]) + " " + (k == 4 && v > .995 ? std::string("perfect") : pct(v * 100)), {key},
                 [T, key, k, x = T.x(k)](DeviceState& s, SkPoint, SkPoint m) { s.v[key] = std::round(clampd((x + m.x() - T.x0(k)) / (T.x1(k) - T.x0(k)), 0, 1) * 100); });
 }
 void bsigHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
