@@ -27,7 +27,7 @@ namespace al {
 namespace rack {
 
 inline bool deviceOk(const std::string& t) {
-    if (t.empty() || t == "ftrack" || t == "vst3" || t == "duck") return false;
+    if (t.empty() || t == "ftrack" || t == "serp" || t == "vst3" || t == "duck") return false;   // serp: the Serpent holds effects itself
     if (t == "chord" || t == "sing" || midi::isNoteDevice(t)) return false;
     return deviceRegistry().count(t) != 0;
 }
