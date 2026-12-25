@@ -226,6 +226,7 @@ int pushAppChecks(const std::string& out) {
     // the waves of the key and of Scales pass over the pads for up to 0.35 s of real time
     std::this_thread::sleep_for(std::chrono::milliseconds(450));
     frames(3);
+    for (int i = 0; i < 600 && p->moving(); ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(4)); }  // and a picture runs to its end
     auto until = [&](const std::function<bool()>& f) {
       for (int i = 0; i < 600 && !f(); ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(4)); }
       return f();
