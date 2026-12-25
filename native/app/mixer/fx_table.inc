@@ -13,6 +13,7 @@ static const FxCat kFxCats[] = {
   {"More", {"prism"}},
   // creative devices, group Time
   {"Time & glitch", {"abac"}},
+  {"Spectrum", {"tala"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
 };
@@ -90,6 +91,7 @@ static const FxDef kFxDefs[] = {
   {"shaper", "LFO Shaper", "LFOShp", {}},
   {"side", "Sidechain", "SideCh", {{"depth", 80.0}, {"shape", 45.0}, {"punch", 0.0}, {"sustain", 0.0}}},
   {"spec", "Spectrum", "Spectrm", {}},
+  {"tala", "Talavera", "Talavra", {}},
   {"tdelay", "Timeless delay", "TmlsDly", {{"time", 0.375}, {"feedback", 45.0}, {"mix", 28.0}, {"lowcut", 180.0}, {"highcut", 4500.0}, {"drive", 35.0}, {"wow", 30.0}, {"rate", 0.6}, {"width", 60.0}}},
   {"tide", "Tide", "Tide", {}},
   {"trans", "Transient Shaper", "TrnShp", {}},

@@ -138,7 +138,7 @@ static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
                                                 "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
-                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave",
+                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave", "Birds", "Flock",
                                                 "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
   auto whole = [](double x) { return x == std::floor(x); };
   static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus

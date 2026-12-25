@@ -122,6 +122,15 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  // ---- G3 spectrum
+  if (type == "tala") {  // where the sound is, how loud, what comes out, hits, six tiles with their gains, the cells with tiles
+    std::vector<float> r(22, 0.f);
+    r[0] = w; r[1] = quiet ? 0 : .3f + .5f * w; r[2] = lin / 2;
+    for (int i = 0; i < 6; ++i) { r[4 + 2 * (size_t)i] = quiet || i > 3 ? -1.f : (float)((int)(t * 9) * 31 + i * 23) - 140 * (float)(((int)(t * 9) * 31 + i * 23) / 140); r[5 + 2 * (size_t)i] = i > 3 ? 0 : 1.f / (float)(i + 1); }
+    for (size_t i = 16; i < 22; ++i) r[i] = (float)0xfff7ff;
+    return r;
+  }
+  // ---- end G3
   if (type == "abac") {  // eight rods in dB, then which of them are up
     std::vector<float> r(16, 1.f);
     for (size_t i = 0; i < 8; ++i) r[i] = quiet ? -100.f : -10 - 30 * std::fabs((float)std::sin(t * 7 + (double)i));
@@ -281,7 +290,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1981, "instrument presets: 1981 in 44 instruments");
+  check(with == 46 && n == 2033, "instrument presets: 2033 in 46 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1512,6 +1521,15 @@ int main(int argc, char** argv) {
           for (size_t k = 0; k + 1 < l.size(); k += 2) got += std::to_string((int)l.at(k).num()) + ":" + std::to_string((int)l.at(k + 1).num() >> 12) + " ";
         }
         check(got == "0:529 4:545 8:2180 12:0 ", "Song notes: without a chord lane the chords come from what the other tracks play (" + got + ")");
+      }
+      {  // Talavera: its "src" is where the notes come from, its track is the sidechain's: neither may take the other away
+        const DeviceDef* td = Catalog::get().fx("tala");
+        const fm::Value t0 = td ? withP(withP(newFx(*td, "t1"), "src", fm::Value::str("chords")), "own", fm::Value::str("a,b")) : fm::Value();
+        const fm::Value t1 = withSidechain(t0, "trk");
+        const DeviceState ts = first(t1);
+        const fm::Value back = fxValue(t1, ts).get("p");
+        check(td && t1.get("p").get("src").str() == "chords" && t1.get("p").get("tiles").str() == "track" && sidechainOf(t1) == "trk", "Talavera: a track as its tiles leaves its notes alone");
+        check(ts.keySrc == "trk" && ts.s.count("src") && ts.s.at("src") == "chords" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk" && back.get("own").str() == "a,b", "Talavera: notes, track and own sounds come back from the song");
       }
       // Tide's bands and Tide Notes' melody get the same notes from the song
       for (const char* type : {"tide", "ntide"}) {
