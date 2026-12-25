@@ -200,6 +200,7 @@ void SetList::changed() {
   fLooks.clear();
   for (int i = 0; i < (int)songs().size(); ++i) fLooks.push_back((int)look(i));
   if (onChanged) onChanged();
+  for (auto& w : watch) w.second();
   ui::ArrangeScreen::LiveNext n;
   if (const int i = fA.fArr->livePlay().on() ? next() : -1; i >= 0) {
     const Look l = look(i);

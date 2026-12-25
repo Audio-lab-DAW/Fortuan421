@@ -1217,6 +1217,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // a knob was moved by a macro, the pad or the Fill; phases as touchKnob. What records in Live writes it down
   std::function<void(const std::string& pid, double v, int phase)> onPartHand;
   class LiveStage* stageWin = nullptr;                // the Stage window while it is open (live_stage.h)
+  std::map<const void*, std::function<void()>> liveWatch;  // others who show the parts and their dials (the Push window's Live setup)
+  void tellHands();                                   // a macro, the pad, the Fill or the mapping changed: to all of them
   std::function<void()> onHands;                      // a macro, the pad, the Fill or the mapping changed: the Stage window redraws
   // mapping (part_map.cpp): click knobs anywhere, each one goes to the macro (again: it comes off)
   void mapPartHand(int part, int m);                  // the same one again, or -1: stop

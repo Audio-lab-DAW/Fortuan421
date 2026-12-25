@@ -782,6 +782,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
     livePartsChanged();
     if (onState) onState();  // the controllers' lights and displays
     if (stageWin) stageWin->sync();
+    for (auto& w : liveWatch) w.second();
     if (onParts) onParts();
   };
   fLiveView = {};  // the view Live keeps was the other song's
@@ -898,6 +899,7 @@ void ArrangeScreen::songChanged(bool reload) {
   syncSectionRow();
   if (fPartPlay.on() || fLiveH > 0) livePartsChanged();
   if (stageWin) stageWin->sync();
+  for (auto& w : liveWatch) w.second();
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();

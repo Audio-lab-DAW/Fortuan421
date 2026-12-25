@@ -99,6 +99,12 @@ class Hub {
   // ---- Chord Match: pad press/release from the window or the Push, notes to noteOut, lights to the Push
   void padDown(int x, int y, float vel);
   void padUp(int x, int y);
+  void turnZone(int dial, int d);          // three zones: spice, width, strum, bass
+  void chordBar(int64_t bar);              // a progression that plays by itself: the bar that runs now
+  std::vector<int> strumNotes() const { return cm.strings(); }
+  void strum(int string);                  // the touch strip crosses a string (0..11)
+  void strumEnd();
+  void zonesChanged();                     // kept in the settings, shown
   void strumTick();                       // plays the strummed notes that are due and asks for the next wake
   std::function<void(double inSec)> wakeIn;  // one call of strumTick() after this time (set by install(): the window's frame clock)
   void repaintPush();
