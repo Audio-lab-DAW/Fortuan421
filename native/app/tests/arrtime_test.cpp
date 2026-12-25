@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
     s.undo();
     check(s.editTime(1, 16, 32) && names(s) == "A:0+16 C:16+16 " && eq(lane(s, 8), 0.2) && eq(lane(s, 16.01), 0.8, 2e-3) && eq(lane(s, 15.9), 0.2, 2e-3), "delete time closes the gap in the lanes too");
     s.undo();
-    // a bent and a shaped line keep their form when cut in the middle
+    // a bent and a shaped line keep their form when cut in the middle, in a few dots (stairs need two a step)
     std::vector<song::Pt> pts(2);
     pts[0].b = 0; pts[0].v = 0; pts[0].c = 0.6;
     pts[1].b = 32; pts[1].v = 1;
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
       auto q = song::relayPoints(pts, {{0, 16, 0}, {16, song::kSongEnd, 24}});
       double worst = 0;
       for (double b = 0.13; b < 32; b += 0.37) worst = std::max(worst, std::fabs(song::ptsAt(pts, b, 0) - song::ptsAt(q, b < 16 ? b : b + 8, 0)));
-      check(worst < 0.02, std::string("a line of shape '") + sh + "' cut in the middle keeps its form (off by " + std::to_string(worst) + ")");
+      check(worst < 0.005 && q.size() <= 14, std::string("a line of shape '") + sh + "' cut in the middle keeps its form in a few dots (off by " + std::to_string(worst) + ", " + std::to_string(q.size()) + " dots)");
     }
     const size_t before = s.pauto["t:t2:vol"].size();
     s.editTime(0, 60, 64);

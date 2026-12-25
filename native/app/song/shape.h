@@ -175,4 +175,45 @@ inline std::vector<Pt> fitFrom(std::vector<Pt> S, bool fromRight, double tol) {
   return S;
 }
 
+// the line from a to z with a dot at each beat of `at` (inside it, in order): every piece is a few bent lines, within 0.2 %
+inline std::vector<Pt> cutLine(const Pt& a, const Pt& z, const std::vector<double>& at) {
+  const double L = z.b - a.b;
+  auto dot = [&](double b) {
+    Pt q;
+    q.b = b;
+    q.v = b >= z.b ? z.v : a.v + (z.v - a.v) * segF((b - a.b) / std::max(1e-9, L), a);
+    return q;
+  };
+  const std::vector<Pt> shape = a.s.empty() ? std::vector<Pt>{} : bake({a, z});
+  std::vector<Pt> r;
+  double x = a.b;
+  for (size_t i = 0; i <= at.size(); ++i) {
+    const double y = i < at.size() ? at[i] : z.b;
+    std::vector<Pt> S{dot(x)};
+    if (!a.s.empty()) { for (const Pt& q : shape) if (q.b > x + 1e-9 && q.b < y - 1e-9) S.push_back(q); }
+    else if (a.c != 0) for (int k = 1; k < 32; ++k) S.push_back(dot(x + (y - x) * k / 32));
+    S.push_back(dot(y));
+    S = fitPts(S, -1e9, 1e9, 0.002);
+    if (!r.empty()) r.pop_back();
+    r.insert(r.end(), S.begin(), S.end());
+    x = y;
+  }
+  r.front().r = a.r;
+  r.front().raw = a.raw;
+  return r;
+}
+
+// Simplify: runs of small straight lines become bent ones; the bent lines themselves are only fitted again where that takes fewer dots
+inline std::vector<Pt> fewerPts(const std::vector<Pt>& P, double tol) {
+  std::vector<Pt> open;
+  for (size_t i = 0; i < P.size(); ++i) {
+    open.push_back(P[i]);
+    if (i + 1 >= P.size() || !P[i].s.empty() || P[i].c == 0) continue;
+    open.back().c = 0;
+    for (int k = 1; k < 16; ++k) { Pt q; q.b = P[i].b + (P[i + 1].b - P[i].b) * k / 16; q.v = P[i].v + (P[i + 1].v - P[i].v) * crvF(k / 16.0, P[i].c); open.push_back(q); }
+  }
+  std::vector<Pt> f = fitPts(P, -1e9, 1e9, tol), g = fitPts(open, -1e9, 1e9, tol);
+  return g.size() < f.size() ? g : f;
+}
+
 }  // namespace fn::song

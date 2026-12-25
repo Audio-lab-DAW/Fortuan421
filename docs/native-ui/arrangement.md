@@ -98,7 +98,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   whose window is there plays; covering, shrinking, moving and cutting never delete a dot. `deriveEnv` works out the
   visible pieces (`Track::envP`) and each clip's visible dots (`Clip::env`); `envPlay` is what a clip plays.
 - Automation by hand (`arrange/lane_hand.h`, class LaneHand, `ArrTimeline::hand()`), as in the web app: freehand pencil,
-  a few bent lines already while drawing (`paintTo`, `fitFrom`, 1 %; only the line at the pointer is fitted again, letting go changes nothing); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
+  a few bent lines already while drawing (`paintTo`, `fitFrom`, 1 %; only the line at the pointer is fitted again, letting go changes nothing). A bent line that a range, a cut or moved time parts stays a few bent lines (`cutLine`); Simplify also clears rows of dots from older versions (`fewerPts`); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
   each other too, Shift-click selects, a right-click removes it at once (Shift / Cmd-right-click selects), Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
   the play position, double-click deletes. Lines: the diamond in the middle or Cmd-drag bends, Alt-drag moves the line,
   Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
