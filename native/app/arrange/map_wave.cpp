@@ -373,7 +373,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
       SkFont g = f;
       g.setSize(11);
       const float ew = utf8::width(g, e);
-      utf8::draw(c, e, b.centerX() - ew / 2, b.centerY() - 4, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      utf8::draw(c, e, b.centerX() - ew / 2, std::min(std::max(b.centerY() - 4, numbersY + 3), b.height() - 5), g, fillP(SkColorSetARGB(90, 255, 255, 255)));
     }
   }
 }
