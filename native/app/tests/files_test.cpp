@@ -23,6 +23,7 @@
 #include "devices/dock.h"
 #include "devices/mouth_kit.h"
 #include "devices/song_link.h"
+#include "core/ui/live_sign.h"
 #include "files/files.h"
 #include "files/voice_in.h"
 #include "json.h"
@@ -374,6 +375,8 @@ int main(int argc, char** argv) {
   settle(0.1);
   { ui::View* sun = findAny("export sunrise"); check(sun && !sun->hidden(), "a sun rises while it exports"); }
   shot("export-sunrise");
+  auto exportSign = [&] { return static_cast<ui::SignView*>(findAny("moving sign")); };
+  { ui::SignView* s = exportSign(); check(s && !s->hidden() && s->value() < 1, "a cartouche winds while it exports"); }
   files::Exporter* ex = FS.exporter();
   check(ex && until([&] { return !ex->busy(); }, 20), "the export finishes");
   check(ex && ex->ok(), "the export went well (" + (ex ? ex->summary() : std::string()) + ")");
@@ -387,6 +390,7 @@ int main(int argc, char** argv) {
     check(ok && std::fabs(l.integrated + 14) < 0.5, "and it was brought to -14 LUFS (" + fmt(l.integrated) + ")");
     check(fs::exists(out + "/Fractals export report.txt"), "a loudness report is beside it");
   }
+  { ui::SignView* s = exportSign(); check(s && !s->hidden() && s->value() == 1, "it is wound to the end"); }
   shot("export-done");
   { ui::View* sun = findAny("export sunrise"); check(!sun || sun->hidden(), "and it is gone when the file is there"); }
   S = A->song();
@@ -566,6 +570,7 @@ int main(int argc, char** argv) {
     fr.cmds.run("transport.record");
     check(FS.recording() && A->playing(), "R with an instrument track selected records and plays at once (no microphone): " + S->tracks[(size_t)A->selTrack].kind + " " + S->tracks[(size_t)A->selTrack].name);
     settle(0.5);  // beat 42
+    check(A->recLevel(a) >= 0 && A->recLevel(b) < 0, "the track that records shows the microphone, the other one does not");
     key(a, 60, true);
     settle(0.5);  // 43
     key(a, 60, false);
@@ -650,10 +655,18 @@ int main(int argc, char** argv) {
     const size_t undo2 = S->history().undoSteps().size();
     fr.cmds.run("transport.record");
     check(until([&] { return FS.recording() && A->playing(); }, 2), "an armed audio track and armed instruments record together");
+    FS.testInput = 0.25f;
     settle(0.3);
+    check(std::fabs(A->recLevel(mic) - 0.8f) < 0.06f, "an input at -12 dB fills the microphone to four fifths (" + fmt(A->recLevel(mic)) + ")");
+    shot("record-mic");
+    FS.testInput = 0;
+    settle(0.3);
+    check(A->recLevel(mic) == 0, "a silent input: it is empty");
+    FS.testInput = -1;
     key(b, 50, true); settle(0.2); key(b, 50, false);
     fr.cmds.run("transport.record");
     until([&] { return !FS.recording(); }, 2);
+    check(A->recLevel(mic) < 0 && A->recLevel(b) < 0, "the recording is over: no microphone is left");
     S = A->song();
     check(clips(mic).size() == 1 && std::fabs(clips(mic)[0].start - 100) < 0.05 && clips(b).size() == 1 && S->history().undoSteps().size() == undo2 + 1 && S->undoLabel() == "Record",
           "the take and the notes land on their own tracks as one undo step (" + S->undoLabel() + ", " + std::to_string(S->history().undoSteps().size() - undo2) + " step, clips " + std::to_string(clips(mic).size()) + " and " + std::to_string(clips(b).size()) + ")");

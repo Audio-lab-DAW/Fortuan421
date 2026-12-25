@@ -767,6 +767,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fHdrDrawn.clear();
   sel.clear();
   fArmed.clear();
+  fRecLevels.clear();
   fInLive = false;
   syncLive();
   selTrack = 0;
@@ -1496,6 +1497,7 @@ bool ArrangeScreen::tick(double now) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
+      tabSignTo(b, now, pl);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
@@ -2240,6 +2242,17 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 
 // task WLP2: the web app's header grid (74 pt rows): picture box, name, M S record, meter on the right edge;
 // volume + pan boxes in the middle row; e R automation lanes in the bottom row
+void ArrangeScreen::recLevels(std::map<std::string, float> now) {
+  if (!fSong) return;
+  std::swap(fRecLevels, now);  // now = what was
+  for (int i = 0; i < (int)fSong->tracks.size() && i < (int)fRowY.size(); ++i) {
+    const std::string& id = fSong->tracks[(size_t)i].id;
+    const auto was = now.find(id), is = fRecLevels.find(id);
+    if (was == now.end() && is == fRecLevels.end()) continue;
+    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->invalidate((fHeaders->recInPicture(i) ? fHeaders->iconRect(i) : fHeaders->nameRect(i)).makeOutset(2, 1));
+  }
+}
+
 SkRect ArrHeaders::nameRect(int t) const {
   if (fS->hdrGrid(t)) {  // the name's place in the layout of the Track controls window
     const SkRect r = gridRect(t, HpTitle);
@@ -2348,6 +2361,10 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
     out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
   out.push_back({"ms", masterRect(1)});
+}
+bool ArrHeaders::recInPicture(int t) const {
+  const SkRect r = iconRect(t);
+  return r.left() >= 0 && std::min(r.width(), r.height()) >= 18;
 }
 SkRect ArrHeaders::iconRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
