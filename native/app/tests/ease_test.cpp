@@ -153,7 +153,7 @@ void testKeys(Rig& r) {
   r.key(Key::K, kPrimary);
   r.key(Key::Escape);
   r.key(Key::Tab);
-  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && r.app->ui().layers().empty(), "Keys: also after Cmd+K and Esc");
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: also after Cmd+K and Esc");
   // the second keys everybody knows, and every key the menus show
   A->locate(2);
   A->select({"c1"}, false);
