@@ -16,6 +16,7 @@
 #include "mixer/mixer.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/groove_window.h"
 #include "rest/key_voice_windows.h"
 #include "song/shape.h"
 #include "song/song.h"
@@ -133,6 +134,30 @@ void openDevices(Screen& A, int t) {
 }
 At section(int i) { return [=](Screen& A) { const SkRect r = A.sectionRow->sectionRect(i); return inWin(A.sectionRow, r.centerX(), r.centerY()); }; }
 
+// the real Groove window, under a bass with a swing and chords on the straight grid; only these two tracks are there
+constexpr int kLoose = 0, kStraight = 1;
+rest::GrooveSheet* gGrooves = nullptr;
+void openGrooves(Screen& A) {
+  song::Song* S = A.song();
+  for (int t = kGuitar; t >= 0; --t) S->deleteTrack(t);
+  std::vector<song::Song::ENote> bass, chords;
+  auto note = [](double s, double l, int p, double v) { song::Song::ENote n; n.s = s; n.l = l; n.p = p; n.v = v; return n; };
+  for (int k = 0; k < 16; ++k) {
+    const double late = k % 2 ? 0.11 : k % 4 == 2 ? 0.03 : 0;
+    bass.push_back(note(k * 0.5 + late, 0.34, k % 8 == 7 ? 45 : k < 8 ? 33 : 29, k % 2 ? 0.5 : 0.95));
+    for (int p : {57, 60, 64}) chords.push_back(note(k * 0.5, 0.3, p, 0.8));
+  }
+  S->setClipNotes(clipOf(A, kLoose, 0).id, bass, false);
+  S->setClipNotes(clipOf(A, kStraight, 0).id, chords, false);
+  A.edited(false);
+    A.view().ppb = 40;
+  A.viewChanged();
+  auto w = rest::grooveWindow({&A, {}, {}});
+  gGrooves = w.get();
+  A.window()->openLayer(std::move(w), {290, 196}, false, false);
+  A.onSelection = A.onSongChanged = [&A] { if (gGrooves && ui::View::alive(gGrooves) && gGrooves->window() == A.window()) gGrooves->refresh(); };
+}
+
 // types into the field that has the keyboard, letter by letter
 void type(Act& a, const char* t) {
   for (const char* c = t; *c; ++c) a.run([l = std::string(1, *c)](Screen& A) { A.window()->text({l}); }).wait(0.12);
@@ -143,7 +168,7 @@ At noteMark(int t, int ci) {
 void enter(Screen& A) { KeyEvent e; e.key = Key::Enter; A.window()->key(e); }
 
 bool gHeard = false;  // clip.listen: it was the only one while it was held
-const SkSize kWide{820, 480}, kMid{680, 400}, kSmall{560, 330};
+const SkSize kTall{1020, 680}, kWide{820, 480}, kMid{680, 400}, kSmall{560, 330};
 constexpr uint32_t P = kPrimary;
 #if defined(__APPLE__)
 constexpr Key kDelete = Key::Backspace;  // the key that says delete on a Mac
@@ -278,6 +303,23 @@ const std::vector<Tip>& all() {
          a.key(Key::R, kAlt, [](Screen& A) { A.song()->setFades(clipOf(A, kVocal, 0).id, clipOf(A, kGuitar, 0).fi, 0, false); A.edited(false); });
        },
        [](Screen& A) { return clipOf(A, kVocal, 0).fi > 2 && is(clipOf(A, kVocal, 0).fi, clipOf(A, kGuitar, 0).fi); }, "edit.again"},
+      {"clip.groove", "Clips", "Give a clip the feel of another", "Right-click a clip, Groove, Extract groove: its timing and accents are kept. Then click it for any other clip.",
+       {{0, Key::Unknown, "right-click a clip, Groove"}}, kTall, openGrooves,
+       [](Act& a) {
+         a.click(clip(kLoose, 0, 0.3f, 0.6f)).wait(0.3).click(words("Extract groove")).wait(0.9).click(clip(kStraight, 0, 0.3f, 0.6f)).wait(0.4).click(words("Bass")).wait(0.8);
+       },
+       [](Screen& A) { const song::Clip& c = clipOf(A, kStraight, 0); return c.groove && c.groove->moves() && c.groove->name == "Bass"; }, "groove.extract"},
+      {"clip.grooveAmount", "Clips", "More or less groove", "Drag Timing in the Groove window. Before and After let you compare, and nothing is lost: it comes off again at any time.",
+       {{0, Key::Unknown, "right-click a clip, Groove"}}, kTall,
+       [](Screen& A) {
+         openGrooves(A);
+         song::Groove g;
+         rest::readGroove(rest::GrooveHost{&A, {}, {}}, clipOf(A, kLoose, 0).id, g);
+         rest::putGroove(rest::GrooveHost{&A, {}, {}}, {clipOf(A, kStraight, 0).id}, g);
+         pick(A, {{kStraight, 0}});
+       },
+       [](Act& a) { a.to(words("Slider")).drag(moved(-26, 0), 1.4).wait(0.6).click(words("Before")).wait(1.0).click(words("After")); },
+       [](Screen& A) { const song::Clip& c = clipOf(A, kStraight, 0); return c.groove && c.grooveSet.timing < 0.9 && c.grooveSet.timing > 0.1 && !c.grooveSet.off; }, "groove.window"},
       // ---- tracks
       {"track.swipe", "Tracks", "Swipe over Mute, Solo or record", "Press one and drag over the other tracks: they all switch the same way, in one undo step.",
        {{0, Key::Unknown, "drag down over the buttons"}}, kMid, {},
@@ -295,26 +337,6 @@ const std::vector<Tip>& all() {
        {{0, Key::Unknown, "drag one of the two handles"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); A.splitPan(kDrums, true); },
        [](Act& a) { a.to(panAt(kDrums, -1)).drag(moved(55, 0), 1.2).wait(0.2).to(panAt(kDrums, 1)).drag(moved(-30, 0), 1.0); },
        [](Screen& A) { const song::Track& t = A.song()->tracks[kDrums]; return t.panL > -0.4 && t.panR < 0.8; }},
-      {"clip.voices", "Clips", "One track per voice of a chord", "Right-click a clip with chords, Split into tracks: the high, middle and low notes each get a track. Drums split by drum.",
-       {{0, Key::Unknown, "right-click a clip, Split into tracks"}}, kMid, [](Screen& A) { A.setTrackScale(0.8f); },
-       [](Act& a) {
-         a.click(clip(kChords, 0, 0.3f, 0.6f)).run([](Screen& A) { A.window()->openLayer(rest::voiceWindow(&A, {clipOf(A, kChords, 0).id}), {290, 60}, false, false); });
-         a.wait(1.2).click(words("Split")).wait(0.6).run([](Screen& A) { A.view().y0 = 1e6f; A.viewChanged(); });
-       },
-       [](Screen& A) { return A.song()->tracks.size() == 8; }, "clip.splitVoices"},
-      {"song.key", "Notes", "The whole song to another key", "Edit, Song Key: drag the number and every note of the ticked tracks goes along. Drums and audio stay.",
-       {{0, Key::Unknown, "drag the number"}}, kWide,
-       [](Screen& A) {
-         fm::ObjBuilder k;
-         k.set(fm::key("root"), fm::Value::num(9));
-         k.set(fm::key("scale"), fm::Value::str("minor"));
-         A.song()->setSongKey("prKey", k.build());
-         A.pianoRoll()->setKey(9, "minor");
-         A.setTrackScale(1.2f);
-         A.window()->openLayer(rest::songKeyWindow(&A), {410, 44}, false, false);
-       },
-       [](Act& a) { a.to(words("song key number")).drag(moved(0, -42), 1.6).wait(0.8).drag(moved(0, -28), 1.2); },
-       [](Screen& A) { return song::keyMoved(A.song()->value()) == 5; }, "song.key"},
       {"track.versions", "Tracks", "Versions of a track", "Right-click a track, Track versions. The small numbers in its header switch between them, also while the song plays.",
        {{0, Key::Unknown, "click a number in the header"}}, kMid, [](Screen& A) { A.newVersion(kDrums, false); A.song()->addMidiClip(kDrums, 0, 8); },
        [](Act& a) { a.click(version(kDrums, 0)).wait(0.9).click(version(kDrums, 1)).wait(0.7).click(version(kDrums, 0)); },
