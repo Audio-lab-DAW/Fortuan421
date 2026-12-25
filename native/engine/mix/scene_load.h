@@ -545,6 +545,11 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 if (b.chain->slot(k).type != "bhole") continue;
                 if (d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s});
                 else if (d["src"].t == JValue::String && !d["src"].s.empty()) b.keyNames.push_back({k, d["src"].s}); }
+        // ---- group G5: Throat copies the singer on its Sidechain track
+        if (n["fx"].t == JValue::Array)
+            for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params;
+                if (b.chain->slot(k).type == "thrt" && d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s}); }
+        // ---- end group G5
         // task KIN: notes from another track: Comb and Resonator (p.psrc "notes", p.ptrk) and an effect-mode Resonant Matter / Filament (inst ksrc "MIDI track", ksrcT)
         if (n["fx"].t == JValue::Array)
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params;

@@ -204,7 +204,7 @@ const BarLine kBar[] = {
     item("Proxima Centauri", "inst.acen.add"),
     item("Quasar", "inst.quasar.add"),
     item("Resonant Matter", "inst.rmat.add"),
-    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"),
+    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Throat", "inst.thrt.add"),
     item("Topograph", "inst.topo.add"),
     end(),
     item("Track Presets…", "track.presets"),
@@ -242,6 +242,7 @@ const BarLine kBar[] = {
     item("Synapse", "fx.snps.add"),
     item("Tide", "fx.tide.add"),
     item("Abacus", "fx.abac.add"),  // creative devices, group Time
+    item("Throat", "fx.thrt.add"),  // group G5
     line(),
     item("Device from a File…", "device.import"),
     end(),

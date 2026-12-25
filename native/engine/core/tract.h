@@ -75,6 +75,23 @@ inline int resonances(const Mouth& m, double cm, double* F, int most) {
     return n;
 }
 
+// what the tube makes of a wave that goes in at the folds: how loud each of the frequencies `hz` comes out at the lips. n sections of the widths w, `cm` long
+inline void response(const double* w, int n, double cm, double walls, const double* hz, double* out, int count) {
+    using C = std::complex<double>; const double pi = 3.14159265358979, al = areaOf(w[n - 1]), a = std::sqrt(al * 1e-4 / pi), R = 128 / (9 * pi * pi), L = 8 * a / (3 * pi * kC), loss = .0022 * std::pow(.04, walls) * NS / n;
+    double k[MAXS], g[MAXS]; for (int i = 0; i < n; i++) g[i] = 1 / (1 - std::min(.2, loss / w[i]));
+    for (int i = 0; i + 1 < n; i++) { const double p = areaOf(w[i]), q = areaOf(w[i + 1]); k[i] = (p - q) / (p + q); }
+    for (int f = 0; f < count; f++) {
+        const C jw(0, 2 * pi * hz[f]), Z = jw * L * R / (R + jw * L); C on = (1. + 1. / Z) * .5, back = (1. - 1. / Z) * .5;   // the wave out and the wave back at the lips, where the pressure is 1
+        const double x = 2 * pi * hz[f] / kC * cm * .01 / n, co = std::cos(x), si = std::sin(x);
+        for (int i = n - 1;; i--) {
+            on = C(on.real() * co - on.imag() * si, on.imag() * co + on.real() * si) * g[i]; back = C(back.real() * co + back.imag() * si, back.imag() * co - back.real() * si) / g[i];
+            if (!i) break;
+            const double h = k[i - 1], d = 1 / (1 + h); const C p = (on + back * h) * d, q = (back + on * h) * d; on = p; back = q;   // the step from one width to the next
+        }
+        out[f] = al * std::abs(1. / Z) / std::abs(on - .95 * back);
+    }
+}
+
 typedef float F4 __attribute__((vector_size(16)));
 inline __attribute__((always_inline)) F4 ld(const float* p) { F4 v; std::memcpy(&v, p, 16); return v; }
 inline __attribute__((always_inline)) void sto(float* p, const F4& v) { std::memcpy(p, &v, 16); }

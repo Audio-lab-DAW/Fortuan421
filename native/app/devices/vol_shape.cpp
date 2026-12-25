@@ -205,6 +205,14 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
   }
+  if (type == "thrt") {
+    const double talk = value(s, "talk", 0);
+    if (key == "word" || key == "tsync" || key == "once" || key == "start") return talk <= 0 || (key == "once" && !s.inst && text(s, "start", "song") != "hits");
+    if (key == "trate") return talk <= 0 || text(s, "tsync", s.inst ? "off" : "1") != "off";
+    if (key == "dyn") return value(s, "copy", 0) <= 0;
+    if (key == "spread" || key == "width") return value(s, "sing", 1) < 1.5;
+    if (key == "vrate" || key == "vdel") return value(s, "vib", 0) <= 0;
+  }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }

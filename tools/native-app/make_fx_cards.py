@@ -456,6 +456,11 @@ def _abac():
         out += [S(f"M{n(x)} 4V56", 1.2, GHOST), F(f"M{n(x - 5)} {n(y)}l2.5 -4h5l2.5 4l-2.5 4h-5Z", C if s else INK, 1 if s else 0.8)]
     return out
 P["abac"] = _abac()
+# creative devices, group G5
+def _thrt():
+    lip = "M14 30C26 11 42 8 52 15C62 8 78 11 90 30C78 48 64 53 52 53C40 53 26 48 14 30ZM24 30C36 39 44 42 52 42C60 42 68 39 80 30C68 22 60 21 52 25C44 21 36 22 24 30Z"
+    return grid() + [F(lip, C, 1), F("M34 35.500C40 30.500 46 30 52 32C58 30 64 30.500 70 35.500C64 40 58 42 52 42C46 42 40 40 34 35.500Z", INK, .8)]
+P["thrt"] = _thrt()
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -545,6 +550,8 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    # creative devices, group G5
+    "thrt": [lf("M2.5 12C6 6 9.5 5 12 7.2C14.5 5 18 6 21.5 12C18 17.500 15 19 12 19C9 19 6 17.500 2.5 12ZM6.2 12C9 14.6 10.500 15.2 12 15.2C13.5 15.2 15 14.6 17.8 12C15 10 13.5 10 12 11C10.500 10 9 10 6.2 12Z")],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

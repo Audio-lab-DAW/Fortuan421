@@ -64,6 +64,8 @@ static const FxDefault kFxDefaults[] = {
     {"voice", "corr", 0}, {"voice", "spd", 40}, {"voice", "pitch", 0}, {"voice", "fm", 0}, {"voice", "nv", 1}, {"voice", "spr", 0}, {"voice", "det", 0}, {"voice", "fsp", 0}, {"voice", "wd", 80}, {"voice", "dbl", 0}, {"voice", "tune", 0}, {"voice", "mix", 100},
     // creative devices, group Time (written by hand)
     {"abac", "b0", 0}, {"abac", "b1", 0}, {"abac", "b2", 0}, {"abac", "b3", 0}, {"abac", "b4", 0}, {"abac", "b5", 0}, {"abac", "b6", 0}, {"abac", "b7", 0}, {"abac", "slide", 100}, {"abac", "rep", 0}, {"abac", "width", 50}, {"abac", "mix", 100},
+    // creative devices, group G5 (written by hand)
+    {"thrt", "front", 15}, {"thrt", "open", 90}, {"thrt", "lips", 60}, {"thrt", "tip", 0}, {"thrt", "nose", 0}, {"thrt", "sqz", 0}, {"thrt", "size", 16.9}, {"thrt", "walls", 15}, {"thrt", "slide", 40}, {"thrt", "talk", 0}, {"thrt", "trate", 1}, {"thrt", "loud", 0}, {"thrt", "copy", 0}, {"thrt", "dyn", 0}, {"thrt", "drive", 20}, {"thrt", "breath", 10}, {"thrt", "lows", 60}, {"thrt", "wide", 20}, {"thrt", "mix", 100}, {"thrt", "gain", 0},
     {nullptr, nullptr, 0}
 };
 }  // namespace al

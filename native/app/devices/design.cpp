@@ -138,6 +138,14 @@ const Line kLines[] = {
      "Path > Leash: c:path / chaos! + place* heat* | Cycle: c:turns / seam* view | Flight: c:flys / flya* flyr / penv | Many: uni* det* / spread width | ~Output: gain*"
      " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
      " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
+    {"thrt", true,
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | Word: c:word c:tsync / talk* trate / c:once slide | ~Output: gain*"
+     " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
+     " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
+    {"thrt", false,
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls | ~Output: mix* / gain"
+     " || Moves > Word: c:word c:tsync / c:start c:once / talk! trate | Follows: loud* / copy* dyn | Way: slide"
+     " || Sound > Going in: drive! / breath | Low end: lows* | Sides: wide*"},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},

@@ -97,7 +97,7 @@ std::vector<ui::MenuItem> noteTrackItems(const Value& tracks, const std::string&
 }
 
 bool hasSidechain(const std::string& t) {
-  for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole"}) if (t == k) return true;
+  for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole", "thrt"}) if (t == k) return true;
   return false;
 }
 

@@ -44,6 +44,7 @@
 #include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
 // ---- creative devices, group Time ----
 #include "dev_abac.h"    // Abacus
+#include "dev_thrt.h"    // Throat
 // ---- end group Time ----
 
 namespace al {
@@ -170,6 +171,9 @@ void registerCoreDevices() {
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
     // ---- end group Time ----
+    // ---- creative devices, group G5 ----
+    deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
+    // ---- end group G5 ----
     });
 }
 }  // namespace al

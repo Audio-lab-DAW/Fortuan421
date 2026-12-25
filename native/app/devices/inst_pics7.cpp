@@ -412,7 +412,7 @@ void mouthWords(SkCanvas* c, const PicArgs& a, const tr::Mouth& m, double cm, Sk
   q.lips = std::max(q.lips, .12);  // closed lips have no vowel
   const int n = tr::resonances(q, tr::kCm, F, 2);
   if (n < 2) return;
-  text(c, a, vowelOf(F[0], F[1]), 12, 26, white(.85f), 20);
+  text(c, a, a.heard && a.heard->rep(10) > .7 ? std::string(vowelOf(F[0], F[1])) + ", copied" : vowelOf(F[0], F[1]), 12, 26, white(.85f), 20);
   text(c, a, fmt("%.0f  %.0f Hz", F[0] * tr::kCm / cm, F[1] * tr::kCm / cm), 12, 40, white(.5f), 9);
   (void)z;
 }
@@ -494,6 +494,16 @@ void addPics7(std::map<std::string, InstPic>& o) {
   th.handles = throatHandles;
   th.move = throatMove;
   th.tail = throatTail;
+}
+
+// the effect: the same head, and the same places to touch
+void throatFxPic(std::map<std::string, InstPic>& o) {
+  InstPic& th = o["thrt"];
+  th.width = 330;
+  th.paint = throatPaint;
+  th.handles = throatHandles;
+  th.move = throatMove;
+  th.told = [](const std::vector<float>& r) { return !r.empty() && r[0] > 3e-4f; };
 }
 
 }  // namespace fn::dev
