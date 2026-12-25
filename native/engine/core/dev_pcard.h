@@ -41,10 +41,6 @@ inline double chance(uint32_t a, uint32_t b, uint32_t c) {   // 0 to 1 for a pla
     h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15; return (h >> 8) * (1.0 / 16777216);
 }
 
-// How a tape runs while it is reversed: the share of the way at x (0 to 1) and the speed there. All of them take the same time.
-inline double way(int curve, double x) { return curve == 1 ? x * (.25 + .75 * x) : curve == 2 ? x * (1.75 - .75 * x) : curve == 3 ? x - .8 / (2 * M_PI) * std::sin(2 * M_PI * x) : x; }
-inline double pace(int curve, double x) { return curve == 1 ? .25 + 1.5 * x : curve == 2 ? 1.75 - 1.5 * x : curve == 3 ? 1 - .8 * std::cos(2 * M_PI * x) : 1; }
-
 struct PunchCard : Processor {
     RenderContext& c; double sr;
     tape::Ring mem; tape::Hits hits; long long now = 0;      // now: frames written, the newest one's number
@@ -55,8 +51,8 @@ struct PunchCard : Processor {
         double pos = 0, old = 0, x = 1, dx = 1, like = 0, turn = 0, floor = -1, hit = -1; bool onHit = false; int look = 0;
         long long t0 = 0; int slot = 0, rest = 0; bool spec = false, want = false; double sp = 0, stop = -1;   // Octave for chords: which of the two windows' sums, how much of it
           // Octave: the slice, and the one before it
-        double place(double v) const { if (!curve || span <= 0) return src + rate * v; if (v < 0) return src + rate * pace(curve, 0) * v; const double k = std::floor(v / span); return src + rate * span * (k + way(curve, v / span - k)); }
-        double speed(double v) const { if (!curve || span <= 0) return rate; if (v < 0) return rate * pace(curve, 0); const double k = v / span; return rate * pace(curve, k - std::floor(k)); }
+        double place(double v) const { if (!curve || span <= 0) return src + rate * v; if (v < 0) return src + rate * tape::pace(curve, 0) * v; const double k = std::floor(v / span); return src + rate * span * (k + tape::way(curve, v / span - k)); }
+        double speed(double v) const { if (!curve || span <= 0) return rate; if (v < 0) return rate * tape::pace(curve, 0); const double k = v / span; return rate * tape::pace(curve, k - std::floor(k)); }
     } a, b;                                                  // a goes out while b comes in
     double x = 1, dx = 1, like = 0, hold = 0; tape::OctaveUp oct[2];
     dsp::Smoother mix, tear; dsp::Os24 os[2]; double loud = 0; bool dirty = false;
@@ -82,13 +78,13 @@ struct PunchCard : Processor {
         const JValue& q = p.at("card"); bool other = false; holes = 0;
         for (int i = 0; i < kCols; i++) { const double v = q.t == JValue::Array && i < (int)q.a.size() ? q.a[(size_t)i].num(0) : 0; const int h = std::isfinite(v) ? (int)tape::clamp(v, 0, 255) : 0; other |= h != card[i]; card[i] = h; holes |= h; }
         const std::string s = p.orStr("step", "1/8"); const double st = s == "1/16" ? .25 : s == "1/4" ? 1 : s == "1/8T" ? 1.0 / 3 : .5;
-        const int r = (int)tape::clamp(std::atof(p.orStr("roll", "4").c_str()), 2, 8), cv = p.is("curve", "up") ? 1 : p.is("curve", "down") ? 2 : p.is("curve", "pull") ? 3 : 0;
+        const int r = (int)tape::clamp(std::atof(p.orStr("roll", "4").c_str()), 2, 8), cv = tape::curveOf(p.orStr("curve", "even"));
         const bool lr = !p.is("row", "each"), lv = p.is("mode", "live");
         if (other || st != step || r != rolls || cv != curve || lr != longRow || lv != live) { next = -1e300; wasBits = -1; if (st != step) inCol = INT64_MIN; }
         wantA = lookAhead();
         step = st; rolls = r; curve = cv; longRow = lr; live = lv;
         slack = tape::clamp(num("slack", 5), 1, 30) * .001; skip = tape::clamp(num("skip", 0) / 100, 0, 1); seed = (uint32_t)std::lround(tape::clamp(num("seed", 1), 1, 99));
-        const double h = tape::clamp(num("hit", -60), -60, 0); least = h <= -59.9 ? 0 : std::pow(10, h / 20);
+        least = tape::hitLevel(num("hit", -60));
         mix.set(tape::clamp(num("mix", 100) / 100, 0, 1)); tear.set(tape::clamp(num("tears", 0) / 100, 0, 1));
         if (first) { mix.snap(mix.target); tear.snap(tear.target); A = wantA; }
     }

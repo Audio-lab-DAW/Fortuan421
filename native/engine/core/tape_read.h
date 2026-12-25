@@ -11,6 +11,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 #include "../../dsp/al_fracdelay.h"
 #include "../../dsp/al_sincread.h"
@@ -52,6 +53,28 @@ struct Ring {
             for (int k = 0; k < dsp::SincBank::TAPS; k++) { x += h[k] * p[k]; y += h[k] * q[k]; }
         } else for (int k = 0; k < dsp::SincBank::TAPS; k++) { const unsigned j = (s + (unsigned)k) & (unsigned)mask; x += h[k] * l[j]; y += h[k] * r[j]; }
         a = x; b = y;
+    }
+};
+
+// How a tape runs while it is reversed: the share of the way at x (0 to 1) and the speed there. All of them take the same time.
+inline double way(int curve, double x) { return curve == 1 ? x * (.25 + .75 * x) : curve == 2 ? x * (1.75 - .75 * x) : curve == 3 ? x - .8 / (2 * M_PI) * std::sin(2 * M_PI * x) : x; }
+inline double pace(int curve, double x) { return curve == 1 ? .25 + 1.5 * x : curve == 2 ? 1.75 - 1.5 * x : curve == 3 ? 1 - .8 * std::cos(2 * M_PI * x) : 1; }
+inline int curveOf(const std::string& s) { return s == "up" ? 1 : s == "down" ? 2 : s == "pull" ? 3 : 0; }
+// Reverse only from a hit of `db` on: the peak it needs, 0 at the dial's bottom (always)
+inline float hitLevel(double db) { return db > -59.9 ? (float)std::pow(10., clamp(db, -60, 0) / 20) : 0.f; }
+
+// The loudest frame of a stretch of sound, from the peaks of its pieces of 64 frames
+struct Peaks {
+    std::vector<float> pk; float now = 0; long long n = 0;   // n: frames so far
+    void make(double frames) { pk.assign((size_t)(frames / 64) + 4, 0.f); now = 0; n = 0; }
+    void push(float l, float r) {
+        const float v = std::max(std::fabs(l), std::fabs(r)); if (v > now) now = v;
+        if ((++n & 63) == 0) { pk[(size_t)((n / 64 - 1) % (long long)pk.size())] = now; now = 0; }
+    }
+    float last(double frames) const {   // the last `frames` frames, up to 63 more
+        const long long to = n / 64, from = std::max<long long>({0, to - (long long)pk.size(), (long long)std::floor((n - frames) / 64)});
+        float m = now; for (long long k = from; k < to; k++) m = std::max(m, pk[(size_t)(k % (long long)pk.size())]);
+        return m;
     }
 };
 

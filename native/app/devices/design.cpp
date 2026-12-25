@@ -146,7 +146,7 @@ const Line kLines[] = {
     {"ftms", false,
      "Curve: c:tg / depth! + soft phase | c:@tools | Targets: c:on_flt c:on_pan / c:on_wid c:on_crs / res | Grid: c:cyc / c:snap / c:smooth"},
     {"ftsf", false,
-     "Step: c:div | ~Output: mix! | c:@tools"},
+     "Step: c:div | Reverse: c:curve / hit | ~Output: mix! | c:@tools"},
     // ---- note effects
     {"arp", false,
      "Pattern: c:style c:rate c:@tools | Notes: gate! + oct* swing len"},
@@ -261,7 +261,7 @@ const Line kLines[] = {
     {"prism", false,
      "Prism: amt! + pitch* spread* / fb tone | Sweep: c:dir / c:sync / c:band | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Pattern: c:@tools"},
+     "Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit | Pattern: c:@tools"},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},

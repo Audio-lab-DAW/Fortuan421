@@ -140,15 +140,18 @@ def punch(at, **more):
     return {'card': card, **more}
 
 
+# Reverse that listens (upgrade U1): in Punch Card, Step FX and Tape Stop
+HIT = dial('hit', 'Reverse from', -60, 0, -60, 'dB')
+CURVE = choice('curve', 'Reverse', [('even', 'Even'), ('up', 'Gets faster'), ('down', 'Gets slower'), ('pull', 'Slow, fast, slow')], 'even')
 PUNCHCARD = device(
     'pcard', 'Punch Card', '#ecd9ae', 'Delay & space',
     'An old computer card tells the tape head what to do: punch a hole for back, reverse, half speed, octave up, roll or silence; holes under each other add up',
     [dial('tears', 'Tears', 0, 100, 0, '%'), dial('slack', 'Slack', 1, 30, 5, 'ms'), dial('skip', 'Skipped', 0, 100, 0, '%'), dial('seed', 'Luck', 1, 99, 1, 'n'),
-     dial('hit', 'Reverse from', -60, 0, -60, 'dB'), dial('mix', 'Mix', 0, 100, 100, '%')],
+     HIT, dial('mix', 'Mix', 0, 100, 100, '%')],
     [choice('step', 'One column', [('1/16', '1/16'), ('1/8', '1/8'), ('1/8T', '1/8 triplet'), ('1/4', '1/4')], '1/8'),
      choice('roll', 'Roll', [('2', '2 times'), ('3', '3 times'), ('4', '4 times'), ('6', '6 times'), ('8', '8 times')], '4'),
      choice('row', 'Holes in a row', [('long', 'One long hole'), ('each', 'Each by itself')], 'long'),
-     choice('curve', 'Reverse', [('even', 'Even'), ('up', 'Gets faster'), ('down', 'Gets slower'), ('pull', 'Slow, fast, slow')], 'even'),
+     CURVE,
      choice('mode', 'Octave up', [('exact', 'In time, 65 ms late'), ('live', 'Live, never late')], 'exact')],
     # Marked good by Ilja and never to change: catch, skyroll, sparks. What they have in common: single sixteenths or short
     # rolls, the groove and the bass stay where they are, and what is new lies higher than the sound (25 Dec 2026).
@@ -173,6 +176,43 @@ PUNCHCARD = device(
 DEVICES = [ABACUS, COLIBRI, BADSIGNAL, PUNCHCARD]
 
 
+def fxsteps(holes):
+    """The 16 steps of Step FX from {step: (kind, amount)}: 1 Stutter, 2 Reverse, 3 Gate, 4 Crush."""
+    return [{'a': holes[i][1], 't': holes[i][0]} if i in holes else {'a': .6, 't': 0} for i in range(1, 17)]
+
+
+def stopsteps(on, **more):
+    return {'an': 'post', 'auto': False, 'fx': 'rev', 'gs': 100, 'hold': False, 'lin': False, 'rate': '1/8', 'slen': '1/16', 'stop': 400, **more,
+            'steps': [1 if i in on else 0 for i in range(1, 17)]}
+
+
+# What this group adds to devices that were there before: (type, dials, choices, presets). The older presets get the new
+# settings at rest, so they sound as before.
+UPGRADES = [
+    ('ftsf', [HIT], [CURVE], [
+        ('u1-pull', 'Reverse and gate|Pulled into the next bar', {'div': '16', 'mix': 100, 'steps': fxsteps({8: (2, 1), 16: (2, 1)}), 'hit': -60, 'curve': 'up'}),
+        ('u1-echo', 'Reverse and gate|Loud hits bounce off', {'div': '16', 'mix': 100, 'steps': fxsteps({i: (2, 1) for i in range(2, 17, 2)}), 'hit': -14, 'curve': 'down'})]),
+    ('tstop', [HIT], [CURVE], [
+        ('u1-loud', 'Reverse and stutter|Loud hits bounce off', stopsteps(range(2, 17, 2), rate='1/16', hit=-12, curve='down')),
+        ('u1-suck', 'Reverse and stutter|Pulled into the beat', stopsteps((4, 8, 12, 16), rate='1/16', hit=-60, curve='up'))]),
+]
+
+
+def upgrade(d, dials, choices, presets):
+    """The device with the additions, each put where it was or at the end; run twice it changes nothing."""
+    d = json.loads(json.dumps(d))
+    for key, more in (('p', dials), ('sel', choices)):
+        for q in more:
+            i = next((i for i, o in enumerate(d[key]) if o['k'] == q['k']), None)
+            d[key][i if i is not None else len(d[key]):(i + 1) if i is not None else len(d[key])] = [json.loads(json.dumps(q))]
+    rest = {**{q['k']: q['s'][2] for q in dials}, **{q['k']: q['def'] for q in choices}}
+    new = {i: {'id': i, 'name': n, 'v': dict(sorted(v.items()))} for i, n, v in presets}
+    for i, p in enumerate(d['presets']):
+        d['presets'][i] = new.pop(p['id']) if p['id'] in new else {**p, 'v': dict(sorted({**rest, **p['v']}.items()))}
+    d['presets'] += new.values()
+    return d
+
+
 def main():
     check = '--check' in sys.argv
     text = open(PATH, encoding='utf-8').read()
@@ -188,6 +228,12 @@ def main():
         else:
             continue
         changed.append(d['name'])
+    for type_, *more in UPGRADES:
+        i = next(i for i, q in enumerate(cat['fx']) if q['type'] == type_)
+        d = upgrade(cat['fx'][i], *more)
+        if d != cat['fx'][i]:
+            cat['fx'][i] = d
+            changed.append(d['name'])
     print(('would change: ' if check else 'changed: ') + (', '.join(changed) or 'nothing'))
     if changed and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))

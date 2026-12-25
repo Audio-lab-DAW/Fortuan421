@@ -45,6 +45,7 @@
 
 #define al fn_pic_al  // the engine's own curves, under the app's own names (see inst_sound.cpp)
 #include "../../engine/core/sat_curves.h"
+#include "../../engine/core/tape_read.h"
 #undef al
 
 namespace fn::dev {
@@ -1246,13 +1247,18 @@ void stopStepsPaint(SkCanvas* c, SkSize z, const PicArgs& a);
 
 struct StopBox {
   float L, R, T, B;
-  double stop, lo_, hi_;
+  double stop, lo_, hi_, hit, beats;
+  int curve;
   std::string fx;
   StopBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 10; R = z.width() - 10; T = 28; B = z.height() - 46;  // under it the times, then the row of steps
     stop = v("stop", 400); lo_ = lo(d, "stop", 40); hi_ = hi(d, "stop", 2000);
     fx = v.text("fx", "tape");
+    curve = fn_pic_al::tape::curveOf(v.text("curve", "even")); hit = v("hit", -60);
+    const std::string r = v.text("rate", "1/8");
+    beats = r == "1 bar" ? 4 : 4. / std::max(1, std::atoi(r.c_str() + 2));
   }
+  double stepMs() const { return beats * 500; }  // drawn as at 120 beats a minute
   float x(double ms) const { return L + (R - L) * (float)clampd(ms / 2200, 0, 1); }
   double ms(float px) const { return clampd((px - L) / (R - L), 0, 1) * 2200; }
   float y(double speed) const { return B - (B - T) * .46f * (float)clampd(speed, 0, 2); }  // normal speed in the middle, double at the top
@@ -1281,8 +1287,11 @@ void stopPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const double sp = S.fx == "half" ? .5 : S.fx == "double" ? 2 : 1;
     if (S.fx == "stutter") {
       for (int i = 0; i < 8; ++i) { const float x0 = S.L + (S.R - S.L) * i / 8.f, x1 = x0 + (S.R - S.L) / 8.f - 4; p.moveTo(x0, S.y(1)); p.lineTo(x1, S.y(1)); }
+    } else if (S.fx == "rev" && S.curve) {  // the speed on the way back, from step to step
+      const double step = S.stepMs();
+      for (float x = S.L; x <= S.R; x += 2) { const double u = S.ms(x) / step; const float y = S.y(fn_pic_al::tape::pace(S.curve, u - std::floor(u))); if (x > S.L) p.lineTo(x, y); else p.moveTo(x, y); }
     } else { p.moveTo(S.L, S.y(sp)); p.lineTo(S.R, S.y(sp)); }
-    says = S.fx == "half" ? "half speed" : S.fx == "double" ? "double speed" : S.fx == "rev" ? "backwards" : "the same piece again and again";
+    says = S.fx == "half" ? "half speed" : S.fx == "double" ? "double speed" : S.fx == "rev" ? (S.hit > -60 ? "backwards, from " + fmt("%.0f dB", S.hit) : "backwards") : "the same piece again and again";
   }
   c->drawPath(p.detach(), stroke(a.col, 2));
   bool lit = false;

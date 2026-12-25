@@ -12,6 +12,7 @@
 #include "device.h"
 #include "kglide.h"
 #include "../../dsp/al_fracdelay.h"
+#include "tape_read.h"
 
 namespace al {
 namespace mod {
@@ -416,9 +417,20 @@ struct Tps : Processor {
     int w = 0;
     bool eng = false;
     double rp = 0, sp = 1, lpF = 0, ls = 0, fade = 1, t0 = 0, c = 0, stt = 0, fl = 0, lastL = NAN, lastR = NAN;
+    // Reverse that listens (25 Dec 2026): only where the last step has a peak over `hit` dB, and with a speed that changes on
+    // the way back (`curve`, tape_read.h; read through the 32-tap sinc, so the fast part does not fold back)
+    tape::Peaks loud; double asked = NAN, way0 = 0;
+    void sinc(double q, double speed, double& l, double& r) const {
+        const dsp::SincBank& S = dsp::sincBank(); constexpr int T = dsp::SincBank::TAPS;
+        const double f = std::floor(q); const float* h = S.taps(dsp::SincBank::band(std::fabs(speed)), q - f);
+        int j = (int)f - (dsp::SincBank::ZC - 1); j %= N; if (j < 0) j += N;
+        float x = 0, y = 0;
+        for (int k = 0; k < T; k++) { x += h[k] * b[0][j]; y += h[k] * b[1][j]; if (++j >= N) j = 0; }
+        l = x; r = y;
+    }
     explicit Tps(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx) {
         N = (int)js::ceil(sr * 4);
-        b[0].assign(N, 0.f); b[1].assign(N, 0.f);
+        b[0].assign(N, 0.f); b[1].assign(N, 0.f); loud.make(sr * 8);
     }
     bool runsOnSilence() const override { return true; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
@@ -439,6 +451,9 @@ struct Tps : Processor {
         const bool run = pg || p.truthy("run"), hold = p.truthy("hold");
         const double pt0 = p.num("t0"), now = winStart / sr;  // currentTime of the 128-frame window
         const double Nd = N;
+        const float least = fxi == 3 ? tape::hitLevel(p.nnNum("hit", -60)) : 0;
+        const int curve = fxi == 3 ? tape::curveOf(p.orStr("curve", "even")) : 0;
+        const double span = js::max(64, st * spb * sr);   // a step in frames
         for (int i = 0; i < n; i++) {
             b[0][w] = L[i]; b[1][w] = R[i];
             const double tm = now + (winOff + i) / sr, beat = pg ? b0 + (winStart + winOff + i) * bpf : run ? (tm - pt0) / spb : -1;
@@ -448,17 +463,26 @@ struct Tps : Processor {
                 const double k = std::fmod(std::fmod(idx, sl) + sl, sl);
                 on = on || steps[(size_t)k] != 0;
             }
+            if (!on) asked = NAN;
+            else if (!eng && least > 0) {   // asked once in every step, until a loud one turns the tape round
+                const double step = beat >= 0 ? std::floor(beat / st + 1e-6) : 0;
+                if (step == asked) on = false;
+                else { asked = step; on = loud.last(span) >= least; }
+            }
+            loud.push(L[i], R[i]);
             if (on && !eng) {
+                way0 = 0;
                 eng = true; rp = w; sp = 1; ls = w; stt = 0;
                 fl = js::max(64, js::round(lenB * spb * sr));
             } else if (!on && eng) { eng = false; fade = 0; }
+            const bool tail = fxi == 3 && !eng && fade < 1;   // a tape that ran backwards goes on while it fades out
             double yl = L[i], yr = R[i];
-            if (eng) {
+            if (eng || tail) {
                 stt++;
                 if (fxi == 0) { const double stopS = js::max(20, p.orNum("stop", 400)) * ms; sp = js::max(0, 1 - stt / stopS); sp = sp * sp; }
                 else if (fxi == 1) sp = .5;
                 else if (fxi == 2) sp = 2;
-                else if (fxi == 3) sp = -1;
+                else if (fxi == 3) { sp = -tape::pace(curve, way0); way0 += 1 / span; if (way0 >= 1) way0 -= 1; }
                 else if (fxi == 4) sp = 1;
                 if (fxi == 4) {
                     rp += 1;
@@ -475,7 +499,9 @@ struct Tps : Processor {
                 const int a0 = (int)std::fmod(std::fmod(i0, Nd) + Nd, Nd);
                 yl = (double)b[0][a0] * (1 - fr) + (double)b[0][i1] * fr;
                 yr = (double)b[1][a0] * (1 - fr) + (double)b[1][i1] * fr;
-                if (stt < 64) { const double f = stt / 64; yl = yl * f + (double)L[i] * (1 - f); yr = yr * f + (double)R[i] * (1 - f); }
+                if (curve) { const double ago = std::fmod(w - rp + 2 * Nd, Nd); sinc(rp - js::max(0, 17 - ago), sp, yl, yr); }
+                if (tail) { fade = js::min(1, fade + 1.0 / 64); const double f = fade * fade * (3 - 2 * fade); yl = (double)L[i] * f + yl * (1 - f); yr = (double)R[i] * f + yr * (1 - f); }
+                else if (stt < 64) { const double f = stt / 64; yl = yl * f + (double)L[i] * (1 - f); yr = yr * f + (double)R[i] * (1 - f); }
                 if (fxi == 0 && sp < .02) { yl *= sp * 50; yr *= sp * 50; }
             } else if (fade < 1) {
                 fade = js::min(1, fade + 1.0 / 64);

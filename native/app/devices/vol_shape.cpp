@@ -119,6 +119,17 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
+    if (key == "hit" || key == "curve") return text(s, "fx", "tape") != "rev";
+  }
+  if (type == "ftsf" && (key == "hit" || key == "curve")) {  // both belong to the Reverse steps
+    const auto it = s.nest.find("steps");
+    if (it != s.nest.end()) for (size_t i = 0; i < it->second.size(); ++i) if ((int)it->second.at(i).get("t").num() == 2) return false;
+    return true;
+  }
+  if (type == "pcard" && (key == "hit" || key == "curve" || key == "mode")) {  // the first two belong to Reverse, the last to Octave up
+    const auto it = s.nest.find("card");
+    if (it != s.nest.end()) for (size_t i = 0; i < it->second.size(); ++i) if ((int)it->second.at(i).num() & (key == "mode" ? 32 : 8)) return false;
+    return true;
   }
   if (type == "bnotes") {
     const std::string sync = text(s, "sync", "off"), mode = text(s, "bmode", "free");
