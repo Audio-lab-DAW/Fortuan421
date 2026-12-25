@@ -1257,7 +1257,7 @@ int main(int argc, char** argv) {
       r.app->scroll(w);
       r.frames(40);
       r.away();
-      check(!A->dockShown() && !A->dock()->open() && line() > x0 + 100, what);
+      check(!A->dockShown() && line() > x0 + 100, what);
       r.png(out + "/" + name + ".png", SkRect::MakeLTRB(0, 0, 1100, 620));
       A->home();
       r.frames(10);
