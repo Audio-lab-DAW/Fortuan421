@@ -38,7 +38,8 @@
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
 #include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
-#include "dev_obsid.h"     // Obsidian
+#include "dev_obsid.h"     // Crystal
+#include "dev_serp.h"      // Serpent
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -189,6 +190,7 @@ void registerCoreDevices() {
     // ==== end G3 ====
     deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
     deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal Forest, the glass that breaks when it is hit (dev_obsid.h)
+    deviceRegistry()["serp"] = mk<serp::Serpent>();       // Serpent, a loop with effects inside it (dev_serp.h)
     });
 }
 }  // namespace al

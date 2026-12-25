@@ -70,6 +70,7 @@ static const FxDefault kFxDefaults[] = {
     // G4 ringing and feedback (tools/native-lab/creative_ringing.py)
     {"ceiba", "count", 31}, {"ceiba", "trunk", 33}, {"ceiba", "ring", 3.5}, {"ceiba", "wood", 35}, {"ceiba", "season", 1}, {"ceiba", "reach", 4.5}, {"ceiba", "spread", 70}, {"ceiba", "sway", 35}, {"ceiba", "rise", 0}, {"ceiba", "crown", 0}, {"ceiba", "leaves", 0}, {"ceiba", "letgo", 1.2}, {"ceiba", "mix", 45}, {"ceiba", "out", 0},
     {"obsid", "force", 60}, {"obsid", "brittle", 60}, {"obsid", "shards", 90}, {"obsid", "pieces", 5}, {"obsid", "freeze", 40}, {"obsid", "turn", 10}, {"obsid", "steps", 30}, {"obsid", "ring", 35}, {"obsid", "ringt", 0.6}, {"obsid", "glass", 90}, {"obsid", "spread", 70}, {"obsid", "fly", 0}, {"obsid", "flyt", 2}, {"obsid", "whole", 110}, {"obsid", "mix", 100}, {"obsid", "out", 0},
+    {"serp", "len", 180}, {"serp", "note", 45}, {"serp", "glide", 80}, {"serp", "bite", 70}, {"serp", "climb", 0}, {"serp", "step", 0}, {"serp", "venom", 30}, {"serp", "shade", 40}, {"serp", "thin", 30}, {"serp", "wide", 20}, {"serp", "duck", 0}, {"serp", "mix", 40}, {"serp", "out", 0},
     // end G4
     {nullptr, nullptr, 0}
 };

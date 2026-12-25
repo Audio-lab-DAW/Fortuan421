@@ -50,7 +50,7 @@ void fxGlyph(SkCanvas* c, const std::string& ty, const SkRect& r, SkColor ink) {
   static const char* const kCurve[] = {"eq", "filter", "afilt", "comb", "reson", "imager", "spec"};
   static const char* const kKnee[] = {"comp", "glue", "limit", "ott", "mband", "deess", "loud", "trans"};
   static const char* const kDip[] = {"side", "duck"};
-  static const char* const kEcho[] = {"delay", "tdelay", "vdelay", "bdelay", "etape", "sdly", "abac", "colib"};
+  static const char* const kEcho[] = {"delay", "tdelay", "vdelay", "bdelay", "etape", "sdly", "abac", "colib", "serp"};
   static const char* const kTail[] = {"reverb", "conv", "hall", "clouds", "bhole", "blur", "tstop", "ceiba"};
   static const char* const kBend[] = {"drive", "clip", "crush", "dbus", "sat", "bsig", "obsid"};
   static const char* const kWave[] = {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "ftrot", "prism", "tide"};

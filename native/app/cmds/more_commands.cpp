@@ -690,6 +690,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.bsig.add", "Add Bad Signal to the selected track", "Insert", "bad signal codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
   C("fx.ceiba.add", "Add Ceiba to the selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Crystal Forest to the selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
+  C("fx.serp.add", "Add Serpent to the selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {

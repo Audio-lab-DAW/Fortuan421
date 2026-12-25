@@ -155,6 +155,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[63] = lin;
     return r;
   }
+  if (type == "serp") {  // what goes in, the lap, how much Hold takes, the loop, played; then once round the loop
+    std::vector<float> r(53, 0.f);
+    r[0] = r[3] = lin; r[1] = 180; r[2] = quiet ? 0.f : .3f; r[4] = 1;
+    for (size_t i = 0; i < 48; ++i) r[5 + i] = quiet ? 0 : lin * std::fabs((float)std::sin(t * 6 - (double)i * .3)) * (1 - (float)i / 70);
+    return r;
+  }
   if (type == "obsid") return {quiet ? 0 : lin, (float)std::floor(t * 3), .8f, 5, quiet ? 0 : lin * .3f, quiet ? 0.f : .6f};  // what goes in, hits so far, the last one, its pieces, the glass, how much is taken away
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
@@ -1932,6 +1938,35 @@ int main(int argc, char** argv) {
           int chords = 0;
           for (auto& pr : bn.presets) { DeviceState u = DeviceState::fresh(bn, "t"); u.apply(bn, pr); if (presetLike(bn, u, false) == pr.id) ++chords; }
           check(chords == (int)bn.presets.size(), "Bouncy Notes: every preset knows itself with the new choices");
+        }
+        // ---- Serpent
+        {
+          const DeviceDef& se = *Catalog::get().fx("serp");
+          const InstPic* sp = fxPic("serp");
+          DeviceState t = DeviceState::fresh(se, "t");
+          t.s["lap"] = "free"; t.v["len"] = 100; t.v["climb"] = 0; t.nest["ch"] = fm::emptyArr();
+          const std::optional<PicHandle> bite = has(se, t, "bite"), lap = has(se, t, "lap"), climb = has(se, t, "climb");
+          DeviceState u = t;
+          if (bite) bite->set(u, {bite->x, bite->y - 200}, {0, -200});
+          if (climb) climb->set(u, {climb->x, climb->y - 60}, {0, -60});
+          check(bite && climb && u.v["bite"] == 110 && u.v["climb"] == 200, "Serpent: the head opens for Bite, the last lap goes up with Climb");
+          if (lap) lap->set(u, {lap->x, lap->y}, {0, 0});
+          check(lap && lap->keys == std::vector<std::string>{"len"} && std::fabs(u.v["len"] - 100) < 1, "Serpent: the lap's dot stands where its length is");
+          t.s["lap"] = "1/8";
+          const std::optional<PicHandle> beat = has(se, t, "lap");
+          if (beat) beat->set(t, {beat->x, beat->y}, {0, 0});
+          check(beat && beat->keys == std::vector<std::string>{"c:lap"} && t.s["lap"] == "1/8" && vshape::idle("serp", t, "len") && vshape::idle("serp", t, "note") && vshape::idle("serp", t, "src"), "Serpent: with a note length the dot goes from length to length");
+          ks2.clear();
+          check(bite && sp->tap(se, t, box, {bite->x, bite->y}, ks2) && ks2 == std::vector<std::string>{"hold"} && t.s["hold"] == "1", "Serpent: a click on the head shuts its mouth");
+          ks2.clear();
+          check(sp->tap(se, t, box, {40, box.height() - 8}, ks2) && ks2 == std::vector<std::string>{"open:rack"}, "Serpent: a click on the line below opens the effects inside");
+          bool know = true;
+          int with = 0;
+          for (auto& pr : se.presets) { DeviceState w = DeviceState::fresh(se, "t"); w.apply(se, pr); know = know && presetLike(se, w, false) == pr.id; with += w.nest.count("ch") && w.nest["ch"].size(); }
+          check(know && with >= 5, "Serpent: every preset knows itself, with the effects it brings");
+          DeviceState v = DeviceState::fresh(se, "t");
+          for (auto& pr : se.presets) if (pr.id == "rooms") v.apply(se, pr);
+          check(liveText(v, "ch") && paramsEntry("t1", 0, v, "ch").find("\"hall\"") != std::string::npos, "Serpent: a dial of an effect inside is heard at once");
         }
         // ---- Rack
         const DeviceDef& ra = *Catalog::get().fx("ftrack");

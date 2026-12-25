@@ -15,7 +15,7 @@ static const FxCat kFxCats[] = {
   {"Time & glitch", {"abac", "colib", "bsig"}},
   {"Spectrum", {"tala"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba", "obsid"}},
+  {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
@@ -29,6 +29,7 @@ static const FxDef kFxDefs[] = {
   {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
   {"obsid", "Crystal Forest", "Cryst", {}},
+  {"serp", "Serpent", "Serp", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},

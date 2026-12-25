@@ -522,6 +522,15 @@ P["obsid"] = [F("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", GHOST, .5), S("M8 20
               S("M50 32L43 27L38 18L31 13M50 32L57 25L66 15L73 13M50 32L62 35L70 44L82 46M50 32L49 42L52 50L48 56M50 32L38 36L28 34L17 40", 2.4, C),
               S("M38 18L66 15M70 44L52 50L28 34", 1, C, .7), D(50, 32, 3.2, INK)]
 
+def _serp():   # a snake that bites its tail: thinner and paler towards the tail, the head on top looks right
+    out, N = [], 26
+    at = lambda u, r=22: (52 + r * math.sin(-.2 - u * (2 * math.pi - .55)), 34 - r * math.cos(-.2 - u * (2 * math.pi - .55)))
+    for i in range(N):
+        (x, y), (x2, y2) = at(i / N), at((i + 1.15) / N)
+        out.append(S(f"M{n(x)} {n(y)}L{n(x2)} {n(y2)}", 7.5 - 5.5 * i / N, C, round(1 - .6 * i / N, 2)))
+    return out + [F("M44 11C45 6 53 5 62 8L51 12Z"), F("M44 12C45 19 52 19 60 17L51 12Z"), D(50, 9.5, 1.2, INK)]
+P["serp"] = _serp()
+
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
 def lf(d, col=0, a=1.0): return (0, col, a, 0, d)
@@ -623,6 +632,7 @@ L = {
     # group Ringing and feedback
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
     "obsid": [ls("M12 12L9.5 8.5L5 4M12 12l3-4L20 5.5M12 12l5 2.5 2.5 5M12 12l-1.5 4.5L12 21M12 12l-4.5.5L3 15", 2.2), ld(12, 12, 2.5, 1)],
+    "serp": [ls("M9.5 5C5.5 6.2 3 9.5 3 13c0 4.7 4 8 9 8s9-3.5 9-8c0-2.3-1.1-4.2-2.7-5.6", 2.8), lf("M8.5 5.5C9.5 1.5 14 1.5 18 3.5L12.5 5.7L16.5 9C12.5 9.8 8.8 9 8.5 5.5Z", 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

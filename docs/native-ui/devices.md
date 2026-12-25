@@ -635,6 +635,17 @@ device goes to another track.
   the ring for the ring time. A press on the glass breaks it (`c:brk`). `drRead`: input, hits so far, strength of the last, its
   pieces, the glass, how much of the sound is taken away.
 
+### Ringing and feedback: Serpent (25 Dec 2026, `fx_pics_serp.cpp`, `rest/serpent.cpp`)
+- Type `serp`, engine `native/engine/core/dev_serp.h`: a feedback loop. Bite is what is left after one lap whatever stands inside:
+  the energy of the last whole lap is measured before and after the treatment, and what the treatment added is taken back. Climb
+  moves all tones by Hz, Step by semitones, Venom bends the wave (4x oversampled), Shade darkens. The lap is ms, a note length or
+  one swing of a note of the song's key or chords.
+- The effects inside are one chain in the Rack's form (`p.ch = [{fx: [...]}]`, `dev_rack.h`); what they are late is taken off the
+  lap. A dial of one goes to the engine as the whole `ch` (`liveText`), a new, moved or switched one is a new scene.
+- The picture: pull the head for Bite, click it for Hold (mouth shut), the dot on the track round the snake is the lap, the last
+  bar on the right is Climb. A click on the body or on the line below opens the window "Inside the Serpent" with the whole
+  panel of each effect. `drRead`: input, lap in ms, how much is taken back, the loop, 1 while played, 48 peaks round the lap.
+
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
 - Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.

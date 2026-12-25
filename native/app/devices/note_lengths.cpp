@@ -79,7 +79,7 @@ bool retimeFx(Value& fx, double was, double now) {
         fx = fm::objWith(fm::objWith(fx, fm::key("p"), p), fm::key("noteLen"), nl);
         any = true;
       }
-  if (fx.get("type").str() == "ftrack" && p.get("ch").isArr()) {  // a Rack: the effects of its chains
+  if (p.get("ch").isArr() && (fx.get("type").str() == "ftrack" || fx.get("type").str() == "serp")) {  // a Rack: the effects of its chains; Serpent: those in its loop
     std::vector<Value> chs;
     bool in = false;
     for (size_t i = 0; i < p.get("ch").size(); ++i) {

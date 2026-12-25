@@ -153,6 +153,15 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "ringt" || key == "glass") return number(s, "ring", 35) <= 0;
     if (key == "flyt") return number(s, "fly", 0) <= 0;
   }
+  if (type == "serp") {
+    const std::string src = text(s, "src", "chords"), lap = text(s, "lap", "free");
+    const bool sung = lap == "note", gated = ticked(s, "gate");
+    if (key == "len") return lap != "free";
+    if (key == "note") return !sung;
+    if (key == "src") return !sung && !gated;
+    if (key == "root" || key == "scale") return src != "scale" || !sung;
+    if (key == "srcT") return src != "track" || (!sung && !gated);
+  }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");

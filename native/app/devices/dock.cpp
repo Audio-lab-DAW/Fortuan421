@@ -1843,6 +1843,24 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "noteLen" && key != "gpos");  // the Pro EQ's spectrum, the Remote Controls and a note length let go are no sound: no new scene
 }
 
+fm::Value DevicesDock::fxList(const std::string& tid, const std::string& id, const char* key) const {
+  if (cur() < 0 || trackId() != tid) return {};
+  const DevicePanel* p = panelOf(id);
+  if (!p) return {};
+  auto it = p->state().nest.find(key);
+  return it == p->state().nest.end() ? fm::Value() : it->second;
+}
+
+bool DevicesDock::setFxList(const std::string& tid, const std::string& id, const char* key, fm::Value v) {
+  DevicePanel* p = cur() < 0 || trackId() != tid ? nullptr : panelOf(id);
+  if (!p) return false;
+  DeviceState s = p->state();
+  s.nest[key] = std::move(v);
+  p->setState(s);
+  changed(s, key);
+  return true;
+}
+
 // Sample Delay moves the whole track (and, played earlier, all the others): that is a new plan for the engine, not a knob
 // value. While the hand moves only the song's copy follows; the scene goes once it rests (Pending, 0.3 s), as one step.
 void DevicesDock::delayChanged(DeviceState s, const std::string& key) {
