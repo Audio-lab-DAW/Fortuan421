@@ -129,7 +129,8 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
   const float r = ctlCorner(5);
   const SkRect plus = plusRect(), rec = recRect();
   c->save();
-  c->clipRect(SkRect::MakeLTRB(0, 0, plus.left() - kGap + 1, b.bottom()));
+  const float seen = plus.left() - kGap;  // the row scrolls behind the plus; a part half behind an edge keeps its words where they can be read
+  c->clipRect(SkRect::MakeLTRB(0, 0, seen + 1, b.bottom()));
   for (int n = 0; n < count(); ++n) {
     const SkRect q = partRect(n);
     if (q.right() < 0 || q.left() > plus.left()) continue;
@@ -144,17 +145,17 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(q, r, r), true);
     c->drawRect(SkRect::MakeXYWH(q.left(), q.top(), 3, q.height()), fillP(s.color));
-    float right = q.right() - 7;
+    const float left = std::max(q.left() + 10, 6.f), end = std::min(q.right() - 6, seen - 4);
+    float right = end - 1;
     if (n < 9) {  // its key
       const std::string k = std::to_string(n + 1);
       const float kw = textW(x, k, 10);
       const bool dots = now && fS->liveRec.layers;
-      if (!dots) { textAt(c, x, k, right - kw, q.top() + 14, 10, th.lab); right -= kw + 5; }
+      if (!dots) { if (right - kw >= left) textAt(c, x, k, right - kw, q.top() + 14, 10, th.lab); right -= kw + 5; }
       else right -= 24;
     }
-    const float left = q.left() + 10;
-    textAt(c, x, cutTo(x, s.name, 12, right - left), left, q.top() + 14.5f, 12, th.ink, false, now);
-    textAt(c, x, cutTo(x, under(n), 10, q.right() - 6 - left), left, q.top() + 27, 10, wait ? th.accent : now ? th.ink : th.lab);
+    if (right - left > 24) textAt(c, x, cutTo(x, s.name, 12, right - left), left, q.top() + 14.5f, 12, th.ink, false, now);
+    if (end - left > 24) textAt(c, x, cutTo(x, under(n), 10, end - left), left, q.top() + 27, 10, wait ? th.accent : now ? th.ink : th.lab);
     c->restore();
     if (now) {
       SkPaint e = lineP(ArrRuler::kLoop, 1.5f);
