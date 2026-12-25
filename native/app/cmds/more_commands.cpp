@@ -673,7 +673,6 @@ void installMoreCommands(AppCore& app) {
   C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
   C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
-  C("fx.thrt.add", "Add Throat to the selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
       if (!songOf(*ap)) { needSong(*ap); return; }
@@ -681,6 +680,7 @@ void installMoreCommands(AppCore& app) {
       else ap->ui().notify("Select a track first", 0);
     };
   };
+  C("fx.thrt.add", "Add Throat to the selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
   C("fx.blackHole.add", "Add Black Hole to the selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to the selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to the selected track", "Insert", "lattice", fxAdd("latt"));
