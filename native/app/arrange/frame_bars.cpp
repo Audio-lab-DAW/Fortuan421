@@ -906,6 +906,7 @@ bool TempoLcd::pointer(const PointerEvent& e, SkPoint p) {
     fHeld = None;
     invalidate();
     if (onDrop) onDrop();
+    if (value() == fFrom && std::fabs(p.y() - fFromY) < 2) NumberField::key({true, false, Key::Enter, 0});  // a click: type
     return true;
   }
   if (zone != 0 && e.button == 0) {  // − and + go to the next whole BPM

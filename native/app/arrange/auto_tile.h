@@ -2,6 +2,7 @@
 // a line, with its name and its value under it. At rest the picture is grey and says "off"; moved, the change is drawn in the
 // accent over the line as it was. It is dragged sideways from where it stands (nothing jumps to the pointer), slowly near its rest
 // and faster further out, and it holds a little at round values. Shift: ten times finer. Double-click: back to rest.
+// A click on the value types it (core/ui/type_value.h).
 #pragma once
 #include <functional>
 #include <string>
@@ -57,13 +58,16 @@ class AutoTile : public View {
   SkRect well() const { return SkRect::MakeWH(bounds().width(), 40); }
   int spanPart(float y) const;                        // 1 the top, 2 the bottom, 3 both
   void drag(double by);
+  double place01(double p) const { return !fWay.steps.empty() || fWay.rest <= fWay.lo ? p : fWay.rest >= fWay.hi ? p - 1 : p * 2 - 1; }  // its whole travel as 0..1
   void done() { if (onDone) onDone(); }
   std::string fName;
   Way fWay;
   double* fV = nullptr;
   std::function<bool()> fOn;
   std::function<void()> fClick;
-  bool fHeld = false;
+  SkRect number() const { return SkRect::MakeLTRB(well().right() - 36, well().bottom() + 6, bounds().width(), bounds().height()); }
+  void type();                                        // a click on its value
+  bool fHeld = false, fMoved = false, fOnNumber = false;
   double fP = 0, fHi0 = 0, fLo0 = 0;                  // the place of the hand, which goes on where the value holds
   int fPart = 0;
   SkPoint fAt{0, 0};

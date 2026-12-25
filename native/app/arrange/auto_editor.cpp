@@ -237,7 +237,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fRow->add<Label>("Start", 2, Label::Lab)->oneLine();
   fStart = fRow->add<NumberField>(1, 1, 9999, "bar", 2);
   fStart->step = 1;
-  fStart->tip = "The bar it starts at. Drag up or down, double-click to type";
+  fStart->tip = "The bar it starts at. Drag up or down, click to type";
   fStart->onChange = [this](double v) {
     const auto& G = fS->song()->sigs;
     const int bar = (int)std::floor(v - 1 + 1e-9);
@@ -247,7 +247,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fRow->add<Label>("Length", 2, Label::Lab)->oneLine();
   fLen = fRow->add<NumberField>(4, 0.02, 9999, "bars", 2);
   fLen->step = 1;
-  fLen->tip = "How long it is. Drag up or down, double-click to type";
+  fLen->tip = "How long it is. Drag up or down, click to type";
   fLen->onChange = [this](double v) { setBars(v); };
   fRow->add<Button>("\xC3\xB7" "2", [this] { setBars(bars() / 2); })->tip = "Half as long";
   fRow->add<Button>("\xC3\x97" "2", [this] { setBars(bars() * 2); })->tip = "Twice as long";
@@ -406,7 +406,7 @@ void AutoEditor::buildShape() {
       NumberField* f = col->add<NumberField>(cycles, mn, mx, "", dec);
       f->width(kRateW);
       f->step = step;
-      f->tip = "The number itself: drag up or down, double-click to type";
+      f->tip = "The number itself: drag up or down, click to type";
       f->onChange = [this](double v) { cycles = v; for (AutoTile* o : fOwn) o->refresh(); fShape->refresh(); run("cycles", true); };
       return f;
     };

@@ -441,36 +441,11 @@ int main(int argc, char** argv) {
     click(X(6), Y(0.6), 1);
     pick("S-curve");
     check(pts()[0].s == "sc" && steps() == s0 + 1, "a click keeps the shape: one undo step (" + pts()[0].s + ")");
+    // a whole parameter lane goes up and down with its trim (tests/trim_test.cpp), not with a handle
     set({{4, 0.4}, {10, 0.8}, {20, 0.5}});
     move(X(6), Y(0.2));
     SkPoint at;
-    const bool shown = hand.handleAt(pad, lane(key), &at);
-    check(shown, "the trim handle shows on the line under the pointer");
-    shot("trim");
-    if (shown) {
-      const float hx = tw.left() + at.x(), hy = tw.top() + at.y();
-      drag(hx, hy, hx, hy - 0.1f * (A->view().laneH - 8));
-      p = pts();
-      check(about(p[0].v, 0.5) && about(p[1].v, 0.9) && about(p[2].v, 0.6), "the handle moves the whole line " + say(p));
-      move(X(6), Y(0.2));
-      hand.handleAt(pad, lane(key), &at);  // it went along with the line
-      drag(tw.left() + at.x(), tw.top() + at.y(), tw.left() + at.x(), tw.top() + at.y() - 300);
-      check(about(pts()[0].v, 1) && about(pts()[2].v, 1), "pushed against the top it is flat " + say(pts()));
-      move(X(6), Y(0.2));
-      if (hand.handleAt(pad, lane(key), &at)) drag(tw.left() + at.x(), tw.top() + at.y(), tw.left() + at.x(), tw.top() + at.y() + 0.7f * (A->view().laneH - 8));
-      p = pts();
-      check(p[1].v > p[0].v + 0.2, "pulled back, its form returns " + say(p));
-    }
-    set({{4, 0.4}, {10, 0.8}, {20, 0.5}});
-    move(X(6), Y(0.2));
-    if (hand.handleAt(pad, lane(key), &at)) {
-      const float hx = tw.left() + at.x(), hy = tw.top() + at.y();
-      drag(hx, hy, hx, hy + 0.25f * (A->view().laneH - 8), 0, kShift);
-      p = pts();
-      check(about(p[1].v - p[0].v, 0.2, 0.03) && about((p[0].v + p[1].v) / 2, 0.6, 0.03), "with Shift it stretches around the middle " + say(p));
-    }
-    A->undo();
-    check(about(pts()[1].v, 0.8), "undo gives the line back");
+    check(!hand.handleAt(pad, lane(key), &at), "no trim handle on a parameter lane");
   }
   // ================================================================ clip envelopes
   {

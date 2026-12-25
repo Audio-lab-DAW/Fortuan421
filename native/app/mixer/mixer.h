@@ -385,6 +385,8 @@ class MixerStrip : public View {
   Hit fWheelOn;
   double fWheelT = -9, fWheelV = 0;
   bool fCabling = false;  // the press became a drag (a cable, an effect, or the strips themselves)
+  bool fSoftNum = false;  // the press is on the volume's number: a click types it
+  void typeGain();
   bool fSoft = false;     // a slim channel: the press on the level is not a drag yet, and may stay a click that selects
   bool fWasOnly = false;  // the press was on the name of the only selected channel: letting go deselects it
 };

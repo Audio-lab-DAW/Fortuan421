@@ -278,6 +278,7 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
       const SkRect r = SkRect::MakeXYWH(0, laneTopV(t, l), bounds().width(), fS->laneHeight(t, l));
       if (!r.contains(p.x(), p.y())) continue;
       if (l == 0 && in(laneButton(t, 0, -1))) return "Add automation|A list of everything on this track that can be automated.";
+      if (in(trimRect(t, l))) return "Trim|Moves the whole automation up or down. Drag it, or click the number and type. Double-click for 0.";
       if (in(laneButton(t, l, 0))) return "Lane on or off|Off: the lane keeps its line, but does not move the control.";
       if (in(laneButton(t, l, 1))) return "Remove lane|Removes the lane or puts its automation away.";
       *area = r;
@@ -286,7 +287,7 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
     const SkRect row = SkRect::MakeXYWH(0, fS->fRowY[t] - fS->fV.y0, bounds().width(), fS->rowHeight(t));
     if (!row.contains(p.x(), p.y())) continue;
     for (int b = 0; b < 7; ++b) if (in(buttonRect(t, b))) return what[b];
-    if (in(volRect(t))) return "Track volume|Drag sideways. Double-click for 0 dB.";
+    if (in(volRect(t))) return "Track volume|Drag sideways, or click and type. Double-click for 0 dB.";
     if (in(panRect(t))) return "Pan|Drag to move the track left or right. Double-click for the centre.";
     if (in(iconRect(t))) return "Instrument|The track's instrument. Click it to see its devices.";
     *area = row;

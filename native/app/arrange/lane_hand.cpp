@@ -353,11 +353,11 @@ int LaneHand::bendAt(const Line& l, const Place& P, SkPoint p) const {
   return std::hypot(x - p.x(), y - p.y()) < kBendHit ? i : -1;
 }
 
-// the trim handle: just left of the line's first dot when there is room, else inside, off the dots and near the middle of the
+// a clip envelope's trim handle: just left of the line's first dot when there is room, else inside, off the dots and near the middle of the
 // line's height (with dots selected: theirs). Worked out from song positions, only for the line under the pointer.
 SkRect LaneHand::handleRect(const Line& l, const Place& P) const {
   const std::vector<Pt>* q = points(l);
-  if (!q || q->empty() || !P.L || P.h < 30 || dotA() < 0.15f) return SkRect::MakeEmpty();
+  if (!q || q->empty() || !P.L || P.param || P.h < 30 || dotA() < 0.15f) return SkRect::MakeEmpty();
   if (fG == G::Trim) return fHandle0;
   double lo, hi;
   range(l, lo, hi);
@@ -404,6 +404,8 @@ bool LaneHand::onDot(SkPoint p, const ArrHit& h) const {
 }
 
 void LaneHand::hover(SkPoint p, const ArrHit& h) {
+  fTrimP = p;
+  trimHover(p, h);
   Line l;
   if (h.zone == ArrHit::Lane) l = lineAt(place(h.track, h.lane), beatAt(p.x()), false);
   if (h.zone == ArrHit::Lane && !l.ok()) {  // the handle of the next envelope may reach a little to the left
@@ -483,6 +485,7 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
       }
     }
   }
+  if (P.param && !fNoTrim && trimPress(e, p, P, l0)) return;
   Line l = l0;
   // the trim handle can sit a little outside its line
   for (const Line& c : {l, fHover}) {
@@ -552,7 +555,7 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
   const int seg = segAt(l, P, p, kLineHit);
   if (seg >= 0 && (e.mods & kPrimary)) { fIdx = seg; fG = G::BendKey; return; }
   if (e.mods & kAlt) {
-    if (seg >= 0) { fIdx = seg; fG = G::Seg; } else if (!fPts0.empty()) startTrim();
+    if (seg >= 0) { fIdx = seg; fG = G::Seg; } else if (P.param && trimHold(P.track, P.lane)) { fTrimV0 = song::ptsAt(fPts0, beat, 0); fTrimSpan = std::max(1.f, P.h - 8); fG = G::Lift; } else if (!fPts0.empty()) startTrim();
     return;
   }
   // more than 24 pt left of a parameter lane's first dot the lane is background
@@ -621,6 +624,7 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
   if (!P.L) return;
   const double v = vOf(p.y(), P.top, P.h, P.param), b = beatAt(p.x()) - fOrg;
   const float span = std::max(1.f, P.h - inset(P.param) - 8);
+  if (fG == G::TrimWait) trimStart(p);
   switch (fG) {
     case G::Paint: {
       if (fLo <= fHi && fTip != "paint") {  // the stroke starts where the button went down
@@ -728,6 +732,8 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
     }
     case G::Shape: boxDrag(e, p); return;
     case G::Random: randomDrag(p); return;
+    case G::Lift:
+    case G::TrimDot: trimDrag(e, p); return;
     case G::Env:
     case G::Edge: envDrag(e, p); return;
     default: return;
@@ -964,6 +970,7 @@ void LaneHand::envDrop(const PointerEvent&) {
 
 void LaneHand::release(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->song();
+  if (fG == G::TrimWait) trimStart(fP0);  // a click on the trim line: a dot
   const G g = fG;
   const bool moved = fMoved;
   const Place P = place(fPT, fPK);
@@ -1012,6 +1019,8 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
       return;
     }
     case G::Shape: boxDrop(); return;
+    case G::Lift:
+    case G::TrimDot: trimDrop(g == G::Lift ? "Trim automation" : "Trim line"); return;
     case G::Random:
       if (moved) { const std::vector<int> d = fTrIdx; commit(fLine, "Random range"); select(fLine, d); }
       fTrIdx.clear();
@@ -1047,6 +1056,10 @@ void LaneHand::rightClick(const PointerEvent& e, SkPoint p) {
   if (!P.L || !fT->window()) return;
   const SkRect wr = fT->winRect();
   const SkPoint at{wr.left() + p.x(), wr.top() + p.y()};
+  if (const TrimHit t = trimHit(P.track, P.lane, p); t.what == TrimHit::Dot) {
+    if (trimHold(P.track, P.lane)) trimDelete(t.dot);
+    return;
+  }
   const Line l = lineAt(P, beatAt(p.x()), false);
   if (l.ok()) {
     const int dot = dotAt(l, P, p, 9);
@@ -1505,6 +1518,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
+  drawTrim(c, x, ti, li, y, h);  // behind the line
   auto line = [&](const std::vector<Pt>& p, double o, double lo, double hi, SkColor k, const std::vector<int>* sel, bool diamonds) {
     if (p.empty()) return;
     const double A = std::max(lo, b0 - 1), B = std::min(hi, b1 + 1);

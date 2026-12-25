@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "arrange/draw_util.h"
+#include "core/ui/type_value.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 
@@ -51,7 +52,7 @@ void AutoTile::refresh() { fDrawn = false; invalidate(); }
 
 std::string AutoTile::hintAt(SkPoint) const {
   if (fClick) return tip;
-  return tip + (low ? " \xC2\xB7 Drag its top, its bottom or the middle" : " \xC2\xB7 Drag sideways \xC2\xB7 Shift: finer") + " \xC2\xB7 Double-click: off";
+  return tip + (low ? " \xC2\xB7 Drag its top, its bottom or the middle" : " \xC2\xB7 Drag sideways \xC2\xB7 Shift: finer \xC2\xB7 Click the value: type") + " \xC2\xB7 Double-click: off";
 }
 Cursor AutoTile::cursorAt(SkPoint, uint32_t) const { return fClick ? Cursor::Point : low ? Cursor::SizeV : Cursor::SizeH; }
 
@@ -86,6 +87,8 @@ bool AutoTile::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     fHeld = true;
+    fMoved = false;
+    fOnNumber = !low && ((e.mods & kPrimary) || number().contains(p.x(), p.y()));
     fAt = p;
     if (low) { fPart = spanPart(p.y()); fHi0 = *fV; fLo0 = *low; }
     else fP = place(*fV);
@@ -126,7 +129,8 @@ bool AutoTile::pointer(const PointerEvent& e, SkPoint p) {
       if (onChange) onChange();
       return true;
     }
-    if (std::fabs(p.x() - fAt.x()) < 0.01f) return true;
+    if (std::fabs(p.x() - fAt.x()) < (fOnNumber && !fMoved ? 3.f : 0.01f)) return true;
+    fMoved = true;
     const double way = fWay.steps.empty() ? 120 : std::max(100.0, 9.0 * (double)fWay.steps.size());
     drag((p.x() - fAt.x()) / way * k);
     fAt = p;
@@ -136,10 +140,21 @@ bool AutoTile::pointer(const PointerEvent& e, SkPoint p) {
     fHeld = false;
     invalidate();
     if (fClick) { if (bounds().contains(p.x(), p.y())) { const auto f = fClick; f(); } return true; }
+    if (fOnNumber && !fMoved) { type(); return true; }
     done();
     return true;
   }
   return false;
+}
+void AutoTile::type() {
+  if (!say) return;
+  auto words = [this](float p) { return say(at(place01(p))); };
+  typeOver(this, number(), say(*fV), [this, words](const std::string& t) {
+    float p = 0;
+    if (!valueFromText(t, words, 0, fWay.steps.empty() ? 0 : (int)fWay.steps.size(), &p)) return;
+    set(at(place01(p)));
+    done();
+  });
 }
 
 bool AutoTile::key(const KeyEvent& e) {

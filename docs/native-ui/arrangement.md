@@ -101,9 +101,19 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   a few bent lines already while drawing (`paintTo`, `fitFrom`, 1 %; only the line at the pointer is fitted again, letting go changes nothing). A bent line that a range, a cut or moved time parts stays a few bent lines (`cutLine`); Simplify also clears rows of dots from older versions (`fewerPts`); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
   each other too, Shift-click selects, a right-click removes it at once (Shift / Cmd-right-click selects), Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
   the play position, double-click deletes. Lines: the diamond in the middle or Cmd-drag bends, Alt-drag moves the line,
-  Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
-  Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
+  Alt-drag elsewhere moves the whole line, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
+  A clip envelope has a trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
   Left of a lane's first dot the lane is background (moves the view).
+- The trim of a parameter lane (Ilja, 25 Dec 2026; `arrange/lane_trim.cpp`, sums in `song/auto_trim.h`): one amount for the whole line,
+  dB for a volume, percent of the travel for the rest. Three places, one value: the fader under the lane's name (double-click = 0, a click
+  on its number types it, further than the fader goes if you like), the grip beside the playhead's dot (the line follows the
+  hand there), and the trim line. That is a yellow hairline behind the automation: hardly there at rest, clearer once something is
+  trimmed or the pointer is on it. Dragging it makes a dot that bends the amount there; the dot brings one on each side, so the rest
+  stays. Right-click or double-click deletes a dot, Alt-drag on the line moves the whole line. A lane under 30 high shows neither fader nor line.
+  `S.pauto` always holds the line as it is heard, so the engine, the Mixer and exports need not know of trims; `S.pautoT` =
+  {l: level, d: dots of the trim line, o: the line without its trim}, so a line pushed flat gets its form back. After an edit by
+  hand the line without trim is worked out from what is there. Lane menu: Trim back to 0, Straight trim line, Keep the trim.
+  Test: `fortuan_native_trim_test --out DIR`.
 - The box (`arrange/lane_box.{h,cpp}`): a time range on one automation lane (right-drag in it with Shift, Alt or Ctrl held, or the
   Marquee tool; from dots: "Box around the selected dots", `auto.box`) puts a box around the curve in it. Top or bottom =
   stronger or weaker, a corner tilts, a side stretches in time and takes the range along. Alt = the other side the other way,
@@ -213,7 +223,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
   drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
-  trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
+  the whole line. Lane header: trim fader, live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
   Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop bar (the top half): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
@@ -226,7 +236,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 
 ## Partly done / not yet (parity notes)
 Shapes between dots and bends; Touch / Latch recording (no
-native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
+native knobs yet); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
 Editor; linked warp, warp modes, Find hits; the look of the repeat handle; "Make this repeat a single clip".
 

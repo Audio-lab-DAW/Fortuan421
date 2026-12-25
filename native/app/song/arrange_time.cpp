@@ -13,6 +13,7 @@
 #include "edits.h"
 #include "json.h"
 #include "scene.h"
+#include "song/auto_trim.h"
 #include "song/shape.h"
 
 namespace fn::song {
@@ -418,6 +419,17 @@ bool Song::relayTime(const std::vector<TimeSeg>& in, const char* label) {
       ch = true;
     }
     if (ch) { t.set(rootKey("pauto"), np); any = true; }
+  }
+  if (!trims.empty()) {  // the trims go along, and the lines without them
+    Value np = R.get("pautoT");
+    for (const auto& [id, tr] : trims) {
+      const bool db = trimInDb(id);
+      AutoTrim n = tr;
+      n.base = relayPoints(tr.base, segs);
+      n.dots = relayPoints(tr.dots, segs);
+      np = fm::objWith(np, fm::key(id), trimValue(n, db));
+    }
+    t.set(rootKey("pautoT"), np);
   }
   if (!any) return false;
   const std::vector<Value> arc = items(R.get("eArc"));  // the drawn energy line: cells over the whole song

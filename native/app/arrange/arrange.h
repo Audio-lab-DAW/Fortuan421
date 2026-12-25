@@ -631,6 +631,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(std::vector<MenuItem>&)> takeMenuExtra;     // Record adds its switch
   std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
   // automation by hand (arrange/lane_hand.h)
+  void trimShown(const std::string& track, const std::string& key);  // a lane's trim moved: its header and its value at the playhead
   void laneHeld();                                            // a held line changed: the engine hears it, at most 20 times a second
   void plugMoved(bool based = false);  // a plug-in's own values changed: what its lanes and modulators start from
   void envelopesChanged(bool rows = false);                   // clip envelopes changed: drawing + the scene
@@ -2053,9 +2054,14 @@ class ArrHeaders : public View {
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   SplitPan fSplit;                  // a split pan in the hand
   std::string laneName(int track, int lane) const;  // as its header shows it
+  SkRect trimRect(int track, int lane) const;     // a lane's trim fader (empty: it has none), its number
+  SkRect trimNumber(int track, int lane) const;
+  void typeTrim(int track, int lane);
+  void typeVolume(int track);
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
   void boxMoved(int track, bool pan) { invalidate((pan ? panRect(track) : volRect(track)).makeOutset(2, 2)); }
-  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + std::min(18.f, laneLine2(track, lane)), bounds().width() - 48, laneTopV(track, lane) + 36)); }
+  void laneChanged(int track, int lane) { invalidate(SkRect::MakeXYWH(0, laneTopV(track, lane), bounds().width(), 42)); }
+  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + std::min(2.f, laneLine2(track, lane)), bounds().width(), laneTopV(track, lane) + 36)); }
   // ---- track_drag.cpp: a dragged track moves with the hand, the others make room
   bool tick(double now) override;
   bool cancelDrag();                 // Esc: everything back where it was
@@ -2107,6 +2113,12 @@ class ArrHeaders : public View {
   bool fStep = false;
   double fScrollT = 0;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
+  bool fVolMoved = false, fVolTwice = false;
+  int fTrimT = -1, fTrimL = -1;  // the trim fader in the hand
+  double fTrimV0 = 0;
+  bool fTrimMoved = false;
+  bool trimPointer(const PointerEvent& e, SkPoint p);
+  void paintTrim(SkCanvas* c, const Ctx& x, int track, int lane);
   int fSwipeTrack = -1, fSwipeBtn = 0;  // Mute, Solo or record held on this track (many_tracks.cpp)
   SkPoint fSwipeP{0, 0};
   void swipeAt(SkPoint p);

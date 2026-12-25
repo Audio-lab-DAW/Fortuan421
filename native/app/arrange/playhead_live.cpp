@@ -294,6 +294,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       const float cy = LaneHand::yOf(it->second, ly, fS->laneHeight((int)i, (int)l), S->tracks[i].lanes[l].param);
       if (fS->laneSlide && cy + 3 > fS->rowEndShown((int)i) - fS->fV.y0) continue;  // not uncovered yet
       c->drawCircle(px, cy, 3, fillP(x.th.ink));
+      hand().drawGrip(c, x, (int)i, (int)l, px, cy, ly, fS->laneHeight((int)i, (int)l));
     }
   }
 }
