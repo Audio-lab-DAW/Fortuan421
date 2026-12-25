@@ -1,3 +1,5 @@
+v1.856 Live is new: press Live beside Low latency and the part you are in goes round until you choose another one, with a click or its number key. Hold keeps a track where it is while the parts change, and the plus makes a new part beside the song.
+v1.856 In Live, Record writes what you play as a new song, or, with a track armed, records layer after layer into the part.
 v1.856 The Browser has a new tab, Stash: drag clips there to keep them out of the song, and drag them back when you want them. It replaces the loop dock. The clips you had parked are in it.
 v1.856 The Browser's Presets tab also lists the presets of your plug-ins, with each plug-in's own logo and tidy names.
 v1.856 Settings has a Shortcuts tab: your own keyboard with what is on every key, and every command with its keys, which you change with a click.
@@ -5,6 +7,7 @@ v1.856 Settings are easier to read: every setting is one clear line, with its pi
 v1.856 Right-click the metronome for its settings: volume, sound, count-in and a tap tempo pad. Advanced opens accents for every beat, clicks between the beats, levels and silent bars to practise. The right-click on the tempo has tap tempo too.
 v1.856 Give your mouse more tools: hold a key or use any other button of your mouse, as many as you like, in Settings, Shortcuts, Mouse tools.
 v1.856 MPE keyboards and pads: every finger bends and presses its own note, live and in recordings. Switch on MPE Input in Settings, Record and MIDI. Two small lights in the bar show MIDI coming in and going out.
+v1.856 The Ableton Push lights up when you switch it on while Fortuan is open.
 v1.856 The note editor's ruler has the same yellow loop as the arrangement: draw it, pull its ends, move it, click it on or off.
 v1.856 The loop in the ruler is calmer: a soft band that fills as it plays, a small flag at each end and no shade over your tracks any more. Point at an end and it lights up through all tracks. Its colour is in Settings, Arrange: yellow, light grey or bright blue.
 v1.856 Right-click any dial in ms, seconds or Hz and pick a note length, straight, dotted or triplet; the dial then shows it, for example 1/8D, and stays in time when you change the tempo.
