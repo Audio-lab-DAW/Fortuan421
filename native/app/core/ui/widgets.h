@@ -288,6 +288,7 @@ class Slider : public ValueView {
   bool dragging() const { return fDragging; }
   bool number = false;  // Plain: no read-out next to it, so its number stands in the bar while it is dragged (`format`, else percent)
   bool bipolar = false;  // its rest is the middle: the bar fills from there
+  bool fromEnd = false;  // its rest is the right end (a high cut): the bar fills from there
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

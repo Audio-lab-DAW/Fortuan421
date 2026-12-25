@@ -1478,6 +1478,16 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   return sec;
 }
 
+// The pages whose last column reaches down into the corner of the numbers (corner.h): that much wider, so that it ends beside
+// them. devices_test finds the ones that need it ("cover no control in any tab").
+static float cornerRoom(const DeviceDef& d, int tab) {
+  static const struct { const char* type; bool inst; int tab; float room; } k[] = {
+      {"crush", false, 0, 34}, {"pshift", false, 0, 56}, {"prism", false, 0, 18}, {"tala", false, 0, 22}, {"sdly", false, 0, 44},
+      {"acen", true, 7, 50}};
+  for (auto& q : k) if (d.type == q.type && d.inst == q.inst && tab == q.tab) return q.room;
+  return 0;
+}
+
 // The groups of a designed page stand in columns that use the card's whole height. The first column begins under the
 // presets; the next ones begin at the card's top, beside them (Ilja, 23 Dec 2026). The order stays the order of the sound:
 // down a column, then the next column.
@@ -1834,6 +1844,7 @@ void DevicePanel::build() {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
     if (t.width > 0) page->width(t.width);
+    if (const float more = cornerRoom(fD, (int)(&t - fD.tabs.data())); more > 0) YGNodeStyleSetPadding(page->node(), YGEdgeRight, more);
     if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     if (fD.inst && fD.type == "cortex" && t.name == "Train" && fHost && fHost->train) {
       TrainBox::Host h;
@@ -1854,7 +1865,7 @@ void DevicePanel::build() {
         if (!s.under) stack = nullptr;
         if (!stack && i + 1 < t.sections.size() && t.sections[i + 1].under) {
           stack = page->add<View>();
-          stack->gap(4).alignItems(0).shrink(0);
+          stack->gap(fD.type == "venom" ? 0 : 4).alignItems(0).shrink(0);  // Ballistic's Tune ends just above the numbers in the corner
           fStacks.push_back(stack);
         }
         View* g = buildGroup(stack ? stack : page, s, t.sections.size() > 1 || fD.designed);
@@ -1902,7 +1913,8 @@ void DevicePanel::build() {
   }
   // the card's free lower right corner: the switch between a merged device's modes, then the Mix and the Gain in the bend of its line
   View* corner = side->add<View>();
-  corner->row().alignItems(1).gap(6);
+  if (fD.blends() && fD.type != "mband") corner->alignItems(2).gap(4);  // the switch over the numbers: beside them it is wider than a small card
+  else corner->row().alignItems(1).gap(6);
   YGNodeStyleSetPositionType(corner->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(corner->node(), YGEdgeRight, 1);
   YGNodeStyleSetPosition(corner->node(), YGEdgeBottom, 1);

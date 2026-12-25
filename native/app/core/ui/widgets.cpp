@@ -1092,7 +1092,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   const float xv = V <= 0 ? b.left() : V >= 1 ? b.right() : l + (e - l) * V;  // empty at nothing, full at all
   c->save();
   c->clipRRect(rr, true);
-  const float a = bipolar ? std::min(xv, mid) : b.left(), z = bipolar ? std::max(xv, mid) : xv;
+  const float a = bipolar ? std::min(xv, mid) : fromEnd ? xv : b.left(), z = bipolar ? std::max(xv, mid) : fromEnd ? b.right() : xv;
   if (z - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fill(full));
   if (bipolar) c->drawRect(SkRect::MakeLTRB(mid - 0.5f, b.top(), mid + 0.5f, b.bottom()), fill(line2(t)));
   if (steps > 2 && steps <= 24)  // it clicks: a faint mark at each state

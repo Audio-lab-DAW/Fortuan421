@@ -131,7 +131,7 @@ void testGainAndMix() {
     both += d.blends();
     for (auto& q : d.params) if (d.blends() && (q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
   }
-  check(both == 18 && twice.empty(), "the 18 effects without a balance of their own, plug-ins beside them (" + std::to_string(both) + ") " + twice);
+  check(both == 19 && twice.empty(), "the 18 effects without a balance of their own, and plug-ins (" + std::to_string(both) + ") " + twice);
   song::Song s;
   s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"inst":{"preset":"saw","og":-3},"sends":{},"clips":[],"lanes":[],
     "fx":[{"id":"f1","type":"filter","on":true,"p":{"og":6}},{"id":"f2","type":"filter","on":true,"p":{"omx":40,"olc":200,"oms":2}}],
@@ -1024,7 +1024,7 @@ int main(int argc, char** argv) {
     }
     {  // the level at each device of the track in sight
       song::Song s; fresh(s);
-      s.setTrackDevices(1, "fx", parse(R"([{"id":"f1","type":"filter","on":true,"p":{"freq":800,"q":1}},{"id":"f2","type":"delay","on":true,"p":{"mix":0,"og":6}}])"), false);
+      s.setTrackDevices(1, "fx", parse(R"([{"id":"f1","type":"filter","on":true,"p":{"freq":60,"q":0.7}},{"id":"f2","type":"delay","on":true,"p":{"mix":0,"og":6}}])"), false);
       bool done = false;
       e->load(s.sceneJson(48000, ""), dir, [&](bool, std::string) { done = true; });
       wait(done);
@@ -1037,7 +1037,7 @@ int main(int argc, char** argv) {
       e->showLevels("ts");
       listen();
       auto of = [&](const char* id) { for (auto& l : last) if (l.id == id) return l; return song::Engine::DeviceLevel{}; };
-      check(last.size() == 2 && of("f2").peak > 0.005 && std::fabs(of("f2").louder - 6) < 0.2 && of("f1").louder < 0, "the level at each device: 6 dB louder at the one with that Gain (" + std::to_string(last.size()) + ", " + std::to_string(of("f2").louder) + ", " + std::to_string(of("f1").louder) + ")");
+      check(last.size() == 3 && of("inst").peak > 0.005 && of("f2").peak > 0.005 && std::fabs(of("f2").louder - 6) < 0.2 && of("f1").louder < 0, "the level at each device: 6 dB louder at the one with that Gain (" + std::to_string(last.size()) + ", " + std::to_string(of("f2").louder) + ", " + std::to_string(of("f1").louder) + ")");
       e->showLevels("");
       listen();
       listen();
