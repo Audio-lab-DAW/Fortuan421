@@ -875,6 +875,8 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain
   mouse with as many; it is kept for that mouse in `mouse.find.<number>`. There is no drop-down: a list with a search (`frame/pick_list.h`)
   is behind the "⋯", for mice and for keyboards (Ilja, 25 Dec 2026).
+  In it each brand stands together, its name stays on top while its mice scroll by; the buttons over it (All, Professional, Gaming,
+  Ball mice, Upright, Everyday, Trackpads) show one group (Ilja, 25 Dec 2026). The order and the groups are in `make.py` (`FIRST`, `OF_BRAND`, `OF_MOUSE`).
 - **The mice** (`mice/`). The drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); `known.py` adds the
   numbers of mice in use that have no drawing of their own, each with the one that comes closest. The light and shade are made in
   `mice.cpp`, the same for all, and painted once into a picture. The Solakaka E9 calls itself "2.4G Wireless mouse" on its dongle and

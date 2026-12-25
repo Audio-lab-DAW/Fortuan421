@@ -15,9 +15,11 @@ struct PickRow {
   std::function<void(SkCanvas*, const SkRect&, const ui::Ctx&)> picture;
   std::function<void()> run;
   bool checked = false;
+  std::vector<std::string> groups;                           // the groups it belongs to
   bool found = false;                                        // it shows only when it is searched for
 };
-// it opens at `at` (window points), over the window of `from`
-ui::View* openPickList(ui::Window& w, const std::string& title, const std::string& hint, std::vector<PickRow> rows, SkPoint at, ui::View* from);
+// it opens at `at` (window points), over the window of `from`; `groups` are buttons over the list, one of them shows only its own rows
+ui::View* openPickList(ui::Window& w, const std::string& title, const std::string& hint, std::vector<PickRow> rows, SkPoint at, ui::View* from,
+                       std::vector<std::string> groups = {});
 
 }  // namespace fn::frame

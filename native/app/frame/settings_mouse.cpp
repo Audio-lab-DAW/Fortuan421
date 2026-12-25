@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <sstream>
 
 #include "arrange/draw_util.h"
@@ -567,10 +568,18 @@ class MousePage : public View {
     ask.label = "Find it by pressing its buttons…";
     ask.run = [this] { find(true); };
     v.push_back(std::move(ask));
+    auto groupsOf = [](const mice::Model& m) {
+      std::vector<std::string> g;
+      for (const mice::Group& q : mice::groups()) if (std::strchr(m.groups, q.letter)) g.push_back(q.name);
+      return g;
+    };
+    std::vector<std::string> groups;
+    for (const mice::Group& q : mice::groups()) groups.push_back(q.name);
     for (const mice::Model& m : mice::models()) {
       PickRow k;
       k.label = m.name;
-      k.sub = m.brand;
+      k.groups = groupsOf(m);
+      for (const std::string& g : k.groups) k.sub += (k.sub.empty() ? "" : ", ") + g;
       k.head = m.brand;
       k.picture = pic(&m);
       k.checked = fNow.chosen && fNow.model == &m;
@@ -583,12 +592,13 @@ class MousePage : public View {
       k.label = q.name;
       k.sub = "Shown as " + mice::nameOf(m);
       k.head = "More mice by name";
+      k.groups = groupsOf(m);
       k.picture = pic(&m);
       k.found = true;
       k.run = choose(std::string(m.id) + "|" + q.name);
       v.push_back(std::move(k));
     }
-    openPickList(*window(), "Your mouse", "Search " + std::to_string(mice::models().size() + mice::knownMice().size()) + " mice", std::move(v), at, this);
+    openPickList(*window(), "Your mouse", "Search " + std::to_string(mice::models().size() + mice::knownMice().size()) + " mice", std::move(v), at, this, std::move(groups));
   }
 
   Item toolItem(Tool t, bool on, std::function<void()> run) {
