@@ -19,6 +19,7 @@
 #include "include/core/SkPaint.h"
 #include "json.h"
 #include "pianoroll/piano_roll.h"
+#include "arrange/lane_hand.h"
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
@@ -567,6 +568,27 @@ void installClips(AppCore& app, Reg& C) {
     ap->arrangement()->edited(false);
     ap->ui().notify(n == 1 ? "The clip is unique now: its edits stay its own." : std::to_string(n) + " clips are unique now.", 0);
   });
+  // ties, locks, rotating, and automation that follows the clips (song/clip_hold.cpp, song/rotate.cpp, song/lane_carry.cpp)
+  song::Song::onHeld = [ap] { if (ap->arrangement()) ap->arrangement()->heldNote(); };
+  auto one = [ap](auto f) {  // the first selected clip, for the check marks
+    song::Song* S = songOf(*ap);
+    const auto sel = ap->arrangement()->selected();
+    int t, k;
+    return S && !sel.empty() && S->findClip(sel[0], t, k) && f(S->tracks[(size_t)t].clips[(size_t)k]);
+  };
+  C("clip.tie", "Tie the selected clips together (again: untie)", "Edit", "tie untie group clips together link bind", [ap] { ap->arrangement()->tieSelection(); },
+    [one] { return one([](const song::Clip& c) { return c.tied; }); });
+  C("clip.lock", "Lock the selected clips (again: unlock)", "Edit", "lock unlock clip protect freeze position", [ap] { ap->arrangement()->lockSelection(); },
+    [one] { return one([](const song::Clip& c) { return c.held; }); });
+  C("clip.rotateLater", "Rotate what is in the clip later by a step", "Edit", "rotate shift content wrap around loop notes audio right", [ap] { ap->arrangement()->rotateSelection(1); });
+  C("clip.rotateEarlier", "Rotate what is in the clip earlier by a step", "Edit", "rotate shift content wrap around loop notes audio left", [ap] { ap->arrangement()->rotateSelection(-1); });
+  C("auto.stay", "Lock automation to the song (moving a clip leaves it in place)", "Edit", "lock envelopes automation follows clips move with clip", [ap] {
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    if (!S->setAutoStays(!S->autoStays())) return;
+    ap->arrangement()->edited(false);
+    ap->ui().notify(S->autoStays() ? "Automation is locked to the song: it stays in place when clips move." : "Automation follows the clips: it moves, copies and pastes with them.", 0);
+  }, [ap] { song::Song* S = songOf(*ap); return S && S->autoStays(); });
   C("clip.dragCopy", "Duplicate clips: start dragging with Shift held", "Edit", "copy drag shift alt duplicate",
     [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
@@ -603,6 +625,17 @@ void installClips(AppCore& app, Reg& C) {
     ui::openMenu(ap->ui(), items, {240, 80});
   });
 
+  // the box around a piece of a curve, and random dots (arrange/lane_box.cpp)
+  C("auto.curve", "Scale, tilt or stretch the automation curve in the range", "Edit", "automation curve box stronger weaker tilt stretch longer shorter", [ap] {
+    if (ui::ArrangeScreen* a = ap->arrangement()) ui::openMenu(ap->ui(), a->curveItems(), {240, 80});
+  });
+  C("auto.box", "Put a box around the selected automation dots", "Edit", "automation box dots scale tilt stretch range", [ap] {
+    if (ui::ArrangeScreen* a = ap->arrangement()) a->timeline()->hand().boxSelected();
+  });
+  C("auto.random", "Random range of the selected automation dots", "Edit", "automation random range dot chance variation every pass", [ap] {
+    if (ui::ArrangeScreen* a = ap->arrangement()) ui::openMenu(ap->ui(), a->timeline()->hand().randomItems(), {240, 80});
+  });
+
   // record the launcher to the arrangement
   auto rec = std::make_shared<LaunchRec>();
   LaunchWatch* watch = app.ui().root()->add<LaunchWatch>(app, rec);
@@ -637,8 +670,8 @@ const std::vector<std::string>& ids() {
     "sq.cleanAll", "sq.classicAll", "lt.nudgeEarly", "lt.nudgeLate", "lt.nudgeReset", "inst.acen.setB", "inst.acen.ab", "inst.quasar.setB",
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
-    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
-    "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
+    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.tie", "clip.lock", "clip.rotateLater", "clip.rotateEarlier", "auto.stay", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
+    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",

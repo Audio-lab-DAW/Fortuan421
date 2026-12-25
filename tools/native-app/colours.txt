@@ -59,7 +59,7 @@
 3 core/ui/menu_icons.cpp
 29 core/ui/pic_colors.cpp
 1 core/ui/view.cpp
-11 core/ui/widgets.cpp
+10 core/ui/widgets.cpp
 2 core/ui/win_tab.cpp
 2 core/window_top.cpp
 7 ctl/push_editor.cpp
@@ -69,7 +69,7 @@
 1 devices/browser_list.h
 1 devices/catalog.cpp
 1 devices/catalog.h
-4 devices/dock.cpp
+3 devices/dock.cpp
 16 devices/drum_pads.cpp
 1 devices/duck.h
 3 devices/emblems.cpp

@@ -211,7 +211,11 @@ bool skimTrack(const std::string& text, PeekTrack& k) {
     else if (key == "grp" && c == '"') s.str(&k.grp);
     else if (key == "color" && c == '"') s.str(&colour);
     else if (key == "inst" && c == '{') s.object([&](const std::string& q) { if (q == "preset" && s.peek() == '"') s.str(&k.inst); });
-    else if (key == "fx" && c == '[') s.array([&] { ++k.fx; });
+    else if (key == "fx" && c == '[') s.array([&] {
+        ++k.fx;
+        k.fxTypes.emplace_back();
+        if (s.peek() == '{') s.object([&](const std::string& q) { if (q == "type" && s.peek() == '"') s.str(&k.fxTypes.back()); });
+      });
     else if (key == "clips" && c == '[')
       s.array([&] {
         ++k.clips;

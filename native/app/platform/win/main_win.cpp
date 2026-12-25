@@ -372,6 +372,10 @@ class WinWindow : public fn::Host {
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
   }
   void wakeFromThread() override { PostMessageW(hwnd, kEngineReady, 0, 0); }
+  bool openUrl(const std::string& url) override {
+    if (url.rfind("https://", 0) != 0) return false;
+    return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+  }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
@@ -542,6 +546,13 @@ class WinWindow : public fn::Host {
     std::wstring p(32768, 0);
     p.resize(GetModuleFileNameW(nullptr, p.data(), (DWORD)p.size()));
     return toUtf8(p.substr(0, p.find_last_of(L'\\')));
+  }
+  std::string libraryDir() override {
+    PWSTR p = nullptr;
+    std::wstring d;
+    if (ownSettings.empty() && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Music, 0, nullptr, &p))) d = p;
+    CoTaskMemFree(p);
+    return d.empty() ? fn::Host::libraryDir() : toUtf8(d + L"\\Fortuan\\User Library");
   }
   std::string settingsDir() override {
     if (!ownSettings.empty()) {

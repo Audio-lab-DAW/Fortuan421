@@ -142,6 +142,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("mixer.showReduction", "Gain reduction", true, "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", "compressor limiter ducker sidechain meter"),
     T("mixer.showPeak", "Highest peak", true, "A small number over each level. Click it to reset, Shift and click to reset all", "clip over dB"),
     T("mixer.showButtons", "Mute and solo", true, "The buttons at the bottom of each channel"),
+    T("mixer.impact", "Performance impact", false, "At the foot of each channel: how much of the processor it needs, which device in it needs the most, and a bar to compare the channels. Click it for the whole list. Also: the arrow beside CPU in the transport bar",
+      "cpu load processor heavy performance meter usage freeze"),
     T("mixer.showScale", "dB scale", true, "The numbers beside the fader"),
     H("Master shows"),
     T("mixer.masterLoudness", "Loudness and peak", true, "Short-term loudness in LUFS and the highest true peak", "lufs true peak"),

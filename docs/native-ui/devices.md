@@ -224,6 +224,25 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   is missing is downloaded once.
 - Check: `fortuan_native_train_test` (whole app and engine, with a pretend helper; `FN_REAL_HELPER` and `FN_REAL_WAV` run the real one).
 
+## Groups of devices, and the user's library (Ilja, 24 Dec 2026)
+- Pick devices by their name on the rail: click, Cmd/Ctrl + click (one more or less), Shift + click (up to there). While the keyboard is
+  with the devices, the editing commands mean the picked ones: `frame::Registry::taken` asks `DevicesDock::runCommand` first (Group,
+  Ungroup, Copy, Cut, Paste, Delete, Duplicate, Rename, on / off, Select all). A click elsewhere gives the keys back to the tracks.
+- A group is a mark on its effects (`song/fx_groups.h`: `dg {id, name, inst, w}`), side by side in the track's list. The engine knows
+  nothing of it, so knob ids, automation and sound stay as they are, and the Master has groups too. `inst`: the instrument is in it.
+  An effect put between two of a group joins it (`fxSettle`). `ChainHead` (panel.h) is its name in the chain: switch, fold, floppy disk.
+- Which groups are folded is in the song's view (`devGroups`), no undo step.
+- The library (`core/library.h`) is a folder, `Host::libraryDir()`: `Music/Fortuan/User Library` on Mac and Windows, `User Library` in the
+  settings in tests and on the web. `Device chains`, `Tracks` and `Channels` hold small .421 songs with their sounds inside, so a file
+  put there by hand is in it too. Track and channel presets of earlier versions are copied there once. Presets of a single device
+  stay in the settings (`own_presets.h`); the Library tab lists them with the rest.
+- Ways in: the floppy disk of a group, the menu of picked devices, or a drag onto the open Browser or onto the pill that shows in the
+  dock's bar while something is dragged. One device alone is saved as a preset of that device. Ways out: double-click or Add (the
+  selected track), or a drag onto the devices or a track. A chain with an instrument takes the place of the track's.
+- `trackpresets::saveChain` / `addChain` write and read them: modulators that move those devices come along, new ids, one undo step.
+- Tab `Library` is number 9 of `BrowserDrawer::Tab`. Stars and tags are kept under `lib:<folder>/<name>`.
+- Test: `fortuan_native_groups_test --out DIR`.
+
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
@@ -300,6 +319,32 @@ drag them into the song that is open.
   inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
   app to the desktop.
 - Test: `fortuan_native_places_test` (whole app, pictures).
+
+### The Splice tab (`splice/`, `core/app_splice.cpp`, 24 Dec 2026)
+Ilja, 24 Dec: "Let's build a splice integration in the same way that Ableton has ... Any user that uses Splice can just drag
+in samples." Ableton's panel was made by Splice with Ableton, and there is no public way to get it. The tab uses the
+connection Splice does offer to every program: its MCP server, `https://mcp.splice.com/mcp` (beta, made for AI tools).
+
+- Tab `Splice` (number 8), given with `setSpliceView` like the Files page, height -1 too. Not in the browser build.
+- `splice/client.*`: `Client` has two worker threads (`ai::Jobs`); every answer comes in `pump()` on the UI thread
+  (`AppCore::engineReady`). Sign-in: OAuth with PKCE in the user's web browser (`Host::openUrl`, `splice.com` addresses only),
+  the way back is a port of this computer (`splice/loopback.*`, 127.0.0.1, five minutes). Fortuan registers itself at each
+  sign-in, because the port differs. The refresh token is in the Keychain or Credential Manager (account `splice`), the
+  access token only in memory; one that ran out is renewed without a word.
+- Splice answers in text for an AI. `parseSounds` reads it line by line and skips what it does not know;
+  `downloadUrl` finds the file's address in the answer to a purchase. If Splice changes its words, these two are the place.
+- Splice sends no sound to listen to before it is bought. Such a row has headphones at its right end that open the sound on
+  splice.com; a sound that is on this computer plays on a click like in the Files tab.
+- Money: only a drop onto a track or "Get it" in the menu buys (one credit; free when the user had it), and it asks first
+  until the user picks "Always get, don't ask" (Options turns the question on again). A click, a double-click and a drop
+  outside the tracks never buy. The same sound asked for twice at once is bought once, and a broken download is tried twice.
+- On this computer: the Splice app's folder (`~/Splice`, on Windows also `Documents\Splice`, or the one chosen under Options)
+  and what Fortuan fetched (`~/Music/Fortuan/Splice/<pack>/`, listed in `splice.json` beside the settings). At most 20,000
+  sounds, the newest first. A search result with the file name of a sound that is here counts as here.
+- Dragging: `places::Drag::fetch` is set when the file is not here yet. `AppCore::placesDrag` keeps the track's id and the beat
+  of the drop and places the sound there when it came in.
+- Test: `fortuan_native_splice_test` (whole app, pictures) with a stand-in for Splice (`splice::testHttp`). Its search texts are
+  Splice's own of 24 Dec 2026. The answer to a purchase that went well is a guess: only a blocked one has been seen.
 
 ### Effect cards (`fx_cards.h`, 24 Dec 2026)
 Ilja: the effects' small pictures looked alike (Compressor, OTT, Gate, De-Esser and Glue were one bent line, the delays
@@ -567,7 +612,7 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - The library: `devices/cast.h` (`analyse`, `blend`, the cycle tools, `read` / `write`). It draws nothing. The word people see is `cast::kShownName`; how overtones mix unless told otherwise is `cast::Mix::deep` (false = evenly, true = in decibels). Both stand in that one place.
 - The song keeps them in `casts`, one record each: `k` (its number), `name`, `root`, `cents`, `len` (seconds), `pos` (places, 0 to 1), `h16` (each cycle's harmonics 1 to 255, sine parts then cosine parts, 16 bit, base64), `pc` and `lc` (the curves as place, value, place, value ...), `at16` / `atr` / `atg` / `ate` / `atx` (the attack: samples, rate, what 1 stands for, where the body takes over, over how long), and `aid`, `set`, `mix` (where it came from). Every edit gives a cast a new number and repoints the instruments in the same undo step (`Song::setCasts`), as with tables.
 - Ballistic plays the cast `acn` on oscillator A and `bcn` on B (0 = its table). The fifteen settings of A are `acn acm acs acp acl acb ace aco acj acz aca acv ack acr aci` (cast, hold, speed, pitch curve, level curve, start, end, loop, loop start, loop size, attack on, attack level, attack follows the keys, attack over the body, steps); B's begin with `b`. The scene adds the record as `_casta` / `_castb` (`model/scene.h`, `wtuInst`), only for the casts that are played. Matrix: sources 15 to 20 (pitch curve, level curve, place of A, then of B), targets 21 and 22 (speed of A and B).
-- The app's own casts have numbers under 0 (-1 to -12 recorded, -13 to -18 blends of those) and stand in `devices/casts.json`, the same records, some with `loop` (start, size: how it is played when picked). `cast::find` looks in the song and there, `cast::builtIns` lists them (`devices/cast_sounds.cpp`), and the scene gets them through `fm::scene::appCast`, which song.cpp sets. A song or a preset holds only the number: no copy, no undo step for a record, and a preset sounds everywhere a preset is played (browser, Push, similar sounds). So a released number is never changed, reused or taken out; a new sound gets the next one down. An edit in the Edit window, or a new name, makes the song's own copy for that oscillator alone.
+- The app's own casts have numbers under 0 (-1 to -12 and -19 to -32 recorded, -13 to -18 and -33 to -49 blends of those) and stand in `devices/casts.json`, the same records, some with `loop` (start, size: how it is played when picked). `cast::find` looks in the song and there, `cast::builtIns` lists them and `cast::shelves` sorts them for the menus by their `group` (`devices/cast_sounds.cpp`), and the scene gets them through `fm::scene::appCast`, which song.cpp sets. A song or a preset holds only the number: no copy, no undo step for a record, and a preset sounds everywhere a preset is played (browser, Push, similar sounds). So a released number is never changed, reused or taken out; a new sound gets the next one down. An edit in the Edit window, or a new name, makes the song's own copy for that oscillator alone.
 - They are made by `tools/native-lab/ballistic_sounds.cpp` from the recipe `ballistic_sounds.json`: one note of a preset of Fortuan's own instruments each (some with vibrato and a slide), heard with `analyse`, and blends of them. Nothing recorded elsewhere. `--only=-19` adds one and copies the rest. The 17 presets that play them have ids with `s_`. `tools/native-lab/preset_casts.py` fills the records in for measuring programs that play an instrument by itself.
 - Where a cast is read at a moment is `castPlace` in `native/dsp/cast_place.h`. The engine and a picture of the playhead both use it.
 - The panel (tabs A and B): **Source** is Table or Cast (`DevicePanel::addCast`), with the cast's name and its list: the song's casts, "From Fortuan" (the app's own), "From a sound…" (the song's audio, "Load a file…"). Going back to the table remembers the cast while the app runs. The groups follow Source: a group of a design line can show only while a setting is on or off (`{acn} Body`, `{!acn} Table`) and stand under the one before it (`& Tune`), `devices/design.h`. The settings are ordinary catalog parameters, put into `catalog.json` by `tools/native-ui/ballistic_cast_catalog.py`; their starting values must stay those of `venom.cpp`.

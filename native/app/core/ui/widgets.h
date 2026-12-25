@@ -405,6 +405,9 @@ struct MenuItem {
   std::function<void(SkCanvas*, SkPoint, SkColor)> icon;  // paints it: canvas, centre, ink
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
+  std::string value;               // a read-out at the right end ("12%"), plain text
+  float bar = -1;                  // 0..1: a thin bar under the words, to compare the rows of a list (-1 = none)
+  SkColor barCol = 0;
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
@@ -454,9 +457,10 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done);
 // the same question small and beside the thing it is about (window points), without darkening the window; a press next to it
-// = Escape. near empty (the thing is not in sight) = in the middle
+// = Escape. near empty (the thing is not in sight) = in the middle. go: the last button's colour, red because most of these
+// questions are about taking something away
 View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
-              std::function<void(int)> done);
+              std::function<void(int)> done, SkColor go = 0xffd2453f);  // colour: the red of taking away, as before in every theme
 
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);

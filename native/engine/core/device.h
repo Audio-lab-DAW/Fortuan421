@@ -153,16 +153,15 @@ struct Processor {
     virtual int maxAddedLatency() const { return 0; }
     // How many frames late the device hands its sound on by design (a look-ahead, a spectral frame, a linear-phase filter), with
     // the settings it holds now: the old app's fxLat. The bus graph's delay compensation counts it on every track, group and
-    // return. A device on the grid (GridDevice) is late only where it is held (maxAddedLatency on a source track) and says 0.
+    // return.
     virtual int lookAhead() const { return 0; }
     // The Stage's room (dev_stage.h): how much of this device's output the room's ring gets, 0 or more; -1: not such a device.
     // Read by the bus graph for a scene input with "sp": true, from the thread that sums that input (so: an atomic behind it).
     virtual float stageSend() const { return -1.f; }
     // task W2-C: a device that only stands for something that lives longer (a plug-in): which one. Null for every other device
     virtual const void* shared() const { return nullptr; }
-    // task NB (NP 19's 'NB needs', 5 Dec): the bus graph counts a source track's devices at maxAddedLatency in its delay
-    // compensation, so it asks them to add exactly that, on the grid too (GridDevice: hold a sub-block from the first call)
-    bool gridHold = false;
+    // The device works in whole blocks (GridDevice): a call must not be cut into smaller pieces, or it has to hold a block back
+    virtual bool wholeBlocks() const { return false; }
     bool monoIn = false, monoOut = false;   // channel count in and out of this call (browser-node devices only)
     // Where the current call sits on the web engine's 128-frame grid (set by WorkletShell before each call):
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.

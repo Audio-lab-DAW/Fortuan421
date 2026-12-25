@@ -99,10 +99,13 @@ Value stretched(Value c, double k) {
 }
 }  // namespace
 
-bool Song::openStretch(const std::vector<std::string>& ids, Stretch& s) const {
+bool Song::openStretch(const std::vector<std::string>& ids, Stretch& s, bool chains) const {
   s = Stretch();
   std::set<std::string> in;
-  for (const std::string& id : ids) for (const std::string& q : chainOf(id)) in.insert(q);  // a repeated clip is one clip
+  for (const std::string& id : freeOf(ids)) {
+    in.insert(id);
+    if (chains) for (const std::string& q : chainOf(id)) in.insert(q);  // a repeated clip is one clip
+  }
   // what the clips share with others that stay as they are
   std::map<std::string, int> inside, all;
   auto shared = [](const Value& c) {
@@ -157,12 +160,16 @@ double Song::stretchBy(const Stretch& s, double k, bool left) const {
   return std::clamp(k, s.least, std::max(s.least, s.most));
 }
 
-bool Song::stretchClips(const Stretch& s, double k, bool left, bool live) {
-  k = stretchBy(s, k, left);
+std::map<std::string, Value> Song::stretchedClips(const Stretch& s, double k, bool left) const {
   const bool same = std::fabs(k - 1) < 1e-9;  // back where it was: the clips as they were, without warp if they had none
   const double stay = left ? s.b : s.a;
   std::map<std::string, Value> now;
   for (const auto& [id, c] : same ? s.was : s.from) now[id] = same ? c : with(stretched(c, k), "start", N(std::max(0.0, stay + (num(c.get("start")) - stay) * k)));
+  return now;
+}
+
+bool Song::stretchClips(const Stretch& s, double k, bool left, bool live) {
+  const std::map<std::string, Value> now = stretchedClips(s, stretchBy(s, k, left), left);
   fm::Tx t = tx("Stretch clips", live);
   bool any = false;
   for (size_t i = 0; i < tracks.size(); ++i)

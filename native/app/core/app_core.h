@@ -38,6 +38,7 @@ namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
 namespace plug { class PicKeeper; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
+namespace splice { class SplicePage; class Client; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -78,7 +79,11 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
-  void modifiers(uint32_t mods) { fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
+  // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
+  std::function<bool(const KeyEvent&)> heldKey;
+  std::function<void(const PointerEvent&, bool after)> heldPointer;
+  std::function<void(uint32_t)> heldMods;
+  void modifiers(uint32_t mods) { if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
@@ -134,6 +139,15 @@ class AppCore {
   void placesPump();
   void placesDrag(const places::Drag& d, int phase, SkPoint win);  // 1 it moves, 2 let go, 3 given up
   void soundDrag(const std::string& path, const std::string& name, int phase, SkPoint win);  // a sample out of the Samples tab or a list
+  void hearFile(const std::string& path);  // through 421Thalamus's preview voice
+  // the Browser's Splice tab (core/app_splice.cpp)
+  struct SpliceTab;
+  std::shared_ptr<SpliceTab> fSplice;
+  void browserSplice();
+  void dropBrowserSplice();
+  void splicePump();
+  splice::SplicePage* splicePage() const;
+  splice::Client* spliceClient() const;
   places::FilesPage* filesPage() const;
   places::Scanner* placesScanner() const;
   bool placeSound(const std::string& path, int track, double beat, bool livePage);  // a clip on that track (not an audio track: on a new one under it)

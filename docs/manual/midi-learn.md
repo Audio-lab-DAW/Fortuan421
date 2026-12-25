@@ -93,7 +93,7 @@ In the **Templates** section of **Settings › MIDI controllers**, you can turn 
 Template mappings automatically follow where you are working in the song:
 - **`Selected device, knob 1–8` (`@dev:0..7`)** — controls the first 8 knobs of the active device on the selected track (bankable with Previous/Next device and Previous/Next 8 knobs).
 - **`Track 1–8 volume / pan` (`@vol:` / `@pan:`)** and **`Master level` (`@ms`)** — controls 8 tracks at a time (bankable 8 tracks back/forward).
-- **`Drum kit pad 1–16` (`@pad:0..15`)** — triggers the selected **[Drum kit](drum-kit.md)**'s 16 pads (`C3–D#4`) when a Drum kit track is selected, and falls back to normal instrument notes otherwise.
+- **`Drum kit pad 1–16` (`@pad:0..15`)** — triggers the selected **[Drum kit](drum-kit.md)**'s 16 pads (`C1–D#2`) when a Drum kit track is selected, and falls back to normal instrument notes otherwise.
 - **Transport & navigation buttons (`@cmd:`)** — `Play or pause`, `Stop`, `Record`, `Loop`, `Metronome`, `Undo`, `Redo`, `Previous/Next device`, `Previous/Next 8 knobs`, `Faders back/on 8 tracks`, and `Select track above/below`.
 
 ### `Set up by moving` & saving your own templates

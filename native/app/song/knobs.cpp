@@ -48,6 +48,16 @@ Knob trackKnob(const Value& t, int ti, const std::string& id, const std::string&
   k.value = num(t, key.c_str(), key == "vol" ? 0.8 : 0);
   return k;
 }
+bool splitOn(const Value& t) { return fm::scene::truthy(t.get("split").get("on")); }
+// split stereo pan: one channel's place; the kind is a pan's, so its travel and its text are too
+Knob sideKnob(const Value& t, int ti, const std::string& id, const std::string& key) {
+  Knob k = trackKnob(t, ti, id, "pan");
+  k.pid = "t:" + id + ":" + key;
+  k.key = key;
+  k.label = key == "panl" ? "Pan left channel" : "Pan right channel";
+  k.value = std::clamp(num(t.get("split"), key == "panl" ? "l" : "r", key == "panl" ? -1 : 1), -1.0, 1.0);
+  return k;
+}
 Knob sendKnob(const Value& T, int ti, const std::string& id, const std::string& rid) {
   Knob k;
   int ri = trackAt(T, rid);
@@ -197,6 +207,11 @@ bool pidUses(const std::string& pid, const std::string& id) {
   return pid.size() > s.size() && pid.compare(pid.size() - s.size(), s.size(), s) == 0;
 }
 
+std::string splitLabel(const std::string& pid) {
+  const std::string e = pid.size() > 5 ? pid.substr(pid.size() - 5) : "";
+  return e == ":panl" ? "Pan left channel (split is off)" : e == ":panr" ? "Pan right channel (split is off)" : pid;
+}
+
 Knob findKnob(const Value& T, const std::string& pid) {
   Knob none;
   const std::string id = pidTrack(pid);
@@ -207,6 +222,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
   Value t = T.at((size_t)ti);
   if (pid[0] == 't') {
     if (rest == "vol" || rest == "pan") return trackKnob(t, ti, id, rest);
+    if (rest == "panl" || rest == "panr") return splitOn(t) ? sideKnob(t, ti, id, rest) : none;
     if (rest == "sx" || rest == "sy" || rest == "sz") return stageKnob(T, t, ti, id, rest);
     return rest.rfind("sd-", 0) == 0 ? sendKnob(T, ti, id, rest.substr(3)) : none;
   }
@@ -248,6 +264,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   const std::string id = text(t.get("id"));
   o.push_back(trackKnob(t, ti, id, "vol"));
   o.push_back(trackKnob(t, ti, id, "pan"));
+  if (splitOn(t)) for (const char* key : {"panl", "panr"}) o.push_back(sideKnob(t, ti, id, key));
   if (text(t.get("kind")) != "return")
     for (size_t i = 0; i < T.size(); ++i)
       if (text(T.at(i).get("kind")) == "return")

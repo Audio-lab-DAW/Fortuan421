@@ -1,7 +1,8 @@
 // for: task NB FX
 // Clouds (dev_cld.h, task NB FX run 51, lane L's SND-19): every preset of the page (twelve) with Hi-Fi on and off on a chord is
 // finite, not silent, at a sane level and changes the sound; Mix 0 is the dry sound; each knob changes the sound; Pitch +12
-// moves a 220 Hz tone to 440 Hz; Freeze keeps a drone after the input stops; unfrozen without feedback the cloud dies away and
+// moves a 220 Hz tone to 440 Hz; Freeze keeps a drone after the input stops, also when it
+// was on before the first sound; unfrozen without feedback the cloud dies away and
 // the device sleeps (exact zeros); knobs turned while the chord plays make no click; blocks of 32 and 512 give the same bits;
 // two runs with the same device id give the same bits (playback = bounce), another id other grains; a 4x over-full-scale
 // input with 95 % feedback stays bounded. Run under ASan+UBSan too.
@@ -100,6 +101,14 @@ int main() {
     const auto burst = chord(8, .2, 1.0);
     run(CP("\"mix\":100,\"fb\":0"), L, R, burst, 128, [](cld::Clouds& d, size_t i) { if (i == 300 * 128) d.set(jv("{\"freeze\":1}")); });
     check("clouds_freeze_keeps_a_drone_after_the_input_stops (rms at 4-5 s)", rms(L, 4 * SR, 5 * SR) > 1e-3, rms(L, 4 * SR, 5 * SR));
+    {   // a preset with Freeze on at the start of a song: the empty ring takes in the first sound, then holds it
+        const std::vector<float> wait = [] { std::vector<float> q((size_t)(.5 * SR), 0.f), t = chord(6, .2, 1.5); q.insert(q.end(), t.begin(), t.end()); return q; }();
+        std::vector<float> A, B, C, D;
+        const std::string frozen = CP("\"freeze\":1,\"pos\":300,\"size\":350,\"dens\":24,\"scat\":60,\"smooth\":100,\"fb\":0,\"mix\":100");
+        run(frozen, A, B, wait, 512); run(frozen, C, D, wait, 32);
+        check("clouds_frozen_from_the_start_holds_the_first_sound (rms at 5-6 s)", rms(A, 5 * SR, 6 * SR) > .02, rms(A, 5 * SR, 6 * SR));
+        check("clouds_frozen_from_the_start_blocks_32_and_512_the_same", A == C && B == D, diffMax(A, C));
+    }
     run(CP("\"mix\":100,\"fb\":0"), L, R, burst, 128);
     check("clouds_dies_away_without_feedback (rms at 4-5 s)", rms(L, 4 * SR, 5 * SR) < 1e-6, rms(L, 4 * SR, 5 * SR));
     bool zeros = true; for (size_t i = (size_t)(7.6 * SR); i < L.size(); i++) if (L[i] != 0 || R[i] != 0) zeros = false;

@@ -1,6 +1,7 @@
 // Fortuan Native (task MWV): the Map's wave and spectrum, see map_wave.h. Numbers and colours are the web app's
 // (8264f85b: lfSgDraw, lfSgRec, INS.spec, NI_hrDraw).
 #include "arrange/map_wave.h"
+#include "core/note_name.h"
 #include "core/ui/flat.h"
 
 #include <algorithm>
@@ -321,7 +322,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(k + 1);
-            utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
             last = lx;
           }
         }
@@ -338,7 +339,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(q / 4 + 1);
-            utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
             last = lx;
           }
         } else if (beatLines) {
@@ -421,11 +422,10 @@ bool MapWave::scroll(const ScrollEvent& e, SkPoint p) {
 namespace {
 constexpr double kLo = 20, kHi = 20000;
 constexpr float kFloor = -240, kRange = 72, kTilt = 4.5f;
-std::string noteName(double hz) {
-  static const char* n[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};  // the text typeface has no ♯
-  const double m = 69 + 12 * std::log2(hz / 440);
+std::string peakName(double hz) {
+  const double m = noteOfHz(hz);
   const int r = (int)std::lround(m), c = (int)std::lround((m - r) * 100);
-  return std::string(n[((r % 12) + 12) % 12]) + std::to_string((int)std::floor(r / 12.0) - 1) + (c > 0 ? " +" : " ") + std::to_string(c) + " c";
+  return noteName(r) + (c > 0 ? " +" : " ") + std::to_string(c) + " c";
 }
 }  // namespace
 
@@ -527,7 +527,7 @@ void MapSpectrum::analyse(Trace& t, bool master, double dt) {
     if (fPeaks.size() >= 5 || p.db < pk[0].db - 30) break;
     bool isNear = false;
     for (const Peak& q : fPeaks) if (std::fabs(12 * std::log2(p.hz / q.hz)) < 2) isNear = true;
-    if (!isNear) { fPeaks.push_back(p); fPeaks.back().name = noteName(p.hz); }
+    if (!isNear) { fPeaks.push_back(p); fPeaks.back().name = peakName(p.hz); }
   }
 }
 
@@ -618,7 +618,7 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
     }
     if (pc) continue;
     c->drawRect(SkRect::MakeXYWH(std::round(xa), H, 1, strip), fillP(SkColorSetARGB(70, 255, 255, 255)));
-    const std::string t = "C" + std::to_string(m / 12 - 1);
+    const std::string t = noteName(m);
     if (xa + 4 + utf8::width(f, t) < W) utf8::draw(c, t, xa + 3, H + 7.5f, f, fillP(SkColorSetARGB(110, 255, 255, 255)));
   }
   std::vector<Peak> pk = fPeaks;

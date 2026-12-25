@@ -1429,7 +1429,7 @@ int main(int argc, char** argv) {
       for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
       check(at1 > at0 && starts, "the arrow jumps to the next section");
       A->midiSeen(60);
-      check(part("midi")->text() == "C4", "the MIDI light names the note");
+      check(part("midi")->text() == "C3", "the MIDI light names the note");
       A->extraState.worked = 3725;
       A->stepExtras(app.ui().now());
       check(part("work")->text() == "1:02h", "the work timer (" + part("work")->text() + ")");
@@ -1684,7 +1684,7 @@ int main(int argc, char** argv) {
   for (const song::Clip& c : S->tracks[pad].clips) if (!rg.empty() && c.rg == rg) ++chain;
   check(!rg.empty() && chain == 3, "the edge beside the name repeats the clip: one chain of 3 (" + std::to_string(chain) + ")");
   shot("edit-repeats");
-  {  // the repeat tabs: at both ends of the clip under the pointer, grabbed from outside too; a selected clip's tab goes first
+  {  // the lit corners: at both ends of the clip under the pointer, inside it, so clips that touch each keep their own
     using Z = ui::ArrHit;
     ui::ArrTimeline* T = A->timeline();
     const SkRect tw = T->winRect();
@@ -1693,13 +1693,13 @@ int main(int argc, char** argv) {
     const std::vector<std::string> ch = S->chainOf(pid);
     const SkRect f = rect(ch.front()), l = rect(ch.back());
     A->select({}, false);
-    Z h = at(l.right() + 14, l.top() + 6);
-    check(h.zone == Z::Repeat && h.clipId == ch.back(), "the tab is grabbed from outside the clip");
-    check(at(l.right() + 21, l.top() + 6).zone == Z::Repeat, "and from further out than it sticks out");
-    check(at(l.right() + 14, l.bottom() - 6).zone != Z::Repeat, "below the tab there is nothing of the clip outside it");
-    check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the tabs resize, also on a repeated clip");
+    Z h = at(l.right() - 10, l.top() + 3);
+    check(h.zone == Z::Repeat && h.clipId == ch.back() && at(f.left() + 10, f.top() + 3).zone == Z::RepeatL, "the clip's top corners repeat it");
+    check(at(l.right() + 8, l.top() + 6).zone != Z::Repeat, "nothing of the clip sticks out of it");
+    check(at(l.right() - 24, l.top() + 6).zone == Z::Body, "beside the corner the name strip moves the clip");
+    check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the corners resize, also on a repeated clip");
     check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Body, "a seam between two repeats is no edge");
-    // the tabs are there in the first frame after the pointer comes, whole, and gone in the first one after it leaves
+    // they are there in the first frame after the pointer comes, whole, and gone in the first one after it leaves
     auto pixels = [&](bool all) {
       if (all) app.ui().invalidateAll();
       now += 1 / 60.0;
@@ -1714,12 +1714,34 @@ int main(int argc, char** argv) {
     app.pointer({PointerEvent::Move, l.centerX(), l.bottom() + 40});
     settle(0.2);
     const auto off = pixels(true);
+    // a repeated clip looks like one: its strip runs on over a seam, and the clip is notched there
+    {
+      settle(0.1);
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      auto px = [&](float x, float y) { return pm.getColor(int(x * gScale), int(y * gScale)); };
+      const float seam = f.right() + 0.5f;
+      check(px(seam - 9, f.top() + 9) == px(seam + 9, f.top() + 9), "the name strip runs on over a seam");
+      check(px(seam, f.top() + 1.5f) != px(seam - 9, f.top() + 2.5f), "with a notch where the clip starts again");
+    }
     app.pointer({PointerEvent::Move, l.centerX(), l.centerY()});
     const auto first = pixels(false), whole = pixels(true);
-    check(first != off && first == whole, "both tabs are whole in the first frame");
+    check(first != off && first == whole, "both corners are whole in the first frame");
     app.pointer({PointerEvent::Move, l.centerX(), l.bottom() + 40});
     check(pixels(false) == off, "and gone in the first frame after the pointer left");
-    // two clips that touch: the nearest tab, or the selected clip's
+    app.pointer({PointerEvent::Move, l.right() - 5, l.top() + 4});
+    settle(0.1);
+    shot("edit-repeats-corner");
+    app.pointer({PointerEvent::Down, l.right() - 5, l.top() + 4, 0, 1, 0});
+    app.pointer({PointerEvent::Move, l.right() + 60, l.top() + 10, 0, 1, 0});
+    app.pointer({PointerEvent::Move, l.right() - 5 + 24 * 8, l.top() + 10, 0, 1, 0});
+    settle(0.1);
+    shot("edit-repeats-pull");
+    app.pointer({PointerEvent::Up, l.right() - 5 + 24 * 8, l.top() + 10, 0, 1, 0});
+    check(S->chainOf(pid).size() == 4, "pulled by its corner: one repeat more");
+    app.key({true, false, Key::Z, kPrimary});
+    A->select({}, false);
+    // two clips that touch: each its own corner, whichever is selected
     int ti = -1, ca = -1, cb = -1;
     for (size_t t = 0; t < S->tracks.size() && ti < 0; ++t)
       for (size_t i = 0; i < S->tracks[t].clips.size() && ti < 0; ++i)
@@ -1736,10 +1758,10 @@ int main(int argc, char** argv) {
       A->viewChanged();
       settle(0.1);
       const SkRect r = clipWin(ti, ca);
-      check(at(r.right() - 3, r.top() + 6).clipId != at(r.right() + 5, r.top() + 6).clipId, "between two clips that touch the pointer reaches both tabs");
+      check(at(r.right() - 3, r.top() + 6).clipId != at(r.right() + 5, r.top() + 6).clipId, "between two clips that touch the pointer reaches both corners");
       for (const std::string& id : {p, q}) {
         A->select({id}, false);
-        check(at(r.right() - 3, r.top() + 6).clipId == id && at(r.right() + 5, r.top() + 6).clipId == id, "the selected clip's tab goes before its neighbour's");
+        check(at(r.right() - 5, r.top() + 6).clipId == p && at(r.right() + 6, r.top() + 6).clipId == q, "and the selected clip takes nothing from its neighbour");
       }
       A->select({}, false);
       A->view() = v0;
@@ -1754,7 +1776,7 @@ int main(int argc, char** argv) {
     SkRect e = win(chainIds().back());
     drag(e.right() - 2, e.bottom() - 4, e.right() - 2 - 12 * 8, e.bottom() - 4);
     std::vector<std::string> ch = chainIds();
-    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->len - 20) < .01 && std::fabs(clipOf(ch[2])->len - 20) < .01 && std::fabs(clipOf(ch[2])->start - 40) < .01, "the edge below the tab resizes every repeat, three stay three (" + std::to_string(clipOf(ch[0])->len) + ")");
+    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->len - 20) < .01 && std::fabs(clipOf(ch[2])->len - 20) < .01 && std::fabs(clipOf(ch[2])->start - 40) < .01, "the edge below the corner resizes every repeat, three stay three (" + std::to_string(clipOf(ch[0])->len) + ")");
     undo();
     ch = chainIds();
     check(ch.size() == 3 && clipOf(ch[0])->len == 24, "one undo step for the resize");
@@ -2132,7 +2154,10 @@ int main(int argc, char** argv) {
   frame();
   std::string vid = S->tracks[voc].clips[0].id;
   cr = clipWin(voc, 0);
-  drag(cr.left() + 10, cr.top() + 5, cr.left() + 10 + 4 * 8, cr.top() + 5);
+  app.pointer({PointerEvent::Move, cr.centerX(), cr.top() + 8});
+  frame();
+  shot("edit-audio-corners");
+  drag(cr.left() + 20, cr.top() + 22, cr.left() + 20 + 4 * 8, cr.top() + 22);
   check(clipOf(vid)->fi > 3, "dragging the fade-in dot makes a fade (" + std::to_string(clipOf(vid)->fi) + " beats)");
   // the fade's curve and the clip's gain, each one undo step; a double-click puts them back
   A->setTrackScale(1.6f);
@@ -2825,7 +2850,7 @@ int main(int argc, char** argv) {
     const double at = A->beatNow();
     check(w->hasSound(at - 1) && w->hasSound(0.5) && !w->hasSound(at + 2), "Map wave: what played is kept by its place in the song");
     check(std::fabs(w->xOf(at) - w->bounds().width() * 0.93f) < 6, "Map wave: it follows, the playhead sits near the end (" + std::to_string(w->xOf(at)) + ")");
-    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A3", 0) == 0,
+    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A2", 0) == 0,
           "Map spectrum: it runs and names the strongest note (" + (sp->peaks().empty() ? std::string("none") : sp->peaks()[0].name) + ")");
     const int c0 = w->columnsDrawn, f0 = w->frames;
     settle(1);

@@ -241,6 +241,7 @@ void ArrTimeline::dropGhost() {
   std::vector<std::string> ids{fClipId};
   for (const Orig& o : fOrig) if (o.id != fClipId) ids.push_back(o.id);
   const std::string name = S->clipsToNewTrack(ids, row, true);
+  landed();
   S->endGesture();
   if (fCopied && fLink && fCopySrc.size() == fCopyIds.size() && S->linkClips(fCopySrc, fCopyIds)) S->squashSince(fSteps0, "Linked copy");
   fS->edited(true);
@@ -354,6 +355,7 @@ bool ArrTimeline::resetHandle(const ArrHit& h) {
   const song::Clip c = S->tracks[h.track].clips[h.clip];
   bool ok = false;
   switch (h.zone) {
+    case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve: return blendReset(h);
     case ArrHit::Gain: ok = S->setClipGain(c.id, 0); break;
     case ArrHit::FadeIn: ok = S->setFades(c.id, 0, c.fo, false); break;
     case ArrHit::FadeOut: ok = S->setFades(c.id, c.fi, 0, false); break;
@@ -399,6 +401,7 @@ void ArrTimeline::cutNow() {
 }
 
 bool ArrTimeline::cancelHand() {  // Esc while the scissors' line is out: nothing is cut
+  if (quickCancel()) return true;
   if (fG != G::Cut) return false;
   invalidate(cutRect().makeOutset(4, 4));
   fG = G::None;

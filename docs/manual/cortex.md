@@ -9,7 +9,7 @@ Cortex runs **only in 421Thalamus** (the desktop app, **View › Play Through 42
 (Source of every model id, range, default, tooltip, layout tab, touch handle, download store rule, Train helper rule, and preset below: `task CX-U1`, `task CXS`, `task CX-U3`, `task CXM`, `task CXD`, `task CX-U2`, and `task CXL` in `index.html`, `docs/cortex-device.md`, `docs/cortex-engine.md`, `docs/cortex-panel.md`, `docs/cortex-models-store.md`, `tools/cortex-lab/store.json`, `desktop/cortex-models.js`, `desktop/cortex-train.js`, and `al::inst::Cortex` in `native/instruments/cortex.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Add a Cortex track and play MIDI right away.** A fresh Cortex track loads **`Default`** (**`Proxima beam`**, played from **`Notes (MIDI)`**, 4 voices). Play your keyboard or hold **Preview** (`▶`) on the preset bar to hear middle C (`C4`). Switch **Model A** to **`Proxima beam v2`** or **`Psy bass v2`** (or open **Preset** for **7 built-in entries**) to unlock the full v2 engine: **Wavetable**, **Shaper**, learned **Room**, and the trained **Performer**.
+1. **Add a Cortex track and play MIDI right away.** A fresh Cortex track loads **`Default`** (**`Proxima beam`**, played from **`Notes (MIDI)`**, 4 voices). Play your keyboard or hold **Preview** (`▶`) on the preset bar to hear middle C (`C3`). Switch **Model A** to **`Proxima beam v2`** or **`Psy bass v2`** (or open **Preset** for **7 built-in entries**) to unlock the full v2 engine: **Wavetable**, **Shaper**, learned **Room**, and the trained **Performer**.
 2. **Or sing, hum, or play into your microphone.** Put on headphones, open the **`Sound`** tab, and look at the **`Microphone`** box on the far left:
    - Choose your **`Microphone`** input device and **`Channel`** (`Both (mono mix)`, `Left (input 1)`, or `Right (input 2)`).
    - Click **`Test`** to open the input for 8 seconds and verify the live level bar turns green (`Working: this input hears you`).
@@ -39,7 +39,7 @@ The left-hand canvas has two switchable views controlled by the **`Map`** and **
 - **Bottom chart (`Noise`):** 16 amber bars showing the live filtered noise spectrum (each bar averages 4 of the 64 noise bands).
 
 ### Bottom status readout (both views)
-- **Left:** active voice pitch in **`Hz`**, note name with cents (`e.g. f0 261.6 Hz  C4 +0c`), and loudness input in **`dB`**; underneath, live badges when active (**`v2`**, **`performer`**, **`wave <dB>`**, **`shaper <dB>`**).
+- **Left:** active voice pitch in **`Hz`**, note name with cents (`e.g. f0 261.6 Hz  C3 +0c`), and loudness input in **`dB`**; underneath, live badges when active (**`v2`**, **`performer`**, **`wave <dB>`**, **`shaper <dB>`**).
 - **Right:** live **`delay`** readout (`none (MIDI)`, or estimated/live tracking latency in `ms` when listening to audio).
 - **Engine notice:** when opened in the web preview or an outdated desktop build without Cortex, a banner along the bottom explains why Cortex is silent.
 
@@ -47,7 +47,7 @@ The left-hand canvas has two switchable views controlled by the **`Map`** and **
 
 ### Preset menu & Preview (top of device)
 - **Preset**: **Basics › Default** plus **6 Starting points** (listed below).
-- **Preview** (`▶`): press and hold to play middle C (`C4`); release to let the voice, body, and room ring out.
+- **Preview** (`▶`): press and hold to play middle C (`C3`); release to let the voice, body, and room ring out.
 
 ### `Sound` tab
 Arranged in signal order from left to right: **Microphone › Model & Real instruments › Pitch & Tone › Output**.
@@ -86,7 +86,7 @@ Download manager for the **5 NSynth v2 acoustic models** (trained on Google Mage
 #### `Output` box
 - **`Mix`** (`0 to 100 %`, default **`100 %`**, highlighted dial): dry/wet blend when following audio input (`0 %` = latency-aligned dry input; `100 %` = Cortex only). In MIDI mode, Cortex outputs `100 %` wet.
 - **`Level`** (`−60 to +12 dB`, default **`0 dB`**): output level trim of Cortex's generated sound (in Audio mode, dry signal passes at unity while **`Level`** trims Cortex's wet path).
-- **`Render`** button (also Command Palette: **`Cortex: render middle C to a new audio track`**): renders middle C (`C4`) offline through **421Thalamus**, trims trailing silence, and drops the audio clip on a new audio track directly underneath. *(Works when **`Plays from`** is **`Notes (MIDI)`**.)*
+- **`Render`** button (also Command Palette: **`Cortex: render middle C to a new audio track`**): renders middle C (`C3`) offline through **421Thalamus**, trims trailing silence, and drops the audio clip on a new audio track directly underneath. *(Works when **`Plays from`** is **`Notes (MIDI)`**.)*
 
 ### `Playing` tab
 Controls how Cortex follows your voice, audio input, or MIDI notes.
@@ -99,7 +99,7 @@ Controls how Cortex follows your voice, audio input, or MIDI notes.
 - **`Latency`** (`Live`, `Studio`; default **`Live`**):
   - **`Live`**: low-latency pitch tracking (`4.4 ms` fixed + two periods of the sung note — about `9 ms` at `400 Hz`, `14 ms` at `200 Hz`) for live singing and playing.
   - **`Studio`**: adds `40 ms` (`10` frames) of Viterbi look-ahead (`44.4 ms` fixed, reported to delay compensation) for steadier, glitch-free pitch tracking on recorded tracks.
-- **`Low notes`** (`Off`, `On`; default **`Off`**): in **`Live`** mode, **`Off`** tracks pitches from `150 Hz` (`~D3`) upward so delay stays under `~15 ms`. Turn **`On`** to follow bass voices and low instruments down to `50 Hz` (`~G1`), at the cost of up to `~29 ms` delay at `80 Hz`.
+- **`Low notes`** (`Off`, `On`; default **`Off`**): in **`Live`** mode, **`Off`** tracks pitches from `150 Hz` (`~D2`) upward so delay stays under `~15 ms`. Turn **`On`** to follow bass voices and low instruments down to `50 Hz` (`~G0`), at the cost of up to `~29 ms` delay at `80 Hz`.
 - **`Sensitivity`** (`−80 to −20 dB`, default **`−55 dB`**, highlighted dial): noise gate threshold for audio input — anything quieter counts as silence (after `1 s` closed, the network resets cleanly to zero).
 - **`Snap to key`** (`0 to 100 %`, default **`0 %`**): pulls tracked audio pitch smoothly toward discrete notes (`0 %` = free continuous pitch; `100 %` = quantized). *(Currently snaps to the nearest chromatic semitone in **421Thalamus** until song-scale forwarding is added.)*
 - **`Glide`** (`0 to 500 ms`, default **`0 ms`**): smooths tracked audio pitch changes — and also sets mono-legato slide time when playing MIDI with **`Voices`** set to **`1`**.

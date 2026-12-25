@@ -54,6 +54,8 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 
 - [design-language.md](design-language.md): how the app looks (flat, uniform): the rules, Ilja's picks of 24 Dec 2026, which dial
   and slider stands where, and the theme Fortuan flat. Read it before changing how any part looks.
+- [names-notes-screens.md](names-notes-screens.md): rename several, notes on tracks and clips, the screens on Alt+1 to 9, "do that again".
+- [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [parity.md](parity.md): the parity list, one checkbox per line, grouped by stage, then the switch audit. Each stage thread starts
   with its own section.
 - [parity.json](parity.json): the same lines with ids, stage, area, source and `done`; switches with status and plan.

@@ -13,7 +13,7 @@ Piano runs in **421Thalamus**, adds **zero latency**, uses about `2 to 3 %` of o
 2. **Follow the physical chain:**
    - **Hammers**: the harder you play, the louder and brighter each note gets, as measured on the real piano, shaped by **Hardness**, **Dynamics**, **Strike point**, **Felt mute**, and the soft pedal (**CC 67**).
    - **Strings**: the measured strings of each key, with **Stiffness**, **Stretch** tuning, **Unison** detune, **Condition** ageing, the fast first fade (**Prompt decay**) and the long singing one (**Sustain**).
-   - **Dampers & Pedals**: releasing a key drops a felt damper onto the strings (`A0–E6`) at **Damper time** speed; the top 20 keys (`F6–C8`) have no dampers and always ring out freely. Holding the **Sustain pedal (`CC 64`)** lifts all dampers and lets the free strings of the whole piano ring along, controlled by **Resonance**.
+   - **Dampers & Pedals**: releasing a key drops a felt damper onto the strings (`A-1–E5`) at **Damper time** speed; the top 20 keys (`F5–C7`) have no dampers and always ring out freely. Holding the **Sustain pedal (`CC 64`)** lifts all dampers and lets the free strings of the whole piano ring along, controlled by **Resonance**.
    - **Mechanical Noises**: **Hammer noise** (the knock of the hammer through the wood), **Key noise** (the key landing and coming back up), **Damper noise** (felt landing on ringing strings), and **Pedal noise** (the pedal going down and up).
    - **Body & Space**: keys pan across stereo (**Width** & **Listen from**), pass through the wooden soundboard's radiation filters and **Lid** shelf, blend with the 8-line **Soundboard** resonator and 8-line **Room**, and finish with a DC blocker and gentle safety soft limiter.
 3. **Read the live overhead piano display (left):**
@@ -30,7 +30,7 @@ Piano runs in **421Thalamus**, adds **zero latency**, uses about `2 to 3 %` of o
 
 Tips:
 - **Primary boxed dials:** **Hammer noise** and **Key noise** are highlighted as main dials right on the first tab, alongside boxed **Hardness** and **Volume** dials so the most musical tweaks are always immediate.
-- **Real 88-key piano compass:** Piano sounds on standard acoustic piano keys **`A0` (`MIDI 21`) through `C8` (`MIDI 108`)** after **Tune** transposition. Notes outside that range stay silent.
+- **Real 88-key piano compass:** Piano sounds on standard acoustic piano keys **`A-1` (`MIDI 21`) through `C7` (`MIDI 108`)** after **Tune** transposition. Notes outside that range stay silent.
 - **Real re-striking:** striking a key that is already ringing (for example while holding the sustain pedal) hits the *same* vibrating strings instead of stacking duplicate voices — just like an acoustic piano.
 - **Zero idle CPU:** after `0.5 s` of silence, Piano clears its internal spaces and sleeps cleanly until the next note or pedal press.
 
@@ -38,7 +38,7 @@ Tips:
 
 ### Preset menu & Preview (top of device)
 - **Preset**: **Basics > Default** plus **11 Starting points** (listed below).
-- **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C4`, held for at least `0.35 s`); release to let the damper land naturally.
+- **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C3`, held for at least `0.35 s`); release to let the damper land naturally.
 
 ### `Piano` tab
 
@@ -60,7 +60,7 @@ Changes what the hammers are made of and how their knock sounds. Turn **Hammer n
 `0 %` is off, about `30 to 35 %` is what you hear beside a real piano, and `100 %` puts the noise clearly in front of the note:
 - **Hammer noise** (`0 to 100 %`, default `45 %`): the knock of the hammer through the soundboard and frame. `35 %` is as recorded; `100 %` is up to `22 dB` louder, well in front of the note.
 - **Key noise** (`0 to 100 %`, default `30 %`): the thump when a key lands on the keybed just after the hammer hits, and the lighter knock when it comes back up.
-- **Damper noise** (`0 to 100 %`, default `30 %`): the felt landing on a ringing string when you let a key go (`A0–E6`).
+- **Damper noise** (`0 to 100 %`, default `30 %`): the felt landing on a ringing string when you let a key go (`A-1–E5`).
 - **Pedal noise** (`0 to 100 %`, default `30 %`): the thump and the lifting or falling dampers each time you press or release the sustain pedal (`CC 64`).
 
 ### `Strings` tab
@@ -77,7 +77,7 @@ Shapes the piano's characteristic two-stage envelope and damping:
 - **Sustain** (`10 to 300 %`, default `100 %`): how long the strings ring, where `100 %` is the measured piano. Also lengthens pedal sympathetic resonance.
 - **Prompt decay** (`0 to 100 %`, default `50 %`): controls the classic acoustic piano two-stage decay. Right after a strike, unison strings swing in phase and drain quickly into the bridge (the loud *prompt* sound); once they drift out of phase, a quieter *aftersound* sings on for seconds. Higher values make that initial drop bolder and punchier; `0 %` gives a single smooth, even decay.
 - **Tone decay** (`0 to 100 %`, default `65 %`): how long the bright high overtones survive as a note rings. Lower values (`20–45 %`) darken quickly after the attack (felt, mellow jazz, worn hammers); higher values (`75–100 %`) keep the tail shimmering and bright.
-- **Damper time** (`10 to 400 %`, default `100 %`): how quickly the damper felts silence a note when you lift a key (longer in the bass, brisk in the treble, scaled by this dial). Low values (`20–60 %`) make staccato playing extra crisp; high values (`150–400 %`) leave a gentle release bloom. *(Remember: the top 20 keys `F6–C8` have no dampers and always ring out.)*
+- **Damper time** (`10 to 400 %`, default `100 %`): how quickly the damper felts silence a note when you lift a key (longer in the bass, brisk in the treble, scaled by this dial). Low values (`20–60 %`) make staccato playing extra crisp; high values (`150–400 %`) leave a gentle release bloom. *(Remember: the top 20 keys `F5–C7` have no dampers and always ring out.)*
 
 ### `Body` tab
 
@@ -101,11 +101,11 @@ Models the wooden cabinet, soundboard, sympathetic strings, and lid:
 #### `Keys` box
 - **Voices** (`8 to 64`, integer, default `48`): maximum keys that can ring simultaneously. Pedalled passages need plenty of voices (`32–64`); when full, Piano steals the quietest *unheld* key first (falling back to the oldest key if all voices are held).
 - **Tune** (`−12 to +12 st`, integer, default `0 st`): transposes the entire keyboard in semitones.
-- **Fine** (`−50 to +50 ct`, default `0 ct`): fine-tunes the whole piano in cents (`0 ct` = `A4 = 440 Hz`).
+- **Fine** (`−50 to +50 ct`, default `0 ct`): fine-tunes the whole piano in cents (`0 ct` = `A3 = 440 Hz`).
 
 #### `Output` box
 - **Volume** (`−24 to +12 dB`, default `0 dB`): master output level before the DC blocker and smooth soft limiter.
-- **Render** button (also Command Palette: **`Piano: render middle C to a new audio track`**): asks **421Thalamus** to render a middle-C (`C4`) strike, trims silence below `−90 dB`, and puts the audio clip on a new audio track right underneath.
+- **Render** button (also Command Palette: **`Piano: render middle C to a new audio track`**): asks **421Thalamus** to render a middle-C (`C3`) strike, trims silence below `−90 dB`, and puts the audio clip on a new audio track right underneath.
 
 ### Pedals & MIDI controllers
 - **Velocity**: shapes loudness (across the `18–50 dB` **Dynamics** span), shortens hammer contact time, brightens upper harmonics, and scales hammer/key noises naturally.
@@ -138,8 +138,8 @@ Every preset is voiced independently and level-matched within roughly `2 dB`:
 4. **Lush concert grand layered cleanly with synths.** Load **Starting points > Concert Grand**. If the piano is playing in unison with a digital synth bass or pad and the extreme bass/treble octaves feel slightly stretched against the synth, open **Strings** and lower **Stretch** from `100 %` down to **`0–30 %`** so Piano locks to pure equal temperament. Pull **Body > Lid** to `55–70 %` and **Room** to `20–35 %` for natural depth.
 
 ## If it does not sound right
-- **Very low or very high MIDI notes are silent:** Piano has a real 88-key acoustic keyboard (`A0` to `C8`, MIDI `21–108`) after **Output > Keys > Tune** transposition. Move your notes inside `A0–C8` or adjust **Tune** back toward `0 st`.
-- **High treble notes keep ringing after I let go of the keys:** by design — just like a real acoustic piano, the top 20 keys (`F6` through `C8`) have no dampers, so they always decay naturally.
+- **Very low or very high MIDI notes are silent:** Piano has a real 88-key acoustic keyboard (`A-1` to `C7`, MIDI `21–108`) after **Output > Keys > Tune** transposition. Move your notes inside `A-1–C7` or adjust **Tune** back toward `0 st`.
+- **High treble notes keep ringing after I let go of the keys:** by design — just like a real acoustic piano, the top 20 keys (`F5` through `C7`) have no dampers, so they always decay naturally.
 - **Holding the sustain pedal cuts off earlier notes in dense arpeggios:** raise **Output > Keys > Voices** up toward **`64`** so long pedalled chords do not run out of voices.
 - **Pitch bend or the mod wheel does nothing:** acoustic pianos ignore pitch bend and mod wheel (`CC 1`). Use **CC 64** (Sustain), **CC 67** (Soft / Una corda), key velocity, or Fortuan's **Modulators** and track automation on Piano's knobs instead.
 - **The piano sounds slightly out of tune against a sub-bass or synth pad in the lowest or highest octaves:** real pianos use Railsback stretched tuning (**Strings > Stretch `100 %`**) to match string stiffness. Lower **Stretch** toward **`0 %`** (and set **Condition** to **`0 %`**) when you want strict equal-temperament alignment with synths.

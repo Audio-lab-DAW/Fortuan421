@@ -73,9 +73,18 @@ const CommandDef* Registry::find(const std::string& id) const {
 bool Registry::run(const std::string& id) {
   const CommandDef* c = find(id);
   if (!c || !c->run || (allowed && !allowed(*c)) || (c->enabled && !c->enabled())) return false;
+  if (taken && taken(id)) return true;
   auto f = c->run;  // the command may re-register commands
+  const std::string ran = id;  // `id` may live in a command that is replaced meanwhile
+  if (onRun) onRun(ran, false);
   f();
+  if (onRun) onRun(ran, true);
   return true;
+}
+
+bool Registry::runKey(const std::string& id) {
+  const CommandDef* c = find(id);
+  return (c && onKey && (!allowed || allowed(*c)) && onKey(*c)) || run(id);
 }
 
 void Registry::used(const std::string& id) {
@@ -207,10 +216,10 @@ void Registry::install(Window& w) {
   for (auto& c : fCmds) {
     if (c.key == Key::Unknown || !c.where.empty()) continue;  // an area's own keys: the area asks keyed()
     std::string id = c.id;
-    list.push_back({c.key, c.mods, [this, id] { run(id); }, c.title, "cmd"});
+    list.push_back({c.key, c.mods, [this, id] { runKey(id); }, c.title, "cmd"});
   }
   for (auto& s : second)
-    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { run(id); }, s.id, "cmd"});
+    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { runKey(id); }, s.id, "cmd"});
   for (auto& q : quiet)
     if (q.where.empty() && !keyed("", q.key, q.mods)) list.push_back({q.key, q.mods, [this, t = q.what] { if (onQuiet) onQuiet(t); }, "", "cmd"});
   w.replaceShortcuts("cmd", std::move(list));  // again after a change: no stale or doubled keys
@@ -250,7 +259,7 @@ bool Registry::press(const std::string& where, const KeyEvent& e) {
     if (k == Key::Unknown) continue;
     const CommandDef* c = keyed(where, k, mods);
     if (!c && k == e.pad) c = keyed("", k, mods);
-    if (c) return run(c->id);
+    if (c) return runKey(c->id);
     for (auto& q : quiet)
       if (q.key == k && q.mods == mods && (q.where == where || (k == e.pad && q.where.empty())) && !keyed("", k, mods)) {
         if (onQuiet) onQuiet(q.what);

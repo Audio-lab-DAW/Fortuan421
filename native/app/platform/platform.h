@@ -165,6 +165,8 @@ class Host {
   virtual void wakeFromThread() {}
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
+  // opens an https page in the user's web browser; false = it could not (tests, headless, the browser build)
+  virtual bool openUrl(const std::string& url) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
   // stage 16: the platform's save dialog, starting with `suggested` (a file name, or a full path); the callback gets the
@@ -181,6 +183,9 @@ class Host {
   virtual void minimize() = 0;
   virtual void quit() = 0;
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
+  // The user's library (core/library.h): a folder a person finds and can copy to another computer. Tests and the browser keep
+  // it with the settings; the apps have it in Music/Fortuan, where other music programs keep theirs too.
+  virtual std::string libraryDir() { return settingsDir() + "/User Library"; }
   // The installed app that an update replaces: the .app on the Mac, the program's folder on Windows. "" = none (tests,
   // self-tests, browser): then the app never looks for updates.
   virtual std::string appPath() { return {}; }

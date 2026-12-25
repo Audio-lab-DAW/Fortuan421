@@ -38,15 +38,16 @@ std::optional<int> readPitch(const std::string& text, int now) {
   }
   static const int kOf[] = {9, 11, 0, 2, 4, 5, 7};  // a..g
   if (s[0] < 'a' || s[0] > 'g') return {};
-  int p = kOf[s[0] - 'a'], oct = now / 12;
+  int p = kOf[s[0] - 'a'], oct = noteOctave(now);
   size_t i = 1;
   if (i < s.size() && (s[i] == '#' || s[i] == 'b')) p += s[i++] == '#' ? 1 : -1;
   if (i < s.size()) {
-    const auto n = number(s.substr(i));
+    const bool minus = s[i] == '-';
+    const auto n = number(s.substr(i + minus));
     if (!n || *n != std::floor(*n) || *n > 10) return {};
-    oct = (int)*n;
+    oct = minus ? -(int)*n : (int)*n;
   }
-  p += oct * 12;
+  p = noteInOctave(p, oct);
   return p >= 0 && p <= 127 ? std::optional<int>(p) : std::nullopt;
 }
 

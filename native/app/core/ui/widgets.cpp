@@ -1835,6 +1835,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, lead);  // room for the check mark or the picture
   if (fIt.disabled) l->setEnabled(false);
   if (!fIt.shortcut.empty()) { (fKey = add<Label>(fIt.shortcut, 1, Label::Mut))->oneLine(); quiet(fKey); }
+  if (!fIt.value.empty()) { Label* v = add<Label>(fIt.value, 2, Label::Lab); v->oneLine(); quiet(v); }
   if (fIt.onOff) add<View>()->width(24);
   if (pictured() && fIt.check) add<View>()->width(10);  // its tick stands at the right end
   if (list()) add<View>()->width(8);  // the arrow, drawn
@@ -1906,6 +1907,11 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     const SkRect k = fKey->frame().makeOutset(4, 1.5f);
     const float q = markCorner(3.5f);
     c->drawRRect(SkRRect::MakeRectXY(k, q, q), fill(withAlpha(lit ? t.onAccent : t.light ? t.ink : 0xffffffff, lit ? 0.18f : 0.07f)));
+  }
+  if (fIt.bar >= 0) {
+    const float a = 10.f + fMenu->lead, b = bounds().right() - 10, y = bounds().bottom() - 3;
+    c->drawRect(SkRect::MakeLTRB(a, y, b, y + 2), fill(withAlpha(lit ? t.onAccent : t.ink, 0.1f)));
+    c->drawRect(SkRect::MakeLTRB(a, y, a + (b - a) * std::min(1.f, fIt.bar), y + 2), fill(lit ? t.onAccent : fIt.barCol ? fIt.barCol : t.accent));
   }
   if (list()) {  // the arrow of a submenu
     const float ax = bounds().right() - 15;
@@ -2241,7 +2247,7 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
 }
 
 View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
-              std::function<void(int)> done) {
+              std::function<void(int)> done, SkColor go) {
   auto d = std::make_unique<DialogView>(std::move(done));
   DialogView* dv = d.get();
   dv->width(290).padding(12).gap(7);
@@ -2254,7 +2260,7 @@ View* openAsk(Window& w, const SkRect& near_, const std::string& title, const st
   YGNodeStyleSetMargin(row->node(), YGEdgeTop, 3);
   for (size_t i = 0; i < buttons.size(); ++i) {
     auto run = [dv, i] { dv->finish((int)i); };
-    if (i + 1 == buttons.size()) row->add<LitButton>(buttons[i], run, 0xffd2453f)->setLit(true);  // the default: Enter
+    if (i + 1 == buttons.size()) row->add<LitButton>(buttons[i], run, go)->setLit(true);  // the default: Enter
     else row->add<Button>(buttons[i], run);
   }
   dv->last = (int)buttons.size() - 1;

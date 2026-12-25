@@ -11,6 +11,7 @@
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
+#include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
@@ -70,6 +71,14 @@ const KeyLine kKeys[] = {
     {"browser.search", Key::F, P, ""},
     {"view.follow", Key::F, kFollowMods, ""},
     {"view.fullScreen", kFullKey, kFullMods, ""},
+    {"edit.again", Key::R, kAlt, ""},
+    // the screens (ease/screens.cpp): bring one back, keep what is shown now
+    {"view.screen1", Key::Num1, kAlt, ""}, {"view.screen2", Key::Num2, kAlt, ""}, {"view.screen3", Key::Num3, kAlt, ""},
+    {"view.screen4", Key::Num4, kAlt, ""}, {"view.screen5", Key::Num5, kAlt, ""}, {"view.screen6", Key::Num6, kAlt, ""},
+    {"view.screen7", Key::Num7, kAlt, ""}, {"view.screen8", Key::Num8, kAlt, ""}, {"view.screen9", Key::Num9, kAlt, ""},
+    {"view.screenKeep1", Key::Num1, kAlt | kShift, ""}, {"view.screenKeep2", Key::Num2, kAlt | kShift, ""}, {"view.screenKeep3", Key::Num3, kAlt | kShift, ""},
+    {"view.screenKeep4", Key::Num4, kAlt | kShift, ""}, {"view.screenKeep5", Key::Num5, kAlt | kShift, ""}, {"view.screenKeep6", Key::Num6, kAlt | kShift, ""},
+    {"view.screenKeep7", Key::Num7, kAlt | kShift, ""}, {"view.screenKeep8", Key::Num8, kAlt | kShift, ""}, {"view.screenKeep9", Key::Num9, kAlt | kShift, ""},
     {"view.nextArea", Key::F6, 0, ""},
     {"view.prevArea", Key::F6, kShift, ""},
     {"help.shortcuts", Key::Slash, P, ""},
@@ -106,6 +115,7 @@ const KeyLine kKeys[] = {
     {"edit.deactivate", Key::Num0, 0, "arrange"},
     {"clip.duplicate", Key::D, P, "arrange"},
     {"clip.glue", Key::J, P, "arrange"},
+    {"clip.tie", Key::G, kShift, "arrange"},
     {"clip.crop", Key::J, PS, "arrange"},
     {"edit.bounce", Key::B, P, "arrange"},
     {"edit.pasteAudio", Key::V, PA, "arrange"},
@@ -123,6 +133,8 @@ const KeyLine kKeys[] = {
     {"track.foldAll", Key::U, kAlt, "arrange"},
     {"track.selPrev", Key::Up, 0, "arrange"},
     {"track.selNext", Key::Down, 0, "arrange"},
+    {"take.prev", Key::Up, kPrimary, "arrange"},  // the take lane above or below, as in Live
+    {"take.next", Key::Down, kPrimary, "arrange"},
     {"clip.trackUp", Key::Up, kAlt, "arrange"},
     {"clip.trackDown", Key::Down, kAlt, "arrange"},
     {"nav.hitPrev", Key::Left, kAlt, "arrange"},
@@ -143,6 +155,7 @@ const KeyLine kKeys[] = {
     {"tool.eraser", Key::Num4, 0, "arrange"},
     {"tool.scissors", Key::Num5, 0, "arrange"},
     {"tool.fade", Key::F, 0, "arrange"},
+    {"tool.listen", Key::Y, 0, "arrange"},  // the note editor's Listen key
     {"tools.menu", Key::T, 0, "arrange"},
     {"wz.tool", Key::W, kShift, "arrange"},
     {"view.noteEditor", Key::E, 0, "arrange"},
@@ -165,6 +178,7 @@ const KeyLine kKeys[] = {
     {"note.selDown", Key::Down, kAlt, "notes"},
     {"note.velUp", Key::Up, P, "notes"},
     {"note.velDown", Key::Down, P, "notes"},
+    {"note.typeVelocity", Key::V, PA, "notes"},
     {"note.tool1", Key::Num1, 0, "notes"},  // Select (Bitwig: 1 pointer, 3 pen, 4 eraser, 5 knife)
     {"note.tool3", Key::Num2, 0, "notes"},  // Paint
     {"note.tool2", Key::Num3, 0, "notes"},  // Draw
@@ -393,6 +407,8 @@ void installKeys(AppCore& app) {
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->samplesMode(); });
   C("view.presets", "All presets on / off", "View", "preset browser search sounds", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Presets); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets; });
+  C("view.library", "Your library on / off", "View", "user library saved device chains presets tracks browser", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Library); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Library; });
   C("view.favourites", "Favourites on / off", "View", "starred star browser tags", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Favourites); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Favourites; });
   C("view.noteEditor", "Note editor on / off (selected clip)", "View", "piano roll notes midi", [A] {
@@ -418,6 +434,9 @@ void installKeys(AppCore& app) {
   }
   installDawCommands(app);
   installSetCommands(app);
+  installAgain(app);
+  installScreens(app);
+  installHolds(app);
   for (const char* id : kNoKey) R.setKey(id, Key::Unknown, 0);
   for (const KeyLine& k : kKeys) R.setKey(k.id, k.key, k.mods, k.where);
   R.second.clear();
@@ -430,7 +449,7 @@ void installKeys(AppCore& app) {
     return [ap, &R, where](const KeyEvent& e) {
       if (!keySetOn(*ap)) {
         const CommandDef* c = R.hit(where, e);
-        return c && R.run(c->id);
+        return c && R.runKey(c->id);
       }
       // the shortcuts of another DAW: they come before the keys the views have of their own (Cmd+D in the note editor),
       // also the ones that work everywhere; and while the note editor has the keyboard no key reaches the clips behind it
@@ -440,6 +459,13 @@ void installKeys(AppCore& app) {
   };
   A->areaKey = area("arrange");
   A->pianoRoll()->areaKey = area("notes");
+  // the devices picked in the chain take Group, Copy, Delete ... while the keyboard is with them
+  R.taken = [ap](const std::string& id) { return ap->devicesDock() && ap->devicesDock()->runCommand(id); };
+  if (dev::DevicesDock* D = ap->devicesDock()) D->areaKey = [D, &R](const KeyEvent& e) {
+    const CommandDef* c = R.hit("arrange", e);
+    if (!c || !D->takesCommand(c->id)) c = R.hit("", e);
+    return c && D->takesCommand(c->id) && R.run(c->id);
+  };
   A->keyTaken = [&R](const KeyEvent& e) { return R.keyed("arrange", e.key, e.mods) || R.keyed("", e.key, e.mods); };
 
   // the hint line, the keys in tooltips, the areas of the window
