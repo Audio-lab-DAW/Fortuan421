@@ -53,6 +53,7 @@ struct Entry {
     std::string path, uid, stateApplied;
     double sr = 0;
     bool instrument = false, used = false;
+    bool ahead = false;   // made for the next song of a set, which is loaded beside the one that plays (vst3Ahead)
     // task NB, item 6 (the user's report: one 30 ms block, Phase Plant): the 5 s read-back asks the plug-in for its state
     // only when it changed (an edit, a gesture or a restart since the last read), its window is open, or a minute passed;
     // a plug-in serialising a large state can hold its own audio lock meanwhile
@@ -69,6 +70,7 @@ struct Entry {
     int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
+thread_local bool tAhead = false, tClash = false;
 long long steadyMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 const long long kSettleMs = 30000;   // a big sample library goes on loading that long
 std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
@@ -97,6 +99,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     std::lock_guard<std::mutex> g(gM);
     auto it = gCache.find(key);
     const double open = spec["open"].num(0);
+    if (tAhead && it != gCache.end() && !it->second.ahead) { tClash = true; err = "the song that plays uses the same plug-in"; return nullptr; }   // (a copy of the song: its plug-ins have the same names)
     std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
@@ -163,7 +166,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         else gLog.push_back("state not taken by " + plugLabel(spec));
     }
     if (open > 0) e.open = open;
-    e.used = true;
+    e.used = true; e.ahead = tAhead;
     if (linkOut) *linkOut = e.link;
     return e.p;
 }
@@ -402,7 +405,13 @@ void vst3Install() {
     };
 }
 
-void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) kv.second.used = false; }
+void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) kv.second.used = kv.second.ahead; }
+// the next song of a set: what this thread loads from now on belongs to it, and no load of the song that plays touches it. False at the
+// end: one of its plug-ins is in use by the song that plays, so it can't be loaded beside it
+void vst3Ahead(bool on) { tAhead = on; if (on) tClash = false; }
+bool vst3AheadClash() { return tClash; }
+// it is the song that plays now (take), or it is not wanted any more; vst3Sweep comes after
+void vst3AheadOver(bool take) { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) { kv.second.used = take ? kv.second.ahead : !kv.second.ahead; kv.second.ahead = false; } }
 
 // after the new graph is in and the old one deleted: instances no project node uses any more are let go
 // (0.9: their windows are closed and they are let go on the main thread)

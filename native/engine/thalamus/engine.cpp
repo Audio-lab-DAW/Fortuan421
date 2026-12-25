@@ -652,6 +652,7 @@ using namespace al;
 #include "parts/clips_live.inc"
 static double framesPerBeat();
 #include "parts/live.inc"
+#include "parts/bridge.inc"
 #include "parts/difference.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
@@ -660,6 +661,7 @@ static double framesPerBeat();
 #include "parts/scene.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
+#include "parts/setlist.inc"
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
@@ -891,6 +893,10 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); ::setPrepare(doc, autoList, parts, id); }
+void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); ::setDrop(); }
+SetNext setNext() { SetNext n; n.state = (SetNext::State)::setState(n.id, n.why, n.clash); return n; }
+std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); return ::setTake(id); }
 std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); return partsCmd(state); }
 PartsNow partsNow(long long ns) {
     PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;
