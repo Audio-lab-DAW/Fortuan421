@@ -184,6 +184,21 @@ const Line kLines[] = {
      " || Head 2 > Reads: c:on2 / c:sp2 / c:dir2 | Height: up2! / c:mir2 | Start: c:wait2 / lv2*"
      " || Head 3 > Reads: c:on3 / c:sp3 / c:dir3 | Height: up3! / c:mir3 | Start: c:wait3 / lv3*"
      " || Head 4 > Reads: c:on4 / c:sp4 / c:dir4 | Height: up4! / c:mir4 | Start: c:wait4 / lv4*"},
+    {"colny", false,
+     "Life > Life: c:life / c:ret / c:@tools | Reads: c:rate / c:dir / len= | Notes: voices! + gate* / c:tie | Height: c:by / oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* fade swing | Plays: c:play"},
+    {"nhab", false,
+     "Habit > Habit: habit! | Ring: c:rate / steps= / gate* | Notes: range* rests long | Height: oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
+    {"nmet", false,
+     "Trains > Trains: trains! + chg* | Time: c:rate / c:again / gate | Lines: c:l1 c:l2 / c:l3 c:l4 | Height: c:spread / oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
+    {"nffl", false,
+     "Together > Together: tog! | Speed: c:rate / diff* | Crowd: num* / c:place | Plays: c:kit / oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* gate | Chance: seed= / c:play"},
+    {"nans", false,
+     "Answer > Freedom: free! | Notes: more* gate / up= | Turns: c:turn / c:when / c:thru"
+     " || Listens > To: c:from / c:srcM | Key: c:src / c:root / c:scale / c:srcT | Feel: vel* / seed="},
     // ---- meters and tools
     {"measure", false,
      "Show: c:view / c:tgt / c:hold | Own target: tlufs* ttp | Range: lo [] hi | Curve: slope= smooth= decay="},

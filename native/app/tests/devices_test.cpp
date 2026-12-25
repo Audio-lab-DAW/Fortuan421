@@ -97,6 +97,15 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (int i = 0; i < 12; ++i) { r.push_back(i * .625f); r.push_back((float)((48 + i * 3) * 1024 + 16)); }
     return r;
   }
+  if (type == "colny") {  // a column, a generation, twelve rows alive, twelve born
+    std::vector<float> r{quiet ? -1.f : (float)((int)(t * 8) % 16), 3};
+    for (int i = 0; i < 24; ++i) r.push_back((float)((i * 2654435 >> 3) & (i < 12 ? 0xFFFF : 0x1111)));
+    return r;
+  }
+  if (type == "nhab") { std::vector<float> r{quiet ? -1.f : (float)((int)(t * 8) % 8), 8}; for (int i = 0; i < 8; ++i) r.push_back((float)(i == 3 ? 2000 : 200 + (i * 5 % 11) - 5 + 1000 * i)); return r; }
+  if (type == "nmet") { std::vector<float> r{quiet ? 0.f : 4.f}; for (int i = 0; i < 4; ++i) for (float x : {(float)i, (float)i + 1, (float)std::fmod(t + i * .3, 1), (float)(i % 3)}) r.push_back(x); return r; }
+  if (type == "nffl") { std::vector<float> r{quiet ? 0.f : 16.f, w}; for (int i = 0; i < 16; ++i) r.push_back((float)std::fmod(t * (1 + i * .05), 1)); return r; }
+  if (type == "nans") { std::vector<float> r{4, quiet ? -1.f : (float)std::fmod(t, 2), 6, 7, 0}; for (int i = 0; i < 13; ++i) { r.push_back((i < 6 ? i : i - 6) * .5f); r.push_back((float)((55 + i * 2) * 1024 + 12)); } return r; }
   if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
   if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
     std::vector<float> r(56, 0.f);
@@ -1046,6 +1055,57 @@ int main(int argc, char** argv) {
       keys.clear();
       const bool gone = ip && ip->twice && ip->twice(*sh, e, z, {70, 150}, keys);
       check(parts && gone && curveOf(e, "pts").size() == 3, "LFO Shaper: every point is a grab point of the curve, and a double-click on one takes it away");
+    }
+    {  // Colony's cells, Habit's kept notes, Metro's map: drawn with the pointer, saved with the song
+      auto kept = [](const DeviceDef& d, const DeviceState& e, const char* list) { return fxValue(newFx(d, "o1"), e).get("p").get(list); };
+      std::vector<std::string> keys;
+      std::vector<PicHandle> hs;
+      if (const DeviceDef* d = Catalog::get().fx("colny"); d && fxPic("colny")) {
+        const InstPic* ip = fxPic("colny");
+        const SkSize z = SkSize::Make(ip->width, 216);
+        DeviceState e = DeviceState::fresh(*d, "o1");
+        check(newFx(*d, "o1").get("p").get("cells").size() == 16 && fm::equal(kept(*d, e, "cells"), d->presets[0].lists.at("cells")), "Colony: a new one has its first preset's cells");
+        e.nest["cells"] = fm::makeArr(std::vector<fm::Value>(16, fm::Value::num(0)));
+        auto on = [&] { int n = 0; for (size_t i = 0; i < 16; ++i) n += __builtin_popcount((unsigned)kept(*d, e, "cells").at(i).num()); return n; };
+        PicHandle h;
+        const float y = 100;
+        const bool took = ip->press(*d, e, z, {20, y}, h) && h.now && h.part == "cells";
+        if (took) { h.set(e, {20, y}, {0, 0}); h.set(e, {120, y}, {100, 0}); }
+        const int row = on();
+        PicHandle back;
+        if (took && ip->press(*d, e, z, {20, y}, back)) { back.set(e, {20, y}, {0, 0}); back.set(e, {120, y}, {100, 0}); }
+        check(took && row >= 6 && row <= 8 && on() == 0, "Colony: a stroke draws a row of cells without gaps, the same stroke again rubs it out");
+        for (const char* id : {"rnd", "clr", "rnd"}) { keys.clear(); ip->tool(*d, e, id, keys); }
+        check(on() >= 6 && keys == std::vector<std::string>{"cells"}, "Colony: Random brings other cells");
+      }
+      if (const DeviceDef* d = Catalog::get().fx("nhab"); d && fxPic("nhab")) {
+        const InstPic* ip = fxPic("nhab");
+        const SkSize z = SkSize::Make(ip->width, 216);
+        DeviceState e = DeviceState::fresh(*d, "o2");
+        ip->handles(*d, e, z, PicUi{}, hs);
+        const SkPoint p = hs.size() == 8 ? SkPoint{hs[2].x, hs[2].y} : SkPoint{};
+        keys.clear();
+        const bool pinned = ip->tap(*d, e, z, p, keys) && kept(*d, e, "pins").at(2).num() != 0;
+        const bool freed = ip->tap(*d, e, z, p, keys) && kept(*d, e, "pins").at(2).num() == 0;
+        check(hs.size() == 8 && hs[2].part == "pins" && pinned && freed, "Habit: a click keeps a note, the next one lets it go");
+      }
+      if (const DeviceDef* d = Catalog::get().fx("nmet"); d && fxPic("nmet")) {
+        const InstPic* ip = fxPic("nmet");
+        const SkSize z = SkSize::Make(ip->width, 216);
+        DeviceState e = DeviceState::fresh(*d, "o3");
+        const size_t st = kept(*d, e, "stations").size(), ln = kept(*d, e, "lines").size();
+        hs.clear();
+        ip->handles(*d, e, z, PicUi{}, hs);
+        SkPoint empty{};
+        for (float x = 30; x < z.width() - 30; x += 10) for (float y = 40; y < 190; y += 10)
+          if (std::all_of(hs.begin(), hs.end(), [&](const PicHandle& h) { return SkPoint::Distance({h.x, h.y}, {x, y}) > 24; })) empty = {x, y};
+        const bool added = ip->twice(*d, e, z, empty, keys) && kept(*d, e, "stations").size() == st + 3 && kept(*d, e, "lines").size() == ln + 6;
+        const bool gone = ip->twice(*d, e, z, empty, keys) && kept(*d, e, "stations").size() == st;
+        const double h0 = kept(*d, e, "stations").at(2).num();
+        keys.clear();
+        const bool up = ip->tap(*d, e, z, {hs.at(0).x, hs.at(0).y}, keys) && kept(*d, e, "stations").at(2).num() == h0 + 1;
+        check(st == 24 && hs[0].part == "stations" && added && gone && up, "Metro: a new map has eight stations; a double-click adds one with two lines or takes it away, a click raises it");
+      }
     }
     {  // the other effects whose sound is a list in the song: none of them may be dropped on the way (they did nothing before)
       auto first = [](const fm::Value& fx) {

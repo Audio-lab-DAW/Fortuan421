@@ -71,6 +71,12 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "root" || key == "scale") return src != "scale";
     if (key == "srcT") return src != "track";
   }
+  if (type == "nans") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (key == "when") return text(s, "from", "own") == "track";
+  }
+  if (type == "nffl" && (key == "src" || key == "root" || key == "scale" || key == "srcT") && text(s, "kit", "drums") != "notes") return true;
+  if (type == "colny" && key == "ret") return text(s, "life", "slow") == "off";
   if (type == "ncan") {
     if (key == "srcM") return text(s, "from", "own") != "track";
     if (const char n = key.empty() ? 0 : key.back(); n >= '2' && n <= '4' && key.rfind("on", 0) != 0) return !ticked(s, (std::string("on") + n).c_str());

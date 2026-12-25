@@ -21,7 +21,7 @@ namespace {
 bool isOn(const V& v, const std::string& k, bool dflt) { const std::string s = v.text(k.c_str(), dflt ? "1" : "0"); return s != "0" && s != "false"; }
 
 // ================================================================================================= Canon
-constexpr SkColor kHeadCol[4] = {0xFFFFFFFF, 0xFF6FB3FF, 0xFFFF7EB6, 0xFFFFC857};
+constexpr SkColor kHeadCol[4] = {0xFFFFFFFF, 0xFF6FB3FF, 0xFFFF7EB6, 0xFFFFC857};  // colour: which head it is, the same four in every theme
 struct CanonNote { double s, l; int p; };
 const std::vector<CanonNote> kTune = {{0, .5, 60}, {.5, .5, 64}, {1, .5, 67}, {1.5, .5, 72}, {2, 1, 71}, {3, .5, 67}, {3.5, .5, 64}, {4, 1, 65}, {5, .5, 69}, {5.5, .5, 67}, {6, 1.5, 62}};
 

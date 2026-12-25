@@ -590,6 +590,8 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     if (!d.inst) s.v["sd"] = 1;  // ... and as effects they leave the dry sound in stereo and ring out (engine/core/dev_fila.h)
   }
   if (d.type == "nharm" && !d.inst) s.v["kv"] = 1;   // it knows every kind of chord the chord lane can hold (chordLane there)
+  if ((d.type == "colny" || d.type == "nmet") && !d.inst && !d.presets.empty())  // a drawing and a map to begin with: their first preset's
+    for (auto& [k, x] : d.presets[0].lists) s.nest[k] = x;
   if (d.type == "chord" && !d.inst)  // a major chord (its preset Major); without the list it plays the note alone
     s.nest["notes"] = fm::makeArr({fm::Value::num(0), fm::Value::num(4), fm::Value::num(7)});
   return s;
