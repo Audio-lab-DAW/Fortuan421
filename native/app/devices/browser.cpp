@@ -574,6 +574,7 @@ void BrowserDrawer::placeTags() {
     fBClose->setHidden(two);
     if (two && fTab == Instruments) fSearch->setPlaceholder("Choose an instrument");
   }
+  fSwitch->setHidden(space().width() < 700);  // no room beside the search field: the gear's menu and Cmd/Ctrl+1 to 5 have the views too
   if (two == fTwoRows) return;
   fTwoRows = two;
   View* from = fMarkRow->parent();
