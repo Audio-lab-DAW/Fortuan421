@@ -489,6 +489,7 @@ class PianoRoll : public View {
   bool fits(const std::string& id) const;               // a MIDI clip of the song, no step clip
   std::vector<std::string> joinable(const std::vector<std::string>& ids, bool say) const;  // without repeats and linked copies of each other
   bool writeParts(const char* label, bool live);
+  void followGroove();
   void setParts(const std::vector<std::string>& ids);   // while open; keeps the selected notes
   void placeSeveral();
   void useCanvases();

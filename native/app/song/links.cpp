@@ -24,7 +24,7 @@ Value put(const Value& c, const char* k, const Value& v) {
   return fm::objWith(c, fm::key(k), v);
 }
 const std::vector<const char*>& fields(bool isMidi) {
-  static const std::vector<const char*> M = {"notes", "cc", "pbr", "ver", "vers"}, A = {"gain", "warp"};
+  static const std::vector<const char*> M = {"notes", "groove", "cc", "pbr", "ver", "vers"}, A = {"gain", "warp"};
   return isMidi ? M : A;
 }
 

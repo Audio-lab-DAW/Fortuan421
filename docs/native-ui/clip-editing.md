@@ -218,6 +218,30 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 ## Chop, copies and hearing one clip (24 Dec 2026)
 Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".
 
+## Grooves (24 Dec 2026)
+
+Right-click a clip, Groove, Extract groove: how early, late, loud and soft it plays, from its notes or from the hits in its audio.
+Another clip gets it from the same menu or with a click in the Groove window. Code: `song/groove.*` (reading, places, storing),
+`rest/groove_window.*` (window, menu, commands), `arrange/clip_groove.cpp` (what the clip shows).
+
+- **Nothing to commit.** A groove is a setting of the clip. The notes and the hits really stand where it puts them, so the note
+  editor, the sound, exports and copies all agree; each one keeps where it came from (`n.gr`, `warp.pts[i].o`). Timing, Accents,
+  Before / After and Take it off work at any time later, also in a song that was saved and opened.
+- A note dragged by whole 1/16 keeps its way back; one that was quantized or put somewhere else by hand is at its own place there.
+  Notes drawn in a clip with a groove follow it at once (`PianoRoll::followGroove`). Stretching a clip takes the setting off and leaves
+  the notes where they are.
+- A groove has 1, 2 or 4 bars: one bar when the bars nowhere differ by more than a tenth of a 1/16. A 1/16 nobody played is filled in from
+  the same place of the other beats and drawn hollow. It counts from the bar the clip starts in.
+- Notes further than 0.3 of a 1/16 from their place (triplets, flams) are left alone. Three pitches and more in one 1/16 are a chord
+  and stay strummed as they were.
+- Audio: the groove is the clip's Quantize with other lines (`Song::quantizedWarp`). A clip without warp gets hit markers first and
+  loses them again with the groove. Audio that does not follow the song's tempo is refused, in words. Accents are for notes only.
+- The picture: thin lines = the straight grid, blocks = the groove, orange = earlier, blue = later (as in Quantize). Under it the clips on
+  the same lines, before as an outline or a grey wave, now filled. Less than 3 ms counts as in place: nobody hears it.
+- On the clip: the groove's sign and name in the name strip and, zoomed in, a mark for each note or hit that moved.
+- `S.grooves` is the older groove pool of the note editor's Feel window. It reads the first bar of a longer groove.
+- Test: `fortuan_native_groove_test --out DIR --engine` (also measures the swing in what 421Thalamus plays).
+
 ## Split into tracks (24 Dec 2026)
 
 `clip.splitVoices`, in the right-click menu of a MIDI clip, for all selected MIDI clips (song/voice_split.h, rest/voice_window.cpp).

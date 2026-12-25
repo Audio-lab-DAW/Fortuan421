@@ -288,6 +288,8 @@ const BarLine kBar[] = {
     item("Lock or Unlock Clip", "clip.lock"),
     line(),
     item("Quantize (1/16)", "clip.quantize16"),
+    item("Extract Groove", "groove.extract"),
+    item("Groove Window", "groove.window"),
     item("Make the Tempo Follow This Clip…", "clip.tempoFollow"),
     item("Line Up with the Lead…", "clip.lineUp"),
     item("Create Fade or Crossfade", "clip.fade"),

@@ -1,5 +1,7 @@
 // Fortuan Native (task CWB): what the warp bar does to a clip, and clips warped together (the page's tasks WFX and WGM).
 //
+// A groove (c.warp.gr, song/groove.h) is Quantize with other lines: every 1/16 where the groove has it.
+//
 // Quantize is a setting of the clip (c.warp.qg = the grid in beats, qa = how far, 0..1): a marker it moved keeps where it was
 // (pts[i].o), so Amount moves it live and Off puts it back. One marker takes a grid line, the one on the loudest hit; the ones
 // between two of them keep their place between them, so markers never pile up. The markers Find Hit Markers made carry pts[i].h:
@@ -122,7 +124,7 @@ double Song::gridLine(double beat, double grid) const {
   return std::fabs(end - beat) < std::fabs(q - beat) || q > end ? end : q;
 }
 
-std::vector<WarpPt> Song::quantizedWarp(const Clip& c, std::vector<WarpPt> w, double grid, double amount) const {
+std::vector<WarpPt> Song::quantizedWarp(const Clip& c, std::vector<WarpPt> w, double grid, double amount, const Groove* g) const {
   inOrder(w);
   unquantize(w);
   if (grid <= 0 || w.size() < 3) return w;
@@ -139,7 +141,9 @@ std::vector<WarpPt> Song::quantizedWarp(const Clip& c, std::vector<WarpPt> w, do
   struct Win { size_t i; double to, dist; int loud; };
   std::vector<Win> wins{{0, w.front().b, 0, 0}};  // in order: the lines rise with the markers
   for (size_t i = 1; i + 1 < w.size(); ++i) {
-    const double to = gridLine(og + w[i].b, grid) - og;
+    GroovePlace p;
+    if (g && !groovePlace(*g, sigs, c.start, og + w[i].b, p)) continue;  // between the 1/16: it moves along with the ones around it
+    const double to = (g ? p.to : gridLine(og + w[i].b, grid)) - og;
     if (to < lo || to > hi) continue;
     const Win k{i, to, std::fabs(to - w[i].b), level(w[i].s)};
     if (Win& l = wins.back(); l.i && std::fabs(l.to - to) < 1e-6) { if (k.loud > l.loud || (k.loud == l.loud && k.dist < l.dist)) l = k; }
@@ -172,7 +176,7 @@ bool Song::setWarpQuantize(const std::string& id, double grid, double amount, bo
     Value w = v.get("warp").isObj() ? v.get("warp") : fm::emptyObj();
     w = put(put(w, "on", Value::boolean(true)), "pts", pts);
     if (!w.get("mode").isStr()) w = put(w, "mode", Value::str("beats"));
-    w = put(put(w, "qg", grid > 0 ? Value::num(grid) : Value()), "qa", grid > 0 && amount < 1 ? Value::num(amount) : Value());
+    w = put(put(put(w, "qg", grid > 0 ? Value::num(grid) : Value()), "qa", grid > 0 && amount < 1 ? Value::num(amount) : Value()), "gr", Value());
     v = put(v, "warp", w);
     return true;
   }, live);
@@ -201,7 +205,7 @@ int Song::setWarpHits(const std::string& id, const std::vector<double>& secs, do
     ++n;
   }
   const Value v0 = clipValue(id).get("warp");
-  if (const double g = num(v0.get("qg")); g > 0) w = quantizedWarp(c, w, g, num(v0.get("qa"), 1));
+  if (const double g = num(v0.get("qg")); g > 0) w = quantizedWarp(c, w, g, num(v0.get("qa"), 1), c.groove.get());
   return editClip(id, "Hit markers", [&](Value& v) {
     Value W = v.get("warp").isObj() ? v.get("warp") : fm::emptyObj();
     W = put(put(W, "on", Value::boolean(true)), "pts", warpPtsValue(w));
@@ -324,7 +328,7 @@ void Song::followWarp(fm::Tx& t, const std::string& lead) const {
       const Value m = C.at(j);
       if (text(m.get("wg").get("g")) != g || text(m.get("id")) == lead || !together(L, m)) continue;
       Value W = m.get("warp").isObj() ? m.get("warp") : fm::emptyObj();
-      for (const char* k : {"on", "mode", "mp", "q", "tg", "bp", "qg", "qa", "hs"}) W = put(W, k, L.get("warp").get(k));  // set on one, set on all
+      for (const char* k : {"on", "mode", "mp", "q", "tg", "bp", "qg", "qa", "gr", "hs"}) W = put(W, k, L.get("warp").get(k));  // set on one, set on all
       W = put(W, "au", Value());
       if (const auto P = derive(L, m); P.size() > 1) W = put(W, "pts", warpPtsValue(P));
       if (!W.get("pts").isArr() || fm::equal(W, m.get("warp"))) continue;
