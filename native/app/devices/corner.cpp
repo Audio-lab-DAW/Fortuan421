@@ -206,7 +206,7 @@ class DeviceCorner::Jump : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     auto t = x.text.paragraph(signedDb(fDb), x.th.fs2, hovered() ? x.th.ink : x.th.warn, 60);
-    t->paint(c, (bounds().width() - t->getMaxIntrinsicWidth()) / 2, std::round((bounds().height() - t->getHeight()) / 2));
+    t->paint(c, (bounds().width() - t->getMaxIntrinsicWidth()) / 2, std::round((bounds().height() - 3 - t->getHeight()) / 2));  // on the line of the others
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button != 0) return false;
@@ -251,8 +251,9 @@ void DeviceCorner::paint(SkCanvas* c, const Ctx& x) {
 TouchPicture::TouchPicture(SkColor color) : fColor(color) {
   height(64).alignSelf(3);
   cursor = Cursor::SizeH;
-  tip = "The lit part is what the effect touches, from the bass on the left to the treble on the right. Drag its edges";
 }
+
+std::string TouchPicture::hintAt(SkPoint) const { return "The lit part is what the effect touches, from the bass on the left to the treble on the right. Drag its edges"; }
 
 void TouchPicture::set(int part, double lo, double hi) {
   if (part == fPart && lo == fLo && hi == fHi) return;
