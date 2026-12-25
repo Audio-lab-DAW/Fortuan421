@@ -13,9 +13,8 @@
 namespace fn::mice {
 
 struct Layer {
-  char role;         // B body, P panel or big button, S small button, W wheel, T dark trim, G rubber, O ball, A light or logo, L a line, H only a place to click
+  char role;         // B body, P panel or big button, S small button, W wheel, T dark trim, G rubber, O ball, A light or logo, L a line, H only a place to click, X the outline of everything (the last one)
   int8_t button;     // the picture's button it belongs to, -1 = none
-  bool cut;          // only the part inside the body
   const char* path;  // SVG path data
 };
 struct Button {

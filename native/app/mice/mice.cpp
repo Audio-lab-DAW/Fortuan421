@@ -14,7 +14,6 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkShader.h"
 #include "include/effects/SkGradientShader.h"
-#include "include/pathops/SkPathOps.h"
 #include "include/utils/SkParsePath.h"
 
 namespace fn::mice {
@@ -107,13 +106,10 @@ Picture::Picture(const Model& m) : fM(m) {
     c = SK_ColorBLACK | (SkColor)std::strtoul(t, &end, 16);
     t = end;
   }
-  SkPath body;
   for (const Layer& l : shapes()[(size_t)m.shape]) {
     SkPath p = SkParsePath::FromSVGString(l.path).value_or(SkPath());
-    if (l.cut) p = Op(p, body, kIntersect_SkPathOp).value_or(p);
-    if (l.role != 'L' && l.role != 'H') fAll = Op(fAll, p, kUnion_SkPathOp).value_or(fAll);
-    if (l.role == 'B') body = Op(body, p, kUnion_SkPathOp).value_or(p);
-    fParts.push_back({l.role, l.button, std::move(p)});
+    if (l.role == 'X') fAll = std::move(p);
+    else fParts.push_back({l.role, l.button, std::move(p)});
   }
 }
 
