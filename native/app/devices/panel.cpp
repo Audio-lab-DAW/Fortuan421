@@ -127,6 +127,20 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       break;
     }
     case Map: drawMapIcon(c, r.makeOutset(1, 0), ink, 1.3f); break;
+    case Difference: {  // the Greek delta; lit while only the difference is heard
+      SkPathBuilder a;
+      a.moveTo(r.centerX(), r.top() + 0.5f).lineTo(r.right(), r.bottom() - 0.5f).lineTo(r.left(), r.bottom() - 0.5f).close();
+      if (on) {
+        SkPaint g;
+        g.setAntiAlias(true);
+        g.setColor(x.th.accentFill);
+        c->drawRRect(cornered(b, 5), g);
+      }
+      SkPaint q = line(on ? x.th.onAccent : ink, 1.5f);
+      q.setStrokeJoin(SkPaint::kRound_Join);
+      c->drawPath(a.detach(), q);
+      break;
+    }
     case Fold: c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p); break;
     case Close:
       c->drawLine(r.left() + 1, r.top() + 1, r.right() - 1, r.bottom() - 1, p);
@@ -1652,6 +1666,12 @@ void DevicePanel::build() {
   fPower->lit = fD.color;
   fPower->disc = true;
   fPower->width(22).height(22);
+  if (!fD.inst && !fD.midi && fS.pad < 0 && fHost && fHost->difference) {
+    fDiffBtn = rail->add<IconButton>(IconButton::Difference, [this] { fHost->difference(fS.id); },
+                                     "Difference: hear only what this effect changes, what it adds and what it takes away. Click again for the song. It is never saved or exported");
+    fDiffBtn->width(22).height(20);
+    fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
+  }
   if (fHost && fHost->remotesView) {
     fRcBtn = rail->add<IconButton>(IconButton::Remotes, [this] { showRemotes(!fRcOpen); }, "Remote Controls");
     fRcBtn->width(22).height(20);
@@ -2836,6 +2856,12 @@ void DevicePanel::sync() {
   fPic->invalidate();
   fSyncing = false;
   if (fCtl) fCtl->changed();
+}
+
+void DevicePanel::setDifference(bool on) {
+  if (!fDiffBtn || fDiffBtn->on == on) return;
+  fDiffBtn->on = on;
+  fDiffBtn->invalidate();
 }
 
 void DevicePanel::emit(const std::string& k) {

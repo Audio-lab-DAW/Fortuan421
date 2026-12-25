@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "device.h"
+#include "difference.h"
 #include "fx_defaults.h"
 #if defined(__x86_64__) || defined(_M_X64)
 #include <xmmintrin.h>
@@ -162,6 +163,7 @@ public:
         WebFloatState fp;
         float tL[kMaxBlock], tR[kMaxBlock];
         bool m = mono && *mono;
+        Difference* const dfNow = diff.load(std::memory_order_acquire); const int dfAt = dfNow ? dfNow->slot : -1;
         for (size_t si = 0; si < slots_.size(); si++) {
             auto& s = slots_[si];
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
@@ -169,6 +171,8 @@ public:
             pr.monoIn = m;
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
+            Difference* const df = dfAt == (int)si ? dfNow : nullptr;
+            if (df) df->in(L, R, n, std::max(pr.lookAhead(), pr.addedLatency()));
             if (slotNs && si < nSlotNs) {
                 const auto a = std::chrono::steady_clock::now();
                 if (s.rampN) ramped(s, L, R, tL, tR, n); else
@@ -182,6 +186,7 @@ public:
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
             s.gain(L, R, n);
             if (heard) watchAdd(watchOut, L, R, n);
+            if (df) df->out(L, R);
             if (tap) tap->slot(si, L, R, n);
         }
         if (mono) *mono = m;
@@ -198,6 +203,9 @@ public:
         double s = 0; for (int i = 0; i < n; i++) s += (double)L[i] * L[i] + (double)R[i] * R[i];
         a.store(a.load(std::memory_order_relaxed) + s, std::memory_order_relaxed);
     }
+
+    // the device whose difference is listened to (difference.h); null = none. Set by the command thread, never on an export's graph
+    std::atomic<Difference*> diff{nullptr};
 
     // task VE3: how many pieces a block with waiting numbers ran in, in all (the engine's status counts them)
     uint64_t rampPieces = 0;

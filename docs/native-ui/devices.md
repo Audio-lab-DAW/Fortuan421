@@ -387,6 +387,14 @@ The paths are parsed once; drawing is a few gradients and paths, no blur, no tim
   slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
 - Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
 
+## Difference: hear only what an effect changes (`difference.cpp`, 24 Dec 2026)
+
+The triangle on an effect's rail (also its right-click menu and the command `fx.difference`) plays, in place of the song, the
+effect's sound minus what went into it. The engine delays the dry sound by the effect's own latency, plug-ins too
+(thalamus.md, `difference`). One effect at a time. It lives in `DevicesDock` (`fDiffTrack`, `fDiffFx`), never in the song: no
+undo step, no export. `syncDifference` ends it when its button goes out of sight (another track, folded, the clip's page) or
+the effect is off or gone; saving ends it too. Checks: tests/early_test.cpp, tools/native-lab/nb_difference_check.py.
+
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
 Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,

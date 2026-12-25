@@ -103,7 +103,7 @@ Value stretched(Value c, double k) {
 bool Song::openStretch(const std::vector<std::string>& ids, Stretch& s, bool chains) const {
   s = Stretch();
   std::set<std::string> in;
-  for (const std::string& id : ids) {
+  for (const std::string& id : freeOf(ids)) {
     in.insert(id);
     if (chains) for (const std::string& q : chainOf(id)) in.insert(q);  // a repeated clip is one clip
   }

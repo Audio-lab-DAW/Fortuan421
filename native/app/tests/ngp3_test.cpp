@@ -181,10 +181,15 @@ int main(int argc, char** argv) {
   double laterStart = 0;
   for (auto& t : S->tracks) for (auto& c : t.clips) if (c.start >= ms + ml + 1 && later.empty()) { later = c.id; laterStart = c.start; }
   const int n0 = clipCount(*S);
-  R.run("time.insert");
+  {  // the range's size at once; without a range the Insert silence window asks (arrtime_test)
+    const std::string row = S->tracks[0].id + "|";
+    A->setRange({ms, ms + ml, row, row});
+    R.run("time.insert");
+    A->setRange({});
+  }
   S = A->song();
   S->findClip(later, ti, ci);
-  check(!later.empty() && std::fabs(S->tracks[ti].clips[ci].start - (laterStart + ml)) < 1e-6, "Insert time: a later clip moves by the range");
+  check(!later.empty() && std::fabs(S->tracks[ti].clips[ci].start - (laterStart + ml)) < 1e-6, "Insert silence: a later clip moves by the range");
   check(S->undo() && (S->findClip(later, ti, ci), std::fabs(S->tracks[ti].clips[ci].start - laterStart) < 1e-6), "one undo step brings it back");
   A->edited(true);
   R.run("time.duplicate");

@@ -1688,6 +1688,13 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
   now.disabled = h.waiting() == 0;
   now.run = [hp, win] { win->notify(hp->captureNow(), 1); };
   m.push_back(now);
+  if (h.keepInput) {
+    ui::MenuItem ki;
+    ki.label = "Keep what was just played or sung";
+    ki.sub = "The last seconds of the armed audio tracks become clips";
+    ki.run = [hp] { hp->keepInput(); };
+    m.push_back(ki);
+  }
   ui::MenuItem op;
   op.label = "Open the capture panel";
   op.run = [hp, win] { openCapture(*win, *hp); };

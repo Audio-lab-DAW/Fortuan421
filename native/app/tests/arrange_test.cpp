@@ -999,7 +999,7 @@ int main(int argc, char** argv) {
     A->setCollapsed(true);
     settle(0.1);
     check(A->rowHeight(2) < 30, "collapse makes every row thin");
-    {  // the Controls menu's parts: hidden = away from the pointer, and tracks without the button row are shorter
+    {  // the header parts one can switch off (commands hdr.*): hidden = away from the pointer, and tracks without the button row are shorter
       A->setCollapsed(false);
       const float h0 = A->rowHeight(2);
       const SkRect v0 = A->headers()->volRect(2);

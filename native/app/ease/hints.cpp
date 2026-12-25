@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
@@ -126,6 +127,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   if (fS->zoomKey || fS->zoomOnce) return "Drag a box: zoom to it, in time and height · X: zoom back";
   if (fS->tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   const T tool = fS->tool;
   if (fS->range.on() && !fS->rangeNarrow()) {
     const int z = rangeZone(p);
@@ -148,10 +150,28 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   if (const PianoRoll* R = fS->pianoRoll(); R && tool == T::Pointer && R->canPick(h.clipId))
     return std::string(R->canJoin(h.clipId) ? "Shift-click: edit it too · Alt+Shift-click: " : "Shift-click: ") + (R->isBehind(h.clipId) ? "no longer behind the notes" : "show it behind the notes") +
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
+  if (S->tracks[h.track].clips[h.clip].held && tool == T::Pointer) return "Locked: it can't be moved, cut or changed by accident · Shift: drag out a copy · Right-click: unlock it";
+  if (h.zone >= ArrHit::Blend) switch (h.zone) {
+    case ArrHit::Blend: return "Drag to a side: crossfade these two clips";
+    case ArrHit::BlendL: case ArrHit::BlendR: return "Drag: a longer or shorter crossfade · Double-click: no crossfade";
+    case ArrHit::BlendCurve: return "Drag up or down: bend the crossfade · Double-click: its usual curve";
+    default: return "Drag: move the crossfade · Alt: off the grid · Shift: copy the clip · Double-click: edit the audio";
+  }
+  // on one of several selected clips the same drag changes all of them
+  const bool many = fS->sel.size() > 1 && fS->sel.count(h.clipId) && [&] { song::Song::Group g; return S->openGroup({fS->sel.begin(), fS->sel.end()}, h.clipId, g); }();
+  if (many) switch (h.zone) {
+    case ArrHit::ResizeR: return "Drag: change the length of all selected clips · Shift: stretch them · Alt: off the grid · Top corner: repeat this one";
+    case ArrHit::ResizeL: return "Drag: move the start of all selected clips · Shift: stretch them · Alt: off the grid · Top corner: repeat this one";
+    case ArrHit::FadeIn: return "Drag: fade in all selected clips · Double-click: no fade on this one";
+    case ArrHit::FadeOut: return "Drag: fade out all selected clips · Double-click: no fade on this one";
+    case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fades of all selected clips · Double-click: straight";
+    case ArrHit::Gain: return "Drag up or down: the gain of all selected clips · Double-click: 0 dB for this one";
+    default: break;
+  }
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Edge below: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
-    case ArrHit::ResizeL: return "Drag: move the clip's start · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
+    case ArrHit::ResizeL: return "Drag: move the clip's start, a recording also into the sound from before Record · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";
@@ -162,7 +182,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
   if (tool == T::Warp && !c.midi) return "Drag: move the warp marker under the pointer, or set a new one there · Right-drag: pick several, they slide together · Shift: slide the piece between two markers · Double-click: new marker · Alt: off the grid";
   if (tool == T::Pitch && !c.midi) return "Drag: change the clip's pitch";
-  return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
+  return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Alt+Mod: rotate it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
          (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");
 }
 
@@ -190,6 +210,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
+  if (noteAt(p) >= 0) return "Your note · Click: change it";
   if (edgeAt(p)) return "Drag: make the row taller or shorter";
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
@@ -229,7 +250,7 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
   if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
-  return in(controls()) ? "What every track header shows · Right-click: quick switches" : "";
+  return {};
 }
 
 std::string ArrRuler::hintAt(SkPoint p) const {
