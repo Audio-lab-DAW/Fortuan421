@@ -227,6 +227,8 @@ Built 24 December from the drawing on the review page. Other themes keep their s
   and the tint gets stronger from the left with the pass. They fade in and out in 0.12 s. A strip of 4 points along the
   bottom in a darker tone is live: under Play one block for each beat of the bar (in a long bar one for each quarter),
   under Record the level of the loudest track that records, in steps of a twentieth. Each is drawn only when it changes.
+  Before a recording a very faint red strip there shows the level of an input that is open already (a track you hear
+  through, an armed audio track, Capture on Input): the microphone works. It never opens one (`FileServices::hear`).
 - **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The loop is
   a soft band in its own colour with very faint diagonal lines beside it (arrangement.md, "The loop").
 - **Loop ends**: no box. The part's name in its own colour with the mark chosen in Settings, the position under it;

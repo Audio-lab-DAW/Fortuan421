@@ -47,7 +47,7 @@ void FileServices::installSound() {
   ui::CaptureButton* cap = fArr->captureButton();
   cap->keeps = [&b] { return b.source() == SoundBuffer::Mix ? ui::CaptureButton::Mix : b.source() == SoundBuffer::Input ? ui::CaptureButton::Input : ui::CaptureButton::NoSound; };
   cap->inputPeak = [&b] { return b.fresh(); };
-  b.onSource = [cap, alive = std::weak_ptr<bool>(cap->alive)] { if (!alive.expired()) cap->listen(); };
+  b.onSource = [this, cap, alive = std::weak_ptr<bool>(cap->alive)] { if (alive.expired()) return; cap->listen(); hear(); };
   const std::string was = fFrame.prefs.text("capture.sound");
   b.start(was == "mix" ? SoundBuffer::Mix : was == "in" ? SoundBuffer::Input : SoundBuffer::Off);
 }
