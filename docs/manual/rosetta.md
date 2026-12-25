@@ -1,6 +1,6 @@
-# Khartoum: a plain-language guide
+# Rosetta: a plain-language guide
 
-Khartoum holds **two whole sounds in one note**. They are called A and B. One dial, **Melt**, turns one into the other, and on the way they can do things to each other.
+Rosetta holds **two whole sounds in one note**. They are called A and B. One dial, **Melt**, turns one into the other, and on the way they can do things to each other.
 
 ## In a minute
 1. **Hold a note and pull the point on the line at the bottom of the picture** from A to B. That is Melt.

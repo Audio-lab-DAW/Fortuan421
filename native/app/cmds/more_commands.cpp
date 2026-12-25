@@ -674,7 +674,7 @@ void installMoreCommands(AppCore& app) {
   // group G5, the creative instruments
   C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
-  C("inst.meldo.add", "Add a Khartoum track (two sounds in one note that melt into each other)", "Insert", "khartoum two-part synth melt morph meld nahual two sounds halves", instAdd("meldo"));
+  C("inst.meldo.add", "Add a Rosetta track (two sounds in one note that melt into each other)", "Insert", "rosetta two-part synth melt morph meld nahual two sounds halves", instAdd("meldo"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint the sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));

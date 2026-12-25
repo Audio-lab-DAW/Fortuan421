@@ -190,7 +190,7 @@ emblem("starl", "Starlings", "#5a6fe0", "#ffb68c", glow(.4),
        ("F@.75", bird(12, 11, .72, 1) + bird(56, 21, .8, -1)),
        ("Fa", bird(43, 25, .95, .6)),
        ("S1.6h", "M6 34H62"))
-emblem("meldo", "Khartoum", "#b8532a", "#7fd0e8", glow(.4),   # two rivers that become one
+emblem("meldo", "Rosetta", "#b8532a", "#7fd0e8", glow(.4),   # two hands of writing that say one thing
        ("S3.2", "M7 5C19 7 23 16 34 20H62"),
        ("S3.2a", "M7 35C19 33 23 24 34 20"),
        ("Fa", circ(34, 20, 4)))

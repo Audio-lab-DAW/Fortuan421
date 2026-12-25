@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The two-part synth ('meldo', 25 Dec 2026, Ilja's picks on the page "Two sounds in one"): two whole sounds, A and B, in one note, and
+// Rosetta, the two-part synth ('meldo', 25 Dec 2026, Ilja's picks on the page "Two sounds in one"): two whole sounds, A and B, in one note, and
 // one dial, Melt, that turns one into the other. Each half has one of sixteen engines (engine/core/macro_osc.h) with two dials, one of
 // nine filters (engine/core/voice_filt.h) and its own envelope that can loop.
 //

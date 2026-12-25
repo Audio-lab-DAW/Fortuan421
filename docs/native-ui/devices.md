@@ -196,7 +196,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   by its text. The brush itself (`hand()`) is no part of the song. A sound that was dropped in lies under it (`buf` in the song, `sfile` in the scene,
   `canvas_sound.h`); a photo becomes a sheet in `canvasPhoto` (`canvas_paper.h`). `drRead`: 8 places of lines, 48 loudnesses from low to high, voices,
   whether the sound is ready.
-- `inst_pics_meldo.cpp`: the **two-part synth** (`meldo`, 25 Dec 2026, Ilja's picks on the page "Two sounds in one"; shown name Khartoum until Ilja decides:
+- `inst_pics_meldo.cpp`: the **two-part synth** (`meldo`, 25 Dec 2026, Ilja's picks on the page "Two sounds in one"; shown name Rosetta, his choice "for now": to change it,
   `NAME` in `tools/native-lab/creative_meldo.py`, then the menu, the command, `fx_table.inc` and `make_emblems.py`). `native/instruments/meldo.cpp` is the voice, and three
   headers in `native/engine/core/` are for every device: `macro_osc.h` (sixteen engines, each with two dials; `MacroOsc::render` writes a piece of up to 64 samples at
   twice the rate, another sound may bend it or start it anew), `voice_filt.h` (nine filters for one note, one of them with strings on the song's notes) and

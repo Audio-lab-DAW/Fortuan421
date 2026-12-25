@@ -531,7 +531,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
 | Add a Starlings track (a flock of tones) |  | `inst.starl.add` |
 | Add a Butterfly track (a synth that runs on chaos) |  | `inst.bfly.add` |
-| Add a Khartoum track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
+| Add a Rosetta track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
 | Add a Throat track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint the sound) |  | `inst.canvs.add` |

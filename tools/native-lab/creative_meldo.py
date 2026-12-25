@@ -14,7 +14,7 @@ sys.path.insert(0, HERE)
 import creative_g5 as g5
 from creative_g5 import dial, choice, song_notes
 
-NAME = 'Khartoum'          # where the Blue and the White Nile become one river; Ilja has not decided yet
+NAME = 'Rosetta'          # Ilja, 25 Dec 2026, 20:16Z: "Let's call it Rosetta for now"
 ENGINES = [('shape', 'Shape'), ('swarm', 'Swarm'), ('sync', 'Twin sync'), ('bend', 'Bend'), ('rubber', 'Rubber'), ('arcade', 'Arcade'), ('endless', 'Endless'), ('skin', 'Skin'),
            ('kick', 'Kick storm'), ('dust', 'Dust loop'), ('modem', 'Modem'), ('rain', 'Rain'), ('breath', 'Breath'), ('chord', 'Chord key'), ('reed', 'Reed'), ('papel', 'Papel picado')]
 FILTERS = [('none', 'Off'), ('clean', 'Clean'), ('soft', 'Soft'), ('crunch', 'Crunch'), ('switched', 'Switched'), ('inkey', 'In key'), ('phaser', 'Phaser'), ('comb', 'Comb'), ('vowel', 'Vowel'), ('crush', 'Crush')]
@@ -162,7 +162,7 @@ for _i in range(16):
 
 
 def manual():
-    """docs/manual/khartoum.md, from the same words the app shows"""
+    """docs/manual/rosetta.md, from the same words the app shows"""
     d = DEVICES['meldo']; unit = lambda s: '%g to %g%s' % (s[0], s[1], '' if s[3] == 'n' else ' ' + s[3])
     order = {q['k']: q for q in d['p'] + d['sel']}
     def lines(keys):
