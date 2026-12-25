@@ -176,8 +176,8 @@ const Line kLines[] = {
      " || Steps 1-8 > Pitch 1 to 8: n1= / n2= / n3= / n4= + n5= / n6= / n7= / n8= | Level 1 to 8: v1= / v2= / v3= / v4= + v5= / v6= / v7= / v8="
      " || Steps 9-16 > Pitch 9 to 16: n9= / n10= / n11= / n12= + n13= / n14= / n15= / n16= | Level 9 to 16: v9= / v10= / v11= / v12= + v13= / v14= / v15= / v16="},
     {"ntide", false,
-     "Water> Floats: floats! / c:rate / c:when / c:alone | Waves: c:sync / c:dir / waves* level* | Shape: ripple deep / refl start | Stones: stones* / speed calm"
-     " || Notes> Pitch: c:psync / range! + pwaves* fan* | Lands on: c:src / c:srcT / mid* most | Touch: v1= / v2= / l1= / l2= / swing="},
+     "Water> Floats: c:rate / c:when / floats* most | Waves: c:sync / c:dir / waves* level* | Shape: ripple deep / refl start | Stones: stones* / speed calm"
+     " || Notes> Pitch: c:psync / c:alone / range* pwaves* fan* | Lands on: c:src / c:srcT / mid* | Touch: v1= / v2= / l1= / l2= / swing="},
     {"nbend", false,
      "Bend: c:mode / from! | Time: c:sync / ms* | Slide: c:curve / c:when"},
     {"nlfo", false,

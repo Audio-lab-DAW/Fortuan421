@@ -91,6 +91,15 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
     return r;
   }
+  if (type == "tide") {  // in and out in dB, the water's time, the boat, 8 stones, 28 levels in dB, how many bands
+    std::vector<float> r(57, 0.f);
+    r[0] = r[1] = quiet ? -120.f : -8 - 12 * w;
+    r[2] = (float)(t * .25 - std::floor(t * .25)); r[3] = w;
+    if (!quiet) { r[4] = .3f; r[5] = w; r[6] = .8f; }
+    for (size_t i = 28; i < 56; ++i) r[i] = quiet ? -120.f : -20 - 30 * w;
+    r[56] = 16;
+    return r;
+  }
   if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
   if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
     std::vector<float> r(56, 0.f);
@@ -1956,7 +1965,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 32 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown == 33 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

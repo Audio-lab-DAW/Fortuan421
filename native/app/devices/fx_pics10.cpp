@@ -97,7 +97,7 @@ void tideWater(SkCanvas* c, const PicArgs& a, const TideBox& M) {
   area(c, tideLine(M, false), M.wl(), M.wr(), foot, fill(withAlpha(a.col, .22f)), stroke(a.col, 2));
   if (M.two()) c->drawPath(tideLine(M, true).detach(), stroke(withAlpha(a.col, .55f), 1.2f));
   if (M.mode == TideBox::Boat) {  // its hull sits on the left side's water, a mark on the right side's
-    const float x = M.x(M.boat), y = M.surface(M.boat, false);
+    const float x = std::clamp(M.x(M.boat), M.L + 10, M.R - 10), y = M.surface(M.u(x), false);
     SkPathBuilder hull;
     hull.moveTo(x - 9, y - 4).lineTo(x + 9, y - 4).lineTo(x + 5, y + 2).lineTo(x - 5, y + 2).close();
     c->drawPath(hull.detach(), fill(SK_ColorWHITE));
