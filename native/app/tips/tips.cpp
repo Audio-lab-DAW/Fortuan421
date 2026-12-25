@@ -10,6 +10,7 @@
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
 #include "arrange/sections.h"
+#include "arrange/takes.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "devices/song_link.h"
@@ -194,6 +195,33 @@ void openLineUp(Screen& A) {
   if (S->tracks.size() == 2 && clips(A, 1)) if (auto w = timing::lineUpWindow(&A, clipOf(A, 1, 0).id)) A.window()->openLayer(std::move(w), {250, 210}, false, false);
 }
 
+// the vocal, recorded three times over the same place: a lane per take
+void threeTakes(Screen& A) {
+  song::Song* S = A.song();
+  const std::string later = clipOf(A, kVocal, 1).id;
+  S->deleteClips({later});
+  for (int n : {1, 2}) {
+    const std::string buf = sungAgain(*S, n);
+    if (!buf.empty()) takes::recorded(*S, kVocal, S->addAudioClip(kVocal, buf, 2, "Vocal"), false, 0, 0, "Record");
+  }
+  A.edited(false);
+  A.view().ppb = 34;
+  A.viewChanged();
+}
+// a small melody in the note editor, all of it selected
+const int kMelody[8] = {45, 48, 52, 55, 57, 55, 52, 48};
+void openMelody(Screen& A) {
+  std::vector<song::Song::ENote> m;
+  for (int k = 0; k < 8; ++k) { song::Song::ENote n; n.s = k; n.l = 0.7; n.p = kMelody[k]; n.v = 0.85; m.push_back(n); }
+  A.song()->setClipNotes(clipOf(A, kBass, 0).id, m, false);
+  A.edited(false);
+  A.openPianoRoll(clipOf(A, kBass, 0).id);
+  A.pianoRoll()->selectAll();
+}
+At curveDot(float dx, float dy) {
+  return [=](Screen& A) { const ui::PrCanvas* C = A.pianoRoll()->canvas(); const SkPoint d = C->curveDot(); return inWin(C, d.x() + dx, d.y() + dy); };
+}
+
 // types into the field that has the keyboard, letter by letter
 void type(Act& a, const char* t) {
   for (const char* c = t; *c; ++c) a.run([l = std::string(1, *c)](Screen& A) { A.window()->text({l}); }).wait(0.12);
@@ -292,6 +320,19 @@ const std::vector<Tip>& all() {
        {{kShift}, {0, Key::G}}, kMid, [](Screen& A) { pick(A, {{kGuitar, 1}, {kBass, 1}}); },
        [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.5f, 0.6f)).drag(by(4, 0), 1.4); },
        [](Screen& A) { return is(clipOf(A, kGuitar, 1).start, 20) && is(clipOf(A, kBass, 1).start, 16); }, "clip.tie"},
+      {"clip.lock", "Clips", "Lock a clip", "Right-click a clip, Lock: it can't be moved, cut or deleted by accident. Unlock is in the same place.",
+       {{0, Key::Unknown, "right-click a clip, Lock"}}, kMid, {},
+       [](Act& a) {
+         a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.3).run([](Screen& A) { A.lockSelection(); }).wait(0.8).drag(by(3, 0), 1.2).wait(1.0);
+       },
+       [](Screen& A) { const song::Clip& c = clipOf(A, kGuitar, 0); return is(c.start, 8) && A.song()->held(c.id); }, "clip.lock"},
+      {"take.next", "Clips", "Step through the takes", "Recorded several times over the same place? Select a part and press the keys: the next take plays there.",
+       {{P}, {0, Key::Down}}, kMid, threeTakes,
+       [](Act& a) {
+         a.to(clip(kVocal, 0, 0, 0.5f, 110)).hold(P).drag(moved(170, 0), 1.0, 1).hold(0).wait(0.4);
+         for (int i = 0; i < 2; ++i) a.key(Key::Down, P, [](Screen& A) { A.stepTake(1); }).wait(0.9);
+       },
+       [](Screen& A) { return clips(A, kVocal) >= 3; }, "take.next"},
       {"clip.rotate", "Clips", "Rotate what is in a clip", "Like slipping, but what leaves on one side comes back on the other.",
        {{kShift}, {kAlt}, {P}, {0, Key::Unknown, "drag on a clip"}}, kMid, {},
        [](Act& a) { a.to(clip(kBass, 0, 0.3f, 0.6f)).hold(kShift | kAlt | P).drag(by(2, 0), 1.4).hold(0); },
@@ -442,10 +483,22 @@ const std::vector<Tip>& all() {
        {{P}, {kAlt}, {0, Key::Unknown, "drag a note up or down"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kBass, 0).id); },
        [](Act& a) { a.to(note(2, 0.5f)).hold(P | kAlt).drag(moved(0, 45), 1.3).hold(0); },
        [](Screen& A) { return A.pianoRoll()->notes[2].v < 0.7; }},
-      {"note.arpeggiate", "Notes", "Turn chords into arpeggios", "Shape, Arpeggiate: the chord's notes play one after another. Shuffle, Flam and Speed up are in the same menu.",
+      {"note.arpeggiate", "Notes", "Turn chords into arpeggios", "Shape, Arpeggiate: the chord's notes play one after another. Order, speed and length are in the window.",
        {{0, Key::Unknown, "Shape, then Arpeggiate"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kChords, 0).id); },
        [](Act& a) { a.wait(0.7).run([](Screen& A) { A.pianoRoll()->selectAll(); }).wait(0.3).click(words("Shape")).wait(0.4).click(words("Arpeggiate")).wait(1.2); },
        [](Screen& A) { return A.pianoRoll()->notes.size() > 40; }, "note.arpeggiate"},
+      {"note.shufflePitch", "Notes", "Shuffle the notes", "Shape, Shuffle: the notes keep their places and swap their pitches. Click Pitches again for another order.",
+       {{0, Key::Unknown, "Shape, then Shuffle pitches"}}, kWide, openMelody,
+       [](Act& a) { a.wait(0.7).click(words("Shape")).wait(0.4).click(words("Shuffle pitches")).wait(0.9).click(words("Pitches")).wait(0.9).click(words("Pitches")).wait(0.6); },
+       [](Screen& A) { int was = 0; auto& n = A.pianoRoll()->notes; for (size_t i = 0; i < n.size(); ++i) was += n[i].p == kMelody[i % 8]; return n.size() == 8 && was < 8; }, "note.shufflePitch"},
+      {"note.speed", "Notes", "Let the notes speed up or slow down", "Shape, Speed up: drag the dot of the curve, and the notes get faster or slower towards the end.",
+       {{0, Key::Unknown, "Shape, then Speed up"}}, kWide, openMelody,
+       [](Act& a) { a.wait(0.7).click(words("Shape")).wait(0.4).click(words("Speed up / slow down")).wait(0.6).to(curveDot(0, 0)).drag(moved(60, 30), 1.6).wait(0.5); },
+       [](Screen& A) { auto& n = A.pianoRoll()->notes; return n.size() == 8 && std::fabs(n[4].s - 4) > 0.2; }, "note.speed"},
+      {"note.flam", "Notes", "Flams and grace notes", "Shape, Flam: small soft notes right before each note. How many, how early and how soft is in the window.",
+       {{0, Key::Unknown, "Shape, then Flam"}}, kWide, openMelody,
+       [](Act& a) { a.wait(0.7).click(words("Shape")).wait(0.4).click(words("Flam and grace notes")).wait(0.9).click(words("2 notes")).wait(0.9).click(words("3 notes")).wait(0.6); },
+       [](Screen& A) { return A.pianoRoll()->notes.size() > 24; }, "note.flam"},
       {"song.key", "Notes", "The whole song to another key", "Edit, Song Key: drag the number and every note of the ticked tracks goes along. Drums and audio stay.",
        {{0, Key::Unknown, "drag the number"}}, kWide,
        [](Screen& A) {

@@ -87,6 +87,7 @@ std::string once(song::Song& s, const char* id, const std::function<std::vector<
 
 std::string freeDrums(song::Song& s) { return once(s, "tips-free", [] { return freely(16); }); }
 std::string secondVocal(song::Song& s) { return once(s, "tips-second", [] { return phrases(12, 4, 220, 0.09); }); }
+std::string sungAgain(song::Song& s, int n) { return once(s, n == 1 ? "tips-take-1" : "tips-take-2", [n] { return phrases(12, 4 + 3 * uint32_t(n), 220); }); }
 size_t demoSteps() { return gSteps; }
 
 std::unique_ptr<song::Song> demoSong() {
