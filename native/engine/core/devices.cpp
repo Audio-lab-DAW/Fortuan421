@@ -185,7 +185,7 @@ void registerCoreDevices() {
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
     // ==== end G3 ====
     deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
-    deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal, the glass that breaks when it is hit (dev_obsid.h)
+    deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal Forest, the glass that breaks when it is hit (dev_obsid.h)
     deviceRegistry()["serp"] = mk<serp::Serpent>();       // Serpent, a loop with effects inside it (dev_serp.h)
     });
 }
