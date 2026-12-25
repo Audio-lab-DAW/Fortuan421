@@ -806,16 +806,25 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
 - **Side buttons.** A view that wants them says `sideButtons()`; every other view gets them as the middle button. Many mice send keys of the
   keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
-  press where the pointer's view says `keyIsButton`. Everywhere else it stays a key.
-- **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, their keyboard
-  below. A key held, or clicked in the picture, shows the mouse with that key. A button the computer can't name is clicked in the picture and
-  then pressed once (`mouse.map.<model>`); a press nobody knows asks which button it was. A letter picks a tool up: that is the
-  command's ordinary shortcut.
-- **The mice** (`mice/`). `Host::mice()` says what is plugged in, `mice::modelOf` finds the drawing by USB or Bluetooth number, then by name. The
-  drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); the light and shade are made in `mice.cpp`, the
-  same for all, and painted once into a picture. A Logitech receiver doesn't say which mouse it belongs to: the user chooses.
-- **The keyboard** (`frame/keyboard_pic.{h,cpp}`). `Host::keyboard()` gives the shape (American, European, Japanese) and the letters; the
-  pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what stands on a key.
+  press where the pointer's view says `keyIsButton`, unless a window or menu over that view is open. Everywhere else it stays a key.
+- **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, a row of tools,
+  their keyboard. The pictures are pads: with the pointer over one, any button of the real mouse or any key opens its tools right there.
+  A tool can also be dragged from the row onto a button, a letter (the command's ordinary shortcut) or a modifier (that key and a click);
+  dragged from one button to another it moves, dropped beside everything it is gone. A key held, or clicked in the picture, shows the mouse
+  with that key. A press that no button of the picture sends takes the next free one (`mouse.map.<model or number>`), and its menu can say
+  that it was another one.
+- **Which mouse** (`mouseNow`). `Host::mice()` says what is plugged in; `mice::modelOf` finds the drawing by USB or Bluetooth number, then by
+  name; a trackpad comes last. A Logitech receiver is asked which mouse is its own (`platform/logi_receiver.{h,cpp}`, HID++, only questions,
+  on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain
+  mouse with as many; it is kept for that mouse in `mouse.find.<number>`. There is no drop-down: a list with a search (`frame/pick_list.h`)
+  is behind the "⋯", for mice and for keyboards (Ilja, 25 Dec 2026).
+- **The mice** (`mice/`). The drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); `known.py` adds the
+  numbers of mice in use that have no drawing of their own, each with the one that comes closest. The light and shade are made in
+  `mice.cpp`, the same for all, and painted once into a picture. The Solakaka E9 calls itself "2.4G Wireless mouse" on its dongle and
+  "E9 BT1" on Bluetooth; its thumb keys send the digits 0 to 6 unless its own program changed them.
+- **The keyboard** (`frame/keyboard_pic.{h,cpp}`). `Host::keyboard()` gives the shape (American, European, Japanese), the letters and what the
+  keyboard calls itself; the pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what
+  stands on a key.
 - Test: `fortuan_native_mouse_test --out DIR`.
 
 ## Song key (24 Dec 2026)
