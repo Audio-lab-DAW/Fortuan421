@@ -94,13 +94,20 @@ struct ChainSlot {
         void keep(const float* L, const float* R, int n) {
             for (int i = 0; i < n; i++) { ring[2 * (size_t)w] = L[i]; ring[2 * (size_t)w + 1] = R[i]; w = (w + 1) & (room - 1); }
         }
+        void read(float* L, float* R, int n, int late) const {   // after keep(): what went in, that much later
+            int r = (w - n - std::max(0, std::min(room - n, late))) & (room - 1);
+            for (int i = 0; i < n; i++) { L[i] = ring[2 * (size_t)r]; R[i] = ring[2 * (size_t)r + 1]; r = (r + 1) & (room - 1); }
+        }
         bool mix(float* L, float* R, int n, int late) {   // after keep(); false: all the device's
             if (now == 1.f && goal == 1.f) return false;
-            late = std::max(0, std::min(room - n, late));
-            const float d = (goal - now) / (float)n; int r = (w - n - late) & (room - 1);
+            float x[kMaxBlock], y[kMaxBlock]; read(x, y, n, late); return mix(L, R, x, y, n);
+        }
+        bool mix(float* L, float* R, const float* xL, const float* xR, int n) {
+            if (now == 1.f && goal == 1.f) return false;
+            const float d = (goal - now) / (float)n;
             for (int i = 0; i < n; i++) {
-                const float g = i == n - 1 ? goal : now + d * (float)(i + 1), x = ring[2 * (size_t)r], y = ring[2 * (size_t)r + 1];
-                L[i] = g == 0.f ? x : x + (L[i] - x) * g; R[i] = g == 0.f ? y : y + (R[i] - y) * g; r = (r + 1) & (room - 1);
+                const float g = i == n - 1 ? goal : now + d * (float)(i + 1), x = xL[i], y = xR[i];
+                L[i] = g == 0.f ? x : x + (L[i] - x) * g; R[i] = g == 0.f ? y : y + (R[i] - y) * g;
             }
             now = goal; return true;
         }
@@ -108,14 +115,80 @@ struct ChainSlot {
     Gate gate;
     // The device's Mix (p.omx, 0 to 100 %) for an effect without a dry and wet balance of its own (Chain::blends): what went in, as late
     // as the device is, against what comes out, before its Gain. A number like any other: a dial, a lane and a modulator move it.
-    Gate blend; int omxAt = -1; size_t omxN = (size_t)-1;
-    float blendGoal() {
+    Gate blend;
+    // the numbers the chain reads of any device (Chain::withDefaults); "own": the balance a device has itself
+    enum { kMix, kLow, kHigh, kPart, kOwn, kNums }; int numIs[kNums] = {-1, -1, -1, -1, -1}; size_t numN = (size_t)-1;
+    double num(int k, double rest) {
+        static const char* const key[kNums] = {"omx", "olc", "ohc", "oms", "mix"};
         const Processor& pr = dev->proc();
-        if (omxN != pr.p.v.o.size()) { omxN = pr.p.v.o.size(); omxAt = pr.numIdx("omx"); }
-        if (!pr.numAt(omxAt, "omx")) return 1.f;
-        const double v = pr.numGet(omxAt);
-        return std::isfinite(v) ? (float)(std::max(0.0, std::min(100.0, v)) / 100) : 1.f;
+        if (numN != pr.p.v.o.size()) { numN = pr.p.v.o.size(); for (int i = 0; i < kNums; i++) numIs[i] = pr.numIdx(key[i]); if (numIs[kOwn] < 0) numIs[kOwn] = pr.numIdx("blend"); }
+        if (numIs[k] < 0 || !pr.numAt(numIs[k], k == kOwn && type == "etape" ? "blend" : key[k])) return rest;
+        const double v = pr.numGet(numIs[k]); return std::isfinite(v) ? v : rest;
     }
+    float blendGoal() { return (float)(std::max(0.0, std::min(100.0, num(kMix, 100))) / 100); }
+    // Works on (p.oms): 0 all of it, 1 the middle, 2 the sides, 3 left, 4 right. The device gets that part alone, on both channels, and
+    // the rest goes past it untouched, as late as the device is. A change waits until the device is faded out (process).
+    int part = 0, partWait = 0;
+    int partGoal() { return (int)std::max(0.0, std::min(4.0, std::floor(num(kPart, 0) + .5))); }
+    static void take(int part, const float* L, const float* R, float* oL, float* oR, int n) {
+        for (int i = 0; i < n; i++) oL[i] = oR[i] = part == 1 ? .5f * (L[i] + R[i]) : part == 2 ? .5f * (L[i] - R[i]) : part == 3 ? L[i] : R[i];
+    }
+    static void giveBack(int part, const float* xL, const float* xR, float* L, float* R, int n) {   // x: what went in; L, R: the device's
+        for (int i = 0; i < n; i++) {
+            const float a = xL[i], b = xR[i], v = .5f * (L[i] + R[i]);
+            if (part == 1) { const float side = .5f * (a - b); L[i] = v + side; R[i] = v - side; }
+            else if (part == 2) { const float mid = .5f * (a + b); L[i] = mid + v; R[i] = mid - v; }
+            else if (part == 3) R[i] = b;
+            else L[i] = a;
+        }
+    }
+    // Low cut and High cut of the effect's sound (p.olc, p.ohc, Hz; 20 and 20000 = none), 24 dB an octave. They cut only what the device
+    // gives: past them the untouched sound plays instead, so a bass stays whole under a distortion. Two crossovers (Linkwitz-Riley):
+    // the untouched sound beside it (x: for the Mix and for the part Works on leaves out) takes their turn of phase as well, so
+    // nothing combs. keep: how much of the untouched sound goes on past the cuts (keepsDry), 0 for a reverb that is all wet.
+    struct Cuts {
+        double lf[2] = {0, 0}, amt[2] = {0, 0}, keepAt = 1, z[2][2][4][2] = {}; bool on = false, snap = true;   // [low cut, high cut]; z: [cut][channel][filter][state]
+        static bool wanted(double lo, double hi) { return lo > 20.5 || hi < 19900; }
+        void run(int part, float* L, float* R, float* xL, float* xR, int n, double lo, double hi, double keep, double sr) {
+            const bool want[2] = {lo > 20.5, hi < 19900};
+            const double top = std::min(20000.0, sr * .45), to[2] = {std::log2(std::max(20.0, std::min(top, lo))), std::log2(std::max(20.0, std::min(top, hi)))};
+            if (!on) { on = true; keepAt = keep; for (int k = 0; k < 2; k++) { amt[k] = snap && want[k] ? 1 : 0; lf[k] = to[k]; } }
+            const double step = 1 / (.005 * sr), dk = (keep - keepAt) / n, q = 1.4142135623730951;
+            for (int k = 0; k < 2; k++) {
+                if (!want[k] && amt[k] == 0) continue;
+                if (amt[k] == 0) { lf[k] = to[k]; for (auto& c : z[k]) for (auto& f : c) f[0] = f[1] = 0; }
+                double keepK = keepAt;
+                for (int o = 0; o < n; o += 32) {
+                    const int m = std::min(32, n - o);
+                    if (want[k]) lf[k] += (to[k] - lf[k]) * (1 - std::exp(-m / (.01 * sr)));
+                    const double g = std::tan(3.141592653589793 * std::exp2(lf[k]) / sr), a1 = 1 / (1 + g * (g + q)), a2 = g * a1, a3 = g * a2;
+                    double low, band, high;
+                    auto split = [&](double* st, double v) {
+                        const double v3 = v - st[1], v1 = a1 * st[0] + a2 * v3, v2 = st[1] + a2 * st[0] + a3 * v3;
+                        st[0] = 2 * v1 - st[0]; st[1] = 2 * v2 - st[1]; low = v2; band = v1; high = v - q * v1 - v2;
+                    };
+                    for (int i = o; i < o + m; i++) {
+                        keepK += dk;
+                        amt[k] = want[k] ? std::min(1.0, amt[k] + step) : std::max(0.0, amt[k] - step);
+                        double y[2], past[2], x[2] = {xL[i], xR[i]}; float* const out[2] = {L + i, R + i}; float* const dry[2] = {xL + i, xR + i};
+                        for (int c = 0; c < 2; c++) {
+                            double (*st)[2] = z[k][c];
+                            split(st[0], x[c]); const double turned = x[c] - 2 * q * band; split(st[1], k ? high : low); past[c] = k ? high : low;
+                            split(st[2], *out[c]); split(st[3], k ? low : high); y[c] = k ? low : high;
+                            *dry[c] = (float)(x[c] + amt[k] * (turned - x[c]));
+                        }
+                        if (part) past[0] = past[1] = part == 1 ? .5 * (past[0] + past[1]) : part == 2 ? .5 * (past[0] - past[1]) : past[part - 3];
+                        for (int c = 0; c < 2; c++) *out[c] = (float)(*out[c] + amt[k] * (y[c] + keepK * past[c] - *out[c]));
+                    }
+                }
+                for (auto& c : z[k]) for (auto& f : c) for (double& v : f) if (!std::isfinite(v) || std::fabs(v) < 1e-25) v = 0;
+            }
+            keepAt = keep;
+            if (!want[0] && !want[1] && amt[0] == 0 && amt[1] == 0) on = false;
+        }
+    } cuts;
+    bool adds = false;   // Chain::adds
+    double keepsDry() { return adds ? std::max(0.0, std::min(1.0, 2 - num(kOwn, 0) / 50)) : 1; }
     // How loud the sound goes in and comes out, for the level line at the device (Chain::levels, only on the track in sight): the peak
     // of what comes out, falling by 3 dB a window of 512 frames, and the energy of both over about a second (what the device makes louder).
     struct Level {
@@ -191,7 +264,7 @@ public:
     // fx_defaults.h), so a device given only some knobs plays as the page would show it, never NaN or a crash. Knobs the
     // scene gives (null included) are kept as they are; a device the table does not know gets its settings unchanged.
     // Every device also has a Gain (og, dB) and, when it needs one (blends), a Mix (omx, %): always there as numbers, so that a lane or a
-    // modulator finds them in a device whose song never touched them.
+    // modulator finds them in a device whose song never touched them. An effect has a Low cut, a High cut and Works on too (parts).
     static JValue withDefaults(const std::string& type, const JValue& params) {
         if (params.t != JValue::Object && params.t != JValue::Undefined && params.t != JValue::Null) return params;
         JValue v = params; if (v.t != JValue::Object) { v = JValue(); v.t = JValue::Object; }
@@ -201,12 +274,13 @@ public:
         };
         for (const FxDefault* d = kFxDefaults; d->type; d++) if (type == d->type) need(d->key, d->v);
         need("og", 0); if (blends(type)) need("omx", 100);
+        if (parts(type)) { need("olc", 20); need("ohc", 20000); need("oms", 0); }
         return v;
     }
     // task NB, N4: a device made elsewhere (a VST3 plug-in through plugHooks)
     void addMade(const std::string& type, const JValue& params, std::unique_ptr<Processor> proc) {
         ChainSlot s; s.type = type; s.params = params;
-        for (const char* key : {"og", "omx"})   // the chain's own numbers of a device that is not asked for them (withDefaults)
+        for (const char* key : {"og", "omx", "olc", "ohc", "oms"})   // the chain's own numbers of a device that is not asked for them (withDefaults)
             if (proc->numIdx(key) < 0 && params[key].t == JValue::Number) { if (proc->p.v.t != JValue::Object) { proc->p.v = JValue(); proc->p.v.t = JValue::Object; } proc->p.v.o.emplace_back(key, params[key]); }
         s.dev.reset(new WorkletShell(std::move(proc), ctx_));
         common(s);
@@ -219,9 +293,22 @@ public:
         for (const char* t : k) if (type == t) return true;
         return false;
     }
-    // the line that keeps what goes in, for the Mix (on the loading thread)
+    // the effects that take Low cut, High cut and Works on: all that change the sound (a measuring device does not, Sample Delay moves it in time)
+    static bool parts(const std::string& type) {
+        static const char* const k[] = {"spec", "loud", "tuner", "measure", "sdly"};
+        for (const char* t : k) if (type == t) return false;
+        return true;
+    }
+    // the effects that add a sound of their own to what goes in, so that all wet means none of the untouched sound
+    static bool adds(const std::string& type) {
+        static const char* const k[] = {"bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba"};
+        for (const char* t : k) if (type == t) return true;
+        return addsSound(type);
+    }
+    // the line that keeps what goes in, for the Mix, the cuts and Works on (on the loading thread)
     static void common(ChainSlot& s) {
-        if (!blends(s.type)) return;
+        if (!parts(s.type)) return;
+        s.adds = adds(s.type); s.part = s.partGoal();
         Processor& pr = s.dev->proc();
         int room = 2 * kMaxBlock; const int late = std::max(pr.maxAddedLatency(), pr.lookAhead());
         while (room < ChainSlot::Gate::kRing && room < late + 2 * kMaxBlock) room *= 2;
@@ -254,18 +341,36 @@ public:
             if (s.blend.used) s.blend.keep(L, R, n);
             Difference* const df = dfAt == (int)si ? dfNow : nullptr;
             if (df) df->in(L, R, n, std::max(pr.lookAhead(), pr.addedLatency()));
+            const float *iL = L, *iR = R; float pL[kMaxBlock], pR[kMaxBlock];
+            const int part = s.part;
+            if (part) { ChainSlot::take(part, L, R, pL, pR, n); iL = pL; iR = pR; }
             if (slotNs && si < nSlotNs) {
                 const auto a = std::chrono::steady_clock::now();
-                if (s.rampN) ramped(s, L, R, tL, tR, n); else
-                s.dev->process(L, R, tL, tR, n);
+                if (s.rampN) ramped(s, iL, iR, tL, tR, n); else
+                s.dev->process(iL, iR, tL, tR, n);
                 slotNs[si] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - a).count();
-            } else if (s.rampN) ramped(s, L, R, tL, tR, n);   // task VE3
+            } else if (s.rampN) ramped(s, iL, iR, tL, tR, n);   // task VE3
             else
-            s.dev->process(L, R, tL, tR, n);
-            if (s.wetTap) s.wetMeasure(L, R, tL, tR, n);
+            s.dev->process(iL, iR, tL, tR, n);
+            if (s.wetTap) s.wetMeasure(iL, iR, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
-            if (s.blend.used) { s.blend.goal = s.blendGoal(); if (s.blend.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false; }
+            if (s.blend.used) {
+                const int late = std::max(pr.addedLatency(), pr.lookAhead()), want = s.partGoal();
+                const double lo = s.num(ChainSlot::kLow, 20), hi = s.num(ChainSlot::kHigh, 20000);
+                const bool cuts = s.cuts.on || ChainSlot::Cuts::wanted(lo, hi);
+                if (want != part) s.partWait = late + 1; else if (s.partWait > 0) s.partWait -= n;   // the device still gives the other part's sound that long
+                s.blend.goal = want != part || s.partWait > 0 ? 0.f : s.blendGoal();
+                if (cuts || part || s.blend.now != 1.f || s.blend.goal != 1.f) {
+                    float dL[kMaxBlock], dR[kMaxBlock];
+                    s.blend.read(dL, dR, n, late);
+                    if (cuts) s.cuts.run(part, L, R, dL, dR, n, lo, hi, s.keepsDry(), ctx_.sampleRate);
+                    if (part) ChainSlot::giveBack(part, dL, dR, L, R, n);
+                    if (s.blend.mix(L, R, dL, dR, n) || part) m = false;
+                }
+                s.cuts.snap = false;
+                if (want != part && s.blend.now == 0.f) s.part = want;
+            }
             s.gain(L, R, n);
             if (s.gate.used && s.gate.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false;
             if (heard) watchAdd(watchOut, L, R, n);

@@ -24,13 +24,13 @@ def _read(self):   # the helpers' reader, which keeps the meter lines as well
         with self.cv: self.answers.append(m); self.cv.notify_all()
 g["g"]["EngineBase"]._read = _read
 
-def bounces(name, jobs):
-    """jobs: (scene, automation or None); the left channel of each export's 4 s"""
+def bounces(name, jobs, both=False):
+    """jobs: (scene, automation or None); the left channel of each export's 4 s (both: left and right)"""
     E = engine(name); r = []
     for k, (s, auto) in enumerate(jobs):
         load(E, name, s); p = os.path.join(out, "%s%d.wav" % (name, k))
         a = E.cmd(timeout=60, cmd="bounce", out=p, **{"from": 0}, to=8, tail=0, **({"auto": json.dumps(auto)} if auto else {}))
-        r.append(wav_floats(p)[::2] if a.get("ok") else [])
+        x = wav_floats(p) if a.get("ok") else []; r.append((x[::2], x[1::2]) if both else x[::2])
     E.cmd(cmd="quit"); E.p.wait(10); return r
 def alone(f, file=tone): s = song([f] if f else [], file=file); s["nodes"][1]["vol"] = 0; return s
 def off(a, b): return max((abs(x - y) for x, y in zip(a, b)), default=9) if len(a) == len(b) and a else 9
@@ -58,6 +58,42 @@ def lanes():
     return [(x and abs(20 * math.log10(part(mid(x), 440) / 0.2) - 12) < 0.3, "a lane moves the Gain of a device that never had one", part(mid(x), 440)),
             (y and abs(part(mid(y), 440) - 0.2 * (0.5 + 0.5 * 10 ** (-24 / 20))) < 3e-3, "and its Mix", part(mid(y), 440)),
             (step < 0.2 * 16 * 2 * math.pi * 440 / SR * 1.3, "without steps", step), (len(z) > SR, "a device with a Mix of its own takes the Gain too", len(z))]
+# 440 Hz on the left, 1 kHz on the right, 60 Hz on both: a sound with a middle, sides and a bass
+wide = os.path.join(out, "wide.wav")
+def wide_wav():
+    import struct
+    S = lambda hz, a, i: a * math.sin(2 * math.pi * hz * i / SR); n = 5 * SR
+    d = b"".join(struct.pack("<ff", S(60, .2, i) + S(440, .2, i), S(60, .2, i) + S(1000, .1, i)) for i in range(n))
+    open(wide, "wb").write(b"RIFF" + struct.pack("<I", 36 + len(d)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 3, 2, SR, SR * 8, 8, 32) + b"data" + struct.pack("<I", len(d)) + d)
+wide_wav()
+def cuts():
+    J = [None, fx("g", "drive", drive=60), fx("g", "drive", drive=60, olc=600), fx("g", "util", gain=-24, olc=300), fx("g", "util", gain=-24, ohc=200), fx("g", "util", olc=300, ohc=3000), fx("g", "limit", olc=300, look=5), fx("g", "limit", olc=300, look=5, omx=50),
+         fx("g", "reverb", mix=100), fx("g", "reverb", mix=100, olc=600), fx("g", "reverb", mix=30, olc=600)]
+    dry, dirt, clean, low_, high, idle, lim, halfway, wet, wetcut, some = [mid(x) for x in bounces("cuts", [(alone(f, wide), None) for f in J])]
+    p = lambda x, hz: part(x, hz)
+    return [(p(dirt, 60) > 0.24 and abs(p(clean, 60) - 0.2) < 0.03, "Low cut on a distortion: the bass stays as it was", [p(dirt, 60), p(clean, 60)]),
+            (abs(p(low_, 60) - .2) < 0.005 and p(low_, 440) < 0.08, "Low cut: below it the untouched sound, above it the device's", [p(low_, 60), p(low_, 440)]),
+            (p(high, 60) < 0.02 and abs(p(high, 440) - .2) < 0.02, "High cut: the other way round", [p(high, 60), p(high, 440)]),
+            (max(abs(p(idle, h) - .2) for h in (60, 440)) < 1e-3, "a device that changes nothing: every tone as loud as it was", [p(idle, 60), p(idle, 440)]),
+            (max(abs(p(lim, h) - .2) for h in (60, 440)) < 1e-3 and max(abs(p(halfway, h) - .2) for h in (60, 440)) < 1e-3, "the same with a limiter that waits 5 ms, also at a Mix of 50 %", [p(lim, 440), p(halfway, 440)]),
+            (p(wetcut, 60) < 0.1 * p(wet, 60), "a reverb that is all wet: its bass is cut and the untouched one does not come back", [p(wet, 60), p(wetcut, 60)]),
+            (p(some, 60) > 0.17, "a reverb at 30 %: the bass of the untouched sound stays", p(some, 60))]
+def works_on():
+    G = dict(gain=-24)
+    J = [(alone(None, wide), None)] + [(alone(fx("g", "util", oms=k, **G), wide), None) for k in range(5)] + [(alone(fx("g", "limit", oms=2, look=5), wide), None), (alone(fx("g", "util", oms=2, olc=300, **G), wide), None),
+         (alone(fx("g", "util", **G), wide), [{"n": "a", "k": "fx", "i": 0, "key": "oms", "pts": [0, 0, 0, 3.9, 0, 0, 3.9, 1, 0, 8, 1, 0], "map": [0, 3]}])]
+    R = bounces("workson", J, both=True); q = 10 ** (-24 / 20)
+    M = lambda r: [(x + y) / 2 for x, y in zip(mid(r[0]), mid(r[1]))]
+    S = lambda r: [(x - y) / 2 for x, y in zip(mid(r[0]), mid(r[1]))]
+    dry = R[0]; far = lambda a, b, k=1: max((abs(x - k * y) for x, y in zip(a, b)), default=9)
+    big = lambda x, a, b: max((abs(x[i + 1] - x[i]) for i in range(int(a * SR), int(b * SR))), default=9)
+    e = [[far(M(R[2]), M(dry), q), far(S(R[2]), S(dry))], [far(M(R[3]), M(dry)), far(S(R[3]), S(dry), q)], [far(mid(R[4][0]), mid(dry[0]), q), far(mid(R[4][1]), mid(dry[1]))], [far(mid(R[5][0]), mid(dry[0])), far(mid(R[5][1]), mid(dry[1]), q)]]
+    r = [(max(e[k]) < 2e-4, "Works on: " + w, e[k]) for k, w in enumerate(("the middle alone", "the sides alone", "the left alone", "the right alone"))]
+    r.append((far(mid(R[1][0]), mid(dry[0]), q) < 2e-4, "all of it, as without", far(mid(R[1][0]), mid(dry[0]), q)))
+    r.append((max(far(mid(R[6][0]), mid(dry[0])), far(mid(R[6][1]), mid(dry[1]))) < 2e-3, "a limiter on the sides: the middle waits for it, nothing smears", far(mid(R[6][0]), mid(dry[0]))))
+    c = R[7]; r.append((abs(part(M(c), 60) - .2) < 1e-3 and abs(part(S(c), 440) - .1) > .06 and abs(part(M(c), 440) - .1) < 1e-3, "with a Low cut as well: the middle keeps its sound", [part(M(c), 60), part(S(c), 440), part(M(c), 440)]))
+    x = R[8][1]; r.append((x and rms(x[int(3 * SR):int(3.5 * SR)]) > 5 * rms(x[int(1 * SR):int(1.5 * SR)]) and big(x, 1.8, 2.2) < 2 * big(dry[1], 1.8, 2.2), "changed while it plays, without a click", [big(x, 1.8, 2.2), big(dry[1], 1.8, 2.2)]))
+    return r
 def levels():
     E = engine("levels")
     s = song([fx("g", "util", gain=-6.0206), fx("h", "util", gain=6.0206, og=6.0206)], [fx("other", "util")], [fx("m", "util", gain=-6.0206)])
@@ -77,7 +113,7 @@ def levels():
     E.cmd(cmd="levels", n=""); time.sleep(0.2); d = take(0.4); r.append((not d, "none in sight: nothing is measured", sorted(d)))
     E.cmd(cmd="stop"); E.cmd(cmd="quit"); E.p.wait(10); return r
 
-jobs = [mixes, late, lanes, levels]
+jobs = [mixes, late, lanes, cuts, works_on, levels]
 with ThreadPoolExecutor(3) as ex:
     for r in ex.map(lambda f: f(), jobs):
         for ok, what, extra in r: check(ok, what, extra)
