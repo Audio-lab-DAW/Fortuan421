@@ -442,6 +442,20 @@ def _snps():
     return out
 P["snps"] = _snps()
 
+# group Ringing and feedback
+def _ceiba():
+    out, d = [S("M30 56H74", 1, GHOST)], {}
+    def grow(x, y, a, ln, lv):
+        x2, y2 = x + math.sin(a) * ln * 1.25, y - math.cos(a) * ln
+        d.setdefault(lv, []).append(f"M{n(x)} {n(y)}L{n(x2)} {n(y2)}")
+        if lv < 4:
+            for s in (-1, 1): grow(x2, y2, a * .8 + s * (.62 - .06 * lv), ln * .72, lv + 1)
+    grow(52, 56, 0, 17, 0)
+    for lv, v in d.items(): out.append(S("".join(v), 3.4 * .68 ** lv, C, 1 if lv != 2 else .7))
+    out += [D(22, 9, 1.8, INK), D(52, 5, 1.8, INK), D(80, 12, 1.8, INK)]
+    return out
+P["ceiba"] = _ceiba()
+
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
 def lf(d, col=0, a=1.0): return (0, col, a, 0, d)
@@ -526,6 +540,8 @@ L = {
     "nlfo": [ls("M3 12c1.8-7.5 4.4-7.5 6.2 0s4.4 7.5 6.2 0", 2.6), ld(19.5, 12, 2.2, 1)],
     "sing": [lf("M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z"), ls("M6 11a6 6 0 0 0 12 0M12 17v4", 2.2)],
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
+    # group Ringing and feedback
+    "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

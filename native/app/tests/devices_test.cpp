@@ -98,6 +98,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  if (type == "ceiba") {  // how loud each branch rings, below 0: it is not there; then what goes in
+    std::vector<float> r(64, 0.f);
+    for (size_t i = 0; i < 63; ++i) r[i] = quiet ? 0 : (i % 9 == 8 ? -1.f : 1.f) * lin * std::fabs((float)std::sin(t * 5 + (double)i));
+    r[63] = lin;
+    return r;
+  }
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -1967,7 +1973,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 32 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown >= 33 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

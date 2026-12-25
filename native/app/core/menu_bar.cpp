@@ -238,6 +238,7 @@ const BarLine kBar[] = {
     item("Lattice", "fx.latt.add"),
     item("Prism", "fx.prism.add"),
     item("Synapse", "fx.snps.add"),
+    item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     line(),
     item("Device from a File…", "device.import"),
     end(),
