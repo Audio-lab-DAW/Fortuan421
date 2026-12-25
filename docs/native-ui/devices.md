@@ -172,6 +172,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (four or eight flights at once, `Pack`), shared by the sound and the picture, which draws the flight from the same start places. The leash
   pulls every cycle back with a crossfade that is a function of the note's phase, never of the sample grid: that keeps it clean. `drRead` tells the
   loudness, path, turns, heat, place and the state one cycle began with. The ear (View) goes round by the bottom of the picture.
+  **Throat** (`thrt`, `native/instruments/thrt.cpp`; the effect of the same type is `native/engine/core/dev_thrt.h`): the wave in a tube of 44 or 88
+  pieces (`tract.h`, with the clock of its own that makes every length exact), the folds (`glottis.h`), words and the weight of the tongue
+  (`mouth_words.h`), a singer's mouth read from their sound (`singer_ear.h`, used by the effect; the singer's track is its Sidechain). The picture of
+  both is `throatPaint`: it draws the widths of the tube that sounds. `drRead` tells the loudness, front, open, lips, tip, nose, squeeze, size, note and
+  voice; the effect also whether it copies.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.

@@ -112,6 +112,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 8; ++i) r[i] = quiet ? -100.f : -10 - 30 * std::fabs((float)std::sin(t * 7 + (double)i));
     return r;
   }
+  if (type == "thrt") return {quiet ? 0.f : .2f * (1 - w), w, 1 - w, .5f, 0, 0, 0, 17, 0, 1, 0};  // how loud, then the mouth: tongue, lips, tip, nose, squeeze, size
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -253,7 +254,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 46 && n == 2033, "instrument presets: 2033 in 46 instruments");
+  check(with == 47 && n == 2057, "instrument presets: 2057 in 47 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
