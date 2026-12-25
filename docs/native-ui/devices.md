@@ -643,6 +643,14 @@ device goes to another track.
 - Ducker window: `devices/duck.{h,cpp}` (`DuckWindow`, `DuckGraph`), opened with `DevicesDock::openDuck(track id, device id)` from the device's Window button or its right-click menu. It changes the song through the device's own host, so dials, automation and undo are the same as in the device. The live picture reads `Engine::deviceReports`; only Duckers on screen are asked for (`reportIds`), and it rests when the song stops. Spectral and "Only this band" are in `native/engine/core/dev_nb.h`, checked by `alduckcheck`. Swap writes two tracks as one undo step (`Song::setEffects`).
 - Play: the engine starts on its own thread, so `ArrangeScreen::tick` keeps going after `play()` until it has started (`fStarting`). Before, the playhead, clock and meters could stand still while the song sounded.
 
+## Spectrum devices (25 Dec 2026: Talavera; Chimera and Dune follow)
+
+- Shared in the engine: `core/spectral_kit.h` (bands that follow the ear, the same at every rate; a finder of hits that works while the sound passes; `sized()` for windows that last as long at every rate). Their catalog entries, presets and Talavera's sets are made by `tools/native-lab/creative_spectrum.py`; it replaces its own entries only and can be run again.
+- **Talavera** (`tala`, `core/dev_tala.h`, picture `fx_pics_tala.cpp`): lays the sound again out of short pieces of other sounds. The head of the file says how a tile is chosen, joined and levelled, and what that was compared with. Its sets are presets of our own instruments (`tala_sets.inc`), played once at 48 kHz when the first Talavera with that set is made (0.1 to 1 s, on the loading thread), judged there and brought to the song's rate, so every rate picks the same tiles. A new set: a line in `SETS` and a choice in `talavera()`.
+- Its tiles can also be **My sounds** (`p.own`: ids of the song's sounds with commas between; `Song::sceneFrom` adds their files as `p.sfiles`, `scene_load.h` joins them and hands them over with `Processor::giveSound`), **Another track** (the sidechain row, `p.sc.src`) or **Its own past** (the last 20 seconds). Until there is a tile the sound itself passes.
+- `src` of Talavera says where its notes come from (`songNotesFx`). The sidechain code, which writes a track into `src` for older devices, leaves it alone for all of these.
+- It is late by 55 ms (Response "Quick": 32 ms) and says so with `lookAhead()`.
+
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).
 
