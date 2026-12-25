@@ -561,8 +561,8 @@ int main(int argc, char** argv) {
       };
       auto key = [&](Key k, bool repeat = false) { KeyEvent e; e.key = k; e.repeat = repeat; app->key(e); };
       auto tap = [&](Key k) { key(k); settle(0.25); };
-      auto spot = [&](dev::PresetWheel::Part q, int rel = 0, int col = 0) {
-        const SkRect w = wheel()->winRect(), r = wheel()->rect(q, rel, col);
+      auto spot = [&](dev::PresetWheel::Part q, int rel = 0) {
+        const SkRect w = wheel()->winRect(), r = wheel()->rect(q, rel);
         return SkPoint{w.left() + r.centerX() * wheel()->winScale(), w.top() + r.centerY() * wheel()->winScale()};
       };
       const SkPoint beside{8, 8};  // a place in the window where the picker has nothing
@@ -617,45 +617,32 @@ int main(int argc, char** argv) {
         check(wheel() && wheel()->highlighted() == p0, n + "a click opens it on the playing preset");
         if (!wheel()) continue;
         png("wheel-" + id + ".png");
+        {  // Ilja, 25 Dec 2026: "still see most of the device"
+          const SkRect b = wheel()->rect(dev::PresetWheel::Board).makeOffset(wheel()->winRect().left(), wheel()->winRect().top()), d = panel()->winRect();
+          check(!SkRect::Intersects(b, d) && b.top() >= 0 && b.left() >= 0 && b.right() <= W, n + "it stands beside the device, nothing of it is covered (" + std::to_string((int)b.width()) + " x " + std::to_string((int)b.height()) + ")");
+        }
         roll(-1, 0);
         check(wheel()->highlighted() != p0 && now() == p0, n + "the mouse wheel only browses");
-        // the look (Ilja, 23 Dec 2026): more presets and more groups in sight than the old box of seven rows and three names
-        check(wheel()->rowsAbove() + wheel()->rowsBelow() + 1 > 7, n + "room for more than seven presets (" + std::to_string(wheel()->rowsAbove()) + " above, " +
-              std::to_string(wheel()->rowsBelow()) + " below)");
+        const int n0 = [&] { for (auto& g : panel()->presetGroups()) if (g.name == wheel()->group()) return (int)g.at.size(); return 0; }();
+        check(wheel()->rows() >= std::min(n0, 7), n + "at least seven presets in sight (" + std::to_string(wheel()->rows()) + " rows)");
         const std::string g0 = wheel()->group();
         const auto all = panel()->presetGroups();
         const int gn = (int)all.size();
         const bool groups = gn > 1;
         auto groupNow = [&] { for (int i = 0; i < gn; ++i) if (all[(size_t)i].name == wheel()->group()) return i; return -1; };
         if (groups) {
-          check(wheel()->columnsLeft() + wheel()->columnsRight() >= std::min(gn - 1, 3), n + "the other groups stand beside the list (" +
-                std::to_string(wheel()->columnsLeft()) + " left, " + std::to_string(wheel()->columnsRight()) + " right of " + std::to_string(gn) + ")");
-          // a tab: the drum turns there group by group and loads nothing
+          bool all1 = true;
+          for (int i = 0; i < gn; ++i) all1 &= !wheel()->rect(dev::PresetWheel::Tab, i).isEmpty() && wheel()->rect(dev::PresetWheel::Board).contains(wheel()->rect(dev::PresetWheel::Tab, i));
+          check(all1, n + "the names of all " + std::to_string(gn) + " groups are in sight");
+          // a group's name: its presets, nothing loaded
           const int from = groupNow(), aim = (from + std::min(3, gn / 2)) % gn;
-          app->pointer({PointerEvent::Move, spot(dev::PresetWheel::Tab, aim).x(), spot(dev::PresetWheel::Tab, aim).y()});
-          app->pointer({PointerEvent::Down, spot(dev::PresetWheel::Tab, aim).x(), spot(dev::PresetWheel::Tab, aim).y(), 0, 1, 0});
-          app->pointer({PointerEvent::Up, spot(dev::PresetWheel::Tab, aim).x(), spot(dev::PresetWheel::Tab, aim).y(), 0, 1, 0});
-          settle(0.03);
-          const int first = groupNow();
-          if (std::min(3, gn / 2) > 1) check(wheel()->gliding() && first != aim && first != from, n + "a click on a tab starts turning, one group at a time (" + std::to_string(from) + " > " + std::to_string(first) + " > " + std::to_string(aim) + ")");
-          settle(0.6);
-          check(!wheel()->gliding() && groupNow() == aim && now() == p0, n + "and rests on that group, nothing loaded");
+          click(spot(dev::PresetWheel::Tab, aim));
+          check(groupNow() == aim && now() == p0, n + "a click on a group's name shows its presets, nothing loaded");
           png("wheel-" + id + "-tab.png");
-          // a column beside the list does the same
-          const int side = wheel()->columnsRight() ? 1 : -1;
-          click(spot(dev::PresetWheel::Group, side));
-          settle(0.3);
-          check(groupNow() == ((aim + side) % gn + gn) % gn && now() == p0, n + "a click on a column turns to its group and only browses");
           roll(-1, kShift);
-          check(now() == p0, n + "Shift and the wheel only browse");
-          // a key while it turns: it is there at once, then the key counts
-          const int back = groupNow(), goal = (back + std::min(3, gn / 2)) % gn;
-          app->pointer({PointerEvent::Move, spot(dev::PresetWheel::Tab, goal).x(), spot(dev::PresetWheel::Tab, goal).y()});
-          app->pointer({PointerEvent::Down, spot(dev::PresetWheel::Tab, goal).x(), spot(dev::PresetWheel::Tab, goal).y(), 0, 1, 0});
-          app->pointer({PointerEvent::Up, spot(dev::PresetWheel::Tab, goal).x(), spot(dev::PresetWheel::Tab, goal).y(), 0, 1, 0});
-          settle(0.02);
-          roll(-1, 0);
-          check(!wheel()->gliding() && groupNow() == goal && now() == p0, n + "the mouse wheel during a turn: there at once (" + std::to_string(groupNow()) + " for " + std::to_string(goal) + ")");
+          check(groupNow() == (aim + 1) % gn && now() == p0, n + "Shift and the wheel only browse");
+          { const SkRect b = wheel()->rect(dev::PresetWheel::Save); const int was = groupNow(); click({wheel()->winRect().left() + b.right() + 40 * wheel()->winScale(), wheel()->winRect().top() + b.centerY()});
+            check(wheel() && groupNow() == was && now() == p0, n + "a click between its parts does nothing"); }
         }
         check(device() == d0 && S->history().undoSteps().size() == u0, n + "browsing leaves the song alone");
         tap(Key::Down);
@@ -712,19 +699,6 @@ int main(int argc, char** argv) {
         check(wheel() && p3 != p0, n + "a click on a row loads it, the wheel stays");
         click(spot(dev::PresetWheel::Row));
         check(!wheel() && now() == p3, n + "a click on the middle row closes it (" + std::to_string(p3) + " > " + std::to_string(now()) + (wheel() ? ", open)" : ")"));
-        if (groups) {  // a preset of another group, clicked in its column: the drum turns there and that one plays
-          click(box());
-          const int col = wheel()->columnsRight() ? 1 : -1;
-          const int there = ((groupNow() + col) % gn + gn) % gn;
-          if (all[(size_t)there].at.size() > 1) {
-            click(spot(dev::PresetWheel::Row, 1, col));
-            settle(0.4);
-            check(wheel() && groupNow() == there && now() == all[(size_t)there].at[1] && wheel()->highlighted() == now(), n + "a preset in a column beside: there, and it plays (" + std::to_string(now()) + ")");
-          }
-          key(Key::Escape);
-          settle(0.4);
-          check(!wheel() && now() == p3, n + "Esc brings back what played before that");
-        }
         A->undo();
         settle(0.4);
         check(device() == d0, n + "one undo brings the old sound back");
@@ -761,7 +735,7 @@ int main(int argc, char** argv) {
         tap(Key::Escape);
         check(device() == d2 && now() < 0, n + "Esc brings the own settings back");
       }
-      {  // Settings > Look > Preset picker: smaller, without columns, marks, softness and bounce; its gear leads there
+      {  // Settings > Look > Preset picker: smaller, without the glide; its gear leads there
         const std::string n = "wheel settings: ";
         on = 0;
         A->selectTrack(0);
@@ -820,30 +794,27 @@ int main(int argc, char** argv) {
         };
         const dev::PickerLook was = dev::pickerLook;
         reopen();
-        const int full = wheel()->rowsAbove() + wheel()->rowsBelow(), colsFull = wheel()->columnsLeft() + wheel()->columnsRight();
+        const int full = wheel()->rows();
         const float cardFull = wheel()->rect(dev::PresetWheel::Row).width();
         dev::pickerLook.compact = true;
         reopen();
-        check(wheel()->rect(dev::PresetWheel::Row).width() < cardFull * 0.9f && wheel()->rowsAbove() + wheel()->rowsBelow() <= std::min(full, 14) &&
-              wheel()->columnsLeft() <= 2 && wheel()->columnsRight() <= 2, n + "Compact is smaller and shows less");
+        check(wheel()->rect(dev::PresetWheel::Row).width() < cardFull * 0.95f && wheel()->rows() <= std::min(full, 7), n + "Compact is smaller and shows less");
         png("wheel-compact.png");
         const int p0 = D->chain()->panel("inst")->presetIndex();
         tap(Key::Down);
         check(D->chain()->panel("inst")->presetIndex() != p0, n + "Compact plays the presets all the same");
         dev::pickerLook = was;
-        dev::pickerLook.columns = dev::pickerLook.ticks = dev::pickerLook.soft = dev::pickerLook.bounce = false;
-        dev::pickerLook.dim = 0.2f;
+        dev::pickerLook.bounce = false;
         reopen();
-        check(wheel()->columnsLeft() + wheel()->columnsRight() == 0 && (colsFull > 0 || D->chain()->panel("inst")->presetGroups().size() < 2), n + "without the columns only the list and the tabs stand");
         const int p1 = D->chain()->panel("inst")->presetIndex();
         key(Key::Down);
         settle(0.02);
-        check(D->chain()->panel("inst")->presetIndex() != p1, n + "without the bounce a step is there at once");
-        png("wheel-plain.png");
+        check(D->chain()->panel("inst")->presetIndex() != p1 && wheel()->slide() == 0, n + "without the glide a step is there at once");
+        png("wheel-at-once.png");
         dev::pickerLook = was;
         reopen();
         {
-          double rowMs, rowShare, groupMs, groupShare, plainRow, plainGroup, appMs, restMs, share;
+          double rowMs, rowShare, groupMs, groupShare, appMs, restMs, share;
           A->togglePlay();  // the song rests: only the picker draws
           settle(3.0);      // (the instrument's picture and the spectrum come to rest)
           app->pointer({PointerEvent::Move, spot(dev::PresetWheel::Row).x(), spot(dev::PresetWheel::Row).y()});
@@ -851,20 +822,39 @@ int main(int argc, char** argv) {
           const int restOpen = frames(30, restMs, share);
           turnBy(0, rowMs, rowShare);
           turnBy(kShift, groupMs, groupShare);
-          check(rowShare < 0.4, n + "a step of the list redraws only the strip it stands in (" + std::to_string((int)(rowShare * 100)) + " % of the window)");
-          dev::pickerLook.soft = false;
-          reopen();
-          app->pointer({PointerEvent::Move, spot(dev::PresetWheel::Row).x(), spot(dev::PresetWheel::Row).y()});
-          settle(0.3);
-          turnBy(0, plainRow, share);
-          turnBy(kShift, plainGroup, share);
+          check(rowShare < 0.4, n + "a step redraws only the picker (" + std::to_string((int)(rowShare * 100)) + " % of the window)");
+          // a step after a rest (Ilja, 25 Dec 2026): short, seen from its start, straight to its place and not past it
+          {
+            settle(1.0);
+            const SkPoint at = spot(dev::PresetWheel::Row);
+            ScrollEvent w;
+            w.x = at.x(); w.y = at.y(); w.dy = -1;
+            app->scroll(w);
+            std::string way;
+            float last = 1e9f, first = 0;
+            bool straight = true;
+            int moving = 0;
+            for (int i = 0; i < 14; ++i) {
+              double m, sh;
+              frames(1, m, sh);
+              const float v = wheel()->slide();
+              if (!i) first = v;
+              straight &= v >= 0 && v <= last;
+              last = v;
+              moving += v > 0;
+              char t[16];
+              std::snprintf(t, sizeof t, " %.2f", v);
+              way += t;
+            }
+            check(first > 0.3f && straight && last == 0 && moving <= 6, n + "a step goes straight to its place (" + way + " )");
+          }
           key(Key::Escape);
           settle(0.5);
           const int restClosed = frames(30, restMs, share);
           check(restOpen <= restClosed, n + "at rest it draws nothing of its own (" + std::to_string(restOpen) + " frames in half a second, " + std::to_string(restClosed) + " without it)");
           frames(8, appMs, share, [&] { app->ui().invalidateAll(); });
-          std::printf("     preset picker (drawn by the processor, 1440 x 900): a step of the list %.1f ms a frame over %d %% of the window, a step of the groups %.1f ms over %d %%; "
-                      "without the soft focus %.1f and %.1f ms; the whole window without the picker %.1f ms\n", rowMs, (int)(rowShare * 100), groupMs, (int)(groupShare * 100), plainRow, plainGroup, appMs);
+          std::printf("     preset picker (drawn by the processor, 1440 x 900): a step of the list %.1f ms a frame over %d %% of the window, another group %.1f ms over %d %%; "
+                      "the whole window without the picker %.1f ms\n", rowMs, (int)(rowShare * 100), groupMs, (int)(groupShare * 100), appMs);
           dev::pickerLook = was;
           reopen();
           A->togglePlay();

@@ -78,7 +78,7 @@ SkRect cell(SkSize z, int pad) {  // the first pad is at the bottom left
   return SkRect::MakeXYWH(gap + (pad % 4) * (w + gap), gap + (3 - pad / 4) * (h + gap), w, h);
 }
 SkRect muteBox(const SkRect& c) { return SkRect::MakeXYWH(c.right() - 20, c.bottom() - 19, 16, 15); }
-SkRect swapBox(const SkRect& c) { return SkRect::MakeXYWH(c.right() - 38, c.bottom() - 19, 16, 15); }  // left of the M
+SkRect swapBox(const SkRect& c) { return SkRect::MakeXYWH(c.right() - 50, c.bottom() - 19, 28, 15); }  // left of the M: an arrow, the two waves, an arrow
 }  // namespace
 
 const Type& typeOf(const std::string& id) {
@@ -205,7 +205,7 @@ int hitPart(SkSize z, SkPoint p, int& part) {
     const SkRect r = cell(z, i);
     if (!r.contains(p.x(), p.y())) continue;
     if (muteBox(r).makeOutset(2, 2).contains(p.x(), p.y())) part = 1;
-    else if (swapBox(r).makeOutset(1, 2).contains(p.x(), p.y())) part = 2;
+    else if (const SkRect w = swapBox(r).makeOutset(1, 2); w.contains(p.x(), p.y())) part = p.x() < w.left() + 10 ? 3 : 2;
     return i;
   }
   return -1;
@@ -234,6 +234,19 @@ void drawSimilar(SkCanvas* c, SkRect r, SkColor ink, float width) {
     b.cubicTo(r.left() + w * 0.6f, y + a * 1.6f, r.left() + w * 0.75f, y + a * 1.6f, r.right(), y - a * 0.4f);
     c->drawPath(b.detach(), p);
   }
+}
+
+void drawChevron(SkCanvas* c, SkPoint at, int dir, SkColor ink, float width) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(width);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  p.setStrokeJoin(SkPaint::kRound_Join);
+  p.setColor(ink);
+  SkPathBuilder b;
+  b.moveTo(at.x() - 1.3f * dir, at.y() - 2.8f).lineTo(at.x() + 1.3f * dir, at.y()).lineTo(at.x() - 1.3f * dir, at.y() + 2.8f);
+  c->drawPath(b.detach(), p);
 }
 
 void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
@@ -282,6 +295,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
       if (i == hover) {
         f.setColor(flatPage(0xff454854));
         c->drawRRect(cornered(w, 3), f);
+        for (const int s : {-1, 1}) drawChevron(c, {w.centerX() + s * 10.f, w.centerY()}, s, flatPage(0xffd5d8e0), 1.1f);
       }
       if (locked) {
         const SkColor ink = withAlpha(flatPage(0xffd5d8e0), i == hover ? 1.f : .55f);
@@ -294,7 +308,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
         SkPathBuilder sh;
         sh.addArc(SkRect::MakeXYWH(w.centerX() - 2.2f, w.centerY() - 4.6f, 4.4f, 6), 180, 180);
         c->drawPath(sh.detach(), l);
-      } else drawSimilar(c, w.makeInset(3.5f, 3.5f), flatPage(0xffd5d8e0), 1.3f);
+      } else drawSimilar(c, w.makeInset(9.5f, 3.5f), flatPage(0xffd5d8e0), 1.3f);
     }
   }
 }
