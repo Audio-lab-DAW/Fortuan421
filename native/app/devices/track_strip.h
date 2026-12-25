@@ -170,6 +170,7 @@ class TrackStrip : public ui::View {
   double fLampAt = -1;
   ui::MeterView* fMeter = nullptr;
   ui::MeterView* fRed = nullptr;
+  float fReduction = 0;  // dB, what the bar was last told
   StereoFan* fFan = nullptr;
   ui::View* fField = nullptr;
 };

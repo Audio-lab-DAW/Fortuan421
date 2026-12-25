@@ -404,7 +404,11 @@ void TrackStrip::setCovered(bool on) {
   fCovered = on;
   place();
 }
-void TrackStrip::setReduction(float dB) { if (!fRed->hidden()) fRed->setLevel(std::sqrt(std::clamp(dB / 24, 0.f, 1.f))); }
+void TrackStrip::setReduction(float dB) {  // comes with every frame: only a new value moves the bar, or it would ask for the next frame for ever
+  if (fRed->hidden() || dB == fReduction) return;
+  fReduction = dB;
+  fRed->setLevel(std::sqrt(std::clamp(dB / 24, 0.f, 1.f)));
+}
 
 void TrackStrip::setLoudness(float lufs, float target, float range) {
   if (std::fabs(lufs - fLufs) < 0.05f && target == fTarget && std::fabs(range - fRange) < 0.05f) return;
