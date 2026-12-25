@@ -1481,6 +1481,31 @@ int main(int argc, char** argv) {
       check(notesOf("", kE) == "2906 4 " && notesOf("", "none") == "4095 -1 ", ("Song notes: the song's key, or every note without one (" + notesOf("", kE) + ")").c_str());
       check(notesOf(R"("src":"scale","root":"2","scale":"minor pentatonic")", kE) == "677 2 " && notesOf(R"("src":"off")", kE) == "4095 -1 ", "Song notes: an own scale; any note");
       check(notesOf(R"("src":"chords")", kE) == "2906 4 " + steps(kc.get("tl")) && notesOf(R"("src":"track","srcT":"n")", kE) == "2906 4 " + steps(kt.get("tl")), "Song notes: the chord lane and a track, as Keystone has them");
+      {  // the key led by the chords: the key without what rubs, the chord above it; the gap in the lane stays a gap
+        const fm::Value lane = kc.get("tl");
+        std::string want;
+        for (size_t i = 0; i + 1 < lane.size(); i += 2) {
+          const int m = (int)lane.at(i + 1).num(), rubs = ((m << 1 | m >> 11) & 4095) & ~m;
+          want += (i ? "," : "") + std::to_string((int)lane.at(i).num()) + "," + std::to_string(m ? (m | (2906 & ~rubs)) | m << 12 : 0);
+        }
+        check(notesOf(R"("src":"fit")", kE) == "2906 4 " + want, "Song notes: the key led by the chord lane (" + want + ")");
+      }
+      {  // no chord lane: the chords the other tracks play (a pad A minor, F; a bass G alone, B D above it are the key's; then nobody), the drums and the track itself not heard
+        fm::Value S;
+        std::string e;
+        fm::json::read(R"({"bpm":120,"prKey":{"root":9,"scale":"minor"},"tracks":[
+            {"id":"m","name":"Colony","kind":"inst","vol":1,"inst":{"preset":"pluck"},"fx":[{"id":"w1","type":"colny","on":true,"p":{"src":"fit"}}],"clips":[{"id":"c0","start":0,"len":16,"off":0,"notes":[{"p":61,"s":0,"l":16}]}]},
+            {"id":"d","name":"Drums","kind":"inst","vol":1,"inst":{"preset":"drums"},"clips":[{"id":"c1","start":0,"len":16,"off":0,"notes":[{"p":37,"s":0,"l":16}]}]},
+            {"id":"p","name":"Pad","kind":"inst","vol":1,"inst":{"preset":"pad"},"clips":[{"id":"c2","start":0,"len":8,"off":0,"notes":[{"p":57,"s":0,"l":4},{"p":60,"s":0,"l":4},{"p":64,"s":0,"l":4},{"p":53,"s":4,"l":4},{"p":57,"s":4,"l":4},{"p":60,"s":4,"l":4}]}]},
+            {"id":"b","name":"Bass","kind":"inst","vol":1,"inst":{"preset":"sbass"},"clips":[{"id":"c3","start":8,"len":4,"off":0,"notes":[{"p":31,"s":0,"l":4}]}]}]})", S, e);
+        const fm::Value sc = fm::scene::build(S), no = sc.get("nodes");
+        std::string got;
+        for (size_t i = 0; i < no.size(); ++i) if (no.at(i).get("id").str() == "m") {
+          const fm::Value l = no.at(i).get("fx").at(0).get("p").get("tl");
+          for (size_t k = 0; k + 1 < l.size(); k += 2) got += std::to_string((int)l.at(k).num()) + ":" + std::to_string((int)l.at(k + 1).num() >> 12) + " ";
+        }
+        check(got == "0:529 4:545 8:2180 12:0 ", "Song notes: without a chord lane the chords come from what the other tracks play (" + got + ")");
+      }
       // Tide's bands and Tide Notes' melody get the same notes from the song
       for (const char* type : {"tide", "ntide"}) {
         const DeviceDef* wd = Catalog::get().fx(type);

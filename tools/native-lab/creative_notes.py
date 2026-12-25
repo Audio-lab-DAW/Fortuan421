@@ -17,8 +17,11 @@ def check(k, l, on=False): return {'chk': True, 'k': k, 'l': l, 'o': [], **({'de
 ROOTS = [(str(i), n) for i, n in enumerate(['C', 'C\u266f', 'D', 'D\u266f', 'E', 'F', 'F\u266f', 'G', 'G\u266f', 'A', 'A\u266f', 'B'])]
 SCALES = [(s, s[0].upper() + s[1:]) for s in ('major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic minor', 'melodic minor', 'major pentatonic', 'minor pentatonic', 'blues', 'whole tone')]
 # which notes a device may use: core/song_notes.h, model/scene.h songNotesFx
-KEY = [pick('src', 'Notes from', [('song', 'Song key'), ('scale', 'Own scale'), ('chords', 'Chord lane'), ('track', 'MIDI track'), ('off', 'Any note')]),
+KEY = [pick('src', 'Notes from', [('song', 'Song key'), ('fit', 'Key and chords'), ('scale', 'Own scale'), ('chords', 'Chord lane'), ('track', 'MIDI track'), ('off', 'Any note')]),
        pick('root', 'Root', ROOTS), pick('scale', 'Scale', SCALES), pick('srcT', 'Track', [('', 'Pick a track')])]
+
+
+LED = [pick('src', KEY[0]['l'], KEY[0]['o'], 'fit')] + KEY[1:]   # for a device whose first sound follows the chords
 
 
 def device(type, name, desc, p, sel, presets, lists=None):
@@ -71,11 +74,11 @@ CANON = device(
      ('close', 'Rounds|Close behind, 1/8', heads(('1', 12, 55, 'fwd', '1/8'))),
      ('dot', 'Rounds|Dotted chase', heads(('1', 7, 60, 'fwd', '1/8 dotted'), ('1', 12, 45, 'fwd', '1/4 dotted'))),
      ('crab', 'Mirror|Crab: there and back', heads(('1', 12, 65, 'back'))),
-     ('mirror', 'Mirror|Upside down', heads(('1', 0, 70, 'fwd', 'off', True))),
-     ('table', 'Mirror|Backward and upside down', heads(('1', 0, 65, 'back', 'off', True), ('1/2', -12, 80))),
+     ('answer', 'Mirror|Mirrored, a bar later', heads(('1', 0, 65, 'fwd', '1 bar', True), src='fit')),
+     ('below', 'Mirror|Slow mirror below', heads(('1/2', -12, 75, 'fwd', 'off', True), src='fit')),
      ('phase', 'Drift|Two pianos drifting', heads(('1', 0, 95), drift=1)),
      ('phase3', 'Drift|Slow drift of three', heads(('1', 0, 80), ('1', 12, 60), drift=0.4, gate=70)),
-     ('three4', 'Rhythm|Three against four', heads(('3/4', -12, 80), ('3/2', 12, 50), gate=70)),
+     ('three', 'Rhythm|A slow three below', heads(('3/4', -12, 75), src='fit', gate=60)),
      ('clock', 'Rhythm|Clockwork', heads(('2', 12, 55), ('3', 19, 40), ('1/2', -12, 85), gate=45)),
      ('arp', 'Rhythm|Four times as fast', heads(('4', 12, 50), gate=60)),
      ('cloud', 'Space|Long shadows', heads(('1/4', 0, 60), ('1/3', 7, 50), ('1/2', 12, 45), gate=200)),
@@ -163,27 +166,95 @@ SHIP = cells("""
 ####........##..
 ................
 ................""")
+# small shapes that keep their form or swing between two: what they play comes back as a loop
+SEEDLING = cells("""
+.....#..........
+.....#......##..
+.....#......##..
+................
+.#..........#...
+.#......##..#...
+.#......##..#...
+................
+................""")
+TWO = cells("""
+................
+..........#.....
+..#.......#.....
+..#.......#.....
+..#.............
+................
+......###.......
+................
+................""")
+FAR = cells("""
+................
+.........##.....
+.........##.....
+................
+..##............
+..##.........#..
+.............#..
+.............#..""")
+HIVES = cells("""
+.#......#.......
+#.#....#.#......
+#.#....#.#......
+.#......#.......
+................
+................
+....##......##..
+....##......##..""")
+CLIMB = cells("""
+................
+................
+................
+................
+................
+................
+###.............
+..#.............
+.#..............""")
+OFFS = cells("""
+..##............
+..##............
+..........##....
+..........##....
+......##........
+......##......##
+..............##
+................""")
+SPARKS = cells("""
+..........#.....
+..........#.....
+..#.......#.....
+..#...........#.
+..#...........#.
+..............#.
+.....###........
+................""")
+OLD = {'src': 'song', 'by': '2'}   # the presets Ilja kept on 25 Dec 2026 play the notes they were kept for
 COLONY = device(
     'colny', 'Colony', 'You draw a few cells on a grid of notes. They live, multiply and die by the Game of Life, and the living ones play',
-    [dial('voices', 'Notes at once', 1, 6, 3, 'n'), dial('fade', 'Old cells', 0, 100, 50, '%'), dial('len', 'Steps', 1, 16, 16, 'n')] + common() + [SWING],
+    [dial('voices', 'Notes at once', 1, 6, 2, 'n'), dial('fade', 'Old cells', 0, 100, 50, '%'), dial('len', 'Steps', 1, 16, 16, 'n')] + common(50) + [SWING],
     [pick('life', 'Life', [('off', 'Asleep'), ('slow', 'Slow'), ('norm', 'Normal'), ('fast', 'Fast')], 'slow'),
      pick('ret', 'Back to the drawing', [('1', 'Every round'), ('2', 'After 2 rounds'), ('4', 'After 4 rounds'), ('8', 'After 8 rounds'), ('16', 'After 16 rounds'), ('never', 'Never')], '4'),
      RATE, pick('dir', 'Direction', [('fwd', 'Forward'), ('back', 'Backward'), ('pend', 'To and fro'), ('rand', 'By chance')]),
-     pick('by', 'Rows are', [('1', 'Steps of the scale'), ('2', 'Thirds'), ('3', 'Fourths')], '2'), check('tie', 'Join neighbours'), PLAY] + KEY,
-    [('glider', 'Start|Glider', {}),
-     ('star', 'Start|Pulsing star', {'cells': STAR, 'life': 'norm', 'ret': '2', 'voices': 2}),
-     ('bells', 'Calm|Slow bells', {'cells': BELLS, 'rate': '1/8', 'oct': 1, 'gate': 250, 'voices': 2, 'ret': '8', 'vel': 65}),
-     ('chords', 'Calm|Breathing chords', {'cells': WALK, 'rate': '1/8', 'tie': True, 'gate': 95, 'voices': 4, 'ret': '4', 'vel': 60}),
-     ('ship', 'Calm|A ship on its way', {'cells': SHIP, 'rate': '1/8 triplet', 'by': '1', 'ret': '8', 'gate': 150}),
-     ('bass', 'Rhythm|Bass colony', {'cells': GROUND, 'oct': -2, 'voices': 1, 'by': '1', 'ret': '2', 'gate': 60}),
-     ('stabs', 'Rhythm|Four to the floor stabs', {'cells': WALK, 'life': 'off', 'voices': 3, 'gate': 45}),
-     ('ladder', 'Rhythm|Ladder that breaks', {'cells': LADDER, 'by': '1', 'voices': 2, 'ret': '2', 'gate': 55}),
-     ('seven', 'Rhythm|Seven steps against four', {'cells': GLIDER, 'len': 7, 'by': '1', 'voices': 2, 'ret': '8', 'gate': 50}),
-     ('riot', 'Wild|Five cells, a whole city', {'cells': RPENT, 'life': 'norm', 'ret': 'never', 'voices': 3, 'gate': 60}),
-     ('swarm', 'Wild|Fast swarm', {'cells': RPENT, 'life': 'fast', 'rate': '1/32', 'ret': '16', 'voices': 2, 'gate': 70, 'oct': 1, 'vel': 60}),
-     ('clock', 'Wild|Clockwork, swung', {'cells': CLOCK, 'life': 'norm', 'swing': 50, 'ret': '4', 'voices': 2, 'by': '1', 'gate': 50}),
-     ('mirror', 'Wild|To and fro', {'cells': STAR, 'dir': 'pend', 'ret': '8', 'voices': 2, 'gate': 110})],
-    {'cells': GLIDER})
+     pick('by', 'Rows are', [('0', 'Five notes that fit'), ('1', 'Steps of the scale'), ('2', 'Thirds'), ('3', 'Fourths')], '0'), check('tie', 'Join neighbours'), PLAY] + LED,
+    [('seedling', 'Start|First steps', {}),
+     ('two', 'Start|It swings between two', {'cells': TWO, 'gate': 55, 'voices': 2, 'ret': '4'}),
+     ('far', 'Calm|Bells, far apart', {'cells': FAR, 'rate': '1/8', 'oct': 1, 'gate': 120, 'voices': 1, 'ret': '4', 'vel': 60}),
+     ('hives', 'Calm|Slow chords', {'cells': HIVES, 'rate': '1/8', 'gate': 180, 'voices': 3, 'ret': '4', 'vel': 60}),
+     ('climb', 'Calm|A lone glider', {'cells': CLIMB, 'rate': '1/8', 'oct': 1, 'len': 8, 'life': 'norm', 'gate': 70, 'voices': 1, 'ret': '8', 'vel': 70}),
+     ('bass', 'Rhythm|Bass colony', {'cells': GROUND, 'oct': -2, 'voices': 1, 'by': '1', 'ret': '2', 'gate': 60, 'src': 'song'}),
+     ('stabs', 'Rhythm|Four to the floor stabs', {'cells': WALK, 'life': 'off', 'voices': 3, 'gate': 45, **OLD}),
+     ('offs', 'Rhythm|Off the beat', {'cells': OFFS, 'gate': 40, 'voices': 2, 'ret': '4'}),
+     ('seven', 'Rhythm|Seven steps against four', {'cells': GLIDER, 'len': 7, 'voices': 2, 'ret': '8', 'gate': 50, **OLD, 'by': '1'}),
+     ('riot', 'Wild|Five cells, a whole city', {'cells': RPENT, 'life': 'norm', 'ret': 'never', 'voices': 3, 'gate': 60, **OLD}),
+     ('sparks', 'Wild|Sparks', {'cells': SPARKS, 'oct': 1, 'voices': 1, 'gate': 35, 'vel': 55, 'ret': '4'}),
+     ('clock', 'Wild|Clockwork, swung', {'cells': CLOCK, 'life': 'norm', 'swing': 50, 'voices': 2, 'gate': 50, **OLD, 'by': '1'}),
+     ('trip', 'Wild|Round trip', {'cells': TWO, 'dir': 'pend', 'len': 12, 'voices': 1, 'gate': 45, 'ret': '4'})],
+    {'cells': SEEDLING})
 
 # ---------------------------------------------------------------------------------------------- Habit
 NO_PINS = [0] * 16
@@ -194,14 +265,14 @@ HABIT = device(
     [('learn', 'Learning|Nearly learned', {}),
      ('sixteen', 'Learning|Sixteen steps, slowly', {'steps': 16, 'habit': 90, 'rests': 30, 'seed': 21}),
      ('seven', 'Learning|Seven against four', {'steps': 7, 'habit': 88, 'range': 4, 'rests': 10, 'seed': 12}),
-     ('five', 'Learning|Five notes that shift', {'steps': 5, 'habit': 75, 'range': 7, 'rests': 0, 'gate': 50, 'seed': 8}),
+     ('fives', 'Learning|Five steps, and it breathes', {'steps': 5, 'habit': 90, 'range': 3, 'rests': 25, 'gate': 50, 'seed': 8, 'src': 'fit'}),
      ('acid', 'Bass|Acid that forgets', {'steps': 16, 'habit': 85, 'range': 5, 'rests': 25, 'long': 35, 'oct': -2, 'gate': 75, 'seed': 33}),
      ('sub', 'Bass|Few low notes', {'rate': '1/8', 'habit': 92, 'range': 3, 'rests': 40, 'oct': -2, 'gate': 90, 'seed': 5}),
      ('root', 'Bass|The first one never changes', {'steps': 16, 'habit': 60, 'range': 5, 'rests': 35, 'oct': -2, 'gate': 60, 'seed': 14, 'pins': [200] + [0] * 7 + [200] + [0] * 7}),
-     ('locked', 'Locked|One loop, other dice for the next', {'habit': 100, 'steps': 16, 'range': 7, 'seed': 42}),
+     ('loop', 'Locked|One loop, led by the chords', {'habit': 100, 'steps': 16, 'range': 4, 'rests': 40, 'gate': 55, 'seed': 42, 'src': 'fit'}),
      ('trip', 'Locked|Triplet figure', {'habit': 100, 'steps': 6, 'rate': '1/8 triplet', 'range': 7, 'rests': 0, 'seed': 17}),
      ('new', 'Always new|Never the same', {'habit': 0, 'steps': 16, 'range': 10, 'rests': 40}),
-     ('rain', 'Always new|Rain on glass', {'habit': 35, 'steps': 12, 'range': 9, 'rests': 55, 'oct': 1, 'gate': 220, 'vel': 60, 'seed': 6}),
+     ('drops', 'Always new|Single drops', {'rate': '1/8', 'habit': 50, 'steps': 8, 'range': 4, 'rests': 50, 'oct': 1, 'gate': 90, 'vel': 60, 'seed': 6, 'src': 'fit'}),
      ('pad', 'Calm|Slow melody', {'rate': '1/4', 'habit': 70, 'range': 6, 'rests': 15, 'gate': 180, 'long': 40, 'seed': 9}),
      ('swing', 'Calm|Swung and lazy', {'rate': '1/8', 'swing': 55, 'habit': 82, 'range': 6, 'rests': 30, 'gate': 90, 'seed': 27})],
     {'pins': NO_PINS})
@@ -225,7 +296,7 @@ METRO = device(
      pick('spread', 'Trains play', [('0', 'The same height'), ('1', 'Every other an octave up'), ('2', 'An octave apart')]),
      check('l1', 'Red line', True), check('l2', 'Blue line', True), check('l3', 'Yellow line', True), check('l4', 'Green line', True), PLAY] + KEY,
     [('morning', 'City|Morning ride', {}),
-     ('rush', 'City|Rush hour', {'trains': 4, 'chg': 60, 'spread': '1', 'gate': 50}),
+     ('two', 'City|Two trains, one tune', {'trains': 2, 'chg': 0, 'spread': '1', 'gate': 45, 'again': '1', 'src': 'fit'}),
      ('last', 'City|Last train', {'trains': 1, 'rate': '1/8', 'chg': 50, 'gate': 150, 'again': '8', 'vel': 65}),
      ('works', 'City|Yellow line closed', {'trains': 3, 'l3': False, 'chg': 30, 'again': '2'}),
      ('ring', 'Circle|Circle line', {**CIRCLE, 'trains': 1, 'chg': 0, 'gate': 90}),
@@ -235,27 +306,27 @@ METRO = device(
      ('cross', 'Crossing|Crossroads', {**CROSS, 'trains': 2, 'chg': 50, 'gate': 60}),
      ('cross4', 'Crossing|Four at one crossing', {**CROSS, 'trains': 4, 'chg': 70, 'spread': '1', 'gate': 40, 'swing': 35}),
      ('bass', 'Low|Bass line, two ways', {**LOW, 'trains': 1, 'oct': -2, 'chg': 55, 'again': '2', 'gate': 65}),
-     ('deep', 'Low|Slow deep line', {**LOW, 'trains': 1, 'oct': -2, 'rate': '1/8', 'chg': 30, 'again': '8', 'gate': 95}),
+     ('steady', 'Low|Steady bass, led by the chords', {**LOW, 'trains': 1, 'oct': -2, 'chg': 0, 'again': '1', 'gate': 50, 'src': 'fit'}),
      ('night', 'Low|Night bus, never the same', {**EIGHT, 'trains': 3, 'spread': '2', 'chg': 65, 'again': 'never', 'gate': 180, 'rate': '1/8', 'vel': 55})],
     CITY)
 
 # ---------------------------------------------------------------------------------------------- Fireflies
 FLIES = device(
     'nffl', 'Fireflies', 'A loose crowd that finds one rhythm. Every firefly blinks at its own speed and every blink is a hit, until they hear each other',
-    [dial('tog', 'Together', 0, 100, 30, '%'), dial('diff', 'Difference', 0, 100, 50, '%'), dial('num', 'Fireflies', 2, 16, 10, 'n')] + common(80) + [seed()],
+    [dial('tog', 'Together', 0, 100, 85, '%'), dial('diff', 'Difference', 0, 100, 40, '%'), dial('num', 'Fireflies', 2, 16, 8, 'n')] + common(80) + [seed()],
     [pick('rate', 'Speed', [(x, 'Once a ' + n) for x, n in (('1/2', 'half note'), ('1/4', 'beat'), ('1/4 triplet', 'quarter triplet'), ('1/8', 'eighth'), ('1/8 triplet', 'eighth triplet'), ('1/16', 'sixteenth'))], '1/4'),
      pick('kit', 'Sound', [('drums', 'A drum kit'), ('notes', 'Notes of the key')]), pick('place', 'Their rhythm', [('beat', 'Each its own place in the beat'), ('one', 'All at once')]), PLAY] + KEY,
-    [('warm', 'Loose|Warm night', {}),
+    [('band', 'Together|A small band', {}),
      ('storm', 'Loose|Lost in the dark', {'tog': 0, 'diff': 90, 'num': 12, 'rate': '1/8'}),
      ('few', 'Loose|Four that drift', {'tog': 15, 'num': 4, 'diff': 35}),
      ('almost', 'In between|Almost there', {'tog': 52, 'num': 16, 'diff': 45}),
-     ('hum', 'In between|They hear each other', {'tog': 45, 'num': 12, 'diff': 60, 'rate': '1/8 triplet'}),
+     ('shuffle', 'Together|A triplet crowd', {'tog': 82, 'num': 7, 'diff': 30, 'rate': '1/4 triplet'}),
      ('human', 'Together|A drummer with human hands', {'tog': 78, 'num': 12, 'diff': 60}),
-     ('groove', 'Together|One rhythm', {'tog': 100, 'num': 14}),
+     ('groove', 'Together|One rhythm', {'tog': 100, 'num': 14, 'diff': 50}),
      ('half', 'Together|Half time', {'tog': 92, 'num': 12, 'rate': '1/2', 'diff': 40}),
-     ('claps', 'Together|One big hit', {'tog': 88, 'num': 16, 'place': 'one', 'rate': '1/2'}),
+     ('claps', 'Together|One big hit', {'tog': 88, 'num': 16, 'diff': 50, 'place': 'one', 'rate': '1/2'}),
      ('chimes', 'Notes|Wind chimes', {'kit': 'notes', 'tog': 5, 'diff': 100, 'num': 9, 'oct': 1, 'rate': '1/2', 'gate': 200, 'vel': 60}),
-     ('pulse', 'Notes|A chord that comes together', {'kit': 'notes', 'tog': 60, 'num': 6, 'place': 'one', 'gate': 60}),
+     ('pulse', 'Notes|A chord that comes together', {'kit': 'notes', 'tog': 60, 'num': 6, 'diff': 50, 'place': 'one', 'gate': 60}),
      ('arp', 'Notes|Loose arpeggio', {'kit': 'notes', 'tog': 72, 'num': 8, 'rate': '1/4', 'diff': 70, 'gate': 50})])
 
 # ---------------------------------------------------------------------------------------------- Answer
@@ -268,7 +339,7 @@ ANSWER = device(
      ('echo', 'Close|Echo an octave up', {'free': 0, 'up': 12, 'vel': 65}),
      ('low', 'Close|Deep voice', {'free': 20, 'up': -12, 'more': -30, 'gate': 100}),
      ('fifth', 'Close|The same, a fifth higher', {'free': 0, 'up': 7}),
-     ('tease', 'Free|Teaser', {'free': 90, 'more': 80, 'up': 12, 'gate': 55}),
+     ('wink', 'Free|With a wink', {'free': 50, 'more': 40, 'gate': 60, 'src': 'fit'}),
      ('sage', 'Free|Few words', {'free': 65, 'more': -80, 'gate': 130, 'turn': '2 bars'}),
      ('mind', 'Free|A mind of its own', {'free': 100, 'turn': '2 bars', 'seed': 7}),
      ('talk', 'Quick|Quick talk', {'free': 45, 'turn': '1/2', 'gate': 60}),

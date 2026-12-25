@@ -570,7 +570,7 @@ private:
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
             if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
-            if (songNotesFx(f.get("type").str())) p = songNotes(p);   // the notes it may use, and when they change
+            if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
             if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
             if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
@@ -674,6 +674,49 @@ private:
         }
         return k.value();
     }
+    // The chords the other tracks play, for a song without a chord lane, as [beat, bits, ...]: for every two beats the triad that
+    // holds most of what sounds there. Long, low and key-bound notes count more; a chord stays while the next is no clear winner.
+    // Drums, muted tracks and the device's own track are left out; where nobody plays, a gap
+    Value heardChords(int kp, const std::string& self) const {
+        constexpr double kWin = 2; constexpr size_t kMost = 2048;
+        struct W { double pc[12] = {}; int low = 999; };
+        std::vector<W> w; Value T = S_.get("tracks");
+        for (size_t i = 0; i < T.size(); i++) {
+            const Value t = T.at(i); const std::string_view inst = t.get("inst").get("preset").str();
+            if (idText(t.get("id")) == self || truthy(t.get("mute")) || inst.empty()) continue;
+            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx") continue;
+            const Value cl = t.get("clips");
+            for (size_t c = 0; c < cl.size(); c++) {
+                const Value C = cl.at(c), N = C.get("notes"); if (!truthy(N) || truthy(C.get("mute"))) continue;
+                const double cs = numOr0(C.get("start")), off = numOr0(C.get("off")), len = C.get("len").isNull() ? 1e9 : numOr0(C.get("len"));
+                for (size_t n = 0; n < N.size(); n++) {
+                    const Value x = N.at(n); const double s = numOr0(x.get("s")); if (truthy(x.get("m")) || s < off || s >= off + len) continue;
+                    const int q = x.get("p").isNull() ? 60 : (int)numOr0(x.get("p")); const double a = std::max(0.0, cs + s - off), z = std::min(cs + s - off + std::max(.1, x.get("l").isNull() ? .25 : numOr0(x.get("l"))), cs + len);
+                    for (size_t k = (size_t)(a / kWin); k < kMost && k * kWin < z; k++) {
+                        if (w.size() <= k) w.resize(k + 1);
+                        const double in = std::min(z, (k + 1) * kWin) - std::max(a, k * kWin); if (in <= 0) continue;
+                        w[k].pc[((q % 12) + 12) % 12] += in; if (in > .2) w[k].low = std::min(w[k].low, q);
+                    }
+                }
+            }
+        }
+        KeyLine line; int before = 0;
+        for (size_t k = 0; k < w.size(); k++) {
+            double all = 0; for (double v : w[k].pc) all += v;
+            int best = 0; double top = -1e9, stay = -1e9;
+            if (all > .2) for (int r = 0; r < 12; r++) for (int kind = 0; kind < 3; kind++) {
+                const int m = 1 << r | 1 << ((r + (kind ? 3 : 4)) % 12) | 1 << ((r + (kind == 2 ? 6 : 7)) % 12); double s = kind == 2 ? -.15 * all : 0;
+                for (int q = 0; q < 12; q++) s += m >> q & 1 ? std::min(w[k].pc[q], .5 * all) : -.6 * w[k].pc[q];
+                if (w[k].low < 999 && w[k].low % 12 == r) s += .25 * all;
+                for (int q = 0; q < 12; q++) if ((m >> q & 1) && !(kp >> q & 1)) s -= .2 * all;
+                if (m == before) stay = s; if (s > top) { top = s; best = m; }
+            }
+            if (best && before && stay >= top - .08 * all) best = before;
+            line.push(k * kWin, best); before = best;
+        }
+        if (before) line.push((double)w.size() * kWin, 0);
+        return line.value();
+    }
     // The Canon's melody (engine/core/dev_canon.h): the notes of a track's clips as phrases, and where each is played. Clips
     // with the same notes share a phrase; the same clip again right behind itself makes one long piece.
     Value canonNotes(const std::string& tid) const {
@@ -741,7 +784,7 @@ private:
         return p;
     }
     // the same for every device in songNotesFx
-    Value songNotes(Value p) const {
+    Value songNotes(Value p, const std::string& self = {}) const {
         const std::string src(p.get("src").str());
         const Value K = S_.get("prKey");
         int kp = songKeyBits(), kr = kp == 4095 ? -1 : (((int)numOr0(K.get("root"))) % 12 + 12) % 12;
@@ -750,7 +793,19 @@ private:
         p = objWith(objWith(p, key("kp"), Value::num(kp)), key("kr"), Value::num(kr));
         if (src == "chords") return objWith(p, key("tl"), keystoneChords());
         if (src == "track") return objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
+        if (src == "fit") return objWith(p, key("tl"), ledByChords(kp, self));
         return p;
+    }
+    // the key led by the chord lane: at each chord the key without the notes a semitone above one of its notes, and in the bits
+    // 12 to 23 the chord (engine/core/song_notes.h). A song without a key: the chord and the notes a whole tone above its own.
+    // An empty chord lane: the chords that the other tracks play
+    Value ledByChords(int kp, const std::string& self) const {
+        const Value L = truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(kp, self); std::vector<Value> o; o.reserve(L.size());
+        for (size_t i = 0; i + 1 < L.size(); i += 2) {
+            const int m = (int)L.at(i + 1).num(), rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
+            o.push_back(L.at(i)); o.push_back(Value::num(m ? fit | m << 12 : 0));
+        }
+        return makeArr(std::move(o));
     }
     // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
     // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)

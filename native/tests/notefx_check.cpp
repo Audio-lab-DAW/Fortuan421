@@ -287,6 +287,11 @@ int main() {
     {
         const std::string key = "\"src\":\"song\",\"kp\":2741,\"kr\":0,";
         const std::string blinker = key + "\"by\":1,\"cells\":[0,16,16,16,0,0,0,0,0,0,0,0,0,0,0,0],";   // three cells in a row: they turn a quarter every generation
+        {   // led by the chords ("fit"): F major against the key of A minor
+            const std::string led = "\"src\":\"fit\",\"kp\":2741,\"kr\":9,\"tl\":[0," + std::to_string(0xAB5 | 0x221 << 12) + "],\"life\":\"off\",\"rate\":\"1/8\",\"by\":\"1\",\"cells\":[8,8,64,64]";
+            expect("led by the chords: on the beat the chord, between the beats the key", ons(run(fx("colny", led), "", 4)), "60@0.000 59@0.500 65@1.000 64@1.500");
+            expect("five notes that fit: A minor without B and F, and no whole tone at once", ons(run(fx("colny", "\"kp\":2741,\"kr\":9,\"life\":\"off\",\"by\":\"0\",\"cells\":[56,64,128,256,512]"), "", 2)), "57@0.000 60@0.000 64@0.250 67@0.500 69@0.750 72@1.000");
+        }
         expect("colony: asleep, it plays the drawing", ons(run(fx("colny", blinker + "\"life\":\"off\""), "", 4)), "60@0.250 60@0.500 60@0.750");
         expect("colony: a generation later the line stands upright", ons(run(fx("colny", blinker + "\"life\":\"slow\",\"ret\":\"never\""), "", 8)), "60@0.250 60@0.500 60@0.750 59@4.500 62@4.500 60@4.500");
         expect("colony: back to the drawing every round", ons(run(fx("colny", blinker + "\"life\":\"slow\",\"ret\":\"1\""), "", 8)), "60@0.250 60@0.500 60@0.750 60@4.250 60@4.500 60@4.750");

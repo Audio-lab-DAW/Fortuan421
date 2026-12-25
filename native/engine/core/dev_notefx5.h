@@ -42,7 +42,11 @@ struct Player : NoteFx {
     int base() const { return (nHeld > 0 ? lastKey : 60) + 12 * oct; }   // middle C, or the key that is held
     // the notes at a beat. A song without a key would be all twelve, which no melody by itself should use: the white keys then
     uint16_t notes(double beat) const { const uint16_t m = song->at(beat); return m == 0xFFF && p.at("src").str("song") != "off" ? 0xAB5 : m; }
-    int degree(double beat, int deg) const { int q = SongNotes::walk(base(), deg, notes(beat)); while (q > 120) q -= 12; while (q < 12) q += 12; return q; }
+    // led by the chords, a line keeps its shape: its height is counted in the key, then it goes to the nearest note that fits
+    int degree(double beat, int deg, bool five = false) const {
+        const bool led = p.at("src").str("") == "fit"; uint16_t m = led ? (song->base == 0xFFF ? 0xAB5 : song->base) : notes(beat); if (five) m = SongNotes::five(m, song->root);
+        int q = SongNotes::walk(base(), deg, m); if (led) q = SongNotes::snap(q, song->landing(beat)); while (q > 120) q -= 12; while (q < 12) q += 12; return q;
+    }
 
     void keyOn(long t, int k, double v, long) override { lastKey = k; lastVel = v; if (nHeld == 1 && !withSong) while (next != LLONG_MIN && stepAt(next) < t) next++; }
     void keyOff(long, int k) override { if (k == lastKey) for (int i = 127; i >= 0; i--) if (cnt[i] > 0) { lastKey = i; break; } }
@@ -83,7 +87,7 @@ struct Colony : Player {
         const int p1 = l == "off" ? 0 : l == "norm" ? 8 : l == "fast" ? 4 : 16, r1 = r == "never" ? 0 : std::max(1, std::atoi(r.c_str()));
         if (p1 != per || r1 != ret) { per = p1; ret = r1; gen = -1; }
         len = whole("len", 16, 1, W); dir = d == "back" ? 1 : d == "pend" ? 2 : d == "rand" ? 3 : 0;
-        voices = whole("voices", 3, 1, 6); by = whole("by", 2, 1, 4); fade = num("fade", 50, 0, 100) / 100; tie = flag("tie");
+        voices = whole("voices", 3, 1, 6); by = whole("by", 2, 0, 4); fade = num("fade", 50, 0, 100) / 100; tie = flag("tie");
     }
     void grow() { const Cells n = life(now); gen++; if (count(n) < 3) { old = born = Cells{}; now = seedCells; born = now; return; } for (size_t y = 0; y < H; y++) { old[y] = (uint16_t)(n[y] & now[y] & ~born[y]); born[y] = (uint16_t)(n[y] & ~now[y]); } now = n; }
     void step(long t, long long k, bool) override {
@@ -92,13 +96,16 @@ struct Colony : Player {
         if (gen < 0 || g < gen) { gen = 0; now = born = seedCells; old = Cells{}; }
         while (gen < g) grow();
         col = StepSeq::stepOf(k, len, dir); const uint16_t bit = (uint16_t)(1u << col), before = (uint16_t)(1u << ((col + W - 1) % W));
-        int left = voices; const double beat = beatOf(k);
+        int left = voices; const double beat = beatOf(k); uint64_t had[2] = {};
         for (int pass = 0; pass < 2 && left > 0; pass++) for (int y = 0; y < H && left > 0; y++) {   // the newborn first
             const uint16_t r = now[(size_t)y]; const bool young = born[(size_t)y] & bit;
             if (!(r & bit) || young == (pass == 1)) continue;
             int run = 1;
             if (tie && dir == 0) { if (col > 0 && (r & before) && last == k && gen == lastGen) continue; while (col + run < len && (r >> (col + run) & 1)) run++; }
-            hit(t, degree(beat, (y - 4) * by), young ? .95 : (old[(size_t)y] & bit ? .8 - .55 * fade : .85 - .3 * fade), rate * (run - 1 + gate)); left--;
+            const int q = by ? degree(beat, (y - 4) * by) : degree(beat, y - 4, true); bool rubs = false; for (int d = by ? 0 : -2; d <= (by ? 0 : 2); d++) rubs = rubs || (had[(q + d) >> 6] >> ((q + d) & 63) & 1);
+            if (rubs) continue;   // two rows on one note sound once; with the five notes neither a semitone nor a whole tone sounds together
+            had[q >> 6] |= 1ull << (q & 63);
+            hit(t, q, young ? .95 : (old[(size_t)y] & bit ? .8 - .55 * fade : .85 - .3 * fade), rate * (run - 1 + gate)); left--;
         }
         lastGen = gen;
     }

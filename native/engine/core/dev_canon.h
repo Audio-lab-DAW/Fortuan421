@@ -167,7 +167,7 @@ struct Canon : NoteFx {
                 for (; k < e && cy * f.P + k->s < x1; ++k) {
                     const double at = s0 + (cy * f.P + k->s) / h.speed;
                     int q = k->p; if (h.mirror) q = 2 * (int)fwd[(size_t)f.at].p - q;
-                    q = SongNotes::snap(q + h.up, song->at(at)); while (q < 0) q += 12; while (q > 127) q -= 12;
+                    q = SongNotes::snap(q + h.up, song->landing(at)); while (q < 0) q += 12; while (q > 127) q -= 12;
                     const double L = std::min(k->l / h.speed * gate, s0 + g.len - at);
                     later(std::max(clock, (long)std::ceil(timeOf(at) - 1e-3)), clock, q, k->v * h.lv, frames(L), -1, 0, -1, true);
                 }

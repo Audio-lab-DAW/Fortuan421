@@ -48,7 +48,9 @@ Six of the 23 creative devices Ilja picked (`/mnt/project-files/creative-devices
 - Answer `nans`: records a turn and plays its answer in the next (`play::compose`: rhythm and heights of the question, changed by Freedom, in the song's notes).
 - All of them are the same at the same place in the song: the state at a bar is worked out from the seed and the song position, never from what ran before (a bounce is the playback). `alnotefxcheck` tests that with seeks and other block sizes.
 - The reckoning the pictures share with the engine is `note_play.h` (std only); the pictures are `native/app/devices/fx_pics_play.cpp` and `fx_pics_own.cpp`.
-- Which notes they may use comes from the song (`songNotesFx`, `song_notes.h`): the song's key, an own scale, the chord lane, a MIDI track, or any note.
+- Which notes they may use comes from the song (`songNotesFx`, `song_notes.h`): the song's key, the key and the chords, an own scale, the chord lane, a MIDI track, or any note.
+- "Key and chords" (`"src":"fit"`, 25 Dec, after Ilja marked 19 of the first 79 presets as not good): a line keeps its shape in the key, lands on a note of the chord on every beat, and between the beats leaves out what stands a semitone above a chord note. The chords come from the chord lane; without one `heardChords` (model/scene.h) hears them in what the other tracks play, a triad for every two beats.
+- What was wrong with the marked ones, measured from the notes they played: about half the notes on the beats were outside the chord (as chance has it), Colony in thirds ran over three octaves, long notes at 1/16 lay over each other. New presets for these devices should have no note on a beat outside the chord, a mean step below about 5 semitones, and note lengths under 60 % at 1/16. Colony's rows are now "Five notes that fit" by default, and two notes closer than three semitones never start together there.
 - Presets and dials: `tools/native-lab/creative_notes.py` writes them into catalog.json; run it again after a change.
 
 ## Open (not built)
