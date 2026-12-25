@@ -278,7 +278,7 @@ class IconButton : public ui::View {
 // One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
 class TwinButton : public ui::View {
  public:
-  static constexpr float kHalf = 23, kH = 26, kRailH = 22;  // kH: as high as the preset box beside it, on the same lines (Ilja, 24 Dec 2026)
+  static constexpr float kHalf = 23, kH = 28, kRailH = 22;  // kH: as high as the preset box with its arrows beside it, on the same lines (Ilja, 24 Dec 2026)
   TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
   void setShown(bool visual, bool params);
   std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates

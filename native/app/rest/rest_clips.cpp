@@ -659,7 +659,7 @@ void installClips(AppCore& app, Reg& C) {
     for (auto& g : rec->segs) if (g.track == track && g.b < 0) g.b = beat;
     if (!scene.empty()) rec->segs.push_back({track, scene, beat, -1});
   };
-  if (liveParts) {  // put away with the Clips view and the loop dock, where its buttons are (core/live_parts.h)
+  if (liveParts) {  // put away with the Clips view (core/live_parts.h)
     C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
       ui::ArrangeScreen* a = ap->arrangement();
       rec->armed = !rec->armed;

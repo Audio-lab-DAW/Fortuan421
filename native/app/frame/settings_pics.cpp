@@ -209,22 +209,20 @@ void follow(const P& p, float at, int kind) {
   if (kind == 4) p.arrow(8, 9, 17, 9, p.acc);                                                          // pushes at the edge
 }
 // an empty stretch of the arrangement drawn in one of the grid styles
-void gridStyle(const P& p, const std::string& kind, bool afterEnd) {
-  const float l = afterEnd ? -2 : -20, w = afterEnd ? 22 : 40;
+void gridStyle(const P& p, const std::string& kind) {
+  const float l = -2, w = 22;
   p.box(-20, -12, 40, 24, p.face, 3);
-  if (afterEnd) p.rows(-18, -8, 16, 3, 4.5f, 2, false);
+  p.rows(-18, -8, 16, 3, 4.5f, 2, false);
   const SkColor g = p.dim(p.hi, 0.6f);
   p.c->save();
   p.c->clipRect(SkRect::MakeXYWH(p.cx + l, p.cy - 11, w - 1, 22));
   if (kind == "fade") for (int i = 0; i < 6; ++i) p.line(l + 2 + i * 4, -10, l + 2 + i * 4, 10, p.dim(p.hi, 0.6f - i * 0.1f), 1);
   if (kind == "hatch") for (float q = -24; q < w + 4; q += 4) p.line(l + q, 11, l + q + 22, -11, g, 0.9f);
-  if (kind == "dots" || kind == "beat") for (int j = 0; j < 4; ++j) for (float q = 3; q < w; q += 5) p.dot(l + q, -8 + j * 5.3f, 0.9f, g);
+  if (kind == "dots") for (int j = 0; j < 4; ++j) for (float q = 3; q < w; q += 5) p.dot(l + q, -8 + j * 5.3f, 0.9f, g);
   if (kind == "bars") for (float q = 4; q < w; q += 7) for (int j = 0; j < 5; ++j) p.line(l + q, -10 + j * 4.4f, l + q, -8 + j * 4.4f, g, 1);
   if (kind == "cross") for (int j = 0; j < 3; ++j) for (float q = 5; q < w; q += 8) { p.line(l + q - 1.8f, -6 + j * 6, l + q + 1.8f, -6 + j * 6, g, 1); p.line(l + q, -7.8f + j * 6, l + q, -4.2f + j * 6, g, 1); }
-  if (kind == "ladder") { for (int j = 0; j < 4; ++j) p.box(l + 2, -9 + j * 5, w * (0.25f + 0.2f * j), 3, p.dim(p.acc, 0.7f), 1); for (float q = 8; q < w; q += 8) for (int j = 0; j < 5; ++j) p.dot(l + q, -10 + j * 4.6f, 0.7f, g); }
-  if (kind == "weave") for (int j = 0; j < 4; ++j) for (int i = 0; i < 6; ++i) p.box(l + 2 + i * 6.4f + (j % 2) * 3.2f, -9 + j * 5, 4.4f, 3, p.dim(p.hi, 0.35f), 1);
   p.c->restore();
-  if (afterEnd) p.line(-2, -12, -2, 12, p.acc, 1.4f);
+  p.line(-2, -12, -2, 12, p.acc, 1.4f);
 }
 // three notes on a grid, more or less clear
 void notePic(const P& p, float note, float grid) {
@@ -571,20 +569,12 @@ const std::map<std::string, Entry>& table() {
       {"arrange.clock=hms", {"Hours", [](const P& p) { p.box(-24, -8, 48, 16, p.dsp, 3); p.text("0:01:23.456", 0, 3.5f, 8.5f, p.unit, true, 44); }}},
       {"arrange.clock=ms", {"Minutes", [](const P& p) { p.box(-24, -8, 48, 16, p.dsp, 3); p.text("1:23.456", 0, 3.5f, 9.5f, p.unit, true, 44); }}},
       {"arrange.clock=tc", {"Timecode", [](const P& p) { p.box(-24, -8, 48, 16, p.dsp, 3); p.text("00:01:23:12", 0, 3.5f, 8.5f, p.unit, true, 44); }}},
-      {"arrange.gridAfter=fade", {"Fade out", [](const P& p) { gridStyle(p, "fade", true); }}},
-      {"arrange.gridAfter=hatch", {"Fine hatch", [](const P& p) { gridStyle(p, "hatch", true); }}},
-      {"arrange.gridAfter=dots", {"Dots", [](const P& p) { gridStyle(p, "dots", true); }}},
-      {"arrange.gridAfter=bars", {"Dashed lines", [](const P& p) { gridStyle(p, "bars", true); }}},
-      {"arrange.gridAfter=cross", {"Crosses", [](const P& p) { gridStyle(p, "cross", true); }}},
-      {"arrange.gridAfter=none", {"Nothing", [](const P& p) { gridStyle(p, "none", true); }}},
-      {"arrange.gridDock=ladder", {"Ladder", [](const P& p) { gridStyle(p, "ladder", false); }}},
-      {"arrange.gridDock=beat", {"Beat dots", [](const P& p) { gridStyle(p, "beat", false); }}},
-      {"arrange.gridDock=weave", {"Woven tray", [](const P& p) { gridStyle(p, "weave", false); }}},
-      {"arrange.gridDock=hatch", {"Fine hatch", [](const P& p) { gridStyle(p, "hatch", false); }}},
-      {"arrange.gridDock=dots", {"Dots", [](const P& p) { gridStyle(p, "dots", false); }}},
-      {"arrange.gridDock=bars", {"Dashed lines", [](const P& p) { gridStyle(p, "bars", false); }}},
-      {"arrange.gridDock=cross", {"Crosses", [](const P& p) { gridStyle(p, "cross", false); }}},
-      {"arrange.gridDock=none", {"No grid", [](const P& p) { gridStyle(p, "none", false); }}},
+      {"arrange.gridAfter=fade", {"Fade out", [](const P& p) { gridStyle(p, "fade"); }}},
+      {"arrange.gridAfter=hatch", {"Fine hatch", [](const P& p) { gridStyle(p, "hatch"); }}},
+      {"arrange.gridAfter=dots", {"Dots", [](const P& p) { gridStyle(p, "dots"); }}},
+      {"arrange.gridAfter=bars", {"Dashed lines", [](const P& p) { gridStyle(p, "bars"); }}},
+      {"arrange.gridAfter=cross", {"Crosses", [](const P& p) { gridStyle(p, "cross"); }}},
+      {"arrange.gridAfter=none", {"Nothing", [](const P& p) { gridStyle(p, "none"); }}},
       {"arrange.zoomStyle=picture", {"Like a picture", [](const P& p) { p.box(-19, -11, 16, 10, p.dim(p.trk, 0.6f), 2); p.box(-3, -5, 22, 16, p.trk, 2.5f); p.arrow(4, 2, 13, 8, p.t.bg, 3, 1.6f); }}},
       {"arrange.zoomStyle=wide", {"Wider only", [](const P& p) { p.box(-19, -10, 14, 8, p.dim(p.trk, 0.6f), 2); p.box(-19, 2, 38, 8, p.trk, 2); p.arrow(-2, 6, 14, 6, p.t.bg, 3, 1.6f); }}},
       {"arrange.overview", {"Song overview", [](const P& p) { p.rows(-19, -10, 26, 4, 3, 1.4f, false); p.magnifier(9, 2, 6, p.hi); p.line(6, 2, 12, 2, p.acc, 1.6f); }}},

@@ -9,6 +9,7 @@
 // not played (counted as missed). {"cmd":"cin","on":false} drops a set not yet taken; {"cmd":"cin"} answers the counts.
 // The clicks are added where the metronome's are (after the meters' samples and the listening stage), never in an export.
 // No set, or none taken: the output is bit for bit as before.
+// alengine 1.78: levels 3 and 4 with the sounds "s3" and "s4", as the metronome's (pw_click.h).
 #pragma once
 #include <algorithm>
 #include <atomic>
@@ -20,7 +21,7 @@
 
 namespace al { namespace np {
 
-struct CinSet { std::vector<float> s[2]; std::vector<double> sec; std::vector<long long> fr; std::vector<uint8_t> lv; float gain = 0.5f; };
+struct CinSet { std::vector<float> s[4]; std::vector<double> sec; std::vector<long long> fr; std::vector<uint8_t> lv; float gain = 0.5f; };
 
 // "sec:l,sec:l,..." each sec in (0, 60], levels 1 or 2; any order (sorted here, the earliest click first)
 inline bool cinBefore(const std::string& s, CinSet& c, std::string& err) {
@@ -30,7 +31,7 @@ inline bool cinBefore(const std::string& s, CinSet& c, std::string& err) {
         const std::string t = s.substr(i, j - i); const size_t k = t.find(':');
         char* e = nullptr; const double b = std::strtod(t.c_str(), &e);
         if (k == std::string::npos || e != t.c_str() + k || !std::isfinite(b) || b <= 0 || b > 60) { err = "before is sec:level,... with sec over 0 and at most 60"; return false; }
-        const int lv = std::atoi(t.c_str() + k + 1); if (lv != 1 && lv != 2) { err = "level is 1 or 2"; return false; }
+        const int lv = std::atoi(t.c_str() + k + 1); if (lv < 1 || lv > 4) { err = "level is 1 to 4"; return false; }
         v.push_back({b, (uint8_t)lv}); i = j + 1;
         if (v.size() > 1024) { err = "at most 1024 clicks"; return false; }
     }
@@ -74,7 +75,7 @@ struct CountIn {
         const float g = cur->gain; int t = 0;
         for (int i = 0; i < frames; i++) {
             while (t < tn && ti[t] == i) {
-                const std::vector<float>& s = cur->s[tl[t] == 2 ? 0 : 1];
+                const std::vector<float>& s = cur->s[al::pw::clickSlot(tl[t])];
                 if (!s.empty()) { int w = 0; for (int k = 0; k < 4; k++) { if (!v[k].p) { w = k; break; } if (v[k].k > v[w].k) w = k; }
                                   v[w].p = s.data(); v[w].n = (int)s.size(); v[w].k = 0; fired++; }
                 t++;

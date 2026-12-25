@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes native/app/mice/mice_data.cpp: the pictures of the mice in Settings > Shortcuts > Mouse tools.
 
-Usage: make.py PIPER LIBRATBAG OPENRAZER SOLAAR USB.IDS LSUSB.md     (four checkouts, git clone --depth 1, and two files: known.py)
+Usage: make.py PIPER LIBRATBAG OPENRAZER SOLAAR USB.IDS LSUSB.md     (pip install skia-pathops; four checkouts, git clone --depth 1, and two files: known.py)
   https://github.com/libratbag/piper          the traced drawings (data/svgs), GPL-2.0-or-later
   https://github.com/libratbag/libratbag      the USB and Bluetooth ids (data/devices), MIT
   https://github.com/openrazer/openrazer      Razer's ids (driver/razermouse_driver.h), GPL-2.0-or-later
@@ -11,12 +11,36 @@ brand, name, shape, colours, words of its name in small letters, ids, names of i
 0 left, 1 right, 2 the wheel, 3 back, 4 forward, -1 = the user presses it once in the settings, an empty name = not a button.
 The colours are the body, the big buttons, the small ones, and the wheel, ball or light."""
 import glob, os, re, sys
+import pathops  # pip install skia-pathops
 
 if len(sys.argv) != 7: sys.exit(__doc__)
 PIPER, RATBAG, RAZER, SOLAAR, USBIDS, LSUSB = sys.argv[1:]
 import known, svg
 from shapes import *
 
+# The parts are cut to the body and the outline of the whole is made here: the Skia of the web build has no path operations.
+def pen(p):
+    o=pathops.Path()
+    for s in p:
+        if s[0]=='M': o.moveTo(*s[1:])
+        elif s[0]=='L': o.lineTo(*s[1:])
+        elif s[0]=='C': o.cubicTo(*s[1:])
+        else: o.close()
+    return o
+def segs(o):
+    q=[]
+    for v,p in o:
+        n={pathops.PathVerb.MOVE:'M',pathops.PathVerb.LINE:'L',pathops.PathVerb.QUAD:'Q',pathops.PathVerb.CUBIC:'C',pathops.PathVerb.CLOSE:'Z'}[v]  # no conics: the arcs are cubics already
+        q.append((n,)+tuple(x for a in p for x in a))
+    return q
+def whole(L):
+    A=pathops.PathOp; body=pathops.Path(); al=pathops.Path(); out=[]
+    for r,b,p,c in L:
+        if c: p=segs(pathops.op(pen(p),body,A.INTERSECTION))
+        out.append((r,b,p))
+        if r not in 'LH': al=pathops.op(al,pen(p),A.UNION)
+        if r=='B': body=pathops.op(body,pen(p),A.UNION)
+    return out+[('X',-1,segs(al))]
 def norm(layers):
     L=[]
     for q in layers:
@@ -25,11 +49,12 @@ def norm(layers):
         L.append((r,b,p,c))
     xs=[v for r,b,p,c in L if not c for s in p for v in s[1::2]]; ys=[v for r,b,p,c in L if not c for s in p for v in s[2::2]]
     x0,x1,y0,y1=min(xs),max(xs),min(ys),max(ys); k=4000/max(y1-y0,(x1-x0)*.8); out=[]
-    for r,b,p,c in L:
+    L=[(r,b,[(s[0],)+tuple((v-(x0 if i%2==0 else y0))*k for i,v in enumerate(s[1:])) for s in p],c) for r,b,p,c in L]
+    for r,b,p in whole(L):
         d='';cx=cy=0;last=''
         for s in p:
             if s[0]=='Z': d+='z'; last='z'; cx,cy=sx,sy; continue
-            v=[round((s[i]-(x0 if i%2 else y0))*k) for i in range(1,len(s))]
+            v=[round(q) for q in s[1:]]
             rel=[v[i]-(cx if i%2==0 else cy) for i in range(len(v))]
             m=s[0].lower(); 
             if m=='l' and rel==[0,0]: continue
@@ -38,7 +63,7 @@ def norm(layers):
             else: d+=m+t
             last=m; cx,cy=v[-2],v[-1]
             if m=='m': sx,sy=cx,cy
-        out.append((r,b,d,c))
+        out.append((r,b,d))
     return round((x1-x0)*k),round((y1-y0)*k),out
 
 SH={}; MD=[]
@@ -323,7 +348,7 @@ def emit(out):
     size={}
     for n in used:
         w,h,Ls=norm(SH[n]); size[n]=(w,h); o.append('      {  // '+n+(', from Piper' if os.path.exists(PIPER+'/data/svgs/'+n+'.svg') or n=='mx-master-4' else ''))
-        for r,b,d,c in Ls: o.append(f"          {{'{r}', {b}, {'true' if c else 'false'}, \"{d}\"}},")
+        for r,b,d in Ls: o.append(f"          {{'{r}', {b}, \"{d}\"}},")
         o.append('      },')
     o.append('  };\n  return v;\n}\n\nconst std::vector<Model>& models() {\n  static const std::vector<Model> v = {')
     for i,br,nm,look,sh,bt,ids,ns in MD:

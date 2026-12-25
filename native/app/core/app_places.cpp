@@ -36,9 +36,9 @@ std::string stemOf(const std::string& path) {
 
 // where a drag out of the Files tab would land
 struct Landing {
-  bool ok = false, line = false, live = false;
+  bool ok = false, line = false;
   int track = -1;     // a sound: its track (-1 = a new one); tracks: the track they come in front of
-  double beat = 0;    // a sound: where it starts (on the Live page: its beat there)
+  double beat = 0;    // a sound: where it starts
   SkRect mark = SkRect::MakeEmpty();
   std::string where;  // "on Bass", "into Drums"
 };
@@ -79,7 +79,7 @@ void AppCore::browserFiles() {
   h.addAudio = [this](const std::string& path) {
     song::Song* S = fArr->song();
     if (!S) { fUi.notify("Open a song first", 2); return; }
-    placeSound(path, fArr->selTrack, fArr->cursor(), false);
+    placeSound(path, fArr->selTrack, fArr->cursor());
   };
   h.addTracks = [this](const std::string& song, const std::vector<std::string>& ids) { placeTracks(song, ids, -1); };
   h.drag = [this](const places::Drag& d, int phase, SkPoint win) { placesDrag(d, phase, win); };
@@ -114,15 +114,10 @@ places::FilesPage* AppCore::filesPage() const { return fPlaces ? fPlaces->page :
 places::Scanner* AppCore::placesScanner() const { return fPlaces ? &fPlaces->scan : nullptr; }
 
 // a sound as a clip: on an audio track where it was dropped, under any other track on an audio track of its own
-bool AppCore::placeSound(const std::string& path, int track, double beat, bool livePage) {
+bool AppCore::placeSound(const std::string& path, int track, double beat) {
   song::Song* S = fArr->song();
   if (!S) return false;
   std::string err, name = stemOf(path);
-  if (livePage) {
-    if (fFiles2->placeAudioAt(path, track, beat, err, true)) return true;
-    fUi.notify("The sound could not be added" + (err.empty() ? std::string() : ": " + err), 3);
-    return false;
-  }
   files::Pcm p;
   if (!fFiles2->readForSong(path, p, err) || p.L.empty()) { fUi.notify("The sound could not be read" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const std::string buf = S->addAudio(p.L, p.R, p.sr, err);
@@ -182,12 +177,10 @@ void AppCore::placesDrag(const places::Drag& d, int phase, SkPoint win) {
       if (s.ok) {
         L.ok = true;
         L.track = s.track;
-        L.live = s.page >= 0;
-        L.beat = L.live ? s.page : s.beat;
+        L.beat = s.beat;
         L.mark = s.row;
-        if (L.live) L.mark = SkRect::MakeLTRB(std::max(t.left(), win.x() - 40), s.row.top(), std::min(t.right(), win.x() + 40), s.row.bottom());
         const song::Track& T = S->tracks[(size_t)s.track];
-        L.where = L.live ? "on the Live page" : T.kind == "audio" ? "on " + T.name : "on a new audio track under " + T.name;
+        L.where = T.kind == "audio" ? "on " + T.name : "on a new audio track under " + T.name;
       } else if (fArr->trackAtY(yc) < 0 && win.x() >= t.left() && yc < fArr->masterTop()) {  // below the last track: a new one
         const double b = fArr->landBeat(V.x0 + (win.x() - t.left()) / V.ppb);
         L.ok = L.line = true;
@@ -222,10 +215,10 @@ void AppCore::placesDrag(const places::Drag& d, int phase, SkPoint win) {
       d.fetch(win, [this, S, id, L](const std::string& path) {
         song::Song* now = fArr ? fArr->song() : nullptr;
         const int t = now == S && !id.empty() ? now->trackIndex(id) : -1;
-        if (now == S && (id.empty() || t >= 0)) placeSound(path, t, L.beat, L.live);
+        if (now == S && (id.empty() || t >= 0)) placeSound(path, t, L.beat);
         else fUi.notify("The sound is on this computer now. Its place in the song is gone, so drag it in again from the Splice tab", 0);
       });
-    } else if (d.kind == places::Drag::Audio) placeSound(d.path, L.track, L.beat, L.live);
+    } else if (d.kind == places::Drag::Audio) placeSound(d.path, L.track, L.beat);
     else placeTracks(d.path, d.tracks, L.track);
     return;
   }

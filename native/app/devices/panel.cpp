@@ -991,21 +991,21 @@ class GroupTitle : public View {
 class ParamCard : public View {
  public:
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (x.th.flat) return;  // no box in the box: the controls stand on the device's panel
+    // a thin rounded line around the controls in every theme (Ilja, 25 Dec 2026: "otherwise, it looks too empty"); in the flat
+    // look nothing but the line, the panel's own grey goes on inside it
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(pageC(0xff1a1c23));
-    c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
+    if (!x.th.flat) c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.12f), 1));
   }
 };
 
-// the preset group (‹ name ›) on its own dark pill
+// the preset group (‹ name ›) in one dark box, in every theme (Ilja, 25 Dec 2026)
 class PresetPill : public View {
  public:
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (x.th.flat) return;
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
@@ -1977,7 +1977,7 @@ void DevicePanel::build() {
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);  // the preset box's own top: the body's 6, the card's 6, the pill's 1
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 12);  // the preset box's own top: the body's 6 and the card's 6
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
