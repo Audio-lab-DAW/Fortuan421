@@ -509,7 +509,12 @@ void installMoreCommands(AppCore& app) {
       if (s->editTime(op, lo, hi)) a->edited(true);
     });
   };
-  C("time.insert", "Insert time (empty gap the size of the range)", "Edit", "insert time gap range", timeEdit(0));
+  // with a range: at once, as long as the range. Without one the window asks how much (as in Live)
+  C("time.insert", "Insert silence (as long as the time range, else it asks how much)", "Edit", "insert time silence empty gap range", S([](ui::ArrangeScreen* a, song::Song* s) {
+      double lo, hi;
+      if (!a->timeRange(lo, hi)) { a->askSilence(); return; }
+      if (s->editTime(0, lo, hi)) a->edited(true);
+    }));
   C("time.delete", "Delete time (the range, closing the gap)", "Edit", "delete time range", timeEdit(1));
   C("time.duplicate", "Duplicate time (the range, on every track)", "Edit", "duplicate time range", timeEdit(2));
   C("arr.insertBars", "Insert an empty bar at the playhead", "Edit", "insert bars", S([](ui::ArrangeScreen* a, song::Song* s) {

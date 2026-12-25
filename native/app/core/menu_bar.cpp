@@ -1,4 +1,4 @@
-// Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Track, Clip,
+// Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Create, Track, Clip,
 // Transport, Mix, View, Window, Help, laid out like other DAWs. Every line is a command of the registry (its id), or one of
 // the few fixed Commands that need the focused field (Undo, Copy, Save...). The menus only show commands: a key is never
 // set here (ease/keys.cpp), and the item shows the key its command has now.
@@ -126,7 +126,7 @@ const BarLine kBar[] = {
     line(),
     item("Song Key…", "song.key"),
     sub("Time"),
-    item("Insert Time (a Gap the Size of the Range)", "time.insert"),
+    item("Insert Silence (as Long as the Range)", "time.insert"),
     item("Delete Time (the Range, Closing the Gap)", "time.delete"),
     item("Duplicate Time (the Range, on Every Track)", "time.duplicate"),
     item("Cut Time", "time.cut"),
@@ -174,6 +174,21 @@ const BarLine kBar[] = {
     item("MPE Input", "midi.mpe"),
     item("Pad and Key Pressure", "midi.pressure"),
     end(),
+
+    // ---------------------------------------------------------------- Create: put something new into the song
+    menu("Create"),
+    item("New Audio Track", "track.newAudio"),
+    item("New Instrument Track", "track.newInstrument"),
+    item("New Return Track", "track.newReturn"),
+    line(),
+    item("Insert Silence…", "time.silence"),
+    item("Insert an Empty Bar at the Playhead", "arr.insertBars"),
+    item("Insert an Empty MIDI Clip", "clip.newMidi"),
+    fixed("Audio File at the Playhead…", Command::ImportAudio),
+    line(),
+    item("Add a Marker at the Playhead", "arr.marker"),
+    item("Add a Section at the Playhead…", "arr.secAdd"),
+    item("Add a Tempo Change at the Playhead", "arrange.addTempo"),
 
     // ---------------------------------------------------------------- Track: make tracks, and what is done to the selected one
     menu("Track"),

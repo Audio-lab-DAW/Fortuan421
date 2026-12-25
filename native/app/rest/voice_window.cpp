@@ -124,6 +124,8 @@ void installVoices(AppCore& app, Reg& C) {
       else ids.push_back(id);
     }
     if (ids.empty()) { ap->ui().notify(frozen ? "Unfreeze the track first" : "Select one or more MIDI clips first", 0); return; }
+    ids = S->freeOf(ids);  // a locked clip stays whole (its note says so)
+    if (ids.empty()) return;
     VoiceHooks h;
     h.remove = ap->frame().prefs.text(kPref) == "remove";
     h.remember = [ap](bool remove) { ap->frame().prefs.set(kPref, frame::Json(std::string(remove ? "remove" : "mute"))); };

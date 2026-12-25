@@ -336,6 +336,7 @@ void openLineUp(AppCore& app, const std::string& id) {
   const song::Track& T = S->tracks[(size_t)t];
   const song::Clip& k = T.clips[(size_t)c];
   if (k.midi) { app.ui().notify("Line up works on audio clips", 2); return; }
+  if (S->freeOf({id}).empty()) return;  // locked: its note says so
   // the clips that move: this one, its repeats, and what else is picked on its track. The lead: another picked clip's track
   std::vector<std::string> ids = S->chainOf(id);
   std::set<std::string> in(ids.begin(), ids.end());
@@ -343,7 +344,7 @@ void openLineUp(AppCore& app, const std::string& id) {
   for (const std::string& s : app.arrangement()->selected()) {
     int a, b;
     if (!S->findClip(s, a, b) || S->tracks[(size_t)a].clips[(size_t)b].midi) continue;
-    if (a == t) { if (in.insert(s).second) ids.push_back(s); }
+    if (a == t) { if (!S->held(s) && in.insert(s).second) ids.push_back(s); }
     else if (lead < 0 || a < lead) lead = a;
   }
   auto plays = [&](int i) {

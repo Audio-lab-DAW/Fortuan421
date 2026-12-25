@@ -86,7 +86,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Song Key… `song.key`
 - Time
-  - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
+  - Insert Silence (as Long as the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
   - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
   - Duplicate Time (the Range, on Every Track) (Ctrl+Shift+D) `time.duplicate`
   - Cut Time (Ctrl+Shift+X) `time.cut`
@@ -126,6 +126,21 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Stop All Controllers `ctl.stopAll`
   - MPE Input `midi.mpe`
   - Pad and Key Pressure `midi.pressure`
+
+## Create
+
+- New Audio Track (Ctrl+T / Ctrl+Shift+A) `track.newAudio`
+- New Instrument Track (Ctrl+Shift+T / Ctrl+Shift+I) `track.newInstrument`
+- New Return Track (Ctrl+Alt+T) `track.newReturn`
+
+- Insert Silence… `time.silence`
+- Insert an Empty Bar at the Playhead `arr.insertBars`
+- Insert an Empty MIDI Clip (Ctrl+Shift+M) `clip.newMidi`
+- Audio File at the Playhead… `arr.placeAudio`
+
+- Add a Marker at the Playhead `arr.marker`
+- Add a Section at the Playhead… `arr.secAdd`
+- Add a Tempo Change at the Playhead `arrange.addTempo`
 
 ## Track
 
@@ -196,6 +211,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Box around the Selected Dots `auto.box`
   - Random Range of the Selected Dots `auto.random`
   - Simplify (Fewer Dots) `auto.simplify`
+  - Lock Automation to the Song `auto.stay`
   - Back to Automation `auto.back`
 
 - Colour the Tracks with the Theme's Colours `track.lookColors`
@@ -210,6 +226,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Duplicate as Linked Copy `clip.linkedDup`
 - Make Unique (Break the Link) `clip.unique`
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
+- Tie Clips Together or Untie (Shift+G) `clip.tie`
+- Lock or Unlock Clip `clip.lock`
 
 - Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
@@ -224,6 +242,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Later by the Finest Step `clip.nudgeFine`
   - To the Track Above (Alt+↑) `clip.trackUp`
   - To the Track Below (Alt+↓) `clip.trackDown`
+  - Rotate Its Content Later `clip.rotateLater`
+  - Rotate Its Content Earlier `clip.rotateEarlier`
 
 - Audio
   - Audio Clip Device `clip.device`

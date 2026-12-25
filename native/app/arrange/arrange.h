@@ -109,8 +109,8 @@ class SettingsMark;
 class BarShelf;
 class ShelfGrip;
 class MapHandle;
-class DockGrip;
 class MetroButton;
+class LoopButton;
 class MixerPanel;
 class CaptureButton;
 class AutoEditor;
@@ -265,12 +265,14 @@ class ArrangeScreen : public View, public ClipsHost {
   MapHandle* mapHandle() const { return fMapHandle; }
   View* topRow() const { return fTopRow; }  // the song tabs and the app window's own buttons
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
-  DockGrip* dockGrip() const { return fDockGrip; }
   MetroButton* metronomeButton() const { return fMetro; }
+  LoopButton* loopSign() const { return fLoopSign; }  // the same button as loopButton()
+  void loopSignTo(double beat, bool looping);        // where the song is in the loop, for its picture
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
   void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
   std::vector<MenuItem> latencyItems();           // Low latency mode: on or off, and when
+  std::vector<MenuItem> latencyMenu();            // the Low latency button's right-click: that, the buffer size and reduced latency when monitoring
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
@@ -474,7 +476,6 @@ class ArrangeScreen : public View, public ClipsHost {
   // play position), `single` = this track alone although several are selected. emptyMenu: under the last track
   void trackMenu(int track, SkPoint at, double beat = -1, bool single = false);
   void emptyMenu(SkPoint at);
-  void controlsMenu(SkPoint at);                       // which parts every track header shows
   struct TrackMenu { std::vector<MenuItem> top, end; bool several = false; };
   std::function<TrackMenu(int track, double beat, bool single, SkPoint at)> trackMenuFill;
   std::function<std::vector<MenuItem>()> emptyMenuFill;
@@ -783,7 +784,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
   bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
   void setCollapsed(bool on);
-  // task WLP: what the track headers show (the corner's Controls menu; prefs arrange.hdr.*)
+  // task WLP: what the track headers show (the commands hdr.*; prefs arrange.hdr.*)
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
@@ -960,6 +961,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeCopy(bool cut);
   bool rangePaste();
   bool pasteOrigin();                            // the copied range or clips where they were copied: the same time, the same tracks
+  void keepTimeMarks(double a, double b);        // after rangeCopy: what Paste time brings along besides clips and automation
+  bool pasteTimeMarks(double at);
   double rangeClipLen() const;                   // how long the copied range is, in beats (0 = no range was copied last)
   bool rangeDelete();
   bool rangeDuplicate();
@@ -975,7 +978,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void addMarkerAt(double beat);
   void renameMarker(const std::string& id);
   void markerMenu(const std::string& id, SkPoint at);
-  void askInsertBars(double beat);
+  void askInsertBars(double beat);               // the Insert silence window at the bar line closest to the beat
+  void askSilence();                             // ... at the range, else at the playhead (arrange/silence.cpp)
+  void askSilence(double beat, const std::string& place);
+  void timeOfSection(double a, double b, const char* command);  // Cut or Copy time for a..b instead of the drawn range
   void loopRange(double a, double b);
   void loopSection(int i);  // loops it, or ends that loop
   bool sectionLooped(int i) const;
@@ -1012,6 +1018,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
   void setDock(bool on);                        // the button: the song remembers it
+  void slideDock(bool on);                         // the same by hand (the Dock button, the menus): in one movement
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
   bool dockOpen() const { return fDockOpen; }  // its button is on; off = no scroll or drag brings it back
   void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
@@ -1177,6 +1184,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void syncSectionRow();
   std::vector<song::RangeData> fRangeClip;  // the copied ranges; empty = clips were copied last
   int fRangeClipTop = 0;
+  song::TimeMarks fTimeMarks;                    // Cut and Copy time: the sections, chords and markers that were in it
   double fRangeClipAt = 0;                       // the beat it was copied from
   void rangeShift(int dTracks);
   void rangeRedraw();
@@ -1342,21 +1350,17 @@ class ArrangeScreen : public View, public ClipsHost {
   FloatHolder* fFoot = nullptr;
   void setFoot(float h);
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
-  void placeDockGrip();                            // after a layout, a scroll or a zoom
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
-  void slideDock(bool on);                         // the grip's click: the dock comes or goes in one movement
-  void dragDock(int phase, float dx);
   void stepDockSlide(double t);
   struct { bool on = false, open = false; double from = 0, to = 0, t0 = -1; } fDockSlide;
-  double fDockDrag = 0;                            // where the view stood when the drag on the grip began
   std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
   MapHandle* fMapHandle = nullptr;
-  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(), dock = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
-  DockGrip* fDockGrip = nullptr;
+  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
   MetroButton* fMetro = nullptr;
+  LoopButton* fLoopSign = nullptr;
   Button* fAutoMode = nullptr;
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
@@ -1808,15 +1812,14 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(168); height(24); }
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(86); height(24); }
   bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
   void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(82 + which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
-  SkRect controls() const { return SkRect::MakeXYWH(0, 2, 76, 20); }  // which parts the headers show
+  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
 
  private:
   ArrangeScreen* fS;
