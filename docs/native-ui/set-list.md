@@ -15,7 +15,7 @@ plays is loaded beside it, so it takes over on the bar, like a part, without a g
 - **Adding songs**: Add this song, Add songs…, or drop `.421` files on the window. A set keeps the paths of the files, not the songs.
 - **Several sets**, each with a name, behind the button with the set's name. They are in `set-list.json` in the settings folder.
 - **In the row of parts** the next song has a button at the right end, with how it stands. Click = it waits for its moment, again = it does not.
-  Key 0 does the same; `set.next` and `set.prev` are commands. **On the Push**: Shift + Session on the Live page; the third line shows it.
+  Shift + N (`set.next`) does the same; `set.prev` goes back. **On the Push**: Shift + Session on the Live page; the third line shows it.
 
 A change is made when a part would take over (`live.when`: next bar, next beat, part end, now). Choosing a part of the playing song calls it off.
 While it records there is no change of songs.

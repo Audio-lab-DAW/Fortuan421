@@ -252,7 +252,7 @@ void LiveRow::setHot(int h) {
   if (h == fHot) return;
   fHot = h;
   tip = h == -2 ? "A new empty part beside the song, or a copy of the one that plays. Only Live plays the parts beside the song"
-        : h == -4 ? "The next song of the set: it takes over like a part. Click again: it does not. Key 0. Right-click: the set list"
+        : h == -4 ? "The next song of the set: it takes over like a part. Click again: it does not. Shift+N. Right-click: the set list"
         : h == -3 ? "Record what you play in Live as a new song" : "";
   invalidate();
 }

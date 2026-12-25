@@ -265,7 +265,7 @@ class SetSheet : public rest::Sheet {
     fSay->lines(1).grow().shrink(1);
     fLast = f->add<ui::FaceButton>(ui::FaceButton::Key, "", "Last song", [this] { fA.frame().cmds.run("set.prev"); });
     fNext = f->add<ui::FaceButton>(ui::FaceButton::Key, "", "Next song", [this] { fA.frame().cmds.run("set.next"); });
-    fNext->tip = "While Live plays it waits for the next bar, like a part. Press again: it does not change. Key: 0";
+    fNext->tip = "While Live plays it waits for the next bar, like a part. Press again: it does not change. Key: Shift+N";
     a.setList().onChanged = [this] { sync(); };
     sync();
   }

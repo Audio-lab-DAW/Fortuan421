@@ -1715,16 +1715,15 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
-// 1 to 9 play the parts while Live is on, 0 the next song of the set list, unless something is typed or asked, or the note editor has the keyboard (there they
+// 1 to 9 play the parts while Live is on, unless something is typed or asked, or the note editor has the keyboard (there they
 // are its tools)
 bool AppCore::partKey(const KeyEvent& e) {
-  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num0 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num1 || e.key > Key::Num9 || fUi.keyCapture) return false;
   if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
   if (const ui::View* f = fUi.focused()) {
     if (f->typing()) return false;
     for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
   }
-  if (e.key == Key::Num0) return fArr->liveNext.name.empty() ? false : fFrame->cmds.run("set.next");
   return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
 }
 
