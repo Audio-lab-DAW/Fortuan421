@@ -111,13 +111,13 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   }
   // the instruments
   if ((type == "sampler" || type == "plant") && key == "d") return value(s, "s", type == "plant" ? .7 : 1) >= 1;  // a full Sustain: nothing to fall to
-  if ((type == "fm6" || type == "sbass") && key == "dec") return value(s, "sus", type == "fm6" ? .6 : 1) >= 1;
+  if ((type == "fm6" || type == "sbass") && (key == "dec" || key == "cv")) return value(s, "sus", type == "fm6" ? .6 : 1) >= 1;
   if (type == "fm6") {
     static const int kHeard[8] = {1, 3, 2, 5, 1, 6, 2, 4};
     const int alg = std::clamp(std::atoi(text(s, "alg", "0").c_str()), 0, 7);
     if (key.size() == 2 && (key[0] == 'r' || key[0] == 't') && key[1] >= '1' && key[1] <= '6') return value(s, (std::string("l") + key[1]).c_str(), 0) <= 0;
     if (key == "fb") return value(s, "l6", 0) <= 0;
-    if (key == "ei" || key == "vi") return alg == 5;   // Organ: nothing bends anything
+    if (key == "ei" || key == "vi" || key == "mf" || key == "ks") return alg == 5;   // Organ: nothing bends anything
     if (key == "wd") return kHeard[alg] < 2;
   }
   if (type == "plant") {

@@ -690,6 +690,7 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
       for (const char* q : {"ms", "mt", "ma"}) for (int n = 0; n < 16; ++n) v[q + std::to_string(n)] = 0;
       nest.erase("mg");
     }
+    if (inst && type == "fm6") for (const char* k : {"cv", "mf", "hf", "ks"}) v[k] = 0;  // presets from before these four play as they did
     read(d, p.full, "preset");
     s[type == "kick" ? "kp" : "ipk"] = p.id;
     preset = p.id;

@@ -271,7 +271,7 @@ const Line kLines[] = {
      "Oscillators: c:w1 / c:w2 | Mix: morph* sub noise / fm ratio | Unison: uni= det= width= | Filter: cut! + res* fenv* | Envelope: a ^ d s r | Motion: lamt* lfo | ~Output: gain* / space"},
     {"fm6", true,
      "Operators > Algorithm: c:alg / fb! | Operators: l1* l2* l3* l4* l5* l6* / r1 r2 r3 r4 r5 r6 | Fine tuning: t1= t2= t3= t4= t5= t6="
-     " || Sound > Movement: ei! + vi* | Envelope: att ^ dec / sus rel | Pitch: cpit* cfin | ~Output: gain* / wd"},
+     " || Sound > Movement: ei! + vi* / mf hf ks | Envelope: att ^ dec cv / sus rel | Pitch: cpit* cfin | ~Output: gain* / wd"},
     // ---- instruments that had the automatic tabs Main, More ...
     {"wtab", true,
      "Wave > Table: c:wt / c:tables / pos! | Scan: lamt lfoRate / penv pd | Unison: uni= det= width= | ~Output: gain*"

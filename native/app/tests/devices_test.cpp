@@ -315,6 +315,16 @@ static void instSettings() {
   check(rests("fm6", "r3", {{"l3", 0}}) && !rests("fm6", "r3", {{"l3", 20}}) && rests("fm6", "t3", {{"l3", 0}}) && !rests("fm6", "l3", {{"l3", 0}}) && rests("fm6", "ei", {}, {{"alg", "5"}}) &&
             !rests("fm6", "ei", {}, {{"alg", "0"}}) && rests("fm6", "wd", {}, {{"alg", "0"}}) && !rests("fm6", "wd", {}, {{"alg", "1"}}) && rests("fm6", "dec", {{"sus", 1}}) && !rests("fm6", "dec", {{"sus", .5}}),
         "FM6: an operator without level, Env > Mod in the organ, Width with one voice out, Decay under a full Sustain do nothing");
+  {  // Curve, Mod fall, High fall and Key > Mod came later (25 Dec 2026): a preset without them plays as it did, whatever was set before
+    const DeviceDef& d = of("fm6");
+    auto preset = [&](const char* id) -> const Preset& { for (auto& p : d.presets) if (p.id == id) return p; return d.presets[0]; };
+    DeviceState x = DeviceState::fresh(d, "x");
+    const bool off = x.v["cv"] == 0 && x.v["mf"] == 0 && x.v["hf"] == 0 && x.v["ks"] == 0;
+    x.apply(d, preset("m_ballad"));
+    const bool on = x.v["cv"] == 100 && x.v["mf"] > 0 && x.v["hf"] > 0 && x.v["ks"] > 0;
+    x.apply(d, preset("ep"));
+    check(off && on && x.v["cv"] == 0 && x.v["mf"] == 0 && x.v["hf"] == 0 && x.v["ks"] == 0, "FM6: an older preset turns Curve, Mod fall, High fall and Key > Mod off again");
+  }
   check(rests("crk", "l4", {{"ns", 3}}) && !rests("crk", "l3", {{"ns", 3}}) && !rests("crk", "l8", {{"ns", 8}}) && rests("crk", "seed", {{"rl", 0}, {"rt", 0}}) && !rests("crk", "seed", {{"rl", 10}, {"rt", 0}}) &&
             rests("crk", "spd", {}, {{"kf", "p"}}) && !rests("crk", "spd", {}, {{"kf", "off"}}) && rests("crk", "det", {}, {{"wv", "saw"}}) && !rests("crk", "det", {}, {{"wv", "2saw"}}),
         "Fractal: steps past the last one, Seed without chance, Speed while the note sets the pulses, Detune with one saw");

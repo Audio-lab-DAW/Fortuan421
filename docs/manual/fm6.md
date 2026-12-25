@@ -57,6 +57,9 @@ Each of the first three tabs gives six knobs — **`Op 1`** through **`Op 6`** �
 - **`Feedback`** (`0%` to `100%`, default `0%`): routes **Operator `6`** back into its own phase (smoothed across its last two samples). Low-to-mid values (`15–55%`) turn Op `6` into a bright, saw-like wave; high values (`60–100%`) push it into gritty metallic buzz and noise. Only heard when Op `6` is a carrier or modulates an active operator chain (`Op 6` Level above `0%`).
 - **`Env > Mod`** (`0%` to `100%`, default `60%`, `Init` `0%`): how strongly all **modulators** follow the main loudness envelope. At `0%` the tone stays constant for the whole note; at `85–100%` notes start bright and sharp on the attack and melt smoothly into pure sine warmth as they decay.
 - **`Vel > Mod`** (`0%` to `100%`, default `40%`): how strongly MIDI key velocity increases modulation depth (in addition to scaling volume). Set to `0%` for flat, organ-like consistency; raise (`40–80%`) for expressive pianos, clavs, and basses that bark when played hard.
+- **`Mod fall`** (`0%` to `100%`, default `0%`): the modulators die by themselves, faster than the note. At `0%` the brightness follows the loudness; at `30–60%` a note begins with a bright strike and rings on as a round tone, which is what makes an electric piano or a plucked string sound real.
+- **`High fall`** (`0%` to `100%`, default `0%`): every operator dies the faster the higher its **`Ratio`**, heard or not. This is how wood and metal behave: `20–40%` for bells, bars and strings, `60–80%` for a tine that is only a short glint.
+- **`Key > Mod`** (`0%` to `100%`, default `0%`): above C3 the modulators bend less and less, so high notes stay round instead of turning shrill. At `100%` the depth halves with every octave.
 - **`Width`** (`0%` to `100%`, default `40%`): spreads **carriers** evenly from left to right across the stereo image (equal-power pan). `0%` sums all carriers to mono centre; `55–85%` creates wide stereo pianos, bells, and pads whenever the algorithm has 2 or more active carriers.
 - **`Gain`** (`0%` to `100%`, default `60%`): overall output level of FM6 (in addition to the device header's `Output` trim, `−24` to `+24 dB`).
 
@@ -64,7 +67,8 @@ Each of the first three tabs gives six knobs — **`Op 1`** through **`Op 6`** �
 One shared ADSR envelope shapes all carriers (and, scaled by **`Env > Mod`**, all modulators), plus global pitch transposition:
 
 - **`Attack`** (`0.001 s` to `5.0 s`, logarithmic; default `0.005 s`): linear fade-in time — `1–2 ms` for crisp tines, bells, and plucks; `60 ms` for brass swells; `0.6–2.5 s` for pads and risers.
-- **`Decay`** (`0.005 s` to `8.0 s`, logarithmic; default `0.8 s`, `Init` `0.5 s`): linear fall from full peak to **`Sustain`**.
+- **`Decay`** (`0.005 s` to `8.0 s`, logarithmic; default `0.8 s`, `Init` `0.5 s`): fall from full peak to **`Sustain`**, in a straight line unless **`Curve`** is up.
+- **`Curve`** (`0%` to `100%`, default `0%`): bends the Decay from a straight line to a natural fall, fast at first and then slower. Turn it up for plucks, pianos and bells.
 - **`Sustain`** (`0%` to `100%`, default `60%`, `Init` `80%`): level held while a key stays down. Setting **`Sustain`** to `0%` lets every note ring out and die away naturally like a bell or marimba even if you hold the key.
 - **`Release`** (`0.01 s` to `8.0 s`, logarithmic; default `0.3 s`, `Init` `0.2 s`): smooth exponential ring-out after you release a key.
 - **`Pitch`** (`−24 st` to `+24 st`, default `0 st`): transposes all six operators together in semitones (`−12 st` for deep bells, `−24 st` for sub-heavy FM bass).

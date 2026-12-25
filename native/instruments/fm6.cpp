@@ -11,6 +11,13 @@
 // Envelope: a linear Attack, a linear Decay to Sustain, an exponential Release (exp(-5 t / Release)); a voice ends
 // below 1e-4. 16 voices: a 17th note takes the oldest after a 4 ms fade.
 //
+// Four controls the web never had (25 Dec 2026). All stand at 0 where a song or preset lacks them, and then the sound is
+// the old one to the bit:
+//   Curve:      the Decay bends from a straight line to a real string's or bar's fall (exp(-5 u))
+//   Mod fall:   the modulators fall by themselves, up to 127 times as fast as the Decay: a bright hit on a round tone
+//   High fall:  every operator falls the faster the higher its Ratio, heard or not, as overtones do in wood and metal
+//   Key > Mod:  above C3 the modulators bend less and less (up to halved per octave), so high notes stay round
+//
 // Better than the web (the user's N6): the whole instrument always runs at twice the rate (the app's Hi-Fi) and the
 // sum of the voices goes through one halfband per side (al_oversample.h: 16 frames late, reported as latency()).
 // Every knob glides on sounding voices (H20, about 5 ms): Gain, Output, the envelope's times and Sustain, Feedback,
@@ -65,6 +72,8 @@ public:
                 {"sus", "Sustain", "x%", 0, 1, .6}, {"rel", "Release", "s", .01, 8, .3}, {"fb", "Feedback", "%", 0, 100, 0, false},
                 {"ei", "Env > Mod", "%", 0, 100, 60, false}, {"vi", "Vel > Mod", "%", 0, 100, 40, false}, {"wd", "Width", "%", 0, 100, 40, false},
                 {"cpit", "Pitch", "st", -24, 24, 0}, {"cfin", "Fine", "ct", -50, 50, 0}, {"alg", "Algorithm", "", 0, 7, 0},
+                {"cv", "Curve", "%", 0, 100, 0}, {"mf", "Mod fall", "%", 0, 100, 0, false}, {"hf", "High fall", "%", 0, 100, 0, false},
+                {"ks", "Key > Mod", "%", 0, 100, 0, false},
                 {"og", "Output", "dB", -24, 24, 0, false}};
             for (int k = 1; k <= kOps; k++) {
                 const std::string n = std::to_string(k);
@@ -127,6 +136,8 @@ protected:
         V& v = *slot;
         v = V();
         v.on = true; v.held = true; v.born = ++age_; v.pitch = pitch; v.vel = std::max(0.0, std::min(1.5, vel)); v.hz = dsp::mtof(pitch);
+        for (int k = 0; k < kOps; k++) v.mf[k] = keyMod(v);
+        v.falls = ks_.v > 0;
         voiceInc(v);
     }
     void onNoteOff(int pitch) override {
@@ -142,9 +153,10 @@ protected:
             for (dsp::Smoother* s : all()) s->tick();
             for (int k = 0; k < kOps; k++) { r_[k].tick(); l_[k].tick(); t_[k].tick(); }
             const double pm = pitchMod(sr_);
-            if ((k_++ % kGrid) == 0) { pm_ = pm; grid(); for (V& v : v_) if (v.on) voiceInc(v); }
+            if ((k_++ % kGrid) == 0) { pm_ = pm; grid(); for (V& v : v_) if (v.on) { voiceInc(v); falls(v); } }
             if (xf_ < 1) { xf_ += xfStep_; if (xf_ >= 1) { xf_ = 1; algPrev_ = algCur_; } }
             const double G = gain_.v * std::pow(10.0, og_.v / 20) * .95, sus = sus_.v, att = att_.v, dec = dec_.v;
+            const double cv = cv_.v / 100;
             const double fb = fb_.v / 100, ei = ei_.v / 100, vi = vi_.v / 100, dt = 1 / sr_;
             double lv[kOps];
             for (int k = 0; k < kOps; k++) lv[k] = l_[k].v;
@@ -154,7 +166,11 @@ protected:
                 // the envelope, once a frame
                 double en;
                 if (v.held) {
-                    en = v.t < att ? v.t / att : v.t < att + dec ? 1 - (1 - sus) * (v.t - att) / dec : sus;
+                    if (cv > 0 && v.t >= att && v.t < att + dec) {   // from the straight line towards an exponential fall
+                        const double u = (v.t - att) / dec, x = (v.ex - kE5) / (1 - kE5);
+                        en = sus + (1 - sus) * std::max(0.0, 1 - u + (x - 1 + u) * cv);
+                    } else en = v.t < att ? v.t / att : v.t < att + dec ? 1 - (1 - sus) * (v.t - att) / dec : sus;
+                    if (v.t >= att && v.ex > 1e-9) v.ex *= exc_;
                     v.t += dt;
                 } else {
                     v.lv = dsp::flush(v.lv * rc_);
@@ -167,13 +183,21 @@ protected:
                 const double e = en * kg, ie = (1 - ei + ei * e) * (1 - vi + vi * v.vel), out = e * v.vel * G;
                 double md[kOps];
                 for (int k = 0; k < kOps; k++) md[k] = 3 * lv[k] * lv[k] * ie;
+                const double* lw = lv; double lf[kOps];
+                if (v.falls) {
+                    for (int k = 0; k < kOps; k++) {
+                        md[k] *= v.mf[k]; lf[k] = lv[k] * v.cf[k];
+                        v.mf[k] += v.ms[k]; v.cf[k] += v.cs[k];
+                    }
+                    lw = lf;
+                }
                 for (int h = 0; h < 2; h++) {
                     double l = 0, r = 0;
-                    op(v, S, kAlg[algCur_], md, fb, lv, cwL_[0], cwR_[0], l, r, 1.0);
+                    op(v, S, kAlg[algCur_], md, fb, lw, cwL_[0], cwR_[0], l, r, 1.0);
                     if (xf_ < 1) {   // the previous arrangement fades out on the same phases
                         double y5 = v.y[5];
                         double lp = 0, rp = 0;
-                        op(v, S, kAlg[algPrev_], md, fb, lv, cwL_[1], cwR_[1], lp, rp, 0.0, y5);
+                        op(v, S, kAlg[algPrev_], md, fb, lw, cwL_[1], cwR_[1], lp, rp, 0.0, y5);
                         const double w = xf_ * xf_ * (3 - 2 * xf_);
                         l = l * w + lp * (1 - w); r = r * w + rp * (1 - w);
                     }
@@ -190,11 +214,16 @@ protected:
 
 private:
     static constexpr int kPoly = 16, kGrid = 16, kLat = 16;
-    static constexpr const char* kKeys[] = {"gain", "att", "dec", "sus", "rel", "fb", "ei", "vi", "wd", "cpit", "cfin", "og"};
+    static constexpr double kE5 = 0.006737946999085467;   // exp(-5): where the curved Decay meets Sustain
+    static constexpr const char* kKeys[] = {"gain", "att", "dec", "sus", "rel", "fb", "ei", "vi", "wd", "cpit", "cfin", "cv", "mf", "hf", "ks", "og"};
     struct V {
         bool on = false, held = false; int pitch = 0, kill = 0; unsigned long born = 0;
         double vel = 1, hz = 440, t = 0, lv = 0, en = 0, f1 = 0, f2 = 0;
         double ph[kOps] = {0}, inc[kOps] = {0}, y[kOps] = {0};
+        double ex = 1, age = 0;                      // the curved fall, seconds since the note began
+        bool falls = false;                          // Mod fall, High fall or Key > Mod is up
+        double cf[kOps] = {1, 1, 1, 1, 1, 1}, cs[kOps] = {0};   // what is left of each operator as a carrier, its step per frame
+        double mf[kOps] = {1, 1, 1, 1, 1, 1}, ms[kOps] = {0};   // and as a modulator
     };
 
     // one inner sample of one arrangement: writes v.y (only for the arrangement heard now: keep = 1)
@@ -220,6 +249,23 @@ private:
         weights(kAlg[algCur_], cwL_[0], cwR_[0]);
         weights(kAlg[algPrev_], cwL_[1], cwR_[1]);
         rc_ = std::exp(-5 / (std::max(.01, rel_.v) * sr_));
+        exc_ = std::exp(-5 / (std::max(.005, dec_.v) * sr_));
+    }
+    double keyMod(const V& v) const { return ks_.v <= 0 || v.pitch <= 60 ? 1 : std::exp2(-ks_.v / 100 * (v.pitch - 60) / 12); }
+    // where each operator's own fall stands at the end of the next 16 frames; between, it moves in a straight line
+    void falls(V& v) {
+        const bool on = mf_.v > 0 || hf_.v > 0 || ks_.v > 0;
+        v.age += kGrid / sr_;
+        if (!on && !v.falls) return;
+        const double dec = std::max(.005, dec_.v), t = std::max(0.0, v.age - att_.v), key = keyMod(v);
+        const double mr = (std::exp2(mf_.v / 100 * 7) - 1) / dec, hr = hf_.v / 100 * 2 / dec;
+        bool still = on;
+        for (int k = 0; k < kOps; k++) {
+            const double c = std::exp(-t * hr * std::max(0.0, r_[k].v - 1)), m = c * std::exp(-t * mr) * key;
+            v.cs[k] = (c - v.cf[k]) / kGrid; v.ms[k] = (m - v.mf[k]) / kGrid;
+            if (!on && (std::fabs(c - v.cf[k]) > 1e-9 || std::fabs(m - v.mf[k]) > 1e-9)) still = true;
+        }
+        v.falls = still;
     }
     void weights(const Alg& A, double* wl, double* wr) const {
         const double wd = wd_.v / 100, g = 1 / std::sqrt((double)A.nc);
@@ -236,22 +282,22 @@ private:
     int alg() const { return std::max(0, std::min(kAlgs - 1, (int)std::lround(p("alg")))); }
     double val(const char* k) const { return p(k); }
     dsp::Smoother* sm(const char* k) {
-        static const char* const keys[] = {"gain", "att", "dec", "sus", "rel", "fb", "ei", "vi", "wd", "cpit", "cfin", "og"};
-        dsp::Smoother* const s[] = {&gain_, &att_, &dec_, &sus_, &rel_, &fb_, &ei_, &vi_, &wd_, &cpit_, &cfin_, &og_};
-        for (int i = 0; i < 12; i++) if (!std::strcmp(k, keys[i])) return s[i];
+        static const char* const keys[] = {"gain", "att", "dec", "sus", "rel", "fb", "ei", "vi", "wd", "cpit", "cfin", "cv", "mf", "hf", "ks", "og"};
+        dsp::Smoother* const s[] = {&gain_, &att_, &dec_, &sus_, &rel_, &fb_, &ei_, &vi_, &wd_, &cpit_, &cfin_, &cv_, &mf_, &hf_, &ks_, &og_};
+        for (int i = 0; i < 16; i++) if (!std::strcmp(k, keys[i])) return s[i];
         return nullptr;
     }
-    // the 12 smoothers in one fixed list (no allocation on the audio thread)
+    // the 16 smoothers in one fixed list (no allocation on the audio thread)
     struct All {
-        dsp::Smoother* s[12];
+        dsp::Smoother* s[16];
         dsp::Smoother** begin() { return s; }
-        dsp::Smoother** end() { return s + 12; }
+        dsp::Smoother** end() { return s + 16; }
     };
-    All all() { return All{{&gain_, &att_, &dec_, &sus_, &rel_, &fb_, &ei_, &vi_, &wd_, &cpit_, &cfin_, &og_}}; }
+    All all() { return All{{&gain_, &att_, &dec_, &sus_, &rel_, &fb_, &ei_, &vi_, &wd_, &cpit_, &cfin_, &cv_, &mf_, &hf_, &ks_, &og_}}; }
 
     V v_[kPoly + 4];
-    dsp::Smoother gain_, att_, dec_, sus_, rel_, fb_, ei_, vi_, wd_, cpit_, cfin_, og_, r_[kOps], l_[kOps], t_[kOps];
-    double opF_[kOps] = {1, 1, 1, 1, 1, 1}, cwL_[2][kOps] = {{0}}, cwR_[2][kOps] = {{0}}, rc_ = 0, pm_ = 1, xf_ = 1, xfStep_ = 0;
+    dsp::Smoother gain_, att_, dec_, sus_, rel_, fb_, ei_, vi_, wd_, cpit_, cfin_, cv_, mf_, hf_, ks_, og_, r_[kOps], l_[kOps], t_[kOps];
+    double opF_[kOps] = {1, 1, 1, 1, 1, 1}, cwL_[2][kOps] = {{0}}, cwR_[2][kOps] = {{0}}, rc_ = 0, exc_ = 1, pm_ = 1, xf_ = 1, xfStep_ = 0;
     int algCur_ = 0, algPrev_ = 0, killN_ = 192;
     dsp::Down2x<16> dnL_, dnR_;
     unsigned long age_ = 0, k_ = 0;

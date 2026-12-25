@@ -390,7 +390,7 @@ int main(int argc, char** argv) {
             {"vgrain", "", "gpit", 7}, {"vgrain", "", "sus", .2}, {"vgrain", "", "ax", -100},
             // task NI run 12: FM6 (a held note in Twin fans with every operator up; the Algorithm crossfades over 10 ms; Op 5's
             // Fine on a higher Ratio, so a few cents show within 10 ms)
-            {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "gain", 0.1}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "og", -12}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "dec", 0.05},
+            {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "gain", 0.1}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "cv", 100}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "mf", 60}, {"fm6", "alg=7;r2=3;l2=70;l3=50;l4=60;l5=50;l6=40", "hf", 60}, /* Key > Mod is heard above C3 only, this note is lower */ {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "og", -12}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "dec", 0.05},
             {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "sus", 0.2}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "fb", 80}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "ei", 100},
             {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "vi", 0}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "wd", 0}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "cpit", 7},
             {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "cfin", 50}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "alg", 0}, {"fm6", "alg=7;l2=70;l3=50;l4=60;l5=50;l6=40", "alg", 3},

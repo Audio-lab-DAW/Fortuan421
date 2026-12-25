@@ -46,6 +46,7 @@ DIALS = {
     'fm6': [dial('r%d' % n, 'Ratio %d' % n, .25, 16, 1, 'x', 1) for n in range(1, 7)]
     + [dial('t%d' % n, 'Fine %d' % n, -50, 50, 0, 'ct') for n in range(1, 7)]
     + [dial('fb', 'Feedback', 0, 100, 0, '%'), dial('ei', 'Env > Mod', 0, 100, 60, '%'), dial('vi', 'Vel > Mod', 0, 100, 40, '%'),
+       dial('mf', 'Mod fall', 0, 100, 0, '%'), dial('hf', 'High fall', 0, 100, 0, '%'), dial('ks', 'Key > Mod', 0, 100, 0, '%'), dial('cv', 'Curve', 0, 100, 0, '%'),   # new in the engine, 25 Dec 2026
        dial('att', 'Attack', .001, 5, .005, 's', 1), dial('dec', 'Decay', .005, 8, .8, 's', 1), dial('sus', 'Sustain', 0, 1, .6, 'x%'),
        dial('rel', 'Release', .01, 8, .3, 's', 1), dial('cpit', 'Pitch', -24, 24, 0, 'st'), dial('cfin', 'Fine', -50, 50, 0, 'ct'),
        dial('wd', 'Width', 0, 100, 40, '%'), dial('gain', 'Gain', 0, 1, .6, 'x%')],
