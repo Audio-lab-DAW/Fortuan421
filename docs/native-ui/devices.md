@@ -19,6 +19,20 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
 - `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
 
+## Two main dials, the glide in key, the dice (25 Dec 2026)
+
+- `main_dials.inc` names the two dials of every device that change its sound the most, and the one a finger's slide on a pad
+  moves (controllers.md). They are first on a Push and in Remote Controls' first page (`dialOrder`, `song::knobsOf(…, true)`),
+  and their tips say so. A new device needs a line there; devices_test says which is missing. To find them:
+  `tools/native-lab/main_dials.py BUILD_DIR inst:type` measures how far each dial moves the sound.
+- Glide in steps of the key: a check in the right-click menu of the Glide dial (instrument setting `gkey`), for every
+  instrument that has one (`glideDial`). The engine's one place is `inst::KeyGlide` (native/instruments/instrument.h); the notes
+  come from `core/song_notes.h`. Starlings are left out: their glide is the flight of the birds.
+- The dice (`dice.*`, `dice_window.*`): right-click an instrument, Dice…. How far, a lock for each group of dials (the
+  sections of the panel), Roll. `rolls()` holds back levels, tuning, mixes, and what decides whether it sounds at all. The locks are
+  kept per kind of instrument while the app runs. One roll is one undo step.
+- Checks: `tests/sound_dials_checks.h`, `tools/native-lab/np_padslide_check.py`.
+
 ## The flat theme (24 Dec 2026)
 
 - A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the

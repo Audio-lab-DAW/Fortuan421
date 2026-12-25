@@ -371,7 +371,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
   if (fR->velLane && p.y() >= gridBottom()) {
     if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";
     if (!fR->noteLane()) return "Drag: draw · Shift: a straight line · Alt: erase";
-    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
+    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : fR->laneKey == "pt" ? "Drag: how high on their pad the notes are played" : "Drag: how hard the notes play") +
            " · Shift: a line across them · Double-click: back to normal";
   }
   if (onCurveDot(p)) return "Drag: the notes get faster or slower · Double-click: as they were";

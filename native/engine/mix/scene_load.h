@@ -74,9 +74,9 @@ inline std::string sceneRel(const std::string& dir, const std::string& f) {
 }
 // ---- task NB launch (alengine 0.56, FT-F8b's 'NB needs'): one node's clips as the engine reads them, shared by loadScene and the
 // 'clips' command (a track's clips swapped while the song plays, no reload). Notes with a slide or pressure (task NP 3) go to npX when given.
-struct SceneNpX { long on, off, len; int pitch; double vel; const JValue* ps; const JValue* pp; };
+struct SceneNpX { long on, off, len; int pitch; double vel; const JValue* ps; const JValue* pp; const JValue* pt; };   // pt: the pad slide, 0..1
 // task NB 1.25: cenv (when given) gets each clip's envelopes and fades (mix/clip_env.h); left empty when no clip has any
-inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vector<NoteEv>& notes, std::vector<SceneNpX>* npX, std::vector<ClipEnv>* cenv = nullptr, double sr = 48000) {
+inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vector<NoteEv>& notes, std::vector<SceneNpX>* npX, std::vector<ClipEnv>* cenv = nullptr, double sr = 48000, bool slides = false) {
     if (clips.t != JValue::Array) return;
     if (cenv) {
         bool any = false;
@@ -102,9 +102,9 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             NoteEv offE = on; offE.on = 0; offE.frame = std::max(on.frame + 1, std::lround(endBeat * fpb));
             on.len = offE.frame - on.frame;
             if (npX && npOk && nt["nex"].t == JValue::Object) {   // task NP 3
-                const JValue& ps = nt["nex"]["ps"]; const JValue& pp = nt["nex"]["pp"];
-                const bool hs = !npOwn && ps.t == JValue::Array && !ps.a.empty(), hp = pp.t == JValue::Array && !pp.a.empty();
-                if (hs || hp) { npX->push_back({on.frame, offE.frame, on.len, on.pitch, on.vel, hs ? &ps : nullptr, hp ? &pp : nullptr}); continue; }
+                const JValue& ps = nt["nex"]["ps"]; const JValue& pp = nt["nex"]["pp"]; const JValue& pt = nt["nex"]["pt"];
+                const bool hs = !npOwn && ps.t == JValue::Array && !ps.a.empty(), hp = pp.t == JValue::Array && !pp.a.empty(), ht = slides && pt.t == JValue::Array && !pt.a.empty();
+                if (hs || hp || ht) { npX->push_back({on.frame, offE.frame, on.len, on.pitch, on.vel, hs ? &ps : nullptr, hp ? &pp : nullptr, ht ? &pt : nullptr}); continue; }
             }
             notes.push_back(on); notes.push_back(offE);
         }
@@ -401,7 +401,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             else if (!b.inst && opt.lenient) { if (opt.skipped) opt.skipped->push_back("instrument " + preset + " (track " + b.id + ")"); }
             else if (!b.inst) { err = "no native instrument for the preset '" + preset + "' (track " + b.id + ")"; return false; }
             b.instByp = n["inst"]["byp"].t == JValue::Bool && n["inst"]["byp"].b;   // task NB, item 5
-            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); b.inst->setJson(n["inst"]);
+            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
             // ---- task NI: the sample an instrument plays (the Sampler's own file, "sfile": written by the shell next to the
             // scene like an audio clip's, read at the engine's rate and kept in `cache`); a missing file: the track is silent
             if (n["inst"]["sfile"].t == JValue::String) {
@@ -457,7 +457,12 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             std::vector<SceneNpX> npX; bool noteFx = false;   // a note device changes the notes: they play without their own slide and pressure lanes
             if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if (midi::isNoteDevice(d["type"].str()) && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
             const bool npOk = b.inst && preset != "vst3" && !noteFx;
-            sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX, &b.cenv, g.sr);   // task NB 1.25: &b.cenv
+            if (npOk && n["slide"].t == JValue::Object) {   // the pad slide (BusNode::Slide): a dial this instrument has
+                const JValue& s = n["slide"]; const std::string k = s["k"].str();
+                for (const inst::ParamInfo& pi : b.inst->params()) if (pi.key == k) { b.slide.k = k; b.slide.a = std::max(-1.0, std::min(1.0, s["a"].num(0))); b.slide.lo = s["lo"].num(pi.min); b.slide.hi = s["hi"].num(pi.max); b.slide.log = s["log"].t == JValue::Bool && s["log"].b; }
+                if (!(b.slide.hi > b.slide.lo)) b.slide = BusNode::Slide();
+            }
+            sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX, &b.cenv, g.sr, !b.slide.k.empty());   // task NB 1.25: &b.cenv
             // ---- task NP 3: the expression lanes (see BusNode::NxLane). A path [[t, v], ...] (t 0..1 along the note) is read with
             // straight lines between its points, or eased into one that has a third value; the bend is sent every 64 frames (the instrument glides 5 ms)
             if (!npX.empty()) {
@@ -474,13 +479,13 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     }
                     return V(P.a.size() - 1);
                 };
-                std::vector<long> ends;
+                std::vector<long> ends; bool pads = false; for (const SceneNpX& x : npX) pads = pads || x.pt;   // played on pads, every finger has its slide: 8 lanes, as live
                 for (const SceneNpX& x : npX) {
                     int li = -1;
                     for (size_t k = 0; k < ends.size(); k++) if (ends[k] <= x.on) { li = (int)k; break; }
-                    if (li < 0 && ends.size() < 4) {
+                    if (li < 0 && ends.size() < (pads ? 8u : 4u)) {
                         BusNode::NxLane L; L.inst = makeInst(b.lanesKept);
-                        if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]);
+                        if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
                             if (npS.L) L.inst->setSample(npS.L, npS.R);
                             for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
                             for (auto& z : nbP) L.inst->setPadSample(z.first, z.second.L, z.second.R);   // task NB slice pads
@@ -494,6 +499,15 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     else { e.frame = x.on; e.vel = 0; L.notes.push_back(e); }
                     NoteEv a; a.frame = x.on; a.on = 1; a.pitch = x.pitch; a.vel = x.vel; a.len = x.len; NoteEv z = a; z.on = 0; z.frame = x.off; z.len = -1;
                     L.notes.push_back(a); L.notes.push_back(z);
+                    if (pads) {   // the last note's slide stands to this one's start; an eased part in 16 straight ones
+                        const float was = L.sp.empty() ? .5f : L.sp.back().second;
+                        auto put = [&](double t) { t = std::max(0.0, std::min(1.0, t)); L.sp.push_back({x.on + std::lround(t * span), x.pt ? (float)std::max(0.0, std::min(1.0, at(*x.pt, t, .5))) : .5f}); };
+                        L.sp.push_back({x.on, was}); put(0);
+                        double t0 = 0;
+                        if (x.pt) for (auto& q : x.pt->a) { const double t = q.a.size() ? q.a[0].num(0) : 0;
+                            if (q.a.size() > 2 && q.a[2].num(0) != 0) for (int i = 1; i < 16; i++) put(t0 + (t - t0) * i / 16);
+                            if (t >= t0) { put(t); t0 = t; } }
+                    }
                     // the loudness: from the last value to the note's first over 64 frames (no click), then along its pressure
                     const long last = L.gp.empty() ? -1 : L.gp.back().first; const float prev = L.gp.empty() ? 1.f : L.gp.back().second;
                     auto add = [&](long f, float v) { if (!L.gp.empty() && f < L.gp.back().first) f = L.gp.back().first; L.gp.push_back({f, v}); };
@@ -514,7 +528,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 for (int li = 0; li < nl; li++) {
                     BusNode::NpLv L; L.inst = makeInst(b.instKept);
                     if (!L.inst) break;
-                    L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]);
+                    L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
                     if (npS.L) L.inst->setSample(npS.L, npS.R);
                     for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
                     for (auto& z : nbP) L.inst->setPadSample(z.first, z.second.L, z.second.R);

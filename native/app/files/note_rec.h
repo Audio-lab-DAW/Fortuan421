@@ -23,7 +23,7 @@ struct RecNote {
   double s = 0, e = 0;  // song beats
   int pass = 0;         // the loop's pass it started in
   bool open = true;     // still held
-  std::vector<std::pair<double, float>> bend, press;  // of an MPE finger: song beat, semitones or 0..1
+  std::vector<std::pair<double, float>> bend, press, slide;  // of an MPE finger: song beat, semitones or 0..1
 };
 
 class NoteRec {
@@ -37,7 +37,7 @@ class NoteRec {
   void punch(double a, double b);  // after begin(): only what is played in a..b counts
   void noteOn(const std::string& track, int p, double v, double beat, int pass);
   void noteOff(const std::string& track, int p, double beat, int pass);
-  void expr(const std::string& track, int p, bool bend, double v, double beat, int pass);  // the held note was bent or pressed
+  void expr(const std::string& track, int p, char kind, double v, double beat, int pass);  // the held note was bent ('b'), pressed ('p') or slid along its pad ('s')
   bool pending() const;        // finished notes that are not in the song yet
   // writes the finished notes (final: the held ones too, ended at beat/pass); returns the ids of the tracks that changed
   std::vector<std::string> write(song::Song& s, bool final = false, double beat = 0, int pass = 0);

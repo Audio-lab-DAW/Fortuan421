@@ -19,6 +19,10 @@ Glide glideOf(const Note& n);                   // empty = none
 double glideAt(const Glide& g, double t);       // semitones from the note's pitch
 void setGlide(Note& n, Glide g);                // sorted and tidied; a drawn path is no ready-made shape any more
 void glideSpan(const Note& n, int& lo, int& hi);  // widens lo..hi by the pitches the note reaches
+// the pad slide: how high on its pad the finger stands along the note, 0..1 (song/pad_slide.h); empty = in the middle
+Glide padOf(const Note& n);
+double padAt(const Glide& g, double t);
+void setPad(Note& n, Glide g);
 double glidePeak(const Glide& g);               // the value furthest from the note's pitch
 // the note gets another place and length; its points stay where they are in time (what is past the ends goes)
 void reframe(Note& n, double s, double l);

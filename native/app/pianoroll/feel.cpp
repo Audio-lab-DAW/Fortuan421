@@ -29,7 +29,7 @@ void setNex(Note& n, const char* pts, const char* kind, const char* amt, const s
   Value x = obj(obj(n.raw).get("nex"));
   if (p.empty()) for (const char* k : {pts, kind, amt}) x = fm::objWithout(x, K(k));
   else x = fm::objWith(fm::objWith(fm::objWith(x, K(pts), path(p)), K(kind), Value::str(id)), K(amt), Value::num(a));
-  put(n, "nex", x.get("ps").isArr() || x.get("pp").isArr() ? x : Value());
+  put(n, "nex", x.get("ps").isArr() || x.get("pp").isArr() || x.get("pt").isArr() ? x : Value());
 }
 int mod12(int x) { return (x % 12 + 12) % 12; }
 }  // namespace
@@ -224,6 +224,7 @@ std::string ccName(const std::string& k) {
   if (k == "ch") return "Chance";
   if (k == "ps") return "Slide";
   if (k == "pp") return "Pressure";
+  if (k == "pt") return "Pad slide";
   if (k == "pb") return "Pitch bend";
   static const std::pair<int, const char*> N[] = {
       {0, "Bank select"}, {1, "Mod wheel"}, {2, "Breath"}, {4, "Foot pedal"}, {5, "Glide time"}, {6, "Data entry"}, {7, "Volume"}, {8, "Balance"}, {10, "Pan"},
@@ -251,7 +252,7 @@ double ccRest(const std::string& k) {
   return k == "7" || k == "11" || k == "74" ? 1 : 0;
 }
 const std::vector<std::string>& ccCommon() {
-  static const std::vector<std::string> c = {"vel", "ch", "ps", "pp", "pb", "1", "11", "7", "10", "64", "74", "71", "73", "72", "5", "65", "2", "91", "93", "76", "77"};
+  static const std::vector<std::string> c = {"vel", "ch", "ps", "pp", "pt", "pb", "1", "11", "7", "10", "64", "74", "71", "73", "72", "5", "65", "2", "91", "93", "76", "77"};
   return c;
 }
 std::pair<double, double> ccDraw(CcPts& p, double beat, double v, bool erase, const std::pair<double, double>* from) {

@@ -308,7 +308,20 @@ void mpeChecks(const std::string& out) {
           "the master channel bends the whole hand on top");
   }
   bendTo(0, 0, 2);
-  msg({0xB1, 74, 90});
+  msg({0xB1, 74, 127});
+  check(model.fingers.back().kind == "slide" && model.fingers.back().ch == 1 && model.fingers.back().p == 60 && model.fingers.back().v == 1, "a finger slid to the top of its pad: its note only");
+  msg({0xB1, 74, 64});
+  check(model.fingers.back().kind == "slide" && model.fingers.back().v == .5f, "the middle of the pad is exactly the middle");
+  {
+    const size_t n = model.fingers.size();
+    msg({0xB1, 74, 64});
+    check(model.fingers.size() == n, "the same place again says nothing");
+    msg({0xB4, 74, 0});
+    check(model.fingers.size() == n, "a finger that holds no note yet says nothing");
+    msg({0x94, 72, 80});
+    check(model.fingers[n].kind == "on" && model.fingers.back().kind == "slide" && model.fingers.back().ch == 4 && model.fingers.back().v == 0, "where it landed on the pad goes with its note");
+    msg({0x84, 72, 0});
+  }
   P.set("midi.pressure", frame::Json(false));
   size_t before = model.fingers.size();
   msg({0xD2, 80});
