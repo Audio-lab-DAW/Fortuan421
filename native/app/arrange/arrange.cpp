@@ -765,6 +765,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fPartPlay.onState = [this] {
     hRestoreLoop();  // the song's loop rests while Live is on
     livePartsChanged();
+    if (onState) onState();  // the controllers' lights and displays
     if (onParts) onParts();
   };
   fLiveView = {};  // the view Live keeps was the other song's

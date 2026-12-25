@@ -54,18 +54,27 @@ struct CClip {
   std::string startText, lenText;  // "5.1", "2 bars"
 };
 
-// the Live page, when the app shows it: a looping page of so many bars, each track as (at most) 8 pads
-struct CLive {
-  bool on = false;
-  std::vector<std::string> pages;  // their letters or names
-  int page = 0, next = -1;         // next = waiting for the end of the pass (the number of pages = a new one), -1 = none
-  int bars = 8, pads = 8;
-  double padBeats = 4;
+// Live (song/live_play.h): the song's parts in the order of the row on the screen. Session mode is its page on a controller
+struct CPart {
+  std::string name;
+  uint32_t rgb = 0x7a8bff;
 };
-struct CLivePad {
-  bool filled = false;   // has a clip, maybe a muted one
-  int loops = 0;         // how many clips sound in it
-  int at = 0;            // how many of them have started at the song position
+struct CLive {
+  bool can = false;           // there is Live here; else Session mode is the clip launcher
+  bool on = false;
+  std::vector<CPart> parts;
+  int part = -1;              // in your ears (-1: a stretch between two parts)
+  int wait = -1, next = -1;   // chosen, takes over at its moment; what comes next by the part's rule
+  bool stops = false;         // the rule of this part ends the song's playing
+  int round = 1, times = 0;   // which time it plays, of how many (0 = until another is chosen)
+  double left = -1;           // beats until the next one takes over, -1 = none does
+  std::string when = "bar";   // "bar", "beat", "end", "now"
+};
+struct CLiveRow {             // a track against the parts
+  enum Clip : uint8_t { None, Muted, Sounds };
+  std::vector<Clip> clips;    // one for each part
+  bool held = false;
+  int heldPart = -1;          // it stays in this one while the others go on
 };
 
 enum class Slot : uint8_t { Empty, Stopped, Playing, Queued, Recording };
@@ -185,11 +194,13 @@ class Model {
   virtual void launch(int track, int scene) {}
   virtual void launchScene(int scene) {}
   virtual void stopTrack(int track) {}
-  // the Live page: Session mode shows it while the app does. The two calls answer with a line for the display when it did not work
+  // ---- Live. livePart = a click on that part in the app's row; the number of parts = a new empty one, `copy` = a copy of the
+  // playing one. The answer is a line for the display ("" = nothing to say)
   virtual CLive live() { return {}; }
-  virtual std::vector<CLivePad> livePads(int track) { return {}; }
-  virtual std::string livePadTap(int track, int pad) { return {}; }
-  virtual std::string livePage(int page) { return {}; }  // the number of pages = a new one
+  virtual CLiveRow liveRow(int track) { return {}; }
+  virtual void setLive(bool on) {}
+  virtual std::string livePart(int part, bool copy = false) { return {}; }
+  virtual void liveHold(int track) {}  // hold it in its part, or let it go
 
   // ---- browser on the Push display: kind 0 instruments and effects, 1 effects, 2 presets of the track's devices, 3 new track
   // three lists side by side: level 0 groups, 1 devices, 2 presets. path = the cursor of all three lists.
