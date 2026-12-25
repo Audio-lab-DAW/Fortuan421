@@ -13,7 +13,7 @@ namespace {
 constexpr float kTwin = 26;  // the show / hide button covers this much of the picture's top right corner
 
 // ================================================================================================= Starlings: the sky, the notes as wires, the real flock
-constexpr SkColor kSkyTop = 0xff141d38, kSkyLow = 0xff6b4c5c, kBird = 0xffeaf0ff, kLand = 0xff100e16, kWarm = 0xffffc39a;
+constexpr SkColor kSkyTop = 0xff141d38, kSkyLow = 0xff6b4c5c, kBird = 0xffeaf0ff, kLand = 0xff100e16, kHawk = 0xff0b0a10, kWarm = 0xffffc39a;  // colour: an evening sky and its birds, the same picture in every theme (the ground goes through wellGround)
 
 struct Sky {
   float w, h, base;                                     // base: the ground, with the line from free to together
@@ -41,7 +41,7 @@ void hawk(SkCanvas* c, float x, float y) {
   SkPathBuilder b;
   b.moveTo(x, y - 4).quadTo(x - 11, y - 12, x - 22, y - 3).quadTo(x - 10, y - 3, x, y + 6).quadTo(x + 10, y - 3, x + 22, y - 3).quadTo(x + 11, y - 12, x, y - 4).close();
   const SkPath p = b.detach();
-  c->drawPath(p, fill(0xff0b0a10));
+  c->drawPath(p, fill(kHawk));
   c->drawPath(p, stroke(withAlpha(kWarm, .8f), 1));
 }
 void wire(SkCanvas* c, const PicArgs& a, const Sky& S, int note, float alpha, bool named) {
@@ -154,7 +154,7 @@ double skyTail(const DeviceDef& d, const DeviceState& s) { return std::min(12., 
 
 
 // ================================================================================================= Butterfly: the path itself, from where the cycle begins
-constexpr SkColor kFlyGround = 0xff160d1c, kFlyInk = 0xffffd3ea;
+constexpr SkColor kFlyGround = 0xff160d1c, kFlyInk = 0xffffd3ea;  // colour: the glow of the path, the same picture in every theme (the ground goes through wellGround)
 namespace ch = al::chaos;
 using Flight = ch::State<double>;
 
@@ -217,7 +217,7 @@ void pendulum(SkCanvas* c, const Air& A, const Flight& s, float alpha) {
 }
 void glowing(SkCanvas* c, const SkPath& p, SkColor col, float alpha) {  // two strokes in place of a blur
   c->drawPath(p, stroke(withAlpha(col, alpha * .18f), 5));
-  c->drawPath(p, stroke(withAlpha(mix(col, kFlyInk, .35f), alpha), 1.4f));
+  c->drawPath(p, stroke(withAlpha(ui::mix(col, kFlyInk, .35f), alpha), 1.4f));
 }
 void flyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
