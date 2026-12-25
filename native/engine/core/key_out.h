@@ -26,11 +26,23 @@ struct KeyOut {
         }
     }
     // x: count samples left and right in turns. want: how deep, 0 .. 1, for each of the twelve notes
-    void run(double* x, int count, const double* want) {
-        std::memset(gone, 0, sizeof gone); bool any = false;
+    // to: the width the notches go to; they get there in small steps, about 60 ms
+    void run(double* x, int count, const double* want, double to) {
+        std::memset(gone, 0, sizeof gone); idle = true;
+        double at[kNotes]; std::memcpy(at, deep, sizeof at);
+        const int part = to == cents ? count : 32; const double go = 1 - std::exp(-part / (.02 * sr));
+        for (int a = 0; a < count; a += part) {
+            if (to != cents) width(std::fabs(to - cents) < .05 ? to : cents + (to - cents) * go);
+            for (int i = 0; i < kNotes; i++) goal[i] = at[i] + (want[(i + kLow) % 12] - at[i]) * (a + part) / count;
+            stretch(x + 2 * a, part, goal);
+        }
+        for (double& v : gone) v /= count;
+    }
+    double goal[kNotes] = {};
+    void stretch(double* x, int count, const double* deeper) {
         for (int i = 0; i < kNotes; i++) {
-            const int pc = (i + kLow) % 12; const double from = deep[i], to = want[pc]; if (from == 0 && to == 0) continue;
-            any = true; const double step = (to - from) / count; double sum = 0;
+            const int pc = (i + kLow) % 12; const double from = deep[i], to = deeper[i]; if (from == 0 && to == 0) continue;
+            idle = false; const double step = (to - from) / count; double sum = 0;
             if (from == 0) for (Notch& q : n[i]) q.s1[0] = q.s1[1] = q.s2[0] = q.s2[1] = 0;
             for (Notch& q : n[i]) {
                 const double a1 = q.a1, a2 = q.a2, a3 = q.a3, k = q.k; double s1[2] = {q.s1[0], q.s1[1]}, s2[2] = {q.s2[0], q.s2[1]}, d = from;
@@ -40,9 +52,8 @@ struct KeyOut {
                 }
                 for (int c = 0; c < 2; c++) { q.s1[c] = std::fabs(s1[c]) < 1e-25 ? 0 : s1[c]; q.s2[c] = std::fabs(s2[c]) < 1e-25 ? 0 : s2[c]; }
             }
-            deep[i] = to; gone[pc] += sum / count;
+            deep[i] = to; gone[pc] += sum;
         }
-        idle = !any;
     }
     void clear() { for (auto& a : n) for (Notch& q : a) q.s1[0] = q.s1[1] = q.s2[0] = q.s2[1] = 0; }
 };

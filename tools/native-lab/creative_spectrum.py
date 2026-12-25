@@ -337,9 +337,9 @@ def dune(cat):
 
 
 KEYSTONE_OUT = [   # the reverb without the key's notes, so what plays stays clear in front of it
-    ('o-room', 'Out of the way|Clear in front of it', dict(size=70, decay=5, pdly=30, damp=8000, lo=60, early=15, strength=90, width=30, mix=38)),
-    ('o-halo', 'Out of the way|Strange halo', dict(size=100, decay=14, pdly=20, damp=12000, lo=150, early=0, strength=100, width=35, shimmer=30, mix=45)),
-    ('o-chord', 'Out of the way|Room between the chords', dict(src='chords', hold=True, size=85, decay=8, pdly=40, damp=6000, lo=60, early=10, strength=100, width=40, mix=42)),
+    ('o-room', 'Out of the way|Clear in front of it', dict(size=70, decay=5, pdly=30, damp=8000, lo=60, early=15, strength=90, width=30, mix=30)),
+    ('o-halo', 'Out of the way|Strange halo', dict(size=100, decay=14, pdly=20, damp=12000, lo=150, early=0, strength=100, width=35, shimmer=30, mix=36)),
+    ('o-chord', 'Out of the way|Room between the chords', dict(src='chords', hold=True, size=85, decay=8, pdly=40, damp=6000, lo=60, early=10, strength=100, width=40, mix=32)),
 ]
 
 

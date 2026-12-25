@@ -82,7 +82,7 @@ struct Keystone : Processor {
         dA = 1 - std::exp(-TAU * std::min(cl(numv(p, "damp", 7000), 500, 20000), sr * 0.45) / sr); hA = 1 - std::exp(-TAU * cl(numv(p, "lo", 120), 10, 2000) / sr);
         early = cl(numv(p, "early", 25), 0, 100) / 100; str = cl(numv(p, "strength", 80), 0, 100) / 100; wd = cl(numv(p, "width", 30), 5, 100); shim = cl(numv(p, "shimmer", 0), 0, 100) / 100;
         duck = cl(numv(p, "duck", 0), 0, 100) / 100; mix = cl(numv(p, "mix", 35), 0, 100) / 100;
-        { const JValue& o = p.at("side"); out = o.t == JValue::String && o.s == "out"; } ko.width(std::min(wd, 45.0));
+        { const JValue& o = p.at("side"); out = o.t == JValue::String && o.s == "out"; } if (first || ko.idle) ko.width(std::min(wd, 45.0));
         fz = flag(p, "freeze"); hold = flag(p, "hold");
         const JValue& sv = p.at("src"); const std::string s = sv.t == JValue::String ? sv.s : std::string("song");
         src = s == "chords" ? 2 : s == "track" ? 3 : s == "learn" ? 4 : s == "scale" ? 1 : 0; kp = ((int)numv(p, "kp", 2741)) & 4095;
@@ -142,7 +142,7 @@ struct Keystone : Processor {
         if (out || !ko.idle) {
             double want[12]; for (int i = 0; i < 12; i++) want[i] = out ? str * w[i] : 0;
             for (int j = 0; j < H; j++) { const int k = (pos + j) % N; kx[(size_t)j * 2] = yL[k]; kx[(size_t)j * 2 + 1] = yR[k]; }
-            ko.run(kx.data(), H, want);
+            ko.run(kx.data(), H, want, std::min(wd, 45.0));
             for (int j = 0; j < H; j++) { const int k = (pos + j) % N; yL[k] = kx[(size_t)j * 2]; yR[k] = kx[(size_t)j * 2 + 1]; }
             for (int i = 0; i < 12; i++) { const double left = 1 - want[i]; cu[i] += ko.gone[i] * 0.75 * (N / 2.0) * (N / 2.0); ke[i] *= left * left; }
         }
