@@ -144,7 +144,7 @@ void drawSign(SkCanvas* c, Sign s, SkPoint at, float h, SkColor ink, double turn
     }
     case Sign::Crystal: {
       const float k = value < 0 ? 0.62f + 0.38f * (float)std::sin(turned * 1.6) : std::min(value, 1.f);
-      const float arm = 10 * std::min(1.f, 0.12f + k / 0.6f), twig = 4.2f * std::clamp((k - 0.4f) / 0.6f, 0.f, 1.f);
+      const float arm = 10 * std::min(1.f, 0.34f + k * 1.1f), twig = 4.2f * std::clamp((k - 0.4f) / 0.6f, 0.f, 1.f);
       const SkPoint o{12, 12};
       for (int i = 0; i < 6; ++i) {
         const float a = i * kPi / 3 - kPi / 2;
