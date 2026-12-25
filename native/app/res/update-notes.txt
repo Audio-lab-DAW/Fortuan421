@@ -7,6 +7,7 @@ v1.855 The grid is Smart now: it follows the zoom, and clips also hold to other 
 v1.855 Edit, Song Key: drag one number and the whole song moves to another key, with its chords. Drums and audio stay unless you tick them. Right-click a MIDI clip, Split into tracks: each voice of the chords, or each drum, on a track of its own.
 v1.855 The loop button is new: yellow like the loop in the ruler, its face fills as the loop plays and its arrow goes round once a bar.
 v1.855 Only one Fortuan on your Mac: older copies in Applications go to the Trash by themselves. Help, Revert to Older Version is a menu now: pick a version, press one button.
+v1.855 Presets open as a small, clean list that grows out of the preset box, with every group on top, and the similar button has arrows to go back and on.
 v1.855 Ballistic has 8 more presets, among them Held Voice in eighths of the song's tempo, a voice that moves in steps and a bowed bell, and 8 more sounds to blend.
 v1.855 18 new presets: filtered and dub stabs, and effects for drums.
 v1.855 Effect presets no longer jump in loudness when you try them one after another. Drive and Auto Filter have an Output dial.
