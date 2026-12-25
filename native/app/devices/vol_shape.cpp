@@ -112,6 +112,12 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     for (int k = key == "width" ? 2 : 0; k < 8; ++k) if (value(s, ("b" + std::to_string(k)).c_str(), 0) > 0) return false;
     return true;
   }
+  if (type == "ceiba") {  // the key's own choices; the notes let go only where the notes change
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "letgo") return src != "chords" && src != "track";
+  }
   if (type == "etape") {  // each way of working has its own settings
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");

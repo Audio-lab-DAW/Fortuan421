@@ -1225,7 +1225,7 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->format = [this, q](float t) { return valueText(*q, t); };
   if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { const std::string n = noteText(fS, *q, t); return !n.empty() ? n : delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
-  d->tip = q->label;
+  d->tip = q->says();
   d->onChange = [this, q](float t) {
     if (fSyncing) return;
     fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
@@ -1256,7 +1256,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
   s->format = [this, q](float t) { return valueText(*q, t); };
-  s->tip = q->label;
+  s->tip = q->says();
   s->onChange = [this, q](float t) {
     if (fSyncing) return;
     double v = q->fromNorm(t);
@@ -1277,7 +1277,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
 void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
   const std::string k = ch->k;
   auto* b = cr->add<Button>(ch->label);
-  b->tip = ch->label;
+  b->tip = ch->says();
   if (ch->check) {
     b->toggles();
     b->onClick = [this, ch, b] {
