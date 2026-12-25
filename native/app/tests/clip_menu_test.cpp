@@ -296,7 +296,7 @@ void testMenus(Rig& R) {
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
     "Warp", "Warp markers and quantize", "Groove", "Make the tempo follow this clip…", "Line up with the lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
-    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Join with the next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to the song", "Show envelope"},
+    "Remove fades", "Short fades at the edges", "Crossfade with next clip", "Crossfade (linear)", "Join with the next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to the song", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
   auto open = [&](const char* list, const char* pic) {

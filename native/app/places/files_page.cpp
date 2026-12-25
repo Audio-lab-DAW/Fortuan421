@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "core/ui/face_button.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/menu_icons.h"
 #include "devices/browser_list.h"
 #include "frame/json.h"
@@ -120,7 +121,7 @@ struct Node {
 
 class FileTree : public View {
  public:
-  FileTree(Scanner& s, const FilesHost& h) : fScan(s), fHost(h) { height(kRow); }
+  FileTree(Scanner& s, const FilesHost& h) : fScan(s), fHost(h) { height(kRow); fHeard.sounding = h.sounding; }
   ~FileTree() override { fAlive->store(false); }
   std::function<void()> onChange;                 // the selection or the rows changed
   std::function<void(SkRect)> onReveal;           // bring this part of it into view
@@ -211,6 +212,21 @@ class FileTree : public View {
   SkRect rowBox(int r) const { return SkRect::MakeXYWH(0, r * kRow, bounds().width(), kRow); }
   SkRect foldBox(int r) const { return SkRect::MakeXYWH(indent(fRows[(size_t)r]) - 2, r * kRow, kFold + 2, kRow); }
 
+  // the sound that is heard shows a turning cassette in place of its picture
+  void hear(const std::string& path) {
+    if (!fHost.hear) return;
+    if (fHeard.begin(path, [&] { fHost.hear(path); })) animate();
+    invalidate();
+  }
+  const ui::HeardSound& heard() const { return fHeard; }
+  bool tick(double now) override {
+    const auto did = fHeard.tick(now);
+    if (did == ui::HeardSound::Draw) invalidate(fSignBox);
+    if (did == ui::HeardSound::End) invalidate();
+    return did != ui::HeardSound::End;
+  }
+  void stilled() override { fHeard.stop(); }
+
   void select(int row, bool hear = false) {
     const int n = row >= 0 && row < (int)fRows.size() && !fRows[(size_t)row].note ? fRows[(size_t)row].node : -1;
     if (n != fSel) {
@@ -220,7 +236,7 @@ class FileTree : public View {
     }
     if (n < 0) return;
     if (onReveal) onReveal(rowBox(row));
-    if (fNodes[(size_t)n].kind == FilesPage::Audio) { if (hear && fHost.listen && fHost.listen() && fHost.hear) fHost.hear(fNodes[(size_t)n].path); }
+    if (fNodes[(size_t)n].kind == FilesPage::Audio) { if (hear && fHost.listen && fHost.listen()) this->hear(std::string(fNodes[(size_t)n].path)); }
     else if (fHost.hush) fHost.hush();
   }
 
@@ -293,7 +309,7 @@ class FileTree : public View {
       m.push_back({"-"});
       m.push_back({"Look again", [this] { again(); }});
     } else if (n.kind == FilesPage::Audio) {
-      m.push_back({"Listen", [this, p = n.path] { if (fHost.hear) fHost.hear(p); }});
+      m.push_back({"Listen", [this, p = n.path] { hear(p); }});
       m.push_back({"Add it to the selected track", [this, p = n.path] { if (fHost.addAudio) fHost.addAudio(p); }});
       m.back().tip = "At the playhead. Or drag it onto any track";
       m.push_back({"-"});
@@ -344,7 +360,12 @@ class FileTree : public View {
         drawGlyph(c, glyphNamed("folder"), {tx + 8, cy}, mix(kFolderCol, x.th.ink, 0.75f), 15);
         tx += 23;
       } else if (n->kind == FilesPage::Audio) {
-        drawGlyph(c, glyphNamed("wave"), {tx + 8, cy}, mix(kSoundCol, x.th.ink, 0.8f), 15);
+        if (fHeard.on(n->path)) {
+          fSignBox = SkRect::MakeXYWH(tx - 1, cy - 7, ui::signWidth(ui::Sign::Cassette, 14), 14);
+          ui::drawSign(c, ui::Sign::Cassette, {fSignBox.left(), fSignBox.top()}, 14, x.th.ink, fHeard.turned());
+        } else {
+          drawGlyph(c, glyphNamed("wave"), {tx + 8, cy}, mix(kSoundCol, x.th.ink, 0.8f), 15);
+        }
         tx += 23;
       } else if (n->kind == FilesPage::Song) {  // its own picture, small; without one the mark of a song
         const SkRect pic = SkRect::MakeXYWH(tx, cy - 9, 32, 18);
@@ -589,6 +610,8 @@ class FileTree : public View {
   std::vector<std::string> fSongs;
   std::string fRoot, fQuery;
   int fGen = 0, fQueryNo = 0, fSel = -1, fHot = -1;
+  HeardSound fHeard;
+  SkRect fSignBox = SkRect::MakeEmpty();  // where its cassette stands
   bool fTopLoading = false, fTopFailed = false, fTopMore = false, fSearching = false;
   dev::Grab fGrab;
   Drag fHeld;
@@ -965,6 +988,9 @@ std::vector<FilesPage::Row> FilesPage::rows() const {
   }
   return v;
 }
+std::string FilesPage::heardPath() const { return fTree->heard().any() ? fTree->heard().key() : ""; }
+double FilesPage::heardTurned() const { return fTree->heard().turned(); }
+
 int FilesPage::rowOf(const std::string& name, int kind) const {
   const auto& R = fTree->rows();
   for (int i = 0; i < (int)R.size(); ++i) {

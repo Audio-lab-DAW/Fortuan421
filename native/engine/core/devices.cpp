@@ -42,6 +42,9 @@
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
 #include "dev_rack.h"    // task NGP8: the Rack (chains side by side)
 #include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
+// ---- creative devices, group Time ----
+#include "dev_abac.h"    // Abacus
+// ---- end group Time ----
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -164,6 +167,9 @@ void registerCoreDevices() {
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
     deviceRegistry()["fila"] = mk<filadev::Filament>();   // Filament as an effect (dev_fila.h; the instrument is native/instruments/fila.cpp)
     deviceRegistry()["rmat"] = mk<filadev::Matter>();     // Resonant Matter as an effect (dev_fila.h; the instrument is native/instruments/rmat.cpp)
+    // ---- creative devices, group Time ----
+    deviceRegistry()["abac"] = mk<abac::Abacus>();
+    // ---- end group Time ----
     });
 }
 }  // namespace al

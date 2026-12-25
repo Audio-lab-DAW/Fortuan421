@@ -116,3 +116,23 @@ for a value that goes two ways from the middle, `Blocks` for a count of two to s
 and clicks. `Slider::setMarks(DialLook)` gives it the red lane dot, the modulators' range (a thin line along its lower
 edge) and a block where they hold it now, from the same `DialLook` a dial gets. `onPress`, `onLetGo` and `onMenu`
 (right-click) are as on a dial.
+
+## Note lengths on dials that count ms, seconds or Hz
+
+`devices/note_lengths.*`. Right-click such a dial (or one-line slider) > **Note length**: straight, dotted and triplet, 1/512 to
+512 bars, only what the dial can reach, each with its number at the song's tempo. A rate is one turn a note. The dial then reads
+`1/8`, `1/8D` or `1/8T`.
+
+- **It follows the tempo.** The song keeps the number (what the engine plays, so nothing changes there) and beside it the length in
+  beats: `noteLen: {"time": 0.75}` on the effect, the instrument or the modulator. `dev::followTempo` runs in `Store::prepare`, before every
+  edit is written, and gives held dials their new number when the tempo changed: tempo and dials are one undo step, whichever way the
+  tempo came (typed, tapped, tempo row, a clip, Capture). Nothing runs while the tempo stays.
+- **It lets go by itself**: a turn by hand, a preset or any number from elsewhere wins. A length only counts while the number is that
+  length. The tick "Follow the tempo" in the menu takes it off and leaves the number.
+- **A device with its own rhythm list** (Echo delay, Chorus, Black Hole and others) is put on Free, because the list would play instead of the dial. A new
+  device with such a list needs its line in `freeChoice` (note_lengths.cpp); extras_test checks that the entry exists.
+- **Outside the travel**: after a tempo change the dial waits at its end and comes back when the length fits again.
+- With tempo changes inside a song the first tempo counts; the menu says so.
+- Only the number, once: the Pro EQ's bands and the Grid's modules. Not at all: plug-in dials (their units are their own words).
+- An LFO's rate goes to its own synced rate when that knows the length.
+- A bar is 4 beats, as in every rhythm list of the devices.

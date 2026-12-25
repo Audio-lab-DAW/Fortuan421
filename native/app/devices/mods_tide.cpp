@@ -5,7 +5,9 @@
 #include <cstdio>
 #include <tuple>
 
+#include "devices/inst_pics.h"
 #include "devices/mods.h"
+#include "devices/note_lengths.h"
 #include "song/knobs.h"
 #include "song/mod_dials.h"
 #include "song/tide_mod.h"
@@ -113,7 +115,12 @@ void ModulatorsView::buildTide() {
       if (key == "ph") d->endless = true;
       d->defaultValue = (float)norm(q->def.def);
       d->setValue((float)norm(num(P, k, q->def.def)));
-      d->format = [key, real, q](float t) {
+      const ParamDef* time = modTime("tide", key == "sync" ? "hz" : key);  // Speed and Calm after can be held to a note length
+      const double nl = !time ? 0 : key == "sync" ? num(P, "sync", 4) : num(fMods.at((size_t)fSel).get("noteLen"), k, 0);
+      const double held = nl > 0 && (key == "sync" || holdsNote(*time, num(P, k, q->def.def), nl, picTempo())) ? nl : 0;
+      const std::string note = key != "sync" && held > 0 ? noteShort(held) : "";
+      d->format = [key, real, q, note, at = d->value()](float t) {
+        if (!note.empty() && t == at) return note;
         char b[24];
         if (key == "sync") return std::string(song::modNotes("tide")[(size_t)song::noteAt("tide", t)].name);
         if (key == "ph") return std::to_string((int)std::lround(t * 360)) + "\xC2\xB0";
@@ -126,6 +133,8 @@ void ModulatorsView::buildTide() {
       wire(d, key, [this, k = std::string(k), real](float t) {
         const double v = std::round(real(t) * 1e4) / 1e4;
         if (num(fMods.at((size_t)fSel).get("p"), k.c_str(), -1e9) != v) setP(k, Value::num(k == "sync" ? real(t) : v));
+      }, !time ? std::function<ui::MenuItem()>() : [this, time, held] {
+        return noteMenu(*time, held, [this, time](double b) { setNote(*time, b); }, [this, time] { setNote(*time, 0); });
       });
     }
   };

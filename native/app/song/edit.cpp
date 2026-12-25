@@ -1715,7 +1715,7 @@ Value audioTrack(const std::string& name) {
   n.set(K("clips"), fm::emptyArr());
   return n.build();
 }
-Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs) {
+Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs, bool recorded = false) {
   fm::ObjBuilder c;
   c.set(K("id"), Str(id));
   c.set(K("name"), Str(name.empty() ? "Audio" : name));
@@ -1724,9 +1724,26 @@ Value audioClip(const std::string& id, const std::string& name, double beat, dou
   c.set(K("off"), N(0));
   c.set(K("buf"), Str(buf));
   c.set(K("dur"), N(secs));
+  if (Song::edgeFades) c.set(K("ef"), N(recorded ? 2 : 1));
   return c.build();
 }
 }  // namespace
+
+bool Song::setEdgeFades(const std::vector<std::string>& clips, bool on) {
+  fm::Tx t = tx(on ? "Short fades at the edges" : "No short fades at the edges", false);
+  bool some = false;
+  for (const std::string& id : clips) {
+    int ti, ci;
+    if (!findClip(id, ti, ci)) continue;
+    const Clip& c = tracks[(size_t)ti].clips[(size_t)ci];
+    if (c.midi || (c.ef > 0) == on) continue;
+    const Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)},
+          on ? with(v, "ef", N(fRecorded.count(c.buf) ? 2 : 1)) : fm::objWithout(v, K("ef")));
+    some = true;
+  }
+  return some && done(t, false);
+}
 
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
@@ -1744,7 +1761,7 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   }
   std::vector<Value> cl = items(T[ti].get("clips"));
   std::string id = rid();
-  cl.push_back(audioClip(id, name, beat, lenB, buf, secs));
+  cl.push_back(audioClip(id, name, beat, lenB, buf, secs, fRecorded.count(buf) > 0));
   t.set(clipsP(ti), fm::makeArr(std::move(cl)));
   if (!done(t, false)) return "";
   if (trackOut) *trackOut = ti;
@@ -1771,7 +1788,7 @@ std::string Song::addAudioTrack(int after, const std::string& trackName, const s
     }
   }
   const std::string id = rid();
-  Value n = fm::objWith(audioTrack(trackName), K("clips"), fm::makeArr({audioClip(id, clipName, beat, lenB, buf, secs)}));
+  Value n = fm::objWith(audioTrack(trackName), K("clips"), fm::makeArr({audioClip(id, clipName, beat, lenB, buf, secs, fRecorded.count(buf) > 0)}));
   if (!group.empty()) n = fm::objWith(n, K("grp"), Str(group));
   T.insert(T.begin() + (long)at, n);
   t.set(tracksP(), fm::makeArr(std::move(T)));

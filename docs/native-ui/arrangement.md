@@ -288,9 +288,21 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **The top as in Logic Pro** (Ilja, 23 Dec 2026): the tab bar, the corner and the ruler are one flat grey bar, lighter than the tracks;
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
-- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
-  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines (light and dark equally wide) beside it on both sides to the ends of the ruler, only while looping is on. How it is drawn and dragged is in `arrange/loop_hand.{h,cpp}`, shared with the note editor's ruler. Then the time (m:ss), then
-  each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
+- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is there
+  too (see "The loop" below). Then the time (m:ss), then
+  each section as a line in its colour.
+- **The loop** (Ilja's pick, 25 Dec 2026; drawn and dragged in `arrange/loop_hand.{h,cpp}`, shared with the note editor):
+  - A soft band (20 % of its colour) that fills (60 %) as far as the pass has come, a flag of 6 points and a line of 1 point
+    at each end, no line along the top. Off: the same shapes in grey.
+  - Beside it, to both ends of the ruler and only while looping is on: stripes of 5 and 5 points at 45 degrees, white at
+    1.25 %, and numbers and bar lines at 55 % (`kLoopAway`).
+  - Over the tracks no shade at all, only a hairline at each end, behind the clips.
+  - An end under the pointer or in the hand turns white, folds out a second flag and draws its line over the clips through
+    all tracks (`LoopGlow`, an eighth of a second). It moves only then; the line and the filled part are drawn in the overlays,
+    so a playing loop repaints nothing.
+  - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
+    hairlines, the loop button, the song overview's line and the playhead inside the loop.
+  - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
@@ -302,7 +314,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     section before it. Right-click = loop a section.
   - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
-  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none.
+  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn while notes come in (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
@@ -380,7 +392,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Nothing is read back from the screen and nothing is repainted. While recording it is weaker: red stays red. The note
   editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
-  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
+  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); the loop's colour inside the loop and a hollow marker at the
   loop's start in the last two beats before the jump back (`phLoopLook`); a small solid arrow where Play starts
   from, on the ruler's lower edge under the times, never on them (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
   with the bars to it when it is out of sight, a click shows it (`phOffscreen`).
@@ -541,6 +553,12 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   press, `swipeOver(the tracks passed by now)` at every move, `swipeEnd` at the release. The state from before is kept, so a track that is
   left again is as it was. A track counts from the edge of its button on (`ArrHeaders::swipeAt`, `MixerPanel::passed`), so a hand that
   shakes takes no other track along. At the list's top or bottom edge it runs along. Only the levels go to the engine, as for one click.
+- **One track at a time** (Ilja, 25 Dec 2026, as in Ableton Live): a click on Solo or record takes the others off (`pressFlag`; settings
+  `arrange.soloOne`, `arrange.armOne`, both on). Cmd / Ctrl held is the opposite: the track is added, or with the setting off the others
+  go. On one of several that are on, only that one is left. On one of several selected tracks it is about all of them (Shift: only the
+  one under the pointer). Moved on while held, the tracks passed are added. The same in the headers, the Mixer, beside the devices, the
+  commands (`track.solo`, `track.soloOther`, `rec.arm`, `rec.armOther`), the track menu and the controllers (Push, Mackie, HUI: Shift is
+  the opposite). `toggleTrack` stays the plain switch for the app's own use: lessons, tips, benchmark, the assistant.
 - **Alt-click on Solo**: only this track is soloed (all the selected ones, when it is one of them); again: the solos from before
   (`soloOnly`; command `track.soloOnly`). From one Alt-click to the next the first solos stay the ones to go back to.
 - **Volume and pan of several selected tracks**: a volume moves the others by the same dB, a pan by the same way, each as far as it can go
@@ -548,6 +566,24 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   the one in the hand. A volume or pan lane of one that goes along is turned off, as for the one in the hand; while that one is written as
   automation the others stay where they are, because one knob at a time can be written. The Mixer has the same for its pans and sends
   (`MixerPanel::linkStart`, `linkMove`); a send that a selected channel did not have yet is made.
+
+## Stop, clip edges and new clips (Ilja, 25 Dec 2026)
+
+Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`habits`).
+
+- **After Stop, Play goes on from** (`arrange.stop`): where it started (as always, the standard) or where it stopped. `pressStop()` is Stop
+  as a person presses it and moves the start mark when the setting says so; `stop()` is for the app's own reasons and leaves it alone.
+- **Short fades at clip edges** (`arrange.edgeFades`, on): new audio clips get a mark (`c.ef`: 1, or 2 for a recording). `Edges` in
+  `song/song.cpp` works out the fades when the scene is made: 2 ms in, 5 ms out, only where the clip cuts into its recording. None where
+  the next clip goes on in the same recording (a split) or a loop comes round to its start, and none at a file's own beginning, so a kick
+  keeps its attack. Songs from before have no mark and sound as they did; the clip menu has "Short fades at the edges" for them.
+- **New clips warp by themselves** (`arrange.autoWarp`, off): `timing/auto_warp.*`, called where a file becomes a clip (`placePcm`,
+  `placeSound`, the sample browser's insert). The tempo comes from the name, else from the sound; loops up to 40 s are cut to whole beats,
+  longer recordings need one steady tempo and begin on their first beat. Half and double are chosen by the song's tempo. Without a steady
+  beat nothing happens. Recordings made in the song are not warped.
+- **Bit depth of recordings** (`rec.bits`, 24): `Song::addRecording`. 16 with triangular dither, 32 as floating point (`f32z` in the file).
+- **Middle C is called** (`look.middleC`, C3): `middleC()` in `core/note_name.h`. Only what is shown and typed changes; sample file names
+  and the names the engine reads keep theirs.
 
 ## Solo lamp and too-loud marks
 
@@ -682,7 +718,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
   Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
 - **The loop button** (`LoopButton`; Ilja's picks 4 and 15 out of 24, 25 Dec 2026): one flat, wide loop that runs into its
-  own arrow. While the loop is on its face has the yellow of the ruler's loop. While the song plays inside the loop the
+  own arrow. While the loop is on its face has the colour of the ruler's loop. While the song plays inside the loop the
   face darkens from the left as far as the pass has come, and the arrow runs round the sign, one turn a bar (a whole
   number of turns in a pass, so nothing jumps when the song goes back). Stopped, before the loop or behind it the sign is
   at rest. It is drawn with the bar's numbers, 30 times a second at most, and only when it moved half a point; with
@@ -842,6 +878,7 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   keyboard calls itself; the pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what
   stands on a key.
 - Test: `fortuan_native_mouse_test --out DIR`.
+- Stream Decks, Loupedecks and other macro devices have a page of their own beside it: [macro-devices.md](macro-devices.md).
 
 ## Song key (24 Dec 2026)
 

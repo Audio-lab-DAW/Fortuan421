@@ -58,7 +58,7 @@ std::string FileServices::placeSound(const SoundBuffer::Part& p, int track, doub
   float top = 0;
   for (size_t i = 0; i < a.L.size(); ++i) top = std::max({top, std::fabs(a.L[i]), a.R.empty() ? 0.f : std::fabs(a.R[i])});
   if (top < 1e-4f) { fWin.notify("That part is silent: nothing to keep.", 0); return ""; }
-  const std::string buf = s->addAudio(a.L, a.R, a.sr, err);
+  const std::string buf = s->addRecording(a.L, a.R, a.sr, err);
   if (buf.empty()) { fWin.notify("The sound could not be kept: " + err, 3); return ""; }
   const std::string len = midiwin::clockText(p.seconds), name = (p.input ? "Input · " : "Mix · ") + len;
   int on = -1;

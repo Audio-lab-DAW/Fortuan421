@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "arrange/draw_util.h"
+#include "arrange/loop_hand.h"
 #include "include/core/SkPath.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkRuntimeEffect.h"
@@ -81,7 +82,7 @@ SkColor baseColor(const Theme& th, const Look& l) { return th.lk ? th.lkPlay : p
 SkColor lineColor(const Theme& th, const Look& l, const Now& n) { return n.rec && l.recLook ? kRec : baseColor(th, l); }
 SkColor headColor(const Theme& th, const Look& l, const Now& n) {
   if (n.rec && l.recLook) return kRec;
-  if (n.loop && l.loopLook) return kLoopHi;
+  if (n.loop && l.loopLook) return loopHi();
   return baseColor(th, l);
 }
 float lineAlpha(const Look& l, const Now& n) { return l.playLook ? lerp(0.6f, 1, n.play) : 1; }
@@ -225,7 +226,7 @@ void recStrip(SkCanvas* c, const Rows& r, float x0, float x1) {
 void ghostLine(SkCanvas* c, const View* v, float px, float top, float bottom, float amount) {
   if (amount <= 0.01f) return;
   const SkRect r = LinePos::line(v, px, 1 / v->pixelScale(), top, bottom);
-  const SkPaint p = fillP(withAlpha(kLoopHi, 0.7f * amount));
+  const SkPaint p = fillP(withAlpha(loopHi(), 0.7f * amount));
   for (float y = top; y < bottom; y += 6) c->drawRect(SkRect::MakeLTRB(r.left(), y, r.right(), std::min(bottom, y + 3)), p);
 }
 
@@ -235,8 +236,8 @@ void readout(SkCanvas* c, const Ctx& x, SkColor col, const Rows& r, float px, fl
   const float w = std::ceil(utf8::width(f, text)) + 12, h = std::min(13.f, r.a - 2.5f), bx = std::clamp(px - w / 2, 2.f, std::max(2.f, viewW - w - 2));
   const SkRRect box = SkRRect::MakeRectXY(SkRect::MakeXYWH(bx, 1.5f, w, h), 4, 4);
   c->drawRRect(box, fillP(withAlpha(kDark, 0.94f)));
-  c->drawRRect(box, pen(onBar ? kLoopHi : withAlpha(col, 0.45f), 1));
-  utf8::draw(c, text, bx + 6, 1.5f + h / 2 + 3.2f, f, fillP(onBar ? kLoopHi : withAlpha(SK_ColorWHITE, 0.95f)));
+  c->drawRRect(box, pen(onBar ? kOnBar : withAlpha(col, 0.45f), 1));
+  utf8::draw(c, text, bx + 6, 1.5f + h / 2 + 3.2f, f, fillP(onBar ? kOnBar : withAlpha(SK_ColorWHITE, 0.95f)));
 }
 
 void countIn(SkCanvas* c, const Ctx&, SkColor col, const Rows& r, float px, float viewW, int beats, int at) {
@@ -316,7 +317,7 @@ void actions(SkCanvas* c, const Theme&, const SkRect& pill, float px, float amou
   for (int i = 0; i < kActs; ++i) {
     const SkPoint m{pill.left() + 14.5f + i * 19, pill.centerY()};
     if (i == hot) c->drawCircle(m.x(), m.y(), 7.5f, fillP(withAlpha(SK_ColorWHITE, 0.16f)));
-    actionIcon(c, i, m, withAlpha(i >= 2 ? kLoopHi : SkColorSetRGB(235, 237, 243), (i == hot ? 1 : 0.85f) * amount));
+    actionIcon(c, i, m, withAlpha(i >= 2 ? loopHi(true) : SkColorSetRGB(235, 237, 243), (i == hot ? 1 : 0.85f) * amount));
   }
   c->restore();
 }
@@ -337,7 +338,7 @@ void streakLine(SkCanvas* c, const View* v, SkColor col, float px, float top, fl
 
 void skimLine(SkCanvas* c, const View* v, const Theme& th, float px, float top, float bottom, bool ruler, bool onBar) {
   // in the background: it only says "here", the playhead stays the one line that counts
-  const SkColor ink = onBar ? kLoopHi : (th.light ? SK_ColorBLACK : SK_ColorWHITE);
+  const SkColor ink = onBar ? kOnBar : (th.light ? SK_ColorBLACK : SK_ColorWHITE);
   c->drawRect(LinePos::line(v, px, 1 / v->pixelScale(), top, bottom), fillP(withAlpha(ink, ruler ? (onBar ? 0.5f : 0.3f) : (onBar ? 0.16f : 0.1f))));
 }
 void skimText(SkCanvas* c, const Ctx& x, const Rows& r, float px, float viewW, const std::string& text, bool onBar) {
@@ -345,7 +346,7 @@ void skimText(SkCanvas* c, const Ctx& x, const Rows& r, float px, float viewW, c
   const SkFont f = numFont(x, 8.5f);
   const float w = std::ceil(utf8::width(f, text)) + 8, h = std::min(11.f, r.a - 3.5f), bx = std::clamp(px + 3, 2.f, std::max(2.f, viewW - w - 2));
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(bx, 2, w, h), 3, 3), fillP(withAlpha(kDark, 0.6f)));
-  utf8::draw(c, text, bx + 4, 2 + h / 2 + 3, f, fillP(withAlpha(onBar ? kLoopHi : SK_ColorWHITE, onBar ? 0.9f : 0.62f)));
+  utf8::draw(c, text, bx + 4, 2 + h / 2 + 3, f, fillP(withAlpha(onBar ? kOnBar : SK_ColorWHITE, onBar ? 0.9f : 0.62f)));
 }
 
 std::string barText(int bar, int beat) {
