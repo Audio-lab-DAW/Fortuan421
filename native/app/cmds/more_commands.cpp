@@ -229,6 +229,7 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add",  // group G5
+    "inst.carou.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
@@ -672,6 +673,7 @@ void installMoreCommands(AppCore& app) {
   // group G5, the creative instruments
   C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
+  C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
       if (!songOf(*ap)) { needSong(*ap); return; }

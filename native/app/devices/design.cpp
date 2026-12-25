@@ -138,6 +138,11 @@ const Line kLines[] = {
      "Path > Leash: c:path / chaos! + place* heat* | Cycle: c:turns / seam* view | Flight: c:flys / flya* flyr / penv | Many: uni* det* / spread width | ~Output: gain*"
      " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
      " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
+    {"carou", true,                                     // tools/native-lab/creative_carousel.py
+     "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
+     " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
+     " || Pins > Pin 1: r1! + k1 | Pin 2: r2! + k2 | Pin 3: r3! + k3 | Pin 4: r4! + k4 | Pin 5: r5! + k5 | Way round: c:dir / c:start"
+     " || Places > Places: c:fill | One to six: s1 s2 s3 / s4 s5 s6 | Seven to twelve: s7 s8 s9 / s10 s11 s12 | Room: space! + width* whirl | Tune: tune= fine="},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},

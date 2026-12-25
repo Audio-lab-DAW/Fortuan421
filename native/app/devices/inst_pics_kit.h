@@ -65,7 +65,7 @@ inline std::string hzText(double f) { return f >= 1000 ? fmt(f >= 10000 ? "%.1f 
 inline std::string msText(double s) { return s >= 1 ? fmt("%.2f s", s) : fmt("%.0f ms", s * 1000); }
 inline std::string pct(double v) { return fmt("%.0f%%", v); }
 inline double noteBeats(const std::string& s) {  // a note length by its name in the engines' lists; 0: not one (free)
-  static const struct { const char* k; double b; } N[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/8 triplet", 1. / 3}, {"1/8", .5},
+  static const struct { const char* k; double b; } N[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/16 triplet", 1. / 6}, {"1/8 triplet", 1. / 3}, {"1/8", .5},
       {"1/8 dotted", .75}, {"1/4 triplet", 2. / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}, {"4 bars", 16}};
   for (const auto& n : N) if (s == n.k) return n.b;
   return 0;

@@ -263,6 +263,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
   }
+  if (type == "carou") {
+    const std::string src = text(s, "src", "off");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "tun") return src != "off" || text(s, "fill", "all") == "keys";
+    if (key == "turn") return text(s, "step", "off") != "off";
+    if (key == "gap") return value(s, "pins", 2) < 1.5;
+    if (key == "size") return value(s, "case", 0) <= 0;
+    if (key == "whirl") return value(s, "width", 0) <= 0;
+    if (key.size() > 1 && key[1] >= '0' && key[1] <= '9') {
+      const int n = std::atoi(key.c_str() + 1);
+      if (key[0] == 'r' || key[0] == 'k') return n > std::lround(value(s, "pins", 2));
+      if (key[0] == 's') return n > std::lround(value(s, "strs", 8));
+    }
+  }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }

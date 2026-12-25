@@ -184,6 +184,14 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (four or eight flights at once, `Pack`), shared by the sound and the picture, which draws the flight from the same start places. The leash
   pulls every cycle back with a crossfade that is a function of the note's phase, never of the sample grid: that keeps it clean. `drRead` tells the
   loudness, path, turns, heat, place and the state one cycle began with. The ear (View) goes round by the bottom of the picture.
+- `inst_pics8.cpp`: **Carousel** (`carou`, group G4, 25 Dec 2026, Ilja's pick I1; `native/instruments/carou.cpp`, its things `carou_ring.h`). Dials, choices,
+  tips and presets stand in `tools/native-lab/creative_carousel.py` (after a merge conflict: take the other side's files, run creative_g5.py, then this).
+  How one key fills the ring and who stands where is `native/engine/core/carou_tune.h`, shared by the sound and the picture. Every thing is a bank of
+  ringing tones (closed form, no delay line), a bow is solved twice a sample. Where the pins stand is a function of the song's beat and the dials,
+  chance hangs on the count of the touch: an export sounds like the playback, from any bar. One step (`step`) sets the time of one place
+  as a note length, whatever the number of places, and wins over Turn. A Place at -13 is empty. `drRead` tells 32 numbers: places,
+  pins, rosin, where each of five pins stands (in places), then every place's note (0 none) and how loud it rings. The picture keeps the notes that
+  were played last, so a string you grab after the chord is the one you heard. From about 12 touches a second at one place the pins begin to bow by themselves.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.

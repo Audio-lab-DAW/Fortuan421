@@ -111,6 +111,7 @@ void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament,
 void addPics5(std::map<std::string, InstPic>& o);  // Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (inst_pics5.cpp)
 void addPics6(std::map<std::string, InstPic>& o);  // Ballistic (inst_pics6.cpp)
 void addPics7(std::map<std::string, InstPic>& o);  // the creative instruments of group G5: Starlings (inst_pics7.cpp)
+void addPics8(std::map<std::string, InstPic>& o);  // Carousel (inst_pics8.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);
