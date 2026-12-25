@@ -228,6 +228,7 @@ const std::vector<std::string>& moreCommandIds() {
     "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
+    "inst.starl.add", "inst.bfly.add",  // group G5
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
@@ -668,6 +669,9 @@ void installMoreCommands(AppCore& app) {
   C("inst.rmat.add", "Add a Resonant Matter track (the physical instrument)", "Insert", "resonant matter physical", instAdd("rmat"));
   C("inst.topo.add", "Add a Topograph track (the physical instrument)", "Insert", "topograph physical", instAdd("topo"));
   C("inst.acen.add", "Add a Proxima Centauri track (the alien spaceship synth)", "Insert", "proxima centauri alien spaceship", instAdd("acen"));
+  // group G5, the creative instruments
+  C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
+  C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
       if (!songOf(*ap)) { needSong(*ap); return; }
@@ -879,7 +883,7 @@ void installMoreCommands(AppCore& app) {
     const bool rec = ap->fileServices().recording();
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
-    const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
+    const double end = s ? std::ceil((std::max(s->allEnd, s->loopB) + 64) / 64) * 64 : 256;
     const Metro m = metroFrom(ap->frame().prefs);
     std::string line = clickLine(end, m.gain(), s ? &s->tempo : nullptr, s ? &s->sigs : nullptr, &m);
     const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes, time signatures and the click's own settings

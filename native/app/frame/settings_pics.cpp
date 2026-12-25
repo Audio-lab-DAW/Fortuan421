@@ -556,6 +556,8 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followMode=page", {"Page by page", [](const P& p) { follow(p, 0.92f, 3); }}},
       {"arrange.followMode=edge", {"Push at the edge", [](const P& p) { follow(p, 0.9f, 4); }}},
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
+      {"live.zoom", {"Zoom to the part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
+      {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
       {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
       {"arrange.phStyle=glow", {"Glow", [](const P& p) { playheadLook(p, p.hi, 1.3f, 2); }}},

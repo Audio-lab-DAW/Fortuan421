@@ -84,7 +84,7 @@ std::string trackScene(song::Song& s, const std::string& trackId, int upTo) {
 
 double songEndBeat(const song::Song& s) {
   double e = 4;
-  for (auto& t : s.tracks) for (auto& c : t.clips) e = std::max(e, c.start + c.len);
+  for (auto& t : s.tracks) for (auto& c : t.clips) if (c.start < s.sideFrom - 1e-6) e = std::max(e, c.start + c.len);
   return e;
 }
 
