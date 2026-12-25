@@ -129,7 +129,7 @@ struct Voice {
             if (g[r] < 1e-5f && lev[r] < 1e-5f && gl[r] == 0 && gr[r] == 0) { lev[r] = 0; runs[r] = false; was[r] = 0; e[r] = 0; continue; }
             const float nom = free ? (float)(lo + r * rs) : (float)r;
             // a stroke begins: Pluck strikes the tone, which then rings out
-            if (g[r] > was[r] * 1.25f + .004f) { if (!runs[r]) { e[r] = 1; } else e[r] = std::min(1.f, e[r] + (g[r] - was[r]) / (g[r] + .01f)); }
+            if (g[r] > was[r]) e[r] = runs[r] ? 1 - (1 - e[r]) * (was[r] + .01f) / (g[r] + .01f) : 1;   // the same strike however many pieces the edge falls into
             was[r] = g[r] > was[r] ? g[r] : was[r] + (g[r] - was[r]) * up;
             const float m0 = nom + (free ? (float)tr : (float)(N.v[TUNE] + N.v[FINE] / 100 + N.pmSt)), hi = (m0 - 60.f) / 24.f, tau = std::max(.012f, (ring < .002f ? .35f : ring) * qexp2(-hi * .6f)) / 6.9f;
             e[r] *= std::exp(-(float)dt / tau);
