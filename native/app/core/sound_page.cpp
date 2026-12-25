@@ -11,6 +11,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "json.h"
+#include "song/input_peak.h"
 #include "song/song.h"
 
 namespace fn {
@@ -427,7 +428,7 @@ std::string SoundPage::inputHint() {
   }
   fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
     if (!fTesting) return;
-    fTestNow = frame::Json::parse(a).getNum("inPeak");
+    fTestNow = song::inputPeak(song::InReader::Test, frame::Json::parse(a).getNum("inPeak"));
     fTestPeak = std::max(fTestPeak, fTestNow);
   });
   const double db = fTestNow > 1e-5 ? 20 * std::log10(fTestNow) : -100;

@@ -117,6 +117,7 @@ struct FxInfo {
 const std::vector<FxInfo>& fxCatalogue();
 const FxInfo* fxInfo(const std::string& type);
 std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::string fxBrief(const std::string& type);  // the same, "" for a device without one (a plug-in)
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
 
 // fader law: position 0..1 <-> linear gain 0..2 (+6 dB at the top, 0 dB at 0.707)

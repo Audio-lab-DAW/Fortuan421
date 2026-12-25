@@ -13,6 +13,7 @@
 #include "ctl/focus_box.h"
 #include "core/library.h"
 #include "core/parts_live.h"
+#include "core/live_setup.h"
 #include "core/set_list.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
@@ -734,6 +735,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -755,6 +757,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->prefs.set("rec.fixed", frame::Json(on));
     if (fArr) fArr->frameStateChanged();
   };
+  fCtlModel->app.metroLevel = [this] { return fFrame->prefs.number("midi.clickVolume") / 100; };
+  fCtlModel->app.setMetroLevel = [this](double v) { fFrame->prefs.set("midi.clickVolume", frame::Json(std::round(std::clamp(v, 0.0, 1.0) * 100))); };
   fCtlModel->app.notify = [this](const std::string& t) { fUi.notify(t, 0); };
   fCtlModel->app.addInstrument = [this](const std::string& type, const fm::Value& inst) { cmds::addInstrumentTrack(*this, type, inst); };
   fDevices->knobItems = [this](const std::string& pid, std::vector<ui::MenuItem>& items) {
@@ -787,6 +791,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
   fArr->onSaved = [this] { fDevices->endDifference(); };
+  fFiles2->front = [this] { return !fInBack; };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
@@ -1453,12 +1458,14 @@ void AppCore::timeUp() {
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
   if (fDecks) fDecks->timeUp();
+  if (fFiles2) fFiles2->hearLater();
 }
 
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
   if (shown && fComfort) nowAndThen();
+  if (fFiles2) fFiles2->hear();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (shown && fDecks) fDecks->front();

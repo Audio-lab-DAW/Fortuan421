@@ -46,6 +46,7 @@ const char* toolCommand(Tool t) {
     case Tool::Mute: return "tool.mute";
     case Tool::Fade: return "tool.fade";
     case Tool::Marquee: return "tool.range";
+    case Tool::Lasso: return "tool.lasso";
     case Tool::Listen: return "tool.listen";
     default: return "";
   }

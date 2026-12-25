@@ -228,6 +228,9 @@ struct RangeData;
 struct MixPlan;                               // song/section_mix.h
 struct Knob;                                  // song/knobs.h
 struct RangeStretch;
+struct RangeShape;
+struct RangeHold;
+struct RangeWork;
 
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
 struct Peaks {
@@ -620,6 +623,13 @@ class Song {
   // a range stretched with its clips, notes and automation: split it first, then live from what openRangeStretch kept
   bool openRangeStretch(const RangeSel& r, RangeStretch& s) const;
   bool stretchRange(const RangeStretch& s, double k, bool left, bool live);
+  // a range in the shape its handles give it (song/range_shape.h): split it first, then live from what openRangeShape kept
+  bool openRangeShape(const RangeSel& r, RangeHold& h) const;
+  double shapeLeast(const RangeHold& h) const;               // how much shorter and longer what is in it can be, 1 = as it was
+  double shapeMost(const RangeHold& h) const;
+  bool shapeRange(const RangeHold& h, const RangeShape& f, const char* label, bool live);
+  bool shapePick(const RangeHold& h, const RangeShape& f, const char* label, bool live);  // the same for what the Lasso took
+  bool dropPick(const RangeHold& h, const char* label);                                   // it is deleted
   bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track of its kind
   int sectionAt(double beat) const;                          // -1 = none
   int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index

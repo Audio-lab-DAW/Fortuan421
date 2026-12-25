@@ -5,6 +5,7 @@
 
 #include "ai/ai.h"
 #include "core/live_parts.h"
+#include "arrange/range_box.h"
 #include "arrange/arrange.h"
 #include "arrange/frame_bars.h"
 #include "cmds/more_commands.h"
@@ -47,6 +48,7 @@ const KeyLine kKeys[] = {
     // transport
     {"transport.play", Key::Space, 0, ""},
     {"transport.continue", Key::Space, kShift, ""},
+    {"range.play", Key::Space, kAlt, ""},
     {"transport.home", Key::Home, 0, ""},
     {"transport.record", Key::F9, 0, ""},
     {"ses.back", Key::F10, 0, ""},
@@ -154,6 +156,7 @@ const KeyLine kKeys[] = {
     {"track.lower", Key::Minus, kAlt, "arrange"},
     {"tool.pointer", Key::Num1, 0, "arrange"},
     {"tool.range", Key::Num2, 0, "arrange"},
+    {"range.again", Key::D, kAlt, "arrange"},
     {"tool.pencil", Key::B, 0, "arrange"},
     {"tool.eraser", Key::Num4, 0, "arrange"},
     {"tool.scissors", Key::Num5, 0, "arrange"},
@@ -453,6 +456,9 @@ void installKeys(AppCore& app) {
   // the arrangement and the note editor ask the registry for the keys of their area
   auto area = [ap, &R](const char* where) {
     return [ap, &R, where](const KeyEvent& e) {
+      // the key of New audio track (Cmd+T) means Transform while a marquee is drawn
+      if (std::string(where) == "arrange" && !noteEditorHasKeys(*ap))
+        if (const CommandDef* c = R.hit("", e); c && c->id == "track.newAudio" && ap->arrangement()->box()->toggle()) return true;
       if (!keySetOn(*ap)) {
         const CommandDef* c = R.hit(where, e);
         return c && R.runKey(c->id);

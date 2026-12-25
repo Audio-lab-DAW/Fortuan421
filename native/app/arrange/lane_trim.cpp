@@ -107,7 +107,7 @@ LaneHand::TrimHit LaneHand::trimHit(int ti, int li, SkPoint p) const {
   float reach = kDot;
   for (size_t i = 0; i < t.dots.size() && P.h >= kLeast; ++i)
     if (const float d = std::hypot(xOf(t.dots[i].b) - p.x(), trimY(t.level + t.dots[i].v, pid, P.top, P.h) - p.y()); d <= reach) { reach = d; hit = (int)i; }
-  if (const int k = dotAt(l, P, p, 6); k >= 0) {  // the nearer dot; the automation's own when both are as hit
+  if (const int k = dotAt(l, P, p, 6); k >= 0) {  // the nearer dot; the automation's own when both are as close
     const Pt& q = (*points(l))[(size_t)k];
     if (hit < 0 || std::hypot(xOf(q.b + origin(l)) - p.x(), yOf(q.v, P.top, P.h, true) - p.y()) <= reach + 0.5f) return r;
   }

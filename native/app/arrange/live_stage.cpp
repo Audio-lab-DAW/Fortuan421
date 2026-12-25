@@ -397,7 +397,7 @@ LiveStage::LiveStage(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s), fW(sW)
     d->onPress = [this, m] { take(part()); fS->holdPartHand(part(), m, true); };
     d->onChange = [this, m](float v) { fS->turnPartHand(part(), m, v); };
     d->onRelease = [this, m] { fS->holdPartHand(part(), m, false); take(-1); };
-    d->onMenu = [this, m](SkPoint at) { handMenu(m, at); };
+    d->onMenu = [this, m](SkPoint at) { openHandMenu(fS, part(), m, at); };
     fDials.push_back(d);
     cell->add<View>()->grow();  // its Map stands in one line with the others
     mapBtn(cell, m, "this macro")->width(kCell - 8);
@@ -488,22 +488,7 @@ void LiveStage::hands() {
   for (int m = 0; m < song::kPartHands; ++m) {
     const song::PartMacro x = fS->partHand(p, m);
     if (m < song::kPartMacros) {
-      Dial* d = fDials[(size_t)m];
-      d->setName(x.name.empty() ? "Macro " + std::to_string(m + 1) : x.name);
-      if (!d->held() && std::fabs(d->value() - (float)x.v) > 1e-5f) d->setValue((float)x.v);
-      // with chance: the range on the dial's ring, and a dot where this round has put it
-      DialLook l;
-      if (x.r > 0) {
-        l.mod = l.shown = true;
-        l.lo = (float)(x.low() - x.v);
-        l.hi = (float)(x.high() - x.v);
-        const uint32_t round = fS->livePlay().on() && fS->playing() && any && S->sections[(size_t)p].id == fS->livePlay().part() ? fS->livePlay().roundOf("") : 0;
-        l.live = round != 0;
-        l.now = (float)(song::macroAt(x, any ? S->sections[(size_t)p].id : "", m, round) - x.v);
-        l.color = window() ? window()->theme().warn : SK_ColorWHITE;
-      }
-      d->setLook(l);
-      d->setEnabled(any && !x.to.empty());
+      showHand(fS, fDials[(size_t)m], p, m);
     }
     linked(m, x.to.size(), m == song::kPadX ? "Map ↔" : m == song::kPadY ? "Map ↕" : "Map");
   }
@@ -529,16 +514,7 @@ void LiveStage::partItems(SkPoint at) {
   }
   v.push_back({"-"});
   MenuItem all = entry("Copy these macros to every part", [this] {
-    song::Song* S = fS->song();
-    const int p = part();
-    if (!S || p < 0) return;
-    const fm::Value m = S->partValue(p, "macros"), xy = S->partValue(p, "xy");
-    bool first = true;
-    for (int i = 0; i < (int)S->sections.size(); ++i) {
-      if (i == p) continue;
-      for (const char* k : {"macros", "xy"}) { if (!first) S->amendNext(); first = false; S->setPartValue(i, k, std::string(k) == "xy" ? xy : m, "Copy macros to every part"); }
-    }
-    fS->edited(false);
+    copyHands(fS, part());
     hands();
   }, "then change the values in each part");
   all.disabled = part() < 0;
@@ -568,18 +544,54 @@ void LiveStage::glideItems(SkPoint at) {
   openMenu(*window(), std::move(v), at);
 }
 
-void LiveStage::handMenu(int m, SkPoint at) {
-  const int p = part();
-  if (p < 0 || !window()) return;
+// ============================================================================================ one macro, for every window that shows it
+
+void showHand(ArrangeScreen* fS, Dial* d, int p, int m) {
+  const song::Song* S = fS->song();
+  if (!S) return;
+  const bool any = p >= 0 && p < (int)S->sections.size();
+  const song::PartMacro x = fS->partHand(p, m);
+  d->setName(x.name.empty() ? "Macro " + std::to_string(m + 1) : x.name);
+  if (!d->held() && std::fabs(d->value() - (float)x.v) > 1e-5f) d->setValue((float)x.v);
+  // with chance: the range on the dial's ring, and a dot where this round has put it
+  DialLook l;
+  if (x.r > 0) {
+    l.mod = l.shown = true;
+    l.lo = (float)(x.low() - x.v);
+    l.hi = (float)(x.high() - x.v);
+    const std::string id = any ? S->sections[(size_t)p].id : "";
+    const uint32_t round = fS->livePlay().on() && fS->playing() && any && id == fS->livePlay().part() ? fS->livePlay().roundOf("") : 0;
+    l.live = round != 0;
+    l.now = (float)(song::macroAt(x, id, m, round) - x.v);
+    l.color = d->window() ? d->window()->theme().warn : SK_ColorWHITE;
+  }
+  d->setLook(l);
+  d->setEnabled(any && !x.to.empty());
+}
+
+void copyHands(ArrangeScreen* fS, int p) {
+  song::Song* S = fS->song();
+  if (!S || p < 0) return;
+  const fm::Value m = S->partValue(p, "macros"), xy = S->partValue(p, "xy");
+  bool first = true;
+  for (int i = 0; i < (int)S->sections.size(); ++i) {
+    if (i == p) continue;
+    for (const char* k : {"macros", "xy"}) { if (!first) S->amendNext(); first = false; S->setPartValue(i, k, std::string(k) == "xy" ? xy : m, "Copy macros to every part"); }
+  }
+  fS->edited(false);
+}
+
+void openHandMenu(ArrangeScreen* fS, int p, int m, SkPoint at) {
+  if (p < 0 || !fS->window()) return;
   const std::string id = fS->song()->sections[(size_t)p].id;
   std::vector<MenuItem> v;
-  v.push_back(entry("Name, knobs and ranges…", [this, id, m] { if (const int i = fS->song()->partById(id); i >= 0 && fS->mapping() != m) fS->mapPartHand(i, m); }));
+  v.push_back(entry("Name, knobs and ranges…", [fS, id, m] { if (const int i = fS->song()->partById(id); i >= 0 && fS->mapping() != m) fS->mapPartHand(i, m); }));
   if (m < song::kPartMacros) {
     const double r = fS->partHand(p, m).r;
     MenuItem q = entry("Chance", {});
     q.chips = true;
     q.tip = "Each time the part comes round, the macro stands somewhere else inside this range";
-    for (const auto& [name, w] : {std::pair{"Off", 0.0}, {"±5 %", 0.05}, {"±10 %", 0.1}, {"±25 %", 0.25}, {"±50 %", 0.5}, {"All of it", 1.0}}) q.kids.push_back(choice(name, std::fabs(r - w) < 1e-6, [this, m, id, w = w] {
+    for (const auto& [name, w] : {std::pair{"Off", 0.0}, {"±5 %", 0.05}, {"±10 %", 0.1}, {"±25 %", 0.25}, {"±50 %", 0.5}, {"All of it", 1.0}}) q.kids.push_back(choice(name, std::fabs(r - w) < 1e-6, [fS, m, id, w = w] {
       const int i = fS->song()->partById(id);
       if (i < 0) return;
       song::PartMacro x = fS->partHand(i, m);
@@ -592,13 +604,13 @@ void LiveStage::handMenu(int m, SkPoint at) {
     v.push_back(std::move(q));
     v.push_back({"-"});
   }
-  MenuItem c = entry("Clear", [this, id, m] {
+  MenuItem c = entry("Clear", [fS, id, m] {
     song::PartMacro x;
     if (const int i = fS->song()->partById(id); i >= 0) fS->editPartHand(i, m, x, "Clear a macro");
   });
   c.disabled = fS->partHand(p, m).empty();
   v.push_back(std::move(c));
-  openMenu(*window(), std::move(v), at);
+  openMenu(*fS->window(), std::move(v), at);
 }
 
 bool LiveStage::key(const KeyEvent& e) {

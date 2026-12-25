@@ -11,6 +11,8 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/lane_hand.h"
+#include "arrange/measure.h"
+#include "arrange/range_box.h"
 
 namespace fn::ui {
 
@@ -88,7 +90,7 @@ void ArrangeScreen::rangeRedraw() {
   for (const Range& r : ranges()) {
     SkRect q = rangeRect(r);
     if (q.isEmpty()) continue;
-    q.outset(6, 6);  // the handles of an automation curve's box stand on its sides
+    q.outset(9, 9);  // the handles stand on its sides
     if (rangeNarrow()) q.fRight += 80;  // its label
     fTimeline->invalidate(q);
   }
@@ -99,6 +101,7 @@ void ArrangeScreen::setRange(const Range& r, bool keep) {
   if (!keep) more.clear();
   range = r;
   rangeRedraw();
+  if (fRangeBox) fRangeBox->changed();
 }
 
 bool ArrangeScreen::addRange() {
@@ -173,6 +176,7 @@ bool ArrangeScreen::rangeRipple(double at) {
 }
 
 bool ArrangeScreen::rangeMove(double at, int dTracks, bool copy) {
+  if (fRangeBox->noPick("moved to other tracks or copied")) return false;
   double a, b;
   double lo, hi;
   if (!timeRange(a, b) || !rangeSpan(lo, hi)) return false;
@@ -188,6 +192,7 @@ bool ArrangeScreen::rangeMove(double at, int dTracks, bool copy) {
 }
 
 bool ArrangeScreen::rangeCopy(bool cut) {
+  if (fRangeBox->noPick("copied")) return false;
   double a, b;
   if (!timeRange(a, b)) return false;
   rangeSpan(a, b);
@@ -255,6 +260,7 @@ bool ArrangeScreen::pasteOrigin() {
 }
 
 bool ArrangeScreen::rangeDelete() {
+  if (fRangeBox->dropPicked()) return true;
   double a, b;
   if (!timeRange(a, b)) return false;
   if (fSong->clearRanges(rangeSels())) edited(true);
@@ -269,6 +275,7 @@ bool ArrangeScreen::rangeDuplicate() {
 }
 
 bool ArrangeScreen::rangeMute() {
+  if (fRangeBox->noPick("muted")) return true;
   if (!fSong || !fSong->muteRanges(rangeSels())) return false;
   edited(true);
   return true;
@@ -293,7 +300,7 @@ bool ArrangeScreen::rangeNext() {
 std::vector<MenuItem> ArrangeScreen::curveItems() {
   static const char* const k[][2] = {{"stronger", "Stronger"}, {"weaker", "Weaker"}, {"tiltUp", "Tilt up"}, {"tiltDown", "Tilt down"}, {"longer", "Twice as long"}, {"shorter", "Half as long"}};
   std::vector<MenuItem> r;
-  for (const auto& o : k) { MenuItem m; m.label = o[1]; m.run = [this, op = std::string(o[0])] { fTimeline->hand().boxDo(op); }; r.push_back(std::move(m)); }
+  for (const auto& o : k) { MenuItem m; m.label = o[1]; m.run = [this, op = std::string(o[0])] { fRangeBox->doOp(op); }; r.push_back(std::move(m)); }
   return r;
 }
 
@@ -326,12 +333,22 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
       select(ids, false);
     });
   }
-  if (!fTimeline->hand().boxRect().isEmpty()) {
+  if (more.empty()) {
     items.push_back({"-"});
+    MenuItem h;
+    h.label = "Transform (handles)";
+    h.shortcut = "=range.transform|⌘T";
+    h.check = true;
+    h.checked = fRangeBox->on();
+    h.run = [this] { fRangeBox->toggle(); };
+    items.push_back(std::move(h));
     MenuItem m;
-    m.label = "Scale, tilt or stretch the curve";
+    m.label = fRangeBox->curvesOnly() ? "Scale, tilt or stretch the curve" : "Stronger, weaker, tilt";
     m.kids = curveItems();
     items.push_back(std::move(m));
+    add("Backwards", [this] { fRangeBox->turnTime(); }, "=range.backwards");
+    add("Upside down", [this] { fRangeBox->turnOver(); }, "=range.upsideDown");
+    add("Copy and change again", [this] { fRangeBox->again(); }, "=range.again");
   }
   if (takesInRanges()) {
     items.push_back({"-"});
@@ -377,8 +394,6 @@ void ArrTimeline::drawRange(SkPoint p, uint32_t mods) {
   ArrangeScreen::Range r;
   double a = beatAt(fP0.x()), b = beatAt(p.x());
   if (b < a) std::swap(a, b);
-  r.a = std::max(0.0, fS->snapBeat(a, free));
-  r.b = std::max(r.a + 1 / 16.0, fS->snapBeat(b, free));
   int l0 = -1, l1 = -1;
   const int t0 = fS->trackAtY(fP0.y() + fS->fV.y0, &l0), t1 = fS->trackAtY(p.y() + fS->fV.y0, &l1);
   if (t0 >= 0 && t0 == t1 && l0 >= 0 && l0 == l1) {
@@ -387,6 +402,9 @@ void ArrTimeline::drawRange(SkPoint p, uint32_t mods) {
     r.top = rowKey(std::min(fP0.y(), p.y()), true);
     r.bottom = rowKey(std::max(fP0.y(), p.y()), false);
   }
+  if (fAllRows) { r.top = rowKey(-1e6f, true); r.bottom = rowKey(1e6f, false); }
+  r.a = std::max(0.0, edgeBeat(a, free, r.top, r.bottom));
+  r.b = std::max(r.a + 1 / 16.0, edgeBeat(b, free, r.top, r.bottom));
   fS->setRange(r, true);
 }
 
@@ -437,6 +455,10 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
     fB0 = beatAt(p.x());
     fSteps0 = fS->fSong->history().undoSteps().size();
     return true;
+  }
+  if (z == 1 && fS->box()->picked().on() && fS->box()->grab(e, p)) return true;  // what the Lasso took moves alone
+  if (z == 1 && e.clicks >= 2 && !fS->rangeNarrow() && !(e.mods & (kShift | kPrimary | kAlt))) {  // a double-click inside: the handles come or go
+    if (fS->box()->toggle()) return true;
   }
   if (z == 1) {  // a clip's own edges and handles come first
     const ArrHit h = hitAt(p);
@@ -518,7 +540,7 @@ bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {
     const double b = beatAt(p.x());
     if (fRangeG != 1) {  // an edge or a corner: only the frame changes
       ArrangeScreen::Range r = fS->range;
-      const double q = std::max(0.0, fS->snapBeat(b, free));
+      const double q = std::max(0.0, edgeBeat(b, free, r.top, r.bottom));
       if (fRangeG & 2) r.a = std::min(q, r.b - 1 / 16.0);
       if (fRangeG & 4) r.b = std::max(q, r.a + 1 / 16.0);
       if (fRangeG & 8 && p.y() < fS->rangeRect().bottom() - 4) r.top = rowKey(p.y(), true);
@@ -531,6 +553,12 @@ bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {
       r.a = std::max(0.0, fS->snapBeat(fRangeAt + (b - fB0), free));
       r.b = r.a + 1 / 16.0;
       fS->setRange(r, true);
+      return true;
+    }
+    // curves alone, up or down: they move as they are (sideways, or with Cmd or Shift, the piece goes somewhere else)
+    if (first && fS->more.empty() && !(e.mods & (kShift | kPrimary)) && std::fabs(p.y() - fP0.y()) > std::fabs(p.x() - fP0.x()) && fS->box()->curvesOnly()) {
+      fRangeG = 0;
+      fS->box()->lift(e, fP0, p);
       return true;
     }
     if (first) fRangeData = fS->fSong->copyRanges(fS->rangeSels());
@@ -591,13 +619,11 @@ void ArrTimeline::paintRange(SkCanvas* c, const Ctx& x) {
       textAt(c, x, "Cutting line", r.left() + 7, std::max(r.top(), 0.f) + 12.5f, 10, SK_ColorWHITE);
       return;
     }
-    c->drawRect(r, fillP(withAlpha(a, 0.16f)));
-    c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(a, 0.9f)));
-    for (float ex : {r.left(), r.right() - 2}) c->drawRect(SkRect::MakeXYWH(ex, r.top(), 2, r.height()), fillP(a));  // the edges to grab
+    RangeBox::block(c, x, r, measureText(*fS->fSong, q.a, q.b), active);
     if (active && fRangeStr) paintRangeStretch(c, x, r);
   }
   if (fRangeG != 1 || !fMoved || fRangeStr) {
-    if (!fRangeStr) fHand->drawBox(c, x);
+    if (!fRangeStr) fS->box()->draw(c, x);
     return;
   }
   // in the hand: its clips where they would land

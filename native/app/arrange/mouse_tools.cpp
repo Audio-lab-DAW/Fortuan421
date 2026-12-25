@@ -2,6 +2,7 @@
 // A press with an added tool is a press of the left button with that tool: ArrTimeline::pointer takes the tool's own keys and
 // button off the event until the mouse is let go, so every tool works as it does on the left button. A key counts on clips and
 // on empty ground of the tracks; on automation lines, in the ruler, in a time range and in an open editor it keeps its job.
+#include "arrange/range_box.h"
 #include "arrange/mouse_tools.h"
 
 #include <algorithm>
@@ -77,7 +78,7 @@ bool goodTrigger(const MouseTrigger& t) {
 }
 
 const std::vector<Tool>& moreToolChoices() {
-  static const std::vector<Tool> v{Tool::Pointer, Tool::Pencil, Tool::Scissors, Tool::Glue, Tool::Eraser, Tool::Mute, Tool::Fade, Tool::Marquee, Tool::Listen};
+  static const std::vector<Tool> v{Tool::Pointer, Tool::Pencil, Tool::Scissors, Tool::Glue, Tool::Eraser, Tool::Mute, Tool::Fade, Tool::Marquee, Tool::Lasso, Tool::Listen};
   return v;
 }
 
@@ -89,7 +90,7 @@ const std::vector<NoteToolId>& noteToolIds() {
 
 bool sameNoteTool(Tool t, NT& out) {
   switch (t) {
-    case Tool::Pointer: case Tool::Marquee: out = NT::Select; return true;  // there the selection's box is the Select tool's
+    case Tool::Pointer: case Tool::Marquee: case Tool::Lasso: out = NT::Select; return true;  // there the selection's box is the Select tool's
     case Tool::Pencil: out = NT::Draw; return true;
     case Tool::Scissors: out = NT::Slice; return true;
     case Tool::Eraser: out = NT::Erase; return true;
@@ -370,7 +371,7 @@ int ArrTimeline::moreAt(SkPoint p, uint32_t mods, int button) const {
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane) return -1;
   if (button > 1) return i;
-  if (fS->range.on() && (rangeZone(p) || fHand->boxPart(p))) return -1;  // the keys of a time range
+  if (fS->range.on() && (rangeZone(p) || fS->box()->part(p))) return -1;  // the keys of a time range
   if (h.clip >= 0 && (fS->editingIn(h.clipId) || (fS->tool == Tool::Warp && fS->warpBar() && fS->warpBar()->has(h.clipId)) || (fS->tool == Tool::Pitch && !fS->song()->tracks[(size_t)h.track].clips[(size_t)h.clip].midi))) return -1;
   return i;
 }

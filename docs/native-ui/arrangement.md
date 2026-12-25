@@ -114,11 +114,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   {l: level, d: dots of the trim line, o: the line without its trim}, so a line pushed flat gets its form back. After an edit by
   hand the line without trim is worked out from what is there. Lane menu: Trim back to 0, Straight trim line, Keep the trim.
   Test: `fortuan_native_trim_test --out DIR`.
-- The box (`arrange/lane_box.{h,cpp}`): a time range on one automation lane (right-drag in it with Shift, Alt or Ctrl held, or the
-  Marquee tool; from dots: "Box around the selected dots", `auto.box`) puts a box around the curve in it. Top or bottom =
-  stronger or weaker, a corner tilts, a side stretches in time and takes the range along. Alt = the other side the other way,
-  Shift = ten times finer (sides: off the grid). Nothing outside changes, except what a longer piece covers; a shorter one holds its end value
-  up to its old end. Each step starts from the dots at the press (`boxApply`), one undo step. By command: `auto.curve`.
+- The box around a curve: a time range on one automation lane always has the marquee's handles (below; from dots: "Box around the
+  selected dots", `auto.box`). By command: `auto.curve`. The pieces of a lane are cut and laid in `arrange/lane_box.{h,cpp}`.
 - A random range per dot (`Pt::r`, saved as `r` on the dot, `song/auto_random.h`): Ctrl/Cmd+Alt-drag a dot up or down, or
   `auto.random` for the selected ones. Every pass (Play, a jump, each round of the loop) picks a value between v - r and v + r,
   inside 0 to 100 %. 421Thalamus picks (`engine/core/rand_range.h`): the pick is worked out from the pass, the lane and which random dot it is,
@@ -479,6 +476,28 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Cmd / Ctrl = a copy, Alt + Shift = slips what is in its clips; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
   is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
   there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
+- **The Marquee's handles** (Ilja's picks, 25 Dec 2026; `arrange/range_box.{h,cpp}` = the hand, the looks and the tooltip,
+  `song/range_shape.{h,cpp}` = the sum). A double-click inside, Cmd / Ctrl+T while there is a marquee (without one it is New
+  audio track) or `range.transform`; one curve alone always has them. One shape (`RangeShape`) for sound, notes and curves:
+  sides = time, top and bottom = strength (loudness, velocity, height of a curve), corner = tilt, the middle dot = bend (up,
+  down) or rubber time (sideways). Cmd / Ctrl: a side slants up and down, the top or bottom slants sideways (what lies high
+  comes later than what lies low), a corner squeezes its end. Alt = both sides, Shift = finer or off the grid, Shift+Alt on a
+  side = the contents repeat. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
+  lanes of the tracks only follow in time. A marquee over curves alone, dragged up or down inside, moves them as they are.
+  - Everything is worked out from the song as it was at the first handle (`RangeHold`), so going back and forth wears nothing
+    out; it starts anew when the song or the range changed otherwise. One undo step a drag.
+  - The tooltip under it (`RangeTip`) says length and strength; under the pointer it opens: type, or ½, ×2, Backwards, Upside
+    down, Soft edges, Make room (what comes after moves along), Handles.
+  - Alt+D (`range.again`): a copy behind it that gets the last change once more.
+- **Drawing a marquee** (`arrange/marquee_draw.cpp`): Space held moves it; an edge takes a hit in the recordings under it when that is
+  nearer than the grid line (30 ms or less apart: the line); a double-click with the tool takes the phrase (0.3 s of silence,
+  a beat without notes, one hump of a curve); a drag in the 7 points along the top takes all tracks; Alt+Space
+  (`range.play`) plays only it, and Record replaces only it, from a bar before (`recordPiece`, files/record.cpp).
+- **Lasso** (`tool.lasso`): a loose shape around notes and automation dots. Only those get the handles (`RangeHold::Pick`, `Song::shapePick`):
+  drag inside moves them, Delete takes them away. Nothing is cut or covered, a note stays in its clip.
+- **Looks**: Marquee = a blue block with posts and a length band, light blue lines walk around it; Select = a white walking line with
+  a dark hairline on both sides, the clips it touches light up. The lines are drawn in the overlay ten times a second and
+  rest half a minute after the last move; with Fewer animations they stand still. Test: `fortuan_native_marquee_test --out DIR`.
 - **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and
   warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
   shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
