@@ -658,8 +658,8 @@ void MarkTab::named(bool keep) {
   if (!renaming()) return;
   const std::string v = fEdit->value();
   fEdit->setHidden(true);
-  fName->setHidden(false);
-  fN->setHidden(false);
+  fName->setHidden(fBrief);
+  fN->setHidden(fBrief);
   shrink(1);
   relayout();
   if (keep && onName) onName(v);
@@ -691,6 +691,17 @@ void MarkTab::set(const std::string& name, int n) {
   const std::string t = n > 0 ? std::to_string(n) : "";
   if (fN->text() != t) fN->setText(t);
 }
+void MarkTab::setBrief(bool on) {
+  if (on == fBrief) return;
+  fBrief = on;
+  fName->setHidden(on || renaming());
+  fN->setHidden(on || renaming());
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, on ? 20 : 23);
+  YGNodeStyleSetPadding(node(), YGEdgeRight, on ? 0 : 11);
+  minWidth(on ? 20 : 30);
+  relayout();
+  invalidate();
+}
 void MarkTab::setOn(bool on) {
   if (on == fOn) return;
   fOn = on;
@@ -710,8 +721,9 @@ void MarkTab::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
   }
   const SkColor m = fOn ? ink(x.th) : fCol;
-  if (fStar) drawBrowserStar(c, {13, b.centerY()}, 5.5f, m, true);
-  else drawTagDot(c, {13, b.centerY()}, 4, m, true);
+  const float at = fBrief && !renaming() ? b.centerX() : 13;
+  if (fStar) drawBrowserStar(c, {at, b.centerY()}, 5.5f, m, true);
+  else drawTagDot(c, {at, b.centerY()}, 4, m, true);
 }
 bool MarkTab::pointer(const PointerEvent& e, SkPoint) {
   if (e.kind != PointerEvent::Down) return false;

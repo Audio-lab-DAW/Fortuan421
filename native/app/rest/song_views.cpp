@@ -662,7 +662,7 @@ const TourStep kTour[] = {
     {"Tracks and clips", "Each row is a track. Double-click an empty part of a track to make a clip; drag clips to move them, Shift-drag to copy.", nullptr},
     {"The piano roll", "Double-click a MIDI clip (or use this button) to edit its notes: draw, slice, quantize, chance.", "view.pianoRoll"},
     {"Devices", "Instruments and effects of the selected track sit in the devices dock at the bottom.", "view.devices"},
-    {"The browser", "Instruments, effects and samples come from the browser drawer: drag one onto a track, or double-click.", "view.instrumentBrowser"},
+    {"The browser", "Instruments, effects and samples come from the Browser. Its button is in the top left corner: drag something onto a track, or double-click it.", "view.instrumentBrowser"},
     {"The Mixer", "Levels, pan, sends and routing for every track.", "view.mixer"},
     {"Every command", "The command palette finds every command by name, with its key.", "help.palette"},
     {"Lessons", "Short lessons that check your song while you work. Have fun!", "help.lessons"},

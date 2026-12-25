@@ -22,8 +22,24 @@ FaceButton::FaceButton(Face f, const std::string& pic, const std::string& text, 
   room();
 }
 
+void FaceButton::setBrief(bool on, float w) {
+  if (fBare || !fPic || (on == fBrief && (!on || w == fBriefW))) return;
+  fBrief = on;
+  fBriefW = w;
+  fLabel->setHidden(on);
+  if (on) width(w); else YGNodeStyleSetWidthAuto(node());
+  room();
+  invalidate();
+}
+
 void FaceButton::room() {
   if (fBare) return;
+  if (fBrief) {
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 0);
+    YGNodeStyleSetPadding(node(), YGEdgeRight, 0);
+    relayout();
+    return;
+  }
   const bool flat = flatNow();
   YGNodeStyleSetPadding(node(), YGEdgeLeft, fPic || (flat && fFace == Tick) ? 27 : 9);
   YGNodeStyleSetPadding(node(), YGEdgeRight, flat && fFace == Drop ? 21 : 9);
@@ -40,7 +56,7 @@ SkColor FaceButton::ink(const Theme& t) const {
 void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const Theme& t = x.th;
-  const float cx = fBare ? b.centerX() : 16.f;
+  const float cx = fBare || fBrief ? b.centerX() : 16.f;
   if (!flatNow()) {
     Button::paint(c, x);
     if (fPic) picture(c, {cx, b.centerY()}, !enabled() ? t.dis : fOn ? SK_ColorWHITE : fCol ? mix(fCol, t.btnInk, 0.8f) : t.btnInk);
@@ -57,6 +73,12 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
       else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
       break;
     case Tick:
+      if (fBrief) {  // no room for the box: the picture on the chosen colour
+        if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
+        else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
+        picture(c, {cx, b.centerY()}, fOn ? t.onAccent : ink(t));
+        return;
+      }
       drawTick(c, t, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), fOn ? 1 : 0, hot);
       return;
     case Main:
@@ -68,7 +90,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
     case Key: break;
   }
   if (fPic) picture(c, {cx, b.centerY()}, fCol && enabled() ? fCol : ink(t));
-  if (fFace == Drop) {
+  if (fFace == Drop && !fBrief) {
     const float ax = b.right() - 12, ay = b.centerY() + 1.5f;
     SkPathBuilder a;
     a.moveTo(ax - 3, ay - 3);

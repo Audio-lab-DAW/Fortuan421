@@ -305,6 +305,10 @@ class ArrangeScreen : public View, public ClipsHost {
   LoudModel loud;
   LoudButton* loudButton() const { return fLoudBtn; }
   void toggleLoudness();
+  // left of the song, from under the top bar down: the Browser stands there (devices/dock.h). The tracks move over for it.
+  // w = how wide the room is, 0 = gone
+  View* sideRoom() const { return fSideV; }
+  void setSideRoom(float w);
   // the see-through analyser (arrange/analyser.h): its button left of the Mixer button, floating or docked around the arrangement
   Analysers analysers{loud};
   Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
@@ -787,6 +791,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float trackScale() const { return fV.scale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
+  std::function<void(int track, SkPoint at)> quickInstrument;       // the small search for an instrument; track -1 = for a new track at the end
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
@@ -1632,6 +1637,7 @@ class ArrangeScreen : public View, public ClipsHost {
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   FloatHolder* fFoot = nullptr;
+  View* fSideV = nullptr;
   void setFoot(float h);
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go

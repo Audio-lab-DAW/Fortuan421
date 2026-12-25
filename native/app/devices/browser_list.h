@@ -221,6 +221,7 @@ class MarkTab : public ui::View {
   void set(const std::string& name, int n);
   void setOn(bool on);
   bool on() const { return fOn; }
+  void setBrief(bool on);              // only its star or dot
   void rename();                       // the name becomes a text field in its place; Enter or a click elsewhere keeps it
   bool renaming() const { return fEdit && !fEdit->hidden(); }
   std::function<void(const std::string&)> onName;  // set = it can be renamed
@@ -239,7 +240,7 @@ class MarkTab : public ui::View {
   ui::TextField* fEdit = nullptr;
   bool fEndEdit = false;
   SkColor fCol;
-  bool fStar, fOn = false;
+  bool fStar, fOn = false, fBrief = false;
   std::function<void()> fClick;
 };
 

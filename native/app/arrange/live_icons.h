@@ -42,6 +42,7 @@ class ShelfButton : public WebButton {
   ShelfButton(std::string text, std::function<void()> click);
   std::function<bool()> isOpen;
   float out() const { return fOut.to; }
+  std::string describe() const override { return fLabel->text().empty() ? "Browser" : fLabel->text(); }  // it shows no name unless the user gives it one
   void sync();  // the Browser may have opened or closed
   void hoverChanged() override { WebButton::hoverChanged(); sync(); }
   void laidOut() override { WebButton::laidOut(); sync(); }

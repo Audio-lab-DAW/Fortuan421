@@ -31,7 +31,7 @@ int addInstrumentTrack(AppCore& app, const std::string& type, const char* label 
 int addInstrumentTrack(AppCore& app, const std::string& type, const fm::Value& inst);  // with these settings (a preset)
 // new tracks under all others, outside any group (the menu under the last track)
 int addAudioTrackAtEnd(AppCore& app);
-int addInstrumentTrackAtEnd(AppCore& app, const std::string& type);
+int addInstrumentTrackAtEnd(AppCore& app, const std::string& type, const fm::Value* inst = nullptr);  // inst: set up already
 // effect `type` at the end of track t's chain; false = unknown type or not a track that takes effects
 bool addEffect(AppCore& app, int track, const std::string& type);
 // the metronome's click list for the engine's 'click' command (clickLine) is in cmds/metronome.h

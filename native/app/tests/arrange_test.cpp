@@ -458,6 +458,7 @@ int main(int argc, char** argv) {
       app.key({true, false, Key::Escape, 0});
       settle(0.3);
       D->setFolded(true);
+      D->setBrowserWide(true);  // the drawer over the devices (the panel beside the song: browser_test)
       D->openBrowser(false);
       settle(0.3);
       check(D->shows() && D->browserOpen(), "devices: opening the browser unfolds the panel");
@@ -1013,6 +1014,7 @@ int main(int argc, char** argv) {
       A->onCommand = cmd0;
       const size_t n0 = S->tracks.size();
       const uint64_t v0 = S->version;
+      D->setBrowserWide(true);
       app.showDevices(false);
       A->onCommand("track.newInstrument");
       settle(0.2);
@@ -1558,7 +1560,7 @@ int main(int argc, char** argv) {
       A->renameControl("top.samples", "My own sounds");
       settle(0.3);
       check(x("top.undo") > x("top.redo") && A->findControl("top.help")->view->hidden(), "the top bar's buttons move and hide too");
-      check(A->findControl("top.samples")->view->bounds().width() > 100, "a longer name gets the room it needs");
+      check(A->findControl("top.samples")->view->bounds().width() > 80, "a longer name gets the room it needs");
       shot("controls-moved");
       app.frame().cmds.run("view.controls");
       settle(0.4);

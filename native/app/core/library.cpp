@@ -101,7 +101,7 @@ std::vector<dev::BrowseItem> all(AppCore& app, Cache& C) {
 
 void show(AppCore& app, const std::string& key) {
   dev::DevicesDock* D = app.devicesDock();
-  if (!D->browserOpen() || D->browser()->tab() != dev::BrowserDrawer::Library) app.showBrowserTab(dev::BrowserDrawer::Library);
+  if (!D->browserShows() || D->browser()->tab() != dev::BrowserDrawer::Library) app.showBrowserTab(dev::BrowserDrawer::Library);
   D->browser()->showSaved(key);
 }
 

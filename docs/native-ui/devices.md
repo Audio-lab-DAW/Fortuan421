@@ -298,6 +298,33 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Tab `Library` is number 9 of `BrowserDrawer::Tab`. Stars and tags are kept under `lib:<folder>/<name>`.
 - Test: `fortuan_native_groups_test --out DIR`.
 
+## Where the Browser stands, and the quick add window (Ilja, 25 Dec 2026)
+
+Ilja asked for a better place for the Browser button and picked BR2 and BR7 (drawings: `/mnt/project-files/browser-place/`).
+
+- The button (bar control `top.samples`, `ArrangeScreen::buildTopBar`) stands left of the song tabs, a picture without its name, blue
+  while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
+- The Browser opens under it as a panel left of the song, down to the transport bar. The tracks, the devices and the Mixer move over
+  by its width; nothing is covered. It stands on its own: the devices may be hidden.
+  - `DevicesDock` owns the one `BrowserDrawer` and moves it (`placeBrowser`): the panel (`Place::Side`), the wide drawer over the
+    devices (`Place::Drawer`) or a window (`Place::Window`). `wanted()` says which; `sideHost` null = only the drawer (a dock alone).
+  - Room: `ArrangeScreen::sideRoom()`; `AppCore::placeSide()` runs after each layout and gives the devices their left margin, the
+    Mixer's frame its left edge and the panel its height. `AppCore::browserRoom()` before something opens the Browser.
+  - Pref `browser.place`: `side 312` or `wide 312`. The right edge drags the width (312 to 620, at most half the window), a
+    double-click on it gives the usual width.
+  - The arrows make it wide (the views, the preview, the facets), "Beside the song" in the pill brings it back.
+- The narrow form (`BrowserDrawer::setSlim`): tabs are pictures and the open one has its name; Overview or Pictures only; Presets is
+  a folded list of devices; what the user chose for the wide form is kept aside (`fWide`) and comes back. A page of the app's joins
+  with `onSlim(tab, f)`; `slimBar` (browse_look.h) wraps its row of buttons.
+- Out of the Browser onto a track of the song or a channel of the Mixer (`dragNew`, `trackAt`): an effect goes to the end of that
+  track, a note effect after the last note effect, an instrument takes the place of the track's. The track shows afterwards.
+- Quick add (`quick_add.h`): a small search at the pointer. From "+ Add effect", a "+" between devices, a double-click on the free
+  room beside them, a double-click under the tracks (an instrument for a new track; a right-click there still has the menu) and on
+  an instrument track that has none. `BrowserDrawer::quickFind` gives the list: without words what was used last, then all by kind;
+  with words the best names first, then presets. Enter or a click adds, Escape or a press beside it closes, "Open the whole
+  Browser" goes on there with the same words and the same place in the chain.
+- The Mixer's Add effect keeps its tiles; typing makes those pale that do not fit, Enter adds the first that does.
+
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at

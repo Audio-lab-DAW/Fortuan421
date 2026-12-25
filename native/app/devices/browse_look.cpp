@@ -1,6 +1,8 @@
 // Fortuan Native: the ways to look at what is in the Browser (see browse_look.h).
 #include "devices/browse_look.h"
 
+#include "yoga/Yoga.h"
+
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -79,6 +81,13 @@ void ViewSwitch::show(const BrowseLook& look) {
   fSize->setHidden(l.view != BrowseView::Pictures);
   fNow = l.size;
   if (!fSize->dragging()) fSize->setValue((l.size - BrowseLook::kMin) / (BrowseLook::kMax - BrowseLook::kMin));
+}
+
+void slimBar(ui::View* bar, ui::View* search, float searchW, float h, bool on) {
+  YGNodeStyleSetFlexWrap(bar->node(), on ? YGWrapWrap : YGWrapNoWrap);
+  if (on || h <= 0) YGNodeStyleSetHeightAuto(bar->node()); else bar->height(h);
+  if (on) YGNodeStyleSetWidthPercent(search->node(), 100); else search->width(searchW);
+  bar->relayout();
 }
 
 }  // namespace fn::dev

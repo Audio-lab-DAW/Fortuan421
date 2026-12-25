@@ -64,6 +64,15 @@ class MeterBox : public View {
   bool hitSelf(SkPoint) const override { return false; }
   void covers(std::vector<SkRRect>&) const override {}
 };
+// where the Browser stands beside the song: under the panel nothing of the song goes on
+class SideRoom : public View {
+ public:
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setColor(x.th.flat ? x.th.panel : mix(x.th.chrome, x.th.bg, 0.5f));
+    c->drawRect(area(), p);
+  }
+};
 class Spacer : public Box {
   void covers(std::vector<SkRRect>&) const override {}
 };
@@ -145,6 +154,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fHeaders = layered(left)->add<ArrHeaders>(this);
   fHeaders->grow();
   analysers.left = docked->add<View>();
+  fSideV = docked->add<SideRoom>();  // the Browser, left of all of it (sideRoom)
+  fSideV->shrink(0).width(0).setHidden(true);
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing

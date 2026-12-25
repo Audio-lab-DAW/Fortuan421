@@ -17,6 +17,7 @@
 #include "devices/catalog.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
+#include "devices/quick_add.h"
 #include "devices/sigil.h"
 #include "devices/song_link.h"
 #include "mixer/mixer.h"
@@ -561,6 +562,24 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
+      {"fx.quick", "Tracks", "Add an effect by typing", "Click + Add effect and type a few letters. The arrows go through the list, Enter adds the marked one. A double-click beside the devices opens the same search.",
+       {{0, Key::Unknown, "click + Add effect, type"}, {0, Key::Enter}}, kDevices,
+       [](Screen& A) {
+         if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+         A.edited(false);
+         auto again = [&A] { if (dev::DevicesDock* D = devicesOf(A)) D->setTracks(dev::tracksAndMaster(A.song()->value())); };
+         A.onSongChanged = again;
+         openDevices(A, kDrums, [&A, again](dev::DevicesDock& D) {
+           D.write = [&A, again](int t, const char* k, fm::Value x, bool reload) { if (A.song()->setTrackDevices(t, k, std::move(x), false)) { A.edited(reload); again(); } };
+         });
+       },
+       [](Act& a) {
+         auto letter = [](const char* s) { return [=](Screen& A) { if (auto* D = devicesOf(A)) if (dev::QuickAdd* q = D->quickWindow()) q->setQuery(s); }; };
+         a.click([](Screen& A) { const ui::View* v = devicesOf(A) ? devicesOf(A)->chain()->addSlot() : nullptr; return v ? v->winRect().center() : A.window()->pointerPos(); }).wait(0.7);
+         for (const char* s : {"l", "li", "lim", "limi"}) a.run(letter(s)).wait(0.18);
+         a.wait(0.7).key(Key::Enter, 0, [](Screen& A) { if (auto* D = devicesOf(A)) if (dev::QuickAdd* q = D->quickWindow()) q->use(-1); }).wait(0.8);
+       },
+       [](Screen& A) { const fm::Value F = A.song()->trackValue(kDrums).get("fx"); return F.size() > 1 && F.at(F.size() - 1).get("type").str() == "limit"; }},
       // ---- modulators
       {"mod.onMod", "Modulators", "Let one modulator move another", "Click Map on a modulator, then a dial of another one: from now on it moves that dial.",
        {{0, Key::Unknown, "click Map, then a dial"}}, kDevices, [](Screen& A) { openModulators(A, {"lfo", "lfo"}); },
