@@ -181,8 +181,10 @@ class Engine {
   // poll()). Plug-in events ({"ev":"editor"}, {"ev":"plug"}) reach onEvent on the UI thread. Builds without a plug-in
   // host answer {"ok":false,"error":...} at once.
   virtual void send(const std::string& line, std::function<void(const std::string& answer)> done) {
+    if (line.rfind("{\"cmd\":\"click\"", 0) == 0) lastClick = line;  // the test clock keeps the metronome's last line
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
+  std::string lastClick;
   std::function<void(const std::string& line)> onEvent;
   // The UI thread waits for answers (a song is being saved and wants its plug-ins' settings): poll() until ready() says so, at
   // most `seconds`. The plug-in calls that need this thread go on meanwhile, nothing else of the window does. False = too long.

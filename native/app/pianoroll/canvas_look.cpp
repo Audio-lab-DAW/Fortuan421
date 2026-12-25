@@ -523,11 +523,6 @@ bool PrCanvas::tick(double now) {
   return busy;
 }
 
-void PrCanvas::hoverChanged() {
-  View::hoverChanged();
-  if (!hovered() && fG != G::Loop) glowAt(0);
-}
-
 // the loop's end in the hand reaches down over the notes, and its band fills as far as the pass has come
 void PrCanvas::loopOverlay(SkCanvas* c, const Ctx& x) {
   const LoopSpan L = loopSpanHere();

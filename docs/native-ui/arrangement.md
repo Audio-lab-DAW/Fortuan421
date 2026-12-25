@@ -712,6 +712,29 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
   on and the song plays, moved by the playhead's own 30 steps a second). The number is big at rest; under the pointer it
   gets smaller and − + and the ruler come (`TempoLcd::opened()`). Its three small decimals: controls.md, "Tempo".
+- **The metronome's menu** (Ilja, 24 Dec 2026; `arrange/metro_pop.cpp`, the click itself `cmds/metronome.h`): a
+  right-click on the metronome opens it over the button (command `transport.metronomeMenu`). First only the everyday
+  part: Metronome on, Volume, Sound (Click, Wood, Beep, Sticks, Bell; each is heard when chosen), Count-in bars (Off, 1
+  to 4: `midi.countIn` and `midi.countBars` behind one row) and the Tap tempo pad. **Advanced** opens the rest in a
+  second column to the right; the everyday column never moves (the menu grows right and upwards from its lower left
+  corner), and whether it stood open is kept (`midi.clickAdvanced`). Advanced, in small groups: Click while (Playing,
+  Recording, Count-in), Count-in before (playing and recording, or recording only: `midi.countWhen`), Beat (clicks
+  between the beats: none, 1/8, triplets, 1/16; the accents of the bar at the playhead as one block a beat: a click
+  goes accent, beat, soft, silent, a right-click brings the usual ones back; every time signature keeps its own,
+  `midi.clickPattern` "7/8=2110110"), Levels (accent, beat, between, pitch), Practice (silent bars after every 1 to 8
+  bars), Tap tempo (whole BPM only), Reset, and "Button on the bar" (hide, move, customise: what the button's
+  right-click held before). Every row is a setting of Settings › Record and MIDI › Count-in and metronome, so both
+  places show the same; the open menu follows a change made elsewhere (`ArrangeScreen::metroSync`). No clock: a tap
+  flashes the pad for a quarter second, the second column fades in once, at rest it asks for no frame.
+  Left out on purpose: a MIDI click, own sound files, an output of its own, a count-in in another time signature.
+- **Tap tempo**: one command (`transport.tapTempo`, `cmds::TapTempo`): up to 8 taps count, a pause of 2 s or a tap far
+  off the others starts anew, 20 to 300 BPM, whole BPM unless `midi.tapWhole` is off. Three ways in: the pad in the
+  metronome's menu (shows the tempo on itself), the first row of the tempo's right-click menu (`keep`: the menu stays
+  open, every click is a tap, the tempo beside it shows the result; no window of its own), and a key or a controller
+  (one notice, written anew by every tap).
+- **The click in the engine**: four levels ("at":"beat:level"): 2 accent (`hi`), 1 beat (`lo`), 3 soft (`s3`), 4 between
+  the beats (`s4`); `s3` and `s4` are sent only when used, so a plain metronome sends what it always sent (alengine 1.78,
+  `native/engine/mix/pw_click.h`, `np_cin.h`). The level alone goes as `{"cmd":"click","gain":g}`.
 - **BAR and T+** (PT4): each number has its name under it (bar, beat, 16th, tick; h, min, sec, ms), the tick strips scroll
   while the song plays as before. Short of room they stack: BAR over T+ (PT2, `ArrClock::setStacked`).
 - **Automation** is one pill of up to three parts (AU2, `AutoPill`), each an icon over a very small name. A part is there
@@ -793,6 +816,44 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 - **Scrub.** With the Listen tool on the ruler, the playhead or empty ground. The song is rendered in the background in stretches of
   10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
   sound waits for the first stretch. Option-drag on the playhead stays "off the grid".
+
+## More mouse tools (25 Dec 2026)
+
+Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
+are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command `tool.more`, also in the tool buttons' menus).
+
+- **What has a tool.** A held key with the left or right button, or another button of the mouse, with or without a key. The setting
+  `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser` (after the `/`: the note editor's
+  tool, `-` = none there; without it the one that does the same). Code: `arrange/mouse_tools.{h,cpp}`.
+- **One press.** `ArrTimeline::pointer` and `PrCanvas::pointer` take the tool's keys and button off the event until it is let go, so the tool
+  works as on the left button. `ArrangeScreen::tool` stays the left tool; ask `toolNow()` for what the press in the hand does and
+  `toolShown()` for what a press would do. A new tool or move has to ask one of these two, never `tool`.
+- **Where.** On clips and on empty ground of the tracks, in the note editor on the notes. On automation lines, in the ruler, in a selected time
+  range and in an open editor on a clip the keys keep their job (`moreAt`).
+- **The bar.** Two buttons, a third with one added tool, a fourth with two. With more, the fourth shows the added tool in use, else the one
+  used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
+- **Side buttons.** A view that wants them says `sideButtons()`; every other view gets them as the middle button. Many mice send keys of the
+  keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
+  press where the pointer's view says `keyIsButton`, unless a window or menu over that view is open. Everywhere else it stays a key.
+- **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, a row of tools,
+  their keyboard. The pictures are pads: with the pointer over one, any button of the real mouse or any key opens its tools right there.
+  A tool can also be dragged from the row onto a button, a letter (the command's ordinary shortcut) or a modifier (that key and a click);
+  dragged from one button to another it moves, dropped beside everything it is gone. A key held, or clicked in the picture, shows the mouse
+  with that key. A press that no button of the picture sends takes the next free one (`mouse.map.<model or number>`), and its menu can say
+  that it was another one.
+- **Which mouse** (`mouseNow`). `Host::mice()` says what is plugged in; `mice::modelOf` finds the drawing by USB or Bluetooth number, then by
+  name; a trackpad comes last. A Logitech receiver is asked which mouse is its own (`platform/logi_receiver.{h,cpp}`, HID++, only questions,
+  on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain
+  mouse with as many; it is kept for that mouse in `mouse.find.<number>`. There is no drop-down: a list with a search (`frame/pick_list.h`)
+  is behind the "⋯", for mice and for keyboards (Ilja, 25 Dec 2026).
+- **The mice** (`mice/`). The drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); `known.py` adds the
+  numbers of mice in use that have no drawing of their own, each with the one that comes closest. The light and shade are made in
+  `mice.cpp`, the same for all, and painted once into a picture. The Solakaka E9 calls itself "2.4G Wireless mouse" on its dongle and
+  "E9 BT1" on Bluetooth; its thumb keys send the digits 0 to 6 unless its own program changed them.
+- **The keyboard** (`frame/keyboard_pic.{h,cpp}`). `Host::keyboard()` gives the shape (American, European, Japanese), the letters and what the
+  keyboard calls itself; the pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what
+  stands on a key.
+- Test: `fortuan_native_mouse_test --out DIR`.
 
 ## Song key (24 Dec 2026)
 

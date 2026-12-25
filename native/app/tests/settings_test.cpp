@@ -20,6 +20,8 @@
 #include "files/audio.h"
 #include "files/files.h"
 #include "zip.h"
+#include "midiwin/midiwin.h"
+#include "midiwin/sound.h"
 #include "frame/frame.h"
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
@@ -168,7 +170,7 @@ void testSchema(const std::string& out) {
       {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
       {"export", "Preset"}, {"export", "True-peak ceiling"}, {"export", "Tail (reverb and delay ring-out)"}, {"export", "Dither"},
       {"performance", "Lightest look"}, {"performance", "Frame limit"},
-      {"general", "Keyboard shortcuts"}, {"general", "What is new"}, {"layout", "Customise the buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
+      {"keys", "Shortcuts like"}, {"keys", "Keyboard"}, {"general", "What is new"}, {"layout", "Customise the buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
       {"performance", "Processing threads"}, {"look", "Grid after the song end"}};
   int found = 0;
   for (auto& w : want) {
@@ -218,7 +220,7 @@ void testSchema(const std::string& out) {
   check(hit("count-in", "midi.countBars") && hit("count-in", "midi.clickCount"), "Search: 'count-in' finds the Record and MIDI rows");
   check(hit("true-peak", "export.ceiling"), "Search: 'true-peak' finds the export ceiling");
   check(hit("pinch", "arrange.pinch"), "Search: 'pinch' finds Arrange › Trackpad pinch zooms");
-  check(hit("shortcuts", "help.shortcuts") && hit("update notes", "help.whatsNew"), "Search: the new windows have rows");
+  check(hit("shortcuts", "keys.set") && hit("azerty", "keys.layout") && hit("macros", "view.commandsTab") && hit("update notes", "help.whatsNew"), "Search: the new windows have rows");
   check(tabOf("performance.lightest") && tabOf("performance.lightest")->id == "performance", "Search: rows keep their tab");
 }
 
@@ -260,6 +262,19 @@ void testApplied(const std::string& out) {
   check(!o.fx && !o.picture && o.stripW == 120 && o.sendPre, "Mixer: rows change the strips");
   o.sends = true; A->mixer()->optsChanged();
   check(P.flag("mixer.showSends") && P.text("mixer.picture") == "0" && P.number("mixer.stripPx") == 120, "Mixer: its own menu writes the rows");
+  // what only menus and small windows had before (25 Dec 2026)
+  P.set("arrange.sections", Json(true)); P.set("arrange.tempoLane", Json(true)); P.set("arrange.autozoom", Json(true));
+  check(A->sectionRowOn && A->autoZoom && P.flag("arrange.tempoLane"), "Arrange: the section strip, the tempo lane and the tall selected track follow their rows");
+  P.reset("arrange.sections"); P.reset("arrange.tempoLane"); P.reset("arrange.autozoom");
+  check(!A->sectionRowOn && !A->autoZoom, "and go again");
+  P.set("automation.mode", Json("touch")); P.set("automation.glide", Json("500")); P.set("automation.simplify", Json(false));
+  check(A->autoMode == ui::ArrangeScreen::AutoRec::Touch && A->autoGlideMs == 500 && !A->autoSimplify, "Recording automation: the rows reach the arrangement");
+  P.reset("automation.mode"); P.reset("automation.glide"); P.reset("automation.simplify");
+  check(A->autoMode == ui::ArrangeScreen::AutoRec::Write && A->autoSimplify, "and go back");
+  P.set("arrange.snapEdges", Json(true)); check(A->snapOpt.edges, "Snap to clip edges"); P.reset("arrange.snapEdges");
+  P.set("capture.sound", Json("off")); check(midiwin::hub().sound.source() == midiwin::SoundBuffer::Off, "Capture keeps no sound");
+  P.reset("capture.sound"); check(P.text("capture.sound") == "mix", "and is asked for the mix again");
+  check(settingChoices()["project.newTemplate"].size() > builtinTemplates().size(), "New songs: every template can be chosen");
   P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
   P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
   P.set("look.reduceMotion", Json(false));
@@ -1278,8 +1293,8 @@ void testWindows(const std::string& out) {
   }
 
   r.fr().cmds.run("help.shortcuts");
-  check(r.layers() == 1 && r.findAny("Keyboard shortcuts") != nullptr, "Keys: window opens");
-  check(r.findAny(r.fr().cmds.find("clip.fade")->title) != nullptr, "Keys: lists Create fade or crossfade");
+  check(r.layers() == 1 && r.findAny("List of shortcuts") != nullptr && r.findAny("Shortcuts page") != nullptr, "Keys: Settings opens on Shortcuts");
+  check(r.findAny(r.fr().cmds.find("clip.fade")->title + ": " + r.fr().cmds.keysText("clip.fade")) != nullptr, "Keys: lists Create fade or crossfade");
   double msKeys = r.shot("keys");
   r.closeAll();
 

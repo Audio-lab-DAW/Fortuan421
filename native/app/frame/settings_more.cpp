@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ease/key_sets.h"
+#include "frame/keyboard_pic.h"
 #include "frame/settings.h"
 #include "mixer/fader_looks.h"
 
@@ -93,13 +94,35 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   front(t, "midi", {
     H("Count-in and metronome"),
     T("midi.metronome", "Metronome on", false, "The click plays with the song", "click tick"),
-    T("midi.countIn", "Count-in before playing and recording", false, "", "pre-roll preroll"),
+    T("midi.countIn", "Count-in", false, "Bars of clicks before the song starts", "pre-roll preroll"),
     C("midi.countBars", "Count-in length", "1", {"1|1 bar", "2|2 bars", "3|3 bars", "4|4 bars"}, "", "pre-roll"),
+    C("midi.countWhen", "Count-in before", "both", {"both|Playing and recording", "rec|Recording only"}, "", "pre-roll preroll"),
     T("midi.clickPlay", "Click while the song plays", true, "", "metronome"),
     T("midi.clickRec", "Click while recording", true, "", "metronome"),
     T("midi.clickCount", "Click during the count-in", true, "", "metronome"),
+    // the metronome's menu (a right-click on the metronome, arrange/metro_pop.cpp) shows the same settings; cmds/metronome.h reads them
+    S("midi.clickVolume", "Metronome volume", 70, 0, 100, 1, " %"),
+    C("midi.clickSound", "Metronome sound", "click", {"click|Click", "wood|Wood block", "beep|Beep", "sticks|Sticks", "bell|Cowbell"}, "", "click tick"),
+    C("midi.clickRhythm", "Clicks between beats", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between the beats", "subdivision metronome"),
+    S("midi.clickAccent", "Accent level", 100, 0, 100, 1, " %", "How loud the first beat of a bar clicks"),
+    S("midi.clickBeat", "Beat level", 80, 0, 100, 1, " %", "How loud the other beats click"),
+    S("midi.clickBetween", "Level between beats", 50, 0, 100, 1, " %"),
+    S("midi.clickPitch", "Click pitch", 0, -12, 12, 1, " st", "Every click higher or lower, in semitones"),
+    C("midi.clickMute", "Silent bars", "0", {"0|None", "1|1 bar", "2|2 bars", "4|4 bars"}, "To practise: the click stops for these bars and comes back", "metronome practice gap"),
+    C("midi.clickEvery", "Click heard for", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars"}, "Before its silent bars", "metronome practice gap"),
+    T("midi.tapWhole", "Tap tempo: whole BPM", true, "Tapping sets a whole number. Off: one decimal", "tap tempo"),
     H("Recording notes"),
     T("midi.recQuantize", "Quantize while recording", false, "Uses the piano roll's Quantize settings. Back to played timing undoes it", "record quantise snap input"),
+    T("midi.takesOverdub", "Loop recording adds to one take", false, "On: every pass of the loop goes into the same clip. Off: every pass becomes a take of its own", "overdub takes lanes comp loop"),
+    H("Where recording stops"),
+    T("rec.punch", "Punch in and out", false, "Record keeps only what lies between the left and the right locator", "record punch range drop in"),
+    T("rec.fixed", "Stop by itself", false, "A recording ends after the length below, the song plays on", "fixed length recording bars"),
+    C("rec.fixedBars", "After", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars", "32|32 bars"}, "The length of a recording that stops by itself", "fixed length recording bars"),
+    H("Recording automation"),
+    C("automation.mode", "While you move a control", "write", {"write|Write", "touch|Touch", "latch|Latch"},
+      "Touch writes while your hand is on the control, then glides back to the old line. Latch goes on with its last value until playback stops", "automation record mode knob"),
+    C("automation.glide", "Touch glides back in", "250", {"0|0 ms", "100|100 ms", "250|250 ms", "500|500 ms", "1000|1 s"}, "How long the way back to the old automation takes after you let go", "automation touch return time"),
+    T("automation.simplify", "Simplify recorded moves", true, "Fewer dots and bent lines instead of a dot for every small move", "automation thin points dots"),
   });
   // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
   if (R* r = row(t, "midi.capPlace")) r->label = "Place it";
@@ -182,19 +205,52 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   }
   if (R* r = row(t, "export.truePeak")) r->label = "Safety limiter on the export (true peak: catches peaks above −1 dBTP)";
   // ---- Help: the new windows have rows too (so Settings search finds them)
-  // each where it is looked for (Ilja, 24 Dec 2026; they were the last rows of the Developer tab): the keys with the help
-  // on screen, the update notes with the updates, the CPU box with the other things that measure
+  // each where it is looked for (Ilja, 24 Dec 2026; they were the last rows of the Developer tab): the update notes with the updates, the CPU box with the other things that measure
   {
-    R a; a.kind = R::Action; a.id = "help.shortcuts"; a.label = "Keyboard shortcuts"; a.hint = "Every key, from the command list"; a.keywords = "keys";
     R b; b.kind = R::Action; b.id = "help.whatsNew"; b.label = "What is new"; b.hint = "The update notes"; b.keywords = "update release notes changes";
     R c; c.kind = R::Action; c.id = "view.cpu"; c.label = "CPU and frame box"; c.hint = "Small live read-out of fps, UI ms and dropped frames"; c.keywords = "cpu load performance";
-    std::vector<std::string> sets;
-    for (const ease::KeySet& s : ease::keySets()) sets.push_back(std::string(s.id) + "|" + s.name);
-    after(t, "general.tourButton", a);
-    after(t, "general.tourButton", C("keys.set", "Shortcuts like", "fortuan", sets, "The keys of the program you know, on the Mac and on Windows. Keys you set yourself stay as they are",
-                                     "keyboard shortcuts keys hotkeys daw other program switch from ableton live bitwig cubase fl studio logic pro tools reaper reason studio one"));
     after(t, "help.checkUpdates", b);
     after(t, "help.benchmark", c);
+  }
+  // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings
+  {
+    after(t, "arrange.snap", T("arrange.snapDots", "Snap automation points", true, "Off: a point goes exactly where you drop it", "automation dots magnetic"));
+    after(t, "arrange.snap", T("arrange.snapRelative", "Keep a clip's offset from the grid", false, "A moved clip goes by whole steps and stays as early or late as it was. Not with Snap on Smart", "relative snap"));
+    after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
+    after(t, "layout.vizDock", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
+    after(t, "layout.vizDock", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
+    after(t, "layout.vizDock", H("Over the tracks"));
+    after(t, "arrange.pinch", T("arrange.autozoom", "The selected track opens tall", false, "The others stay low", "auto track zoom height"));
+    after(t, "midi.capTempo", C("capture.sound", "Capture keeps the sound of", "mix", {"mix|The mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
+    R s; s.kind = R::Action; s.id = "midi.sync"; s.label = "MIDI clock and time code…"; s.hint = "Send the tempo to other gear, or follow it"; s.keywords = "sync external mtc midi clock drum machine synchronise";
+    R o; o.kind = R::Action; o.id = "osc.panel"; o.label = "OSC remote control…"; o.hint = "From a phone, a tablet or another program on the same network"; o.keywords = "osc touchosc remote network";
+    after(t, "ctl.mappings", o);
+    after(t, "ctl.mappings", s);
+    after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));
+    R a; a.kind = R::Action; a.id = "help.assistant"; a.label = "Assistant"; a.hint = "Which AI answers, its key and the most it may cost a month are behind the gear in its window"; a.keywords = "ai claude key model cost";
+    after(t, "general.tourButton", a);
+    front(t, "project", {H("New songs"), C("project.newTemplate", "A new song starts from", "", {"|Empty song"}, "File > New song. File > Save as template… adds your own to this list: its tracks, devices, tempo and mixer", "template default new project tempo")});  // the list: core/templates.cpp
+  }
+  // ---- Shortcuts (Ilja, 25 Dec 2026: "we do not have a shortcuts tab in the settings"): the keyboard and the list of every
+  // command with its keys are under these rows, frame/settings_keys.cpp
+  {
+    std::vector<std::string> sets, boards;
+    for (const ease::KeySet& s : ease::keySets()) sets.push_back(std::string(s.id) + "|" + s.name);
+    for (auto& [id, name] : keyboardLayouts()) boards.push_back(id + "|" + name);
+    R m; m.kind = R::Action; m.id = "view.commandsTab"; m.label = "Macros and my own toolbar"; m.hint = "Several commands as one, with a key of its own, and buttons of your own in the transport bar";
+    m.keywords = "workshop commands macros my toolbar buttons chain"; m.options = {"Open…"};
+    R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
+    tools.hint = "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like";
+    tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
+    t.push_back({"keys", "Shortcuts", {
+      H("Your keyboard"),
+      C("keys.set", "Shortcuts like", "fortuan", sets, "The keys of the program you know, on the Mac and on Windows. Keys you set yourself stay as they are",
+        "keyboard shortcuts keys hotkeys daw other program switch from ableton live bitwig cubase fl studio logic pro tools reaper reason studio one"),
+      C("keys.layout", "Keyboard", "", boards, "What is printed on your keys. Choose it here when the picture shows other letters than your keyboard", "keyboard shortcuts layout qwerty azerty qwertz language letters"),
+      m,
+      H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
+      tools,
+    }});
   }
 }
 

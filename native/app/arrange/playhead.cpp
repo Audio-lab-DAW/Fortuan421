@@ -317,7 +317,7 @@ void actions(SkCanvas* c, const Theme&, const SkRect& pill, float px, float amou
   for (int i = 0; i < kActs; ++i) {
     const SkPoint m{pill.left() + 14.5f + i * 19, pill.centerY()};
     if (i == hot) c->drawCircle(m.x(), m.y(), 7.5f, fillP(withAlpha(SK_ColorWHITE, 0.16f)));
-    actionIcon(c, i, m, withAlpha(i >= 2 ? loopHi() : SkColorSetRGB(235, 237, 243), (i == hot ? 1 : 0.85f) * amount));
+    actionIcon(c, i, m, withAlpha(i >= 2 ? loopHi(true) : SkColorSetRGB(235, 237, 243), (i == hot ? 1 : 0.85f) * amount));
   }
   c->restore();
 }
