@@ -545,12 +545,9 @@ MOVERS = {
   ('m-crush-rev', 'Crush and mix|Crushed answers, reversed ends', dict(div='16', mix=100, steps=steps(s2=(4, .5), s3=(4, .7), s6=(4, .5), s7=(2, 1), s10=(4, .5), s11=(4, .7), s14=(4, .8), s15=(2, 1)))),
  ],
  'etape': [
-  ('m-gallop-dark', 'Patterns|Gallop, dark and louder', dict(mode='Pattern', sync='note', note='1/8', patlen=2, pat=[[6, 80], [8, 100], [22, 65], [24, 85]], patpan='Pairs', mach='Worn', blend=42, highc=2600, drive=5, rep=30)),
   ('m-ghost-hats', 'Patterns|Ghost notes between the hits', dict(mode='Pattern', sync='note', note='1/8', patlen=1, pat=[[2, 45], [6, 70], [10, 55]], patpan='Alternate', mach='Clean', blend=36, lowc=900, highc=12000, rep=10)),
-  ('m-tumble', 'Patterns|Tumbling down, 5 against 4', dict(mode='Pattern', sync='note', note='1/8', patlen=2, pat=[[6.4, 100], [12.8, 85], [19.2, 70], [25.6, 55]], patpan='Sweep right', mach='Reel', blend=38, rep=20, highc=5000)),
  ],
  'tstop': [
-  ('m-rev-332', 'Reverse and stutter|Reverse on a 3-3-2 rhythm', dict(fx='rev', rate='1/16', steps=[0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1])),
   ('m-half-answer', 'Half and double|Half speed answers every beat', dict(fx='half', rate='1/8', steps=[0, 1] * 8)),
   ('m-stut-pairs', 'Reverse and stutter|Stutter pairs, 1/32', dict(fx='stutter', rate='1/8', slen='1/32', steps=[0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1])),
  ],
@@ -566,7 +563,6 @@ MOVERS = {
  'fila': [   # seven of eight older ones were rated weak on drums: they ring for seconds on one note. These ring for a fraction of one
   ('m-tight-wire', 'Tight, for drums|Tight wire', dict(loss=.18, bright=85, knote='E2', mix=60, lv=-2)),
   ('m-tight-thud', 'Tight, for drums|Low string, stopped by hand', dict(loss=.3, bright=35, knote='G1', mix=60, lv=-6)),
-  ('m-tight-piano', 'Tight, for drums|Piano string, damped', dict(body='Stiff string', stiff=70, loss=.35, bright=70, knote='C2', mix=68, lv=1)),
   ('m-tight-box', 'Tight, for drums|Knock on a wooden box', dict(bodyr='Box', loss=.2, bright=60, knote='A2', mix=60, lv=-6)),
   ('m-tight-sitar', 'Tight, for drums|Short buzz', dict(bodyr='Sitar bridge', loss=.4, bright=90, knote='D2', mix=50, lv=-3)),
   ('m-tight-bent', 'Tight, for drums|Short string that bends on hits', dict(loss=.35, bright=60, knote='C2', nonlin=100, mix=55, lv=-5)),
