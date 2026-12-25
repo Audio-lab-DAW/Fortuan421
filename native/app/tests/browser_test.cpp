@@ -882,7 +882,7 @@ void quick(const std::string& out) {
       check(w.left() >= 0 && w.right() <= 1280 && w.top() >= 0 && w.bottom() <= 940 && !SkRect::Intersects(w, slot->winRect()), "whole on the screen, the strip stays in sight");
       P->group(1);
       a.settle();
-      check(P->shown().size() == 106, "All shows all of them");
+      check(P->shown().size() == dev::allSketches().size(), "All shows all of them");
       a.png("49-drawings-all.png");
       type(a, "moon");
       const auto found = P->shown();
