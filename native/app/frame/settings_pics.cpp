@@ -829,6 +829,12 @@ const std::map<std::string, std::string>& briefs() {
       {"file.exportStemsOnly", "Export stems"},
       {"mixer.sendsOnOpen", "Sends open with Mixer"},
       {"mixer.clipFlash", "Flash red on clipping"},
+      {"glass.cpu", "Glass: CPU per track"},
+      {"glass.clock", "Glass: MIDI clock"},
+      {"glass.bundle", "Glass: Bundle and notes"},
+      {"glass.device", "Glass: Device window"},
+      {"glass.notetools", "Glass: Shape and Feel"},
+      {"glass.tempofollow", "Glass: Tempo follows"},
   };
   return m;
 }

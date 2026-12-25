@@ -108,7 +108,6 @@ class FocusPane : public View {
   void looks(bool all);
   Dial* wire(const song::Knob& k, SkColor col, const std::string& name);
   bool held() const;
-  void setWidth(bool now);          // the channel's width goes into the song
   Hit hit(SkPoint p) const;
   SkRect rectOf(const Hit& h) const;
   void hot(const Hit& h);
@@ -128,9 +127,7 @@ class FocusPane : public View {
   std::vector<Knob> fSends;
   Knob fPan;
   SplitPanBox* fSplit = nullptr;    // its pan is split: this stands in the dial's place
-  Dial* fWide = nullptr;
-  float fWideTo = -1;               // turned and not in the song yet, 0..1
-  double fWideAt = 0;
+  Knob fWide;
   bool fSyncing = false, fLate = false;
   // the picture
   PicView* fPicView = nullptr;

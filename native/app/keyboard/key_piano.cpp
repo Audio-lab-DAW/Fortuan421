@@ -390,6 +390,7 @@ void below(Button* b, std::vector<MenuItem> items) { openMenu(*b->window(), std:
 
 KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   for (int i = 1; i <= kp::kKeys; ++i) fNames[i] = kp::posName(i);
+  setGlass("keys");
   Head* h = add<Head>(this);
   fHead = h;
   h->row().alignItems(1).gap(5);
@@ -748,7 +749,7 @@ void KeyPiano::paint(SkCanvas* c, const Ctx& x) {
   const float e = eased();
   const float q = winCorner(10);
   const SkColor edge = winEdge(x.th.line);
-  c->drawRoundRect(b, q, q, fillP(withAlpha(x.th.panel, 0.32f + 0.68f * e)));
+  if (!glassBody) c->drawRoundRect(b, q, q, fillP(withAlpha(x.th.panel, 0.32f + 0.68f * e)));
   if (e > 0) c->drawRoundRect(b.makeInset(0.5f, 0.5f), q, q, lineP(e < 1 ? withAlpha(edge, e * SkColorGetA(edge) / 255.f) : edge));
 }
 

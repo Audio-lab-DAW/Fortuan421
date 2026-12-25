@@ -1,7 +1,12 @@
+v1.859 Every device shows its Gain, Mix and level in the corner in place of the Gain fader; right-click them for Match level, a low and high cut and Mid, Side, Left or Right for the effect alone.
+v1.859 The Automation editor now opens on its lane in the arrangement: drag the range by hand, pick a drawn shape, and bend the curve with dots as in an equalizer.
+v1.859 A fader in each automation lane turns the whole line up or down, and a click on the number of a slider, dial or fader types it.
 v1.859 The marquee has handles now: stretch, slant, bend and squeeze what is in it, on several tracks and lanes at once, and Select, Marquee and the new Lasso each look different.
 v1.859 The Push shows a picture for every function, a new Push window shows the whole Push live with a step-by-step tutorial, and in it you build your live set with your own dials.
 v1.859 The Capture window is simpler: what you played and heard are clips you can play, trim and drag onto a track.
 v1.859 The channel panel beside the devices is new: level, stereo picture, Dry/A/B, sends, input and output of the track in one place.
+v1.859 A track's Gain now comes before its devices, Gain and Width move while you hear them and can be automated, and "=" compares Dry, A and B at the same loudness. Your old songs sound as they did.
+v1.859 The note editor is solid inside and glass only in its frame, and any window can be made glass in Settings > Look > Theme > Glass windows (all off as standard).
 v1.859 The transport buttons are flat and keep one size when they are on: Play counts the beats of the bar, Record shows how loud it is what comes in, and the loop is a soft tint.
 v1.859 Record shows very faintly how loud your microphone is before you record, while an audio track is armed or you hear its input.
 v1.859 Drawing automation makes only a few dots from the first moment, and nothing changes when you let go. Changing a part of a curve no longer leaves rows of small dots.

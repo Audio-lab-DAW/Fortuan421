@@ -329,6 +329,7 @@ static bool commandLine(const std::string& line) {
         if (m.flag("on")) { C.watch = -1; C.watchIn = 0; C.watchOut = 0; C.watch = k; say(re + "\"ok\":true}"); }
         else { const bool was = C.watch.exchange(-1) == k; say(re + "\"ok\":" + tf(was) + ",\"in\":" + jnum(was ? C.watchIn.load() : 0) + ",\"out\":" + jnum(was ? C.watchOut.load() : 0) + "}"); }
     }
+    else if (c == "levels") say(re + lvCmd(m) + "}");   // the level at each device of the track in sight (parts/levels.inc)
     else if (c == "difference") say(re + dfCmd(m) + "}");   // hear only what an effect changes (parts/difference.inc)
     else if (c == "params") say(re + queueParams(m.str("list"), (uint64_t)std::max(0.0, m.num("seq", 0))) + "}");   // task NB, live knobs
     else if (c == "play") {

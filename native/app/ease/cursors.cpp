@@ -111,6 +111,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (fRangeStr) return Cursor::Stretch;
   if (fS->range.on() && !fS->rangeNarrow() && stretchKey(mods) && (rangeZone(p) & 6)) return Cursor::Stretch;  // the range's edge
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && fHand->trimHit(h.track, h.lane, p).what) return Cursor::SizeV;
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
   const bool added = fS->moreLit() >= 0 && tool != ArrangeScreen::Tool::Pointer;
@@ -145,6 +146,8 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
+  if (fTrimT >= 0) return Cursor::SizeH;
+  if (lane >= 0 && in(trimRect(t, lane))) return in(trimNumber(t, lane)) ? Cursor::Text : Cursor::SizeH;
   if (lane >= 0) return in(laneButton(t, lane, 0).makeOutset(2, 2)) || in(laneButton(t, lane, 1).makeOutset(2, 2)) ? Cursor::Point : Cursor::None;
   if (buttonAt(t, p) >= 0 || versionAt(t, p) >= 0) return Cursor::Point;
   if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return Cursor::Point;

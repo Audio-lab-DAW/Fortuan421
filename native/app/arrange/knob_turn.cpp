@@ -85,6 +85,8 @@ void ArrangeScreen::writeTurn(const std::string& pid, double n) {
   if (k.kind == song::Knob::Mod) pushAuto();  // a modulator's dial goes to the engine with what it moves
   // a send that was closed has no connection in the engine's scene yet
   if (k.kind == song::Knob::Send && k.value <= 0 && n > 0 && !fLinks.count(pid)) reloadEngine();
+  // the same for the track's own Gain and Width: at rest they have no device there
+  if (k.kind == song::Knob::Own && !fLinks.count(pid) && song::findKnob(fSong->shown().get("tracks"), pid).fx >= 0) reloadEngine();
 }
 
 void ArrangeScreen::endTurn(const std::string& pid) {

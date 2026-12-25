@@ -373,6 +373,17 @@ int main(int argc, char** argv) {
   }
   click(fx, sw.top() + s0->faderRect().centerY(), 2);
   check(std::fabs(S->tracks[0].vol - 1.0) < 1e-6, "double-click on the fader = 0 dB");
+  if (!s0->volumeRect().isEmpty()) {  // its number: a click types it
+    const SkPoint n = at(s0, s0->volumeRect());
+    click(n.x(), n.y());
+    TextEvent t;
+    t.utf8 = "-6";
+    app.text(t);
+    app.key({true, false, Key::Enter, 0});
+    settle(0.1);
+    check(std::fabs(S->tracks[0].vol - 0.501) < 0.002, "a click on the volume's number: -6 typed (" + std::to_string(S->tracks[0].vol) + ")");
+    click(fx, sw.top() + s0->faderRect().centerY(), 2);
+  }
   // pan
   SkPoint pp = at(s0, s0->panRect());
   drag(pp.x(), pp.y(), pp.x() - 20, pp.y());

@@ -15,6 +15,7 @@
 #include "pianoroll/piano_roll.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "arrange/auto_editor.h"
 #include "arrange/live_stage.h"
 #include "tips/demo_song.h"
 #include "yoga/Yoga.h"
@@ -112,6 +113,7 @@ void Stage::reset() {
   fKeptMods = 0;
   setMods(0);
   song::Song* S = fScr->song();
+  if (fScr->autoEd) fScr->autoEd->finish(false);
   if (fScr->pianoRoll()->isOpen()) fScr->pianoRoll()->close();
   if (!fScr->mixer()->hidden()) fScr->toggleMixer();
   if (fScr->mapping() >= 0) fScr->mapPartHand(-1, -1);

@@ -630,8 +630,8 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  if (x.th.flat) {  // a panel: one grey, one thin line around it (a window of its own draws its line itself), one under the tabs
-    p.setColor(x.th.panel);
+  if (x.th.flat) {  // a panel: one grey (or glass), one thin line around it (a window of its own draws its line itself), one under the tabs
+    p.setColor(winBody(x.th.panel));
     c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
     p.setColor(x.th.line);
     c->drawRect(SkRect::MakeXYWH(b.left() + 1, fBar->frame().bottom() + kTabLine - 0.5f, b.width() - 2, 1), p);
@@ -642,7 +642,7 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
       p.setStyle(SkPaint::kFill_Style);
     }
   } else {
-    p.setColor(mix(x.th.chrome, x.th.bg, 0.5f));
+    p.setColor(winBody(mix(x.th.chrome, x.th.bg, 0.5f)));
     c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
     p.setColor(withAlpha(SK_ColorWHITE, x.th.light ? 0.5f : 0.06f));
     c->drawRect(SkRect::MakeXYWH(windowCorner(), 0.5f, b.width() - 2 * windowCorner(), 1), p);

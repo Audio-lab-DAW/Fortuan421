@@ -1000,7 +1000,7 @@ void SongOverview::heard(int a, int b) {
 // ---------------------------------------------------------------------------------------------- the arrangement's side
 
 bool ArrangeScreen::canOverview() const {
-  return fSong && !hidden() && fMode == Mode::Arrangement && !fSong->liveOn && !picOn() && pianoRow < 0 && !editingAudio() && !fWzSaved &&
+  return fSong && !hidden() && fMode == Mode::Arrangement && !fSong->liveOn && !picOn() && pianoRow < 0 && !editingAudio() && !fWzSaved && !fAutoSaved &&
          !(fWarpBar && fWarpBar->track() >= 0) && !(inClip && inClip->track() >= 0);
 }
 

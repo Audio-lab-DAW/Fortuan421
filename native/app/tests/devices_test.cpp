@@ -693,6 +693,61 @@ static void turnWaves(const std::string& out) {
   run(true);
 }
 
+// the numbers in the corner of every device, with the mark for a big jump and a merged device's mode switch beside them,
+// cover no control of any tab
+static void cornersClear() {
+  std::string bad, wide;
+  int seen = 0;
+  for (int inst = 0; inst < 2; ++inst)
+    for (auto& d : inst ? Catalog::get().instruments() : Catalog::get().effects()) {
+      if (d.midi) continue;
+      TestHost host;
+      TextKit text(host.fm);
+      ui::Window win(host, text);
+      win.setTheme("dark");
+      constexpr int W = 1900, H = 256;
+      auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+      auto root = std::make_unique<View>();
+      root->padding(10).alignItems(0);
+      DeviceHost dev;
+      dev.modeItems = [](const std::string&) { return std::vector<ui::MenuItem>{{"One", [] {}}}; };
+      auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
+      win.setRoot(std::move(root));
+      double at = 0;
+      auto settle = [&] { for (int i = 0; i < 3; ++i) win.draw(surf->getCanvas(), W, H, 1, at += 1 / 60.0, false); };
+      settle();
+      LevelNow loud;
+      loud.peak = 0.5f; loud.louder = inst ? 0 : 24; loud.in = -30; loud.out = -6;
+      p->corner()->setLevel(loud);
+      ++seen;
+      const std::string tag = (inst ? " inst-" : " fx-") + d.type;
+      for (int t = 0; t < p->tabCount(); ++t) {
+        p->selectTab(t);
+        settle();
+        const View* row = p->corner()->parent();
+        const SkRect card = row->parent()->winRect();
+        std::vector<SkRect> held;
+        const SkRect c = row->winRect();
+        for (auto& k : row->children()) if (!k->hidden()) held.push_back(k->winRect());
+        if (c.left() < card.left()) wide += tag + " by " + std::to_string((int)(card.left() - c.left()));
+        std::string hit;
+        std::function<void(const View*)> go = [&](const View* v) {
+          if (v->hidden() || v == row || !hit.empty()) return;
+          bool kids = false;
+          for (auto& k : v->children()) if (!k->hidden()) { kids = true; go(k.get()); }
+          const SkRect r = v->winRect();
+          if (kids || r.width() <= 1 || r.height() <= 1) return;
+          for (const SkRect& h : held) if (SkRect q = r; hit.empty() && q.intersect(h) && q.width() > 1 && q.height() > 1)
+            hit = v->describe() + " (" + std::to_string((int)q.width()) + " x " + std::to_string((int)q.height()) + ")";
+        };
+        go(row->parent());
+        if (!hit.empty()) bad += tag + " tab " + std::to_string(t) + ": " + hit;
+      }
+    }
+  check(seen > 90 && wide.empty(), "the numbers in the corner stay inside their card (" + std::to_string(seen) + " devices)" + wide);
+  check(bad.empty(), "the numbers in the corner cover no control in any tab" + bad);
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -705,6 +760,11 @@ int main(int argc, char** argv) {
     instSettings();
     touchPictures(out);
     turnWaves(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--corner") {
+    cornersClear();
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -733,6 +793,7 @@ int main(int argc, char** argv) {
       }
     return 0;
   }
+  cornersClear();
   const Catalog& cat = Catalog::get();
   check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");
   check(cat.instruments().size() >= 40, "catalog has the page's instruments (" + std::to_string(cat.instruments().size()) + ")");
@@ -2837,6 +2898,7 @@ int main(int argc, char** argv) {
         tracks = fm::makeArr(std::move(xs));
         dock->setTracks(tracks);
       };
+      st->onOwn = [&](const char* k, double v, int phase) { if (phase >= 2) dock->trackKey(1, std::string(k) == "gain" ? "trim" : k, fm::Value::num(v)); };
       dock->toggleTrack = [&](int t, const char* k) { toggles.push_back(std::to_string(t) + k); };
       SkRect sr = st->winRect();
       check(st->describe() == "track strip Bass" && sr.left() < ps[0]->winRect().left() && sr.height() > 200,
