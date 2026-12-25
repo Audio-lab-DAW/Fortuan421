@@ -486,16 +486,30 @@ effect's sound minus what went into it. The engine delays the dry sound by the e
 undo step, no export. `syncDifference` ends it when its button goes out of sight (another track, folded, the clip's page) or
 the effect is off or gone; saving ends it too. Checks: tests/early_test.cpp, tools/native-lab/nb_difference_check.py.
 
-## Gain, Mix and the level of every device (25 Dec 2026)
+## Gain, Mix and the level of every device (`corner.h`, 25 Dec 2026)
 
-- Every device that makes or changes sound has a Gain (`og`, dB, after everything it does). The 19 effect types without a dry and wet
-  balance of their own (`DeviceDef::blends`, the engine's `Chain::blends`, plug-ins too) have a Mix as well (`omx`, 0 to 100 %, before
-  the Gain; the dry sound is delayed by the effect's latency, so there is no comb). A new effect type without a Mix goes into both lists.
-- They are in no catalog: `DeviceDef::common()` describes them and `param()` finds them, so lanes, modulators and Remote Controls take
-  them like any knob, plug-ins included (their value is the song's, not the plug-in's). A song says nothing about them at 0 dB and 100 %.
-- Levels: `song::Engine::showLevels(track)` names the track whose devices are in sight ("" = none); only that one is measured.
-  `deviceLevels()` gives per device id the newest peak and how many dB the device makes the sound louder.
-  Checks: tests/knobs_test.cpp (`testGainAndMix`), tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py (plug-ins).
+Ilja's picks: numbers in the bent corner of the line round the controls, in a dark box with the level as a line under the Gain; a faint
+fill only while a hand turns them; the rest in a card on the right click, which must show what part of the sound an effect touches. There
+is no Gain fader any more, and no "Push" or input control (left out on purpose).
+
+- `DeviceCorner` (in the parameter card, beside a merged device's mode switch): `CornerValue` Mix and Gain, the level line, and an amber
+  number when the device makes the sound more than 6 dB louder (click = Match level). Right click = `CornerCard`: sliders, In and Out,
+  `TouchPicture` (what the effect touches, its edges are the cuts) with the same in a sentence (`touchText`), Works on, Match level,
+  Difference, Compare, Automate, Set back.
+- State keys, the app's own and in no catalog (`kCommonRest`: where each rests; a preset does not change them and keeps its name):
+  `og` Gain, dB, after everything. `omx` Mix, %, before the Gain, for the 19 effect types without a balance of their own
+  (`DeviceDef::blends`, the engine's `Chain::blends`, plug-ins too). `olc`, `ohc` Low and High cut, Hz, and `oms` Works on (0 all, 1 middle,
+  2 sides, 3 left, 4 right) for every effect but the measuring ones and Sample Delay (`parts`). A new effect type without a Mix goes into
+  both `blends` lists, one that adds a sound of its own (a delay, a reverb) into `Chain::adds`.
+- The engine (`core/graph.h`, `ChainSlot`): the untouched sound waits as long as the device is late. The cuts are two crossovers of 24 dB an
+  octave: past them the untouched sound plays in place of the device's, turned in phase alike, so nothing combs. An all-wet delay or reverb
+  has no untouched sound there. Works on hands the device that part on both channels; a change waits until the device is faded out.
+- `DeviceDef::common()` describes Gain, Mix and the cuts and `param()` finds them, so lanes, modulators and Remote Controls take them like any
+  knob, plug-ins included (their value is the song's, not the plug-in's).
+- Levels: `song::Engine::showLevels(track)` names the track whose devices are in sight ("" = none); only that one is measured, and
+  `AppCore::feedLevels` hands the newest to the corners 30 times a second. `inst` is what the instrument gives.
+- Match level hears the effect in the playing song or measures it over the loop (`rest/fair.cpp`, `addedLevel`, shared with fair compare).
+- Checks: tests/knobs_test.cpp (`testGainAndMix`), tests/extras_test.cpp, tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py.
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,

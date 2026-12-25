@@ -132,6 +132,11 @@ class DevicesDock : public ui::View {
   // how late a device is, as words: fx = its place in the track, -1 = the instrument, -2 = the whole track; "" = not known
   std::function<std::string(const std::string& track, int fx)> delay;
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
+  // how much louder an effect makes the sound (rest/fair.cpp): ok = false: nothing sounded
+  std::function<void(int track, const std::string& fx, std::function<void(bool ok, double db)> done)> added;
+  std::string levelsOf() const;  // the track whose devices are in sight: the engine measures the level at each of them ("" = none)
+  void setLevel(const std::string& track, const std::string& id, const LevelNow& l);
+  CornerCard* cornerCard() const;  // the open card of a corner's numbers, or null
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
@@ -335,6 +340,8 @@ class DevicesDock : public ui::View {
   void pinsChanged();
   void syncFloats();
   DevicePanel* panelOf(const std::string& id) const;  // in the chain or in its window
+  CornerCard* fCornerCard = nullptr;
+  std::string fCornerTrack;
   std::vector<ui::MenuItem> scoped(std::vector<ui::MenuItem> items);  // the entries run for the track the menu was opened for
   void changed(const DeviceState& s, const std::string& key);
   void delayChanged(DeviceState s, const std::string& key);

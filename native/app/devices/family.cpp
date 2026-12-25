@@ -170,7 +170,7 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
   s.id = o.id;
   s.on = o.on;
   if (!m.key.empty()) s.s[m.key] = m.value;
-  for (auto [k, rest] : {std::pair{"og", 0.0}, std::pair{"omx", 100.0}})
+  for (auto [k, rest] : kCommonRest)
     if (auto x = o.v.find(k); x != o.v.end()) s.v[k] = x->second;
     else if (s.v.count(k)) s.v[k] = rest;
   if (hasSidechain(o.type) && hasSidechain(m.type)) { s.keySrc = o.keySrc; s.keyPre = o.keyPre; }

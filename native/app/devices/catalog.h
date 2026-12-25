@@ -109,6 +109,9 @@ enum class Family {
   Synth, Bass, Drums, Sampler, Plugin
 };
 
+// what the app keeps for every device beside its own settings, and where each of them rests (common(), parts())
+inline constexpr std::pair<const char*, double> kCommonRest[] = {{"og", 0}, {"omx", 100}, {"olc", 20}, {"ohc", 20000}, {"oms", 0}};
+
 struct DeviceDef {
   std::string type, name, group, desc;
   bool inst = false, midi = false;
@@ -133,6 +136,7 @@ struct DeviceDef {
   // without a dry and wet balance of its own (blends; the engine's Chain::blends says the same). Knobs like any other
   std::vector<const ParamDef*> common() const;
   bool blends() const;
+  bool parts() const;  // it also takes Low cut ("olc"), High cut ("ohc") and Works on ("oms", 0 to 4) of its own sound: every effect but the measuring ones (Chain::parts)
   const ChoiceDef* choice(const std::string& k) const;
 };
 

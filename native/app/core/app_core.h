@@ -402,6 +402,9 @@ class AppCore {
   void feedDock();
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedReports();
+  void feedLevels();
+  std::vector<song::Engine::DeviceLevel> fLevels;
+  double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
   void feedMeasures();

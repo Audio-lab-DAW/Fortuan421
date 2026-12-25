@@ -869,6 +869,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(SkPoint at, int dir)> onHistory;  // right-click Undo (-1) or Redo (1): the list of steps
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onPlace;                    // task W1-E: another track is selected, or the playhead was moved, started or stopped
+  std::function<void(int track, const std::string& fx, std::function<void(bool ok, double db)> done)> onAdded;  // how much louder an effect makes the sound (rest/fair.cpp)
   std::function<void(int track, const std::string& fx)> onFair;  // Alt + click on an effect's on/off (devices, Mixer)
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)

@@ -101,9 +101,9 @@ Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const de
   k.value = paramValue(vals, q);
   return k;
 }
-// a plug-in's Gain or Mix: the chain's, not the plug-in's, so the song has its value
+// a plug-in's Gain, Mix or cuts: the chain's, not the plug-in's, so the song has its value
 const dev::ParamDef* plugCommon(const Value& dv, bool inst, const std::string& key) {
-  const dev::DeviceDef* def = key == "og" || key == "omx" ? dev::defOf(dv, inst) : nullptr;
+  const dev::DeviceDef* def = key.size() == 2 || key.size() == 3 ? dev::defOf(dv, inst) : nullptr;
   if (def) for (const dev::ParamDef* q : def->common()) if (q->k == key) return q;
   return nullptr;
 }

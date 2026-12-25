@@ -428,6 +428,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     e.askLatencies();
     return fx == -2 ? e.delayOfAll(t) : e.delayOf(t, fx);
   };
+  fDevices->added = [this](int t, const std::string& fx, std::function<void(bool, double)> done) { if (fArr->onAdded) fArr->onAdded(t, fx, std::move(done)); else done(false, 0); };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
   fDevices->difference = [this](const std::string& t, int at, const std::string& fx, bool on, std::function<void(bool)> done) {
     fArr->engine().send("{\"cmd\":\"difference\",\"n\":" + frame::Json(t).dump() + ",\"i\":" + std::to_string(at) + ",\"fx\":" + frame::Json(fx).dump() + ",\"on\":" + (on ? "true}" : "false}"),
@@ -1237,6 +1238,7 @@ void AppCore::feedDock() {
   feedEqs();
   feedMeasures();
   feedReports();
+  feedLevels();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
   if ((fDevices->shows() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
@@ -1252,6 +1254,18 @@ void AppCore::feedReports() {
   fDevices->eachTelling([&](const std::string& id, const auto& take) {
     for (auto& r : fReports) if (r.id == id && !r.v.empty()) take(r.count, r.v);
   });
+}
+
+// the level at each device in sight, for the line in its corner (devices/corner.h): with the other meters, 30 times a second
+void AppCore::feedLevels() {
+  song::Engine& e = fArr->engine();
+  const std::string of = fDevices->levelsOf();
+  if (of != e.levelsOf) e.showLevels(of);
+  const double slot = std::floor(fUi.now() * 30);
+  if (of.empty() || slot == fLevelSlot) return;
+  fLevelSlot = slot;
+  if (!e.deviceLevels(fLevels)) return;
+  for (auto& l : fLevels) fDevices->setLevel(of, l.id, {l.peak, l.louder, l.in, l.out});
 }
 
 // the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)

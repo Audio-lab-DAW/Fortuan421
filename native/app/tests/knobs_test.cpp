@@ -133,18 +133,18 @@ void testGainAndMix() {
   check(both == 18 && twice.empty(), "the 18 effects without a balance of their own, plug-ins beside them (" + std::to_string(both) + ") " + twice);
   song::Song s;
   s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"inst":{"preset":"saw","og":-3},"sends":{},"clips":[],"lanes":[],
-    "fx":[{"id":"f1","type":"filter","on":true,"p":{"og":6}},{"id":"f2","type":"filter","on":true,"p":{"omx":40}}],
+    "fx":[{"id":"f1","type":"filter","on":true,"p":{"og":6}},{"id":"f2","type":"filter","on":true,"p":{"omx":40,"olc":200,"oms":2}}],
     "mods":[{"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"f:ta:f1:omx","d":-0.4},{"pid":"i:ta:og","d":0.1}]}]}]})"), "Gain and Mix");
   const Value T = s.value().get("tracks");
   const song::Knob g = song::findKnob(T, "f:ta:f1:og"), m = song::findKnob(T, "f:ta:f2:omx"), rest = song::findKnob(T, "f:ta:f1:omx"), in = song::findKnob(T, "i:ta:og");
   check(g && g.value == 6 && m && m.value == 40 && rest && rest.value == 100 && in && in.value == -3, "their values: what the song has, 0 dB and 100 % when it says nothing");
   int seen = 0;
-  for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.key == "og" || k.key == "omx";
-  check(seen == 5, "they are in the list of what can be automated (" + std::to_string(seen) + ")");
+  for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.key == "og" || k.key == "omx" || k.key == "olc" || k.key == "ohc";
+  check(seen == 9, "they are in the list of what can be automated (" + std::to_string(seen) + ")");
   const std::string j = s.autoListJson(song::Song::AutoArgs{});
   check(has(j, "\"key\":\"omx\"") && has(j, "\"key\":\"og\""), "a modulator on them goes to the engine");
   auto st = dev::devicesOfTrack(s.value().get("tracks").at(0));
-  check(st.size() == 3 && st[0].v["og"] == -3 && st[1].v["og"] == 6 && st[2].v["omx"] == 40, "a device's state carries them");
+  check(st.size() == 3 && st[0].v["og"] == -3 && st[1].v["og"] == 6 && st[2].v["omx"] == 40 && st[2].v["olc"] == 200 && st[2].v["oms"] == 2, "a device's state carries them");
 }
 
 // Sigil and the modulators' own dials as knobs, without the engine

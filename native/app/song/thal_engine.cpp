@@ -985,7 +985,7 @@ class ThalEngine : public Engine {
     if (!levelsOf.empty())
       for (auto& p : f.levels) {
         const float in = p.v[1], went = p.v[2];
-        DeviceLevel l{std::move(p.id), p.v[0], in > 1e-7f && went > 1e-9f ? 10 * std::log10(went / in) : 0.f};
+        DeviceLevel l{std::move(p.id), p.v[0], in > 1e-7f && went > 1e-9f ? 10 * std::log10(went / in) : 0.f, 10 * std::log10(std::max(in, 1e-12f)), 10 * std::log10(std::max(went, 1e-12f))};
         auto at = std::find_if(fLevels.begin(), fLevels.end(), [&](const DeviceLevel& q) { return q.id == l.id; });
         if (at == fLevels.end()) fLevels.push_back(std::move(l)); else { l.peak = std::max(l.peak, at->peak); *at = std::move(l); }
       }

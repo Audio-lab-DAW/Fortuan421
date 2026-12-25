@@ -155,16 +155,20 @@ bool DeviceDef::blends() const {
                                           "util", "imager", "mband", "deess", "tstop", "duck", "vst3"};
   return !inst && !midi && (plug() || k.count(type));
 }
+bool DeviceDef::parts() const { return !inst && !midi && type != "spec" && type != "loud" && type != "tuner" && type != "measure" && type != "sdly"; }
 std::vector<const ParamDef*> DeviceDef::common() const {
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0, false, true, false, "turns this device up or down, after everything it does"};
   static const ParamDef mix{"omx", "Mix", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
   static const ParamDef second = [] { ParamDef q = gain; q.label = "Device gain"; return q; }();  // the Limiter and others have a Gain of their own
+  static const ParamDef low{"olc", "Effect low cut", "Hz", 20, 2000, 20, true, true, false, "cuts the bass of what this effect does, the untouched sound keeps its bass"};
+  static const ParamDef high{"ohc", "Effect high cut", "Hz", 1000, 20000, 20000, true, true, false, "cuts the treble of what this effect does, the untouched sound keeps its treble"};
   if (midi) return {};
   const ParamDef* g = &gain;
   for (auto& p : params) if (p.k == "og") g = nullptr; else if (g && p.label == gain.label) g = &second;
   std::vector<const ParamDef*> o;
   if (blends()) o.push_back(&mix);
   if (g) o.push_back(g);
+  if (parts()) { o.push_back(&low); o.push_back(&high); }
   return o;
 }
 const ChoiceDef* DeviceDef::choice(const std::string& k) const {
