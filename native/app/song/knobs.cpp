@@ -332,6 +332,21 @@ double modCycles(const Value& m, double beat) {
   return per > 0 ? beat / per : -1;
 }
 
+// Is it played as a kit, 16 pads and steps? Fortuan's own kits are; a plug-in or an empty track when its name says so. Whole words:
+// "Instrument" has "rum" in it.
+bool playsAsKit(const std::string& preset, const std::string& name) {
+  if (preset == "drums" || preset == "vxkit") return true;
+  if (!preset.empty() && preset != "vst3") return false;
+  std::string w;
+  for (char c : name + " ") {
+    if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    if (c >= 'a' && c <= 'z') { w += c; continue; }
+    if (w == "drum" || w == "drums" || w == "kit" || w == "kits") return true;
+    w.clear();
+  }
+  return false;
+}
+
 ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps) {
   ModReach o;
   Value M = track.get("mods");
