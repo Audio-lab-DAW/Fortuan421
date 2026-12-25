@@ -339,15 +339,19 @@ def dune(cat):
         'sec': None, 'tabs': None, 'type': 'dune', 'viz': True, 'start': 'sparks'}, DUNE_TIPS)
 
 
-KEYSTONE_OUT = [   # the reverb without the key's notes. Ilja heard no difference between the first three (25 Dec 2026): what was left was too quiet
-    ('o-clear', 'Out of the way|Big room behind the notes', dict(size=80, decay=7, pdly=70, damp=6500, lo=150, early=0, strength=65, width=30, duck=35, mix=45)),
+KEYSTONE_OUT = [   # the reverb without the key's notes. Ilja marked Haunted cellar good (25 Dec 2026), never change it; big bright rooms were so-so, so the others are small and dark
     ('o-haunt', 'Out of the way|Haunted cellar', dict(size=28, decay=1.6, pdly=0, damp=4500, lo=90, early=45, strength=100, width=40, mix=50)),
-    ('o-halo2', 'Out of the way|Light from the wrong side', dict(size=100, decay=16, pdly=20, damp=14000, lo=350, early=0, strength=100, width=35, shimmer=65, mix=42)),
+    ('o-well', 'Out of the way|Voice down the well', dict(size=16, decay=3.2, pdly=0, damp=2600, lo=110, early=70, strength=100, width=40, mix=42)),
+    ('o-pipe', 'Out of the way|Inside the pipe', dict(size=5, decay=.7, pdly=0, damp=6500, lo=180, early=90, strength=100, width=30, mix=50)),
+    ('o-stairs', 'Out of the way|Steps on the stairs', dict(size=22, decay=1.1, pdly=117, damp=3800, lo=120, early=60, strength=100, width=40, mix=52)),
+    ('o-attic', 'Out of the way|Rain on the attic', dict(size=38, decay=1.3, pdly=0, damp=9500, lo=320, early=75, strength=100, width=35, mix=48)),
+    ('o-breath', 'Out of the way|It breathes behind the door', dict(size=34, decay=2.4, pdly=0, damp=3400, lo=90, early=20, duck=30, strength=100, width=45, mix=60)),
+    ('o-crypt', 'Out of the way|Crypt', dict(size=48, decay=3, pdly=0, damp=2200, lo=80, early=35, strength=100, width=45, mix=52)),
 ]
 
 
 def keystone(cat):
-    """the switch that turns Keystone round, on every preset, and three that use it"""
+    """the switch that turns Keystone round, on every preset, and the ones that use it"""
     d = next(x for x in cat['fx'] if x['type'] == 'kstone')
     c = pick('side', "Key's notes", ('keep', 'Stay'), ('out', 'Go'))
     c['t'] = 'Stay: only the notes of the key ring on. Go: the other way round, they are taken out of the reverb, so what plays them stays clear in front of it'
