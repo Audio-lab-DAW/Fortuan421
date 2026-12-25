@@ -261,6 +261,10 @@ void Push1::attach() {
     cm->presetsOnPads = [this] { return setsOpen(); };
     cm->showPresetsOnPads = [this](bool on) { showSets(on); };
   }
+  sayAgain();
+}
+
+void Push1::sayAgain() {
   hello();
   for (auto& l : fSentLine) l = std::string(68, '\x01');  // nothing known: everything goes out once
   fSentPad.fill(255);
