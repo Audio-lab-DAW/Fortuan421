@@ -67,6 +67,24 @@ SETS = {
     ('rmat','woodblock',[62,70],.35),
     ('mlth','woodenbox',[43,53],.5),
     ('perc','psyblip',[60,72],.3)],
+'keys': [
+    ('perc','kalimba',[52,57,64,69,76,81],.6),
+    ('perc','handpan',[45,52,57,62],.7),
+    ('perc','m_tongue',[48,55,60,67],.6),
+    ('rmat','m_celesta',[72,79,84],.6),
+    ('fm6','tine',[41,48,53,60,65],.6),
+    ('mlth','tinepiano',[50,59,66,74],.6),
+    ('perc','vibes',[58,63,70,77],.7),
+    ('fm6','m_kalimba',[62,71,78,86],.5)],
+'muted': [
+    ('fila','m_pizz',[40,45,52,57,64,69],.4),
+    ('fila','m_funk',[43,50,55,62,67],.4),
+    ('mlth','n_strmute',[47,54,59,66],.4),
+    ('perc','m_mute',[48,60,65,72],.4),
+    ('fila','m_banjo',[56,61,68,73,80],.5),
+    ('mlth','n_strshort',[42,49,58,70],.4),
+    ('perc','m_koto',[63,75,82],.5),
+    ('perc','pizz',[51,60,71,76],.4)],
 'metal': [
     ('latt','springplate',[40,52],1.4),
     ('latt','clangplate',[45,57],1.2),
@@ -101,7 +119,7 @@ SETS = {
     ('fila','m_panflute',[69,76],1.0)],
 }
 
-PITCHED = {'bells', 'choir', 'growls', 'strings', 'plucks', 'wood', 'metal', 'creatures', 'air'}
+PITCHED = {'bells', 'choir', 'growls', 'strings', 'plucks', 'wood', 'keys', 'muted', 'metal', 'creatures', 'air'}
 
 
 def write_sets():
@@ -133,10 +151,13 @@ ANIMALS = {
           [(b,0,None,.9,1) for b in (0,2.5,4,6.5)]+[(b,1,None,.9,.9) for b in (1,3,5,7)]+[(b/2,2,None,.4,.35+.2*(b%2==0)) for b in range(16) if b!=15]+[(7.5,3,None,.45,.5), (3.75,4,None,.2,.6), (6,4,None,.4,.6)]),
 'bells': ([('fm6','bell',[60,65,70,75,80],1.6)],
           [(i*.5,0,d,1.4,1-.25*(i%2)) for i,d in enumerate((0,2,4,7,5,4,2,4, 1,3,5,8,7,5,3,1))]),
+'robot': ([('growl','talkbox',[41,45,48,53],.5), ('growl','robot',[41,45,48],.5), ('growl','yoi',[41,48],.6)],
+          [(0,0,0,.45,1), (.75,1,0,.2,.8), (1,0,2,.45,.9), (1.5,2,0,.45,.9), (2.25,1,1,.2,.8), (2.5,0,0,.45,1), (3,0,1,.2,.8), (3.5,2,1,.45,.9),
+           (4,1,0,.45,1), (4.75,0,0,.2,.8), (5,0,2,.45,.9), (5.5,2,0,.45,.9), (6,0,3,.45,1), (6.5,1,1,.2,.8), (6.75,1,1,.2,.8), (7,0,0,.7,1)]),
 'strings': ([('fila','bowedcello',[43,48,53,58],3.0), ('fila','m_violin',[62,67,72],3.0)],
             [(0,0,0,3.9,1), (0,0,4,3.9,.7), (0,1,2,1.9,.6), (2,1,3,1.9,.6), (4,0,-2,3.9,1), (4,0,2,3.9,.7), (4,1,1,3.9,.6)]),
 }
-ANIMAL_PITCHED = {'speak', 'choir', 'beast', 'bells', 'strings'}
+ANIMAL_PITCHED = {'speak', 'choir', 'beast', 'robot', 'bells', 'strings'}
 
 
 def write_animals():
@@ -200,25 +221,25 @@ TALAVERA_TIPS = {
     'resp': 'Best hears further ahead and chooses better. Quick is late by less, for playing live'}
 TALAVERA = dict(size=80, layers=4, faith=100, stick=40, rhythm=100, pitch=0, rev=0, keep=0, width=100, seed=1, mix=100,
                 tiles='bells', own='', tune='follow', src='song', root='0', scale='minor', srcT='', sync='off', resp='best')
-TALAVERA_PRESETS = [
-    ('glassdrums', 'Drums|Drums of glass', dict(tiles='bells', size=60, layers=3, stick=10, keep=90, pitch=12)),
-    ('kitchen', 'Drums|Kitchen percussion', dict(tiles='metal', size=70, layers=2, stick=5, keep=70, faith=80)),
+TALAVERA_PRESETS = [   # Ilja's marks of 25 Dec 2026: woodkit, harpdust and live are good and stay as they are; the five that end in b were so-so
     ('woodkit', 'Drums|Carved out of wood', dict(tiles='wood', size=110, layers=2, stick=0, keep=60)),
-    ('otherkit', 'Drums|Another drummer', dict(tiles='drums', size=140, layers=3, stick=20)),
-    ('choir', 'Voices|The choir takes over', dict(tiles='choir', size=130, layers=5, stick=70, tune='key')),
-    ('beast', 'Voices|Beast in the loop', dict(tiles='growls', size=90, layers=3, stick=35, keep=110)),
-    ('kicks', 'Voices|Choir of kicks', dict(tiles='drums', size=45, layers=6, stick=0, rhythm=70, width=130)),
-    ('carillon', 'Melody|Carillon', dict(tiles='bells', size=170, layers=4, stick=75, tune='key', pitch=12, width=75)),
-    ('bowed', 'Melody|Bowed by many', dict(tiles='strings', size=200, layers=6, stick=90, tune='key', width=130)),
+    ('mutedkit', 'Drums|A hand on the strings', dict(tiles='muted', size=90, layers=2, stick=0, keep=70)),
+    ('handpans', 'Drums|Steel under the fingers', dict(tiles='keys', size=110, layers=2, stick=0, keep=60)),
+    ('splinters', 'Drums|Splinters', dict(tiles='wood', size=42, layers=4, stick=0, pitch=12, width=130)),
+    ('woodgrid', 'Drums|Wood in sixteenths', dict(tiles='wood', sync='1/16', layers=2, stick=0, keep=80, faith=80)),
     ('harpdust', 'Melody|Harp dust', dict(tiles='plucks', size=48, layers=4, stick=0, pitch=12, width=110)),
-    ('pipes', 'Melody|Wind in the pipes', dict(tiles='air', size=150, layers=4, stick=60, tune='key')),
-    ('puzzle', 'Strange|Wrong puzzle', dict(tiles='creatures', size=120, layers=2, stick=0, faith=25, sync='1/16')),
-    ('backwards', 'Strange|Laid backwards', dict(tiles='bells', size=220, layers=3, stick=0, rev=100, rhythm=60, width=70)),
-    ('scrapyard', 'Strange|Scrapyard in eighths', dict(tiles='metal', sync='1/8', layers=2, stick=0, faith=60, rhythm=75)),
-    ('memory', 'Strange|Its own memory', dict(tiles='self', size=55, layers=3, stick=10, faith=85, rhythm=80)),
-    ('finegrout', 'Subtle|Fine grout', dict(tiles='strings', size=30, layers=5, stick=30, mix=60)),
-    ('veil', 'Subtle|Choir behind it', dict(tiles='choir', size=160, layers=4, stick=80, tune='key', pitch=12, width=150, mix=32)),
+    ('kalimba', 'Melody|Thumbs on tin', dict(tiles='keys', size=75, layers=3, stick=0, pitch=12, keep=80)),
+    ('banjo', 'Melody|Dry little strings', dict(tiles='muted', size=55, layers=4, stick=0, pitch=12, width=120)),
+    ('lowharp', 'Melody|Harp in the cellar', dict(tiles='plucks', size=95, layers=3, stick=0)),
+    ('harpgrid', 'Melody|Harp in sixteenths', dict(tiles='plucks', sync='1/16', layers=3, stick=0, pitch=12, keep=120, mix=75)),
+    ('carillonb', 'Melody|Carillon', dict(tiles='bells', size=60, layers=3, stick=0, keep=90, mix=60)),
+    ('bowedb', 'Melody|Bowed by many', dict(tiles='strings', size=75, layers=4, stick=10, keep=60)),
+    ('puzzleb', 'Strange|Wrong puzzle', dict(tiles='creatures', size=60, layers=2, stick=0, faith=70, keep=90, mix=75)),
+    ('keydust', 'Subtle|Music box dust', dict(tiles='keys', size=45, layers=4, stick=0, pitch=12, width=130, mix=70)),
+    ('groutb', 'Subtle|Fine grout', dict(tiles='plucks', size=30, layers=6, stick=0, width=140, mix=65)),
+    ('veilb', 'Subtle|Choir behind it', dict(tiles='choir', size=70, layers=4, stick=20, pitch=12, width=150, mix=35, keep=90)),
     ('live', 'Subtle|Quick hands', dict(tiles='plucks', size=60, layers=3, stick=20, resp='quick', mix=80, keep=100)),
+    ('tightmute', 'Subtle|Quick muted hands', dict(tiles='muted', size=60, layers=3, stick=15, resp='quick', mix=80, keep=100)),
 ]
 
 
@@ -231,14 +252,14 @@ def talavera(cat):
               dial('rev', 'Backwards', 0, 100, 0, '%'), dial('keep', 'Keep lows', 0, 600, 0, 'Hz'), dial('width', 'Width', 0, 150, 100, '%'),
               dial('seed', 'Dice', 0, 99, 1, 'n'), dial('mix', 'Mix', 0, 100, 100, '%')],
         'sel': [pick('tiles', 'Tiles', ('bells', 'Bells'), ('choir', 'Choir'), ('growls', 'Growls'), ('drums', 'Drums'), ('strings', 'Strings'),
-                     ('plucks', 'Plucks'), ('wood', 'Wood'), ('metal', 'Metal'), ('creatures', 'Creatures'), ('air', 'Air'),
+                     ('plucks', 'Plucks'), ('wood', 'Wood'), ('keys', 'Small keys'), ('muted', 'Muted strings'), ('metal', 'Metal'), ('creatures', 'Creatures'), ('air', 'Air'),
                      ('own', 'My sounds'), ('track', 'Another track'), ('self', 'Its own past')),
                 pick('own', 'My sounds', ('', 'Pick sounds')),
                 pick('tune', 'Tuning', ('follow', 'Follows the sound'), ('key', 'In key'), ('off', 'As they are'))] + notes_from(cat) +
                [pick('sync', 'Beat', ('off', 'Free'), ('1/64', '1/64'), ('1/32', '1/32'), ('1/24', '1/16 T'), ('1/16', '1/16'), ('1/12', '1/8 T'), ('1/8', '1/8'), ('1/4', '1/4')),
                 pick('resp', 'Response', ('best', 'Best (55 ms)'), ('quick', 'Quick (32 ms)'))],
         'presets': [{'id': i, 'name': n, 'v': {**TALAVERA, **v}} for i, n, v in TALAVERA_PRESETS],
-        'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'choir'}, TALAVERA_TIPS)
+        'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'harpdust'}, TALAVERA_TIPS)
 
 
 CHIMERA_TIPS = {
@@ -250,29 +271,30 @@ CHIMERA_TIPS = {
     'detail': 'How finely the colour is taken over: broad strokes or every edge',
     'smooth': 'How slowly the colour may change', 'keep': 'Below this the sound itself stays, so a kick or a bass keeps its weight',
     'mix': 'Between the sound itself and the melted one',
-    'tiles': 'The second sound: one of six we play for you in key and on the beat, or another track',
+    'tiles': 'The second sound: one of seven we play for you in key and on the beat, or another track',
     'meet': 'Gliding moves the notes from the one to the other, Fading lets one set go while the other comes',
     'resp': 'Best takes the two apart more cleanly. Quick is late by less, for playing live'}
 CHIMERA = dict(colour=100, rhythm=100, note=0, breath=40, size=0, detail=80, smooth=0, keep=0, mix=100, tiles='speak', meet='glide', src='song', root='0', scale='minor', srcT='', resp='best')
-CHIMERA_PRESETS = [
-    ('speaks', 'Voices|Chords that speak', dict(tiles='speak', colour=100, rhythm=80, breath=45)),
-    ('inside', 'Voices|A choir inside', dict(tiles='choir', colour=95, rhythm=10, smooth=60)),
+CHIMERA_PRESETS = [   # Ilja's marks of 25 Dec 2026: pocket, giant, growlgroove, bothsing, mist and live are good and stay as they are; the eight that end in b were so-so
+    ('speaksb', 'Voices|Chords that speak', dict(tiles='speak', rhythm=60, breath=60, size=-3, keep=100)),
     ('pocket', 'Voices|Pocket animal', dict(tiles='speak', colour=100, rhythm=60, size=7, breath=60)),
     ('giant', 'Voices|Giant behind the wall', dict(tiles='speak', colour=100, rhythm=45, size=-9, breath=0, smooth=40)),
-    ('pumped', 'Rhythm|Pumped by drums', dict(tiles='drums', colour=30, rhythm=100, breath=0)),
-    ('stencil', 'Rhythm|Drum stencil', dict(tiles='drums', colour=90, rhythm=85, breath=80, detail=60)),
+    ('whisper', 'Voices|It whispers', dict(tiles='speak', rhythm=60, size=3, breath=100, keep=100, mix=80)),
+    ('insideb', 'Voices|A choir inside', dict(tiles='choir', colour=75, rhythm=30, note=30, meet='fade', size=3, breath=60, mix=75)),
+    ('robotkey', 'Rhythm|Robot on the beat', dict(tiles='robot', rhythm=65, breath=55, keep=100)),
+    ('bigrobot', 'Rhythm|Big slow machine', dict(tiles='robot', rhythm=55, breath=20, size=-7, smooth=30, keep=80)),
     ('growlgroove', 'Rhythm|Growling groove', dict(tiles='beast', colour=90, rhythm=70, keep=110)),
-    ('chimes', 'Rhythm|Struck like bells', dict(tiles='bells', colour=25, rhythm=100, breath=0)),
-    ('halfhalf', 'Melt|Half and half', dict(tiles='choir', colour=50, rhythm=50, note=50)),
-    ('bowedin', 'Melt|Strings grow through it', dict(tiles='strings', colour=60, rhythm=30, note=38, keep=90)),
-    ('bellanimal', 'Melt|Bell animal', dict(tiles='bells', colour=80, rhythm=70, note=62)),
+    ('cub', 'Rhythm|The beast has a cub', dict(tiles='beast', colour=95, rhythm=60, size=7, breath=50, keep=120)),
+    ('oldbeast', 'Rhythm|Old beast', dict(tiles='beast', colour=95, rhythm=50, size=-7, breath=20, smooth=30)),
+    ('pumpedb', 'Rhythm|Pumped by drums', dict(tiles='drums', colour=45, rhythm=65, breath=30, keep=100, mix=85)),
+    ('stencilb', 'Rhythm|Drum stencil', dict(tiles='drums', colour=70, rhythm=60, breath=50, keep=110, size=4, mix=80)),
     ('bothsing', 'Melt|Both sing at once', dict(tiles='speak', colour=55, rhythm=50, note=50, meet='fade')),
-    ('shadow', 'Quiet|Warm shadow', dict(tiles='strings', colour=70, rhythm=0, breath=0, smooth=300, detail=50, mix=60)),
+    ('bowedb', 'Melt|Strings grow through it', dict(tiles='strings', colour=60, rhythm=35, note=45, meet='fade', keep=90, mix=80)),
     ('mist', 'Quiet|Mist of a choir', dict(tiles='choir', colour=55, rhythm=20, note=25, size=4, breath=70, meet='fade', mix=55)),
-    ('wakes', 'Strange|The beast wakes', dict(tiles='beast', colour=100, rhythm=90, note=72, size=-4)),
-    ('blurred', 'Strange|Blurred face', dict(tiles='speak', colour=100, rhythm=25, detail=5, smooth=220, size=3)),
-    ('glassmask', 'Strange|Glass mask', dict(tiles='bells', colour=100, rhythm=20, detail=100, size=12, breath=20)),
+    ('shadowb', 'Quiet|Warm shadow', dict(tiles='choir', colour=80, rhythm=25, size=-6, breath=20, smooth=50, mix=65)),
     ('live', 'Quiet|Quick tongue', dict(tiles='speak', colour=85, rhythm=60, resp='quick', keep=120, mix=85)),
+    ('blurredb', 'Strange|Blurred face', dict(tiles='speak', rhythm=45, detail=35, smooth=80, size=5, breath=50)),
+    ('glassb', 'Strange|Glass mask', dict(tiles='speak', rhythm=40, size=11, detail=100, breath=30, keep=80)),
 ]
 
 
@@ -283,11 +305,11 @@ def chimera(cat):
         'p': [dial('colour', 'Colour', 0, 100, 100, '%'), dial('rhythm', 'Rhythm', 0, 100, 100, '%'), dial('note', 'Notes', 0, 100, 0, '%'),
               dial('breath', 'Breath', 0, 100, 40, '%'), dial('size', 'Size', -12, 12, 0, 'st'), dial('detail', 'Detail', 0, 100, 80, '%'),
               dial('smooth', 'Smooth', 0, 500, 0, 'ms'), dial('keep', 'Keep lows', 0, 600, 0, 'Hz'), dial('mix', 'Mix', 0, 100, 100, '%')],
-        'sel': [pick('tiles', 'Second', ('speak', 'Speaking'), ('choir', 'Choir'), ('beast', 'Beast'), ('drums', 'Drums'), ('bells', 'Bells'), ('strings', 'Strings'), ('track', 'Another track')),
+        'sel': [pick('tiles', 'Second', ('speak', 'Speaking'), ('robot', 'Robot'), ('choir', 'Choir'), ('beast', 'Beast'), ('drums', 'Drums'), ('bells', 'Bells'), ('strings', 'Strings'), ('track', 'Another track')),
                 pick('meet', 'Notes meet', ('glide', 'Gliding'), ('fade', 'Fading'))] + notes_from(cat) +
                [pick('resp', 'Response', ('best', 'Best (76 ms)'), ('quick', 'Quick (41 ms)'))],
         'presets': [{'id': i, 'name': n, 'v': {**CHIMERA, **v}} for i, n, v in CHIMERA_PRESETS],
-        'sec': None, 'tabs': None, 'type': 'chim', 'viz': True, 'start': 'speaks'}, CHIMERA_TIPS)
+        'sec': None, 'tabs': None, 'type': 'chim', 'viz': True, 'start': 'pocket'}, CHIMERA_TIPS)
 
 
 def tick(k, label):
