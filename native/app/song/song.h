@@ -20,6 +20,7 @@
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/groove.h"
+#include "song/part_macros.h"
 #include "song/tempo.h"
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
@@ -411,7 +412,7 @@ class Song {
   // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list;
   // live: with the fair matches, for what plays
   // silent: the volume knobs left out because their track is not heard (a lane must not open a muted track)
-  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; };  // sections false: without the sections' mixes
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; const PartsAuto* parts = nullptr; };  // sections false: without the sections' mixes; parts: Live is on, what its parts bring lies over the lanes
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
   double liveGain(int track) const;
@@ -619,6 +620,13 @@ class Song {
   // ({control id: value}), "lanes" ({control id: dots, beats from the part's start}). Null takes a key off.
   fm::Value partValue(int i, const char* key) const;
   bool setPartValue(int i, const char* key, fm::Value v, const char* label, bool live = false);
+  // a part's macros, its XY pad and the song's Fill (song/part_macros.h). m: 0..7 a macro, kPadX, kPadY
+  std::vector<PartMacro> partMacros(int i) const;             // all ten
+  bool setPartMacro(int i, int m, const PartMacro& x, const char* label, bool live = false);
+  std::vector<FillTo> liveFill() const;
+  bool setLiveFill(const std::vector<FillTo>& f, const char* label, bool live = false);
+  const std::map<std::string, double>& partBrings(int i) const;  // knob id -> where the part puts it (0..1), empty for no part
+  std::vector<std::string> livePids() const;                  // every knob some part or the Fill moves
   void nameParts();                                           // sections of older songs get ids (no undo step)
   // once per song: every scene, Live page and docked loop becomes a part beside the song with its clips on the same tracks (no undo
   // step; what they were made from stays in the song). Returns how many
@@ -1077,6 +1085,7 @@ class Song {
   std::vector<fm::Value> cutAtSides(const fm::Value& clip) const;  // a recording of everything: a piece for the song and one for each part beside it
   bool fPartsRest = false;                                    // several edits in a row: the parts are looked after once, at the end
   double sidePlace(const fm::Value& root) const;              // where the next part beside the song goes
+  std::vector<Pt> partSteps(const std::string& id, std::vector<Pt> pts, double base, const PartsAuto& how) const;
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
   void restate(const fm::Value& root);
@@ -1105,6 +1114,8 @@ class Song {
   mutable fm::Value fPlanOf, fShownOf, fShown;
   mutable std::string fShownId;
   mutable std::shared_ptr<const MixPlan> fPlan;
+  mutable fm::Value fBringsOf;                       // the sections fBrings was worked out from
+  mutable std::vector<std::map<std::string, double>> fBrings;
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;

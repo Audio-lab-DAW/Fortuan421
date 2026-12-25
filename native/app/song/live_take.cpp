@@ -480,8 +480,15 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
   // ---- the controls: lanes as they ran, what the parts bring along, what was turned by hand
   std::set<std::string> pids;
   std::map<std::string, std::vector<const LiveLog::Turn*>> turns;
-  for (const auto& q : log.turns) if (q.t >= t0 - 1e-6 && q.t <= t1 && pids.insert(q.pid).second) turns[q.pid];
-  for (const auto& q : log.turns) if (q.t >= t0 - 1e-6 && q.t <= t1) turns[q.pid].push_back(&q);
+  std::map<std::string, LiveLog::Turn> before;  // in the hand already when the take begins
+  for (const auto& q : log.turns) {
+    if (q.t > t1) break;
+    if (q.t < t0 - 1e-6) { before[q.pid] = q; continue; }
+    pids.insert(q.pid);
+    auto& L = turns[q.pid];
+    if (auto b = before.find(q.pid); L.empty() && b != before.end() && b->second.run == q.run) { b->second.t = t0; L.push_back(&b->second); }
+    L.push_back(&q);
+  }
   for (size_t k = 0; k < plain; ++k) {
     const Value PA = st[k].root.get("pauto");
     if (const fm::ObjRep* o = PA.obj()) for (uint32_t i = 0; i < o->size(); ++i) if (o->valAt(i).size()) pids.insert(std::string(fm::Keys::get().text(o->keyAt(i))));

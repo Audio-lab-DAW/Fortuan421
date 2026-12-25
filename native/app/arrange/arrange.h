@@ -1062,6 +1062,32 @@ class ArrangeScreen : public View, public ClipsHost {
   bool liveSpanOf(int track, double& a, double& b) const;  // the same for this track, which may be held in another part
   std::vector<MenuItem> liveItems();                  // when a part takes over, and what the screen does
   void liveMenu(SkPoint at);
+  // ---- the macros, the XY pad and the Fill of Live's parts (part_hands.cpp, song/part_macros.h). m: 0..7 a macro, 8 and 9 the
+  // pad's two sides, kFillKey the Fill. A controller reaches those of the part that plays as "lm:0".."lm:7", "lm:x", "lm:y", "lm:fill"
+  static constexpr int kFillKey = song::kPartHands;
+  static int liveMacroOf(const std::string& pid);     // -1 = another knob
+  static std::string liveMacroPid(int m);
+  std::string liveMacroName(int m) const;             // "Macro 3", or the name it was given
+  int handsPart() const;                              // whose macros the controllers move: the part that plays, else the one under the cursor; -1 = none
+  song::PartMacro partHand(int part, int m) const;    // as it stands, a turn in progress included
+  void turnPartHand(int part, int m, double v);       // heard at once, written once a frame, one turn = one undo step
+  void holdPartHand(int part, int m, bool on);        // in the hand: the turn ends on release, not by itself
+  bool editPartHand(int part, int m, const song::PartMacro& x, const char* label, bool live = false);  // its name or its knobs; live: a drag goes on, endPartEdit() ends it
+  void endPartEdit();
+  bool editFill(const std::vector<song::FillTo>& f, const char* label, bool live = false);
+  void setFill(bool on);                              // the Fill key; it lets go by itself when another part takes over
+  bool fillOn() const { return fPartsAuto.fill; }
+  bool liveKnob(const std::string& pid, double& v) const;  // the part that plays there, or the Fill, holds this knob at v (0..1)
+  // a knob was moved by a macro, the pad or the Fill; phases as touchKnob. What records in Live writes it down
+  std::function<void(const std::string& pid, double v, int phase)> onPartHand;
+  class LiveStage* stageWin = nullptr;                // the Stage window while it is open (live_stage.h)
+  std::function<void()> onHands;                      // a macro, the pad, the Fill or the mapping changed: the Stage window redraws
+  // mapping (part_map.cpp): click knobs anywhere, each one goes to the macro (again: it comes off)
+  void mapPartHand(int part, int m);                  // the same one again, or -1: stop
+  int mapping() const { return fMapping.m; }              // -1 = none
+  const std::string& mappingPart() const { return fMapping.part; }
+  bool mapKnob(const std::string& pid, bool only = false);  // only: never takes it off (a controller's knob sends many steps)
+  std::string knobTitle(const std::string& pid) const;  // "Bass, Filter · Cutoff"; "" = it is gone
   void newPartMenu(SkPoint at);
   void partMenu(int section, SkPoint at);
   void playPart(int section);                         // Live from this part (the arrow on a part's name)
@@ -1315,6 +1341,20 @@ class ArrangeScreen : public View, public ClipsHost {
   double fMixHeldV = 0, fMixHeldAt = 0;
   unsigned fMixWrites = 0;
   bool fMixPush = false, fMixGlides = false;
+  // Live's macros (part_hands.cpp)
+  struct PartTurn { std::string part; int m = 0; song::PartMacro x; double at = 0; bool dirty = false, held = false; };
+  std::vector<PartTurn> fPartTurns;
+  song::PartsAuto fPartsAuto;
+  std::string fFillPart, fHandsOf, fPartSent;      // the part the Fill was pressed in; what was heard last; what a standing engine has
+  struct { std::string part; int m = -1; } fMapping;
+  bool touchPartKnob(const std::string& pid, double v, int phase);  // a knob a macro holds is moved by hand: its macro goes along
+  std::string partAt(const std::string& pid) const;  // the part this knob's track plays
+  void takeHands(bool send);                       // which knobs follow the hand now
+  bool stepPartTurns(double now);
+  void endPartTurns(bool all);
+  void partsHeard();                               // another part, or other holds, are in your ears
+  void sendPartValues(bool again = false);         // a standing song's lanes rest: what the part brings goes as plain values
+  void handsMoved();
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine

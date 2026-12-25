@@ -1,6 +1,6 @@
 // Fortuan Native: recording while Live plays (files/live_rec.h, song/live_log.h, song/live_take.h, core/live_takes.cpp;
 // docs/native-ui/live-engine.md, "Recording"), headless.
-//   fortuan_native_liverec_test --out DIR [--engine 0 | take | layers]   (0: without 421Thalamus; take, layers: only that part with it; exit code 0 = every check passed)
+//   fortuan_native_liverec_test --out DIR [--engine 0 | take | stage | layers]   (0: without 421Thalamus; take, stage, layers: only that part with it; exit code 0 = every check passed)
 // The song made of what was played on the test clock, layers of notes and sound and their undo, the new tab, and with the engine
 // built the app with 421Thalamus: the new song's export against what was heard, and a sound recorded round by round.
 #include <algorithm>
@@ -477,6 +477,54 @@ void inApp(const std::string& dir) {
   check(eq(n95, 4, 0.1) && eq(n96, 9, 0.1), "they are in the new one: " + n3(n95) + " " + n3(n96));
 }
 
+// the Stage window's macros, pad and Fill in a take
+void hands(const std::string& dir) {
+  std::printf("-- macros and the Fill in a take\n");
+  saveSong(dir + "/hands.421");
+  Rig r(dir + "/hands", false);
+  r.run(0.2);
+  r.app->openSong(dir + "/hands.421");
+  r.run(0.5);
+  ui::ArrangeScreen* A = r.A();
+  song::Song* S = A->song();
+  auto& L = A->livePlay();
+  const int B = at(*S, "B");
+  S->setPartMacro(B, 0, {"Open", 0.5, {{"t:t1:vol", 0.2, 0.6}, {"t:t1:pan", 0.5, 0.9}}}, "Map");
+  S->setLiveFill({{"t:t2:vol", 0.1}}, "Map");
+  A->edited(false);
+  L.setOn(true, 0);
+  r.cmd("live.record");
+  r.run(0.5);
+  A->setFill(true);
+  r.run(0.5);
+  A->setFill(false);
+  r.cmd("live.part.2");
+  check(r.until(8, [&] { return L.part() == S->sections[(size_t)B].id; }), "B comes with its macro");
+  r.run(1);
+  A->holdPartHand(B, 0, true);
+  for (int i = 1; i <= 20; ++i) { A->turnPartHand(B, 0, 0.5 + i * 0.025); r.run(0.05); }
+  A->holdPartHand(B, 0, false);
+  r.run(1.2);
+  A->setFill(true);
+  r.cmd("live.part.1");
+  r.until(8, [&] { return L.part() != S->sections[(size_t)B].id; });
+  r.run(0.5);
+  r.cmd("live.record");
+  r.run(0.3);
+  A->stop();
+  r.run(0.3);
+  r.app->switchTab(1);
+  r.run(0.3);
+  song::Song& T = *A->song();
+  const double b = T.sections.size() > 1 ? T.sections[1].start : 0, a2 = T.sections.back().start;
+  const auto &v = T.pauto["t:t1:vol"], &p = T.pauto["t:t1:pan"], &f = T.pauto["t:t2:vol"];
+  const double own = laneAt(f, 0.1);
+  check(eq(laneAt(v, b + 0.5), 0.4, 0.01) && eq(laneAt(p, b + 0.5), 0.7, 0.01) && eq(laneAt(p, b - 0.1), 0.5, 0.01), "B's knobs stand where its macro puts them: " + n3(laneAt(v, b + 0.5)) + " " + n3(laneAt(p, b + 0.5)));
+  check(eq(laneAt(v, a2 - 0.2), 0.6, 0.02) && eq(laneAt(p, a2 - 0.2), 0.9, 0.02) && laneAt(v, b + 3) > 0.42 && laneAt(v, b + 3) < 0.58 && laneAt(v, a2 + 0.1) > 0.65, "the macro turned by hand takes both along, in A they are back: " + n3(laneAt(v, b + 3)) + " " + n3(laneAt(v, a2 - 0.2)) + " " + n3(laneAt(v, a2 + 0.1)));
+  check(own > 0.6 && eq(laneAt(f, 1.5), 0.1, 0.01) && laneAt(f, 2.3) > 0.6 && eq(laneAt(f, a2 - 0.05), 0.1, 0.01) && laneAt(f, a2 + 0.1) > 0.6, "the Fill while it was held: " + n3(own) + " " + n3(laneAt(f, 1.5)) + " " + n3(laneAt(f, 2.3)) + " " + n3(laneAt(f, a2 - 0.05)) + " " + n3(laneAt(f, a2 + 0.1)));
+  check(!T.value().find("liveFill") && T.partBrings(1).empty(), "the new song has no macros and no Fill left");
+}
+
 #if defined(FN_ENGINE)
 std::vector<float> readWav(const std::string& f) {  // stereo, 32 bit
   std::ifstream in(f, std::ios::binary);
@@ -508,12 +556,20 @@ struct Real {
 };
 
 // what was heard, against the export of the song made of it
-void realTake(const std::string& home) {
+void realTake(const std::string& home, bool stage) {
   song::useThalamus();
-  const std::string dir = home + "/real-take", file = dir + "/set.421", rec = dir + "/played.wav";
+  const std::string dir = home + (stage ? "/real-stage" : "/real-take"), file = dir + "/set.421", rec = dir + "/played.wav";
   fs::create_directories(dir);
   std::printf("-- 421Thalamus, a take\n");
-  saveSong(file, ",\"tempo\":[{\"b\":8,\"bpm\":100},{\"b\":10,\"bpm\":120}]");
+  saveSong(file, stage ? "" : ",\"tempo\":[{\"b\":8,\"bpm\":100},{\"b\":10,\"bpm\":120}]");
+  if (stage) {  // what the parts bring: a level and a filter in B, gliding in over a beat
+    song::Song M;
+    std::string err;
+    M.open(file, err);
+    M.setPartMacro(at(M, "B"), 0, {"Open", 0.5, {{"t:t1:vol", 0.2, 0.6}, {"i:t1:cutoff", 0.1, 0.9}}}, "Map");
+    M.setPartGlide(at(M, "B"), 1);
+    M.save(file, err);
+  }
   fs::remove(rec);
 #ifndef _WIN32
   setenv("AL_NULL_RECORD", rec.c_str(), 1);
@@ -631,9 +687,10 @@ int main(int argc, char** argv) {
   partsLive = true;
   fs::create_directories(out);
   out = fs::absolute(out).string();
-  if (engine == "0" || engine == "1") { takes(); inApp(out); }
+  if (engine == "0" || engine == "1") { takes(); inApp(out); hands(out); }
 #if defined(FN_ENGINE)
-  if (engine == "1" || engine == "take") realTake(out);
+  if (engine == "1" || engine == "take") realTake(out, false);
+  else if (engine == "stage") realTake(out, true);
   else if (engine == "layers") realLayers(out);
 #endif
   std::printf(gFails ? "liverec_test: %d FAILED\n" : "liverec_test: ok\n", gFails);

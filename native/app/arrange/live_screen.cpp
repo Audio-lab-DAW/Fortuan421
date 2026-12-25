@@ -5,6 +5,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/live_row.h"
+#include "arrange/live_stage.h"
 #include "arrange/sections.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
@@ -57,6 +58,7 @@ bool ArrangeScreen::liveSpanOf(int t, double& a, double& b) const {
 void ArrangeScreen::livePartsChanged() {
   if (!fLiveRow) return;
   const bool on = fPartPlay.on();
+  partsHeard();
   fLiveSlide.aim(on ? 1.f : 0.f, kSlideT);
   fLiveRow->sync();
   fLiveCell->invalidate();
@@ -179,6 +181,10 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     z.onOff = z.keep = l.onOff = l.keep = true;
     v.push_back(std::move(z));
     v.push_back(std::move(l));
+  }
+  if (!stageWin) {
+    v.push_back(entry("Stage window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));
+    v.back().shortcut = "=live.stage";
   }
   if (fPartPlay.anyHeld()) v.push_back(entry("Let go of every held track", [this] { fPartPlay.releaseAll(); }));
   return v;
