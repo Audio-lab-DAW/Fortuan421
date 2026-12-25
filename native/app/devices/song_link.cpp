@@ -205,6 +205,7 @@ Value tracksAndMaster(const Value& song) {
   m.set(fm::key("vol"), Value::num(db <= -60 ? 0 : std::pow(10, db / 20)));
   m.set(fm::key("fx"), fx.isArr() ? fx : fm::makeArr({}));
   if (bm.isObj()) m.set(fm::key("bmono"), bm);
+  if (const Value sk = song.get("msk"); sk.isObj()) m.set(fm::key("sk"), sk);  // its drawing, when chosen by hand (add_sketch.h)
   xs.push_back(m.build());
   return fm::makeArr(std::move(xs));
 }
