@@ -557,7 +557,7 @@ void testChoice(const std::string& dir, const std::string& out) {
     r.settle();
     r.shot("window-fortuan");
     View* b = r.inLayers("Fortuan  ▾");
-    check(b != nullptr, "Window: the choice stands at the top");
+    check(b != nullptr, "Page: the choice stands over the list");
     if (!b) return;
     r.click(b);
     r.shot("window-menu");
@@ -568,7 +568,7 @@ void testChoice(const std::string& dir, const std::string& out) {
     r.settle();
     r.shot("window-logic");
     check(ease::keySetNow(*r.app) == "logic" && r.inLayers("Logic Pro  ▾"), "Window: Logic Pro is on and the list shows its keys");
-    auto* find = static_cast<ui::TextField*>(r.inLayers("Find a shortcut or a key"));
+    auto* find = static_cast<ui::TextField*>(r.inLayers("Find a command or a key"));
     if (find) {
       find->setValue(R.quiet.empty() ? "" : R.quiet[0].what);
       if (find->onChange) find->onChange(find->value());
@@ -581,7 +581,7 @@ void testChoice(const std::string& dir, const std::string& out) {
       for (const ease::KeySet& s : ease::keySets()) {
         r.set(s.id);
         r.settle();
-        find = static_cast<ui::TextField*>(r.inLayers("Find a shortcut or a key"));
+        find = static_cast<ui::TextField*>(r.inLayers("Find a command or a key"));
         if (!find) { ++hits; break; }
         find->focus();
         const auto tool = r.A()->tool;

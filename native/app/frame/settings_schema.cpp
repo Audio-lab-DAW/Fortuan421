@@ -98,7 +98,6 @@ std::vector<SettingTab> build() {
     T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),
     T("look.grid4", "Stronger lines every 4 bars", true, "", "bar lines grid"),
     C("arrange.gridAfter", "Grid after the song end", "fade", {"fade|Fade out", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|Nothing"}, "How the empty space right of the song end is drawn", "outside empty"),
-    C("arrange.gridDock", "Grid in the loop dock", "ladder", {"ladder|Length ladder with dotted bar lines", "beat|Beat dots on each row", "weave|Woven tray", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|No grid"}, "How the loop dock, left of the song start, is drawn", "outside loops"),
     H("Measuring"),
     T("look.caliper", "Measuring line while dragging", true, "While you drag a clip's edge, a thin line shows its length in bars and seconds and where it starts", "caliper length dimension"),
     T("look.lfoOrbit", "LFO orbit", true, "In the picture of an LFO: a small orbit, its real rate in Hz and, when it follows the song, its phase", "modulator phase degrees hz science"),
@@ -221,7 +220,7 @@ std::vector<SettingTab> build() {
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
-    T("plugins.onlineLogos", "Look online for makers' logos", true, "Fetches the icon of a well-known maker's own web site once, and a newer list of well-known plug-ins from GitHub. Nothing about you or your plug-ins is sent. Off: Fortuan visits no maker's site", "logo picture image internet web online vst icon"),
+    T("plugins.onlineLogos", "Look online for makers' logos", true, "Fetches a known maker's icon from its web site once, and a newer list of plug-ins from GitHub. Nothing about you is sent. Off: no site is visited", "logo picture image internet web online vst icon"),
     T("plugins.presets", "Show plug-ins' presets in the browser", true, "Each plug-in that lists its presets is opened once, quietly and out of sight. Never while a song plays", "preset vst list bank patch factory"),
     T("plugins.tidyPresets", "Tidy up the names of plug-in presets", true, "BA_FAT_REESE_01 shows as Fat Reese 01. Only the look: the plug-in's own names stay, and a search finds both", "preset title name clean caps underscore rename"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
@@ -288,6 +287,8 @@ std::vector<SettingTab> build() {
     T("arrange.phSkim", "Faint line under the pointer", true, "In the ruler: where a click would put the playhead", "playhead skimmer hover"),
     T("arrange.phActions", "Quick actions on the marker", true, "Rest the pointer on the marker: split, new song part, loop start and end. A right-click on the playhead has them by name", "playhead split loop menu"),
     T("arrange.phStreak", "Streak after a jump", true, "A short streak from the old place to the new one", "playhead jump locate"),
+    H("Mouse tools"),  // Settings > Arrange > Mouse tools draws them itself (frame/settings_mouse.cpp)
+    A("tool.more", "Mouse tools…", "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like", "Open", "third tool command click middle button scissors marquee pointer eraser left right"),
     H("Time clock"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
@@ -379,7 +380,6 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     H("Workshop"),
-    A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     H("Help and repair"),
     A("help.safeMode", "Restart in safe mode"),
@@ -388,15 +388,15 @@ std::vector<SettingTab> build() {
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "look", "layout", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }
     return n;  // a tab nobody listed: after the others, in the order it was made
   };
   std::stable_sort(t.begin(), t.end(), [&](const SettingTab& a, const SettingTab& b) { return place(a.id) < place(b.id); });
-  if (!liveParts)  // the rows of the Live view and the loop dock are put away with them (core/live_parts.h)
-    for (SettingTab& tab : t) std::erase_if(tab.rows, [](const SettingRow& r) { return r.id == "look.stageLive" || r.id == "arrange.gridDock"; });
+  if (!liveParts)  // the row of the Live view is put away with it (core/live_parts.h)
+    for (SettingTab& tab : t) std::erase_if(tab.rows, [](const SettingRow& r) { return r.id == "look.stageLive"; });
   return t;
 }
 

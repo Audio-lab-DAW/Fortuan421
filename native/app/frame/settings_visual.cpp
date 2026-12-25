@@ -11,9 +11,11 @@
 //     (the line at the foot of the window) while the pointer is on it, not under every row;
 //   - no more than ten to fifteen settings in sight: a big tab has pages of its own inside it ("tabs inside tabs"),
 //     and short sections stand side by side;
-//   - pictures show state, they are not buttons: every section is one strip down its left side, as a channel is in the
-//     Mixer, with a small picture for each row (lit when on, the chosen option's picture for a choice, a small gauge for
-//     an amount) and a thin line from the picture to its name.
+//   - pictures show state, they are not buttons: a small picture at the left of each row (lit when on, the chosen
+//     option's picture for a choice, a small gauge for an amount);
+//   - the eye follows a row, not a column: no box around a section, only a hair-thin line between its rows, and picture,
+//     name and control stand on the row's middle (Ilja, 25 Dec 2026: a strip around all pictures of a section tied the pictures
+//     to each other and not to their names).
 // The page is still built from the schema, row by row: a setting needs no code here, and a picture only when it should
 // have one (settings_pics.cpp).
 #include <algorithm>
@@ -274,14 +276,17 @@ const std::vector<SubDef>& subDefs() {
       {"look", "Clips and grid", {"Clips", "Note editor", "Arrangement grid", "Waveforms and drawings"}},
       {"look", "On screen", {"Measuring", "Preset picker"}},
       {"look", "Night and focus", {"Night", "OLED care", "Focus"}},
-      {"layout", "", {"", "Map", "Visualizer", "Top bar and transport bar", "Track controls", "Floating extras"}},
+      {"layout", "", {"", "Map", "Visualizer", "Over the tracks", "Top bar and transport bar", "Track controls", "Floating extras"}},
+      {"keys", "", {"Your keyboard"}, true},
       {"arrange", "Arrangement", {"Grid", "Zoom and scroll", "Time clock"}},
       {"arrange", "Playhead", {"Following the playhead", "Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
+      {"arrange", "Mouse tools", {"Mouse tools"}, true},
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
       {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone"}},
-      {"midi", "", {"Count-in and metronome", "Recording notes", "Capture", "Controllers"}},
-      {"project", "", {"Current project", "Autosave and backups", "Files", "Time Machine"}},
+      {"midi", "Recording", {"Count-in and metronome", "Recording notes", "Where recording stops", "Recording automation"}},
+      {"midi", "Capture and controllers", {"Capture", "Controllers"}},
+      {"project", "", {"Current project", "New songs", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
       {"performance", "", {"Drawing", "Sound engine", "Measure"}},
@@ -371,7 +376,7 @@ float controlWidth(const SettingRow& r) {
     default: return 0;
   }
 }
-// the narrowest a row can be: strip, name on up to two lines, control
+// the narrowest a row can be: picture, name on up to two lines, control
 float nameMin(const SettingRow& r) {
   const std::string s = shownName(r);
   size_t n = 0, longest = 0, cur = 0;
@@ -384,6 +389,7 @@ float nameMin(const SettingRow& r) {
   return 6.2f * (float)(n <= 14 ? n : std::max(longest, (n + 1) / 2 + 3)) + 4;
 }
 float rowNeeds(const SettingRow& r) { return kStripW + kStripGap + nameMin(r) + 8 + controlWidth(r) + 8; }
+constexpr float kPageW = 654;     // both columns together, at the full width of the window
 constexpr float kHalfMost = 322;  // half a page of the window at its full width
 bool fitsHalf(const SettingRow& r) {
   if (settingLive().count(r.id) && settingLive()[r.id].hint) return false;  // a line that tells what is going on needs room
@@ -391,7 +397,7 @@ bool fitsHalf(const SettingRow& r) {
   return rowNeeds(r) <= kHalfMost;
 }
 
-// ---- the small picture of a row, in its cell of the strip
+// ---- the small picture of a row, in its place at the left of the row
 void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, const SkRect& cell, bool lit) {
   const Theme& t = x.th;
   const float cx = cell.centerX(), cy = cell.centerY();
@@ -427,7 +433,8 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
       return;
     }
   }
-  if (!key.empty() && hasSettingPic(key)) {
+  if (key.empty() || !hasSettingPic(key)) key = r.id;  // a number, a bar, a list or a text with a picture of its own
+  if (hasSettingPic(key)) {
     c->save();
     c->translate(cx, cy);
     c->scale(0.78f, 0.78f);
@@ -483,6 +490,14 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
       // a short value is the picture itself, as on the rows with a picture of their own ("Auto", "24 bit"); a key to hold
       // is a keycap
       const bool key = r.id.size() > 3 && r.id.compare(r.id.size() - 3, 3, "Key") == 0;
+      if (const size_t plus = said.find(" + "); key && plus != std::string::npos && said.find(" + ", plus + 1) == std::string::npos) {  // two keys together
+        for (int i = 0; i < 2; ++i) {
+          const float X = cx + (i ? 10.5f : -10.5f);
+          c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X - 9.5f, cy - 8, X + 9.5f, cy + 8), ui::ctlCorner(3.5f), ui::ctlCorner(3.5f)), penOf(lo, 1.2f));
+          lookText(c, x, i ? said.substr(plus + 3) : said.substr(0, plus), X, cy + 2.8f, 7.5f, withAlpha(t.ink, 0.95f), 17, true, true);
+        }
+        break;
+      }
       if (letters(said) <= (key ? 5u : 6u) && !said.empty()) {
         if (key) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 16, cy - 8, cx + 16, cy + 8), ui::ctlCorner(3.5f), ui::ctlCorner(3.5f)), penOf(lo, 1.2f));
         lookText(c, x, said, cx, cy + 3.6f, letters(said) > 4 ? 9.f : 10.f, withAlpha(t.ink, lit ? 0.95f : 0.5f), kStripW - 6, true, true);
@@ -522,18 +537,18 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
   }
 }
 
-// ---- one section: its title, the strip, its rows
+// ---- one section: its title and its rows, a hair-thin line between any two
 class Section : public View {
  public:
   // more = the second half of a long section, beside its first half: the room of the title, no title
-  Section(std::string tab, const std::string& title, Prefs& p, bool more = false) : fTab(std::move(tab)), fTitle(title), fP(p), fMore(more) {
+  Section(const std::string& title, Prefs& p, bool more = false) : fTitle(title), fP(p), fMore(more) {
     gap(0);
     YGNodeStyleSetMinWidth(node(), 0);
     if (!title.empty()) {
       View* h = add<View>();
       h->height(22);
-      YGNodeStyleSetPadding(h->node(), YGEdgeLeft, 2);
-      if (!more) h->add<Label>(title, 2, Label::Lab, 600)->lines(1);
+      YGNodeStyleSetPadding(h->node(), YGEdgeLeft, 6);
+      if (!more) h->add<Label>(title, 2, Label::Ink, 600)->lines(1);
     }
     live().insert(this);
   }
@@ -541,42 +556,49 @@ class Section : public View {
   static std::set<const View*>& live() { static std::set<const View*> s; return s; }  // see liveNames()
   // the row's name joins the name column of the sections that stand in this column of the page
   void took(View* row, const SettingRow* r) {
-    fRows.push_back({row, r});
+    fRows.push_back({row, r, nameOfRow(row)});
     if (!fNames && parent())
       for (auto& k : parent()->children())
         if (Section* q = live().count(k.get()) ? static_cast<Section*>(k.get()) : nullptr; q && q != this && q->fNames) { fNames = q->fNames; break; }
     if (!fNames) fNames = std::make_shared<NameGroup>();
-    if (NameLabel* n = nameOfRow(row)) n->join(fNames);
+    if (NameLabel* n = fRows.back().name) n->join(fNames);
   }
+  void shareNames(std::shared_ptr<NameGroup> g) { fNames = std::move(g); }  // before its rows: the column of names of the whole page
   bool empty() const { return fRows.empty(); }
   std::string describe() const override { return fTitle.empty() ? std::string("Settings section") : "Section " + fTitle + (fMore ? ", more" : ""); }
   bool hitSelf(SkPoint) const override { return false; }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fRows.empty()) return;
     const Theme& t = x.th;
-    const float top = fRows.front().first->frame().top(), bot = fRows.back().first->frame().bottom();
-    const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(0, top, kStripW, bot), ui::ctlCorner(6), ui::ctlCorner(6));
-    c->drawRRect(body, inkOf(t.strip));
-    c->save();
-    c->clipRRect(body, true);
-    c->drawRect(SkRect::MakeLTRB(0, top, kStripW, top + 2.5f), inkOf(tabColor(fTab, t)));
-    c->restore();
-    c->drawRRect(SkRRect::MakeRectXY(body.rect().makeInset(0.5f, 0.5f), ui::ctlCorner(6), ui::ctlCorner(6)), penOf(withAlpha(t.ink, 0.12f), 1));
-    for (auto& [v, r] : fRows) {
+    const float w = bounds().width();
+    bool first = true;
+    const View* under = window() ? window()->hovered() : nullptr;
+    for (auto& [v, r, name] : fRows) {
       if (v->hidden()) continue;
       const SkRect f = v->frame();
+      if (!std::exchange(first, false)) c->drawRect(SkRect::MakeLTRB(kStripW + kStripGap, f.top() - 0.5f, w - 6, f.top() + 0.5f), inkOf(withAlpha(t.ink, 0.055f)));
+      bool hot = false;  // the picture wakes with its row
+      for (const View* q = under; q && !hot; q = q->parent()) hot = q == v;
+      // the picture stands at the height of the name, also where the row is taller than one line
+      const float y = name ? name->winRect().centerY() - winRect().top() : f.centerY();
       const bool lit = r->kind != SettingRow::Toggle || fP.flag(r->id);
-      pictogram(c, x, *r, fP, SkRect::MakeLTRB(0, f.top(), kStripW, f.bottom()), lit);
-      if (r->kind != SettingRow::Action && r->kind != SettingRow::Info && !fP.isDefault(r->id)) continue;  // the row draws its ↺ there
-      c->drawLine(kStripW + 2.5f, f.centerY(), kStripW + kStripGap - 3.5f, f.centerY(), penOf(withAlpha(t.ink, lit ? 0.32f : 0.12f), 1));
+      const SkRect cell = SkRect::MakeLTRB(2, y - kRowH / 2, 2 + kStripW, y + kRowH / 2);
+      if (hot) c->save();
+      else c->saveLayerAlphaf(&cell, 0.76f);
+      c->translate(cell.centerX(), y);
+      c->scale(0.86f, 0.86f);
+      c->translate(-cell.centerX(), -y);
+      pictogram(c, x, *r, fP, cell, lit);
+      c->restore();
     }
   }
 
  private:
-  std::string fTab, fTitle;
+  std::string fTitle;
   Prefs& fP;
   bool fMore;
-  std::vector<std::pair<View*, const SettingRow*>> fRows;
+  struct Row { View* view; const SettingRow* row; NameLabel* name; };
+  std::vector<Row> fRows;
   std::shared_ptr<NameGroup> fNames;
 };
 
@@ -584,18 +606,23 @@ class Section : public View {
 class VisualPage : public View {
  public:
   VisualPage(const SettingTab& t, int sub, Prefs& p, const std::function<View*(View*, const SettingRow&)>& addRow) : fP(p) {
-    gap(14);
+    gap(16);
     const auto subs = subsOf(t.id);
     if (t.id == "layout" && sub == 0) {  // the window itself: its blocks are dragged in the picture
       View* card = add<View>();
       card->gap(7);
-      lookHead(card, "Arrange the window", [&p] { return layoutPresetName(p); });
+      lookHead(card, "Arrange the window", [&p] { return layoutPresetName(p); }, true);
       addLayoutPreview(card, p);
     }
     const std::vector<Sec> secs = sectionsOf(t, sub);
+    // every section that begins at the page's left edge shares one column of names, so the controls down the page begin on
+    // one line, whether a section has the whole width or half of it
+    const auto names = std::make_shared<NameGroup>();
+    View* rightCol = nullptr;
     // rows [from, until) of a section; more = its second half beside the first
     auto make = [&](View* to, const Sec& s, size_t from = 0, size_t until = 1000, bool more = false) {
-      Section* q = to->add<Section>(t.id, s.title, p, more);
+      Section* q = to->add<Section>(s.title, p, more);
+      if (!more && to != rightCol) q->shareNames(names);
       for (size_t n = from; n < std::min(until, s.rows.size()); ++n) q->took(addRow(q, *s.rows[n]), s.rows[n]);
     };
     auto half = [](const Sec& s) {
@@ -620,10 +647,12 @@ class VisualPage : public View {
       band->row().wrap().gap(18);
       View* cols[2];
       float need[2] = {260, 260};
+      std::set<size_t> inRight;  // the sections of the right column
       for (View*& col : cols) {
         col = band->add<View>();
         col->gap(14).grow(1).shrink(1);
       }
+      rightCol = cols[1];
       if (alone) {
         const size_t n = secs[i].rows.size(), h = (n + 1) / 2;
         make(cols[0], secs[i], 0, h);
@@ -634,10 +663,28 @@ class VisualPage : public View {
         for (size_t k = i; k < j; ++k) {
           right = right || (k > i && (k + 1 == j || left + tall(secs[k]) / 2 > all / 2));
           make(cols[right], secs[k]);
+          if (right) inRight.insert(k);
           if (!right) left += tall(secs[k]);
           for (const SettingRow* r : secs[k].rows) need[right] = std::max(need[right], rowNeeds(*r));
         }
       }
+      // room for the widest name with the widest control behind it, so that no control has to leave the line the others begin
+      // on; what is left over at the full window is shared out when there is not enough for both
+      float want[2] = {need[0], need[1]};
+      for (int q = 0; q < 2; ++q) {
+        float n = 0, k = 0;
+        for (size_t s = q ? i : 0; s < (q ? j : secs.size()); ++s)
+          for (size_t l = 0; l < secs[s].rows.size(); ++l) {
+            const SettingRow& r = *secs[s].rows[l];
+            const bool here = s >= i && s < j && (alone ? (l >= (secs[s].rows.size() + 1) / 2) == (q == 1) : (inRight.count(s) > 0) == (q == 1));
+            if (here) k = std::max(k, controlWidth(r));
+            if (here || (q == 0 && (s < i || s >= j))) n = std::max(n, std::min(kNameMost, 6.2f * (float)letters(shownName(r))));
+          }
+        want[q] = std::max(want[q], kStripW + kStripGap + n + 8 + k + 8);
+      }
+      const float spare = kPageW - need[0] - need[1], more = want[0] - need[0] + want[1] - need[1];
+      if (more > 0 && spare > 0)
+        for (int q = 0; q < 2; ++q) need[q] += (want[q] - need[q]) * std::min(1.f, spare / more);
       for (int q = 0; q < 2; ++q) {  // a window too narrow for both: the second column goes under the first
         YGNodeStyleSetFlexBasis(cols[q]->node(), need[q]);
         YGNodeStyleSetMinWidth(cols[q]->node(), need[q]);
@@ -728,6 +775,7 @@ float SegRow::widthOf(const std::vector<std::pair<std::string, std::string>>& op
 }
 void SegRow::paint(SkCanvas* c, const Ctx& x) {
   const float rad = std::min(5.f, x.th.radiusL);
+  if (quiet) { c->drawRRect(SkRRect::MakeRectXY(bounds(), rad, rad), inkOf(quietFace(x.th))); return; }
   drawWell(c, x.th, SkRRect::MakeRectXY(bounds(), rad, rad), x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
 }
 
@@ -753,9 +801,9 @@ int settingSubPage(const std::string& tab, const std::string& rowId) {
 
 View* addThemeDrop(View* to, Prefs& p) { return to->add<ThemeDrop>(p); }
 
-View* addStripSection(View* to, const std::string& tab, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
+View* addStripSection(View* to, const std::string&, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
                       const std::function<View*(View*, const SettingRow&)>& addRow) {
-  Section* q = to->add<Section>(tab, title, p);
+  Section* q = to->add<Section>(title, p);
   for (const char* id : ids)
     if (const SettingRow* r = findSetting(id)) q->took(addRow(q, *r), r);
   return q;

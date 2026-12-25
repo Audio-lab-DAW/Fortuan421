@@ -264,7 +264,7 @@ Model::BarPos SongModel::barAt(double b) {
 }
 void SongModel::setBpm(double b) { fArr.setBpm(b); }
 
-bool SongModel::loop() { return fArr.song() && fArr.song()->loopOn; }
+bool SongModel::loop() { bool on = false; double a, b; return fArr.loopNow(on, a, b) && on; }  // an open clip's own loop too
 void SongModel::setLoop(bool on) { if (on != loop()) fArr.toggleLoop(); }
 bool SongModel::mixerOpen() { return !fArr.mixer()->hidden(); }
 void SongModel::openMixer(bool o) { if (fArr.song() && o != mixerOpen()) fArr.toggleMixer(); }

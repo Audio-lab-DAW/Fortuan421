@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "arrange/float_glass.h"
+#include "arrange/loop_hand.h"
 #include "core/ui/widgets.h"
 #include "pianoroll/chord_lane.h"
 #include "pianoroll/extras.h"
@@ -111,6 +112,11 @@ class PianoRoll : public View {
   enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand, Zoom, Listen, Slide };
   static constexpr int kTools = 11;
   Tool tool = Tool::Select;
+  // a tool of the user's own mouse tools (arrange/mouse_tools.h): in the hand for one press, or called by its keys (-1 = none)
+  int addedDown = -1, addedHeld = -1;
+  int shownAdded() const { return addedDown >= 0 ? addedDown : addedHeld; }
+  Tool toolNow() const { return addedDown >= 0 ? (Tool)addedDown : tool; }
+  Tool toolShown() const { return shownAdded() >= 0 ? (Tool)shownAdded() : tool; }
   void setTool(Tool t);
   static const char* toolName(Tool t);
   static const char* toolTip(Tool t);
@@ -478,6 +484,9 @@ class PianoRoll : public View {
   void setClipLen(double beats);
   bool clipLoops() const;                    // the loop goes around this clip
   void loopClip();
+  void loopChanged();                        // the loop as shown is another one: rulers and the Loop key
+  void followLoop(bool round);
+  bool loopRound() const;                    // it stands around what is open, on or off
 
  private:
   std::vector<double> hitsOf(const std::string& trackId) const;
@@ -602,6 +611,9 @@ class PrCanvas : public View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool sideButtons() const override { return true; }
+  void keysChanged(SkPoint p, uint32_t mods) override { if (!busy()) moreHover(p, mods); }
+  void hoverChanged() override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred
@@ -624,7 +636,9 @@ class PrCanvas : public View {
   float placedH = 0, placedZoom = 0;        // PianoRoll::placeSeveral
   static constexpr float KEYS = 54, PADS = 90;  // the key column; on a drum kit it holds the pads' names
   float KEYW = KEYS;
-  static constexpr float RUL0 = 18, RUL = 38;  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler
+  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler: the loop's row to LOOPB, under it the chords and
+  // the clip as a line
+  static constexpr float RUL0 = 18, LOOPB = 33, RUL = 48;
   float rowH = 12, velH = 88;
   double x0 = 0, ppb = 40;          // clip beat at the grid's left edge, points per beat
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
@@ -710,6 +724,12 @@ class PrCanvas : public View {
 
   int hitsDrawn = 0;                // hits of the track notes snap to (tests)
   // ---- the moves of the notes (moves_canvas.cpp)
+  // the added mouse tools over the notes (mouse_tools.cpp of the arrangement has the rest)
+  int moreAt(SkPoint p, uint32_t mods, int button, PianoRoll::Tool& t) const;  // which one a press here has, -1 = none, and its tool here
+  void moreHover(SkPoint p, uint32_t mods);
+  bool pressAll(const PointerEvent& e, SkPoint p);
+  std::string plainHint(SkPoint p) const;
+  uint32_t fMoreMods = 0;
   bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
   SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed
   SkPoint curveDot() const;
@@ -778,13 +798,21 @@ class PrCanvas : public View {
   void overTo(SkPoint p);
   double fOverGrab = 0;
   char braceAt(SkPoint p) const;
+  // the loop, as on the arrangement's ruler (arrange/loop_hand.h)
+  LoopSpan loopSpanHere() const;
+  int loopHotAt(SkPoint p) const;   // 1 / 2 = its start / end
+  LoopHand fLoop;
+  int fLoopHot = 0;
+  void loopMove(SkPoint p, uint32_t mods);
+  void loopUp(uint32_t mods);
+  void drawLoopEnds(SkCanvas* c, float top, float bottom, bool dark);  // behind the notes
   void braceDown();
   void braceTo(SkPoint p, bool free);
   void braceUp();
   song::Song::Repeats fRep, fRep0;
   bool fChained = false;
   double fBraceA = 0, fBraceB = 0, fSlotLen = 0;
-  std::vector<std::pair<float, float>> fNumbers;        // the ruler's bar numbers: place, width
+  bool fBraceLoop = false;                              // the loop stood around the clip when its end was taken
   std::vector<SkRect> fPills;                           // the chord names
   void drawVel(SkCanvas* c, const Ctx& x, bool bright);
   void drawVelBars(SkCanvas* c, const Ctx& x, bool bright);
@@ -832,7 +860,7 @@ class PrCanvas : public View {
   void drawPads(SkCanvas* c, const Ctx& x, float gb, SkColor ink);
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch, Dot, Bend, Speed } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Loop, Line, Ribbon, Stretch, Dot, Bend, Speed } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;

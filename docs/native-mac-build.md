@@ -159,7 +159,8 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
   except Focus 'spec'). Check: pw_devgr_check.py's duck case.
 - PW 5 (6 Dec, alengine 0.76, task PW): the metronome's click from the engine. No message changed; one NEW command (added to the
   shell's COMMANDS): {"cmd":"click","on":true,"hi":<base64 float32 LE mono>,"lo":<same>,"at":"<beat>:<1|2>,...","gain":g}
-  (beats on the engine's beat line, rising; 2 = accent; samples at the engine's rate, at most 96000), {"cmd":"click","gain":g},
+  (beats on the engine's beat line, rising; 2 = accent; since alengine 1.78 also 3 = soft and 4 = between the beats with
+  their own optional sounds "s3" and "s4" (a level without its sound is silent); samples at the engine's rate, at most 96000), {"cmd":"click","gain":g},
   {"cmd":"click","on":false}; answers {ok, clicks, sets, taken, fired, gain}. engine/mix/pw_click.h: the set goes to the device's
   thread lock-free (next/old); each click starts on its beat's frame (loop wraps and jumps found again), is added after the
   meters' samples and the listening stage, only while the project plays; exports never click; no set = the song bit for bit.

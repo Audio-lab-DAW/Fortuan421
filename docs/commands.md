@@ -170,6 +170,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Night on / off |  | `view.night` |
 | Browser on / off | Cmd/Ctrl+Alt+B / Cmd/Ctrl+Alt+5 | `view.browser` |
 | Samples on / off |  | `view.samples` |
+| Stash on / off |  | `view.stash` |
 | All presets on / off |  | `view.presets` |
 | Your library on / off |  | `view.library` |
 | Favourites on / off |  | `view.favourites` |
@@ -284,6 +285,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate clip | Cmd/Ctrl+D (arrangement) | `clip.duplicate` |
 | Split clip at the playhead (with a time range: at its edges) | Cmd/Ctrl+E / Shift+S | `clip.split` |
 | Join the selected clips and fill the gaps | Cmd/Ctrl+J (arrangement) | `clip.glue` |
+| Stash the selected clips |  | `clip.stash` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |
 | Note on the selected clip |  | `clip.note` |
@@ -800,4 +802,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-721 commands.
+723 commands.
