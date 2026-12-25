@@ -49,10 +49,12 @@ const Line kLines[] = {
      "Echo: feedback! + time* diff / c:sync | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
-     "Echo > Machine: c:mode / c:mach / c:empty | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
+     "Echo > Machine: c:mode / c:mach / c:empty | Echo: c:sync / c:note / rep! + time* glide / patlen= | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
      " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* lean | Cross feed: xfeed* xbias"
-     " || Pattern > Rhythm: c:patshape / c:patpan / patlen= swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
+     " || Pattern > Rhythm: c:patshape / c:patpan / swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"
+     " || Heads > Place: hp1= hp2= hp3= hp4= / hp5= hp6= hp7= hp8= | Level: hl1= hl2= hl3= hl4= / hl5= hl6= hl7= hl8="
+     " | Tone: ht1= ht2= ht3= ht4= / ht5= ht6= ht7= ht8= | Side: hs1= hs2= hs3= hs4= / hs5= hs6= hs7= hs8= | Comes round: c:hfb"},
     {"vdelay", false,
      "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix*"
      " || Field > Motion: c:mot | Forces: grav* mag / cen drag | Flow: flow* det dri | Particles: mass* rm / chg kick seed"

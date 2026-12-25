@@ -111,6 +111,16 @@ struct Line {
     }
 };
 
+// dsp::fracRead for two tracks at once, from 8 frames ago on
+inline void fracRead2(const FracKernel& K, const float* l, const float* r, int mask, int w, double d, double& a, double& b) {
+    const double rp = (double)w - d, fl = std::floor(rp), pf = (rp - fl) * FracKernel::PH; const int p = (int)pf; const float u = (float)(pf - p);
+    const float* x = &K.t[p * FracKernel::TAPS]; const float* y = x + FracKernel::TAPS; const int s = (int)fl - (FracKernel::HALF - 1);
+    float h[FracKernel::TAPS], A = 0, B = 0; for (int j = 0; j < FracKernel::TAPS; j++) h[j] = x[j] + (y[j] - x[j]) * u;
+    if (s >= 0 && s + FracKernel::TAPS - 1 <= mask) for (int j = 0; j < FracKernel::TAPS; j++) { A += h[j] * l[s + j]; B += h[j] * r[s + j]; }
+    else for (int j = 0; j < FracKernel::TAPS; j++) { const int i = (s + j) & mask; A += h[j] * l[i]; B += h[j] * r[i]; }
+    a = A; b = B;
+}
+
 // One of the eight heads. A small way it slides along the tape, a long one is a hand-over of 40 ms; its tone is one dial: a low
 // pass that comes down from the top, or a high pass that comes up from the bottom.
 struct Head {
@@ -489,13 +499,19 @@ struct EchoTape : Processor {
                 double sum[2] = {0, 0}, put[2] = {0, 0}, all = 0;
                 const bool tones = --headTick <= 0; if (tones) headTick = 16;
                 const double least = kOs + 2.0, most = ln[0].d.buf.size() - 40.0;
-                auto rd = [&](int k, double d) { return (double)dsp::fracRead(FK, ln[k].d.buf.data(), (int)ln[k].d.mask, (int)ln[k].d.w, clampd(d + off[k], least, most) - kOs); };
+                // both tracks run on one tape, so one wobble moves both, unless Drag stereo pulls them apart
+                auto rd = [&](double d, double& l, double& r) {
+                    const float *bl = ln[0].d.buf.data(), *br = ln[1].d.buf.data(); const int mask = (int)ln[0].d.mask, w0 = (int)ln[0].d.w, w1 = (int)ln[1].d.w;
+                    const double a = clampd(d + off[0], least, most) - kOs;
+                    if (link != 0 || w0 != w1 || a < 8) { l = dsp::fracRead(FK, bl, mask, w0, a); r = dsp::fracRead(FK, br, mask, w1, clampd(d + off[link != 0 ? 1 : 0], least, most) - kOs); return; }
+                    fracRead2(FK, bl, br, mask, w0, a, l, r);
+                };
                 for (int h = 0; h < 8; h++) {
                     Head& H = head[h]; H.step(headAt[h] * tgt[0], headInc, headK);
                     if (H.lifted()) continue;
                     double s[2];
-                    if (H.fading) { const double a = std::cos(H.xf * kPi * .5), b = std::sin(H.xf * kPi * .5); for (int k = 0; k < 2; k++) s[k] = a * rd(k, H.from) + b * rd(k, H.to); }
-                    else for (int k = 0; k < 2; k++) s[k] = rd(k, H.cur);
+                    if (H.fading) { const double a = std::cos(H.xf * kPi * .5), b = std::sin(H.xf * kPi * .5); double p0, p1, q0, q1; rd(H.from, p0, p1); rd(H.to, q0, q1); s[0] = a * p0 + b * q0; s[1] = a * p1 + b * q1; }
+                    else rd(H.cur, s[0], s[1]);
                     if (tones) H.setTone(sr, s[0], s[1]);
                     for (int k = 0; k < 2; k++) s[k] = H.shape(k, s[k]) * H.lev;
                     all += H.lev; put[0] += s[0]; put[1] += s[1];

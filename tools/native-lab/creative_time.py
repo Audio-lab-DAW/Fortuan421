@@ -186,6 +186,26 @@ def stopsteps(on, **more):
             'steps': [1 if i in on else 0 for i in range(1, 17)]}
 
 
+
+
+# Echo Tape's eight heads (upgrade U3): place in % of the loop, level, tone, side
+def heads(**h):
+    """h1=(place, level, tone, side) ... : the heads on the tape; the others are lifted."""
+    o = {}
+    for i in range(1, 9):
+        for k, x in zip(('hp', 'hl', 'ht', 'hs'), h.get('h%d' % i, (12.5 * i, 0, 0, 0))):
+            o[k + str(i)] = x
+    return o
+
+
+TAPE = {'age': 0, 'blend': 40, 'dlink': 0, 'drag': 20, 'drate': 0.7, 'drive': 0, 'dshape': '', 'duck': 0, 'duckr': 300, 'fade': 30, 'glide': 0,
+        'hfb': 'loop', 'highc': 9000, 'lean': 0, 'level': 0, 'lheat': 50, 'lowc': 150, 'mach': 'Reel', 'mode': 'Heads', 'note': '1/8', 'noteR': '1/8',
+        'offset': 8, 'oheat': 0, 'patlen': 2, 'patpan': 'Alternate', 'patshape': 'Flat', 'pulse': 0, 'rep': 25, 'smear': 0, 'splace': 'After',
+        'spread': 100, 'ssize': 50, 'swing': 0, 'sync': 'note', 'time': 350, 'timeR': 350, 'tone': 0, 'unlock': False, 'warm': 30, 'wtype': '',
+        'xbias': 0, 'xfeed': 0}
+HEADLEV = {3: 100, 6: 80, 8: 60}   # a new device and every old song: three heads down, on 3, 6 and 8
+HEADS = ([dial('hp%d' % i, 'Head %d place' % i, 1, 100, 12.5 * i, '%') for i in range(1, 9)] + [dial('hl%d' % i, 'Head %d level' % i, 0, 100, HEADLEV.get(i, 0), '%') for i in range(1, 9)]
+         + [dial('ht%d' % i, 'Head %d tone' % i, -100, 100, 0, '%') for i in range(1, 9)] + [dial('hs%d' % i, 'Head %d side' % i, -100, 100, 0, '%') for i in range(1, 9)])
 # What this group adds to devices that were there before: (type, dials, choices, presets). The older presets get the new
 # settings at rest, so they sound as before.
 UPGRADES = [
@@ -195,6 +215,19 @@ UPGRADES = [
     ('tstop', [HIT], [CURVE], [
         ('u1-loud', 'Reverse and stutter|Loud hits bounce off', stopsteps(range(2, 17, 2), rate='1/16', hit=-12, curve='down')),
         ('u1-suck', 'Reverse and stutter|Pulled into the beat', stopsteps((4, 8, 12, 16), rate='1/16', hit=-60, curve='up'))]),
+    ('etape', HEADS, [choice('mode', 'Mode', [('One', 'One echo'), ('Two', 'Two sides'), ('Bounce', 'Bounce'), ('Pattern', 'Pattern'), ('Heads', 'Eight heads')], 'One'),
+                      choice('hfb', 'Comes round', [('loop', 'The whole loop'), ('heads', 'What the heads play')], 'loop')], [
+        ('h-332', 'Eight heads|Three, three, two', {**TAPE, **heads(h3=(37.5, 100, 0, -45), h6=(75, 80, 15, 45), h8=(100, 55, 30, 0))}),
+        ('h-stair', 'Eight heads|From bass to air', {**TAPE, 'lowc': 60, 'highc': 16000, 'rep': 0, 'blend': 45, **heads(
+            h1=(12.5, 80, -62, 0), h2=(25, 75, -45, -20), h3=(37.5, 70, -28, 25), h4=(50, 65, -10, -35), h5=(62.5, 60, 15, 45), h6=(75, 55, 35, -55), h7=(87.5, 50, 52, 65), h8=(100, 45, 68, -80))}),
+        ('h-thin', 'Eight heads|Thin sparks, left and right', {**TAPE, 'highc': 18000, 'mach': 'Clean', 'rep': 30, 'patlen': 2, **heads(
+            h2=(18.75, 70, 60, -90), h4=(43.75, 85, 70, 90), h5=(56.25, 60, 60, -70), h7=(81.25, 80, 75, 70), h8=(93.75, 45, 65, 0))}),
+        ('h-gallop', 'Eight heads|Galloping behind the beat', {**TAPE, 'mach': 'Loop', 'patlen': 1, 'rep': 35, 'lowc': 220, **heads(
+            h4=(50, 55, 25, -35), h6=(75, 100, 10, 35), h8=(100, 65, 0, 0))}),
+        ('h-slaps', 'Eight heads|A small room of tape', {**TAPE, 'patlen': 1, 'rep': 0, 'drag': 30, 'blend': 35, 'lowc': 250, **heads(
+            h1=(3.5, 90, 0, -80), h2=(6.2, 85, 5, 80), h3=(9.8, 75, 10, -55), h4=(14.6, 65, 10, 60), h5=(19.1, 55, 0, -90), h6=(26.3, 45, -10, 90), h7=(33.7, 35, -20, -40), h8=(43.1, 28, -30, 45))}),
+        ('h-weave', 'Eight heads|The heads weave a carpet', {**TAPE, 'mach': 'Haze', 'hfb': 'heads', 'patlen': 4, 'rep': 80, 'smear': 30, 'splace': 'Loop', 'lowc': 300, 'highc': 7000, 'blend': 38, **heads(
+            h1=(9.375, 60, 0, -60), h3=(28.125, 80, 20, 60), h5=(46.875, 70, 0, -85), h7=(71.875, 90, 30, 85), h8=(100, 60, 0, 0))})]),
 ]
 
 
@@ -205,6 +238,9 @@ def upgrade(d, dials, choices, presets):
         for q in more:
             i = next((i for i, o in enumerate(d[key]) if o['k'] == q['k']), None)
             d[key][i if i is not None else len(d[key]):(i + 1) if i is not None else len(d[key])] = [json.loads(json.dumps(q))]
+    if d['type'] == 'etape':
+        d['desc'] = 'Tape and analogue echo: seven machines, five ways of working, one of them with eight heads on one loop.'
+        next(q for q in d['p'] if q['k'] == 'patlen')['l'] = 'Loop length'
     rest = {**{q['k']: q['s'][2] for q in dials}, **{q['k']: q['def'] for q in choices}}
     new = {i: {'id': i, 'name': n, 'v': dict(sorted(v.items()))} for i, n, v in presets}
     for i, p in enumerate(d['presets']):

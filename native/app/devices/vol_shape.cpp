@@ -168,7 +168,9 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     const std::string m = text(s, "mode", "One");
     std::string sync = text(s, "sync", "note");
     if (!sync.empty()) sync[0] = (char)std::tolower((unsigned char)sync[0]);
-    const bool two = m == "Two" || m == "Bounce", pat = m == "Pattern", free = sync == "free";
+    const bool two = m == "Two" || m == "Bounce", heads = m == "Heads", pat = heads || m == "Pattern", free = sync == "free";
+    if (key == "hfb" || (key.size() == 3 && key[0] == 'h' && key[2] >= '1' && key[2] <= '8')) return !heads;
+    if (key == "swing" || key == "pulse" || key == "patshape" || key == "patpan") if (heads) return true;
     if (key == "time") return pat || !free;
     if (key == "note") return pat || free;
     if (key == "sync" || key == "lean") return pat;
