@@ -111,7 +111,7 @@ add_library(fn_core STATIC
   frame/update_install.cpp core/app_update.cpp
   frame/time_machine.cpp
   core/ui/materials.cpp
-  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/auto_colours.cpp song/notes.cpp song/clip_versions.cpp song/ses.cpp song/launcher.cpp song/engine.cpp song/measure.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_box.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/track_drag.cpp arrange/many_tracks.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/silence.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/auto_colours.cpp song/notes.cpp song/clip_versions.cpp song/ses.cpp song/launcher.cpp song/engine.cpp song/measure.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_box.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/track_drag.cpp arrange/many_tracks.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/silence.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp arrange/clip_groove.cpp
   arrange/tools.cpp arrange/quick.cpp
   arrange/master_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
@@ -334,8 +334,8 @@ target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # task NGP3: the parity list's missing commands (one file over the app's features)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp ease/again.cpp ease/screens.cpp)  # task EASE
-target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
-target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp song/stretch.cpp song/lane_carry.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp song/section_mix.cpp arrange/section_mixes.cpp)
+target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp rest/groove_window.cpp)
+target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp song/stretch.cpp song/lane_carry.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp song/section_mix.cpp arrange/section_mixes.cpp song/groove.cpp)
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
@@ -433,6 +433,13 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_clip_menu_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_clip_menu_test PRIVATE fn_core)
+  endif()
+  # grooves: read, put on, taken off, seen and heard
+  add_executable(fortuan_native_groove_test tests/groove_test.cpp)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_groove_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_groove_test PRIVATE fn_core)
   endif()
   add_executable(fortuan_native_samples_test tests/samples_test.cpp)
   target_link_libraries(fortuan_native_samples_test PRIVATE fn_core)
@@ -658,6 +665,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME midiwin COMMAND fortuan_native_midiwin_test --out ${CMAKE_BINARY_DIR}/midiwin-out)
   add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
   add_test(NAME quick COMMAND fortuan_native_quick_test --out ${CMAKE_BINARY_DIR}/quick-out)
+  add_test(NAME groove COMMAND fortuan_native_groove_test --out ${CMAKE_BINARY_DIR}/groove-out)
   add_test(NAME clip_menu COMMAND fortuan_native_clip_menu_test --out ${CMAKE_BINARY_DIR}/clip-menu-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
   add_test(NAME loud COMMAND fortuan_native_loud_test --out ${CMAKE_BINARY_DIR}/loud-out)

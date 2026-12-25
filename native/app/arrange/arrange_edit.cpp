@@ -126,6 +126,7 @@ void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   if (fClipBar) fClipBar->sync();
   if (fWarpBar) fWarpBar->sync();
   if (autoEd && ids.size() == 1 && !add) autoEd->clipPicked(ids[0]);  // the Automation editor follows the clip that is clicked
+  if (onSelection) onSelection();
 }
 
 void ArrangeScreen::refreshButtons() {
@@ -999,6 +1000,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->restore();
       after += 20;
     }
+    if (k.groove && after + 14 < end) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
     char meta[64];
     const double nb = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
     const int bars = (int)std::lround(nb);
@@ -1006,7 +1008,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     else std::snprintf(meta, sizeof meta, "%g bars", std::round(nb * 10) / 10);
     const float mw = textW(x, meta, MS);
     const float vw = end + 13 - lx;
-    if (vw > nw * 1.15f + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id)) {
+    if (vw > std::max(nw * 1.15f, k.groove ? after - lx : 0) + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id)) {
       textAt(c, x, meta, end - mw, ty - 0.5f, MS, metaInk);
       if (k.midi) {  // the page's three-key piano mark before it
         const float ix = end - mw - 13;
@@ -1056,6 +1058,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->restore();
     }
   }
+  if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, r);
   if (!k.midi) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->tool == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
   if (!k.midi && !later && body.height() >= 26 && r.width() > 60) {

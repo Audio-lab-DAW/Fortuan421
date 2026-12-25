@@ -19,6 +19,7 @@
 #include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
+#include "song/groove.h"
 #include "song/tempo.h"
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
@@ -29,6 +30,7 @@ struct RoomTest;  // song/engine.h
 struct Note {
   float s = 0, l = 0, v = 1;  // beats from the clip's start (after its offset), length in beats, velocity 0..1
   uint8_t p = 60;
+  float g = 0;  // how far the clip's groove moved it, beats
 };
 
 // an automation / envelope point: beat (song beats for lanes, clip beats for clip envelopes), value 0..1, bend
@@ -88,6 +90,8 @@ struct Clip {
   std::vector<WarpPt> warp;
   double warpSens = -1;    // the Sensitivity its hit markers were found with
   double warpGrid = 0, warpAmount = 1;  // the warp view's Quantize: its grid in beats (0 = off) and how far it pulls
+  std::shared_ptr<const Groove> groove;           // its groove (song/groove.h), null = none
+  GrooveSet grooveSet;     // how far it goes
   std::string wg;          // warped together with the clips of the same id (song/warp_group.cpp)
   double wgO = 0;          // the second of its recording that lies on the group's second 0
   bool wgRef = false;      // the reference: only its hits count
@@ -774,6 +778,16 @@ class Song {
   std::vector<ENote> clipNotes(const std::string& clipId) const;
   static std::vector<ENote> notesFrom(const fm::Value& list);  // the reverse of notesValue
   // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
+  // ---- grooves (song/groove.h): a setting of the clip, g = null takes it off. Several clips are one undo step. An audio clip
+  // needs its hit markers first (rest/groove_window.h finds them). Returns how many clips have it (or had it) now
+  struct GrooveWork { int moved = 0, left = 0; };  // notes and hits that moved, and those between the 1/16 that stay
+  int setGroove(const std::vector<std::string>& ids, const Groove* g, GrooveSet set, bool live, const char* label = "Groove", GrooveWork* work = nullptr);
+  std::vector<Groove> ownGrooves() const;          // S.grooves, by place; an empty one could not be read
+  // notes that are new in a clip with a groove follow it too; the ones that were there stay as they were put (the note editor)
+  void grooveNew(const std::string& clipId, std::vector<ENote>& ns) const;
+  static double ownStart(const ENote& n);          // where a note is without the groove (clip beats), and its velocity then
+  static double ownVel(const ENote& n);
+  static void readGroove(const fm::Value& c, Clip& x);
   bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
   std::string addMidiClip(int track, double start, double len, const char* label = "Add MIDI clip");
   // ---- the chord lane (stage 10): S.chords [{b,l,r,q}] in song beats, r = root pitch class, q = maj min dim aug sus2
@@ -854,7 +868,7 @@ class Song {
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.
   bool linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b);
   int unlinkClips(const std::vector<std::string>& ids);
-  std::vector<WarpPt> quantizedWarp(const Clip& c, std::vector<WarpPt> w, double grid, double amount) const;
+  std::vector<WarpPt> quantizedWarp(const Clip& c, std::vector<WarpPt> w, double grid, double amount, const Groove* g = nullptr) const;  // g: onto the groove, not onto the straight lines
   void followWarp(fm::Tx& t, const std::string& lead) const;
   bool fWarpEach = false;
   void shareLinked(fm::Tx& t);  // what an edit changed in a linked clip goes into its copies (song/links.cpp)

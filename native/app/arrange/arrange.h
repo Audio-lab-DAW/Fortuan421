@@ -751,6 +751,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onAutoChanged;              // a line of automation was drawn or taken away: the devices' dials look at their lanes again
+  std::function<void()> onSelection;                // other clips are selected (the Groove window follows)
+  std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -1496,6 +1498,8 @@ class ArrTimeline : public View {
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
+  float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
+  void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
   void warpLines(const song::Clip& k, const SkRect& r, double step, const std::function<void(float, int)>& f) const;
   // ---- clip_tabs.cpp: a clip's colours, and the repeat tabs and resize lines at the ends of the clip under the pointer
   static constexpr float kClipHead = 15;  // the name strip

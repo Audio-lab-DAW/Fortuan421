@@ -286,6 +286,7 @@ void PianoRoll::write(const char* label, bool live) {
   if (!S || clipId.empty()) return;
   for (PrCanvas* q : canvases()) q->written(label);
   sel.resize(notes.size(), 0);
+  if (!live) followGroove();
   // sort here the way the song does, carrying the selection
   std::vector<size_t> ord(notes.size());
   for (size_t i = 0; i < ord.size(); ++i) ord[i] = i;
