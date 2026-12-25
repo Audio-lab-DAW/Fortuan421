@@ -7,6 +7,7 @@
 
 #include "arrange/quick.h"
 #include "arrange/lane_hand.h"
+#include "arrange/live_stage.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
 #include "arrange/sections.h"
@@ -280,6 +281,35 @@ void openMelody(Screen& A) {
 At curveDot(float dx, float dy) {
   return [=](Screen& A) { const ui::PrCanvas* C = A.pianoRoll()->canvas(); const SkPoint d = C->curveDot(); return inWin(C, d.x() + dx, d.y() + dy); };
 }
+// ---- Live: a song of two parts; its Stage window under the first tracks, with their faders in sight
+void twoParts(Screen& A) {
+  song::Song* S = A.song();
+  S->addSection("Verse", 0, 8);
+  S->addSection("Chorus", 8, 8);
+  S->nameParts();
+  A.edited(false);
+}
+int partNow(Screen& A) { return A.song()->partById(A.livePlay().part()); }
+void launch(Screen& A, int part) { A.livePlay().launch(A.song()->sections[(size_t)part].id, A.beatNow()); }
+std::string knob(Screen& A, int t, const char* k) { return "t:" + A.song()->tracks[(size_t)t].id + ":" + k; }
+void onStage(Screen& A) {
+  twoParts(A);
+  A.livePlay().setOn(true, 0);
+  if (ui::LiveStage* W = ui::openStage(&A)) {
+    const SkSize w = A.window()->size();
+    W->setSize(ui::LiveStage::kMinW, ui::LiveStage::kMinH);
+    A.window()->standLayer(W, {(w.width() - ui::LiveStage::kMinW) / 2, w.height() - ui::LiveStage::kMinH - 6}, false);
+  }
+}
+// a place in one of the Stage window's views
+At stagePart(const ui::View* (*of)(const ui::LiveStage&), float fx, float fy) {
+  return [=](Screen& A) {
+    const ui::LiveStage* W = ui::stageOf(&A);
+    if (!W) return A.window()->pointerPos();
+    const ui::View* v = of(*W);
+    return inWin(v, v->bounds().width() * fx, v->bounds().height() * fy);
+  };
+}
 
 // types into the field that has the keyboard, letter by letter
 void type(Act& a, const char* t) {
@@ -291,7 +321,7 @@ At noteMark(int t, int ci) {
 void enter(Screen& A) { KeyEvent e; e.key = Key::Enter; A.window()->key(e); }
 
 bool gHeard = false;  // clip.listen: it was the only one while it was held
-const SkSize kTall{1020, 680}, kDevices{960, 520}, kWide{820, 480}, kMid{680, 400}, kSmall{560, 330};
+const SkSize kStage{980, 700}, kTall{1020, 680}, kDevices{960, 520}, kWide{820, 480}, kMid{680, 400}, kSmall{560, 330};
 constexpr uint32_t P = kPrimary;
 #if defined(__APPLE__)
 constexpr Key kDelete = Key::Backspace;  // the key that says delete on a Mac
@@ -644,6 +674,48 @@ const std::vector<Tip>& all() {
        {{P}, {0, Key::L}}, kMid, {},
        [](Act& a) { a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.3).key(Key::L, P, [](Screen& A) { const song::Clip& c = clipOf(A, kGuitar, 0); A.loopRange(c.start, c.start + c.len); }); },
        [](Screen& A) { const song::Song* s = A.song(); return s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "loop.selection"},
+      {"live.parts", "Live", "Play the parts of your song", "Live lets a part go round until you choose the next one. The number keys play the parts, each from the next bar on.",
+       {{kShift}, {0, Key::L}, {0, Key::Unknown, "then a number key"}}, kWide, twoParts,
+       [](Act& a) {
+         a.wait(0.4).key(Key::L, kShift, [](Screen& A) { A.livePlay().setOn(true, A.beatNow()); }).wait(1);
+         a.key(Key::Num1, 0, [](Screen& A) { launch(A, 0); }).wait(1.2).key(Key::Num2, 0, [](Screen& A) { launch(A, 1); }).wait(3.6);
+       },
+       [](Screen& A) { return A.livePlay().on() && A.playing() && partNow(A) == 1; }},
+      {"live.fill", "Live", "Hold a key for the Fill", "Knobs you put on the Fill jump there while you hold 0, and come back when you let go. Here it silences the drums.",
+       {{0, Key::Num0}, {0, Key::Unknown, "hold it"}}, kWide,
+       [](Screen& A) { twoParts(A); A.song()->setLiveFill({{knob(A, kDrums, "vol"), 0}}, "Fill"); A.livePlay().setOn(true, 0); launch(A, 0); },
+       [](Act& a) {
+         a.wait(1).keep(Key::Num0, 0, [](Screen& A) { A.setFill(true); }).wait(1.4).run([](Screen& A) { gHeard = A.fillOn() && is(A.volNow(A.song()->tracks[kDrums]), 0); });
+         a.let([](Screen& A) { A.setFill(false); }).wait(0.8);
+       },
+       [](Screen& A) { return std::exchange(gHeard, false) && !A.fillOn() && !is(A.volNow(A.song()->tracks[kDrums]), 0); }, "live.fill"},
+      {"live.map", "Live", "One dial for this part only", "In the Stage window press Map under a dial, then click any knob or fader. The dial moves it in that part only.",
+       {{0, Key::Unknown, "Map, then click a fader"}}, kStage, onStage,
+       [](Act& a) {
+         const At map = stagePart([](const ui::LiveStage& W) -> const ui::View* { return W.mapButton(0); }, 0.5f, 0.5f);
+         const At dial = stagePart([](const ui::LiveStage& W) -> const ui::View* { return W.dial(0); }, 0.5f, 0.4f);
+         a.click(map).wait(0.5).click(volume(kDrums, 0.5f)).wait(0.6).click(map).wait(0.3).to(dial).drag(moved(0, 70), 1.4);
+       },
+       [](Screen& A) {
+         const song::Song* S = A.song();
+         const auto m = S->partMacros(0)[0];
+         return m.to.size() == 1 && S->partMacros(1)[0].to.empty() && m.to[0].id == knob(A, kDrums, "vol") && A.mapping() < 0 && A.volNow(S->tracks[kDrums]) < S->tracks[kDrums].vol - 0.1;
+       }, "live.stage"},
+      {"live.pad", "Live", "Two knobs with one hand", "The pad in the Stage window moves what is mapped to its sides together: here the drums' volume and the vocal's pan.",
+       {{0, Key::Unknown, "drag on the pad"}}, kStage,
+       [](Screen& A) {
+         onStage(A);
+         for (auto [m, id] : {std::pair<int, std::string>{song::kPadX, knob(A, kVocal, "pan")}, {song::kPadY, knob(A, kDrums, "vol")}}) {
+           A.mapPartHand(0, m);
+           A.mapKnob(id);
+         }
+         A.mapPartHand(-1, -1);
+       },
+       [](Act& a) {
+         auto pad = [](float x, float y) { return stagePart([](const ui::LiveStage& W) -> const ui::View* { return W.pad(); }, x, y); };
+         a.to(pad(0.5f, 0.3f)).down().to(pad(0.85f, 0.8f), 1.1).to(pad(0.15f, 0.7f), 1.1).to(pad(0.2f, 0.2f), 0.9).wait(0.2).up();
+       },
+       [](Screen& A) { const auto m = A.song()->partMacros(0); return m[song::kPadX].v < 0.35 && m[song::kPadY].v > 0.65 && A.panNow(A.song()->tracks[kVocal]) < -0.2; }, "live.stage"},
       {"tool.borrow", "Tools", "Borrow a tool", "Hold a tool's key instead of tapping it: you have the tool until you let go, then the one from before.",
        {{0, Key::Num5}, {0, Key::Unknown, "hold it, and click"}}, kMid, {},
        [](Act& a) {
