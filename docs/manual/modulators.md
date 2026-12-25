@@ -162,7 +162,7 @@ A small sky with a forecast moves up to **8 controls** together. A low passes: i
 - **`Drops as notes`** writes the single drops into a new clip, in the song's key.
 
 ### 10. Web *(white)*
-Up to **16 knots** hang on elastic threads, and up to **8 controls** hang on the knots. Pull one knot and the others follow, a little later and a little less, until the web is still again.
+Up to **16 knots** hang on elastic threads, and up to **16 controls** hang on the knots. Pull one knot and the others follow, a little later and a little less, until the web is still again.
 
 - **Picture:** pull any knot with the mouse and let go. With automation recording on, the pull is recorded as one gesture and one step to undo.
 - **Presets:** twelve webs, such as **Rubber**, **Trampoline**, **Whip** and **Tall grass**. Your outputs stay as they are.
