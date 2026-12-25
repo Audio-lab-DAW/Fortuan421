@@ -144,6 +144,7 @@ void MapStereo::paint(SkCanvas* c, const Ctx& x) {
     l.ground = mapGround(x.th);
     l.scope = kScope[style];
     l.grid = grid;
+    l.plain = mono;
     fPic->set(PicView::Stereo, l);
   }
   paintAgree(c, x);
@@ -151,7 +152,7 @@ void MapStereo::paint(SkCanvas* c, const Ctx& x) {
   const SkColor col = mono && fCorr >= 0 ? kGrey : phaseColor(fCorr);
   const float cx = std::round(r.centerX());
   if (style == Shape) {
-    const float ry = r.height() / 2 - 1, cy = r.centerY(), rx = std::min(r.width() / 2 - 2, ry * 1.4f);
+    const float ry = std::min(r.height() / 2 - 1, r.width() * 0.55f), cy = r.centerY(), rx = std::min(r.width() / 2 - 2, ry * 1.4f);
     if (grid) {
       const SkPaint g = fillP(withAlpha(x.th.ink, 0.12f));
       c->drawRect(SkRect::MakeXYWH(cx, r.top(), 1, r.height()), g);
@@ -420,7 +421,7 @@ void MapLevels::paintPunch(SkCanvas* c, const Ctx& x) {
   const SkColor col = !on ? x.th.lab : ink(x, fPunch < 6 ? kBad : fPunch < 8 ? mix(kMid, kBad, (fPunch - 6) / 2) : fPunch < 11 ? mix(kGood, kMid, (fPunch - 8) / 3) : kGood);
   const float x0 = 10, e = b.right() - 10, y = std::round(kTop + (b.height() >= 88 ? 20 : 15)), big = b.height() >= 88 ? 24 : 18;
   textAt(c, x, on ? numText(fPunch) : "\u2013", x0, y, big, col, true, true);
-  textAt(c, x, "dB", x0 + textW(x, "00.0", big, true) + 5, y, 9, x.th.lab);
+  if (on) textAt(c, x, "dB", x0 + textW(x, fPunch < 9.95f ? "0.0" : "00.0", big, true) + 8, y, 9, x.th.lab);
   const float by = y + 9;
   c->drawRect(SkRect::MakeXYWH(x0, by, e - x0, 4), fillP(x.th.strip));
   if (on) c->drawRect(SkRect::MakeXYWH(x0, by, (e - x0) * std::min(1.f, fPunch / 20), 4), fillP(col));

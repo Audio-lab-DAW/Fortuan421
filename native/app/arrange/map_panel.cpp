@@ -78,7 +78,7 @@ class MapChoice : public View {
     height(14);
     fit();
   }
-  void fit() { width(5.2f * (float)fText().size() + 18); invalidate(); }
+  void fit() { const float n = (float)fText().size(); width((n < 8 ? 5.2f : 4.8f) * n + 18); invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const float s = MapChips::of(this);
     c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(3), ctlCorner(3)),
@@ -223,9 +223,9 @@ void MapChips::show(bool on) {
 bool MapChips::tick(double now) {
   const float d = fAt < 0 ? 0 : (float)(now - fAt);
   fAt = now;
-  fClear = std::clamp(fClear + (fOn ? d / 0.12f : -d / 0.25f), kRest, 1.f);
+  fClear = std::clamp(fClear + (fOn ? d / 0.12f : -d / 0.25f), fRest, 1.f);
   invalidate();
-  return fClear != (fOn ? 1.f : kRest);
+  return fClear != (fOn ? 1.f : fRest);
 }
 
 float MapChips::right() const {
@@ -341,6 +341,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     fill(fWaveV);
     fWaveV->switches = p->chips;
     fWaveV->onMenu = [this](SkPoint at) { waveMenu(at); };
+    p->onMenu = fWaveV->onMenu;
     fWaveV->onKeep = [this] { keep(); };
     choice(p->chips, [this] { return std::string(MapWave::styleName(fWaveV->style)); },
            [this] { return pick("", fWaveV->style, MapWave::kStyles, MapWave::styleName, [this](int i) { fWaveV->style = (MapWave::Style)i; sync(true); }).kids; }, "How the wave is drawn");
@@ -374,6 +375,8 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
       for (int i = 1; i < 4; ++i) {
         const float y = std::round(top + (bot - top) * (float)i / 4);
         c->drawRect(SkRect::MakeXYWH(0, y, b.width() - 1, 1), fillP(withAlpha(x.th.ink, 0.1f)));
+        const float tw = textW(x, hz[i - 1], 9, true);
+        c->drawRect(SkRect::MakeXYWH(b.width() - 8 - tw, y - 11, tw + 6, 11), fillP(withAlpha(mapGround(x.th), 0.72f)));
         textAt(c, x, hz[i - 1], b.width() - 5 - textW(x, hz[i - 1], 9, true), y - 2, 9, x.th.lab, true);
       }
     };
@@ -532,7 +535,7 @@ void ArrMapPanel::splitBy(float dx) {
   const float base[5] = {fGrow.to, 0, 0, 104, 132};
   for (int i = 0; i < 5; ++i) {
     if (fOff[i]) continue;
-    if (i == 1 || i == 2) fSize[i] = w[i] / 100;  // their shares
+    if (i == 1 || i == 2) fSize[i] = std::max(0.06f, (w[i] - least(kOrder[i])) / 100);  // their shares of what the smallest widths leave
     else if (i == a || i == b) fSize[i] = w[i] / base[i];
   }
   widths(fGrow.to);
@@ -558,13 +561,22 @@ void ArrMapPanel::rowsClearOfTab() {
   bool other = false;
   for (MapPane* p : fPanes) {
     if (p->hidden()) continue;
-    const float x0 = YGNodeLayoutGetLeft(p->node()), end = x0 + 3 + YGNodeLayoutGetWidth(p->chips->node());
-    const float y = fUnderTab > 0 && end > a && x0 < z ? low : 2;
-    const YGValue v = YGNodeStyleGetPosition(p->chips->node(), YGEdgeTop);
-    if (v.unit == YGUnitPoint && v.value == y) continue;
-    YGNodeStyleSetPosition(p->chips->node(), YGEdgeTop, y);
-    other = true;
-    if (p->id == 'W') { fWaveV->numbersY = 25 + y; fWaveV->invalidate(); }
+    // a row that would lie under the tab begins right of it, or stands lower where that leaves too little room
+    const float x0 = YGNodeLayoutGetLeft(p->node()), W = YGNodeLayoutGetWidth(p->node()), rowW = YGNodeLayoutGetWidth(p->chips->node());
+    const bool under = fUnderTab > 0 && x0 + 3 + rowW > a && x0 < z, beside = under && z - x0 + rowW + 6 < W;
+    const float left = beside ? std::max(3.f, z - x0) : 3, y = under && !beside ? low : 2;
+    if (p->id == 'O' && fSong->rowRight != left + rowW) { fSong->rowRight = left + rowW; fSong->invalidate(); }
+    const float room = panelHeight - kEdge >= 74 ? y + 16 : 0;  // the wave stands under its row
+    auto put = [&other](View* v, YGEdge e, float to) {
+      const YGValue was = YGNodeStyleGetPosition(v->node(), e);
+      if (was.unit == YGUnitPoint && was.value == to) return;
+      YGNodeStyleSetPosition(v->node(), e, to);
+      other = true;
+    };
+    put(p->chips, YGEdgeTop, y);
+    put(p->chips, YGEdgeLeft, left);
+    if (p->id == 'W') put(fWaveV, YGEdgeTop, room);
+    p->chips->setRest(room > 0 ? MapChips::kRest : 0);
   }
   if (other) relayout();
 }

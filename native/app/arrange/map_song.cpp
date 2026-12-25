@@ -116,23 +116,29 @@ void ArrOverview::drawSound(SkCanvas* c, const Geo& g) const {
   if (h < 4 || !M.cells()) return;
   const float gain = (float)masterGainOf(S);
   const int n = M.cells();
+  // What is only worked out from the clips has no true loudness: its loudest place stands at two thirds, and paler
+  float est = 0;
+  for (int i = 0; i < n; ++i) if (M.state(i) == MasterMap::Estimated) est = std::max(est, M.cell(i).ms);
+  const float lift = est > 0 ? 0.52f / (std::sqrt(est) * std::max(0.001f, gain)) : 1;
   SkPaint p;
   for (float px = kFootPad; px < W - kFootPad; px += 1) {
     const int a = (int)std::floor(beatAt(px) * MasterMap::kPerBeat), z = std::max(a + 1, (int)std::floor(beatAt(px + 1) * MasterMap::kPerBeat));
     if (a >= n) break;
     float pk = 0, ms = 0;
     int k = 0;
+    const bool guess = M.state(std::clamp(a, 0, n - 1)) == MasterMap::Estimated;
+    const float by = guess ? gain * lift : gain;
     for (int i = std::max(0, a); i < std::min(n, z); ++i, ++k) {
       const MasterMap::Cell& q = M.cell(i);
       pk = std::max({pk, q.mx, -q.mn});
       ms += q.ms;
     }
     if (!k) continue;
-    const float peak = std::min(1.f, pk * gain), body = std::min(peak > 0 ? 1.f : 0.f, std::sqrt(ms / (float)k) * gain);
+    const float peak = std::min(1.f, pk * by), body = std::min(peak > 0 ? 1.f : 0.f, std::sqrt(ms / (float)k) * by);
     if (peak < 0.004f) continue;
     p.setColor(withAlpha(kGrey, 0.24f));
     c->drawRect(SkRect::MakeLTRB(px, g.soundB - peak * h, px + 1, g.soundB), p);
-    p.setColor(mono ? kGrey : HistoryView::heatColor(std::pow(std::min(1.f, body * 1.5f), 0.7f)));
+    p.setColor(withAlpha(mono ? kGrey : HistoryView::heatColor(std::pow(std::min(1.f, body * 1.5f), 0.7f)), guess ? 0.5f : 1.f));
     c->drawRect(SkRect::MakeLTRB(px, g.soundB - std::min(1.f, body * 1.25f) * h, px + 1, g.soundB), p);
   }
 }

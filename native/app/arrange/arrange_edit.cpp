@@ -3709,7 +3709,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   a.disabled = mapRendering;
   a.run = [this] { drawMapNow(); };
   v.push_back(a);
-  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fTimeline->invalidate(); }});
+  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fOverview->drop(); fOverview->invalidate(); fTimeline->invalidate(); }});
   v.push_back({"Reset height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
   v.push_back({"-"});
   head("Reference song");

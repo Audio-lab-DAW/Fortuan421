@@ -37,6 +37,7 @@ class MapChips : public View {
   // are buttons there"), 1 near them. They mix it into their own colours: no see-through layer over a picture that moves.
   static constexpr float kRest = 0.38f;
   float strength() const { return fClear; }
+  void setRest(float v) { if (v != fRest) { fRest = v; if (!fOn) fClear = v; invalidate(); } }  // a Map too low for a row of its own: 0, the switches come over the picture when the pointer is near
   static float of(const View* chip) { return static_cast<const MapChips*>(chip->parent())->fClear; }
   float right() const;  // where its last switch on the first line ends, this view's points
   void heldBy(View* menu) { fMenu = menu; }  // a drop-down of the row is open: the row stays until it closes
@@ -46,7 +47,7 @@ class MapChips : public View {
 
  private:
   bool fOn = false;
-  float fClear = kRest;
+  float fClear = kRest, fRest = kRest;
   double fAt = -1;
   const View* fMenu = nullptr;
 };

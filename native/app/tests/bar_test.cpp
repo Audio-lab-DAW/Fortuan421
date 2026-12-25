@@ -1396,12 +1396,12 @@ int main(int argc, char** argv) {
     if (!was) { A->showMap(false); r.frames(20); }
     r.away();
   }
-  {  // the Spectrum's button in the Map's corner
+  {  // the Spectrum's button in the corner of the Map's spectrum
     const bool was = A->mapShown();
     if (!was) { A->showMap(true); r.frames(20); }
     ui::MapCorner* C = A->mapPanel()->specButton();
-    const SkRect m = A->mapPanel()->winRect(), c = C->winRect();
-    check(!C->hidden() && c.left() - m.left() < 24 && m.bottom() - c.bottom() < 12 && c.width() >= 24 && c.height() >= 18, "the Spectrum's button stands in the Map's lower left corner");
+    const SkRect m = A->mapPanel()->pane('F')->winRect(), c = C->winRect();
+    check(!C->hidden() && c.left() - m.left() < 24 && m.bottom() - c.bottom() < 12 && c.width() >= 24 && c.height() >= 18, "the Spectrum's button stands in the lower left corner of the Map's spectrum");
     const SkRect part = SkRect::MakeLTRB(m.left(), m.top(), m.left() + 260, m.bottom());
     r.away();
     r.png(out + "/map-corner-rest.png", part);

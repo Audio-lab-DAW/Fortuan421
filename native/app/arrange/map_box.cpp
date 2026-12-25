@@ -129,7 +129,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   auto at = [](float q) { return std::round(q); };
   const SkRect b = SkRect::MakeLTRB(at(v.left()), at(v.top()), at(v.right()), at(v.bottom()));
   const float w = bounds().width(), top = o.clipsA - 1, h = o.end;
-  const SkPaint dark = fillP(withAlpha(mapGround(x.th), 0.36f));
+  const SkPaint dark = fillP(withAlpha(mapGround(x.th), 0.2f));
   auto rect = [&](float l, float t, float r, float z, const SkPaint& p) { if (r > l && z > t) c->drawRect(SkRect::MakeLTRB(l, t, r, z), p); };
   rect(0, top, b.left(), h, dark);
   rect(b.right(), top, w, h, dark);
@@ -142,7 +142,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   rect(b.left(), b.top(), b.right(), b.top() + 1, line);
   rect(b.left(), b.top(), b.left() + 1, b.bottom(), line);
   rect(b.right() - 1, b.top(), b.right(), b.bottom(), line);
-  rect(b.left(), b.bottom() - 3, b.right(), b.bottom(), foot);
+  rect(b.left(), b.bottom() - (b.height() < 16 ? 2.f : 3.f), b.right(), b.bottom(), foot);
   if (g == Grab::Left) rect(b.left(), b.top(), b.left() + 2, b.bottom(), blue);
   else if (g == Grab::Right) rect(b.right() - 2, b.top(), b.right(), b.bottom(), blue);
   else if (g == Grab::Top) rect(b.left(), b.top(), b.right(), b.top() + 2, blue);

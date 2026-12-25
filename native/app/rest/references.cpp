@@ -206,10 +206,8 @@ bool lineOf(AppCore& app, ui::MapSpectrum::Ref& out) {
   const int i = r.song != S ? 0 : r.act >= 0 ? r.act : std::max(0, r.last);
   if (i >= (int)refs.size()) return false;
   const std::string path = pathOf(refs[(size_t)i]);
-  const auto it = r.files.find(path);
-  if (it == r.files.end()) {
-    static std::set<std::string> reading;
-    if (!reading.insert(path).second) return false;
+  static std::set<std::string> reading;
+  if (!r.files.count(path) && reading.insert(path).second)
     background(app, [path]() -> std::function<void()> {
       auto p = std::make_shared<files::Pcm>();
       std::string e;
@@ -220,10 +218,10 @@ bool lineOf(AppCore& app, ui::MapSpectrum::Ref& out) {
         if (ok && lineMoved()) lineMoved()();
       };
     });
-    return false;
-  }
-  if (!it->second) return false;
-  if (!it->second->hasAvg) { average(app, it->second, [] { if (lineMoved()) lineMoved()(); }); return false; }
+  const auto it = r.files.find(path);
+  if (it == r.files.end() || !it->second) return false;
+  average(app, it->second, [] { if (lineMoved()) lineMoved()(); });
+  if (!it->second->hasAvg) return false;
   out.name = std::string(refs[(size_t)i].get("name").str());
   out.db.clear();
   for (double v : it->second->avg) out.db.push_back((float)dbOf(v));

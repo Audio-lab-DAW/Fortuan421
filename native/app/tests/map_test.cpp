@@ -1,0 +1,477 @@
+// Fortuan Native: the Map (Ilja's picks of 25 Dec 2026, "Song first"). Real pointer events on the five pictures: the song's
+// picture grows with the song up to its limit, the switches inside the pictures, every look in colour and in black and
+// white, the pictures' order and widths by hand, a part by a click, the places last worked on, what comes next, the
+// reference song's line, and that everything comes back after a start.
+//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|song]      (exit 0 = every check passed)
+// --sound: a recording of the song; the pictures then show it in place of the made-up tone.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "arrange/loudness.h"
+#include "arrange/map_panel.h"
+#include "core/app_core.h"
+#include "files/audio.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+#include "song/sim_hooks.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+// `bars` bars of 4 beats in parts of 16 bars, on two tracks; the second has automation when asked for
+std::string songOf(int bars, bool automation) {
+  std::string clips, parts;
+  static constexpr const char* names[] = {"Intro", "Build", "Drop", "Break"};
+  for (int b = 0; b < bars; b += 4)
+    clips += (b ? "," : "") + ("{\"id\":\"c" + std::to_string(b) + "\",\"name\":\"Part\",\"start\":" + std::to_string(b * 4) + ",\"len\":16,\"off\":0,\"notes\":[{\"s\":0,\"l\":15,\"p\":60,\"v\":0.8}]}");
+  for (int b = 0, i = 0; b < bars; b += 16, ++i)
+    parts += (b ? "," : "") + ("{\"id\":\"s" + std::to_string(i) + "\",\"name\":\"" + names[i % 4] + "\",\"start\":" + std::to_string(b * 4) + ",\"len\":" + std::to_string(std::min(16, bars - b) * 4) + ",\"color\":\"#4cc9f0\"}");
+  std::string s = "{\"bpm\":140,\"master\":-3,\"sections\":[" + parts + "],\"tracks\":[{\"id\":\"t0\",\"name\":\"Lead\",\"kind\":\"inst\",\"color\":\"#7a8bff\",\"vol\":0.8,\"pan\":0,\"inst\":{\"preset\":\"saw\"},\"fx\":[],\"sends\":{},\"lanes\":[],\"clips\":[" + clips +
+                  "]},{\"id\":\"t1\",\"name\":\"Bass\",\"kind\":\"inst\",\"color\":\"#3ecf8e\",\"vol\":0.8,\"pan\":0,\"inst\":{\"preset\":\"saw\"},\"fx\":[],\"sends\":{},\"lanes\":[],\"clips\":[]}]";
+  if (automation) s += ",\"pauto\":{\"t:t0:vol\":[{\"b\":0,\"v\":0.2},{\"b\":" + std::to_string(bars * 4) + ",\"v\":0.9}]}";
+  return s + "}";
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string only, out = "map-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab", sound;
+  float K = 1;
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (std::string(argv[i]) == "--out") out = argv[i + 1];
+    if (std::string(argv[i]) == "--song") song = argv[i + 1];
+    if (std::string(argv[i]) == "--sound") sound = argv[i + 1];
+    if (std::string(argv[i]) == "--only") only = argv[i + 1];
+    if (std::string(argv[i]) == "--scale") K = (float)std::atof(argv[i + 1]);
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1500, H = 950;
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(int(W * K), int(H * K), SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto frame = [&](double dt = 1 / 60.0) {
+    now += dt;
+    if (!app.needsFrame(now)) return false;
+    app.draw(surf->getCanvas(), int(W * K), int(H * K), K, now);
+    app.frameDone({2.0, -1, dt * 1000});
+    return true;
+  };
+  auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+
+  // the recording in place of the made-up tone
+  files::Pcm rec;
+  std::string err;
+  if (!sound.empty() && files::readAudio(sound, rec, err)) {
+    song::setSimMaster([&rec, at = 0.0, lu = std::vector<double>(3, 0.0)](double t, song::Meter& m) mutable {
+      if (t < at || t - at > 0.5) at = std::max(0.0, t - 1 / 30.0);
+      const size_t a = (size_t)(at * rec.sr), b = std::min(rec.frames(), (size_t)(t * rec.sr));
+      at = t;
+      m.pcm.clear();
+      m.rate = rec.sr;
+      m.l = m.r = 0;
+      double e = 0, lr = 0, ll = 0, rr = 0;
+      for (size_t i = a; i < b; ++i) {
+        const float l = rec.L[i], r = rec.R.empty() ? l : rec.R[i];
+        m.pcm.push_back((int16_t)std::lround(std::clamp(l, -1.f, 1.f) * 32767));
+        m.pcm.push_back((int16_t)std::lround(std::clamp(r, -1.f, 1.f) * 32767));
+        m.l = std::max(m.l, std::fabs(l));
+        m.r = std::max(m.r, std::fabs(r));
+        ll += l * l; rr += r * r; lr += l * r;
+      }
+      if (b <= a) return;
+      const double n = double(b - a);
+      e = (ll + rr) / n;
+      m.corr = (float)(lr / std::max(1e-9, std::sqrt(ll * rr)));
+      m.rms = (float)std::sqrt(std::max(ll, rr) / n);
+      for (int k = 0; k < 3; ++k) lu[(size_t)k] += (e - lu[(size_t)k]) * std::min(1.0, n / rec.sr / (k == 0 ? 0.2 : k == 1 ? 1.5 : 6));
+      auto db = [](double v) { return (float)(-0.7 + 10 * std::log10(std::max(1e-7, v))); };
+      m.lufsM = db(lu[0]); m.lufsS = db(lu[1]); m.lufsI = db(lu[2]);
+      m.tp = std::max(m.l, m.r);
+      m.tpMax = std::max(m.tpMax, m.tp);
+      m.scope.assign(512, 0);
+      const float peak = std::max(1e-4f, std::max(m.l, m.r));
+      for (size_t i = 0; i < 256 && b >= 256 + i; ++i) {
+        m.scope[2 * i] = (int8_t)std::lround(127 * std::clamp(rec.L[b - 256 + i] / peak, -1.f, 1.f));
+        m.scope[2 * i + 1] = (int8_t)std::lround(127 * std::clamp((rec.R.empty() ? rec.L : rec.R)[b - 256 + i] / peak, -1.f, 1.f));
+      }
+    });
+  }
+
+  settle(0.2);
+  check(app.openSong(song), "the song opens");
+  settle(0.6);
+  ui::ArrangeScreen* A = app.arrangement();
+  ui::ArrMapPanel* M = A->mapPanel();
+  ui::ArrOverview* O = A->overview();
+  if (M->hidden()) A->toggleMap();
+  auto shot = [&](const std::string& n) {  // the Map alone
+    const SkRect r = M->winRect();
+    const SkIRect q = SkRect::MakeLTRB(r.left() * K, (r.top() - 14) * K, r.right() * K, r.bottom() * K).roundOut();
+    SkPixmap pm, part;
+    SkFILEWStream f((out + "/" + n + ".png").c_str());
+    if (surf->peekPixels(&pm) && pm.extractSubset(&part, q)) SkPngEncoder::Encode(&f, part, {});
+  };
+  auto ptr = [&](PointerEvent::Kind k, SkPoint p, int button = 0, int clicks = 1) { app.pointer({k, p.x(), p.y(), button, clicks, 0}); };
+  auto click = [&](SkPoint p, int button = 0, int clicks = 1) { ptr(PointerEvent::Move, p); ptr(PointerEvent::Down, p, button, clicks); ptr(PointerEvent::Up, p, button, clicks); };
+  auto drag = [&](SkPoint a, SkPoint b) {
+    ptr(PointerEvent::Move, a);
+    ptr(PointerEvent::Down, a);
+    for (int i = 1; i <= 12; ++i) { ptr(PointerEvent::Move, {a.x() + (b.x() - a.x()) * (float)i / 12, a.y() + (b.y() - a.y()) * (float)i / 12}); frame(); frame(); if (getenv("DBG")) std::printf("  %g %s\n", M->pane('W')->winRect().width(), M->state().c_str()); }
+    ptr(PointerEvent::Up, b);
+    settle(0.3);
+  };
+  auto mid = [](const ui::View* v) { return SkPoint{v->winRect().centerX(), v->winRect().centerY()}; };
+  auto away = [&] { ptr(PointerEvent::Move, {700, 300}); };
+  auto play = [&](bool on) { if (A->playing() != on) app.key({true, false, Key::Space, 0}); };
+  // how many of a picture's points are clearly coloured, 0..1
+  auto colour = [&](char id) {
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    const SkRect r = M->pane(id)->winRect();
+    int n = 0, all = 0;
+    for (int y = int((r.top() + 20) * K); y < int(r.bottom() * K); ++y)
+      for (int x = int((r.left() + 2) * K); x < int((r.right() - 3) * K); ++x, ++all) {
+        const SkColor c = pm.getColor(x, y);
+        const int hi = std::max({(int)SkColorGetR(c), (int)SkColorGetG(c), (int)SkColorGetB(c)}), lo = std::min({(int)SkColorGetR(c), (int)SkColorGetG(c), (int)SkColorGetB(c)});
+        n += hi - lo > 60;
+      }
+    return all ? n / (double)all : 0.0;
+  };
+  auto part = [&](const char* name) { return only.empty() || only == name; };
+  const std::string usual = M->state();
+  std::printf("the usual state: %s\n", usual.c_str());
+  song::setSimMeters(true);
+  if (rec.frames()) {
+    A->master.update(*A->song());
+    A->master.measured(ui::MasterMap::analyse(sound, A->song()->tempo, A->song()->bpm, A->master.cells(), 1));
+    O->drop();
+  }
+
+  if (part("looks")) {  // the usual look: every picture is there, in Ilja's order, with its look in colour
+    check(M->order() == "OWFSL", "the song first, then the wave, the spectrum, the stereo picture and the levels");
+    check(M->wave()->style == ui::MapWave::Double && M->spectrum()->style == ui::MapSpectrum::Range && O->clipsOn && O->soundOn && O->autoOn && !M->refLine,
+          "the usual looks: double heat, the range in many colours, clips and sound with the automation, no reference line");
+    float x = -1;
+    bool sorted = true;
+    for (char k : M->order()) { const SkRect r = M->pane(k)->winRect(); sorted = sorted && r.left() >= x && r.width() >= 60; x = r.right() - 1; }
+    check(sorted && std::fabs(x + 1 - M->winRect().right()) < 2, "the pictures stand beside each other and fill the Map");
+    A->locate(320);
+    away();
+    play(true);
+    settle(4);
+    shot("usual");
+    ptr(PointerEvent::Move, {M->pane('W')->winRect().centerX(), M->winRect().top() + 20});
+    settle(0.4);
+    shot("usual-pointer");
+    for (char k : std::string("WFSL")) check(colour(k) > 0.005, std::string(M->pane(k)->name()) + " is in colour (" + std::to_string(colour(k)) + ")");
+  }
+
+  if (part("looks")) {  // every look draws, in colour and in black and white
+    away();
+    auto grey = [&](bool on) { for (const char* k = ui::ArrMapPanel::kOrder; *k; ++k) M->setGrey(*k, on); settle(0.4); };
+    for (int i = 0; i < ui::MapWave::kStyles; ++i) {
+      M->wave()->style = (ui::MapWave::Style)i;
+      if (i < ui::MapSpectrum::kStyles) M->spectrum()->style = (ui::MapSpectrum::Style)i;
+      M->stereo()->style = (ui::MapStereo::Style)i;
+      if (i < ui::MapLevels::kStyles) M->levels()->style = (ui::MapLevels::Style)i;
+      M->sync(false);
+      settle(2.5);
+      shot("look-" + std::to_string(i));
+      const double w = colour('W'), f = colour('F'), s = colour('S'), l = colour('L');
+      grey(true);
+      settle(0.6);
+      if (i < 2) shot("grey-" + std::to_string(i));
+      const double gw = colour('W'), gf = colour('F'), gs = colour('S'), gl = colour('L');
+      check(gw < 0.002 && gf < 0.002 && gs < 0.002 && gl < 0.002, "looks " + std::to_string(i) + " in black and white have no colour (" + std::to_string(gw) + " " + std::to_string(gf) + " " + std::to_string(gs) + " " + std::to_string(gl) + ")");
+      grey(false);
+      check(w > 0.001 && f > 0.001 && s > 0.001 && l > 0.001, "and in colour they have (" + std::to_string(w) + " " + std::to_string(f) + " " + std::to_string(s) + " " + std::to_string(l) + ")");
+    }
+    for (int i = 5; i < ui::MapStereo::kStyles; ++i) {
+      M->stereo()->style = (ui::MapStereo::Style)i;
+      M->sync(false);
+      settle(2.5);
+      shot("stereo-" + std::to_string(i));
+      check(colour('S') > 0.001, std::string("Stereo: ") + ui::MapStereo::styleName(i) + " is in colour");
+    }
+    M->applyState(usual);
+    settle(0.5);
+  }
+
+  if (part("looks")) {  // low and tall
+    for (float h : {60.f, 200.f}) {
+      M->setPanelHeight(h);
+      settle(1.5);
+      shot("height-" + std::to_string((int)h));
+    }
+    M->setPanelHeight(ui::ArrMapPanel::kNormalH);
+    settle(0.3);
+  }
+
+  if (part("hands")) {  // the switches inside the pictures
+    auto chip = [&](int row, int i) { return M->chipRows()[(size_t)row]->children()[(size_t)i].get(); };  // 0 = the dots
+    play(false);
+    settle(0.5);
+    click(mid(chip(0, 1)));
+    settle(0.3);
+    check(!O->clipsOn && O->soundOn, "Clips off: only the sound");
+    shot("song-sound");
+    click(mid(chip(0, 2)));
+    settle(0.3);
+    check(O->clipsOn && !O->soundOn, "Sound off too: the clips come back, one of the two always stays");
+    shot("song-clips");
+    click(mid(chip(0, 2)));
+    settle(0.3);
+    check(O->clipsOn && O->soundOn, "and both again");
+    for (int row = 1; row < 5; ++row) {  // the drop-down of looks
+      const std::string was = M->state();
+      click(mid(chip(row, 1)));
+      settle(0.4);
+      check(M->chipRows()[(size_t)row]->held(), "a click on the look of picture " + std::to_string(row) + " opens its list");
+      if (row == 1) shot("wave-list");
+      app.key({true, false, Key::Down, 0});
+      app.key({true, false, Key::Down, 0});
+      app.key({true, false, Key::Enter, 0});
+      settle(0.4);
+      if (app.ui().topLayer()) app.ui().closeLayersAbove(nullptr);
+      check(M->state() != was, "and another look is taken with the keys");
+      M->applyState(usual);
+      settle(0.2);
+    }
+    for (auto* row : M->chipRows())
+      for (size_t i = 0; i < row->children().size(); ++i) {
+        const SkRect r = row->children()[i]->winRect(), p = row->parent()->winRect();
+        if (!row->children()[i]->hidden()) check(r.left() >= p.left() && r.right() <= p.right() + 0.5f, "switch " + std::to_string(i) + " of " + row->parent()->describe() + " is inside its picture");
+      }
+  }
+
+  if (part("hands")) {  // the pictures move: by their dots, and by themselves where a press has no other use
+    drag(mid(M->chipRows()[0]->children()[0].get()), {M->pane('W')->winRect().centerX() + 40, M->winRect().centerY()});
+    check(M->order() == "WOFSL", "the song dragged by its dots past the wave (" + M->order() + ")");
+    drag({M->pane('L')->winRect().centerX(), M->winRect().bottom() - 30}, {M->pane('S')->winRect().left() + 10, M->winRect().bottom() - 30});
+    check(M->order() == "WOFLS", "the levels dragged by themselves (" + M->order() + ")");
+    const std::string o = M->order();
+    drag({M->pane('W')->winRect().centerX(), M->winRect().bottom() - 30}, {M->pane('F')->winRect().centerX(), M->winRect().bottom() - 30});
+    check(M->order() == o, "a drag in the wave moves the wave, not the picture");
+    drag({M->pane('O')->winRect().centerX(), M->winRect().bottom() - 30}, {M->pane('F')->winRect().centerX(), M->winRect().bottom() - 30});
+    check(M->order() == o, "nor does a drag in the song");
+    shot("moved");
+    M->setOrder(ui::ArrMapPanel::kOrder);
+    settle(0.3);
+    // the line between two pictures
+    const float w0 = M->pane('W')->winRect().width(), f0 = M->pane('F')->winRect().width(), o0 = M->pane('O')->winRect().width();
+    const float x = M->pane('W')->winRect().right() - 1, y = M->winRect().centerY() + 10;
+    drag({x, y}, {x - 60, y});
+    const float w1 = M->pane('W')->winRect().width(), f1 = M->pane('F')->winRect().width();
+    check(std::fabs(w1 - w0 + 60) < 3 && std::fabs(f1 - f0 - 60) < 3 && std::fabs(M->pane('O')->winRect().width() - o0) < 2, "the line between the wave and the spectrum sizes the two (" + std::to_string(w1 - w0) + " " + std::to_string(f1 - f0) + ")");
+    drag({M->pane('O')->winRect().right() - 1, y}, {M->pane('O')->winRect().right() - 81, y});
+    check(std::fabs(M->pane('O')->winRect().width() - o0 + 80) < 3, "and the one beside the song sizes the song (" + std::to_string(M->pane('O')->winRect().width() - o0) + ")");
+    const std::string kept = M->state();
+    M->applyState(usual);
+    M->applyState(kept);
+    check(M->state() == kept, "the widths are kept");
+    M->normalSizes();
+    M->applyState(usual);
+    settle(0.3);
+    check(std::fabs(M->pane('O')->winRect().width() - o0) < 2 && std::fabs(M->pane('W')->winRect().width() - w0) < 2, "Normal widths brings them back");
+    // pictures left out
+    M->show('F', false);
+    M->show('S', false);
+    settle(0.3);
+    shot("two-out");
+    check(M->pane('F')->hidden() && M->pane('W')->winRect().width() > w0 + 100, "a picture left out gives its room to the wave");
+    M->show('W', false);
+    settle(0.3);
+    shot("song-levels");
+    M->show('L', false);
+    M->show('O', false);
+    check(M->shows('O') || M->shows('L'), "the last picture stays");
+    M->applyState(usual);
+    settle(0.3);
+    // black and white alone, by the menu
+    ptr(PointerEvent::Down, {M->pane('L')->winRect().centerX(), M->winRect().bottom() - 30}, 1);
+    ptr(PointerEvent::Up, {M->pane('L')->winRect().centerX(), M->winRect().bottom() - 30}, 1);
+    settle(0.3);
+    ui::View* menu = app.ui().topLayer();
+    check(menu != nullptr, "a right-click on the levels opens their menu");
+    app.key({true, false, Key::Escape, 0});
+    settle(0.3);
+  }
+
+  if (part("hands")) {  // a part by its name; where last worked; the large views
+    const auto& parts = A->song()->sections;
+    check(!parts.empty(), "the song has parts");
+    if (parts.size() > 2) {
+      const auto& p = parts[2];
+      const SkRect r = O->winRect();
+      const ui::ArrOverview::Geo g = O->geo();
+      const float px = r.left() + 6 + (r.width() - 12) * float((p.start + p.len / 2) / A->song()->allEnd);
+      click({px, r.top() + g.row + g.names / 2});
+      settle(0.6);
+      const double a = A->view().x0, b = a + A->timelineWidth() / A->view().ppb;
+      check(a <= p.start + 0.1 && b >= p.start + p.len - 0.1 && b - a < p.len * 1.6, "a click on " + p.name + " shows that part (" + std::to_string(a) + " to " + std::to_string(b) + ")");
+      shot("part");
+      click({px, r.top() + g.row + g.names / 2}, 0, 2);
+      settle(0.2);
+      check(A->playing() && std::fabs(A->beatNow() - p.start) < 2, "a double-click plays from it");
+      play(false);
+    }
+    O->editedAt(100);
+    O->editedAt(300);
+    O->editedAt(303);
+    O->editedAt(500);
+    O->editedAt(200);
+    check(O->recent().size() == 3 && O->recent()[0] == 303 && O->recent()[2] == 200, "the last three places worked on are remembered, one mark a place");
+    O->invalidate();
+    settle(0.2);
+    shot("worked");
+    click({M->pane('F')->winRect().centerX(), M->winRect().centerY() + 10}, 0, 2);
+    settle(0.4);
+    check(A->analysers.isOpen(), "a double-click on the spectrum opens the large one");
+    A->toggleSpectrum();
+    settle(0.4);
+  }
+
+  if (part("song")) {  // the reference song's line
+    A->song()->setSongKey("refs", fm::makeArr({}));
+    const std::string file = sound.empty() ? out + "/ref.wav" : sound;
+    if (sound.empty()) {
+      files::Pcm p;
+      for (int i = 0; i < 48000 * 6; ++i) { const float v = 0.2f * (float)std::sin(i * 0.05) + 0.1f * (float)std::sin(i * 0.4); p.L.push_back(v); p.R.push_back(v); }
+      check(files::writeAudio(file, p, {}, err), "a reference is written");
+    }
+    fm::Value j;
+    fm::json::read("[{\"name\":\"Night drive\",\"path\":\"" + file + "\",\"lufs\":-10}]", j, err);
+    A->song()->setSongKey("refs", j);
+    app.frame().cmds.run("ref.line");
+    check(M->refLine, "the command switches the reference's line on");
+    for (int i = 0; i < 400 && !M->spectrum()->refShown(); ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); frame(); }
+    check(M->spectrum()->refShown(), "and the line is there once the file is read");
+    A->locate(400);
+    play(true);
+    away();
+    settle(3);
+    if (getenv("DBG")) for (char k : std::string("OWFSL")) std::printf("%c split hot %d\n", k, M->pane(k)->split->hovered());
+    shot("reference");
+    check(M->state().find("ref:1") != std::string::npos, "it is kept");
+    app.frame().cmds.run("ref.line");
+    check(!M->refLine && !M->spectrum()->refShown(), "and off again");
+    play(false);
+    settle(0.4);
+  }
+
+  if (part("song")) {  // at rest nothing is drawn
+    away();
+    settle(8);
+    int n = 0;
+    for (int i = 0; i < 60; ++i) n += frame();
+    check(n == 0, "stopped, the Map draws nothing (" + std::to_string(n) + ")");
+  }
+
+  if (part("song")) {  // the choices of an earlier version, and a broken text
+    M->applyState("1 111 1110 11111 1 2 2.0000");
+    check(M->wave()->zoom == 2 && M->wave()->place == ui::MapWave::Middle && M->wave()->style == ui::MapWave::Double, "an earlier version's text keeps the zoom and the place; the look is the new one");
+    M->applyState(usual);
+    M->applyState("nonsense");
+    M->applyState("2 order:OOOOO wave:99,99,1 stereo:-4,1 size:nan,0,1,1,1");
+    check(M->order().size() == 5 && M->wave()->style < ui::MapWave::kStyles && M->stereo()->style < ui::MapStereo::kStyles, "a broken text does no harm (" + M->state() + ")");
+    M->applyState(usual);
+    check(M->state() == usual, "every choice comes back");
+  }
+
+  if (part("song")) {  // the song's picture is as wide as the song is long
+    auto width = [&](int bars, bool automation, const std::string& name) {
+      const std::string f = out + "/" + name + ".421";
+      song::Song made;
+      fm::Value v;
+      fm::json::read(songOf(bars, automation), v, err);
+      made.openValue(v, name);
+      check(made.save(f, err) && app.openSong(f), "a song of " + std::to_string(bars) + " bars opens " + err);
+      settle(0.6);
+      A->locate(16);
+      settle(0.3);
+      shot(name);
+      return M->pane('O')->winRect().width();
+    };
+    const float a = width(8, false, "short"), b = width(64, true, "middle"), c = width(100, true, "longer"), d = width(400, true, "long"), e = width(2000, true, "endless");
+    std::printf("widths: %g %g %g %g %g of %g\n", a, b, c, d, e, M->winRect().width());
+    check(a < b - 60 && b < c - 60 && c < d, "the longer the song, the wider its picture");
+    check(d <= M->winRect().width() * 0.47f && std::fabs(d - e) < 1, "up to a limit that leaves room for the others");
+    for (char k : std::string("WFSL")) check(M->pane(k)->winRect().width() >= 100, std::string(M->pane(k)->name()) + " keeps its room beside the longest song");
+    check(app.openSong(out + "/middle.421"), "back to the 64 bars");
+    settle(0.6);
+    A->locate(16);
+    settle(0.3);
+    check(O->next() == "Build in 12 bars", "it says what comes next (" + O->next() + ")");
+    const float end = O->geo().end;
+    click(mid(M->chipRows()[0]->children()[3].get()));
+    settle(0.3);
+    check(!O->autoOn && O->geo().end > end + 8, "Auto off: the automation's strip gives its room to the song");
+    click(mid(M->chipRows()[0]->children()[3].get()));
+    settle(0.3);
+    check(O->geo().end == end, "and on again");
+    A->locate(62);
+    settle(0.3);
+    check(O->next() == "Build in 1 bar", "and counts down (" + O->next() + ")");
+    A->locate(200);
+    settle(0.3);
+    check(O->next() == "Ends in 14 bars", "and where it ends (" + O->next() + ")");
+    song::Song* S = A->song();
+    int t = -1, q = -1;
+    check(S->findClip("c60", t, q), "the last clip is there");
+    A->sel = {"c60"};
+    S->moveClips({{"c60", 400}}, false, false);
+    A->edited(true);
+    frame();
+    const float w0 = M->pane('O')->winRect().width();
+    settle(0.1);
+    const float w1 = M->pane('O')->winRect().width();
+    settle(0.6);
+    const float w2 = M->pane('O')->winRect().width();
+    check(w0 < w2 - 60 && w1 > w0 && w1 < w2, "the picture grows while the song gets longer, smoothly (" + std::to_string(w0) + " " + std::to_string(w1) + " " + std::to_string(w2) + ")");
+    check(!O->recent().empty(), "and the place is marked as worked on");
+  }
+
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

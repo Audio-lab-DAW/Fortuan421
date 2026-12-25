@@ -294,9 +294,12 @@ void MapWave::drawColumn(SkCanvas* c, int64_t k, double cpp, float x0, float h) 
   auto yB = [&](const Col& v) { return mid - std::max(-1.f, v.mn) * A; };
   const float t = yT(q), b = yB(q);
   if (style == Outline) {
-    const float pt = p.has ? yT(p) : t, pb = p.has ? yB(p) : b;
-    rect(std::min(t, pt) - w / 2, std::max(t, pt) + w / 2, col);
-    rect(std::min(b, pb) - w / 2, std::max(b, pb) + w / 2, col);
+    // the edge of the average level: the peaks of a loud song would only draw a frame
+    auto up = [&](const Col& v) { return std::round(std::min(1.f, v.rms * 1.24f) * A); };
+    const float u = up(q), v = p.has ? up(p) : u, lo = std::min(u, v), hi = std::max(u, v);
+    const SkColor k = mono ? 0xffe8ecf4 : heat(calm(&Col::rms) * 1.5f);
+    rect(mid - hi - w, mid - lo + w * 0.5f, k);
+    rect(mid + lo - w * 0.5f, mid + hi + w, k);
   } else if (cpp < 1.2) {  // one curve
     auto y = [&](const Col& v) { return mid - std::clamp(v.mid, -1.f, 1.f) * A; };
     const float y1 = y(q), y0 = p.has ? y(p) : y1;
@@ -417,11 +420,6 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
     if (hx >= -2 && hx <= b.width() + 2) c->drawRect(SkRect::MakeXYWH(hx, 0, std::max(1.f, px), b.height()), fillP(withAlpha(0xffffffff, 0.9f)));
   }
   if (b.height() >= 34) {
-    const double sec = b.width() / (90 * zoom);
-    char t[32];
-    std::snprintf(t, sizeof t, sec < 1 ? "%.2f s" : sec < 10 ? "%.1f s" : "%.0f s", sec);
-    const float tw = utf8::width(f, t);
-    utf8::draw(c, t, b.width() - tw - 4, b.height() - 4, f, fillP(SkColorSetARGB(102, 255, 255, 255)));
     if (!fLive && fSongT.chunks.empty()) {
       const char* e = "Play the song to draw its wave";
       SkFont g = f;
