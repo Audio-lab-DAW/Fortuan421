@@ -1383,11 +1383,14 @@ int main(int argc, char** argv) {
       for (int q = 0; q < al::canvas::H; ++q) if (al::canvas::levelOf(one.at(256, q)) > best) best = al::canvas::levelOf(one.at(256, q)), row = q;
       check(std::abs(row - 96) <= 2, "canvas: it is where the pointer went, row " + std::to_string(row));
       png("app-canvas-line.png");
-      check(S->undo(), "canvas: undo");
+      check(app->arrangement()->undo(), "canvas: undo");
       settle(0.3);
-      check(text("pic") == "@empty", "canvas: one stroke is one step back");
-      check(level() < 1e-3f, "canvas: and it is silent again");
-      check(S->redo(), "canvas: redo");
+      check(text("pic") == "@empty", "canvas: one stroke is one step back, also with a rest in it");
+      for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02);
+      settle(0.3);
+      const float after = level();
+      check(after < 1e-3f, "canvas: and it is silent again (" + std::to_string(after) + ")");
+      check(app->arrangement()->redo(), "canvas: redo");
       settle(0.3);
       check(filled(sheet()) == filled(one), "canvas: the stroke is there again");
       // Wipe, a button under the sheet; Shift does the same for one stroke
@@ -1436,7 +1439,7 @@ int main(int argc, char** argv) {
       for (auto& t : *dev::instPic("canvs")->tools) if (t.id == "clr") clr = &t;
       check(clr != nullptr, "canvas: there is a Clear");
       app->devicesDock()->chain()->panel("inst")->runTool("clr");
-      settle(0.3);
+      settle(0.6);
       check(filled(sheet()) == 0, "canvas: Clear empties the sheet");
       app->filesDropped({out + "/canvas-tone.wav"}, at(.5f, .5f).x(), at(.5f, .5f).y());
       for (int i = 0; i < 100 && text("buf").empty(); ++i) settle(0.05);

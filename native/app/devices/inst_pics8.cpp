@@ -193,7 +193,7 @@ bool sheetTap(const DeviceDef&, DeviceState&, SkSize z, SkPoint p, std::vector<s
 bool onSheet(SkSize z, SkPoint p) { return Paper(z).sheet().contains(p.x(), p.y()); }
 
 // ---- a stroke
-struct Stroke { cv::Sheet sheet; SkPoint last{0, 0}; double told = 0; bool on = false; };
+struct Stroke { cv::Sheet sheet; SkPoint last{0, 0}; double told = 0, seen = 0; bool on = false; };
 Stroke& now() { static Stroke s; return s; }
 double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -229,6 +229,7 @@ bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std:
   const Paper P(z);
   if (phase == 0) { S.sheet = drawn(textOf(s)).sheet; S.last = p; S.on = true; S.told = 0; }
   if (!S.on) return false;
+  S.seen = clockNow();
   if (phase < 2) {
     const Hand& B = hand();
     cv::Brush b;
@@ -251,6 +252,8 @@ bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std:
   keys.push_back("pic");
   return true;
 }
+
+bool sheetHeld() { return now().on && clockNow() - now().seen < 20; }  // (a panel that went away under the hand never lets go)
 
 void addPics8(std::map<std::string, InstPic>& o) {
   InstPic& q = o["canvs"];

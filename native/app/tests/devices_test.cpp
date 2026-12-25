@@ -459,6 +459,20 @@ static void touchPictures(const std::string& out) {
         const int at = handleAt(now, {h->x, y});
         // two points can lie on each other (a pulse with no edge); the mouse then takes one of them
         if (at < 0 || now[at].id != h->id) { check(at >= 0, tag + ": " + h->id + " can be reached"); continue; }
+        if (h->view) {  // a brush: it moves, and the song hears nothing of it
+          const SkPoint a{b.left() + h->x, b.top() + y};
+          const std::string id = h->id;
+          const float x0 = h->x;
+          float away = 0;
+          sent.clear();
+          for (float dx : {-24.f, 24.f}) {
+            r.drag(a, {a.x() + dx, a.y()});
+            r.frame();
+            for (auto& q : pv->handles()) if (q.id == id) away = std::max(away, std::abs(q.x - x0));
+          }
+          check(away > 2 && sent.empty(), tag + ": " + id + " moves and is no part of the song");
+          continue;
+        }
         bool moved = false, told = true;
         auto t0 = std::chrono::steady_clock::now();
         int frames = 0;

@@ -115,6 +115,7 @@ void addPics7(std::map<std::string, InstPic>& o);  // the creative instruments o
 void addPics8(std::map<std::string, InstPic>& o);  // and Canvas (inst_pics8.cpp)
 // a stroke on Canvas's sheet: 0 the press, 1 on, 2 let go; wipe = Shift. true: the engine hears of it now (keys: what)
 bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std::vector<std::string>& keys);
+bool sheetHeld();  // a stroke is under way: the song gets it as one step, however long the hand rests in it
 sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 40 Hz to 16 kHz bottom to top (Emit's; inst_pics3.cpp); null: no such sound
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);

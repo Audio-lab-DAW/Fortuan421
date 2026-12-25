@@ -1970,7 +1970,7 @@ void DevicesDock::later() {  // rebuild after the click that asked returns (the 
 }
 void DevicesDock::wake(double t) {
   if (fPending.on) {
-    if (fFlushAt < 0) fFlushAt = t + 0.3;
+    if (fFlushAt < 0 || (fPending.key == "inst" && sheetHeld())) fFlushAt = t + 0.3;
     if (t >= fFlushAt - 1e-6) flush();
     else wakeAt(fFlushAt);
   }
