@@ -481,6 +481,26 @@ int main(int argc, char** argv) {
     P.set("audio.buffer", Json(std::to_string(n)));
     check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == n; }) && live["audio.buffer"].hint().rfind("Samples;", 0) == 0, "Buffer: the card runs with " + std::to_string(n));
   }
+  {  // 8192 samples last 170 ms: between two buffers the playhead glides on, also round a loop
+    song::Engine& e = r.app->arrangement()->engine();
+    e.setLoop(true, 0, 2);
+    r.app->arrangement()->play(0);
+    r.run(1);
+    double was = e.beat(r.now()), at = r.now(), still = 0, longest = 0, over = 0;
+    r.until(2.5, [&] {
+      const double b = e.beat(r.now()), t = r.now();
+      still = b == was ? still + t - at : 0;
+      longest = std::max(longest, still);
+      over = std::max(over, b);
+      was = b; at = t;
+      return false;
+    });
+    r.app->arrangement()->stop();
+    e.setLoop(false, 0, 0);
+    char say[120];
+    std::snprintf(say, sizeof say, "Buffer of 8192: the playhead glides on (still for %.0f ms at most), inside the loop (up to beat %.2f)", longest * 1000, over);
+    check(longest < 0.06 && over > 1.5 && over <= 2.001, say);
+  }
   P.set("audio.buffer", Json("128"));
   // another program changes the rate: set back; when it insists, followed; with the switch off, followed at once
   r.run(2.2);
