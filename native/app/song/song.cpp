@@ -22,6 +22,7 @@
 #include <fstream>
 
 #include "devices/cast.h"
+#include "devices/note_lengths.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -172,7 +173,7 @@ std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {

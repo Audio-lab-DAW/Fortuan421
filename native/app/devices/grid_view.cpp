@@ -8,6 +8,7 @@
 
 #include "arrange/frame_bars.h"
 #include "devices/inst_pics_kit.h"
+#include "devices/note_lengths.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
@@ -432,7 +433,7 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
     const Hit h = at(w);
     if (e.button == 1) {
       const SkPoint win{here.left() + p.x(), here.top() + p.y()};
-      if (h.mod >= 0) moduleMenu(h.mod, win);
+      if (h.mod >= 0) moduleMenu(h.mod, win, h.ctl);
       else addMenu(win, true, {std::max(0.f, std::floor(w.x() / kCell)), std::max(0.f, std::floor(w.y() / kCell))});
       return true;
     }
@@ -576,7 +577,7 @@ bool GridView::scroll(const ScrollEvent& e, SkPoint p) {
   return true;
 }
 
-void GridView::moduleMenu(int m, SkPoint win) {
+void GridView::moduleMenu(int m, SkPoint win, int ctl) {
   const Patch& p = patch();
   const std::string id = p.mods[m].id;
   fSel = id;
@@ -585,6 +586,18 @@ void GridView::moduleMenu(int m, SkPoint win) {
   ui::MenuItem head{kind(p.mods[m].type)->name, {}};
   head.head = true;
   items.push_back(head);
+  const std::vector<Ctl> ctls = layout(p.mods[m], *kind(p.mods[m].type)).ctls;
+  if (ctl >= 0 && ctl < (int)ctls.size() && ctls[ctl].what != Ctl::Opt) {  // on a time or a rate: the number of a note length, once
+    const ParamDef q = ctls[ctl].k->p;
+    ui::MenuItem note = noteMenu(q, 0, [this, id, q](double beats) {
+      Patch g = patch();
+      const int i = g.find(id);
+      if (i < 0) return;
+      g.set(i, q.k, Value::num(noteValue(q, beats, picTempo())));
+      edit(g, "gk:" + std::to_string(i) + ":" + q.k);
+    }, nullptr);
+    if (!note.label.empty()) items.push_back(std::move(note));
+  }
   items.push_back({"Duplicate", [this, id] {
     Patch q = patch();
     const int i = q.find(id);
