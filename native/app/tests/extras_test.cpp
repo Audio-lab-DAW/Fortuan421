@@ -17,6 +17,7 @@
 #include "pianoroll/piano_roll.h"
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "core/ui/widgets.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
@@ -706,6 +707,7 @@ void testFloating(const std::string& out) {
           R"(","start":0,"len":600,"notes":[]}]})";
   }
   seed(R"({"bpm":120,"master":0,"tracks":[)" + tr + "]}", out + "/float.421");
+  fn::WithLiveParts parts;  // this part is also about the Arrange / Clips / Live switch, which is put away for now (core/live_parts.h)
   App a(out, out + "/float.421", 2300);  // wide enough for the glass right of the last card (the designed panels are wider)
   a.glass();
   auto* D = a.dock();

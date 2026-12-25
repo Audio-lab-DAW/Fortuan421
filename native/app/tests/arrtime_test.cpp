@@ -14,6 +14,7 @@
 #include "arrange/silence.h"
 #include "arrange/swatches.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -415,6 +416,7 @@ int main(int argc, char** argv) {
   up(a.x() + 24, a.y());
   settle();
   check(A->song()->markers[0].b > 24, "a marker drags");
+  fn::liveParts = true;  // the loop dock is put away for now (core/live_parts.h): here it is opened once more
   A->setDock(true);
   a = P(A->sectionRow->sectionRect(2), 0.5f);
   down(a.x(), a.y(), 0, 1);
@@ -422,6 +424,7 @@ int main(int argc, char** argv) {
   shot("4-menu-marker-dock");
   app.ui().closeLayersAbove(nullptr);
   A->setDock(false);
+  fn::liveParts = false;
   bool picked = false;
   ui::openSwatches(app.ui(), {400, 300}, song::sectionColors()[2], song::sectionColors(), [&](SkColor c) { picked = c == song::sectionColors()[7]; });
   settle();
@@ -824,6 +827,7 @@ int main(int argc, char** argv) {
     A->edited(true);
     settle();
   }
+  fn::liveParts = true;  // from here on the Clips view, which is put away for now
   A->setMode(ui::ArrangeScreen::Mode::Clips);
   settle();
   shot("6-clips-bar");

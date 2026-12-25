@@ -11,4 +11,11 @@
 
 namespace fn {
 inline bool liveParts = false;
-}
+
+// for a test: the parts are there while this lives (what was made before or after it stays as it was made)
+struct WithLiveParts {
+  bool was = liveParts;
+  WithLiveParts() { liveParts = true; }
+  ~WithLiveParts() { liveParts = was; }
+};
+}  // namespace fn

@@ -234,6 +234,34 @@ Stage 7b adds ~25 checks (bend, baked stairs, shape kept in the file, editor app
 with the header pan, Read override, clip bar, warp job); `fortuan_native_play_test` renders a Beats warp through the
 linked engine and checks the scene plays the render.
 
+## The live parts are put away for now (Ilja, 25 Dec 2026)
+
+Ilja: "Remove the arrange clips and live switch on the top left ... And also for now, remove the loop dock. We will rethink
+that as well." The live section is being designed anew, so the parts are hidden, not deleted. One switch does it:
+`fn::liveParts` in `native/app/core/live_parts.h`, false for now. While it is false:
+
+- No Arrange / Clips / Live switch over the ruler and no loop dock button beside the Browser. Customise the buttons does not
+  offer them, and its row "Over the time ruler" is gone with them.
+- `ArrangeScreen::setMode` keeps the arrangement, and `setDock`, `openDock` and `slideDock` keep the dock shut. So a saved
+  screen that was made in Clips or Live, or a call from anywhere else, cannot lead there.
+- The commands `view.clips`, `view.live`, `ses.panel`, `ses.record`, `ses.fromSections`, `ses.capture` and `ses.layOut` are
+  not made (no key, not in the palette, not in the list of keys). Tab is free. `view.arrangement`, `ses.back` (F10) and
+  `ses.stopAll` stay: a Push or a grid controller can still start clips, and these are the way back.
+- The menu bar has no Clips View, Live View or Clip Launcher submenu (`barLines()` in core/menu_bar.cpp leaves them out), a
+  clip's menu has no Copy to Live, Copy to the Clips view or Park in the loop dock, and Settings has no "Stage in the Live
+  view" and no "Grid in the loop dock". The About window marks the Clip view as coming soon.
+- A song keeps its scenes, its loops in the dock, its Live pages and its note whether the dock was open. It opens in the
+  arrangement with the dock shut, and saving it changes none of that.
+- Not touched: the Push's and the grid controllers' Session mode, and the DAWproject import of launcher clips.
+
+To bring them back, set `liveParts` to true: nothing else was changed. The buttons, the commands, the menu bar and the
+Settings rows read it once while they are made, so a test of these parts sets it first thing in `main()` (clips, theme,
+ngp3, ngp7) or holds a `fn::WithLiveParts` around the lines that need it. `fortuan_native_bar_test --live-parts 1` runs the
+checks of the switch and of the dock's button; without it, bar_test checks that every way in is shut.
+
+Everything below about the Clips view, the loop dock, the Live view and the switch describes those parts as they are in the
+code, behind that switch.
+
 ## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
 
 - Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view, the loop dock and Push all show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
@@ -302,6 +330,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
     over all of them; the Clips bar leaves the place free). They go up with the tracks (`modesScroll()`). Commands `view.clips` (Tab)
     and `view.live` (Shift + Tab).
+    Put away for now, see "The live parts are put away for now".
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
   - Back to automation and Record automation are one pill on the transport bar (see "The transport bar in three islands").
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
@@ -699,7 +728,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
+- (Put away for now with the dock, see "The live parts are put away for now".) **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
   as quiet as Undo, blue while the dock is in view. The same click opens and closes the dock, wherever the song and the
   tracks are scrolled to. Nothing of it lies on the tracks. Before that it was a word on the transport bar and then a grip
   at the tracks' left edge; both were too much in the way for Ilja, so do not bring them back. The dock is a place left of
