@@ -162,7 +162,7 @@ struct Voice {
                 float p[NH] = {w[0]};
                 if (nh > 1) { p[0] = w[0] - w[2] + w[4] - w[6]; p[1] = 2 * w[1] - 4 * w[3] + 6 * w[5] - 8 * w[7]; p[2] = 4 * w[2] - 12 * w[4] + 24 * w[6]; p[3] = 8 * w[3] - 32 * w[5] + 80 * w[7]; p[4] = 16 * w[4] - 80 * w[6]; p[5] = 32 * w[5] - 192 * w[7]; p[6] = 64 * w[6]; p[7] = 128 * w[7]; }
                 for (int h = 0; h < NH; h++) { q0[h][j] = q[r][h] < -1e8f ? p[h] : q[r][h]; q1[h][j] = p[h]; q[r][h] = p[h]; }
-                const uint32_t z = (uint32_t)((r + seed * 57) * 2246822519u); float pan = (float)(z >> 16) * 3.0517578125e-5f - 1.f; const float deep = (mm[r] - 40.f) / 24.f, nar = deep < 0 ? 0.f : deep > 1 ? 1.f : deep; pan = pan * width * .8f * nar + sd[r] * 1.f; pan = pan < -1 ? -1 : pan > 1 ? 1 : pan;
+                const uint32_t z = (uint32_t)((r + seed * 57) * 2246822519u); float pan = (float)(z >> 16) * 3.0517578125e-5f - 1.f; const float deep = (mm[r] - 40.f) / 24.f, nar = deep < 0 ? 0.f : deep > 1 ? 1.f : deep; const float mid = (mm[r] - 40.f) / 12.f; pan = pan * width * .8f * nar + sd[r] * (mid < 0 ? 0.f : mid > 1 ? 1.f : mid); pan = pan < -1 ? -1 : pan > 1 ? 1 : pan;
                 const float A = amp[r] * all_, L1 = A * qsin(.25f + (pan + 1) * .125f) * 1.4142f, R1 = A * qsin((pan + 1) * .125f) * 1.4142f; l0[j] = gl[r]; r0[j] = gr[r]; l1[j] = L1; r1[j] = R1; gl[r] = L1 < 1e-7f ? 0 : L1; gr[r] = R1 < 1e-7f ? 0 : R1;
             }
             run(cc, ss, wc, ws, l0, r0, l1, r1, q0, q1, nh, CT, inv2);

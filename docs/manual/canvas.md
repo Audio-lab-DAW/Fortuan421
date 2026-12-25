@@ -6,7 +6,7 @@ Canvas is a **sheet you paint sound on**. Left to right is time, up and down is 
 ## In a minute
 1. **Play a note.** The line runs over the picture and you hear what it touches. C3 plays the picture as it stands; other keys move it up or down.
 2. **Paint** on the sheet with the mouse, also while it plays. Hold **Shift** to wipe, or click **Wipe** under the sheet.
-3. Under the sheet are the brush's three sliders: **Size**, **Loud** and **Side** (warm paint sounds left, blue paint right).
+3. Under the sheet are the brush's three sliders: **Size**, **Loud** and **Side** (warm paint sounds left, blue paint right; the deepest notes, below about 80 Hz, stay in the middle whatever you paint).
 4. **Rows on** (Chord lane, Song key, Own scale, MIDI track): whatever you paint now lands on the notes of your song.
 5. **Drop a photo or a sound file on the sheet**, or use the Photo and Sound buttons.
 
