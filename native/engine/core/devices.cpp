@@ -38,8 +38,8 @@
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
 #include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
-#include "dev_obsid.h"
-#include "dev_serp.h"     // Obsidian
+#include "dev_obsid.h"     // Crystal
+#include "dev_serp.h"      // Serpent
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
