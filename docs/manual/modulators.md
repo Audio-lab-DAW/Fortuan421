@@ -154,7 +154,7 @@ Water runs between two banks and lifts up to **8 controls**, each a float at its
   - **`In time`:** **`Speed`** is how long the water takes until it is back where it was, from `16 bars` to `1/32`. Every bar sounds the same each time, also in the export. **`Free`:** a speed of `0.02–20 Hz`.
   - **`Waves`** (how many fit between the banks), **`Ripples`** (small waves on the big one), **`Deep water`** (in deep water long waves run ahead of short ones), **`Bounce back`** (the far bank throws the waves back; at `100 %` the wave stands), **`Steps`** (the float only stands on so many heights), **`Amount`**.
   - The water runs **to the right** or **to the left**. It goes with the song, starts again on every note, or runs on its own.
-- **`Stones`:** a note or a hit throws a stone in, and its ring lifts every float it passes.
+- **`Stones`:** a note or a hit throws a stone in, and its ring lifts every float it passes. (Outputs on **`Rise`** follow the waves only.)
   - **`Stones`** (how high the ring is), **`Fall at`** (where it lands), **`Ring speed`**, **`Calm after`** (until the water is still).
   - **`Thrown by`** the notes on this track or by a sound: this track or another one, for example the drums.
 - Right-click **`Speed`** or **`Calm after`** for a **note length**. Every dial here is a knob too: another modulator can move it.
