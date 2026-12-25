@@ -66,6 +66,7 @@ struct App {
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
+    app->devicesDock()->setBrowserWide(true);  // every card in view at once; beside the song: browser_test
     settle(0.4);
   }
   void frame() {

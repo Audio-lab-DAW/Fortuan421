@@ -719,6 +719,21 @@ void side(const std::string& out) {
     a.png("41-side-tab-" + std::to_string((int)t) + ".png");
   }
   check(inside, "nothing in it is cut off at the right in any tab");
+  {  // a star given in the narrow list
+    B->showTab(BrowserDrawer::Effects);
+    a.settle();
+    auto V = B->visibleCards();
+    if (V.size() > 2) {
+      dev::DeviceCard* c = V[1];
+      const std::string name = c->def().name;
+      a.click({c->winRect().left() + c->star().centerX() * c->winScale(), c->winRect().top() + c->star().centerY() * c->winScale()});
+      B->showTab(BrowserDrawer::Favourites);
+      a.settle();
+      check(B->list()->count() == 1 && B->list()->at(0)->name == name, "a click on its star keeps an effect in the favourites: " + name);
+      B->setFavourite(*B->list()->at(0)->def, false);
+    }
+    else check(false, "the narrow list has effects");
+  }
   // ---- the width
   auto drag = [&](SkPoint from, SkPoint to, const std::string& shot = "") {
     a.app->pointer({PointerEvent::Move, from.x(), from.y()});
