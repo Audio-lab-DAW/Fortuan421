@@ -272,12 +272,12 @@ void testWeather() {
 void testPressure() {
   using MG = al::ModGraph;
   song::Song s;
-  auto track = [](const char* type, const char* p = "{}") { return std::string(R"({"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"inst":{"type":")") + type + R"(","p":)" + p + "}}"; };
+  auto track = [](const char* type, const char* more = "") { return std::string(R"({"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"inst":{"preset":")") + type + "\"" + more + "}}"; };
   auto knob = [&](const std::string& t) { s.openValue(parse("{\"bpm\":120,\"tracks\":[" + t + "]}"), "Pressure"); return song::pressureKnob(s.value().get("tracks"), 0); };
   check(knob(track("saw")) == "i:ta:cutoff" && knob(track("acid")) == "i:ta:cut" && knob(track("growl")) == "i:ta:mouth" && knob(track("acen")) == "i:ta:charge", "pressing harder opens the filter, Growl's mouth, Proxima's charge");
-  check(knob(track("fila", R"({"exc":"Bow"})")) == "i:ta:bpres" && knob(track("fila", R"({"exc":"Mallet"})")) == "i:ta:bright", "a bowed string gets the bow's pressure, a struck one is brighter");
+  check(knob(track("fila", R"(,"exc":"Bow")")) == "i:ta:bpres" && knob(track("fila", R"(,"exc":"Mallet")")) == "i:ta:bright", "a bowed string gets the bow's pressure, a struck one is brighter");
   check(knob(track("vst3")).empty() && knob(track("pno")).empty() && knob(track("drums")).empty(), "a plug-in, a piano and a kit get none by themselves");
-  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"inst":{"type":"saw","p":{}},"mods":[
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"inst":{"preset":"saw"},"mods":[
     {"id":"p1","type":"prs","p":{"cv":3,"sm":30,"amt":0.5},"routes":[{"pid":"t:ta:vol","d":0.4}]}]}]})"), "Pressure");
   const Value T = s.value().get("tracks");
   const song::Knob sm = song::findKnob(T, "m:ta:p1:sm");

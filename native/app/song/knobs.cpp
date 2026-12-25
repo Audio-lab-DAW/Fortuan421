@@ -377,12 +377,12 @@ double modCycles(const Value& m, double beat) {
 }
 
 std::string pressureKnob(const Value& tracks, int track) {
-  const Value inst = tracks.at((size_t)track).get("inst"), p = inst.get("p").isObj() ? inst.get("p") : inst;
-  const std::string ty = text(inst.get("type"));
-  if (ty.empty() || ty == "vst3" || ty == "drums" || ty == "pno") return "";  // a plug-in hears the pressure itself, a piano can't be pressed on
+  const Value inst = tracks.at((size_t)track).get("inst");
+  const std::string ty = text(inst.get("preset"));
+  if (ty.empty() || dev::songPlug(inst).isObj() || ty == "vst3" || ty == "drums" || ty == "pno") return "";  // a plug-in hears the pressure itself, a piano can't be pressed on
   std::vector<std::string> want;
   if (ty == "fila" || ty == "rmat" || ty == "latt") {
-    const std::string x = text(p.get("exc"));
+    const std::string x = text(inst.get("exc"));
     want = {x == "Bow" || x == "Breath" ? "bpres" : "bright", "hard"};
   } else if (ty == "acen") want = {"charge"};
   else if (ty == "growl") want = {"mouth"};

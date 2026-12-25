@@ -231,7 +231,7 @@ void SongModel::addPressure(int track, const std::string& id) {
   auto* s = fArr.song();
   if (!s) return;
   const fm::Value T = s->value().get("tracks"), t = T.at((size_t)track), M = t.get("mods"), no = t.get("przNo");
-  if (!fPressAsked.insert(id + " " + str(t.get("inst").get("type"))).second || no.isNum() || (no.isBool() && no.boolean())) return;
+  if (!fPressAsked.insert(id + " " + str(t.get("inst").get("preset"))).second || no.isNum() || (no.isBool() && no.boolean())) return;
   for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("type").str() == "prs") return;
   const std::string pid = song::pressureKnob(T, track);
   if (pid.empty()) return;
