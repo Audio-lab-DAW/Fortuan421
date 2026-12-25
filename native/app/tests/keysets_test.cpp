@@ -222,6 +222,7 @@ void testPresses(const std::string& dir, const std::string& out) {
         const bool own = !l.where.empty() || std::none_of(lines.begin(), lines.end(), [&](const ease::SetKey& o) {
           return (o.where == "arrange") && o.key == l.key && o.mods == l.mods; });
         if (!own) continue;
+        if (!fn::liveParts && l.id == "view.clips") continue;  // put away for now: the key does nothing until the view is back
         last.clear();
         KeyEvent press = event(l.key, l.mods);
         r.app->key(press);
