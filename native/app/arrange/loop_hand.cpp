@@ -66,7 +66,7 @@ static const LoopColour& colourOf(const std::string& id) {
 void setLoopColour(const std::string& id) { gColour = &colourOf(id); }
 SkColor loopColOf(const std::string& id) { const LoopColour& k = colourOf(id); return pageTheme().light ? k.light : k.col; }
 SkColor loopCol() { return pageTheme().light ? gColour->light : gColour->col; }
-SkColor loopHi() { return gColour->hi; }
+SkColor loopHi(bool onDark) { return pageTheme().light && !onDark ? gColour->light : gColour->hi; }
 SkColor loopInk() { return gColour->ink; }
 
 bool LoopGlow::step(float dt, bool& changed) {

@@ -18,7 +18,7 @@ class View;
 void setLoopColour(const std::string& id);
 SkColor loopCol();
 SkColor loopColOf(const std::string& id);
-SkColor loopHi();   // a lighter one, for thin things on a dark ground
+SkColor loopHi(bool onDark = false);  // for thin things: lighter on a dark theme, or always (onDark: a box that is dark in every theme)
 SkColor loopInk();  // what is written on a face in the loop's colour
 
 // the loop as shown and played now, and where it stands on a ruler

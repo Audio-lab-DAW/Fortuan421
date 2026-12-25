@@ -51,7 +51,7 @@ struct ModGraph {
     // quantum (SrcSt::lv), followed by the thread that owns the source.
     // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
     // Pass (PASS): how many times the part that plays in Live has come round: 0 the first time, 1 at the n-th; then it stays (mode 0) or
-    // starts again (mode 1). The song's playing without Live is 0 (Live with parts, alengine 1.78).
+    // starts again (mode 1). The song's playing without Live is 0 (Live with parts, alengine 1.79).
     enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, PASS = 7 };
     struct Src {
         int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free, 3 Part (restarts with the part that plays in Live; per 0: once a part)

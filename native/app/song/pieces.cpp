@@ -112,6 +112,8 @@ bool Song::layCopies(Copies& c, int n, bool live) {
   const double len = c.b - c.a;
   n = std::max(n, -(int)std::floor(c.a / len + 1e-6));  // to the left: up to the song's start
   if (n == c.n || c.was.empty()) return false;
+  carryFrom(live);  // the automation under the clip is painted with it
+  fCarryOf.clear();
   fm::Tx t = tx("Paint copies", live);
   const Value C = t.root().get("tracks").at((size_t)c.track).get("clips");
   const std::set<std::string> old(c.ids.begin(), c.ids.end());
@@ -124,9 +126,11 @@ bool Song::layCopies(Copies& c, int n, bool live) {
       Value v = without(without(without(without(without(w, "rg"), "rgL"), "rgO"), "tie"), "lock");  // clips of their own: no repeats, not tied, not locked
       out.push_back(with(with(v, "id", Value::str(id)), "start", N(num(w.get("start")) + (n > 0 ? k : -k) * len)));
       c.ids.push_back(id);
+      fCarryOf[id] = text(w.get("id"));
     }
   c.n = n;
   t.set(clipsPath((size_t)c.track), fm::makeArr(std::move(out)));
+  carryLanes(t, live);
   return done(t, live);
 }
 
