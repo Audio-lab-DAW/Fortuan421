@@ -156,6 +156,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "c:k" is a choice; `button` works while it is held (Abduct).
 - A choice with one option that starts with "@" is a button, not a setting: `@type` asks for words, `@setb` keeps the settings as
   State B (`stateB`), `@ab` goes to it and back with Morph. The song never holds these keys.
+- `inst_pics7.cpp`: group G5, the creative instruments (25 Dec 2026, Ilja's picks): Starlings. Their dials, choices and presets stand in
+  `tools/native-lab/creative_g5.py`, which writes them into catalog.json and inst_presets.json (after a merge conflict: take the other side's
+  files, run it again); levels: `creative_g5_levels.json`. **Starlings** (`starl`, `native/instruments/starl.cpp`): the flock is
+  `native/engine/core/flock.h`, shared by the sound, the picture and the Vector devices. The engine tells every bird's place (`drRead`: number and
+  loudness, then left-right and height packed in one number a bird), so the picture shows the birds that sound. Holding the mouse in the sky is
+  the hawk (`hk`, `hx`, `hy`); `PicHandle::letGo` puts Hawk back when the button comes up.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.

@@ -659,6 +659,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   } else {
     fUi.span = 0;
     if (fHeld.button) { fHeld.set(fS, {0, 0}, {0, 0}); sent(fHeld.keys); }
+    if (fHeld.letGo) { fHeld.letGo(fS); sent(fHeld.keys); }
     if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
     if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0 && k.rfind("n:", 0) != 0) onHold(k, 2);
     if (fHeld.click && !fPart && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);

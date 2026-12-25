@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Group G5 of the creative devices (Ilja's picks, 25 Dec 2026): the instruments Starlings (starl), Butterfly (bfly), Throat (thrt)
+and Canvas (canvs). Their entries in native/app/devices/catalog.json and their presets in native/app/devices/inst_presets.json.
+
+  python3 tools/native-lab/creative_g5.py            writes both (takes its own old entries out first, so run it as often as you like)
+  python3 tools/native-lab/creative_g5.py --check    says whether the files hold what stands here, writes nothing
+  python3 tools/native-lab/creative_g5.py --levels PROGRAM [TYPE]   works out every preset's Volume (-18 LUFS, peak under -0.5 dB, as
+                                                     preset_loudness.py does; PROGRAM: preset_loudness.cpp built) into creative_g5_levels.json
+
+Both files conflict between branches: take the other side's file, then run this again. Nothing of this group is in preset_levels.json.
+A preset names only what differs from the start values; every key is written out, because loading a preset sets only the keys it
+names."""
+import json, os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEV = os.path.join(HERE, '..', '..', 'native', 'app', 'devices')
+LEVELS = os.path.join(HERE, 'creative_g5_levels.json')
+CATALOG, PRESETS = os.path.join(DEV, 'catalog.json'), os.path.join(DEV, 'inst_presets.json')
+
+
+def dial(k, label, lo, hi, default, unit, log=0):
+    return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, default, unit, log]}
+
+
+def choice(k, label, opts, default=None):
+    c = {'chk': False, 'k': k, 'l': label, 'o': [[a, b] for a, b in opts]}
+    if default is not None:
+        c['def'] = default
+    return c
+
+
+ROOTS = [(str(i), n) for i, n in enumerate(['C', 'C\u266f', 'D', 'D\u266f', 'E', 'F', 'F\u266f', 'G', 'G\u266f', 'A', 'A\u266f', 'B'])]
+SCALES = [(s, s[0].upper() + s[1:]) for s in ['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic minor', 'melodic minor',
+          'major pentatonic', 'minor pentatonic', 'blues', 'whole tone', 'root and fifth', 'major chord', 'minor chord']]
+# the song's notes (native/engine/core/song_notes.h); `own` is the instrument's word for "no song notes"
+def song_notes(label, own):
+    return [choice('src', label, [('off', own), ('chords', 'Chord lane'), ('song', 'Song key'), ('scale', 'Own scale'), ('track', 'MIDI track')], 'off'),
+            choice('root', 'Root', ROOTS, '0'), choice('scale', 'Scale', SCALES, 'minor'), choice('srcT', 'Track', [('', 'Pick a track')])]
+
+
+DEVICES = {}
+
+# ------------------------------------------------------------------------------------------------- Starlings
+DEVICES['starl'] = dict(
+    name='Starlings', group='Synths', color='#4c8dff',
+    desc='A flock of up to 64 tones that flies as real starlings do: a moving cloud that lands on your chord and settles like a string section. The mouse is the hawk.',
+    p=[dial('tog', 'Together', 0, 100, 100, '%'), dial('rest', 'Restless', 0, 100, 30, '%'), dial('birds', 'Birds', 4, 64, 40, 'n'),
+       dial('land', 'Landing', .004, 20, 1.6, 's', 1), dial('glide', 'Glide', .004, 8, .5, 's', 1), dial('rng', 'Sky', 1, 48, 22, 'st'),
+       dial('oct', 'Octaves', 0, 4, 1, 'n'), dial('det', 'Detune', 0, 80, 10, 'ct'), dial('vib', 'Vibrato', 0, 100, 15, '%'),
+       dial('tone', 'Colour', 0, 100, 45, '%'), dial('vary', 'Variety', 0, 100, 40, '%'), dial('cut', 'Bright', 60, 18000, 3200, 'Hz', 1),
+       dial('res', 'Resonance', 0, 100, 8, '%'), dial('fenv', 'Sweep', -100, 100, 0, '%'), dial('fdec', 'Sweep time', .01, 10, .6, 's', 1),
+       dial('att', 'Attack', .001, 10, .25, 's', 1), dial('dec', 'Decay', .01, 10, 1, 's', 1), dial('sus', 'Sustain', 0, 100, 100, '%'),
+       dial('rel', 'Release', .01, 15, 1.8, 's', 1), dial('leave', 'Fly off', 0, 100, 0, '%'), dial('air', 'Air', 0, 100, 10, '%'),
+       dial('sub', 'Ground', 0, 100, 20, '%'), dial('vox', 'Voice', 0, 100, 0, '%'), dial('vow', 'Vowel', 0, 100, 50, '%'),
+       dial('width', 'Width', 0, 100, 85, '%'), dial('depth', 'Distance', 0, 100, 50, '%'), dial('space', 'Space', 0, 100, 35, '%'),
+       dial('hk', 'Hawk', 0, 100, 0, '%'), dial('hx', 'Hawk across', -100, 100, 0, '%'), dial('hy', 'Hawk height', -36, 36, 0, 'st'),
+       dial('seed', 'Flock', 1, 99, 1, 'n'), dial('tune', 'Tune', -24, 24, 0, 'st'), dial('fine', 'Fine', -100, 100, 0, 'ct'),
+       dial('vsens', 'Velocity', 0, 100, 60, '%'), dial('gain', 'Volume', -24, 12, 0, 'dB')],
+    sel=[choice('lsync', 'Lands after', [('off', 'Free'), ('1/8', '1/8'), ('1/4', '1/4'), ('1/2', '1/2'), ('1', '1 bar'), ('2', '2 bars'), ('4', '4 bars'), ('8', '8 bars')], 'off'),
+         choice('sky', 'Comes from', [('cloud', 'All around'), ('one', 'One tone'), ('below', 'Below'), ('above', 'Above')], 'cloud'),
+         choice('start', 'Begins', [('sky', 'In the sky'), ('notes', 'On the notes')], 'sky'),
+         choice('play', 'Next chord', [('turn', 'The flock turns'), ('anew', 'Starts anew')], 'turn')] + song_notes('Lands on', 'Held keys'),
+    presets=[
+        ('init', 'Default', 'Init', {}),
+        ('murmuration', 'Murmuration', 'Pad', dict(land=4.5, rest=45, birds=64, rng=26, oct=2, cut=2600, att=.8, rel=3.5, space=55, depth=70, det=12)),
+        ('warmroost', 'Warm Roost', 'Pad', dict(start='notes', birds=32, oct=2, tone=12, vary=25, cut=900, res=4, att=.6, rel=2.5, det=9, vib=8, sub=35, air=6, space=40)),
+        ('wingchoir', 'Choir of Wings', 'Pad', dict(land=1.2, birds=48, tone=52, vary=20, cut=5200, vox=85, vow=48, att=.5, rel=2.2, det=16, vib=45, oct=1, sub=12, space=50)),
+        ('restlessdusk', 'Restless Dusk', 'Pad', dict(tog=62, rest=70, land=2.5, birds=56, rng=16, oct=2, tone=30, cut=1500, att=1.2, rel=4, space=60, depth=80, air=25, vib=30)),
+        ('section', 'Section Settles', 'Strings', dict(land=.35, rng=5, birds=44, oct=1, tone=50, vary=18, cut=4200, res=3, att=.18, rel=.9, det=11, vib=42, glide=.18, sub=10, air=9, space=45, width=95)),
+        ('lowstrings', 'Dark Cellos', 'Strings', dict(land=.25, rng=4, birds=36, oct=2, tone=54, vary=25, cut=1600, res=6, att=.35, rel=1.4, det=13, vib=35, glide=.35, sub=30, air=14, space=38, tune=-12)),
+        ('stringswell', 'Bowed Horizon', 'Strings', dict(land=3, sky='one', rng=3, birds=64, oct=3, tone=48, cut=6500, att=2.4, rel=3, det=14, vib=28, sub=14, space=60, fenv=-35, fdec=4)),
+        ('dusk', 'Endless Murmur', 'Texture', dict(tog=30, rest=60, birds=64, rng=30, tone=8, vary=60, cut=2100, att=2, rel=5, space=75, depth=100, air=30, sub=0, det=20)),
+        ('hundredwings', 'Hundred Wings', 'Texture', dict(tog=0, rest=100, birds=64, rng=40, tone=95, vary=70, cut=700, res=45, att=.6, rel=2.5, space=50, depth=90, air=75, sub=0)),
+        ('risechord', 'Rise to the Chord', 'FX', dict(sky='below', lsync='2', land=4, birds=64, rng=40, oct=3, tone=55, cut=7000, att=.6, rel=2, det=10, sub=45, space=45, rest=35)),
+        ('fallchord', 'Sky Falls', 'FX', dict(sky='above', lsync='1', land=2, birds=64, rng=44, oct=3, tone=70, cut=9000, fenv=-60, fdec=2.5, att=.05, rel=1.2, sub=60, space=40, rest=55, leave=70)),
+        ('scatter', 'Scatter', 'FX', dict(start='notes', leave=100, rest=90, rng=34, birds=56, tone=35, cut=5000, att=.004, dec=.3, sus=70, rel=5, space=65, depth=80, air=40, sub=0)),
+        ('onebird', 'One Bird Leads', 'Lead', dict(start='notes', birds=6, oct=0, tone=46, vary=10, cut=2600, res=22, fenv=28, fdec=.35, att=.006, dec=.4, sus=75, rel=.22, det=8, vib=35, glide=.07, sub=22, air=0, space=22, width=45)),
+        ('squadron', 'Squadron', 'Lead', dict(start='notes', birds=16, oct=1, tone=50, vary=0, cut=6800, res=10, fenv=15, fdec=.25, att=.004, dec=.5, sus=80, rel=.3, det=24, vib=8, glide=.05, sub=25, air=4, space=30, width=100)),
+        ('reedlead', 'Reed Call', 'Lead', dict(start='notes', birds=4, oct=0, tone=100, vary=5, cut=1700, res=30, fenv=20, fdec=.5, att=.02, dec=.3, sus=85, rel=.18, det=5, vib=55, glide=.11, sub=14, air=22, space=26, width=30, vox=40, vow=35)),
+        ('peck', 'Peck', 'Pluck', dict(land=.03, rng=9, rest=10, birds=16, oct=1, tone=40, vary=20, cut=900, res=28, fenv=62, fdec=.09, att=.001, dec=.16, sus=0, rel=.08, det=9, vib=0, sub=16, air=0, space=12, width=70)),
+        ('glassbeak', 'Glass Beak', 'Pluck', dict(start='notes', birds=12, oct=3, tone=0, vary=10, cut=3400, res=14, fenv=40, fdec=.12, att=.001, dec=.55, sus=0, rel=.3, det=6, vib=0, sub=8, air=12, space=24, width=90)),
+        ('feather', 'Feather Keys', 'Keys', dict(start='notes', birds=14, oct=1, tone=14, vary=15, cut=1300, res=6, fenv=30, fdec=.4, att=.003, dec=1.6, sus=18, rel=.35, det=7, vib=12, sub=24, air=5, space=28)),
+        ('organflock', 'Flock Organ', 'Organ', dict(start='notes', birds=30, oct=4, tone=0, vary=0, cut=6000, res=0, att=.008, dec=.1, sus=100, rel=.09, det=3, vib=22, sub=30, air=8, space=35, width=60)),
+        ('swanbrass', 'Swan Brass', 'Brass', dict(land=.09, sky='one', rng=2, birds=18, oct=1, tone=48, vary=10, cut=1150, res=9, fenv=48, fdec=.9, att=.045, dec=.8, sus=78, rel=.25, det=9, vib=20, glide=.09, sub=16, air=3, space=30)),
+        ('skystab', 'Startled', 'Stab', dict(land=.06, rng=12, birds=40, oct=2, tone=58, vary=15, cut=1500, res=24, fenv=55, fdec=.2, att=.001, dec=.42, sus=0, rel=.2, det=14, vib=0, sub=22, air=6, space=62, width=100)),
+        ('ravenbass', 'Raven Bass', 'Bass', dict(start='notes', birds=6, oct=0, tone=82, vary=10, cut=300, res=30, fenv=68, fdec=.05, att=.001, dec=.1, sus=0, rel=.03, det=5, vib=0, glide=.03, sub=75, air=0, space=0, width=20, depth=0, vsens=30)),
+        ('underflock', 'Under the Flock', 'Sub bass', dict(start='notes', birds=4, oct=0, tone=0, vary=0, cut=120, res=0, fenv=18, fdec=.03, att=.002, dec=.14, sus=25, rel=.05, det=0, vib=0, glide=.05, sub=100, air=0, space=0, width=0, depth=0, vsens=20)),
+    ])
+
+
+def entry(t, d):
+    return {'color': d['color'], 'desc': d['desc'], 'engine': '', 'group': d['group'], 'kind': 'inst', 'midi': False, 'name': d['name'], 'p': d['p'],
+            'presets': [], 'sec': None, 'sel': d['sel'], 'tabs': None, 'type': t, 'viz': False}
+
+
+def block(t, d, levels):
+    start = {q['k']: q['s'][2] for q in d['p']}
+    start.update({c['k']: c.get('def', c['o'][0][0]) for c in d['sel'] if c['k'] not in ('root', 'scale', 'srcT')})   # whose notes: the song's, a preset leaves them
+    start.pop('src', None)
+    known = {q['k']: q for q in d['p']}
+    out = []
+    for pid, name, group, v in d['presets']:
+        for k, x in v.items():
+            assert k in start, (t, pid, k)
+            if k in known:
+                assert known[k]['s'][0] <= x <= known[k]['s'][1], (t, pid, k, x)
+            else:
+                assert any(x == a for c in d['sel'] if c['k'] == k for a, _ in c['o']), (t, pid, k, x)
+        out.append({'id': pid, 'name': name, 'g': group, 'p': {**start, **v, 'gain': levels.get(t, {}).get(pid, start['gain'])}})
+    assert len({p['id'] for p in out}) == len(out)
+    j = lambda o: json.dumps(o, separators=(',', ':'), ensure_ascii=False)
+    return '"%s":{"def":"%s","new":%s,"list":[\n%s\n]}' % (t, out[0]['id'], j(out[0]['p']), ',\n'.join(j(p) for p in out))
+
+
+def work_out(program, only):
+    sys.path.insert(0, HERE)
+    import preset_loudness as pl
+    table = json.load(open(LEVELS, encoding='utf-8')) if os.path.exists(LEVELS) else {}
+    for t, d in DEVICES.items():
+        if only and t not in only:
+            continue
+        pl.KEY[t] = pl.IN_DB[t] = 'gain'
+        todo = {t: json.loads('{' + block(t, d, table) + '}')[t]['list']}
+        for _ in range(4):
+            m, again = pl.measure(program, todo), []
+            for p in todo[t]:
+                loud, peak = m[(t, p['id'])]
+                move = min(pl.TARGET - loud, pl.PEAK - peak)
+                p['p']['gain'] = round(min(12, max(-24, p['p']['gain'] + move)), 1)
+                table.setdefault(t, {})[p['id']] = p['p']['gain']
+                if abs(move) > .2:
+                    again.append(p)
+            if not again:
+                break
+            todo = {t: again}
+        print(t, ' '.join('%s %g' % q for q in table[t].items()))
+    with open(LEVELS, 'w', encoding='utf-8') as f:
+        f.write('{\n' + ',\n'.join('"%s": %s' % (t, json.dumps(r, separators=(',', ':'))) for t, r in table.items()) + '\n}\n')
+
+
+def main():
+    if '--levels' in sys.argv:
+        at = sys.argv.index('--levels')
+        work_out(sys.argv[at + 1], sys.argv[at + 2:])
+    levels = json.load(open(LEVELS, encoding='utf-8')) if os.path.exists(LEVELS) else {}
+    check = '--check' in sys.argv
+    cat = json.load(open(CATALOG, encoding='utf-8'))
+    was = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
+    cat['inst'] = [d for d in cat['inst'] if d['type'] not in DEVICES] + [entry(t, d) for t, d in DEVICES.items()]
+    now = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
+    text = open(PRESETS, encoding='utf-8').read()
+    new = text
+    for t in DEVICES:
+        new = re.sub(r',\n"%s":\{"def".*?\n\]\}' % t, '', new, flags=re.S)
+    end = new.rstrip()
+    assert end.endswith('}')
+    new = end[:-1].rstrip() + ''.join(',\n' + block(t, d, levels) for t, d in DEVICES.items()) + '\n}' + new[len(end):]
+    json.loads(new)
+    if check:
+        ok = was == now and text == new
+        print('catalog.json and inst_presets.json', 'hold group G5' if ok else 'lack something of group G5: run this without --check')
+        sys.exit(0 if ok else 1)
+    open(CATALOG, 'w', encoding='utf-8').write(now)
+    open(PRESETS, 'w', encoding='utf-8').write(new)
+    print('written:', ', '.join('%s (%d dials, %d choices, %d presets)' % (d['name'], len(d['p']), len(d['sel']), len(d['presets'])) for d in DEVICES.values()))
+
+
+if __name__ == '__main__':
+    main()

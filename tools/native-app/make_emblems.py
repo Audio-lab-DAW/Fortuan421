@@ -179,6 +179,18 @@ emblem("quasar", "Quasar", "#ff5a2a", "#ffc49a",
        ("F", circ(34, 20, 10.6)),
        ("Fk", circ(34, 20, 8.8)))
 
+# ------------------------------------------------------------------------------------------------- Group G5, the creative instruments
+def bird(x, y, s, a=0):   # a bird on the wing, seen from below; a: how far it leans
+    p = [(-8, -4 + a), (-3, -6), (0, -.6), (3, -6), (8, -4 - a), (3, -2.6), (0, 3.4), (-3, -2.6)]
+    q = [(x + s * u, y + s * v) for u, v in p]
+    f = lambda i: f"{q[i][0]:.2f} {q[i][1]:.2f}"
+    return f"M{f(0)}Q{f(1)} {f(2)}Q{f(3)} {f(4)}Q{f(5)} {f(6)}Q{f(7)} {f(0)}Z"
+emblem("starl", "Starlings", "#5a6fe0", "#ffb68c", glow(.4),
+       ("F", bird(27, 17, 1.75, -1) + bird(45, 11, 1.05, 1.4)),
+       ("F@.75", bird(12, 11, .72, 1) + bird(56, 21, .8, -1)),
+       ("Fa", bird(43, 25, .95, .6)),
+       ("S1.6h", "M6 34H62"))
+
 # ------------------------------------------------------------------------------------------------- Physical (golds)
 emblem("rmat", "Resonant Matter", "#e0b24a", "#fff0b8", glow(.45),
        ("Fa@.9", "M34 20L48 12V28L34 36Z"),

@@ -228,6 +228,7 @@ const std::vector<std::string>& moreCommandIds() {
     "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
+    "inst.starl.add",  // group G5
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "inst.acen.preview",
     "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
@@ -667,6 +668,8 @@ void installMoreCommands(AppCore& app) {
   C("inst.rmat.add", "Add a Resonant Matter track (the physical instrument)", "Insert", "resonant matter physical", instAdd("rmat"));
   C("inst.topo.add", "Add a Topograph track (the physical instrument)", "Insert", "topograph physical", instAdd("topo"));
   C("inst.acen.add", "Add a Proxima Centauri track (the alien spaceship synth)", "Insert", "proxima centauri alien spaceship", instAdd("acen"));
+  // group G5, the creative instruments
+  C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
       if (!songOf(*ap)) { needSong(*ap); return; }

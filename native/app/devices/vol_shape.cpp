@@ -166,6 +166,16 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "bpres") return rings || (x != "Bow" && x != "Breath");
     if (key.rfind("free", 0) == 0) return text(s, "shape", "Bar") != "Free";
   }
+  if (type == "starl") {
+    const std::string src = text(s, "src", "off"), from = text(s, "start", "sky");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "hx" || key == "hy") return value(s, "hk", 0) <= 0;
+    if (key == "land") return from == "notes" || text(s, "lsync", "off") != "off";
+    if (key == "lsync") return from == "notes";
+    if (key == "fdec") return value(s, "fenv", 0) == 0;
+    if (key == "vow") return value(s, "vox", 0) <= 0;
+  }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }
