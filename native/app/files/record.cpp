@@ -620,6 +620,7 @@ void FileServices::recSigns() {
   }
   for (const std::string& id : fRecAudio) if (s.trackIndex(id) >= 0) now[id] = fInLevel;
   fArr->recLevels(std::move(now));
+  if (testInput >= 0) { fInLevel = shown(testInput); return; }
   if (fRecAudio.empty() || fLevelAsked) return;
   fLevelAsked = true;
   fArr->engine().send("{\"cmd\":\"status\"}", [this, shown](const std::string& answer) {

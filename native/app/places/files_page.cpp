@@ -988,6 +988,9 @@ std::vector<FilesPage::Row> FilesPage::rows() const {
   }
   return v;
 }
+std::string FilesPage::heardPath() const { return fTree->heard().any() ? fTree->heard().key() : ""; }
+double FilesPage::heardTurned() const { return fTree->heard().turned(); }
+
 int FilesPage::rowOf(const std::string& name, int kind) const {
   const auto& R = fTree->rows();
   for (int i = 0; i < (int)R.size(); ++i) {

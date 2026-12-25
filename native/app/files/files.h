@@ -169,6 +169,8 @@ class FileServices {
   std::string earlyLine() const { return fEarlySent; }  // tests
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
+  // tests: what the input would say, 0..1; below 0 = ask the engine
+  float testInput = -1;
   bool recording() const { return fRec != RecOff; }
   bool fDiscard = false;  // the recording that ends now is thrown away (rec.discard)
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)

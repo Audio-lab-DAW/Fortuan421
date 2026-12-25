@@ -62,7 +62,7 @@ class SignView : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
   void stilled() override { fOn = false; }
-  std::string describe() const override { return "sign"; }
+  std::string describe() const override { return "moving sign"; }
 
  private:
   Sign fSign;
