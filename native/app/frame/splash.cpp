@@ -8,14 +8,9 @@
 #include <vector>
 
 #include "core/ui/anim.h"
-#include "core/ui/resources.h"
 #include "core/safe_text.h"
 #include "frame/wall.h"
-#include "include/codec/SkCodec.h"
-#include "include/codec/SkJpegDecoder.h"
 #include "include/core/SkCanvas.h"
-#include "include/core/SkData.h"
-#include "include/core/SkImage.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkTextBlob.h"
 
@@ -24,40 +19,7 @@ using namespace ui;
 
 namespace {
 
-// One title line, in pixels of Ilja's ORIGINAL picture (measured on it): size = font size, ls = letter spacing,
-// cx = centre of the inked glyphs, base = baseline. cells > 0: the characters sit in cells that far apart (4 : 2 : 1).
-struct Line {
-  float size, ls, cx, base;
-  SkColor color;
-  int weight;
-  float cells;
-};
-struct Spec {
-  const char* res;
-  float W, H;  // the original picture
-  Line n, d, v;
-};
-// About: 2816 x 1408 (tools/edits/spn/about-source.png)
-const Spec kAbout = {"art/about.jpg", 2816, 1408,
-                     {116.9f, 2.2f, 2117.5f, 991, SkColorSetRGB(255, 255, 255), 700, 0},
-                     {61.9f, 0, 2117, 1095, SkColorSetRGB(0x92, 0xd9, 0xe9), 400, 120},
-                     {56.4f, 8.87f, 2112.5f, 1174, SkColorSetRGB(0x90, 0xcd, 0xdf), 400, 0}};
-
 std::string gVersionLine = "Axolotl";
-
-sk_sp<SkImage> image() {
-  static sk_sp<SkImage> cache;
-  static bool tried = false;
-  if (!tried) {  // decoded once, the first time it is drawn
-    tried = true;
-    if (const res::Blob* b = res::find(kAbout.res)) {
-      SkCodec::Result r;
-      if (auto codec = SkJpegDecoder::Decode(SkData::MakeWithoutCopy(b->data, b->size), &r))
-        cache = std::get<0>(codec->getImage());
-    }
-  }
-  return cache;
-}
 
 // draws utf8 with its glyph box centred on cx (letter spacing ls between characters); anchor 0 = it starts at cx, 1 = it ends there
 void drawLine(SkCanvas* c, const SkFont& f, const std::string& s, float cx, float base, float ls, SkColor col, float anchor = 0.5f) {
@@ -89,41 +51,6 @@ void setArtVersion(const std::string& version, const std::string& release) {
   gVersionLine = (version.empty() ? std::string() : "v" + version + " · ") + (release.empty() ? std::string("Axolotl") : release);
 }
 const std::string& artVersionLine() { return gVersionLine; }
-
-bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool title, float ax, float ay) {
-  const Spec& sp = kAbout;
-  c->save();
-  c->clipRect(dst, true);
-  const float s = std::max(dst.width() / sp.W, dst.height() / sp.H);  // cover
-  const float x0 = dst.left() + (dst.width() - sp.W * s) * ax, y0 = dst.top() + (dst.height() - sp.H * s) * ay;
-  sk_sp<SkImage> img = image();
-  if (img) {
-    c->drawImageRect(img, SkRect::MakeXYWH(x0, y0, sp.W * s, sp.H * s), SkSamplingOptions(SkCubicResampler::Mitchell()));
-  } else {
-    SkPaint p;
-    p.setColor(SkColorSetRGB(4, 17, 26));
-    c->drawRect(dst, p);
-  }
-  if (title) drawArtTitle(c, dst, art, text, ax, ay);
-  c->restore();
-  return img != nullptr;
-}
-
-void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, float ax, float ay) {
-  const Spec& sp = kAbout;
-  const float s = std::max(dst.width() / sp.W, dst.height() / sp.H);
-  const float x0 = dst.left() + (dst.width() - sp.W * s) * ax, y0 = dst.top() + (dst.height() - sp.H * s) * ay;
-  {
-    const Line& n = sp.n;
-    drawLine(c, text.inter(n.weight, n.size * s), "Fortuan", x0 + n.cx * s, y0 + n.base * s, n.ls * s, n.color);
-    const Line& d = sp.d;
-    const SkFont fd = text.inter(d.weight, d.size * s);
-    const char* parts[5] = {"4", ":", "2", ":", "1"};
-    for (int i = 0; i < 5; ++i) drawLine(c, fd, parts[i], x0 + (d.cx + (i - 2) * d.cells) * s, y0 + d.base * s, 0, d.color);
-    const Line& v = sp.v;
-    drawLine(c, text.inter(v.weight, v.size * s), gVersionLine, x0 + v.cx * s, y0 + v.base * s, v.ls * s, v.color);
-  }
-}
 
 namespace {
 
