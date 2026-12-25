@@ -4,7 +4,7 @@ The package comes from the workflow `store-package.yml` (artifact `fortuan-store
 Use a version that has PR 1278 (1.839 or later). Before it, Fortuan would try to update itself inside the locked Store folder.
 
 ## Identity
-The name "Fortuan" is reserved (23 Dec 2026), Store ID 9P05V47HX6KB, https://apps.microsoft.com/detail/9P05V47HX6KB once it is published.
+The name "Fortuan" is reserved (23 Dec 2026), Store ID 9P05V47HX6KB, https://apps.microsoft.com/detail/9P05V47HX6KB (approved 25 Dec 2026, first version 1.839).
 The package's identity is in `tools/store/make_msix.ps1` and must match Partner Center > Product management > Product identity.
 
 ## Pricing and availability
