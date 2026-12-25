@@ -26,7 +26,7 @@ int pc(int p) { return ((p % 12) + 12) % 12; }
 // a name such as "C#3" of this note; the octave does not count: songs from before 1.854 have another middle C in it
 bool namesNote(const std::string& name, int note) {
   size_t used = 0;
-  const auto n = readNote(name, kMiddleC, &used);
+  const auto n = readNote(name, middleC(), &used);
   return n && used == name.size() && pc(*n) == pc(note);
 }
 

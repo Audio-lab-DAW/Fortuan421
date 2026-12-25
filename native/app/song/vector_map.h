@@ -23,7 +23,7 @@ fm::Value vmDefaults(const std::string& preset);                   // a whole p
 al::vmap::Par vmPar(const fm::Value& mod);
 struct VmOut { int pt = 0, at = 0; };                              // the particle, which of its values
 VmOut vmOut(const fm::Value& mod, size_t route);
-// every output of every Vector Map says which particle and value it follows: one that does not yet gets the next free one.
+// every output of every Vector Map says which particle and value it follows (a Sigil's: which value): one that does not yet gets the next free one.
 // The same list when there is nothing to fill in
 fm::Value vmFix(const fm::Value& mods);
 

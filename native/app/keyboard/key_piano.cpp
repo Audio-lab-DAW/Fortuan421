@@ -410,7 +410,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fInfo->grow();
   fDown = h->add<Button>("↓", [this] { octave = std::max(0, octave - 1); changed(); });
   fDown->tip = "One octave down (arrow down)";
-  fOct = h->add<Label>("C3", 1, Label::Lab, 600);
+  fOct = h->add<Label>(noteLabel(60), 1, Label::Lab, 600);
   fUp = h->add<Button>("↑", [this] { octave = std::min(7, octave + 1); changed(); });
   fUp->tip = "One octave up (arrow up)";
   fMode[3] = h->add<IconText>("Push", &kPushIcon, [this] { mode = 3; fPadsPick = true; changed(); });
