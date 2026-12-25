@@ -117,8 +117,10 @@ class DevicesDock : public ui::View {
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
   std::function<void(int track, const std::string& mod)> rainNotes;       // a Weather's drops as a clip
+  std::function<void(int track, const char* label, const std::function<fm::Value(const fm::Value& tracks, int track)>& f)> editTrack;  // the track as f gives it back, one step to undo
   std::function<bool(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on; true: they are recorded
   std::function<ui::DialLook(const std::string& pid)> look;
+  std::function<bool(int track, song::PartAt& at)> partAt;  // the round of the part a track plays now, for the modulators that go by it
   std::function<double(double beat)> seconds;  // the song's seconds at a beat
   std::function<void(const std::string& pid)> showLane;
   std::function<void(const std::string& pid, bool off)> laneOff;
@@ -221,6 +223,11 @@ class DevicesDock : public ui::View {
   std::vector<ui::MenuItem> modeItemsOn(int track, const std::string& id);  // of any track (the Mixer's slots), -1 = the Master
   std::function<void(int track, const std::string& id, fm::Value v, const std::vector<KnobMove>& moves, const std::string& device, const std::string& label)> swapMode;
   std::function<void(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label)> writeEffects;  // several tracks, one step
+  // a list of an effect (the effects inside Serpent's loop): what it is now, a dial move of it included; and a new one, heard at
+  // once and one undo step when the hand rests. false: the effect is not on show here
+  fm::Value fxList(const std::string& trackId, const std::string& id, const char* key) const;
+  bool setFxList(const std::string& trackId, const std::string& id, const char* key, fm::Value v);
+  const decltype(DeviceHost::noteTracks)& noteTracks() const { return fHost.noteTracks; }
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it

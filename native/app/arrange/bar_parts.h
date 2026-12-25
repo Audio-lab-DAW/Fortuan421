@@ -206,19 +206,25 @@ class MapHandle : public View {
   bool keeps = false;     // the Map is only up under the pointer: a click keeps it
   bool lowRound = false;  // it hangs down from what it belongs to: its lower corners are the free ones
   bool inBar = false;     // it stands inside the bar's free edge
+  // Faint until the pointer comes near it (Ilja, 25 Dec 2026). Mixed into its colours, so it needs no layer of its own.
+  static constexpr float kRest = 0.38f, kNear = 24;
+  void setNear(bool on);
+  float strength() const { return fClear.at(fNow); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   bool tick(double now) override;
-  void stilled() override { fT0 = -1; }
+  void stilled() override { fT0 = -1; fClear.end(); }
   bool nodding() const { return fT0 >= 0; }
   std::string describe() const override { return keeps ? "keep the Map" : open ? "hide the Map" : "show the Map"; }
-  void covers(std::vector<SkRRect>& out) const override { out.push_back(SkRRect::MakeRectXY(winRect(), 5, 5)); }
+  void covers(std::vector<SkRRect>& out) const override { if (strength() >= 1) out.push_back(SkRRect::MakeRectXY(winRect(), 5, 5)); }
 
  private:
   static constexpr double kNods = 2 / 1.4;  // seconds: it nods twice, then rests
   double fT0 = -1, fNow = 0;
   bool fDown = false;
+  bool fRested = false;  // it has nodded since the pointer came
+  Glide fClear{Tween{kRest, kRest}, kRest};
 };
 
 }  // namespace fn::ui

@@ -1,7 +1,9 @@
 // Fortuan Native: every knob a lane or a modulator can move (knobs.h).
 #include "song/knobs.h"
 #include "song/mod_dials.h"
+#include "song/morph.h"
 #include "song/sigil.h"
+#include "song/tide_mod.h"
 #include "song/weather.h"
 #include "song/web.h"
 #include "song/vector_map.h"
@@ -158,9 +160,11 @@ int seedOf(const Value& m) {
 }
 double depthOf(const Value& r) { return std::clamp(num(r, "d", 0.35), -1.0, 1.0); }
 bool uniOf(const std::string& ty, const Value& p) { return ty == "steps" ? num(p, "bi", 0) == 0 : num(p, "uni", 0) != 0; }
+bool withPart(const Value& p) { return (int)num(p, "rt", 0) == 3; }
 double periodOf(const std::string& ty, const Value& p) {
   if (ty == "lfo" && num(p, "syn", 1) == 0) return 0;
-  return std::max(0.0, num(p, "sync", ty == "lfo" ? 4 : 1));
+  const double per = std::max(0.0, num(p, "sync", ty == "lfo" ? 4 : 1));
+  return per > 0 || withPart(p) ? per : ty == "lfo" ? 4 : 1;  // 0 = once a part
 }
 }  // namespace
 
@@ -342,6 +346,10 @@ double modAt(const Value& m, double x) {
   const std::string ty = text(m.get("type"));
   const Value p = m.get("p");
   double v = 0;
+  if (ty == "pass") {  // x: the rounds before this one
+    const int n = std::clamp((int)std::lround(num(p, "n", 4)), 2, 64), k = std::max(0, (int)std::lround(x));
+    return double(num(p, "mode", 0) != 0 ? k % n : std::min(k, n - 1)) / (n - 1);
+  }
   if (ty == "steps") {
     const int n = std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
     const double k = std::floor(x), fr = x - k, gl = num(p, "gl", 0);
@@ -368,15 +376,23 @@ double modAt(const Value& m, double x) {
   return uniOf(ty, p) ? v * .5 + .5 : v;
 }
 
-double modCycles(const Value& m, double beat) {
+bool modByPart(const Value& m) { return text(m.get("type")) == "pass" || withPart(m.get("p")); }
+
+double modCycles(const Value& m, double beat, const PartAt* part) {
   const std::string ty = text(m.get("type"));
   const Value p = m.get("p");
+  if (ty == "pass") return part && part->len > 0 ? part->round - 1 : 0;
+  if ((ty == "lfo" || ty == "rnd" || ty == "steps") && withPart(p)) {
+    if (ty == "lfo" && num(p, "syn", 1) == 0) return -1;
+    const double per = periodOf(ty, p), len = part && part->len > 0 ? part->len : 4;
+    return (beat - (part ? part->a : 0)) / (per > 0 ? per : len);
+  }
   if ((ty != "lfo" && ty != "rnd" && ty != "steps") || (int)num(p, "rt", 0) != 0) return -1;
   const double per = periodOf(ty, p);
   return per > 0 ? beat / per : -1;
 }
 
-ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps) {
+ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps, const PartAt* part) {
   ModReach o;
   Value M = track.get("mods");
   bool known = true, drawn = true;
@@ -389,16 +405,25 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
     for (size_t r = 0; r < R.size(); ++r) {
       if (text(R.at(r).get("pid")) != pid) continue;
       const std::string ty = text(m.get("type"));
+      if (ty == "morph") {
+        double lo, hi;
+        mpReach(m, pid, lo, hi);
+        o.any = true;
+        o.lo += lo; o.hi += hi;
+        o.now += mpValue(m, pid, num(p, "px", .5), num(p, "py", .5));
+        continue;
+      }
       const double d = depthOf(R.at(r)) * num(p, "amt", 1);
       double a = -1, b = 1;
       if (ty == "env") a = 0;
       else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
       else if (ty == "vmap") a = vmOut(m, r).at == al::vmap::DIST || vmOut(m, r).at == al::vmap::SPEED ? 0 : -1;
       else if (ty == "sigil") a = sgOut(m, r).at == al::sigil::DIST ? 0 : -1;
+      else if (ty == "tide") a = tmOut(m, r).at == al::tidemod::OVER ? 0 : -1;
       else if (ty == "weather") a = al::weather::oneWay(wtOut(m, r).at) ? 0 : -1;
       else if (ty == "web") a = al::web::oneWay(wbOut(m, r).at) ? 0 : -1;
-      else if (uniOf(ty, p)) a = 0;
-      const double c = ty == "sigil" ? sgOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
+      else if (ty == "pass" || uniOf(ty, p)) a = 0;
+      const double c = ty == "sigil" ? sgOut(m, r).c : ty == "tide" ? tmOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
       o.any = true;
       o.lo += std::min(a * d, b * d) + c;
       o.hi += std::max(a * d, b * d) + c;
@@ -406,6 +431,11 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         const SgOut out = sgOut(m, r);
         const double v = al::sigil::value(sgPlace(m, &out, beat, std::max(0.0, sec)), out.at) * d + c;
         if ((int)num(p, "rt", 0) == 0 && num(p, "pu", 0) <= 0) o.now += v; else { rough += v; known = false; }
+        continue;
+      }
+      if (ty == "tide") {  // (In key: the engine tells, it knows the knob)
+        const double v = tmValue(m, tmOut(m, r), beat, std::max(0.0, sec));
+        if ((int)num(p, "rt", 0) == 0 && num(p, "st", 0) <= 0 && num(p, "key", 0) == 0) o.now += v; else { rough += v; known = false; }
         continue;
       }
       if (ty == "weather") {
@@ -429,13 +459,19 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         else known = drawn = false;
         continue;
       }
-      const double per = periodOf(ty, p);
+      if (ty == "pass") { o.now += modAt(m, modCycles(m, beat, part)) * d; continue; }
+      const bool mine = withPart(p);
+      double per = periodOf(ty, p), from = 0;
+      if (mine && (ty == "lfo" || ty == "rnd" || ty == "steps")) {
+        from = part ? part->a : 0;
+        if (per <= 0) per = ty == "lfo" && num(p, "syn", 1) == 0 ? (bps > 0 ? bps / std::max(0.001, num(p, "hz", 1)) : 0) : part && part->len > 0 ? part->len : 4;
+      }
       if (ty == "env" || ty == "side") { known = drawn = false; continue; }  // they follow the sound: only the engine knows
-      const bool exact = per > 0 && (int)num(p, "rt", 0) == 0;
+      const bool exact = per > 0 && (mine || (int)num(p, "rt", 0) == 0);
       const double hz = std::max(0.001, num(p, "hz", 1));
       if (!exact) known = false;
       if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
-      const double x = per > 0 ? beat / per : sec * hz, v = modAt(m, x) * d;
+      const double x = per > 0 ? (beat - from) / per : sec * hz, v = modAt(m, x) * d;
       if (exact) o.now += v; else rough += v;
       runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
@@ -538,7 +574,7 @@ struct ModText {
       e += ty == "lfo" ? "0" : ty == "rnd" ? "1" : "2";
       const double per = periodOf(ty, p);
       n("per", per);
-      if (per <= 0) n("hz", std::max(0.001, num(p, "hz", 1)));
+      if (per <= 0 && ty == "lfo" && num(p, "syn", 1) == 0) n("hz", std::max(0.001, num(p, "hz", 1)));
       if (ty == "lfo") { n("sh", num(p, "sh", 0)); n("ph", num(p, "ph", 0)); }
       if (ty == "rnd") n("mode", num(p, "mode", 1));
       if (ty == "steps") {
@@ -549,6 +585,9 @@ struct ModText {
         e += "]";
       } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", seedOf(m)); }
       n("rt", num(p, "rt", 0));
+    } else if (ty == "pass") {
+      e += "\"pass\"";
+      n("n", std::clamp(std::round(num(p, "n", 4)), 2.0, 64.0)); n("mode", num(p, "mode", 0) != 0 ? 1 : 0);
     } else if (ty == "env") {
       e += "\"env\"";
       n("a", num(p, "a", 10)); n("dc", num(p, "d", 200)); n("su", num(p, "s", .6)); n("rl", num(p, "r", 300));
@@ -594,6 +633,21 @@ struct ModText {
       n("val", out.at); n("mul", std::exp2(out.x)); n("ah", out.s); n("oc", out.c);
       depth = true;
       if (top) e += ",\"m\":" + jstr(text(m.get("id")));
+    } else if (ty == "tide") {
+      if (r >= kVmOutputs) return "";
+      e += "\"tide\"";
+      const TmOut out = tmOut(m, r);
+      const al::tidemod::Sea S = tmSea(p);
+      const bool syn = num(p, "syn", 1) != 0;
+      n("per", syn ? std::max(.01, num(p, "sync", 4)) : 0);
+      if (!syn) n("hz", std::max(.001, num(p, "hz", .25)));
+      n("rt", num(p, "rt", 0)); n("dir", p.get("dir").str() == "l" ? 1 : 0); n("ph", num(p, "ph", 0)); n("hits", p.get("by").str() == "s" ? 1 : 0);
+      n("wa", S.w.waves); n("wr", S.w.ripple); n("wd", S.w.deep); n("wb", S.w.reflect); n("wl", S.level); n("wq", S.steps);
+      n("ws", S.stones); n("wp", S.where); n("wv", S.speed); n("wc", S.calm);
+      if (const double span = num(p, "key", 0) != 0 && tmScale() ? tmSpan(findKnob(T, pid)) : 0; span > 0) { n("span", span); n("scale", tmScale()); }
+      n("val", out.at); n("ah", out.s); n("oc", out.c);
+      depth = true;
+      if (top) e += ",\"m\":" + jstr(text(m.get("id")));
     } else if (ty == "weather") {
       if (r >= kVmOutputs) return "";
       e += "\"weather\"";
@@ -622,8 +676,27 @@ struct ModText {
       if (by == "n") n("rt", 1); else if (by == "s") e += ",\"by\":\"s\""; else n("pg", num(p, "pg", 0));
       depth = true;
       e += ",\"m\":" + jstr(text(m.get("id")));
+    } else if (ty == "morph") {  // r: past its routes for a choice (morphChoices), then the engine asks for the closest dot
+      e += "\"morph\"";
+      const al::morph::Pad P = mpPad(p);
+      if (!P.n) return "";
+      const Value dots = p.get("dots");
+      const std::string key = mpKey(m, pid);
+      const double o = num(p.get("o").get("v"), key.c_str(), 0);
+      e += ",\"pt\":[";
+      for (int i = 0; i < P.n; ++i) e += (i ? "," : "") + jnum(P.x[i]) + "," + jnum(P.y[i]);
+      e += "]";
+      if (r >= R.size()) n("val", 1);
+      else {
+        e += ",\"mv\":[";
+        for (int i = 0; i < P.n; ++i) e += (i ? "," : "") + jnum(num(dots.at((size_t)i).get("v"), key.c_str(), o));
+        e += "]";
+        n("mo", o);
+      }
+      n("px", num(p, "px", .5)); n("py", num(p, "py", .5));
+      d = 1;
     } else return "";
-    if (ty == "side" || ty == "sigil" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
+    if (ty == "side" || ty == "sigil" || ty == "tide" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
     n("amt", num(p, "amt", 1));
     if (depth) { n("od", d); d = 1; }
     n("d", d);
@@ -642,6 +715,29 @@ std::string modsJson(const Value& T, int ti, const std::string& pid, double secs
     for (size_t r = 0; r < R.size(); ++r) w.inner = w.inner || R.at(r).get("pid").str().rfind("m:", 0) == 0;
   }
   return w.list(pid, true);
+}
+
+std::string morphChoices(const Value& T, int ti, double secs, double beats, const LaneText& lane) {
+  std::string o;
+  if (ti < 0 || (size_t)ti >= T.size()) return o;
+  const Value t = T.at((size_t)ti), F = t.get("fx");
+  ModText w{T, ti, text(t.get("id")), t.get("mods"), secs, beats, lane, true};
+  for (size_t i = 0; i < w.M.size(); ++i) {
+    const Value m = w.M.at(i);
+    if (!isMp(m) || modOff(m)) continue;
+    int fx = -1;
+    for (size_t f = 0; f < F.size(); ++f) if (fxIdOf(F.at(f), f) == text(m.get("dev"))) fx = dev::sceneFxIndex(F, (int)f, fm::scene::truthy(t.get("fxByp")));
+    if (fx < 0) continue;
+    w.on = {text(m.get("id"))};
+    const std::string e = w.one(m, m.get("routes").size(), false);
+    for (const MpChoice& c : mpChoices(t, m)) {
+      o += (o.empty() ? "" : ",") + ("{\"n\":" + jstr(w.id)) + ",\"k\":\"fx\",\"i\":" + std::to_string(fx) + ",\"key\":" + jstr(c.key) + ",\"pts\":[],\"b\":0,\"mods\":[" + e + "],\"vals\":[";
+      for (size_t q = 0; q < c.vals.size(); ++q) o += (q ? "," : "") + fm::json::toText(c.vals[q]);
+      o += "]}";
+    }
+    w.on.clear();
+  }
+  return o;
 }
 
 std::vector<std::string> modulatedPids(const Value& T) {
