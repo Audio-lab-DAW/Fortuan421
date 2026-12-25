@@ -3,6 +3,8 @@
 #pragma once
 #include "timing/beats.h"
 #include "timing/lineup.h"
+#include "timing/windows.h"
+#include "tips/demo_song.h"
 
 struct FreePlay { std::vector<float> x; std::vector<double> beat; };  // a player without a click: the tempo wanders 12 % both ways
 FreePlay freePlay(int beats, double bpm) {
@@ -265,4 +267,72 @@ void testLineUp(Rig& R) {
     check(S->history().undoSteps().size() == steps + 1 && !fm::equal(S->clipValue("d1"), was), "Line up works again after Undo" + which);
     R.click("Close");
   }
+}
+
+// both windows on a screen with no app around it, as the Tips show them, with the Tips' own song
+void testTimingAlone(Rig& R) {
+  ui::Window win(R.host, R.app->ui().text());
+  win.setTheme(R.app->ui().theme().id);
+  auto root = std::make_unique<ui::View>();
+  ui::ArrangeScreen* A = root->add<ui::ArrangeScreen>(song::makeSimEngine());
+  win.setRoot(std::move(root));
+  A->openSong(tips::demoSong());
+  tips::fillDemo(*A->song());
+  A->edited(true);
+  double now = 1;
+  auto draw = [&](const char* name) {
+    for (int i = 0; i < 20; ++i) { win.prepare(1000, 700, 1, now); now += 1 / 60.0; }
+    win.draw(R.surf->getCanvas(), 1000, 700, 1, now);
+    if (!name) return;
+    SkPixmap pm;
+    R.surf->peekPixels(&pm);
+    SkFILEWStream f((gOut + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  };
+  auto press = [&](const char* what) {
+    for (ui::View* l : win.layers())
+      if (ui::View* b = Rig::find(l, what); b && b->enabled()) {
+        PointerEvent e;
+        e.x = b->winRect().centerX();
+        e.y = b->winRect().centerY();
+        for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; e.clicks = 1; win.pointer(e); }
+        return true;
+      }
+    return false;
+  };
+  song::Song* S = A->song();
+  auto id = [&](int track) { return S->tracks[(size_t)track].clips[0].id; };
+  std::string said;
+  timing::Hooks h;
+  h.say = [&](const std::string& t, int) { said = t; };
+
+  auto L = timing::lineUpWindow(A, id(tips::kGuitar), h);
+  check(L != nullptr, "without an app: Line up with the lead can be made" + (said.empty() ? "" : ": " + said));
+  if (L) {
+    win.openLayer(std::move(L), {120, 60}, false, false);
+    draw("lineup_alone");
+    const size_t steps = S->history().undoSteps().size();
+    check(press("Line up") && S->history().undoSteps().size() == steps + 1, "without an app: Line up writes its step at once, with nothing to wait for");
+    press("Close");
+    draw(nullptr);
+    S->undo();
+    A->edited(true);
+  }
+  auto F = timing::followWindow(A, id(tips::kDrums));  // no functions given at all
+  check(F != nullptr, "without an app: Make the tempo follow this clip can be made");
+  if (F) {
+    win.openLayer(std::move(F), {120, 60}, false, false);
+    draw("follow_alone");
+    std::string head;
+    std::function<void(ui::View*)> seek = [&](ui::View* v) { if (const std::string d = v->describe(); d.find(" on average") != std::string::npos) head = d; for (auto& q : v->children()) seek(q.get()); };
+    seek(win.layers().back());
+    check(head.rfind("8 beats, 120 to 1", 0) == 0, "a recording that starts right on its first hit keeps that beat: " + head);
+    const size_t steps = S->history().undoSteps().size();
+    const bool kept = press("Keep");
+    draw(nullptr);
+    check(kept && (win.layers().empty() || S->history().undoSteps().size() == steps), "without an app: Keep closes the window or says that there is nothing to change");
+  }
+  S->lockClips({id(tips::kGuitar), id(tips::kDrums)}, true);
+  check(!timing::lineUpWindow(A, id(tips::kGuitar), h) && !timing::followWindow(A, id(tips::kDrums), h), "a locked clip is neither lined up nor moved for the tempo");
+  check(!timing::lineUpWindow(A, id(tips::kBass), h) && !said.empty(), "without an app: a clip with notes is turned down with the reason");
 }

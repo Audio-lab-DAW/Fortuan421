@@ -40,8 +40,13 @@ double steadyBeat(const std::vector<Press>& P) {
 
 }  // namespace
 
-std::vector<Press> pressesIn(const float* L, const float* R, size_t n, double sr) {
-  if (!R) R = L;
+std::vector<Press> pressesIn(const float* l, const float* r, size_t len, double sr) {
+  // a little silence first: a recording trimmed to its first hit starts with a press too
+  const size_t quiet = (size_t)(0.1 * sr), n = len + quiet;
+  std::vector<float> A(n, 0.f), C;
+  std::copy(l, l + len, A.begin() + (long)quiet);
+  if (r && r != l) { C.assign(n, 0.f); std::copy(r, r + len, C.begin() + (long)quiet); }
+  const float *L = A.data(), *R = C.empty() ? L : C.data();
   const std::vector<double> on = al::aj::onsets(L, R, n, sr);
   const Frames F = framesOf(L, R, n, sr, 0.01);
   std::vector<Press> P;
@@ -54,7 +59,7 @@ std::vector<Press> pressesIn(const float* L, const float* R, size_t n, double sr
       up += d;
       if (b < 2 && d > 3) low = std::max(low, std::clamp((double)F.at(z)[b] + 60, 0.0, 60.0));  // how loud the bass is that comes with it
     }
-    P.push_back({t, std::max(1.0, up / Frames::kBands), low});
+    P.push_back({std::max(0.0, t - (double)quiet / sr), std::max(1.0, up / Frames::kBands), low});
   }
   return P;
 }
