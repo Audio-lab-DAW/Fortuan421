@@ -105,7 +105,7 @@ class HistoryButton : public WebButton {
   double fLast = -1;
 };
 
-// Messages: the bell rings once for a warning or an error. For what must not be missed (a song that
+// Messages: the bell rings once for an error. For what must not be missed (a song that
 // could not be saved) it rings again every few seconds (nowAndThen), until the list is opened
 class BellButton : public MovingButton {
  public:

@@ -757,7 +757,7 @@ bool B1Runner::advance(double now) {
           fStage = Idle;
           if (a->playing()) a->stop();
           std::string msg = "Benchmark done · report in " + (outDirOverride.empty() ? reportDir() : outDirOverride);
-          fApp.ui().notify(msg, 4);
+          fApp.ui().notify(msg, 1);
           if (!fLastReport.empty()) fApp.host().setClipboardText(fLastReport);
           if (fQuit) { fApp.frame().shutdown(); fApp.host().quit(); }
           return false;

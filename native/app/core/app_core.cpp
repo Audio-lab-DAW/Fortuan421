@@ -944,7 +944,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->bellButton()->urgent = [this] { return fFrame->notices.urgent(); };
   ui::noticeHeard = [this](const std::string& text, int kind) {
     fFrame->notices.heard(text, kind);
-    if (kind >= 2) fArr->bellButton()->ring();
+    if (kind >= 3) fArr->bellButton()->ring();  // an error; the many small warnings do not ring
     if (kind >= ui::kMustSee) nowAndThen();  // it rings again until the list is opened
   };
   mark->settingsOpen = [this] {
