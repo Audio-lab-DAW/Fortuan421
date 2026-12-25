@@ -2093,15 +2093,197 @@ void testSigil(const std::string& out, const std::string& file) {
   check(b.open(out + "/sigil.421", err) && b.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && b.value().get("tracks").at(0).get("mods").at(0).get("p").get("da").size() == (pts - 1) * 2, "and opens again with all of it " + err);
 }
 
+void testWeather(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+  auto mod = [&] { return mods().at(0); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center(), 0);
+  };
+  auto drag = [&](std::vector<SkPoint> to, int clicks = 1) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), 0, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) {
+      a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), 0, clicks, 0});
+      a.settle(.1);
+    }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), 0, clicks, 0});
+    a.settle();
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.png("weather-menu.png");
+  a.pick("Weather");
+  check(song::isWt(mod()) && E() && E()->weather(), "a Weather is added, its map and forecast show");
+  if (!E() || !E()->weather()) return;
+  auto W = [&] { return E()->weather(); };
+  a.settle(2);
+  a.png("weather-empty.png");
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  mapTo("freq");
+  mapTo("q");
+  check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "wind" && mod().get("routes").at(1).get("at").str() == "warm", "the first output gets the wind, the second the warmth");
+  // it rests, moves under the pointer, and follows the song
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  a.settle(2);
+  uint64_t d0 = W()->drawn;
+  a.settle(1);
+  check(W()->drawn == d0, "stopped and untouched it rests");
+  const SkPoint mid = W()->winRect().center();
+  a.app->pointer({PointerEvent::Move, mid.x(), mid.y()});
+  a.settle(1);
+  const uint64_t dh = W()->drawn - d0;
+  check(dh > 15 && dh <= 33, "under the pointer it moves, at most 30 pictures a second (" + std::to_string(dh) + ")");
+  a.app->pointer({PointerEvent::Move, 900, 300});
+  A->play(0);
+  a.settle(1);
+  d0 = W()->drawn;
+  a.settle(1);
+  const uint64_t dp = W()->drawn - d0;
+  const double b = A->beatNow(), want = song::wtWay(mod().get("p"), b, a.song()->tempo.secOf(b));
+  check(dp > 10 && dp <= 33 && std::fabs(W()->sight().t - want) < .02, "playing it stands at the song's own place, at most 30 pictures a second (" + std::to_string(dp) + ")");
+  const auto L = A->knobLook("f:ta:f1:freq");
+  check(L.mod.any && L.mod.live && L.mod.hi > .3, "the knob shows the range and where it is now");
+  a.png("weather-play.png");
+  A->stop();
+  a.settle(.5);
+  // the cross and the forecast in the hand
+  auto at = [&](double x, double y) { const SkRect r = W()->winRect(), m = W()->map(); return SkPoint{r.left() + (float)x * m.width(), r.top() + (1 - (float)y) * m.height()}; };
+  drag({at(.5, .4), at(.4, .5), at(.25, .7)});
+  check(std::fabs(num("px") - .25) < .02 && std::fabs(num("py") - .7) < .02, "a drag on the map moves the place");
+  a.settle(.6);
+  { const SkRect r = W()->winRect(), f = W()->forecast(); const SkPoint c{r.left() + f.centerX(), r.centerY()}; drag({c, {c.x() - 20, c.y()}, {c.x() - 45, c.y()}}); }
+  const double ph = num("ph");
+  check(ph > .5 && ph < 2, "a drag on the forecast brings the weather earlier (" + std::to_string(ph) + " lows)");
+  a.settle(.6);
+  a.song()->undo(); A->edited(true); a.settle();
+  check(num("ph") == 0 && std::fabs(num("px") - .25) < .02, "one step of Undo each");
+  a.png("weather-place.png");
+  // a pull on the map while the lanes record: both lanes, one step
+  const std::string id(mod().get("id").str()), lx = "m:ta:" + id + ":px", ly = "m:ta:" + id + ":py";
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
+  A->play(0);
+  a.settle(.3);
+  { std::vector<SkPoint> l; for (int i = 0; i <= 16; ++i) l.push_back(at(.25 + i * .03, .7 - i * .03)); drag(l); }
+  a.settle(.3);
+  A->stop();
+  a.settle(.3);
+  A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  auto& PA = a.song()->pauto;
+  check(PA.count(lx) && PA.count(ly) && PA[lx].size() > 2 && PA[ly].size() > 2, "a pull while the song records writes both lanes");
+  if (PA.count(lx) && PA.count(ly) && !PA[lx].empty() && !PA[ly].empty()) {
+    double x1 = 0, y1 = 1;
+    for (auto& p : PA[lx]) x1 = std::max(x1, p.v);
+    for (auto& p : PA[ly]) y1 = std::min(y1, p.v);
+    check(std::fabs(x1 - .73) < .03 && std::fabs(y1 - .22) < .03 && std::fabs(PA[lx].front().b - PA[ly].front().b) < .1, "from the same moment, as far as the hand went (" + std::to_string(x1) + ", " + std::to_string(y1) + ")");
+  }
+  a.png("weather-recorded.png");
+  a.song()->undo(); A->edited(true); a.settle();
+  check(!PA.count(lx) && !PA.count(ly), "and one Undo takes both away");
+  // an output
+  hit(E(), song::kWtValues[0].tip);
+  a.png("weather-values.png");
+  a.pick("Drops");
+  check(mod().get("routes").at(0).get("at").str() == "drops", "an output gets single drops");
+  if (auto* v = in(E(), "depth on Ahead")) { const SkPoint c = v->winRect().center(); drag({c, {c.x() + 20, c.y()}, {c.x() + 42, c.y()}}); }
+  check(std::fabs(mod().get("routes").at(0).get("s").num() - .5) < .03, "half a low ahead (" + std::to_string(mod().get("routes").at(0).get("s").num()) + ")");
+  // the tabs
+  hit(E(), "How stormy it is and how fast it passes");
+  a.settle(1);
+  a.png("weather-weather.png");
+  auto turn = [&](const char* key, float by) { ui::View* v = E()->dial(key); check(v, std::string("a dial ") + key); if (!v) return; const SkPoint c = v->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
+  turn("storm", 60);
+  check(num("storm") > .7, "Storm is turned up");
+  const double s0 = num("sync");
+  turn("sync", 40);
+  check(num("sync") < s0, "Pace turned up: a low passes faster");
+  hit(E(), "The next sky");
+  check(num("sky") == 31, "the next sky");
+  hit(E(), "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz");
+  check(E()->dial("hz") && !E()->dial("sync"), "Free has a speed in Hz");
+  hit(E(), "Where it is listened to, and the single drops");
+  a.settle(1);
+  check(E()->dial("px") && E()->dial("py") && E()->dial("dlen"), "the place and the drops have dials");
+  hit(E(), "The grid that single drops fall on");
+  a.pick("1/8");
+  check(num("dg") == .5, "drops on eighths");
+  hit(E(), "Drops fall a little after the grid, never twice the same way, but the same each time the song plays");
+  check(mod().get("p").get("lo").boolean(), "and a little loose");
+  a.png("weather-drops.png");
+  // the drops as notes: on an empty track over the loop
+  {
+    song::Song& S = *a.song();
+    const size_t n = S.tracks.size();
+    for (size_t t = 0; t < n; ++t) {
+      if (S.tracks[t].kind == "audio" || S.tracks[t].bus || S.tracks[t].group) continue;
+      std::string why;
+      Value rainy = fm::objWith(mod(), fm::key("p"), fm::objWith(mod().get("p"), fm::key("syn"), Value::boolean(true)));
+      const std::string id = song::wtNotes(S, (int)t, rainy, 400, 464, &why);
+      const auto N = id.empty() ? std::vector<song::Song::ENote>() : S.clipNotes(id);
+      bool on = !N.empty();
+      for (auto& q : N) on = on && song::wtValue(rainy, {al::weather::DROPS}, 400 + q.s + .02, S.tempo.secOf(400 + q.s + .02)) > (q.v - .3) / .65 * .5;
+      check(on && N.size() > 5, "the drops as notes fall where the forecast has them, " + std::to_string(N.size()) + " in 16 bars " + why);
+      check(song::wtNotes(S, (int)t, rainy, 410, 420, &why).empty() && !why.empty(), "and never over a clip");
+      S.undo();
+      int ti, ci;
+      check(!S.findClip(id, ti, ci), "one Undo takes them away");
+      break;
+    }
+    A->edited(true);
+    a.settle();
+  }
+  hit(E(), "Ready-made weather. Your outputs stay as they are");
+  a.png("weather-presets.png");
+  a.pick("Hurricane");
+  check(num("storm") == 1 && mod().get("routes").size() == 2, "a ready-made weather keeps the outputs");
+  hit(E(), "The knobs it moves");
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle();
+  for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+  a.settle();
+  check(mod().get("routes").size() == 8, "at most eight outputs");
+  a.png("weather-tab.png");
+  D->openModulators("f1");
+  a.settle();
+  A->play(0);
+  a.settle(1.5);
+  a.png("weather-eight.png");
+  A->stop();
+  std::string err;
+  check(a.song()->save(out + "/weather.421", err), "the song saves");
+  song::Song c;
+  check(c.open(out + "/weather.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && c.value().get("tracks").at(0).get("mods").at(0).get("p").get("sky").num() == num("sky"), "and opens again with all of it " + err);
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false, chain = false, sigil = false;
+  bool pictures = false, floating = false, chain = false, sigil = false, weather = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
     else if (std::string(argv[i]) == "--float") floating = true;  // only the floating panels
     else if (std::string(argv[i]) == "--chain") chain = true;  // only the scrolling of the devices
     else if (std::string(argv[i]) == "--sigil") sigil = true;  // only the Sigil modulator
+    else if (std::string(argv[i]) == "--weather") weather = true;  // only the Weather modulator
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -2118,8 +2300,9 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  if (sigil) {
-    testSigil(out, file);
+  if (sigil || weather) {
+    if (sigil) testSigil(out, file);
+    if (weather) testWeather(out, file);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -3190,6 +3373,7 @@ int main(int argc, char** argv) {
     check(b.open(out + "/vmap.421", err) && song::isVm(b.value().get("tracks").at(0).get("mods").at(0)), "and opens again with it " + err);
   }
   if (gEngine <= 0) testSigil(out, file);
+  if (gEngine <= 0) testWeather(out, file);
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testPicTools(out);

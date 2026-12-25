@@ -1521,10 +1521,15 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
-      if (autoMode != AutoRec::Latch) recFinish(autoMode == AutoRec::Write ? fRecMoved : b);
+      if (autoMode != AutoRec::Latch) recEnd(autoMode == AutoRec::Write ? fRecMoved : b);
     }
     if (autoEd && !only) autoEd->playheadTo(b, !pl);
-    if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
+    if (fRec.active) {
+      if (pl) {
+        for (size_t i = 0; i < fRecAlong.size(); ++i) { std::swap(fRec, fRecAlong[i]); recStep(b); if (fRecAlong.empty()) break; std::swap(fRec, fRecAlong[i]); }
+        if (fRec.active) recStep(b);
+      } else recEnd(b);
+    }
     if (!pl && !fClipW.key.empty()) clipWriteEnd();
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();

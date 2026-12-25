@@ -631,6 +631,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // already. Written: Touch / Latch write the lane, the song's own value stays.
   enum class Touched { Free, Moved, Written };
   Touched touchKnob(const std::string& pid, double n, int phase);
+  // one pull of the hand moves several knobs (a point in a plane): said before the first touch, all their lanes are written together
+  // Returns whether the song records them now
+  bool pullKnobs(const std::vector<std::string>& pids);
   // the Mixer's Throw (arrange/throw.cpp): the selected track sends into a return for as long as it is held; while the
   // song plays the throw is written on the track's send lane. One undo step.
   bool throwDown(const std::string& ret);
@@ -1325,6 +1328,11 @@ class ArrangeScreen : public View, public ClipsHost {
     double b0 = 0, last = 0, letGo = 0;  // letGo: a knob moved without a press is let go at this time
     std::vector<song::Pt> old, pts;
   } fRec;
+  std::vector<Rec> fRecAlong;              // the other knobs of the same pull (pullKnobs), written at the same time
+  std::set<std::string> fPull;
+  bool fRecMany = false;
+  bool recTo(const std::string& id);       // the one that is written as `id` becomes fRec
+  void recEnd(double beat);                // all of them, one undo step
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
   struct Turn { double n = 0, at = 0; bool dirty = false; };

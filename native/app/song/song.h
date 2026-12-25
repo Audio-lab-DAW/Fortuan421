@@ -398,10 +398,10 @@ class Song {
   void holdVersion(const std::string& id, const fm::Value& song) { fVersions[id] = song; }  // until it is in the file
   bool holdsVersion(const std::string& id) const { return fVersions.count(id) > 0; }
   // the engine's automation list as JSON text: the lanes and the modulators of every knob (song/knobs.h). only: a stem export's
-  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list;
+  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written, along: the others of the same pull; pids: which knobs are in the list;
   // live: with the fair matches, for what plays
   // silent: the volume knobs left out because their track is not heard (a lane must not open a muted track)
-  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; };  // sections false: without the sections' mixes
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::map<std::string, double> along; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; };  // sections false: without the sections' mixes
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
   double liveGain(int track) const;

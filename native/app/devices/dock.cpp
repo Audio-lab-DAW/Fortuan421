@@ -161,6 +161,8 @@ DevicesDock::DevicesDock() {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
     return touch ? touch(pid, n, phase) : 0;
   };
+  fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
+  fHost.modPull = [this](const std::vector<std::string>& pids) { return pullKnobs && pullKnobs(pids); };
   fHost.modMenu = [this](const std::string& pid, SkPoint at, ui::MenuItem note) { modMenu(pid, at, std::move(note)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
   static auto kind = [](const DeviceState& s) { return s.type == "vst3" ? plugKind(s) : s.type; };
@@ -352,6 +354,8 @@ DevicesDock::DevicesDock() {
   fMods->onClose = [this] { closeModulators(); };
   fMods->lookOf = fHost.modLook;
   fMods->touch = fHost.modTouch;
+  fMods->rainNotes = fHost.modNotes;
+  fMods->pullKnobs = fHost.modPull;
   fMods->knobMenu = fHost.modMenu;
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
@@ -2146,6 +2150,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->setMods = within(tid, fHost.setMods);
   h->mapMod = within(tid, fHost.mapMod);
   h->modTouch = within(tid, fHost.modTouch);
+  h->modNotes = within(tid, fHost.modNotes);
+  h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
   h->difference = within(tid, fHost.difference);
   h->differs = within(tid, fHost.differs);

@@ -189,6 +189,7 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.81 (25 Dec): the modulator Weather (core/weather.h), and the net of the modulator Web (core/web.h).
 // alengine 1.78 (24 Dec, Ilja: an advanced metronome "just like Cubase has"): the click and the count-in have four levels. 'click' and
 //   'cin' take "s3" and "s4" beside "hi" and "lo", and "at" / "before" name levels 1 to 4 (3 = a soft beat, 4 = between the beats);
 //   a level without its sound is silent. 'caps' says "clickLevels":4. No message changed: two levels play as before, bit for bit.
