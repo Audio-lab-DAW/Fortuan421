@@ -80,6 +80,7 @@ namespace ui {
 // ---- the arrangement
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
+  if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
   if (fHand->active()) return fHand->sideways() ? Cursor::Stretch : fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;

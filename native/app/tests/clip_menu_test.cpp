@@ -308,7 +308,7 @@ void testMenus(Rig& R) {
   };
   sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in the arrangement", "Reset warp markers", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
     "Find the hits (warp markers on transients)", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
-  sameList(open("Edit audio", "menu_edit"), {"Strip silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
+  sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
   // no label wraps onto a second line: every row is one line high
   R.menu("m1");
@@ -625,8 +625,8 @@ void testAudio(Rig& R) {
   R.run("c1", "Edit audio > Split at hits");
   check(S->tracks[0].clips.size() >= 8, "Split at hits: " + std::to_string(S->tracks[0].clips.size()) + " clips");
   R.fresh();
-  R.run("c1", "Edit audio > Strip silence…");
-  check(R.findTop("Strip silence"), "Strip silence opens");
+  R.run("c1", "Edit audio > Remove silence…");
+  check(R.findTop("Remove silence"), "Remove silence opens");
   R.fresh();
   R.A->select({"c1", "c3"}, false);
   R.run("c1", "Consolidate", true);
@@ -1008,7 +1008,7 @@ void testEditor(Rig& R) {
   press("Normalize", 1);
   check(R.findTop("Normalize: loudest peak to") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
   press("Edit audio");
-  check(R.findTop("Strip silence…"), "Edit audio shows its list");
+  check(R.findTop("Remove silence…"), "Edit audio shows its list");
   R.shot("editor_edit");
   R.app->ui().closeLayersAbove(nullptr);
   R.settle();

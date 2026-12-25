@@ -752,7 +752,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
-  fClipFx = clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
+  fClipFx = clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Remove silence, Bounce
   // stage 8: undo (the song model's store) and the Mixer's commands, in the one registry (menus, palette, shortcuts)
   fHist = std::make_unique<SongHistory>(fArr);
   fFrame->history = fHist.get();

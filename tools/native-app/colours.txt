@@ -40,7 +40,7 @@
 1 clipfx/dock.h
 20 clipfx/dock_pics.cpp
 1 clipfx/gain_edit.cpp
-14 clipfx/panel.cpp
+9 clipfx/panel.cpp
 4 clips/clips.cpp
 8 cmds/more_commands.cpp
 8 cmds/track_menu.cpp

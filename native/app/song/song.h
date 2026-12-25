@@ -537,9 +537,23 @@ class Song {
   static Clip clipFrom(const fm::Value& clip);  // a clip as written in the song, read
   // the song's tempo changes: an unwarped recording runs at its own speed, so its offset counts first-tempo beats
   static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right, const TempoMap& tempo);
-  // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
-  // ends their fades (Strip silence). One undo step; returns the ids of the parts
-  std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
+  // the clip with only these parts, in beats from its start and in order: one clip value for each, the first with the clip's
+  // id. Every part keeps its envelopes, the outer ends their fades
+  static std::vector<fm::Value> partsOf(const fm::Value& clip, const std::vector<std::pair<double, double>>& parts, const TempoMap& tempo);
+  // ---- song/try_clips.cpp: clips that a window lays into the song while it is open (Remove silence). What it tries is one undo
+  // step that is made again with every change; whatever else is edited meanwhile stays, as steps of its own
+  struct Try {
+    struct Clip { std::string from; std::vector<fm::Value> now; };  // the clip it was, and the ones that stand for it now
+    fm::Value before;                                  // the song without it (not an object: nothing laid yet)
+    std::vector<Clip> clips;
+    std::map<std::string, std::vector<Pt>> lanes;      // the automation that moved with them
+  };
+  struct TryMove { std::string track; double a = 0, b = 0, at = 0; };  // the beats a..b of a track start at `at` now
+  // false = it is not there any more (undone). cleared: beats of a track that are empty now
+  bool tryClips(Try& t, std::vector<Try::Clip> with, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared, const char* label);
+  bool tryThere(const Try& t) const;                   // not undone
+  bool tryStands(const Try& t) const;                  // every clip it laid is as it laid it
+  bool dropTry(Try& t);                                // as if it had never been
   // Join clips (song/join.cpp): two or more clips of a track become one, the empty space between them part of it. joinPlan says
   // what takes part (clips that lie between the picked ones come along), whether there are gaps, and which audio cannot stay
   // the recording it is and has to be rendered. glueClips joins the rest: notes, and audio cut from one recording end to end
@@ -1086,6 +1100,7 @@ class Song {
   std::map<std::string, std::string> fCarryOf;  // a copy made since -> the clip it is a copy of
   int fCarryLeft = 0;
   std::set<std::string> fCarryShow;             // lanes that got something on another track
+  std::map<std::string, std::vector<Pt>> lanesAfter(const fm::Value& song, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared) const;
   void carryFrom(bool live);
   void carryLanes(fm::Tx& t, bool live);
   fm::Value withLanes(const fm::Value& clip, const std::string& track) const;  // a copied clip with the automation over it
