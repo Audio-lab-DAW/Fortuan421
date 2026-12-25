@@ -15,8 +15,7 @@
 
 namespace fn::ui {
 namespace {
-constexpr float kTileW = 176, kClipH = 52, kTextH = 17, kGap = 10;
-constexpr float kPitch = kClipH + kTextH + kGap;
+constexpr float kTextH = 17, kGap = 10, kLine = 28;
 
 std::string lower(std::string s) {
   for (char& c : s) if (c >= 'A' && c <= 'Z') c = char(c + 32);
@@ -40,7 +39,7 @@ class StashGrid : public View {
 
   SkSize measure(float maxW, bool, float, bool) override {
     const int cols = columns(maxW), n = (int)fShown.size();
-    return {maxW, std::max(kPitch, ((n + cols - 1) / cols) * kPitch)};
+    return {maxW, std::max(pitch(), ((n + cols - 1) / cols) * pitch())};
   }
 
   // what is shown: the song's Stash through the search
@@ -55,6 +54,15 @@ class StashGrid : public View {
       for (const song::Parked& p : S->shelf)
         if (q.empty() || lower(p.clip.name).find(q) != std::string::npos || lower(trackName(p)).find(q) != std::string::npos) now.push_back(p);
     }
+    if (S && (fSortBy || fBack))
+      std::stable_sort(now.begin(), now.end(), [this](const song::Parked& a, const song::Parked& b) {
+        int d = 0;
+        if (fSortBy == 1) d = a.clip.len < b.clip.len ? -1 : a.clip.len > b.clip.len;
+        else if (fSortBy == 2) d = lower(trackName(a)).compare(lower(trackName(b)));
+        else if (fSortBy == 3) d = a.at < b.at ? -1 : a.at > b.at;
+        if (!d) d = lower(a.clip.name).compare(lower(b.clip.name));
+        return fBack ? d > 0 : d < 0;
+      });
     const bool other = now.size() != fShown.size();
     fShown = std::move(now);
     if (!find(sel)) sel.clear();
@@ -76,14 +84,31 @@ class StashGrid : public View {
     return -1;
   }
 
-  static int columns(float w) { return std::max(1, (int)std::floor((w + kGap) / (kTileW + kGap))); }
+  // ---- the views: tiles as large as the slider says, or a line for each clip
+  void setLook(bool list, float tileW) {
+    if (list == fList && tileW == fTileW) return;
+    fList = list;
+    fTileW = tileW;
+    fClipH = std::round(std::clamp(tileW * 0.3f, 34.f, 104.f));
+    fHot = -1;
+    invalidate();
+    relayout();
+  }
+  void setSort(int col, bool back) { if (col != fSortBy || back != fBack) { fSortBy = col; fBack = back; read(true); } }  // 0 name (the order they came in until it is clicked), 1 length, 2 track, 3 place
+  dev::TableColumns table;
+  float pitch() const { return fList ? kLine : fClipH + kTextH + kGap; }
+  int columns(float w) const { return fList ? 1 : std::max(1, (int)std::floor((w + kGap) / (fTileW + kGap))); }
   int cols() const { return columns(bounds().width()); }
   SkRect tile(int i) const {  // the clip and the words under it
+    if (fList) return SkRect::MakeXYWH(0, i * kLine, bounds().width() - 8, kLine - 1);
     const int n = cols();
-    const float w = std::min(kTileW * 1.6f, (bounds().width() - (n - 1) * kGap) / n);
-    return SkRect::MakeXYWH((i % n) * (w + kGap), (i / n) * kPitch, w, kClipH + kTextH);
+    const float w = std::min(fTileW * 1.6f, (bounds().width() - (n - 1) * kGap) / n);
+    return SkRect::MakeXYWH((i % n) * (w + kGap), (i / n) * pitch(), w, fClipH + kTextH);
   }
-  SkRect clipBox(int i) const { const SkRect t = tile(i); return SkRect::MakeXYWH(t.left() + 2, t.top() + 2, t.width() - 4, kClipH - 4); }
+  SkRect clipBox(int i) const {
+    const SkRect t = tile(i);
+    return fList ? SkRect::MakeXYWH(t.left() + 3, t.top() + 3, 92, t.height() - 6) : SkRect::MakeXYWH(t.left() + 2, t.top() + 2, t.width() - 4, fClipH - 4);
+  }
   int at(SkPoint p) const {
     for (int i = 0; i < (int)fShown.size(); ++i) if (tile(i).contains(p.x(), p.y())) return i;
     return -1;
@@ -99,12 +124,23 @@ class StashGrid : public View {
     const int t = S ? S->trackIndex(p.track) : -1;
     return t >= 0 ? S->tracks[(size_t)t].color : 0xff8a93a6;  // colour: the track it came from is gone
   }
-  std::string words(const song::Parked& p) const {
+  std::string length(const song::Parked& p) const {
     const song::Song* S = fS->song();
     if (!S) return {};
     const double bar = S->barBeats(p.home ? p.at : 0), bars = p.clip.len / bar;
     std::string s = p.clip.len < bar - 1e-6 ? number(p.clip.len) + (std::abs(p.clip.len - 1) < 1e-6 ? " beat" : " beats") : number(bars) + (std::abs(bars - 1) < 0.005 ? " bar" : " bars");
     if (p.times > 1.001) s += " \xC3\x97 " + number(p.times);
+    return s;
+  }
+  std::string cell(const song::Parked& p, int col) const {
+    if (col == 1) return length(p);
+    if (col == 2) return trackName(p);
+    return p.home && fS->song() ? "bar " + fS->song()->sigs.bar(p.at) : std::string();
+  }
+  std::string words(const song::Parked& p) const {
+    const song::Song* S = fS->song();
+    if (!S) return {};
+    std::string s = length(p);
     if (const std::string t = trackName(p); !t.empty()) s += " \xC2\xB7 " + t;
     if (p.home) s += " \xC2\xB7 bar " + S->sigs.bar(p.at);
     return s;
@@ -119,14 +155,23 @@ class StashGrid : public View {
       const song::Parked& p = fShown[(size_t)i];
       const SkRect r = clipBox(i);
       const bool on = p.id == sel, playing = p.id == hear.id;
+      if (fList) dev::drawBrowseRow(c, x.th, t, on, i == fHot);
       drawClipLook(c, x, fS->timeline(), p.clip, color(p), r, 0, "|stash");
-      if (on || i == fHot) {
+      if (!fList && (on || i == fHot)) {
         SkPaint q = fillP(on ? x.th.accent : withAlpha(x.th.ink, 0.45f));
         q.setStyle(SkPaint::kStroke_Style);
         q.setStrokeWidth(on ? 2 : 1);
         c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1, 1), markCorner(5), markCorner(5)), q);
       }
       if (playing) c->drawRect(LinePos::line(this, r.left() + hear.at * r.width(), 1.5f, r.top(), r.bottom()), fillP(x.th.ink));
+      if (fList) {
+        for (const auto& k : table.slots(bounds().width())) {
+          const float left = k.col ? k.x : r.right() + 9;
+          dev::browseWords(c, x, k.col ? cell(p, k.col) : p.clip.name.empty() ? (p.clip.midi ? "MIDI clip" : "Audio clip") : p.clip.name, left, t.centerY(), k.x + k.w - left, k.col ? x.th.fs1 : x.th.fs2,
+                           k.col ? x.th.lab : x.th.ink, !k.col && on ? 600 : 400);
+        }
+        continue;
+      }
       c->save();
       c->clipRect(SkRect::MakeLTRB(t.left(), r.bottom(), t.right() - 2, t.bottom()));
       textAt(c, x, words(p), t.left() + 3, t.bottom() - 4, 11, playing || on ? x.th.ink : x.th.lab);
@@ -134,7 +179,7 @@ class StashGrid : public View {
     }
     if (!fShown.empty()) return;
     const bool any = fS->song() && !fS->song()->shelf.empty();
-    const SkRect room = SkRect::MakeXYWH(0, 0, bounds().width(), kPitch);
+    const SkRect room = SkRect::MakeXYWH(0, 0, bounds().width(), std::max(pitch(), 40.f));
     if (any) emptyLine(c, x, "Nothing with that name in the Stash", room, 40);
     else if (!emptyLine(c, x, "Drag a clip here to keep it out of the song. It is saved with the song", room, 40)) emptyLine(c, x, "Drag a clip here to keep it", room, 40);
   }
@@ -311,7 +356,9 @@ class StashGrid : public View {
   StashPage* fPage;
   std::vector<song::Parked> fShown;
   std::string fQuery, fSig, fHeld;
-  int fHot = -1;
+  int fHot = -1, fSortBy = 0;
+  float fTileW = 176, fClipH = 52;
+  bool fList = false, fBack = false;
   bool fTwice = false, fDragging = false;
   dev::Grab fGrab;
   LinePos fLine;
@@ -333,14 +380,41 @@ StashPage::StashPage(ArrangeScreen* s) : fS(s) {
   fStatus->grow(1).shrink(1);
   fEmpty = bar->add<Button>("Empty the Stash", [this] { remove(""); });
   fEmpty->tip = "Deletes every clip in here. Undo brings them back";
-  fScroll = add<ScrollView>();
+  using dev::BrowseView;
+  constexpr auto bit = dev::BrowseLook::bit;
+  fSwitch = bar->add<dev::ViewSwitch>(bit(BrowseView::Overview) | bit(BrowseView::List) | bit(BrowseView::Pictures), false);
+  auto scroll = std::make_unique<ScrollView>();
+  fScroll = scroll.get();
   fScroll->grow(1);
   YGNodeStyleSetFlexBasis(fScroll->node(), 0);
   fGrid = fScroll->content()->add<StashGrid>(s, this);
+  fGrid->table.marks = false;
+  fGrid->table.all = {{"Name"}, {"Length", 120}, {"Track", 170}, {"Stood at", 90}};
+  fHead = add<dev::TableHead>(&fGrid->table);
+  fHead->setHidden(true);
+  addChild(std::move(scroll));
+  fHead->onSort = [this](int col) {
+    const bool back = fHead->sorted() == col && !fHead->back();
+    fHead->setSort(col, back);
+    fGrid->setSort(col, back);
+  };
+  fHead->onWidth = [this](int col, float w, bool) {
+    fGrid->table.all[(size_t)col].w = w > 0 ? w : col == 1 ? 120 : col == 2 ? 170 : col == 3 ? 90 : 0;
+    fHead->invalidate();
+    fGrid->invalidate();
+  };
   status();
 }
 
 StashPage::~StashPage() { fGrid->stop(); }
+
+void StashPage::setLook(const dev::BrowseLook& look) {
+  const dev::BrowseLook l = fSwitch->shown(look);
+  const bool list = l.view == dev::BrowseView::List;
+  fHead->setHidden(!list);
+  fGrid->setLook(list, l.view == dev::BrowseView::Pictures ? std::max(112.f, l.size * 1.6f) : 176);
+  relayout();
+}
 
 void StashPage::shown() {
   fGrid->read(true);

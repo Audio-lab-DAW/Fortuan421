@@ -168,6 +168,145 @@ std::string songFile(const std::string& out) {
   return p;
 }
 
+// List, Columns, Gallery, the preview, the keys
+void views(App& a) {
+  using dev::BrowseView;
+  auto* B = a.B();
+  auto* L = B->list();
+  auto hit = [&](Key k, uint32_t mods) { KeyEvent e; e.key = k; e.mods = mods; a.app->key(e); };
+  auto head = [&](int col, int button = 0) {
+    const SkRect w = B->tableHead()->winRect(), r = B->tableHead()->name(col);
+    a.click({w.left() + r.centerX(), w.top() + r.centerY()}, button);
+  };
+  a.press("Effects");
+  a.press("List");
+  a.settle();
+  check(B->view() == BrowseView::List && B->visibleCards().empty() && L->count() > 60 && !B->tableHead()->hidden(), "List: the effects as " + std::to_string(L->count()) + " lines under a heading");
+  check(L->cols.slots(L->bounds().width()).size() == 5, "with name, kind, maker, presets and what it does");
+  check(!a.dock()->chain()->parent()->hidden(), "the devices stay in view");
+  a.click(a.at(L->row(3)));
+  check(L->selected() == 3 && B->preview()->shown().has && B->preview()->shown().it.name == L->at(3)->name && !B->preview()->hidden(), "a click shows it in the preview: " + B->preview()->shown().it.name);
+  check(!B->preview()->shown().about.empty(), "with what it does");
+  a.png("40-list.png");
+  a.press("No groups");
+  head(3);
+  check(B->sort() == BrowserDrawer::Count && L->at(0)->def->presets.size() >= L->at(1)->def->presets.size() && L->at(0)->def->presets.size() > L->at(40)->def->presets.size(), "a click on Presets: the most first, " + std::to_string(L->at(0)->def->presets.size()));
+  head(3);
+  check(L->at(0)->def->presets.size() <= L->at(40)->def->presets.size(), "once more: the other way round");
+  head(0);
+  check(B->sort() == BrowserDrawer::Name && L->at(0)->name <= L->at(1)->name, "a click on Name: by name");
+  a.png("41-list-by-name.png");
+  head(1, 1);
+  a.png("42-list-columns-menu.png");
+  a.pick("Maker");
+  hit(Key::Escape, 0);
+  a.settle();
+  check(L->cols.slots(L->bounds().width()).size() == 4, "a right-click hides a column");
+  {  // the line between two columns
+    const SkRect w = B->tableHead()->winRect(), r = B->tableHead()->name(1);
+    const float was = L->cols.slots(L->bounds().width())[1].w;
+    const SkPoint p{w.left() + r.right(), w.top() + r.centerY()};
+    a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+    a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    for (int k = 1; k <= 4; ++k) a.app->pointer({PointerEvent::Move, p.x() + k * 10, p.y(), 0, 0, 0});
+    a.app->pointer({PointerEvent::Up, p.x() + 40, p.y(), 0, 1, 0});
+    a.settle();
+    check(std::fabs(L->cols.slots(L->bounds().width())[1].w - was - 40) < 2, "a column is dragged wider");
+  }
+  a.press("No groups");
+  B->setSort(BrowserDrawer::Usual);
+  a.settle();
+  {  // a heading folds
+    const size_t n = L->count(), in = L->sections()[0].items.size();
+    const SkRect w = L->winRect();
+    a.click({w.left() + 30, w.top() + 12});
+    check(L->count() == n - in, "a click on a heading folds its group");
+    a.click({w.left() + 30, w.top() + 12});
+    check(L->count() == n, "and opens it again");
+  }
+  a.press("Preview");
+  check(B->preview()->hidden(), "the preview goes away");
+  a.press("Preview");
+  a.press("Search devices");
+  a.type("reverb");
+  check(L->count() >= 1 && L->count() < 30, "the search narrows the list: " + std::to_string(L->count()));
+  B->clearSearch();
+  B->setMode(false);
+  // ---- Columns
+  a.press("Instruments");
+  a.press("Columns");
+  a.settle();
+  auto* C = B->columns();
+  check(!C->hidden() && C->levels() == 1 && C->nodes(0).size() > 3, "Columns: the groups of instruments");
+  C->open(0, 0);
+  a.settle();
+  check(C->levels() == 2 && !C->nodes(1).empty() && C->nodes(1)[0].item, "a group shows its instruments beside it");
+  const SkRect cw = C->winRect(), r1 = C->row(1, 0);
+  a.click({cw.left() + r1.centerX() - 20, cw.top() + r1.centerY()});
+  check(C->levels() == 3 && B->preview()->shown().it.name == C->nodes(1)[0].name, "an instrument shows its presets, and itself in the preview: " + std::to_string(C->nodes(2).size()));
+  hit(Key::Right, 0);
+  a.settle();
+  check(C->level() == 2 && C->picked(2) == 0, "the right arrow goes in");
+  hit(Key::Down, 0);
+  a.settle();
+  check(C->picked(2) == 1, "the down arrow goes on");
+  a.png("43-columns.png");
+  while (C->current() && !C->current()->item && C->level() < 5) { hit(Key::Right, 0); a.settle(); }
+  const std::string preset = C->current() ? C->current()->name : "";
+  check(C->current() && C->current()->it.kind == dev::BrowseItem::Preset, "in the last column there are presets: " + preset);
+  check(B->preview()->shown().has, "and the preview shows it");
+  a.press("Presets");
+  a.press("All devices");
+  a.settle();
+  check(C->levels() == 1 && C->nodes(0).size() > 80, "Presets in Columns: every device");
+  C->open(0, 2);
+  a.settle();
+  a.png("44-columns-presets.png");
+  // ---- Gallery
+  a.press("Gallery");
+  a.settle();
+  check(L->selected() == 0 && B->preview()->shown().has && !B->preview()->hidden() && B->preview()->bounds().width() > 700, "Gallery: one large");
+  check(a.dock()->chain()->parent()->hidden(), "it takes the devices' place");
+  hit(Key::Right, 0);
+  a.settle();
+  check(L->selected() == 1, "the arrows go along the strip");
+  a.press("Effects");
+  a.settle();
+  a.click(a.at(L->row(4)));
+  check(L->selected() == 4 && B->preview()->shown().it.name == L->at(4)->name, "a click in the strip");
+  a.png("45-gallery.png");
+  // ---- the Samples tab
+  a.press("Samples");
+  a.settle();
+  a.press("Pictures");
+  a.settle();
+  a.png("46-samples-pictures.png");
+  a.press("Columns");
+  a.settle();
+  a.png("47-samples-columns.png");
+  a.press("List");
+  a.settle();
+  a.png("48-samples-list.png");
+  a.press("Effects");
+  a.press("Gallery");
+  a.settle();
+  // ---- the keys, and what is kept
+  const std::string kept = [&] { std::string s; auto was = B->saveLook; B->saveLook = [&](const std::string& t) { s = t; }; dev::BrowseLook l = B->look(); l.size = 160; B->change(l); B->saveLook = was; return s; }();
+  a.click(a.at(L->row(2)));
+  hit(Key::Num2, kPrimary);
+  a.settle();
+  check(B->view() == BrowseView::List, "Cmd/Ctrl+2: the List");
+  B->setLook(kept);
+  a.settle();
+  check(B->view() == BrowseView::Gallery && B->look().size == 160 && (B->look().off & 4), "the view, the size and the hidden column are kept");
+  B->setLook("2 0 0 1");
+  a.settle();
+  check(B->view() == BrowseView::Pictures && B->look().size == 124, "the large pictures of before open as pictures");
+  B->setLook("0 0 0 1 100 24 0 210");
+  a.settle();
+  check(B->view() == BrowseView::Overview && B->visibleCards().size() > 60, "back to the Overview");
+}
+
 // views, order, no groups, the All tab, the pill, a window of its own
 void looks(App& a) {
   auto* B = a.B();
@@ -182,26 +321,26 @@ void looks(App& a) {
   check(flat.size() == usual.size() && sorted(flat) && flat != usual, "No groups: all " + std::to_string(flat.size()) + " effects in one list by name");
   check(!a.in(B, "group MIDI") && a.in(B, "group All effects"), "with one heading");
   a.png("20-effects-no-groups.png");
-  a.press("Small pictures");
+  auto size = [&](float z) { dev::BrowseLook l = B->look(); l.size = z; B->change(l); a.settle(); };  // the slider
+  size(100);
+  a.press("Pictures");
   a.settle();
   check(B->visibleCards()[0]->bounds().height() > 60 && !a.dock()->chain()->parent()->hidden(), "small pictures, the devices stay in view");
   a.png("21-effects-small.png");
   a.press("No groups");
-  a.press("Large pictures");
-  a.settle();
+  size(124);
   check(B->visibleCards()[0]->bounds().height() > 90 && a.dock()->chain()->parent()->hidden(), "large pictures take the devices' place");
   a.png("22-effects-large.png");
   a.press("Presets");
   a.settle();
-  check(B->list()->view() == dev::BrowseView::Large && B->list()->row(0).height() > 90, "presets as large pictures too");
+  check(B->list()->view() == dev::BrowseView::Pictures && B->list()->row(0).height() > 90, "presets as large pictures too");
   a.png("23-presets-large.png");
   const SkRect one = B->list()->row(1);
   a.click(a.at(one));
   check(B->list()->selected() == 1, "a click finds the card under it");
-  a.press("Small pictures");
-  a.settle();
+  size(100);
   a.png("24-presets-small.png");
-  a.press("List");
+  a.press("Overview");
   a.press("All");
   a.settle();
   std::set<int> kinds;
@@ -433,6 +572,7 @@ void whole(const std::string& out) {
     a.settle();
     check(a.B()->tags().name(6).find("Rooms") != std::string::npos, "renamed: " + a.B()->tags().name(6));
     looks(a);
+    views(a);
     a.B()->showTab(BrowserDrawer::Presets);
     a.settle(.3);
     // ---- quiet: nothing is drawn while nothing happens

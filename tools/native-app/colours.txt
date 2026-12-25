@@ -62,7 +62,7 @@
 7 ctl/push_editor.cpp
 16 ctl/push_view.cpp
 20 devices/browser.cpp
-2 devices/browser_list.cpp
+1 devices/browser_list.cpp
 1 devices/browser_list.h
 1 devices/catalog.cpp
 1 devices/catalog.h

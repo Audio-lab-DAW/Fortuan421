@@ -1,23 +1,28 @@
 // Fortuan Native: the lists of the Browser that can hold thousands of things (presets, favourites, tagged things).
-// One view draws only the rows that show; there are no views per row. Headings group the rows; the rows run over as many
-// columns as fit, or they are cards with small or large pictures. A row: a small picture of its device (a sample: its wave), the name, where it comes from, its colour dots
+// One view draws only the rows that show; there are no views per row. Headings group the rows (a click folds one); the rows
+// run over as many columns as fit (Overview), they are lines of a table (List), cards with pictures (Pictures) or one strip
+// that runs sideways (Gallery); see browse_look.h. A row: a small picture of its device (a sample: its wave), the name, where it comes from, its colour dots
 // (tags) and a star (a favourite).
 #pragma once
 #include <utility>
 #include <cmath>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "core/ui/widgets.h"
+#include "devices/browse_look.h"
 #include "devices/catalog.h"
 #include "include/core/SkPicture.h"
 
 namespace fn::dev {
 
 struct BrowseItem {
-  enum Kind { Device, Preset, Sound, Saved } kind = Device;  // Saved: a chain, a track or a channel in the user's library
+  // Saved: a chain, a track or a channel in the user's library. Own: a thing of one of the app's pages (a folder, a song, a
+  // clip), which draws its picture itself (ItemPics::own)
+  enum Kind { Device, Preset, Sound, Saved, Own } kind = Device;
   const DeviceDef* def = nullptr;  // Sound: null
   std::string preset;              // Preset: its id, or kOwnPreset + name
   std::string path;                // Sound, Saved: its file
@@ -29,7 +34,27 @@ struct BrowseItem {
   std::string peaks;               // Sound: its small wave
   bool fav = false;
   unsigned tags = 0;               // tagBit()s
+  int id = -1;                     // Own: its number on its page
 };
+
+inline constexpr SkColor kStarCol = 0xffffd166;  // colour: a favourite's star is the same yellow everywhere
+
+// the pictures of things, kept as drawing commands: once per device (large ones: per preset), width and theme
+class ItemPics {
+ public:
+  std::function<uint64_t()> version;  // grows when a device got another picture (a plug-in's): the kept ones are drawn again
+  std::function<bool(SkCanvas*, const ui::Ctx&, const BrowseItem&, const SkRect&)> own;  // a page's own pictures; false = the plain one
+  // row = a small one in a line: never a preset's own curve, at most two devices of a chain
+  void draw(SkCanvas* c, const ui::Ctx& x, const BrowseItem& it, const SkRect& r, bool row);
+
+ private:
+  std::map<std::string, sk_sp<SkPicture>> fPics;
+  std::string fTheme;
+  uint64_t fV = 0;
+};
+
+// one line of text, an ellipsis when it does not fit; returns its width. align: 0 left, 1 middle, 2 right
+float browseWords(SkCanvas* c, const ui::Ctx& x, const std::string& s, float px, float cy, float w, float size, SkColor col, int weight = 400, int align = 0);
 
 // The corners and the picked row of everything in the Browser (its Files and Samples pages too). The flat design language
 // (docs/native-ui/design-language.md) has corners of 1 on marks and pictures, 2 on rows and cards; what is picked stands on a
@@ -38,8 +63,6 @@ struct BrowseItem {
 void drawBrowseRow(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool picked, bool hot, float own = 5);
 void drawBrowsePlace(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool on, bool hot, float own = 5);
 inline SkColor browsePlaceInk(const ui::Theme& t, bool on, SkColor off) { return on ? (t.flat ? t.onAccent : t.ink) : off; }
-
-enum class BrowseView { List, Small, Large };  // rows, cards with small pictures, cards with large ones
 
 // something that is clicked but can also be dragged away: 1 it moves (after 6 points), 2 let go, 0 neither
 struct Grab {
@@ -55,20 +78,36 @@ struct Grab {
   }
 };
 
+// the columns of a List, the name first
+struct TableColumns {
+  struct Column { std::string name; float w = 0; bool right = false, sorts = true, off = false; };  // w = 0: it shares what the others leave
+  struct Slot { int col; float x, w; };
+  std::vector<Column> all;
+  bool marks = true;                       // the star and the dots stand at the right end
+  static constexpr float kMarks = 50;      // their room
+  std::vector<Slot> slots(float w) const;  // where the columns stand that show and fit in this width
+};
+
 class BrowseList : public ui::View {
   Grab fGrab;
   BrowseItem fHeld;
  public:
   struct Section { std::string name; SkColor color = 0xff8a93a6; std::vector<BrowseItem> items; };
+  explicit BrowseList(ItemPics* pics) : fPics(pics) {}
   void set(std::vector<Section> s);
-  void setView(BrowseView v);
+  void setView(BrowseView v, float size);  // size: a picture's width
   BrowseView view() const { return fView; }
-  std::function<uint64_t()> picsVersion;  // grows when a device got another picture (a plug-in's): the kept ones are drawn again
+  void setColumns(std::vector<TableColumns::Column> c) { cols.all = std::move(c); invalidate(); }
+  TableColumns cols;
+  std::function<std::string(const BrowseItem&, int col)> cell;  // what stands in every column but the first
+  void foldAll(bool on);
+  bool folded(const std::string& section) const { return fFold.count(section) > 0; }
   size_t count() const { return fFlat.size(); }
   const std::vector<Section>& sections() const { return fS; }
   const BrowseItem* at(int i) const { return i >= 0 && i < (int)fFlat.size() ? &fS[(size_t)fFlat[(size_t)i].s].items[(size_t)fFlat[(size_t)i].i] : nullptr; }
   int selected() const { return fSel; }
   void select(int i);
+  int find(const std::string& key) const;  // -1 = not there (or folded away)
   int next(int dx, int dy) const;  // the row that way from the selected one, -1 = none
   void mark(const std::string& key, bool fav, unsigned tags);  // a row's star and dots changed
   SkRect row(int i) const;         // local points
@@ -83,20 +122,35 @@ class BrowseList : public ui::View {
   void hoverChanged() override;
   void laidOut() override;
   void wake(double now) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;  // Gallery: the strip runs sideways
+  void reveal(int i);                                     // Gallery: this one into sight
+  std::string help;                                       // what a click does, for the tutorial line
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser list"; }
-  static constexpr float kRow = 34, kHead = 26, kCol = 270, kGap = 10;  // a row holds a picture of 52 x 30
-  static SkSize card(BrowseView v) { return v == BrowseView::Large ? SkSize{124, 100} : SkSize{100, 82}; }
-  float line() const { return fView == BrowseView::List ? kRow : card(fView).height() + 6; }  // from one row to the next
+  static constexpr float kRow = 34, kLine = 27, kHead = 26, kCol = 270, kGap = 10;  // a row holds a picture of 52 x 30, a line of the List one of 38 x 22
+  static bool tall(float size) { return size >= BrowseLook::kBig; }
+  static SkSize card(float size) { return {size, 4 + std::round((size - 8) * 0.577f) + (tall(size) ? 36 : 25)}; }
+  static SkSize stripCard() { return card(100); }
+  static float stripHeight() { return kHead + stripCard().height() + 8; }
+  float line() const { return fView == BrowseView::Overview ? kRow : fView == BrowseView::List ? kLine : cardNow().height() + 6; }  // from one row to the next
 
  private:
   struct Place { int s, i, line, col; };  // line: rows from the section's first
   int hit(SkPoint p) const;
+  int head(SkPoint p) const;       // the section whose heading is there, -1 = none
   void place();
-  float colGap() const { return fView == BrowseView::List ? kGap : 6; }
-  void picture(SkCanvas* c, const ui::Ctx& x, const BrowseItem& it, const SkRect& r);
-  BrowseView fView = BrowseView::List;
-  uint64_t fPicsV = 0;
+  void again(const std::function<void()>& change);
+  float colGap() const { return fView == BrowseView::Overview ? kGap : 6; }
+  bool rows() const { return fView == BrowseView::Overview || fView == BrowseView::List; }
+  SkSize cardNow() const { return fView == BrowseView::Gallery ? stripCard() : card(fSize); }
+  int shown(size_t s) const { return fView != BrowseView::Gallery && folded(fS[s].name) ? 0 : (int)fS[s].items.size(); }
+  float cellW() const;
+  float most() const;              // Gallery: the furthest it runs
+  ItemPics* fPics;
+  std::set<std::string> fFold;     // the sections that are folded, by name
+  BrowseView fView = BrowseView::Overview;
+  float fSize = 100, fOff = 0;
+  int fHotHead = -1;
   bool fPlace = false;
   std::vector<Section> fS;
   std::vector<Place> fFlat;
@@ -104,8 +158,37 @@ class BrowseList : public ui::View {
   std::vector<int> fFirst;                 // their first rows in fFlat
   int fCols = 1, fSel = -1, fHot = -1;
   float fW = 0;
-  std::map<std::string, sk_sp<SkPicture>> fPics;  // drawn once per device (a card: per preset) and theme
-  std::string fPicsOf;
+};
+
+// the line over the List: the names of its columns. A click sorts by one (again: the other way round), the line between two
+// makes the left one wider, a right-click hides and shows them; the star at the right end puts the favourites first
+class TableHead : public ui::View {
+ public:
+  explicit TableHead(const TableColumns* t) : fT(t) { height(kH); shrink(0); }
+  const TableColumns& columns() const { return *fT; }
+  int sorted() const { return fCol; }
+  bool back() const { return fBack; }
+  void setSort(int col, bool back) { if (col != fCol || back != fBack) { fCol = col; fBack = back; invalidate(); } }  // -1 = none, kStar
+  static constexpr int kStar = 99;
+  std::function<void(int col)> onSort;
+  std::function<void(int col, float w, bool done)> onWidth;  // w 0 = as it comes (a double-click)
+  std::function<void(SkPoint win)> onMenu;
+  SkRect name(int col) const;      // local points (tests)
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  void hoverChanged() override { fHot = -1; invalidate(); }
+  std::string helpAt(SkPoint p, SkRect* area) const override;
+  std::string describe() const override { return "browser columns"; }
+  static constexpr float kH = 22;
+
+ private:
+  int edge(SkPoint p) const;       // the column whose right edge is there, -1
+  int at(SkPoint p) const;
+  const TableColumns* fT;
+  int fCol = -1, fHot = -1, fPull = -1;
+  bool fBack = false;
+  float fPullX = 0, fPullW = 0;
 };
 
 // a narrow list to narrow the big one: names with how many there are, one of them (or "All") on
