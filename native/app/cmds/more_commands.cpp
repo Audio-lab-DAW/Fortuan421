@@ -14,6 +14,8 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
+#include "arrange/rename_many.h"
 #include "arrange/song_overview.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
@@ -417,6 +419,7 @@ void installMoreCommands(AppCore& app) {
       if (s->muteClips(a->selected())) a->edited(true);
     }));
   C("clip.rename", "Rename the selected clip", "Edit", "rename name clip", S([](ui::ArrangeScreen* a, song::Song* s) {
+      if (ui::renameSelection(a, true)) return;  // several: one window for all of them
       auto sel = a->selected();
       int t, c;
       if (sel.empty() || !s->findClip(sel[0], t, c)) { a->window()->notify("Select a clip to rename", 0); return; }
@@ -434,6 +437,13 @@ void installMoreCommands(AppCore& app) {
       ui::Window* w = a->window();
       w->openLayer(std::move(box), {260, 120}, false, true);
       w->focus(f);
+    }));
+  C("clip.note", "Note on the selected clip", "Edit", "note comment remark reminder memo text sticky", S([](ui::ArrangeScreen* a, song::Song* s) {
+      auto sel = a->selected();
+      int t, c;
+      if (sel.empty() || !s->findClip(sel[0], t, c)) { a->window()->notify("Select a clip first, then write its note", 0); return; }
+      const SkRect h = a->headers()->winRect();
+      a->noteMarks->edit(false, sel[0], {h.right() + 16, h.top() + 40});
     }));
   C("clip.xfade", "Crossfade selected clips", "Edit", "crossfade fade overlap", S([](ui::ArrangeScreen* a, song::Song* s) {
       std::map<int, std::vector<const song::Clip*>> by;
@@ -499,7 +509,12 @@ void installMoreCommands(AppCore& app) {
       if (s->editTime(op, lo, hi)) a->edited(true);
     });
   };
-  C("time.insert", "Insert time (empty gap the size of the range)", "Edit", "insert time gap range", timeEdit(0));
+  // with a range: at once, as long as the range. Without one the window asks how much (as in Live)
+  C("time.insert", "Insert silence (as long as the time range, else it asks how much)", "Edit", "insert time silence empty gap range", S([](ui::ArrangeScreen* a, song::Song* s) {
+      double lo, hi;
+      if (!a->timeRange(lo, hi)) { a->askSilence(); return; }
+      if (s->editTime(0, lo, hi)) a->edited(true);
+    }));
   C("time.delete", "Delete time (the range, closing the gap)", "Edit", "delete time range", timeEdit(1));
   C("time.duplicate", "Duplicate time (the range, on every track)", "Edit", "duplicate time range", timeEdit(2));
   C("arr.insertBars", "Insert an empty bar at the playhead", "Edit", "insert bars", S([](ui::ArrangeScreen* a, song::Song* s) {

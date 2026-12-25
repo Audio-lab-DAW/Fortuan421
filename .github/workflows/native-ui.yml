@@ -53,7 +53,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
@@ -224,6 +224,7 @@ jobs:
           build/fortuan_native_trackmenu_test --out nui-out/trackmenu | tee trackmenu.txt
           build/fortuan_native_headers_test --out nui-out/headers | tee headers.txt
           build/fortuan_native_clips_test --out nui-out/clips
+          build/fortuan_native_early_test --out nui-out/early | tee early.txt
           build/fortuan_native_overview_test --out nui-out/overview --song nui-out/Fractals.421
           build/fortuan_native_even_test --out nui-out/even
       - name: Names full of special characters in every window (half a character ends the app on the Mac), random clicks
@@ -365,7 +366,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 110
     defaults:
       run:
         shell: bash
@@ -413,6 +414,7 @@ jobs:
           build/Release/fortuan_native_trackmenu_test.exe --out nui-out/trackmenu || bad="$bad trackmenu"
           build/Release/fortuan_native_headers_test.exe --out nui-out/headers || bad="$bad headers"
           build/Release/fortuan_native_clips_test.exe --out nui-out/clips || bad="$bad clips"
+          build/Release/fortuan_native_early_test.exe --out nui-out/early || bad="$bad early"
           build/Release/fortuan_native_overview_test.exe --out nui-out/overview || bad="$bad overview"
           build/Release/fortuan_native_even_test.exe --out nui-out/even || bad="$bad even"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"

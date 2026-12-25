@@ -71,6 +71,14 @@ const KeyLine kKeys[] = {
     {"browser.search", Key::F, P, ""},
     {"view.follow", Key::F, kFollowMods, ""},
     {"view.fullScreen", kFullKey, kFullMods, ""},
+    {"edit.again", Key::R, kAlt, ""},
+    // the screens (ease/screens.cpp): bring one back, keep what is shown now
+    {"view.screen1", Key::Num1, kAlt, ""}, {"view.screen2", Key::Num2, kAlt, ""}, {"view.screen3", Key::Num3, kAlt, ""},
+    {"view.screen4", Key::Num4, kAlt, ""}, {"view.screen5", Key::Num5, kAlt, ""}, {"view.screen6", Key::Num6, kAlt, ""},
+    {"view.screen7", Key::Num7, kAlt, ""}, {"view.screen8", Key::Num8, kAlt, ""}, {"view.screen9", Key::Num9, kAlt, ""},
+    {"view.screenKeep1", Key::Num1, kAlt | kShift, ""}, {"view.screenKeep2", Key::Num2, kAlt | kShift, ""}, {"view.screenKeep3", Key::Num3, kAlt | kShift, ""},
+    {"view.screenKeep4", Key::Num4, kAlt | kShift, ""}, {"view.screenKeep5", Key::Num5, kAlt | kShift, ""}, {"view.screenKeep6", Key::Num6, kAlt | kShift, ""},
+    {"view.screenKeep7", Key::Num7, kAlt | kShift, ""}, {"view.screenKeep8", Key::Num8, kAlt | kShift, ""}, {"view.screenKeep9", Key::Num9, kAlt | kShift, ""},
     {"view.nextArea", Key::F6, 0, ""},
     {"view.prevArea", Key::F6, kShift, ""},
     {"help.shortcuts", Key::Slash, P, ""},
@@ -107,6 +115,7 @@ const KeyLine kKeys[] = {
     {"edit.deactivate", Key::Num0, 0, "arrange"},
     {"clip.duplicate", Key::D, P, "arrange"},
     {"clip.glue", Key::J, P, "arrange"},
+    {"clip.tie", Key::G, kShift, "arrange"},
     {"clip.crop", Key::J, PS, "arrange"},
     {"edit.bounce", Key::B, P, "arrange"},
     {"edit.pasteAudio", Key::V, PA, "arrange"},
@@ -425,6 +434,8 @@ void installKeys(AppCore& app) {
   }
   installDawCommands(app);
   installSetCommands(app);
+  installAgain(app);
+  installScreens(app);
   installHolds(app);
   for (const char* id : kNoKey) R.setKey(id, Key::Unknown, 0);
   for (const KeyLine& k : kKeys) R.setKey(k.id, k.key, k.mods, k.where);

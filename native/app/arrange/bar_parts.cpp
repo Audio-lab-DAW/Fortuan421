@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/float_glass.h"
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkContourMeasure.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "yoga/Yoga.h"
 
@@ -16,7 +19,6 @@ namespace fn::ui {
 namespace {
 constexpr float kRowGap = 4;  // between two parts of the bar
 constexpr float kFloat = 14;  // the least room between the floating part and the centre
-constexpr SkColor kGill = 0xfff2a7bd;  // the axolotl's gills
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 SkColor blend(SkColor a, SkColor b, float t) {
   auto m = [t](int x, int y) { return (int)std::lround(x + (y - x) * t); };
@@ -237,6 +239,88 @@ void PlayStop::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(SkPath::Polygon({pts, 4}, true), p);
 }
 
+// ============================================================================================ the loop
+
+namespace {
+// the way round, in the sign's 16 points, clockwise from where the arrow rests: the top, right of the middle
+SkPath loopTrack() {
+  SkPathBuilder p;
+  p.moveTo(9, 4.3f);
+  p.lineTo(10.9f, 4.3f);
+  p.arcTo(SkRect::MakeLTRB(7.2f, 4.3f, 14.6f, 11.7f), -90, 180, false);
+  p.lineTo(5.1f, 11.7f);
+  p.arcTo(SkRect::MakeLTRB(1.4f, 4.3f, 8.8f, 11.7f), 90, 180, false);
+  p.close();
+  return p.detach();
+}
+constexpr float kLoopGap = 1.9f;  // the free piece in front of the arrow
+}  // namespace
+
+LoopButton::LoopButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
+  showText = false;
+  litTop = ArrRuler::kLoop;
+  onInk = ArrRuler::kLoopInk;
+}
+
+void LoopButton::passAt(double pass, int turns) {
+  float fill = 0, turn = 0;
+  if (pass >= 0) {
+    fill = std::round((float)std::min(pass, 1.0) * bounds().width() * 2) / 2;
+    if (!Tween::instant) { const double t = pass * std::max(1, turns); turn = (float)(t - std::floor(t)); }
+  }
+  // a step that nobody can see is not drawn: the way round is 30 points long
+  const float d = std::fabs(turn - fTurn);
+  if (fill == fFill && (turn == fTurn || (turn != 0 && std::min(d, 1 - d) < 0.012f))) return;
+  fFill = fill;
+  fTurn = turn;
+  invalidate(bounds().makeOutset(0, 1));  // the flat face is as high as its group, a point more on both sides
+}
+
+void LoopButton::paint(SkCanvas* c, const Ctx& x) {
+  WebButton::paint(c, x);
+  const bool on = onFn ? onFn() : fOn, flat = x.th.flat;
+  const SkRect b = bounds();
+  if (on && fFill > 0) {  // the part of the loop that has been played
+    SkRect f = flat ? b.makeOutset(0, 1) : b.makeInset(0.5f, 0.5f);
+    const float q = flat ? ctlCorner(4) : 4;
+    if (flat) f.fLeft += 1;
+    SkAutoCanvasRestore ar(c, true);
+    c->clipRect(SkRect::MakeLTRB(b.left(), b.top() - 1, b.left() + fFill, b.bottom() + 1));
+    c->drawRRect(SkRRect::MakeRectXY(f, q, q), fillP(withAlpha(onInk, 0.3f)));
+  }
+  SkColor col = on ? onInk : calmC(flat ? x.th.ink : pageC(ink));
+  if (!enabled()) col = withAlpha(col, 0.4f);
+  static const sk_sp<SkContourMeasure> way = SkContourMeasureIter(loopTrack(), false).next();
+  const float len = way->length(), tip = fTurn * len;
+  SkPathBuilder p;
+  // the line starts behind the free piece and ends in the arrow's point
+  const float from = tip + kLoopGap;
+  if (from < len) way->getSegment(from, len, &p, true);
+  if (from < len) { if (tip > 0) way->getSegment(0, tip, &p, false); }
+  else way->getSegment(from - len, tip, &p, true);
+  // the arrow lies along the last piece of the line, not along the way in its point: in the bends it would stand crooked
+  SkPoint at, tail;
+  SkVector to;
+  if (way->getPosTan(tip, &at, &to) && way->getPosTan(tip < 2.6f ? tip + len - 2.6f : tip - 2.6f, &tail, &to)) {
+    to = at - tail;
+    to.normalize();
+    const float s = 2.25f;
+    const SkVector back{-to.fX * s, -to.fY * s}, side{-to.fY * s, to.fX * s};
+    p.moveTo(at + back + side);
+    p.lineTo(at);
+    p.lineTo(at + back - side);
+  }
+  SkPaint line = lineP(col, 1.6f);
+  line.setAntiAlias(true);
+  line.setStrokeCap(SkPaint::kRound_Cap);
+  line.setStrokeJoin(SkPaint::kRound_Join);
+  SkAutoCanvasRestore ar(c, true);
+  const float k = 17 / 16.f;
+  c->translate(std::round(b.centerX() - 8.5f), b.centerY() - 8.5f);
+  c->scale(k, k);
+  c->drawPath(p.detach(), line);
+}
+
 // ============================================================================================ the metronome in the tempo box
 
 MetroButton::MetroButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
@@ -330,7 +414,7 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));
   SkColor ink = calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));
   if (!enabled()) ink = withAlpha(ink, 0.4f);
-  const SkColor animal = x.th.flat && enabled() ? kGill : ink;  // the flat look: the axolotl in its own pink
+  const SkColor animal = x.th.flat && enabled() ? x.th.ink : ink;  // white (Ilja, 24 Dec 2026), the theme's writing colour: dark on a light theme
   const float cy = (top + bottom) / 2;
   const SkFont f = x.text.inter(600, 11.5f);
   if (!fGrows) {  // the word takes the axolotl's place
@@ -535,124 +619,6 @@ bool MapHandle::pointer(const PointerEvent& e, SkPoint p) {
     const bool was = fDown;
     fDown = false;
     if (was && in && onClick) onClick();
-    return true;
-  }
-  return false;
-}
-
-// ============================================================================================ the loop dock's grip
-
-DockGrip::DockGrip(const Icon* dock) : fIcon(dock) {
-  cursor = Cursor::Point;
-  outset = 1;
-  coversMeters = true;
-  alpha = 0;
-  YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-  width(kW);
-  height(kTall);
-  tip = "The loop dock, left of the song start: loops that play on their own. Click to open or close it, or drag it out and back";
-}
-
-void DockGrip::show(bool on) {
-  if (on == fShown) return;
-  fShown = on;
-  alpha = on ? 1 : 0;
-  if (!on) { fNear = false; fShow.aim(0, 0); fShow.end(); }
-  invalidate();
-}
-
-void DockGrip::setNear(bool on) {
-  on = on && fShown;
-  if (on == fNear) return;
-  fNear = on;
-  if (fShow.aim(on ? 1.f : 0.f, on ? 0.14 : 0.22)) {
-    if (Tween::instant) fShow.end(); else animate();
-  }
-  invalidate();
-}
-
-bool DockGrip::tick(double now) {
-  fNow = now;
-  const bool run = fShow.step(now);
-  invalidate();
-  return run;
-}
-
-SkRect DockGrip::gripRect() const {
-  const SkRect w = winRect();
-  const float s = winScale();
-  return open() ? SkRect::MakeLTRB(w.right() - kTab * s, w.top(), w.right(), w.bottom()) : SkRect::MakeXYWH(w.left(), w.top(), kLine * s, w.height());
-}
-
-void DockGrip::covers(std::vector<SkRRect>& out) const {
-  if (!fShown) return;
-  const SkRect w = winRect(), g = gripRect();
-  const float s = winScale();
-  out.push_back(SkRRect::MakeRect(open() ? g : SkRect::MakeXYWH(w.left() + s, w.top() + 2 * s, 3 * s, w.height() - 4 * s)));
-  if (fShow.at(fNow) > 0.5f) out.push_back(SkRRect::MakeRectXY(open() ? w : SkRect::MakeLTRB(w.left() + (kLine + 4) * s, w.top() + 9 * s, w.right(), w.bottom() - 9 * s), 6 * s, 6 * s));
-}
-
-void DockGrip::paint(SkCanvas* c, const Ctx& x) {
-  const SkRect b = bounds();
-  const bool flat = x.th.flat;
-  const float t = smooth(fShow.at(fNow)), q = ctlCorner(6);
-  const SkColor face = flat ? (hovered() ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip) : pageC(hovered() ? 0xff3a3c46 : 0xff30313a);
-  const SkColor ink = flat ? x.th.ink : pageC(0xffdcdee6), quiet = flat ? x.th.lab : pageC(0xffa3a7b3);
-  SkPaint e = lineP(flat ? x.th.line : SkColorSetARGB(130, 0, 0, 0), 1);  // it lies over loops and clips: one line around it
-  e.setAntiAlias(true);
-  const SkFont f = x.text.inter(flat ? 400 : 600, 10.5f);
-  auto arrow = [&](float cx, int dir, SkColor col) {  // dir -1: back into the edge, 1: out of it
-    SkPaint p = lineP(col, 1.5f);
-    p.setAntiAlias(true);
-    p.setStrokeCap(SkPaint::kRound_Cap);
-    p.setStrokeJoin(SkPaint::kRound_Join);
-    const SkPoint pts[3] = {{cx - dir * 1.6f, b.centerY() - 3.4f}, {cx + dir * 1.6f, b.centerY()}, {cx - dir * 1.6f, b.centerY() + 3.4f}};
-    c->drawPath(SkPath::Polygon({pts, 3}, false), p);
-  };
-  if (open()) {  // a tab on the dock's right edge; the pointer on it brings its word
-    const float w = kTab + (kW - 1 - kTab) * t;
-    const SkRect r = SkRect::MakeLTRB(b.right() - w, b.top(), b.right() + (flat ? 0 : q), b.bottom());
-    c->save();
-    c->clipRect(b);
-    c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(face));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), std::max(0.f, q - 0.5f), std::max(0.f, q - 0.5f)), e);
-    arrow(r.left() + kTab / 2 + 2 * t, -1, mix(ink, quiet, t));
-    if (t > 0.05f) {
-      c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), b.right() - 3, r.bottom()));
-      utf8::draw(c, "Close dock", r.left() + kTab + 5, b.centerY() + 3.8f, f, fillP(withAlpha(ink, t)));
-    }
-    c->restore();
-    return;
-  }
-  // the thin grip on the line of the song start
-  if (!flat) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0.5f, 2, 4, b.height() - 4), 2, 2), fillP(SkColorSetARGB(150, 0, 0, 0)));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, b.height() - 5), markCorner(1.5f), markCorner(1.5f)),
-               fillP(fNear ? x.th.accent : flat ? x.th.mut : pageC(0xff7d818d)));
-  if (t <= 0.02f) return;
-  // by it: a small Dock button (a solid face; it lies over the clips)
-  c->saveLayerAlphaf(nullptr, t);
-  const SkRect r = SkRect::MakeLTRB(kLine + 4 - 4 * (1 - t), 9, b.right() - 4 * (1 - t), b.bottom() - 9);
-  c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(face));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), std::max(0.f, q - 0.5f), std::max(0.f, q - 0.5f)), e);
-  if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH(r.left() + 7, r.centerY() - 7, 14, 14), ink);
-  utf8::draw(c, "Dock", r.left() + 26, r.centerY() + 3.8f, f, fillP(ink));
-  arrow(r.right() - 9, 1, quiet);
-  c->restore();
-}
-
-bool DockGrip::pointer(const PointerEvent& e, SkPoint p) {
-  const float wx = winRect().left() + p.x() * winScale();  // the grip goes with the dock while it is dragged
-  if (e.kind == PointerEvent::Down && e.button == 0) { fDown = true; fDrag = false; fDownX = wx; return true; }
-  if (e.kind == PointerEvent::Move && fDown) {
-    if (!fDrag && onDrag && std::fabs(wx - fDownX) > 4) { fDrag = true; onDrag(0, 0); }
-    if (fDrag) onDrag(1, wx - fDownX);
-    return true;
-  }
-  if (e.kind == PointerEvent::Up && fDown) {
-    const bool drag = fDrag;
-    fDown = fDrag = false;
-    if (drag) onDrag(2, wx - fDownX);
-    else if (bounds().makeOutset(3, 3).contains(p.x(), p.y()) && onClick) onClick();
     return true;
   }
   return false;

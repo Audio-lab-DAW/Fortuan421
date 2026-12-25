@@ -401,6 +401,7 @@ std::unique_ptr<rest::Sheet> followWindow(ui::ArrangeScreen* a, const std::strin
   song::Song* S = songIn(a);
   int t, c;
   if (!S || !S->findClip(id, t, c)) return nullptr;
+  if (S->freeOf({id}).empty()) return nullptr;  // locked: its note says so
   const Value rev = S->clipValue(id).get("cd").get("rev");
   if (rev.isBool() ? rev.boolean() : rev.isNum() && rev.num() != 0) { say(h, "Turn Reverse off first: the beats are found in the recording as it was played", 2); return nullptr; }
   auto w = std::make_unique<Follow>(a, id, std::move(h));

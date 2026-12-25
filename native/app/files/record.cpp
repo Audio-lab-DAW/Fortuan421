@@ -177,6 +177,9 @@ void FileServices::armMenu(int ti, SkPoint at) {
   if (!voice.empty() && fVoice)
     items.push_back(tick(voice == "cortex" ? "Microphone: sing or hum to play it" : "Listen: play it with the microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
   if (audio) {
+    MenuItem k;
+    k.label = "Keep what was just played or sung"; k.disabled = !fArr->armed(id) || !earlySeconds(); k.run = [this] { keepPlayed(); };
+    items.push_back(k);
     MenuItem mon;
     mon.label = "Hear the input (monitoring)";
     const std::string m = monitoring(ti);
@@ -227,9 +230,10 @@ void FileServices::monitorMenu(int ti, SkPoint at) {
 
 void FileServices::installRecord() {
   fTick = std::make_unique<RecTick>(*this);
+  if (fArr) midiwin::hub().keepInput = [this] { keepPlayed(); };
   if (!fArr) return;
   fVoice = std::make_unique<VoiceIn>(*this, fWin, fFrame, *fArr);
-  fArr->onArmed = [this] { fVoice->armed(); syncMonitor(); };
+  fArr->onArmed = [this] { fVoice->armed(); syncMonitor(); syncEarly(); };
   fArr->monitorOf = [this](int t) { return monitorButton(t); };
   fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
   fArr->onMonitorMenu = [this](int t, SkPoint at) { monitorMenu(t, at); };
@@ -252,7 +256,7 @@ void FileServices::installRecord() {
     out.push_back(m);
   };
   auto before = fArr->onSongChanged;
-  fArr->onSongChanged = [this, before] { if (before) before(); syncMonitor(); };
+  fArr->onSongChanged = [this, before] { if (before) before(); syncMonitor(); syncEarly(); };
   midiwin::hub().onNote = [this](const std::string& track, int p, float v, bool on, double beat, int pass) {
     if (fArr->noteTap && fArr->noteTap(track, p, v, on, beat, pass)) return;
     if (fRec != RecOn || std::find(fRecNotes.begin(), fRecNotes.end(), track) == fRecNotes.end()) return;
@@ -280,6 +284,7 @@ void FileServices::installRecord() {
       toggleRecord();
       if (fArr->playing()) fArr->stop();
     });
+  C("rec.keepPlayed", "Keep what was just played or sung (armed audio tracks)", "record capture before early pre retroactive missed take sound audio input", [this] { keepPlayed(); });
   C("rec.disarmAll", "Disarm all tracks", "record arm off", [this] { fArr->disarmAll(); });
   C("rec.punch", "Punch in and out: record only between the locators", "record punch range drop in", [this] {
       const bool on = !fFrame.prefs.flag("rec.punch");
@@ -306,6 +311,9 @@ void FileServices::installRecord() {
       tick("Quantize notes while recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
       tick("Loop recording of notes: one take lane per pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
       items.push_back({"-"});
+      MenuItem k;
+      k.label = "Keep what was just played or sung"; k.sub = "The last seconds of the armed audio tracks become clips"; k.disabled = armedInputs().empty() || !earlySeconds(); k.run = [this] { keepPlayed(); };
+      items.push_back(k);
       MenuItem d;
       d.label = "Disarm all tracks"; d.disabled = fArr->armedTracks().empty(); d.run = [this] { fArr->disarmAll(); };
       items.push_back(d);
@@ -320,6 +328,7 @@ void FileServices::installRecord() {
 
 void FileServices::uninstallRecord() {
   midiwin::hub().onNote = nullptr;
+  midiwin::hub().keepInput = nullptr;
   if (!fArr) return;
   fArr->onArmed = nullptr;
   fArr->onArmMenu = nullptr;
@@ -342,6 +351,7 @@ bool FileServices::punching() const {
 void FileServices::recChanged() {
   if (onRecording) onRecording();
   if (fArr) fArr->frameStateChanged();  // the Record button
+  if (fRec == RecOff) syncEarly();  // the first recording may have brought the microphone's permission
 }
 
 void FileServices::resetOptions() {
@@ -430,7 +440,7 @@ void FileServices::toggleRecord() {
     }
     if (!audioTrack(s, ti)) return;
     fRecAudio.push_back(id);
-    tracks += std::string(tracks.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(recInput.empty() ? trackInput(ti) : "1+2") + "}";
+    tracks += std::string(tracks.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(recInput.empty() ? trackInput(ti) : "1+2") + (recInput.empty() && earlySeconds() ? ",\"early\":true}" : "}");
   };
   const bool special = !recInput.empty() || recNewTrack;  // the computer's sound: the selected audio track or a new one
   if (!special)
@@ -444,6 +454,8 @@ void FileServices::toggleRecord() {
   }
   fRecSong = &s;
   fSound = false;
+  fEarly = 0;
+  fEarlyClip.clear();
   fWasPlaying = fArr->playing();
   fNotes.quantize = fFrame.prefs.flag("midi.recQuantize");
   fNotes.lanes = !fFrame.prefs.flag("midi.takesOverdub");
@@ -501,10 +513,11 @@ void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string
     Pcm p;
     if (!readAudio(t.get("path"), p, err)) continue;
     double beat = t.getNum("beat");
-    const double end = s->tempo.beatOf(s->tempo.secOf(beat) + p.frames() / p.sr);
+    const size_t pre = std::min((size_t)std::max(0.0, t.getNum("pre")), p.frames() ? (size_t)p.frames() - 1 : 0);  // frames from before Record
+    const double end = s->tempo.beatOf(s->tempo.secOf(beat) + (p.frames() - pre) / p.sr);
     if (fPunch && (beat >= fLoopB || end <= fLoopA)) continue;  // stopped before the punch
     if (fFixDone && p.sr > 0) {  // it ran on for the input's delay: exactly the fixed length stays
-      const size_t n = (size_t)std::max(0.0, std::round(fixedSeconds(beat) * p.sr));
+      const size_t n = (size_t)std::max(0.0, std::round(fixedSeconds(beat) * p.sr)) + pre;
       if (n && n < p.L.size()) p.L.resize(n);
       if (n && n < p.R.size()) p.R.resize(n);
     }
@@ -527,6 +540,12 @@ void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string
     const std::string clip = s->addAudioClip(track, buf, beat, recTakeName.empty() ? "Take " + std::to_string(n) : recTakeName, &at);
     fNotes.wrote(*s);
     if (id == "new" && made < 0) made = at;
+    if (pre && !clip.empty()) {  // the clip begins where Record was pressed; what is before waits left of its edge
+      fNotes.joinUndo(*s);
+      hideEarly(clip, pre / p.sr);
+      fNotes.wrote(*s);
+      if (pre / p.sr > fEarly) { fEarly = pre / p.sr; fEarlyClip = clip; }
+    }
     if (fPunch && !clip.empty()) {  // the file keeps all of it: drag the clip's edge to hear what lies outside
       fNotes.joinUndo(*s);
       const double a = std::max(beat, fLoopA), b = fLoopOn ? end : std::min(end, fLoopB);
@@ -556,6 +575,9 @@ void FileServices::endRecord(int takes, int first, const std::string& err) {
   if (away) { fArr->undo(); first = -1; }  // the whole recording is one undo step: Redo brings it back
   else if (takes || notes) fArr->edited(true);
   else fArr->timeline()->invalidate();
+  int et, ec;
+  if (!away && fEarly >= 0.5 && s && s->findClip(fEarlyClip, et, ec)) fArr->select({fEarlyClip}, false);  // its early sound shows
+  else fEarly = 0;
   resetOptions();
   if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(first); }
   if (away) { fWin.notify("The recording was thrown away. Redo brings it back", 0); return; }
@@ -564,7 +586,7 @@ void FileServices::endRecord(int takes, int first, const std::string& err) {
   if (!err.empty() && !takes) fWin.notify((notes ? "Recorded " + what + ". " : "") + "Recording stopped. " + err, 3);
   else if (takes && !fSound) fWin.notify("Recorded " + what + ", but the input was silent. Check it in Settings > Audio, and the microphone's own switch.", 2);
   else if (made > 1) fWin.notify("Recorded. The track has " + std::to_string(made) + " takes: drag across a take lane to use that part, click a lane to use all of it", 1);
-  else fWin.notify(what.empty() ? "Nothing was recorded" : "Recorded " + what, what.empty() ? 2 : 1);
+  else fWin.notify(what.empty() ? "Nothing was recorded" : "Recorded " + what + (fEarly > 0 ? ". The " + std::to_string((int)std::lround(std::max(1.0, fEarly))) + " s before you pressed Record are there too: pull the clip's left edge" : ""), what.empty() ? 2 : 1);
 }
 
 // ------------------------------------------------------------------------------------------------ while it runs

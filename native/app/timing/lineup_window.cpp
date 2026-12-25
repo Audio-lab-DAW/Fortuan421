@@ -336,6 +336,7 @@ std::unique_ptr<rest::Sheet> lineUpWindow(ui::ArrangeScreen* a, const std::strin
   const song::Track& T = S->tracks[(size_t)t];
   const song::Clip& k = T.clips[(size_t)c];
   if (k.midi) { say(h, "Line up works on audio clips", 2); return nullptr; }
+  if (S->freeOf({id}).empty()) return nullptr;  // locked: its note says so
   // the clips that move: this one, its repeats, and what else is picked on its track. The lead: another picked clip's track
   std::vector<std::string> ids = S->chainOf(id);
   std::set<std::string> in(ids.begin(), ids.end());
@@ -343,7 +344,7 @@ std::unique_ptr<rest::Sheet> lineUpWindow(ui::ArrangeScreen* a, const std::strin
   for (const std::string& s : a->selected()) {
     int i, k2;
     if (!S->findClip(s, i, k2) || S->tracks[(size_t)i].clips[(size_t)k2].midi) continue;
-    if (i == t) { if (in.insert(s).second) ids.push_back(s); }
+    if (i == t) { if (!S->held(s) && in.insert(s).second) ids.push_back(s); }
     else if (lead < 0 || i < lead) lead = i;
   }
   auto plays = [&](int i) {

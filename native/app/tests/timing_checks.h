@@ -332,5 +332,7 @@ void testTimingAlone(Rig& R) {
     draw(nullptr);
     check(kept && (win.layers().empty() || S->history().undoSteps().size() == steps), "without an app: Keep closes the window or says that there is nothing to change");
   }
+  S->lockClips({id(tips::kGuitar), id(tips::kDrums)}, true);
+  check(!timing::lineUpWindow(A, id(tips::kGuitar), h) && !timing::followWindow(A, id(tips::kDrums), h), "a locked clip is neither lined up nor moved for the tempo");
   check(!timing::lineUpWindow(A, id(tips::kBass), h) && !said.empty(), "without an app: a clip with notes is turned down with the reason");
 }
