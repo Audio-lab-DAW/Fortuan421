@@ -20,7 +20,7 @@ Canvas is a **sheet you paint sound on**. Left to right is time, up and down is 
 - **Lasts** (1/4 to 16 bars, or free: then **Length**, `0.05 to 60 s`) and **Speed** (`0.125 to 8 x`): how long it takes over the sheet.
 - **Line goes**: left to right, right to left, there and back, or it **stands still** and holds one moment of the picture. **Position** moves where it starts or stands; turn it with an LFO and you play the picture by hand.
 - **Begins**: with every note, or with the song, so that it is always at the same place in the bar. **Then**: again and again, or it ends after one time.
-- **Keys**: a key moves the picture up and down, or only plays it as it is painted.
+- **Keys**: a key **moves the picture** up and down, or the **rows land on the keys you hold** (any picture then plays your chords, and the line goes on when the chord changes), or the keys **only play it** as it is painted.
 
 ## The rows
 - **Rows on**: Free (every tone, also between the keys), Every semitone, or the notes of the Chord lane, the song's key, a scale of your own or a MIDI track.

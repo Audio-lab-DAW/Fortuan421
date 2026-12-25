@@ -141,7 +141,7 @@ void sheetMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the 
   if (E.report.size() < 57) return;
   V v{a.d, a.s};
   const Paper P(z);
-  const bool free = v.text("src", "off") == "off";
+  const bool free = v.text("src", "off") == "off" && v.text("keys", "move") != "held";
   const double low = v("low", 24), range = v("range", 96);
   float x[8];
   int n = 0;

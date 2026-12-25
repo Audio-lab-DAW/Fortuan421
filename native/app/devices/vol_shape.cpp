@@ -208,9 +208,11 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "canvs") {
     const std::string src = text(s, "src", "off");
     const bool still = text(s, "way", "on") == "still";
-    if (key == "root" || key == "scale") return src != "scale";
-    if (key == "srcT") return src != "track";
-    if (key == "line") return src != "off";
+    const bool held = text(s, "keys", "move") == "held";
+    if (key == "src") return held;
+    if (key == "root" || key == "scale") return held || src != "scale";
+    if (key == "srcT") return held || src != "track";
+    if (key == "line") return held || src != "off";
     if (key == "secs") return still || text(s, "len", "4") != "off";
     if (key == "len" || key == "pace" || key == "play") return still;
     if (key == "rep") return still || text(s, "play", "note") == "song";
