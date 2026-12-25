@@ -97,6 +97,7 @@ def works_on():
 def levels():
     E = engine("levels")
     s = song([fx("g", "util", gain=-6.0206), fx("h", "util", gain=6.0206, og=6.0206)], [fx("other", "util")], [fx("m", "util", gain=-6.0206)])
+    s["nodes"].append(dict(s["nodes"][0], id="c", fx=[])); s["inputs"]["@master"].append({"from": "c"})
     load(E, "levels", s); E.cmd(cmd="source", source="project"); E.cmd(cmd="meters", on=True)
     def take(sec):
         E.lines.clear(); time.sleep(sec); d = {}
@@ -105,11 +106,12 @@ def levels():
         return d
     r = []; E.cmd(cmd="play", beat=0); a = E.cmd(cmd="levels", n="a"); time.sleep(1); d = take(1.0); db = lambda v: 10 * math.log10(max(v[-1], 1e-12) / max(v[-2], 1e-12))
     g_, h = d.get("g", [[0] * 4])[-1], d.get("h", [[0] * 4])[-1]
-    r.append((a.get("ok") and set(d) == {"g", "h"} and len(d["g"]) > 20, "only the devices of the track in sight, many times a second", {k: len(v) for k, v in d.items()}))
+    r.append((a.get("ok") and set(d) == {"inst", "g", "h"} and abs(d["inst"][-1][-3] - 0.2) < 0.01 and len(d["g"]) > 20, "only the devices of the track in sight, many times a second", {k: len(v) for k, v in d.items()}))
     r.append((abs(db(g_) + 6.02) < 0.1 and abs(db(h) - 12.04) < 0.1, "how much louder each one makes the sound", [db(g_), db(h)]))
     r.append((abs(g_[-3] - 0.1) < 0.005 and abs(h[-3] - 0.4) < 0.02, "the peak of what comes out, its Gain included", [g_[-3], h[-3]]))
-    s["nodes"][0]["fx"].insert(0, fx("n", "util", gain=0)); load(E, "levels", s); time.sleep(0.3); d = take(0.5); r.append((set(d) == {"n", "g", "h"}, "after an edit while it plays it goes on, with the new device", sorted(d)))
+    s["nodes"][0]["fx"].insert(0, fx("n", "util", gain=0)); load(E, "levels", s); time.sleep(0.3); d = take(0.5); r.append((set(d) == {"inst", "n", "g", "h"}, "after an edit while it plays it goes on, with the new device", sorted(d)))
     E.cmd(cmd="levels", n="@master"); time.sleep(0.2); d = take(0.4); r.append((set(d) == {"m"}, "the Master's devices", sorted(d)))
+    E.cmd(cmd="levels", n="c"); time.sleep(0.2); d = take(0.4); r.append((set(d) == {"inst"} and d["inst"][-1][-3] > 0.1, "a track without effects: what plays on it", sorted(d)))
     E.cmd(cmd="levels", n=""); time.sleep(0.2); d = take(0.4); r.append((not d, "none in sight: nothing is measured", sorted(d)))
     E.cmd(cmd="stop"); E.cmd(cmd="quit"); E.p.wait(10); return r
 

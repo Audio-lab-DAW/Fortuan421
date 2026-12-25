@@ -228,8 +228,9 @@ static void meterLoop() {
                 const bool isL = !isI && (d.slot & Eng::DR_LEVEL); const size_t at = isL ? d.slot & ~Eng::DR_LEVEL : d.slot;   // a device's level (parts/levels.inc)
                 if (isI ? d.node >= diIdsL.size() : !(isL && d.node == Eng::DR_MASTER) && d.node >= drIdsL.size()) continue;
                 const std::vector<std::string>& ids = isI ? diIdsL : isL && d.node == Eng::DR_MASTER ? dmIdsL : drIdsL[d.node];
-                if ((isI ? d.node : at) >= ids.size()) continue;
-                const std::string& id = ids[isI ? d.node : at];
+                static const std::string instId = "inst"; const bool isS = isL && at == Eng::DR_SOURCE;
+                if (!isS && (isI ? d.node : at) >= ids.size()) continue;
+                const std::string& id = isS ? instId : ids[isI ? d.node : at];
                 if (id.empty() || !al::npsg::idOk(id)) continue;
                 const uint32_t key = (uint32_t)d.node << 16 | d.slot; auto it = drSeen.find(key);
                 const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;

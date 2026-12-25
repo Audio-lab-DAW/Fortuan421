@@ -84,7 +84,8 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
     uint32_t dn = 0;
     auto levels = [&](Chain* c, uint16_t node) {   // the track in sight (parts/levels.inc)
         if (!c || !c->levels.load(std::memory_order_relaxed)) return;
-        for (size_t k = 0; k < c->size() && k < Eng::DR_LEVEL - 1u && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = c->slot(k); if (!s.on) continue;
+        if (node != Eng::DR_MASTER && dn < (uint32_t)Eng::DRN) { const float v[3] = {c->source.pk, 0.f, (float)c->source.out}; drPut(tab[dn], v, 3, c->source.seq, node, (uint16_t)(Eng::DR_SOURCE | Eng::DR_LEVEL)); dn++; }
+        for (size_t k = 0; k < c->size() && k < Eng::DR_SOURCE && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = c->slot(k); if (!s.on) continue;
             const float v[3] = {s.level.pk, (float)s.level.in, (float)s.level.out}; drPut(tab[dn], v, 3, s.level.seq, node, (uint16_t)(k | Eng::DR_LEVEL)); dn++; }
     };
     if (!playbackPath) levels(g->masterChain.get(), Eng::DR_MASTER);

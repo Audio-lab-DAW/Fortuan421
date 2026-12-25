@@ -383,6 +383,7 @@ public:
     }
     // the devices of this chain are in sight: each one's level is measured (ChainSlot::level; parts/levels.inc)
     std::atomic<bool> levels{false}; bool levelsWas = false;
+    ChainSlot::Level source;   // and what goes into the first one: the instrument (BusGraph, also in front of an empty chain)
 
     // task W1-E: what every device gives, for the measuring export (never set on the playing project)
     struct Tap { virtual ~Tap() {} virtual void slot(size_t i, const float* L, const float* R, int n) = 0; };

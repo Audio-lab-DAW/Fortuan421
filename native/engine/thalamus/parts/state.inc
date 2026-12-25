@@ -184,7 +184,7 @@ struct Eng {
     static constexpr uint16_t DR_INST = 0xFFFF;   // task NB 0.79: slot of a track's instrument report (sent as "di" under the track id)
     std::atomic<uint64_t> diSent{0};
     // parts/levels.inc: a device's level goes the same way, marked in its slot; the Master's devices under a node number of their own
-    static constexpr uint16_t DR_LEVEL = 0x8000, DR_MASTER = 0xFFFF;
+    static constexpr uint16_t DR_LEVEL = 0x8000, DR_MASTER = 0xFFFF, DR_SOURCE = 0x7FFE;
     std::string dlNode; std::vector<std::string> dmIds;   // dmIds: under mtIdM, the Master's chain slot -> the app's fx id
     std::vector<std::vector<std::string>> drIds;   // under mtIdM: node -> chain slot -> the page's fx id ('' = none)
     std::vector<std::string> diIds;                // task NB 0.79, under mtIdM: node -> the track id (its instrument's report)
