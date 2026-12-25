@@ -175,6 +175,40 @@ window that Fortuan took. An icon that several makers share says nothing and is 
   `index.json` there says under `why` what kept a plug-in from having its picture.
   Apple's AUNetSend and AUNetReceive are left out: they use the network when opened, and macOS asks for it.
 
+## Presets in the Browser (devices/plug_presets.*, plugins/preset_files.*, plugins/preset_keeper.*, engine/plug/plug_snap*)
+
+Ilja, 25 Dec 2026: the Browser lists all presets of all scanned plug-ins, with the plug-in's own logo, and titles that look odd
+(all capitals, underscores) are cleaned up.
+
+Where they come from (`PresetWork`, one low-priority thread that ends when it is done):
+- **Preset files** in the system's preset folders: `.vstpreset` (its first bytes name the plug-in, so the folder's name does not
+  matter; the part "Info" may name the kind of sound), on the Mac also `.aupreset` (by its two folders, maker and plug-in).
+- **The plug-in's own list** (VST3 program list, Audio Unit factory presets). The plug-in is opened for it once per version, in a
+  process of its own, without a window (`--al-presets-one`, `plugPresets`), one at a time, never while a song plays, never
+  `PicKeeper::leftOut` ones. What was read is in `<settings>/plug-presets/`: a file per plug-in, `files.txt` for the preset files.
+
+**A plug-in that keeps its presets in a format of its own tells a host nothing** (many large synths): its presets stay in its own
+window. Not read yet: CLAP's preset discovery, NKS.
+
+What a preset is called: `presetRefs` (host/plugin_api.h), `list:<name>` or `file:<path>`, the plug-in's own words. It is the
+preset's id in the Browser, the panels, favourites and tags, in `plugpreset` (`"ref"`) and in the song: a device made from a
+preset has `"prs"` beside its `path` and `uid`. The engine loads it into the new plug-in once (`obtain`), and only while the song
+has no settings (`state`) for that plug-in; from then on the settings are what counts. So undo, copies and saving need nothing more.
+
+What is shown (`showPresets`, only names into names, tests/plug_presets_test.cpp has a table): separators become spaces, endings go,
+capitals and small letters become a title, but short forms and machines keep theirs (LFO, TB-303, DX7). Over a whole list: running
+numbers in front go, the plug-in's or a pack's name in front goes, a maker's codes (BA, LD, PD) become the sound group. Two that
+would look the same keep their own names. Entries that only count ("Program 12") are left out. The group: what the file says, its
+folder, the code, else the words of the name. The search finds the shown and the own name; the line below the list tells the own one.
+
+- `Catalog`'s devices do not hold these presets (it keeps old lists for good): the store is `plugPresets(type)`, with a version.
+- The device panel shows the names of the store, then what the plug-in lists besides (`Faces::read`).
+- Change: the first preset brings the plug-in in, the next ones go into the same one (`DevicesDock::swapDevice`).
+- Listen on click: an instance of its own (`kListenKey`), let go with the next change of the song. A plug-in still loading its
+  sounds is silent, so a silent one is asked again up to three times.
+- Settings > Plug-ins: `plugins.presets`, `plugins.tidyPresets`, and the card with the count and "Read again".
+- Cost: 50,000 presets take about 10 ms for a letter in the search; nothing runs once all are read.
+
 ## Checks
 - `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`;
   the kinds of 50 names, every mark, the logos from a pretend web, and a browser's worth of logo tiles in `plug-logos.png`.

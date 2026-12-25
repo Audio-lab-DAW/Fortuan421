@@ -105,6 +105,7 @@ extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (
 class ArrOverview;
 class SongOverview;
 class ArrClock;
+class MidiLights;
 class HintLine;
 class SettingsMark;
 class BarShelf;
@@ -354,6 +355,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void removeExtra(const std::string& id);
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
+  std::function<uint64_t()> midiClockSent;                // how many clock and time code messages went out (rest/midi_sync.cpp)
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
   void mixerLook(const std::string& id);                  // Settings > Layout > Mixer button
   void captureChanged();                                  // a note came in, or was captured
@@ -363,6 +365,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
   void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
+  void midiLight(bool out);                               // any MIDI message came in (or went out): its light in the transport bar
+  void midiThere(bool on);                                // a MIDI device is on: the lights have a place in the bar
+  MidiLights* midiLights() const { return fMidiLights; }
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
   void controlsPage();                                    // the page's list and buttons
@@ -847,6 +852,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
   void played(const std::string& track, int p, float v, bool on, double age);
   std::function<void(const std::string& track, int p, float v, bool on, double age)> onPlayed;
+  // a finger bent (semitones) or pressed (0..1) the note p it holds on an MPE controller
+  std::function<void(const std::string& track, int p, bool bend, float v, double age)> onPlayedExpr;
   // each played note at the song beat it was heard (latency taken off; not finite while stopped), before Record gets it;
   // true = taken (a clip slot records it), then it stays out of the arrangement
   std::function<bool(const std::string& track, int p, float v, bool on, double beat, int pass)> noteTap;
@@ -1469,6 +1476,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void liftMap();
   void dockMap(bool show);
   CpuMeter* fCpu = nullptr;
+  MidiLights* fMidiLights = nullptr;
+  uint64_t fClockSent = 0;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
   std::vector<MouseTool> fMore;        // the added mouse tools (mouse_tools.cpp)
@@ -1934,9 +1943,9 @@ class ArrRuler : public View {
  public:
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
   static constexpr float kH = 35, kRowA = 16, kRowB = 30;
-  static constexpr SkColor kLoop = 0xffd6a92e, kLoopHi = 0xffecc95c, kLoopInk = 0xff1d1604;  // Logic's yellow (Ilja, 23 Dec 2026), the same in every theme
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
+  const LoopGlow& loopGlow() const { return fGlow; }
   bool drawingLoop() const { return fHand.d == LoopHand::D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -1963,13 +1972,14 @@ class ArrRuler : public View {
   mutable SkRect fOffR = SkRect::MakeEmpty();  // where the off-screen pointer was drawn
   bool fOffHot = false;
   double fTickT = -1, fRestT = -1;
-  bool fLoopDraw = false, fPhDrag = false;
+  bool fPhDrag = false;
   // what a press on the ruler became: undecided (a click locates), a new loop (sideways), a zoom (up or down), an
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
   bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
   bool fZoom = false;
-  int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
+  LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
+  void glowAt(int at);
   double fPpb0 = 0;
   float fY0 = 0;
 };

@@ -43,7 +43,7 @@ struct Model {
   std::vector<Control> controls;
   SkRect glass = SkRect::MakeEmpty();    // the black plate around the screens
   float corner = 30;
-  SkColor body = 0xff1b1c1f, plate = 0xff08090a, cap = 0xff2b2d31;
+  SkColor body = 0xff1b1c1f, plate = 0xff08090a, cap = 0xff2b2d31;  // colour: the real device's own
   std::vector<uint32_t> ids;             // vendor << 16 | product
   int kind = 0;                          // what the protocol has to know: its version, or which of its devices this is
   std::string program;                   // the maker's own program that also wants it: "Elgato Stream Deck"

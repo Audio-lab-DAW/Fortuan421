@@ -109,7 +109,7 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 
 // "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
 inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
-    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ncan", "colny", "nmet", "nhab", "nffl", "nans"};
+    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
     for (auto k : T) if (t == k) return true;
     return false;
 }
@@ -572,6 +572,7 @@ private:
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
             if (songNotesFx(f.get("type").str())) p = songNotes(p);   // the notes it may use, and when they change
             if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
+            if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
                 const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));

@@ -413,7 +413,7 @@ struct Bouncy : NoteFx {
 };
 
 inline bool isNoteDevice(const std::string& t) {   // the list is also in model/scene.h (noteFxType)
-    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ncan", "colny", "nmet", "nhab", "nffl", "nans"};
+    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
     for (auto* k : T) if (t == k) return true;
     return false;
 }

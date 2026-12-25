@@ -521,6 +521,7 @@ class Song {
   bool layCopies(Copies& c, int n, bool live);      // n copies behind it, one after another (less than 0: in front of it); false = as before
   bool spanClip(const std::string& id, double start, double len, bool live);  // an empty clip that is being drawn
   std::string hearClip;                             // the Listen tool holds this clip: the live scene has only it (never saved, never exported)
+  std::set<std::string> mpeTracks;   // tracks an MPE controller plays now (never saved): their instrument gets a voice for each finger
   fm::Value sceneOfClip(const std::string& id, double sampleRate, const std::string& audioDir) const;
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
