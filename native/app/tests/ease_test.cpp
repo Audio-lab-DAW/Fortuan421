@@ -358,10 +358,11 @@ void testDawKeys(Rig& r) {
   check(!bad, "DAW keys: all " + std::to_string(std::size(table)) + " have the key of Ableton Live or Bitwig");
   // the keys Fortuan had before are second keys where Live and Bitwig leave them free
   int lost = 0;
-  for (const K& k : {K{"transport.record", "R"}, K{"transport.loop", "L"}, K{"clip.split", "S"}, K{"track.newAudio", "A"}, K{"track.newInstrument", "I"},
+  for (const K& k : {K{"transport.record", "R"}, K{"clip.split", "S"}, K{"track.newAudio", "A"}, K{"track.newInstrument", "I"},
                      K{"view.mixer", "M"}, K{"view.overview", "O"}, K{"view.devices", "D"}, K{"view.noteEditor", "P"}, K{"note.quantize", "Q"}})
     if (R.keysText(k.id).find(std::string(" / ")) == std::string::npos || R.keysText(k.id).find(k.keys) == std::string::npos) { ++lost; std::printf("     %s lost its second key: %s\n", k.id, R.keysText(k.id).c_str()); }
   check(!lost, "DAW keys: Fortuan's earlier keys stay as second keys");
+  check(R.keysText("transport.loop") == "L" && R.keysText("live.on") == "Shift+L", "Live: Shift+L is Live's key, L stays the loop's");
 
   ui::ArrangeScreen* A = r.app->arrangement();
   auto startOf = [&](const char* id) { int t, c; return A->song()->findClip(id, t, c) ? A->song()->tracks[t].clips[c].start : -1; };
@@ -1372,12 +1373,14 @@ void testKeyWindow(Rig& r) {
   check(R.keyText("loop.selection") == R.shortcutText(Key::L, kPrimary) && R.keyText("file.export") == R.shortcutText(Key::R, kPrimary | kShift), "Shortcuts: both have their default again");
   // no key at all, its second key included
   R.ownKey("transport.loop", Key::Unknown, 0);
-  const bool l0 = r.app->arrangement()->song()->loopOn;
+  R.ownKey("view.mixer", Key::Unknown, 0);
+  const bool l0 = r.app->arrangement()->song()->loopOn, m0 = R.find("view.mixer")->checked();
   for (View* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
   r.settle();
   r.key(Key::L);
-  r.key(Key::L, kShift);
-  check(r.app->arrangement()->song()->loopOn == l0, "Shortcuts: a removed key does nothing, nor its second key");
+  r.key(Key::M);
+  r.key(Key::M, kPrimary | kAlt);
+  check(r.app->arrangement()->song()->loopOn == l0 && R.find("view.mixer")->checked() == m0, "Shortcuts: a removed key does nothing, nor its second key");
   R.resetKey("");
   check(!R.keyChanged("") && R.keyText("transport.loop") == "L", "Shortcuts: Reset all");
   check(R.ownKey("loop.selection", Key::C, kPrimary) == "That key is reserved.", "Shortcuts: copy, paste and the like stay");

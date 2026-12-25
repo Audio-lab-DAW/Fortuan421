@@ -101,9 +101,14 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     for (const StPlan& p : plan) {
         BusNode& n = g->nodes[(size_t)p.ni]; BusNode& o = old->nodes[(size_t)p.oi];
         const bool all = isDirty((size_t)p.oi);
-        const long at = old->placeOf(p.oi, (long)P);   // reduced latency: the place of the track's own song goes on
+        const bool part = E.lvDev.on && o.partNext > BusNode::PART_LOST;   // Live with parts: where its next quantum starts
+        const long at = part ? o.partNext : old->placeOf(p.oi, (long)P);   // reduced latency: the place of the track's own song goes on
+        if (E.lvDev.on) {
+            n.hA = o.hA; n.hB = o.hB; n.hBase = o.hBase; n.hShift = o.hShift; n.partLow = o.partLow; n.partNext = p.inst || !n.inst ? o.partNext : BusNode::PART_LOST; n.lowRest = o.lowRest;
+            if (part) { n.notePos = BusGraph::firstAt(n.notes, at); for (auto& x : n.nx) x.pos = BusGraph::firstAt(x.notes, at); }
+        }
         if (old->isLow(p.oi)) {
-            n.lowShift = o.lowShift; n.lowTo = o.lowTo; n.lowFrom = o.lowFrom; n.lowNext = o.lowNext; g->lowSay[(size_t)p.ni].store(1);
+            n.lowShift = o.lowShift; n.lowTo = o.lowTo; n.lowFrom = o.lowFrom; n.lowTail = o.lowTail; n.lowNext = o.lowNext; g->lowSay[(size_t)p.ni].store(1);
             n.notePos = BusGraph::firstAt(n.notes, at); for (auto& x : n.nx) x.pos = BusGraph::firstAt(x.notes, at);
         }
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
@@ -260,6 +265,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
+    if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
     E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
     tbAlloc(); tbResolveDecl();   // task NB H26
     dfCarry();   // the device whose difference is listened to

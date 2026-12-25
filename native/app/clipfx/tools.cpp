@@ -1,13 +1,10 @@
 // Fortuan Native (task NGP clipfx): see tools.h.
 #include "clipfx/tools.h"
 
-#include "../../dsp/al_level.h"
-
 #include <algorithm>
 #include <cmath>
 
 #include "clipfx/pipeline.h"
-#include "clipfx/pitch.h"
 #include "clipfx/settings.h"
 #include "edits.h"
 
@@ -28,108 +25,14 @@ bool setCd(ClipModel& m, const std::string& id, const KeyEdits& keys, const char
   return m.setClip(id, {{"cd", cd}}, label, live);
 }
 
-namespace {
-StripClip peaksOf(const Buf& a) {
-  StripClip c;
-  const size_t F = std::max<size_t>(1, (size_t)std::lround(a.sr * .001));
-  c.block = F / a.sr;
-  c.seconds = a.frames() / a.sr;
-  c.peak.assign((a.frames() + F - 1) / F, 0.f);
-  for (auto& ch : a.ch) for (size_t i = 0; i < ch.size(); ++i) c.peak[i / F] = std::max(c.peak[i / F], std::fabs(ch[i]));
-  return c;
-}
-// the clip's used part of its recording, warped when it is (no devices): what Strip silence looks at
-bool usedPart(ClipModel& m, const Value& c, Buf& out) {
-  auto src = m.source(text(c.get("buf")));
-  if (!src) return false;
-  const ClipJob j = m.job(c);
-  Buf w;
-  if (j.warp.on) w = warpRender(*src, j);
-  const Buf& b = j.warp.on ? w : *src;
-  out = b.slice((size_t)std::llround(j.offSec() * b.sr), (size_t)std::llround(j.lenSec() * b.sr));
-  return true;
-}
-}  // namespace
-
-// as the page's cdmKeep: a silence of at least minSilence ends a part; the pads widen the parts, parts that meet are one
-std::vector<std::pair<double, double>> stripKeep(const StripClip& c, const StripOpts& o) {
-  const float thr = (float)dbToGain(o.thrDb);
-  const int n = (int)c.peak.size(), gap = std::max(1, (int)std::lround(o.minSilence / c.block));
-  std::vector<std::pair<double, double>> r;
-  auto close = [&](int from, int to) {
-    if ((to - from) * c.block < o.minSound) return;
-    const double s = std::max(0.0, from * c.block - o.pad), e = std::min(c.seconds, to * c.block + o.padAfter);
-    if (!r.empty() && s <= r.back().second) r.back().second = std::max(r.back().second, e);
-    else r.push_back({s, e});
-  };
-  int from = -1, last = 0;
-  for (int i = 0; i < n; ++i) {
-    if (c.peak[(size_t)i] < thr) continue;
-    if (from >= 0 && i - last > gap) { close(from, last); from = i; }
-    if (from < 0) from = i;
-    last = i + 1;
-  }
-  if (from >= 0) close(from, n - last >= gap ? last : n);
-  return r;
-}
-
-std::vector<std::pair<double, double>> soundRegions(const Buf& a, const StripOpts& o) {
-  if (!a.frames()) return {};
-  return stripKeep(peaksOf(a), o);
-}
-
-std::vector<StripClip> stripRead(ClipModel& m, const std::vector<std::string>& ids) {
-  std::vector<StripClip> r;
-  for (const std::string& id : ids) {
-    const Value v = m.clip(id);
-    Buf a;
-    if (!v.isObj() || v.get("notes").isArr() || !usedPart(m, v, a) || !a.frames()) continue;
-    r.push_back(peaksOf(a));
-    r.back().id = id;
-  }
-  return r;
-}
-
-StripResult stripApply(ClipModel& m, const std::vector<StripClip>& clips, const StripOpts& o) {
-  StripResult R;
-  std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>> parts;
-  for (const StripClip& c : clips) {
-    const Value v = m.clip(c.id);
-    const ClipJob j = m.job(v);
-    const double len = v.get("len").isNum() ? v.get("len").num() : 4;
-    const auto k = stripKeep(c, o);
-    if (k.empty()) { R.allSilent = true; continue; }  // nothing over the threshold: the clip stays as it is
-    std::vector<std::pair<double, double>> p;
-    double at = 0;
-    for (auto& [s, e] : k) {
-      double a = j.beatsAt(s), b = j.beatsAt(e);
-      if (a < .01) a = 0;
-      if (b > len - .01) b = len;
-      if (a > at) { ++R.cut; R.seconds += j.secAt(a) - j.secAt(at); }
-      p.push_back({a, at = b});
-    }
-    if (at < len) { ++R.cut; R.seconds += j.secAt(len) - j.secAt(at); }
-    if (p.size() > 1 || p[0].first > 0 || at < len) parts.push_back({c.id, p});
-  }
-  if (parts.empty()) return R;
-  if (!m.keepParts(parts, "Strip silence")) R.cut = 0;
-  return R;
-}
-
-int stripPreview(ClipModel& m, const std::string& id, const StripOpts& o) {
-  const auto c = stripRead(m, {id});
-  return c.empty() ? 0 : (int)stripKeep(c[0], o).size();
-}
-bool stripSilence(ClipModel& m, const std::string& id, const StripOpts& o) { return stripApply(m, stripRead(m, {id}), o).cut > 0; }
-
 double fadeShape(double u, double curve, bool s) {
   u = std::clamp(u, 0.0, 1.0);
   double x = s ? 0.5 - 0.5 * std::cos(kPi * u) : u;
   return std::pow(x, std::pow(4.0, -curve));
 }
 
-Buf clipSound(ClipModel& m, const std::string& id, bool withLevel) {
-  Value c = m.clip(id);
+Buf clipSound(ClipModel& m, const std::string& id, bool withLevel) { return clipSound(m, m.clip(id), withLevel); }
+Buf clipSound(ClipModel& m, const Value& c, bool withLevel) {
   ClipJob j = m.job(c);
   auto src = m.source(j.buf);
   if (!src) return {};

@@ -221,6 +221,8 @@ std::vector<SettingTab> build() {
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
     T("plugins.onlineLogos", "Look online for makers' logos", true, "Fetches a known maker's icon from its web site once, and a newer list of plug-ins from GitHub. Nothing about you is sent. Off: no site is visited", "logo picture image internet web online vst icon"),
+    T("plugins.presets", "Show plug-ins' presets in the browser", true, "Each plug-in that lists its presets is opened once, quietly and out of sight. Never while a song plays", "preset vst list bank patch factory"),
+    T("plugins.tidyPresets", "Tidy up the names of plug-in presets", true, "BA_FAT_REESE_01 shows as Fat Reese 01. Only the look: the plug-in's own names stay, and a search finds both", "preset title name clean caps underscore rename"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {
@@ -259,6 +261,9 @@ std::vector<SettingTab> build() {
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at the edge"}, "Also on a right-click on the playhead"),
+    H("Live"),
+    T("live.zoom", "Zoom to the playing part", false, "While Live is on the view goes to the part that plays, and back when Live goes off. Off: the song stays as it stands", "live part zoom follow stage"),
+    T("live.lowLatency", "Low latency while Live is on", false, "Low latency mode goes on and off with Live", "live delay perform stage"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
     // does what they say (frame/settings_playhead.cpp); arrange/playhead.h says what each one draws
     H("Playhead marker"),

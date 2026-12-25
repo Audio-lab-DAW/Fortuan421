@@ -96,12 +96,6 @@ class SongModel : public ClipModel {
     if (fH.edited) fH.edited(true);
     return ok;
   }
-  bool keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) override {
-    song::Song* s = S();
-    if (!s || s->keepParts(parts, label).empty()) return false;
-    if (fH.edited) fH.edited(true);
-    return true;
-  }
   bool addTrack(const Value& track, const char* label) override {
     song::Song* s = S();
     if (!s) return false;

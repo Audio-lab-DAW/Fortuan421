@@ -24,6 +24,7 @@
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
+namespace al { struct RandPt; }
 namespace fn::song {
 struct RoomTest;  // song/engine.h
 
@@ -189,6 +190,12 @@ struct Section {
   std::string name, mix;  // mix: the snapshot it plays with (song/section_mix.h), "" = the song's own mix
   double start = 0, len = 4;
   SkColor color = 0xff4cc9f0;
+  // Live plays the sections as parts (song/parts.cpp, song/live_play.h; docs/native-ui/live-engine.md)
+  std::string id;
+  bool side = false;      // it stands beside the song, behind its end: only Live plays it, no export has it
+  int times = 0;          // Live plays it this often and goes on to the next part; 0 = round and round until another takes over
+  bool thenStop = false;  // after `times`: stop instead of the next part
+  double glide = 0;       // beats over which the values it brings along move there when it takes over
 };
 
 // Cut and Copy time: the parts of sections and chords, and the markers, of that time (beats from its start)
@@ -307,6 +314,10 @@ class Song {
   bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
   void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
+  double allEnd = 64;         // endBeat, or the end of the last part beside the song
+  double sideFrom = kNoSide;  // where the parts beside the song begin (kNoSide: there are none)
+  static constexpr double kNoSide = 1e12;
+  bool playSides = false;     // Live is on: the engine gets the parts beside the song too (never an export)
   bool loopOn = false;
   double loopA = 0, loopB = 16;
   // task RST-A: tempo changes, time signatures, the part playback jumps over (none: skipB <= skipA)
@@ -539,9 +550,23 @@ class Song {
   static Clip clipFrom(const fm::Value& clip);  // a clip as written in the song, read
   // the song's tempo changes: an unwarped recording runs at its own speed, so its offset counts first-tempo beats
   static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right, const TempoMap& tempo);
-  // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
-  // ends their fades (Strip silence). One undo step; returns the ids of the parts
-  std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
+  // the clip with only these parts, in beats from its start and in order: one clip value for each, the first with the clip's
+  // id. Every part keeps its envelopes, the outer ends their fades
+  static std::vector<fm::Value> partsOf(const fm::Value& clip, const std::vector<std::pair<double, double>>& parts, const TempoMap& tempo);
+  // ---- song/try_clips.cpp: clips that a window lays into the song while it is open (Remove silence). What it tries is one undo
+  // step that is made again with every change; whatever else is edited meanwhile stays, as steps of its own
+  struct Try {
+    struct Clip { std::string from; std::vector<fm::Value> now; };  // the clip it was, and the ones that stand for it now
+    fm::Value before;                                  // the song without it (not an object: nothing laid yet)
+    std::vector<Clip> clips;
+    std::map<std::string, std::vector<Pt>> lanes;      // the automation that moved with them
+  };
+  struct TryMove { std::string track; double a = 0, b = 0, at = 0; };  // the beats a..b of a track start at `at` now
+  // false = it is not there any more (undone). cleared: beats of a track that are empty now
+  bool tryClips(Try& t, std::vector<Try::Clip> with, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared, const char* label);
+  bool tryThere(const Try& t) const;                   // not undone
+  bool tryStands(const Try& t) const;                  // every clip it laid is as it laid it
+  bool dropTry(Try& t);                                // as if it had never been
   // Join clips (song/join.cpp): two or more clips of a track become one, the empty space between them part of it. joinPlan says
   // what takes part (clips that lie between the picked ones come along), whether there are gaps, and which audio cannot stay
   // the recording it is and has to be rendered. glueClips joins the rest: notes, and audio cut from one recording end to end
@@ -592,6 +617,31 @@ class Song {
   std::string addMarker(const std::string& name, double beat, SkColor color = 0);
   bool setMarker(const std::string& id, double beat, const std::string& name, SkColor color, bool live = false);  // beat < 0, "", 0 = stays
   bool removeMarker(const std::string& id);
+  // ---- Live's parts (song/parts.cpp). The parts are the sections; one with `side` stands beside the song: 2 bars behind its end,
+  // 1 bar between two of them. When the song grows into them they move on by whole bars, in the same undo step. Clips that start
+  // at sideFrom or later belong to them.
+  int partById(const std::string& id) const;                  // its place in `sections`, -1 = none
+  std::vector<int> partOrder() const;                         // the sections by their start: the song's parts, then those beside it
+  int addSidePart(const std::string& name, double len, SkColor color = 0);  // an empty one; returns its index
+  int copyBeside(int i, const std::string& name = "");        // a copy of the part, clips, automation and rule too, beside the song
+  bool sideIntoSong(int i, double at);                        // it goes into the song at that beat, what follows moves back
+  bool removePart(int i);                                     // beside the song: with its clips; in the song: the section only
+  bool setPartRule(int i, int times, bool thenStop);
+  // its length in beats. In the song the next part gives way or takes over (the music stays where it is); beside the song the parts
+  // after it move on when it needs their room
+  bool setPartLength(int i, double beats);
+  bool setPartGlide(int i, double beats);
+  // What a part keeps for Live and the engine does not know of. Keys in use: "macros" (8 of {n, v, to:[{id, a, b}]}), "snap"
+  // ({control id: value}), "lanes" ({control id: dots, beats from the part's start}). Null takes a key off.
+  fm::Value partValue(int i, const char* key) const;
+  bool setPartValue(int i, const char* key, fm::Value v, const char* label, bool live = false);
+  void nameParts();                                           // sections of older songs get ids (no undo step)
+  // once per song: every scene, Live page and docked loop becomes a part beside the song with its clips on the same tracks (no undo
+  // step; what they were made from stays in the song). Returns how many
+  int partsFromOld();
+  static fm::Value withoutSides(const fm::Value& root);       // the song as normal Play and an export have it
+  std::string liveWhen() const;                               // when a part takes over: "bar", "beat", "end", "now" (kept with the song)
+  void setLiveWhen(const std::string& when);
   // every scene of the Clips view one after another behind the song (each at least `bars` long, its loops repeated), a
   // section for each; returns how many, *from = the beat the first one starts at
   int layOutScenes(double bars, double* from = nullptr);
@@ -753,9 +803,11 @@ class Song {
   std::vector<fm::Value> songClips(const std::string& track) const;               // a track's song clips as stored
   // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
-  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, songClips(track)); }
-  void endGesture() { fStore.closeStep(); fLive = false; fCarryRoot = {}; }
-  void endLive() { fLive = false; fCarryRoot = {}; }  // the same, but amendNext() can still join the next edit to this step
+  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, heardClips(track)); }
+  std::vector<fm::Value> heardClips(const std::string& track) const;             // those the engine has: without the parts beside the song while Live is off
+  bool dragging() const { return fLive; }  // between the first step of a drag and its end
+  void endGesture() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fStore.closeStep(); fLive = false; fCarryRoot = {}; }
+  void endLive() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fLive = false; fCarryRoot = {}; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);  // "vol" | "pan" | "panl" | "panr" (the split's two sides)
   // the same for several tracks at once (a selection moves together); lanesOff: these knobs' automation goes off with it
@@ -1044,6 +1096,12 @@ class Song {
   void rebuild();
   bool onlyFlags(const std::vector<fm::Op>& ops);  // a change of Mute / Solo flags alone: taken over without rebuild()
   void readTempo();
+  void settleParts(fm::Tx& t, bool all = false) const;
+  void settleNow();
+  std::vector<fm::Value> cutAtSides(const fm::Value& clip) const;  // a recording of everything: a piece for the song and one for each part beside it
+  bool fPartsRest = false;                                    // several edits in a row: the parts are looked after once, at the end
+  double sidePlace(const fm::Value& root) const;              // where the next part beside the song goes
+  std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
   void restate(const fm::Value& root);
   static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
@@ -1096,6 +1154,7 @@ class Song {
   std::map<std::string, std::string> fCarryOf;  // a copy made since -> the clip it is a copy of
   int fCarryLeft = 0;
   std::set<std::string> fCarryShow;             // lanes that got something on another track
+  std::map<std::string, std::vector<Pt>> lanesAfter(const fm::Value& song, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared) const;
   void carryFrom(bool live);
   void carryLanes(fm::Tx& t, bool live);
   fm::Value withLanes(const fm::Value& clip, const std::string& track) const;  // a copied clip with the automation over it

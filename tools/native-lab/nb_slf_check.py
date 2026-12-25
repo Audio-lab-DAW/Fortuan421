@@ -130,7 +130,7 @@ a2, L2 = bounce([{"n": "pad", "k": "vol", "pts": LANE, "map": [0, 1], "mods": []
 check(L1 and list(L1) == list(L2), "a lane with no modulators renders bit for bit as before", {"frames": len(L1)})
 
 # 5 bad numbers are named, the lane still plays
-a = E.cmd(cmd="auto", list=json.dumps([{"n": "pad", "k": "vol", "pts": [0, .5, 0], "map": [0, 1], "mods": [{"t": 7, "d": 1}, dict(sine)]}]))
+a = E.cmd(cmd="auto", list=json.dumps([{"n": "pad", "k": "vol", "pts": [0, .5, 0], "map": [0, 1], "mods": [{"t": 99, "d": 1}, dict(sine)]}]))
 check(a.get("ok") and a.get("lanes") == 1 and len(a.get("missing", [])) == 1, "a modulator the engine cannot play is named, the others play", a)
 
 # 6 live: the device's thread plays the LFO (a two-beat sine on the volume) from the play position

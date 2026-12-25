@@ -1019,6 +1019,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     c->restore();
   }
   SkRect body = clipBody(r);
+  const bool work = !k.midi && fS->clipWork && fS->clipWork->draws(k.id);  // a window draws this clip while it is open
   // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
   const bool linesBehind = fHover.clipId == k.id;
   if (linesBehind) fHand->drawFolded(c, ti, ci, body, 1);
@@ -1034,6 +1035,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
         drawNotes(c, k, t.color, th, t.mute && !mixHidden(), xOf(k.start), nb.top(), fS->fV.ppb, nb.height(), [pic](float h) { return pic ? std::clamp(h * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f; });
         c->restore();
       }
+    } else if (work) {
+      fS->clipWork->drawClip(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);
     } else {
       // the page's centre line under the wave (shade(col, -.4))
       c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY()), r.width(), 1), fillP(mix(base, 0xff000000, 0.6f)));
@@ -1060,9 +1063,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     }
   }
   if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, r);
-  if (!k.midi) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
+  if (!k.midi && !work) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
-  if (!k.midi && !later && body.height() >= 26 && r.width() > 60) {
+  if (!k.midi && !work && !later && body.height() >= 26 && r.width() > 60) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
     const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
@@ -1073,10 +1076,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     utf8::draw(c, gl, lx + 11, by - 0.5f, gf, fillP(ink));
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
-  if (!k.midi) drawWarp(c, x, k, r, top, clipInk(t.color, th, dim));
-  if (!k.midi && measureLook.waves && (seld || fHover.clipId == k.id))
+  if (!k.midi && !work) drawWarp(c, x, k, r, top, clipInk(t.color, th, dim));
+  if (!k.midi && !work && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
-  if (!k.midi && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
+  if (!k.midi && !work && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
   else fHand->drawFolded(c, ti, ci, body, 2);  // the line under the pointer: bright, in front of the notes
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
@@ -2998,13 +3001,16 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);
   const float phx = float((fS->fBeat - v.x0) * v.ppb);
-  const LoopSpan L = loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
+  double la = 0, lb = 0;
+  const bool parts = fS->liveSpan(la, lb);  // Live: the band is the part that plays; it is chosen, not dragged
+  const LoopSpan L = parts ? LoopSpan{} : loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
   auto loopAt = [&](const LoopSpan& s) { const int end = LoopHand::edgeAt(s, p.x()); return end ? end : p.y() < kRowA + 2 && LoopHand::inBand(s, p.x()) ? 3 : 0; };
   if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop's ends light up
     glowAt(std::fabs(p.x() - phx) < 6 ? 0 : loopAt(L));
+    partAt(p, p.y() >= kRowB && S ? S->sectionAt(b) : -1);
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { glowAt(fHand.hot()); return false; }
+  if (e.kind == PointerEvent::Leave) { fPartNext = -1; setPart(-1); glowAt(fHand.hot()); return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
@@ -3020,6 +3026,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
+    if (!onPh && partArrow(p)) { fS->playPart(fPart); return true; }
     if (e.clicks >= 2) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
@@ -3041,6 +3048,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     const float dx = p.x() - fHand.x0, dy = p.y() - fY0;
     if (fHand.d == LoopHand::D::Pending) {
+      if (parts && std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) return true;  // no new loop in Live
       if (std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) fHand.newLoop(fS);
       else if (std::fabs(dy) > 5) { fHand.d = LoopHand::D::None; fZoom = true; }
       else return true;
@@ -3062,7 +3070,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up) {
     if (fZoom) { fZoom = false; return true; }
     if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
-    glowAt(hovered() ? loopAt(loopSpan(fS, v.x0, v.ppb)) : 0);
+    glowAt(hovered() && !parts ? loopAt(loopSpan(fS, v.x0, v.ppb)) : 0);
     return true;
   }
   return false;
@@ -3119,6 +3127,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   v = std::clamp(v, 0.0, 1.0);
   macroTouched(k, v, phase);
   noteKnob(id);
+  if (fPartPlay.on() && playing()) liveLog.turned(id, v, phase);
   const std::string lane = "p:" + id;
   const int ti = k.ti;
   if (phase == 0) fHeldKnob = id;

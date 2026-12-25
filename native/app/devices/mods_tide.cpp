@@ -115,10 +115,8 @@ void ModulatorsView::buildTide() {
       if (key == "ph") d->endless = true;
       d->defaultValue = (float)norm(q->def.def);
       d->setValue((float)norm(num(P, k, q->def.def)));
-      const ParamDef* time = modTime("tide", key == "sync" ? "hz" : key);  // Speed and Calm after can be held to a note length
-      const double nl = !time ? 0 : key == "sync" ? num(P, "sync", 4) : num(fMods.at((size_t)fSel).get("noteLen"), k, 0);
-      const double held = nl > 0 && (key == "sync" || holdsNote(*time, num(P, k, q->def.def), nl, picTempo())) ? nl : 0;
-      const std::string note = key != "sync" && held > 0 ? noteShort(held) : "";
+      const double held = key == "sync" ? 0 : noteHeld(key);  // held to a note length: it says so
+      const std::string note = held > 0 ? noteShort(held) : "";
       d->format = [key, real, q, note, at = d->value()](float t) {
         if (!note.empty() && t == at) return note;
         char b[24];
@@ -133,8 +131,6 @@ void ModulatorsView::buildTide() {
       wire(d, key, [this, k = std::string(k), real](float t) {
         const double v = std::round(real(t) * 1e4) / 1e4;
         if (num(fMods.at((size_t)fSel).get("p"), k.c_str(), -1e9) != v) setP(k, Value::num(k == "sync" ? real(t) : v));
-      }, !time ? std::function<ui::MenuItem()>() : [this, time, held] {
-        return noteMenu(*time, held, [this, time](double b) { setNote(*time, b); }, [this, time] { setNote(*time, 0); });
       });
     }
   };
