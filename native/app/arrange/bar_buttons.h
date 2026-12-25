@@ -1,4 +1,4 @@
-// Fortuan Native (Ilja, 22 Dec 2026): the transport bar's own buttons: the Mixer button in four looks, and Capture, whose
+// Fortuan Native (Ilja, 22 Dec 2026): the transport bar's own buttons: the Mixer button in five looks, and Capture, whose
 // face is the notes it holds. Flat, no light: they repaint only when a level moves by a point or a note comes in.
 #pragma once
 #include <functional>
@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "arrange/frame_bars.h"
+#include "arrange/live_icons.h"
 #include "core/ui/anim.h"
 #include "core/ui/live_sign.h"
 
@@ -15,16 +16,17 @@ namespace fn::ui {
 // Settings > Look > Mixer button. The wheel on it turns the master up and down
 class MixerButton : public WebButton {
  public:
-  enum class Look { Faders, Bars, Line, Volume };
+  enum class Look { Sliders, Faders, Bars, Line, Volume };
   static constexpr int kGroups = 4;  // the song's tracks in four groups, in their order: one fader or bar each
   MixerButton(ArrangeScreen* s, std::function<void()> click);
-  Look look = Look::Line;
+  Look look = Look::Sliders;
   static Look lookOf(const std::string& id);
+  void setLook(Look l);  // the levels start again: each look has its own scale
   bool small = false;     // a narrow window: the picture alone
   float room() const { return room(small); }  // the width it wants
   float room(bool narrow) const;
   void levels(const std::vector<song::Meter>& tracks, float l, float r);  // 30 a second while something sounds
-  int level(int side) const { return fLr[side]; }  // Line: 0..88
+  int level(int side) const { return fLr[side]; }  // Line: 0..88, Sliders: 0..32
   void paint(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint) override;
   void wake(double) override;
@@ -34,9 +36,23 @@ class MixerButton : public WebButton {
   float peek() const { return fPeek.to; }
   void hoverChanged() override;
   bool tick(double now) override;
-  void stilled() override { fPeek.end(); }
+  void stilled() override;
+  // Sliders (Ilja's pick M7, 25 Dec 2026): they move once under the pointer and when the Mixer opens. When it closes they run
+  // together into one stream and come out of it again. While a fader is moved, the slider of its third of the tracks goes with
+  // it, the master takes all three; a moment later they are back in their places.
+  void windowMoved(bool open);
+  void faderMoved(int track, int tracks, float pos);  // track < 0 = the master; pos 0..1 on the fader's scale
+  SlidersMove move() const { return fMove; }
+  SlidersPose pose() const;
 
  private:
+  void begin(SlidersMove m);
+  bool stepSliders(double now);  // true = goes on
+  SkRect slidersBox() const;
+  SlidersMove fMove = SlidersMove::None;
+  double fMoveAt = -1, fDrawn = -1, fLast = -1;  // fMoveAt < 0 = from its first frame
+  float fT = 0, fFollow[3] = {0, 0, 0}, fPos[3] = {0, 0, 0};  // how far each slider is with its fader, and where that is
+  double fHold[3] = {-1, -1, -1};  // it stays with it until then; 0 = from the next frame
   Glide fPeek;
   double fNow = 0;
   ArrangeScreen* fS;

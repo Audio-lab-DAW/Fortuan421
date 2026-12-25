@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include "arrange/arrange.h"
+#include "core/ui/notice_heard.h"
 #include "core/app_core.h"
 #include "files/files.h"
 #include "frame/frame.h"
@@ -83,7 +84,7 @@ bool AppCore::writeLiveTakes(const song::Song* from) {
     fs::create_directories(dir, ec);
     std::string err;
     if (!t.from->saveCopyOf(t.root, str(file), err)) {
-      fUi.notify("\xE2\x80\x9C" + t.name + "\xE2\x80\x9D could not be written: " + err, 3);
+      fUi.notify("\xE2\x80\x9C" + t.name + "\xE2\x80\x9D could not be written: " + err, ui::kMustSee);
       all = false;
       ++i;
       continue;

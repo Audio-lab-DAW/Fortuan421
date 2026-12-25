@@ -580,6 +580,7 @@ class TmWindow : public Box {
     if (id == sel) return;
     sel = id;
     fNaming = fRemoving = false;
+    if (fH.moved) fH.moved();
     refresh(centre);
   }
   void step(int d) {
@@ -634,7 +635,7 @@ class TmWindow : public Box {
     if (!window()) return;
     if (fLater) { fLater = false; info(); }
     if (fPicDue > 0 && t >= fPicDue - 1e-6) { fPicDue = 0; picture(); }
-    if (fRev != fTm.rev) reload();
+    if (fRev != fTm.rev) { if (fH.moved) fH.moved(); reload(); }
     state();
     wakeAt(now() + 1);  // a new version or a waiting change shows within a second
   }

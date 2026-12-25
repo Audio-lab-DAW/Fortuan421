@@ -121,6 +121,14 @@ class MetroButton;
 class LoopButton;
 class MixerPanel;
 class CaptureButton;
+class ShelfButton;
+class HistoryButton;
+class BellButton;
+class MagnetButton;
+class KeysButton;
+class CurveButton;
+class BoltButton;
+class AskButton;
 class AutoEditor;
 class MinuteWaker;
 class PianoRoll;
@@ -381,6 +389,22 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<uint64_t()> midiClockSent;                // how many clock and time code messages went out (rest/midi_sync.cpp)
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
   void mixerLook(const std::string& id);                  // Settings > Layout > Mixer button
+  // ---- the moving buttons (live_moves.cpp)
+  ShelfButton* browserButton() const { return fShelfB; }
+  HistoryButton* historyButton() const { return fHistB; }
+  BellButton* bellButton() const { return fBell; }
+  MagnetButton* magnetButton() const { return fMagnet; }
+  KeysButton* pianoButton() const { return fKeysLit; }
+  CurveButton* curveButton() const { return fCurve; }
+  BoltButton* boltButton() const { return fBolt; }
+  AskButton* askButton() const { return fAsk; }
+  std::function<std::vector<int>()> heldNotes;             // the notes that are held now, from any keyboard (midiwin)
+  void lowLatencyShows();                                  // the button and the logo's dot: does it act now?
+  // the moves that come by themselves now and then: plays what is due at `clock` (seconds) and says in how many seconds
+  // to ask again. may = the app is in front and somebody is there
+  double nowAndThen(double clock, bool may);
+  std::function<void()> onNowAndThen;                      // ask again now: Low latency mode went on
+  void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
   void partsMenu(LocatorLcd* l, SkPoint at);
@@ -1344,6 +1368,23 @@ class ArrangeScreen : public View, public ClipsHost {
   Button *fDragBtn = nullptr, *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fBackBtn = nullptr, *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   int fLanesOff = -1;
+  // the buttons whose picture moves (live_icons.h, live_moves.cpp)
+  ShelfButton* fShelfB = nullptr;
+  HistoryButton* fHistB = nullptr;
+  BellButton* fBell = nullptr;
+  MagnetButton* fMagnet = nullptr;
+  KeysButton* fKeysLit = nullptr;
+  CurveButton* fCurve = nullptr;
+  BoltButton* fBolt = nullptr;
+  AskButton* fAsk = nullptr;
+  const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
+  uint64_t fSeqSeen = 0;
+  std::string fCurvePid;         // the automation the Record automation button draws
+  double fCurveLook = -1, fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  uint32_t fChance = 0x2f6fe6;
+  void historySeen();
+  void curveStep(double beat, double now);
+  std::string curvePick(double beat) const;
   song::Launcher fLaunch;
   song::LivePlay fPartPlay;
   LiveRow* fLiveRow = nullptr;

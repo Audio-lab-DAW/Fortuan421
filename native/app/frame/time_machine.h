@@ -84,6 +84,7 @@ bool sketchSong(const std::string& data, SongSketch& out);  // data = the song's
 struct TimeMachineHooks {
   std::string song, name;                                                  // which song's versions
   std::function<bool()> pending;                                           // changes wait for the next version
+  std::function<void()> moved;                                             // another version is looked at, or the list changed
   std::function<void()> snapNow;                                           // "Snapshot now"
   std::function<void(const Snapshot&, const std::string& data)> restore;   // go back (keeps the present first)
   std::function<void(const Snapshot&, const std::string& data)> copy;      // open it as a song of its own

@@ -1222,7 +1222,7 @@ void testWarpLive(Rig& R) {
     const SkRect t = R.A->timeline()->winRect();
     const float ppb = (float)R.A->view().ppb, sx = t.left() + (float)((3 - R.A->view().x0) * ppb), sy = t.top() + R.A->rowTop(0) - R.A->view().y0 + R.A->rowHeight(0) * .6f;
     R.at(PointerEvent::Move, sx, sy);
-    R.settle();
+    R.settle(2);  // the Time Machine's hands have run back for the change
     const int still = R.app->needsFrame(R.now + .001);
     R.app->ui().modifiers(kShift);
     check(!still && R.app->needsFrame(R.now + .001), "Shift alone lights the piece under the pointer up");
