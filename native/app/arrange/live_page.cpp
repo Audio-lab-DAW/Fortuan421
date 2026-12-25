@@ -78,7 +78,6 @@ void ArrangeScreen::toLive(const std::string& clipId) {
   bool past = false;
   const int n = fSong->copyToLive(ids, &past);
   if (!n) return;
-  dock()->showPage(true);  // beside the song, when that space is in view
   edited(false);
   if (window())
     window()->notify("Copied " + (n == 1 ? std::string("1 clip") : std::to_string(n) + " clips") + " to Live, page " + fSong->livePages[fSong->liveCur].title() +

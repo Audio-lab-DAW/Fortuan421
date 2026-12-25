@@ -22,7 +22,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## The flat theme (24 Dec 2026)
 
 - A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the
-  side strip to the controls (`DevicePanel::paint`); the controls stand on the panel, with no card around them.
+  side strip to the controls (`DevicePanel::paint`). A thin rounded line stands around the controls (`ParamCard`), and the
+  presets with their arrows are one dark box (`PresetPill`), as in the other themes: Ilja, 25 Dec 2026, "otherwise, it
+  looks too empty". The show / hide pair is exactly as high as that box (`TwinButton::kH`).
 - A picture paints its ground with `wellGround(own)`, never a black of its own, or a rectangle shows in the well. Boxes ask
   `cornered(rect, own)`, greys `flatPage(own)` (`inst_pics_kit.h` brings all three). Colours that say something stay.
 - To look at them: `fortuan_native_devices_test --out DIR --flat` draws every device at two pixels a point in 25 seconds;
@@ -263,7 +265,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
   Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
-- Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
+- Presets: every preset of every offered device (`makePresets`, about 2,200), those of the plug-ins (plugins.md, "Presets in the Browser") and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
   (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
@@ -324,6 +326,24 @@ drag them into the song that is open.
   inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
   app to the desktop.
 - Test: `fortuan_native_places_test` (whole app, pictures).
+
+### The Stash tab: clips kept out of the song (`arrange/stash_page.*`, `core/app_stash.cpp`, 25 Dec 2026)
+Ilja, 25 Dec: "let's remove the loop.doc button and let's have it inside of the browser like you suggested, and maybe give it a
+better name than parked." The name Stash and everything below is our choice.
+
+- Tab `Stash` (number 10), given with `setStashView` like the Files page, height -1 too. The data is the song's own:
+  `Song::shelf` (key `shelf`; an entry: `id`, `c` = the clip, `tk` = its track, `at` = the beat it stood at, `rep` = its repeats).
+  Clips parked by older versions have no `at`: they show, and "Put back where it was" is grey for them.
+- In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button in
+  the top row (held there it opens the Browser on the Stash; let go there works too). Several picked clips go together. While they
+  are over the Stash they wait at home (`ArrTimeline::carryOut`, `ArrangeScreen::onCarryOut`). Also "Stash" in a clip's menu, the
+  command `clip.stash`; both work with the Browser shut. A clip with its repeats is one entry. Locked clips stay.
+- Out: drag a clip onto a track of its kind, double-click or Enter (at the playhead), "Put back where it was". It leaves the Stash.
+  Shift = a copy, both ways, as in the arrangement. Each is one undo step.
+- A click plays it, again stops it: a sound through 421Thalamus's preview voice at its own speed (no warp, no clip effects), notes
+  on the instrument of its track. The tab ticks only while something sounds and repaints the strip its line crosses.
+- `drawClipLook` (arrange/clip_look.h) draws a clip as the arrangement does into any rectangle.
+- Test: `fortuan_native_stash_test` (whole app, pictures); `ngp2_test` hears it with the real engine.
 
 ### The Splice tab (`splice/`, `core/app_splice.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: "Let's build a splice integration in the same way that Ableton has ... Any user that uses Splice can just drag
@@ -659,3 +679,13 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   lead: only how high it reads and its range are dials.
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
+
+### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
+- One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
+  the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so
+  what is drawn is what is heard. A new device on water starts from these headers, which need nothing but std.
+- Tide's live picture reads drRead (57 numbers, listed at the top of `dev_tide.h`); at rest it draws the water at Start.
+- Tide Notes' picture asks `TidePlan::step` for the notes to come, from the song's beat; stones are not in it, they come from the keys.
+- `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
+- Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
+  `fx_preset_loudness.py --apply`.

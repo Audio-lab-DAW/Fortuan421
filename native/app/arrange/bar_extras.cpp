@@ -254,6 +254,15 @@ void ArrangeScreen::stepExtras(double now) {
       fSong->setViewValue("work", fm::objWith(fm::objWith(fm::emptyObj(), fm::key("a"), fm::Value::num(std::floor(extraState.worked))), fm::key("o"), fm::Value::num(std::floor(extraState.open))), false);  // the clock alone never makes a saved song "unsaved"
   }
   for (BarExtra* e : fExtras) if (!e->hidden()) e->step(now);
+  if (midiClockSent && !fMidiLights->hidden())
+    if (const uint64_t n = midiClockSent(); n != fClockSent) { fClockSent = n; midiLight(true); }
+}
+
+void ArrangeScreen::midiLight(bool out) { if (fMidiLights) fMidiLights->light(out); }
+
+void ArrangeScreen::midiThere(bool on) {
+  for (auto& k : fBarControls)
+    if (k.id == "transport.midi" && k.gone == on) { k.gone = !on; applyControls(); return; }
 }
 
 void ArrangeScreen::midiSeen(int note) {

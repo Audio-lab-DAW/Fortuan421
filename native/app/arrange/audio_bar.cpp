@@ -122,12 +122,7 @@ void AudioBar::fit() {
   fS->updateRows();
   const float up = t > 0 ? std::min(fS->rowTop(t) - fS->rowTop(t - 1), v.rowH * 1.5f) : 0;
   v.y0 = std::max(0.f, fS->rowTop(t) - up);
-  fS->picLoopOn = true;  // the loop follows the clip (the song's own comes back on close)
-  fS->picLoopA = c.start;
-  fS->picLoopB = c.start + c.len;
-  fS->hEngineLoop(true, c.start, c.start + c.len);
-  fS->fLoopBtn->setOn(true);
-  fS->fRuler->invalidate();
+  fS->openClipLoop(c.start, c.start + c.len);  // the loop follows the clip (the song's own comes back on close)
   fS->viewChanged();
 }
 
@@ -136,13 +131,10 @@ void AudioBar::close() {
   fId.clear();
   fTrack = -1;
   fS->fV = fSaved;
-  fS->picLoopOn = false;
-  fS->hRestoreLoop();
-  fS->fLoopBtn->setOn(fS->song() && fS->song()->loopOn);
+  fS->closeClipLoop();
   setHidden(true);
   if (fS->fClipBar) fS->fClipBar->sync();
   fS->updateRows();
-  fS->fRuler->invalidate();
   fS->viewChanged();
 }
 
@@ -170,12 +162,7 @@ void AudioBar::sync() {
   fBusy = true;
   const song::Clip& c = S->tracks[t].clips[ci];
   if (fTrack != t) { fTrack = t; fS->updateRows(); fS->viewChanged(); }
-  if (fS->picLoopOn && (fS->picLoopA != c.start || fS->picLoopB != c.start + c.len)) {
-    fS->picLoopA = c.start;
-    fS->picLoopB = c.start + c.len;
-    fS->hEngineLoop(true, fS->picLoopA, fS->picLoopB);
-    fS->fRuler->invalidate();
-  }
+  fS->followClip(c.start, c.start + c.len);
   std::string n = c.name.empty() ? S->tracks[t].name : c.name;
   if (n.size() > 24) { size_t k = 22; while (k && (n[k] & 0xC0) == 0x80) --k; n = n.substr(0, k) + "…"; }
   fName->setText(n);

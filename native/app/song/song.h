@@ -24,6 +24,7 @@
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
+namespace al { struct RandPt; }
 namespace fn::song {
 struct RoomTest;  // song/engine.h
 
@@ -188,6 +189,12 @@ struct Section {
   std::string name, mix;  // mix: the snapshot it plays with (song/section_mix.h), "" = the song's own mix
   double start = 0, len = 4;
   SkColor color = 0xff4cc9f0;
+  // Live plays the sections as parts (song/parts.cpp, song/live_play.h; docs/native-ui/live-engine.md)
+  std::string id;
+  bool side = false;      // it stands beside the song, behind its end: only Live plays it, no export has it
+  int times = 0;          // Live plays it this often and goes on to the next part; 0 = round and round until another takes over
+  bool thenStop = false;  // after `times`: stop instead of the next part
+  double glide = 0;       // beats over which the values it brings along move there when it takes over
 };
 
 // Cut and Copy time: the parts of sections and chords, and the markers, of that time (beats from its start)
@@ -233,7 +240,7 @@ struct Audio {
 };
 
 // The clip launcher (S.ses, task FT-F8): scenes down, tracks across, slots hold normal clips (start 0, len = loop length).
-// One set of slots for the Clips view, the loop dock, the Push and the launch pads: each of them shows every scene. A scene made
+// One set of slots for the Clips view, the Push and the launch pads: each of them shows every scene. A scene made
 // by docking a clip is a "dock" scene (sc.dock, or named "Dock N" in older songs): its clips start and stop with a click.
 struct SesScene {
   std::string id, name;
@@ -242,7 +249,7 @@ struct SesScene {
 };
 // a slot clip with its launch options (the page's CLV keys c.pm, c.lg, c.q, c.fa)
 struct SlotClip : Clip {
-  std::string press;            // "re" Trigger, "tog" Toggle, "hold" Gate; "" = Trigger in the grid, Toggle in the loop dock
+  std::string press;            // "re" Trigger, "tog" Toggle, "hold" Gate; "" = Trigger in the grid, Toggle for a docked loop
   std::string takeOver;         // "" Continue (keeps the place in the loop it replaces), "start" From start, "sync" Synced
   double q = kGlobalQ;          // its own launch quantise
   std::string then, orThen;     // follow action (next prev rand other again stop) and the one taken when the chance misses
@@ -283,12 +290,13 @@ struct LivePage {
   std::string title() const { return name.empty() ? id : name; }
 };
 
-// one parked clip: b = beat of its left edge (negative), yo = points from the first track's top up to the clip's top
+// one stashed clip: kept out of the song, never played with it (the Browser's Stash tab)
 struct Parked {
   std::string id, track;        // track = where it came from (its colour, and what plays it when you listen)
-  double b = 0, yo = 0;
-  bool placed = false;          // b and yo are set (older songs leave them out: the dock lays those out itself)
-  Clip clip;
+  double at = 0;                // the beat it stood at
+  bool home = false;            // `at` is known (clips parked by older versions have none)
+  Clip clip;                    // with repeats: one whole repeat
+  double span = 0, times = 1;   // its length in the song with its repeats, and how many repeats that is
 };
 
 class Song {
@@ -305,6 +313,10 @@ class Song {
   bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
   void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
+  double allEnd = 64;         // endBeat, or the end of the last part beside the song
+  double sideFrom = kNoSide;  // where the parts beside the song begin (kNoSide: there are none)
+  static constexpr double kNoSide = 1e12;
+  bool playSides = false;     // Live is on: the engine gets the parts beside the song too (never an export)
   bool loopOn = false;
   double loopA = 0, loopB = 16;
   // task RST-A: tempo changes, time signatures, the part playback jumps over (none: skipB <= skipA)
@@ -342,7 +354,7 @@ class Song {
   int liveCur = 0;
   std::unordered_map<std::string, std::vector<Clip>> livePageClips;  // the current page's clips by track, while it is not shown
   bool liveOn = false;                           // the tracks hold the Live page's clips, the song's wait
-  std::vector<Parked> shelf;                     // the clip dock (S.shelf)
+  std::vector<Parked> shelf;                     // the Stash (S.shelf)
   uint64_t version = 0;                          // grows with every change (screens compare it)
   const std::string& fileBytes() const { return fFile.bytes; }
 
@@ -519,6 +531,7 @@ class Song {
   bool layCopies(Copies& c, int n, bool live);      // n copies behind it, one after another (less than 0: in front of it); false = as before
   bool spanClip(const std::string& id, double start, double len, bool live);  // an empty clip that is being drawn
   std::string hearClip;                             // the Listen tool holds this clip: the live scene has only it (never saved, never exported)
+  std::set<std::string> mpeTracks;   // tracks an MPE controller plays now (never saved): their instrument gets a voice for each finger
   fm::Value sceneOfClip(const std::string& id, double sampleRate, const std::string& audioDir) const;
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
@@ -589,6 +602,31 @@ class Song {
   std::string addMarker(const std::string& name, double beat, SkColor color = 0);
   bool setMarker(const std::string& id, double beat, const std::string& name, SkColor color, bool live = false);  // beat < 0, "", 0 = stays
   bool removeMarker(const std::string& id);
+  // ---- Live's parts (song/parts.cpp). The parts are the sections; one with `side` stands beside the song: 2 bars behind its end,
+  // 1 bar between two of them. When the song grows into them they move on by whole bars, in the same undo step. Clips that start
+  // at sideFrom or later belong to them.
+  int partById(const std::string& id) const;                  // its place in `sections`, -1 = none
+  std::vector<int> partOrder() const;                         // the sections by their start: the song's parts, then those beside it
+  int addSidePart(const std::string& name, double len, SkColor color = 0);  // an empty one; returns its index
+  int copyBeside(int i, const std::string& name = "");        // a copy of the part, clips, automation and rule too, beside the song
+  bool sideIntoSong(int i, double at);                        // it goes into the song at that beat, what follows moves back
+  bool removePart(int i);                                     // beside the song: with its clips; in the song: the section only
+  bool setPartRule(int i, int times, bool thenStop);
+  // its length in beats. In the song the next part gives way or takes over (the music stays where it is); beside the song the parts
+  // after it move on when it needs their room
+  bool setPartLength(int i, double beats);
+  bool setPartGlide(int i, double beats);
+  // What a part keeps for Live and the engine does not know of. Keys in use: "macros" (8 of {n, v, to:[{id, a, b}]}), "snap"
+  // ({control id: value}), "lanes" ({control id: dots, beats from the part's start}). Null takes a key off.
+  fm::Value partValue(int i, const char* key) const;
+  bool setPartValue(int i, const char* key, fm::Value v, const char* label, bool live = false);
+  void nameParts();                                           // sections of older songs get ids (no undo step)
+  // once per song: every scene, Live page and docked loop becomes a part beside the song with its clips on the same tracks (no undo
+  // step; what they were made from stays in the song). Returns how many
+  int partsFromOld();
+  static fm::Value withoutSides(const fm::Value& root);       // the song as normal Play and an export have it
+  std::string liveWhen() const;                               // when a part takes over: "bar", "beat", "end", "now" (kept with the song)
+  void setLiveWhen(const std::string& when);
   // every scene of the Clips view one after another behind the song (each at least `bars` long, its loops repeated), a
   // section for each; returns how many, *from = the beat the first one starts at
   int layOutScenes(double bars, double* from = nullptr);
@@ -700,7 +738,7 @@ class Song {
   void renameLivePage(const std::string& name);
   bool setLiveBars(int bars);               // 1..64
   bool doubleLivePage();                    // twice as long, the clips copied into the new half
-  // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
+  // the page's clips while the song is shown (the page beside the song, which the loop dock showed until 25 Dec 2026)
   bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
   // clips of the launcher onto the Live page, each repeated from where its track's clips end up to the page end
   // (track "" = the whole scene); returns how many tracks got one. One undo step
@@ -710,13 +748,12 @@ class Song {
   bool removeFromLivePage(const std::string& clipId);
   bool livePageToSong(const std::string& clipId, const std::string& toTrack, double at);   // a copy
   int copyToLive(const std::vector<std::string>& clipIds, bool* past = nullptr);  // copies of song clips; past = some run over the page end
-  // the clip dock (S.shelf): parked copies above the first track, left of the song start; never played with the song
-  std::string parkClip(const std::string& clipId, double b, double yo, bool copy);  // out of the song (or a copy); returns its id
-  std::string parkLoop(const std::string& track, const std::string& scene, double b, double yo);  // a copy of a dock loop
-  bool moveParked(const std::string& id, double b, double yo);
-  bool removeParked(const std::string& id);                   // "" = all of them
-  bool parkedToSong(const std::string& id, const std::string& track, double at);
-  std::string parkedToDock(const std::string& id, const std::string& track);
+  // the Stash (the song's key "shelf"): clips kept out of the song, shown in the Browser's Stash tab; never played with the song
+  std::vector<std::string> stashClips(const std::vector<std::string>& clipIds, bool copy);  // out of the song (or copies); one undo step; their ids there
+  bool removeStashed(const std::string& id);                  // "" = all of them
+  bool renameStashed(const std::string& id, const std::string& name);
+  std::string unstash(const std::string& id, const std::string& track, double at, bool keep);  // into the song (keep = a copy stays); the new clip's id
+  bool stashHome(const std::string& id, std::string* track = nullptr, double* at = nullptr) const;  // where it stood, if that is known and still there
   bool placeScene(const std::string& scene, double at);       // the scene's clips become song clips at `at`
   // the engine's node text {"clips":[...]} for a track playing the song's own clips, or one slot clip looped from `at` for `span` beats
   // sets (null erases) one key of a slot clip: "pm", "lg", "q"
@@ -751,9 +788,11 @@ class Song {
   std::vector<fm::Value> songClips(const std::string& track) const;               // a track's song clips as stored
   // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
-  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, songClips(track)); }
-  void endGesture() { fStore.closeStep(); fLive = false; fCarryRoot = {}; }
-  void endLive() { fLive = false; fCarryRoot = {}; }  // the same, but amendNext() can still join the next edit to this step
+  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, heardClips(track)); }
+  std::vector<fm::Value> heardClips(const std::string& track) const;             // those the engine has: without the parts beside the song while Live is off
+  bool dragging() const { return fLive; }  // between the first step of a drag and its end
+  void endGesture() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fStore.closeStep(); fLive = false; fCarryRoot = {}; }
+  void endLive() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fLive = false; fCarryRoot = {}; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);  // "vol" | "pan" | "panl" | "panr" (the split's two sides)
   // the same for several tracks at once (a selection moves together); lanesOff: these knobs' automation goes off with it
@@ -1034,6 +1073,12 @@ class Song {
   void rebuild();
   bool onlyFlags(const std::vector<fm::Op>& ops);  // a change of Mute / Solo flags alone: taken over without rebuild()
   void readTempo();
+  void settleParts(fm::Tx& t, bool all = false) const;
+  void settleNow();
+  std::vector<fm::Value> cutAtSides(const fm::Value& clip) const;  // a recording of everything: a piece for the song and one for each part beside it
+  bool fPartsRest = false;                                    // several edits in a row: the parts are looked after once, at the end
+  double sidePlace(const fm::Value& root) const;              // where the next part beside the song goes
+  std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
   void restate(const fm::Value& root);
   static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown

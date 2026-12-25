@@ -169,12 +169,54 @@ class ThalEngine : public Engine {
   void stop() override { post([] { thal::stop(); }); }
   void hush() override { ++hushes; post([] { thal::stop(true); }); }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fLoopA = a; fLoopB = b; post([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
+  void setParts(const LiveSet& s) override {
+    fParts = s.on;
+    std::string q = "{\"on\":" + std::string(s.on ? "1" : "0");
+    auto num = [&](const char* k, double v) { char b[64]; std::snprintf(b, sizeof b, ",\"%s\":%.9g", k, v); q += b; };
+    auto beats = [&](double a, double b) { num("a", fMap.line(a)); num("b", fMap.line(b)); };
+    if (!s.on) { if (s.to >= 0) num("to", fMap.line(s.to)); }
+    else {
+      num("id", s.id);
+      beats(s.a, s.b);
+      if (const LiveSet::Next& n = s.next; n.id) {
+        q += ",\"next\":{\"id\":" + std::to_string(n.id);
+        if (n.stop) q += ",\"stop\":1"; else beats(n.a, n.b);
+        if (n.now) q += ",\"now\":1";
+        if (n.pass) num("pass", n.pass);
+        if (n.glide > 0) num("glide", fMap.line(n.a + n.glide) - fMap.line(n.a));
+        q += ",\"at\":[";
+        for (size_t i = 0; i < n.at.size(); ++i) { char b[40]; std::snprintf(b, sizeof b, "%s%.9g", i ? "," : "", fMap.line(n.at[i])); q += b; }
+        q += "]}";
+      }
+      q += ",\"hold\":[";
+      for (size_t i = 0; i < s.hold.size(); ++i) { q += std::string(i ? "," : "") + "{\"n\":\"" + esc(s.hold[i].track) + "\""; beats(s.hold[i].a, s.hold[i].b); q += "}"; }
+      q += "]";
+    }
+    post([q = q + "}"] { thal::parts(q); });
+  }
+  LiveNow liveNow() override {
+    const thal::PartsNow n = thal::partsNow();
+    return {n.on, n.rest, n.id, n.made, (int)n.pass, fHeard.unline(n.beat), n.tick};
+  }
+  bool heldBeat(const std::string& track, const LiveNow& now, double& beat) override {
+    if (!thal::partHeld(track, now.tick, beat)) return false;
+    beat = fHeard.unline(beat);
+    return true;
+  }
   void live(const std::string& id, const char* kind, int p, double v) override {
     std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
     for (char c : id) if (c != '"' && c != '\\') q += c;
     char b[64];
     std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.4f}", p, v);
     std::string cmd = std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
+    post([cmd] { thal::command(cmd); });
+  }
+  void mpe(const std::string& id, const char* kind, int channel, int p, double v) override {
+    std::string q;
+    for (char c : id) if (c != '"' && c != '\\') q += c;
+    char b[80];
+    std::snprintf(b, sizeof b, "\",\"c\":%d,\"p\":%d,\"v\":%.4f}", channel, p, v);
+    std::string cmd = std::string("{\"cmd\":\"mpe\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
     post([cmd] { thal::command(cmd); });
   }
   void watchNotes(const std::string& track) override {
@@ -202,6 +244,7 @@ class ThalEngine : public Engine {
     if (p.rate > 0) fBpm = p.rate * 60.0 / p.framesPerBeat;
     long long f = p.heardFrame >= 0 ? p.heardFrame : p.frame;
     if (!p.playing) { fLastHeard = -1; return fSongBeat = fStopBeat = fHeard.unline(f / p.framesPerBeat); }
+    if (fParts) if (const LiveNow n = liveNow(); n.on) { fLastHeard = -1; return fSongBeat = n.beat; }  // the engine's own clock of the parts
     // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
     countPass(p);
     if (f != fLastHeard) { fLastHeard = f; fAt = now; }
@@ -217,6 +260,10 @@ class ThalEngine : public Engine {
   double heardBeat(double age, int* pass) override {
     const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     countPass(thal::position());
+    if (fParts) if (const thal::PartsNow n = thal::partsNow(now - (long long)(std::max(0.0, age) * 1e9)); n.on && !n.rest) {
+      if (pass) *pass = (int)n.pass - 1;
+      return thal::position().playing ? fHeard.unline(n.beat) : NAN;
+    }
     double b = thal::heardBeat(now - (long long)(std::max(0.0, age) * 1e9));
     int k = fPass;
     if (std::isfinite(b)) b = fHeard.unline(b);
@@ -479,6 +526,11 @@ class ThalEngine : public Engine {
       return thal::plugWindowPicture(path, uid, file, s, stopped);
     };
   }
+  PresetNames presetNames() const override {
+    return [](const std::string& path, const std::string& uid, const std::string& file, int s, const std::function<bool()>& stopped) {
+      return thal::plugPresetNames(path, uid, file, s, stopped);
+    };
+  }
   bool pluginWindows() const override {
 #if defined(__APPLE__) || defined(_WIN32)
     return true;
@@ -593,6 +645,9 @@ class ThalEngine : public Engine {
     for (const auto& k : b) blocks.push_back({k.frames, k.beat});
     return r;
   }
+  void recordNow(std::function<void(bool, std::string)> done) override {
+    ask("{\"cmd\":\"record\",\"now\":true}", [map = fHeard, done = std::move(done)](bool ok, std::string body) { done(ok, unlineTakes(body, map)); });
+  }
   void recordStop(std::function<void(bool, std::string)> done) override { 
     ask("{\"cmd\":\"record\",\"off\":true}", [map = fHeard, done = std::move(done)](bool ok, std::string body) { done(ok, unlineTakes(body, map)); });
   }
@@ -624,6 +679,7 @@ class ThalEngine : public Engine {
     for (const std::string& id : ids) l += (l.size() > 1 ? ",\"" : "\"") + esc(id) + "\"";
     return esc(l + "]");
   }
+  bool fParts = false;  // Live is on
   bool fAhead = false;  // engine thread: look-ahead was set
   thal::Load fLoadWas;
   uint64_t fCostGen = ~0ull;

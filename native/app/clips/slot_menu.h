@@ -1,5 +1,5 @@
 // Fortuan Native: the rules of a slot (what a click does, when it starts, what comes after, its length) as menu rows. The Clips
-// view and the loop dock show the same slots, so both build their menus from here.
+// view builds its menus from here.
 #pragma once
 #include <functional>
 #include <string>

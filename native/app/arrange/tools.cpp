@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "arrange/mouse_tools.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
@@ -60,6 +61,7 @@ void ArrangeScreen::loadTools() {
   toolRight = Tool::Menu;
   for (auto& i : arrangeTools()) if (r == i.id && i.tool != Tool::Pointer) toolRight = i.tool;
   setToolRight(toolRight);
+  setMoreTools(readMouseTools(pref("arrange.mouseTools")));
 }
 
 void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
@@ -87,6 +89,13 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
     if (right && (i.tool == Tool::Pointer || i.tool == Tool::Warp || i.tool == Tool::Pitch || i.tool == Tool::Listen)) continue;
     add(i);
   }
+  if (!runCmd) return;
+  items.push_back({"-"});
+  MenuItem more;
+  more.label = "More mouse tools…";
+  more.sub = "One on a key you hold, or on another mouse button";
+  more.run = [this] { runCmd("tool.more"); };
+  items.push_back(more);
 }
 
 void ArrangeScreen::dragModeMenu(View* at) {
@@ -143,7 +152,7 @@ bool ArrangeScreen::glueIds(const std::vector<std::string>& ids) {
 bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bool free) {
   song::Song* S = fS->song();
   const bool right = e.button == 1;
-  const Tool tool = right ? fS->toolRight : fS->tool;
+  const Tool tool = right ? fS->toolRight : fS->toolNow();
   if (tool == Tool::Pointer || tool == Tool::Menu || tool == Tool::Warp || tool == Tool::Pitch || tool == Tool::Listen) return false;
   if (tool == Tool::Scissors && !right) return false;  // the left button's scissors are the timeline's own
   if (tool == Tool::Scissors) {  // the same line to pull over the tracks as the left button's

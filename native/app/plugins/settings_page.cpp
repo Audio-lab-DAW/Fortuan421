@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer_look.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "plugins/plugins.h"
 #include "yoga/Yoga.h"
 
@@ -91,17 +92,13 @@ class Progress : public View {  // moves only when a plug-in was looked at
 
 class Page : public View {
  public:
-  Page(frame::Prefs& p, std::function<void(View*, const char*)> addRow) : fP(p), fRow(std::move(addRow)), fH(PluginHost::current()) {
+  Page(frame::Prefs& p, const std::function<View*(View*, const frame::SettingRow&)>& addRow) : fP(p), fH(PluginHost::current()) {
     gap(12);
     fFound = add<View>();
     fFound->gap(12);
-    View* c = card("How they are shown and found");
-    fRow(c, "plugins.scanAtStart");
-    fRow(c, "plugins.windowsFollow");
-    fRow(c, "plugins.everyFormat");
-    fRow(c, "audio.araClips");  // was the last row of Settings > Audio until 24 Dec 2026
-    fRow(c, "plugins.onlineLogos");
-    fRow(c, "plugins.list");
+    // rows as on every other page: picture, name, control, and what they do at the foot of the window
+    frame::addStripSection(this, "plugins", "How they are shown and found",
+                           {"plugins.scanAtStart", "plugins.windowsFollow", "plugins.everyFormat", "audio.araClips", "plugins.onlineLogos", "plugins.presets", "plugins.tidyPresets", "plugins.list"}, p, addRow);
     build();
     if (fH) fH->watch(this, [this] { sync(); if (!fH->scanning()) again(); });
     fObs = p.observe([this](const std::string& id) { if (id.compare(0, 8, "plugins.") == 0) again(); });
@@ -124,7 +121,7 @@ class Page : public View {
   View* card(const std::string& title, View* to = nullptr) {
     auto* c = (to ? to : this)->add<frame::Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, title);
+    lookHead(c, title, {}, true);
     return c;
   }
   View* line(View* to, const std::string& text, const std::string& right, const std::string& tip) {
@@ -170,6 +167,7 @@ class Page : public View {
       tiles->add<FormatTile>(fP, f, (int)std::count_if(L.plugins.begin(), L.plugins.end(), [&](const Found& p) { return formatOf(p.path) == f; }));
 
     addPicturesCard(fFound);
+    if (fP.flag("plugins.presets")) addPresetsCard(fFound);
     if (!L.bad.empty()) failed(L);
     folders(L);
     sync();
@@ -262,7 +260,6 @@ class Page : public View {
   }
 
   frame::Prefs& fP;
-  std::function<void(View*, const char*)> fRow;
   PluginHost* fH;
   View* fFound = nullptr;
   Label *fHead = nullptr, *fSub = nullptr;
@@ -274,6 +271,6 @@ class Page : public View {
 
 }  // namespace
 
-void addPluginsPage(View* page, frame::Prefs& p, const std::function<void(View*, const char*)>& addRow) { page->add<Page>(p, addRow); }
+void addPluginsPage(View* page, frame::Prefs& p, const std::function<View*(View*, const frame::SettingRow&)>& addRow) { page->add<Page>(p, addRow); }
 
 }  // namespace fn::plug

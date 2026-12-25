@@ -71,6 +71,24 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "util") return (key == "bmf" || key == "width") && ticked(s, "mono");          // nothing is left at the sides
   if (type == "pcorr" && (key == "key" || key == "scaleN"))  // the notes picked by hand take their place; every note is in every key
     return (ticked(s, "cus") && s.nest.count("mask")) || (key == "key" && text(s, "scaleN", "chrom") == "chrom");
+  if (type == "ntide") {
+    if (key == "speed" || key == "calm") return value(s, "stones", 0) <= 0;
+    if (key == "srcT") return text(s, "src", "key") != "track";
+    if (key == "psync" || key == "pwaves") return value(s, "range", 12) <= 0;
+    if (key == "fan") return value(s, "range", 12) <= 0;
+    return false;
+  }
+  if (type == "tide") {
+    const std::string m = text(s, "mode", "filter");
+    const bool boat = m == "boat", stones = value(s, "stones", 0) > 0;
+    if (key == "rate") return text(s, "sync", "1 bar") != "free";
+    if (key == "speed" || key == "calm") return !stones;
+    if (key == "bands" || key == "src" || key == "ring" || key == "hi" || key == "land") return boat;
+    if (key == "srcT") return boat || text(s, "src", "even") != "track";
+    if (key == "st") return m != "filter";
+    if (key == "boat" || key == "drift") return !boat;
+    return false;
+  }
   if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";

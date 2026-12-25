@@ -52,6 +52,62 @@ void NoteRec::noteOff(const std::string& track, int p, double beat, int pass) {
     }
 }
 
+void NoteRec::expr(const std::string& track, int p, bool bend, double v, double beat, int pass) {
+  if (!std::isfinite(beat)) return;
+  for (auto it = fNotes.rbegin(); it != fNotes.rend(); ++it) {
+    if (!it->open || it->p != p || it->track != track) continue;
+    if (fLoop && pass > it->pass) return;  // held over the loop's end: the note ends there
+    auto& L = bend ? it->bend : it->press;
+    beat = std::max(beat, it->s);
+    if (!L.empty() && beat - L.back().first < 0.01) L.back().second = (float)v;  // finer than anyone hears or sees
+    else L.emplace_back(beat, (float)v);
+    return;
+  }
+}
+
+// What a finger did over its note as the note's own slide and pressure (nex: ps semitones, pp 0..1, each [part of the note,
+// value]), with only the points that matter: a straight stretch keeps its two ends (Douglas-Peucker).
+static fm::Value exprOf(const RecNote& r) {
+  auto list = [&](const std::vector<std::pair<double, float>>& in, float tolerance, double still) {
+    std::vector<std::pair<double, double>> P;
+    const double len = std::max(1e-6, r.e - r.s);
+    for (auto& [b, v] : in) {
+      const double t = std::clamp((b - r.s) / len, 0.0, 1.0);
+      if (P.empty() && t > 0.01) {  // not bent until now; a press counts from the start, as it is heard
+        P.push_back({0, still < 0 ? v : still});
+        if (still >= 0) P.push_back({t - 0.002, still});
+      }
+      if (!P.empty() && t <= P.back().first) P.back().second = v;
+      else P.push_back({t, v});
+    }
+    if (P.empty()) return fm::Value();
+    if (P.back().first < 1) P.push_back({1, P.back().second});
+    std::vector<char> keep(P.size(), 0);
+    keep.front() = keep.back() = 1;
+    std::vector<std::pair<size_t, size_t>> todo{{0, P.size() - 1}};
+    while (!todo.empty()) {
+      const auto [a, b] = todo.back();
+      todo.pop_back();
+      double worst = tolerance;
+      size_t at = 0;
+      for (size_t i = a + 1; i < b; ++i) {
+        const double w = P[a].second + (P[b].second - P[a].second) * (P[i].first - P[a].first) / std::max(1e-9, P[b].first - P[a].first);
+        if (std::fabs(P[i].second - w) > worst) { worst = std::fabs(P[i].second - w); at = i; }
+      }
+      if (at) { keep[at] = 1; todo.push_back({a, at}); todo.push_back({at, b}); }
+    }
+    std::vector<fm::Value> out;
+    for (size_t i = 0; i < P.size(); ++i)
+      if (keep[i]) out.push_back(fm::makeArr({fm::Value::num(std::round(P[i].first * 1e4) / 1e4), fm::Value::num(std::round(P[i].second * 1e3) / 1e3)}));
+    return fm::makeArr(std::move(out));
+  };
+  fm::Value x = fm::emptyObj();
+  bool any = false;
+  if (std::any_of(r.bend.begin(), r.bend.end(), [](auto& q) { return std::fabs(q.second) > 0.02f; })) { x = fm::objWith(x, fm::key("ps"), list(r.bend, 0.03f, 0)); any = true; }
+  if (!r.press.empty()) { x = fm::objWith(x, fm::key("pp"), list(r.press, 0.02f, -1)); any = true; }
+  return any ? fm::objWith(fm::emptyObj(), fm::key("nex"), x) : fm::Value();
+}
+
 bool NoteRec::pending() const {
   for (auto& n : fNotes) if (!n.open) return true;
   return false;
@@ -129,7 +185,7 @@ void NoteRec::finish(song::Song& s, const std::string& label) {
 bool NoteRec::writeTakes(song::Song& s, int ti, std::vector<RecNote>& list, double end, int endPass) {
   auto notes = [&](std::vector<RecNote>& ns, double a) {  // as a clip's notes, from song beat a
     std::vector<pr::Note> v;
-    for (auto& r : ns) { pr::Note n; n.s = r.s; n.l = r.e - r.s; n.p = r.p; n.v = r.v; v.push_back(n); }
+    for (auto& r : ns) { pr::Note n; n.s = r.s; n.l = r.e - r.s; n.p = r.p; n.v = r.v; n.raw = exprOf(r); v.push_back(n); }
     if (quantize) {
       pr::QOpts o = q;
       o.base = 0;
@@ -209,6 +265,7 @@ std::vector<std::string> NoteRec::write(song::Song& s, bool final, double beat, 
     for (auto& r : list) {
       pr::Note n;
       n.s = r.s; n.l = r.e - r.s; n.p = r.p; n.v = r.v;
+      n.raw = exprOf(r);
       ns.push_back(n);
     }
     if (quantize) {

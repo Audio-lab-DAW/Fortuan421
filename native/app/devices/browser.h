@@ -71,7 +71,7 @@ class BrowserDrawer : public ui::View {
  public:
   BrowserDrawer();
   // the tabs: the four plain ones, then the user's own
-  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files, Splice, Library };  // (kept by number)
+  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files, Splice, Library, Stash };  // (kept by number)
   void showTab(Tab t, int tag = 0);  // tag: which one of Tagged, 1..8
   Tab tab() const { return fTab; }
   int tagShown() const { return fTab == Tagged ? fTag : 0; }
@@ -95,7 +95,11 @@ class BrowserDrawer : public ui::View {
   // so is the Splice tab's (splice/page.h)
   void setSpliceView(std::unique_ptr<ui::View> v, std::function<void()> shown);
   void dropSpliceView();
-  bool pageMode() const { return fTab == Samples || fTab == Files || fTab == Splice; }  // a page of the app's fills the drawer
+  // and the Stash's (arrange/stash_page.h): clips kept out of the song
+  void setStashView(std::unique_ptr<ui::View> v, std::function<void()> shown);
+  void dropStashView();
+  ui::View* stashTab() const { return fBStash; }  // its button: clips can be dropped there too
+  bool pageMode() const { return fTab == Samples || fTab == Files || fTab == Splice || fTab == Stash; }  // a page of the app's fills the drawer
   // ---- presets and marks
   void setTags(const std::string& json);  // the prefs' browser.tags
   std::function<void(const std::string& json)> saveTags;
@@ -109,6 +113,7 @@ class BrowserDrawer : public ui::View {
   std::function<std::vector<ui::MenuItem>(const DeviceDef&, const std::string& name)> ownMenu;  // rename and delete one of the user's own presets
   void marksChanged();                     // samples were marked elsewhere: the tabs' numbers, an open tab
   void ownPresetsChanged() { fAll.clear(); if (!deviceMode()) later(); }
+  void plugPresetsMoved() { if (!deviceMode() && !pageMode()) later(); }  // plug-ins have other presets now (plug_presets.h)
   void presetRenamed(const DeviceDef& d, const std::string& from, const std::string& to);  // one of the user's own; to "" = removed
   // the tags as menu entries that switch on and off while the menu stays open; put(bits) runs after each change
   std::vector<ui::MenuItem> tagItems(unsigned now, std::function<void(unsigned)> put);
@@ -130,9 +135,10 @@ class BrowserDrawer : public ui::View {
     if (fTab == Files && filesSearch) return filesSearch();
     if (fTab == Splice && spliceSearch) return spliceSearch();
     if (fTab == Samples && samplesSearch) return samplesSearch();
+    if (fTab == Stash && stashSearch) return stashSearch();
     return fSearch;
   }
-  std::function<ui::TextField*()> filesSearch, samplesSearch, spliceSearch;  // Search in the browser (Cmd/Ctrl+F) types here
+  std::function<ui::TextField*()> filesSearch, samplesSearch, spliceSearch, stashSearch;  // Search in the browser (Cmd/Ctrl+F) types here
   void setGroup(const std::string& g);  // "" = all
   // ---- how it looks: rows, small or large pictures (large ones take the devices' place too); the order; with or without groups
   enum Sort { Usual, Name, Recently, Starred, Colour, Kind, Maker };
@@ -167,7 +173,7 @@ class BrowserDrawer : public ui::View {
   const DeviceDef* selection() const { return fSel; }
   std::vector<DeviceCard*> visibleCards() const;  // none in the tabs that are lists
   std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
-  std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures; -1 = the tracks keep room: Files, Splice)
+  std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures; -1 = the tracks keep room: Files, Splice, Stash)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<float(bool take)> onMapRoom;       // what the Map's place would add; take = the Map steps aside until the browser closes
   std::function<void()> onClose;
@@ -215,7 +221,7 @@ class BrowserDrawer : public ui::View {
   bool fListen = true;
   Tags fTags;
   std::vector<BrowseItem> fAll;          // every preset, made once per plug-in list
-  uint64_t fAllV = 0;
+  uint64_t fAllV = 0, fAllP = 0;
   std::string fDevOn, fGroupOn;          // Presets: the filters
   View *fPage = nullptr, *fFacets = nullptr, *fMarkRow = nullptr, *fTools = nullptr, *fLine = nullptr, *fKinds = nullptr;
   ui::ScrollView *fListScroll = nullptr, *fDevScroll = nullptr, *fGroupScroll = nullptr;
@@ -243,11 +249,11 @@ class BrowserDrawer : public ui::View {
   std::string fWas;
   void info();
   const DeviceDef* fSel = nullptr;
-  ui::Button *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBSplice = nullptr, *fBAdd, *fBClose;
+  ui::Button *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBSplice = nullptr, *fBStash = nullptr, *fBAdd, *fBClose;
   ui::Button *fBSort = nullptr, *fBGroups = nullptr, *fBView[3] = {}, *fBFloat = nullptr;
   ui::Label* fAsk;
-  View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr, *fFiles = nullptr, *fSplice = nullptr;
-  std::function<void()> fFilesShown, fSpliceShown;
+  View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr, *fFiles = nullptr, *fSplice = nullptr, *fStash = nullptr;
+  std::function<void()> fFilesShown, fSpliceShown, fStashShown;
   ui::TextField* fSearch;
   View* fGrid;
   ui::ScrollView* fScroll;

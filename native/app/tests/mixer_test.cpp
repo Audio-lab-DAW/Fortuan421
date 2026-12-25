@@ -188,11 +188,17 @@ int main(int argc, char** argv) {
     app.draw(surf->getCanvas(), W, H, 1, now, true);
     full.allocPixels(surf->imageInfo());
     surf->readPixels(full.pixmap(), 0, 0);
+    // one step of 255 is no difference: Skia rounds a smooth thin outline (the transport bar's) one step apart when only a piece of it
+    // is drawn, and how long that piece is depends on which buttons the bar has
+    auto same = [](uint32_t p, uint32_t q) {
+      for (int k = 0; k < 32; k += 8) if (std::abs(int(p >> k & 255) - int(q >> k & 255)) > 1) return false;
+      return true;
+    };
     int diff = 0;
     SkIRect box = SkIRect::MakeEmpty();
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x)
-        if (*partial.getAddr32(x, y) != *full.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+        if (!same(*partial.getAddr32(x, y), *full.getAddr32(x, y))) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
     if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
     return diff;
   };

@@ -1,4 +1,4 @@
-// Fortuan Native (task NUI stage 11): Clips view, loop dock and Live view (see clips.h).
+// Fortuan Native (task NUI stage 11): Clips view and Live view (see clips.h).
 #include "clips/clips.h"
 
 #include <algorithm>
@@ -182,7 +182,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
         if (!clip->midi) textAt(c, x, "audio", cr.right() - 6 - textW(x, "audio", 9), cr.bottom() - 5, 9, playing ? ink : th.lab);
         if (queued) {
           SkPaint p = lineP(withAlpha(SK_ColorWHITE, 0.9f), 1.5f);
-          const SkScalar on[] = {5, 4};  // dashed, as a waiting loop of the loop dock; inside the outline of the selected slot
+          const SkScalar on[] = {5, 4};  // dashed: it waits; inside the outline of the selected slot
           p.setPathEffect(SkDashPathEffect::Make(on, 0));
           p.setAntiAlias(true);
           const float in = picked || over ? 3 : 1;
@@ -545,7 +545,6 @@ void ClipsCanvas::cellMenu(int col, int row, SkPoint at) {
     for (MenuItem& r : slotRules(H, tid, sid, [=] { H->hEdited(false); })) m.items.push_back(std::move(r));
     m.line();
     m.add("Copy to Live", [=] { slotToLive(H, tid, sid); });
-    m.add("Show in the loop dock", [=] { H->hShowInDock(tid, sid); });
     m.line();
     m.add("Clear slot", [=, this] { remove(tid, sid); }, false, true);
   }

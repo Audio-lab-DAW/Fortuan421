@@ -348,7 +348,7 @@ int Song::liveFxFrom(int ti, Render mode, int upto) const {
 
 double Song::trackTail(int ti, Render mode) const {
   double tail = 1;
-  static const char* const wet[] = {"reverb", "hall", "delay", "conv", "blur", "vocoder", "comb", "clouds"};
+  static const char* const wet[] = {"reverb", "hall", "delay", "conv", "blur", "vocoder", "comb", "clouds", "tide"};
   static const std::set<std::string> exact = {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys", "plant"};
   for (int b : trackBlock(ti)) {
     const Value t = trackValue(b), I = t.get("inst");
@@ -414,7 +414,7 @@ bool Song::freezeTrack(int ti, Render mode, const std::string& buf, double gainD
     const Value F = t.get("fx");
     for (size_t i = 0; i < F.size(); ++i) if ((int)i >= cut && !isMidiFx(F.at(i))) live.push_back(F.at(i));
     t = with(t, "frz", z.build());
-    t = with(t, "clips", fm::makeArr({recordingClip(text(t.get("name")) + " (frozen)", buf, beatsFor(0, secs), secs, gainDb)}));
+    t = with(t, "clips", fm::makeArr(cutAtSides(recordingClip(text(t.get("name")) + " (frozen)", buf, beatsFor(0, secs), secs, gainDb))));
     t = with(t, "fx", fm::makeArr(std::move(live)));
   });
 }
@@ -464,7 +464,7 @@ bool Song::placeBounce(int ti, const std::string& buf, double gainDb, std::strin
   n.set(K("solo"), Value::boolean(false));
   n.set(K("fx"), fm::emptyArr());
   for (const char* k : {"split", "grp", "out", "ltNg"}) if (o.find(k)) n.set(K(k), o.get(k));  // it sits and plays where the original does
-  n.set(K("clips"), fm::makeArr({recordingClip(name + " bounce", buf, beatsFor(0, secs), secs, gainDb)}));
+  n.set(K("clips"), fm::makeArr(cutAtSides(recordingClip(name + " bounce", buf, beatsFor(0, secs), secs, gainDb))));
   const int last = trackBlock(ti).back();
   std::vector<Value> out;
   for (size_t i = 0; i < T.size(); ++i) {

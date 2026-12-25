@@ -2,6 +2,7 @@
 #include "fn_version.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
+#include "arrange/loop_hand.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
@@ -9,6 +10,7 @@
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
 #include "core/library.h"
+#include "core/parts_live.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -25,6 +27,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -35,6 +38,7 @@
 #include "files/audio.h"
 #include "clips/clips.h"
 #include "cmds/arrange_commands.h"
+#include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/clip_menu.h"
 #include "cmds/track_menu.h"
@@ -46,6 +50,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
@@ -121,8 +126,11 @@ class SongHistory : public frame::HistoryModel {
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
-  if (f.get("type").str() != "kstone") return false;
   const fm::Value p = f.get("p");
+  // Tide: its bands on the song's notes; Tide Notes: its melody
+  if (f.get("type").str() == "tide") return !p.get("src").str().empty() && p.get("src").str() != "even";
+  if (f.get("type").str() == "ntide") return p.get("src").str() != "held" && p.get("src").str() != "off";
+  if (f.get("type").str() != "kstone") return false;
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
 }
@@ -401,9 +409,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
+    dev::setPicTempo(s->bpm, s->tempo.on());  // Psy Bass and Fractal draw note lengths, dials are held to them
     fDevices->setTracks(dev::tracksAndMaster(s->shown()));
     plugBases();
-    dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     const fm::Value key = s->value().get("prKey");
     const int keyWas = dev::picKeyRoot();
     const std::string scaleWas = dev::picKeyScale();
@@ -521,6 +529,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
                                [this] {
                                  fArr->phLook = frame::playheadLook(fFrame->prefs);
+                                 const SkColor was = ui::loopCol();
+                                 ui::setLoopColour(fFrame->prefs.text("arrange.loopColor"));
+                                 if (was != ui::loopCol()) fUi.invalidateAll();
                                  fArr->playheadLookChanged();
                                }});
   dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };
@@ -720,6 +731,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   browserFiles();
   browserSplice();
+  browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
@@ -878,6 +890,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
@@ -1261,6 +1274,8 @@ AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;
+  frame::mouseToolsOf() = nullptr;
+  frame::mouseKeysOf() = nullptr;
   dev::gauges().onReset = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
@@ -1278,6 +1293,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserStash();
   dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
@@ -1555,6 +1571,7 @@ void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
+  if (fPresets) fPresets->pump();
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }
@@ -1701,8 +1718,21 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
+// 1 to 9 play the parts while Live is on, unless something is typed or asked, or the note editor has the keyboard (there they
+// are its tools)
+bool AppCore::partKey(const KeyEvent& e) {
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num1 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
+  if (const ui::View* f = fUi.focused()) {
+    if (f->typing()) return false;
+    for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
+  }
+  return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
+}
+
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
+  if (fUi.keyButton(e)) { syncClipDock(); return; }
   if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
@@ -1710,6 +1740,7 @@ void AppCore::key(const KeyEvent& e) {
   if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
     if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
   if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
   if (used) return;
@@ -1761,24 +1792,6 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     double beat = fArr->cursor();
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(at);
-    if (d.ok && d.page >= 0) {  // onto the Live page: one after the other on its track
-      std::string err;
-      double pos = d.page;
-      int n = 0;
-      for (const std::string& p : paths) {
-        if (!fFiles2->placeAudioAt(p, d.track, pos, err, true)) continue;
-        ++n;
-        song::Song* S = fArr->song();
-        if (fArr->selTrack < 0 || fArr->selTrack >= (int)S->tracks.size()) continue;
-        d.track = fArr->selTrack;
-        double next = pos;
-        for (auto& c : S->livePageClips[S->tracks[(size_t)d.track].id]) if (std::fabs(c.start - pos) < 1e-9) next = std::max(next, c.start + c.len);
-        pos = next;
-        if (pos >= S->liveBeats()) { pos = d.page; d.track = -1; }  // the page is full there: the next file gets a new track
-      }
-      if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
-      if (!err.empty()) { fUi.notify("Could not place the audio: " + err, 3); return; }
-    }
     ui::ArrTimeline* tl = fArr->timeline();
     if (d.ok) { track = d.track; beat = d.beat; }
     else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {

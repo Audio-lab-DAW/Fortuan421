@@ -119,6 +119,7 @@ jobs:
           build/fortuan_native_mixer_test --only engine --out nui-out/mixer-engine --song nui-out/Fractals.421
           build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
           build/fortuan_native_bar_test --out nui-out/bar --song nui-out/Fractals.421
+          build/fortuan_native_metro_test --out nui-out/metro --song nui-out/Fractals.421   # the metronome's menu and tap tempo (24 Dec)
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
         run: |
@@ -147,6 +148,7 @@ jobs:
         run: |
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_plug_pics_test --out nui-out/plug-pics
+          build/fortuan_native_plug_presets_test --out nui-out/plug-presets
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
@@ -199,6 +201,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_quick_test --out nui-out/quick --engine | tee quick.txt
           { echo "### Linux quick moves"; echo; echo '```'; grep -v '^ok' quick.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: More mouse tools, their settings page, the pictures of mice and keyboards
+        run: |
+          set -o pipefail
+          build/fortuan_native_mouse_test --out nui-out/mouse | tee mouse.txt
+          { echo "### Linux mouse tools"; echo; echo '```'; grep -v '^ok' mouse.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
           set -o pipefail
@@ -237,6 +244,14 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp3_test --out nui-out/ngp3 | tee ngp3.txt
           { echo "### Linux NGP3"; echo; echo '```'; grep -v '^ok' ngp3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Live with parts - the song model, the commands, and the app with 421Thalamus against the song written out
+        run: |
+          build/fortuan_native_parts_test --out nui-out/parts
+          build/fortuan_native_parts_test --out nui-out/parts-tempo --engine tempo
+      - name: Recording in Live - a new song of what was played against what was heard, layers of notes and sound
+        run: |
+          build/fortuan_native_liverec_test --out nui-out/liverec
+          build/fortuan_native_liverec_test --out nui-out/liverec-layers --engine layers
       - name: Song time, sections, markers, scenes as a song (task W1-C)
         run: |
           set -o pipefail
@@ -328,6 +343,15 @@ jobs:
           build/fortuan_native_places_test --out nui-out/places | tee places.txt
           build/fortuan_native_places_test --out nui-out/places-orbit --theme orbit | tee -a places.txt
           { echo "### Linux Files tab"; echo; echo '```'; grep -v '^ok' places.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The Browser's Stash tab (clips out of the song and back)
+        run: |
+          set -o pipefail
+          build/fortuan_native_stash_test --out nui-out/stash | tee stash.txt
+          build/fortuan_native_stash_test --out nui-out/stash-orbit --theme orbit | tee -a stash.txt
+          build/fortuan_native_live_screen_test --out nui-out/live-screen | tee live-screen.txt
+          build/fortuan_native_live_screen_test --out nui-out/live-screen-orbit --theme orbit | tee -a live-screen.txt
+          { echo "### Linux Stash tab"; echo; echo '```'; grep -v '^ok' stash.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux Live on the screen"; echo; echo '```'; grep -v '^ok' live-screen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Splice tab (with a stand-in for Splice)
         run: |
           set -o pipefail
@@ -408,10 +432,12 @@ jobs:
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
           build/Release/fortuan_native_plug_pics_test.exe --out nui-out/plug-pics || bad="$bad plug_pics"
+          build/Release/fortuan_native_plug_presets_test.exe --out nui-out/plug-presets || bad="$bad plug_presets"
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
+          build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"
@@ -426,6 +452,8 @@ jobs:
           build/Release/fortuan_native_even_test.exe --out nui-out/even || bad="$bad even"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
+          build/Release/fortuan_native_parts_test.exe --out nui-out/parts --engine 0 || bad="$bad parts"
+          build/Release/fortuan_native_liverec_test.exe --out nui-out/liverec --engine 0 || bad="$bad liverec"
           build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
@@ -442,6 +470,8 @@ jobs:
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
+          build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
+          build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
@@ -457,6 +487,7 @@ jobs:
           bad=""
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab || bad="$bad mixer"
           build/Release/fortuan_native_bar_test.exe --out nui-out/bar || bad="$bad bar"
+          build/Release/fortuan_native_metro_test.exe --out nui-out/metro || bad="$bad metro"
           build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab || bad="$bad loud"
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab || bad="$bad pianoroll"
           [ -z "$bad" ] || { echo "::error title=Windows mixer checks::failed:$bad"; exit 1; }

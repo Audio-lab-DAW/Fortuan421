@@ -85,7 +85,7 @@ class ChannelMap : public View {
 };
 
 // a section's title, with what is chosen now on its right
-View* lookHead(View* to, const std::string& title, std::function<std::string()> now = {});
+View* lookHead(View* to, const std::string& title, std::function<std::string()> now = {}, bool strong = false);  // strong: a section of Settings, as bright as the others
 
 // a drop-down: what is chosen as a picture and a name, and an arrow. It opens a part of the window it is in, it is no menu
 // of its own. Without a look it is a small one, only its name and the arrow.

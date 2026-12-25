@@ -10,6 +10,7 @@
 #include "song/knobs.h"
 #include "plugins/faces.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "plugins/plugins.h"
 #include "song/song.h"
 #include "yoga/Yoga.h"
@@ -126,6 +127,10 @@ void AppCore::wirePlugs(bool atStart) {
   };
   choose();
   prefs.observe([this, choose](const std::string& id) {
+    if (id == "plugins.presets" || id == "plugins.tidyPresets") {
+      if (fPresets) fPresets->set(fFrame->prefs.flag("plugins.presets"), fFrame->prefs.flag("plugins.tidyPresets"));
+      return;
+    }
     if (id == "plugins.onlineLogos") { if (fPics && fFrame->prefs.flag(id)) fPics->lookOnline(); return; }
     if (id.compare(0, 8, "plugins.") == 0 && fPlug && choose()) fFrame->cmds.run("plugins.scan");
   });
@@ -180,6 +185,16 @@ void AppCore::wirePlugs(bool atStart) {
     fPics->online = [this] { return fFrame && fFrame->prefs.flag("plugins.onlineLogos"); };
     fPics->begin();
   }
+  if (atStart && fPlug->windows()) {
+    fPresets = fUi.root()->add<plug::PresetKeeper>(*fPlug, fHost.settingsDir() + "/plug-presets", fPlug->engine().presetNames(), [this] { fHost.wakeFromThread(); });
+    fPresets->playing = [this] { return fArr->playing(); };
+    fPresets->onMoved = [this] {
+      if (auto* b = fDevices->browser()) b->plugPresetsMoved();
+      if (fFaces) fFaces->presetsMoved();
+    };
+    fPresets->set(prefs.flag("plugins.presets"), prefs.flag("plugins.tidyPresets"));
+    fPresets->begin();
+  }
   auto* clock = fUi.root()->add<PlugClock>(*this);
   fPlug->onTouched = [clock] { clock->touch(); };
   fPlug->onState = [this](const std::string& key, const std::string& state, bool byItself) {
@@ -211,7 +226,7 @@ void AppCore::wirePlugs(bool atStart) {
     fFrame->prefs.set("plugwin.looks", frame::Json(all.dump()));
   };
   fFaces = fUi.root()->add<plug::Faces>(*fPlug);
-  fFaces->onName = [this](const std::string& key, std::string& name, std::string& vendor, bool& inst) {
+  fFaces->onName = [this](const std::string& key, std::string& name, std::string& vendor, bool& inst, std::string& type) {
     const song::Song* s = fArr->song();
     const fm::Value T = s ? s->value().get("tracks") : fm::Value();
     auto is = [&](const fm::Value& d, bool i) {
@@ -219,7 +234,8 @@ void AppCore::wirePlugs(bool atStart) {
       if (!p.isObj() || p.get("key").str() != key) return false;
       name = std::string(p.get("name").str());
       inst = i;
-      if (const dev::DeviceDef* d2 = dev::Catalog::get().find(dev::plugType(std::string(p.get("path").str()), std::string(p.get("uid").str())), i)) vendor = d2->desc;
+      type = dev::plugType(std::string(p.get("path").str()), std::string(p.get("uid").str()));
+      if (const dev::DeviceDef* d2 = dev::Catalog::get().find(type, i)) vendor = d2->desc;
       return true;
     };
     for (size_t t = 0; t < T.size(); ++t) {
@@ -289,6 +305,8 @@ void AppCore::unwirePlugs() {
   dev::setPlugPicText(nullptr);
   if (fPics) fUi.root()->removeChild(fPics);  // before the plug-ins' host it asks
   fPics = nullptr;
+  if (fPresets) fUi.root()->removeChild(fPresets);
+  fPresets = nullptr;
 }
 
 void AppCore::settlePlugs() {
