@@ -101,7 +101,8 @@ std::vector<std::pair<std::string, std::string>> optionsOf(const SettingRow& r) 
   auto it = settingChoices().find(r.id);
   for (auto& s : it == settingChoices().end() ? r.options : it->second) {
     const size_t bar = s.find('|');
-    o.push_back({s.substr(0, bar), bar == std::string::npos ? s : s.substr(bar + 1)});
+    const std::string value = s.substr(0, bar);
+    o.push_back({value, optionText(value, bar == std::string::npos ? s : s.substr(bar + 1))});
   }
   return o;
 }
