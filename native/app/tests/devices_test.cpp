@@ -1514,6 +1514,7 @@ int main(int argc, char** argv) {
           for (size_t k = 0; k + 1 < l.size(); k += 2) got += std::to_string((int)l.at(k).num()) + ":" + std::to_string((int)l.at(k + 1).num() >> 12) + " ";
         }
         check(got == "0:529 4:545 8:2180 12:0 ", "Song notes: without a chord lane the chords come from what the other tracks play (" + got + ")");
+      }
       {  // Talavera: its "src" is where the notes come from, its track is the sidechain's: neither may take the other away
         const DeviceDef* td = Catalog::get().fx("tala");
         const fm::Value t0 = td ? withP(withP(newFx(*td, "t1"), "src", fm::Value::str("chords")), "own", fm::Value::str("a,b")) : fm::Value();
