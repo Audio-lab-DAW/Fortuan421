@@ -1393,6 +1393,15 @@ int main(int argc, char** argv) {
       check(steps(kc.get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && kc.get("kp").num() == 2906, ("Keystone: the chord lane's chords one after the other, with the gap (" + steps(kc.get("tl")) + ")").c_str());
       check(steps(kt.get("tl")) == "4,17,5,144,6,0", ("Keystone: a track's notes as they sound, without muted notes and clips and what the clip cuts off (" + steps(kt.get("tl")) + ")").c_str());
       check(kn.get("tl").size() == 0 && kn.get("kp").num() == 2906, "Keystone: no track picked yet: the song's key");
+      // Tide's bands and Tide Notes' melody get the same notes from the song
+      for (const char* type : {"tide", "ntide"}) {
+        const DeviceDef* wd = Catalog::get().fx(type);
+        const fm::Value w0 = wd ? newFx(*wd, "w1") : fm::Value();
+        auto of = [&](const char* src) { return sceneP(withP(withP(w0, "src", fm::Value::str(src)), "srcT", fm::Value::str("n")), kE); };
+        const fm::Value none = of(std::string(type) == "tide" ? "even" : "held");
+        check(of("key").get("kp").num() == 2906 && steps(of("chords").get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && steps(of("track").get("tl")) == "4,17,5,144,6,0" && !none.find("kp") && !none.find("tl"),
+              (std::string(type) + ": gets the song's key, the chord lane's chords or a track's notes, and none where it needs none").c_str());
+      }
       // one from a song of an older version: the engine never got a key and kept the notes of C major
       const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();
       const DeviceState ko = first(kOld);
