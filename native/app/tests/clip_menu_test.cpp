@@ -2045,6 +2045,30 @@ void testMoves(Rig& R) {
   R.A->duplicateSelection();
   check(same(lane(vol, 13), .2) && same(lane(vol, 15), .9), "Duplicate takes it along");
   undo();
+  R.A->setTool(ui::ArrangeScreen::Tool::Pencil);
+  drag(at(0, 9.5), at(0, 19), 0);  // the hand goes further on the way and comes back
+  check(R.S->tracks[0].clips.size() == 4 && same(lane(vol, 9), .2) && same(lane(vol, 13), .2) && same(lane(vol, 15), .9) && same(lane(vol, 17), .2) && same(lane(vol, 19), .9) && same(lane(vol, 25), .5), "copies painted with the Pencil bring it along, and nothing stays where the hand turned back");
+  R.shot("moves_painted_automation");
+  undo();
+  check(song() == was, "painted copies: one undo step");
+  held = [&] { check(R.S->tracks[0].clips.size() == 2 && dots(vol) == 6 && same(lane(vol, 15), lane(vol, 14) + (lane(vol, 16) - lane(vol, 14)) / 2), "painted and back on the clip: the lane is as it was"); };
+  drag(at(0, 9.5), at(0, 10), 0);
+  {
+    const SkPoint p = at(0, 9.5);
+    R.at(PointerEvent::Move, p.x(), p.y());
+    R.at(PointerEvent::Down, p.x(), p.y(), 0, 1);
+    for (float d : {300.f, 600.f, 0.f}) { R.at(PointerEvent::Move, p.x() + d, p.y()); R.frame(); }
+    held();
+    R.at(PointerEvent::Up, p.x(), p.y(), 0, 1);
+    R.settle(.2);
+  }
+  held = nullptr;
+  while (song() != was && R.S->canUndo()) undo();
+  R.S->setAutoStays(true);
+  drag(at(0, 9.5), at(0, 15), 0);
+  check(R.S->tracks[0].clips.size() == 3 && dots(vol) == 6, "locked to the song it stays in place, painted copies too");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  while (song() != was && R.S->canUndo()) undo();
   R.A->select({"c3"}, false);
   R.A->copySelection(true);
   check(!R.clip("c3") && lane(vol, 9) > .3, "Cut takes it out");
