@@ -1,3 +1,7 @@
+v1.861 The Mixer is calmer: a column with an arrow as fader, the pan inside the stereo picture, flat Mute, Solo and Record buttons, a clear Master, and one Show button for the rest.
+v1.861 Focus in the Mixer now shows every channel as a row, with the panel of the selected channel underneath.
+v1.861 A new theme, Bright dark: lighter panels on a dark song area, and clips that stand out much more.
+v1.861 + Add effect shows a drawing that fits the sound of the track, one of 80, and it stays on that track; right-click it to choose your own or hide the ones you don't like.
 v1.860 The Map is new. The song comes first and its picture grows with the song; the wave, the spectrum, the stereo picture and the levels each have several looks in colour, and you can move and size them.
 v1.860 Right-click any button of the transport bar, or hold it for half a second, and drag everything where you want it, with flexible gaps, extra parts, saved bars and other moving icons for nine buttons.
 v1.860 The Browser button stands left of the song tabs and opens the Browser as a panel beside the song, and + Add effect opens a small search: type a few letters, Enter adds it.
