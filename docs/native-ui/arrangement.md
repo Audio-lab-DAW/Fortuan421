@@ -108,8 +108,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   dB for a volume, percent of the travel for the rest. Three places, one value: the fader under the lane's name (double-click = 0, a click
   on its number types it, further than the fader goes if you like), the grip beside the playhead's dot (the line follows the
   hand there), and the trim line. That is a yellow hairline behind the automation: hardly there at rest, clearer once something is
-  trimmed or the pointer is on it. Dragging it makes a dot that bends the amount there; the dot brings one on each side, so the rest
-  stays. Right-click or double-click deletes a dot, Alt-drag on the line moves the whole line. A lane under 30 high shows neither fader nor line.
+  trimmed or the pointer is on it. A click puts a dot on it, a pull up or down bends the amount there; the dot brings one on each side, so the rest
+  stays. Sideways the hand draws as anywhere else in the lane, and left of the first dot the lane is background as before. Right-click or double-click deletes a dot, Alt-drag on the line moves the whole line. A lane under 30 high shows neither fader nor line.
   `S.pauto` always holds the line as it is heard, so the engine, the Mixer and exports need not know of trims; `S.pautoT` =
   {l: level, d: dots of the trim line, o: the line without its trim}, so a line pushed flat gets its form back. After an edit by
   hand the line without trim is worked out from what is there. Lane menu: Trim back to 0, Straight trim line, Keep the trim.

@@ -225,7 +225,7 @@ SkRect ArrTimeline::overlayArea() const {
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
   if (fS->phFx.wide() || fS->fRuler->loopGlow().ends() || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
   const float px = xOf(fS->fBeat), w = 10 + L.width;
-  SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + w, a.bottom());
+  SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + (fS->timeline()->hand().gripShown() ? 90 : w), a.bottom());  // (the trim's grip and its number stand beside it)
   return r.intersect(a) ? r : SkRect::MakeEmpty();
 }
 

@@ -245,7 +245,9 @@ int main(int argc, char** argv) {
     check(hand.trimAt(pid).none(), "a straight line at 0: no trim left");
     A->undo(); A->undo(); A->undo();
     settle(0.1);
-    // a dot goes with a right-click
+    // a dot goes with a right-click (away from the automation's own dot: that one comes first)
+    hand.trimSet(pad, lane(key), 8);
+    frame();
     move(X(d1), T(level() + hand.trimAt(pid).dots[1].v));
     click(X(d1), T(level() + hand.trimAt(pid).dots[1].v), 0, 1, 1);
     settle(0.1);

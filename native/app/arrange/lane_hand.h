@@ -114,6 +114,7 @@ class LaneHand {
   TrimHit trimHit(int track, int lane, SkPoint p) const;
   std::string trimHint(int track, int lane, SkPoint p) const;
   float trimY(double by, const std::string& pid, float y, float h) const;
+  bool gripShown() const { return fG == G::Lift || fTrimHot.what == TrimHit::Playhead; }
   void drawGrip(SkCanvas* c, const Ctx& x, int track, int lane, float px, float cy, float y, float h);
 
  private:

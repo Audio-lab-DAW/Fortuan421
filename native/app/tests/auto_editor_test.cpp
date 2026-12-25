@@ -422,6 +422,18 @@ int main(int argc, char** argv) {
       app.key({true, false, Key::Z, kPrimary});
       frame();
       check(A->autoEd == E && E->scale > 0.02, "Cmd+Z works while it is open");
+      auto typed = [&](const std::string& t) {
+        down(w.right() - 8, w.bottom() - 10);
+        up(w.right() - 8, w.bottom() - 10);
+        TextEvent q;
+        q.utf8 = t;
+        app.text(q);
+        app.key({true, false, Key::Enter, 0});
+        frame();
+      };
+      const std::string full = size->say(0.5);
+      typed(full);
+      check(size->say(size->value()) == full, "a click on its value: " + full + " typed (" + size->say(size->value()) + ")");
       E->reset();
       frame();
     }
