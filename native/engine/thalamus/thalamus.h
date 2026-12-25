@@ -160,6 +160,14 @@ Position position();        // atomics only: any thread, any time
 // which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of
 // automation dots with a random range follow from it. Any thread
 uint32_t pass();
+// Live with parts (parts/live.inc has the text and the rules): the whole state in one text, as {"cmd":"parts","list":".."}; the answer's
+// body. partsNow: what is heard at steady-clock time ns (0: now): the part by the app's number, how many times it plays now, the beat;
+// tick: beats since Live runs (it never jumps); rest: a rule said stop. made: the part that is rendered now, a little ahead of the ear.
+// partHeld: the beat a held track is heard at, by partsNow's tick (false: not held). Both from any thread, no waiting for a command
+struct PartsNow { bool on = false, rest = false; uint32_t id = 0, pass = 0, made = 0; double beat = 0, tick = 0; };
+std::string parts(const std::string& state);
+PartsNow partsNow(long long ns = 0);
+bool partHeld(const std::string& track, double tick, double& beat);
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).

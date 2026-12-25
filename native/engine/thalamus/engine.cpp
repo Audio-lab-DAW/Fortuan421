@@ -189,6 +189,7 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.78 (25 Dec): {"cmd":"parts"}: Live with parts: a part goes round, the next one takes over on the bar, tracks are held (parts/live.inc).
 // alengine 1.77 (24 Dec): {"cmd":"difference"} plays only what one effect adds and takes away (parts/difference.inc); {"cmd":"early"} keeps the
 //   last seconds of armed inputs, so a take can begin before Record was pressed (parts/early.inc); a take says "pre", its frames before the beat.
 // alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
@@ -649,6 +650,8 @@ using namespace al;
 #include "parts/state.inc"
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
+static double framesPerBeat();
+#include "parts/live.inc"
 #include "parts/difference.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
@@ -887,6 +890,22 @@ Position position() {
     p.rate = E.rate.load(std::memory_order_relaxed);
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
+}
+std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); return partsCmd(state); }
+PartsNow partsNow(long long ns) {
+    PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;
+    if (!ns) ns = steadyNs();
+    const long long t = v[3] + (E.playing.load() ? (long long)std::llround((double)(ns - v[12]) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) : 0);   // what is heard then
+    r.on = v[0] & 1; r.rest = v[0] & 2; r.id = (uint32_t)v[1]; r.pass = (uint32_t)v[2]; long long p = v[4] + (r.rest ? 0 : t - v[3]);
+    if (t < v[7]) { r.id = (uint32_t)v[10]; r.pass = (uint32_t)v[11]; p = v[8] - (v[7] - t); r.rest = false; }   // the seam is still on its way out
+    r.beat = (double)std::max(0LL, p) / fpb; r.tick = (double)t / fpb; r.made = (uint32_t)v[1];
+    return r;
+}
+bool partHeld(const std::string& track, double tick, double& beat) {
+    int k = -1; { std::lock_guard<std::mutex> l(E.mtIdM); for (size_t i = 0; i < E.mtIdL.size(); i++) if (E.mtIdL[i] == track) { k = (int)i; break; } }
+    if (k < 0 || k >= Eng::TBN) return false;
+    const long long a = E.lvHA[k].load(std::memory_order_relaxed), b = E.lvHB[k].load(std::memory_order_relaxed); const double fpb = E.outFpb.load(); if (b <= a || !(fpb > 0)) return false;
+    beat = (double)(a + partRound(std::llround(tick * fpb) - E.lvHT[k].load(std::memory_order_relaxed), b - a)) / fpb; return true;
 }
 uint32_t pass() { return E.passHeard.load(std::memory_order_relaxed); }
 static uint32_t gTapRead = 0;
