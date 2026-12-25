@@ -99,7 +99,35 @@ COLIBRI = device(
      ('snares', 'Held flowers|Two and four, held', dict(birds=4, sip='1/16', stay='1', oct=60, how='up', p1=5, p2=13, p3=21, p4=29, lo=250, width=90, seed=2, mix=45))],
     'meadow')
 
-DEVICES = [ABACUS, COLIBRI]
+# ------------------------------------------------------------------------------------------------ Bad Signal (dev_bsig.h)
+def signal(squeeze=0, lost=0, jump=0, recep=100, **more):
+    return dict(squeeze=squeeze, lost=lost, jump=jump, recep=recep, **more)
+
+
+BADSIGNAL = device(
+    'bsig', 'Bad Signal', '#f25fa2', 'Colour & distortion',
+    'Every broken connection in one box: a file squeezed too far, lost packets on a call, a disc that jumps, a station that fades',
+    [dial('squeeze', 'Squeeze', 0, 100, 60, '%'), dial('lost', 'Lost', 0, 100, 25, '%'), dial('jump', 'Jump', 0, 100, 20, '%'),
+     dial('recep', 'Reception', 0, 100, 85, '%'), dial('seed', 'Luck', 1, 99, 1, 'n'), dial('hold', 'Hold still', 0, 64, 0, 'n'), dial('mix', 'Mix', 0, 100, 100, '%')],
+    [choice('when', 'Faults', [('free', 'Any time'), ('1/16', 'On 1/16'), ('1/8', 'On 1/8'), ('1/4', 'On the beat')], 'free')],
+    [('call', 'Calls|Video call', signal(58, 45)),
+     ('lift', 'Calls|Phone in the lift', signal(88, 60, seed=4)),
+     ('train', 'Calls|Talking from a train', signal(68, 25, 0, 52, seed=7)),
+     ('shared', 'Files|Passed on too often', signal(42)),
+     ('drown', 'Files|Under water', signal(97, mix=80)),
+     ('disc', 'Discs|Scratched disc', signal(0, 0, 70, seed=3)),
+     ('discbeat', 'Discs|It jumps on the beat', signal(0, 0, 65, when='1/8', seed=5)),
+     ('night', 'Radio|Night radio', signal(25, 0, 0, 30, seed=2)),
+     ('towns', 'Radio|Between two towns', signal(0, 0, 0, 8, seed=6)),
+     ('kitchen', 'Radio|Kitchen radio', signal(20, 0, 0, 72, seed=9)),
+     ('teeth', 'In the groove|Teeth marks', signal(0, 85, 0, when='1/16', hold=3)),
+     ('lucky', 'In the groove|The lucky bar', signal(30, 25, 80, when='1/8', hold=27)),
+     ('bits', 'In the groove|Gaps between the beats', signal(0, 75, 0, 62, when='1/8', hold=6, seed=8)),
+     ('all', 'Everything|All at once', signal(75, 45, 45, 50, seed=5)),
+     ('worn', 'Everything|A little worn', signal(0, 12, 0, 82, seed=2))],
+    'call')
+
+DEVICES = [ABACUS, COLIBRI, BADSIGNAL]
 
 
 def main():

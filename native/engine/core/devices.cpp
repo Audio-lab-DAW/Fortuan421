@@ -45,6 +45,7 @@
 // ---- creative devices, group Time ----
 #include "dev_abac.h"    // Abacus
 #include "dev_colib.h"   // Colibri
+#include "dev_bsig.h"    // Bad Signal
 // ---- end group Time ----
 
 namespace al {
@@ -171,6 +172,7 @@ void registerCoreDevices() {
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
     deviceRegistry()["colib"] = mk<colib::Colibri>();
+    deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
     // ---- end group Time ----
     });
 }

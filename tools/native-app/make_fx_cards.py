@@ -465,6 +465,14 @@ def _colib():
         return [F(f"M{n(x - 9)} {n(y - 1)}q6 -6 13 0l8 5l-9 -2q-6 4 -12 -3l-8 4z", C, a), F(f"M{n(x - 2)} {n(y - 3)}l-7 -10l11 8z", INK, .8 * a)]
     return out + bird(36, 17, 1) + bird(84, 22, .6)
 P["colib"] = _colib()
+def _bsig():   # a television, its card in blocks, a strip gone
+    out = [S("M22 6h60a5 5 0 0 1 5 5v36a5 5 0 0 1-5 5h-60a5 5 0 0 1-5-5v-36a5 5 0 0 1 5-5z", 1.6, INK, .8)]
+    for i in range(7):
+        x = 22 + i * 8.6
+        out.append(F(f"M{n(x)} 11h8v{n(22 if i % 3 else 12)}h-8z", C if i % 2 else INK, .85 if i % 2 else .35))
+        if i % 3 != 1: out.append(F(f"M{n(x)} 39h8v8h-8z", C if i % 2 else INK, .55 if i % 2 else .25))
+    return out
+P["bsig"] = _bsig()
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -554,6 +562,7 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    "bsig": [ls("M4 5h16v12h-16z", 1.6), lf("M6 7h3v5h-3zM11 7h3v3h-3zM15 11h3v4h-3z", 1), ls("M8 20h8", 1.6, 0, .6)],
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
 }
 

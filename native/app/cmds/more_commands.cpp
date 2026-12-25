@@ -683,6 +683,7 @@ void installMoreCommands(AppCore& app) {
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
   C("fx.colib.add", "Add Colibri to the selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
+  C("fx.bsig.add", "Add Bad Signal to the selected track", "Insert", "bad signal codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {

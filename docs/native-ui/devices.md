@@ -129,6 +129,10 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   flower calls the closest free bird (`p1` to `p4`: 0 = free, 1 to 32 = the flower), another click lets it go; a bird can be
   pulled there, or up into the sky. Its report is the flowers' levels, the sixteenth the song is at, and flower, speed and
   level of each bird.
+  **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, four sliders under it.
+  "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
+  has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the
+  level, then 32 bands of the codec (0 = left out).
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).

@@ -661,6 +661,7 @@ void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 // creative devices, group Time
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
+void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
@@ -699,6 +700,7 @@ const InstPic* fxPic(const std::string& type) {
     // creative devices, group Time
     abacusPics(o);
     colibriPics(o);
+    badSignalPics(o);
     return o;
   }();
   auto it = m.find(type);

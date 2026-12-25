@@ -65,6 +65,7 @@ static const FxDefault kFxDefaults[] = {
     // creative devices, group Time (written by hand)
     {"abac", "b0", 0}, {"abac", "b1", 0}, {"abac", "b2", 0}, {"abac", "b3", 0}, {"abac", "b4", 0}, {"abac", "b5", 0}, {"abac", "b6", 0}, {"abac", "b7", 0}, {"abac", "slide", 100}, {"abac", "rep", 0}, {"abac", "width", 50}, {"abac", "mix", 100},
     {"colib", "birds", 2}, {"colib", "oct", 50}, {"colib", "rev", 0}, {"colib", "seed", 1}, {"colib", "lo", 90}, {"colib", "width", 70}, {"colib", "mix", 45}, {"colib", "p1", 0}, {"colib", "p2", 0}, {"colib", "p3", 0}, {"colib", "p4", 0},
+    {"bsig", "squeeze", 60}, {"bsig", "lost", 25}, {"bsig", "jump", 20}, {"bsig", "recep", 85}, {"bsig", "seed", 1}, {"bsig", "hold", 0}, {"bsig", "mix", 100},
     {nullptr, nullptr, 0}
 };
 }  // namespace al
