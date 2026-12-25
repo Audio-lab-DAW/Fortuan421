@@ -509,6 +509,8 @@ is no Gain fader any more, and no "Push" or input control (left out on purpose).
 - Levels: `song::Engine::showLevels(track)` names the track whose devices are in sight ("" = none); only that one is measured, and
   `AppCore::feedLevels` hands the newest to the corners 30 times a second. `inst` is what the instrument gives.
 - Match level hears the effect in the playing song or measures it over the loop (`rest/fair.cpp`, `addedLevel`, shared with fair compare).
+- The corner is kept free: `cornerRoom` (panel.cpp) widens the pages that reach into it, a merged device's mode switch stands over the numbers
+  when there is a Mix. devices_test (`--corner` alone: 10 s) says which control of which tab is covered.
 - Checks: tests/knobs_test.cpp (`testGainAndMix`), tests/extras_test.cpp, tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py.
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)

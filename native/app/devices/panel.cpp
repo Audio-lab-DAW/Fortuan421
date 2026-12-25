@@ -1926,6 +1926,7 @@ void DevicePanel::build() {
         if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
       });
       fModeBtn->height(20);
+      if (fD.blends()) YGNodeStyleSetMargin(fModeBtn->node(), YGEdgeRight, 6);
       fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
     }
   if (!fD.midi) buildCorner(corner);

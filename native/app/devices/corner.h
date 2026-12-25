@@ -87,6 +87,7 @@ class TouchPicture : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "what the effect touches"; }
+  std::string hintAt(SkPoint) const override;
 
  private:
   float at(double hz) const;
