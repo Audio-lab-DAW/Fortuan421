@@ -654,6 +654,29 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
   on and the song plays, moved by the playhead's own 30 steps a second). The number is big at rest; under the pointer it
   gets smaller and − + and the ruler come (`TempoLcd::opened()`). Its three small decimals: controls.md, "Tempo".
+- **The metronome's menu** (Ilja, 24 Dec 2026; `arrange/metro_pop.cpp`, the click itself `cmds/metronome.h`): a
+  right-click on the metronome opens it over the button (command `transport.metronomeMenu`). First only the everyday
+  part: Metronome on, Volume, Sound (Click, Wood, Beep, Sticks, Bell; each is heard when chosen), Count-in bars (Off, 1
+  to 4: `midi.countIn` and `midi.countBars` behind one row) and the Tap tempo pad. **Advanced** opens the rest in a
+  second column to the right; the everyday column never moves (the menu grows right and upwards from its lower left
+  corner), and whether it stood open is kept (`midi.clickAdvanced`). Advanced, in small groups: Click while (Playing,
+  Recording, Count-in), Count-in before (playing and recording, or recording only: `midi.countWhen`), Beat (clicks
+  between the beats: none, 1/8, triplets, 1/16; the accents of the bar at the playhead as one block a beat: a click
+  goes accent, beat, soft, silent, a right-click brings the usual ones back; every time signature keeps its own,
+  `midi.clickPattern` "7/8=2110110"), Levels (accent, beat, between, pitch), Practice (silent bars after every 1 to 8
+  bars), Tap tempo (whole BPM only), Reset, and "Button on the bar" (hide, move, customise: what the button's
+  right-click held before). Every row is a setting of Settings › Record and MIDI › Count-in and metronome, so both
+  places show the same; the open menu follows a change made elsewhere (`ArrangeScreen::metroSync`). No clock: a tap
+  flashes the pad for a quarter second, the second column fades in once, at rest it asks for no frame.
+  Left out on purpose: a MIDI click, own sound files, an output of its own, a count-in in another time signature.
+- **Tap tempo**: one command (`transport.tapTempo`, `cmds::TapTempo`): up to 8 taps count, a pause of 2 s or a tap far
+  off the others starts anew, 20 to 300 BPM, whole BPM unless `midi.tapWhole` is off. Three ways in: the pad in the
+  metronome's menu (shows the tempo on itself), the first row of the tempo's right-click menu (`keep`: the menu stays
+  open, every click is a tap, the tempo beside it shows the result; no window of its own), and a key or a controller
+  (one notice, written anew by every tap).
+- **The click in the engine**: four levels ("at":"beat:level"): 2 accent (`hi`), 1 beat (`lo`), 3 soft (`s3`), 4 between
+  the beats (`s4`); `s3` and `s4` are sent only when used, so a plain metronome sends what it always sent (alengine 1.78,
+  `native/engine/mix/pw_click.h`, `np_cin.h`). The level alone goes as `{"cmd":"click","gain":g}`.
 - **BAR and T+** (PT4): each number has its name under it (bar, beat, 16th, tick; h, min, sec, ms), the tick strips scroll
   while the song plays as before. Short of room they stack: BAR over T+ (PT2, `ArrClock::setStacked`).
 - **Automation** is one pill of up to three parts (AU2, `AutoPill`), each an icon over a very small name. A part is there

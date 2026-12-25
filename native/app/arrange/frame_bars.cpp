@@ -1522,23 +1522,9 @@ void ArrangeScreen::buildBottom() {
   fMetro = click;
   click->height(32);
   click->onFn = [this] { return cmdOn && cmdOn("transport.metronome"); };
-  click->tip = "Metronome. Its arm swings in time while the song plays. Right-click: count-in and tap tempo";
+  click->tip = "Metronome. Its arm swings in time while the song plays. Right-click: volume, sound, count-in, tap tempo and the advanced settings";
   click->cmd = "transport.metronome";
-  click->onRightClick = [this, click] {
-    std::vector<MenuItem> items;
-    MenuItem ci;
-    ci.label = "Count-in";
-    ci.check = true;
-    ci.checked = cmdOn && cmdOn("transport.countIn");
-    ci.run = [this] { if (runCmd) runCmd("transport.countIn"); };
-    items.push_back(ci);
-    MenuItem tap;
-    tap.label = "Tap tempo";
-    tap.run = [this] { if (runCmd) runCmd("transport.tapTempo"); };
-    items.push_back(tap);
-    addControlItems(items, "transport.metronome");
-    openBarMenu(click, std::move(items));
-  };
+  click->onRightClick = [this] { toggleMetroPop(); };
   auto* tempo = tbox->add<TempoLcd>();
   fTempo = tempo;
   tempo->boxed = true;
@@ -1550,16 +1536,26 @@ void ArrangeScreen::buildBottom() {
     fSong->endGesture();
     fTempo->setValue(tempoShown(fBeat));
   };
-  fTempo->tip = "Tempo. Under the pointer: − and + go to the next whole BPM; drag the whole number or the small decimals, or double-click to type. Right-click: tempo changes, time signature, skip a part";
-  tempo->onMenu = [this](SkPoint at) {
+  fTempo->tip = "Tempo. Under the pointer: − and + go to the next whole BPM; drag the whole number or the small decimals, or double-click to type. Right-click: tap tempo, tempo changes, time signature, skip a part";
+  tempo->onMenu = [this](SkPoint) {
     std::vector<MenuItem> m;
     if (fSong) {
-      m = tempoItems(fBeat);
+      // Tap tempo, the simple way (Ilja, 24 Dec 2026): the row stays open and every click on it is a tap; the tempo
+      // beside it shows what the taps gave. No window of its own. The metronome's menu has the same as a pad.
+      MenuItem tap;
+      tap.label = "Tap tempo";
+      tap.sub = "Click here in time with the music";
+      tap.keep = true;
+      tap.shortcut = "=transport.tapTempo";
+      tap.run = [this] { if (runCmd) runCmd("transport.tapTempo"); };
+      m.push_back(std::move(tap));
+      MenuItem l0; l0.label = "-"; m.push_back(l0);
+      for (auto& i : tempoItems(fBeat)) m.push_back(std::move(i));
       std::vector<MenuItem> k = skipItems();
       if (!k.empty()) { MenuItem l; l.label = "-"; m.push_back(l); for (auto& i : k) m.push_back(std::move(i)); }
     }
     addControlItems(m, "transport.tempo");
-    openMenu(*window(), std::move(m), at);
+    openBarMenu(fTempo, std::move(m));  // beside the bar, never over the number: tapping shows there
   };
   fClock = bar->add<ArrClock>();
   fClock->tip = "Position and time (T+). Right-click: how the time is shown";

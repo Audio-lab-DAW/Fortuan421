@@ -188,6 +188,26 @@ class ArrangeScreen : public View, public ClipsHost {
   bool goToBar(const std::string& text);        // "33" or "33.2" = bar and beat; false = not a bar
   void askBar();                                // asks for it (a click on the BAR box)
   void toggleMasterPop();                       // the Mixer button's right-click: the master's fader and meters
+  // The metronome's menu (metro_pop.cpp; Ilja, 24 Dec 2026): a right-click on the metronome. Everyday settings first,
+  // "Advanced" opens the rest beside them. Its settings and sounds are cmds/metronome.h, which fills these in.
+  void toggleMetroPop();
+  View* metroPop() const { return *fMetroPop; }
+  void metroSync();                             // a setting of the metronome changed somewhere: the open menu shows it
+  void metroTapped(double bpm);                 // a tap set this tempo (0 = the first tap): the open menu's pad shows it
+  bool metroAdvanced() const;
+  View* metroPart(const std::string& what) const;  // tests: "easy", "more", "advanced" (the button), "tap", "beats", "count", "volume"
+  void setMetroAdvanced(bool on);
+  struct MetroHooks {
+    std::function<double(const std::string& id)> num, numDefault;
+    std::function<void(const std::string& id, double)> setNum;
+    std::function<bool(const std::string& id)> flag;
+    std::function<void(const std::string& id, bool)> setFlag;
+    std::function<void(int level)> hear;        // that click once (2 accent, 1 beat, 3 soft, 4 between), while the song stands
+    std::function<std::string(int n, int d)> levels;                       // the level of each beat of a bar of n/d
+    std::function<void(int n, int d, const std::string& lv)> setLevels;    // "" = the usual ones
+    std::function<int()> taps;                  // taps that still count (0 after a pause)
+    std::function<void()> reset;                // every setting of the metronome back to its default
+  } metro;
   MasterPop* masterPop() const { return *fMasterPop; }
   void setMaster(double db, bool commit);       // heard at once; commit = one undo step
   void nudgeMaster(float dy);                   // the wheel on the Mixer button
@@ -1273,6 +1293,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void bellMenu(View* at);
   void masterMeter(float l, float r);
   std::shared_ptr<MasterPop*> fMasterPop = std::make_shared<MasterPop*>(nullptr);
+  std::shared_ptr<View*> fMetroPop = std::make_shared<View*>(nullptr);
   std::shared_ptr<View*> fTutorial = std::make_shared<View*>(nullptr);
   Button *fHelpBtn = nullptr;
   double fMasterFrom = 0, fMasterAt = 0;

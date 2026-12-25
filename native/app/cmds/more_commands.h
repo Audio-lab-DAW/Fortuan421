@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "cmds/metronome.h"
 #include "edits.h"
 #include "song/tempo.h"
 #include "value.h"
@@ -33,8 +34,7 @@ int addAudioTrackAtEnd(AppCore& app);
 int addInstrumentTrackAtEnd(AppCore& app, const std::string& type);
 // effect `type` at the end of track t's chain; false = unknown type or not a track that takes effects
 bool addEffect(AppCore& app, int track, const std::string& type);
-// the metronome click list for the engine's 'click' command: beats 0..end, accent on each bar (4/4)
-std::string clickLine(double endBeat, double gain, const song::TempoMap* tempo = nullptr, const song::SigMap* sigs = nullptr);
+// the metronome's click list for the engine's 'click' command (clickLine) is in cmds/metronome.h
 
 }  // namespace cmds
 }  // namespace fn
