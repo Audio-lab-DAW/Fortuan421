@@ -402,7 +402,11 @@ Value newInst(const DeviceDef& d) {
 }
 
 Value newDevice(const DeviceDef& d, const std::string& id, const Preset& p) {
-  if (d.plug()) return d.inst ? newInst(d) : newFx(d, id);
+  if (d.plug()) {  // "prs": the engine loads it into the new plug-in once; from then on the song has the plug-in's settings
+    const Value v = d.inst ? newInst(d) : newFx(d, id);
+    const auto k = fm::key(d.inst ? "vst3" : "p");
+    return fm::objWith(v, k, fm::objWith(v.get(d.inst ? "vst3" : "p"), fm::key("prs"), Value::str(p.id)));
+  }
   DeviceState s = DeviceState::fresh(d, d.inst ? "inst" : id);
   if (d.inst) s.read(d, d.start, "preset");
   s.apply(d, p);

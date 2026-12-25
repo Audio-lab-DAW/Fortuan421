@@ -479,6 +479,11 @@ class ThalEngine : public Engine {
       return thal::plugWindowPicture(path, uid, file, s, stopped);
     };
   }
+  PresetNames presetNames() const override {
+    return [](const std::string& path, const std::string& uid, const std::string& file, int s, const std::function<bool()>& stopped) {
+      return thal::plugPresetNames(path, uid, file, s, stopped);
+    };
+  }
   bool pluginWindows() const override {
 #if defined(__APPLE__) || defined(_WIN32)
     return true;

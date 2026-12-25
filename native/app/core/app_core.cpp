@@ -25,6 +25,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -1555,6 +1556,7 @@ void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
+  if (fPresets) fPresets->pump();
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }

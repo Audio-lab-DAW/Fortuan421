@@ -109,6 +109,7 @@ class BrowserDrawer : public ui::View {
   std::function<std::vector<ui::MenuItem>(const DeviceDef&, const std::string& name)> ownMenu;  // rename and delete one of the user's own presets
   void marksChanged();                     // samples were marked elsewhere: the tabs' numbers, an open tab
   void ownPresetsChanged() { fAll.clear(); if (!deviceMode()) later(); }
+  void plugPresetsMoved() { if (!deviceMode() && !pageMode()) later(); }  // plug-ins have other presets now (plug_presets.h)
   void presetRenamed(const DeviceDef& d, const std::string& from, const std::string& to);  // one of the user's own; to "" = removed
   // the tags as menu entries that switch on and off while the menu stays open; put(bits) runs after each change
   std::vector<ui::MenuItem> tagItems(unsigned now, std::function<void(unsigned)> put);
@@ -215,7 +216,7 @@ class BrowserDrawer : public ui::View {
   bool fListen = true;
   Tags fTags;
   std::vector<BrowseItem> fAll;          // every preset, made once per plug-in list
-  uint64_t fAllV = 0;
+  uint64_t fAllV = 0, fAllP = 0;
   std::string fDevOn, fGroupOn;          // Presets: the filters
   View *fPage = nullptr, *fFacets = nullptr, *fMarkRow = nullptr, *fTools = nullptr, *fLine = nullptr, *fKinds = nullptr;
   ui::ScrollView *fListScroll = nullptr, *fDevScroll = nullptr, *fGroupScroll = nullptr;

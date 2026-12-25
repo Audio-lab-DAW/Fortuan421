@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer_look.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "plugins/plugins.h"
 #include "yoga/Yoga.h"
 
@@ -101,6 +102,8 @@ class Page : public View {
     fRow(c, "plugins.everyFormat");
     fRow(c, "audio.araClips");  // was the last row of Settings > Audio until 24 Dec 2026
     fRow(c, "plugins.onlineLogos");
+    fRow(c, "plugins.presets");
+    fRow(c, "plugins.tidyPresets");
     fRow(c, "plugins.list");
     build();
     if (fH) fH->watch(this, [this] { sync(); if (!fH->scanning()) again(); });
@@ -170,6 +173,7 @@ class Page : public View {
       tiles->add<FormatTile>(fP, f, (int)std::count_if(L.plugins.begin(), L.plugins.end(), [&](const Found& p) { return formatOf(p.path) == f; }));
 
     addPicturesCard(fFound);
+    if (fP.flag("plugins.presets")) addPresetsCard(fFound);
     if (!L.bad.empty()) failed(L);
     folders(L);
     sync();
