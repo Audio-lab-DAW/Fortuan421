@@ -93,7 +93,7 @@ class DevicesDock : public ui::View {
   void clearDrawers();  // the app's shutdown: pages go before the features they point into (Sample library)
   // stage 9b: the shown track's levels from the engine's meters (every frame is fine: unchanged values cost nothing);
   // analysis devices draw them
-  void setLive(float l, float r);
+  void setLive(float l, float r, float average = -1, float alike = 1);  // (average, alike: see TrackStrip::heard)
   bool wantsLive() const;
   void showDevice(const std::string& id);  // scrolls the chain until this device is in the middle ("" = its start)
   bool wantsNotes() const;  // an instrument's picture is on the screen that moves while it plays
@@ -150,6 +150,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, char act)> trackAB;                      // the strip's A / B (Song::fxAB)
   std::function<void(int track, const char* key)> toggleTrack;
   std::function<void(bool other)> record;   // the strip's record button: arms the track (other: Cmd / Ctrl held)
+  std::function<bool(const std::string& fxId)> turnsDown;               // this effect is on and turns the sound down (a compressor)
   std::function<bool()> armed;
   // the user's own presets: the text the prefs keep (own_presets.h), and asking for a name
   void setOwnPresets(const std::string& json);
@@ -421,6 +422,8 @@ class DevicesDock : public ui::View {
   void ownApply(const std::string& id, const std::string& name);
   void putDevice(const std::string& id, const fm::Value& v, const std::string& preset);
   TrackStrip* fStrip = nullptr;
+  std::vector<std::string> fDowns;  // the shown track's effects that turn it down
+  void stripTrack();
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
   std::string shape() const;

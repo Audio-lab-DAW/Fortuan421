@@ -57,7 +57,6 @@ SplitPan::Sides SplitPan::of(const ArrangeScreen& A, int track) {
   const song::Song* S = A.song();
   return S && track >= 0 && track < (int)S->tracks.size() ? A.sidesNow(S->tracks[(size_t)track]) : Sides{};
 }
-void SplitPan::menu(ArrangeScreen& A, int track, SkPoint at) { A.panMenu(track, at); }
 
 void SplitPan::down(ArrangeScreen* A, int track, const SkRect& box, SkPoint p, const PointerEvent& e) {
   song::Song* S = A->song();
@@ -179,9 +178,9 @@ bool ArrangeScreen::splitPan(int ti, bool on) {
   return setSplit(to, on ? "Split stereo pan" : "Stereo pan");
 }
 
-void ArrangeScreen::panMenu(int ti, SkPoint at) {
+std::vector<MenuItem> ArrangeScreen::panItems(int ti) {
   const std::vector<int> all = panTracks(ti);
-  if (all.empty() || !window()) return;
+  if (all.empty()) return {};
   const song::Track& t = fSong->tracks[(size_t)ti];
   const bool split = t.split;
   std::vector<std::string> ids;
@@ -233,7 +232,11 @@ void ArrangeScreen::panMenu(int ti, SkPoint at) {
     lane(split ? "Automation lane: both" : "Automation lane", "pan");
     if (split) { lane("Automation lane: left channel", "panl"); lane("Automation lane: right channel", "panr"); }
   }
-  openMenu(*window(), std::move(v), at);
+  return v;
+}
+
+void ArrangeScreen::panMenu(int ti, SkPoint at) {
+  if (std::vector<MenuItem> v = panItems(ti); !v.empty() && window()) openMenu(*window(), std::move(v), at);
 }
 
 }  // namespace fn::ui

@@ -666,6 +666,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool splitPan(int track, bool on);
   bool setSplit(const std::vector<song::Song::SplitAt>& to, const char* label);
   void panMenu(int track, SkPoint at);
+  std::vector<MenuItem> panItems(int track);
   // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).
   // Free: nothing special, the caller sets the song and the engine. Moved: a modulated knob, the engine has its new middle
   // already. Written: Touch / Latch write the lane, the song's own value stays.
@@ -898,6 +899,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<int(int track)> monitorOf;
   std::function<void(int track)> onMonitor;                 // a click: Off, Auto, In
   std::function<void(int track, SkPoint at)> onMonitorMenu;
+  std::function<std::string(int track)> inputOf;            // what an audio track records: "1", "1+2"
+  std::function<void(int track, SkPoint at)> onInputMenu;
   // the recorder for a slot of an audio track (files/slot_sound.cpp)
   std::function<void(const std::string& track, std::function<void(bool)> started)> soundStart;
   std::function<void(std::function<void(SlotSound&&)>)> soundStop;

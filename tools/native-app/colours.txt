@@ -92,8 +92,6 @@
 20 devices/plug_pics.cpp
 1 devices/plug_pics.h
 8 devices/tags.cpp
-8 devices/track_strip.cpp
-1 devices/track_strip.h
 2 devices/train_box.cpp
 2 devices/vector_map.cpp
 1 devices/wave_stack.cpp

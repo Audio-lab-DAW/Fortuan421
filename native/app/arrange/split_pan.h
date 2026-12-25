@@ -27,7 +27,6 @@ class SplitPan {
   static void draw(SkCanvas* c, const Ctx& x, const SkRect& box, Sides s, Part held, bool number = true);
 
   static Sides of(const ArrangeScreen& A, int track);          // for views that do not know the screen
-  static void menu(ArrangeScreen& A, int track, SkPoint at);  // the pan's right-click menu
 
   // the hand. down() is for a track whose pan is split; the others need held()
   void down(ArrangeScreen* A, int track, const SkRect& box, SkPoint p, const PointerEvent& e);

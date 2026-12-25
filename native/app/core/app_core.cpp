@@ -321,7 +321,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!commit) return;
     fArr->edited(false);
   };
-  fDevices->strip()->screen = fArr;
+  wireStrip();
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
@@ -344,7 +344,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->trackAB = [this](int t, char act) {
     song::Song* s = fArr->song();
     if (!s || !s->fxAB(t, act)) return;
-    if (act == 'c') fUi.notify("Devices copied to the other version", 1);
+    if (act == 'c' || act == 'o') fUi.notify(act == 'c' ? "Devices copied to the other version" : "This version has the other one's devices now", 1);
     fArr->edited(act != 'c');
   };
   fDevices->toggleTrack = [this](int t, const char* k) {
@@ -527,6 +527,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
   fFrame->prefs.define("devices.favourites", frame::Json(std::string()));  // devices/browser.h setMarks
   fFrame->prefs.define("devices.recent", frame::Json(std::string()));
+  fFrame->prefs.define("devices.slimChannel", frame::Json(false));  // the channel panel beside the devices is folded
+  fDevices->strip()->setSlim(fFrame->prefs.flag("devices.slimChannel"));
+  fDevices->strip()->onSlim = [this](bool on) { fFrame->prefs.set("devices.slimChannel", frame::Json(on)); };
   fDevices->browser()->setMarks(fFrame->prefs.text("devices.favourites"), fFrame->prefs.text("devices.recent"));
   fDevices->browser()->saveMarks = [this](const std::string& f, const std::string& r) {
     fFrame->prefs.set("devices.favourites", frame::Json(f));
@@ -869,10 +872,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // (the strip kept the mix it had read before: after a switch it showed the other mix's volume, pan, mute and solo)
   fArr->mixer()->onRecall = [this] { if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->shown())); };
   fArr->mixer()->onBlind = [this](bool on) {  // the strip beside the devices shows the track's volume, pan, mute and solo
-    if (dev::TrackStrip* s = fDevices ? fDevices->strip() : nullptr) {
-      if (s->meter()) s->meter()->setHidden(on);
-      s->invalidate();
-    }
+    if (dev::TrackStrip* s = fDevices ? fDevices->strip() : nullptr) s->setCovered(on);
   };
   fArr->mixer()->sendListen = [this] { sendListen(); return !fFrame->prefs.flag("audio.bitPerfect"); };
   fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
@@ -1219,6 +1219,56 @@ void AppCore::frameDone(const FrameTiming& t) {
 
 bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->song()->tracks.size(); }
 
+// the channel panel beside the devices (devices/track_strip.h): what the Mixer, the arrangement and the recorder have for it
+void AppCore::wireStrip() {
+  dev::TrackStrip* p = fDevices->strip();
+  p->screen = fArr;
+  auto track = [this]() -> const song::Track* {
+    const song::Song* s = fArr->song();
+    const int t = fDevices->track();
+    return s && t >= 0 && t < (int)s->tracks.size() ? &s->tracks[(size_t)t] : nullptr;
+  };
+  auto at = [this] { return fDevices->track(); };
+  p->say = [this](const std::string& m) { fUi.notify(m, 1); };
+  p->onRename = [this, at](const std::string& n) { if (song::Song* s = fArr->song(); s && s->renameTrack(at(), n)) fArr->edited(false); };
+  // a send is turned as from a controller: its lane, the other selected tracks, one undo step and a first connection
+  p->onSend = [this, track](const std::string& ret, double v, int phase) {
+    const song::Track* t = track();
+    if (!t) return;
+    const std::string pid = "t:" + t->id + ":sd-" + ret;
+    const int ti = fDevices->track();
+    if (phase == 0 || phase == 3) {
+      bool sends = false;
+      for (auto& q : t->sends) sends |= q.first == ret && q.second > 0;
+      fNewSend = !sends;
+      fArr->noteKnob(pid);
+      if (phase == 0) fArr->holdKnob(pid, true);
+    }
+    if (phase) fArr->turnKnob(pid, v);
+    if (phase != 2) return;
+    fArr->holdKnob(pid, false);
+    if (!std::exchange(fNewSend, false) || !fArr->mixer()->opts.sendPre || v <= 0) return;
+    song::Song* s = fArr->song();
+    s->amendNext();
+    s->setSendPre(ti, ret, true);
+    fArr->edited(true);
+  };
+  p->onSendPre = [this, at](const std::string& ret, bool pre) { if (song::Song* s = fArr->song()) { s->setSendPre(at(), ret, pre); fArr->edited(true); } };
+  p->onSendOff = [this, at](const std::string& ret) { if (song::Song* s = fArr->song()) { s->removeSend(at(), ret); fArr->edited(true); } };
+  p->onOut = [this, at](SkPoint q) { fArr->mixer()->outputMenu(at(), q); };
+  p->onNewSend = [this, at](SkPoint q) { if (fDevices->window()) ui::openMenu(*fDevices->window(), fArr->mixer()->newReturnItems(at()), q); };
+  p->input = [this, at] { return fArr->inputOf ? fArr->inputOf(at()) : std::string("1+2"); };
+  p->onInput = [this, at](SkPoint q) { if (fArr->onInputMenu) fArr->onInputMenu(at(), q); };
+  p->listens = [this, at] { return fArr->monitorOf ? fArr->monitorOf(at()) : -1; };
+  p->onListen = [this, at] { if (fArr->onMonitor) fArr->onMonitor(at()); };
+  p->onListenMenu = [this, at](SkPoint q) { if (fArr->onMonitorMenu) fArr->onMonitorMenu(at(), q); };
+  p->onArmMenu = [this, at](SkPoint q) { if (fArr->onArmMenu) fArr->onArmMenu(at(), q); };
+  static constexpr ui::MixerStrip::Part kChecks[] = {ui::MixerStrip::Mono, ui::MixerStrip::Dim, ui::MixerStrip::Swap};
+  p->checkOn = [this](int i) { return fArr->mixer()->checkOn && fArr->mixer()->checkOn(kChecks[i]); };
+  p->onCheck = [this](int i) { if (fArr->mixer()->toggleCheck) { fArr->mixer()->toggleCheck(kChecks[i]); fArr->mixer()->valuesChanged(); } };
+  fDevices->turnsDown = [this](const std::string& fx) { return fArr->signKind(fx) == song::Sign::Down; };
+}
+
 void AppCore::feedDock() {
   trainHold();
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
@@ -1229,7 +1279,8 @@ void AppCore::feedDock() {
     return t >= 0 && (size_t)t < fArr->meters().size() ? &fArr->meters()[(size_t)t] : nullptr;
   };
   if (const song::Meter* mp = !fDevices->shows() ? nullptr : meterOf(fDevices->track())) {
-    fDevices->setLive(mp->l, mp->r);
+    fDevices->setLive(mp->l, mp->r, mp->rms, mp->corr);
+    if (isMasterAt(fDevices->track())) fDevices->strip()->setLoudness(fArr->loud.S, fArr->loud.target().lufs, fArr->loud.lra);
   }
   fDevices->eachFloat([&](int t, dev::DevicePanel& p) {
     const song::Meter* mp = p.wantsLive() ? meterOf(t) : nullptr;

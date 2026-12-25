@@ -1083,13 +1083,13 @@ std::vector<MenuItem> MixerPanel::faderItems() {
   return items;
 }
 
-void MixerStrip::outMenu(const SkPoint* at) {
-  song::Song* S = fP->song();
-  const song::Track* t = trk();
-  if (!S || !t) return;
-  MixerPanel* P = fP;
-  int tr = fTrack;
+// where a track goes: also the menu of the Focus view and of the channel panel beside the devices
+std::vector<MenuItem> MixerPanel::outputItems(int tr) {
+  song::Song* S = song();
   std::vector<MenuItem> items;
+  if (!S || tr < 0 || tr >= (int)S->tracks.size()) return items;
+  const song::Track* t = &S->tracks[(size_t)tr];
+  MixerPanel* P = this;
   auto item = [&](const std::string& label, const std::string& v) {
     MenuItem m;
     m.label = label;
@@ -1122,8 +1122,14 @@ void MixerStrip::outMenu(const SkPoint* at) {
     items.push_back(ng);
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
   }
-  SkRect r = winRect();
-  fP->lastLayer = openMenu(*window(), items, at ? *at : SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
+  return items;
+}
+
+void MixerStrip::outMenu() {
+  std::vector<MenuItem> items = fP->outputItems(fTrack);
+  if (items.empty()) return;
+  const SkRect r = winRect();
+  fP->lastLayer = openMenu(*window(), std::move(items), SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
 }
 
 bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
