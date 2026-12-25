@@ -27,6 +27,7 @@ void testNoteLengths(const std::string& out) {
     for (auto* list : {&Catalog::get().effects(), &Catalog::get().instruments()})
       for (auto& d : *list)
         for (auto& q : d.params) {
+          if (q.k == "noteLen") first = d.type + " has a setting named like the list of lengths";  // an instrument's settings lie beside it
           if (!dev::timeDial(q)) continue;
           ++dials;
           if (auto [c, v] = dev::freeChoice(d.type, q.k); !c.empty()) {
@@ -37,7 +38,7 @@ void testNoteLengths(const std::string& out) {
             if (!there) { ++odd; if (first.empty()) first = d.type + "." + q.k + " " + c + "=" + v; }
           }
         }
-    check(dials > 300 && !odd, std::to_string(dials) + " dials have note lengths; every rhythm list has the entry that frees its dial " + first);
+    check(dials > 300 && !odd && first.empty(), std::to_string(dials) + " dials have note lengths; every rhythm list has the entry that frees its dial " + first);
   }
 
   fs::remove_all(out + "/state");
@@ -74,7 +75,7 @@ void testNoteLengths(const std::string& out) {
   a.png("note-length-dotted.png");
   check(a.pick("1/8 dotted"), "Dotted, 1/8");
   a.settle(.8);
-  check(is(a.param(0, 0, "time"), .375) && is(a.fx(0).at(0).get("nl").get("time"), .75) && a.param(0, 0, "sync").str() == "free", "the song has 0.375 s, the length beside it, and the rhythm list is on Free");
+  check(is(a.param(0, 0, "time"), .375) && is(a.fx(0).at(0).get("noteLen").get("time"), .75) && a.param(0, 0, "sync").str() == "free", "the song has 0.375 s, the length beside it, and the rhythm list is on Free");
   check(reads("d1", "time") == "1/8D" && steps() == u + 1, "the dial says 1/8D, one undo step (" + reads("d1", "time") + ")");
   a.png("note-length-dial.png");
 
@@ -106,7 +107,7 @@ void testNoteLengths(const std::string& out) {
     song::Song s;
     check(s.open(out + "/notelen1.421", err), "opened again " + err);
     const Value f = s.value().get("tracks").at(0).get("fx").at(0);
-    check(is(f.get("nl").get("time"), .75), "the file keeps the length");
+    check(is(f.get("noteLen").get("time"), .75), "the file keeps the length");
     s.setBpm(60);
     check(is(s.value().get("tracks").at(0).get("fx").at(0).get("p").get("time"), .75), "and it follows there too");
   }
@@ -117,7 +118,7 @@ void testNoteLengths(const std::string& out) {
   a.png("note-length-held.png");
   check(a.pick("Follow the tempo"), "the menu's tick can be taken off");
   a.settle(.8);
-  check(!a.fx(0).at(0).get("nl").find("time") && is(a.param(0, 0, "time"), .375) && reads("d1", "time") != "1/8D", "the number stays and is shown (" + reads("d1", "time") + ")");
+  check(!a.fx(0).at(0).get("noteLen").find("time") && is(a.param(0, 0, "time"), .375) && reads("d1", "time") != "1/8D", "the number stays and is shown (" + reads("d1", "time") + ")");
   bpm(140);
   check(is(a.param(0, 0, "time"), .375), "it no longer follows");
   bpm(120);
@@ -126,12 +127,12 @@ void testNoteLengths(const std::string& out) {
   check(reads("d1", "time") == "1/8", "1/8 again");
   if (ui::ValueView* v = dial("d1", "time")) v->setValue(v->value() + .1f, true);
   a.settle(.8);
-  check(!a.fx(0).at(0).get("nl").find("time") && reads("d1", "time") != "1/8", "a turn by hand lets the length go");
+  check(!a.fx(0).at(0).get("noteLen").find("time") && reads("d1", "time") != "1/8", "a turn by hand lets the length go");
   P("d1")->setNote("time", .5);
   a.settle(.8);
   P("d1")->applyPreset(0);
   a.settle(.8);
-  check(!a.fx(0).at(0).get("nl").find("time"), "so does a preset");
+  check(!a.fx(0).at(0).get("noteLen").find("time"), "so does a preset");
 
   // both sides of the Echo Tape share one rhythm list
   P("q1")->setNote("time", 1);
@@ -145,7 +146,7 @@ void testNoteLengths(const std::string& out) {
   if (K) {
     K->setNote("len", .5);
     a.settle(.8);
-    check(is(inst().get("len"), .25) && is(inst().get("nl").get("len"), .5), "Kick: Length at 1/8");
+    check(is(inst().get("len"), .25) && is(inst().get("noteLen").get("len"), .5), "Kick: Length at 1/8");
     bpm(100);
     check(is(inst().get("len"), .3), "and it follows the tempo");
     bpm(120);
@@ -180,7 +181,7 @@ void testNoteLengths(const std::string& out) {
     M->setNote(*dev::modTime("env", "a"), .5);
     a.settle(.6);
     const size_t e = mods().size() - 1;
-    check(is(mods().at(e).get("p").get("a"), 250) && is(mods().at(e).get("nl").get("a"), .5), "an envelope's Attack at 1/8 is 250 ms");
+    check(is(mods().at(e).get("p").get("a"), 250) && is(mods().at(e).get("noteLen").get("a"), .5), "an envelope's Attack at 1/8 is 250 ms");
     a.png("note-length-envelope.png");
     bpm(60);
     check(is(mods().at(e).get("p").get("a"), 500), "and follows the tempo");
@@ -196,7 +197,7 @@ void testNoteLengths(const std::string& out) {
     check(!mods().at(l).get("p").get("syn").boolean() && is(mods().at(l).get("p").get("hz"), 2), "let go, it stays at 2 Hz");
     M->setNote(*dev::modTime("lfo", "hz"), 48);
     a.settle(.5);
-    check(!mods().at(l).get("p").get("syn").boolean() && is(mods().at(l).get("p").get("hz"), 1 / 24.0) && is(mods().at(l).get("nl").get("hz"), 48), "8 bars dotted, which its list does not know, is held in Hz");
+    check(!mods().at(l).get("p").get("syn").boolean() && is(mods().at(l).get("p").get("hz"), 1 / 24.0) && is(mods().at(l).get("noteLen").get("hz"), 48), "8 bars dotted, which its list does not know, is held in Hz");
   }
 
   // the Master's effects
@@ -206,7 +207,7 @@ void testNoteLengths(const std::string& out) {
     f = fm::objWith(f, fm::key("p"), fm::objWith(f.get("p"), fm::key("release"), Value::num(250)));
     fm::ObjBuilder nl;
     nl.set(fm::key("release"), Value::num(.5));
-    f = fm::objWith(f, fm::key("nl"), nl.build());
+    f = fm::objWith(f, fm::key("noteLen"), nl.build());
     v = fm::objWith(v, fm::key("mfx"), fm::makeArr({f}));
     check(s.openValue(v, "Master"), "a song with a held Master effect");
     s.setBpm(60);

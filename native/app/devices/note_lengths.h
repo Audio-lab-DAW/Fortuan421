@@ -1,6 +1,6 @@
 // Fortuan Native: note lengths for every dial that counts ms, seconds or Hz (its right-click menu > Note length). The
 // length is worked out at the song's tempo, a rate as one turn a note. The song keeps the choice beside the number, on the
-// device: nl = {"time": 0.5} in beats (a modulator: on the modulator). The number stays what the engine plays; the song
+// device: noteLen = {"time": 0.5} in beats (a modulator: on the modulator). The number stays what the engine plays; the song
 // writes it anew when its tempo changes (followTempo, in every edit that changes the tempo). It holds only while the number
 // is that length: a value that came from elsewhere (a turn, a preset, a controller) lets it go.
 // docs/native-ui/controls.md, "Note lengths".

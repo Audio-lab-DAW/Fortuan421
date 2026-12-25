@@ -2950,7 +2950,7 @@ void DevicePanel::setNote(const std::string& k, double beats) {
 void DevicePanel::freeNote(const std::string& k) {
   if (!fS.nl.erase(k)) return;
   sync();
-  emit("nl");
+  emit("noteLen");
 }
 
 void DevicePanel::applyPreset(int i) {

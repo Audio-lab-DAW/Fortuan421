@@ -434,13 +434,13 @@ void ModulatorsView::put(const Value& m) {
 void ModulatorsView::setP(const std::string& k, Value v) {
   if (fSel >= count()) return;
   Value m = fMods.at((size_t)fSel);
-  if (m.get("nl").find(k)) m = fm::objWith(m, fm::key("nl"), fm::objWithout(m.get("nl"), fm::key(k)));  // the hand lets the note length go
+  if (m.get("noteLen").find(k)) m = fm::objWith(m, fm::key("noteLen"), fm::objWithout(m.get("noteLen"), fm::key(k)));  // the hand lets the note length go
   put(fm::objWith(m, fm::key("p"), fm::objWith(m.get("p"), fm::key(k), v)));
 }
 
 void ModulatorsView::setNote(const ParamDef& q, double beats) {
   if (fSel >= count()) return;
-  Value m = fMods.at((size_t)fSel), P = m.get("p"), nl = m.get("nl").isObj() ? m.get("nl") : fm::ObjBuilder().build();
+  Value m = fMods.at((size_t)fSel), P = m.get("p"), nl = m.get("noteLen").isObj() ? m.get("noteLen") : fm::ObjBuilder().build();
   auto setIn = [&](const char* k, Value v) { P = fm::objWith(P, fm::key(k), v); };
   if (q.k == "hz") {  // an LFO has a synced rate of its own: the lengths it knows go there
     const bool synced = std::any_of(std::begin(kSync), std::end(kSync), [&](auto& s) { return std::fabs(s.second - beats) < 1e-6; });
@@ -456,7 +456,7 @@ void ModulatorsView::setNote(const ParamDef& q, double beats) {
   } else {
     nl = fm::objWithout(nl, fm::key(q.k));
   }
-  put(fm::objWith(fm::objWith(m, fm::key("p"), P), fm::key("nl"), nl));
+  put(fm::objWith(fm::objWith(m, fm::key("p"), P), fm::key("noteLen"), nl));
   later();
 }
 
@@ -543,7 +543,7 @@ void ModulatorsView::rebuild() {
     d->defaultValue = (float)toN(def);
     d->setValue((float)std::clamp(toN(num(P, k, def)), 0.0, 1.0));
     const ParamDef* time = modTime(ty, k);  // attack, release, rate: these can be held to a note length
-    const double beats = time ? num(m.get("nl"), k, 0) : 0;
+    const double beats = time ? num(m.get("noteLen"), k, 0) : 0;
     const std::string note = beats > 0 && holdsNote(*time, num(P, k, def), beats, picTempo()) ? noteShort(beats) : "";
     d->format = [=, at = d->value()](float t) { return !note.empty() && t == at ? note : fmt(fromN(t)); };
     d->refresh();

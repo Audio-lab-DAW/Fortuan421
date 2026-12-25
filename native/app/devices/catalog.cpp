@@ -604,7 +604,7 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
-    if (inst && (k == "rc" || k == "nl")) continue;  // Remote Controls and note lengths: fields of their own (song_link)
+    if (inst && (k == "rc" || k == "noteLen")) continue;  // Remote Controls and note lengths: fields of their own (song_link)
     const fm::Value& x = r->valAt(i);
     if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
     // Two boxes that older versions wrote as the text "0" when a preset said off, which their engines take for on

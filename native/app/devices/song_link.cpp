@@ -84,10 +84,10 @@ std::map<std::string, double> lengthsOf(const Value& nl) {
   return out;
 }
 Value withLengths(const Value& o, const DeviceState& s) {
-  if (s.nl.empty()) return o.isObj() && o.find("nl") ? fm::objWithout(o, fm::key("nl")) : o;
+  if (s.nl.empty()) return o.isObj() && o.find("noteLen") ? fm::objWithout(o, fm::key("noteLen")) : o;
   fm::ObjBuilder b;
   for (auto& [k, v] : s.nl) b.set(fm::key(k), Value::num(v));
-  return fm::objWith(o, fm::key("nl"), b.build());
+  return fm::objWith(o, fm::key("noteLen"), b.build());
 }
 
 Value withRemotes(const Value& from, const DeviceState& s) {
@@ -230,7 +230,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
           if (q.size() >= 2) s.curves[k] = std::move(q);
         }
       s.rc = remotesOf(I.get("rc"));
-      s.nl = lengthsOf(I.get("nl"));
+      s.nl = lengthsOf(I.get("noteLen"));
       out.push_back(std::move(s));
     }
   }
@@ -273,7 +273,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
       s.v["kv"] = 1;
     }
     s.rc = remotesOf(f.get("rc"));
-    s.nl = lengthsOf(f.get("nl"));
+    s.nl = lengthsOf(f.get("noteLen"));
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
       for (size_t j = 0; j < s.steps.size(); ++j) {
         Value x = S.at(j % S.size());
@@ -347,7 +347,7 @@ Value instValue(const Value& old, const DeviceState& st) {
 // what "Set B" keeps: every setting of the sound, without Morph itself, the loudness beside it and the sample
 Value stateB(const DeviceState& st) {
   Value o = instValue(Value(), st);
-  for (const char* k : {"preset", "ipk", "b", "morph", "gain", "buf", "sname", "abd", "nl"}) o = fm::objWithout(o, fm::key(k));
+  for (const char* k : {"preset", "ipk", "b", "morph", "gain", "buf", "sname", "abd", "noteLen"}) o = fm::objWithout(o, fm::key(k));
   return o;
 }
 

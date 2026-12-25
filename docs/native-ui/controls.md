@@ -124,7 +124,7 @@ edge) and a block where they hold it now, from the same `DialLook` a dial gets. 
 `1/8`, `1/8D` or `1/8T`.
 
 - **It follows the tempo.** The song keeps the number (what the engine plays, so nothing changes there) and beside it the length in
-  beats: `nl: {"time": 0.75}` on the effect, the instrument or the modulator. `dev::followTempo` runs in `Store::prepare`, before every
+  beats: `noteLen: {"time": 0.75}` on the effect, the instrument or the modulator. `dev::followTempo` runs in `Store::prepare`, before every
   edit is written, and gives held dials their new number when the tempo changed: tempo and dials are one undo step, whichever way the
   tempo came (typed, tapped, tempo row, a clip, Capture). Nothing runs while the tempo stays.
 - **It lets go by itself**: a turn by hand, a preset or any number from elsewhere wins. A length only counts while the number is that

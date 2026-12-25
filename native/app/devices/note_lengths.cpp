@@ -72,11 +72,11 @@ bool retimeList(Value& list, double was, double now) {
 bool retimeFx(Value& fx, double was, double now) {
   if (!fx.isObj()) return false;
   bool any = false;
-  Value p = fx.get("p"), nl = fx.get("nl");
+  Value p = fx.get("p"), nl = fx.get("noteLen");
   if (nl.isObj())
     if (const DeviceDef* d = Catalog::get().fx(std::string(fx.get("type").str())))
       if (retime(p, nl, [d](const std::string& k) { return d->param(k); }, was, now)) {
-        fx = fm::objWith(fm::objWith(fx, fm::key("p"), p), fm::key("nl"), nl);
+        fx = fm::objWith(fm::objWith(fx, fm::key("p"), p), fm::key("noteLen"), nl);
         any = true;
       }
   if (fx.get("type").str() == "ftrack" && p.get("ch").isArr()) {  // a Rack: the effects of its chains
@@ -95,10 +95,10 @@ bool retimeFx(Value& fx, double was, double now) {
 bool retimeInst(Value& in, const std::string& type, double was, double now) {
   if (!in.isObj()) return false;
   bool any = false;
-  if (Value nl = in.get("nl"); nl.isObj())
+  if (Value nl = in.get("noteLen"); nl.isObj())
     if (const DeviceDef* d = Catalog::get().inst(type)) {
       Value p = in;
-      if (retime(p, nl, [d](const std::string& k) { return d->param(k); }, was, now)) { in = fm::objWith(p, fm::key("nl"), nl); any = true; }
+      if (retime(p, nl, [d](const std::string& k) { return d->param(k); }, was, now)) { in = fm::objWith(p, fm::key("noteLen"), nl); any = true; }
     }
   if (type == "drums" && in.get("pads").isArr()) {  // the Kick designers inside its pads
     std::vector<Value> pads;
@@ -117,10 +117,10 @@ bool retimeMods(Value& mods, double was, double now) {
   std::vector<Value> xs;
   bool any = false;
   for (size_t i = 0; i < mods.size(); ++i) {
-    Value m = mods.at(i), p = m.get("p"), nl = m.get("nl");
+    Value m = mods.at(i), p = m.get("p"), nl = m.get("noteLen");
     const std::string type(m.get("type").str());
     if (nl.isObj() && retime(p, nl, [&](const std::string& k) { return modTime(type, k); }, was, now)) {
-      m = fm::objWith(fm::objWith(m, fm::key("p"), p), fm::key("nl"), nl);
+      m = fm::objWith(fm::objWith(m, fm::key("p"), p), fm::key("noteLen"), nl);
       any = true;
     }
     xs.push_back(std::move(m));
