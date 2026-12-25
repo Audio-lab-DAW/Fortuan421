@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/note_lengths.h"
 #include "json.h"
@@ -247,7 +248,7 @@ std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -333,7 +334,7 @@ fm::pf::History Song::history4File() const {
 bool Song::openValue(const Value& v, const std::string& nm) {
   if (!v.isObj()) return false;
   name = nm;
-  fStore.load(songView(v));  // rebuilds (the store's listener)
+  fStore.load(dev::dressSong(songView(v)));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   fSavedRoot = fStore.root();
   fViewDirty = false;
