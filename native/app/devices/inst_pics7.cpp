@@ -202,9 +202,9 @@ SkPoint seenAt(const Air& A, int path, const Flight& s, double heat) {
   else ch::seen<2, double>(s, k, sc, u, v);
   return A.at(u, v);
 }
-SkPoint earAt(const Air& A, double view, double off) {  // the side the path is heard from
+SkPoint earAt(const Air& A, double view, double off) {  // the side the path is heard from, always round by the bottom (the opposite side hears the same, upside down)
   const double t = (view + off) * 3.14159265;
-  return {A.cx + (float)std::cos(t) * A.r * 1.28f, A.cy - (A.hangs ? -1 : 1) * (float)std::sin(t) * A.r * 1.08f};
+  return {A.cx + (A.hangs ? 1 : -1) * (float)std::cos(t) * A.r * 1.28f, A.cy + (float)std::sin(t) * A.r * 1.08f};
 }
 void pendulum(SkCanvas* c, const Air& A, const Flight& s, float alpha) {
   const SkPoint o = A.at(0, 0), m = A.at(.5 * std::sin(s.a), .5 * std::cos(s.a)), e = A.at(.5 * (std::sin(s.a) + std::sin(s.b)), .5 * (std::cos(s.a) + std::cos(s.b)));
@@ -307,7 +307,7 @@ void flyHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   o.push_back(handle("chaos", A.t0() + 8 + (float)chaos / per, A.base + 11, kFlyInk, "Chaos " + pct(chaos), {"chaos"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["chaos"] = clampd(std::round(chaos + q.x() * per), 0, 100); }));
   const SkPoint e = earAt(A, view, 0);
   o.push_back(handle("view", e.x(), e.y(), kWarm, "View " + pct(view * 100), {"view"}, [=](DeviceState& s, SkPoint q, SkPoint) {
-    double t = std::atan2((double)(A.cy - q.y()) * (A.hangs ? -1 : 1) / 1.08, (double)(q.x() - A.cx) / 1.28) / 3.14159265;
+    double t = std::atan2((double)(q.y() - A.cy) / 1.08, (double)(q.x() - A.cx) * (A.hangs ? 1 : -1) / 1.28) / 3.14159265;
     if (t < 0) t += t < -.5 ? 1 : 0;
     s.v["view"] = std::round(clampd(t, 0, 1) * 100);
   }));
