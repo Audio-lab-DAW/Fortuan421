@@ -6,6 +6,8 @@
 //   sources  LFO, Random, Steps (the page's modVal, the same numbers as task SLF) and external ones ('px': a number the editor
 //            sends, smoothed over 20 ms; Vector Map and whatever is not ported yet)
 //   routes   source -> target with a depth
+//   dials    a source's own dials can be targets too (25 Dec 2026): its lane, and the sources that move it. Those belong to the one
+//            source and stand before it in the list
 //   controls a handle of kind CTL (a macro): a value of its own (base, lane, modulators) that drives other targets
 //
 // THE VALUE LAW, per quantum, on the audio thread that owns the target's node (the same law in an export):
@@ -31,12 +33,15 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "json_value.h"
 #include "jsmath.h"
+#include "mod_watch.h"
 #include "param_table.h"
 #include "rand_range.h"
+#include "sigil.h"
 #include "vector_map.h"
 
 #ifndef M_PI
@@ -46,29 +51,6 @@
 namespace al {
 
 struct ModGraph {
-    // ---- a source ----
-    // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
-    // quantum (SrcSt::lv), followed by the thread that owns the source.
-    // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6 };
-    struct Src {
-        int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
-        double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
-        double st[16] = {};
-        int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
-        int x = -1;           // EXT: its number in 'px'
-        double a = 10, dc = 200, su = .6, rl = 300;   // ENV: attack, decay (ms), sustain 0..1, release (ms)
-        double at = 5, th = -40; bool inv = true;      // SIDE: attack (ms; release = rl), threshold dB, inv: loud = down (ducking)
-        int key = -1;         // SIDE: the track it listens to
-        vmap::Par vp; std::shared_ptr<const vmap::Track> vt; int pt = 0, at5 = 0;   // VMAP: the field, its track, the particle, which of its values
-        int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
-        int owner() const { return own != -3 ? own : node; }
-        std::string id;       // the editor's name for it: its state goes on into the next graph under the same id
-    };
-    // a source's state. trig, fLast and ons: written by the audio thread that owns the source's node. x: the command thread ('px').
-    struct SrcSt { std::atomic<double> trig{-1}, fLast{-1}; std::atomic<uint32_t> ons{0xFFFFFFFFu}; std::atomic<float> x{0};
-        // ENV, SIDE: the value now; ENV: stage (0 off, 1 attack, 2 decay, 3 sustain, 4 release), the frame its last note ends, the frame after the last quantum; SIDE: the smoothed power
-        std::atomic<double> lv{0}, pw{0}; std::atomic<int> stg{0}; std::atomic<long long> gate{-1}, next{-1}; };
     struct Route { int src = -1; double d = 0; };
     // ---- a target (called a lane since task NB; a control is one too) ----
     struct Lane {
@@ -84,7 +66,64 @@ struct ModGraph {
         std::vector<Route> routes; int r0 = 0;                    // its modulation; r0: its first place in the graph's route state
         // owner only (the audio thread that owns the node)
         double last = NAN; uint64_t parSeen = 0; uint32_t curSeen = 0; bool wasHeld = false;
+        std::shared_ptr<ModWatch> watch;                          // the sum of its modulation, for the dial that shows it
     };
+    // ---- a source ----
+    // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
+    // quantum (SrcSt::lv), followed by the thread that owns the source.
+    // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
+    // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route.
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TYPES = 8 };
+    // a source's dials that a lane or other sources move, in the order of dialNames()
+    enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK, D_COUNT };
+    struct Moved {
+        int dial = 0; Lane L; double b = 0;            // L: its lane's points and its routes; b: where the hand has it, 0..1
+        double lo = 0, hi = 1; bool log = false; std::vector<double> list;   // its scale; a list: whole steps from one to the next (note lengths)
+        double real(double v) const {
+            v = std::max(0.0, std::min(1.0, v));
+            if (!list.empty()) return list[(size_t)std::lround(v * (double)(list.size() - 1))];
+            return log ? lo * std::pow(hi / lo, v) : lo + (hi - lo) * v;
+        }
+    };
+    // A source whose speed is moved: how far it has come by each beat, added up ahead from the song's start with everything that is a
+    // pure function of the song (lanes, LFOs in time ...), so the same bar is the same movement again. Notes and sound come on top (SrcSt::lx).
+    struct Way {
+        double step = 1 / 32.0; std::vector<double> x[2]; double r0[2] = {}, r1[2] = {};
+        double at(double b, int c) const {
+            const std::vector<double>& v = x[c]; if (v.size() < 2) return 0;
+            if (b <= 0) return b * r0[c];
+            const double k = b / step; const size_t i = (size_t)k;
+            if (i + 1 >= v.size()) return v.back() + (b - (double)(v.size() - 1) * step) * r1[c];
+            return v[i] + (v[i + 1] - v[i]) * (k - (double)i);
+        }
+    };
+    struct Src {
+        int type = LFO, sh = 0, mode = 0, rt = 0, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
+        double n = 16, per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
+        double st[16] = {};
+        int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
+        int x = -1;           // EXT: its number in 'px'
+        double a = 10, dc = 200, su = .6, rl = 300;   // ENV: attack, decay (ms), sustain 0..1, release (ms)
+        double at = 5, th = -40; bool inv = true;      // SIDE: attack (ms; release = rl), threshold dB, inv: loud = down (ducking)
+        int key = -1;         // SIDE: the track it listens to
+        vmap::Par vp; std::shared_ptr<const vmap::Track> vt; int pt = 0, at5 = 0;   // VMAP: the field, its track, the particle, which of its values
+        double od = 1, oc = 0;                       // how far it moves the knob (a depth that is moved itself), and a shift
+        // SIGIL: the shapes, how they are looked at; turns of the shape in 4 bars (free: in 8 s); the push of a sound; direction;
+        // this route's value, how many times faster it goes, how far ahead of the dot it is
+        sigil::Look look; std::shared_ptr<const sigil::Path> pa, pb; double tu = 0, pu = 0, mul = 1, ah = 0; int dir = 0, val = 0;
+        int push = -1;                               // SIGIL: the Sidechain source that hears the push
+        std::vector<Moved> moved; bool pure = false, runs = false;   // pure: a function of the song alone; runs: its speed is moved
+        std::shared_ptr<const Way> way; std::shared_ptr<ModWatch> watch;
+        int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
+        int owner() const { return own != -3 ? own : node; }
+        std::string id;       // the editor's name for it: its state goes on into the next graph under the same id
+    };
+    // a source's state. trig, fLast and ons: written by the audio thread that owns the source's node. x: the command thread ('px').
+    struct SrcSt { std::atomic<double> trig{-1}, fLast{-1}; std::atomic<uint32_t> ons{0xFFFFFFFFu}; std::atomic<float> x{0};
+        // ENV, SIDE: the value now; ENV: stage (0 off, 1 attack, 2 decay, 3 sustain, 4 release), the frame its last note ends, the frame after the last quantum; SIDE: the smoothed power
+        std::atomic<double> lv{0}, pw{0}; std::atomic<int> stg{0}; std::atomic<long long> gate{-1}, next{-1};
+        // a source whose speed is moved: how far it has come (what the way ahead does not know, or all of it), the Free clock then, the restart it counts from
+        std::atomic<double> lx{0}, ly{0}, lf{-1}, lt{-1}; };
     // a target's state other threads may read. base: the base it last used. laneN: the table's count of values taken when the lane
     // last ruled (a value from the hand counts as the base only when it came after that). mid, end: a control's value at the
     // quantum's middle and end (effects and instruments take the middle, volume, pan, sends and the master glide to the end).
@@ -129,6 +168,7 @@ struct ModGraph {
             const int k = O.findSrc(src[i].id); if (k < 0 || O.src[(size_t)k].type != src[i].type) continue;
             ss[i].trig.store(O.ss[k].trig.load()); ss[i].fLast.store(O.ss[k].fLast.load()); ss[i].ons.store(O.ss[k].ons.load()); ss[i].x.store(O.ss[k].x.load());
             ss[i].lv.store(O.ss[k].lv.load()); ss[i].pw.store(O.ss[k].pw.load()); ss[i].stg.store(O.ss[k].stg.load()); ss[i].gate.store(O.ss[k].gate.load()); ss[i].next.store(O.ss[k].next.load());
+            ss[i].lx.store(O.ss[k].lx.load()); ss[i].ly.store(O.ss[k].ly.load()); ss[i].lf.store(O.ss[k].lf.load()); ss[i].lt.store(O.ss[k].lt.load());
         }
         if (targets) for (size_t i = 0; i < lanes.size(); i++) {
             Lane& L = lanes[i]; const int k = O.findLane(L); if (k < 0) continue;
@@ -194,9 +234,12 @@ struct ModGraph {
         if (M.rt == 1) x = trig >= 0 ? std::max(0.0, fs - trig) * rate : 0.0;
         else if (M.rt == 2) x = fs * rate;
         else x = per > 0 ? beat / per : fs * rate;
+        return srcAt(M, x);
+    }
+    static double srcAt(const Src& M, double x) {   // the same after x of its cycles
         double v;
         if (M.type == STEPS) {
-            const int n = std::max(2, std::min(16, M.n)); const double k = std::floor(x), fr = x - k;
+            const int n = std::max(2, std::min(16, (int)std::lround(M.n))); const double k = std::floor(x), fr = x - k;
             const long long kk = (long long)k; const int i = (int)(((kk % n) + n) % n);
             const double a = M.st[i], nx = M.st[(i + 1) % n];
             v = (fr < 1 - M.gl || M.gl == 0) ? a : a + (nx - a) * ((fr - (1 - M.gl)) / M.gl);
@@ -221,7 +264,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -233,7 +276,7 @@ struct ModGraph {
         const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
         M.a = q["a"].num(10); M.dc = q["dc"].num(200); M.su = std::max(0.0, std::min(1.0, q["su"].num(.6))); M.rl = q["rl"].num(M.type == SIDE ? 120 : 300);
         M.at = q["at"].num(5); M.th = q["th"].num(-40); M.inv = q["inv"].num(1) != 0;
-        bool ok = M.type >= LFO && M.type <= VMAP && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        bool ok = M.type >= LFO && M.type < TYPES && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
         for (double x : M.st) ok = ok && std::isfinite(x);
         if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
         if (ok && M.type == VMAP) {   // "vp": the field's numbers in the order of vmap::Par::put, "len": the song's seconds
@@ -245,7 +288,162 @@ struct ModGraph {
             const double len = q["len"].num(300);
             M.vt = vmap::get(M.vp, std::isfinite(len) ? len : 300);
         }
+        if (ok && M.type == SIGIL) {   // "a", "b": one of ours by its number, or an own drawing's points [x, y, ...]; no "b": one shape
+            auto path = [](const JValue& v) -> std::shared_ptr<const sigil::Path> {
+                if (v.t == JValue::Number) return sigil::shape((int)v.n);
+                if (v.t != JValue::Array) return nullptr;
+                std::vector<double> xy; for (auto& n : v.a) xy.push_back(std::isfinite(n.num(0)) ? n.num(0) : 0);
+                return sigil::shape(xy);
+            };
+            M.pa = path(q["a"]); M.pb = path(q["b"]); if (!M.pa) M.pa = sigil::shape(sigil::CIRCLE);
+            M.dir = std::max(0, std::min(2, (int)q["dir"].num(0))); M.val = std::max(0, std::min(sigil::VALUES - 1, (int)q["val"].num(0)));
+            const double mul = q["mul"].num(1); M.mul = std::isfinite(mul) ? std::max(1 / 64.0, std::min(64.0, mul)) : 1;
+        }
+        if (ok) for (int d = D_OD; d < D_COUNT; d++) if (const JValue* v = q.get(dialNames()[d])) { if (!std::isfinite(v->num(0))) return false; dial(M, d) = v->num(0); }
         return ok;
+    }
+
+    // ---- a source's own dials, moved ----
+    static const char* const* dialNames() { static const char* const n[D_COUNT] = {"hz", "per", "ph", "amt", "gl", "n", "a", "dc", "su", "rl", "at", "th", "od", "oc", "ah", "tu", "pu", "ang", "size", "str", "ro", "re", "mo", "sk"}; return n; }
+    static double& dial(Src& M, int d) {
+        switch (d) {
+            case D_HZ: return M.hz; case D_PER: return M.per; case D_PH: return M.ph; case D_GL: return M.gl; case D_N: return M.n;
+            case D_A: return M.a; case D_DC: return M.dc; case D_SU: return M.su; case D_RL: return M.rl; case D_AT: return M.at; case D_TH: return M.th;
+            case D_OD: return M.od; case D_OC: return M.oc; case D_AH: return M.ah; case D_TU: return M.tu; case D_PU: return M.pu;
+            case D_ANG: return M.look.ang; case D_SIZE: return M.look.size; case D_STR: return M.look.str; case D_RO: return M.look.ro;
+            case D_RE: return M.look.re; case D_MO: return M.look.mo; case D_SK: return M.look.sk; default: return M.amt;
+        }
+    }
+    // Adds a source read from q, with the sources of its own dials before it: "pm": [{"k":<dial>,"b":0..1,"pts":[beat,value,curve, ...],
+    // "lo","hi","log" | "list":[...],"mods":[...]}]; a Sigil's "src": the track whose sound pushes the dot ("" its own).
+    // place: puts a source on its track (which notes, which sound); false: not possible. bpm: for speeds in Hz. Returns its number, -1: not usable
+    template <class Place> int addSource(const JValue& q, Place&& place, double bpm, int depth = 0) {
+        Src M;
+        if (depth > 4 || !readSrc(q, q, M) || M.type == EXT || !place(q, M)) return -1;
+        const JValue& P = q["pm"]; std::string text;   // text: all that its way ahead depends on
+        if (P.t == JValue::Array) for (auto& e : P.a) {
+            Moved D; const std::string k = e["k"].str(); D.dial = -1;
+            for (int d = 0; d < D_COUNT; d++) if (k == dialNames()[d]) D.dial = d;
+            D.b = e["b"].num(0); D.lo = e["lo"].num(0); D.hi = e["hi"].num(1); D.log = e["log"].num(0) != 0 && D.lo > 0 && D.hi > 0;
+            if (D.dial < 0 || !std::isfinite(D.b) || !std::isfinite(D.lo) || !std::isfinite(D.hi)) continue;
+            for (auto& x : e["list"].a) if (std::isfinite(x.num(NAN))) D.list.push_back(x.n);
+            const JValue& T = e["pts"]; bool sorted = T.a.size() % 3 == 0;
+            for (size_t i = 0; sorted && i + 2 < T.a.size(); i += 3) {
+                const double b = T.a[i].num(NAN), v = T.a[i + 1].num(NAN), c = T.a[i + 2].num(0);
+                sorted = std::isfinite(b) && std::isfinite(v) && std::isfinite(c) && (D.L.b.empty() || b >= D.L.b.back());
+                D.L.b.push_back(b); D.L.v.push_back(v); D.L.c.push_back(c);
+            }
+            if (!sorted) { D.L.b.clear(); D.L.v.clear(); D.L.c.clear(); }
+            for (auto& m : e["mods"].a) { const double d = m["d"].num(0); const int s = std::isfinite(d) ? addSource(m, place, bpm, depth + 1) : -1; if (s >= 0) D.L.routes.push_back({s, d}); }
+            if (D.dial == D_HZ || D.dial == D_PER || D.dial == D_TU) { M.runs = true; put(e, text); }
+            M.moved.push_back(std::move(D));
+        }
+        if (M.type == SIGIL) {
+            bool pushed = M.pu > 0; for (auto& D : M.moved) pushed = pushed || D.dial == D_PU;
+            if (pushed) {   // it hears as a Sidechain does
+                Src S; S.type = SIDE; S.inv = false; S.at = 5; S.rl = 160; S.th = -40;
+                if (place(q, S)) { M.push = (int)src.size(); src.push_back(S); M.runs = true; }
+            }
+        }
+        if (M.type >= EXT && M.type <= VMAP) M.runs = false;   // (they have no speed of their own)
+        M.pure = M.type == VMAP || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type <= STEPS && M.rt == 0 && M.per > 0);
+        for (auto& D : M.moved) for (auto& r : D.L.routes) M.pure = M.pure && src[(size_t)r.src].pure;
+        if (M.runs && M.rt == 0 && (M.per > 0 || M.type == SIGIL)) {
+            for (double v : {M.per, M.hz, M.tu, bpm, q["lb"].num(1024)}) text += std::to_string(v) + ",";
+            M.way = wayOf(text, M, bpm, q["lb"].num(1024));
+        }
+        src.push_back(std::move(M));
+        return (int)src.size() - 1;
+    }
+    // the names under which the state of source i, and of those that move its dials, goes on in the next graph
+    void nameSource(int i, const std::string& id) {
+        src[(size_t)i].id = id; int k = 0;
+        for (auto& D : src[(size_t)i].moved) for (auto& r : D.L.routes) nameSource(r.src, id + "." + dialNames()[D.dial] + std::to_string(k++));
+        if (src[(size_t)i].push >= 0) src[(size_t)src[(size_t)i].push].id = id + ".push";
+    }
+    struct Now { double beat = 0, fs = 0, bpm = 120; bool playing = true; };
+    // its moved dials take their places. ahead: only what is known ahead moves them
+    void turnDials(Src& M, const Now& t, bool ahead) {
+        for (Moved& D : M.moved) {
+            double v = D.L.b.empty() ? D.b : laneAt(D.L, t.beat, 0);
+            for (const Route& r : D.L.routes) if (!ahead || src[(size_t)r.src].pure) v += valueOf(r.src, t) * r.d;
+            dial(M, D.dial) = D.real(v);
+        }
+    }
+    static void speed(const Src& M, double bpm, double* r) {   // laps and turns of the shape in a beat
+        r[0] = M.per > 0 ? 1 / M.per : M.hz * 60 / bpm; r[1] = M.per > 0 ? M.tu / 16 : M.tu / 8 * 60 / bpm;
+    }
+    // how far a source has come: x[0] its cycles, x[1] the turns of a Sigil's shape
+    void wayNow(int i, const Now& t, double* x) {
+        Src& M = src[(size_t)i]; SrcSt& st = ss[(size_t)i];
+        auto L = [](std::atomic<double>& a) { return a.load(std::memory_order_relaxed); };
+        const double k = t.bpm / 60, trig = L(st.trig), b = M.per > 0 || t.playing ? t.beat : t.fs * k;
+        double r[2]; speed(M, t.bpm, r);
+        const double since = M.rt == 1 ? (trig >= 0 ? std::max(0.0, t.fs - trig) * k : 0) : M.rt == 2 || (M.type != SIGIL && M.per <= 0) ? t.fs * k : b;
+        if (!M.runs) { x[0] = since * r[0]; x[1] = since * r[1]; return; }
+        const double lf = L(st.lf), dt = lf < 0 ? 0 : std::max(0.0, std::min(.25, t.fs - lf));
+        double lx = L(st.lx), ly = L(st.ly), db = dt * k;
+        if (M.push >= 0) r[0] += M.pu * 4 / k * L(ss[(size_t)M.push].lv);   // a loud sound: up to four laps a second more
+        if (M.way) {
+            if (lf < 0 || t.fs < lf) lx = ly = 0;   // Play again
+            if (!M.pure && !(M.per > 0 && !t.playing)) {
+                double a[2]; turnDials(M, t, true); speed(M, t.bpm, a); turnDials(M, t, false);
+                lx += (r[0] - a[0]) * db; ly += (r[1] - a[1]) * db;
+            }
+            x[0] = M.way->at(b, 0) + lx; x[1] = M.way->at(b, 1) + ly;
+        } else {
+            if (lf < 0 || t.fs < lf || trig != L(st.lt)) { lx = since * r[0]; ly = since * r[1]; }
+            else if (M.rt != 1 || trig >= 0) { lx += r[0] * db; ly += r[1] * db; }
+            st.lt.store(trig, std::memory_order_relaxed);
+            x[0] = lx; x[1] = ly;
+        }
+        st.lx.store(lx, std::memory_order_relaxed); st.ly.store(ly, std::memory_order_relaxed); st.lf.store(t.fs, std::memory_order_relaxed);
+    }
+    // a source's value now, its own dials moved first. The thread that owns it, once a quantum (EXT: its smoothed number is the route's)
+    double valueOf(int i, const Now& t) {
+        Src& M = src[(size_t)i];
+        if (!M.moved.empty()) turnDials(M, t, false);
+        double v;
+        if (M.type == VMAP) v = vecVal(M, t.playing ? t.beat * 60.0 / t.bpm : t.fs);
+        else if (M.type == SIGIL) {
+            double x[2]; wayNow(i, t, x);
+            const double laps = x[0] * M.mul + M.ph + M.ah;
+            const sigil::Pos p = sigil::place(*M.pa, M.pb.get(), M.look, laps, x[1], M.dir);
+            v = sigil::value(p, M.val) * M.amt;
+            if (M.watch) { const double w[] = {laps, x[1], M.look.ang, M.look.size, M.look.str, M.look.ro, M.look.re, M.look.mo, M.look.sk, r0(M, t.bpm), v}; M.watch->put(w, 11); }
+        }
+        else if (M.type >= ENV) v = stateVal(M, ss[(size_t)i]);
+        else if (M.runs) { double x[2]; wayNow(i, t, x); v = srcAt(M, x[0]); }
+        else v = srcVal(M, ss[(size_t)i].trig.load(std::memory_order_relaxed), t.beat, t.fs, t.bpm);
+        return v * M.od + M.oc;
+    }
+
+private:
+    static double r0(const Src& M, double bpm) { double r[2]; speed(M, bpm, r); return r[0] * M.mul * bpm / 60; }   // laps a second
+    static void put(const JValue& v, std::string& o) {   // any value as text, for wayOf
+        if (v.t == JValue::Number) o += std::to_string(v.n); else if (v.t == JValue::String) o += v.s;
+        for (auto& x : v.a) { put(x, o); o += ','; }
+        for (auto& [k, x] : v.o) { o += k; o += ':'; put(x, o); o += ';'; }
+    }
+    std::shared_ptr<const Way> wayOf(const std::string& text, const Src& like, double bpm, double beats) {
+        static std::mutex m; static std::vector<std::pair<std::string, std::shared_ptr<const Way>>> kept;
+        { std::lock_guard<std::mutex> l(m); for (auto& k : kept) if (k.first == text) return k.second; }
+        auto w = std::make_shared<Way>(); Src M = like;
+        beats = std::isfinite(beats) ? std::max(16.0, std::min(100000.0, beats)) : 1024;
+        w->step = std::max(1 / 32.0, beats / 16384);
+        const size_t n = (size_t)std::ceil(beats / w->step);
+        double at[2] = {}, r[2]; Now t; t.bpm = bpm;
+        std::unique_ptr<SrcSt[]> was = std::move(ss); ss.reset(new SrcSt[src.size() + 1]);   // (the sources before this one, at rest)
+        for (int c = 0; c < 2; c++) w->x[c].reserve(n + 1);
+        for (size_t k = 0;; k++) {
+            for (int c = 0; c < 2; c++) w->x[c].push_back(at[c]);
+            if (k == n) break;
+            t.beat = ((double)k + .5) * w->step; t.fs = t.beat * 60 / bpm; turnDials(M, t, true); speed(M, bpm, r);
+            for (int c = 0; c < 2; c++) { if (!k) w->r0[c] = r[c]; w->r1[c] = r[c]; at[c] += r[c] * w->step; }
+        }
+        ss = std::move(was);
+        std::lock_guard<std::mutex> l(m); kept.push_back({text, w}); if (kept.size() > 24) kept.erase(kept.begin());
+        return w;
     }
 };
 

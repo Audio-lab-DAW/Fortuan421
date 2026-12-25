@@ -1,6 +1,9 @@
 // Fortuan Native: every knob a lane or a modulator can move (knobs.h).
 #include "song/knobs.h"
+#include "song/mod_dials.h"
+#include "song/sigil.h"
 #include "song/vector_map.h"
+#include "../engine/core/mod_watch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +116,31 @@ Knob plugKnobOf(int ti, const std::string& id, const Value& devs, const dev::Par
   }
   return k;
 }
+// a dial of a modulator; key: a dial's, or "d@<knob>" of one of its routes
+Knob modKnob(const Value& T, int ti, const std::string& id, const Value& M, int mi, const std::string& key) {
+  Knob k;
+  const Value m = M.at((size_t)mi);
+  const std::string type = text(m.get("type"));
+  const ModDial* q = modDial(type, key);
+  if (!q) return k;
+  k.label = q->def.label;
+  if (key.size() > 2 && key[1] == '@') {
+    const std::string to = key.substr(2);
+    bool has = false;
+    for (size_t r = 0; r < m.get("routes").size(); ++r) has = has || text(m.get("routes").at(r).get("pid")) == to;
+    if (!has) return k;
+    const Knob t = findKnob(T, to);
+    k.label += " on " + (t ? t.name() : to);
+  }
+  k.kind = Knob::Mod;
+  k.pid = modPid(id, text(m.get("id")), key);
+  k.track = id; k.key = key; k.ti = ti; k.mod = type;
+  k.device = modTypeName(type) + " " + std::to_string(mi + 1);
+  k.def = &q->def;
+  k.value = modDialValue(m, key);
+  return k;
+}
+bool noteDial(const Knob& k) { return k.kind == Knob::Mod && k.key == "sync"; }
 std::string fxIdOf(const Value& f, size_t i) { return f.get("id").isStr() ? text(f.get("id")) : "fx" + std::to_string(i); }
 
 // the engine's formulas (core/mod_graph.h), for the dot on the dial
@@ -156,7 +184,7 @@ double Knob::norm(double v) const {
     case Pan: return std::clamp((v + 1) / 2, 0.0, 1.0);
     case Send: return std::clamp(v, 0.0, 1.0);
     case Stage: return al::stage::metresToLane(stageAxis(key), v);
-    default: return def ? std::clamp(def->toNorm(v), 0.0, 1.0) : 0;
+    default: return noteDial(*this) ? noteNorm(mod, v) : def ? std::clamp(def->toNorm(v), 0.0, 1.0) : 0;
   }
 }
 double Knob::real(double n) const {
@@ -166,7 +194,7 @@ double Knob::real(double n) const {
     case Pan: return n * 2 - 1;
     case Send: return n;
     case Stage: return al::stage::laneToMetres(stageAxis(key), n);
-    default: return def ? def->fromNorm(n) : n;
+    default: return noteDial(*this) ? modNotes(mod)[(size_t)noteAt(mod, n)].beats : def ? def->fromNorm(n) : n;
   }
 }
 std::string Knob::text(double n) const {
@@ -190,6 +218,7 @@ std::string Knob::text(double n) const {
     return b;
   }
   if (!plug.empty()) return dev::plugText(plug, key, n);
+  if (noteDial(*this)) return modNotes(mod)[(size_t)noteAt(mod, n)].name;
   if (def) return def->format(real(n));
   std::snprintf(b, sizeof b, "%d %%", (int)std::lround(n * 100));
   return b;
@@ -234,6 +263,12 @@ Knob findKnob(const Value& T, const std::string& pid) {
     const dev::DeviceDef* d = dev::Catalog::get().inst(text(t.get("inst").get("preset")));
     const dev::ParamDef* q = d && d->automates() ? d->param(rest) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")) : none;
+  }
+  if (pid[0] == 'm') {
+    const size_t c = rest.find(':');
+    const Value M = t.get("mods");
+    const int mi = c == std::string::npos ? -1 : modIndex(M, rest.substr(0, c));
+    return mi < 0 ? none : modKnob(T, ti, id, M, mi, rest.substr(c + 1));
   }
   if (pid[0] != 'f') return none;
   const size_t c = rest.find(':');
@@ -289,6 +324,13 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
     else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates())
       for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
+  const Value M = t.get("mods");
+  for (size_t i = 0; i < M.size(); ++i) {
+    const Value m = M.at(i);
+    for (const ModDial& q : modDials(text(m.get("type")))) if (modDialShows(m, q)) o.push_back(modKnob(T, ti, id, M, (int)i, q.def.k));
+    for (size_t r = 0; r < m.get("routes").size(); ++r)
+      for (const char* k : {"d@", "c@", "s@"}) if (k[0] == 'd' || isSg(m)) if (Knob d = modKnob(T, ti, id, M, (int)i, k + text(m.get("routes").at(r).get("pid")))) o.push_back(std::move(d));
+  }
   return o;
 }
 
@@ -350,10 +392,18 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       if (ty == "env") a = 0;
       else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
       else if (ty == "vmap") a = vmOut(m, r).at == al::vmap::DIST || vmOut(m, r).at == al::vmap::SPEED ? 0 : -1;
+      else if (ty == "sigil") a = sgOut(m, r).at == al::sigil::DIST ? 0 : -1;
       else if (uniOf(ty, p)) a = 0;
+      const double c = ty == "sigil" ? sgOut(m, r).c : 0;
       o.any = true;
-      o.lo += std::min(a * d, b * d);
-      o.hi += std::max(a * d, b * d);
+      o.lo += std::min(a * d, b * d) + c;
+      o.hi += std::max(a * d, b * d) + c;
+      if (ty == "sigil") {
+        const SgOut out = sgOut(m, r);
+        const double v = al::sigil::value(sgPlace(m, &out, beat, std::max(0.0, sec)), out.at) * d + c;
+        if ((int)num(p, "rt", 0) == 0 && num(p, "pu", 0) <= 0) o.now += v; else { rough += v; known = false; }
+        continue;
+      }
       if (ty == "vmap") {
         const al::vmap::Par P = vmPar(m);
         const VmOut out = vmOut(m, r);
@@ -373,7 +423,18 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
   }
-  o.live = o.any && known;
+  bool moved = false;  // something moves a modulator of this track: only the engine knows
+  for (size_t i = 0; o.any && i < M.size() && !moved; ++i) {
+    const Value R = M.at(i).get("routes");
+    for (size_t r = 0; r < R.size(); ++r) moved = moved || R.at(r).get("pid").str().rfind("m:", 0) == 0;
+  }
+  if (o.any && (!known || moved))
+    if (auto w = al::modWatch(pid, false); w && w->fresh()) {  // the engine is at it: its own number
+      o.now = w->v[0].load();
+      o.live = o.shown = true;
+      return o;
+    }
+  o.live = o.any && known && !moved;
   o.shown = o.any && drawn;
   if (o.shown && !o.live) o.now += rough;
   if (o.shown && !runs.empty()) {
@@ -391,61 +452,151 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
   return o;
 }
 
-std::string modsJson(const Value& T, int ti, const std::string& pid, double secs) {
-  if (ti < 0 || (size_t)ti >= T.size()) return "";
-  Value t = T.at((size_t)ti), M = t.get("mods");
-  const std::string id = text(t.get("id"));
-  std::string o;
-  for (size_t i = 0; i < M.size(); ++i) {
-    Value m = M.at(i), R = m.get("routes"), p = m.get("p");
-    if (modOff(m)) continue;
-    const std::string ty = text(m.get("type"));
-    for (size_t r = 0; r < R.size(); ++r) {
-      if (text(R.at(r).get("pid")) != pid) continue;
-      std::string e = "{\"t\":";
-      auto n = [&](const char* k, double v) { e += std::string(",\"") + k + "\":" + jnum(v); };
-      if (ty == "lfo" || ty == "rnd" || ty == "steps") {
-        e += ty == "lfo" ? "0" : ty == "rnd" ? "1" : "2";
-        const double per = periodOf(ty, p);
-        n("per", per);
-        if (per <= 0) n("hz", std::max(0.001, num(p, "hz", 1)));
-        if (ty == "lfo") { n("sh", num(p, "sh", 0)); n("ph", num(p, "ph", 0)); }
-        if (ty == "rnd") n("mode", num(p, "mode", 1));
-        if (ty == "steps") {
-          n("n", std::round(num(p, "n", 16))); n("gl", num(p, "gl", 0)); n("bi", uniOf(ty, p) ? 0 : 1);
-          Value st = p.get("st");
-          e += ",\"st\":[";
-          for (int s = 0; s < 16; ++s) e += (s ? "," : "") + jnum((size_t)s < st.size() && st.at((size_t)s).isNum() ? st.at((size_t)s).num() : 0);
-          e += "]";
-        } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", seedOf(m)); }
-        n("rt", num(p, "rt", 0));
-      } else if (ty == "env") {
-        e += "\"env\"";
-        n("a", num(p, "a", 10)); n("dc", num(p, "d", 200)); n("su", num(p, "s", .6)); n("rl", num(p, "r", 300));
-      } else if (ty == "side") {
-        e += "\"side\"";
-        n("th", num(p, "th", -40)); n("at", num(p, "at", 5)); n("rl", num(p, "rl", 120)); n("inv", num(p, "inv", 1) != 0 ? 1 : 0);
-        const std::string src = text(p.get("src"));
-        if (trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
-      } else if (ty == "vmap") {
-        if (r >= kVmOutputs) continue;
-        e += "\"vmap\"";
-        double v[al::vmap::Par::COUNT];
-        vmPar(m).put(v);
-        e += ",\"vp\":[";
-        for (int k = 0; k < al::vmap::Par::COUNT; ++k) e += (k ? "," : "") + jnum(v[k]);
-        e += "]";
-        const VmOut out = vmOut(m, r);
-        n("pt", out.pt); n("vat", out.at);
-        n("len", (std::ceil(std::max(0.0, secs) / 60) + 1) * 60);  // whole minutes: a longer clip rarely changes the list
-      } else continue;
-      n("amt", num(p, "amt", 1));
-      n("d", depthOf(R.at(r)));
-      e += ",\"on\":" + jstr(id) + "}";
-      o += (o.empty() ? "" : ",") + e;
+namespace {
+// what the engine needs to know to write a modulator down
+struct ModText {
+  const Value& T;
+  int ti;
+  std::string id;
+  Value M;
+  double secs, beats;
+  const LaneText& lane;
+  bool inner = false;                 // some modulator of the track moves a dial of another
+  std::vector<std::string> on = {};   // the ones being written: none moves itself in the end
+
+  std::string list(const std::string& pid, bool top) {
+    std::string o;
+    for (size_t i = 0; i < M.size(); ++i) {
+      const Value m = M.at(i), R = m.get("routes");
+      const std::string mid = text(m.get("id"));
+      if (modOff(m) || std::count(on.begin(), on.end(), mid)) continue;
+      for (size_t r = 0; r < R.size(); ++r) {
+        if (text(R.at(r).get("pid")) != pid) continue;
+        on.push_back(mid);
+        const std::string e = one(m, r, top);
+        on.pop_back();
+        if (!e.empty()) o += (o.empty() ? "" : ",") + e;
+      }
     }
+    return o;
   }
-  return o;
+  // the dials of m that a lane or a modulator moves; pid: the knob this route goes to
+  std::string moved(const Value& m, const std::string& pid, bool* depth) {
+    if (on.size() > 4) return "";
+    std::string o;
+    const std::string type = text(m.get("type")), mid = text(m.get("id"));
+    auto look = [&](const std::string& key, const ModDial& q) {
+      const std::string p = modPid(id, mid, key), L = lane ? lane(p) : "", by = inner ? list(p, false) : "";
+      if (L.empty() && by.empty()) return;
+      if (key[1] == '@' && key[0] == 'd') *depth = true;
+      Knob k;
+      k.kind = Knob::Mod; k.mod = type; k.key = key; k.def = &q.def;
+      o += (o.empty() ? "" : ",") + ("{\"k\":" + jstr(q.eng));
+      if (L.find("\"b\":") == std::string::npos) o += ",\"b\":" + jnum(k.norm(modDialValue(m, key)));
+      if (!L.empty()) o += "," + L;
+      if (q.notes) {
+        o += ",\"list\":[";
+        for (size_t i = 0; i < modNotes(type).size(); ++i) o += (i ? "," : "") + jnum(modNotes(type)[i].beats);
+        o += "]";
+      } else {
+        o += ",\"lo\":" + jnum(q.def.lo) + ",\"hi\":" + jnum(q.def.hi);
+        if (q.def.log) o += ",\"log\":1";
+      }
+      if (!by.empty()) o += ",\"mods\":[" + by + "]";
+      o += "}";
+    };
+    for (const ModDial& q : modDials(type)) if (modDialShows(m, q)) look(q.def.k, q);
+    for (const char* k : {"d@", "c@", "s@"}) if (const ModDial* q = modDial(type, k + pid)) look(k + pid, *q);
+    return o;
+  }
+  std::string one(const Value& m, size_t r, bool top) {
+    const Value R = m.get("routes"), p = m.get("p");
+    const std::string ty = text(m.get("type")), pid = text(R.at(r).get("pid"));
+    std::string e = "{\"t\":";
+    auto n = [&](const char* k, double v) { e += std::string(",\"") + k + "\":" + jnum(v); };
+    double d = depthOf(R.at(r));
+    bool depth = false;
+    const std::string pm = moved(m, pid, &depth);
+    if (ty == "lfo" || ty == "rnd" || ty == "steps") {
+      e += ty == "lfo" ? "0" : ty == "rnd" ? "1" : "2";
+      const double per = periodOf(ty, p);
+      n("per", per);
+      if (per <= 0) n("hz", std::max(0.001, num(p, "hz", 1)));
+      if (ty == "lfo") { n("sh", num(p, "sh", 0)); n("ph", num(p, "ph", 0)); }
+      if (ty == "rnd") n("mode", num(p, "mode", 1));
+      if (ty == "steps") {
+        n("n", std::round(num(p, "n", 16))); n("gl", num(p, "gl", 0)); n("bi", uniOf(ty, p) ? 0 : 1);
+        Value st = p.get("st");
+        e += ",\"st\":[";
+        for (int s = 0; s < 16; ++s) e += (s ? "," : "") + jnum((size_t)s < st.size() && st.at((size_t)s).isNum() ? st.at((size_t)s).num() : 0);
+        e += "]";
+      } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", seedOf(m)); }
+      n("rt", num(p, "rt", 0));
+    } else if (ty == "env") {
+      e += "\"env\"";
+      n("a", num(p, "a", 10)); n("dc", num(p, "d", 200)); n("su", num(p, "s", .6)); n("rl", num(p, "r", 300));
+    } else if (ty == "side") {
+      e += "\"side\"";
+      n("th", num(p, "th", -40)); n("at", num(p, "at", 5)); n("rl", num(p, "rl", 120)); n("inv", num(p, "inv", 1) != 0 ? 1 : 0);
+    } else if (ty == "vmap") {
+      if (r >= kVmOutputs) return "";
+      e += "\"vmap\"";
+      double v[al::vmap::Par::COUNT];
+      vmPar(m).put(v);
+      e += ",\"vp\":[";
+      for (int k = 0; k < al::vmap::Par::COUNT; ++k) e += (k ? "," : "") + jnum(v[k]);
+      e += "]";
+      const VmOut out = vmOut(m, r);
+      n("pt", out.pt); n("vat", out.at);
+      n("len", (std::ceil(std::max(0.0, secs) / 60) + 1) * 60);  // whole minutes: a longer clip rarely changes the list
+    } else if (ty == "sigil") {
+      if (r >= kVmOutputs) return "";
+      e += "\"sigil\"";
+      const SgOut out = sgOut(m, r);
+      const al::sigil::Look L = sgLook(p);
+      const bool syn = num(p, "syn", 1) != 0;
+      n("per", syn ? std::max(.01, num(p, "sync", 4)) : 0);
+      if (!syn) n("hz", std::max(.001, num(p, "hz", .5)));
+      n("rt", num(p, "rt", 0)); n("dir", sgDir(p)); n("ph", num(p, "ph", 0)); n("tu", num(p, "turn", 0)); n("pu", num(p, "pu", 0));
+      n("ang", L.ang); n("size", L.size); n("str", L.str); n("ro", L.ro); n("re", L.re); n("mo", L.mo); n("sk", L.sk);
+      for (char w : {'a', 'b'}) {
+        const std::string sh = text(p.get(w == 'b' ? "sb" : "sa"));
+        if (w == 'b' && sgShapeName(p, 'b').empty()) continue;
+        e += std::string(",\"") + w + "\":";
+        if (sh == "own") {
+          e += "[";
+          const std::vector<double> xy = sgPoints(p, w);
+          for (size_t i = 0; i < xy.size(); ++i) e += (i ? "," : "") + jnum(xy[i]);
+          e += "]";
+        } else {
+          int k = 0;
+          for (int i = 0; i < al::sigil::KINDS; ++i) if (sh == kSgShapes[i].id) k = i;
+          e += std::to_string(k);
+        }
+      }
+      n("val", out.at); n("mul", std::exp2(out.x)); n("ah", out.s); n("oc", out.c);
+      depth = true;
+      if (top) e += ",\"m\":" + jstr(text(m.get("id")));
+    } else return "";
+    if (ty == "side" || ty == "sigil") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
+    n("amt", num(p, "amt", 1));
+    if (depth) { n("od", d); d = 1; }
+    n("d", d);
+    if (!pm.empty()) { n("lb", (std::ceil(std::max(0.0, beats) / 64) + 1) * 64); e += ",\"pm\":[" + pm + "]"; }
+    return e + ",\"on\":" + jstr(id) + "}";
+  }
+};
+}  // namespace
+
+std::string modsJson(const Value& T, int ti, const std::string& pid, double secs, double beats, const LaneText& lane) {
+  if (ti < 0 || (size_t)ti >= T.size()) return "";
+  const Value t = T.at((size_t)ti);
+  ModText w{T, ti, text(t.get("id")), t.get("mods"), secs, beats, lane};
+  for (size_t i = 0; i < w.M.size(); ++i) {
+    const Value R = w.M.at(i).get("routes");
+    for (size_t r = 0; r < R.size(); ++r) w.inner = w.inner || R.at(r).get("pid").str().rfind("m:", 0) == 0;
+  }
+  return w.list(pid, true);
 }
 
 std::vector<std::string> modulatedPids(const Value& T) {
