@@ -74,7 +74,8 @@ SkPath water(const Waters& G, double melt) {
     double lo = 0, hi = reach + std::fabs(x1 - x0);                    // from the middle outwards: where the two fields together fall under one
     const float cs = (float)std::cos(t), sn = (float)std::sin(t);
     auto field = [&](double q) { const float X = mid + cs * (float)q, Y = sn * (float)q; const float a = (X - x0) * (X - x0) + Y * Y, b = (X - x1) * (X - x1) + Y * Y; return r0 * r0 / std::max(1.f, a) + r1 * r1 / std::max(1.f, b); };
-    for (int k = 0; k < 40; ++k) { const double q = hi - (hi - lo) / 40 * k; if (field(q) >= 1.25) { lo = q; hi = q + (hi - lo) / 40; break; } if (k == 39) hi = lo; }
+    const double step = hi / 40;
+    for (int k = 0; k < 40; ++k) { const double q = hi - step * k; if (field(q) >= 1.25) { lo = q; hi = q + step; break; } if (k == 39) hi = lo; }
     for (int k = 0; k < 6; ++k) { const double q = (lo + hi) / 2; if (field(q) >= 1.25) lo = q; else hi = q; }
     const float X = mid + cs * (float)lo, Y = y + sn * (float)lo;
     if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
