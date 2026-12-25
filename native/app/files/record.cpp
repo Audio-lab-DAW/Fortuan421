@@ -163,7 +163,7 @@ void FileServices::armMenu(int ti, SkPoint at) {
     m.label = label; m.check = true; m.checked = on; m.run = std::move(run);
     return m;
   };
-  items.push_back(tick("Record on this track", fArr->armed(id), [this, id] { fArr->arm(id, !fArr->armed(id)); }));
+  items.push_back(tick("Record on this track", fArr->armed(id), [this, id] { fArr->pressFlag(ui::ArrangeScreen::Flag::Arm, {fArr->song()->trackIndex(id)}); }));
   { MenuItem m; m.label = "Record on this track only"; m.run = [this, id] { fArr->disarmAll(); fArr->arm(id, true); }; items.push_back(m); }
   { MenuItem m; m.label = "Record on no track"; m.disabled = fArr->armedTracks().empty(); m.run = [this] { fArr->disarmAll(); }; items.push_back(m); }
   items.push_back({"-"});
@@ -272,12 +272,15 @@ void FileServices::installRecord() {
     fFrame.cmds.add(std::move(d));
   };
   auto sel = [this] { song::Song* s = fArr->song(); return s && fArr->selTrack >= 0 && fArr->selTrack < (int)s->tracks.size() ? s->tracks[(size_t)fArr->selTrack].id : std::string(); };
-  C("rec.arm", "Arm the selected track for recording", "record arm track input", [this, sel] {
+  auto arm = [this, sel](bool other) {
       const std::string id = sel();
       song::Song* s = fArr->song();
       if (id.empty() || s->tracks[(size_t)fArr->selTrack].group || s->tracks[(size_t)fArr->selTrack].bus) { fWin.notify("Select an audio or instrument track first", 0); return; }
-      fArr->arm(id, !fArr->armed(id));
-    }, [this, sel] { return fArr->armed(sel()); });
+      const std::vector<int> several = fArr->severalTracks(fArr->selTrack);
+      fArr->pressFlag(ui::ArrangeScreen::Flag::Arm, several.empty() ? std::vector<int>{fArr->selTrack} : several, other);
+    };
+  C("rec.arm", "Arm the selected track for recording", "record arm track input", [arm] { arm(false); }, [this, sel] { return fArr->armed(sel()); });
+  C("rec.armOther", "Arm the selected track: add it, or only it", "record arm together several more exclusive opposite", [arm] { arm(true); });
   C("rec.discard", "Stop recording and throw the take away", "record cancel discard abort take delete stop", [this] {
       if (fRec != RecOn) { if (fArr->playing()) fArr->stop(); return; }
       fDiscard = true;
@@ -533,7 +536,7 @@ void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string
       beat = s->tempo.beatOf(s->tempo.secOf(beat) + a / p.sr);
     }
     for (size_t i = 0; !fSound && i < p.L.size(); ++i) fSound = p.L[i] != 0 || (!p.R.empty() && p.R[i] != 0);
-    const std::string buf = s->addAudio(p.L, p.R, p.sr, err);
+    const std::string buf = s->addRecording(p.L, p.R, p.sr, err);
     if (buf.empty()) continue;
     ++n;
     int at = -1;
@@ -567,7 +570,7 @@ void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string
 void FileServices::endRecord(int takes, int first, const std::string& err) {
   fRec = RecOff;
   recChanged();
-  if (!fWasPlaying && fArr->playing()) fArr->stop();
+  if (!fWasPlaying && fArr->playing()) { if (fDiscard) fArr->stop(); else fArr->pressStop(); }
   song::Song* s = fArr->song();
   const int notes = s == fRecSong ? fNotes.written() : 0;
   if (s && s == fRecSong) fNotes.finish(*s, takes && notes ? "Record" : takes ? (takes == 1 ? "Record a take" : "Record takes") : "Record notes");

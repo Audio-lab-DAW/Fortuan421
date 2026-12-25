@@ -147,6 +147,8 @@ class Catalog {
   static void setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> others = {});
   static size_t plugins(bool inst);
   static uint64_t pluginsVersion();  // grows with every setPlugins
+  // the note names in its lists, after "Middle C is called" changed (core/note_name.h)
+  static void renameNotes();
   std::string pageVersion;
 
  private:

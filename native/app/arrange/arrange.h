@@ -229,6 +229,9 @@ class ArrangeScreen : public View, public ClipsHost {
   bool playing() const { return fEngine->playing(); }
   double beatNow() const { return fBeat; }
   double cursor() const { return fCursor; }
+  bool autoWarp = false;   // Settings: files that come in are warped to the song's tempo (timing/auto_warp.h)
+  bool stopStays = false;  // Settings: after Stop the next Play goes on from there; else it starts where the last one did
+  void pressStop();        // Stop as a person presses it (stop() is for the app's own reasons and leaves the start alone)
   double playBeat() const { return fBeat; }  // where the playhead is
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
@@ -237,6 +240,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // names the tracks it has passed by now; one it has left again is as it was. From the press to the release one undo step
   enum class Flag { Mute, Solo, Arm };
   bool flagOf(Flag what, int track) const;
+  // One track at a time (Settings > Record and MIDI): a solo or an arm takes the others off, as in Ableton Live. The other way
+  // round with Cmd / Ctrl (`other`): it adds then, and with the setting off it takes the others off
+  bool soloOne = true, armOne = true;
+  // A click on Mute, Solo or record of these tracks. held: swipeOver and swipeEnd follow, which ends its undo step
+  void pressFlag(Flag what, const std::vector<int>& tracks, bool other = false, bool held = false);
   void swipeStart(Flag what, const std::vector<int>& first, bool on);
   void swipeOver(const std::vector<int>& tracks);
   void swipeEnd();

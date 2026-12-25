@@ -365,7 +365,7 @@ DevicesDock::DevicesDock() {
   fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
   fStrip->autoNow = [this](double v, double p) { return fTrack >= 0 && trackNow ? trackNow(fTrack, v, p) : std::pair{v, p}; };
   fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
-  fStrip->onRecord = [this] { if (record) record(); };
+  fStrip->onRecord = [this](bool other) { if (record) record(other); };
   fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
   fArrow = fChain->lead()->add<ChainPlus>(&fHost, false, "");  // before the first device; rebuild() says what it adds

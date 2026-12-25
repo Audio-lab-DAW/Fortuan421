@@ -281,6 +281,7 @@ const std::vector<SubDef>& subDefs() {
       {"keys", "Mouse tools", {"Mouse tools"}, true},
       {"keys", "Macro devices", {"Macro devices"}, true},
       {"arrange", "Arrangement", {"Grid", "Zoom and scroll", "Time clock"}},
+      {"arrange", "Playing and clips", {"Stop, solo and record", "New clips"}},
       {"arrange", "Playhead", {"Following the playhead", "Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},

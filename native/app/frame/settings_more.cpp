@@ -77,12 +77,14 @@ const std::vector<std::string> kModKeys = {"ctrl|Cmd", "alt|Option", "shift|Shif
 // Ilja, 23 Dec 2026: one key, not two; Control is the one that is free on a Mac
 const std::vector<std::string> kOtherKeys = {"control|Control", "ctrl+shift|Cmd + Shift", "alt+shift|Option + Shift", "none|None"};
 const char* const kOtherKey = "control";
+#define MODNAME "Cmd"
 const char* const kOtherSay = "Hold the key and scroll or pinch: only wider when the style is Like a picture, like a picture when it is Wider only. "
                               "If Control + scroll zooms the whole screen, switch that off in System Settings, Accessibility, Zoom";
 #else
 const std::vector<std::string> kModKeys = {"ctrl|Ctrl", "alt|Alt", "shift|Shift", "ctrl+shift|Ctrl + Shift", "alt+shift|Alt + Shift", "none|None"};
 const std::vector<std::string> kOtherKeys = kModKeys;
 const char* const kOtherKey = "ctrl+shift";
+#define MODNAME "Ctrl"
 const char* const kOtherSay = "Hold the keys and scroll: only wider when the style is Like a picture, like a picture when it is Wider only";
 #endif
 
@@ -212,6 +214,21 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "help.checkUpdates", b);
     after(t, "help.benchmark", c);
   }
+  // ---- Ilja, 25 Dec 2026: six things the other DAWs' settings had and Fortuan could not do
+  front(t, "arrange", {
+    H("Stop, solo and record"),
+    C("arrange.stop", "After Stop, Play goes on from", "start", {"start|Where it started", "stay|Where it stopped"},
+      "Where it started: every Play begins at the same place until you click somewhere else. Where it stopped: like a pause", "stop return to start pause playhead position resume continue"),
+    T("arrange.soloOne", "Solo one track at a time", true, "A click on Solo takes the other solos off. Hold " MODNAME " to keep them. Off: the other way round", "exclusive solo ableton"),
+    T("arrange.armOne", "Arm one track at a time", true, "A click on the record button disarms the other tracks. Hold " MODNAME " to keep them armed. Off: the other way round", "exclusive arm record enable ableton"),
+    H("New clips"),
+    T("arrange.edgeFades", "Short fades at clip edges", true, "A few milliseconds, against clicks where a clip cuts into its recording. For new clips; for older ones: right-click the clip", "auto fade click pop declick crossfade"),
+    T("arrange.autoWarp", "New clips warp by themselves", false, "Loops and songs you add follow the song's tempo with their beats on the grid. Sounds without a steady beat stay as they are", "auto warp stretch tempo sync loop"),
+  });
+  after(t, "rec.early", C("rec.bits", "Bit depth of recordings", "24", {"16|16", "24|24", "32|32 float"},
+    "24 suits every sound card. 16 makes small files. 32 float keeps every bit of a sound card that records in floating point, in much larger files", "bit depth resolution quality record float"));
+  after(t, "look.noteContrast", C("look.middleC", "Middle C is called", "3", {"3|C3", "4|C4"},
+    "Only the names change, never the sound. C3 as in Ableton Live, C4 as in Pro Tools and most music books", "octave note names c3 c4 yamaha roland"));
   // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings
   {
     after(t, "arrange.snap", T("arrange.snapDots", "Snap automation points", true, "Off: a point goes exactly where you drop it", "automation dots magnetic"));

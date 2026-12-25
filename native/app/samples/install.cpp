@@ -2,6 +2,7 @@
 #include "samples/install.h"
 
 #include "mixer/mixer.h"
+#include "timing/auto_warp.h"
 
 #include <algorithm>
 #include <chrono>
@@ -49,7 +50,7 @@ void ArrangeSampleHost::stopPreview() {
 }
 
 // the sample's sound in the song (saved in the .421 at the next save); "" + why when it cannot
-std::string ArrangeSampleHost::intoSong(const Sample& s, std::string* why) {
+std::string ArrangeSampleHost::intoSong(const Sample& s, std::string* why, Pcm* sound) {
   song::Song* S = fArr ? fArr->song() : nullptr;
   if (!S) { if (why) *why = "Open a song first"; return ""; }
   Pcm p;
@@ -57,6 +58,7 @@ std::string ArrangeSampleHost::intoSong(const Sample& s, std::string* why) {
   if (!decodeFile(s.path, p, 3600, &err) || p.L.empty()) { if (why) *why = "Could not read " + s.name + (err.empty() ? "" : ": " + err); return ""; }
   std::string buf = S->addAudio(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr, err);
   if (buf.empty() && why) *why = "Could not add " + s.name + ": " + err;
+  if (sound) *sound = std::move(p);
   return buf;
 }
 
@@ -67,11 +69,15 @@ bool ArrangeSampleHost::toSampler(const Sample& s, std::string* why) {
 
 bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
   // task NGP2: on the selected track at the playhead
-  const std::string buf = intoSong(s, why);
+  Pcm p;
+  const std::string buf = intoSong(s, why, &p);
   if (buf.empty()) return false;
   song::Song* S = fArr->song();
   int t = -1;
-  if (S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t).empty()) { if (why) *why = "The clip could not be added"; return false; }
+  const size_t steps = S->history().undoSteps().size();
+  const std::string id = S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t);
+  if (id.empty()) { if (why) *why = "The clip could not be added"; return false; }
+  if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   if (why) *why = s.name + " added to " + (t >= 0 && t < (int)S->tracks.size() ? S->tracks[t].name : std::string("a new track"));

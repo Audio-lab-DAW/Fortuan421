@@ -90,6 +90,8 @@ void SongModel::setSolo(int i, bool on) {
   auto* s = fArr.song();
   if (s && i >= 0 && i < (int)s->tracks.size() && s->tracks[i].solo != on) fArr.toggleTrack(i, "solo");
 }
+void SongModel::pressSolo(int i, bool other) { fArr.pressFlag(ui::ArrangeScreen::Flag::Solo, {i}, other); }
+void SongModel::pressArm(int i, bool other) { fArr.pressFlag(ui::ArrangeScreen::Flag::Arm, {i}, other); }
 
 // ---- parameters
 std::string SongModel::pid(const std::string& id) {

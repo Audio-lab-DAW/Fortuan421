@@ -312,11 +312,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(act != 'c');
   };
   fDevices->toggleTrack = [this](int t, const char* k) {
-    fArr->toggleTrack(t, k);
+    fArr->pressFlag(*k == 'm' ? ui::ArrangeScreen::Flag::Mute : ui::ArrangeScreen::Flag::Solo, {t}, std::string_view(k) == "soloOther");
     if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->shown()));
   };
   fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
-  fDevices->record = [this] { fFrame->cmds.run("rec.arm"); };
+  fDevices->record = [this](bool other) { fFrame->cmds.run(other ? "rec.armOther" : "rec.arm"); };
   fDevices->armed = [this] { song::Song* s = fArr->song(); return s && fDevTrack >= 0 && fDevTrack < (int)s->tracks.size() && fArr->armed(s->tracks[(size_t)fDevTrack].id); };
   fDevices->selectTrack = [this](int t) { showDevices(true); if (isMasterAt(t)) fArr->selectMaster(); else fArr->selectTrack(t); };
   fDevices->changeStep = [this, from = std::make_shared<size_t>(0)](int phase) {  // Change: one undo step for the whole visit

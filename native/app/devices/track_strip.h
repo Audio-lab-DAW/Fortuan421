@@ -25,7 +25,7 @@ class TrackStrip : public ui::View {
   std::function<void(const char* key, double v, bool commit)> onNum;     // "vol" | "pan": live while dragging, commit on release
   std::function<void(const char* key, fm::Value v)> onKey;               // "trim" | "width" | "phase": one step, new scene
   std::function<void(const char* key)> onToggle;                         // "mute" | "solo"
-  std::function<void()> onRecord;
+  std::function<void(bool other)> onRecord;  // other: Cmd / Ctrl was held
   std::function<void(char act)> onAB;                                    // 'a' / 'b' = switch, 'c' = copy to the other
   std::function<bool()> armed;  // the record button is lit
   std::function<std::pair<double, double>(double vol, double pan)> autoNow;  // where the track's volume and pan stand at the playhead: its lanes' values, or the two given
