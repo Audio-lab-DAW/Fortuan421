@@ -1,4 +1,4 @@
-// Fortuan Native: Settings > Arrange > Mouse tools (Ilja, 25 Dec 2026: "I like the mouse and keys ... make it look like the actual
+// Fortuan Native: Settings > Shortcuts > Mouse tools (Ilja, 25 Dec 2026: "I like the mouse and keys ... make it look like the actual
 // mouse. And then you can put those tools on there. And under that, have a keyboard"). The user's own mouse with a tool on each
 // of its buttons, and under it their own keyboard: a key that is held (or clicked in the picture) gives every button of the
 // mouse another tool, a letter picks a tool up. The mouse is found by itself (Host::mice, mice/mice.h) or chosen from the list.

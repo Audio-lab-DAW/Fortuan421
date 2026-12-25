@@ -286,8 +286,6 @@ std::vector<SettingTab> build() {
     T("arrange.phSkim", "Faint line under the pointer", true, "In the ruler: where a click would put the playhead", "playhead skimmer hover"),
     T("arrange.phActions", "Quick actions on the marker", true, "Rest the pointer on the marker: split, new song part, loop start and end. A right-click on the playhead has them by name", "playhead split loop menu"),
     T("arrange.phStreak", "Streak after a jump", true, "A short streak from the old place to the new one", "playhead jump locate"),
-    H("Mouse tools"),  // Settings > Arrange > Mouse tools draws them itself (frame/settings_mouse.cpp)
-    A("tool.more", "Mouse tools…", "Beside the left and the right click: a tool on a key you hold, on the middle button or on a side button, as many as you like", "Open", "third tool command click middle button scissors marquee pointer eraser left right"),
     H("Time clock"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
@@ -379,7 +377,6 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     H("Workshop"),
-    A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     H("Help and repair"),
     A("help.safeMode", "Restart in safe mode"),
@@ -388,7 +385,7 @@ std::vector<SettingTab> build() {
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "look", "layout", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

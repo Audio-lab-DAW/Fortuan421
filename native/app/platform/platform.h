@@ -179,7 +179,7 @@ struct KeyboardInfo {
 class Host {
  public:
   virtual ~Host() = default;
-  // the mice and the keyboard, for Settings > Arrange > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
+  // the mice and the keyboard, for Settings > Shortcuts > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
   virtual std::vector<MouseDevice> mice() { return {}; }
   virtual KeyboardInfo keyboard() { return {}; }
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh

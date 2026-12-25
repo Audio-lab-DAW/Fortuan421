@@ -1,6 +1,6 @@
 // Fortuan Native: more mouse tools (Ilja, 25 Dec 2026: "a function like Logic Pro where you can add a third tool ... up to how
 // many tools there actually are"). Beside the tools of the left and the right button, a tool can sit on a key held with a click
-// or on another mouse button. None until the user adds one in Settings > Arrange > Mouse tools.
+// or on another mouse button. None until the user adds one in Settings > Shortcuts > Mouse tools.
 #pragma once
 #include <cstdint>
 #include <functional>

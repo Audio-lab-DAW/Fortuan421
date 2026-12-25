@@ -1,4 +1,4 @@
-// Fortuan Native: Settings > Arrange > Mouse tools (frame/settings_mouse.h). Nothing here moves by itself; while the page is open
+// Fortuan Native: Settings > Shortcuts > Mouse tools (frame/settings_mouse.h). Nothing here moves by itself; while the page is open
 // it looks every two seconds whether another mouse was plugged in.
 #include "frame/settings_mouse.h"
 
@@ -700,13 +700,13 @@ std::function<void()> addMousePage(View* page, Prefs& p) {
 
 View* openMouseSettings(Window& w, Prefs& p, std::function<void(const std::string&)> run) {
   const auto& sch = settingsSchema();
-  const auto subs = settingSubPages("arrange");
+  const auto subs = settingSubPages("keys");
   for (size_t i = 0; i < sch.size(); ++i) {
-    if (sch[i].id != "arrange") continue;
+    if (sch[i].id != "keys") continue;
     for (size_t k = 0; k < subs.size(); ++k)
       if (subs[k] == "Mouse tools") p.run["settings.page." + std::to_string(i)] = (int)k;
   }
-  return openSettings(w, p, std::move(run), "arrange");
+  return openSettings(w, p, std::move(run), "keys");
 }
 
 }  // namespace fn::frame

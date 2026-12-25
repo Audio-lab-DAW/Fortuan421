@@ -330,9 +330,9 @@ void KeyboardPic::paint(SkCanvas* c, const Ctx& x) {
     if (k.tall) rim.setPathEffect(SkCornerPathEffect::Make(round));
     c->drawPath(cap, rim);
     const SkColor ink = on ? th.onAccent : k.plain ? th.dis : th.ink;
-    const bool marked = !m.text.empty() || m.icon, low = r.height() < u * 0.8f;
+    const bool marked = !m.text.empty() || m.icon, low = r.height() < u * 0.8f, half = r.height() < u * 0.5f;
     const float fs = std::clamp(u * (k.mod || k.text.size() > 3 ? 0.27f : 0.33f), 8.f, 15.f) * (low ? 0.82f : 1);
-    if (!marked) {
+    if (!marked || (half && !m.icon)) {  // no room for words on half a key: the colour and the tip say it
       textAt(c, x, k.text, r.centerX() + (k.tall ? 0.12f * u : 0) - textW(x, k.text, fs) / 2, r.centerY() + fs * 0.36f, fs, ink);
       continue;
     }
@@ -349,15 +349,23 @@ void KeyboardPic::paint(SkCanvas* c, const Ctx& x) {
     c->save();
     c->clipRect(r.makeInset(2, 1));
     const float ts = std::clamp(u * 0.2f, 7.f, 10.f), room = r.width() - 6;
-    std::string t = m.text;
-    if (textW(x, t, ts) > room) {
+    auto cut = [&](std::string t) {
+      if (textW(x, t, ts) <= room) return t;
       while (!t.empty() && textW(x, t + "…", ts) > room) {
         while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back();
         if (!t.empty()) t.pop_back();
       }
-      t += "…";
-    }
-    textAt(c, x, t, r.left() + 3, r.bottom() - (low ? 2.5f : 5), ts, m.dim ? th.mut : th.lab);
+      return t + "…";
+    };
+    // a high key has room for two lines of whole words
+    std::string one, two = m.text;
+    if (!low && textW(x, two, ts) > room)
+      for (size_t at = two.rfind(' '); at != std::string::npos && at; at = two.rfind(' ', at - 1))
+        if (textW(x, two.substr(0, at), ts) <= room) { one = two.substr(0, at); two = two.substr(at + 1); break; }
+    const SkColor say = m.dim ? th.mut : th.lab;
+    const float base = r.bottom() - (low ? 2.5f : one.empty() ? 5 : 3.5f);
+    if (!one.empty()) textAt(c, x, one, r.left() + 3, base - ts - 0.5f, ts, say);
+    textAt(c, x, cut(two), r.left() + 3, base, ts, say);
     c->restore();
   }
 }

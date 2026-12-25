@@ -792,7 +792,7 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 ## More mouse tools (25 Dec 2026)
 
 Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
-are". Off until the user adds one in Settings > Arrange > Mouse tools (command `tool.more`, also in the tool buttons' menus).
+are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command `tool.more`, also in the tool buttons' menus).
 
 - **What has a tool.** A held key with the left or right button, or another button of the mouse, with or without a key. The setting
   `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser` (after the `/`: the note editor's

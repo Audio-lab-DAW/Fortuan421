@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes native/app/mice/mice_data.cpp: the pictures of the mice in Settings > Arrange > Mouse tools.
+"""Writes native/app/mice/mice_data.cpp: the pictures of the mice in Settings > Shortcuts > Mouse tools.
 
 Usage: make.py PIPER LIBRATBAG OPENRAZER SOLAAR USB.IDS LSUSB.md     (four checkouts, git clone --depth 1, and two files: known.py)
   https://github.com/libratbag/piper          the traced drawings (data/svgs), GPL-2.0-or-later

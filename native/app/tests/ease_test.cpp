@@ -18,6 +18,8 @@
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include "ease/ease.h"
+#include "frame/keyboard_pic.h"
+#include "frame/settings_keys.h"
 #include "frame/axolotl.h"
 #include "frame/splash.h"
 #include "include/core/SkCanvas.h"
@@ -284,7 +286,7 @@ void testPalette(Rig& r) {
   r.key(Key::K, kPrimary);
   r.key(Key::Slash, kShift);
   r.settle();
-  check(!r.inLayers("palette") && r.inLayers("Keyboard shortcuts"), "Palette: ? opens the key sheet");
+  check(!r.inLayers("palette") && r.inLayers("List of shortcuts"), "Palette: ? opens the key sheet");
   for (View* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
   r.settle();
   check(R.findThings("x").empty(), "Palette: one letter searches commands only");
@@ -1240,21 +1242,68 @@ void testKeyWindow(Rig& r) {
   r.key(Key::Slash, kPrimary);
   r.settle();
   r.shot("shortcuts");
-  auto* find = static_cast<ui::TextField*>(r.inLayers("Find a shortcut or a key"));
-  check(find != nullptr, "Shortcuts: the window has a search field");
+  auto* find = static_cast<ui::TextField*>(r.inLayers("Find a command or a key"));
+  check(find != nullptr, "Shortcuts: the page has a search field");
   if (!find) return;
   find->setValue(R.find("loop.selection")->title);
   if (find->onChange) find->onChange(find->value());
   r.settle();
-  View* b = r.inLayers(R.keysText("loop.selection"));
-  check(b != nullptr, "Shortcuts: a command's key is a button");
-  if (!b) return;
-  click(b);
+  const std::string title = R.find("loop.selection")->title;
+  auto line = [&] { return r.inLayers(title + ": " + R.keysText("loop.selection")); };
+  check(line() != nullptr, "Shortcuts: a command stands there with its key");
+  if (!line()) return;
+  click(line());
   r.shot("shortcuts-press");
-  check(r.app->ui().keyCapture && r.inLayers("Press the new keys… Esc to cancel"), "Shortcuts: it asks for the new keys");
+  check(r.app->ui().keyCapture && r.inLayers("Press the new keys for " + title), "Shortcuts: a click on it asks for the new keys");
+  const std::string was = R.keysText("loop.selection");
+  r.key(Key::Escape, 0);
+  r.settle();
+  check(!r.app->ui().keyCapture && line() && R.keysText("loop.selection") == was, "Shortcuts: Esc leaves the key as it was and Settings open");
+  if (!line()) return;
+  click(line());
   r.app->command(Command::Export);  // on the Mac the menu bar takes Cmd+Shift+R first
   r.settle();
   check(R.keyText("loop.selection") == R.shortcutText(Key::R, kPrimary | kShift) && R.find("file.export")->key == Key::Unknown, "Shortcuts: a key of the menu bar can be given too, its command loses it");
+  check(line() != nullptr, "Shortcuts: the line shows the new key");
+  // the keyboard over the list: a click shows what is on a key, the next click everything again
+  auto* pic = static_cast<ui::KeyboardPic*>(r.inLayers("Keyboard: " + frame::keyboardInUse(r.app->ui().host(), r.app->frame().prefs).name));
+  auto* list = static_cast<frame::KeyList*>(r.inLayers("List of shortcuts"));
+  check(pic && list, "Shortcuts: the user's keyboard is over the list");
+  if (pic && list) {
+    list->find("");
+    r.settle();
+    const int all = list->shown();
+    auto cap = [&](Key k) {
+      const SkRect at = pic->winRect(), q = pic->capOf(k);
+      PointerEvent e;
+      e.x = at.left() + q.centerX(); e.y = at.top() + q.centerY();
+      for (auto kind : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = kind; r.app->pointer(e); r.frame(); }
+      r.settle();
+    };
+    cap(Key::R);
+    r.shot("shortcuts-key");
+    check(list->onlyKey() == Key::R && list->shown() > 0 && list->shown() < all && line(), "Shortcuts: a click on R shows what is on it, with every modifier");
+    cap(Key::R);
+    check(list->shown() == all && all > 100, "Shortcuts: a second click shows all of them again (" + std::to_string(all) + ")");
+    if (View* press = r.inLayers("Press a key")) click(press);
+    r.key(Key::R, kPrimary | kShift);
+    r.settle();
+    check(list->shown() == 1 && line(), "Shortcuts: pressing keys finds the command they run, and does not run it");
+    list->findKey(Key::Unknown, 0);
+    list->waitFor("loop.select");
+    r.settle();
+    if (View* f = r.inLayers("Find a command or a key")) click(f);
+    r.settle();
+    check(!r.app->ui().keyCapture && list->waits().empty(), "Shortcuts: a click into something else ends the waiting");
+  }
+  // the search of Settings finds the commands too
+  if (auto* q = static_cast<ui::TextField*>(r.inLayers("Search settings"))) {
+    q->setValue(title);
+    if (q->onChange) q->onChange(q->value());
+    r.settle();
+    r.shot("shortcuts-search");
+    check(line() != nullptr, "Settings: its search shows the shortcuts that match");
+  }
   bool gone = false;
   for (auto& it : AppCore::menuItems(r.app->menusNow())) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
@@ -1312,9 +1361,14 @@ void testKeyWindow(Rig& r) {
   bool bench = false;  // the performance test is a first-level item of Help, not inside a submenu
   for (auto& m : bar) if (m.title == "Help") for (auto& it : m.items) bench |= it.cmd == Command::Benchmark;
   check(bench, "Menu bar: Help > Run the Performance Test");
-  View* back = r.inLayers("↺");
-  check(back != nullptr, "Shortcuts: a changed key can go back");
-  if (back) click(back);
+  const std::string mine = R.keyText("loop.selection");
+  if (View* back = line()) {  // the ↺ at the line's left
+    PointerEvent e;
+    e.x = back->winRect().left() + 13; e.y = back->winRect().centerY();
+    for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; r.app->pointer(e); r.frame(); }
+    r.settle();
+  }
+  check(R.keyText("loop.selection") != mine, "Shortcuts: a changed key can go back");
   check(R.keyText("loop.selection") == R.shortcutText(Key::L, kPrimary) && R.keyText("file.export") == R.shortcutText(Key::R, kPrimary | kShift), "Shortcuts: both have their default again");
   // no key at all, its second key included
   R.ownKey("transport.loop", Key::Unknown, 0);
