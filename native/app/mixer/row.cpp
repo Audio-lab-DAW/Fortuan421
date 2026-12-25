@@ -223,6 +223,8 @@ void MixerPanel::paintRowHead(SkCanvas* c, const Ctx& x) const {
   const SkRect a = fArea->frame().makeOffset(fBody->frame().left(), fBody->frame().top());
   const float y = a.top() - 6;
   if (c->quickReject(SkRect::MakeLTRB(a.left(), a.top() - kRowHead, a.right(), a.top()))) return;
+  // a plain box, as the rows have it: the layout check takes only a box as hiding what lies under the window
+  if (!glassBody) c->drawRect(SkRect::MakeLTRB(a.left(), a.top() - kRowHead, a.right(), a.top()), fillP(pageC(kSlate)));
   const SkColor lab = labC();
   auto head = [&](const SkRect& r, const char* s, bool right = false) {
     if (r.isEmpty()) return;
@@ -247,8 +249,8 @@ float MixerPanel::focusHeight(float bodyH) const {
   int n = 1;  // the Master
   for (const MixerStrip* s : fStrips) n += !s->hidden();
   const float all = bodyH + kRowRest, least = std::clamp(all * 0.46f, 130.f, 236.f);
-  const float h = std::clamp(all - n * kRowH, least, std::max(least, 330.f));
-  return std::floor(std::max(24.f, std::min(h, all - 3 * kRowH)));
+  const float h = std::min(std::clamp(all - n * kRowH, least, std::max(least, 330.f)), all - 3 * kRowH);
+  return std::max(24.f, all - std::floor((all - h) / kRowH + 0.01f) * kRowH);  // whole rows over it, none cut in half
 }
 
 void MixerPanel::rowInSight(int track) {

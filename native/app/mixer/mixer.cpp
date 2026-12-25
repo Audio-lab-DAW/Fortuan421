@@ -192,6 +192,7 @@ class PartNames : public View {
     const MixerStrip* s = nullptr;
     for (const MixerStrip* m : fP->strips()) if (!m->hidden() && !m->parts()[1].second.isEmpty()) { s = m; break; }
     if (!s) for (const MixerStrip* m : fP->strips()) if (!m->hidden()) { s = m; break; }
+    if (!fP->glassOn()) c->drawRect(bounds(), fillP(pageC(kSlate)));  // a plain box: nothing of a channel shows under the names
     if (!s) return;
     const float top = s->frame().top();
     for (const auto& [name, r] : s->parts()) {
