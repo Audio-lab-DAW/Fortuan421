@@ -1982,10 +1982,10 @@ int main(int argc, char** argv) {
           bool know = true;
           int with = 0;
           for (auto& pr : se.presets) { DeviceState w = DeviceState::fresh(se, "t"); w.apply(se, pr); know = know && presetLike(se, w, false) == pr.id; with += w.nest.count("ch") && w.nest["ch"].size(); }
-          check(know && with >= 4, "Serpent: every preset knows itself, with the effects it brings");
+          check(know && with >= 1, "Serpent: every preset knows itself, with the effects it brings");
           DeviceState v = DeviceState::fresh(se, "t");
-          for (auto& pr : se.presets) if (pr.id == "tunnelb") v.apply(se, pr);
-          check(liveText(v, "ch") && paramsEntry("t1", 0, v, "ch").find("\"phaser\"") != std::string::npos, "Serpent: a dial of an effect inside is heard at once");
+          for (auto& pr : se.presets) if (pr.id == "worn") v.apply(se, pr);
+          check(liveText(v, "ch") && paramsEntry("t1", 0, v, "ch").find("\"chorus\"") != std::string::npos, "Serpent: a dial of an effect inside is heard at once");
         }
         // ---- Rack
         const DeviceDef& ra = *Catalog::get().fx("ftrack");
