@@ -48,6 +48,7 @@ std::shared_ptr<ClipFx> install(frame::Registry& cmds, ui::Window& w, ui::Arrang
   Pump* pump = w.root()->add<Pump>(fx);
   fx->wake = [pump] { pump->animate(); };
   ClipFx* F = fx.get();
+  F->arr = A;
   gLast = fx;
   // the arrangement's hooks
   auto lastSong = std::make_shared<const void*>(nullptr);
@@ -76,7 +77,7 @@ std::shared_ptr<ClipFx> install(frame::Registry& cmds, ui::Window& w, ui::Arrang
     cmds.add(d);
   };
   add("clip.device", "Audio Clip device", "clip devices transpose pitch formant reverse gain line fades warp slices clip fx", [F] { F->openPanel(F->firstAudioSelected()); });
-  add("clip.stripSilence", "Strip silence…", "audio gate silence split remove quiet", [F] { F->openStrip(F->firstAudioSelected()); });
+  add("clip.stripSilence", "Remove silence…", "strip detect silence gate split pauses breaths trim quiet", [F] { F->openStrip(F->firstAudioSelected()); });
   add("clip.bounce", "Bounce in place…", "render freeze bake audio clip devices", [F] { F->openBounce(F->model().selection(), false); });
   add("clip.consolidate", "Consolidate…", "join glue render one clip", [F] { F->openBounce(F->model().selection(), true); });
   add("clip.toDrumPads", "Slice to drum pads", "slice rearrange drums pads kit sampler", [F] { F->toDrumPads(F->firstAudioSelected()); });

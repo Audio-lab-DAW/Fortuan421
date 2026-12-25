@@ -173,6 +173,9 @@ static void recEarlyWrite(RecFile& f, uint64_t end) {
     if (fwrite(st.data() + 2 * a, sizeof(float), 2 * (n - a), f.f) != 2 * (n - a) && !f.bad) { f.bad = true; E.recDisk++; }
     f.pre = f.frames = n - a;
 }
+// {"cmd":"record","now":true} (alengine 1.80): what is recorded so far is on the disk, as valid files, and the answer lists it as the
+// end of the recording would. The writer does it between two pieces, so the files are never read half written.
+static std::atomic<int> gRecAsk{0}, gRecTold{0}; static std::string gRecNow;   // gRecNow: under E.recM
 static void recWriter() {
     std::vector<RecFile> open; std::vector<float> st; bool firstTake = true; uint64_t dropBase = E.stream.overloads.load();
     const uint32_t sr = (uint32_t)std::llround(E.input.rate > 0 ? E.input.rate : E.rate.load());
@@ -238,6 +241,13 @@ static void recWriter() {
                 }
             } else closeAll();
             E.evR.store(E.evR.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+        }
+        if (const int ask = gRecAsk.load(std::memory_order_acquire); ask != gRecTold.load(std::memory_order_relaxed)) {
+            std::string t;
+            for (auto& f : open) if (f.f) { recHeader(f.f, sr, f.frames); if (fflush(f.f) != 0 && !f.bad) { f.bad = true; E.recDisk++; }
+                t += std::string(t.empty() ? "" : ",") + "{\"id\":" + jstr(f.id) + ",\"path\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"frames\":" + std::to_string(f.frames) + ",\"pre\":" + std::to_string(f.pre) + ",\"rate\":" + std::to_string(sr) + "}"; }
+            { std::lock_guard<std::mutex> g(E.recM); gRecNow = t; }
+            gRecTold.store(ask, std::memory_order_release);
         }
         if (!running && E.evR.load() >= E.evW.load() && E.inR.load() >= E.inW.load()) break;
         if (!open.empty()) {   // alengine 0.16: R7 counters, R1 a valid file on disk every second
@@ -420,6 +430,13 @@ static std::string hearCmd(const Msg& m) {
     return "\"ok\":true,\"on\":true,\"rate\":" + jnum(E.input.rate);
 }
 static std::string recordCmd(const Msg& m) {
+    if (m.flag("now")) {
+        if (!E.recRun.load()) return "\"ok\":false,\"error\":\"nothing is recorded\"";
+        const int n = gRecAsk.fetch_add(1) + 1;
+        for (int i = 0; i < 500 && gRecTold.load(std::memory_order_acquire) < n; i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (gRecTold.load() < n) return "\"ok\":false,\"error\":\"the disk is too slow\"";
+        std::lock_guard<std::mutex> g(E.recM); return "\"ok\":true,\"takes\":[" + gRecNow + "]";
+    }
     if (m.flag("off")) {
         E.recArmed = false;
         for (int i = 0; i < 200 && E.recOn.load() && E.inOn.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));   // the input's thread ends the take

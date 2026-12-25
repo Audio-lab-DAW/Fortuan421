@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../dsp/al_mixmeasure.h"
+#include "../../engine/mix/part_clock.h"
 
 namespace fn::song {
 
@@ -46,14 +47,14 @@ std::string jsonPath(const std::string& p) {
   return o;
 }
 
-bool toneWav(const std::string& path, double secs, double rate) {
+bool toneWav(const std::string& path, double secs, double rate, bool ramp = false) {
   const uint32_t n = (uint32_t)std::max(1.0, std::round(secs * rate)), dl = n * 8;
   std::string b = "RIFF";
   auto p32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) b += (char)(v >> (8 * i)); };
   auto p16 = [&](uint16_t v) { b += (char)v; b += (char)(v >> 8); };
   p32(36 + dl); b += "WAVEfmt "; p32(16); p16(3); p16(2); p32((uint32_t)rate); p32((uint32_t)rate * 8); p16(8); p16(32); b += "data"; p32(dl);
   for (uint32_t i = 0; i < n; ++i) {
-    float v = (float)(0.25 * std::sin(2 * 3.14159265358979 * 220 * i / rate));
+    float v = ramp ? (float)(0.1 + 0.001 * i / rate) : (float)(0.25 * std::sin(2 * 3.14159265358979 * 220 * i / rate));
     b.append((const char*)&v, 4);
     b.append((const char*)&v, 4);
   }
@@ -169,13 +170,50 @@ class SimEngine : public Engine {
   bool loading() const override { return bool(fDone); }
   void play(double beat) override {
     fPlaying = true; fFrom = fLast = beat; fT0 = -1; fPass = 0;
-    if (fRecording && fRecBeat < 0) fRecBeat = beat;
+    if (fLiveCfg.on) { fLive.pos = frames(beat); fLive.pass = 1; fLive.rest = false; }
+    if (fRecording && fRecBeat < 0) { fRecBeat = beat; fRecTick = fLiveCfg.on ? fLive.tick : -1; }
   }
-  void stop() override { fFrom = fLast; fPlaying = false; }
+  void stop() override { fFrom = fLast; fPlaying = false; fLiveT = -1; }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fA = a; fB = b; }
+  // Live with parts: the engine's own clock (mix/part_clock.h), 960 frames a beat and a quantum of 8
+  static constexpr int kFpb = 960, kQ = 8;
+  long long frames(double beat) const { return std::llround(fMap.line(beat) * kFpb); }
+  void setParts(const LiveSet& s) override {
+    ++partsSent;
+    al::PartCfg& c = fLiveCfg;
+    c.on = s.on; c.to = s.to >= 0 ? frames(s.to) : -1; c.id = s.id; c.a = frames(s.a); c.b = frames(s.b); c.holds = 0;
+    c.next.id = s.next.id; c.next.a = frames(s.next.a); c.next.b = frames(s.next.b); c.next.now = s.next.now; c.next.stop = s.next.stop; c.next.pass = s.next.pass; c.next.n = 0;
+    for (double b : s.next.at) if (c.next.n < al::PartCfg::PTS) c.next.at[c.next.n++] = frames(b);
+    std::map<std::string, Held> h;
+    if (s.on)
+      for (const LiveSet::Hold& q : s.hold) {
+        const long long a = frames(q.a), n = std::max(1LL, frames(q.b) - a);
+        auto it = fHeld.find(q.track);
+        h[q.track] = it != fHeld.end() && it->second.a == a && it->second.n == n ? it->second : Held{a, n, fLive.tick - (fLive.pos - a)};
+      }
+    fHeld = std::move(h);
+    if (s.on && !fLive.on) { fLive.pos = frames(fLast); fLiveT = -1; }
+    if (!s.on && fLive.on) { if (s.to >= 0) fLast = s.to; fFrom = fLast; fT0 = -1; fLive.on = false; }
+    if (!fPlaying && s.on) step();
+  }
+  LiveNow liveNow() override {
+    return {fLive.on, fLive.rest, fLive.id, fLive.id, (int)fLive.pass, fMap.unline((double)std::max(0LL, fLive.pos) / kFpb), (double)fLive.tick / kFpb};
+  }
+  bool heldBeat(const std::string& track, const LiveNow& now, double& beat) override {
+    auto it = fHeld.find(track);
+    if (it == fHeld.end()) return false;
+    beat = fMap.unline((double)(it->second.a + al::partRound(std::llround(now.tick * kFpb) - it->second.base, it->second.n)) / kFpb);
+    return true;
+  }
   bool playing() const override { return fPlaying; }
   double beat(double now) override {
     if (!fPlaying) return fFrom;
+    if (fLiveCfg.on) {
+      if (fLiveT < 0 || now < fLiveT) fLiveT = now;
+      for (const double q = kQ / (kFpb * fBpm / 60.0); fLiveT + q <= now; fLiveT += q) step();
+      fPass = (int)fLive.pass - 1;
+      return fLast = liveNow().beat;
+    }
     if (fT0 < 0) fT0 = now;
     double b = fMap.on() ? fMap.beatOf(fMap.secOf(fFrom) + now - fT0) : fFrom + (now - fT0) * fBpm / 60.0;
     fPass = 0;
@@ -190,6 +228,12 @@ class SimEngine : public Engine {
     return fPlaying ? b : NAN;
   }
   double bpm() const override { return fBpm; }
+  void step() { al::partClock(fLive, fLiveCfg, kQ); if (fPlaying) al::partWent(fLive, kQ); }
+  struct Held { long long a = 0, n = 1, base = 0; };
+  std::map<std::string, Held> fHeld;
+  al::PartNow fLive;
+  al::PartCfg fLiveCfg;
+  double fLiveT = -1;
   bool launch(const std::string& track, const std::string& node, double at) override {
     ++launches;
     lastTrack = track; lastNode = node; lastAt = at;
@@ -406,27 +450,37 @@ class SimEngine : public Engine {
     fRecTracks = tracks;
     fRecDir = dir;
     fRecBeat = fPlaying ? fLast : -1;  // else where play starts
+    fRecTick = fPlaying && fLiveCfg.on ? fLive.tick : -1;
     fRecording = true;
     fLater.push_back([done] { done(true, "\"ok\":true"); });
   }
+  void recordNow(std::function<void(bool, std::string)> done) override {
+    if (!fRecording) { done(false, "not recording"); return; }
+    fLater.push_back([done, takes = simTakes()] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
+  }
   void recordStop(std::function<void(bool, std::string)> done) override {
     if (!fRecording) { done(false, "not recording"); return; }
+    fLater.push_back([done, takes = simTakes()] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
     fRecording = false;
-    // one take per track id in the list, one second of tone each
+  }
+  std::string simTakes() {
+    // one take per track id in the list, one second of tone each; in Live as long as it was, its level rises by 0.001 a second
     std::string takes;
     size_t at = 0;
     int k = 0;
+    const bool live = fLiveCfg.on && fRecTick >= 0;
+    const double pre0 = gSimEarly, secs = live ? (double)(fLive.tick - fRecTick) / kFpb * 60 / fBpm : gSimTake;
     while ((at = fRecTracks.find("\"id\":\"", at)) != std::string::npos) {
       at += 6;
       size_t e = fRecTracks.find('"', at);
       std::string id = fRecTracks.substr(at, e - at), path = fRecDir + "/take-" + std::to_string(k++) + ".wav";
-      const double pre = gSimEarly > 0 && fRecTracks.find("\"early\":true") != std::string::npos ? gSimEarly : 0;
-      toneWav(path, gSimTake + pre, 48000);
+      const double pre = !live && pre0 > 0 && fRecTracks.find("\"early\":true") != std::string::npos ? pre0 : 0;
+      if (live) toneWav(path, secs, 48000, true); else toneWav(path, secs + pre, 48000);
       char b[64];
       std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
-      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)((gSimTake + pre) * 48000)) + ",\"pre\":" + std::to_string((int)(pre * 48000)) + ",\"rate\":48000}";
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)((secs + pre) * 48000)) + ",\"pre\":" + std::to_string((int)(pre * 48000)) + ",\"rate\":48000}";
     }
-    fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
+    return takes;
   }
 
  public:
@@ -439,6 +493,7 @@ class SimEngine : public Engine {
   std::vector<std::function<void()>> fLater;
   std::string fRecTracks, fRecDir;
   double fRecBeat = 0;
+  long long fRecTick = -1;
   bool fRecording = false;
   bool fPlaying = false, fLoop = false;
   int fPass = 0;

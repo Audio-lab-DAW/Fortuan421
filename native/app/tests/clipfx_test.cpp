@@ -2,7 +2,7 @@
 //   fortuan_native_clipfx_test --out DIR   (exit 0 = every check passed; PNGs of the windows go to DIR)
 // DSP: WAV files, transpose, warp, the post stage, gain line, Clip FX, slices, strip silence, a registered stage.
 // Song: renders on the worker reach the engine's scene (Song::playAs), undo finds the cached render, Commit, Bounce,
-// Consolidate, Strip silence, To drum pads. App: the panel, its tabs, the gain line by pointer, the two windows, UI ms.
+// Consolidate, Remove silence, To drum pads. App: the panel, its tabs, the gain line by pointer, the two windows, UI ms.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +16,7 @@
 #include "clipfx/pipeline.h"
 #include "clipfx/pitch.h"
 #include "clipfx/render.h"
+#include "clipfx/silence.h"
 #include "clipfx/slices.h"
 #include "clipfx/tools.h"
 #include "core/app_core.h"
@@ -99,6 +100,10 @@ FxSpec fxWith(const char* type, std::initializer_list<std::pair<const char*, Val
 }
 
 // ---------------------------------------------------------------------------------------------------- DSP
+
+void silenceFound();
+void silenceKinds();
+void silenceOnSong(ClipModel& m, song::Song* S);
 
 void testDsp() {
   std::string d = gOut + "/tmp";
@@ -287,11 +292,8 @@ void testDsp() {
   renderSlices(ramp2, rv2, 0.5);
   check(ramp2.ch[0][100] > ramp2.ch[0][20000], "Slices: a reversed slice plays backwards");
 
-  // strip silence
-  Buf ss = sine(300, 3);
-  for (size_t i = 48000; i < 96000; ++i) ss.ch[0][i] = 0;
-  auto regs = soundRegions(ss, StripOpts{});
-  check(regs.size() == 2 && std::fabs(regs[0].second - 1.02) < 0.02 && std::fabs(regs[1].first - 1.98) < 0.02, "Strip silence: tone, 1 s silence, tone = 2 parts");
+  silenceFound();
+  silenceKinds();
 
   // a stage registered by another worker (repair slot, order 50): halves clips that have c.cd.sp
   registerStage(50, "test repair", [](Buf& b, const StageCtx& c) { (void)c; for (auto& ch : b.ch) for (float& v : ch) v *= 0.5f; },
@@ -395,40 +397,7 @@ void testSongCache() {
   cache.changed(5);
   check(!S0->playAs.count("c1") && S0->sceneJson(48000, d).find(std::string(c1.get("buf").str()) + ".wav") != std::string::npos, "Commit: the engine plays the committed file");
   check(uncommit(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
-  // Strip silence on c2 (tone, silence, tone)
-  {
-    Value env;
-    std::string e2;
-    fm::json::read(R"({"vol":[{"b":0,"v":0},{"b":12,"v":1}]})", env, e2);
-    model->setClip("c2", {{"env", env}, {"fi", Value::num(.5)}, {"fo", Value::num(.5)}}, "Envelope");
-  }
-  {
-    StripOpts o;
-    o.pad = o.padAfter = 0;
-    const auto plain = stripRead(*model, {"c1", "c2", "nope"});
-    check(plain.size() == 2 && plain[0].id == "c1" && plain[1].id == "c2", "Strip silence: reads several clips at once");
-    const Value was = model->clip("c2").get("warp");
-    Value w;
-    std::string e2;
-    fm::json::read(R"({"on":true,"mode":"repitch","pts":[{"s":0,"b":0},{"s":4,"b":16}]})", w, e2);
-    model->setClip("c2", {{"warp", w}}, "Warp");
-    const auto slow = stripRead(*model, {"c2"});
-    const auto k0 = stripKeep(plain[1], o), k1 = slow.empty() ? k0 : stripKeep(slow[0], o);
-    check(!k0.empty() && !k1.empty() && std::fabs(k1[0].second / k0[0].second - 2) < .03, "Strip silence: a warped clip is read as it plays (" + std::to_string(k1[0].second / k0[0].second) + "x)");
-    model->setClip("c2", {{"warp", was}}, "Warp");
-  }
-  int n = stripPreview(*model, "c2", StripOpts{});
-  check(n == 2 && stripSilence(*model, "c2", StripOpts{}) && S0->tracks[1].clips.size() == 2, "Strip silence: c2 becomes 2 clips");
-  S0->undo();
-  check(S0->tracks[1].clips.size() == 1, "Strip silence: one undo brings the clip back");
-  S0->redo();
-  check(std::fabs(S0->tracks[1].clips[1].off - S0->tracks[1].clips[1].start) < 1e-9 && S0->tracks[1].clips[1].start > 4.8, "Strip silence: the second part stays where it played");
-  {
-    const song::Clip &p1 = S0->tracks[1].clips[0], &p2 = S0->tracks[1].clips[1];
-    const std::vector<song::Pt>* v = p2.env.count("vol") ? &p2.env.at("vol") : nullptr;
-    check(v && !v->empty() && std::fabs((*v)[0].v - p2.start / 12) < .02, "Strip silence: the second part keeps its piece of the envelope");
-    check(p1.fi == .5 && p1.fo == 0 && p2.fi == 0 && p2.fo == .5, "Strip silence: the outer fades stay, the cuts get none");
-  }
+  silenceOnSong(*model, S0);
   // Bounce in place, Consolidate
   setCd(*model, "c3", {{"pol", Value::boolean(true)}}, "Polarity");
   check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
@@ -640,16 +609,10 @@ void testApp() {
   F->selectTab(2);
   R.settle();
   R.shot("clipfx_panel_warp");
-  // Strip silence and Bounce windows (commands)
-  A->select({"c2"}, false);
-  check(cmds.run("clip.stripSilence") && R.findAny("Strip silence"), "Strip silence window opens");
+  // the Bounce window (Remove silence: silence_checks.h)
+  A->song()->splitClips({"c2"}, 4);
+  A->edited(true);
   R.settle();
-  double msStrip = R.ms();
-  check(R.findAny("strip silence picture"), "Strip silence: the window shows what stays and what goes");
-  R.shot("clipfx_strip");
-  if (ui::View* b = R.findAny("Strip")) R.click(b);
-  R.settle();
-  check(A->song()->tracks[1].clips.size() == 2, "Strip silence: Strip leaves 2 clips");
   A->select({A->song()->tracks[1].clips[0].id, A->song()->tracks[1].clips[1].id}, false);
   check(cmds.run("clip.consolidate") && R.findAny("Bounce"), "Bounce window opens (Consolidate)");
   R.settle();
@@ -698,9 +661,11 @@ void testApp() {
     R.win().closeLayer(R.win().topLayer());
     R.settle();
   }
-  std::printf("     UI ms per full frame (headless CPU raster, 1280x800): panel Clip %.2f, Clip FX %.2f, Slices %.2f, Strip silence %.2f, Bounce %.2f\n",
-              msClip, msFx, msSl, msStrip, msB);
+  std::printf("     UI ms per full frame (headless CPU raster, 1280x800): panel Clip %.2f, Clip FX %.2f, Slices %.2f, Bounce %.2f\n",
+              msClip, msFx, msSl, msB);
 }
+
+#include "silence_checks.h"
 
 }  // namespace
 
@@ -714,6 +679,7 @@ int main(int argc, char** argv) {
   testDsp();
   testSongCache();
   testApp();
+  testSilence();
   std::printf("%.1f s\n%d failed\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), gFails);
   return gFails ? 1 : 0;
 }

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "scene.h"
+
 namespace fn::dev::vshape {
 
 namespace {
@@ -63,6 +65,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "bs" || key == "x1") return bands(s) < 2;
     if (key == "x2") return bands(s) < 3;
     return false;
+  }
+  if (fm::scene::songNotesFx(type)) {  // where its notes come from: only what belongs to it counts
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+  }
+  if (type == "nans") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (key == "when") return text(s, "from", "own") == "track";
+  }
+  if (type == "nffl" && (key == "src" || key == "root" || key == "scale" || key == "srcT") && text(s, "kit", "drums") != "notes") return true;
+  if (type == "colny" && key == "ret") return text(s, "life", "slow") == "off";
+  if (type == "ncan") {
+    if (key == "srcM") return text(s, "from", "own") != "track";
+    if (const char n = key.empty() ? 0 : key.back(); n >= '2' && n <= '4' && key.rfind("on", 0) != 0) return !ticked(s, (std::string("on") + n).c_str());
   }
   // a note value sets the time, the dial waits until it is Milliseconds (or Free) again
   if (key == "time" && (type == "delay" || type == "tdelay")) { const std::string v = text(s, "sync", "free"); return !v.empty() && v != "free"; }

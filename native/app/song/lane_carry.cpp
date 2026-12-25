@@ -191,6 +191,19 @@ void Song::carryLanes(fm::Tx& t, bool live) {
   if (!live) for (const std::string& pid : std::exchange(fCarryShow, {})) showIn(t, pid);
 }
 
+std::map<std::string, std::vector<Pt>> Song::lanesAfter(const Value& song, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared) const {
+  if (fAutoStays || (moved.empty() && cleared.empty())) return {};
+  const auto was = lanesOf(song.get("pauto"));
+  std::vector<Piece> ps;
+  for (const TryMove& m : moved) ps.push_back({m.track, m.track, m.a, m.b, m.at, true});
+  std::set<std::string> left;
+  std::set<std::pair<std::string, std::string>> onto;
+  Lanes L = carried(was, joined(ps), song.get("tracks"), left, onto);
+  for (const TryMove& m : cleared)
+    for (auto& [pid, p] : L) if (pidTrack(pid) == m.track && !p.empty()) hole(p, m.a, m.b);
+  return L;
+}
+
 bool Song::showCarried() {
   if (fCarryShow.empty()) return false;
   fm::Tx t = fStore.amend();
