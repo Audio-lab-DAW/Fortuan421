@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "devices/catalog.h"
 #include "frame/settings_look.h"
@@ -149,6 +150,8 @@ class Page : public View {
     top->padding(11, 12).gap(9);
     View* r = top->add<View>();
     r->row().alignItems(1).gap(8);
+    fRadar = r->add<ui::SignView>(ui::Sign::Radar, 28);
+    fRadar->setHidden(true);
     View* words = r->add<View>();
     words->grow(1).shrink(1).gap(2);
     fHead = words->add<Label>("", 3, Label::Ink, 600);
@@ -239,8 +242,10 @@ class Page : public View {
       head = "Looking for plug-ins";
       sub = g.all ? std::to_string(g.done) + " of " + std::to_string(g.all) + "  \xC2\xB7  " + g.name : "Reading the folders";
       fBar->set(g.all ? (float)g.done / g.all : 0);
+      fRadar->work(ui::Sign::Radar);
     } else {
       fBar->set(-1);
+      fRadar->rest();
       const size_t in = dev::Catalog::plugins(true), fx = dev::Catalog::plugins(false);
       if (safe) { head = "Plug-ins are off"; sub = "Safe mode: they are back at the next normal start"; }
       else if (!fH || (!fH->list().when && fH->list().empty())) { head = "Not looked yet"; sub = "Press \"Look for new plug-ins\""; }
@@ -264,6 +269,7 @@ class Page : public View {
   View* fFound = nullptr;
   Label *fHead = nullptr, *fSub = nullptr;
   Progress* fBar = nullptr;
+  ui::SignView* fRadar = nullptr;
   Button *fLook = nullptr, *fAll = nullptr;
   bool fIntel = false, fAgain = false;
   int fObs = 0;

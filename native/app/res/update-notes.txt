@@ -1,27 +1,28 @@
-v1.857 New effect Abacus: eight rods from bass to air. Slide a bead up and only that part of the sound comes later, by exactly that many steps, so one drum loop becomes a new groove.
-v1.857 New effect Ceiba: a tree of up to 63 branches that ring in the key of the song when sound runs through it, long and low at the trunk, short and high in the crown, with seasons, falling leaves and branches you can cut off.
-v1.857 New effect Talavera: it plays your sound again out of small pieces of other sounds (bells, a choir, growls, kitchen things, your own files, another track or its own past), and hits stay hits.
 v1.857 Live has a Stage window: big buttons for the parts, and for each part its own macros, an XY pad and a Fill. What you move there while you record goes into the new song.
 v1.857 In Live each part can bring its own mix, Mutes and automation, macros can move by chance each round, and modulators can go by the part.
 v1.857 Tips shows how to play the parts of a song in Live, the Fill, a dial for one part only and the pad.
 v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from the sky and lands on your chord, with the mouse as the hawk that scatters it. The Vector devices have the same flock as a third Motion.
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
+v1.857 New effect Abacus: eight rods from bass to air. Slide a bead up and only that part of the sound comes later, by exactly that many steps, so one drum loop becomes a new groove.
+v1.857 New effect Ceiba: a tree of up to 63 branches that ring in the key of the song when sound runs through it, long and low at the trunk, short and high in the crown, with seasons, falling leaves and branches you can cut off.
+v1.857 New effect Talavera: it plays your sound again out of small pieces of other sounds (bells, a choir, growls, kitchen things, your own files, another track or its own past), and hits stay hits.
 v1.857 New effect Crystal Forest: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.
-v1.857 The Browser has five views, Overview, List, Columns, Pictures and Gallery, and a preview that shows what you picked, on almost every tab.
+v1.857 New effect Punch Card: punch holes into an old computer card and the last bars jump back, roll, run backwards or play an octave higher, in time with the song.
 v1.857 New effect Serpent: a feedback loop that climbs, falls, darkens or gets dirtier with every lap, with any of Fortuan's effects inside it.
 v1.857 New effect Chimera: melts your sound with a speaking voice, a choir, a beast, drums, bells, strings or another track. Mix colour, rhythm and notes one by one.
 v1.857 New effect Dune: your sound as sand. Sieve it, let it trail into long shadows, blow it up or down, or start a landslide.
+v1.857 New effect Colibri: up to four hummingbirds hover over what you just played, repeat tiny moments of it in time, slower, as they are or an octave up, and stay on a flower when you click it.
+v1.857 New effect Bad Signal: the sound of a video call, a file copied too often, a skipping disc or a radio between two towns, in time with the song if you like, and "Hold still" keeps the faults of a lucky bar.
 v1.857 Keystone can now take the notes of your key out of the reverb instead of keeping them, so your melody stays clear in front of it.
-v1.857 On the Ableton Push the chosen item is a lit bar again. The Push window has pages for Arpeggiator, Scales, Chords and Chord Match, its drawn knobs turn, and it opens when you switch a Push on (Settings can stop that).
+v1.857 Six new note devices: Canon plays your melody as a round, Colony lets cells you draw live and play, Habit slowly learns its own loop, Metro plays a map you draw, Fireflies find a rhythm together, and Answer replies to what you play.
 v1.857 New modulator Tide: water runs between two banks and lifts up to eight controls, one after the other, in time with the song; notes or your drums throw stones into it.
 v1.857 New modulator Web: up to 16 knots on elastic threads, plucked by the beat, a note, a kick or your hand, move up to 16 of your dials together.
 v1.857 New Morph pad in every device: keep up to five of its sounds as dots and glide between them with one finger.
-v1.857 New effect Colibri: up to four hummingbirds hover over what you just played, repeat tiny moments of it in time, slower, as they are or an octave up, and stay on a flower when you click it.
-v1.857 New effect Bad Signal: the sound of a video call, a file copied too often, a skipping disc or a radio between two towns, in time with the song if you like, and "Hold still" keeps the faults of a lucky bar.
-v1.857 The arrow that shows and hides the Map and the small buttons in the Map are faint until the pointer comes near them, and the arrow no longer covers "Playhead End".
 v1.857 New modulator Sigil: a dot travels on a shape, one of sixteen or one you draw, and moves up to eight knobs in time with the song. Every dial of a modulator can now be automated and moved by another modulator.
 v1.857 New modulator Weather: a small sky with a forecast, whose wind, warmth, pressure and rain move up to eight knobs together, the same way every time the song plays.
-v1.857 Six new note devices: Canon plays your melody as a round, Colony lets cells you draw live and play, Habit slowly learns its own loop, Metro plays a map you draw, Fireflies find a rhythm together, and Answer replies to what you play.
+v1.857 The Browser has five views, Overview, List, Columns, Pictures and Gallery, and a preview that shows what you picked, on almost every tab.
+v1.857 On the Ableton Push the chosen item is a lit bar again. The Push window has pages for Arpeggiator, Scales, Chords and Chord Match, its drawn knobs turn, and it opens when you switch a Push on (Settings can stop that).
+v1.857 The arrow that shows and hides the Map and the small buttons in the Map are faint until the pointer comes near them, and the arrow no longer covers "Playhead End".
 v1.857 Stream Deck, Loupedeck and other macro devices work in Fortuan: plug one in and it is found by itself, and its keys show and do Fortuan's tools and commands. Settings, Shortcuts, Macro devices shows a picture of it where you press a key and pick what it does.
 v1.857 Remove silence hears by itself whether a clip is vocals, speech, drums or an instrument, and cuts, closes, trims, splits or turns down its pauses live on the clips while you turn the controls.
 v1.857 Solo and record take one track at a time, hold Cmd or Ctrl for several. Settings lets you choose where Play goes on after Stop, short fades at clip edges, warping of new clips, the bit depth of recordings and C3 or C4 for middle C.

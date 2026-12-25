@@ -1610,6 +1610,7 @@ bool ArrangeScreen::tick(double now) {
           fMasterNow = v;
           masterLv = std::max(v.l, v.r);
           masterMeter(v.l, v.r);
+          fCapture->mixLevel(masterLv);
           if (pl) {
             const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
             if (fSongOv->isOpen()) fSongOv->heard(a, b);
@@ -2293,8 +2294,31 @@ void ArrangeScreen::recLevels(std::map<std::string, float> now) {
     const std::string& id = fSong->tracks[(size_t)i].id;
     const auto was = now.find(id), is = fRecLevels.find(id);
     if (was == now.end() && is == fRecLevels.end()) continue;
-    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->invalidate((fHeaders->recInPicture(i) ? fHeaders->iconRect(i) : fHeaders->nameRect(i)).makeOutset(2, 1));
+    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->signChanged(id);
   }
+}
+
+void ArrangeScreen::making(const std::string& id, Sign sign) {
+  const std::string was = std::exchange(fMaking.id, id);
+  fMaking.sign = sign;
+  if (was == id) return;
+  fMaking.part = 0;
+  fMaking.run = {};
+  fHeaders->signChanged(was);
+  fHeaders->signChanged(id);
+  if (!id.empty()) fHeaders->animate();
+}
+
+TrackSign ArrangeScreen::trackSign(const std::string& id) const {
+  if (const float rec = recLevel(id); rec >= 0) return {Sign::Mic, rec, 0, true};
+  if (!id.empty() && id == fMaking.id) return {fMaking.sign, fMaking.part, fMaking.run.turned(), true};
+  return {};
+}
+
+void ArrHeaders::signChanged(const std::string& id) {
+  if (id.empty() || !fS->fSong) return;
+  const int t = fS->fSong->trackIndex(id);
+  if (t >= 0 && t < (int)fS->fRowY.size()) invalidate((signInPicture(t) ? iconRect(t) : nameRect(t)).makeOutset(2, 1));
 }
 
 SkRect ArrHeaders::nameRect(int t) const {
@@ -2406,7 +2430,7 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   }
   out.push_back({"ms", masterRect(1)});
 }
-bool ArrHeaders::recInPicture(int t) const {
+bool ArrHeaders::signInPicture(int t) const {
   const SkRect r = iconRect(t);
   return r.left() >= 0 && std::min(r.width(), r.height()) >= 18;
 }

@@ -3,6 +3,14 @@
 //   Cartouche  a cassette in our cartouche; its tape winds from the left pack to the right one (the song's tab, Export)
 //   Reel       a reel that feeds a roller: Capture
 //   Mic        a microphone that fills with the level: a track that is recording
+//   Prism      one beam goes in, four come out one after the other: the stem splitter
+//   Crystal    an ice crystal that grows until the track is frozen
+//   Radar      a beam that sweeps round: the search for plug-ins
+//   Dish       a satellite dish that fills up: downloads
+//   Cradle     Newton's cradle: the assistant thinks
+//   Roll       the paper roll of a player piano: sound becomes notes
+//   Record     a record that turns under its arm: the album
+//   Press      a press that stamps a record: a bounce
 // Cost (docs/perf/cpu-rules.md): no timer, no layer, no picture in memory. A sign is a few filled shapes in its own small
 // rectangle, 30 times a second at most and only while its thing runs. With Fewer animations nothing turns; what a sign
 // measures (the level, how far) still shows.
@@ -14,10 +22,11 @@
 
 namespace fn::ui {
 
-enum class Sign { Cassette, Cartouche, Reel, Mic };
+enum class Sign { Cassette, Cartouche, Reel, Mic, Prism, Crystal, Radar, Dish, Cradle, Roll, Record, Press };
 
 float signWidth(Sign s, float h);  // points wide when it is h points high
-// at: its top left corner; turned: the seconds it has run; value: how far (Cartouche) or how loud (Mic), 0..1, below 0 = not known
+// at: its top left corner; turned: the seconds it has run
+// value: how far (Cartouche, Prism, Crystal, Dish) or how loud (Mic), 0..1, below 0 = not known
 void drawSign(SkCanvas* c, Sign s, SkPoint at, float h, SkColor ink, double turned, float value = -1);
 
 // the seconds a sign has run
@@ -56,8 +65,13 @@ class SignView : public View {
   SignView(Sign s, float h);
   std::function<SkColor(const Theme&)> ink;  // not set: the theme's accent
   void run(bool on);                         // turns, or stands where it is
+  void show(Sign s);                         // another sign, as high as before
+  void work(Sign s, float v = -1);           // it shows and runs; v as in drawSign
+  void rest();                               // the work is over: it is gone and takes no room
   void value(float v);
   float value() const { return fValue; }
+  Sign sign() const { return fSign; }
+  bool running() const { return fOn; }
   double turned() const { return fRun.turned(); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
@@ -66,6 +80,7 @@ class SignView : public View {
 
  private:
   Sign fSign;
+  float fH;
   bool fOn = false;
   float fValue = -1;
   SignRun fRun;

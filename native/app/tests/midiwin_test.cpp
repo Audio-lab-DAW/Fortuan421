@@ -224,6 +224,8 @@ void phraseChecks() {
     auto P = B.parts();
     check(P.size() == 2 && P[0].a == 0 && std::fabs(P[0].b - 10) < 0.2 && std::fabs(P[1].a - 12) < 0.2 && std::fabs(P[1].b - 17) < 0.01,
           "sound: two stretches, 0..10 s and 12..17 s (a second of quiet divides them): " + std::to_string(P.size()));
+    check(B.fresh() == 0, "what the buffer held already is no new sound");
+    check(B.fresh() == 0.5f, "what came since then is");
   }
 }
 

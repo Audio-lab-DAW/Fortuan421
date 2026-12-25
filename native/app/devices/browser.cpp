@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "core/ui/face_button.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/menu_icons.h"
 #include "devices/family.h"
 #include "devices/own_presets.h"
@@ -1058,7 +1059,12 @@ void BrowserDrawer::otherKind(View* to, bool found) {
 void BrowserDrawer::nothing(View* to) {
   if (fOnly == Plugins) {
     const std::string busy = scanText && fQuery.empty() ? scanText() : "";
-    if (!busy.empty()) to->add<Label>(busy, 1, Label::Lab);
+    if (!busy.empty()) {
+      View* row = to->add<View>();
+      row->row().alignItems(1).gap(8);
+      row->add<ui::SignView>(ui::Sign::Radar, 24)->run(true);
+      fScanLine = row->add<Label>(busy, 1, Label::Lab);
+    }
     else to->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No plug-in instrument on this computer" : "No plug-in effect on this computer")
                       : "No plug-ins found on this computer yet", 1, Label::Lab);
     if (busy.empty() && fQuery.empty() && onScan) to->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
@@ -1114,6 +1120,7 @@ void BrowserDrawer::rebuild() {
   }
   fGrid->clearChildren();
   fCardsV.clear();
+  fScanLine = nullptr;
   if (gs.empty()) nothing(fGrid);
   otherKind(fGrid, !gs.empty());
   auto head = [this](View* to, const G& g) {
@@ -1211,6 +1218,13 @@ void BrowserDrawer::drag(const DeviceDef& d, const std::string& preset, int phas
   fHeld = phase == 1;
   onDrag(d, preset, phase, win);
   if (!fHeld && fRebuild) later();
+}
+
+void BrowserDrawer::scanMoved() {
+  if (fOnly != Plugins || !fCardsV.empty()) return;
+  const std::string now = fScanLine && scanText && fPlugV == Catalog::pluginsVersion() ? scanText() : "";
+  if (now.empty()) later();
+  else fScanLine->setText(now);  // the row stays, so its radar turns on
 }
 
 void BrowserDrawer::wake(double) {
@@ -1643,6 +1657,7 @@ void BrowserDrawer::rebuildList() {
   }
   if (!(deviceMode() && fOnly == Recents)) for (auto& g : S) order(g.items);
   fHint->clearChildren();
+  fScanLine = nullptr;
   if (deviceMode()) {
     if (S.empty()) nothing(fHint);
     otherKind(fHint, !S.empty());

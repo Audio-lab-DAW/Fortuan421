@@ -240,7 +240,12 @@ bool ArrHeaders::tick(double t) {
     }
   }
   fScrollT = t;
-  return place(t) || scrolls;
+  auto& M = fS->fMaking;
+  if (!M.id.empty() && M.run.step(t)) {
+    M.part = (float)std::clamp(fS->engine().bounceProgress(), 0.0, 1.0);
+    signChanged(M.id);
+  }
+  return place(t) || scrolls || !M.id.empty();
 }
 
 void ArrHeaders::dragEnd(bool keep) {
