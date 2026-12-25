@@ -112,7 +112,7 @@ add_library(fn_core STATIC
   frame/time_machine.cpp
   core/ui/materials.cpp
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/auto_colours.cpp song/notes.cpp song/clip_versions.cpp song/ses.cpp song/launcher.cpp song/engine.cpp song/measure.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_box.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/clip_groove.cpp arrange/track_drag.cpp arrange/many_tracks.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/silence.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
-  arrange/tools.cpp arrange/quick.cpp
+  arrange/tools.cpp arrange/mouse_tools.cpp arrange/quick.cpp
   arrange/master_pop.cpp arrange/metro_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/song_edge.cpp arrange/clip_look.cpp arrange/live_page.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
   song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
@@ -139,7 +139,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp
-  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_theme.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp frame/keyboard_pic.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
@@ -215,10 +215,10 @@ endif()
 target_link_libraries(fn_core PRIVATE fn_faad)
 # MIDI (stage 12): Core MIDI on Mac, WinMM on Windows, none elsewhere (tests use ctl::VirtualMidi)
 if(APPLE AND NOT EMSCRIPTEN)
-  target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp)
-  target_link_libraries(fn_core PUBLIC "-framework CoreMIDI" "-framework CoreFoundation")
+  target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp platform/mac/input_devices_mac.cpp)
+  target_link_libraries(fn_core PUBLIC "-framework CoreMIDI" "-framework CoreFoundation" "-framework IOKit" "-framework Carbon")
 elseif(WIN32)
-  target_sources(fn_core PRIVATE platform/win/midi_win.cpp)
+  target_sources(fn_core PRIVATE platform/win/midi_win.cpp platform/win/input_devices_win.cpp)
   target_link_libraries(fn_core PUBLIC winmm)
 else()
   target_sources(fn_core PRIVATE ctl/midi_none.cpp)
@@ -724,7 +724,7 @@ if(EMSCRIPTEN)
   target_link_options(fortuan_native PRIVATE
     "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/platform/web/shell.html"
     "--preload-file=${FN_FONT_DIR}@/fonts"
-    "-sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString"
+    "-sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,stringToNewUTF8"
     "-sEXPORTED_FUNCTIONS=_main,_fn_web_paste,_fn_web_drop,_fn_web_opened,_fn_web_resized,_fn_web_stats")
   # headless in Node: the same checks as on Linux, run on the WASM build (real files through NODERAWFS)
   target_link_options(fortuan_native_headless PRIVATE "-sNODERAWFS=1" "-sENVIRONMENT=node")

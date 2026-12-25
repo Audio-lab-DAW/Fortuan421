@@ -1174,7 +1174,7 @@ bool PrCanvas::scrollView(const ScrollEvent& e, SkPoint p) {
   return true;
 }
 
-bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
+bool PrCanvas::pressAll(const PointerEvent& e, SkPoint p) {
   if (!fR->several()) return press(e, p);
   if (e.kind == PointerEvent::Down) {
     if (e.button == 0 && (e.mods & kShift) && part >= 0 && p.y() < RUL0 && p.x() >= KEYW) { fR->joinClip(std::string(own().clipId)); return true; }  // its name: not this one any more
@@ -1278,7 +1278,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     if (e.button == 0) if (const int h = handleAt(p)) { fG = G::Stretch; fHand = h; return true; }
     int hit = noteAt(p);
     using T = PianoRoll::Tool;
-    const T tool = R->tool;
+    const T tool = R->toolNow();
     const bool prim = e.mods & (kPrimary | kCtrl), shift = e.mods & kShift, alt = e.mods & kAlt;
     fWasPlaced = fPlaced;
     fToggled = fWasSel = fPlaced = fCopy = fBoxSel = false;

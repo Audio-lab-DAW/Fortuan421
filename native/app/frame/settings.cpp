@@ -3,6 +3,8 @@
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_mouse.h"
+#include "frame/settings_keys.h"
 #include "frame/settings_theme.h"
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
@@ -703,6 +705,7 @@ class SettingsView : public Box {
   int sub() const { return fSub; }
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
   bool key(const KeyEvent& e) override {
+    if (fKeys && fKeys->key(e)) return true;  // a line of the Shortcuts page waits for its new keys, Esc too
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
     return false;
   }
@@ -740,7 +743,7 @@ class SettingsView : public Box {
     if (!r) {
       const SettingTab& t = settingsSchema()[fTab];
       const auto subs = settingSubPages(t.id);
-      if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting that matches, from all tabs. Clear the field to go back to the tabs");
+      if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting and every shortcut that matches, from all tabs. Clear the field to go back to the tabs");
       else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read what it does; right-click puts it back to the default"));
       return;
     }
@@ -752,8 +755,15 @@ class SettingsView : public Box {
     if (r->restart) sub += (sub.empty() ? "" : " · ") + std::string("from the next start");
     fInfo->set(std::move(name), std::move(sub), std::move(text));
   }
+  KeySay keySay() {  // the foot tells about a line of the list of shortcuts as it does about a row
+    return [this](const std::string& name, const std::string& sub, const std::string& text) {
+      if (name.empty()) point(nullptr, "");
+      else fInfo->set(name, sub, text);
+    };
+  }
   void fill() {
     View* c = fScroll->content();
+    fKeys = nullptr;
     c->clearChildren();
     c->gap(8);
     YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);  // clear of the scroll bar
@@ -786,6 +796,8 @@ class SettingsView : public Box {
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, line);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
+      else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") addMousePage(c, fPrefs);
+      else if (t.id == "keys" && (subs.empty() || subs[fSub] == "Keys")) fKeys = addKeysPage(c, fPrefs, line, keySay());
       else if (t.id == "look" && fSub == 0) addThemePage(c, fPrefs, line);
       else {
         // every other page: sections of rows, a small picture at the left of each row
@@ -798,7 +810,6 @@ class SettingsView : public Box {
       fTitle->setTab("search", "Search");
       fSubs->setHidden(true);
       auto hits = searchSettings(q);
-      if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
       // what was found looks as it does on its page: a section for each page it comes from, with the page's
       // name over it ("Look › On screen"), so the place to find it next time is learned on the way
       const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
@@ -815,6 +826,8 @@ class SettingsView : public Box {
         addStripSection(c, t->id, t->title + (sub < (int)subs.size() ? " › " + subs[sub] : ""), ids, fPrefs, line);
         i = j;
       }
+      fKeys = addKeyHits(c, q, keySay());  // the commands with a key that match: "split" finds Ctrl+E
+      if (hits.empty() && !fKeys) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
     }
     endCard();
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
@@ -887,6 +900,7 @@ class SettingsView : public Box {
   AxolotlCard* fArt = nullptr;  // the Fortuan card: a click opens About
   View *fSide = nullptr, *fCard = nullptr, *fSubs = nullptr;
   PageTitle* fTitle = nullptr;
+  KeyList* fKeys = nullptr;   // the list of shortcuts, while it is on the page
   SegRow* fSubRow = nullptr;  // the pages inside the tab, when it has more than one
   InfoLine* fInfo = nullptr;
   const SettingRow* fAbout = nullptr;  // the row the foot tells about

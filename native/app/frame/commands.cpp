@@ -121,7 +121,9 @@ std::vector<std::string> Registry::groups() const {
 
 std::string keyName(Key key) {
   if (key >= Key::Pad0 && key <= Key::Pad9) return std::string("Keypad ") + char('0' + (int(key) - int(Key::Pad0)));
+  if (key >= Key::F13 && key <= Key::F24) return "F" + std::to_string(13 + int(key) - int(Key::F13));
   switch (key) {
+    case Key::Iso: return "Key left of Z";
     case Key::F2: return "F2";
     case Key::F3: return "F3";
     case Key::F4: return "F4";
