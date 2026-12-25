@@ -15,7 +15,7 @@ using namespace pic;
 using namespace pic::fxc;
 
 namespace {
-constexpr float kWide = 292, kSunL = 22, kSunR = kWide - 22, kSunT = 16, kSunB = 78, kSandT = 84, kSandB = 172, kAmp = 60;
+constexpr float kWide = 292, kSunL = 22, kSunR = kWide - 22, kSunT = 23, kSunB = 78, kSandT = 84, kSandB = 172, kAmp = 60;
 constexpr int kBands = 48, kRows = 9;
 using Ridge = std::array<float, kBands>;  // 0 .. 1 from the lows to the highs
 
