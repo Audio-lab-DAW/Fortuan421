@@ -110,7 +110,7 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
 
 std::string ArrTimeline::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
-  if (!S || p.x() < xOf(0)) return {};  // left of the song: the loop dock
+  if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
   if (fS->range.on())
     if (const int part = fHand->boxPart(p)) {

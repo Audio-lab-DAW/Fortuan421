@@ -223,7 +223,7 @@ const std::vector<ArrTimeline::PhRow>& ArrTimeline::phRows() const {
 
 SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
-  if (!fS->fSong || fS->fSong->liveOn || dock.linesMove()) return a;
+  if (!fS->fSong || fS->fSong->liveOn) return a;
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
@@ -237,7 +237,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   song::Song* S = fS->fSong.get();
   const bool live = S->liveOn;
-  if (live) paintLivePlaying(c, x); else dock.paintOverlay(c);
+  if (live) paintLivePlaying(c, x);
   const ph::Look& L = fS->phLook;
   const ArrangeScreen::PhFx& F = fS->phFx;
   const ph::Now n = fS->phNow();

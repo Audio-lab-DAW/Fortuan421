@@ -325,6 +325,24 @@ drag them into the song that is open.
   app to the desktop.
 - Test: `fortuan_native_places_test` (whole app, pictures).
 
+### The Stash tab: clips kept out of the song (`arrange/stash_page.*`, `core/app_stash.cpp`, 25 Dec 2026)
+Ilja, 25 Dec: "let's remove the loop.doc button and let's have it inside of the browser like you suggested, and maybe give it a
+better name than parked." The name Stash and everything below is our choice.
+
+- Tab `Stash` (number 10), given with `setStashView` like the Files page, height -1 too. The data is the song's own:
+  `Song::shelf` (key `shelf`; an entry: `id`, `c` = the clip, `tk` = its track, `at` = the beat it stood at, `rep` = its repeats).
+  Clips parked by older versions have no `at`: they show, and "Put back where it was" is grey for them.
+- In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button in
+  the top row (held there it opens the Browser on the Stash; let go there works too). Several picked clips go together. While they
+  are over the Stash they wait at home (`ArrTimeline::carryOut`, `ArrangeScreen::onCarryOut`). Also "Stash" in a clip's menu, the
+  command `clip.stash`; both work with the Browser shut. A clip with its repeats is one entry. Locked clips stay.
+- Out: drag a clip onto a track of its kind, double-click or Enter (at the playhead), "Put back where it was". It leaves the Stash.
+  Shift = a copy, both ways, as in the arrangement. Each is one undo step.
+- A click plays it, again stops it: a sound through 421Thalamus's preview voice at its own speed (no warp, no clip effects), notes
+  on the instrument of its track. The tab ticks only while something sounds and repaints the strip its line crosses.
+- `drawClipLook` (arrange/clip_look.h) draws a clip as the arrangement does into any rectangle.
+- Test: `fortuan_native_stash_test` (whole app, pictures); `ngp2_test` hears it with the real engine.
+
 ### The Splice tab (`splice/`, `core/app_splice.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: "Let's build a splice integration in the same way that Ableton has ... Any user that uses Splice can just drag
 in samples." Ableton's panel was made by Splice with Ableton, and there is no public way to get it. The tab uses the

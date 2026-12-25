@@ -720,6 +720,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   browserFiles();
   browserSplice();
+  browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
@@ -1278,6 +1279,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserStash();
   dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
@@ -1761,24 +1763,6 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     double beat = fArr->cursor();
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(at);
-    if (d.ok && d.page >= 0) {  // onto the Live page: one after the other on its track
-      std::string err;
-      double pos = d.page;
-      int n = 0;
-      for (const std::string& p : paths) {
-        if (!fFiles2->placeAudioAt(p, d.track, pos, err, true)) continue;
-        ++n;
-        song::Song* S = fArr->song();
-        if (fArr->selTrack < 0 || fArr->selTrack >= (int)S->tracks.size()) continue;
-        d.track = fArr->selTrack;
-        double next = pos;
-        for (auto& c : S->livePageClips[S->tracks[(size_t)d.track].id]) if (std::fabs(c.start - pos) < 1e-9) next = std::max(next, c.start + c.len);
-        pos = next;
-        if (pos >= S->liveBeats()) { pos = d.page; d.track = -1; }  // the page is full there: the next file gets a new track
-      }
-      if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
-      if (!err.empty()) { fUi.notify("Could not place the audio: " + err, 3); return; }
-    }
     ui::ArrTimeline* tl = fArr->timeline();
     if (d.ok) { track = d.track; beat = d.beat; }
     else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {

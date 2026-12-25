@@ -1,4 +1,4 @@
-// Fortuan Native (task NUI stage 11): the Clips view (launcher grid), the loop dock beside the arrangement and the Live view.
+// Fortuan Native (task NUI stage 11): the Clips view (launcher grid), and the Live view.
 // All three read the song's launcher data (Song::ses) and the Launcher's state; nothing here owns a timer or loop: the arrange
 // screen's frame tick hands them the heard beat, and each invalidates only the small strips that moved (a progress line).
 #pragma once
@@ -45,7 +45,6 @@ struct ClipsHost {
   virtual bool hArmed(const std::string& track) = 0;  // its record button is on
   virtual void hArm(const std::string& track, bool on) = 0;
   virtual SlotRec& hSlotRec() = 0;
-  virtual void hShowInDock(const std::string& track, const std::string& scene) = 0;  // the slot beside the song
   virtual void hShowInClips(const std::string& track, const std::string& scene) = 0;
   // sound for a slot (the app's recorder): start answers when the input runs, stop hands over the take
   virtual bool hSoundStart(const std::string& track, std::function<void(bool ok)> started) = 0;

@@ -24,7 +24,7 @@
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
-#include "arrange/loop_dock.h"
+#include "arrange/song_edge.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
 #include "arrange/visualizer.h"
@@ -1020,23 +1020,21 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> clipItems(const std::string& clipId);  // the entries of a clip's right-click menu
   Button* recButton() const { return fRecBtn; }
 
-  // ---- stage 11: Clips view, loop dock, Live view, Latency
+  // ---- stage 11: Clips view, Live view, Latency
   enum class Mode { Arrangement, Clips, Live };
   void setMode(Mode m);
   std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
-  void setDock(bool on);                        // the button: the song remembers it
-  void slideDock(bool on);                         // the same by hand (the Dock button, the menus): in one movement
-  bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
-  bool dockOpen() const { return fDockOpen; }  // its button is on; off = no scroll or drag brings it back
-  void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
+  void setGridAfter(const std::string& id);     // the grid after the song's end
   std::function<void(const char* key, const std::string& value)> onPref;  // set by AppCore: writes a setting
   void toSlot(const std::string& clipId);   // copy a song clip into the Clips view (first free scene of its track)
   void toLive(const std::string& clipId);   // copy it (or the selected clips) onto the Live page
-  void toDock(const std::string& clipId);   // park a copy in the loop dock
+  // clips in the hand carried out of the tracks, to the Browser's Stash (core/app_stash.cpp): phase 1 they move, 2 let go, 3 given
+  // up; win = the pointer in window points. true = what lies there takes them, so they wait at home (2: it has taken them)
+  std::function<bool(const std::vector<std::string>& ids, int phase, SkPoint win, bool copy)> onCarryOut;
   song::Launcher& launcher() { return fLaunch; }
   ClipsView* clipsView() const { return fClipsV; }
-  LoopDock* dock() const;
+  SongEdge* edge() const;
   // a launcher clip in the hand, in window points; false = the song does not lie free under the pointer
   bool carrySlot(int track, const std::string& scene, SkPoint win);
   bool dropSlot(SkPoint win);
@@ -1080,7 +1078,6 @@ class ArrangeScreen : public View, public ClipsHost {
   bool hArmed(const std::string& track) override { return armed(track); }
   void hArm(const std::string& track, bool on) override { arm(track, on); }
   SlotRec& hSlotRec() override { return fSlotRec; }
-  void hShowInDock(const std::string& track, const std::string& scene) override;
   void hShowInClips(const std::string& track, const std::string& scene) override;
   bool hSoundStart(const std::string& track, std::function<void(bool)> started) override;
   void hSoundStop(std::function<void(SlotSound&&)> done) override;
@@ -1181,9 +1178,7 @@ class ArrangeScreen : public View, public ClipsHost {
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;
   void clipOnly();
-  void openDock(bool on);
   Mode fMode = Mode::Arrangement;
-  bool fDockOn = false, fDockOpen = false;
   bool fRoam = false;      // the next viewChanged may go further left than the view was
   double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
   bool fRoamY = false;                  // the next viewChanged() leaves the tracks where a zoom has put them
@@ -1214,7 +1209,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
   SlotRec fSlotRec{this};
-  Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
+  Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fLatBtn = nullptr;
   void layoutMode();
   // the Live page in the timeline (live_page.cpp)
   void syncLive();     // the tracks hold the page's clips exactly while Live is shown
@@ -1367,8 +1362,6 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
-  void stepDockSlide(double t);
-  struct { bool on = false, open = false; double from = 0, to = 0, t0 = -1; } fDockSlide;
   std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
@@ -1380,7 +1373,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
   struct { bool wait = false, want = false, over = false; double since = -1; int layers = 0; } fShelfAt;
-  bool fShelfTab = false;       // Settings: Loop dock, Spectrum and Low latency live in the second row, not on the bar
+  bool fShelfTab = false;       // Settings: Spectrum and Low latency live in the second row, not on the bar
   bool fChipsFolded = false;    // a narrow window sent them there
   std::function<void()> fChips;  // puts them where they belong now
   ArrMapPanel* fMap = nullptr;
@@ -1490,7 +1483,7 @@ class ArrTimeline : public View {
   std::string emptyHint;  // the line an empty song shows now
   int picturesBuilt = 0, clipsDrawn = 0, warpMarks = 0;  // counted for the checks
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
-  LoopDock dock;                  // the space outside the song (loop_dock.h)
+  SongEdge edge;                  // the space outside the song (song_edge.h)
   // an audio clip's waveform in clip beats x 0..1, recorded once
   sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false);
   // a clip's notes (note_art.h) from (x, y) on, ppb points a beat, h points tall; noteH: the tallest note, for the height the mesh is
@@ -1635,6 +1628,8 @@ class ArrTimeline : public View {
   double warpMarkerAt(const song::Clip& c, const ArrHit& h, float x) const;
   int fLaneTrack = -1, fLaneIdx = -1;      // the take lane under the press
   bool fMoved = false, fCopy = false, fCopied = false;
+  bool carryOut(int phase, SkPoint p);  // see ArrangeScreen::onCarryOut
+  bool fOut = false;                    // the clips in the hand are over a place that takes them
   bool fLink = false;                       // task NGP7: Shift+Cmd/Ctrl-drag = linked copies
   bool fPickBehind = false;                 // with Alt, or on a sound: shown behind the notes instead
   std::string fTabPick;                     // Shift on a clip beside the note window: its tab, on release
@@ -1703,7 +1698,7 @@ class ArrTimeline : public View {
   bool fCurveIn = false;
 };
 
-inline LoopDock* ArrangeScreen::dock() const { return &fTimeline->dock; }
+inline SongEdge* ArrangeScreen::edge() const { return &fTimeline->edge; }
 
 // a track's picture (folder, drum, wave, keys ...) as in the track list; also on the Mixer's channels. line = stroke width
 void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, float line = 1.4f);

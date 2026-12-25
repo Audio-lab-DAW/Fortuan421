@@ -355,8 +355,7 @@ void AppCore::wireSettings() {
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
-    fArr->setGridStyle(false, p.text("arrange.gridAfter"));
-    fArr->setGridStyle(true, p.text("arrange.gridDock"));
+    fArr->setGridAfter(p.text("arrange.gridAfter"));
   };
   if (const std::string b = p.text("clips.recordBars"); !b.empty()) fArr->hSlotRec().bars = std::clamp(std::atoi(b.c_str()), 0, 8);
   fArr->hSlotRec().overdub = p.text("clips.overdub") == "on";

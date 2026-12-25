@@ -237,45 +237,46 @@ linked engine and checks the scene plays the render.
 ## The live parts are put away for now (Ilja, 25 Dec 2026)
 
 Ilja: "Remove the arrange clips and live switch on the top left ... And also for now, remove the loop dock. We will rethink
-that as well." The live section is being designed anew, so the parts are hidden, not deleted. One switch does it:
+that as well." The live section is being designed anew, so the views are hidden, not deleted. The loop dock and the clip dock
+are gone for good since then (Ilja, 25 Dec: "remove the loop.doc button and let's have it inside of the browser"): clips kept
+out of the song are in the Browser's Stash tab (devices.md, "The Stash tab"). One switch hides the rest:
 `fn::liveParts` in `native/app/core/live_parts.h`, false for now. While it is false:
 
-- No Arrange / Clips / Live switch over the ruler and no loop dock button beside the Browser. Customise the buttons does not
+- No Arrange / Clips / Live switch over the ruler. Customise the buttons does not
   offer them, and its row "Over the time ruler" is gone with them.
-- `ArrangeScreen::setMode` keeps the arrangement, and `setDock`, `openDock` and `slideDock` keep the dock shut. So a saved
+- `ArrangeScreen::setMode` keeps the arrangement. So a saved
   screen that was made in Clips or Live, or a call from anywhere else, cannot lead there.
 - The commands `view.clips`, `view.live`, `ses.panel`, `ses.record`, `ses.fromSections`, `ses.capture` and `ses.layOut` are
   not made (no key, not in the palette, not in the list of keys). Tab is free. `view.arrangement`, `ses.back` (F10) and
   `ses.stopAll` stay: a Push or a grid controller can still start clips, and these are the way back.
 - The menu bar has no Clips View, Live View or Clip Launcher submenu (`barLines()` in core/menu_bar.cpp leaves them out), a
-  clip's menu has no Copy to Live, Copy to the Clips view or Park in the loop dock, and Settings has no "Stage in the Live
-  view" and no "Grid in the loop dock". The About window marks the Clip view as coming soon.
-- A song keeps its scenes, its loops in the dock, its Live pages and its note whether the dock was open. It opens in the
-  arrangement with the dock shut, and saving it changes none of that.
+  clip's menu has no Copy to Live, or Copy to the Clips view, and Settings has no "Stage in the Live view". The About window marks the Clip view as coming soon.
+- A song keeps its scenes, its docked loops (scenes with the flag `dock`), its Live pages and its note whether the dock was open. It opens in the
+  arrangement, and saving it changes none of that.
 - Not touched: the Push's and the grid controllers' Session mode, and the DAWproject import of launcher clips.
 
 To bring them back, set `liveParts` to true: nothing else was changed. The buttons, the commands, the menu bar and the
 Settings rows read it once while they are made, so a test of these parts sets it first thing in `main()` (clips, theme,
 ngp3, ngp7) or holds a `fn::WithLiveParts` around the lines that need it. `fortuan_native_bar_test --live-parts 1` runs the
-checks of the switch and of the dock's button; without it, bar_test checks that every way in is shut.
+checks of the switch; without it, bar_test checks that every way in is shut.
 
-Everything below about the Clips view, the loop dock, the Live view and the switch describes those parts as they are in the
+Everything below about the Clips view, the Live view and the switch describes those parts as they are in the
 code, behind that switch.
 
-## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
+## Stage 11: Clips view, Live view, Latency (task NUI11)
 
-- Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view, the loop dock and Push all show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
+- Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view and Push show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
 - Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back, follow actions, launch modes (Trigger / Toggle / Hold), legato, own quantise. Each launch sends the whole plan of the track (what plays now up to the launch point, then the launched clip) with `Engine::launch` = the 'clips' command, which waits for the beat; a newer plan replaces a waiting one. Note and audio slots. When the engine answers `reload` the screen reloads and the launches are sent again.
-- One menu (clips/slot_menu.{h,cpp}): `slotRules` = click, start, quantise, after it has played, by chance, length; the Clips view and the dock both use it, so a new rule goes there once. `slotToLive` / `Song::slotsToLive` copies a slot or a scene onto the current Live page, repeated to its end; "Make a scene of this page" goes the other way. "Show in the loop dock" and "Show in the Clips view" jump between the two.
+- One menu (clips/slot_menu.{h,cpp}): `slotRules` = click, start, quantise, after it has played, by chance, length. `slotToLive` / `Song::slotsToLive` copies a slot or a scene onto the current Live page, repeated to its end; "Make a scene of this page" goes the other way.
 - Time signatures: launch points, follow actions, take lengths, Live pages and length menus use `Song::barBeats()` / `SigMap`, never 4.
 - Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid + clip box; select, drag, keyboard, menus, scenes from sections, Capture, Record to song). A double-click on a slot opens its notes in the piano roll.
 - Record into slots (clips/slot_rec.{h,cpp}): a click on the red dot of an empty slot (its track armed) plays an empty clip there from the next launch point; what comes through `ArrangeScreen::noteTap` lands in it. Record: Open / 1 / 2 / 4 / 8 bars; the notes are written 0.15 s before the end, so the next pass starts with them. Overdub adds notes to the clip an armed track plays. Tests feed `midiwin::hub().onNote`. Sound (an armed audio track, files/slot_sound.cpp): the app's recorder runs from the click on; the take is cut from the launch point (which passes of the song's loop count, see `SlotRec::take`), gets 2 ms fades, becomes an audio slot and plays on in phase (`Launcher::launchAt`). A second click ends an Open take at the next bar line; before it begins it drops the take.
-- Loop dock and clip dock (native/app/arrange/loop_dock.{h,cpp}): no view of its own, it is part of `ArrTimeline`. The loops lie at negative beats left of the song start at their real length (longer than 16 bars: folded, with a tag that says the real length), the clip dock (`Song::shelf`, parked clips) above the first track (folded from 8 bars). Click = launch / hand back, drag = move between song, loop dock and clip dock (one undo step), a track with more loops than fit shows the playing ones, the docked ones and the first others, and "+N" (a click opens the Clips view), double-click a parked clip = listen, right-click = menus, ruler = play all, record dot, 1 2 4 8 bars. Looping envelopes (arrange/dock_env.cpp, song/env_loop.cpp): `clip.envLoop[key]` = an envelope's own length in beats, drawn as a strip under the loop; the engine gets every repeat with its own part written out as plain dots, and so does a copy laid into the song. The lines over playing loops are drawn in the timeline's overlay, so a frame of play repaints nothing.
-- Live (song/live.cpp, arrange/live_page.cpp, `LiveView` = its bar): pages of 1 to 64 bars with their own clips, `S.live` as the web app kept it. While Live is shown the tracks hold the page's clips (`Song::showLive`, a change without an undo step) and the song's wait in `live.song`, so every tool of the arrangement edits the page; `ArrangeScreen::syncLive` puts the right set in place after undo or a restore. `Song::sceneFrom` cuts what plays at the page end. 8 pads per track are drawn under the clips, the playing pads in the timeline's overlay. A new length or page waits for the pass end while playing. "Copy to Live" is in the clip menu. Beside the song (arrange/dock_page.cpp) the space left of bar 1 shows the current page at its own zoom, or the loops (`LoopDock::page`, in the dock's menu): drag a clip on the page, to the song or from it (copies), double-click opens Live.
-- Grids outside the song: Settings `arrange.gridDock` (left of the start) and `arrange.gridAfter` (after the end), also in the Grid menu.
-- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
+- The loop dock and the clip dock are gone (25 Dec 2026). A song keeps the loops it has in the dock: slots of a scene with the flag `dock`, which the Push and the grid controllers can still start. Looping envelopes (song/env_loop.cpp): `clip.envLoop[key]` = an envelope's own length in beats; the engine gets every repeat with its own part written out as plain dots, and so does a copy laid into the song. What is left at the song start is `SongEdge` (arrange/song_edge.{h,cpp}): the notch that lights while a track plays a launched clip (a click hands the track back to the song), the grid after the song's end, and a clip dragged in from the small Push window.
+- Live (song/live.cpp, arrange/live_page.cpp, `LiveView` = its bar): pages of 1 to 64 bars with their own clips, `S.live` as the web app kept it. While Live is shown the tracks hold the page's clips (`Song::showLive`, a change without an undo step) and the song's wait in `live.song`, so every tool of the arrangement edits the page; `ArrangeScreen::syncLive` puts the right set in place after undo or a restore. `Song::sceneFrom` cuts what plays at the page end. 8 pads per track are drawn under the clips, the playing pads in the timeline's overlay. A new length or page waits for the pass end while playing. "Copy to Live" is in the clip menu.
+- The grid after the song's end: Settings `arrange.gridAfter`.
+- Arrange screen: Arrangement / Clips / Live buttons + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
 - Test: `fortuan_native_clips_test` (ctest clips) with real pointer events and a recording engine; `fortuan_native_play_test` launches a note slot and an audio slot in the real engine.
-- Not done (later): scene tempo; devices on clips inside slots; editing an audio slot in place (place it in the song); a scene made of a Live page holds one sound per audio track; loops longer than 16 x 4 beats fold in the dock whatever the time signature.
+- Not done (later): scene tempo; devices on clips inside slots; editing an audio slot in place (place it in the song); a scene made of a Live page holds one sound per audio track.
 
 ## The web app's frame (task WLP stream 1, 21 Dec 2026)
 
@@ -296,8 +297,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
   bar, nor on the top bar and the tools over the tracks (23 Dec): `WebButton::lit` is off unless a window sets it; a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
   - **Views**: Arrange / Clips / Live is a switch of three, one is always on and solid blue; a second click on Clips or Live goes back to
-    the arrangement. The loop dock and the Map are switches beside it. The dock opens only by its own switch
-    (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.
+    the arrangement. The Map is a switch beside it.
   - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
     section before it. Right-click = loop a section.
   - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
@@ -571,10 +571,9 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
 
 - To the right the view moves freely at every zoom: `ArrangeScreen::viewChanged` only stops it `kPastEnd` (10,000 bars) after the
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
-- To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
+- To the left there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
-  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only its button, a menu or a command opens the loop dock
-  (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there: a press moves the view.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 
@@ -595,7 +594,7 @@ no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the
   space around the song. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
   or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
   may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
-  editor is open in a clip, and not before bar 1 while the loop dock is open.
+  editor is open in a clip.
 - `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
   takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
   they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.
@@ -742,12 +741,6 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- (Put away for now with the dock, see "The live parts are put away for now".) **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
-  as quiet as Undo, blue while the dock is in view. The same click opens and closes the dock, wherever the song and the
-  tracks are scrolled to. Nothing of it lies on the tracks. Before that it was a word on the transport bar and then a grip
-  at the tracks' left edge; both were too much in the way for Ilja, so do not bring them back. The dock is a place left of
-  bar 1, so the view glides there in a fifth of a second (`slideDock`, `stepDockSlide`; fewer animations: no glide). The
-  dock's own right-click menu has "Close the loop dock". Scrolling never opens it.
 - **The Spectrum's button** (`MapCorner`; Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to find and
   click"): 26 x 20 in the Map's lower left corner, away from the Map's tab and the playhead. Faint at rest, clear while the
   pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the

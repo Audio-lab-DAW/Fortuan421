@@ -498,7 +498,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std
   hEngineLoop(true, c.start, c.start + c.len);
   fLoopBtn->setOn(true);
   fRuler->invalidate();
-  if (!fDockOpen) roam();  // a clip at the song's start: room for the keys beside it
+  roam();  // a clip at the song's start: room for the keys beside it
   viewChanged();
   picGo(t, c.start, c.len, from, true);
 }
@@ -790,12 +790,6 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
   loud.reset();
-  dock()->page = !fSong->ses.anyDock() || !fSong->livePageClips.empty();
-  // a song with loops opens with them in view, unless the dock was switched off in it
-  fDockOpen = false;
-  fDockSlide.on = false;
-  fDockBtn->setOn(false);
-  if (fSong->ses.anyDock() && fSong->viewValue("dock").num() >= 0) openDock(true);
   fOrbit->beat(0, fSong.get());
   analysers.songChanged();
   viz.songChanged();
@@ -854,7 +848,6 @@ void ArrangeScreen::songChanged(bool reload) {
   fOverview->drop();
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not
   fClipsV->refresh();
-  dock()->dataChanged();
   fLive->refresh();
   if (fPiano) fPiano->songChanged();
   updateChordRow();
@@ -934,18 +927,16 @@ void ArrangeScreen::viewChanged() {
   ++phEpoch;
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
   // to the right the view goes on freely, at every zoom: the song's end is no wall (Ilja, 22 Dec 2026)
-  // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
-  // While the dock is closed there is empty space before bar 1 (Ilja, 23 Dec 2026): a hand moves the view there until the song's
+  // before bar 1 there is empty space (Ilja, 23 Dec 2026): a hand moves the view there until the song's
   // start is near the right edge; what places the view by itself stops at bar 1, as before.
   double lo = 0;
   if (fSong && !fSong->liveOn) {
     const double farLeft = -0.9 * timelineWidth() / fV.ppb;
     lo = std::max(farLeft, fRoam ? farLeft : std::min(0.0, fRoamX0));
-    if (fDockOpen) lo = std::min(lo, dock()->minBeat());
   }
   // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026); scrolling
   // takes that space back but adds none
-  const float viewH = fTimeline->frame().height(), top = fSong ? -dock()->topRoom() : 0.f;
+  const float viewH = fTimeline->frame().height(), top = 0;
   float loY = std::min(top, fRoamLo), hiY = std::max(maxY, fRoamHi);
   if (fRoamY && !(fSong && fSong->liveOn)) {
     loY = std::min(top, -0.9f * viewH);
@@ -962,8 +953,6 @@ void ArrangeScreen::viewChanged() {
   modesScroll();
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
-  fDockOn = fDockOpen && fV.x0 < -1e-6;
-  fDockBtn->setOn(fDockOn);  // lit while the dock is in view: a click always does what is seen
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
@@ -1060,9 +1049,8 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fLiveFit = false;
   fV.x0 = beat - fx * w / p;
   // the point under the pointer stays there, whatever is around it: nothing slides to the song's start or the first track
-  // (Ilja, 23 Dec 2026). Only the open loop dock, which lies before bar 1, stays out of the way,
-  // and an editor open in a clip keeps to the song
-  if ((fDockOpen || !over) && inSong) fV.x0 = std::max(0.0, fV.x0);
+  // (Ilja, 23 Dec 2026). Only an editor open in a clip keeps to the song
+  if (!over && inSong) fV.x0 = std::max(0.0, fV.x0);
   else roam();
   if (tall && !collapsed) {
     tallFrom(p0);
@@ -1446,7 +1434,6 @@ bool ArrangeScreen::tick(double now) {
   stepMapPeek(now);
   stepMapSlide(now);
   stepShelf(now);
-  stepDockSlide(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1496,7 +1483,6 @@ bool ArrangeScreen::tick(double now) {
     if (!pl && fLaunch.transport) fLaunch.stopped(b);
     fOrbit->beat(b, fSong.get());
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
-    if (fDockOn) dock()->present();
     if (fMode == Mode::Live) fLive->beatTo(b, pl);
     updateLiveValues(b, numbers);
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
@@ -1591,11 +1577,10 @@ bool ArrangeScreen::tick(double now) {
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
   fWasPlaying = pl;
   const bool quick = quickTick(now);
-  const bool hearing = dock()->tick(now);  // a parked clip being listened to
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
-  if (pl || now < fListenUntil || fStarting || quick || wasLoading || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
+  if (pl || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
     if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); }
     else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
@@ -1605,7 +1590,6 @@ bool ArrangeScreen::tick(double now) {
   }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   if (fPeek.slide) return true;   // the Map slides in: a sixth of a second
-  if (fDockSlide.on) return true;  // the loop dock comes or goes: a fifth of a second
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
@@ -2042,7 +2026,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(pageC(SkColorSetARGB(28, 217, 83, 79))));
       for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
     }
-    dock.paintGrid(c, x);  // the song's grid and what lies outside the song
+    edge.paintGrid(c, x);  // the song's grid and what lies outside the song
   };
   overRows(clip);
   if (!S) {
@@ -2114,7 +2098,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     }
     if (gone) S->tracks[i].lanes.swap(leaving->second);
   }
-  if (S->liveOn) paintLiveEnd(c, x); else dock.paint(c, x);
+  if (S->liveOn) paintLiveEnd(c, x); else edge.paint(c, x);
   // the Master lane, under the add-track row
   {
     const float my = fS->masterTop() - v.y0 + ArrangeScreen::kAddH, mh = v.masterH - ArrangeScreen::kAddH;
@@ -2182,7 +2166,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
   fHand->drawOver(c, x);
   if (fS->autoEd) fS->autoEd->paintLane(c, x);
-  dock.paintOver(c, x);
+  edge.paintOver(c, x);
   if (fS->range.on() || !fS->more.empty()) paintRange(c, x);
   if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
     c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), area().height()), fillP(withAlpha(x.th.accent, 0.10f)));
@@ -2439,7 +2423,6 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
   SkRect clip = c->getLocalClipBounds();
   const double b0 = v.x0 + clip.left() / v.ppb - 1, b1 = v.x0 + clip.right() / v.ppb + 1;
-  const float songX = xOf(0);
   // the loop band
   float lx1 = 0, lx2 = 0;
   bool lOn = false;
@@ -2448,7 +2431,6 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
   const bool on = hasLoop && lOn;
   auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, light and dark equally wide (Ilja, 23 Dec)
-    if (fS->dockOpen()) xa = std::max(xa, songX);  // the dock's own buttons and numbers stand there
     if (xb <= xa) return;
     double st = 1;
     while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
@@ -2574,7 +2556,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
       c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
     }
-  if (fS->fSong) fS->dock()->paintRuler(c, x);
+  if (fS->fSong) fS->edge()->paintRuler(c, x);
   c->restore();
   c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
 }
