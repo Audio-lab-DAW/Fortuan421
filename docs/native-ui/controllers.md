@@ -132,3 +132,16 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 
 ## Not done yet
 - Tried on a virtual Push and controller only, not on a real one. Linux ALSA MIDI, and loop length pads.
+
+## Switching a Push on while Fortuan is open (25 Dec 2026)
+- macOS shows a device's ports one by one, and its name may come later. `Hub::scan` remembers for each device which output and which
+  kind its surface was started with (`startedOut`, `startedAs`) and starts it again when either changes. Before, a Push whose input
+  came first was started without an output and stayed dark.
+- A Push that is still starting can miss what it is sent: everything is said again after 1, 3 and 6 seconds (`Surface::sayAgain`).
+- `controllers.log` in the settings folder (at most 64 KB): the ports, and what each device was started as. Look there first.
+- Settings > `midi.pushWindow` (on): the Push window opens when a Push is switched on while Fortuan runs, not when Fortuan starts with one.
+- **The picked item** in a list or a menu on the display is a lit bar over its cells, as in the old app (`p1::selBar`); `Push1::lcd()`
+  still tells it as an arrow. While an add list is open only its opener, Select and the arrows that work are lit.
+- **The Push window** has four pages, Arpeggiator, Scales, Chords and Chord Match, which follow the Push and switch it (`Push1::showTab`).
+  Pull or scroll on the drawn display to turn the knob above it.
+- Closing the Mixer in the app takes the Push out of its Mixer mode.
