@@ -255,6 +255,8 @@ std::vector<SettingTab> build() {
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
     C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
+    H("Loop"),
+    C("arrange.loopColor", "Loop colour", "yellow", {"yellow|Yellow", "grey|Light grey", "blue|Bright blue"}, "The loop in the ruler and its lines through the tracks, the loop button, and the playhead inside the loop", "loop cycle color yellow blue grey gray"),
     H("Following the playhead"),
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
@@ -278,7 +280,7 @@ std::vector<SettingTab> build() {
     H("The playhead shows"),
     T("arrange.phPlayLook", "Stopped or playing", true, "Quieter while the song stands, full while it plays", "playhead state"),
     T("arrange.phRecLook", "Recording", true, "Red while a take runs, with a red strip in the ruler over what is recorded", "playhead record red"),
-    T("arrange.phLoopLook", "Loop", true, "Yellow inside the loop. The marker shows up at the loop's start just before the jump back", "playhead loop cycle ghost"),
+    T("arrange.phLoopLook", "Loop", true, "In the loop's colour inside the loop. The marker shows up at the loop's start just before the jump back", "playhead loop cycle ghost"),
     T("arrange.phStartMark", "Start mark", true, "A small mark where Play starts from", "playhead start position return"),
     T("arrange.phCountIn", "Count-in on the playhead", true, "The beats of the count-in over the marker; the line is dashed until the song starts", "playhead pre-roll"),
     T("arrange.phOffscreen", "Pointer when it is out of sight", true, "At the ruler's edge: which way and how far. A click shows the playhead", "playhead off-screen"),

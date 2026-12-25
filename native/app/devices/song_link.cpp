@@ -76,7 +76,22 @@ std::vector<RemotePage> remotesOf(const Value& rc) {
   return out;
 }
 
-Value withRemotes(const Value& o, const DeviceState& s) {
+// the dials held to a note length (note_lengths.h): {"time": 0.5}, in beats
+std::map<std::string, double> lengthsOf(const Value& nl) {
+  std::map<std::string, double> out;
+  if (const fm::ObjRep* r = nl.obj())
+    for (uint32_t i = 0; i < r->size(); ++i) if (r->valAt(i).isNum() && r->valAt(i).num() > 0) out[fm::keyText(r->keyAt(i))] = r->valAt(i).num();
+  return out;
+}
+Value withLengths(const Value& o, const DeviceState& s) {
+  if (s.nl.empty()) return o.isObj() && o.find("noteLen") ? fm::objWithout(o, fm::key("noteLen")) : o;
+  fm::ObjBuilder b;
+  for (auto& [k, v] : s.nl) b.set(fm::key(k), Value::num(v));
+  return fm::objWith(o, fm::key("noteLen"), b.build());
+}
+
+Value withRemotes(const Value& from, const DeviceState& s) {
+  const Value o = withLengths(from, s);
   if (s.rc.empty()) return o;
   std::vector<Value> pages;
   for (auto& g : s.rc) {
@@ -215,6 +230,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
           if (q.size() >= 2) s.curves[k] = std::move(q);
         }
       s.rc = remotesOf(I.get("rc"));
+      s.nl = lengthsOf(I.get("noteLen"));
       out.push_back(std::move(s));
     }
   }
@@ -257,6 +273,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
       s.v["kv"] = 1;
     }
     s.rc = remotesOf(f.get("rc"));
+    s.nl = lengthsOf(f.get("noteLen"));
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
       for (size_t j = 0; j < s.steps.size(); ++j) {
         Value x = S.at(j % S.size());
@@ -330,7 +347,7 @@ Value instValue(const Value& old, const DeviceState& st) {
 // what "Set B" keeps: every setting of the sound, without Morph itself, the loudness beside it and the sample
 Value stateB(const DeviceState& st) {
   Value o = instValue(Value(), st);
-  for (const char* k : {"preset", "ipk", "b", "morph", "gain", "buf", "sname", "abd"}) o = fm::objWithout(o, fm::key(k));
+  for (const char* k : {"preset", "ipk", "b", "morph", "gain", "buf", "sname", "abd", "noteLen"}) o = fm::objWithout(o, fm::key(k));
   return o;
 }
 

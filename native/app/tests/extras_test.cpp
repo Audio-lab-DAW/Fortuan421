@@ -19,6 +19,8 @@
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include "core/ui/widgets.h"
+#include "devices/inst_pics.h"
+#include "devices/note_lengths.h"
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
 #include "mixer/cables.h"
@@ -173,6 +175,8 @@ void seed(const std::string& json, const std::string& file) {
   fm::json::read(json, v, err);
   check(s.openValue(v, "Extras") && s.save(file, err), "the test song saves " + err);
 }
+
+#include "note_length_checks.h"
 
 // Step FX and Tape Stop: their steps are clicked on the picture and go to the song (p.steps, what the engines play)
 void testFxSteps(const std::string& out) {
@@ -1940,6 +1944,7 @@ int main(int argc, char** argv) {
     testShaperCurve(out);
     testPicTools(out);
     testFxSteps(out);
+    testNoteLengths(out);
     testChordKeys(out);
     testKeystone(out);
     testVolumeShaper(out);
@@ -3004,6 +3009,7 @@ int main(int argc, char** argv) {
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testPicTools(out);
   if (gEngine <= 0) testFxSteps(out);
+  if (gEngine <= 0) testNoteLengths(out);
   if (gEngine <= 0) testChordKeys(out);
   if (gEngine <= 0) testKeystone(out);
   if (gEngine <= 0) testVolumeShaper(out);

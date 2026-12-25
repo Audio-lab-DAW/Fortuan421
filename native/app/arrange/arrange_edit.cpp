@@ -2986,19 +2986,19 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     fS->scrubStart(std::max(0.0, fS->fV.x0 + p.x() / fS->fV.ppb));
     return true;
   }
-  if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
+  if (phPointer(e, p)) { if (fHand.d == LoopHand::D::None) glowAt(0); return true; }  // the quick actions beside the marker, the pointer to a playhead out of sight
   if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);
   const float phx = float((fS->fBeat - v.x0) * v.ppb);
   const LoopSpan L = loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
-  if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop handles light up
-    const int h = LoopHand::edgeAt(L, p.x());
-    if (h != fHover) { fHover = h; invalidate(); }
+  auto loopAt = [&](const LoopSpan& s) { const int end = LoopHand::edgeAt(s, p.x()); return end ? end : p.y() < kRowA + 2 && LoopHand::inBand(s, p.x()) ? 3 : 0; };
+  if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop's ends light up
+    glowAt(std::fabs(p.x() - phx) < 6 ? 0 : loopAt(L));
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { if (fHover) { fHover = 0; invalidate(); } return false; }
+  if (e.kind == PointerEvent::Leave) { glowAt(fHand.hot()); return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
@@ -3023,6 +3023,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (onPh) { fPhDrag = true; fS->grabPlayhead(b, free); return true; }
     fY0 = p.y(); fPpb0 = v.ppb; fZoom = false;
     fHand.down(L, p.x(), b, p.y() < kRowA + 2, true);
+    glowAt(fHand.hot());
     return true;
   }
   if (fPhDrag) {
@@ -3049,11 +3050,13 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     fHand.drag(fS, p.x(), v.ppb, b, [&](double at) { return fS->snapBeat(at, free); }, std::max(fS->snapStep(), 1 / 16.0));
+    glowAt(fHand.hot());
     return true;
   }
   if (e.kind == PointerEvent::Up) {
     if (fZoom) { fZoom = false; return true; }
     if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
+    glowAt(hovered() ? loopAt(loopSpan(fS, v.x0, v.ppb)) : 0);
     return true;
   }
   return false;
