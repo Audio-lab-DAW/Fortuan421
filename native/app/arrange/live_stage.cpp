@@ -9,6 +9,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/loop_hand.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 
@@ -106,7 +107,7 @@ void StageHead::paintOverlay(SkCanvas* c, const Ctx&) {
   if (!L.on() || z <= a) return;
   const SkRect q = line();
   const float to = LinePos::snap(this, q.left() + float(std::clamp((fS->beatNow() - a) / (z - a), 0.0, 1.0)) * q.width());
-  c->drawRect(SkRect::MakeLTRB(q.left(), q.top(), to, q.bottom()), fillP(ArrRuler::kLoop));
+  c->drawRect(SkRect::MakeLTRB(q.left(), q.top(), to, q.bottom()), fillP(loopCol()));
 }
 
 void StageHead::beatTo(double beat) {
@@ -180,7 +181,7 @@ void StageParts::paint(SkCanvas* c, const Ctx& x) {
     textAt(c, x, cutTo(x, s.name, big, room - (q.height() < 70 ? kw : 0)), q.left() + 15, base, big, th.ink, false, now || wait);
     if (two) textAt(c, x, cutTo(x, partSays(fS, s), 13, room), q.left() + 15, base + 20, 13, wait ? th.accent : now ? th.ink : th.lab);
     c->restore();
-    if (now) rim(c, q, lineP(ArrRuler::kLoop, 3), 3);
+    if (now) rim(c, q, lineP(loopCol(), 3), 3);
     else if (wait) rim(c, q, partDashes(th.accent, 3), 3);
     else if (s.side) rim(c, q, partDashes(withAlpha(th.ink, 0.45f), 1), 1);
   }
