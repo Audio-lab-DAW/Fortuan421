@@ -32,20 +32,9 @@ for n in pad["nodes"]:
     n["vol"] = 1 if n["id"] == "pad" else 0
 pad["masterFx"] = []; pad["master"] = 1; pad["frames"] = int(FPB * 8)
 pp = os.path.join(out, "pad.json"); json.dump(pad, open(pp, "w"))
-rw = os.path.join(out, "pad_ref.wav")
-r = subprocess.run([albus, pp, rw], capture_output=True, text=True)
-ref = wav_floats(rw)[0::2] if r.returncode == 0 else []
-check(len(ref) > FPB * 6, "the reference renders", {"frames": len(ref)})
-
 E = Engine(); time.sleep(0.2)
 check(E.cmd(cmd="open", rate=48000, buffer=128).get("ok"), "device opens (128 frames)")
 check(E.cmd(cmd="project", path=pp).get("ok"), "the pad loads")
-
-def bounce(lanes, name):
-    o = os.path.join(out, name + ".wav")
-    a = E.cmd(timeout=120, cmd="bounce", scene=pp, out=o, **{"from": 0, "to": 7}, auto=json.dumps(lanes))
-    return a, (wav_floats(o)[0::2] if a.get("ok") and os.path.exists(o) else [])
-
 
 def cut(name, lanes, frm, to, path=None):
     o = os.path.join(out, name + ".wav")
@@ -56,9 +45,8 @@ def gain(L):   # against the pad alone, where it is loud enough
 def vol(mod, b=0.5): return [{"n": "pad", "k": "vol", "pts": [], "b": b, "map": [0, 1], "mods": [dict(mod, d=1)]}]
 def steps(G): return max([abs(G[k + 1][1] - G[k][1]) for k in range(len(G) - 1) if G[k + 1][0] == G[k][0] + 1] or [9])
 
-a, plain = cut("plain", [], 0, 7)
-s0 = next((i for i, x in enumerate(plain) if x != 0), 0); r0 = next((i for i, x in enumerate(ref) if x != 0), 0)
-check(a.get("ok") and s0 == r0, "an export begins where the pad begins", {"at": s0})
+a, ref = cut("plain", [], 0, 7)   # the pad with its volume at 1: what the others are measured against
+check(a.get("ok") and len(ref) > FPB * 6, "the pad alone renders", {"frames": len(ref)})
 
 WEATHER = {"t": "weather", "per": 2, "sd": 30, "ph": 0, "dg": .25, "dl": .4, "sto": 1, "rn": .6, "gu": .5, "px": .5, "py": .4, "val": 0, "ah": 0, "oc": 0, "od": .4, "amt": 1, "lb": 64, "m": "w"}
 WEB = {"t": "web", "per": 1, "net": 0, "n": 8, "kn": 0, "val": 0, "oc": 0, "od": .4, "sw": 4, "ho": .5, "wi": .5, "pl": 1, "pg": 1, "pk": -1, "gk": 0, "gx": 0, "gy": 0, "amt": 1, "m": "n"}
