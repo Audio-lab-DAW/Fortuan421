@@ -7,6 +7,7 @@ v1.856 The note editor's ruler has the same yellow loop as the arrangement: draw
 v1.856 Every device has the thin line around its controls again, and the presets stand in one box with their arrows.
 v1.856 Copies you paint with the Pencil bring their automation along.
 v1.856 26 new presets: filtered and dub stabs, and effects that gate, reverse, crush and filter your drums in time.
+v1.856 Ballistic has 11 new pads: seven that move in the song's tempo and four slow bowed ones.
 v1.856 Tips shows 54 functions now, also grooves, takes, locked clips, the tempo that follows a recording, lining up a second voice, and shuffling, speeding up and flamming notes.
 v1.855 Recordings start before you pressed Record: an armed audio track keeps its last 30 seconds, so pull the new clip's left edge to bring them in, or choose Keep what was just played. The new triangle on an effect, Difference, plays only what that effect changes.
 v1.855 Create, Insert Silence: type how much in bars, beats or seconds and where, and everything after it moves later. Right-click a section to cut, copy, paste, duplicate or delete its time.
