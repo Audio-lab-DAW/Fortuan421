@@ -82,6 +82,7 @@ void ArrangeScreen::writeTurn(const std::string& pid, double n) {
   if (mix) fMixer->alongBegin(k.ti);
   fSong->setKnob(pid, k.real(n), true);
   if (mix) fMixer->along(k.ti, k.kind == song::Knob::Vol ? k.real(n) : -9, k.kind == song::Knob::Pan ? fSong->tracks[(size_t)k.ti].panMid() : -9, 1);
+  if (k.kind == song::Knob::Mod) pushAuto();  // a modulator's dial goes to the engine with what it moves
   // a send that was closed has no connection in the engine's scene yet
   if (k.kind == song::Knob::Send && k.value <= 0 && n > 0 && !fLinks.count(pid)) reloadEngine();
 }

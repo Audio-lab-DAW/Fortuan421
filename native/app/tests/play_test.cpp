@@ -81,7 +81,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   done = false;
   std::vector<Param> ps;
   std::vector<PresetRef> pr;
-  h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef> q, std::string) { ps = p; pr = q; done = true; });
+  h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef> q, std::string, std::string) { ps = p; pr = q; done = true; });
   wait(done, 10);
   need(!ps.empty(), "parameters read (" + std::to_string(ps.size()) + ", " + std::to_string(pr.size()) + " presets)");
   if (!ps.empty()) {
@@ -93,11 +93,79 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
     wait(done, 10);
     need(v.size() == 1 && v[0].id == ps[0].id, "set a parameter: the plug-in answers its text (" + (v.empty() ? std::string("none") : v[0].text) + ")");
   }
+  // the names of its own presets, read in a process of its own; a new plug-in that comes with one ("prs") has it loaded
+  if (auto names = e->presetNames()) {
+    const std::string file = dir + "/names.txt";
+    std::filesystem::remove(file);
+    const bool ok = names(f.path, f.uid, file, 30, [] { return false; });
+    std::ifstream in(file);
+    std::vector<std::string> ids;
+    for (std::string l; std::getline(in, l);) ids.push_back(l.substr(0, l.find('\t')));
+    size_t own = 0;
+    bool same = true;
+    for (auto& p : pr) if (!p.file) { same = same && own < ids.size() && ids[own] == p.ref; ++own; }
+    need(ok && same && own == ids.size(), "presets: their names from a process of its own (" + std::to_string(ids.size()) + (ids.empty() ? "" : ", " + ids.back()) + ")");
+    need(!names("/not/there.vst3", "X", file, 30, [] { return false; }), "presets: a plug-in that is not there says so");
+    if (ids.size() > 1) {
+      auto with = [&](const std::string& prs, const std::string& key) {
+        std::string s = scene;
+        for (size_t at; (at = s.find("\"key\":\"k1\"")) != std::string::npos;) s.replace(at, 10, "\"key\":\"" + key + "\",\"open\":7,\"prs\":\"" + prs + "\"");
+        done = false;
+        e->load(s, dir, [&](bool, std::string r) { res = r; done = true; });
+        wait(done, 60);
+        std::vector<double> v;
+        std::string came;
+        done = false;
+        h.params(key, [&](std::vector<Param> p, std::vector<PresetRef>, std::string, std::string c) { for (auto& x : p) v.push_back(x.v); came = c; done = true; });
+        wait(done, 10);
+        need(came == prs, "presets: the plug-in came with " + prs);
+        return v;
+      };
+      const auto a = with(ids.front(), "k5"), b = with(ids.back(), "k6");
+      need(!a.empty() && a != b, "presets: and they differ");
+      with("list:not one of its presets", "k7");
+      need(res.find("was not loaded") != std::string::npos, "presets: one it does not have is said");
+      done = false;
+      e->load(scene, dir, [&](bool, std::string r) { res = r; done = true; });
+      wait(done, 60);
+      if (f.inst) {  // a click in the Browser: heard through an instance of its own, the song's stays as it is
+        fn::song::Song song;
+        fm::Value v;
+        std::string er;
+        fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"l\",\"name\":\"Listen\",\"kind\":\"inst\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + f.path + "\",\"uid\":\"" + f.uid + "\",\"key\":\"" +
+                           PluginHost::kListenKey + "\",\"prs\":\"" + ids.back() + "\"}},\"clips\":[{\"id\":\"c\",\"name\":\"C\",\"start\":0,\"len\":2,\"off\":0,\"notes\":[{\"p\":57,\"s\":0,\"l\":1,\"v\":0.9}]}]}]}", v, er);
+        song.openValue(v, "Listen");
+        fn::song::Engine::BounceJob j;
+        j.scene = song.sceneJsonOf(v, 48000, dir); j.autoList = "[]"; j.out = dir + "/listen.wav"; j.to = 2; j.tail = 0.5; j.background = true;
+        bool ok = false;
+        done = false;
+        e->bounce(j, dir, [&](bool o, std::string r) { ok = o; res = r; done = true; });
+        wait(done, 60);
+        std::ifstream w(j.out, std::ios::binary);
+        std::string b((std::istreambuf_iterator<char>(w)), {});
+        float top = 0;
+        for (size_t i = 80; i + 4 <= b.size(); i += 4) { float x; std::memcpy(&x, &b[i], 4); if (std::isfinite(x)) top = std::max(top, std::fabs(x)); }
+        need(ok && top > 0.001f && top < 4, "presets: one is heard without a track (" + std::to_string(top) + (ok ? "" : ", " + res) + ")");
+        done = false;
+        std::vector<Loaded> now;
+        h.loaded([&](std::vector<Loaded> l, std::string) { now = l; done = true; });
+        wait(done, 10);
+        need(now.size() == 2, "presets: beside the song's own plug-in");
+        done = false;
+        e->load(scene, dir, [&](bool, std::string r) { res = r; done = true; });
+        wait(done, 60);
+        done = false;
+        h.loaded([&](std::vector<Loaded> l, std::string) { now = l; done = true; });
+        wait(done, 10);
+        need(now.size() == 1 && now[0].key == "k1", "presets: and gone with the next change of the song");
+      }
+    }
+  }
   if (!pr.empty()) {
     done = false;
     std::string perr = "?";
     std::vector<Value> v;
-    h.preset("k1", (int)pr.size() - 1, [&](std::vector<Value> x, std::string er) { v = x; perr = er; done = true; });
+    h.preset("k1", pr.back().ref, [&](std::vector<Value> x, std::string er) { v = x; perr = er; done = true; });
     wait(done, 10);
     need(perr.empty() && !v.empty(), "load a preset: every value comes back");
   }
@@ -134,7 +202,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
       double got = -1;
       done = false;
       std::string why;
-      h.params(k, [&](std::vector<Param> p, std::vector<PresetRef>, std::string er) { for (auto& q : p) if (q.id == turned->id) got = q.v; why = er; done = true; });
+      h.params(k, [&](std::vector<Param> p, std::vector<PresetRef>, std::string er, std::string) { for (auto& q : p) if (q.id == turned->id) got = q.v; why = er; done = true; });
       wait(done, 10);
       if (got < 0) std::printf("     %s has no value: %s; the song before it: %s\n", k.c_str(), done ? why.c_str() : "no answer", last.substr(0, 900).c_str());
       return got;
@@ -203,7 +271,7 @@ int pluginLanes(const char* argv0, const std::string& folder) {
     wait(60);
     done = false;
     std::vector<Param> ps;
-    h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef>, std::string) { ps = p; done = true; });
+    h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef>, std::string, std::string) { ps = p; done = true; });
     wait(10);
     const Param* q = nullptr;
     for (auto& p : ps) if (!q && !p.ro && p.steps == 0 && (p.name == "Level" || p.name == "Gain" || p.name == "Volume" || p.name == "Output")) q = &p;

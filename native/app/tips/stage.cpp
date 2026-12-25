@@ -15,6 +15,7 @@
 #include "pianoroll/piano_roll.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "arrange/live_stage.h"
 #include "tips/demo_song.h"
 #include "yoga/Yoga.h"
 
@@ -113,7 +114,13 @@ void Stage::reset() {
   song::Song* S = fScr->song();
   if (fScr->pianoRoll()->isOpen()) fScr->pianoRoll()->close();
   if (!fScr->mixer()->hidden()) fScr->toggleMixer();
+  if (fScr->mapping() >= 0) fScr->mapPartHand(-1, -1);
+  fScr->setFill(false);
+  if (fScr->livePlay().on()) fScr->livePlay().setOn(false, 0);
+  if (fScr->playing()) fScr->stop();
+  if (ui::LiveStage* w = ui::stageOf(fScr)) w->close();
   for (ui::View* l : fIn->win.layers()) fIn->win.closeLayer(l);  // a window or menu the tip opened
+  fScr->onSongChanged = fScr->onSelection = nullptr;  // they told that window; a later one can stand at its address
   while (S && S->history().undoSteps().size() > demoSteps()) fScr->undo();
   fScr->pianoRoll()->setKey(0, "chromatic");
   fScr->setSectionRow(false);

@@ -109,12 +109,32 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 
 // "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
 inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
-    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide"};
+    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
     for (auto k : T) if (t == k) return true;
     return false;
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
 inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq"; }
+// The devices that follow the song's notes the general way (engine/core/song_notes.h): p.src says where the allowed notes come
+// from ("song" the song's key, "scale" an own one in p.scale and p.root, "chords" the chord lane, "track" the notes of the track
+// p.srcT, "off" any note) and the scene puts p.kp, p.kr and p.tl beside it (songNotes below). Effects, note devices and
+// instruments alike: a new device needs its type here, nothing else.
+inline bool songNotesFx(std::string_view t) {
+    static const std::string_view T[] = {
+        // G1 notes
+        "colny", "ncan", "nmet", "nhab", "nffl", "nans",
+        // G2 time
+        "colib",
+        // G3 spectrum
+        "tala",
+        // G4 ringing and feedback
+        "ceiba", "obsid", "serp", "carou",
+        // G5 instruments
+        "starl", "canvs",
+    };
+    for (auto k : T) if (t == k) return true;
+    return false;
+}
 // does this slot of a track's fx list reach the engine? (the scene's index counts these)
 // f.sx: a section's mix switches it (app/song/section_mix.h), so it is there also while it is off, with "gate" 0
 inline bool fxInScene(const Value& f, bool byp) {
@@ -550,6 +570,8 @@ private:
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
             if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
+            if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
+            if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
             if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
@@ -652,6 +674,103 @@ private:
         }
         return k.value();
     }
+    // The chords the other tracks play, for a song without a chord lane, as [beat, bits, ...]: for every two beats the triad that
+    // holds most of what sounds there. Long, low and key-bound notes count more; a chord stays while the next is no clear winner.
+    // Drums, muted tracks and the device's own track are left out; where nobody plays, a gap
+    Value heardChords(int kp, const std::string& self) const {
+        constexpr double kWin = 2; constexpr size_t kMost = 2048;
+        struct W { double pc[12] = {}; int low = 999; };
+        std::vector<W> w; Value T = S_.get("tracks");
+        for (size_t i = 0; i < T.size(); i++) {
+            const Value t = T.at(i); const std::string_view inst = t.get("inst").get("preset").str();
+            if (idText(t.get("id")) == self || truthy(t.get("mute")) || inst.empty()) continue;
+            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx") continue;
+            const Value cl = t.get("clips");
+            for (size_t c = 0; c < cl.size(); c++) {
+                const Value C = cl.at(c), N = C.get("notes"); if (!truthy(N) || truthy(C.get("mute"))) continue;
+                const double cs = numOr0(C.get("start")), off = numOr0(C.get("off")), len = C.get("len").isNull() ? 1e9 : numOr0(C.get("len"));
+                for (size_t n = 0; n < N.size(); n++) {
+                    const Value x = N.at(n); const double s = numOr0(x.get("s")); if (truthy(x.get("m")) || s < off || s >= off + len) continue;
+                    const int q = x.get("p").isNull() ? 60 : (int)numOr0(x.get("p")); const double a = std::max(0.0, cs + s - off), z = std::min(cs + s - off + std::max(.1, x.get("l").isNull() ? .25 : numOr0(x.get("l"))), cs + len);
+                    for (size_t k = (size_t)(a / kWin); k < kMost && k * kWin < z; k++) {
+                        if (w.size() <= k) w.resize(k + 1);
+                        const double in = std::min(z, (k + 1) * kWin) - std::max(a, k * kWin); if (in <= 0) continue;
+                        w[k].pc[((q % 12) + 12) % 12] += in; if (in > .2) w[k].low = std::min(w[k].low, q);
+                    }
+                }
+            }
+        }
+        KeyLine line; int before = 0;
+        for (size_t k = 0; k < w.size(); k++) {
+            double all = 0; for (double v : w[k].pc) all += v;
+            int best = 0; double top = -1e9, stay = -1e9;
+            if (all > .2) for (int r = 0; r < 12; r++) for (int kind = 0; kind < 3; kind++) {
+                const int m = 1 << r | 1 << ((r + (kind ? 3 : 4)) % 12) | 1 << ((r + (kind == 2 ? 6 : 7)) % 12); double s = kind == 2 ? -.15 * all : 0;
+                for (int q = 0; q < 12; q++) s += m >> q & 1 ? std::min(w[k].pc[q], .5 * all) : -.6 * w[k].pc[q];
+                if (w[k].low < 999 && w[k].low % 12 == r) s += .25 * all;
+                for (int q = 0; q < 12; q++) if ((m >> q & 1) && !(kp >> q & 1)) s -= .2 * all;
+                if (m == before) stay = s; if (s > top) { top = s; best = m; }
+            }
+            if (best && before && stay >= top - .08 * all) best = before;
+            line.push(k * kWin, best); before = best;
+        }
+        if (before) line.push((double)w.size() * kWin, 0);
+        return line.value();
+    }
+    // The Canon's melody (engine/core/dev_canon.h): the notes of a track's clips as phrases, and where each is played. Clips
+    // with the same notes share a phrase; the same clip again right behind itself makes one long piece.
+    Value canonNotes(const std::string& tid) const {
+        std::vector<Value> ph, sg;
+        auto it = byId_.find(tid);
+        if (it != byId_.end()) {
+            struct G { double b, l; size_t f; };
+            std::vector<G> gs;
+            std::unordered_map<std::string, size_t> seen;
+            size_t notes = 0;
+            Value cl = it->second.get("clips");
+            for (size_t c = 0; c < cl.size(); c++) {
+                Value C = cl.at(c);
+                if (!truthy(C.get("notes")) || truthy(C.get("mute"))) continue;
+                const double cs = numOr0(C.get("start")), off = numOr0(C.get("off"));
+                Value N = chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), 0);
+                double len = C.get("len").isNull() ? 0 : numOr0(C.get("len"));
+                if (len <= 0) for (size_t n = 0; n < N.size(); n++) len = std::max(len, std::ceil((numOr0(N.at(n).get("s")) + numOr0(N.at(n).get("l"))) / 4) * 4 - off);
+                if (len <= 0) continue;
+                auto r = [](double x) { return std::round(x * 1e6) / 1e6; };
+                std::vector<double> v{r(len)};
+                for (size_t n = 0; n < N.size(); n++) {
+                    Value nt = N.at(n);
+                    if (nt.get("m").isBool() && nt.get("m").boolean()) continue;
+                    const double ns = numOr0(nt.get("s")), nl = std::max(1e-3, nt.get("l").isNull() ? 0.25 : numOr0(nt.get("l")));
+                    if (ns < off || ns >= off + len) continue;
+                    v.insert(v.end(), {r(ns - off), r(std::min(nl, off + len - ns)), nt.get("p").isNull() ? 60 : numOr0(nt.get("p")), nt.get("v").isNull() ? 0.8 : numOr0(nt.get("v"))});
+                }
+                std::string id(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(double));
+                auto f = seen.find(id);
+                if (f == seen.end()) {
+                    if (ph.size() >= 512 || notes + v.size() / 4 > 4096) continue;   // the engine keeps no more
+                    notes += v.size() / 4;
+                    std::vector<Value> o;
+                    o.reserve(v.size());
+                    for (double x : v) o.push_back(Value::num(x));
+                    f = seen.emplace(std::move(id), ph.size()).first;
+                    ph.push_back(makeArr(std::move(o)));
+                }
+                gs.push_back({cs, len, f->second});
+            }
+            std::stable_sort(gs.begin(), gs.end(), [](const G& a, const G& b) { return a.b < b.b; });
+            std::vector<G> out;
+            for (auto& g : gs) {
+                if (!out.empty() && out.back().f == g.f && std::fabs(out.back().b + out.back().l - g.b) < 1e-6) out.back().l += g.l;
+                else if (out.size() < 1024) out.push_back(g);
+            }
+            for (auto& g : out) { sg.push_back(Value::num(g.b)); sg.push_back(Value::num(g.l)); sg.push_back(Value::num((double)g.f)); }
+        }
+        ObjBuilder o;
+        o.set(key("ph"), makeArr(std::move(ph)));
+        o.set(key("sg"), makeArr(std::move(sg)));
+        return o.build();
+    }
     // "kv": 1 marks a Keystone saved since the key reaches it. One from before (no kv) kept the notes of C major whatever its
     // panel said (the engine's value without kp): it stays so, a saved song sounds as it did; the app shows it as C major.
     Value keystoneKey(Value p) const {
@@ -663,6 +782,30 @@ private:
         if (src == "chords") p = objWith(p, key("tl"), keystoneChords());
         else if (src == "track") p = objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
         return p;
+    }
+    // the same for every device in songNotesFx
+    Value songNotes(Value p, const std::string& self = {}) const {
+        const std::string src(p.get("src").str());
+        const Value K = S_.get("prKey");
+        int kp = songKeyBits(), kr = kp == 4095 ? -1 : (((int)numOr0(K.get("root"))) % 12 + 12) % 12;
+        if (src == "off") { kp = 4095; kr = -1; }
+        if (src == "scale") { const int m = scaleBits(p.get("scale").str()); kr = (((int)numOr0(p.get("root"))) % 12 + 12) % 12; kp = rot12(m ? m : 0x5AD, kr); }
+        p = objWith(objWith(p, key("kp"), Value::num(kp)), key("kr"), Value::num(kr));
+        if (src == "chords") return objWith(p, key("tl"), keystoneChords());
+        if (src == "track") return objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
+        if (src == "fit") return objWith(p, key("tl"), ledByChords(kp, self));
+        return p;
+    }
+    // the key led by the chord lane: at each chord the key without the notes a semitone above one of its notes, and in the bits
+    // 12 to 23 the chord (engine/core/song_notes.h). A song without a key: the chord and the notes a whole tone above its own.
+    // An empty chord lane: the chords that the other tracks play
+    Value ledByChords(int kp, const std::string& self) const {
+        const Value L = truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(kp, self); std::vector<Value> o; o.reserve(L.size());
+        for (size_t i = 0; i + 1 < L.size(); i += 2) {
+            const int m = (int)L.at(i + 1).num(), rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
+            o.push_back(L.at(i)); o.push_back(Value::num(m ? fit | m << 12 : 0));
+        }
+        return makeArr(std::move(o));
     }
     // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
     // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)
@@ -704,6 +847,7 @@ private:
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
         if (preset == "vxsyn") return singInst(I);
         if (preset == "fila" || preset == "rmat" || preset == "latt") return bodyKey(I, preset, false);
+        if (songNotesFx(preset)) return songNotes(I);
         return I;
     }
     // Filament, Resonant Matter and Lattice, as effects and as instruments in Mode Effect: "Pitch from: Song key" rings at the key's

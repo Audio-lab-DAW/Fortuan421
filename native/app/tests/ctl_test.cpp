@@ -296,6 +296,48 @@ void mpeChecks(const std::string& out) {
 }
 }  // namespace
 
+// A Push that is switched on while the app is open: its ports come one by one, and it is still starting up itself
+static void switchOnChecks() {
+  Fake model;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, nullptr, [&] { return now; });
+  auto advance = [&](double dt) {
+    const double end = now + dt;
+    for (int guard = 0; guard < 10000; guard++) {
+      const double due = hub.nextDue();
+      if (due < 0 || due > end) break;
+      now = std::max(now, due);
+      hub.tick();
+    }
+    now = end;
+  };
+  const MidiPort in{"in:p1", "Ableton Push Live Port", "Ableton", true, false}, outp{"out:p1", "Ableton Push Live Port", "Ableton", false, false};
+  auto hellos = [&] { int n = 0; for (auto& s : m.sent) n += s.b.size() == 9 && s.b[4] == 0x62; return n; };
+
+  MidiPort noName = in;
+  noName.name = "";
+  m.setPorts({noName});
+  check(!hub.push(), "switched on: a port without a name yet is no Push");
+  m.setPorts({in});
+  check(hub.push() && count(m, 0x90) == 0, "its input has its name: the Push profile, nothing can light up yet");
+  m.setPorts({in, outp});
+  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "its output comes a moment later: hello and every pad");
+  m.sent.clear();
+  m.setPorts({in, outp});
+  check(m.sent.empty(), "the same ports again: nothing is started twice");
+  advance(1.1);
+  check(hellos() == 1 && count(m, 0x90) >= 64 && lineMsg(m, 0).size() > 60, "a second later everything is said again (it was still starting up)");
+  advance(10);
+  check(hellos() == 3, "three times in all, then never again");
+  m.setPorts({});
+  check(!hub.push(), "switched off: gone");
+  m.sent.clear();
+  m.setPorts({in, outp});
+  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "switched on again: lit again");
+}
+
 int pushAppChecks(const std::string& out);  // push_app_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
@@ -1088,13 +1130,62 @@ int main(int argc, char** argv) {
     PointerEvent d;
     d.kind = PointerEvent::Down;
     d.x = 20 + 132 + 5;   // pad (0, 0): bottom-left
-    d.y = 20 + 150 + 7 * 44 + 5;
+    d.y = 20 + 184 + 7 * 44 + 5;
     win.pointer(d);
     d.kind = PointerEvent::Up;
     win.pointer(d);
     check(model.notes.size() == 2 && model.notes[0].p == 36 && model.notes[0].on && !model.notes[1].on,
           "clicking a pad in the Push window plays it like the hardware");
     (void)pv;
+  }
+
+  // ---- what is chosen: a lit bar on the display, letters stay readable
+  {
+    using namespace p1;
+    const std::string g(1, kSelGlyph), f(1, kFullGlyph);
+    check(selBar(cells8({g + "Bass", "Lead"}), false).substr(0, 13) == f + "Bass" + f + f + f + " Lead", "chosen cell: full cells around the name, the next cell as it was");
+    check(selBar(cells8({"Bass", g + "Drums A"}), false).substr(9, 8) == f + "Drums" + f + f, "a name that fills its cell gives its last letter");
+    check(selBar(cells4({g + "Deep Sub", "x"}), true).substr(0, 18) == f + "Deep" + f + "Sub" + std::string(7, kFullGlyph) + " x", "wide boxes: the bar goes over the whole box");
+  }
+  // ---- the tabs of the Push window and its knobs
+  {
+    p->showTab(Push1::Tab::Arp);
+    check(p->page() == Push1::Page::Repeat && p->tab() == 0 && !p->tabOn(Push1::Tab::Arp), "Arpeggiator tab: its page on the Push, not switched on by looking");
+    p->switchTab(Push1::Tab::Arp);
+    check(p->arp().on, "its switch starts the arpeggiator");
+    p->switchTab(Push1::Tab::Arp);
+    p->showTab(Push1::Tab::Scales);
+    check(p->page() == Push1::Page::Scales && p->tab() == 1, "Scales tab");
+    p->showTab(Push1::Tab::Chords);
+    check(p->tab() == 2 && !p->tabOn(Push1::Tab::Chords), "Chords tab");
+    p->switchTab(Push1::Tab::Chords);
+    check(p->opts().chord > 0 && has(lcd(p, 3), "Chords: "), "its switch puts a chord on every pad");
+    p->switchTab(Push1::Tab::Chords);
+    p->showTab(Push1::Tab::Chords);
+    check(p->tab() == -1 && p->page() == Push1::Page::Device, "the same tab again: back to the device");
+    p->showTab(Push1::Tab::Match);
+    check(p->mode() == Push1::Mode::Chord && p->tab() == 3, "Chord Match tab");
+    p->switchTab(Push1::Tab::Match);
+    check(p->mode() != Push1::Mode::Chord, "its switch takes it off the pads");
+    const std::string was = lcd(p, 1);
+    p->mirrorTouch(0, true);
+    p->mirrorTurn(0, -20);
+    p->mirrorTurn(0, 5);
+    p->mirrorTouch(0, false);
+    check(lcd(p, 1) != was, "a pull on the display turns the knob over it");
+  }
+  // ---- an add list: only what works it stays lit; the Mixer closed in the app: the Push leaves it too
+  {
+    auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
+    tap(p1::AddFx);
+    check(p->listKind() == 1 && p->button(p1::Select) && p->button(p1::Up) && !p->button(p1::Volume) && !p->button(p1::Note), "add list: arrows and Select lit, the rest dark");
+    tap(p1::AddFx);
+    check(p->listKind() == -1 && p->button(p1::Volume), "closed: the buttons are back");
+    tap(p1::Volume);
+    check(p->mode() == Push1::Mode::Mixer && model.mixer, "Volume: the Mixer");
+    model.mixer = false;
+    hub.appChanged();
+    check(p->mode() != Push1::Mode::Mixer && p->page() == Push1::Page::Device, "closed in the app: the Push goes back to the device");
   }
 
   // ---- unplug: goodbye
@@ -1106,6 +1197,7 @@ int main(int argc, char** argv) {
   check(dark == 64 && !hub.push(), "every pad dark, profile gone");
   check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
 
+  switchOnChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");

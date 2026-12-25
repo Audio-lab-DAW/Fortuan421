@@ -17,6 +17,7 @@
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
+#include "decks/decks.h"
 #include "frame/frame.h"
 #include "frame/update_install.h"
 #include "ai/ai.h"
@@ -37,7 +38,7 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
-namespace plug { class PicKeeper; }
+namespace plug { class PicKeeper; class PresetKeeper; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
 namespace dev { class DragMark; }
@@ -211,6 +212,8 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  decks::Decks* decks() { return fDecks.get(); }
+  void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -364,6 +367,7 @@ class AppCore {
   std::map<std::string, SkPoint> fPlugAt;  // where a window stood when it went: it comes back there
   class ScanClock;
   plug::PicKeeper* fPics = nullptr;  // the plug-ins' pictures; a view of the window
+  plug::PresetKeeper* fPresets = nullptr;  // their presets; the same
   bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
   void wirePlugs(bool atStart);
@@ -399,6 +403,7 @@ class AppCore {
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
+  std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

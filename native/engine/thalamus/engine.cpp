@@ -189,6 +189,7 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.81 (25 Dec): the modulator Weather (core/weather.h), and the net of the modulator Web (core/web.h).
 // alengine 1.80 (25 Dec): {"cmd":"record","now":true}: what is recorded so far as valid files, listed as the end would, while the recording
 //   goes on (parts/record.inc); Live's layers read each round from it.
 // alengine 1.79 (25 Dec): {"cmd":"parts"}: Live with parts: a part goes round, the next one takes over on the bar, tracks are held (parts/live.inc).
@@ -693,6 +694,13 @@ bool scannerChild(int argc, char** argv, int& code) {
 bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped) {
 #ifdef AL_WITH_VST3
     return !E.selfExe.empty() && plugShot(E.selfExe, path, uid, file, seconds, stopped);
+#else
+    (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
+#endif
+}
+bool plugPresetNames(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped) {
+#ifdef AL_WITH_VST3
+    return !E.selfExe.empty() && plugPresets(E.selfExe, path, uid, file, seconds, stopped);
 #else
     (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
 #endif

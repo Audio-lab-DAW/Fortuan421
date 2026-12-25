@@ -16,6 +16,8 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
+#include "core/note_name.h"
+#include "devices/catalog.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
@@ -403,6 +405,28 @@ void AppCore::wireSettings() {
     if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
+  });
+
+  // ---- Stop, solo and record, new clips, bit depth, middle C (Ilja, 25 Dec 2026)
+  auto habits = [this] {
+    auto& p = fFrame->prefs;
+    fArr->stopStays = p.text("arrange.stop") == "stay";
+    fArr->soloOne = p.flag("arrange.soloOne");
+    fArr->armOne = p.flag("arrange.armOne");
+    fArr->autoWarp = p.flag("arrange.autoWarp");
+    song::Song::edgeFades = p.flag("arrange.edgeFades");
+    song::Song::recordBits = std::atoi(p.text("rec.bits").c_str());
+    if (const int c = p.text("look.middleC") == "4" ? 4 : kMiddleC; c != middleC()) {
+      gMiddleC = c;
+      dev::Catalog::renameNotes();
+      if (fDevices) fDevices->namesChanged();
+      if (fKeys) fKeys->refresh();
+      fUi.invalidateAll();
+    }
+  };
+  habits();
+  p.observe([habits](const std::string& id) {
+    for (const char* k : {"arrange.stop", "arrange.soloOne", "arrange.armOne", "arrange.autoWarp", "arrange.edgeFades", "rec.bits", "look.middleC"}) if (id == k) { habits(); return; }
   });
 
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings

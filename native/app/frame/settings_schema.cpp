@@ -221,6 +221,8 @@ std::vector<SettingTab> build() {
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
     T("plugins.onlineLogos", "Look online for makers' logos", true, "Fetches a known maker's icon from its web site once, and a newer list of plug-ins from GitHub. Nothing about you is sent. Off: no site is visited", "logo picture image internet web online vst icon"),
+    T("plugins.presets", "Show plug-ins' presets in the browser", true, "Each plug-in that lists its presets is opened once, quietly and out of sight. Never while a song plays", "preset vst list bank patch factory"),
+    T("plugins.tidyPresets", "Tidy up the names of plug-in presets", true, "BA_FAT_REESE_01 shows as Fat Reese 01. Only the look: the plug-in's own names stay, and a search finds both", "preset title name clean caps underscore rename"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {
@@ -236,6 +238,7 @@ std::vector<SettingTab> build() {
     N("midi.capLength", "Capture window keeps", 60, 30, 300, 30, " s"),
     H("Controllers"),
     T("midi.push1", "Use a Push 1 when it is connected", true, "", "ableton controller"),
+    T("midi.pushWindow", "Push window opens when a Push is switched on", true, "", "ableton controller show"),
     C("midi.padBrightness", "Push pads brightness", "high", {"low|Low", "medium|Medium", "high|High"},
       "Played pads and Chord Match shades keep their own brightness"),
     C("midi.pushHold", "Push hold time (Repeat, Scales, Quantize)", "180", {"100|100 ms", "140|140 ms", "180|180 ms", "250|250 ms", "350|350 ms"},

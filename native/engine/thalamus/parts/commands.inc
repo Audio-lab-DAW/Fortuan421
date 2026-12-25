@@ -71,7 +71,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.80\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.81\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -392,7 +392,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugset") say(re + vst3SetJson(m.str("key"), m.has("id"), m.num("id", 0), m.num("v", 0), m.str("list")) + "}");
     else if (c == "plugload") say(re + vst3LoadJson(m.str("key"), m.str("state")) + "}");
     else if (c == "plugvals") say(re + vst3ValsJson(m.str("key")) + "}");
-    else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1)) + "}");
+    else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1), m.str("ref")) + "}");
     else if (c == "ara") say(re + vst3AraJson(m.str("action"), m.str("key"), m.has("docs") ? m.str("docs") : m.str("clips"), m.str("clip")) + "}");   // task ARA: edits saved/read, selection, notes
     else if (c == "editor") {   // task NB, 0.9: the plug-in's own window
         const std::string a = m.has("action") ? m.str("action") : std::string("open");

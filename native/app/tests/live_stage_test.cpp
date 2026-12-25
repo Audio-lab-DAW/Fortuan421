@@ -249,6 +249,25 @@ void model() {
 
 // ============================================================================================ what is played
 
+// a dial of a modulator goes to the engine inside what it moves
+void modulator() {
+  song::Song S;
+  S.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[],"clips":[],"mods":[
+    {"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"t:ta:pan","d":0.4}]}]}],
+    "sections":[{"id":"A","name":"A","start":0,"len":8},{"id":"B","name":"B","start":8,"len":8}]})"), "mods");
+  song::PartMacro m;
+  m.v = 0.5;
+  m.to = {{"m:ta:l1:amt", 0, 0.5}};
+  S.setPartMacro(1, 0, m, "Macro");
+  song::PartsAuto live;
+  song::Song::AutoArgs a;
+  a.parts = &live;
+  const std::string off = S.autoListJson(), on = S.autoListJson(a);
+  check(off.find(",8,0.25,0") == std::string::npos && on.find(",8,0.25,0") != std::string::npos, "a modulator's own dial can be on a macro, too " + on.substr(0, 160));
+  live.hand["m:ta:l1:amt"] = 0.4;
+  check(S.autoListJson(a).find("\"b\":0.4") != std::string::npos, "and follows the hand");
+}
+
 void sound(const std::string& out) {
   song::useThalamus();
   const std::string file = out + "/stage.421", rec = out + "/played.wav";
@@ -549,7 +568,7 @@ int main(int argc, char** argv) {
   }
   fs::create_directories(out);
   if (engine == "1") sound(out);
-  else { model(); screen(out, theme); }
+  else { model(); modulator(); screen(out, theme); }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

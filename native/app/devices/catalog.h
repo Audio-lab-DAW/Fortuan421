@@ -25,12 +25,16 @@ struct ParamDef {
   double lo = 0, hi = 1, def = 0;
   bool log = false, dial = true;
   bool count = false;  // whole numbers only (voices, steps ...)
+  std::string tip;     // one line on what it does, for the tip (catalog.json: "t"); empty: its name says it all
+  std::string says() const { return tip.empty() ? label : label + ": " + tip; }
   double toNorm(double v) const;    // real value -> 0..1 (log scale where the page uses one)
   double fromNorm(double t) const;  // 0..1 -> real value
   std::string format(double v) const;  // "-18.0 dB", "2.20 s", "4.0:1"; the unit after the last space
 };
 
 struct ChoiceDef {
+  std::string tip;                                       // as ParamDef::tip
+  std::string says() const { return tip.empty() ? label : label + ": " + tip; }
   std::string k, label, def;                             // def: what it is when the song does not say (empty: the first)
   bool check = false;                                    // an on/off box instead of a list
   bool number = false;                                   // its values stand for numbers and the engine wants the number (its presets hold numbers)
@@ -147,6 +151,8 @@ class Catalog {
   static void setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> others = {});
   static size_t plugins(bool inst);
   static uint64_t pluginsVersion();  // grows with every setPlugins
+  // the note names in its lists, after "Middle C is called" changed (core/note_name.h)
+  static void renameNotes();
   std::string pageVersion;
 
  private:

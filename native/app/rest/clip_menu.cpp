@@ -894,7 +894,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     }, "The samples in your folders that sound closest to this clip");
     m.sep();
     Menu e;
-    for (const char* k : {"Strip silence…"}) take(edit, k, e);
+    for (const char* k : {"Remove silence…"}) take(edit, k, e);
     take(own, "Split at hits", e);
     e.head("Crop");
     e.add("Crop to clip", [ap, id] { cropAudio(*ap, id); }, "Throws away the audio before and after the clip");
@@ -922,6 +922,11 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.sub("Normalize", n);
     m.add("Reverse", [ap, sel] { reverseClips(*ap, sel); }, "Plays it backwards");
     if (!take(own, "Remove fades", m)) m.add("Remove fades", {}).disabled = true;
+    {
+      MenuItem f = chip("Short fades at the edges", c.ef > 0, [ap, A, sel = sel.empty() ? std::vector<std::string>{id} : sel, on = c.ef == 0] { if (song::Song* S = songOf(*ap); S && S->setEdgeFades(sel, on)) A->edited(true); });
+      f.tip = "A few milliseconds where the clip cuts into its recording, against clicks. New clips have them when Settings > Arrange says so";
+      m.items.push_back(f);
+    }
     const song::Clip* next = nextOf(S->tracks[ti], *clipOf(S, id));
     const bool fade = same > 1 || next;
     m.add("Crossfade with next clip", [ap, id] { crossfade(*ap, id, false); }, "Equal power, for different sounds").disabled = !fade;

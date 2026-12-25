@@ -74,6 +74,22 @@ uint8_t shade(uint8_t full, int s) {
   return (uint8_t)(g + std::clamp(s + 1, 0, 3));
 }
 
+std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide) {
+  std::vector<std::pair<int, int>> r;
+  const int w = wide ? 16 : 8;
+  for (int i = 0; i < (int)line.size(); i++)
+    if (line[i] == kSelGlyph) { r.push_back({i, std::min(w, (int)line.size() - i)}); i += w - 1; }
+  return r;
+}
+std::string selBar(std::string line, bool wide) {
+  for (auto [at, w] : selSpans(line, wide)) {
+    line[at] = kFullGlyph;
+    for (int k = at + 1; k < at + w; k++)
+      if (line[k] == ' ' || k == at + w - 1) line[k] = kFullGlyph;  // a name that fills its cell gives its last letter: the bar shows at both ends
+  }
+  return line;
+}
+
 std::string bar(double n, bool bi) {
   if (!std::isfinite(n)) return "";
   n = std::clamp(n, 0.0, 1.0);
@@ -261,6 +277,10 @@ void Push1::attach() {
     cm->presetsOnPads = [this] { return setsOpen(); };
     cm->showPresetsOnPads = [this](bool on) { showSets(on); };
   }
+  sayAgain();
+}
+
+void Push1::sayAgain() {
   hello();
   for (auto& l : fSentLine) l = std::string(68, '\x01');  // nothing known: everything goes out once
   fSentPad.fill(255);
@@ -474,6 +494,74 @@ void Push1::mirrorPad(int i, bool down, int vel) {
 void Push1::mirrorButton(int cc, bool down) {
   const auto was = flashState();
   button(cc, down);
+  flashChange(was);
+  paint();
+  fHub.rewake();
+}
+
+void Push1::mirrorTouch(int knob, bool on) {
+  if (knob < 0 || knob > 8) return;
+  const uint8_t m[3] = {0x90, (uint8_t)knob, (uint8_t)(on ? 127 : 0)};
+  message(m, 3);
+  fHub.rewake();
+}
+
+void Push1::mirrorTurn(int knob, int clicks) {
+  if (knob < 0 || knob > 8 || !clicks) return;
+  const uint8_t m[3] = {0xB0, (uint8_t)(Enc0 + knob), (uint8_t)(std::clamp(clicks, -63, 63) & 127)};
+  message(m, 3);
+  fHub.rewake();
+}
+
+int Push1::tab() const {
+  const Page pg = page();
+  if (pg == Page::Repeat) return (int)Tab::Arp;
+  if (pg == Page::Scales) return (int)(fChordTab ? Tab::Chords : Tab::Scales);
+  return pg != Page::Browser && mode() == Mode::Chord ? (int)Tab::Match : -1;
+}
+
+void Push1::showTab(Tab t) {
+  const bool same = tab() == (int)t;
+  closeBrowser();
+  if (t != Tab::Match || !same) fScales = fRepeatPage = false;
+  if (!same) {
+    if (t == Tab::Match) setChordMatch(true);
+    else if (t == Tab::Arp) fRepeatPage = true;
+    else {
+      if (fMode != Mode::Note) { if (fMode == Mode::Chord) setChordMatch(false); fMode = Mode::Note; }
+      fScales = fScalesOn = true;
+      fChordTab = t == Tab::Chords;
+    }
+  }
+  paint();
+  fHub.rewake();
+}
+
+bool Push1::tabOn(Tab t) const {
+  switch (t) {
+    case Tab::Arp: return fArp.on;
+    case Tab::Scales: return fO.inKey;
+    case Tab::Chords: return fO.chord > 0;
+    case Tab::Match: return mode() == Mode::Chord;
+  }
+  return false;
+}
+
+void Push1::switchTab(Tab t) {
+  const auto was = flashState();
+  if (t == Tab::Arp) {
+    fArp.setOn(!fArp.on, fHub.now());
+    cue(fArp.on ? Cue::RepeatOn : Cue::RepeatOff);
+  } else if (t == Tab::Scales) {
+    fO.inKey = !fO.inKey;
+  } else if (t == Tab::Chords) {
+    if (fO.chord) fLastType = fO.chord;
+    fO.chord = fO.chord ? 0 : fLastType;
+    if (fO.chord && fMode == Mode::Chord) setChordMatch(false);
+  } else {
+    setChordMatch(mode() != Mode::Chord);
+  }
+  saveOpts();
   flashChange(was);
   paint();
   fHub.rewake();
@@ -899,10 +987,10 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
   }
   else if (action == "tarm" && there) {  // Mute and Solo turn the arm buttons into mute or solo buttons
     if (fRow == 1) fM.setMute(t, !ts[t].mute);
-    else if (fRow == 2) fM.setSolo(t, !ts[t].solo);
-    else fM.setArm(t, !ts[t].arm);
+    else if (fRow == 2) fM.pressSolo(t, fShift);
+    else fM.pressArm(t, fShift);
   } else if (action == "tmute" && there) fM.setMute(t, !ts[t].mute);
-  else if (action == "tsolo" && there) fM.setSolo(t, !ts[t].solo);
+  else if (action == "tsolo" && there) fM.pressSolo(t, fShift);
   else if (action == "tstop" && there) fM.stopTrack(t);
   else if (action == "tempoUp" || action == "tempoDn") fM.setBpm(std::clamp(fM.bpm() + (action == "tempoUp" ? 1 : -1), 20.0, 999.0));
   else if (action == "stopall") {
@@ -949,6 +1037,7 @@ void Push1::press(int cc, bool down) {
     if (cc == Scales) {
       closeBrowser();
       fScales = fScalesOn = !fScales;
+      fChordTab = false;
       if (fScales) fRepeatPage = false;
     } else {
       closeBrowser();
@@ -1312,11 +1401,20 @@ void Push1::tick(double now) {
 // ================================================================ output
 void Push1::paint() {
   if (!fAttached) return;
+  if (fMode == Mode::Mixer && !fM.mixerOpen()) {  // it was closed in the app
+    fMode = Mode::Note;
+    if (fPage == Page::Volume || fPage == Page::Pan) setPage(Page::Device);
+  }
   if (!fArp.active() || !fArp.set.hold)  // the arpeggiator let its kept notes go
     fLamps.erase(std::remove_if(fLamps.begin(), fLamps.end(), [](const Lamp& l) { return !l.down; }), fLamps.end());
   Want w;
   want(w);
   bool changed = false;
+  if (w.wide != fWide) {  // the same letters may be a bar of another width now
+    fWide = w.wide;
+    for (int i = 0; i < 4; i++)
+      if (w.line[i].find(kSelGlyph) != std::string::npos) fSentLine[i] = std::string(68, '\x01');
+  }
   for (int i = 0; i < 4; i++)
     if (w.line[i] != fSentLine[i]) { sendLine(i, w.line[i]); changed = true; }
   for (int i = 0; i < 64; i++) {
@@ -1360,7 +1458,7 @@ void Push1::sendLine(int i, const std::string& s) {
   for (char c : s) blank &= c == ' ';
   if (blank) { send({SX[0], SX[1], SX[2], SX[3], (uint8_t)(kClear + i), 0, 0, 0xF7}); return; }
   std::vector<uint8_t> m = {SX[0], SX[1], SX[2], SX[3], (uint8_t)(kLine + i), 0, 69, 0};
-  for (char c : s) m.push_back((uint8_t)c & 127);
+  for (char c : selBar(s, fWide)) m.push_back((uint8_t)c & 127);
   m.push_back(0xF7);
   fSend(m.data(), m.size());
 }
@@ -1611,6 +1709,14 @@ void Push1::wantLights(Want& w) {
     b[cc] = g.at(fHub.now() + kGlowLead);
     if (g.levels.size() > 1) w.glow[cc] = std::move(g);
   }
+  if (fBrKind >= 0 && fBrKind != 2) {  // an add list: only what works the list stays lit
+    const int opener = fBrKind == 1 ? AddFx : fBrKind == 3 ? AddTrack : p1::Device;
+    for (int cc = 0; cc < 128; cc++) {
+      if (b[cc] == 255 || cc == opener || cc == Select || cc == Left || cc == Right || cc == Up || cc == Down || cc == PgL || cc == PgR) continue;
+      b[cc] = kOff;
+      w.glow.erase(cc);
+    }
+  }
 }
 
 // the lights that move by themselves, stepped without working out the rest of the Push
@@ -1673,6 +1779,7 @@ void Push1::wantScreen(Want& w) {
     r2.push_back("");
     r3.push_back("Same button: back");
     L = {cells4(title), cells4(r1), cells4(r2), cells4(r3)};
+    w.wide = true;
     return;
   }
   if (pg == Page::Scales || (pg == Page::Hold && fHoldBtn == Scales)) {

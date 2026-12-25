@@ -1211,13 +1211,12 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         using Flag = ArrangeScreen::Flag;
         ArrangeScreen* A = fP->screen();
         const Flag what = h.part == Mute ? Flag::Mute : h.part == Solo ? Flag::Solo : Flag::Arm;
-        const bool on = !A->flagOf(what, fTrack);
         fDrag = h.part;
         if (what == Flag::Arm) A->selectTrack(fTrack);
         if (what == Flag::Solo && (e.mods & kAlt)) {  // Alt: only this one (or the selected ones, when it is one of them)
           const std::vector<int> several = A->severalTracks(fTrack), ts = several.empty() ? std::vector<int>{fTrack} : several;
           if (A->soloOnly(ts, true)) A->swipeStart(what, ts, true);
-        } else A->swipeStart(what, {fTrack}, on);
+        } else A->pressFlag(what, {fTrack}, e.mods & kPrimary, true);
         return true;
       }
       case FxSlot: {
