@@ -3,8 +3,13 @@ v1.857 New effect Ceiba: a tree of up to 63 branches that ring in the key of the
 v1.857 New effect Talavera: it plays your sound again out of small pieces of other sounds (bells, a choir, growls, kitchen things, your own files, another track or its own past), and hits stay hits.
 v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from the sky and lands on your chord, with the mouse as the hawk that scatters it. The Vector devices have the same flock as a third Motion.
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
-v1.857 New effect Obsidian: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.
+v1.857 New effect Crystal Forest: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.
 v1.857 On the Ableton Push the chosen item is a lit bar again. The Push window has pages for Arpeggiator, Scales, Chords and Chord Match, its drawn knobs turn, and it opens when you switch a Push on (Settings can stop that).
+v1.857 New modulator Web: up to 16 knots on elastic threads, plucked by the beat, a note, a kick or your hand, move up to 16 of your dials together.
+v1.857 New Morph pad in every device: keep up to five of its sounds as dots and glide between them with one finger.
+v1.857 New effect Colibri: up to four hummingbirds hover over what you just played, repeat tiny moments of it in time, slower, as they are or an octave up, and stay on a flower when you click it.
+v1.857 New effect Bad Signal: the sound of a video call, a file copied too often, a skipping disc or a radio between two towns, in time with the song if you like, and "Hold still" keeps the faults of a lucky bar.
+v1.857 The arrow that shows and hides the Map and the small buttons in the Map are faint until the pointer comes near them, and the arrow no longer covers "Playhead End".
 v1.857 New modulator Sigil: a dot travels on a shape, one of sixteen or one you draw, and moves up to eight knobs in time with the song. Every dial of a modulator can now be automated and moved by another modulator.
 v1.857 New modulator Weather: a small sky with a forecast, whose wind, warmth, pressure and rain move up to eight knobs together, the same way every time the song plays.
 v1.857 Six new note devices: Canon plays your melody as a round, Colony lets cells you draw live and play, Habit slowly learns its own loop, Metro plays a map you draw, Fireflies find a rhythm together, and Answer replies to what you play.
