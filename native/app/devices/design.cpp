@@ -139,7 +139,8 @@ const Line kLines[] = {
      " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
      " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
     {"thrt", true,
-     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | Word: c:word c:tsync / talk* trate / c:once slide | ~Output: gain*"
+     "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | ~Output: gain*"
+     " || Words > Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
      " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
      " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
     {"thrt", false,

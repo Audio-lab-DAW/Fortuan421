@@ -11,7 +11,7 @@
 //   Low end      a throat lets little through under 100 Hz: that part of the sound itself can stay
 //   Breath       air as loud as what goes in, so that an s has something to hiss with
 //   The level    follows from the shape of the tube, not from the sound: nothing pumps (response() in tract.h)
-// In time: one latency for every size (1.6 ms), and the dry sound waits as long.
+// In time: one latency for every size (1.8 ms), and the dry sound waits as long.
 #pragma once
 #include <array>
 #include "../../dsp/al_halfband.h"
@@ -47,7 +47,7 @@ struct Throat : Processor {
     struct Side { tract::Tube tube; dsp::Half up, down; float ring[RN] = {}; float lp = 0, hp = 0; };
     struct Pipe { Side s[2]; int sect = tract::NS; long made = 0; double at = 0, inc = 0, dInc = 0; double T[RN] = {}; bool on = false; } pipe[2];
 
-    RenderContext& c; double sr; int ct, reads, late, now = 0, left = 0; double fade = 1, fadeStep; long n0 = 0;
+    RenderContext& c; double sr; int ct, reads, late, now = 0, left = 0; double fade = 1, fadeStep, part; long n0 = 0;
     double v[kN], t[kN]; bool first = true; int word = 0; bool once = false, onHit = false; double wordB = 1;
     tract::Limbs limbs; tract::SingerEar ear; tract::Mouth copyAt; double copyLoud = 0, copyHiss = 0;
     float in[2][RN] = {}, dryIn[2][RN] = {}; uint32_t rnd = 0x9e3779b9u, seed = 7;
@@ -56,8 +56,9 @@ struct Throat : Processor {
 
     // the two reads and the way through a man's throat: the dry sound meets the wet one there
     static int readsAt(double sr) { return 17 + (int)std::ceil(24 * sr / 44100 * 1.35); }
-    static int lateAt(double sr) { return readsAt(sr) + (int)std::lround(.00055 * sr); }
-    explicit Throat(RenderContext& cx) : c(cx), sr(cx.sampleRate), ct(sr > 130000 ? 128 : sr > 65000 ? 64 : 32), reads(readsAt(sr)), late(lateAt(sr)), fadeStep(1 / (.02 * sr)) {
+    static int filtersAt(double sr) { return sr > 65000 ? 12 : 9; }   // the most the curve's and the top's filters may hold the sound back
+    static int lateAt(double sr) { return readsAt(sr) + filtersAt(sr) + (int)std::lround(.00055 * sr); }
+    explicit Throat(RenderContext& cx) : c(cx), sr(cx.sampleRate), ct(sr > 130000 ? 128 : sr > 65000 ? 64 : 32), reads(readsAt(sr)), late(lateAt(sr)), fadeStep(1 / (.02 * sr)), part(.00055 * sr - std::lround(.00055 * sr)) {
         (void)dsp::WideKernel::get(); ear.make(sr); topC = Top::at(.4 * sr, sr); for (int i = 0; i < kN; i++) v[i] = t[i] = def(i);
     }
     void read() {
@@ -84,7 +85,7 @@ struct Throat : Processor {
         // a hit: the quick level well above the slow one
         const bool hit = envF > 1.8 * envS + 1e-3 && envF > lastEnv * 1.02 && sinceHit > .06; lastEnv = envF; sinceHit = hit ? 0 : sinceHit + dt; if (hit) seed = seed * 16807u + 1;
         const double sec = wordB > 0 ? wordB * 60 / (double(c.bpm) > 1 ? double(c.bpm) : 120) : std::max(.05, v[TRATE]);
-        if (onHit) x = sinceHit / sec; else if (plays && wordB > 0) x = beat / wordB; else x += dt / sec;
+        if (onHit) x = sinceHit / sec; else if (plays && wordB > 0) x = beat / wordB + 1e-7; else x += dt / sec;
         double sx = x; if (once && onHit) sx = std::min(sx, .7999); if (x > 1e6) x = 0;
         tract::Mouth to; to.front = v[FRONT] / 100; to.open = v[OPEN] / 100; to.lips = v[LIPS] / 100; to.tip = v[TIP] / 100; to.nose = v[NOSE] / 100; to.squeeze = v[SQZ] / 100; double vo = 1;
         auto mixTo = [](double& a, double b, double q) { a += (b - a) * q; };
@@ -96,7 +97,7 @@ struct Throat : Processor {
         const double sz = std::min(60., std::max(4., v[SIZE] * std::pow(ear.longer, cp * .9))); size += (sz - size) * (1 - std::exp(-dt / .02));
         air = limbs.voice < 1 ? 1 - limbs.voice : 0; air = std::max(air, cp * copyHiss);
         // more pieces for a long throat: a second tube takes over in 20 ms
-        const int want = pieces(size * (pipe[now].sect > tract::NS ? 1.06 : 1)); if (want != pipe[now].sect && fade >= 1) { now ^= 1; start(pipe[now], want); fade = 0; n0 = 0; }
+        const int want = pieces(size * (pipe[now].sect > tract::NS ? 1.06 : 1)); if (want != pipe[now].sect && fade >= 1) { now ^= 1; start(pipe[now], want); fade = 0; }
         for (Pipe& q : pipe) if (q.on) {
             double w[tract::MAXS]; const double len = tract::widths(limbs.at, w, q.sect), cm = size * len, wd = v[WIDE] / 100 * .035, r = tract::rateOf(q.sect) * tract::kCm / cm / 2 / sr;
             const double di = q.inc == 0 ? 0 : (r - q.inc) / ct; if (q.inc == 0) q.inc = r; q.dInc = di;
@@ -112,12 +113,15 @@ struct Throat : Processor {
                 }
             }
         }
-        comp += (compT - comp) * (1 - std::exp(-dt / (compT < comp ? .0015 : .03)));   // a mouth that opens is not still turned up
+        comp += (compT - comp) * (1 - std::exp(-dt / (compT < comp ? .0015 : limbs.at.lips < .2 ? .25 : .03)));   // a mouth that opens is not still turned up, and the b in a word is a silence
         const double want2 = cp * v[DYN] / 100; dynTo = want2 > 0 ? 1 + (std::min(2., copyLoud / .11) - 1) * want2 : 1;
         const double dv = v[DRIVE] / 100; pushAT = std::pow(40., dv) - 1; pushGT = std::pow(1 + pushAT, .42); if (first) { pushA = pushAT; pushG = pushGT; }
         const double ring = pipe[now].inc > 0 ? pipe[now].inc * sr : sr; topC = Top::at(std::min(std::min(.43 * sr, 20000.), .42 * ring), sr); br = (float)(std::pow(v[BREATH] / 100, 1.5) * .8);
+        // what the filters hold back, in samples, is taken off, so that the wet sound meets the dry one at the same moment at every rate
+        double held = over == 2 ? 4.51 : 5.49; for (int i = 0; i < 4; i++) held += topC.k[i] / (2 * topC.g[i]);
+        const double to2 = reads - 17 + filtersAt(sr) - held - part; if (first) ago = to2; dAgo = (to2 - ago) / ct;
     }
-    double dynTo = 1;
+    double dynTo = 1, ago = 0, dAgo = 0;   // ago: how many samples back the tube's sound is read
 
     // one frame of the tube's own clock at half its rate, both sides: `tm` is when it is, in frames of the song counted back from the newest input
     void frame(Pipe& q, int wAt, double behind, double sizeRate) {
@@ -152,12 +156,13 @@ struct Throat : Processor {
             in[0][w] = (float)top.tick(topC, 0, soft(0, l)); in[1][w] = (float)top.tick(topC, 1, soft(1, r));
             const double lv = std::max(std::fabs(l), std::fabs(r)); envF += (lv - envF) * (lv > envF ? aF : rF); envS += (lv - envS) * aS; envA += (lv - envA) * (lv > envA ? kA : rA);
             if (v[COPY] > 0 || t[COPY] > 0) if (ear.push(kl ? .5 * ((double)kl[i] + (kr ? kr[i] : kl[i])) : .5 * (l + r))) { copyAt = ear.at; copyLoud = ear.speaks ? ear.loud : 0; copyHiss = ear.speaks ? ear.hiss : 0; }
-            double s[2] = {0, 0};
+            double s[2] = {0, 0}; ago += dAgo;
             for (int q = 0; q < 2; q++) if (Pipe& P = pipe[q]; P.on) {
                 // the clock: how many frames the tube has gone through by now, and where it was `late` minus the read's own length ago
                 P.inc += P.dInc; P.at += P.inc; P.T[w] = P.at;
                 while (P.made + 1 <= P.at) frame(P, w, 17 + (P.at - (double)(P.made + 1)) / P.inc, P.inc);
-                const double pos = P.T[(n0 - (reads - 17)) & (RN - 1)], d = (double)P.made - pos; double g = q == now ? fade : 1 - fade; g = g * g * (3 - 2 * g);
+                const int back = (int)ago; const double backU = ago - back;
+                const double t0 = P.T[(n0 - back) & (RN - 1)], t1 = P.T[(n0 - back - 1) & (RN - 1)], pos = t0 + (t1 - t0) * backU, d = (double)P.made - pos; double g = q == now ? fade : 1 - fade; g = g * g * (3 - 2 * g);
                 if (g > 0 && d >= 16 && d < RN - 40) for (int j = 0; j < 2; j++) s[j] += g * K.read(P.s[j].ring, RN - 1, (int)(P.made & (RN - 1)), d);
             }
             if (fade < 1) { fade = std::min(1., fade + fadeStep); if (fade >= 1) pipe[now ^ 1].on = false; }

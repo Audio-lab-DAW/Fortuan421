@@ -462,7 +462,7 @@ void throatHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const Pic
   const double lips = v("lips", 55), tip = v("tip"), nose = v("nose"), cm = v("size", 16);
   o.push_back(handle("lips", l.x() + 5, l.y() + 4, kMoist, "Lips " + pct(lips), {"lips"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["lips"] = clampd(std::round(lips + q.y() / H.s * 420), 0, 100); }));
   const SkPoint p = H.low(.86, w[(int)(.86 * tr::NS)]);
-  o.push_back(handle("tip", p.x(), p.y(), kMoist, "Tongue tip " + pct(tip), {"tip"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["tip"] = clampd(std::round(tip - q.y() / H.s * 600), 0, 100); }));
+  o.push_back(handle("tip", p.x(), p.y(), kMoist, "Tongue tip " + pct(tip), {"tip"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["tip"] = clampd(std::round(tip + (1.2f * std::max(0.f, -q.x()) - q.y()) / H.s * 600), 0, 100); }));
   const SkPoint n = H.at(.39 + .035 * m.nose, .37 + .07 * m.nose);
   o.push_back(handle("nose", n.x(), n.y(), kMoist, "Nose " + pct(nose), {"nose"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["nose"] = clampd(std::round(nose + q.y() / H.s * 900), 0, 100); }));
   const float len = H.t1() - H.t0();

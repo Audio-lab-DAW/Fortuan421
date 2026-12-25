@@ -54,24 +54,28 @@ struct Outlines {
 
 struct SingerEar {
     static constexpr int RINGN = 1024;
-    int dec = 3, win = 512, hop = 128, c = 0, w = 0, left = 128; double rate = 16000; float ring[RINGN] = {}; std::vector<float> wind;
+    int win = 512, hop = 128, w = 0, left = 128; double rate = Outlines::kRate, step = 1. / 3, due = 0; float ring[RINGN] = {}; std::vector<float> wind;
+    double was[4] = {};
     double lp[3][2] = {}, g[3] = {}, kk[3] = {}, G = 0;
     // what it hears: the mouth, how loud, how much of it is hiss (0..1), the length of the throat against a man's; heard counts the readings
     Mouth at; double loud = 0, hiss = 0, longer = 1; bool speaks = false; long heard = 0;
     double shift = 0; float env[Outlines::BINS] = {};
 
     void make(double sr) {
-        dec = std::max(1, (int)std::floor(sr / 14600)); rate = sr / dec; win = std::min(RINGN, (int)std::lround(.032 * rate)); hop = std::max(1, (int)std::lround(.008 * rate)); left = hop;
+        step = rate / sr; win = std::min(RINGN, (int)std::lround(.032 * rate)); hop = std::max(1, (int)std::lround(.008 * rate)); left = hop;
         wind.resize((size_t)win); for (int i = 0; i < win; i++) { const double u = (i + .5) / win, h = std::sin(1.5707963267948966 * (u < .75 ? u / .75 : (1 - u) / .25)); wind[(size_t)i] = (float)(h * h); }   // most of it from 8 ms ago: the mouth follows as closely as it can
-        static const double Q[3] = {.5176, .7071, 1.9319};   // sixth order, before every dec-th sample is taken
+        static const double Q[3] = {.5176, .7071, 1.9319};   // sixth order, before 16 000 samples a second are taken
         G = std::tan(3.14159265358979 * std::min(.45, 6600 / sr)); for (int i = 0; i < 3; i++) kk[i] = 1 / Q[i];
         reset(); (void)Outlines::get();
     }
-    void reset() { std::memset(ring, 0, sizeof ring); std::memset(lp, 0, sizeof lp); c = w = 0; left = hop; at = Mouth(); at.lips = .55; loud = hiss = 0; longer = 1; shift = 0; speaks = false; heard = 0; }
+    void reset() { std::memset(ring, 0, sizeof ring); std::memset(lp, 0, sizeof lp); w = 0; due = 0; for (double& q : was) q = 0; left = hop; at = Mouth(); at.lips = .55; loud = hiss = 0; longer = 1; shift = 0; speaks = false; heard = 0; }
     bool push(double x) {   // true: a new reading
         for (int i = 0; i < 3; i++) { const double d = 1 / (1 + G * (G + kk[i])), v3 = x - lp[i][1], v1 = d * (lp[i][0] + G * v3), v2 = lp[i][1] + G * v1; lp[i][0] = 2 * v1 - lp[i][0]; lp[i][1] = 2 * v2 - lp[i][1]; x = v2; }
-        if (++c < dec) return false;
-        c = 0; w = (w + 1) & (RINGN - 1); ring[w] = (float)x;
+        // 16 000 of them a second at every sample rate, between the samples (a cubic: nothing is left above 7 kHz), so that the same voice gives the same mouth
+        was[0] = was[1]; was[1] = was[2]; was[2] = was[3]; was[3] = x;
+        due += step; if (due < 1) return false;
+        due -= 1; const double u = 1 - due / step, a = was[1], b = was[2], p = .5 * (b - was[0]), q = .5 * (was[3] - a);
+        w = (w + 1) & (RINGN - 1); ring[w] = (float)(a + u * (p + u * (3 * (b - a) - 2 * p - q + u * (2 * (a - b) + p + q))));
         if (--left > 0) return false;
         left = hop; read(); return true;
     }
@@ -89,18 +93,18 @@ private:
         if (hiss > .5) return;                          // an s has no vowel: the tongue stays where it was
         if (!Outlines::outline(r, rate, env, 0, B)) return;
         const Outlines& O = Outlines::get();
-        auto far_ = [&](int k, int sh) { const float* e = &O.e[(size_t)k * W + (size_t)(X + sh)]; float a[8] = {}, m[8] = {}; for (int i = 0; i < B; i += 8) for (int j = 0; j < 8; j++) { const float d = env[i + j] - e[i + j]; a[j] += d * d; m[j] += d; } float A = 0, D = 0; for (int j = 0; j < 8; j++) { A += a[j]; D += m[j]; } return A / B - D * D / (B * B); };
+        auto offBy = [&](int k, int sh) { const float* e = &O.e[(size_t)k * W + (size_t)(X + sh)]; float a[8] = {}, m[8] = {}; for (int i = 0; i < B; i += 8) for (int j = 0; j < 8; j++) { const float d = env[i + j] - e[i + j]; a[j] += d * d; m[j] += d; } float A = 0, D = 0; for (int j = 0; j < 8; j++) { A += a[j]; D += m[j]; } return A / B - D * D / (B * B); };
         const int sh = (int)std::lround(shift); int best = 0; float bv = 1e30f, cost[Outlines::N];
         for (int k = 0; k < Outlines::N; k++) {
             const Mouth& m = O.m[(size_t)k]; const double a = m.front - at.front, b = m.open - at.open, l = m.lips - at.lips, q = m.squeeze - at.squeeze;
-            cost[k] = far_(k, sh) + (float)(5 * (a * a + b * b) + 4 * l * l + 3 * q * q + 1.5 * m.squeeze); if (cost[k] < bv) { bv = cost[k]; best = k; }
+            cost[k] = offBy(k, sh) + (float)(5 * (a * a + b * b) + 4 * l * l + 3 * q * q + 1.5 * m.squeeze); if (cost[k] < bv) { bv = cost[k]; best = k; }
         }
         // between the mouths on the grid: the ones around the best, by how well they fit
         const Mouth& z = O.m[(size_t)best]; double S = 0, a = 0, b = 0, l = 0, q = 0;
         for (int k = 0; k < Outlines::N; k++) { const Mouth& m = O.m[(size_t)k]; if (std::fabs(m.front - z.front) > .16 || std::fabs(m.open - z.open) > .16) continue; const double g = std::exp((bv - cost[k]) / 2.5); S += g; a += g * m.front; b += g * m.open; l += g * m.lips; q += g * m.squeeze; }
         at.front = a / S; at.open = b / S; at.lips = l / S; at.squeeze = q / S;
         // the length: does the same mouth fit better a little longer or shorter? found slowly, it doesn't change while one sings
-        const int up = std::min(X, sh + 1), dn = std::max(-X, sh - 1); const float c0 = far_(best, sh), cu = far_(best, up), cd = far_(best, dn);
+        const int up = std::min(X, sh + 1), dn = std::max(-X, sh - 1); const float c0 = offBy(best, sh), cu = offBy(best, up), cd = offBy(best, dn);
         shift += (cu < c0 && cu <= cd ? .05 : cd < c0 ? -.05 : 0) - shift * .002; shift = std::min(4., std::max(-4., shift)); longer = std::pow(Outlines::kStep, shift);
     }
 };
