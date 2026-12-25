@@ -310,8 +310,8 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(!s.hold, "Peak switches the peak line off");
   r.press(mid(begins(v, "Peak")));
   SkRect w0 = v->winRect();
-  r.drag({w0.left() + 20, w0.top() - 12}, {w0.left() - 280, w0.top() + 88});  // by its name pill above the window
-  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its name pill");
+  r.drag({w0.left() + 20, w0.top() - 4}, {w0.left() - 280, w0.top() + 88});  // by its name in the window's upper line
+  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its name");
   w0 = v->winRect();
   r.drag({w0.right() - 5, w0.bottom() - 5}, {w0.right() + 295, w0.bottom() + 95});
   check(std::fabs(v->winRect().width() - 760) < 2 && std::fabs(v->winRect().height() - 310) < 2, "its corner resizes it");
