@@ -157,6 +157,10 @@ void bluetoothChecks(Rig& r, const std::string& out) {
   SoundPage* S = r.app->sound();
   Prefs* P = &r.app->frame().prefs;
   const double v0 = speaker();
+  P->set("audio.buffer", Json("8192"));
+  check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 1024; }) && settingLive()["audio.buffer"].hint().find("takes 15 to 1024 samples: it runs with 1024") != std::string::npos,
+        "A size the card doesn't take: the nearest one, and the row says so: " + settingLive()["audio.buffer"].hint());
+  P->set("audio.buffer", Json("auto"));
   check(S->volume().own && S->volume().bluetooth && S->volume().v == 1 && r.host.keys, "Bluetooth: the speaker button moves Fortuan's own level, and the keys are wanted");
   check(!S->volumeKey(1), "Volume up at 100 %: the computer gets the key");
   check(S->volumeKey(-1), "Volume down: used");
@@ -473,6 +477,11 @@ int main(int argc, char** argv) {
   check(live["audio.deviceMode"].hint().find("Interface mode because this is recognised as Focusrite") != std::string::npos, "Made for: " + live["audio.deviceMode"].hint());
   check(r.click(r.rowButton("Recommended settings")) && P.text("audio.buffer") == "128" && P.text("audio.sampleRate") == "48000", "Recommended settings: an interface gets 128 samples");
   check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 128; }), "Recommended settings: the card runs with them");
+  for (int n : {32, 8192}) {  // the ends of the list (25 Dec 2026)
+    P.set("audio.buffer", Json(std::to_string(n)));
+    check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == n; }) && live["audio.buffer"].hint().rfind("Samples;", 0) == 0, "Buffer: the card runs with " + std::to_string(n));
+  }
+  P.set("audio.buffer", Json("128"));
   // another program changes the rate: set back; when it insists, followed; with the switch off, followed at once
   r.run(2.2);
   const std::string to96 = "{\"cmd\":\"null\",\"change\":\"rate\",\"value\":96000,\"id\":1}";

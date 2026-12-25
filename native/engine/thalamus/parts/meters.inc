@@ -152,7 +152,11 @@ static void meterLoop() {
         const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
         if (rate != luRate) { lu.setRate(rate); tpl.reset(); tpr.reset(); luRate = rate; luI = -70; luRange = 0; }
         if (E.luReset.exchange(false)) { lu.resetProgramme(); luI = -70; luRange = 0; tpMax = 0; }   // the loudness window's Reset, or another song
-        const uint64_t w = E.mrW.load(std::memory_order_acquire);
+        uint64_t w = E.mrW.load(std::memory_order_acquire);
+        if (const int b = E.mrB.load(std::memory_order_relaxed); b > 1024) {   // a big buffer comes in one go: read on at the pace it is played, or the meters stand still between two
+            const double gone = (double)(steadyNs() - E.mrNs.load(std::memory_order_relaxed)) * 1e-9 * rate;
+            w = std::max(rd, w - std::min(w, (uint64_t)std::max(0.0, b - gone)));
+        }
         if (w - rd > Eng::MRN / 2) rd = w - Eng::MRN / 2;   // behind (a line was late): keep up
         const uint64_t n = w - rd;
         float pkL = 0, pkR = 0, tpL = 0, tpR = 0; double sl = 0, sr2 = 0, slr = 0;
