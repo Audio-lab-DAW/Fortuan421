@@ -115,10 +115,8 @@ void ModulatorsView::buildTide() {
       if (key == "ph") d->endless = true;
       d->defaultValue = (float)norm(q->def.def);
       d->setValue((float)norm(num(P, k, q->def.def)));
-      const ParamDef* time = modTime("tide", key == "sync" ? "hz" : key);  // Speed and Calm after can be held to a note length
-      const double nl = !time ? 0 : key == "sync" ? num(P, "sync", 4) : num(fMods.at((size_t)fSel).get("noteLen"), k, 0);
-      const double held = nl > 0 && (key == "sync" || holdsNote(*time, num(P, k, q->def.def), nl, picTempo())) ? nl : 0;
-      const std::string note = key != "sync" && held > 0 ? noteShort(held) : "";
+      const double held = key == "sync" ? 0 : noteHeld(key);  // held to a note length: it says so
+      const std::string note = held > 0 ? noteShort(held) : "";
       d->format = [key, real, q, note, at = d->value()](float t) {
         if (!note.empty() && t == at) return note;
         char b[24];
