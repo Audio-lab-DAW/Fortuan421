@@ -55,7 +55,7 @@ inline void mixerFocusChecks(MixRig& R) {
   ui::FocusPane* P = M->focusPane();
   check(M->viewButton(MO::kConsole) && M->viewButton(MO::kFocus) && P && P->hidden() && M->view() == MO::kConsole, "the pill has Console and Focus, the Console view shows");
   {
-    const SkRect a = M->viewButton(0)->winRect(), b = M->viewButton(1)->winRect(), h = M->pictureButton()->winRect();
+    const SkRect a = M->viewButton(0)->winRect(), b = M->viewButton(1)->winRect(), h = M->showButton()->winRect();
     check(!a.isEmpty() && a.right() <= b.left() + 0.5f && b.right() <= h.left(), "they stand beside the name, before the tools");
   }
   const float w0 = M->panelWidth();

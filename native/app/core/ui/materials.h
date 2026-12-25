@@ -211,6 +211,7 @@ class MeterView : public View {
   float rangeLow() const { return fLo; }   // tests: the line's ends, 0..1 (low > high = no line yet)
   float rangeHigh() const { return fHi; }
   enum class Dots { Accent, Heat, White } dots = Dots::Accent;  // the scope's colours (Heat, White: the Map's stereo picture)
+  bool roundSteps = false;  // Column in steps: small dots instead of bricks
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)

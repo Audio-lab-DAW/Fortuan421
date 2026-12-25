@@ -460,7 +460,7 @@ int main(int argc, char** argv) {
     }
   }
   {  // the speaker button: the output's volume floats above the Mixer
-    const SkRect b = M->volumeButton()->winRect();
+    const SkRect b = M->showButton()->winRect();
     float got = -1;
     auto out0 = M->output;
     auto set0 = M->setOutput;
@@ -469,8 +469,11 @@ int main(int argc, char** argv) {
     M->setOutput = [&](float v) { got = vol = v; };
     click(b.centerX(), b.centerY());
     settle(0.2);
+    for (const auto& row : app.ui().topLayer()->children())
+      if (row->describe() == "Output volume\xE2\x80\xA6") { const SkRect q = row->winRect(); click(q.centerX(), q.centerY()); break; }
+    settle(0.2);
     ui::View* sl = M->volumeSlider();
-    check(sl != nullptr, "the speaker button opens the output volume");
+    check(sl != nullptr, "Output volume in the Show menu opens it");
     if (sl) {
       const SkRect r = sl->winRect();
       // above the Mixer when its 64 points, 6 of air and 4 from the window's top fit there (MixerPanel::openVolume), else on it

@@ -907,6 +907,21 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     };
     for (int ch = 0; ch < 2; ++ch) {
       const float x0 = left + ch * (bw + gap), x1 = x0 + bw, lv = fShown[ch], av = fAvg[ch];
+      if (fSegOn > 0) {  // in steps, as lamps: a step is lit when the level reaches its middle; amber from -6 dB, red from 0
+        const float step = fSegOn + fSegGap, amber = zero * 0.7079f;
+        for (float y = 0; y + fSegOn <= H + 0.5f && (y + fSegOn / 2) / H <= lv; y += step) {
+          const float at = (y + fSegOn / 2) / H, y1 = b.bottom() - y;
+          const SkColor k0 = at > zero ? th.meter[3] : at > amber ? th.meter[2] : fColumn, k = at <= av ? k0 : withAlpha(k0, 0.45f);
+          auto brick = [&](float in, float cut) { rs.push_back(SkRect::MakeLTRB(x0 + in, y1 - fSegOn + cut, x1 - in, y1 - cut)); top.push_back(k); bot.push_back(k); };
+          if (!roundSteps) brick(0, 0);
+          else {
+            brick(1, 0);
+            rs.push_back(SkRect::MakeLTRB(x0, y1 - fSegOn + 1, x0 + 1, y1 - 1)); top.push_back(k); bot.push_back(k);
+            rs.push_back(SkRect::MakeLTRB(x1 - 1, y1 - fSegOn + 1, x1, y1 - 1)); top.push_back(k); bot.push_back(k);
+          }
+        }
+        continue;
+      }
       put(x0, x1, std::min(av, zero), std::min(lv, zero), withAlpha(fColumn, 0.34f));  // the peak, light, over the average
       put(x0, x1, std::max(av, zero), lv, withAlpha(over, 0.34f));
       put(x0, x1, 0, std::min(av, zero), fColumn);                                      // the average, solid

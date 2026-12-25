@@ -86,11 +86,8 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
       for (const auto& m : items) if (m.label == item && m.run) return T->more && !T->more->hidden();
       return false;
     };
-    if (!there(M->pictureButton(), "Picture\xE2\x80\xA6")) return "no picture menu";
-    if (!there(M->historyButton(), "History")) return "no history";
-    if (!there(M->metersButton(), "Level meters")) return "no Level meters";
-    if (!there(M->cablesButton(), "Cables")) return "no Cables";
-    if (!there(M->volumeButton(), "Output volume")) return "no volume";
+    if (!there(M->showButton(), "Show\xE2\x80\xA6")) return "no Show menu";
+    if (M->showItems().size() != 5) return "Show has not the picture, level meters, cables, output volume and history";
     if (!there(M->refButton(), "Hear the reference song")) return "no Ref";
     if (!there(M->compareButton(), "Compare A and B")) return "no compare arrow";
     if (M->linked() && !there(M->linkedMark(), "Unlink the selected channels")) return "no linked mark";
