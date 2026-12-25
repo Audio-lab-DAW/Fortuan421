@@ -94,8 +94,8 @@ M('mx-anywhere-3',L,'MX Anywhere 3 and 3S','logitech-mx-anywhere3',MX,['mx anywh
 M('mx-anywhere-2',L,'MX Anywhere 2 and 2S','logitech-mx-anywhere2','2b2e35 353941 50545d a9acb4',['mx anywhere','anywhere mx'],RAT['Logitech MX Anywhere 2']+RAT['Logitech MX Anywhere 2S'],{**swap,2:(2,'Button behind the wheel')})
 M('mx-vertical',L,'MX Vertical','logitech-mx-vertical','3a3c42 45474e 5b5e66 a4a7ae',['mx vertical'],RAT['Logitech MX Vertical'],{5:(-1,'Button on top')})
 M('lift',L,'Lift','logitech-mx-vertical','3d3f45 484a51 5f626a a4a7ae',['logitech lift','logi lift','lift'],lg(0xb031,0xb033),{5:(-1,'Button on top')})
-own('e9',vertical())
-M('e9','Solakaka','E9 and E9 Pro','e9','222327 2b2c31 42444b 8f929a',['e9 pro','solakaka','e9'])
+own('e9',e9())
+M('e9','Solakaka','E9 and E9 Pro','e9','26272b 2f3035 3a3c42 3fdc5a',['e9 pro','solakaka','e9'],[],{**{3+i:('key',i) for i in range(7)},10:(-1,'Button 7'),11:(-1,'Button 8'),12:(-1,'Button 9'),13:(-1,'Button 10 (DPI)'),14:(-1,'Button 11 (DPI)')})  # it sends the numbers 0 to 6 as it comes; what 7, 8 and 9 send its maker says in two ways
 M('mx-ergo',L,'MX Ergo','logitech-mx-ergo','303238 3b3d44 53565e 5b6a80',['mx ergo'],RAT['Logitech MX Ergo'],{5:(-1,'Precision button')})
 M('m720',L,'M720 Triathlon','logitech-m720','2e3138 393d45 565a63 9da1aa',['m720','triathlon'],RAT['Logitech M720'],{8:(-1,'Switch button')})
 own('m650',ambi(w=104,waist=97,back=106,yb=182,side=2,dpi=1)); own('basic',ambi(w=112,waist=104,back=113,length=380,yb=176,side=0,dpi=0)); own('basic5',ambi(w=106,waist=98,back=110,length=380,yb=176,side=2,dpi=0))
@@ -214,7 +214,7 @@ M('generic-bigball',G,'A trackball for the fingers','slimblade',GRY,[],[],BB)
 M('generic-pad',G,'A trackpad','trackpad','8d9096 989ba1 cfd1d5 b0b3b9',['trackpad','touchpad','precision touch'])
 def emit(out):
     used=[]; [used.append(m[4]) for m in MD if m[4] not in used]
-    o=['// Fortuan Native: the mice, written by tools/native-app/mice/make.py. Do not change this file by hand.\n#include "mice/mice.h"\n\nnamespace fn::mice {\n\nconst std::vector<std::vector<Layer>>& shapes() {\n  static const std::vector<std::vector<Layer>> v = {']
+    o=['// Fortuan Native: the mice, written by tools/native-app/mice/make.py. Do not change this file by hand.\n#include "core/ui/view.h"\n#include "mice/mice.h"\n\nnamespace fn::mice {\n\nconst std::vector<std::vector<Layer>>& shapes() {\n  static const std::vector<std::vector<Layer>> v = {']
     size={}
     for n in used:
         w,h,Ls=norm(SH[n]); size[n]=(w,h); o.append('      {  // '+n+(', from Piper' if os.path.exists(PIPER+'/data/svgs/'+n+'.svg') or n=='mx-master-4' else ''))
@@ -223,7 +223,7 @@ def emit(out):
     o.append('  };\n  return v;\n}\n\nconst std::vector<Model>& models() {\n  static const std::vector<Model> v = {')
     for i,br,nm,look,sh,bt,ids,ns in MD:
         w,h=size[sh]
-        o.append('      {"%s", "%s", "%s", "%s", %d, %d, {%s}, {%s}, {%s}, %d},'%(i,br,nm,look,w,h,', '.join('{%d, "%s"}'%b for b in bt),', '.join('0x%08x'%x for x in ids),', '.join('"%s"'%x for x in ns),used.index(sh)))
+        o.append('      {"%s", "%s", "%s", "%s", %d, %d, {%s}, {%s}, {%s}, %d},'%(i,br,nm,look,w,h,', '.join('{ui::kKeyButton + (int)Key::Num%d, "Button %d"}'%(b[1],b[1]) if b[0]=='key' else '{%d, "%s"}'%b for b in bt),', '.join('0x%08x'%x for x in ids),', '.join('"%s"'%x for x in ns),used.index(sh)))
     o.append('  };\n  return v;\n}\n\n}  // namespace fn::mice\n'); open(out,'w').write('\n'.join(o))
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../../native/app/mice/mice_data.cpp')
 if __name__=='__main__':

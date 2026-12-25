@@ -789,6 +789,35 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
   10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
   sound waits for the first stretch. Option-drag on the playhead stays "off the grid".
 
+## More mouse tools (25 Dec 2026)
+
+Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
+are". Off until the user adds one in Settings > Arrange > Mouse tools (command `tool.more`, also in the tool buttons' menus).
+
+- **What has a tool.** A held key with the left or right button, or another button of the mouse, with or without a key. The setting
+  `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser` (after the `/`: the note editor's
+  tool, `-` = none there; without it the one that does the same). Code: `arrange/mouse_tools.{h,cpp}`.
+- **One press.** `ArrTimeline::pointer` and `PrCanvas::pointer` take the tool's keys and button off the event until it is let go, so the tool
+  works as on the left button. `ArrangeScreen::tool` stays the left tool; ask `toolNow()` for what the press in the hand does and
+  `toolShown()` for what a press would do. A new tool or move has to ask one of these two, never `tool`.
+- **Where.** On clips and on empty ground of the tracks, in the note editor on the notes. On automation lines, in the ruler, in a selected time
+  range and in an open editor on a clip the keys keep their job (`moreAt`).
+- **The bar.** Two buttons, a third with one added tool, a fourth with two. With more, the fourth shows the added tool in use, else the one
+  used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
+- **Side buttons.** A view that wants them says `sideButtons()`; every other view gets them as the middle button. Many mice send keys of the
+  keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
+  press where the pointer's view says `keyIsButton`. Everywhere else it stays a key.
+- **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, their keyboard
+  below. A key held, or clicked in the picture, shows the mouse with that key. A button the computer can't name is clicked in the picture and
+  then pressed once (`mouse.map.<model>`); a press nobody knows asks which button it was. A letter picks a tool up: that is the
+  command's ordinary shortcut.
+- **The mice** (`mice/`). `Host::mice()` says what is plugged in, `mice::modelOf` finds the drawing by USB or Bluetooth number, then by name. The
+  drawings are data, written by `tools/native-app/mice/make.py` (how to add one is at its top); the light and shade are made in `mice.cpp`, the
+  same for all, and painted once into a picture. A Logitech receiver doesn't say which mouse it belongs to: the user chooses.
+- **The keyboard** (`frame/keyboard_pic.{h,cpp}`). `Host::keyboard()` gives the shape (American, European, Japanese) and the letters; the
+  pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what stands on a key.
+- Test: `fortuan_native_mouse_test --out DIR`.
+
 ## Song key (24 Dec 2026)
 
 `song.key` (Edit menu, command list) opens a window with one number, -12 to +12 (song/song_key.h, rest/song_key_window.cpp). While it is dragged, the notes of the ticked tracks move and are heard; a drag is one undo step.

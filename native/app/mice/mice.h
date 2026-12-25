@@ -19,7 +19,7 @@ struct Layer {
   const char* path;  // SVG path data
 };
 struct Button {
-  int code;    // PointerEvent::button it sends unless the user taught it another: 0 left, 1 right, 2 middle, 3 back, 4 forward; -1 = has to be taught
+  int code;    // PointerEvent::button it sends unless the user taught it another: 0 left, 1 right, 2 middle, 3 back, 4 forward, ui::kKeyButton + a key; -1 = has to be taught
   const char* name;
 };
 struct Model {

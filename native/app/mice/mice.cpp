@@ -194,15 +194,18 @@ SkPoint Picture::spot(const SkRect& box, int button) const {
   if (!big) return {box.centerX(), box.centerY()};
   const SkRect b = big->path.getBounds();
   SkPoint p{b.centerX(), b.centerY()};
-  if (!big->path.contains(p.x(), p.y())) {  // a bent one: the middle of its widest row
-    float wide = 0;
-    for (int k = 1; k < 12; ++k) {
-      const float y = b.top() + b.height() * (float)k / 12;
-      float l = 1e9f, r = -1e9f;
-      for (int i = 0; i <= 24; ++i)
-        if (const float x = b.left() + b.width() * (float)i / 24; big->path.contains(x, y)) l = std::min(l, x), r = x;
-      if (r - l > wide) wide = r - l, p = {(l + r) / 2, y};
-    }
+  auto on = [&](SkPoint q) {  // nothing else lies over it there
+    for (size_t i = fParts.size(); i-- > 0;)
+      if (fParts[i].button >= 0 && fParts[i].path.contains(q.x(), q.y())) return fParts[i].button == button;
+    return false;
+  };
+  if (!on(p)) {  // a bent one, or one with a smaller button in its middle: the nearest point that is its own
+    float best = 1e9f;
+    const SkPoint mid = p;
+    for (int i = 1; i < 32; ++i)
+      for (int k = 1; k < 32; ++k)
+        if (const SkPoint q{b.left() + b.width() * (float)i / 32, b.top() + b.height() * (float)k / 32}; on(q))
+          if (const float d = SkPoint::Distance(q, mid); d < best) best = d, p = q;
   }
   return fit(box).mapPoint(p);
 }
