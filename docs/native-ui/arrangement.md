@@ -842,6 +842,7 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   keyboard calls itself; the pref `keys.layout` goes before it (19 layouts). The picture knows nothing about tools: its owner says what
   stands on a key.
 - Test: `fortuan_native_mouse_test --out DIR`.
+- Stream Decks, Loupedecks and other macro devices have a page of their own beside it: [macro-devices.md](macro-devices.md).
 
 ## Song key (24 Dec 2026)
 
