@@ -396,6 +396,8 @@ static double contentEnd(const Value& c, double bpm) {
   return num(c.get("dur")) * bpm / 60;
 }
 static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
+fm::Value clipEnvMoved(fm::Value clip, const std::function<double(double)>& f) { return mapEnv(std::move(clip), f); }
+bool clipRunsFree(const Value& c) { return runsFree(c); }
 
 // Without warp the offset counts beats of the first tempo, with warp the song's: the clip keeps its place in the recording.
 Value Song::warpSwitched(const Value& a, Value b, const TempoMap& tempo) {
@@ -1562,6 +1564,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
         mods.clear();  // a modulator would open it there
       }
     }
+    if (sideFrom < kNoSide) pts = partEdges(pts, rnd, k.base());  // no line runs from the song into a part beside it
     if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";

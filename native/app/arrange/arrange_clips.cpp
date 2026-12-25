@@ -62,7 +62,7 @@ void ArrangeScreen::latencyText() {
 std::vector<MenuItem> ArrangeScreen::latencyItems() {
   std::vector<MenuItem> items;
   const char* nm[3] = {"Off", "Auto", "On"};
-  const char* sub[3] = {"", liveParts ? "in the clip and Live views, and while clips play" : "while clips started from a controller play", "always"};
+  const char* sub[3] = {"", liveParts ? "in the clip and Live views, and while clips play" : "while Live is on, and while clips started from a controller play", "always"};
   for (int i = 0; i < 3; ++i) {
     MenuItem m;
     m.label = nm[i];
