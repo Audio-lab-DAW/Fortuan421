@@ -1,5 +1,5 @@
 // Fortuan Native: the Mixer's Focus view (see focus.h; docs/native-ui/mixer.md, "The Focus view"): the panel, and what the
-// Mixer needs for it (which view is on, how wide the slim channels and the panel are, the menus the panel opens).
+// Mixer needs for it (which view is on, how wide the panel is, the menus it opens).
 #include "mixer/focus.h"
 #include "mixer/stage.h"
 
@@ -20,11 +20,11 @@ namespace fn::ui {
 using namespace strip;
 
 namespace {
-constexpr float kPad = 12, kTop = 40, kGap = 14;    // inside the panel; where the parts begin under the name
-constexpr float kHeadH = 18, kHeadStep = 22, kLabelH = 18, kDialH = 60, kDialW = 48, kSendW = 66;
-constexpr float kPickH = 20, kPickGap = 4;
-constexpr float kEdge = 5, kGapMaster = 6, kRowEnd = 8;   // the Mixer's edge, the room around the Master and after the last channel (mixer.cpp)
-constexpr SkColor kPaneBg = 0xff191c22;
+constexpr float kPad = 12, kTop = 36, kGap = 18;    // inside the panel; where the parts begin under the name
+constexpr float kHeadH = 18, kHeadStep = 22, kLabelH = 18, kDialH = 60, kDialW = 48;
+constexpr float kPickH = 20, kPickGap = 4, kSendH = 18, kSendStep = 22;
+constexpr float kEdge = 5;   // the Mixer's edge (mixer.cpp)
+constexpr SkColor kPaneBg = 0xff1d2027, kPicked = 0xff2e323c;  // colour: both only go through pageC()
 
 SkColor mutInk() { return pageC(0xff8a8e9b); }  // for marks only: what is read stands in labC() or inkC()
 
@@ -43,26 +43,6 @@ DialLook lookOf(const ArrangeScreen::KnobLook& k) {
   for (int i = 0; i < DialLook::kWave; ++i) l.w[i] = k.mod.w[i];
   l.color = 0xff4cc9f0;
   return l;
-}
-
-// the words of a note in lines of at most `room` points; what does not fit in `most` lines ends in an ellipsis (drawTxt)
-std::vector<std::string> wrapped(const Ctx& x, const std::string& s, float size, float room, int most) {
-  std::vector<std::string> out;
-  std::string line;
-  size_t at = 0;
-  while (at < s.size()) {
-    size_t end = s.find(' ', at);
-    if (end == std::string::npos) end = s.size();
-    const std::string word = s.substr(at, end - at), next = line.empty() ? word : line + " " + word;
-    if (!line.empty() && txtW(x, next, size) > room) {
-      if ((int)out.size() + 1 >= most) { out.push_back(line + " " + s.substr(at)); return out; }
-      out.push_back(line);
-      line = word;
-    } else line = next;
-    at = end + 1;
-  }
-  if (!line.empty()) out.push_back(line);
-  return out;
 }
 
 // how wide a dial stands, so that its name and its read-out are whole wherever it is turned to
@@ -138,7 +118,7 @@ void FocusPane::sync() {
   if (const std::string want = plan(); other || want != fMade) {
     fMade = want;
     build();
-    if (other) { fRival = -1; fP->clashCheck(); }
+    if (other) { fRival = -1; fP->clashCheck(); fP->rowInSight(fTrack); }
   }
   values();
   invalidate();
@@ -181,7 +161,7 @@ bool SplitPanBox::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 Dial* FocusPane::wire(const song::Knob& k, SkColor col, const std::string& name) {
-  Dial* d = add<Dial>(name, Dial::kStd);
+  Dial* d = k.kind == song::Knob::Send ? add<SendBar>(name) : add<Dial>(name, Dial::kStd);
   const std::string pid = k.pid;
   d->color = col;
   if (k.def) {
@@ -222,7 +202,8 @@ Dial* FocusPane::wire(const song::Knob& k, SkColor col, const std::string& name)
 void FocusPane::build() {
   ++builds;
   clearChildren();
-  fPicView = nullptr;
+  fPicView = fScope = nullptr;
+  fPlacing = false;
   fHist = nullptr;
   fFx.clear();
   fSends.clear();
@@ -257,6 +238,7 @@ void FocusPane::build() {
     fFx.push_back(std::move(e));
   }
   if (!mast) {
+    fScope = add<PicView>();
     for (const song::Knob& k : knobs) {
       if (k.kind == song::Knob::Pan && k.key == "pan") {
         fPan = {wire(k, 0, "Pan"), k};
@@ -359,142 +341,148 @@ bool FocusPane::tick(double t) {
 
 // ============================================================================================ where the parts are
 
+int FocusPane::openedFx() const {
+  int first = -1;
+  for (int i = 0; i < (int)fFx.size(); ++i) {
+    if (fFx[(size_t)i].knobs.empty()) continue;
+    if (fFx[(size_t)i].id == fOpenFx) return i;
+    if (first < 0) first = i;
+  }
+  return first;
+}
+
+void FocusPane::openFx(int i) {
+  if (i < 0 || i >= (int)fFx.size()) return;
+  fOpenFx = fFx[(size_t)i].id;
+  layout();
+}
+
+// Side by side: the picture, the effects, the dials of one effect, stereo and pan, the sends. A narrower panel sets the
+// sends under the pan, then leaves out the dials, then everything but the picture and the effects.
 void FocusPane::layout() {
-  fPic = fAdd = fNote = fAddRet = SkRect::MakeEmpty();
+  fPic = fAdd = fNote = fAddRet = fPlace = SkRect::MakeEmpty();
   fPick.clear();
-  fFxAt = fSendAt = fPlaceAt = fNoteAt = {0, 0};
+  fFxAt = fSendAt = fPlaceAt = fDialAt = {0, 0};
   fFxShown = fSendShown = 0;
   song::Song* S = fP->song();
-  if (!S || fTrack < -1 || fW < 40 || fH < 40) return;
+  if (!S || fTrack < -1 || fW < 40 || fH < 24) return;
   const bool mast = fTrack < 0;
-  const float L = kPad, R = fW - kPad, B = fH - kPad, avail = R - L;
-  // three columns: the picture, the effects, the sends with the place and the note. The last two share one in a narrow
-  // panel, and a very narrow one has only the picture
-  const bool three = !mast && avail >= 470, two = !three && avail >= 300;
-  float c1 = avail, c2 = 0, c3 = 0;
-  if (three) {
-    const float in = avail - 2 * kGap;
-    c2 = std::clamp(std::floor(in * 0.325f), 3 * kDialW, 330.f);
-    c3 = std::clamp(std::floor(in * 0.26f), 2 * kSendW, 240.f);
-    c1 = in - c2 - c3;
-  } else if (two) {
-    c2 = std::clamp(std::floor((avail - kGap) * 0.44f), 2 * kSendW, 330.f);
-    c1 = avail - kGap - c2;
+  const float L = kPad, R = fW - kPad, B = fH - 8, avail = R - L;
+  const bool body = B - kTop >= 20, sendsApart = !mast && avail >= 900, side = !mast && body && avail >= 480, fxCol = body && avail >= 300;
+  const float sendW = sendsApart ? 150 : 0, placeW = side ? 156 : 0;
+  float rest = avail - (sendW ? sendW + kGap : 0) - (placeW ? placeW + kGap : 0);
+  const float picW = !body ? 0 : fxCol ? std::clamp(rest * 0.36f, 110.f, 300.f) : avail;
+  rest -= picW + kGap;
+  fFxW = !fxCol ? 0 : rest >= 180 + kGap + 2 * kDialW ? 180 : rest;
+  const float dialW = fxCol ? std::max(0.f, rest - fFxW - kGap) : 0;
+  const bool apart = dialW >= 2 * kDialW;  // the dials beside the list; else under it
+  // ---- the note stands beside the name, at the right end
+  if (!mast && avail >= 420) fNote = SkRect::MakeLTRB(R - std::min(360.f, avail * 0.4f), 9, R, 29);
+  // ---- the picture and, under it, its one button
+  const bool picks = body && B - kTop >= 60 && picW >= 100;
+  const float picB = picks ? B - kPickH - 6 : B;
+  if (body) fPic = SkRect::MakeLTRB(L, kTop, L + picW, picB);
+  if (picks) {
+    const float y = picB + 6;
+    fPick = {SkRect::MakeXYWH(L, y, 24, kPickH), SkRect::MakeXYWH(L + 24 + kPickGap, y, picW - 48 - 2 * kPickGap, kPickH), SkRect::MakeXYWH(L + picW - 24, y, 24, kPickH)};
   }
-  // ---- the picture and, under it, the nine to choose from (a low Mixer leaves the picker out)
-  const float picker = 3 * kPickH + 2 * kPickGap;
-  const bool picks = B - kTop - picker - 8 >= 60 && c1 >= 150;
-  const float picB = picks ? B - picker - 8 : B;
-  if (picB - kTop >= 20) fPic = SkRect::MakeLTRB(L, kTop, L + c1, picB);
-  if (picks)
-    for (int i = 0; i < 9; ++i) {
-      const float w = (c1 - 2 * kPickGap) / 3, x = L + (i % 3) * (w + kPickGap), y = picB + 8 + (i / 3) * (kPickH + kPickGap);
-      fPick.push_back(SkRect::MakeXYWH(x, y, w, kPickH));
-    }
   placePicture(false);
 
-  auto put = [&](Dial* d, float x, float y, float w) {
+  auto put = [&](Dial* d, float x, float y, float w, float h) {
     d->setHidden(false);
-    placeAt(d, SkRect::MakeXYWH(x, y, w, kDialH - 2));
+    placeAt(d, SkRect::MakeXYWH(x, y, w, h));
   };
   auto hide = [](Dial* d) { if (d && !d->hidden()) d->setHidden(true); };
-  // ---- the third column (in two columns: the lower part of the second)
-  float sideTop = kTop, fxBottom = B;
-  const float sx = three ? L + c1 + kGap + c2 + kGap : L + c1 + kGap, sw = three ? c3 : c2;
-  fSideW = sw;
+  // ---- stereo and pan: the picture with the line, the two dials under it
+  float x = R - placeW - (sendW ? sendW + kGap : 0), y = kTop, foot = B;
   const int nSends = (int)fSends.size();
   const bool isReturn = !mast && S->tracks[(size_t)std::min<int>(fTrack, (int)S->tracks.size() - 1)].kind == "return";
-  const int cols = std::max(1, (int)(sw / kSendW));  // room for a return's name and for a pan's needle
-  const float cell = sw / (float)cols;
-  bool place = !mast && (three || two), note = place;
-  int rows = place && nSends ? (nSends + cols - 1) / cols : 0;
-  auto sideH = [&] { return (isReturn || !place ? 0 : kLabelH + (rows ? rows * kDialH : 16) + 8) + (place ? kLabelH + kDialH + 8 : 0) + (note ? kLabelH + 30 : 0); };
-  const float sideRoom = three ? B - kTop : (B - kTop) * 0.55f;
-  while (sideH() > sideRoom) {
-    if (rows > 1) --rows;
-    else if (note) note = false;
-    else if (rows > 0) rows = 0;
-    else if (place) place = false;
-    else break;
+  const bool dials = side && B - kTop >= kLabelH + kDialH;
+  // under the pan, where the sends have no column of their own
+  int under = 0;
+  if (side && !sendsApart && !isReturn) {
+    under = std::clamp((int)((B - kTop - kLabelH - kDialH - 6 - kLabelH) / kSendStep), 0, std::max(1, nSends));
+    if (under) foot = B - kLabelH - under * kSendStep - 2;
   }
-  if (two && !mast) { sideTop = B - sideH(); fxBottom = sideTop - 8; }
-  float y = sideTop;
-  if (place && !isReturn) {
-    fSendAt = {sx, y + 9};
-    fAddRet = SkRect::MakeLTRB(sx + sw - 54, y - 3, sx + sw, y + 13);
-    y += kLabelH;
-    fSendShown = std::min(nSends, rows * cols);
-    for (int i = 0; i < fSendShown; ++i) put(fSends[(size_t)i].d, sx + (i % cols) * cell, y + (i / cols) * kDialH, cell);
-    y += (rows ? rows * kDialH : 16) + 8;
-  }
-  for (int i = fSendShown; i < nSends; ++i) hide(fSends[(size_t)i].d);
-  if (place) {
-    fPlaceAt = {sx, y + 9};
-    y += kLabelH;
-    const float w = cell;
-    if (fPan.d) { fPan.d->setStyle(sw >= 105 ? Dial::Auto : Dial::Cap); put(fPan.d, sx, y, w); }
+  if (dials) {
+    fPlaceAt = {x, kTop + 9};
+    y = kTop + kLabelH;
+    const float pictureH = std::min(foot - y - kDialH - 4, 96.f);
+    if (pictureH >= 30) {
+      fPlace = SkRect::MakeXYWH(x, y, placeW, pictureH);
+      y = fPlace.bottom() + 4;
+    }
+    const float w = placeW / 2;
+    if (fPan.d) { fPan.d->setStyle(Dial::Auto); put(fPan.d, x, y, w, kDialH - 2); }
     if (fSplit) {
       hide(fPan.d);
       fSplit->setHidden(false);
-      placeAt(fSplit, SkRect::MakeXYWH(sx, y, w, kDialH - 2));
+      placeAt(fSplit, SkRect::MakeXYWH(x, y, w, kDialH - 2));
     }
-    if (fWide.d) put(fWide.d, sx + w, y, w);
-    y += kDialH + 8;
+    if (fWide.d) put(fWide.d, x + w, y, w, kDialH - 2);
   } else { hide(fPan.d); hide(fWide.d); if (fSplit) fSplit->setHidden(true); }
-  if (note) {
-    fNoteAt = {sx, y + 9};
-    fNote = SkRect::MakeLTRB(sx, y + kLabelH - 4, sx + sw, std::min(B, y + kLabelH + 62));
-  }
-  // ---- the effects: every one with its name; as many as fit show their dials, the one clicked last first
-  const bool fxCol = three || two;
-  const float fx = L + c1 + kGap;
-  fFxW = c2;
-  const int n = (int)fFx.size();
-  std::vector<char> open((size_t)n, 0);
-  if (fxCol && fxBottom - kTop >= kLabelH + kHeadStep) {
-    fFxAt = {fx, kTop + 9};
-    float room = fxBottom - kTop - kLabelH - kHeadStep;  // the row "+ effect" is always there
-    fFxShown = std::min(n, (int)(room / kHeadStep));
-    room -= fFxShown * kHeadStep;
-    auto openOne = [&](int i) { if (!open[(size_t)i] && !fFx[(size_t)i].knobs.empty() && room >= kDialH + 4) { open[(size_t)i] = 1; room -= kDialH + 4; } };
-    for (int i = 0; i < fFxShown; ++i) if (fFx[(size_t)i].id == fOpenFx) openOne(i);
-    for (int i = 0; i < fFxShown; ++i) openOne(i);
-    y = kTop + kLabelH;
-    for (int i = 0; i < fFxShown; ++i) {
-      Fx& f = fFx[(size_t)i];
-      f.head = SkRect::MakeXYWH(fx, y, c2, kHeadH);
-      y += kHeadStep;
-      int shown = 0;
-      if (open[(size_t)i]) {
-        // a mix dial is a needle where its two names have room beside the others
-        const int least = std::min(3, (int)f.knobs.size());
-        float need = 0;
-        for (int k = 0; k < least; ++k) need += f.knobs[(size_t)k].d->dryWet ? Dial::room(Dial::Needle, Dial::kStd) : f.knobs[(size_t)k].w;
-        const bool needles = need <= c2;
-        float left = c2;
-        std::vector<float> wide;
-        for (Knob& k : f.knobs) {
-          const bool needle = needles && k.d->dryWet;
-          const float w = needle ? Dial::room(Dial::Needle, Dial::kStd) : k.w;
-          if (w > left + 0.5f) break;
-          k.d->setStyle(k.d->dryWet && !needles ? Dial::Cap : Dial::Auto);
-          wide.push_back(w);
-          left -= w;
-          ++shown;
-        }
-        const float more = std::min(14.f, left / (float)std::max(1, shown));  // the rest of the row, shared
-        float x = fx;
-        for (int k = 0; k < shown; ++k) { put(f.knobs[(size_t)k].d, x, y, wide[(size_t)k] + more); x += wide[(size_t)k] + more; }
-        y += kDialH + 4;
-      }
-      for (size_t k = (size_t)shown; k < f.knobs.size(); ++k) hide(f.knobs[k].d);
+  if (fScope) {
+    fScope->setHidden(fPlace.isEmpty());
+    if (!fPlace.isEmpty()) {
+      PicView::Look l;
+      l.track = shownCol(S->tracks[(size_t)std::min<int>(fTrack, (int)S->tracks.size() - 1)].color);
+      l.ground = pageC(kWell);
+      l.scope = std::clamp(fP->opts.scope, 0, PicView::kScopes - 1);
+      l.inPan = true;
+      fScope->set(PicView::Stereo, l);
+      placeAt(fScope, fPlace.makeInset(2, 2));
     }
-    fAdd = SkRect::MakeXYWH(fx, y, c2, kHeadH);
   }
+  // ---- the sends, a bar each
+  if (!isReturn && body && (sendsApart || under)) {
+    const float sx = sendsApart ? R - sendW : x, sw = sendsApart ? sendW : placeW, sy = sendsApart ? kTop : foot + 4;
+    fSideW = sw;
+    fSendAt = {sx, sy + 9};
+    fAddRet = SkRect::MakeLTRB(sx + sw - 54, sy - 3, sx + sw, sy + 13);
+    fSendShown = std::clamp((int)((B - sy - kLabelH + 4) / kSendStep), 0, nSends);
+    for (int i = 0; i < fSendShown; ++i) put(fSends[(size_t)i].d, sx, sy + kLabelH + i * kSendStep, sw, kSendH);
+  }
+  for (int i = fSendShown; i < nSends; ++i) hide(fSends[(size_t)i].d);
+  // ---- the effects, and the dials of the one that was clicked
+  const int n = (int)fFx.size(), open = openedFx();
+  const float fx = L + picW + kGap;
+  int dialed = -1;
+  if (fxCol && B - kTop >= kLabelH + kHeadStep) {
+    fFxAt = {fx, kTop + 9};
+    float room = B - kTop - kLabelH - kHeadStep + 4;  // the row "+ effect" is always there
+    const bool below = !apart && open >= 0 && room >= kDialH + 4 + kHeadStep;
+    if (below) room -= kDialH + 4;
+    fFxShown = std::min(n, (int)(room / kHeadStep));
+    y = kTop + kLabelH;
+    for (int i = 0; i < fFxShown; ++i) { fFx[(size_t)i].head = SkRect::MakeXYWH(fx, y, fFxW, kHeadH); y += kHeadStep; }
+    fAdd = SkRect::MakeXYWH(fx, y, fFxW, kHeadH);
+    if (open >= 0 && (apart ? B - kTop >= kLabelH + kDialH - 4 : below)) {
+      Fx& f = fFx[(size_t)open];
+      dialed = open;
+      const float x0 = apart ? fx + fFxW + kGap : fx, w = apart ? dialW : fFxW, bottom = B + 4;
+      float px = x0, py = apart ? kTop + kLabelH : B - kDialH + 2;
+      if (apart) fDialAt = {x0, kTop + 9};
+      size_t shown = 0;
+      for (; shown < f.knobs.size(); ++shown) {
+        Knob& k = f.knobs[shown];
+        const float need = k.d->dryWet ? Dial::room(Dial::Needle, Dial::kStd) : k.w;
+        k.d->setStyle(Dial::Auto);
+        if (px + need > x0 + w + 0.5f) {  // the next line
+          if (px == x0 || py + 2 * kDialH - 2 > bottom) break;
+          px = x0;
+          py += kDialH + 4;
+        }
+        put(k.d, px, py, need, kDialH - 2);
+        px += need + (apart ? 10 : 2);
+      }
+      for (size_t k = shown; k < f.knobs.size(); ++k) hide(f.knobs[k].d);
+    }
+  }
+  for (int i = 0; i < n; ++i) if (i != dialed) for (Knob& k : fFx[(size_t)i].knobs) hide(k.d);
   ArrangeScreen* A = fP->screen();
   for (int i = 0; i < n; ++i) {
     Fx& f = fFx[(size_t)i];
-    if (i >= fFxShown) { f.head = SkRect::MakeEmpty(); for (Knob& k : f.knobs) hide(k.d); }
+    if (i >= fFxShown) f.head = SkRect::MakeEmpty();
     if (!f.sign) continue;
     const bool on = !f.head.isEmpty() && fP->opts.signs && A->signed_(f.id);
     f.sign->setHidden(!on);
@@ -528,6 +516,12 @@ void FocusPane::pick(int pic) {
   if (own) { fP->choosePicture(fTrack, pic); return; }
   fP->opts.pic = pic;
   fP->optsChanged();
+}
+
+void FocusPane::step(int by) {
+  int at = 0;
+  for (int i = 0; i < 9; ++i) if (MixerOpts::kPicOrder[i] == picture()) at = i;
+  pick(MixerOpts::kPicOrder[(at + by + 9) % 9]);
 }
 
 void FocusPane::placePicture(bool fresh) {
@@ -615,6 +609,7 @@ void FocusPane::meter(int track, const song::Meter& m) {
     else for (const song::Meter::Col& c : m.cols) fHist->push(c.l, c.r, c.scope, mark(c.l, c.r));
   }
   if (fPicView && !fPicView->hidden()) fPicView->push(m.l, m.r, m.rms, m.scope);
+  if (fScope && !fScope->hidden()) fScope->push(m.l, m.r, m.rms, m.scope);
   if (const double t = now(); fP->screen()->playing() && (fLookT < 0 || t < fLookT || t - fLookT >= 1 / 31.0)) { fLookT = t; fPlayed = true; looks(false); }
 }
 
@@ -643,9 +638,8 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   song::Song* S = fP->song();
   const SkRect b = bounds();
-  c->drawRect(b, fillP(pageC(kSlate)));
-  c->drawRRect(SkRRect::MakeRectXY(b, corner(8, kBoxR), corner(8, kBoxR)), fillP(pageC(kPaneBg)));
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), corner(7.5f, kBoxR), corner(7.5f, kBoxR)), strokeP(pageC(kSlateLine)));
+  c->drawRect(b, fillP(pageC(kPaneBg)));
+  c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1), fillP(pageC(kSlateLine)));
   if (!S || fTrack < -1 || fTrack >= (int)S->tracks.size()) return;
   const song::Track* t = fTrack < 0 ? nullptr : &S->tracks[(size_t)fTrack];
   const SkColor col = t ? shownCol(t->color) : pageC(kMasterKey), lab = labC(), mut = mutInk(), ink = inkC();
@@ -660,10 +654,21 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     if (fEqOn) drawEq(c, x);
   }
   if (picOnly) return;
+  if (!fPlace.isEmpty() && !c->quickReject(fPlace)) {
+    c->drawRect(fPlace, fillP(pageC(kWell)));
+    const SkRect in = fPlace.makeInset(2, 2);
+    c->save();
+    c->translate(in.left(), in.top());
+    PicView::Look l;
+    l.scope = std::clamp(fP->opts.scope, 0, PicView::kScopes - 1);
+    l.inPan = true;
+    PicView::drawGround(c, x, l, in.width(), in.height());
+    c->restore();
+  }
   // ---- its number, its name and where it goes
   {
     float px = kPad;
-    const float base = 27;
+    const float base = 25;
     if (t && fP->opts.number) {
       const std::string num = std::to_string(fTrack + 1);
       drawTxt(c, x, num, px, base, 13, col, 60, false, true, true);
@@ -682,7 +687,7 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
       }
     }
     const std::string name = t ? t->name : "Master";
-    const float right = b.right() - kPad, tw = std::min(txtW(x, to, 11), std::max(40.f, (right - px) * 0.5f));
+    const float right = fNote.isEmpty() ? b.right() - kPad : fNote.left() - 10, tw = std::min(txtW(x, to, 11), std::max(40.f, (right - px) * 0.5f));
     const float nw = std::min(txtW(x, name, 17, true), std::max(20.f, right - px - tw - 24));
     drawTxt(c, x, name, px, base, 17, ink, nw + 0.5f, false, false, true);
     px += nw + 10;
@@ -694,15 +699,23 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   auto head = [&](SkPoint at, const char* s) { if (at.x() > 0) drawTxt(c, x, s, at.x(), at.y(), 11, lab, 200, false, false, true); };
-  // ---- the nine pictures: the one that shows is filled
-  static constexpr int kN = 9;
-  const int pic = picture();
-  for (int i = 0; i < kN && i < (int)fPick.size(); ++i) {
+  // ---- the picture's button: its name with a list behind it, and an arrow to either side for the next one
+  for (int i = 0; i < 3 && i < (int)fPick.size(); ++i) {
     const SkRect r = fPick[(size_t)i];
     if (c->quickReject(r)) continue;
-    const bool on = MixerOpts::kPicOrder[i] == pic;
-    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(on ? th.accentFill : hotAt(Pick, i) ? mix(pageC(kRow), lab, 0.86f) : pageC(kRow)));
-    drawTxt(c, x, MixerPanel::picName(MixerOpts::kPicOrder[i]), r.centerX(), r.centerY() + 3.6f, 10, on ? th.onAccent : lab, r.width() - 4, true, false, on);
+    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(hotAt(Pick, i) ? mix(pageC(kRow), lab, 0.86f) : pageC(kRow)));
+    if (i == 1) {
+      const std::string name = MixerPanel::picName(picture());
+      const float w = std::min(txtW(x, name, 11), r.width() - 24);
+      drawTxt(c, x, name, r.centerX() - w / 2 - 6, r.centerY() + 4, 11, ink, r.width() - 24);
+      tri(c, r.centerX() + w / 2 + 4, r.centerY(), 2.6f, true, mut);
+    } else {
+      c->save();
+      c->translate(r.centerX(), r.centerY());
+      if (i == 0) c->scale(-1, 1);
+      tri(c, 0, 0, 3.4f, false, lab);
+      c->restore();
+    }
   }
   // ---- the effects
   if (fFxAt.x() > 0) {
@@ -717,7 +730,7 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
       const SkRect h = e.head;
       if (c->quickReject(h)) continue;
       const bool on = fx[(size_t)i].on;
-      if (hotAt(FxHead, i) || (fDragging && fDragFx == i)) c->drawRRect(SkRRect::MakeRectXY(h, rad, rad), fillP(pageC(kRow)));
+      if (hotAt(FxHead, i) || (fDragging && fDragFx == i) || i == openedFx()) c->drawRRect(SkRRect::MakeRectXY(h, rad, rad), fillP(pageC(kPicked)));
       c->drawCircle(h.left() + 6, h.centerY(), hotAt(FxDot, i) ? 3.4f : 2.4f, fillP(on ? th.ok : th.dis));
       const FxInfo* info = fxInfo(e.type);
       drawTxt(c, x, info ? std::string(info->name) : fxShortName(e.type), h.left() + 14, h.centerY() + 4, 11.5f, on ? ink : lab, h.width() - 14 - 26, false, false, true);
@@ -731,6 +744,10 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeLTRB(fFxAt.x(), gy - 1, fFxAt.x() + fFxW, gy + 1), fillP(th.accent));
     }
   }
+  if (const int o = openedFx(); o >= 0 && fDialAt.x() > 0) {
+    const FxInfo* info = fxInfo(fFx[(size_t)o].type);
+    head(fDialAt, info ? info->name : fxShortName(fFx[(size_t)o].type).c_str());
+  }
   // ---- its sends, its place, its note
   if (fSendAt.x() > 0) {
     std::string s = "Sends";
@@ -740,19 +757,68 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     drawTxt(c, x, add, fAddRet.right() - txtW(x, add, 10), fSendAt.y(), 10, hotAt(AddReturn) ? ink : lab);
     if (fSends.empty()) drawTxt(c, x, "No returns yet", fSendAt.x(), fSendAt.y() + 17, 10.5f, lab, fSideW);
   }
-  head(fPlaceAt, "Place");
-  if (fNoteAt.x() > 0 && t) {
-    head(fNoteAt, "Note");
-    if (hotAt(Note)) c->drawRRect(SkRRect::MakeRectXY(fNote.makeOutset(4, 0), rad, rad), fillP(pageC(kRow)));
-    if (t->note.empty()) drawTxt(c, x, "+ note", fNote.left(), fNote.top() + 13, 10.5f, hotAt(Note) ? ink : lab, fNote.width());
-    else {
-      float ny = fNote.top() + 13;
-      for (const std::string& l : wrapped(x, t->note, 11, fNote.width(), std::max(1, (int)(fNote.height() / 15)))) { drawTxt(c, x, l, fNote.left(), ny, 11, ink, fNote.width()); ny += 15; }
-    }
+  head(fPlaceAt, "Stereo and pan");
+  if (!fNote.isEmpty() && t) {
+    const std::string note = t->note.empty() ? "Write a note" : t->note;
+    const float w = std::min(txtW(x, note, 11), fNote.width());
+    drawTxt(c, x, note, fNote.right() - w, fNote.top() + 15.5f, 11, hotAt(Note) || !t->note.empty() ? ink : lab, fNote.width() + 0.5f);
   }
 }
 
+// Over the stereo picture: how wide the channel is, as a faint field, and the line of the pan with its foot, as in the
+// Console (mixer/pan_screen.cpp)
+void FocusPane::paintPlace(SkCanvas* c, const Ctx& x) {
+  const MixerStrip* s = strip();
+  if (fPlace.isEmpty() || !s || c->quickReject(fPlace)) return;
+  double mid = 0, wide = 1;
+  s->placeNow(mid, wide);
+  const SkRect b = fPlace;
+  auto at = [&](double v) { return b.centerX() + (float)std::clamp(v, -1.0, 1.0) * (b.width() / 2 - 6); };
+  const SkColor ink = fPlacing ? x.th.accent : pageC(0xffeef0f4), quiet = pageC(0xff5a5f6b);
+  if (wide < 0.995) c->drawRect(SkRect::MakeLTRB(at(mid - wide), b.top() + 1, at(mid + wide), b.bottom() - 1), fillP(withAlpha(x.th.accent, fPlacing ? 0.2f : 0.1f)));
+  for (float y : {b.top() + 1, b.bottom() - 5}) c->drawRect(SkRect::MakeXYWH(b.centerX() - .5f, y, 1, 4), fillP(quiet));
+  const float px = std::floor(at(mid)) + 0.5f;
+  c->drawRect(SkRect::MakeLTRB(px - .75f, b.top() + 1, px + .75f, b.bottom() - 2), fillP(ink));
+  SkPath p;
+  p.moveTo(px, b.bottom() - 7);
+  p.lineTo(px + 4.5f, b.bottom() - 1);
+  p.lineTo(px - 4.5f, b.bottom() - 1);
+  p.close();
+  c->drawPath(p, fillP(ink));
+}
+
+MixerStrip* FocusPane::strip() const { return fTrack >= 0 && fTrack < (int)fP->strips().size() ? fP->strips()[(size_t)fTrack] : nullptr; }
+
+void SendBar::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const float v = std::clamp(shown(), 0.f, 1.f);
+  const SkColor col = color ? color : x.th.accent;
+  c->drawRect(b, fillP(pageC(kWell)));
+  c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.left() + v * b.width(), b.bottom()), fillP(mix(col, pageC(kWell), held() ? 0.7f : 0.5f)));
+  const DialLook& l = look();
+  if (l.mod) {  // a modulator: how far it goes, and where it is now
+    c->drawRect(SkRect::MakeLTRB(b.left() + l.lo * b.width(), b.bottom() - 2, b.left() + l.hi * b.width(), b.bottom()), fillP(withAlpha(l.color, 0.5f)));
+    if (l.shown) c->drawRect(SkRect::MakeXYWH(b.left() + l.now * b.width() - 1, b.top(), 2, b.height()), fillP(l.color));
+  }
+  if (l.lane) c->drawCircle(b.right() - 4, b.top() + 4, 1.8f, fillP(l.on ? x.th.rec : withAlpha(x.th.rec, 0.4f)));
+  const float w = txtW(x, read(), 10, false, true);
+  drawTxt(c, x, fLabel, b.left() + 7, b.centerY() + 3.7f, 10.5f, inkC(), b.width() - w - 22);
+  drawTxt(c, x, read(), b.right() - 8 - w, b.centerY() + 3.7f, 10, v > 0.004f ? inkC() : labC(), 60, false, true);
+}
+
+// a dial turns by the way up: here right is up, and the bar's whole width is its whole way
+SendBar::SendBar(std::string name) : Dial(name, kStd), fLabel(std::move(name)) {
+  cursor = Cursor::SizeH;
+  bareFace();
+}
+
+bool SendBar::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button != 0) return Dial::pointer(e, p);
+  return Dial::pointer(e, {p.y(), -p.x() * 150 / std::max(1.f, bounds().width())});
+}
+
 void FocusPane::paintOver(SkCanvas* c, const Ctx& x) {
+  paintPlace(c, x);
   // a Clash mark: the channel that fights this one for the same part of the sound (the Clash picture says it itself)
   if (fRival >= 0 && fP->opts.clashMarks && !fPic.isEmpty() && picture() != MixerOpts::kClash) {
     const std::string s = "fights " + fP->rivalName(fRival);
@@ -761,7 +827,7 @@ void FocusPane::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(r, fillP(0xe60b0c10));
     drawTxt(c, x, s, r.centerX(), r.bottom() - 3.6f, 11, 0xffff4b6a, w, true, false, true);
   }
-  if (fP->refShown() && fTrack >= 0) c->drawRRect(SkRRect::MakeRectXY(bounds(), corner(8, kBoxR), corner(8, kBoxR)), fillP(withAlpha(pageC(kSlate), 0.6f)));  // the reference sounds in the mix's place
+  if (fP->refShown() && fTrack >= 0) c->drawRect(bounds(), fillP(withAlpha(pageC(kSlate), 0.6f)));  // the reference sounds in the mix's place
 }
 
 // ============================================================================================ its controls
@@ -771,6 +837,7 @@ FocusPane::Hit FocusPane::hit(SkPoint p) const {
   if (in(fOutR)) return {Out, -1};
   for (int i = 0; i < (int)fPick.size(); ++i) if (in(fPick[(size_t)i])) return {Pick, i};
   if (in(fPic)) return {Pic, -1};
+  if (in(fPlace)) return {Place, -1};
   for (int i = 0; i < (int)fFx.size(); ++i) if (in(fFx[(size_t)i].head)) return {p.x() < fFx[(size_t)i].head.left() + 12 ? FxDot : FxHead, i};
   if (in(fAdd)) return {AddFx, -1};
   if (in(fAddRet)) return {AddReturn, -1};
@@ -785,7 +852,7 @@ SkRect FocusPane::rectOf(const Hit& h) const {
     case FxDot: case FxHead: return headRect(h.i);
     case AddFx: return fAdd;
     case AddReturn: return fAddRet;
-    case Note: return fNote.makeOutset(5, 1);
+    case Note: return fNote;
     default: return SkRect::MakeEmpty();
   }
 }
@@ -801,6 +868,7 @@ void FocusPane::hoverChanged() { if (!hovered()) hot({}); }
 
 Cursor FocusPane::cursorAt(SkPoint p, uint32_t) const {
   const What w = hit(p).what;
+  if (w == Place) return Cursor::Move;
   return w == Nothing || w == Pic ? Cursor::None : Cursor::Point;
 }
 
@@ -819,6 +887,17 @@ bool FocusPane::pointer(const PointerEvent& e, SkPoint p) {
   const int tr = fTrack;
   const SkRect w = winRect();
   const SkPoint at{w.left() + p.x() * winScale(), w.top() + p.y() * winScale()};
+  if (fPlacing) {  // the row's own pan does it: the same steps, links and undo
+    MixerStrip* s = strip();
+    if (s) {
+      const SkRect r = s->panRect();
+      const float k = r.isEmpty() ? 1 : r.width() / std::max(1.f, fPlace.width());
+      s->pointer(e, {r.centerX() + (p.x() - fPlaceDown.x()) * k, r.centerY() + p.y() - fPlaceDown.y()});
+    }
+    if (e.kind == PointerEvent::Up || !s) fPlacing = false;
+    invalidate(fPlace);
+    return true;
+  }
   if (e.kind == PointerEvent::Move && fDragFx < 0) { hot(hit(p)); return false; }
   if (e.kind == PointerEvent::Down) {
     const Hit h = hit(p);
@@ -835,7 +914,15 @@ bool FocusPane::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button != 0) return false;
     switch (h.what) {
       case Out: P->outputMenu(tr, under(fOutR)); return true;
-      case Pick: pick(MixerOpts::kPicOrder[h.i]); return true;
+      case Pick: if (h.i == 1) P->openPictures(tr, under(fPick[1])); else step(h.i ? 1 : -1); return true;
+      case Place: {
+        MixerStrip* s = strip();
+        if (!s || s->panRect().isEmpty()) return true;
+        fPlaceDown = p;
+        fPlacing = s->pointer(e, {s->panRect().centerX(), s->panRect().centerY()}) && e.clicks < 2;
+        invalidate(fPlace);
+        return true;
+      }
       case Pic: return true;
       case FxDot:
         if (!onFx) return true;
@@ -867,8 +954,7 @@ bool FocusPane::pointer(const PointerEvent& e, SkPoint p) {
   invalidate();
   if (from >= (int)fFx.size()) return true;
   if (!dragged) {  // a click: this effect shows its dials, when there is no room for everyone's
-    fOpenFx = fFx[(size_t)from].id;
-    layout();
+    openFx(from);
     return true;
   }
   const int to = gap > from ? gap - 1 : gap;
@@ -880,12 +966,14 @@ bool FocusPane::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 std::string FocusPane::hintAt(SkPoint p) const {
-  switch (hit(p).what) {
+  const Hit h = hit(p);
+  switch (h.what) {
     case Pic: return "Picture \xC2\xB7 Right-click: a picture of its own, colours and look";
-    case Pick: return "Picture \xC2\xB7 Click: show it \xC2\xB7 Right-click: a picture of its own";
+    case Pick: return h.i == 1 ? "Picture \xC2\xB7 Click: choose another \xC2\xB7 Right-click: a picture of its own" : h.i ? "The next picture" : "The picture before";
+    case Place: return "Stereo \xC2\xB7 Sideways: pan \xC2\xB7 Up and down: width \xC2\xB7 Double-click: middle";
     case Out: return "Output \xC2\xB7 Click: where the sound goes";
     case FxDot: return "Effect \xC2\xB7 Click: on or off";
-    case FxHead: return "Effect \xC2\xB7 Double-click: open it \xC2\xB7 Drag: move it \xC2\xB7 Right-click: menu";
+    case FxHead: return "Effect \xC2\xB7 Click: its dials \xC2\xB7 Double-click: open it \xC2\xB7 Drag: move it \xC2\xB7 Right-click: menu";
     case Note: return "Note \xC2\xB7 Click: write one";
     default: return {};
   }
@@ -893,14 +981,15 @@ std::string FocusPane::hintAt(SkPoint p) const {
 
 std::string FocusPane::helpAt(SkPoint p, SkRect* area) const {
   const Hit h = hit(p);
-  if (h.what == Pic) { *area = fPic; return "Picture|The sound of this channel, large. Choose what it shows with the buttons under it."; }
+  if (h.what == Pic) { *area = fPic; return "Picture|The sound of this channel, large. Choose what it shows with the button under it."; }
   if (const SkRect r = rectOf(h); !r.isEmpty()) *area = r;
   switch (h.what) {
-    case Pick: return std::string(MixerPanel::picName(MixerOpts::kPicOrder[h.i])) + "|" + MixerPanel::picTip(MixerOpts::kPicOrder[h.i]);
+    case Pick: return std::string(MixerPanel::picName(picture())) + "|" + MixerPanel::picTip(picture());
+    case Place: return "Stereo and pan|Where the channel sits. Drag sideways for the pan, up and down for how wide it is.";
     case Out: return "Output|Where this channel's sound goes: the Master, a group or a return.";
-    case FxDot: case FxHead: return "Effect|The dot switches it on and off. Double-click its name to open it, drag the name to move it.";
+    case FxDot: case FxHead: return "Effect|The dot switches it on and off. Click its name for its dials, double-click it to open the effect, drag it to move it.";
     case Note: return "Note|A note to yourself about this channel.";
-    default: return "Focus|The selected channel, large. Click another channel at the left to show that one.";
+    default: return "Focus|The selected channel, large. Click another row to show that one.";
   }
 }
 
@@ -957,24 +1046,16 @@ void MixerPanel::setView(int v) {
   fitWidth();
 }
 
-// The slim channels of the Focus view: the name, the level with its fader, the volume, M and S. The rest of a channel is
-// in the panel, for the one that is selected.
+// What a row leaves to the panel (mixer/row.cpp)
 void MixerPanel::slimOpts() {
   fSlim = opts;
-  fSlim.fx = fSlim.sends = fSlim.out = fSlim.picture = fSlim.pan = fSlim.scale = fSlim.peak = fSlim.reduction = false;
-  fSlim.notes = fSlim.signs = fSlim.groupBand = false;
+  fSlim.sends = fSlim.picture = fSlim.scale = false;
+  fSlim.notes = fSlim.groupBand = false;
   fSlim.fader = 7;  // Column
   fSlim.faderH = 0;
 }
 
-// The panel takes what the slim channels leave; with many channels it keeps its width and they scroll.
-float MixerPanel::focusWidth() const {
-  if (!focusView()) return 0;
-  const float in = panelWidth() - 2 * kEdge - (fMaster && fPinned ? masterWidth() + 2 * kGapMaster : 0);
-  const float row = rowWidth() + (fMaster && !fPinned ? masterWidth() + kGapMaster + kRowEnd : 0);
-  const float least = std::max(120.f, std::min(FocusPane::kLeast, in - 3 * kSlimW - 22));
-  return std::floor(std::max(least, in - row));
-}
+float MixerPanel::focusWidth() const { return focusView() ? panelWidth() - 2 * kEdge : 0; }
 
 void MixerPanel::effectMenu(int track, int slot, SkPoint at) {
   if (MixerStrip* s = track < 0 ? fMaster : track < (int)fStrips.size() ? fStrips[(size_t)track] : nullptr) s->fxMenu(slot, at);
