@@ -436,14 +436,16 @@ void keyRoomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   V v{a.d, a.s};
   const KeyRow g(z);
   const KeptKey k = keptKey(v);
-  const float x = g.L + text(c, a, "Keeps", g.L, g.T - 5, a.col, 9.5f, 0, true) + 6;
+  const bool out = v.text("side", "keep") == "out";  // the other way round: the key's notes are hollow, the rest rings
+  const float x = g.L + text(c, a, out ? "Takes out" : "Keeps", g.L, g.T - 5, a.col, 9.5f, 0, true) + 6;
   text(c, a, k.says, x, g.T - 5, white(.6f), 9);
   static const char* const kLetter[12] = {"C", "", "D", "", "E", "F", "", "G", "", "A", "", "B"};
   for (int i = 0; i < 12; ++i) {
     const SkRect r = g.cell(i);
     const bool on = k.bits >= 0 && (k.bits >> i & 1), black = !*kLetter[i];
-    c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(i == k.root ? kAmber : a.col, .85f) : white(k.bits < 0 ? .06f : black ? .03f : .075f)));
-    if (!black) text(c, a, kLetter[i], r.centerX(), r.centerY() + 3, on ? SkColorSetARGB(220, 0, 0, 0) : white(.4f), 8, 1, true);
+    if (on && out) c->drawRoundRect(r.makeInset(.5f, .5f), 2, 2, stroke(withAlpha(i == k.root ? kAmber : a.col, .85f), 1));
+    else c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(i == k.root ? kAmber : a.col, .85f) : white(k.bits < 0 ? .06f : out ? .16f : black ? .03f : .075f)));
+    if (!black) text(c, a, kLetter[i], r.centerX(), r.centerY() + 3, on && !out ? SkColorSetARGB(220, 0, 0, 0) : white(.4f), 8, 1, true);
   }
 }
 void keyRoomHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o) { spaceHandles(d, s, roomOf(z), u, o); }
@@ -472,6 +474,12 @@ void keyRoomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 
 bool keyRoomTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
   const KeyRow g(z);
+  if (p.y() >= g.T - 17 && p.y() < g.T - 3 && p.x() >= g.L && p.x() < g.L + 50) {  // the word: Keeps or Takes out
+    std::string& side = s.s["side"];
+    side = side == "out" ? "keep" : "out";
+    keys.push_back("c:side");
+    return true;
+  }
   if (p.y() < g.T - 3 || p.y() > g.B + 3 || p.x() < g.L || p.x() >= g.R) return false;
   const std::string note = std::to_string(std::min(11, (int)((p.x() - g.L) / g.cw)));
   auto now = [&](const char* k, const char* dflt) { auto it = s.s.find(k); return it == s.s.end() || it->second.empty() ? std::string(dflt) : it->second; };

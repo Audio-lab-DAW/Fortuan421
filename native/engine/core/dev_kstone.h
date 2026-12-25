@@ -11,6 +11,8 @@
 //         Pitch classes: song key / own scale ('kp', 12 bits from the page), the chord lane or a MIDI track's notes ('tl',
 //         [beat, bits] pairs from the page, looked up at the song's beat), or Listen (what rings, ~2.5 s memory). Hold notes
 //         keeps the last chord in gaps (Listen: stops listening).
+//         Side 'out' (25 Dec 2026): the notes of the key are taken out of the tail instead: the mask turned round, and below 400 Hz
+//         the notches of key_out.h after the frames are laid together.
 //         FREEZE holds the spectrum heard when it was pressed (before the mask: a new chord recolours it), phases turning.
 //         SHIMMER: the kept bins an octave up (twice the frequency and phase), mono, fed back into the network.
 //      -> wet tail, N frames late (the late part of the reverb; the dry sound is not delayed)                            -> wet
@@ -27,6 +29,7 @@
 #include <vector>
 #include "../../dsp/al_fft.h"
 #include "device.h"
+#include "key_out.h"
 
 namespace al {
 namespace kst {
@@ -53,6 +56,7 @@ struct Keystone : Processor {
     uint32_t seed = 0x2545f491u, rs = 0;
     double fzE = 0, hs = 0, env = 0, eA = 0, eR = 0, mixS = 0, dgS = 1, sm = 0, fzA = 0, mi = 0, mo = 0, q = 0;
     double size = 0.55, rt = 4, dA = 0, hA = 0, early = 0.25, str = 0.8, wd = 30, shim = 0, duck = 0, mix = 0.35;
+    bool out = false; KeyOut ko; std::vector<double> kx;
     bool fz = false, hold = false, fzOn = false, zz = true, first = true;
     int lastPv = -1;
     explicit Keystone(RenderContext& c) : ctx(c), sr(c.sampleRate) {
@@ -70,7 +74,7 @@ struct Keystone : Processor {
             bd[k] = (f < 100 || f > 8000) ? -1 : f < 261.6255653005986 ? 0 : f < 523.2511306011972 ? 1 : f < 1046.5022612023945 ? 2 : 3; }
         dm = (int)std::ceil(0.16 * sr) + 4; dl.assign((size_t)8 * dm, 0);
         int ao = 0; for (int i = 0; i < 4; i++) { const int n = std::max(2, (int)std::lround(APMS[i] * 0.001 * sr)); apn[i] = n; apo[i] = ao; ao += n; } ap.assign(ao, 0);
-        pn = (int)std::ceil(0.42 * sr) + 4; pL.assign(pn, 0); pR.assign(pn, 0); tl.assign(2048, 0);
+        pn = (int)std::ceil(0.42 * sr) + 4; pL.assign(pn, 0); pR.assign(pn, 0); tl.assign(2048, 0); kx.assign((size_t)2 * H, 0); ko.init(sr);
         pA = 1 - std::exp(-1 / (0.05 * sr)); eA = 1 - std::exp(-1 / (0.005 * sr)); eR = 1 - std::exp(-1 / (0.3 * sr)); sm = 1 - std::exp(-1 / (0.02 * sr));
     }
     void apply() {
@@ -78,6 +82,7 @@ struct Keystone : Processor {
         dA = 1 - std::exp(-TAU * std::min(cl(numv(p, "damp", 7000), 500, 20000), sr * 0.45) / sr); hA = 1 - std::exp(-TAU * cl(numv(p, "lo", 120), 10, 2000) / sr);
         early = cl(numv(p, "early", 25), 0, 100) / 100; str = cl(numv(p, "strength", 80), 0, 100) / 100; wd = cl(numv(p, "width", 30), 5, 100); shim = cl(numv(p, "shimmer", 0), 0, 100) / 100;
         duck = cl(numv(p, "duck", 0), 0, 100) / 100; mix = cl(numv(p, "mix", 35), 0, 100) / 100;
+        { const JValue& o = p.at("side"); out = o.t == JValue::String && o.s == "out"; } ko.width(std::min(wd, 45.0));
         fz = flag(p, "freeze"); hold = flag(p, "hold");
         const JValue& sv = p.at("src"); const std::string s = sv.t == JValue::String ? sv.s : std::string("song");
         src = s == "chords" ? 2 : s == "track" ? 3 : s == "learn" ? 4 : s == "scale" ? 1 : 0; kp = ((int)numv(p, "kp", 2741)) & 4095;
@@ -117,7 +122,7 @@ struct Keystone : Processor {
             double t = 1;
             if (lf[k] > 0) { const double W = wd > mw[k] ? wd : mw[k], V = W * 0.5 > 15 ? W * 0.5 : 15, e1 = d1[k], e2 = 100 - e1,
                     f1 = e1 <= W ? 1 : e1 >= W + V ? 0 : 1 - (e1 - W) / V, f2 = e2 <= W ? 1 : e2 >= W + V ? 0 : 1 - (e2 - W) / V,
-                    k1 = w[p1[k]] * f1, k2b = w[p2[k]] * f2, kq = k1 > k2b ? k1 : k2b; t = 1 - str * lf[k] * (1 - kq); }
+                    k1 = w[p1[k]] * f1, k2b = w[p2[k]] * f2, kq = k1 > k2b ? k1 : k2b; t = 1 - str * lf[k] * (out ? kq : 1 - kq); }
             G[k] += 0.35 * (t - G[k]); const double gk = G[k];
             const double mL = std::sqrt(xr * xr + xi * xi), mR = std::sqrt(zr * zr + zi * zi); A[k] = 0.75 * A[k] + 0.25 * mL; A[K + k] = 0.75 * A[K + k] + 0.25 * mR;
             if (bd[k] >= 0) { cu[p1[k]] += (mL * mL + mR * mR) * (1 - gk * gk); ke[bd[k] * 12 + p1[k]] += (mL * mL + mR * mR) * gk * gk; }
@@ -133,6 +138,14 @@ struct Keystone : Processor {
         T.run(re.data(), im.data(), true); const double sc = 1.0 / 1.5;
         for (int j = 0; j < N; j++) { const int k = (pos + j) % N; const double ww = win[j] * sc; yL[k] += re[j] * ww; yR[k] += im[j] * ww; }
         if (sh) { T.run(fr.data(), fi.data(), true); for (int j = 0; j < N; j++) { const int k = (pos + j) % N; yF[k] += fr[j] * win[j] * sc; } }
+        // what is complete now: the next H samples
+        if (out || !ko.idle) {
+            double want[12]; for (int i = 0; i < 12; i++) want[i] = out ? str * w[i] : 0;
+            for (int j = 0; j < H; j++) { const int k = (pos + j) % N; kx[(size_t)j * 2] = yL[k]; kx[(size_t)j * 2 + 1] = yR[k]; }
+            ko.run(kx.data(), H, want);
+            for (int j = 0; j < H; j++) { const int k = (pos + j) % N; yL[k] = kx[(size_t)j * 2]; yR[k] = kx[(size_t)j * 2 + 1]; }
+            for (int i = 0; i < 12; i++) { const double left = 1 - want[i]; cu[i] += ko.gone[i] * 0.75 * (N / 2.0) * (N / 2.0); ke[i] *= left * left; }
+        }
         const double nz = 2.0 / N; int mb = 0; for (int i = 0; i < 12; i++) if (w[i] > 0.5) mb |= 1 << i;
         rep[0] = mb; rep[1] = mi; rep[2] = mo; rep[3] = fa;
         for (int i = 0; i < 48; i++) rep[4 + i] = std::sqrt(ke[i]) * nz; for (int i = 0; i < 12; i++) rep[52 + i] = std::sqrt(cu[i]) * nz;
@@ -142,7 +155,7 @@ struct Keystone : Processor {
         float pk = 0; for (int i = 0; i < n; i++) { const float a = std::fabs(inL[i]), b = std::fabs(inR[i]); if (a > pk) pk = a; if (b > pk) pk = b; }
         if (pk == 0 && !fz && fzA == 0 && q > N + preI + dm) {
             if (!zz) { zz = true; for (auto* v : {&bL, &bR, &yL, &yR, &yF, &dl, &ap, &pL, &pR}) std::fill(v->begin(), v->end(), 0.0);
-                std::memset(lp, 0, sizeof lp); hs = 0; env = 0; std::fill(A.begin(), A.end(), 0.0); }
+                std::memset(lp, 0, sizeof lp); hs = 0; env = 0; ko.clear(); std::fill(A.begin(), A.end(), 0.0); }
             for (int i = 0; i < n; i++) { oL[i] = 0; oR[i] = 0; } mixS = mix; pds = preI; eS = early; for (int j = 0; j < 8; j++) erS[j] = er[j]; return; }
         zz = false;
         const double sz = 0.25 + 1.5 * size, bs = 1 - std::exp(-n / (0.08 * sr));

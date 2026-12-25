@@ -336,6 +336,26 @@ def dune(cat):
         'sec': None, 'tabs': None, 'type': 'dune', 'viz': True, 'start': 'shadows'}, DUNE_TIPS)
 
 
+KEYSTONE_OUT = [   # the reverb without the key's notes, so what plays stays clear in front of it
+    ('o-room', 'Out of the way|Clear in front of it', dict(size=70, decay=5, pdly=30, damp=8000, lo=60, early=15, strength=90, width=30, mix=38)),
+    ('o-halo', 'Out of the way|Strange halo', dict(size=100, decay=14, pdly=20, damp=12000, lo=150, early=0, strength=100, width=35, shimmer=30, mix=45)),
+    ('o-chord', 'Out of the way|Room between the chords', dict(src='chords', hold=True, size=85, decay=8, pdly=40, damp=6000, lo=60, early=10, strength=100, width=40, mix=42)),
+]
+
+
+def keystone(cat):
+    """the switch that turns Keystone round, on every preset, and three that use it"""
+    d = next(x for x in cat['fx'] if x['type'] == 'kstone')
+    c = pick('side', "Key's notes", ('keep', 'Stay'), ('out', 'Go'))
+    c['t'] = 'Stay: only the notes of the key ring on. Go: the other way round, they are taken out of the reverb, so what plays them stays clear in front of it'
+    d['sel'] = [c] + [x for x in d['sel'] if x['k'] != 'side']
+    base = dict(damp=7000, decay=4, duck=0, early=25, freeze=False, hold=False, lo=120, mix=35, pdly=20, root='0', scale='minor', shimmer=0, size=55, src='song', srcT='', strength=80, width=30)
+    mine = {i for i, _, _ in KEYSTONE_OUT}
+    d['presets'] = [x for x in d['presets'] if x['id'] not in mine] + [{'id': i, 'name': n, 'v': {**base, **v}} for i, n, v in KEYSTONE_OUT]
+    for x in d['presets']:
+        x['v']['side'] = 'out' if x['id'] in mine else 'keep'
+
+
 def write_catalog():
     text = open(CATALOG, encoding='utf-8').read()
     cat = json.loads(text)
@@ -345,6 +365,7 @@ def write_catalog():
             cat['fx'][at[0]] = d
         else:
             cat['fx'].append(d)
+    keystone(cat)
     new = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     if new != text:
         open(CATALOG, 'w', encoding='utf-8').write(new)
