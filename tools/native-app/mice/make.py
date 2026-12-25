@@ -9,7 +9,8 @@ Usage: make.py PIPER LIBRATBAG OPENRAZER SOLAAR USB.IDS LSUSB.md     (pip instal
 Drawings that Piper does not have are our own (shapes.py). To add a mouse: a shape (P_ = Piper's, own = ours) and a line M(id,
 brand, name, shape, colours, words of its name in small letters, ids, names of its buttons). A button is (what it sends, name):
 0 left, 1 right, 2 the wheel, 3 back, 4 forward, -1 = the user presses it once in the settings, an empty name = not a button.
-The colours are the body, the big buttons, the small ones, and the wheel, ball or light."""
+The colours are the body, the big buttons, the small ones, and the wheel, ball or light.
+A new brand also gets its group in OF_BRAND, a mouse that is unlike its brand one in OF_MOUSE."""
 import glob, os, re, sys
 import pathops  # pip install skia-pathops
 
@@ -270,7 +271,7 @@ M('ploopy-classic',PL,'Classic','classic-ball',PC,['ploopy classic','classic tra
 M('ploopy-thumb',PL,'Thumb','m575',PC,['ploopy thumb','thumb trackball'],pl(0x5c46))
 M('ploopy-mini',PL,'Trackball Mini','classic-ball',PC,['trackball mini'],pl(0x1eab))
 own('ltrac',ltrac()); own('gameball',gameball())
-TB='Trackballs'
+TB='Trackballs'  # shown among the smaller brands, see BRANDS
 M('ltrac',TB,'CST and X-keys L-Trac','ltrac','2a2b2e 35373b 3a3c41 b3262e',['l-trac','ltrac','x-keys','cst'],[],{2:(2,'Button over the ball'),5:(-1,'Wheel, pressed')},)
 M('gameball',TB,'GameBall','gameball','1c1d20 27282c 3a3c42 e0592b',['gameball'],[],{5:(-1,'Settings button'),6:(-1,'Precision button')})
 M('trackball-explorer','Microsoft','Trackball Explorer','explorer','8a8f99 a3a8b1 7a7f89 c0392b',['trackball explorer'],[0x045e0024])
@@ -342,10 +343,30 @@ M('generic-vertical-left',G,'An upright mouse, left hand','upright-left',GRY,[],
 M('generic-ball',G,'A trackball for the thumb','m575',GRY,['trackball'])
 M('generic-bigball',G,'A trackball for the fingers','slimblade',GRY,[],[],BB)
 M('generic-pad',G,'A trackpad','trackpad','8d9096 989ba1 cfd1d5 b0b3b9',['trackpad','touchpad','precision touch'])
+# --- the groups over the list, and its order (Ilja, 25 Dec 2026: each brand together, groups to pick on top). One mouse can be in more than one.
+#     P for work, G gaming, B a ball, U upright, E everyday, T trackpad. A mouse without an entry is in the group of its brand; a ball puts it in B by itself.
+OF_BRAND={'Razer':'G','Corsair':'G','SteelSeries':'G','ASUS':'G','Glorious':'G','Roccat':'G','HyperX':'G','Zowie':'G','Redragon':'G','Mars Gaming':'G','Pulsar':'G','Lamzu':'G','WLMouse':'G',
+  'Finalmouse':'G','VAXEE':'G','Endgame Gear':'G','Light gaming mice':'G','Cherry Xtrfy':'G','Cooler Master':'G','MSI':'G','Swiftpoint':'G','Evoluent':'U','Contour':'P','Dell':'E','HP':'E',
+  'Lenovo':'E','Genius':'E','A4Tech':'E','Trust':'E','Cherry':'E','Amazon':'E','Microsoft':'E','Kensington':'','Elecom':'','Ploopy':'','Trackballs':'','Solakaka':''}
+OF_MOUSE={'P':'mx-master-4 mx-master-3 mx-master-2 mx-anywhere-3 mx-anywhere-2 mx-ergo m720 m650 m500s pro-click pro-click-v2 pro-click-mini surface-mouse expert slimblade',
+  'PG':'e9','PU':'mx-vertical pro-click-vertical evoluent evoluent-left','U':'lift delux sculpt pro-fit generic-vertical generic-vertical-left',
+  'E':'m585 m185 pebble pop magic-mouse magic-mouse-black mighty-mouse pro-mouse pro-mouse-black puck generic-3 generic-5','T':'magic-trackpad magic-trackpad-black macbook-pad generic-pad',
+  'G':'g502 g502-x superlight g-pro-wireless g203 g305 g403 g402 g600 g604 g900 g303 g705 g700 g500 mx518 g300 g9 superlight-dex g100s generic-6 generic-8 generic-12',
+  '':'ergo-m575 marble trackman generic-ball generic-bigball trackball-explorer trackball-optical'}
+GROUP={i:g for g,v in OF_MOUSE.items() for i in v.split()}
+assert not set(GROUP)-{m[0] for m in MD}, set(GROUP)-{m[0] for m in MD}
+def groups(m):
+    g=GROUP[m[0]] if m[0] in GROUP else OF_BRAND[m[1]]
+    if any(q[0]=='O' for q in SH[m[4]]): g+='B'
+    assert g,m[0]+' is in no group'
+    return g
+FIRST=['Logitech','Apple','Razer','Microsoft']                 # the brands most people have, then A to Z
+LAST=['Light gaming mice','Trackballs','Other mice']           # no brand of their own
+def place(m): return (0,FIRST.index(m[1]),'') if m[1] in FIRST else (2,LAST.index(m[1]),'') if m[1] in LAST else (1,0,m[1].lower())
 def emit(out):
     used=[]; [used.append(m[4]) for m in MD if m[4] not in used]
     o=['// Fortuan Native: the mice, written by tools/native-app/mice/make.py. Do not change this file by hand.\n#include "core/ui/view.h"\n#include "mice/mice.h"\n\nnamespace fn::mice {\n\nconst std::vector<std::vector<Layer>>& shapes() {\n  static const std::vector<std::vector<Layer>> v = {']
-    size={}
+    MD.sort(key=place); size={}
     for n in used:
         w,h,Ls=norm(SH[n]); size[n]=(w,h); o.append('      {  // '+n+(', from Piper' if os.path.exists(PIPER+'/data/svgs/'+n+'.svg') or n=='mx-master-4' else ''))
         for r,b,d in Ls: o.append(f"          {{'{r}', {b}, \"{d}\"}},")
@@ -353,7 +374,7 @@ def emit(out):
     o.append('  };\n  return v;\n}\n\nconst std::vector<Model>& models() {\n  static const std::vector<Model> v = {')
     for i,br,nm,look,sh,bt,ids,ns in MD:
         w,h=size[sh]
-        o.append('      {"%s", "%s", "%s", "%s", %d, %d, {%s}, {%s}, {%s}, %d},'%(i,br,nm,look,w,h,', '.join('{ui::kKeyButton + (int)Key::Num%d, "Button %d"}'%(b[1],b[1]) if b[0]=='key' else '{%d, "%s"}'%b for b in bt),', '.join('0x%08x'%x for x in ids),', '.join('"%s"'%x for x in ns),used.index(sh)))
+        o.append('      {"%s", "%s", "%s", "%s", "%s", %d, %d, {%s}, {%s}, {%s}, %d},'%(i,br,nm,groups((i,br,nm,look,sh)),look,w,h,', '.join('{ui::kKeyButton + (int)Key::Num%d, "Button %d"}'%(b[1],b[1]) if b[0]=='key' else '{%d, "%s"}'%b for b in bt),', '.join('0x%08x'%x for x in ids),', '.join('"%s"'%x for x in ns),used.index(sh)))
     kn=known.collect(USBIDS,LSUSB,SOLAAR+'/lib/logitech_receiver/descriptors.py',RAT,RZ,{m[0] for m in MD},{x for m in MD for x in m[6]})
     o.append('  };\n  return v;\n}\n\nconst std::vector<Known>& knownMice() {\n  static const std::vector<Known> v = {')
     for x in sorted(kn): o.append('      {0x%08x, "%s", %d},'%(x,kn[x][0],[m[0] for m in MD].index(kn[x][1])))
