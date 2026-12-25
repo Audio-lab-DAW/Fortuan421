@@ -1004,6 +1004,7 @@ void BrowserDrawer::step(int dx, int dy) {
 }
 
 void BrowserDrawer::setQuery(const std::string& q) {
+  if (fSearch->value() != q) fSearch->setValue(q);  // words that came from elsewhere (the quick add window) stand in the field
   fQuery = lower(q);
   if (!pageMode()) rebuild();
 }

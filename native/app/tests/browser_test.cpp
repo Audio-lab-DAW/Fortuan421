@@ -783,6 +783,46 @@ void side(const std::string& out) {
   check(a.frames - f0 <= 1, "closed or open it asks for no frames: " + std::to_string(a.frames - f0));
 }
 
+// the panel together with everything else that takes room beside or under the song
+void room(const std::string& out) {
+  for (int wide : {1280, 1000}) {
+    App a(out, songFile(out), wide, false);
+    const std::string n = std::to_string(wide);
+    ui::ArrangeScreen* A = a.app->arrangement();
+    dev::DevicesDock* D = a.dock();
+    dev::BrowserDrawer* B = a.B();
+    a.app->showBrowserTab(dev::BrowserDrawer::Effects);
+    a.settle();
+    const float edge = B->winRect().right();
+    auto clear = [&](ui::View* v, const std::string& what) {
+      check(v && !v->hidden() && v->winRect().left() >= edge - 1 && v->winRect().right() <= wide + 1, what + " stays beside the Browser, " + n + " wide: " + (v ? std::to_string((int)v->winRect().left()) + " to " + std::to_string((int)v->winRect().right()) : "none"));
+    };
+    check(D->browserAside() && wide - edge >= wide / 2 - 1, "the song keeps half of the window, " + n + " wide");
+    clear(D, "the device row");
+    // the note editor
+    const SkRect h = A->headers()->winRect();
+    a.click({edge + (wide - edge) * 0.75f, h.top() + 30}, 0, 2);
+    a.settle(.6);
+    a.png("60-notes-" + n + ".png");
+    clear(A->pianoRoll(), "the note editor");
+    key(a, Key::Escape);
+    a.settle();
+    if (!D->browserShows()) a.app->showBrowserTab(dev::BrowserDrawer::Effects);
+    // the track headers on the right
+    A->setHeadersRight(true);
+    a.settle();
+    a.png("61-right-" + n + ".png");
+    clear(A->headers(), "the headers on the right");
+    A->setHeadersRight(false);
+    A->setMode(ui::ArrangeScreen::Mode::Live);
+    a.settle(.6);
+    a.png("62-live-" + n + ".png");
+    clear(A->headers(), "Live");
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    a.settle(.6);
+  }
+}
+
 // the quick add window (Ilja's pick BR7)
 void quick(const std::string& out) {
   App a(out, songFile(out), 1280, false);
@@ -852,6 +892,7 @@ void quick(const std::string& out) {
   a.pick("Open the whole Browser");
   a.settle();
   check(!D->quickWindow() && D->browserShows() && !a.B()->instMode(), "its foot opens the whole Browser with the same words");
+  check(a.B()->searchText() == "warm", "and they stand in its search field");
   a.png("52-whole.png");
   D->closeBrowser();
   a.settle();
@@ -944,6 +985,7 @@ int main(int argc, char** argv) {
   else {
     if (!only || part == "whole") { pure(); whole(out); }
     if (!only || part == "side") side(out);
+    if (!only || part == "room") room(out);
     if (!only || part == "quick") quick(out);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

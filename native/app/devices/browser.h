@@ -137,6 +137,7 @@ class BrowserDrawer : public ui::View {
   FacetList* groupFilter() const { return fByGroup; }
   void setKind(int k);                     // Presets: 0 every device, 1 instruments, 2 effects
   void setQuery(const std::string& q);
+  std::string searchText() const { return fSearch->value(); }
   void clearSearch();                    // a freshly opened browser shows everything (setMode draws it)
   ui::TextField* searchField() const {  // (a page of the app's has its own search box; the Browser's is hidden then)
     if (fTab == Files && filesSearch) return filesSearch();
