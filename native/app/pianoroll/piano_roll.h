@@ -603,6 +603,8 @@ class PrCanvas : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
+  bool tick(double now) override;   // the loop's ends light up
+  void hoverChanged() override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -788,10 +790,13 @@ class PrCanvas : public View {
   LoopSpan loopSpanHere() const;
   int loopHotAt(SkPoint p) const;   // 1 / 2 = its start / end
   LoopHand fLoop;
-  int fLoopHot = 0;
+  LoopGlow fGlow;
+  double fGlowT = -1;
+  void glowAt(int at);
+  void loopOverlay(SkCanvas* c, const Ctx& x);
   void loopMove(SkPoint p, uint32_t mods);
   void loopUp(uint32_t mods);
-  void drawLoopEnds(SkCanvas* c, float top, float bottom, bool dark);  // behind the notes
+  void drawLoopEnds(SkCanvas* c, float top, float bottom);  // behind the notes
   void braceDown();
   void braceTo(SkPoint p, bool free);
   void braceUp();
