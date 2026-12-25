@@ -18,6 +18,7 @@
 #include "core/ui/widgets.h"
 #include "devices/dock.h"
 #include "devices/quick_add.h"
+#include "devices/sketch_picker.h"
 #include "mixer/mixer.h"
 #include "devices/song_link.h"
 #include "frame/frame.h"
@@ -862,6 +863,62 @@ void quick(const std::string& out) {
   findSlot();
   check(slot != nullptr, "+ Add effect is there");
   if (!slot) return;
+  {  // a right click chooses its drawing
+    auto idOn = [&] { const dev::Sketch* k = dev::trackSketch(a.song()->value().get("tracks").at(0)); return std::string(k ? k->id : ""); };
+    auto right = [&](SkPoint p) {
+      PointerEvent e;
+      e.x = p.x(); e.y = p.y(); e.button = 1;
+      for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; a.app->ui().pointer(e); }
+      a.settle();
+    };
+    const std::string first = idOn();
+    check(!first.empty() && D->chain()->sketch() && D->chain()->sketch()->id == first, "the first track has a drawing: " + first);
+    right(mid(slot->winRect()));
+    dev::SketchPicker* P = D->sketchWindow();
+    check(P && !D->quickWindow() && P->shown().size() >= 10, "a right click opens the drawings");
+    if (P) {
+      a.png("49-drawings.png");
+      const SkRect w = P->winRect();
+      check(w.left() >= 0 && w.right() <= 1280 && w.top() >= 0 && w.bottom() <= 940 && !SkRect::Intersects(w, slot->winRect()), "whole on the screen, the strip stays in sight");
+      P->group(1);
+      a.settle();
+      check(P->shown().size() == 106, "All shows all of them");
+      a.png("49-drawings-all.png");
+      type(a, "moon");
+      const auto found = P->shown();
+      check(!found.empty() && found.size() < 20, "the search finds the moon: " + std::to_string(found.size()));
+      a.png("49-drawings-search.png");
+      if (!found.empty()) {
+        a.click(mid(P->tile(found[0])->winRect()));
+        check(idOn() == found[0] && D->sketchWindow() == P && D->chain()->sketch()->id == found[0], "a click puts it on the track, the window stays: " + idOn());
+        const SkRect t = P->tile(found[0])->winRect();
+        a.click({t.right() - 7, t.top() + 8});
+        check(dev::hiddenSketches.count(found[0]) && a.app->frame().prefs.text("devices.hiddenSketches") == found[0] && D->chain()->sketch() && D->chain()->sketch()->id != found[0], "its cross hides it: the settings keep that, the track shows another");
+        P->group(P->groups() - 1);
+        a.settle();
+        check(P->shown().size() == 1, "it stands under Hidden");
+        a.png("49-drawings-hidden.png");
+        a.click({P->tile(found[0])->winRect().right() - 7, P->tile(found[0])->winRect().top() + 8});
+        check(dev::hiddenSketches.empty() && a.app->frame().prefs.text("devices.hiddenSketches").empty(), "and comes back from there");
+      }
+      P->onPick("");
+      a.settle();
+      check(!idOn().empty() && D->chain()->sketch()->id == idOn(), "Choose for me: " + idOn());
+      key(a, Key::Escape);
+      check(!D->sketchWindow(), "Escape closes it");
+    }
+    const std::string now = idOn();
+    findSlot();
+    a.click(mid(slot->winRect()));
+    type(a, "reverb");
+    key(a, Key::Enter);
+    a.settle(.6);
+    check(types(a, 0) != was && idOn() == now && D->chain()->sketch()->id == now, "an effect more: the same drawing");
+    a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle(.6);
+    findSlot();
+  }
   a.click(mid(slot->winRect()));
   dev::QuickAdd* Q = D->quickWindow();
   check(Q && !D->browserOpen(), "+ Add effect opens the small search, not the Browser");

@@ -56,6 +56,7 @@ struct DeviceHost {
   std::function<void(const std::string& group, int phase, SkPoint win, bool copy)> dragGroup;
   std::function<void(const std::string& group)> foldGroup, switchGroup, saveGroup;
   std::function<void(const std::string& group, SkPoint at)> groupMenu;
+  std::function<void(SkPoint at)> sketchMenu;  // a right-click on "+ Add effect": choose its drawing (sketch_picker.h)
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
   // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
@@ -666,14 +667,17 @@ class AddSlot : public ui::View {
   bool tick(double now) override;
   void stilled() override;
   std::string describe() const override { return "\xEF\xBC\x8B Add effect"; }
+  void setSketch(const struct Sketch* s);  // null = no drawing
+  const struct Sketch* sketch() const { return fSketch; }
   SkRect drawing() const;  // where the drawing stands, local points; empty while the drawings are off
  private:
   DeviceHost* fHost;
   bool fDown = false, fGo = false;
   ui::Tween fMove;    // the drawing lights up from the words outwards while the pointer is on the strip
   float fGlow = 0;
-  mutable SkPath fPath;  // built once per room
-  mutable float fRoom = -1;
+  const struct Sketch* fSketch = nullptr;
+  SkPath fLine, fFill;  // in the drawing's own box
+  mutable float fScaleTo = 1;  // less than 1 only where the room is too low for it
 };
 
 // stands in the chain for a device that shows in its own window
@@ -748,6 +752,8 @@ class DeviceChain : public ui::View {
   bool hitSelf(SkPoint) const override { return false; }
   // track: another one opens at the start of its chain; on the same one a device that is new comes into view
   void setDevices(const std::vector<DeviceState>& list, const std::string& track = "", const std::vector<ChainGroup>& groups = {});
+  const struct Sketch* sketch() const { return fSketch; }
+  void setSketch(const struct Sketch* s);  // the drawing of "+ Add effect"; it stays while devices come and go
   const std::vector<ChainHead*>& heads() const { return fHeads; }
   ChainHead* head(const std::string& group) const;
   void showPicked(const std::vector<std::string>& ids);  // these devices are picked
@@ -789,6 +795,8 @@ class DeviceChain : public ui::View {
   std::vector<std::pair<std::string, View*>> fPlugCards;  // the slim cards of plug-ins that are not read yet
   std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
   ChainPlus* fFirst = nullptr;
+  AddSlot* fAdd = nullptr;
+  const struct Sketch* fSketch = nullptr;
   struct Hold { bool on = false, note = false, plug = false; std::string before; } fHold;
   void holdOn(bool atOnce);
   void slid();
