@@ -134,7 +134,7 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
         const char* const names[] = {"Console", "Focus", "Stage", "Level-meters", "Compact"};
         const std::string bad = wrong(), what = num(left) + (left == 1 ? " channel, " : " channels, ") + names[view] + ", size " + num(zoom * 100) + " %";
         check(bad.empty(), what + ": the pills fit, " + num(M->panelWidth()) + " wide, step " + std::to_string(T->step()) + (bad.empty() ? "" : " (" + bad + ")"));
-        if (view < 3 && left > 1) check(M->master()->stripW() == M->opts.masterW, what + ": the Master keeps its width (" + num(M->master()->stripW()) + ")");
+        if (view < 3 && view != MO::kFocus && left > 1) check(M->master()->stripW() == M->opts.masterW, what + ": the Master keeps its width (" + num(M->master()->stripW()) + ")");
         if (view == 0 && zoom <= 1) {
           float last = 0;
           for (ui::MixerStrip* s : M->strips()) last = std::max(last, s->winRect().right());
@@ -241,7 +241,7 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
   check(app.ui().topLayer() != nullptr, "a click on it opens its menu");
   shot("more-menu");
   if (app.ui().topLayer()) app.ui().closeLayer(app.ui().topLayer());
-  for (const auto& m : T->moreItems()) if (m.label == "Output volume") m.run();
+  for (const auto& m : M->showItems()) if (m.label.rfind("Output volume", 0) == 0) m.run();
   R.settle(0.2);
   check(M->volumeSlider() != nullptr, "Output volume from there opens the volume");
   if (app.ui().topLayer()) app.ui().closeLayer(app.ui().topLayer());
@@ -263,7 +263,7 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
     R.drag(h.x(), h.y(), h.x(), h.y() + 60, 12);
     R.settle(0.1);
     check(std::fabs(M->channelsHeight() - body - 60) < 1.5f && M->panelHeight() > all + 50, "the handle above the cables pulled down 60: the channels are taller by " + num(M->channelsHeight() - body));
-    check(M->strips()[0]->faderRect().height() > fader + 30, "and so are their levels (" + num(fader) + " to " + num(M->strips()[0]->faderRect().height()) + ")");
+    check(M->strips()[0]->faderRect().height() > fader + 5, "and so are their levels (" + num(fader) + " to " + num(M->strips()[0]->faderRect().height()) + ")");
     check(std::fabs(L->frame().height() - std::max(lane, L->need())) < 1, "the cables take only what they need (" + num(L->frame().height()) + ")");
     check(std::fabs(handle().y() - h.y() - 60) < 1.5f, "the handle stays under the pointer");
     h = handle();

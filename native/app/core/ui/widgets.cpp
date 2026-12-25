@@ -479,7 +479,16 @@ float Dial::room(Style face, float size, size_t sideChars) {
 
 // The layout that belongs to its face. Every dial of a size is equally high, whatever its face: a dial that gets a
 // modulator, or a count beside a smooth value, moves nothing around it.
+void Dial::bareFace() {
+  fOwnFace = true;
+  fName->setHidden(true);
+  fValue->setHidden(true);
+  YGNodeStyleSetPadding(node(), YGEdgeTop, 0);
+  minWidth(0);
+}
+
 void Dial::settle() {
+  if (fOwnFace) return;
   const Style f = face();
   const float S = f == Needle ? std::max(fAsked, kStd) : fAsked;  // a balance is never a trim: its two names need the room
   const bool count = f == Count;

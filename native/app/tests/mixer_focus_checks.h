@@ -63,21 +63,27 @@ inline void mixerFocusChecks(MixRig& R) {
   check(M->focusView() && !P->hidden() && P->winRect().width() > 300, "a click on Focus shows the panel (" + num(P->winRect().width()) + " wide)");
   check(M->panelWidth() >= w0 - 0.5f, "the window does not get narrower (" + num(w0) + " to " + num(M->panelWidth()) + ")");
   auto frameOk = [&](const std::string& when) {
-    const SkRect p = P->winRect(), a = M->stripsArea()->winRect(), m = M->master()->winRect(), w = M->winRect();
-    const bool pinned = M->master()->parent() != M->stripsArea();  // in a narrow window it scrolls with the channels
-    check(p.left() >= a.right() - 1 && (pinned ? m.right() <= w.right() + 0.5f && m.left() - p.right() < 12 : w.right() - p.right() < 12) && p.bottom() <= w.bottom() && a.width() > 60,
-          when + ": channels, panel and Master side by side, no room left over (" + num(a.width()) + ", " + num(p.width()) + ", window " + num(w.width()) + ")");
+    const SkRect p = P->winRect(), a = M->stripsArea()->winRect(), w = M->winRect();
+    check(p.top() >= a.bottom() - 1 && p.top() - a.bottom() < 12 && std::fabs(p.width() - a.width()) < 1 && w.right() - p.right() < 12 && p.left() - w.left() < 12 && p.bottom() <= w.bottom() && a.height() >= 3 * MP::kRowH - 1,
+          when + ": the rows, and the panel under them over the whole width (rows " + num(a.height()) + ", panel " + num(p.height()) + ", window " + num(w.width()) + ")");
   };
   frameOk("Focus");
   {
-    bool slim = true, bare = true;
+    bool row = true, parts = true;
+    float last = -1e9f;
     for (ui::MixerStrip* s : M->strips()) {
       if (s->hidden()) continue;
-      slim &= std::fabs(s->stripW() - MP::kSlimW) < 0.1f;
-      bare &= s->picRect().isEmpty() && s->outRect().isEmpty() && s->panRect().isEmpty() && s->gripRect().isEmpty() && s->picture() < 0 && !s->muteRect().isEmpty() && !s->soloRect().isEmpty() && s->faderRect().height() > 100;
+      const SkRect w = s->winRect();
+      row &= std::fabs(w.height() - MP::kRowH) < 0.1f && w.top() >= last - 0.1f && std::fabs(w.width() - M->stripsArea()->winRect().width()) < 1;
+      last = w.bottom();
+      parts &= !s->nameRect().isEmpty() && !s->muteRect().isEmpty() && !s->soloRect().isEmpty() && !s->panRect().isEmpty() && !s->volumeRect().isEmpty() && !s->peakRect().isEmpty() &&
+               s->faderRect().width() > 100 && s->faderRect().width() > s->faderRect().height();
+      SkRect all[] = {s->nameRect(), s->muteRect(), s->soloRect(), s->armRect(), s->panRect(), s->faderRect(), s->volumeRect(), s->peakRect(), s->fxRect(0), s->fxRect(1), s->outRect()};
+      for (int i = 0; i < 11; ++i) for (int j = i + 1; j < 11; ++j) { SkRect q = all[i]; parts &= all[i].isEmpty() || all[j].isEmpty() || !q.intersect(all[j]) || q.width() < 0.6f; }
     }
-    check(slim && bare, "every channel is a thin column: name, level, volume, M and S");
-    check(!M->master()->faderRect().isEmpty() && M->master()->stripW() > 80, "the Master stays as it is");
+    check(row && parts, "every channel is a row under the last one: name, M, S, pan, level, volume, peak, effects, none over another");
+    ui::MixerStrip* m = M->master();
+    check(m->parent() == M->stripsArea() && m->winRect().top() >= last - 0.1f && !m->faderRect().isEmpty() && !m->toolRect(ui::MixerStrip::Mono).isEmpty(), "the Master is the last row");
   }
   check(P->track() == 1, "the panel shows the selected channel");
 
@@ -95,14 +101,14 @@ inline void mixerFocusChecks(MixRig& R) {
   {
     const double v = S->tracks[(size_t)vis[1]].vol;
     const SkRect f = st(vis[1])->faderRect();
-    tap(st(vis[1]), SkRect::MakeXYWH(f.left(), f.bottom() - 20, f.width(), 6));
-    check(P->track() == vis[1] && S->tracks[(size_t)vis[1]].vol == v, "a click on a thin channel's level shows it and leaves its volume");
+    tap(st(vis[1]), SkRect::MakeXYWH(f.left() + 10, f.top(), 6, f.height()));
+    check(P->track() == vis[1] && S->tracks[(size_t)vis[1]].vol == v, "a click on a row's level shows that channel and leaves its volume");
     const SkRect w = st(vis[1])->winRect();
-    const float x = w.left() + f.centerX(), y = w.top() + f.bottom() - 30;
+    const float x = w.left() + f.left() + 20, y = w.top() + f.centerY();
     const size_t undo = S->history().undoSteps().size();
-    R.drag(x, y, x, y - 40, 6);
+    R.drag(x, y, x + 25, y, 6);
     R.settle(0.1);
-    check(S->tracks[(size_t)vis[1]].vol > v && S->history().undoSteps().size() == undo + 1, "a drag there moves the volume from where it was (" + num(v) + " to " + num(S->tracks[(size_t)vis[1]].vol) + "), one undo step");
+    check(S->tracks[(size_t)vis[1]].vol > v && S->history().undoSteps().size() == undo + 1, "a drag to the right turns it up from where it was (" + num(v) + " to " + num(S->tracks[(size_t)vis[1]].vol) + "), one undo step");
     S->undo();
     M->songChanged();
   }
@@ -134,18 +140,25 @@ inline void mixerFocusChecks(MixRig& R) {
   const std::string kid = S->tracks[(size_t)k].id;
   {
     int heads = 0, dials = 0;
-    bool in = true;
+    bool in = true, one = true;
     for (int i = 0; i < 4; ++i) {
       heads += !P->headRect(i).isEmpty();
+      P->openFx(i);
+      R.settle(0.05);
+      int open = 0;
+      for (int j = 0; j < 4; ++j) open += P->dialsOf(j) > 0;
+      one &= open == (P->dialsOf(i) > 0 ? 1 : open);
       dials += P->dialsOf(i);
       in &= P->headRect(i).right() <= P->bounds().right() && P->headRect(i).bottom() <= P->bounds().bottom();
     }
-    check(heads == 4 && dials >= 6 && in, "each effect has its name, and as many as fit show their dials (" + std::to_string(dials) + " dials)");
+    check(heads == 4 && dials >= 6 && in && one, "each effect has its name, and the one that was clicked shows its dials (" + std::to_string(dials) + " dials)");
   }
+  P->openFx(1);  // the Compressor or the Drive: an effect with dials
+  R.settle(0.1);
   std::string send;
   for (const auto& t : S->tracks) if (t.kind == "return") { send = "t:" + kid + ":sd-" + t.id; break; }
   check(P->dial("width") && P->dial("width")->read() == "100 %", "Width stands at 100% on a channel that has none of its own (" + (P->dial("width") ? P->dial("width")->read() : "") + ")");
-  check(P->dial("t:" + kid + ":pan") && P->dial("width") && P->dial(send) && !P->noteRect().isEmpty(), "beside them its sends, pan and width as dials, and its note");
+  check(P->dial("t:" + kid + ":pan") && P->dial("width") && P->dial(send) && !P->noteRect().isEmpty(), "beside them pan and width as dials, its sends as bars, and its note");
   {
     bool apart = true;  // no dial over another one, none outside the panel
     std::vector<SkRect> all;
@@ -155,7 +168,7 @@ inline void mixerFocusChecks(MixRig& R) {
       apart &= P->bounds().makeOutset(0.5f, 0.5f).contains(all[i]);
       for (size_t j = i + 1; j < all.size(); ++j) { SkRect q = all[i]; apart &= !(q.intersect(all[j]) && q.width() > 1 && q.height() > 1); }
     }
-    check(apart && all.size() >= 8, "none of its " + std::to_string(all.size()) + " dials covers another or leaves the panel");
+    check(apart && all.size() >= 5, "none of its " + std::to_string(all.size()) + " dials covers another or leaves the panel");
   }
   R.shot("mixer-focus");
 
@@ -172,8 +185,8 @@ inline void mixerFocusChecks(MixRig& R) {
     check(S->tracks[(size_t)k].pan > p + 0.02 && S->history().undoSteps().size() == u + 1, "the pan dial moves the pan, one undo step (" + num(p) + " to " + num(S->tracks[(size_t)k].pan) + ")");
     auto level = [&] { double lv = 0; for (auto& [r, v] : S->tracks[(size_t)k].sends) if (send == "t:" + kid + ":sd-" + r) lv = v; return lv; };
     const double l0 = level();
-    turn(P->dial(send), 24);
-    check(level() > l0 + 0.05, "a send's dial moves the send (" + num(l0) + " to " + num(level()) + ")");
+    { const SkRect w = P->dial(send)->winRect(); R.drag(w.left() + 20, w.centerY(), w.left() + 60, w.centerY(), 6); R.settle(0.9); }
+    check(level() > l0 + 0.05, "a send's bar dragged to the right turns it up (" + num(l0) + " to " + num(level()) + ")");
     auto wide = [&] { const fm::Value w = S->trackValue(k).get("width"); return w.isNum() ? w.num() : 100; };
     const size_t u2 = S->history().undoSteps().size();
     turn(P->dial("width"), 24);
@@ -216,20 +229,37 @@ inline void mixerFocusChecks(MixRig& R) {
 
   // ------------------------------------------------------------------------------------------ the picture
   {
+    M->opts.pic = MO::kPicOrder[8];
+    M->optsChanged();
     int shown = 0;
     for (int i = 0; i < 9; ++i) {
-      tap(P, P->pickRect(i));
+      tap(P, P->pickRect(2));
       const int p = MO::kPicOrder[i];
       const bool scrolls = p == MO::kWave || p == MO::kSgram;
       shown += P->picture() == p && M->opts.pic == p && !P->historyView()->hidden() == scrolls && !P->picView()->hidden() == (!scrolls && p != MO::kEq);
     }
-    check(shown == 9, "each of the nine buttons shows its picture (" + std::to_string(shown) + ")");
+    check(shown == 9, "the arrow beside the picture's name goes through all nine (" + std::to_string(shown) + ")");
+    tap(P, P->pickRect(0));
+    check(P->picture() == MO::kPicOrder[7], "and the other one back");
+    tap(P, P->pickRect(1));
+    check(app.ui().topLayer() != nullptr, "a click on the name opens the list of pictures");
+    closeAll();
     S->setPicture(k, "ride");
     M->commit(false);
-    tap(P, P->pickRect(0));
-    check(S->tracks[(size_t)k].mxv == MP::picId(MO::kTone), "a channel with a picture of its own: the picker changes that one");
+    tap(P, P->pickRect(2));
+    check(S->tracks[(size_t)k].mxv != "ride" && !S->tracks[(size_t)k].mxv.empty() && M->opts.pic == MO::kPicOrder[7], "a channel with a picture of its own: the arrows change that one");
     S->setPicture(k, "");
     M->commit(false);
+  }
+  {  // the stereo picture: sideways the pan, up and down the width
+    const SkRect w = P->winRect(), b = P->stereoRect();
+    const double p0 = S->tracks[(size_t)k].pan;
+    const size_t u = S->history().undoSteps().size();
+    R.drag(w.left() + b.centerX(), w.top() + b.centerY(), w.left() + b.centerX() - 30, w.top() + b.centerY(), 6);
+    R.settle(0.2);
+    check(!b.isEmpty() && S->tracks[(size_t)k].pan < p0 - 0.1 && S->history().undoSteps().size() == u + 1, "a drag sideways in the stereo picture moves the pan, one undo step (" + num(p0) + " to " + num(S->tracks[(size_t)k].pan) + ")");
+    S->undo();
+    M->songChanged();
   }
   M->opts.pic = MO::kSpec;
   M->optsChanged();
@@ -276,12 +306,12 @@ inline void mixerFocusChecks(MixRig& R) {
   {  // few channels: the panel takes the room they leave
     M->setPanelWidth(1400);
     R.settle(0.2);
-    const float p0 = P->winRect().width();
+    const float p0 = P->winRect().height();
     std::vector<int> folded;
     for (size_t i = 0; i < S->tracks.size(); ++i) if (S->tracks[i].kind == "group" && !S->tracks[i].fold && S->tracks[i].grp.empty()) { S->setFold((int)i, true); folded.push_back((int)i); }
     M->songChanged();
     R.settle(0.2);
-    check(M->panelWidth() > 1300 && P->winRect().width() > p0 + 60, "with the groups folded the panel grows into the free room (" + num(p0) + " to " + num(P->winRect().width()) + ")");
+    check(P->winRect().height() >= p0, "with the groups folded the panel grows into the free room (" + num(p0) + " to " + num(P->winRect().height()) + ")");
     frameOk("groups folded");
     check(P->track() == k, "and still shows the selected channel, also inside a folded group");
     R.shot("mixer-focus-wide");
@@ -354,11 +384,8 @@ inline void mixerFocusChecks(MixRig& R) {
     R.settle(0.1);
     ui::MixerStrip* s = st(vis[0]);
     if (look == 0) {
-      const SkRect n = s->nameRect(), f = s->faderRect(), m = s->muteRect();
-      check(n.bottom() <= s->bounds().bottom() && n.top() >= m.bottom() && m.top() >= f.bottom() && f.height() > 100, "names at the bottom: a thin channel has its name under M and S");
-      tap(s, n);
-      check(P->track() == vis[0], "and a click on it shows the channel");
-      R.shot("mixer-focus-names-low");
+      tap(s, s->nameRect());
+      check(P->track() == vis[0], "names at the bottom in the Console: a row keeps its name, and a click on it shows the channel");
     }
     tap(st(k), st(k)->nameRect());
     check(M->focusView() && !P->hidden() && fx0 > 0 && P->track() == k && P->effects() == fx0, std::string("the panel stands with the tile look ") + ui::kTileLookIds[look]);

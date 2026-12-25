@@ -57,6 +57,12 @@ double MixerStrip::wideNow() const {
   return std::fabs(song::panSide(t->panR, t->pan) - song::panSide(t->panL, t->pan)) / 2;
 }
 
+void MixerStrip::placeNow(double& mid, double& wide) const {
+  const song::Track* t = trk();
+  mid = t && t->split ? t->panMid() : panShown();
+  wide = wideNow();
+}
+
 void MixerStrip::wideDown(float y) {
   const song::Track* t = trk();
   fDownY = y;
