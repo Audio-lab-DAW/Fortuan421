@@ -44,8 +44,9 @@ class MapMarks : public View {
     std::vector<Mark> next;
     if (window()->root()) collect(window()->root(), next);
     for (View* l : window()->layers()) if (l != this) collect(l, next);
-    const SkRect me = winRect();
-    for (Mark& m : next) m.r.offset(-me.left(), -me.top());
+    const SkRect me = winRect();  // the window keeps layers a little off its edges and makes one as large as itself fit there
+    const float in = 1 / winScale();
+    for (Mark& m : next) m.r = SkRect::MakeXYWH((m.r.left() - me.left()) * in, (m.r.top() - me.top()) * in, m.r.width() * in, m.r.height() * in);
     if (next != fMarks) {
       for (const Mark& m : fMarks) invalidate(m.r.makeOutset(4, 4));
       fMarks = std::move(next);
