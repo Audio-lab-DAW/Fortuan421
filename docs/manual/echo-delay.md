@@ -6,6 +6,9 @@ Echo delay is a clean, tempo-synced stereo and ping-pong delay with feedback-loo
 
 (Source of every name, range, and default below: `FXDEF.delay`, `FXPRE.delay`, `vizDelay`, `delayDown`/`delayMove`, `DVSTART.delay`/`DVDOCK`/`DVPIC.delay`, and `SND-14` (`sndDxCore`/`sndDxDefs`) in `index.html`, plus `nb::Echo` in `native/engine/core/dev_nb.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan: only a band comes back
+**Comes back** can be everything or only a band: the hats, the words of a voice, the crack of a snare. The band has steep sides, so the rest is as good as gone half an octave outside it, and your own sound stays whole. Double-click the tone strip under the echoes to let only the part around the pointer come back, drag its two edges, and double-click again for everything. The preset group **Only a band** has five to start from.
+
 ## The idea in one minute
 1. **Drop Echo delay onto a track and pick a starting point.** A newly added Echo delay starts synced to **`1/8`** (`Ping-pong` off, `Feedback: 40%`, `Mix: 25%`, `Low cut: 150 Hz`, `High cut: 7.0 kHz`, `Diffusion: 0%`, `Duck: 0%`). Open the **Preset** menu in the header (or click **`‹` / `›`**) to browse **30 built-in presets** across six styles.
 2. **Read the live display:**

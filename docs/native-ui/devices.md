@@ -592,6 +592,13 @@ device goes to another track.
   own pattern is the list `pat` ([1/64 notes from the start, percent]); without one the engine plays four echoes and the
   picture shows those. The choice `mode` and the button `empty` (`"@kill"`: `DevicePanel::act` counts `kill` up, each new number
   empties the loop) come from `tools/native-lab/fx_controls_more.py`. `presetLike` looks past `kill`.
+- Echo Tape's mode `Heads` (dev_echotape.h, `readHeads`): eight heads read one loop, dials `hp1..8` (place, percent of the loop
+  `patlen`), `hl1..8` (level, 0 = lifted), `ht1..8` (darker or thinner), `hs1..8` (side); the choice `hfb` says whether the whole
+  loop or what the heads play comes round again. A mode change makes a 10 ms gap, because the lines are read elsewhere.
+- Echo delay's choice `part` = `band` lets only `blo` to `bhi` come back (dev_nb.h, `EchoBand`: elliptic high and low pass of the
+  sixth order, -40 dB half an octave out). The filter's own delay is taken off the echo time, so the repeats stay on the beat.
+- Step FX, Tape Stop and Punch Card share `tape_read.h`: `hit` (Reverse only from this level) and `curve` (even, faster, slower,
+  pulled). Presets of all of these: `tools/native-lab/creative_time.py`.
 - Vector Delay's dots are moved by the effect's own class at 2 kHz without sound (`inst_sound_echo.cpp`). `x0..y1`, `ex` and `ey` have
   no dial: the picture sets them, and `DeviceState::apply` lets a preset put them back (`onPicture` in `catalog.cpp`).
 - `InstPic::song`: an effect's picture that moves while the song runs. `DevicePanel::setBeat` gives it the beat
