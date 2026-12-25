@@ -56,6 +56,6 @@ The flight is a real one: every bird looks at its seven nearest neighbours, as s
 - **Volume** (`-24 to 12 dB`, starts at `0`)
 
 ## Presets
-**Default** (Init), **Murmuration** (Pad), **Warm Roost** (Pad), **Choir of Wings** (Pad), **Restless Dusk** (Pad), **Section Settles** (Strings), **Dark Cellos** (Strings), **Bowed Horizon** (Strings), **Endless Murmur** (Texture), **Hundred Wings** (Texture), **Rise to the Chord** (FX), **Sky Falls** (FX), **Scatter** (FX), **One Bird Leads** (Lead), **Squadron** (Lead), **Reed Call** (Lead), **Peck** (Pluck), **Glass Beak** (Pluck), **Feather Keys** (Keys), **Flock Organ** (Organ), **Swan Brass** (Brass), **Startled** (Stab), **Raven Bass** (Bass), **Under the Flock** (Sub bass).
+**Default** (Init), **Murmuration** (Pad), **Warm Roost** (Pad), **Choir of Wings** (Pad), **Section Settles** (Strings), **Dark Cellos** (Strings), **Bowed Horizon** (Strings), **Endless Murmur** (Texture), **Hundred Wings** (Texture), **Rise to the Chord** (FX), **Sky Falls** (FX), **Scatter** (FX), **One Bird Leads** (Lead), **Squadron** (Lead), **Peck** (Pluck), **Feather Keys** (Keys), **Swan Brass** (Brass), **Raven Bass** (Bass), **Under the Flock** (Sub bass).
 
 The picture shows the engine's own flock: each bird is drawn where its tone is. The same song always gives the same flight, in playback and in an export.
