@@ -40,6 +40,7 @@ const std::vector<DeviceFamily>& families() {
           {"conv", "Real spaces", "Eight spaces as a real room answers, or your own recording of one"},
           {"kstone", "In key", "A big reverb that keeps only the notes of the song key or the chord"}}},
       {"Step FX", false, {
+          {"pcard", "Punch card", "Holes in a card: back, reverse, half speed, octave up, roll, silence, one on top of the other"},
           {"ftsf", "Steps", "An effect per step of the bar"},
           {"tstop", "Tape Stop", "Tape stop, half speed, reverse and stutter"}}},
       {"Meter", false, {

@@ -46,6 +46,8 @@ namespace ui { class StashPage; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
+class SetList;
+
 class AppCore {
  public:
   // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
@@ -170,6 +172,7 @@ class AppCore {
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
+  SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
   bool newSong(const std::string& templateKey, double bpm = 120);
@@ -244,6 +247,7 @@ class AppCore {
     ui::ArrView view;
     double cursor = 0;
     int track = 0;
+    bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
   std::vector<SongTab> fTabs;
   int fTab = 0;
@@ -257,7 +261,13 @@ class AppCore {
   void wireTabs();
   void noteTab();
   void showTabs();
-  void lookBack(const SongTab& t);
+  void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
+  friend class SetList;
+  std::unique_ptr<SetList> fSet;
+  // a song of the set list, on screen: read already (own), waiting in a tab, or now = the engine plays it
+  void showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab, const ui::ArrangeScreen::Adopted* now);
+  bool openSetSong(const std::string& path, std::unique_ptr<song::Song> own, std::string& err);
+  void leaveSetTab(int i);             // the tab of the song before
   bool inNewTab(const std::function<bool()>& open, bool blank = false);
   bool loadTab(const SongTab& t, std::string& err);
   std::string tabFile(const SongTab& t, bool& kept) const;       // the file a tab is read from; "" = it is not there any more

@@ -489,7 +489,7 @@ void hands(const std::string& dir) {
   song::Song* S = A->song();
   auto& L = A->livePlay();
   const int B = at(*S, "B");
-  S->setPartMacro(B, 0, {"Open", 0.5, {{"t:t1:vol", 0.2, 0.6}, {"t:t1:pan", 0.5, 0.9}}}, "Map");
+  S->setPartMacro(B, 0, {"Open", 0.5, 0, {{"t:t1:vol", 0.2, 0.6}, {"t:t1:pan", 0.5, 0.9}}}, "Map");
   S->setLiveFill({{"t:t2:vol", 0.1}}, "Map");
   A->edited(false);
   L.setOn(true, 0);
@@ -566,7 +566,7 @@ void realTake(const std::string& home, bool stage) {
     song::Song M;
     std::string err;
     M.open(file, err);
-    M.setPartMacro(at(M, "B"), 0, {"Open", 0.5, {{"t:t1:vol", 0.2, 0.6}, {"i:t1:cut", 0.1, 0.9}}}, "Map");
+    M.setPartMacro(at(M, "B"), 0, {"Open", 0.5, 0, {{"t:t1:vol", 0.2, 0.6}, {"i:t1:cut", 0.1, 0.9}}}, "Map");
     M.setPartGlide(at(M, "B"), 1);
     M.save(file, err);
   }

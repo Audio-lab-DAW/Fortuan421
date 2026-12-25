@@ -55,6 +55,35 @@ struct Ring {
     }
 };
 
+// Where hits start: the energy of the top of the sound in short hops, and in there the frame where it leaves the ground.
+// Frames are counted like the ring's: `now` is the newest one.
+struct Hits {
+    std::vector<float> hop; int len = 32, n = 0; float e = 0, dl = 0, dr = 0; long long hops = 0;
+    void make(const Ring& m, double sr) { len = sr > 70000 ? 64 : 32; hop.assign((size_t)(m.size() / len), 0.f); n = 0; e = dl = dr = 0; hops = 0; }
+    void push(float l, float r, long long now) {
+        const float a = l - dl, d = r - dr; dl = l; dr = r; e += a * a + d * d;
+        if (++n >= len) { hop[(size_t)(now / len % (long long)hop.size())] = e; hops = now / len + 1; e = 0; n = (int)(now % len); }
+    }
+    float at(long long h) const { return h < 0 || h >= hops || hops - h >= (long long)hop.size() ? 0.f : hop[(size_t)(h % (long long)hop.size())]; }
+    // the strongest hit from frame a to frame b, or -1. `over`: how much more energy than in all of the 13 ms before; 2.5 (4 dB)
+    // is more than the swing of a deep tone, 8 more than most chords beat
+    long long in(const Ring& mem, long long now, long long a, long long b, float over = 2.5f) const {
+        long long best = -1; float most = over;
+        auto before = [&](long long h) { float m = 1e-9f; for (int k = 1; k <= 20; k++) m = std::max(m, at(h - k)); return m; };
+        float loud = 1e-9f; for (long long h = a / len; h <= b / len + 24; h++) loud = std::max(loud, at(h));
+        for (long long h = a / len; h <= b / len; h++) {
+            const float v = std::max(at(h), at(h + 1)), was = before(h);
+            if (v > .06f * loud && v / was > most && at(h) > 1.6f * was) { most = std::min(v / was, 400.f) * 1.5f; best = h; }   // a later one only where it is clearly stronger
+        }
+        if (best < 0) return -1;
+        auto rise = [&](long long i) { const unsigned u = (unsigned)i & (unsigned)mem.mask, w = (u - 1) & (unsigned)mem.mask; return std::fabs(mem.l[u] - mem.l[w]) + std::fabs(mem.r[u] - mem.r[w]); };
+        const long long x0 = std::max<long long>(1, best * len - len), x1 = std::min(now, best * len + 2 * len);
+        float m = 0; for (long long i = x0; i < x1; i++) m = std::max(m, rise(i));
+        for (long long i = x0; i < x1; i++) if (rise(i) >= .2f * m) return i;
+        return best * len;
+    }
+};
+
 // How alike the sound is around the places d0 and d1 frames ago: -1 to 1, from `len` frames before them in 96 looks at most.
 inline double likeness(const Ring& m, double d0, double d1, int len) {
     const int step = std::max(1, len / 96), a = (int)std::lround(d0), b = (int)std::lround(d1);

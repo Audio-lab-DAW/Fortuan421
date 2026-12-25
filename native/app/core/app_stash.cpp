@@ -36,6 +36,7 @@ void AppCore::browserStash() {
   ui::StashPage* P = fStash->page = page.get();
   P->onDrag = [this](const std::string& id, int phase, SkPoint win, bool keep) { stashDrag(id, phase, win, keep); };
   B->setStashView(std::move(page), [P] { P->shown(); });
+  B->join(dev::BrowserDrawer::Stash, P->viewSwitch(), [P](const dev::BrowseLook& l) { P->setLook(l); });
   B->stashSearch = [P] { return P->searchField(); };
   fArr->onCarryOut = [this](const std::vector<std::string>& ids, int phase, SkPoint win, bool copy) { return carryToStash(ids, phase, win, copy); };
   fArr->onSongChanged = [this, before = fArr->onSongChanged] {

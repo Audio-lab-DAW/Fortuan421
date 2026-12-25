@@ -30,6 +30,7 @@ class RenderCache {
   bool rendering(const std::string& clipId) const { const State* s = state(clipId); return s && (s->busy || s->due >= 0); }
   // the cache file of a key (exists or not)
   std::string fileFor(const std::string& key) const { return fDir + "/r_" + key + ".wav"; }
+  const std::string& dir() const { return fDir; }
   int renders = 0, hits = 0;
   double lastMs = 0;
   double debounce = 0.15;

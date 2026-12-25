@@ -670,6 +670,7 @@ void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
 void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
+void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
 void chimeraPic(std::map<std::string, InstPic>& o);  // fx_pics_chim.cpp (G3 spectrum)
 void dunePic(std::map<std::string, InstPic>& o);     // fx_pics_dune.cpp (G3 spectrum)
@@ -721,6 +722,7 @@ const InstPic* fxPic(const std::string& type) {
     abacusPics(o);
     colibriPics(o);
     badSignalPics(o);
+    punchCardPics(o);
     // group Ringing and feedback
     ceibaPics(o);
     obsidPics(o);

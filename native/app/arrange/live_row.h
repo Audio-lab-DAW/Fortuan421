@@ -22,7 +22,7 @@ void drawPartTag(SkCanvas* c, const Ctx& x, const SkRect& at, const song::Sectio
 
 class LiveRow : public View {
  public:
-  static constexpr float kH = 44, kPad = 6, kGap = 4, kButtonH = 34, kLeast = 84, kMost = 164, kPlus = 30, kRec = 30, kTime = 44;
+  static constexpr float kH = 44, kPad = 6, kGap = 4, kButtonH = 34, kLeast = 84, kMost = 164, kPlus = 30, kRec = 30, kTime = 44, kNext = 132;
   explicit LiveRow(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // how far the playing part is
@@ -38,6 +38,7 @@ class LiveRow : public View {
   SkRect partRect(int n) const;  // the n-th button (0 = key 1), in this view
   SkRect plusRect() const;
   SkRect recRect() const;        // empty while there is nothing to record with
+  SkRect nextRect() const;       // the next song of the set list; empty = there is none
   const std::string& idAt(int n) const { return fIds[(size_t)n]; }
   std::string under(int n) const;  // the small line on the n-th button: its bars, or when it takes over
   static void drawLayers(SkCanvas* c, const Ctx& x, const SkRect& button, int layers);
@@ -45,6 +46,7 @@ class LiveRow : public View {
  private:
   int partAt(SkPoint p) const;
   float buttonW() const;
+  float endX() const;            // the parts have the room up to here
   float most() const;            // how far the row can be scrolled
   void reveal(int n);
   void setHot(int h);
@@ -53,7 +55,7 @@ class LiveRow : public View {
   std::vector<std::string> fIds;
   std::string fPlaying;          // the part last brought into sight
   float fX = 0;                  // scrolled to the right, points
-  int fHot = -1;                 // the button under the pointer; -2 the plus, -3 record
+  int fHot = -1;                 // the button under the pointer; -2 the plus, -3 record, -4 the next song
   int fPress = -1;               // a part beside the song in the hand
   bool fDrags = false;
   SkPoint fP0{0, 0};

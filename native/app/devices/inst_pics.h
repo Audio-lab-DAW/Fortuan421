@@ -101,6 +101,9 @@ struct InstPic {
   // the buttons beside it ("c:@tools" in its design line) and its right-click menu; tool does one: true: the state changed, keys: what
   const std::vector<PicTool>* tools = nullptr;
   bool (*tool)(const DeviceDef&, DeviceState&, const std::string& id, std::vector<std::string>& keys) = nullptr;
+  // its tools "copy" and "paste": what it shows as a short text, and back (false: the text is none of its)
+  std::string (*code)(const DeviceState&) = nullptr;
+  bool (*fromCode)(DeviceState&, const std::string& text, std::vector<std::string>& keys) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)

@@ -1518,13 +1518,17 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
   bar->row().alignItems(1).gap(6);
   fScanBtn = bar->add<Button>("Scan again", [this] {
     fScanBtn->setText("Scanning…");
+    fRadar->work(ui::Sign::Radar);
     fInfo->setText("Each plug-in is opened in a separate helper, so a bad one cannot take the app down. This can take a minute.");
     fH.scan([this](const std::string& err) {
       fScanBtn->setText("Scan again");
+      fRadar->rest();
       if (!err.empty() && window()) window()->notify("Scan: " + err, 2);
       refresh();
     });
   });
+  fRadar = bar->add<ui::SignView>(ui::Sign::Radar, 20);
+  fRadar->setHidden(true);
   addWinTab(this, bar, "Plug-ins", [this] { if (onClose) onClose(); });
   fInfo = add<Label>("", 1, Label::Mut);
   fInfo->lines(2);

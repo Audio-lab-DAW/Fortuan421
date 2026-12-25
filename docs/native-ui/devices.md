@@ -129,6 +129,10 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   flower calls the closest free bird (`p1` to `p4`: 0 = free, 1 to 32 = the flower), another click lets it go; a bird can be
   pulled there, or up into the sky. Its report is the flowers' levels, the sixteenth the song is at, and flower, speed and
   level of each bird.
+  **Punch Card** (`fx_pics_pcard.cpp`): the card itself, 16 columns and eight rows; a click punches or closes a hole, a pull
+  does so along the way (`card`: 16 numbers, a bit for each row from the top). "Print" makes a card by chance, "Copy code" and
+  "Paste code" pass one on as 22 signs. Its report: the place on the card, the holes that work there, how many columns back the
+  head reads, its speed, the level of the worked sound, the input's.
   **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, four sliders under it.
   "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
   has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the
@@ -291,8 +295,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
   the user's own tabs: Favourites and all eight colour tags, renamed in their place by a double-click (Ilja, 23 Dec 2026). Where
   the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
-- Look (pref `browser.look`): `BrowseView` List, Small, Large (cards with pictures; Large takes the devices' place), `Sort`, and
-  No groups = one single list. The same three for every tab except Samples. An effect's preset card shows its own curve.
+- Look (pref `browser.look`): the view (next section), `Sort`, and No groups = one single list. An effect's preset card shows
+  its own curve.
 - The window pill (`addWinTab`): X, gear, and "Own window": `DevicesDock::placeBrowser` moves the same view into a `BrowserWindow`
   layer and back (pref `browser.float`); dragging the pill or an empty place pulls it out. Closed, the view is always in the dock.
 - Pictures of plug-ins: every view draws through `drawPicture` with `thumb`; `BrowserDrawer::setPicsVersion` gets a number that
@@ -321,6 +325,29 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   pictures keep their own colours. Every other theme shows all of this as before.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument, with `--theme flat`
   it makes the same checks and pictures in another theme (`fortuan_native_places_test` too).
+
+### The views (`browse_look.h`, 25 Dec 2026)
+Ilja, 25 Dec: "I have a few different ways to look at everything in the browser. So also have like a list mode and look at other
+DAWs ... and also like a real like the Apple Finder." Which views, their names and what is on by default is our choice.
+
+- One choice for the whole Browser (`BrowseLook`), as in the Finder: the view stays while one goes from tab to tab. The switch
+  (`ViewSwitch`) stands at the right end of the search row, in the gear's menu, and on Cmd/Ctrl+1 to 5 while the Browser has the keys.
+  - Overview: everything at once, small rows in as many columns as fit (what the Browser had before; still the default).
+  - List: one line for each thing. `TableHead` over it: a click sorts by a column, again turns it round, the line between two is
+    dragged, a right-click hides columns, the star puts favourites first. Too narrow for all: the last columns go first (`TableColumns::slots`).
+  - Columns (`browser_columns.*`): a group, its devices, a device's presets (more than twelve: by their sound first), side by side.
+  - Pictures: cards, 80 to 224 points wide (the slider). From 112 on they take the devices' place; that is decided when the slider is let go.
+  - Gallery: one thing large, the others in a strip that runs sideways. It takes the devices' place.
+- The preview (`browser_preview.*`): a large picture, what it is, maker, how many presets, tags, star, Listen and Add. On in List and
+  Columns until it is put away; every view remembers its own (`BrowseLook::panes`). In the Gallery it is the large part.
+- Headings fold on a click, Alt+click folds or opens all of them (Overview of the lists, List, Pictures).
+- Instruments and Effects draw a `DeviceCard` each only in Overview and Pictures (`cardsMode`); every other view, and every other
+  tab, is a `BrowseList` or the `ColumnsView`: one view that paints the rows in sight. Pictures come from one `ItemPics`.
+- A page of the app's joins with `BrowserDrawer::join(tab, switch, look)` and shows the closest view it has (`BrowseLook::in`).
+  Files: List (the tree, with Kind, Size, Changed), Columns, Pictures, Gallery; the preview shows a sound's wave, length and format
+  (`Scanner::sound`, on its thread) and a song's tracks. Samples: List, Columns (by folder), Pictures. Stash: tiles, larger tiles,
+  List. Splice keeps its own list.
+- Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and

@@ -2383,7 +2383,15 @@ void DevicePanel::runTool(const std::string& id) {
   const InstPic* pic = fPic->inst();
   if (fD.type == "canvs" && (id == "photo" || id == "sound")) { canvasFile(id == "photo"); return; }
   std::vector<std::string> keys;
-  if (!pic || !pic->tool || !pic->tool(fD, fS, id, keys)) return;
+  if (!pic) return;
+  if (id == "copy" && pic->code && window()) {
+    window()->host().setClipboardText(pic->code(fS));
+    window()->notify("Code copied", 1);
+    return;
+  }
+  if (id == "paste" && pic->fromCode && window()) {
+    if (!pic->fromCode(fS, window()->host().clipboardText(), keys)) { window()->notify("No code to paste: copy one first", 2); return; }
+  } else if (!pic->tool || !pic->tool(fD, fS, id, keys)) return;
   fS.preset.clear();
   sync();
   fPic->invalidate();

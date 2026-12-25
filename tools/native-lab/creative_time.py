@@ -23,8 +23,8 @@ def dial(k, label, lo, hi, default, unit, log=0):
     return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, default, unit, log]}
 
 
-def device(type, name, color, group, desc, p, sel, presets, start):
-    base = {q['k']: q['s'][2] for q in p}
+def device(type, name, color, group, desc, p, sel, presets, start, more=None):
+    base = {**(more or {}), **{q['k']: q['s'][2] for q in p}}   # more: what no dial shows (Punch Card's holes)
     base.update({c['k']: c.get('def', c['o'][0][0] if c['o'] else False) for c in sel})
     out = []
     for pid, title, diff in presets:
@@ -127,7 +127,49 @@ BADSIGNAL = device(
      ('worn2', 'Everything|A little worn', signal(45, 15, 0, 88, seed=2))],
     'call')
 
-DEVICES = [ABACUS, COLIBRI, BADSIGNAL]
+# -------------------------------------------------------------------------------------------- Punch Card (dev_pcard.h)
+B1, B2, B4, REV, HALF, UP, ROLL, MUTE = (1 << i for i in range(8))
+
+
+def punch(at, **more):
+    """at: {column 1 to 16, or several: its holes}"""
+    card = [0] * 16
+    for cols, holes in at.items():
+        for q in cols if isinstance(cols, tuple) else (cols,):
+            card[q - 1] |= holes
+    return {'card': card, **more}
+
+
+PUNCHCARD = device(
+    'pcard', 'Punch Card', '#ecd9ae', 'Delay & space',
+    'An old computer card tells the tape head what to do: punch a hole for back, reverse, half speed, octave up, roll or silence; holes under each other add up',
+    [dial('tears', 'Tears', 0, 100, 0, '%'), dial('slack', 'Slack', 1, 30, 5, 'ms'), dial('skip', 'Skipped', 0, 100, 0, '%'), dial('seed', 'Luck', 1, 99, 1, 'n'),
+     dial('hit', 'Reverse from', -60, 0, -60, 'dB'), dial('mix', 'Mix', 0, 100, 100, '%')],
+    [choice('step', 'One column', [('1/16', '1/16'), ('1/8', '1/8'), ('1/8T', '1/8 triplet'), ('1/4', '1/4')], '1/8'),
+     choice('roll', 'Roll', [('2', '2 times'), ('3', '3 times'), ('4', '4 times'), ('6', '6 times'), ('8', '8 times')], '4'),
+     choice('row', 'Holes in a row', [('long', 'One long hole'), ('each', 'Each by itself')], 'long'),
+     choice('curve', 'Reverse', [('even', 'Even'), ('up', 'Gets faster'), ('down', 'Gets slower'), ('pull', 'Slow, fast, slow')], 'even'),
+     choice('mode', 'Octave up', [('exact', 'In time, 65 ms late'), ('live', 'Live, never late')], 'exact')],
+    # Marked good by Ilja and never to change: catch, skyroll, sparks, dice2. What they have in common: five or more places
+    # spread unevenly over the bar, each a single sixteenth or a short roll, most of them an octave up; the groove and the bass
+    # stay where they are. Not good: pairs of columns that repeat an eighth, and Reverse (25 Dec 2026).
+    [('catch', 'Loops|The needle catches', punch({(4, 8, 12): B1, 15: B1, 16: B2}, step='1/16')),
+     ('catchup', 'Loops|Catches, every other one higher', punch({(4, 12, 15): B1, (8, 14): B1 | UP, 16: B2 | UP}, step='1/16')),
+     ('skyroll', 'Rolls|Roll up an octave', punch({7: ROLL, 8: ROLL | UP | B1, 15: ROLL, 16: ROLL | UP | B1}, roll='4', row='each')),
+     ('skyroll2', 'Rolls|Rolls that answer higher', punch({4: ROLL | UP | B1, 7: ROLL, 8: ROLL | UP | B1, 11: B1 | UP, 12: ROLL | UP | B1, 15: ROLL, 16: ROLL | UP | B1}, roll='3', row='each')),
+     ('speedup', 'Rolls|Faster and higher at the end', punch({(4, 8): B1 | UP, 12: B1, 13: ROLL, 14: ROLL | B1, 15: ROLL | UP | B2, 16: ROLL | UP | B1}, step='1/16', roll='2', row='each')),
+     ('sparks', 'Octaves|Sparks', punch({(3, 7, 10, 15): B1 | UP, 12: B2 | UP}, step='1/16')),
+     ('threes', 'Octaves|Sparks in threes', punch({(3, 6, 9, 12, 15): B1 | UP}, step='1/16')),
+     ('pairs', 'Octaves|A spark, then a catch', punch({(3, 7, 11, 15): B1 | UP, (4, 8, 12): B1, 16: B2}, step='1/16')),
+     ('stumble', 'Half speed|A short stumble', punch({(15, 16): HALF | UP | B2}, step='1/16')),
+     ('air', 'Silence|Sparks with air around them', punch({(2, 6, 9, 14): MUTE, (3, 7, 10, 15): B1 | UP, 12: B2 | UP}, step='1/16')),
+     ('dice2', 'By chance|Never the same bar', punch({(3, 7, 10): B1 | UP, (4, 12, 16): B1, 8: ROLL, 14: B2 | UP, 15: ROLL | UP | B1}, step='1/16', skip=50, roll='3')),
+     ('dice3', 'By chance|Sparks by chance', punch({(3, 6, 7, 10, 11, 14): B1 | UP, (8, 16): ROLL | UP | B1}, step='1/16', skip=45, roll='2', seed=4)),
+     ('dice4', 'By chance|Catches by chance', punch({(3, 6, 8, 11, 12, 15): B1, (4, 14): B2, 16: ROLL}, step='1/16', skip=40, roll='3', seed=7)),
+     ('dice5', 'By chance|Rolls that come and go', punch({(4, 8, 12, 16): ROLL | B1, (3, 7, 10, 15): ROLL | UP | B1}, step='1/16', skip=55, roll='3', seed=2))],
+    'catch', more={'card': [0] * 16})
+
+DEVICES = [ABACUS, COLIBRI, BADSIGNAL, PUNCHCARD]
 
 
 def main():

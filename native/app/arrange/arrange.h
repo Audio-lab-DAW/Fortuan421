@@ -181,7 +181,12 @@ class ArrangeScreen : public View, public ClipsHost {
   // so it may run on another thread while the window goes on drawing; openRead() shows what it read, on the UI thread
   std::unique_ptr<song::Song> read(const std::string& path, std::string& err, std::string& audioErr) const;
   bool openRead(std::unique_ptr<song::Song> s, const std::string& audioErr, const std::function<void(song::Song&)>& before = nullptr);
-  bool openSong(std::unique_ptr<song::Song> s);  // a song already read (tests)
+  // A song of the set list that the engine plays already (Engine::nextSong: Taken): shown as it plays, without a load or a stop.
+  // The automation list is the one the engine was given with it
+  const std::string& workDir() const { return fWorkDir; }
+  struct Adopted { std::string part, autoText; std::vector<std::string> autoPids; uint32_t number = 0; };
+  bool openSong(std::unique_ptr<song::Song> s, const Adopted* now = nullptr);  // a song already read
+  std::function<void()> onSongDue;             // Live came to rest for the next song of the set list
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
   struct TabInfo { std::string name; bool dirty = false; };
@@ -1013,6 +1018,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // the tracks that record now, each with how loud it is (0..1): their headers show a microphone that fills
   void recLevels(std::map<std::string, float> now);
   float recLevel(const std::string& id) const { const auto it = fRecLevels.find(id); return it == fRecLevels.end() ? -1 : it->second; }
+  // the track that is frozen or bounced now: its header shows the sign of it until making("")
+  void making(const std::string& id, Sign sign = Sign::Press);
+  TrackSign trackSign(const std::string& id) const;  // what a track does now: it records, or it is being made
   bool recordingAudio = false;                       // nothing is skipped while audio records
   void setClockFormat(const std::string& f);         // hms | ms | tc
   std::function<void(const std::string&)> onClockFormat;
@@ -1128,6 +1136,13 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher& launcher() { return fLaunch; }
   song::LivePlay& livePlay() { return fPartPlay; }    // Live: the parts of the song (song/live_play.h)
   std::function<void()> onParts;                      // which part plays, waits or is held changed
+  struct LiveNext {                                    // the next song of the set list, as the row of parts shows it
+    std::string name, words;                           // name "" = there is none
+    bool ready = false, waits = false;
+    bool operator==(const LiveNext&) const = default;
+  } liveNext;
+  void setLiveNext(const LiveNext& n);
+  void frames() { wake(); }                            // something it shows is about to change: draw again
   std::function<void()> onSongLeaves;                 // another song is about to take this one's place
   struct LiveRec { bool take = false, layers = false; double seconds = 0; int layerCount = 0; } liveRec;  // recording in Live (files/live_rec.cpp keeps it); onParts when it changes
   song::LiveLogger liveLog;                           // what Live plays, written down while it plays (song/live_log.h)
@@ -1393,6 +1408,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   std::set<std::string> fArmed;
   std::map<std::string, float> fRecLevels;
+  struct { std::string id; Sign sign = Sign::Press; float part = 0; SignRun run; } fMaking;
   struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
   std::unordered_map<std::string, TakeCache> fTakeRows;          // by track id, while the lanes are shown
   struct Rec {
@@ -1954,7 +1970,8 @@ class ArrHeaders : public View {
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)
   float boxLeft(int track) const { return contentX(track) - 2; }
   SkRect iconRect(int track) const;                // the instrument picture box
-  bool recInPicture(int t) const;  // a track that records shows its microphone in the picture box; without one, before the name
+  bool signInPicture(int t) const;  // a track that records or is being made shows its sign in the picture box; without one, before the name
+  void signChanged(const std::string& id);   // draws the sign's place again
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
