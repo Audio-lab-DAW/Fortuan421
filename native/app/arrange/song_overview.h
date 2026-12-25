@@ -4,8 +4,9 @@
 //
 // The way in and out is one movement (Ilja, 23 Dec 2026). Over a stretch of the zoom (kBand) the picture goes from the
 // arrangement to the overview, as far as the zoom has gone; left halfway it settles to the nearer side. Shift+O, Esc and a
-// double-click play the same movement by time. For it the arrangement is drawn once and kept as a picture: its rows, headers
-// and rulers shrink on to their place here while they fade, so no frame of the movement draws the arrangement itself.
+// double-click play the same movement by time. The rows here are drawn by the arrangement's own code (ArrTimeline::drawClip, the
+// lanes, the grid) at the overview's scale and heights, so notes, waves and automation never change their place or look on the
+// way. Only what is around them fades over: the arrangement is drawn once and kept as a picture for that.
 //
 // Its view (ArrangeScreen::fV) stays as it was, so Esc goes back to the same place. While the overview is open the
 // arrangement under it is not drawn at all (alpha 0) and tells the overview when it changed.
@@ -14,7 +15,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "arrange/note_art.h"
 #include "arrange/arrange.h"
 #include "core/ui/view.h"
 #include "include/core/SkImage.h"
@@ -76,8 +76,7 @@ class SongOverview : public View {
  private:
   static constexpr float kCol = 128, kTop = 34;
   struct Line { SkPath path; SkColor color; std::string key; int lane = -1; };  // beats across, 0..1 down; lane = the open lane it lies in
-  struct Row { int track; std::vector<Line> lines; double a = 0, b = 0; int lanes = 0; float body = 1; };  // a..b: a group's clips; body = the clips' share of the height, its open lanes have the rest
-  struct Art { SkPath path; sk_sp<SkVertices> notes; double px = 0; float h = 0; SkColor ink = 0; };  // beats from the clip's start, 0..1 down; the notes for one zoom and height (note_art.h)
+  struct Row { int track; std::vector<Line> lines{}; int lanes = 0; float body = 1; };  // body = the clips' share of the height, its open lanes have the rest
   // where everything is on the way: k = how far it looks like the overview, w = how far things have moved to their place
   struct Geo { float k, w, q, qy; double ppb; float x0, col, pl, pr, top, bot, low; };
   Geo geo() const;
@@ -95,10 +94,13 @@ class SongOverview : public View {
   void drawKept(SkCanvas* c, const Geo& g);
   void scaleTo(double ppb, float x, float y);           // the overview's own zoom around a point of it
   bool goesHome(double beat, int row) const;
+  float rowsAt(double ppb) const;                       // the row height that goes with a scale
+  void arrived();                                       // all overview
+  void aim(double ppb, SkPoint at);                     // the arrangement's view: this scale, and what is under this point here stays there
+  void drawRows(SkCanvas* c, const Ctx& x, const Geo& g, const SkRect& dirty);
   double bandEnd() const;                               // from this scale on it is all overview
   void show(bool under);                                // draw the arrangement under it, or not
   void build();                                         // rows and automation lines, once per change of the song
-  Art& art(const song::Clip& c);
   void clampView();
   uint64_t sign() const;                                // what the picture depends on besides the place and size
   int rowOf(int track) const;
@@ -112,9 +114,13 @@ class SongOverview : public View {
   bool fOn = false;
   bool fBand = false, fTall = true;                     // on the way by zoom; the rows shrink with it
   SkPoint fAt{0, 0};                                    // ... around this point
+  double fBandA = 1, fBandB = 1;                        // ... between these scales: all overview at A, all arrangement at B
+  float fS1 = 0;                                        // ... and how far: 0 = the arrangement, 1 = the overview
+  bool fOut = false;                                    // ... on the way out
   double fIdle = -1;                                    // the last zoom step (-1 = the next frame says when)
-  int fGo = -1;                                         // settling: 0 to the arrangement, 1 to the overview
+  int fGo = -1;                                         // left halfway: 0 back to the arrangement's scale, 1 the overview from here, 2 the arrangement from here
   double fGoT = -1, fGo0 = 1;
+  double fInT = 0;                                      // since when it is all overview
   bool fTimed = false;                                  // on the way by time
   float fK = 0, fK0 = 0, fK1 = 0;
   double fT0 = -1;
@@ -124,6 +130,7 @@ class SongOverview : public View {
   bool fGrab = false, fGrabbed = false;
   sk_sp<SkImage> fPic;
   SkRect fPicAt = SkRect::MakeEmpty();
+  double fRawRow = 74;                                  // ... and what it would be without its lowest limit (ArrangeScreen::fTallRow)
   float fInRow = 74;                                    // the arrangement's track height where it takes over
   ArrView fHome;                                        // where it was
   bool fLike = false;                                   // opened by zoom: the rows as in the arrangement, to go back to there
@@ -131,10 +138,9 @@ class SongOverview : public View {
   std::vector<float> fTops;                             // where each row begins, in row heights (one more = the end)
   double fX0 = 0, fPpb = 1;                             // beat at the plot's left edge, points per beat
   float fSy = 0, fRh = 20;                              // rows scrolled (points), row height
-  double fMinPpb = 0.1, fRowPer = 1, fLeaveAt = 1;      // fRowPer = row height per ppb; fLeaveAt = the arrangement takes over
+  double fMinPpb = 0.1, fLeaveAt = 1;                   // fLeaveAt = the scale at which the arrangement was left
   std::vector<Row> fRows;
   std::vector<int> fRowOf;                              // track -> row, -1 = not shown
-  std::unordered_map<std::string, Art> fArt;
   uint64_t fBuilt = ~0ull, fSign = 0;
   size_t fPeaks = 0;
   LinePos fPlay;

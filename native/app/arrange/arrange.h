@@ -1756,6 +1756,8 @@ class ArrTimeline : public View {
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
+  void groupBars(SkCanvas* c, const Theme& th, int track, float y, float h, double b0, double b1);        // a group's row: the clips of its tracks as thin bars
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
@@ -2022,6 +2024,7 @@ class ArrTimeline : public View {
   void lassoEnd();
   std::vector<SkRect> noteRects(int track, int clip) const;  // where a clip's notes lie on the screen
   friend class RangeBox;
+  friend class SongOverview;  // it draws the rows with drawClip
   double edgeBeat(double beat, bool free, const std::string& top, const std::string& bottom) const;  // the Snap grid, or a hit nearer than it
   void paintStrip(SkCanvas* c, const Ctx& x);
   // a quiet audio clip's wave is drawn taller while the pointer is on it (task LGF F of the old app): 120 ms, then nothing moves

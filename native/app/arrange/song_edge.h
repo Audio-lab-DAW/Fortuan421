@@ -32,7 +32,7 @@ class SongEdge {
   bool notchLit(int track) const;                          // the track plays a launched clip instead of the song
 
   // ---- the timeline's calls
-  void paintGrid(SkCanvas* c, const Ctx& x);               // under the clips
+  void paintGrid(SkCanvas* c, const Ctx& x, const SkRect* rows = nullptr);               // under the clips
   void paint(SkCanvas* c, const Ctx& x);                   // the notches
   void paintOver(SkCanvas* c, const Ctx& x);               // the clip in the hand
   void paintRuler(SkCanvas* c, const Ctx& x);

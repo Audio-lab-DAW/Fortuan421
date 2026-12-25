@@ -1395,7 +1395,7 @@ void LaneHand::foldTrack(int ti) {
 }
 
 static const char* const kEnvKeys[] = {"vol", "pan", "cut", "res"};
-static float foldY(const SkRect& body, double v) {  // on a low clip the line has nearly all of its height
+float LaneHand::foldY(const SkRect& body, double v) {  // on a low clip the line has nearly all of its height
   const float in = std::clamp(body.height() * 0.1f, 1.f, 3.f);
   return body.top() + in + float(1 - v) * (body.height() - 2 * in);
 }
