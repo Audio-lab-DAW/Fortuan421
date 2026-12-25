@@ -190,7 +190,8 @@
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // alengine 1.81 (25 Dec): the modulator Weather (core/weather.h), and the net of the modulator Web (core/web.h).
-// alengine 1.83 (25 Dec): the modulator Tide (core/tide_mod.h): water with a float for every knob, stones thrown by notes or a sound.
+// alengine 1.84 (25 Dec): the modulator Tide (core/tide_mod.h): water with a float for every knob, stones thrown by notes or a sound.
+// alengine 1.83 (25 Dec): the Morph pad (core/morph.h): one finger between up to five settings of a device; its choices switch in a fade ("vals").
 // alengine 1.80 (25 Dec): {"cmd":"record","now":true}: what is recorded so far as valid files, listed as the end would, while the recording
 //   goes on (parts/record.inc); Live's layers read each round from it.
 // alengine 1.79 (25 Dec): {"cmd":"parts"}: Live with parts: a part goes round, the next one takes over on the bar, tracks are held (parts/live.inc).

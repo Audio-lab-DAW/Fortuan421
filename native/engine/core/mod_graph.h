@@ -39,6 +39,7 @@
 #include "json_value.h"
 #include "jsmath.h"
 #include "mod_watch.h"
+#include "morph.h"
 #include "param_table.h"
 #include "rand_range.h"
 #include "sigil.h"
@@ -67,6 +68,7 @@ struct ModGraph {
         bool part = false;                   // 'auto' "part":1: its values belong to the parts of Live: they glide when a part takes over
         bool ctl = false;                    // a control: its value is published, nothing goes into the sound
         int drv = -1; double da = 0, db = 1; bool dinv = false;   // driven by control `drv` (an index in lanes, always before this one)
+        std::vector<JValue> picks;      // a choice: {key: text, number or bool} for each dot of a Morph, its only route
         std::vector<Route> routes; int r0 = 0;                    // its modulation; r0: its first place in the graph's route state
         // owner only (the audio thread that owns the node)
         double last = NAN; uint64_t parSeen = 0; uint32_t curSeen = 0; bool wasHeld = false;
@@ -81,7 +83,8 @@ struct ModGraph {
     // starts again (mode 1). The song's playing without Live is 0 (Live with parts, alengine 1.79).
     // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route.
     // Weather (WEATHER): a small sky (weather.h), one of its values per route. Web (WEB): knots on elastic threads (web.h), one knot per route.
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TIDE = 8, WEATHER = 9, WEB = 10, PASS = 11, TYPES = 12 };
+    // Morph (MORPH): a finger between up to five settings (morph.h): what it adds to one knob, or (val 1) the number of the closest one.
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TIDE = 8, WEATHER = 9, WEB = 10, PASS = 11, MORPH = 12, TYPES = 13 };
     // a source's dials that a lane or other sources move, in the order of dialNames()
     enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK,
            D_STO, D_RN, D_GU, D_DL, D_PX, D_PY, D_SW, D_HO, D_WI, D_PL, D_GK, D_GX, D_GY,
@@ -131,6 +134,7 @@ struct ModGraph {
         tidemod::Sea sea; bool hits = false; double span = 0; int scale = 0;
         bool stony() const { bool s = sea.stones > 0; for (auto& D : moved) s = s || D.dial == D_WS; return type == TIDE && s; }
         bool notes() const { return rt == 1 || type == ENV || (!hits && stony()); }   // it needs to know when a note begins
+        morph::Pad pad; double mv[morph::MOST] = {}, mo = 0;   // MORPH: the dots, this knob in each of them, and its own value they count from (the finger: wx.px, wx.py)
         std::vector<Moved> moved; bool pure = false, runs = false;   // pure: a function of the song alone; runs: its speed is moved
         std::shared_ptr<const Way> way; std::shared_ptr<ModWatch> watch;
         int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
@@ -297,7 +301,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "tide" ? TIDE : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : T.s == "pass" ? PASS : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "tide" ? TIDE : T.s == "weather" ? WEATHER : T.s == "web" ? WEB : T.s == "pass" ? PASS : T.s == "morph" ? MORPH : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -345,6 +349,14 @@ struct ModGraph {
             M.net = web::net((int)q["net"].num(0), (int)q["n"].num(8));
             M.val = std::max(0, std::min(web::VALUES - 1, (int)q["val"].num(0))); M.kn = std::max(0, std::min(web::MOST - 1, (int)q["kn"].num(0)));
             const double g = q["pg"].num(0); M.pg = std::isfinite(g) && g > 0 ? std::max(1 / 16.0, std::min(256.0, g)) : 0; M.pk = std::max(-1, std::min(web::MOST - 1, (int)q["pk"].num(-1)));
+        }
+        if (ok && M.type == MORPH) {
+            const JValue &pt = q["pt"], &mv = q["mv"]; M.val = q["val"].num(0) != 0; M.mo = q["mo"].num(0); ok = pt.t == JValue::Array && pt.a.size() >= 2 && std::isfinite(M.mo);
+            M.pad.n = ok ? std::min(morph::MOST, (int)pt.a.size() / 2) : 0;
+            for (int i = 0; i < M.pad.n; i++) {
+                M.pad.x[i] = pt.a[(size_t)i * 2].num(0); M.pad.y[i] = pt.a[(size_t)i * 2 + 1].num(0); M.mv[i] = mv.t == JValue::Array && (size_t)i < mv.a.size() ? mv.a[(size_t)i].num(0) : 0;
+                ok = ok && std::isfinite(M.pad.x[i]) && std::isfinite(M.pad.y[i]) && std::isfinite(M.mv[i]);
+            }
         }
         if (ok) for (int d = D_OD; d < D_COUNT; d++) if (const JValue* v = q.get(dialNames()[d])) { if (!std::isfinite(v->num(0))) return false; dial(M, d) = v->num(0); }
         return ok;
@@ -412,8 +424,8 @@ struct ModGraph {
             for (auto& s : src) if (s.run && s.web == M.web) { M.run = s.run; break; }
             if (!M.run) { M.run = std::make_shared<web::Run>(); M.run->desk = web::desk(q["m"].str()); }
         }
-        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB || M.type == PASS) M.runs = false;   // (they have no speed of their own)
-        M.pure = M.type == VMAP || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type == WEB ? M.rt == 0 && M.push < 0 && M.per > 0 : (M.type <= STEPS || M.type == WEATHER || (M.type == TIDE && !M.stony())) && M.rt == 0 && M.per > 0);
+        if ((M.type >= EXT && M.type <= VMAP) || M.type == WEB || M.type == PASS || M.type == MORPH) M.runs = false;   // (they have no speed of their own)
+        M.pure = M.type == VMAP || M.type == MORPH || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type == WEB ? M.rt == 0 && M.push < 0 && M.per > 0 : (M.type <= STEPS || M.type == WEATHER || (M.type == TIDE && !M.stony())) && M.rt == 0 && M.per > 0);
         for (auto& D : M.moved) for (auto& r : D.L.routes) M.pure = M.pure && src[(size_t)r.src].pure;
         if (M.runs && M.rt == 0 && (M.per > 0 || M.type == SIGIL)) {
             for (double v : {M.per, M.hz, M.tu, bpm, q["lb"].num(1024)}) text += std::to_string(v) + ",";
@@ -498,6 +510,12 @@ struct ModGraph {
         }
         else if (M.type == WEATHER) v = weatherNow(i, t) * M.amt;
         else if (M.type == WEB) v = webNow(i, t) * M.amt;
+        else if (M.type == MORPH) {
+            if (M.val) return morph::closest(M.pad, M.wx.px, M.wx.py);
+            double w[morph::MOST]; morph::weights(M.pad, M.wx.px, M.wx.py, w);
+            v = 0; for (int k = 0; k < M.pad.n; k++) v += w[k] * M.mv[k];
+            v = (v - M.mo) * M.amt;
+        }
         else if (M.type == PASS) v = passVal(M, t.round);
         else if (M.type >= ENV) v = stateVal(M, ss[(size_t)i]);
         else if (M.runs) { double x[2]; wayNow(i, t, x); v = srcAt(M, x[0]); }

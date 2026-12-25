@@ -91,6 +91,7 @@ struct DeviceHost {
   std::function<ui::DialLook(const std::string& pid)> modLook;
   std::function<int(const std::string& pid, double n, int phase)> modTouch;
   std::function<void(const std::string& mod)> modNotes;                     // its drops as notes (Weather)
+  std::function<void(const char* label, const std::function<fm::Value(const fm::Value& tracks, int track)>& f)> modTrack;  // the whole track in one step (Morph pad)
   std::function<bool(const std::vector<std::string>& pids)> modPull;  // several of them in one hand
   std::function<void(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more)> modMenu;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates

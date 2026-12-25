@@ -1,6 +1,6 @@
 # Modulators: a plain-language guide
 
-**Modulators** are automatic hands built into every instrument, effect, and VST3 device in Fortuan. Instead of drawing long automation curves by hand, you drop an **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, **Sigil**, **Tide**, or **Pressure** modulator straight inside a device and point it at any knob, slider, or Macro on your track.
+**Modulators** are automatic hands built into every instrument, effect, and VST3 device in Fortuan. Instead of drawing long automation curves by hand, you drop an **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, **Sigil**, **Tide**, **Weather**, **Web**, **Morph pad**, or **Pressure** modulator straight inside a device and point it at any knob, slider, or Macro on your track.
 
 Modulators never overwrite your knob's position and never clutter your song with automation points: your knob stays wherever you set it (its **base value**), while a coloured modulation ring shows how far the modulator pushes the sound around it in real time.
 
@@ -10,7 +10,7 @@ Modulators never overwrite your knob's position and never clutter your song with
 
 ## The idea in one minute
 1. **Open a device's Modulators panel.** On any instrument, effect, or VST3 plug-in on a track, click the **Modulators** button (the dot-and-arrow icon) on the device's **left rail**. A column of modulator slots opens right inside the device, between the left rail and the device display.
-2. **Add a modulator.** Click **`＋`** on an empty slot and choose **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, **Sigil**, or **Tide** (or **🎛 Macros** to add a track Macro device if you do not have one yet). The new modulator's controls open right beside the slots.
+2. **Add a modulator.** Click **`＋`** on an empty slot and choose **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, **Sigil**, **Tide**, **Weather**, **Web**, or **Morph pad** (or **🎛 Macros** to add a track Macro device if you do not have one yet). The new modulator's controls open right beside the slots.
 3. **Link it to any control.** Click **`MAP`** on the modulator slot (or inside its open editor). A coloured aiming line follows your pointer and snaps to any knob, slider, or Macro control on the track — click the control to link it (right-click or press **`Esc`** to cancel). You can also click **`＋`** in the open modulator header to pick any track control from a device-grouped list.
 4. **Shape the range right on the knob.** A coloured arc appears around the modulated knob with a bright moving dot showing the live sounding value. Drag the knob normally to move its **centre/base value**, drag the bright **depth notch** at the end of the arc (or hold **`⌘`/`Ctrl`** and drag the knob) to adjust how far it moves, and **double-click** the notch to flip its direction (`+` ↔ `−`).
 
@@ -159,7 +159,34 @@ Water runs between two banks and lifts up to **8 controls**, each a float at its
   - **`Thrown by`** the notes on this track or by a sound: this track or another one, for example the drums.
 - Right-click **`Speed`** or **`Calm after`** for a **note length**. Every dial here is a knob too: another modulator can move it.
 
-### 9. Pressure *(mint green)*
+### 9. Weather *(light blue)*
+A small sky with a forecast moves up to **8 controls** together. A low passes: it gets warm, the pressure falls, the wind rises, then it rains. The controls belong together the way real weather does, and the song always gets the same weather.
+
+- **Picture:** the map with the lows, and the forecast below it. Drag the cross to listen at another place, drag the forecast to shift the sky.
+- **Presets:** twelve kinds of weather, such as **Calm sea**, **April**, **Rain on the roof** and **Eye of the storm**. Your outputs stay as they are.
+- **`Outputs`:** each control follows **`Wind`**, **`Warmth`**, **`Pressure`**, **`Rain`**, **`Drops`** (single drops) or **`Direction`**, with a **Depth**, a **`Centre`** and **`Ahead`** (it gets the weather up to one low earlier).
+- **`Weather`:** how stormy it is and how fast it passes. **`In time`** gives every bar the same weather each time it plays, also in the export; **`Free`** is a speed in Hz. **`Sky No.`** picks one of 99 skies.
+- **`Drops as notes`** writes the single drops into a new clip, in the song's key.
+
+### 10. Web *(white)*
+Up to **16 knots** hang on elastic threads, and up to **16 controls** hang on the knots. Pull one knot and the others follow, a little later and a little less, until the web is still again.
+
+- **Picture:** pull any knot with the mouse and let go. With automation recording on, the pull is recorded as one gesture and one step to undo.
+- **Presets:** twelve webs, such as **Rubber**, **Trampoline**, **Whip** and **Tall grass**. Your outputs stay as they are.
+- **`Outputs`:** choose the knot a control hangs on, and whether it follows the **`Pull`** (how far it is from its rest), **`Left and right`** or **`Up and down`**.
+- **The net:** **Spider web**, **Rope**, **Net**, **Star** or **Ring**, with 3 to 16 knots, how fast it swings, for how long, how strongly the knots hold each other, and wind.
+- **Who plucks it:** the beat, every note on this track, every hit of another track (a kick, for example), or only your hand. Plucked by the beat and **`In time`**, every bar of the song always moves the same.
+
+### 11. Morph pad *(pink)*
+Up to **five settings of one device** stand as dots on a pad, and one finger glides between them. It works in every device.
+
+- **Keep a sound:** press **`Keep this sound`**, turn the device's dials, then press it again. The finger now goes from one sound to the other. Right-click a dot to store the present sound there, rename it or remove it.
+- **`Fill the pad`** places five dots at once: from the device's presets, or as small, clear or bold variations of the sound you have.
+- **Between the dots** every dial moves in its own way: frequencies by ratio, levels in dB. On a dot you hear exactly that sound.
+- **Choices of effects**, such as a filter type, switch at the closest dot, with a short fade so that nothing clicks. A few choices stay where they are, such as Freeze and Solo, and so do the choices of instruments and plug-ins.
+- **Both directions of the finger are dials:** automate them, modulate them (a Sigil can draw circles on the pad) or put them on a controller.
+
+### 12. Pressure *(mint green)*
 Turns **pad and key aftertouch** from your Push 1 or MIDI keyboard into a full modulator on any track — press harder into a held pad or key to open a filter, lean into a bow, or swell a synth.
 
 - **Automatic first-press setup:** the first time you press harder on a held pad or key on a MIDI/instrument track that does not have a **Pressure** modulator yet, Fortuan automatically adds one mapped to a natural target for that instrument (for example, filter cutoff on most synths, `Morph` on Plant, `Mouth` on Growl, `Charge` on Proxima Centauri, `Bow pressure` on bowed/blown Resonant Matter and Filament, `Snap`/`Tone`/`Skin` on the Drum Designers, or `Vibrato` on Sing Synth).

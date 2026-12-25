@@ -248,6 +248,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       return;
     }
   };
+  fDevices->editTrack = [this](int t, const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    const fm::Value T = s->value().get("tracks");
+    if (s->editTrack(t, label, [&](fm::Value& v) { fm::Value w = f(T, t); if (!w.isObj()) return false; v = std::move(w); return true; })) fArr->edited(true);
+  };
   fDevices->pullKnobs = [this](const std::vector<std::string>& pids) { return fArr->pullKnobs(pids); };
   fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
   fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
