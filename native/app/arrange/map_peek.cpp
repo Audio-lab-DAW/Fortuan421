@@ -1,5 +1,5 @@
 // Fortuan Native: the hidden Map comes up when the pointer rests at the edge where it was, as in the web app. It lies over
-// everything there, moves nothing, and goes away when the pointer leaves it. Its Keep button puts it back in its place.
+// everything there, moves nothing, and goes away when the pointer leaves it. A click on its tab puts it back in its place.
 #include <algorithm>
 #include <cmath>
 

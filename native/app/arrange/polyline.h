@@ -21,7 +21,9 @@
 namespace fn::ui {
 
 // `pts` in the canvas's own points, `width` in the same; joins are mitred (limited), ends are cut straight.
-inline void polyline(SkCanvas* c, const SkPoint* pts, size_t n, float width, SkColor color) {
+// colorAt(i) = the colour at point i; between two points the GPU goes from one to the other
+template <class ColorAt>
+inline void polylineOf(SkCanvas* c, const SkPoint* pts, size_t n, float width, ColorAt colorAt) {
   if (!c || n < 2) return;
   const float scale = std::max(0.01f, c->getLocalToDeviceAs3x3().getMinScale());
   const float px = 1 / scale;                           // one device pixel in points
@@ -29,7 +31,6 @@ inline void polyline(SkCanvas* c, const SkPoint* pts, size_t n, float width, SkC
   const float in = std::max(0.f, width / 2 - px / 2);   // where it is still whole
   // a line thinner than a pixel: as wide as a pixel, as much lighter
   const float full = std::min(1.f, width * scale);
-  const SkColor core = SkColorSetA(color, (U8CPU)std::lround(SkColorGetA(color) * full)), none = SkColorSetA(color, 0);
   std::vector<SkPoint> pos;
   std::vector<SkColor> col;
   std::vector<uint16_t> idx;
@@ -70,6 +71,7 @@ inline void polyline(SkCanvas* c, const SkPoint* pts, size_t n, float width, SkC
     pos.push_back({pts[i].x() + m.x() * in * k, pts[i].y() + m.y() * in * k});
     pos.push_back({pts[i].x() - m.x() * in * k, pts[i].y() - m.y() * in * k});
     pos.push_back({pts[i].x() - m.x() * out * k, pts[i].y() - m.y() * out * k});
+    const SkColor own = colorAt(i), core = SkColorSetA(own, (U8CPU)std::lround(SkColorGetA(own) * full)), none = SkColorSetA(own, 0);
     col.insert(col.end(), {none, core, core, none});
     if (have)
       for (uint16_t s = 0; s < 3; ++s) {
@@ -80,7 +82,25 @@ inline void polyline(SkCanvas* c, const SkPoint* pts, size_t n, float width, SkC
   }
   flush();
 }
+inline void polyline(SkCanvas* c, const SkPoint* pts, size_t n, float width, SkColor color) {
+  polylineOf(c, pts, n, width, [color](size_t) { return color; });
+}
 inline void polyline(SkCanvas* c, const std::vector<SkPoint>& pts, float width, SkColor color) { polyline(c, pts.data(), pts.size(), width, color); }
+
+// The shape between two lines with the same number of points, each point of both in its own colour (no soft edge: it lies
+// under a line or is see-through).
+template <class ColorAt>
+inline void bandBetween(SkCanvas* c, const SkPoint* a, const SkPoint* b, size_t n, ColorAt colorAt) {
+  if (!c || n < 2 || n > 32000) return;
+  std::vector<SkPoint> pos(n * 2);
+  std::vector<SkColor> col(n * 2);
+  for (size_t i = 0; i < n; ++i) {
+    pos[2 * i] = a[i];
+    pos[2 * i + 1] = b[i];
+    col[2 * i] = col[2 * i + 1] = colorAt(i);
+  }
+  c->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, (int)pos.size(), pos.data(), nullptr, col.data()), SkBlendMode::kDst, SkPaint());
+}
 
 // The shape between a line through many points and a level line at `base`, filled: the cheap stand-in for a closed path
 // with a fill or an up-down gradient. `colorAt(y)` gives the colour at a height; between the line and the level the GPU

@@ -25,7 +25,7 @@ std::vector<std::string> parts(const std::string& s) {
   return v;
 }
 const char kGap1[] = "|1", kGap2[] = "|2";  // the free room after the left island, and after the centre one
-bool isGap(const std::string& k) { return !k.empty() && k[0] == '|'; }
+bool isGap(const std::string& k) { return !k.empty() && (k[0] == '|' || k[0] == '~'); }  // no control
 std::string joined(const std::vector<std::string>& v) {
   std::string s;
   for (auto& t : v) s += (s.empty() ? "" : ",") + t;
@@ -94,10 +94,14 @@ std::string ArrangeScreen::orderKey(const View* v) const {
     if (v == b->gapL) return kGap1;
     if (v == b->gapR) return kGap2;
   }
+  if (fTopBar && v && v->parent() == fTopBar)
+    for (auto& [w, name] : {std::pair<const View*, const char*>{fTabStrip, "~tabs"}, {userBar, "~mine"}, {fTopSpace, "~room"}, {fStatus, "~status"}})
+      if (v == w) return name;
+  for (auto& s : fSolo) if (s.box == v) return "=" + s.id;
   for (auto& k : fBarControls) {
     // Capture floats between the two groups since 24 Dec 2026. Under its own name in the order an order saved before that does not
     // know it, so it takes its new place there too; put anywhere else after that, it stays there.
-    if (k.group == v) return "+" + k.id + (k.id == "transport.capture" ? ".free" : "");
+    if (k.home == v) return "+" + k.id + (k.id == "transport.capture" ? ".free" : "");
     if (k.view == v) return k.id;
   }
   return "";
@@ -122,14 +126,17 @@ void ArrangeScreen::orderControls() {
     for (auto& k : fBarControls)
       for (View* row : {k.group, k.group ? k.group->parent() : k.view->parent()}) {
         if (!row || orderPref(row).empty() || std::any_of(fRows.begin(), fRows.end(), [&](auto& r) { return r.row == row; })) continue;
-        BarRow r{row, {}};
+        BarRow r{row, {}, {}};
         for (auto& c : row->children()) r.built.push_back(c.get());
         fRows.push_back(std::move(r));
       }
+  placeSolos();
   const std::vector<Bar> all = bars();
   for (auto& r : fRows) {
     std::vector<std::string> own, want;  // the movable ones as built, and as wished
-    for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty() && v->parent() == r.row) own.push_back(k);
+    std::vector<View*> here = r.built;
+    here.insert(here.end(), r.guests.begin(), r.guests.end());
+    for (View* v : here) if (const std::string k = orderKey(v); !k.empty() && v->parent() == r.row) own.push_back(k);
     for (auto& k : parts(pref(orderPref(r.row))))
       if (std::count(own.begin(), own.end(), k) && !std::count(want.begin(), want.end(), k)) want.push_back(k);
     for (size_t i = 0; i < own.size(); ++i) {  // one the order does not know (newer than it, or put back) stands after its old neighbour
@@ -141,11 +148,11 @@ void ArrangeScreen::orderControls() {
     if (auto a = std::find(want.begin(), want.end(), kGap1), b = std::find(want.begin(), want.end(), kGap2); a != want.end() && b != want.end() && b < a) std::iter_swap(a, b);
     std::vector<View*> now;
     size_t n = 0;
-    for (View* v : r.built) {
+    for (View* v : here) {
       if (v->parent() != r.row) continue;
       // what is no control (the free space, the status line) keeps its place
       if (orderKey(v).empty()) { now.push_back(v); continue; }
-      for (View* q : r.built) if (orderKey(q) == want[n]) now.push_back(q);
+      for (View* q : here) if (q->parent() == r.row && orderKey(q) == want[n]) now.push_back(q);
       ++n;
     }
     r.row->orderChildren(now);
@@ -182,14 +189,13 @@ void ArrangeScreen::moveControl(const std::string& key, int dir) {
   const std::string next = dir < 0 ? *(it - 1) : *(it + 1);
   all.erase(std::find(all.begin(), all.end(), key));
   all.insert(std::find(all.begin(), all.end(), next) + (dir < 0 ? 0 : 1), key);
-  std::vector<std::string> built;
-  for (auto& r : fRows) if (r.row == row) for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty()) built.push_back(k);
+  const std::vector<std::string> built = builtKeys(*rowOf(row));
   setPref(orderPref(row), all == built ? "" : joined(all));
 }
 
 void ArrangeScreen::resetControl(const std::string& key) {
   if (!setPref) return;
-  if (key[0] != '+') {
+  if (key[0] != '+' && key[0] != '=') {
     setPref("ui.hide." + key, "");
     setPref("ui.name." + key, "");
   }
@@ -201,8 +207,7 @@ void ArrangeScreen::resetControl(const std::string& key) {
   v.erase(std::remove(v.begin(), v.end(), key), v.end());
   setPref(orderPref(row), joined(v));
   // the others stand as built again: nothing to keep
-  std::vector<std::string> built;
-  for (auto& r : fRows) if (r.row == row) for (View* b : r.built) if (const std::string k = orderKey(b); !k.empty()) built.push_back(k);
+  const std::vector<std::string> built = builtKeys(*rowOf(row));
   if (orderNow(key, nullptr, true) == built) setPref(orderPref(row), "");
 }
 
@@ -223,8 +228,7 @@ void ArrangeScreen::setIsland(const std::string& key, int island) {
   if (!std::count(all.begin(), all.end(), kGap1) || !std::count(all.begin(), all.end(), kGap2)) return;
   all.erase(std::find(all.begin(), all.end(), key));
   all.insert(island == 2 ? all.end() : std::find(all.begin(), all.end(), island == 0 ? kGap1 : kGap2), key);
-  std::vector<std::string> built;
-  for (auto& r : fRows) if (r.row == row) for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty()) built.push_back(k);
+  const std::vector<std::string> built = builtKeys(*rowOf(row));
   setPref(orderPref(row), all == built ? "" : joined(all));
 }
 
@@ -243,7 +247,8 @@ void ArrangeScreen::controlsPage() {
     std::vector<frame::ControlRow> out;
     for (const auto& [bar, order, title] : bars()) {
       auto put = [&](const std::string& key, const View* row, const std::string& name) {
-        const std::vector<std::string> now = orderNow(key, nullptr, false);
+        std::vector<std::string> now = orderNow(key, nullptr, false);
+        now.erase(std::remove_if(now.begin(), now.end(), [](const std::string& k) { return k[0] == '~'; }), now.end());
         frame::ControlRow r;
         r.id = key;
         r.name = name;
@@ -259,10 +264,10 @@ void ArrangeScreen::controlsPage() {
           for (auto& q : fRows) if (q.row == row) {
             auto around = [&](const std::vector<std::string>& v) {
               auto it = std::find(v.begin(), v.end(), key);
+              if (it == v.end()) return std::pair<std::string, std::string>("?", "?");  // it was not built here
               return std::pair<std::string, std::string>(it == v.begin() ? "" : *(it - 1), it + 1 == v.end() ? "" : *(it + 1));
             };
-            std::vector<std::string> built;
-            for (View* v : q.built) if (const std::string k = orderKey(v); !k.empty()) built.push_back(k);
+            const std::vector<std::string> built = builtKeys(q);
             const auto a = around(built), b = around(orderNow(key, nullptr, true));
             r.moved = a.first != b.first && a.second != b.second;
           }
@@ -281,7 +286,7 @@ void ArrangeScreen::controlsPage() {
       for (auto& c : bar->children()) {
         const std::string key = orderKey(c.get());
         if (key.empty() || isGap(key)) continue;
-        if (key[0] != '+') { if (const BarControl* k = findControl(key); !k->gone) one(*k, bar); continue; }
+        if (key[0] != '+' && key[0] != '=') { if (const BarControl* k = findControl(key); !k->gone) one(*k, bar); continue; }
         std::vector<const BarControl*> in;
         for (auto& v : c->children()) if (const BarControl* k = findControl(orderKey(v.get())); k && !k->gone) in.push_back(k);
         if (in.empty()) continue;
@@ -318,6 +323,7 @@ void ArrangeScreen::controlsPage() {
   api.island = [this, mover](const std::string& id, int n) { setIsland(mover(id), n); };
   api.reset = [this, mover](const std::string& id) { resetControl(id); if (mover(id) != id) resetControl(mover(id)); };
   api.resetAll = [this] {
+    setBarState("");
     for (auto& k : fBarControls) { setPref("ui.hide." + k.id, ""); setPref("ui.name." + k.id, ""); }
     for (auto& r : fRows) setPref(orderPref(r.row), "");
     setPref("ui.extras", "");

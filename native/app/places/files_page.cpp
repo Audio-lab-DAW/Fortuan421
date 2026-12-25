@@ -895,7 +895,7 @@ class Crumbs : public View {
 FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::move(host)) {
   gap(6).alignItems(3);
   clips = true;
-  View* bar = add<View>();
+  View* bar = fBar = add<View>();
   bar->row().alignItems(1).gap(6).height(26);
   fUp = bar->add<GlyphButton>(FaceButton::Key, "up", "", [this] {
     const std::string up = fTree->root().empty() ? std::string() : parentOf(fTree->root());
@@ -920,7 +920,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   constexpr auto bit = dev::BrowseLook::bit;
   fSwitch = bar->add<dev::ViewSwitch>(bit(BrowseView::List) | bit(BrowseView::Columns) | bit(BrowseView::Pictures) | bit(BrowseView::Gallery));
 
-  View* body = add<View>();
+  View* body = fBody = add<View>();
   body->row().grow(1).gap(10).alignItems(3);
   YGNodeStyleSetFlexBasis(body->node(), 0);
   fPlaceScroll = body->add<ScrollView>();
@@ -1033,11 +1033,24 @@ FilesPage::~FilesPage() {
   if (fHost.hush) fHost.hush();
 }
 
+// the narrow Browser: the places stand over what is in them
+void FilesPage::setSlim(bool on) {
+  fSlim = on;
+  dev::slimBar(fBar, fSearch, 220, 26, on);
+  fSwitch->setHidden(on);
+  fStatus->lines(on ? 2 : 1);
+  YGNodeStyleSetFlexDirection(fBody->node(), on ? YGFlexDirectionColumn : YGFlexDirectionRow);
+  if (on) { YGNodeStyleSetWidthAuto(fPlaceScroll->node()); fPlaceScroll->height(150); }
+  else { fPlaceScroll->width(176); YGNodeStyleSetHeightAuto(fPlaceScroll->node()); }
+  fBody->relayout();
+  invalidate();
+}
+
 void FilesPage::lightListen() { fListen->setOn(fHost.listen && fHost.listen()); }
 
 void FilesPage::paint(SkCanvas* c, const Ctx& x) {  // a line between the places and what is in them
   const SkRect p = fPlaceScroll->frame(), body = fPlaceScroll->parent()->frame();
-  c->drawRect(SkRect::MakeXYWH(body.left() + p.right() + 4.5f, body.top(), 1, body.height()), fillP(x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f)));
+  c->drawRect(fSlim ? SkRect::MakeXYWH(body.left(), body.top() + p.bottom() + 4.5f, body.width(), 1) : SkRect::MakeXYWH(body.left() + p.right() + 4.5f, body.top(), 1, body.height()), fillP(x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f)));
 }
 
 void FilesPage::makePlaces() {

@@ -101,8 +101,10 @@ struct Rig {
     for (auto& k : v->children()) if (ui::View* f = named(k.get(), start)) return f;
     return nullptr;
   }
-  SkRect tab() {  // platform points
-    ui::View* t = named(app->arrangement(), "tab ");
+  SkRect tab() { return place("tab "); }
+  SkRect first() { return place("Browser"); }  // the row begins with the Browser button, the song tabs follow it
+  SkRect place(const char* name) {  // platform points
+    ui::View* t = named(app->arrangement(), name);
     if (!t) return SkRect::MakeEmpty();
     const SkRect r = t->winRect();
     const float z = app->ui().zoom();
@@ -160,7 +162,9 @@ int main(int argc, char** argv) {
     r.settle(1);
     const SkRect t = r.tab();
     check(r.host.topH == 27, "Mac: the row keeps its height");
-    check(t.left() >= 72 && t.left() < 90, "Mac: the first tab begins right after the buttons (" + std::to_string(t.left()) + ")");
+    const SkRect b0 = r.first();
+    check(b0.left() >= 72 && b0.left() < 90, "Mac: the Browser button begins right after the window's buttons (" + std::to_string(b0.left()) + ")");
+    check(t.left() >= b0.right() && t.left() < b0.right() + 16, "and the first tab right after it (" + std::to_string(t.left()) + ")");
     check(r.at(t.centerX()) == WindowPart::None, "a tab does not move the window");
     check(r.at(30) == WindowPart::Drag && r.free() > 200, "the empty places do (" + std::to_string(r.free()) + " points)");
     check(r.app->windowPart(t.centerX(), 60) == WindowPart::None, "below the row nothing does");
@@ -178,7 +182,7 @@ int main(int argc, char** argv) {
     r.host.top = {};
     r.app->windowTopChanged();
     r.settle();
-    check(r.tab().left() < 12 && r.at(400) == WindowPart::None && r.free() == 0, "full screen: the tabs begin at the edge, nothing moves the window");
+    check(r.first().left() < 12 && r.at(400) == WindowPart::None && r.free() == 0, "full screen: the row begins at the edge, nothing moves the window");
     r.shot("mac-full-screen", 120);
     r.host.top = mac;
     r.app->windowTopChanged();
@@ -196,8 +200,8 @@ int main(int argc, char** argv) {
     for (float z : {0.5f, 1.5f, 2.f}) {
       r.app->ui().setZoom(z);
       r.settle();
-      check(r.host.topH >= 22 && std::fabs(r.host.topH - std::max(22.f, 27 * z)) < 0.1f && r.tab().left() >= 72 && r.tab().left() < 72 + 10 * z + 2,
-            "interface size " + std::to_string((int)(z * 100)) + " %: the buttons fit, the tab begins after them");
+      check(r.host.topH >= 22 && std::fabs(r.host.topH - std::max(22.f, 27 * z)) < 0.1f && r.first().left() >= 72 && r.first().left() < 72 + 10 * z + 2 && r.tab().left() >= r.first().right(),
+            "interface size " + std::to_string((int)(z * 100)) + " %: the buttons fit, the row begins after them");
       r.shot("mac-size-" + std::to_string((int)(z * 100)), 120);
     }
     r.app->ui().setZoom(1);
@@ -217,7 +221,7 @@ int main(int argc, char** argv) {
     Rig r(out, mac, 640, 400);
     r.app->newSong("");
     r.settle(1);
-    check(r.tab().left() >= 72, "Mac, 640 points wide: the tab stays clear of the buttons (" + std::to_string(r.tab().left()) + ")");
+    check(r.first().left() >= 72, "Mac, 640 points wide: the row stays clear of the buttons (" + std::to_string(r.first().left()) + ")");
     r.shot("mac-narrow");
   }
   WindowTop win;
@@ -251,7 +255,7 @@ int main(int argc, char** argv) {
     Rig r(out, {}, W, H);
     r.app->newSong("");
     r.settle();
-    check(r.tab().left() < 12 && r.free() == 0, "with an ordinary title bar the row is as it was");
+    check(r.first().left() < 12 && r.free() == 0, "with an ordinary title bar the row is as it was");
   }
   std::printf("%s\n", gFails ? "FAILED" : "all passed");
   return gFails ? 1 : 0;

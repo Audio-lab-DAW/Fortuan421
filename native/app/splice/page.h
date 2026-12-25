@@ -38,6 +38,7 @@ class SplicePage : public ui::View {
   SplicePage(Client& c, PageHost host);
   ~SplicePage() override;
   void shown();                       // the tab comes up
+  void setSlim(bool on);              // the Browser is the narrow panel beside the song
   enum Where { Shop, Here };
   void show(Where w);
   Where where() const { return fWhere; }
@@ -85,7 +86,7 @@ class SplicePage : public ui::View {
   ui::ScrollView* fScroll = nullptr;
   ui::TextField* fSearch = nullptr;
   ui::Button *fBShop = nullptr, *fBHere = nullptr, *fBAny = nullptr, *fBLoop = nullptr, *fBShot = nullptr, *fBTempo = nullptr, *fBListen = nullptr, *fBMenu = nullptr;
-  ui::View *fGate = nullptr;
+  ui::View *fGate = nullptr, *fBar = nullptr;
   ui::Label *fGateText = nullptr, *fStatus = nullptr;
   ui::Button *fBSign = nullptr;
 };

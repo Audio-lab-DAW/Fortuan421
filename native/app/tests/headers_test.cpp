@@ -228,12 +228,12 @@ int main(int argc, char** argv) {
     A->hdrChange(L, false);
     shot("3-custom");
   }
-  {  // by the name on its pill
-    const SkRect t = ui::winTabOf(w)->winRect();
+  {  // by its name
+    const SkRect t = ui::winTabOf(w)->lead->winRect();
     const SkPoint g{t.left() + 12, t.centerY()};
     drag(g, {g.x() + 40, g.y() + 24});
   }
-  check(w->winRect().left() > hd->winRect().right() + 30, "its pill moves the window");
+  check(w->winRect().left() > hd->winRect().right() + 30, "its name moves the window");
 
   // ---- ready-made layouts, and the own one comes back
   const HdrLayout mine = A->hdr.norm;

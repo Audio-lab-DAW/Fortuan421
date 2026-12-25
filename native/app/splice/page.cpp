@@ -124,8 +124,8 @@ class SoundList : public View {
     const float W = bounds().width();
     const int r0 = std::max(0, (int)std::floor(clip.top() / kRow)), r1 = std::min((int)fS.size() - (fTail.empty() ? 1 : 0), (int)std::floor(clip.bottom() / kRow));
     // from the right: here or one credit, length, key, tempo; the name takes what it needs of the rest, tags and pack what is left
-    const bool wide = W > 620;
-    const float xWeb = W - 26, xBadge = xWeb - 118, xSecs = xBadge - 56, xKey = xSecs - 76, xBpm = xKey - 72, xFit = xBpm - 104;
+    const bool wide = W > 620, tiny = W < 420;
+    const float xWeb = W - 26, xBadge = xWeb - (tiny ? 52 : 118), xSecs = xBadge - 56, xKey = xSecs - 76, xBpm = xKey - 72, xFit = xBpm - 104;
     for (int r = r0; r <= r1; ++r) {
       const SkRect b = SkRect::MakeXYWH(0, r * kRow, W, kRow - 1);
       const float cy = b.centerY();
@@ -151,7 +151,7 @@ class SoundList : public View {
         words(c, x, s.key, xKey, cy, 70, x.th.fs1, x.th.mut);
         words(c, x, number(s.secs, " s"), xSecs, cy, 50, x.th.fs1, x.th.mut);
       }
-      words(c, x, have ? "On this computer" : "1 credit", xBadge, cy, 112, x.th.fs1, have ? mix(kSoundCol, x.th.ink, 0.7f) : x.th.mut);
+      words(c, x, have ? (tiny ? "Here" : "On this computer") : "1 credit", xBadge, cy, xWeb - xBadge - 6, x.th.fs1, have ? mix(kSoundCol, x.th.ink, 0.7f) : x.th.mut);
       if (!s.link.empty()) drawGlyph(c, glyphNamed("phones"), {xWeb + 9, cy}, withAlpha(x.th.ink, hot && fHotWeb ? 1.f : 0.5f), 14);
     }
   }
@@ -213,10 +213,12 @@ class SoundList : public View {
 };
 
 // ------------------------------------------------------------------------------------------------- the page
+void SplicePage::setSlim(bool on) { dev::slimBar(fBar, fSearch, 260, 26, on); }
+
 SplicePage::SplicePage(Client& c, PageHost host) : fC(c), fHost(std::move(host)) {
   gap(6).alignItems(3);
   clips = true;
-  View* bar = add<View>();
+  View* bar = fBar = add<View>();
   bar->row().alignItems(1).gap(8).height(26);
   View* where = bar->add<ChoiceBox>(2);
   fBShop = where->add<FaceButton>(FaceButton::Choice, "find", "On Splice", [this] { show(Shop); });

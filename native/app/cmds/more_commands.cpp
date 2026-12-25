@@ -15,6 +15,7 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/map_panel.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
 #include "arrange/song_overview.h"
@@ -162,10 +163,10 @@ int addAudioTrackAtEnd(AppCore& app) {
   return insertTrack(app, trackShell("audio", "Audio " + std::to_string(n), "#4cc9f0"), -1, "Add an audio track", false);
 }
 
-int addInstrumentTrackAtEnd(AppCore& app, const std::string& type) {
+int addInstrumentTrackAtEnd(AppCore& app, const std::string& type, const Value* inst) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
   if (!d || !songOf(app)) return -1;
-  return insertTrack(app, fm::objWith(trackShell("inst", d->name, "#7a8bff"), fm::key("inst"), dev::newInst(*d)), -1, "Add an instrument track", false);
+  return insertTrack(app, fm::objWith(trackShell("inst", d->name, "#7a8bff"), fm::key("inst"), inst ? *inst : dev::newInst(*d)), -1, "Add an instrument track", false);
 }
 
 // a new track's colour: the usual one, or the next of the look's own colours (a look of another DAW)
@@ -323,12 +324,12 @@ void installMoreCommands(AppCore& app) {
       if (ui::ArrangeScreen* a = ap->arrangement()) a->toggleMetroPop();
     });
   auto overviewToggle = [A] {
-    if (ui::View* o = A->overview()) { o->setHidden(!o->hidden()); if (o->parent()) o->parent()->relayout(); }
+    A->mapPanel()->show('O', !A->mapPanel()->shows('O'));
   };
   C("view.overview", "Song overview", "View", "overview whole song zoom out automation loudness", [A] { A->toggleSongOverview(); },
     [A] { return A->songOverview()->isOpen(); });
-  C("view.mapOverview", "Song picture in the Map: hide or show", "View", "overview map song", overviewToggle, [A] { return A->overview() && !A->overview()->hidden(); });
-  // task WLP: the Map is the web app's bottom panel again (stereo, spectrum, wave, levels, overview)
+  C("view.mapOverview", "Song picture in the Map: hide or show", "View", "overview map song", overviewToggle, [A] { return A->mapPanel()->shows('O'); });
+  // task WLP: the Map is the web app's bottom panel again (song, wave, spectrum, stereo, levels)
   C("view.mapHide", "Map: hide or show", "View", "overview hide map bottom", [A] { A->toggleMap(true); }, [A] { return !A->mapShown(); });
   C("snap.toggle", "Snap on or off", "Edit", "snap grid magnet", [ap, st, setSnap] {
       std::string cur = ap->frame().prefs.text("arrange.snap");
@@ -559,9 +560,9 @@ void installMoreCommands(AppCore& app) {
       dev::DevicesDock* D = ap->devicesDock();
       if (D->choosing()) return;
       const bool shown = !D->hidden(), folded = D->folded();
-      ap->showDevices(true);
+      ap->browserRoom();
       D->chooseInstrument([ap](const dev::DeviceDef& d, const Value& inst) { if (addInstrumentTrack(*ap, d.type, inst) >= 0) ap->showDevices(true); },
-                          [ap, D, shown, folded] { if (!shown) ap->showDevices(false); else D->setFolded(folded); });
+                          [ap, D, shown, folded] { if (D->browserStandsAside()) return; if (!shown) ap->showDevices(false); else D->setFolded(folded); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 1 %
   C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {
@@ -713,8 +714,8 @@ void installMoreCommands(AppCore& app) {
       if (D->hidden()) ap->showDevices(true); else D->setFolded(!D->folded());
     },
     [ap] { return ap->devicesDock()->shows(); });
-  C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->showDevices(true); ap->devicesDock()->openBrowser(false); });
-  C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->showDevices(true); ap->devicesDock()->openBrowser(true); });
+  C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(false); });
+  C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(true); });
 
   // ---- piano roll, chords (stage 10)
   C("view.pianoRoll", "Open the selected clip in the piano roll", "View", "piano roll notes editor", S([](ui::ArrangeScreen* a, song::Song*) {

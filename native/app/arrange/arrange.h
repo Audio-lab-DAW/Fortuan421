@@ -138,11 +138,13 @@ class PianoRoll;
 class MasterPop;
 
 // one control of the top or the bottom bar that can be hidden and renamed (the ids are the old app's)
+struct BarLook;
 struct BarControl {
   std::string id, name, tip, text;
   View* view = nullptr;
   Button* button = nullptr;
   View* group = nullptr;  // the button group it sits in
+  View* home = nullptr;   // the group it was built in (another one, or none, while it stands by itself: bar_plan.cpp)
   float width = 0;      // its share of its button group
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
@@ -305,6 +307,10 @@ class ArrangeScreen : public View, public ClipsHost {
   LoudModel loud;
   LoudButton* loudButton() const { return fLoudBtn; }
   void toggleLoudness();
+  // left of the song, from under the top bar down: the Browser stands there (devices/dock.h). The tracks move over for it.
+  // w = how wide the room is, 0 = gone
+  View* sideRoom() const { return fSideV; }
+  void setSideRoom(float w);
   // the see-through analyser (arrange/analyser.h): its button left of the Mixer button, floating or docked around the arrangement
   Analysers analysers{loud};
   Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
@@ -378,6 +384,31 @@ class ArrangeScreen : public View, public ClipsHost {
   void askControlName(const std::string& id);
   // moving them and the Workshop's Controls page (controls.cpp); a key = a control's id, or "+" and the first id of a button group
   const std::vector<BarControl>& barControls() const { return fBarControls; }
+  // ---- moving everything on the two bars by hand (bar_plan.cpp, bar_move.cpp). A plan names what stands on the top row and on
+  // the transport bar from left to right, hidden parts too: a control's id; "|1" "|2" = the free room between the three parts of
+  // the transport bar; "~..." = what is no control (the song tabs, the status line); "+id" = a group that stays together
+  struct BarPlan {
+    std::vector<std::string> top, bar;
+    bool operator==(const BarPlan& o) const { return top == o.top && bar == o.bar; }
+  };
+  BarPlan barPlan() const;
+  void setBarPlan(const BarPlan& p);
+  bool fitsTopRow(const std::string& id) const;   // it is no higher than the top row
+  int homeBar(const std::string& id) const;       // 0 the top row, 1 the transport bar, 2 another row
+  std::string barState() const;                   // everything the user changed about the bars, as one text
+  void setBarState(const std::string& s);
+  std::vector<std::pair<std::string, std::string>> savedBars() const;  // name and state
+  void saveBar(const std::string& name, const std::string& state);     // state "" = take it off the list
+  void askLine(const std::string& title, const std::string& hint, const std::string& now, const std::string& holder, const std::string& ok, std::function<void(std::string)> done);
+  void moveButtons(const std::string& grab = "");  // everything on the bars can be dragged now; grab = the part under a held pointer
+  bool movingButtons() const;
+  bool holdMoves(const View* v) const;             // a press that rests on v starts it: the buttons, not the boxes with numbers
+  View* transportBar() const { return fTransport; }
+  View* barPart(const std::string& key) const;     // what a room or a group of a plan is on the screen
+  void choosePicture(const std::string& id, SkRect near_, std::function<void()> changed = {});  // the other pictures of a button (bar_pics.cpp)
+  void applyPictures();                                    // the buttons wear what the settings say
+  void wakePictures();                                     // once a frame: does one of them have a reason to move?
+  View* topBar() const { return fTopBar; }
   const BarControl* findControl(const std::string& id) const;
   std::string controlAt(const View* v) const;             // the control a view belongs to ("" = none)
   void moveControl(const std::string& key, int dir);      // one place earlier (-1) or later (1)
@@ -388,7 +419,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void pickControl(std::function<void(const std::string&)> done);
   // the extra parts of the transport bar (bar_extras.cpp)
   ExtraState extraState;
-  void addExtra(const std::string& kind);
+  std::string addExtra(const std::string& kind);           // its id
   void removeExtra(const std::string& id);
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
@@ -803,6 +834,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float trackScale() const { return fV.scale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
+  std::function<void(int track, SkPoint at)> quickInstrument;       // the small search for an instrument; track -1 = for a new track at the end
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
@@ -1629,7 +1661,24 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);
   std::vector<BarControl> fBarControls;
-  struct BarRow { View* row; std::vector<View*> built; };
+  struct BarRow { View* row; std::vector<View*> built; std::vector<View*> guests; };  // guests: parts of other rows that stand here now
+  // a control that stands by itself, out of its group or on another bar, in a small group of its own
+  struct SoloPart { std::string id; View *box, *at, *from; bool stacked, showText; int ground; float height, marginTop; };
+  std::vector<SoloPart> fSolo;
+  void placeSolos();                               // the bars follow the "=id" entries of the two orders
+  void soloHome(size_t i);
+  std::vector<std::string> builtKeys(const BarRow& r) const;
+  BarRow* rowOf(const View* row);
+  const BarRow* rowOf(const View* row) const;
+  BarLook* lookOf(const BarControl& k) const;
+  bool pictureMoves(const BarControl& k) const;
+  bool stepPictures(double now);
+  View* fPictureClock = nullptr;
+  bool fPictures = false;                          // a button wears another picture than its own
+  double fPictureAt = -1;
+  bool fBarsHeld = false;                          // several settings change at once: applyControls waits
+  View *fTopSpace = nullptr, *fAutoGroup = nullptr;
+  std::shared_ptr<View*> fMover = std::make_shared<View*>(nullptr);
   std::vector<BarRow> fRows;  // the bars and button groups whose order can change, as built
   std::string orderKey(const View* v) const;
   std::string orderPref(const View* row) const;
@@ -1660,6 +1709,7 @@ class ArrangeScreen : public View, public ClipsHost {
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   FloatHolder* fFoot = nullptr;
+  View* fSideV = nullptr;
   void setFoot(float h);
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
@@ -1756,6 +1806,8 @@ class ArrTimeline : public View {
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
+  void groupBars(SkCanvas* c, const Theme& th, int track, float y, float h, double b0, double b1);        // a group's row: the clips of its tracks as thin bars
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
@@ -1793,9 +1845,19 @@ class ArrTimeline : public View {
   void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
-  static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
+  // How much of a clip's name strip there is: 1 on a clip of the usual height, 0 on a low one, where the notes, the wave and the
+  // automation have the whole clip and the name floats over them, small (Ilja, 25 Dec 2026). In between it goes gradually.
+  static float headShare(const SkRect& r) { const float k = std::clamp((r.height() - 30) / 24, 0.f, 1.f); return k * k * (3 - 2 * k); }
+  static float bodyTop(const SkRect& r) { return r.top() + 1.5f + 14.5f * headShare(r); }
+  static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), bodyTop(r), r.right(), r.bottom() - 1.5f - 1.5f * headShare(r)); }  // under the name: the wave, the folded automation
+  static SkRect noteBox(const SkRect& r) { return SkRect::MakeLTRB(r.left() + 2, bodyTop(r) + 1 + 2 * headShare(r), r.right() - 2, r.bottom() - 2 - headShare(r)); }  // its notes
+  static float stripShare(const SkRect& r) { return std::clamp((headShare(r) - 0.35f) / 0.3f, 0.f, 1.f); }  // for clipFace: the strip comes and goes within a few points of height
+  // A clip's name as it stands on a clip of this height: size, place, and on a low one the ground's colour around the letters.
+  // The song overview draws it with this too. left / end: where it may begin and has to end; alpha: how much of the ink
+  static float nameSize(const SkRect& r) { return 8.2f + 1.4f * headShare(r); }
+  static void drawClipName(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& name, float left, float end, SkColor ink, SkColor ground, float alpha = 1);
   static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
-  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
+  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip = 1);  // body and name strip (strip: how much of it shows); the name's ink
   static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
   static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
@@ -1853,7 +1915,7 @@ class ArrTimeline : public View {
   SkRect wholeRect(int ti, int ci) const;                // a clip's box; of a repeated clip from its first to its last repeat
   float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
   static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
-  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? kClipHead + 7 : 5); }
+  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? bodyTop(clip) - clip.top() + 6 : 5); }
   static SkColor clipHead(const Theme& th, const song::Track& t, const song::Clip& k, bool seld, SkColor* ink);  // the name strip's colour, and the name's
   int fTabTrack = -1, fTabClip = -1;                     // whose lit corners this paint shows
   static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
@@ -2012,6 +2074,7 @@ class ArrTimeline : public View {
   void lassoEnd();
   std::vector<SkRect> noteRects(int track, int clip) const;  // where a clip's notes lie on the screen
   friend class RangeBox;
+  friend class SongOverview;  // it draws the rows with drawClip
   double edgeBeat(double beat, bool free, const std::string& top, const std::string& bottom) const;  // the Snap grid, or a hit nearer than it
   void paintStrip(SkCanvas* c, const Ctx& x);
   // a quiet audio clip's wave is drawn taller while the pointer is on it (task LGF F of the old app): 120 ms, then nothing moves
@@ -2020,6 +2083,14 @@ class ArrTimeline : public View {
   bool fHeld = false;  // a button is down: every wave at its real size
   float quietZoom(const song::Clip& k) const;
   float waveZoom(const std::string& id) const { for (auto& w : fWaves) if (w.id == id) return w.z; return 1; }
+  // ---- clip_name.cpp: the floating name of a low clip steps back a little while the pointer is near it
+  struct NameFade { std::string id; Glide k; };
+  std::vector<NameFade> fNames;
+  float nameLeft(int track, int clip, const SkRect& whole) const;  // where the name begins: right of a clip that lies over this one's start
+  std::string nameNear(SkPoint p) const;       // the low clip whose name the pointer is at
+  void nameAim(const std::string& clip);       // "" = none
+  bool nameStep(double now);                   // true = still moving
+  float nameBack(const std::string& id) const; // 0 = the name stands there in full, 1 = stepped back
   void waveTargets();              // after the pointer moved to another clip, or a drag began
   bool waveStep(double now);       // true = still moving
   ArrHit fHover;
@@ -2268,16 +2339,32 @@ class ArrOverview : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void hoverChanged() override;
-  void drop() { fPic.reset(); }
+  void drop() { fPic.reset(); fSoundPic.reset(); fNextBar = -1; }
   void themeChanged() override { drop(); }
   void playheadTo(double beat);
+  // what the picture shows (map_song.cpp). Clips and sound stand one over the other; one of the two always stays
+  bool clipsOn = true, soundOn = true, autoOn = true;
+  bool partsOn = true, loopOn = true, loudOn = true, nextOn = true, selOn = true, minutesOn = true, recentOn = true, mono = false;
+  void heard(int a, int b);         // playing measured these cells of the loudness map
+  void editedAt(double beat);       // a change in the song: "where last worked" remembers the last three places
+  void songOpened() { fRecent.clear(); fNext.clear(); drop(); }
+  const std::vector<double>& recent() const { return fRecent; }
+  const std::string& next() const { return fNext; }  // "Final in 8 bars"
+  std::string hintAt(SkPoint p) const override;
+  float rowRight = 0;               // where the row of switches ends: the words beside it begin after it
+  // from top to bottom: the row of switches, the parts' names, the clips, the sound, the automation
+  struct Geo { float row = 0, names = 0, clipsA = 0, clipsB = 0, soundA = 0, soundB = 0, end = 0; };
+  Geo geo() const;
   SkRect viewBox() const;  // what the arrangement shows
   bool holding() const { return fGrab != Grab::None; }
 
  private:
   enum class Grab { None, Out, Move, Left, Right, Top, Bottom };
-  static constexpr float kTop = 9, kAutoH = 26;  // the first track's row; the automation strip's height
-  float clipsBottom() const { return bounds().height() - kAutoH; }
+  int partAt(SkPoint p) const;           // the part whose name is there, -1 = none
+  int recentAt(SkPoint p) const;
+  std::string nextText(double beat) const;
+  void drawSong(SkCanvas* c, const Ctx& x, const Geo& g) const;
+  void drawSound(SkCanvas* c, const Geo& g) const;
   float rowStep() const;                 // the height of one track's row
   float mapY(float yContent) const;
   float contentY(float mapY) const;
@@ -2296,11 +2383,15 @@ class ArrOverview : public View {
   double beatAt(float x) const;
   float xOf(double b) const;
   ArrangeScreen* fS;
-  sk_sp<SkPicture> fPic;
+  sk_sp<SkPicture> fPic, fSoundPic;
   float fPicW = 0, fPicH = 0;
+  int fPicSel = -1;
+  double fHeardAt = -1;
+  std::vector<double> fRecent;           // beats, the newest last
+  std::string fNext;
+  int fNextBar = -1;
   LinePos fPlay;
-  bool fHide = false, fPhDrag = false;
-  SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
+  bool fPhDrag = false, fPart = false;
 };
 
 

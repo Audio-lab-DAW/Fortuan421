@@ -74,6 +74,7 @@ struct App {
     app->frame().session.addRecent(file);
     app->showArrangement(true);
     app->showDevices(true);
+    app->devicesDock()->setBrowserWide(true);  // the wide drawer, where the views are; beside the song: browser_test
     settle(0.4);
   }
   void frame() {

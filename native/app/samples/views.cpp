@@ -138,14 +138,15 @@ class SampleRow : public View {
     if (x.th.flat) dev::drawBrowserStar(c, {14, cy}, 5.5f, fS.fav ? 0xffffd166 : x.th.dis, fS.fav);  // colour: the gold star of the other tabs
     else drawText(c, x, fS.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", 8, cy, 16, x.th.fs2, fS.fav ? x.th.unit : x.th.dis);
     // columns from the right: wave, key, tempo, kind; the name takes the rest
-    const float waveW = fCompact ? 70 : 96, keyW = 52, bpmW = 64, kindW = fCompact ? 0 : 62;
+    const float W0 = b.width();  // in the narrow Browser the tempo goes first, then the key: the name stays readable
+    const float waveW = W0 < 420 ? 48 : fCompact ? 70 : 96, keyW = W0 < 300 ? 0 : 52, bpmW = W0 < 420 ? 0 : 64, kindW = fCompact ? 0 : 62;
     float r = W - 6 - waveW;
     if (fS.a.v == 1) drawMiniWave(c, fS.a.peaks, SkRect::MakeXYWH(r, 4, waveW, b.height() - 8), withAlpha(fS.color ? fS.color : x.th.accent, 0.8f));
     else drawText(c, x, fS.a.v == 0 ? "listening\xE2\x80\xA6" : "can't read", r, cy, waveW, x.th.fs1, x.th.dis);
     r -= keyW + 6;
-    drawText(c, x, shortKey(fS.a), r, cy, keyW, x.th.fs1, fFit.key == 1 ? x.th.ok : fFit.key == 0 ? x.th.warn : x.th.lab);
+    if (keyW > 0) drawText(c, x, shortKey(fS.a), r, cy, keyW, x.th.fs1, fFit.key == 1 ? x.th.ok : fFit.key == 0 ? x.th.warn : x.th.lab);
     r -= bpmW + 4;
-    drawText(c, x, fmtBpm(fS.a.bpm), r, cy, bpmW, x.th.fs1, fFit.tempo == 1 ? x.th.ok : fFit.tempo == 0 ? x.th.warn : x.th.lab);
+    if (bpmW > 0) drawText(c, x, fmtBpm(fS.a.bpm), r, cy, bpmW, x.th.fs1, fFit.tempo == 1 ? x.th.ok : fFit.tempo == 0 ? x.th.warn : x.th.lab);
     if (kindW > 0) { r -= kindW + 4; drawText(c, x, fS.a.kind, r, cy, kindW, x.th.fs1, x.th.mut); }
     float nameW = r - 30, nx = 34;
     if (fB->heard().on(fS.path)) {
@@ -198,7 +199,7 @@ class SampleRow : public View {
 SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLib(lib), fHost(host), fCompact(compact) {
   gap(6).alignItems(3);
   clips = true;
-  View* bar = add<View>();
+  View* bar = fBar = add<View>();
   bar->row().alignItems(1).gap(6);
   fSearch = bar->add<TextField>("", "Search name, tag, key, bright\xE2\x80\xA6", compact ? 200 : 260);
   fSearch->tip = "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
@@ -213,7 +214,7 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
     auto* b = kinds->add<FaceButton>(FaceButton::Choice, "", t, [this, k = k] { setKind(k); });
     fKinds.push_back({k, b});
   }
-  View* sp = bar->add<View>();
+  View* sp = fRoom = bar->add<View>();
   sp->grow(1);
   fBTempo = bar->add<FaceButton>(FaceButton::Tick, "", "At song tempo", [this] { songTempo = !songTempo; fBTempo->setOn(songTempo); });
   fBTempo->setOn(songTempo);
@@ -276,6 +277,12 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   for (auto& [k, b] : fKinds) b->setOn(k == fKind);
   if (compact) setLook(dev::BrowseLook());
   refresh();
+}
+
+void SampleBrowser::setSlim(bool on) {
+  dev::slimBar(fBar, fSearch, 200, 0, on);
+  fRoom->setHidden(on);
+  if (fSwitch) fSwitch->setHidden(on);
 }
 
 void SampleBrowser::setLook(const dev::BrowseLook& look) {

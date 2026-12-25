@@ -59,6 +59,10 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
+- Low clips (Ilja, 25 Dec 2026, `clip_name.cpp`): from 54 points of height down to 30 the name strip goes (`headShare`), gradually.
+  Below that the wave, the notes and the folded automation have the whole clip (`clipBody`, `noteBox`), and the name floats over
+  them, small, whole letters only (`drawClipName`). The pointer within 10 points of it: it steps back to 65 % in 0.35 s. A selected
+  low clip keeps a thin light line on top. These functions depend on the clip's rectangle alone; the song overview uses them too.
 - Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind. Where a
   hit lands the peaks are a little brighter and more solid and fade back over the tail (Ilja, 24 Dec): `PeakLevels::impact`, made once with
   the levels, a colour per point of the same triangles. How strong: `waveLook` (arrange.h), two numbers. A mix without peaks above its
@@ -365,8 +369,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - One long scroll stays with the view it began in while the pointer rests (`Window::scroll`), so a gap between devices does not
     pass it to the tracks.
   - Tests: `fortuan_native_extras_test --float`.
-- **Map** (`ArrMapPanel`, 110 pt, drag its edge towards the tracks, see "The Map's edge sizes it"): stereo picture (MeterView Scope), spectrum and song wave
-  (`arrange/map_wave`: MapWave keeps the wave by song position, with heat colours, Follow, playhead place, line style and zoom; MapSpectrum is the line spectrum with Avg and Track), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
+- **Map** (`ArrMapPanel`, `arrange/map_panel`, 110 pt, drag its edge towards the tracks, see "The Map's edge sizes it"): the song, its
+  scrolling wave, the spectrum, the stereo picture and the levels. See "The Map: Song first".
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
 - Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).
@@ -650,28 +654,33 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 ## Song overview (task SOV)
 
 - `arrange/song_overview.*`: `SongOverview`, one view over the headers, the rulers and the timeline (not over docked analysers). Every shown
-  track is one row; clips with their notes and waves faint, every automation (parameter lanes and clip envelopes) as a hairline in its own
-  colour over the whole row, the sections and bars on top, the master's loudness (`MasterMap::paintSimple`) in a row at the very bottom.
+  track is one row; clips exactly as the arrangement draws them, every automation (parameter lanes and clip envelopes) as a hairline in its own
+  colour, in its open lane or over the clips, the sections and bars on top, the master's loudness (`MasterMap::paintSimple`) in a row at the very bottom.
 - Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` and gives the
   rest of the zoom to `pushed()`. The far end (Ilja, 25 Dec 2026: it opened much too soon): the song, its automation included and at least
   64 beats, fills 45 % of the width; when the tracks get thinner with the zoom it goes on until they are at their lowest, down to 25 %. The
   movement that gets there ends there, however long it is. Only a new one (after 0.25 s of rest), and more than 0.35 of it in the log
   of the scale, goes on into the overview (`pastEnd()`). Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
-  editor is open in a clip, nor on Live and Clips.
-- The way in is one movement (Ilja, 23 Dec 2026: gradual, no snapping). By zoom it lies on a stretch of the scale, from `fLeaveAt` (all
-  arrangement) down to `bandEnd()` (0.36 in the log of the scale further, all overview), and goes exactly as far as the zoom has gone, in both
-  directions, so there is no border to flicker at. Left halfway for 0.14 s it settles to the nearer side in 0.3 s. Shift+O, Esc and a
-  double-click play it by time, 0.26 s with the quartic ease-out of the zoom into a clip; a press or a zoom ends that at once (`land()`).
+  editor is open in a clip or the Automation editor in a lane, nor on Live and Clips.
+- The way in is a morph (Ilja, 25 Dec 2026: "gradual without any snapping", "perfectly proportional", "you almost don't see the crossfade").
+  The rows are drawn by the arrangement's own code: `drawRows()` lends `ArrView` the overview's scale and calls `ArrTimeline::rowGround`,
+  `SongEdge::paintGrid`, `ArrTimeline::drawClip` and `LaneHand::draw` with the overview's row heights. So a note, a wave or a line has one place
+  and one look, and a change to how clips look is at once in the overview too. Never give the overview a clip drawing of its own again. Only what is around
+  the rows (headers, rulers, tools, Master) fades over, and automation the arrangement does not show at that moment comes in.
+- By zoom the way lies on a stretch of the scale (`fBandA`, all overview, to `fBandB`, all arrangement; 0.6 in the log) and goes as far as the zoom
+  has gone (`fS1`). Left halfway for 0.2 s the rest goes by time in 0.45 s without zooming; only a touch of it (under a quarter) goes back to the
+  arrangement's scale. Shift+O, Esc and a double-click play it by time, 0.26 s, quartic; a press or a zoom ends that at once (`land()`).
+- The way out (Ilja, 25 Dec 2026): within 0.7 s (`kLinger`) of being all in it, zooming in goes back at once. Later it takes 0.3 (`kMore`) more
+  zoom than the scale it was left at before the way out begins, and the arrangement goes on at the scale it has then (`aim()`).
 - Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The
   overview takes over the arrangement's scale, place and row heights as they are and does not go to bar 1 or the first track, also with empty
   space around the song. A track with open automation lanes keeps their room there and their lines stay in them (`layRows()`), so it lies
-  exactly over what was there. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
-  or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
+  exactly over what was there. Zooming in again at once goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
+  or the pointer is at something that is not in sight there; later what is under the pointer stays there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
   may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
   editor is open in a clip.
 - `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
-  takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
-  they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.
+  takes that as a picture; `drawKept()` puts its headers, tools, rulers and Master row on their way to their place in the overview while they fade.
 - `ArrangeScreen::fV` stays untouched while it is open, so Esc goes back to the same place. Wheel, pinch and the Map's zoom come through
   `zoomView` / `zoomTo` / `scrollBy`, which hand over to it. Click selects a clip, Shift or Cmd adds, empty space or the ruler moves the
   playhead, a drag pans, a double-click goes to the arrangement at least six times closer and at most 16 bars wide.
@@ -699,20 +708,41 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 ## The hidden Map comes up at its edge
 
 While the Map is hidden, resting the pointer for 280 ms within 6 points of the edge where it was brings it up over
-everything there; nothing else moves. It goes 120 ms after the pointer has left it, or with Esc. Its button then reads Keep
-and puts it back in its place. After Hide the pointer has to leave the edge once. Settings > Layout > "Hidden Map comes up at
+everything there; nothing else moves. It goes 120 ms after the pointer has left it, or with Esc. A click on its tab
+puts it back in its place. After hiding it the pointer has to leave the edge once. Settings > Layout > "Hidden Map comes up at
 its edge" (`layout.mapHover`) switches this off. Code: `arrange/map_peek.cpp`; `layout.map` stays off while it is only up.
 Every pointer event costs one comparison, and nothing runs while the pointer is elsewhere.
 
-## The Map's switches come up near the pointer (Ilja, 23 Dec 2026)
+## The Map: Song first (Ilja's picks, 25 Dec 2026)
 
-H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are faint (`MapChips::kRest`; Ilja, 25 Dec 2026:
-"faint as to know that there are buttons there"; before that they were not to be seen) until the pointer is within 24 points of
-their row. The strength is mixed into their colours, so there is no see-through layer over a picture that moves. While the Map's
-tab hangs over the Map's top edge, the wave's row stands 2 points below it, and the bar numbers go down with it (`ArrMapPanel::clearOfTab`), so
-the tab never lies over a switch. On their showing: each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
-250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
-lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
+Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo, levels (`ArrMapPanel::kOrder` "OWFSL").
+
+- **Widths.** The song's picture asks for 150 points and 12 more for every 4 bars (`songWidth`), at least 170 and at most 46 % of the
+  Map; made wider by hand it may take 75 %. It glides (0.25 s) when the song gets longer or shorter and jumps for another song.
+  Stereo 104, levels 132; the wave and the spectrum share the rest 1 to 0.8. The line between two pictures (`MapSplit`) sizes the two.
+- **Moving a picture.** Every row of switches begins with dots that move its picture; spectrum, stereo and levels also move by a press
+  anywhere, because a press does nothing else there. The song and the wave do not: a press moves the view or the playhead.
+- **Switches in the pictures** (`MapChips`): faint (`kRest`) until the pointer is within 24 points of their row, mixed into their
+  colours, so no see-through layer lies over a picture that moves. Song: Clips, Sound (one of the two always stays), Auto. Wave: look,
+  Bars, Loud, Follow. Spectrum: look, Grid, Track, Keys. Stereo and levels: look. What is used less is in the right-click menu, and so is
+  **Black and white**, for one picture or for all. A narrow picture keeps the switches that fit, the
+  others are in its menu. A row that would lie under the Map's tab begins right of it, or stands lower (`rowsClearOfTab`).
+- **The song** (`ArrOverview`, map_song.cpp, map_box.cpp): from top to bottom (`Geo`) the switches with what comes next ("Drop in 8
+  bars", made anew once a bar), the parts' names (click: show the part, double-click: play it), the clips, the loudness from the Master's
+  map, and the automation in its own strip when the song has some. The view is a thin frame with a line at its foot. Small arrows
+  mark the last three places worked on (`editedAt`; not kept with the song), red marks where the master was too loud, the loop has its line and
+  the selected track stands out. The clips and the sound are two kept pictures; only the sound is made again while playing, once a second.
+- **Looks.** Wave (map_wave): Double heat, Half heat, Double, Three bands, Left and right, Heat line, Outline. Spectrum: Range (a
+  colour for every pitch), Line, Filled, Bars, Mid and side, Scrolling. Stereo (map_looks): Shape, Cross, Half circle, Width, Outline,
+  Rays, Curve, Over time, By pitch. Levels: Number, Line, Wells, Needles, Punch. All in colour.
+- **The reference song's line** (command `ref.line`, off as standard): the average of the active reference in thirds of an octave, at the
+  mix's own loudness, thin and pink over the spectrum. Its switch is in the Reference window, on the Mixer's Ref button (right-click) and in
+  the Master's reference menu. A file not read yet is read on a thread of its own (`lineOf`, references.cpp).
+- A double-click on the spectrum, the stereo picture or the levels opens the large one.
+- Everything is one text in the settings (`map.state`, "2 order:... off:... bw:..."); the text of earlier versions is still read.
+- An open drop-down keeps its row, dragging past does not bring one up, and a window that lies over the Map keeps them away.
+  `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
+- Test: `fortuan_native_map_test` (`--sound FILE` shows a recording in place of the made-up tone; song/sim_hooks.h).
 
 ## Notes true to their place
 
@@ -748,6 +778,15 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **The Spectrum is not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`. It has
   its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
   reader of that setting asks `controlHidden()`.
+- **Everything on the bar and the top row can be moved by hand** (Ilja's picks, 25 Dec 2026: E1 E2 S1 S5 T1 D1 D4 G3 R1 R3
+  X1 X2 X3 X4 X7). Right-click > Move the buttons, the command `view.moveButtons`, or a button held for half a second
+  (`Window::holds` / `onHold`). `BarMover` (`arrange/bar_move.{h,cpp}`) is one layer over the window: the parts come loose, the rest
+  goes dark, a shelf with more parts, flexible gaps and saved bars opens on the bar. The others make room for a dragged part
+  and a faint copy of it stands where it will land; off the bar it goes back to the shelf. Shift-click takes several, the end
+  of a fixed space pulls it wider (`ui.space.<id>`), Cmd/Ctrl+Z goes back, Esc ends it. The song plays on.
+  Each drop is written at once. `arrange/bar_plan.cpp` reads and writes both bars as two lists (`BarPlan`): a button that leaves
+  its group, or goes to the other bar, stands in the order as `=<id>` and gets a small group of its own (`placeSolos`). A bar as a
+  whole is one text (`barState`); saved bars are in `ui.bars`. Test: `fortuan_native_move_test`.
 - **Three islands as a choice** (SH2; Settings › Look › Bar as three islands, `look.barIslands`, off as
   standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
   glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the
@@ -844,7 +883,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
 - **The Spectrum's button** (`MapCorner`; Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to find and
-  click"): 26 x 20 in the Map's lower left corner, away from the Map's tab and the playhead. Faint at rest, clear while the
+  click"): 26 x 20 in the lower left corner of the Map's spectrum, away from the Map's tab and the playhead. Faint at rest, clear while the
   pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the
   Map's menu. While the Map is hidden: the menu of the Map's tab, and the command.
 - **Low latency mode** (LL1): the old Latency switch. Off by default, a blue dot on the Settings pill while it acts (a

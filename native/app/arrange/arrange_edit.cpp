@@ -161,6 +161,7 @@ void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
   ++phEpoch;
   syncLive();
+  if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) fOverview->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start);
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
@@ -1027,15 +1028,18 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   c->save();
   if (chained) c->clipPath(piece, true); else c->clipRRect(rr(r, CR), true);
   const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + kClipHead);
-  const SkColor nameInk = clipFace(c, th, r, t, k, seld);
-  const SkColor metaInk = seld ? withAlpha(nameInk, 0.75f) : withAlpha(0xffffffff, 0.62f);
+  // a low clip has no name strip: its content fills it and the name floats over that (headShare). The colours of the strip change
+  // within a few points of height, so the name is never long between dark and light
+  const float tall = headShare(r), strip = stripShare(r);
+  const SkColor nameInk = clipFace(c, th, r, t, k, seld, strip);
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
-    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, r.top() + 16, 1, r.height() - 16), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
-  if (whole.width() > 24) {
+    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), 1, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
+  auto nameRow = [&] {
+    if (whole.width() <= 24 || r.height() < 8) return;
     // the lit corner shows while the pointer is on the clip: the name steps aside for it
     const bool corners = fTabTrack == ti && fTabClip >= 0 && fTabClip < (int)t.clips.size() && (fTabClip == ci || (chained && t.clips[(size_t)fTabClip].chain == k.chain));
-    const float lx = std::max(whole.left(), 0.f) + 5 + (corners && whole.left() > -5 ? std::max(0.f, cornerSize(whole) - 4) : 0), ty = r.top() + 12;
+    const float lx = nameLeft(ti, ci, whole) + (corners && whole.left() > -5 ? std::max(0.f, cornerSize(whole) - 4) : 0), ty = r.top() + 9 + 3 * tall;
     std::string nm = (k.mute ? "muted · " : "") + fS->shownName(head->id, head->name);
     float end = whole.right() - 13;  // clear of the corner at the other end
     if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;
@@ -1048,13 +1052,14 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       textAt(c, x, q, end, ty - 0.5f, 9.5f, nameInk, false, true);
       end -= 6;
     }
-    const float NS = 9.6f, MS = 7.8f;  // the page's 11 px / 9 px under its 0.87 interface zoom
+    const float NS = nameSize(r), MS = 7.8f;  // the page's 11 px / 9 px under its 0.87 interface zoom
     const float nw = utf8::width(x.text.inter(500, NS), nm);
     c->save();
     c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), chained ? std::max(end, whole.left() + 3) : whole.right() - 3, top.bottom()));
-    { SkFont nf = x.text.inter(500, NS); utf8::draw(c, nm, lx, ty, nf, fillP(nameInk)); }  // the page's 500 weight
+    const SkColor ground = th.lk ? mix(base, th.lkLane, clipFill(th, dim, seld)) : mix(base, pageC(0xff1e2023), 0.62f);
+    drawClipName(c, x, r, nm, lx, chained ? end : whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
     float after = lx + nw + 6;
-    if (k.linked && after + 18 < end) {  // linked copy: a small chain on a dark chip
+    if (k.linked && after + 18 < end && r.height() >= 14) {  // linked copy: a small chain on a dark chip
       SkRect chip = SkRect::MakeXYWH(after, r.top() + 2.5f, 14, 11);
       c->drawRRect(rr(chip, 3), fillP(SkColorSetARGB(150, 10, 11, 14)));
       SkPaint lp = lineP(0xffffffff, 1.1f);
@@ -1066,7 +1071,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->restore();
       after += 20;
     }
-    if (k.groove && after + 14 < end) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
+    if (k.groove && after + 14 < end && strip > 0.5f) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
     char meta[64];
     const double nb = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
     const int bars = (int)std::lround(nb);
@@ -1074,7 +1079,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     else std::snprintf(meta, sizeof meta, "%g bars", std::round(nb * 10) / 10);
     const float mw = textW(x, meta, MS);
     const float vw = end + 13 - lx;
-    if (vw > std::max(nw * 1.15f, k.groove ? after - lx : 0) + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id)) {
+    if (vw > std::max(nw * 1.15f, k.groove ? after - lx : 0) + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
+      const SkColor metaInk = withAlpha(seld ? nameInk : SkColor(0xffffffff), (seld ? 0.75f : 0.62f) * strip);
       textAt(c, x, meta, end - mw, ty - 0.5f, MS, metaInk);
       if (k.midi) {  // the page's three-key piano mark before it
         const float ix = end - mw - 13;
@@ -1082,7 +1088,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       }
     }
     c->restore();
-  }
+  };
+  if (strip >= 1) nameRow();  // in its strip, under everything; else over the notes and the automation, below
   SkRect body = clipBody(r);
   const bool work = !k.midi && fS->clipWork && fS->clipWork->draws(k.id);  // a window draws this clip while it is open
   // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
@@ -1093,7 +1100,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       // beside the open note editor the notes stand as in it: under its bar ruler, and as tall (over its bar)
       const bool pic = fS->picRow(ti);
       const float grown = !pic ? 0.f : fS->fPicMove.on ? fS->picShade() : 1.f;
-      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + (4.5f - PianoRoll::kClipBar) * grown);
+      SkRect nb = noteBox(r);
+      nb.fTop += 13.5f * grown;
+      nb.fBottom += (4.5f - PianoRoll::kClipBar) * grown;
       if (nb.height() > 2) {
         c->save();
         c->clipRect(nb);
@@ -1130,7 +1139,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, r);
   if (!k.midi && !work) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
-  if (!k.midi && !work && !later && body.height() >= 26 && r.width() > 60) {
+  if (!k.midi && !work && !later && r.height() >= 45 && r.width() > 60) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
     const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
@@ -1141,12 +1150,13 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     utf8::draw(c, gl, lx + 11, by - 0.5f, gf, fillP(ink));
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
-  if (!k.midi && !work) drawWarp(c, x, k, r, top, clipInk(t.color, th, dim));
+  if (!k.midi && !work) drawWarp(c, x, k, r, SkRect::MakeLTRB(r.left(), r.top(), r.right(), bodyTop(r) - 1), clipInk(t.color, th, dim));
   if (!k.midi && !work && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
   if (!k.midi && !work && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
   else fHand->drawFolded(c, ti, ci, body, 2);  // the line under the pointer: bright, in front of the notes
+  if (strip < 1) nameRow();
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
     const auto& B = ov->second;
     for (auto it = std::lower_bound(B.begin(), B.end(), k.start); it != B.end() && *it < k.start + k.len; ++it)
@@ -1157,7 +1167,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   c->restore();
   // the track plays a launched clip: its song clips are silent, drawn faded until it goes back to the song
   if (fS->fLaunch.state(t.id)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.flat ? th.lkLane : SkColor(0xff1e2023), 0.68f)));
-  if (later && r.height() > 30) c->drawRect(SkRect::MakeLTRB(r.left(), r.top() + kClipHead, r.left() + 1 / dpr, r.bottom() - 6), fillP(withAlpha(nameInk, 0.12f)));  // where it starts again, faint
+  if (later && r.height() > 30) c->drawRect(SkRect::MakeLTRB(r.left(), bodyTop(r), r.left() + 1 / dpr, r.bottom() - 6), fillP(withAlpha(nameInk, 0.12f)));  // where it starts again, faint
   c->save();
   if (chained) c->clipPath(piece, true);  // the thin line goes round the whole clip, not round each repeat
   if (th.lk) {
@@ -1180,7 +1190,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     if (!k.midi && r.width() > 3 * kFadeW) {
       const float cy = fadeDotY(r);  // under the name strip, on a low clip in it
       auto dot = [&](float cx, bool on) {
-        SkPaint p = fillP(withAlpha(cy < r.top() + kClipHead ? nameInk : th.ink, on ? 1.f : 0.6f));
+        SkPaint p = fillP(withAlpha(cy < bodyTop(r) ? nameInk : th.ink, on ? 1.f : 0.6f));
         p.setAntiAlias(true);
         c->drawCircle(cx, cy, 3, p);
       };
@@ -1251,6 +1261,7 @@ void ArrTimeline::hoverChanged() {
   if (!fHover.clipId.empty() && fS->fSong && fS->fSong->findClip(fHover.clipId, a, b)) hoverBox(a, b);
   fHover = ArrHit();
   hoverPiece({-1, -1}, 0);
+  nameAim("");
   fS->moreHeld(-1);
   waveTargets();
   fS->noteMarks->leave();
@@ -1297,6 +1308,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     fS->noteMarks->move(this, false, onClip ? h.clipId : "", onClip ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
     const bool take = h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && S->tracks[h.track].lanes[h.lane].take >= 0;
     fHand->hover(take ? SkPoint{-1, -1} : p, take ? ArrHit() : h);
+    nameAim(nameNear(p));
     fHand->nearFolded(p, h);  // a folded line under the pointer goes bright, the track's others faint
     if (h.zone != fHover.zone || h.clipId != fHover.clipId || h.marker != fHover.marker) {
       // the clip that was under the pointer may be gone (Delete with the pointer on it)
@@ -2174,7 +2186,7 @@ SkRect ArrHeaders::laneButton(int t, int lane, int which) const {
   return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + laneLine2(t, lane), 19, 16);
 }
 // the name has the first line for itself, the value and the buttons are under it; a very low lane has one line
-float ArrHeaders::laneLine2(int t, int l) const { const float h = fS->laneHeight(t, l); return h < 30 ? std::min(4.f, std::max(0.f, (h - 16) / 2)) : std::min(20.f, h - 18); }
+float ArrHeaders::laneLine2(int t, int l) const { const float h = fS->laneHeight(t, l); return h < 30 ? (h - 16) / 2 : std::min(20.f, h - 18); }
 std::string ArrHeaders::laneName(int t, int lane) const {
   const song::Track& T = fS->fSong->tracks[t];
   const std::string own = T.name + " \xC2\xB7 ", &l = T.lanes[lane].label;  // the lane is under its track: without the track's name
@@ -2744,13 +2756,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const bool two = lh >= 30 && L.take < 0;
       const float line2 = laneLine2((int)i, (int)l), left = w - (l ? 50 : 72);  // where the buttons begin
       c->clipRect(SkRect::MakeLTRB(ind + 22, ly, two ? w - 4 : left, ly + lh));
+      const float fs = std::clamp(lh * 0.62f, 8.f, 11.f), mid = ly + lh / 2 + fs * 0.36f;  // a low lane: its one line in the middle, smaller
       const std::string own = t.name + " \xC2\xB7 ";  // the lane is under its track: without the track's name
       if (L.take >= 0) {  // a take: a record dot and its name; a click plays all of it
         SkPaint ring = lineP(pageC(0xffff6b6b), 1.5f);
         ring.setAntiAlias(true);
-        c->drawCircle(ind + 31, ly + lh / 2, 5, ring);
+        c->drawCircle(ind + 31, ly + lh / 2, std::min(5.f, lh / 2 - 2.5f), ring);
         c->drawCircle(ind + 31, ly + lh / 2, 1.8f, fillP(pageC(0xffff6b6b)));
-        textAt(c, x, L.label, ind + 43, ly + lh / 2 + 4, 11, th.lab);
+        textAt(c, x, L.label, ind + 43, mid, fs, th.lab);
       } else {
         std::string nm = L.label.rfind(own, 0) == 0 ? L.label.substr(own.size()) : L.label;
         // with a trim fader on its second line the value stands at the end of the name's line
@@ -2761,18 +2774,18 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         const float vw = val.empty() ? 0 : textW(x, val, 10, true) + 8;
         if (!val.empty()) textAt(c, x, val, w - 6 - vw + 8, ly + std::min(15.f, line2 - 1.5f), 10, L.off ? th.dis : th.unit, true);
         const float room = (two ? w - 6 : left) - (ind + 24) - vw;
-        if (textW(x, nm, 11) > room) {  // still too long: the hint line at the top has all of it
-          while (!nm.empty() && textW(x, nm + "\xE2\x80\xA6", 11) > room) utf8::pop(nm);
+        if (textW(x, nm, fs) > room) {  // still too long: the hint line at the top has all of it
+          while (!nm.empty() && textW(x, nm + "\xE2\x80\xA6", fs) > room) utf8::pop(nm);
           nm += "\xE2\x80\xA6";
         }
-        textAt(c, x, nm, ind + 24, ly + (two ? std::min(15.f, line2 - 1.5f) : 15), 11, L.off ? th.dis : th.lab);
+        textAt(c, x, nm, ind + 24, two ? ly + std::min(15.f, line2 - 1.5f) : mid, fs, L.off ? th.dis : th.lab);
       }
       if (two) c->clipRect(SkRect::MakeLTRB(ind + 22, ly, left, ly + lh));
       auto it = fS->liveValues.find(t.id + "|" + L.key);
       if (!trimRect((int)i, (int)l).isEmpty()) paintTrim(c, x, (int)i, (int)l);
-      else if (it != fS->liveValues.end()) {
+      else if (it != fS->liveValues.end() && two) {
         const song::Knob k = L.param ? song::findKnob(S->shown().get("tracks"), song::laneKnob(L.key.substr(2))) : song::Knob();
-        textAt(c, x, k ? k.text(it->second) : pct(it->second), ind + 24, ly + (two ? line2 + 11.5f : 30), 10, th.unit, true);
+        textAt(c, x, k ? k.text(it->second) : pct(it->second), ind + 24, ly + line2 + 11.5f, 10, th.unit, true);
       }
       c->restore();
       auto sign = [&](SkRect r, const char* s) { textAt(c, x, s, r.centerX() - textW(x, s, 13) / 2, r.centerY() + 4.6f, 13, th.lab, false, true); };  // the flat look: no boxes
@@ -3708,7 +3721,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   a.disabled = mapRendering;
   a.run = [this] { drawMapNow(); };
   v.push_back(a);
-  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fTimeline->invalidate(); }});
+  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fOverview->drop(); fOverview->invalidate(); fTimeline->invalidate(); }});
   v.push_back({"Reset height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
   v.push_back({"-"});
   head("Reference song");
@@ -3728,6 +3741,13 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   o.sub = n && refs.at(0).get("name").isStr() ? std::string(refs.at(0).get("name").str()) : "none loaded";
   o.run = cmd("ref.flip");
   v.push_back(o);
+  MenuItem l;
+  l.label = "Thin line in the Map";
+  l.sub = "its spectrum behind yours";
+  l.check = true;
+  l.checked = fMap && fMap->refLine;
+  l.run = cmd("ref.line");
+  v.push_back(l);
   MenuItem x;
   x.label = "Remove reference";
   x.danger = true;

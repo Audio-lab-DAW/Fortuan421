@@ -298,6 +298,33 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Tab `Library` is number 9 of `BrowserDrawer::Tab`. Stars and tags are kept under `lib:<folder>/<name>`.
 - Test: `fortuan_native_groups_test --out DIR`.
 
+## Where the Browser stands, and the quick add window (Ilja, 25 Dec 2026)
+
+Ilja asked for a better place for the Browser button and picked BR2 and BR7 (drawings: `/mnt/project-files/browser-place/`).
+
+- The button (bar control `top.samples`, `ArrangeScreen::buildTopBar`) stands left of the song tabs, a picture without its name, blue
+  while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
+- The Browser opens under it as a panel left of the song, down to the transport bar. The tracks, the devices and the Mixer move over
+  by its width; nothing is covered. It stands on its own: the devices may be hidden.
+  - `DevicesDock` owns the one `BrowserDrawer` and moves it (`placeBrowser`): the panel (`Place::Side`), the wide drawer over the
+    devices (`Place::Drawer`) or a window (`Place::Window`). `wanted()` says which; `sideHost` null = only the drawer (a dock alone).
+  - Room: `ArrangeScreen::sideRoom()`; `AppCore::placeSide()` runs after each layout and gives the devices their left margin, the
+    Mixer's frame its left edge and the panel its height. `AppCore::browserRoom()` before something opens the Browser.
+  - Pref `browser.place`: `side 312` or `wide 312`. The right edge drags the width (312 to 620, at most half the window), a
+    double-click on it gives the usual width.
+  - The arrows make it wide (the views, the preview, the facets), "Beside the song" in the pill brings it back.
+- The narrow form (`BrowserDrawer::setSlim`): tabs are pictures and the open one has its name; Overview or Pictures only; Presets is
+  a folded list of devices; what the user chose for the wide form is kept aside (`fWide`) and comes back. A page of the app's joins
+  with `onSlim(tab, f)`; `slimBar` (browse_look.h) wraps its row of buttons.
+- Out of the Browser onto a track of the song or a channel of the Mixer (`dragNew`, `trackAt`): an effect goes to the end of that
+  track, a note effect after the last note effect, an instrument takes the place of the track's. The track shows afterwards.
+- Quick add (`quick_add.h`): a small search at the pointer. From "+ Add effect", a "+" between devices, a double-click on the free
+  room beside them, a double-click under the tracks (an instrument for a new track; a right-click there still has the menu) and on
+  an instrument track that has none. `BrowserDrawer::quickFind` gives the list: without words what was used last, then all by kind;
+  with words the best names first, then presets. Enter or a click adds, Escape or a press beside it closes, "Open the whole
+  Browser" goes on there with the same words and the same place in the chain.
+- The Mixer's Add effect keeps its tiles; typing makes those pale that do not fit, Enter adds the first that does.
+
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
@@ -780,7 +807,8 @@ device goes to another track.
 
 ## The "+" places and the note effects before the instrument (23 Dec 2026)
 - The devices that change notes (`DeviceDef::midi`) are shown before the instrument (`DevicesDock::shownDevices`), in the order they have in the track's `fx` list. The list itself is as before: the engine runs the note devices in their order, wherever they stand among the effects.
-- Every gap of the row is a `ChainPlus` (panel.h); the one before the first device is `DevicesDock::fArrow`, the one before "+ Add effect" has no "+" but takes a dropped device. The devices stand 8 points apart (`ChainGap::kGap`). At rest a small "+" floats in the gap. When the pointer rests on it for 90 ms (counted from the next frame, `now()` is old after a rest) the devices glide apart to both sides (`DeviceChain::slid` moves the row by at most 11 points to the left, so the seam stays under the pointer) and a thin card says what fits there: "New note effect" before the instrument, "New effect" after it, with a second button "Plug-in" under it when the computer has effect plug-ins. A click calls `DeviceHost::insertAt(note, before, plug)`. It lays out only while it moves. While the browser is open for a place, that gap stays open with its button lit (`DeviceChain::hold`, `ChainPlus::hold`); `setDevices` makes the gaps anew and opens the held one at once (`holdOn`). The "+" and the card have one colour on every track and for every kind, near white with a dark outline and a small shadow (light themes: ink with a white outline); only the slot for a dragged device has the device's colour (Ilja, 23 Dec 2026).
+- The end of the row is an `AddSlot` (panel.h; Ilja, 25 Dec 2026): a strip of 36 points, as slim as a device's side, with "+ Add effect" written upwards and a faint drawing over the words. The whole strip is one button, also with plug-ins on the computer. The drawing (add_sketch.cpp: a plain wave that comes out changed) keeps its true shape: it repeats as often as its room allows, is never pulled to a height and has nothing on top of it. It lights up once from the words upwards under the pointer. Settings > Look > Sketch drawings switches it off. The places between devices have the same card and words (`addCard`, `addWordsUp`), without a drawing.
+- Every gap of the row is a `ChainPlus` (panel.h); the one before the first device is `DevicesDock::fArrow`, the one before "+ Add effect" has no "+" but takes a dropped device. The devices stand 8 points apart (`ChainGap::kGap`). At rest a small "+" floats in the gap. When the pointer rests on it for 90 ms (counted from the next frame, `now()` is old after a rest) the devices glide apart to both sides (`DeviceChain::slid` moves the row by at most 11 points to the left, so the seam stays under the pointer) and a thin card says what fits there: "Add note effect" before the instrument, "Add effect" after it, or two buttons, "Effect" over "Plug-in", when the computer has effect plug-ins. A click calls `DeviceHost::insertAt(note, before, plug)`. It lays out only while it moves. While the browser is open for a place, that gap stays open with its button lit (`DeviceChain::hold`, `ChainPlus::hold`); `setDevices` makes the gaps anew and opens the held one at once (`holdOn`). The "+" and the card have one colour on every track and for every kind, near white with a dark outline and a small shadow (light themes: ink with a white outline); only the slot for a dragged device has the device's colour (Ilja, 23 Dec 2026).
 - A device in the hand (`DevicesDock::dragDevice` from the row, `dragNew` from the browser's cards and lists, `Grab` tells a drag from a click): `DeviceChain::gapAt` and `takes` find the gap, `slot` opens it to 64 points in the device's colour; a kind that cannot go there opens nothing. An instrument takes the instrument's place. At the window's edges the row scrolls (`edge`).
 - Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
 - Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).

@@ -118,6 +118,13 @@ class MasterPop : public Box {
     });
     w->tip = "Show where the mix clipped while it played";
     add<Button>("Reset", [this] { fS->masterPeak = 0; refresh(); })->tip = "Reset the highest level";
+    fBar = add<Button>("Button on the bar", [this] {  // as in the metronome's window: this one took the button's right-click
+      std::vector<MenuItem> m;
+      fS->addControlItems(m, "transport.mixer");
+      const SkRect at = fBar->winRect();
+      openMenu(*window(), std::move(m), {at.left(), at.bottom() + 2});
+    });
+    fBar->tip = "Change the Mixer button's picture, move it, hide it or customise it";
     refresh();
   }
   ~MasterPop() override { *fCell = nullptr; }
@@ -142,6 +149,7 @@ class MasterPop : public Box {
   Label *fPeak, *fValue;
   MeterView *fL, *fR;
   MasterFader* fFader;
+  Button* fBar;
 };
 
 void ArrangeScreen::toggleMasterPop() {
@@ -151,7 +159,7 @@ void ArrangeScreen::toggleMasterPop() {
   auto v = std::make_unique<MasterPop>(this, fMasterPop);
   *fMasterPop = v.get();
   const SkRect r = fMixerBtn->winRect();
-  w->openLayer(std::move(v), {r.right() - 132, r.top() - 320});
+  w->openLayer(std::move(v), {r.right() - 132, r.top() - 350});
 }
 
 void ArrangeScreen::masterMeter(float l, float r) {

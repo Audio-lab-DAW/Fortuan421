@@ -536,7 +536,7 @@ AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), 
 }
 AnalyserView::~AnalyserView() { if (!fGone) fA.fViews.erase(std::remove(fA.fViews.begin(), fA.fViews.end(), this), fA.fViews.end()); }
 
-constexpr float kTabW = 0;  // its pill floats above the window
+constexpr float kTabW = 0;  // its title is set into the window's upper line
 bool AnalyserView::wantsCompact(const Ctx*) const {
   float need = 5 * 24 + 6 * 28 + 24 + kTabW;
   for (auto& k : fS.src) need += Chip::wide(fA.name(k)) + 6;
@@ -556,7 +556,8 @@ void AnalyserView::build() {
   if (fCompact) {  // only two small buttons over the picture
     fHead = add<View>();
     fHead->row().gap(3).padding(5, 5).justify(2);
-    fHead->height(32);
+    fHead->height(38);
+    YGNodeStyleSetPadding(fHead->node(), YGEdgeTop, 11);  // under its title, which is set into the window's line
     auto small = [&](const Icon* ic, const char* t, std::function<void()> f) { auto* b = fHead->add<HeadBtn>("", ic, 22.f, t, std::move(f)); b->quiet = .55f; return b; };
     if (fS.pin) small(&kPin, "Unpin", pinned)->setOn(true);
     addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // its name, gear and X float above the small picture
@@ -566,7 +567,8 @@ void AnalyserView::build() {
   fHead = add<View>();
   fHead->row().alignItems(1).gap(1).padding(3, 6);
   if (side) fHead->wrap();
-  else fHead->height(kHead);
+  else fHead->height(floating() ? kHead + 9 : kHead);
+  if (floating()) YGNodeStyleSetPadding(fHead->node(), YGEdgeTop, 12);
   View* names = fHead->add<View>();
   names->row().alignItems(1).gap(6);
   names->clips = true;
@@ -866,7 +868,10 @@ void AnalyserView::paintOver(SkCanvas* c, const Ctx&) {
   }
   SkPaint edge = lineP(fS.pin ? SkColorSetARGB(140, 76, 201, 240) : ui::winEdge(white(.14f)));
   edge.setAntiAlias(true);
+  c->save();
+  if (ear && View::alive(ear)) ear->asWinTab()->cutLine(c);
   c->drawRRect(winRound(b.makeInset(.5f, .5f)), edge);
+  c->restore();
   SkPathBuilder g;  // the corner that resizes
   g.moveTo(b.right() - 4, b.bottom() - 12).lineTo(b.right() - 4, b.bottom() - 4).lineTo(b.right() - 12, b.bottom() - 4).close();
   c->drawPath(g.detach(), fillP(white(.3f)));

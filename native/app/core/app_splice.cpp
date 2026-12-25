@@ -67,6 +67,7 @@ void AppCore::browserSplice() {
   auto page = std::make_unique<splice::SplicePage>(fSplice->client, std::move(h));
   splice::SplicePage* P = fSplice->page = page.get();
   B->setSpliceView(std::move(page), [P] { P->shown(); });
+  B->onSlim(dev::BrowserDrawer::Splice, [P](bool on) { P->setSlim(on); });
   B->spliceSearch = [P] { return P->searchField(); };
 #endif
 }

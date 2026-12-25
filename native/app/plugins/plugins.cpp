@@ -962,7 +962,7 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 // =============================================================================================== EditorFrame
 namespace {
 // Ilja, 23 Dec 2026: no header of its own over a plug-in. The window is the plug-in and the strip with the corner under it;
-// its name, gear and X are the two pills that float above the upper edge and go behind it while the pointer is away.
+// its name, gear and X stand on the upper edge and go away with the pointer.
 constexpr float kTabH = 0, kGrip = 11, kKeepTop = 48;
 }
 
@@ -977,7 +977,8 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
     fKeptH = l.getNum("h");
   }
   fPill = addFloatPill(this, fName, [this] { close(); }, [this] { return sizes(); });
-  // Ilja, 23 Dec 2026: three pills. The one next to the name has on/off, and the presets of a plug-in that has some.
+  fPill->aboveLine();  // the plug-in's own view fills the window and lies over everything in it
+  // Ilja, 23 Dec 2026: three pieces. The one next to the name has on/off, and the presets of a plug-in that has some.
   if (fH.onOf && fH.setOn && fH.onOf(fKey) >= 0) {
     TabTool t;
     t.name = "On or off";
@@ -988,7 +989,7 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
     fPill->addSideTool(std::move(t));
   }
   addPresets();
-  fBarW = fPill->fullWidth() + 2 * WinTab::kInset;
+  fBarW = fPill->fullWidth() + 2 * WinTab::kEnds;
   fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
@@ -1089,7 +1090,7 @@ bool EditorFrame::addPresets() {
   fPill->addSideTool(std::move(prev));
   fPill->addSideTool(std::move(name));
   fPill->addSideTool(std::move(next));
-  fBarW = fPill->fullWidth() + 2 * WinTab::kInset;
+  fBarW = fPill->fullWidth() + 2 * WinTab::kEnds;
   fitTo({0, 0});
   relayout();
   return true;
@@ -1220,8 +1221,8 @@ void EditorFrame::fitTo(SkSize) {
   if (window() && fPill) {  // a plug-in wider than the app: the pill with X and gear stays where it can be clicked
     fPillAt = winRect().left();
     const float over = std::clamp(fPillAt + to.width() - window()->size().width(), 0.f, to.width() - fBarW);
-    YGNodeStyleSetPosition(fPill->node(), YGEdgeRight, WinTab::kInset + over);
-    YGNodeStyleSetPosition(fPill->node(), YGEdgeLeft, WinTab::kInset + std::clamp(-fPillAt, 0.f, to.width() - fBarW - over));  // and its name when it stands out on the left
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeRight, WinTab::kEnds + over);
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeLeft, WinTab::kEnds + std::clamp(-fPillAt, 0.f, to.width() - fBarW - over));  // and its name when it stands out on the left
   }
   if (to == fSized) return;
   fSized = to;

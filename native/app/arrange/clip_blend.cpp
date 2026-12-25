@@ -28,8 +28,8 @@ ArrTimeline::BlendPlace ArrTimeline::blendPlace(int ti, int a, int b) const {
   if (k.start + k.len - n.start < 1e-3) q.r = q.l;
   q.top = r.top() + tabHeight(r) + 1;
   q.bottom = r.bottom();
-  const float base = r.bottom(), h = r.height() - 16;
-  q.dot = q.r > q.l ? SkPoint{(q.l + q.r) / 2, base - float(clipfx::fadeShape(0.5, n.fic, n.fis)) * h} : SkPoint{q.l, std::min(r.top() + kClipHead + 7, r.bottom() - 6)};
+  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
+  q.dot = q.r > q.l ? SkPoint{(q.l + q.r) / 2, base - float(clipfx::fadeShape(0.5, n.fic, n.fis)) * h} : SkPoint{q.l, std::min(bodyTop(r) + 6, r.bottom() - 6)};
   return q;
 }
 // calls f for every border of two clips that touch or blend, of the track's clips within a few points of x (or of the clip `only`)

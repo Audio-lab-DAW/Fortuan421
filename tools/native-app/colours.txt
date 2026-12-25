@@ -22,7 +22,7 @@
 5 arrange/lane_hand.cpp
 1 arrange/lane_list.cpp
 7 arrange/loudness.cpp
-6 arrange/map_wave.cpp
+4 arrange/map_wave.cpp
 7 arrange/master_map.cpp
 2 arrange/master_pop.cpp
 4 arrange/measure.cpp
@@ -56,7 +56,7 @@
 29 core/ui/pic_colors.cpp
 1 core/ui/view.cpp
 10 core/ui/widgets.cpp
-2 core/ui/win_tab.cpp
+1 core/ui/win_tab.cpp
 2 core/window_top.cpp
 7 ctl/push_editor.cpp
 11 ctl/push_view.cpp
@@ -122,7 +122,7 @@
 15 mixer/mixer_look.cpp
 1 mixer/mixer_tools.cpp
 3 mixer/open_strip.cpp
-13 mixer/pic_view.cpp
+10 mixer/pic_view.cpp
 2 mixer/pic_view.h
 15 mixer/stage.cpp
 5 mixer/stage_panel.cpp

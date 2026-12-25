@@ -37,6 +37,10 @@ struct BrowseLook {
   bool operator==(const BrowseLook&) const = default;
 };
 
+// the row of buttons over a page of the app's while the Browser is the narrow panel beside the song: as many rows as it needs,
+// the search as wide as the panel. h = its height in the wide Browser
+void slimBar(ui::View* bar, ui::View* search, float searchW, float h, bool on);
+
 // the switch: one button for each view, the slider for the pictures' size, the preview on or off
 class ViewSwitch : public ui::View {
  public:

@@ -547,6 +547,7 @@ void Window::wakeAt(View* v, double t) {
 
 void Window::forget(View* v) {
   if (fHover == v) fHover = nullptr;
+  if (fHoldOn == v) fHoldOn = nullptr;
   fWithin.erase(std::remove(fWithin.begin(), fWithin.end(), v), fWithin.end());  // a new view may get the same address: it has to hear hoverWithin()
   if (fCapture == v) fCapture = nullptr;
   if (fScrollTo == v) fScrollTo = nullptr;
@@ -1206,6 +1207,16 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
   }
   const auto t0 = std::chrono::steady_clock::now();
   runWakes();
+  if (fHoldOn && (!View::alive(fHoldOn) || fCapture != fHoldOn)) fHoldOn = nullptr;
+  if (fHoldOn && fHoldAt < 0) {
+    fHoldAt = now + kHold;
+    if (fRoot) wakeAt(fRoot.get(), fHoldAt);
+  } else if (fHoldOn && now >= fHoldAt - 1e-4) {
+    View* v = fHoldOn;
+    fHoldOn = fCapture = nullptr;
+    v->pointer({PointerEvent::Up, -1e6f, fHoldPt.y(), 0, 0, fMods}, {-1e6f, v->toLocal(fHoldPt).y()});  // let go beside it: no click
+    if (onHold) onHold(v, fHoldPt);
+  }
   // animations: walk a copy (a tick may start, stop or destroy others); a destroyed or closed view has already been
   // removed from fAnim by forget(), so membership is checked before each tick
   auto anim = fAnim;
@@ -1707,6 +1718,7 @@ void Window::route(const PointerEvent& in) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (fMove && e.kind != PointerEvent::Down) { moveLayer(e); return; }
   fMove = nullptr;
+  if (e.kind != PointerEvent::Move || SkPoint::Distance(p, fHoldPt) > 4) fHoldOn = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
     c->pointer(eventFor(c, e), c->toLocal(p));
@@ -1769,6 +1781,12 @@ void Window::route(const PointerEvent& in) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       if (v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p))) {
         fCapture = View::alive(v) ? v : nullptr;
+        if (fCapture && e.button == 0 && holds && holds(v)) {
+          fHoldOn = v;
+          fHoldPt = p;
+          fHoldAt = -1;
+          fHost.requestFrame();
+        }
         grab = false;
         break;
       }

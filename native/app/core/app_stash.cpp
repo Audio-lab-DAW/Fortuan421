@@ -37,6 +37,7 @@ void AppCore::browserStash() {
   P->onDrag = [this](const std::string& id, int phase, SkPoint win, bool keep) { stashDrag(id, phase, win, keep); };
   B->setStashView(std::move(page), [P] { P->shown(); });
   B->join(dev::BrowserDrawer::Stash, P->viewSwitch(), [P](const dev::BrowseLook& l) { P->setLook(l); });
+  B->onSlim(dev::BrowserDrawer::Stash, [P](bool on) { P->setSlim(on); });
   B->stashSearch = [P] { return P->searchField(); };
   fArr->onCarryOut = [this](const std::vector<std::string>& ids, int phase, SkPoint win, bool copy) { return carryToStash(ids, phase, win, copy); };
   fArr->onSongChanged = [this, before = fArr->onSongChanged] {
@@ -88,7 +89,7 @@ int AppCore::stashClips(const std::vector<std::string>& ids, bool copy) {
 bool AppCore::carryToStash(const std::vector<std::string>& ids, int phase, SkPoint win, bool copy) {
   if (!fStash) return false;
   dev::BrowserDrawer* B = fDevices->browser();
-  const bool open = !fDevices->hidden() && fDevices->browserOpen();
+  const bool open = fDevices->browserShows();
   const ui::View* at = fUi.viewUnder(win, fStash->mark);
   const ui::BarControl* key = fArr->findControl("top.samples");
   const bool tab = open && under(at, B->stashTab());

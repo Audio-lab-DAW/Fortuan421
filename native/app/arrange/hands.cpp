@@ -98,7 +98,7 @@ bool ArrTimeline::wheelStep(double t) {
 }
 
 bool ArrTimeline::tick(double t) {
-  const bool pic = fS->picStep(t), wheel = wheelStep(t), waves = waveStep(t) || wheel || pic;
+  const bool pic = fS->picStep(t), wheel = wheelStep(t), names = nameStep(t), waves = waveStep(t) || wheel || pic || names;
   if (fVel.x() == 0 && fVel.y() == 0) return waves;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;
@@ -169,9 +169,11 @@ void ArrTimeline::emptyDouble(SkPoint p) {
   song::Song* S = fS->fSong.get();
   const float yc = p.y() + fS->fV.y0;
   const int ti = fS->trackAtY(yc);
+  const SkRect wr = winRect();
+  const SkPoint at{wr.left() + p.x() * winScale(), wr.top() + p.y() * winScale()};
+  // under the tracks: a small search for the instrument of a new one (Ilja, 25 Dec 2026, BR7); a right-click has the menu
   if (ti < 0) {
-    const SkRect wr = winRect();
-    fS->emptyMenu({wr.left() + p.x(), wr.top() + p.y()});
+    if (fS->quickInstrument) fS->quickInstrument(-1, at); else fS->emptyMenu(at);
     return;
   }
   const song::Track& t = S->tracks[ti];
@@ -181,6 +183,7 @@ void ArrTimeline::emptyDouble(SkPoint p) {
     if (fS->importAudioAt) fS->importAudioAt(ti, fS->snapBeat(b, false));
     return;
   }
+  if (t.kind == "inst" && fS->quickInstrument && !S->shown().get("tracks").at((size_t)ti).get("inst").isObj()) { fS->quickInstrument(ti, at); return; }
   const std::string id = S->addMidiClip(ti, S->sigs.barAt(b), 4 * S->sigs.at(b).barLen());
   if (id.empty()) return;
   fS->edited();
@@ -304,7 +307,7 @@ double ArrTimeline::gainAt(const SkRect& r, float y) {
 }
 bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrHit::Zone* z) const {
   if (c.midi) return false;
-  const float base = r.bottom(), h = r.height() - 16;
+  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
   auto dot = [&](double beats, double curve, bool s, bool in) {
     const float w = float(beats * fS->fV.ppb);
     if (w <= 14 || h < 12) return false;
@@ -319,7 +322,7 @@ bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrH
   return false;
 }
 void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, bool hover) const {
-  const float base = r.bottom(), h = r.height() - 16;
+  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
   auto fade = [&](double beats, double curve, bool s, bool in, ArrHit::Zone z) {
     const float w = float(beats * fS->fV.ppb);
     if (w < 1 || h < 4) return;

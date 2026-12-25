@@ -54,6 +54,16 @@ constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff
 constexpr SkColor kSpliceCol = 0xff3d9bff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
+void sideIcon(SkCanvas* c, SkRect r, SkColor ink) {  // a window with a panel at its left
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(ink);
+  const SkRect b = SkRect::MakeXYWH(std::round(r.centerX() - 5.5f) + 0.5f, std::round(r.centerY() - 4.5f) + 0.5f, 10, 8);
+  c->drawRect(SkRect::MakeXYWH(b.left(), b.top(), 3.5f, b.height()), p);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(1.1f);
+  c->drawRect(b, p);
+}
 void floatIcon(SkCanvas* c, SkRect r, SkColor ink) { drawGlyph(c, glyphNamed("window"), r.center(), ink, 12); }
 const char* const kSortNames[] = {"Usual", "Name", "Last used", "Favourites", "Colour", "Kind", "Maker", "Presets"};
 
@@ -209,7 +219,7 @@ BrowserDrawer::BrowserDrawer() {
   fBAll->tip = "Instruments, effects, presets and samples together";
   fBInst = bar->add<FaceButton>(FaceButton::Tab, "keys", "Instruments", [this] { showTab(Instruments); }, kInstCol);
   fBFx = bar->add<FaceButton>(FaceButton::Tab, "knob", "Effects", [this] { showTab(Effects); }, kFxCol);
-  gap();
+  fGap = gap();
   fBPresets = bar->add<FaceButton>(FaceButton::Tab, "presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
   fBPresets->tip = "Every preset of every device in one list";
   fBLib = bar->add<FaceButton>(FaceButton::Tab, "save", "Library", [this] { showTab(Library); }, kPresetCol);  // shown once the app gives it
@@ -251,30 +261,14 @@ BrowserDrawer::BrowserDrawer() {
   fBClose = bar->add<Button>("Cancel", [this] { if (onClose) onClose(); });
   fBClose->tip = "Close without adding a track";
   fBClose->setHidden(true);
-  fPill = addWinTab(this, bar, "Browser", [this] { if (onClose) onClose(); }, [this] {
-    std::vector<ui::MenuItem> m;
-    if (onFloat) {
-      ui::MenuItem w{"A window of its own", [this] { onFloat(!fFloating); }};
-      w.check = true;
-      w.checked = fFloating;
-      m.push_back(std::move(w));
-      m.push_back({"-"});
-    }
-    for (int v = 0; v < 5; ++v) {
-      ui::MenuItem i{browseViewName(kBrowseViews[v]), [this, v] { setView(kBrowseViews[v]); }};
-      i.check = true;
-      i.checked = fLook.view == kBrowseViews[v];
-      m.push_back(std::move(i));
-    }
-    if (fLook.view != BrowseView::Gallery) {
-      m.push_back({"-"});
-      ui::MenuItem p{"Preview", [this] { fSwitch->onPane(fLook.view); }};
-      p.check = true;
-      p.checked = fLook.pane();
-      m.push_back(std::move(p));
-    }
-    return m;
-  });
+  fPill = addWinTab(this, bar, "Browser", [this] { if (onClose) onClose(); }, [this] { return ownItems(); });
+  TabTool side;
+  side.name = "Beside the song";
+  side.icon = sideIcon;
+  side.run = [this] { if (onWide) onWide(false); };
+  side.tip = "Make the Browser a tall panel at the left, beside the song";
+  fBSide = fPill->addTool(std::move(side));
+  fBSide->setHidden(true);
   TabTool fl;
   fl.name = "Own window";
   fl.icon = floatIcon;
@@ -308,7 +302,8 @@ BrowserDrawer::BrowserDrawer() {
   const char* kindPics[3] = {"all", "keys", "knob"};
   fKinds = tools->add<ChoiceBox>(6);
   for (int k = 0; k < 3; ++k) fBKind[k] = fKinds->add<FaceButton>(FaceButton::Choice, kindPics[k], kinds[k], [this, k] { setKind(k); });
-  tools->add<View>()->grow(1);
+  fToolGap = tools->add<View>();
+  fToolGap->grow(1);
   fBListen = tools->add<FaceButton>(FaceButton::Tick, "speaker", "Listen on click", [this] { setListen(!fListen); });
   fBListen->tip = "One click plays an instrument's preset or a sample, while the song stands still. Your song stays as it is";
   fBSort = tools->add<FaceButton>(FaceButton::Drop, "sort", "Sort", [this] { sortMenu(); }, 0, "Sort");
@@ -415,14 +410,126 @@ BrowserDrawer::BrowserDrawer() {
   fPane->onUse = [this] { addSelected(); };
   fPane->onHear = [this] { if (fPane->shown().has) hearItem(BrowseItem(fPane->shown().it)); };
   fPane->onStar = [this] { const BrowseItem it = fPane->shown().it; favItem(it, !it.fav); info(); };
-  fInfo = add<Label>("", 1, Label::Lab);
-  fInfo->lines(1);
+  fFoot = add<View>();
+  fFoot->row().alignItems(1).gap(8).shrink(0);
+  fInfo = fFoot->add<Label>("", 1, Label::Lab);
+  fInfo->lines(1).grow(1).shrink(1);
+  YGNodeStyleSetFlexBasis(fInfo->node(), 0);
+  // the panel's own buttons, at the right end of the star and the colours: it has no room for the pill
+  fSideBtns = fMarkRow->add<View>();
+  fSideBtns->row().alignItems(1).justify(2).gap(1).grow(1);
+  fSideBtns->setHidden(true);
+  fBWide = fSideBtns->add<FaceButton>(FaceButton::Tab, "fit", "", [this] { if (onWide) onWide(true); }, 0, "Wide");
+  fBWide->tip = "Make the Browser wide, over the devices: more views, and a preview";
+  fBGear = fSideBtns->add<FaceButton>(FaceButton::Tab, "sliders", "", [this] {
+    const SkRect r = fBGear->winRect();
+    if (window()) openMenu(*window(), ownItems(), {r.left(), r.bottom() + 2});
+  }, 0, "Browser menu");
+  fBGear->tip = "A window of its own, pictures, one list without groups";
+  fBShut = fSideBtns->add<FaceButton>(FaceButton::Tab, "cross", "", [this] { if (onClose) onClose(); }, 0, "Close the Browser");
+  fBShut->tip = "Close the Browser";
+  for (FaceButton* b : {fBWide, fBGear, fBShut}) b->width(24);
   lightLook();
   setMode(false);
 }
 
+// ------------------------------------------------------------------------------------------------- the panel beside the song
+std::vector<ui::MenuItem> BrowserDrawer::ownItems() {  // the pill's gear, the panel's own button
+  std::vector<ui::MenuItem> m;
+  auto tick = [&m](const std::string& name, bool on, std::function<void()> run) {
+    ui::MenuItem i{name, std::move(run)};
+    i.check = true;
+    i.checked = on;
+    m.push_back(std::move(i));
+  };
+  if (canSide && canSide() && onWide) {
+    tick("Beside the song", fSlim, [this] { onWide(false); });
+    tick("Wide, over the devices", !fSlim && !fFloating, [this] { onWide(true); });
+  }
+  if (onFloat) tick("A window of its own", fFloating, [this] { onFloat(!fFloating); });
+  if (!m.empty()) m.push_back({"-"});
+  if (fSlim) {
+    tick("Pictures", fLook.view == BrowseView::Pictures, [this] { setView(fLook.view == BrowseView::Pictures ? BrowseView::Overview : BrowseView::Pictures); });
+    tick("No groups", !fGroups, [this] { setGroups(!fGroups); });
+    return m;
+  }
+  for (int v = 0; v < 5; ++v) tick(browseViewName(kBrowseViews[v]), fLook.view == kBrowseViews[v], [this, v] { setView(kBrowseViews[v]); });
+  if (fLook.view != BrowseView::Gallery) {
+    m.push_back({"-"});
+    tick("Preview", fLook.pane(), [this] { fSwitch->onPane(fLook.view); });
+  }
+  return m;
+}
+
+void BrowserDrawer::setSlim(bool on) {
+  fBSide->setHidden(!(canSide && canSide()));  // a dock alone has no place beside the song
+  if (on == fSlim) return;
+  fSlim = on;
+  BrowseLook l = fWide;
+  if (on) {
+    fWide = l = fLook;
+    l.view = BrowseView::Overview;
+    l.panes = 0;
+    l.size = 100;
+  }
+  fPill->setHidden(on);
+  if (fPill->rowRoom) fPill->rowRoom->setHidden(on);
+  if (ui::View::alive(fPill->lead)) fPill->lead->setHidden(on);  // beside the song the tabs need the whole row
+  fSideBtns->setHidden(!on);
+  fGap->setHidden(on);
+  fBar->gap(on ? 0 : 6);
+  fMarkRow->gap(on ? 1 : 5);
+  padding(on ? 6 : 8, 8);
+  fInfo->lines(on ? 2 : 1);
+  YGNodeStyleSetMinWidth(fSearch->node(), on ? 90 : 120);
+  if (on) fSearch->grow(1); else fSearch->grow(0);
+  fTools->gap(on ? 2 : 6);
+  for (FaceButton* b : {fBRecent, fBPlug, fBKind[0], fBKind[1], fBKind[2], fBListen, fBSort}) b->setBrief(on);
+  fKinds->gap(on ? 0 : 6);
+  fToolGap->setHidden(on);
+  // Add stands under the list
+  View* to = on ? fFoot : fBar;
+  std::unique_ptr<View> add = fBAdd->parent()->takeChild(fBAdd);
+  to->addChild(std::move(add));
+  if (!on) {
+    std::vector<View*> o;
+    for (auto& k : fBar->children()) {
+      if (k.get() == fBAdd) continue;
+      if (k.get() == fBClose) o.push_back(fBAdd);
+      o.push_back(k.get());
+    }
+    fBar->orderChildren(o);
+  }
+  fBGroups->setHidden(on);
+  for (auto* t : fTagTabs) t->setBrief(on);
+  fFavTab->setBrief(on);
+  slimTabs();
+  for (auto& [tab, f] : fSlimPages) f(on);
+  // the look: only shown, the settings keep the other places'
+  const BrowseLook was = fLook;
+  fLook = l;
+  if (l != was) {
+    fList->setView(l.view, l.size);
+    fColumns->setColumn(l.column);
+    setHead();
+    fSwitch->show(l);
+    for (auto& [tab, j] : fJoined) { j.sw->show(l); if (j.look) j.look(l); }
+  }
+  fListOf.clear();
+  if (!on) fList->foldAll(false);
+  lightLook();
+  later();
+  invalidate();
+}
+
+// the tabs' names: all of them, or the open one's
+void BrowserDrawer::slimTabs() {
+  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash}) b->setBrief(fSlim && !b->on(), 23);
+}
+
 // ------------------------------------------------------------------------------------------------- view, order, groups
 void BrowserDrawer::setView(BrowseView v) {
+  if (fSlim && v != BrowseView::Pictures) v = BrowseView::Overview;
   BrowseLook l = fLook;
   l.view = v;
   change(l);
@@ -475,10 +582,12 @@ void BrowserDrawer::lookChanged() {
 }
 
 void BrowserDrawer::keepLook() {
-  if (saveLook) saveLook(std::to_string((int)fLook.view) + " " + std::to_string((int)fSort) + " " + std::to_string((int)fBack) + " " + std::to_string((int)fGroups) + " " + fLook.text());
+  const BrowseLook& own = fSlim ? fWide : fLook;
+  if (saveLook) saveLook(std::to_string((int)own.view) + " " + std::to_string((int)fSort) + " " + std::to_string((int)fBack) + " " + std::to_string((int)fGroups) + " " + own.text());
 }
 
 void BrowserDrawer::setLook(const std::string& s) {
+  if (fSlim) return;  // (read at the start, before anything is open)
   int v = 0, o = 0, back = 0, g = 1;
   std::istringstream in(s);
   in >> v >> o >> back >> g;
@@ -503,6 +612,7 @@ void BrowserDrawer::lightLook() {
   fSwitch->show(fLook);
   fHead->setSort(fSort == Name ? 0 : fSort == Kind ? 1 : fSort == Maker ? 2 : fSort == Count ? 3 : fSort == Starred ? TableHead::kStar : -1, fBack);
   fBGroups->setOn(!fGroups);
+  fBSort->tip = fSlim && fSort != Usual ? std::string("Sorted by: ") + kSortNames[fSort] : "The order: by name, last used, favourites, colour, kind or maker";
   fBSort->setText(fSort == Usual ? "Sort" : std::string(kSortNames[fSort]) + (fBack ? " \xE2\x86\x91" : ""));
   fBSort->setOn(fSort != Usual);
   relayout();
@@ -569,13 +679,13 @@ void BrowserDrawer::placeTags() {
   float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218 + (fFiles ? 72 : 0) + (fSplice ? 76 : 0) + (fStash ? 74 : 0) + (fBLib && !fBLib->hidden() ? 86 : 0);  // measured: the tabs before them, the gaps, Add and the pill
   need += wide("Favourites", stars);
   for (int i = 1; i <= kTags && !fAskOn; ++i) need += wide(fTags.name(i), fTags.count(i) + (sounds.count ? sounds.count(false, i) : 0));
-  const bool two = need > space().width();
+  const bool two = fSlim || need > space().width();
   if (fAskOn) {  // a narrow window asks in the search field, and the pill's X is the way out
     fAsk->setHidden(two);
     fBClose->setHidden(two);
     if (two && fTab == Instruments) fSearch->setPlaceholder("Choose an instrument");
   }
-  fSwitch->setHidden(space().width() < 700);  // no room beside the search field: the gear's menu and Cmd/Ctrl+1 to 5 have the views too
+  fSwitch->setHidden(fSlim || space().width() < 700);  // no room beside the search field: the gear's menu and Cmd/Ctrl+1 to 5 have the views too
   if (two == fTwoRows) return;
   fTwoRows = two;
   View* from = fMarkRow->parent();
@@ -607,7 +717,7 @@ void BrowserDrawer::setFloating(bool on) {
 
 // in the dock an empty place or the pill, dragged, pulls it out; a window of its own is moved by Window
 bool BrowserDrawer::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind == PointerEvent::Down && e.button == 0 && !fFloating && onPull) { fPull = 1; fGrab = p; return true; }
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fFloating && !fSlim && onPull) { fPull = 1; fGrab = p; return true; }
   if (!fPull) return false;
   const SkRect w = winRect();
   const float k = winScale();
@@ -630,7 +740,11 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  if (x.th.flat) {  // a panel: one grey (or glass), one thin line around it (a window of its own draws its line itself), one under the tabs
+  const float round = fSlim ? 0 : windowCorner();
+  if (fSlim) {  // on the panel's ground: only the line under the tabs
+    p.setColor(x.th.line);
+    c->drawRect(SkRect::MakeXYWH(b.left(), fBar->frame().bottom() + kTabLine - 0.5f, b.width(), 1), p);
+  } else if (x.th.flat) {  // a panel: one grey (or glass), one thin line around it (a window of its own draws its line itself), one under the tabs
     p.setColor(winBody(x.th.panel));
     c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
     p.setColor(x.th.line);
@@ -651,7 +765,7 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
     const SkColor col = fTab == Favourites ? 0xffffd166 : kTagColors[fTag - 1];
     const float y = (fTwoRows ? fMarkRow : fBar)->frame().bottom() + 2;
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), true);
+    c->clipRRect(SkRRect::MakeRectXY(b, round, round), true);
     if (!x.th.flat) {  // (the flat look keeps the panel's grey: the line and the filled tab carry the colour)
       p.setColor(withAlpha(col, 0.07f));
       c->drawRect(SkRect::MakeLTRB(0, y, b.width(), b.height()), p);
@@ -712,6 +826,7 @@ void BrowserDrawer::dropFilesView() {
   if (fTab == Files) showTab(Instruments);
   fBFiles->setHidden(true);
   fJoined.erase(Files);
+  fSlimPages.erase(Files);
   fBody->removeChild(fFiles);
   fFiles = nullptr;
   fFilesShown = nullptr;
@@ -732,6 +847,7 @@ void BrowserDrawer::dropSpliceView() {
   if (!fSplice) return;
   if (fTab == Splice) showTab(Instruments);
   fBSplice->setHidden(true);
+  fSlimPages.erase(Splice);
   fBody->removeChild(fSplice);
   fSplice = nullptr;
   fSpliceShown = nullptr;
@@ -753,6 +869,7 @@ void BrowserDrawer::dropStashView() {
   if (fTab == Stash) showTab(Instruments);
   fBStash->setHidden(true);
   fJoined.erase(Stash);
+  fSlimPages.erase(Stash);
   fBody->removeChild(fStash);
   fStash = nullptr;
   fStashShown = nullptr;
@@ -766,6 +883,7 @@ void BrowserDrawer::dropSamplesView() {
   if (fTab == Samples) showTab(Instruments);
   fBSamples->setHidden(true);
   fJoined.erase(Samples);
+  fSlimPages.erase(Samples);
   fBody->removeChild(fSamples);
   fSamples = nullptr;
 }
@@ -788,7 +906,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
   if (fSplice) fSplice->setHidden(t != Splice);
   if (fStash) fStash->setHidden(t != Stash);
   fTools->setHidden(page);  // that page has its own search
-  fInfo->setHidden(page);
+  fFoot->setHidden(page);
   fBAdd->setHidden(page);
   fBRecent->setHidden(!dev);
   fBPlug->setHidden(!dev);
@@ -887,6 +1005,7 @@ void BrowserDrawer::step(int dx, int dy) {
 }
 
 void BrowserDrawer::setQuery(const std::string& q) {
+  if (fSearch->value() != q) fSearch->setValue(q);  // words that came from elsewhere (the quick add window) stand in the field
   fQuery = lower(q);
   if (!pageMode()) rebuild();
 }
@@ -1000,7 +1119,9 @@ void BrowserDrawer::info() {
                 (it->raw.empty() ? "" : "its own name: " + it->raw + kSay);
     if (changing()) t += "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.";
     else if (fAskOn) t += "Double-click to add a track with it. Esc closes this without adding one.";
-    else t += "Double-click to use it on the selected track. Right-click for favourite and colour tags.";
+    else if (!fSlim) t += "Double-click to use it on the selected track. Right-click for favourite and colour tags.";
+    else if (!it) t = "Double-click to add it, or drag it onto a track";
+    if (fSlim && it && t.size() > 4 && t.compare(t.size() - 4, 4, kSay) == 0) t.resize(t.size() - 4);
     fInfo->setText(t);
     return;
   }
@@ -1012,6 +1133,7 @@ void BrowserDrawer::info() {
   }
   fInfo->setText(fSel ? fSel->name + " \xC2\xB7 " + fSel->group + (fSel->desc.empty() ? "" : " \xC2\xB7 " + fSel->desc)
                  : fAskOn ? "Double-click an instrument to add its track. Esc closes this without adding one."
+                 : fSlim  ? "Double-click to add it, or drag it onto a track"
                           : "Double-click to add to the selected track");
 }
 
@@ -1176,7 +1298,7 @@ void BrowserDrawer::rebuild() {
     std::vector<int> sizes;
     for (auto& g : gs) sizes.push_back((int)g.items.size());
     const float half = std::floor(win.height() * 0.55f), extraRow = chrome() - OverviewPlan::kChrome, room = std::min(onRoom ? onRoom() : win.height(), half) - extraRow;
-    const OverviewPlan plan = planOverview(sizes, win.width(), room, whole && onMapRoom && !mixed ? onMapRoom(false) : 0, whole ? 0 : fCols, block > 0);
+    const OverviewPlan plan = planOverview(sizes, win.width(), room, whole && onMapRoom && !mixed ? onMapRoom(false) : 0, fSlim && win.width() < 480 ? 1 : whole ? 0 : fCols, block > 0);
     for (size_t i = 0; i < gs.size(); ++i) gs[i].parts = plan.parts[i];
     // the drawer keeps the height and the columns of the whole list while a search or a group narrows it: nothing jumps under the pointer
     if (whole) {
@@ -1268,6 +1390,7 @@ void BrowserDrawer::lightTabs() {
   fBLib->setOn(fTab == Library);
   fBSplice->setOn(fTab == Splice);
   fBStash->setOn(fTab == Stash);
+  slimTabs();
   fFavTab->setOn(fTab == Favourites);
   fFavTab->set("Favourites", (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0));
   for (int i = 0; i < kTags; ++i) {
@@ -1366,12 +1489,69 @@ void BrowserDrawer::makePresets() {
       }
 }
 
+std::vector<BrowseList::Section> BrowserDrawer::quickFind(const std::string& typed, bool inst, bool note, bool plug, bool master) {
+  const std::string q = lower(typed);
+  const std::vector<std::string> w = words(q);
+  auto fits = [&](const DeviceDef& d) { return d.inst == inst && (!plug || d.plug()) && (!note || d.midi) && !(master && d.midi); };
+  // 0 the name begins so, 1 a word of it does, 2 it has the words, 3 only the kind or the description has them, -1 nothing
+  auto rank = [&](const std::string& name, const std::string& all) {
+    for (auto& s : w) if (all.find(s) == std::string::npos) return -1;
+    const std::string n = lower(name);
+    if (n.compare(0, q.size(), q) == 0) return 0;
+    if (n.find(" " + q) != std::string::npos) return 1;
+    for (auto& s : w) if (n.find(s) == std::string::npos) return 3;
+    return 2;
+  };
+  std::vector<BrowseList::Section> S;
+  if (w.empty()) {
+    BrowseList::Section r{"Used last", 0xff8a93a6, {}};  // colour: a heading without a colour of its own, as BrowseList::Section
+    for (auto& m : fRecent) {
+      const size_t c = m.find(':');
+      const DeviceDef* d = c == std::string::npos ? nullptr : Catalog::get().find(m.substr(c + 1), m[0] == 'i');
+      if (d && fits(*d) && r.items.size() < 5) r.items.push_back(itemOf(*d));
+    }
+    if (!r.items.empty()) S.push_back(std::move(r));
+    for (auto& g : Catalog::get().groups(inst)) {
+      BrowseList::Section o{g.name, g.color, {}};
+      for (const DeviceDef* d : g.items) if (fits(*d)) { o.items.push_back(itemOf(*d)); o.items.back().sub.clear(); }  // the heading says it
+      if (!o.items.empty()) S.push_back(std::move(o));
+    }
+    return S;
+  }
+  struct Hit { int rank; BrowseItem it; };
+  auto best = [](std::vector<Hit>& v, size_t most) {
+    std::stable_sort(v.begin(), v.end(), [](const Hit& a, const Hit& b) { return a.rank < b.rank; });
+    if (v.size() > most) v.resize(most);
+  };
+  std::vector<Hit> devs, pres;
+  for (auto& g : Catalog::get().groups(inst))
+    for (const DeviceDef* d : g.items) {
+      if (!fits(*d)) continue;
+      BrowseItem it = itemOf(*d);
+      const DeviceFamily* fam = familyOfType(d->type, d->inst);
+      if (int r = rank(d->name, it.find + (fam ? " " + lower(fam->name) : "")); r >= 0) devs.push_back({r, std::move(it)});
+    }
+  makePresets();
+  for (auto& p : fAll)
+    if (fits(*p.def)) if (int r = rank(p.name, p.find); r >= 0) pres.push_back({r, p});
+  best(devs, 60);
+  best(pres, 60);
+  // a preset that is called so goes before devices that only have the words somewhere
+  const bool turn = !pres.empty() && pres[0].rank < 2 && (devs.empty() || devs[0].rank > 2);
+  BrowseList::Section D{inst ? "Instruments" : "Effects", inst ? kInstCol : kFxCol, {}}, P{"Presets", kPresetCol, {}};
+  for (auto& h : devs) D.items.push_back(std::move(h.it));
+  for (auto& h : pres) P.items.push_back(std::move(h.it));
+  if (turn) std::swap(D, P);
+  for (auto* s : {&D, &P}) if (!s->items.empty()) S.push_back(std::move(*s));
+  return S;
+}
+
 // ------------------------------------------------------------------------------------------------- the views that are no cards
 void BrowserDrawer::showPages() {
   const bool page = pageMode(), cards = cardsMode(), gallery = fLook.view == BrowseView::Gallery, cols = fLook.view == BrowseView::Columns;
   fScroll->setHidden(!cards);
   fPage->setHidden(cards || page);
-  fFacets->setHidden(fTab != Presets || cols);
+  fFacets->setHidden(fTab != Presets || cols || fSlim);
   fListCol->setHidden(cols);
   fColumns->setHidden(!cols);
   fBListen->setHidden(cards);
@@ -1602,7 +1782,7 @@ void BrowserDrawer::rebuildList() {
     }
     if (!fGroupOn.empty() && !gAt.count(fGroupOn)) groups.insert(groups.begin(), {fGroupOn, fGroupOn, 0, 0});
     // one group chosen: under its devices; else under the groups
-    const bool byDev = fDevOn.empty() && (!fGroupOn.empty() || cols);  // (Columns: a device, its sounds)
+    const bool byDev = fDevOn.empty() && (!fGroupOn.empty() || cols || fSlim);  // (Columns: a device, its sounds)
     std::map<std::string, size_t> at;
     for (auto& g : byDev ? devs : groups) if (g.n) { at[g.id] = S.size(); S.push_back({g.name, g.color ? g.color : (SkColor)0xff8a93a6, {}}); }
     for (auto* it : hits) {
@@ -1662,6 +1842,11 @@ void BrowserDrawer::rebuildList() {
     if (S.empty()) nothing(fHint);
     otherKind(fHint, !S.empty());
   }
+  if (fSlim && fTab == Presets && !fDevOn.empty()) {  // the panel has no filters beside the list: the way back to all of them
+    auto* b = fHint->add<FaceButton>(FaceButton::Drop, "back", "All presets", [this] { fDevOn.clear(); fGroupOn.clear(); later(); });
+    b->tip = "The presets of every device again";
+    b->alignSelf(0);
+  }
   fEmpty->setText(S.empty() ? none : "");
   fEmpty->setHidden(!S.empty() || deviceMode());
   fList->setHidden(S.empty());
@@ -1683,6 +1868,8 @@ void BrowserDrawer::rebuildList() {
     fParts.clear();
     fList->set(std::move(S));
     fHead->setHidden(fLook.view != BrowseView::List || !fList->count());
+    // the panel shows the presets as a list of devices, folded: a click on one opens it, a search opens all
+    if (!stay && fSlim) fList->foldAll(fTab == Presets && fDevOn.empty() && fQuery.empty() && fGroups);
   }
   if (stay && !kept.empty()) fList->select(fList->find(kept));
   if (changing() && fList->selected() < 0 && deviceMode())

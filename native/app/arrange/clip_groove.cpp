@@ -31,7 +31,7 @@ float ArrTimeline::drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, fl
 void ArrTimeline::drawShifts(SkCanvas* c, const Ctx&, const song::Clip& k, const SkRect& r) {
   const double ppb = fS->fV.ppb;
   if (ppb * 0.25 < kMostTight || r.height() < 30) return;
-  const float y = r.top() + kClipHead, w = bounds().width(), one = 1 / std::max(1.f, pixelScale());
+  const float y = bodyTop(r) - 1, w = bounds().width(), one = 1 / std::max(1.f, pixelScale());
   const double still = 0.003 * (fS->song() ? fS->song()->tempo.bpmAt(k.start) : 120) / 60;  // 3 ms: nobody hears that
   bool any = false;
   float last[2] = {-1e9f, -1e9f};

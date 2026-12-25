@@ -1,3 +1,11 @@
+v1.860 The Map is new. The song comes first and its picture grows with the song; the wave, the spectrum, the stereo picture and the levels each have several looks in colour, and you can move and size them.
+v1.860 Right-click any button of the transport bar, or hold it for half a second, and drag everything where you want it, with flexible gaps, extra parts, saved bars and other moving icons for nine buttons.
+v1.860 The Browser button stands left of the song tabs and opens the Browser as a panel beside the song, and + Add effect opens a small search: type a few letters, Enter adds it.
+v1.860 Zooming out goes over into the song overview gradually: every clip, note and automation line stays exactly where it is.
+v1.860 Zoomed out, clips show their notes, waves and automation at full height with a small floating name, and thin automation lanes show their whole names.
+v1.860 Add effect is now a slim strip after your last device, with a small drawing that is no longer stretched.
+v1.860 Window titles are flat now: the name sits quietly in the window's own row or in its top line, and the round pills are gone.
+v1.860 Effects whose Gain and Mix are untouched need less of the processor.
 v1.859 Every device shows its Gain, Mix and level in the corner in place of the Gain fader; right-click them for Match level, a low and high cut and Mid, Side, Left or Right for the effect alone.
 v1.859 The Automation editor now opens on its lane in the arrangement: drag the range by hand, pick a drawn shape, and bend the curve with dots as in an equalizer.
 v1.859 A fader in each automation lane turns the whole line up or down, and a click on the number of a slider, dial or fader types it.

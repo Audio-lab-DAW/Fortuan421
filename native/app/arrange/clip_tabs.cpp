@@ -45,16 +45,23 @@ SkColor ArrTimeline::clipHead(const Theme& th, const song::Track& t, const song:
 
 // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
 // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour
-SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld) {
+SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip) {
   const bool dim = (t.mute && !mixHidden()) || k.mute;
   const SkColor base = clipBase(th, t, k);
+  // a selected low clip keeps a thin line of its strip
+  const SkRect rim = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + 2.5f));
   const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + kClipHead));
   if (th.lk) {  // a look of another DAW: a filled body, its title bar (none for some), white on the selected clip, the name in what reads on it
     const SkColor body = mix(base, th.lkLane, clipFill(th, dim, seld));
     c->drawRect(r, fillP(body));
     SkColor ink;
     const SkColor head = clipHead(th, t, k, seld, &ink);
-    if (seld || (th.lkHead < 8 && !dim)) c->drawRect(top, fillP(head));
+    if (strip > 0 && (seld || (th.lkHead < 8 && !dim))) c->drawRect(top, fillP(withAlpha(head, strip)));
+    if (strip < 1 && seld) c->drawRect(rim, fillP(head));
+    if (strip < 1) {  // the name stands on the body
+      const bool bright = 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 150;
+      ink = mix(ink, withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), strip);  // colour: dark or light by the clip under it
+    }
     return ink;
   }
   const float a = (dim ? 0.45f * 0.38f * clipTint : std::min(1.f, 0.38f * clipTint));
@@ -70,8 +77,10 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
   }
   if (seld) {
     if (r.bottom() > top.bottom()) c->drawRect(SkRect::MakeLTRB(r.left(), top.bottom(), r.right(), r.bottom()), fillP(SkColorSetARGB(14, 255, 255, 255)));
-    c->drawRect(top, fillP(withAlpha(shade(base, 0.6f), dim ? 0.6f : 1.f)));
-    return shade(base, -0.74f);
+    const SkColor head = shade(base, 0.6f);
+    if (strip > 0) c->drawRect(top, fillP(withAlpha(head, (dim ? 0.6f : 1.f) * strip)));
+    if (strip < 1) c->drawRect(rim, fillP(withAlpha(head, dim ? 0.6f : 1.f)));
+    return mix(shade(base, -0.74f), mix(base, pageC(0xffffffff), 0.58f), strip);
   }
   c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1.5f), fillP(withAlpha(base, dim ? 0.5f : 1.f)));
   return dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);  // shade(col, .42)

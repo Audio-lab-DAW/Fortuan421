@@ -79,6 +79,7 @@ class CaptureButton : public WebButton {
   void stilled() override { fListens = fTurns = false; fRun.rest(); }
   bool tick(double now) override;  // its reel turns only while a key is held or sound comes in (Ilja, 25 Dec 2026)
   double turned() const { return fRun.turned(); }
+  bool turns() const { return fTurns; }
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
  private:

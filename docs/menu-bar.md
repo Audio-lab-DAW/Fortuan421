@@ -394,6 +394,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Remove the Reference `ref.remove`
   - Flip Between Mix and Reference (Shift+X) `ref.flip`
   - Next Listening Mode `ref.mode`
+  - Thin Line in the Map `ref.line`
   - Loop the Loudest 8 Bars `ref.loopLoud`
 - Difference: Only What the Last Effect Changes `fx.difference`
 - Fair Compare
@@ -491,6 +492,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Customise
   - Customise the Buttons… `view.controls`
+  - Move the Buttons `view.moveButtons`
   - Bring All Buttons Back `view.controlsReset`
   - Save My Customisations as One File `customise.save`
   - Open a Customisations File `customise.open`

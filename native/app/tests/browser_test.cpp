@@ -17,6 +17,8 @@
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "devices/dock.h"
+#include "devices/quick_add.h"
+#include "mixer/mixer.h"
 #include "devices/song_link.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
@@ -67,7 +69,7 @@ struct App {
   std::string out;
   double now = 0;
   const int W, H = 940;
-  App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
+  App(const std::string& o, const std::string& file, int width = 1500, bool wide = true) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
     if (!gTheme.empty()) app->frame().prefs.set("look.theme", frame::Json(gTheme));
@@ -76,6 +78,7 @@ struct App {
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
+    app->devicesDock()->setBrowserWide(wide);  // the drawer over the devices; side() and quick() try the panel
     settle(0.4);
   }
   void frame() {
@@ -388,10 +391,10 @@ void looks(App& a) {
     a.app->pointer({PointerEvent::Up, from.x() + by.x(), from.y() + by.y(), 0, 1, 0});
     a.settle(.3);
   };
-  auto grip = [&] { const SkRect g = pill->gear->winRect(); return SkPoint{g.left() - 12, g.centerY()}; };
+  auto grip = [&] { const SkRect g = pill->lead->winRect(); return SkPoint{g.centerX(), g.centerY()}; };  // its name
   drag(grip(), {-60, 40});
   const SkRect r1 = w->winRect();
-  check(std::fabs(r1.left() - r0.left() + 60) < 2 && std::fabs(r1.top() - r0.top() - 40) < 2, "its pill moves it");
+  check(std::fabs(r1.left() - r0.left() + 60) < 2 && std::fabs(r1.top() - r0.top() - 40) < 2, "its name moves it");
   drag({r1.right() - 6, r1.bottom() - 6}, {-120, 60});
   check(std::fabs(w->winRect().width() - r1.width() + 120) < 2 && std::fabs(w->winRect().height() - r1.height() - 60) < 2, "its corner gives it another size");
   a.press("Presets");
@@ -412,7 +415,7 @@ void looks(App& a) {
   check(a.dock()->browserOpen() && !a.dock()->browserFloats() && B->parent() == a.dock(), "its button puts it back above the devices");
   const float top = B->winRect().top();
   drag(grip(), {-200, -200});
-  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().top() < top - 100, "dragged by its pill it comes out of the dock");
+  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().top() < top - 100, "dragged by its name it comes out of the dock");
   a.png("31-pulled-out.png");
   a.press("Own window");
   a.settle();
@@ -427,7 +430,7 @@ void whole(const std::string& out) {
     ui::View* top = nullptr;
     std::function<void(ui::View*)> go = [&](ui::View* v) { if (v->hidden() || top) return; if (v->describe() == "Browser") { top = v; return; } for (auto& k : v->children()) go(k.get()); };
     go(a.app->arrangement());
-    check(top != nullptr, "the button at the top left says Browser");
+    check(top != nullptr, "the Browser button is at the top left");
     if (top) a.click({top->winRect().centerX(), top->winRect().centerY()});
     check(a.dock()->browserOpen(), "a click opens the Browser");
     check(a.B()->hasSamples() && a.in(a.B(), "Samples"), "Samples is a tab in it");
@@ -660,6 +663,291 @@ void pure() {
   check(u.favs().empty() && !u.count(1), "a damaged text means nothing is marked");
 }
 
+void key(App& a, Key k, uint32_t mods = 0) {
+  KeyEvent e;
+  e.key = k;
+  e.down = true;
+  e.mods = mods;
+  a.app->key(e);
+  a.settle(.3);
+}
+void type(App& a, const std::string& s) {
+  TextEvent e;
+  e.utf8 = s;
+  a.app->text(e);
+  a.settle(.3);
+}
+SkPoint mid(const SkRect& r) { return {r.centerX(), r.centerY()}; }
+std::string types(App& a, int track) {
+  const Value F = track < 0 ? a.song()->value().get("mfx") : a.track(track).get("fx");
+  std::string s;
+  for (size_t i = 0; i < F.size(); ++i) s += (i ? " " : "") + std::string(F.at(i).get("type").str());
+  return s;
+}
+
+// the Browser beside the song, under its button (Ilja's pick BR2, 25 Dec 2026)
+void side(const std::string& out) {
+  App a(out, songFile(out), 1280, false);
+  ui::ArrangeScreen* A = a.app->arrangement();
+  dev::DevicesDock* D = a.dock();
+  BrowserDrawer* B = a.B();
+  const ui::View* btn = A->findControl("top.samples")->view;
+  const float at = btn->winRect().left();
+  check(at < 100, "the Browser button stands at the left end of the top row: " + std::to_string((int)at));
+  auto head = [&] { return A->headers()->winRect(); };
+  const SkRect head0 = head(), dev0 = D->winRect(), bar0 = A->transportRow()->winRect();
+  a.png("40-side-closed.png");
+  a.click(mid(btn->winRect()));
+  a.settle();
+  const SkRect p = B->winRect();
+  check(D->browserAside() && D->browserShows() && p.left() < 2 && std::fabs(p.width() - dev::DevicesDock::kSideW) < 2, "a click opens it at the left edge, " + std::to_string((int)p.width()) + " wide");
+  check(p.top() < btn->winRect().bottom() + 12 && std::fabs(p.bottom() - bar0.top()) < 8, "from under the top row down to the transport bar: " + std::to_string((int)p.top()) + " to " + std::to_string((int)p.bottom()) + " of " + std::to_string((int)bar0.top()));
+  check(std::fabs(head().left() - head0.left() - p.width()) < 2 && std::fabs(head().top() - head0.top()) < 1, "the tracks stand beside it, none is covered");
+  check(D->winRect().left() >= p.right() - 1 && std::fabs(D->winRect().height() - dev0.height()) < 12, "so do the devices, as high as before");
+  check(btn->winRect().left() == at, "the button did not move");
+  bool inside = true;
+  std::function<void(ui::View*)> go = [&](ui::View* v) {
+    if (v->hidden()) return;
+    if (v->winRect().right() > p.right() + 1 && !v->winRect().isEmpty()) { inside = false; std::printf("     sticks out: %s %g\n", v->describe().c_str(), v->winRect().right()); }
+    for (auto& k : v->children()) go(k.get());
+  };
+  for (BrowserDrawer::Tab t : {BrowserDrawer::Instruments, BrowserDrawer::Effects, BrowserDrawer::Presets, BrowserDrawer::Samples, BrowserDrawer::Files, BrowserDrawer::Stash, BrowserDrawer::Splice,
+                               BrowserDrawer::Library, BrowserDrawer::Favourites, BrowserDrawer::Everything}) {
+    B->showTab(t);
+    a.settle();
+    go(B);
+    a.png("41-side-tab-" + std::to_string((int)t) + ".png");
+  }
+  check(inside, "nothing in it is cut off at the right in any tab");
+  {  // a star given in the narrow list
+    B->showTab(BrowserDrawer::Effects);
+    a.settle();
+    auto V = B->visibleCards();
+    if (V.size() > 2) {
+      dev::DeviceCard* c = V[1];
+      const dev::DeviceDef& d = c->def();
+      if (B->favourite(d)) B->setFavourite(d, false);  // from an earlier part
+      a.click({c->winRect().left() + c->star().centerX() * c->winScale(), c->winRect().top() + c->star().centerY() * c->winScale()});
+      B->showTab(BrowserDrawer::Favourites);
+      a.settle();
+      bool in = false;
+      for (int k = 0; k < (int)B->list()->count(); ++k) in |= B->list()->at(k)->def == &d;
+      check(in, "a click on its star keeps an effect in the favourites: " + d.name);
+      B->setFavourite(d, false);
+    }
+    else check(false, "the narrow list has effects");
+  }
+  // ---- the width
+  auto drag = [&](SkPoint from, SkPoint to, const std::string& shot = "") {
+    a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+    a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+    for (int i = 1; i <= 6; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 6, from.y() + (to.y() - from.y()) * i / 6, 0, 1, 0}); a.settle(.05); }
+    if (!shot.empty()) { a.settle(.3); a.png(shot); }
+    a.app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, 0});
+    a.settle(.4);
+  };
+  B->showTab(BrowserDrawer::Effects);
+  a.settle();
+  drag({p.right() - 1, p.centerY()}, {p.right() + 79, p.centerY()});
+  check(std::fabs(B->winRect().width() - p.width() - 80) < 3 && std::fabs(head().left() - B->winRect().right()) < 12 + head0.left(), "its right edge makes it wider, the tracks follow: " + std::to_string((int)B->winRect().width()));
+  a.png("42-side-wider.png");
+  // ---- a device onto a track that is not the shown one
+  D->setTrack(0);
+  B->setQuery("limiter");
+  a.settle();
+  auto card = [&](const std::string& t) { for (auto* c : B->visibleCards()) if (c->def().type == t) return c->winRect(); return SkRect::MakeEmpty(); };
+  const SkRect lim = card("limit");
+  check(!lim.isEmpty(), "the search finds the limiter");
+  const std::string was0 = types(a, 0), was1 = types(a, 1);
+  const float y1 = A->headers()->winRect().top() + A->rowTop(1) - A->view().y0 + 20;
+  drag(mid(lim), {A->timeline()->winRect().left() + 200, y1}, "43-drag-onto-track.png");
+  check(types(a, 0) == was0 && types(a, 1) == was1 + (was1.empty() ? "" : " ") + "limit", "let go on track 2: it is the last effect there: " + types(a, 1));
+  check(D->browserShows(), "the Browser stays open");
+  A->undo();
+  a.settle();
+  check(types(a, 1) == was1, "one undo takes it off again");
+  // ---- wide, and back
+  B->setQuery("");
+  a.settle();
+  a.press("Wide");
+  a.settle();
+  check(D->browserShows() && !D->browserAside() && B->winRect().width() > 1200 && std::fabs(head().left() - head0.left()) < 1, "its arrows make it as wide as the window, over the devices");
+  a.png("44-wide.png");
+  a.press("Beside the song");
+  a.settle();
+  check(D->browserAside() && std::fabs(B->winRect().width() - p.width() - 80) < 3, "and back beside the song, at its width");
+  // ---- the Mixer and the devices
+  a.app->frame().cmds.run("view.mixer");
+  a.settle(.6);
+  check(A->mixer()->winRect().left() >= B->winRect().right() - 1 && A->mixer()->winRect().right() <= 1281, "the Mixer opens beside it");
+  a.png("45-mixer.png");
+  a.app->frame().cmds.run("view.mixer");
+  a.settle(.6);
+  a.app->showDevices(false);
+  a.settle();
+  check(D->browserShows() && std::fabs(B->winRect().bottom() - A->transportRow()->winRect().top()) < 8, "without the devices it is as tall as before: " + std::to_string((int)B->winRect().bottom()));
+  a.png("46-no-devices.png");
+  a.click(mid(btn->winRect()));
+  check(!D->browserShows() && std::fabs(head().left() - head0.left()) < 1 && D->hidden(), "the button closes it, the tracks go back, the devices stay away");
+  a.click(mid(btn->winRect()));
+  check(D->browserShows() && D->hidden(), "and it opens without them");
+  B->focus();
+  key(a, Key::Escape);
+  check(!D->browserShows(), "Escape closes it");
+  a.app->showDevices(true);
+  a.settle();
+  const long f0 = a.frames;
+  a.settle(2);
+  check(a.frames - f0 <= 1, "closed or open it asks for no frames: " + std::to_string(a.frames - f0));
+}
+
+// the panel together with everything else that takes room beside or under the song
+void room(const std::string& out) {
+  for (int wide : {1280, 1000}) {
+    App a(out, songFile(out), wide, false);
+    const std::string n = std::to_string(wide);
+    ui::ArrangeScreen* A = a.app->arrangement();
+    dev::DevicesDock* D = a.dock();
+    dev::BrowserDrawer* B = a.B();
+    a.app->showBrowserTab(dev::BrowserDrawer::Effects);
+    a.settle();
+    const float edge = B->winRect().right();
+    auto clear = [&](ui::View* v, const std::string& what) {
+      check(v && !v->hidden() && v->winRect().left() >= edge - 1 && v->winRect().right() <= wide + 1, what + " stays beside the Browser, " + n + " wide: " + (v ? std::to_string((int)v->winRect().left()) + " to " + std::to_string((int)v->winRect().right()) : "none"));
+    };
+    check(D->browserAside() && wide - edge >= wide / 2 - 1, "the song keeps half of the window, " + n + " wide");
+    clear(D, "the device row");
+    // the note editor
+    const SkRect h = A->headers()->winRect();
+    a.click({edge + (wide - edge) * 0.75f, h.top() + 30}, 0, 2);
+    a.settle(.6);
+    a.png("60-notes-" + n + ".png");
+    if (wide - edge >= 640) clear(A->pianoRoll(), "the note editor");  // it is never narrower than 620
+    key(a, Key::Escape);
+    a.settle();
+    if (!D->browserShows()) a.app->showBrowserTab(dev::BrowserDrawer::Effects);
+    // the track headers on the right
+    A->setHeadersRight(true);
+    a.settle();
+    a.png("61-right-" + n + ".png");
+    clear(A->headers(), "the headers on the right");
+    A->setHeadersRight(false);
+    A->setMode(ui::ArrangeScreen::Mode::Live);
+    a.settle(.6);
+    a.png("62-live-" + n + ".png");
+    clear(A->headers(), "Live");
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    a.settle(.6);
+  }
+}
+
+// the quick add window (Ilja's pick BR7)
+void quick(const std::string& out) {
+  App a(out, songFile(out), 1280, false);
+  ui::ArrangeScreen* A = a.app->arrangement();
+  dev::DevicesDock* D = a.dock();
+  auto plus = [&](const std::string& what) {
+    std::vector<ui::View*> v;
+    std::function<void(ui::View*)> go = [&](ui::View* x) { if (x->hidden()) return; if (x->describe() == what) v.push_back(x); for (auto& k : x->children()) go(k.get()); };
+    go(D);
+    return v;
+  };
+  const std::string was = types(a, 0);
+  ui::View* slot = nullptr;
+  auto findSlot = [&] {
+    slot = D->chain()->addSlot();
+    if (slot && slot->winRect().right() > 1270) { for (auto& s : D->chain()->spots()) D->showDevice(s.id); a.settle(.6); }
+    return slot ? mid(slot->winRect()) : SkPoint{0, 0};
+  };
+  findSlot();
+  check(slot != nullptr, "+ Add effect is there");
+  if (!slot) return;
+  a.click(mid(slot->winRect()));
+  dev::QuickAdd* Q = D->quickWindow();
+  check(Q && !D->browserOpen(), "+ Add effect opens the small search, not the Browser");
+  if (!Q) return;
+  a.png("50-quick.png");
+  const SkRect q = Q->winRect(), s = slot->winRect();
+  check(q.left() < s.centerX() && q.right() > s.centerX() - 40 && q.right() <= 1280 && q.bottom() <= 940, "right at the pointer, whole on the screen");
+  check(a.app->ui().focused() == Q->searchField() && Q->list()->count() > 40, "it is ready to type, with all effects under it: " + std::to_string(Q->list()->count()));
+  type(a, "limi");
+  check(Q->list()->selected() == 0 && Q->list()->at(0)->def->type == "limit", "typed: the best one is marked: " + Q->list()->at(0)->name);
+  a.png("51-quick-typed.png");
+  key(a, Key::Down);
+  check(Q->list()->selected() == 1, "the arrows mark the next");
+  key(a, Key::Up);
+  key(a, Key::Enter);
+  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0));
+  // ---- between two devices
+  D->showDevice("");
+  a.settle(.6);
+  auto here = plus("add effect here");
+  check(!here.empty(), "there is a + between two devices");
+  if (!here.empty()) {
+    a.click(mid(here[0]->winRect()));
+    Q = D->quickWindow();
+    check(Q != nullptr, "it opens the same window");
+    if (Q) {
+      type(a, "echo");
+      const std::string t = Q->list()->count() ? Q->list()->at(0)->def->type : "";
+      key(a, Key::Enter);
+      check(!t.empty() && types(a, 0).rfind(t + " ", 0) == 0, "and adds it there: " + types(a, 0));
+    }
+    D->showDevice("");
+    a.settle(.6);
+    a.click(mid(plus("add note effect")[0]->winRect()));
+    a.png("55-note.png");
+    Q = D->quickWindow();
+    bool notes = Q && Q->list()->count() > 8;
+    if (Q) for (int i = 0; i < (int)Q->list()->count(); ++i) notes &= Q->list()->at(i)->def->midi;
+    check(notes, "before the instrument it lists note effects only");
+    key(a, Key::Escape);
+    check(!D->quickWindow() && !D->browserOpen(), "Escape closes it, nothing is added");
+  }
+  // ---- the whole Browser
+  a.click(findSlot());
+  type(a, "warm");
+  a.pick("Open the whole Browser");
+  a.settle();
+  check(!D->quickWindow() && D->browserShows() && !a.B()->instMode(), "its foot opens the whole Browser with the same words");
+  check(a.B()->searchText() == "warm", "and they stand in its search field");
+  a.png("52-whole.png");
+  D->closeBrowser();
+  a.settle();
+  // ---- a preset by its name
+  a.click(findSlot());
+  Q = D->quickWindow();
+  std::string preset;
+  for (auto& g : dev::Catalog::get().groups(false)) for (auto* d : g.items) if (d->type == "limit") for (auto& p : d->presets) if (preset.empty() && p.name.size() > 7) preset = p.name;
+  type(a, preset);
+  check(Q && Q->list()->count() && Q->list()->at(0)->kind == dev::BrowseItem::Preset && Q->list()->at(0)->name == preset, "a preset's name finds the preset: " + preset);
+  key(a, Key::Escape);
+  // ---- under the tracks: a new one
+  const size_t n = a.song()->tracks.size();
+  const SkRect t = A->timeline()->winRect();
+  const float y = t.top() + A->masterTop() - A->view().y0 - 8;
+  std::printf("     tracks end at %g of %g to %g\n", y, t.top(), t.bottom());
+  A->quickInstrument(-1, {t.left() + 300, std::min(y, t.bottom() - 20)});
+  a.settle();
+  Q = D->quickWindow();
+  check(Q && Q->list()->at(0) && Q->list()->at(0)->def->inst, "under the tracks it lists instruments");
+  type(a, "orbit");
+  a.png("53-new-track.png");
+  key(a, Key::Enter);
+  check(a.song()->tracks.size() == n + 1 && a.song()->tracks.back().name == "Orbit", "Enter makes the track with it");
+  // ---- the Mixer's own window has the search too
+  A->selectTrack(0);
+  a.app->frame().cmds.run("view.mixer");
+  a.settle(.6);
+  const std::string before = types(a, 0);
+  A->mixer()->openAddEffect(0, {500, 200});
+  a.settle();
+  type(a, "limi");
+  a.png("54-mixer-add.png");
+  key(a, Key::Enter);
+  check(types(a, 0) == before + " limit", "the Mixer's Add effect takes typing and Enter too: " + types(a, 0));
+}
+
 // one click on a preset gives a sound, with the real engine
 void hear(const std::string& out) {
   App a(out, songFile(out));
@@ -694,11 +982,13 @@ void hear(const std::string& out) {
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "browser-out";
-  bool engine = false;
+  bool engine = false, only = false;
+  std::string part;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--theme" && i + 1 < argc) gTheme = argv[++i];
     else if (std::string(argv[i]) == "--engine") engine = true;
+    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side or quick
   }
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -710,7 +1000,12 @@ int main(int argc, char** argv) {
     check(false, "--engine needs a build with FN_ENGINE");
 #endif
   }
-  else { pure(); whole(out); }
+  else {
+    if (!only || part == "whole") { pure(); whole(out); }
+    if (!only || part == "side") side(out);
+    if (!only || part == "room") room(out);
+    if (!only || part == "quick") quick(out);
+  }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

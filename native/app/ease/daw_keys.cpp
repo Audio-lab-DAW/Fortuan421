@@ -673,7 +673,7 @@ void installDawCommands(AppCore& app) {
   C("browser.search", "Search in the browser", "View", "search find browser instruments effects presets samples", [ap, &R] {
       if (!ap->arrangement()->song()) return;
       dev::DevicesDock* d = ap->devicesDock();
-      if (d->hidden() || !d->browserOpen()) R.run("view.browser");
+      if (!d->browserShows()) R.run("view.browser");
       if (ui::TextField* f = d->browser()->searchField()) ap->ui().focus(f);
     });
 

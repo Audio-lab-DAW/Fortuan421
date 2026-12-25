@@ -19,7 +19,6 @@ namespace fn::ui {
 namespace {
 constexpr float kNone = -69;  // below: no sound
 constexpr SkColor kAmber = 0xffffb627, kCyan = 0xff4cc9f0, kYellow = 0xfff5c84c, kRed = 0xffff6b6b, kGreen = 0xff3ecf8e;
-const Icon kLoud{24, {{"M3 18 8 10l4 5 5-10 4 8", 2}}};
 const Icon kPin{16, {{"M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14", 1.6f}}};
 const Icon kClose{16, {{"M4 4l8 8M12 4l-8 8", 1.6f}}};
 constexpr float kW = 400, kH = 280, kPinH = 142;
@@ -363,7 +362,6 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint edge = lineP(winEdge(pageC(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255))));
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), edge);
-  if (!fPinned) drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
   // the three read-outs
   const LoudTarget& T = fM.target();
   const float tp = dB(fM.tpMax);

@@ -31,7 +31,7 @@ Json list(AppCore* ap) {
   return j;
 }
 bool on(const Json& s, const char* k) { const Json* j = s.find(k); return j && j->boolean(); }
-bool browsing(AppCore* ap) { return ap->devicesDock() && !ap->devicesDock()->hidden() && ap->devicesDock()->browserOpen(); }
+bool browsing(AppCore* ap) { return ap->devicesDock() && ap->devicesDock()->browserShows(); }
 
 Json shown(AppCore* ap) {
   Screen* A = ap->arrangement();

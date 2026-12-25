@@ -69,6 +69,7 @@ class FilesPage : public ui::View {
   ui::TextField* searchField() const { return fSearch; }  // Search in the browser (Cmd/Ctrl+F) types here
   void setQuery(const std::string& q);
   void setLook(const dev::BrowseLook& l);   // the Browser's view; the closest one there is here
+  void setSlim(bool on);                    // the Browser is the narrow panel beside the song
   dev::ViewSwitch* viewSwitch() const { return fSwitch; }
   dev::BrowseList* cards() const { return fCards; }        // Pictures, Gallery (tests)
   dev::ColumnsView* columns() const { return fColumns; }
@@ -111,7 +112,8 @@ class FilesPage : public ui::View {
   dev::BrowseList* fCards = nullptr;
   dev::ColumnsView* fColumns = nullptr;
   dev::PreviewPane* fPane = nullptr;
-  ui::View *fMid = nullptr, *fUpper = nullptr;
+  ui::View *fMid = nullptr, *fUpper = nullptr, *fBar = nullptr, *fBody = nullptr;
+  bool fSlim = false;
   ui::ScrollView* fCardScroll = nullptr;
   std::string fCardsOf;                     // what the cards show
   int fSortBy = 0, fToRead = -1;

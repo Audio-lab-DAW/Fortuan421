@@ -8,6 +8,7 @@
 
 #include "arrange/arrange.h"
 #include "mixer/mixer.h"
+#include "arrange/bar_pics.h"
 #include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
 #include "yoga/Yoga.h"
@@ -91,7 +92,7 @@ void ArrangeScreen::barControl(const std::string& id, const std::string& name, V
   k.keep = keep;
   k.tip = v->tip;
   k.button = b;
-  k.group = grouped ? v->parent() : nullptr;
+  k.group = k.home = grouped ? v->parent() : nullptr;
   if (b) {
     k.text = b->label()->text();
     if (!b->onRightClick) {
@@ -112,7 +113,7 @@ const BarControl* ArrangeScreen::findControl(const std::string& id) const {
 }
 
 void ArrangeScreen::applyControls() {
-  if (!pref) return;
+  if (!pref || fBarsHeld) return;
   orderControls();  // knows the bars as built before a part is added
   buildExtras();
   std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
@@ -123,12 +124,13 @@ void ArrangeScreen::applyControls() {
     float w = k.width;
     if (!name.empty() || k.named) {
       k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
-      if (k.button && !k.text.empty() && k.rename) {
+      if (k.button && (!k.text.empty() || k.id == "top.samples") && k.rename) {  // the Browser's is a picture alone until the user names it
         k.button->setText(name.empty() ? k.text : name);
         if (k.group && YGNodeStyleGetFlexGrow(k.view->node()) > 0) w += std::max(0.f, ((float)name.size() - (float)k.text.size()) * 6.5f);
       }
     }
     k.named = !name.empty();
+    if (k.home && std::none_of(groups.begin(), groups.end(), [&](auto& p) { return p.first == k.home; })) groups.push_back({k.home, 0.f});  // all of it may stand elsewhere
     View* g = k.group;
     if (!g) continue;
     auto it = std::find_if(groups.begin(), groups.end(), [&](auto& p) { return p.first == g; });
@@ -140,6 +142,7 @@ void ArrangeScreen::applyControls() {
     if (w > 0) g->width(w + 2);
   }
   orderControls();
+  applyPictures();
   if (fMixerPair) fMixerPair();
   if (fTopBar) fTopBar->relayout();
   if (fBottom) fBottom->relayout();
@@ -164,6 +167,14 @@ void ArrangeScreen::renameControl(const std::string& id, const std::string& name
   setPref("ui.name." + id, trimmed(name));
 }
 
+void ArrangeScreen::askLine(const std::string& title, const std::string& hint, const std::string& now, const std::string& holder, const std::string& ok, std::function<void(std::string)> done) {
+  if (!window()) return;
+  auto v = std::make_unique<AskView>(title, hint, now, holder, ok, [done](std::string t) { done(trimmed(std::move(t))); });
+  TextField* f = v->field;
+  window()->openLayer(std::move(v), {0, 0}, true);
+  window()->focus(f);
+}
+
 void ArrangeScreen::askControlName(const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref || !window()) return;
@@ -182,7 +193,7 @@ void ArrangeScreen::customiseControl(const std::string& id) {
   std::vector<std::string> buttons{"Cancel"};
   if (hidden != k->off || !name.empty()) buttons.push_back("Put it back as it came");
   if (!k->keep) buttons.push_back(hidden ? "Show it again" : "Hide it");
-  buttons.push_back("Move it…");
+  buttons.push_back("Move the buttons");
   if (k->rename) buttons.push_back("Rename…");
   std::string body = "The " + k->name + (name.empty() ? " is as it came." : " is named “" + name + "” now.") +
                      " You can give it another name" + (k->keep ? " (Fortuan always shows it, so it cannot be hidden)." : " or hide it.") +
@@ -194,8 +205,8 @@ void ArrangeScreen::customiseControl(const std::string& id) {
       askControlName(id);
     } else if (buttons[i] == "Put it back as it came") {
       resetControl(id);
-    } else if (buttons[i] == "Move it…") {
-      if (runCmd) runCmd("view.controls");
+    } else if (buttons[i] == "Move the buttons") {
+      moveButtons();
     } else {
       hideControl(id, !hidden);
     }
@@ -211,6 +222,21 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
     items.push_back(head(t));
   } else {
     items.push_back(line());
+  }
+  if (!barPictures(id).empty()) items.push_back(entry("Change the picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
+  if (homeBar(id) != 2) items.push_back(entry("Move the buttons", [this] { moveButtons(); }));
+  if (const auto saved = savedBars(); !saved.empty() && homeBar(id) != 2) {
+    MenuItem b = entry("Saved bars", {});
+    const std::string now = barState();
+    auto add = [&](const std::string& name, const std::string& state) {
+      MenuItem m = entry(name, [this, state] { setBarState(state); });
+      m.check = true;
+      m.checked = state == now;
+      b.kids.push_back(std::move(m));
+    };
+    add("As it came", "");
+    for (auto& [name, state] : saved) add(name, state == "-" ? "" : state);
+    items.push_back(std::move(b));
   }
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;

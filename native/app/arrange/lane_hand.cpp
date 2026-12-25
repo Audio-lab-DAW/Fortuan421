@@ -1395,7 +1395,10 @@ void LaneHand::foldTrack(int ti) {
 }
 
 static const char* const kEnvKeys[] = {"vol", "pan", "cut", "res"};
-static float foldY(const SkRect& body, double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); }
+float LaneHand::foldY(const SkRect& body, double v) {  // on a low clip the line has nearly all of its height
+  const float in = std::clamp(body.height() * 0.1f, 1.f, 3.f);
+  return body.top() + in + float(1 - v) * (body.height() - 2 * in);
+}
 
 bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
   song::Song* S = fS->song();
@@ -1439,7 +1442,7 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
   song::Song* S = fS->song();
   const song::Track& t = S->tracks[ti];
   const song::Clip& k = t.clips[ci];
-  if (!fFoldOn || body.height() < 16 || body.width() < 6 || (fFold.empty() && k.env.empty())) return;
+  if (!fFoldOn || body.height() < 8 || body.width() < 6 || (fFold.empty() && k.env.empty())) return;
   const SkRect seen = c->getLocalClipBounds();
   const float xa = std::max(body.left(), seen.left() - 2), xb = std::min(body.right(), seen.right() + 2);
   if (xb <= xa) return;
@@ -1635,8 +1638,12 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
       line(rnd && fG == G::None ? shown(it->second, L.key) : it->second, 0, 0, 1e12, col, sel.empty() ? nullptr : &sel, !sel.empty());
     }
     else {  // no dots yet: a dashed line at the knob's own value
-      dashed(clipR.left(), clipR.right(), Y(fS->laneRest(L)));
-      textAt(c, x, "Draw here", xOf(std::max(b0, 0.0)) + 8, y + h / 2 + 4, 10, th.mut);
+      // the line begins where the song does, and leaves room for the words when it would run through them
+      const float a = std::max(0.f, xOf(0)), at = Y(fS->laneRest(L)), fs = std::clamp(h * 0.62f, 8.f, 10.f), tx = a + 8, tw = textW(x, "Draw here", fs), base = y + h / 2 + fs * 0.36f;
+      const bool cross = at > base - fs && at < base + fs * 0.35f;
+      if (cross) dashed(a, tx - 3, at);
+      dashed(cross ? tx + tw + 5 : a, fT->bounds().width(), at);
+      textAt(c, x, "Draw here", tx, base, fs, th.mut);
     }
   } else {
     auto lane = t.envP.find(L.key);

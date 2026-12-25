@@ -123,6 +123,7 @@ jobs:
           build/fortuan_native_mixer_test --only engine --out nui-out/mixer-engine --song nui-out/Fractals.421
           build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
           build/fortuan_native_bar_test --out nui-out/bar --song nui-out/Fractals.421
+          build/fortuan_native_move_test --out nui-out/move
           build/fortuan_native_metro_test --out nui-out/metro --song nui-out/Fractals.421   # the metronome's menu and tap tempo (24 Dec)
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
@@ -243,6 +244,7 @@ jobs:
           build/fortuan_native_clips_test --out nui-out/clips
           build/fortuan_native_early_test --out nui-out/early | tee early.txt
           build/fortuan_native_overview_test --out nui-out/overview --song nui-out/Fractals.421
+          build/fortuan_native_map_test --out nui-out/map --song nui-out/Fractals.421
           build/fortuan_native_even_test --out nui-out/even
       - name: Names full of special characters in every window (half a character ends the app on the Mac), random clicks
         run: |
@@ -483,6 +485,7 @@ jobs:
           build/Release/fortuan_native_clips_test.exe --out nui-out/clips || bad="$bad clips"
           build/Release/fortuan_native_early_test.exe --out nui-out/early || bad="$bad early"
           build/Release/fortuan_native_overview_test.exe --out nui-out/overview || bad="$bad overview"
+          build/Release/fortuan_native_map_test.exe --out nui-out/map || bad="$bad map"
           build/Release/fortuan_native_even_test.exe --out nui-out/even || bad="$bad even"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
@@ -528,6 +531,7 @@ jobs:
           bad=""
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab || bad="$bad mixer"
           build/Release/fortuan_native_bar_test.exe --out nui-out/bar || bad="$bad bar"
+          build/Release/fortuan_native_move_test.exe --out nui-out/move || bad="$bad move"
           build/Release/fortuan_native_metro_test.exe --out nui-out/metro || bad="$bad metro"
           build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab || bad="$bad loud"
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab || bad="$bad pianoroll"

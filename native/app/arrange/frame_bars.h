@@ -4,16 +4,13 @@
 //   - the bottom transport bar: logo, assistant, loop start/end, home/cycle/stop/play/record, capture, keyboard,
 //     tempo, metronome, BAR position, time, follow, Map, the Arrangement/Clips/Live switch, Dock, LATENCY, the native
 //     Mixer button and the native CPU meter (the page's #tr, with the parts Ilja kept from the native app)
-//   - the Map panel under it: stereo picture, spectrum, the song's wave, dBFS/LUFS levels, the song overview with its
-//     automation strip (the page's #mapw)
-// Look only: every control runs what the native app already does. Drawing rules (docs/perf/cpu-rules.md): no timers,
-// the pictures take the engine's meter lines (30 a second, only while they change), the overview is one SkPicture.
+//   - the Map under it: map_panel.h
+// Look only: every control runs what the native app already does. Drawing rules (docs/perf/cpu-rules.md): no timers.
 #pragma once
 #include <functional>
 #include <string>
 #include <vector>
 
-#include "arrange/map_wave.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -38,11 +35,20 @@ void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col);
 const Icon& chevronIcon();  // the small arrow of a button with a list
 
 // a button drawn in the page's look (its label child stays hidden; Button keeps clicks, keys, tips and on/off)
+struct BarPicture;
+// another picture the user chose for this button (arrange/bar_pics.h), null = its own
+struct BarLook {
+  const BarPicture* picture = nullptr;
+  float t = 0;  // seconds it has moved, 0 = it stands
+};
+bool drawWorn(SkCanvas* c, const BarLook& l, const SkRect& box, SkColor ink);  // false = there is none: the button draws its own
+
 class WebButton : public Button {
  public:
   enum Style { Seg, Lcd, Plain, Tab };
   WebButton(std::string text, const Icon* icon, std::function<void()> onClick = {});
   Style style = Seg;
+  BarLook worn;
   SkColor ink = 0xff8a8e99;       // icon / text colour
   SkColor onInk = 0;              // colour while on (0 = ink)
   SkColor litTop = 0, litBot = 0; // the face while on (0 = the page's blue)
@@ -61,6 +67,7 @@ class WebButton : public Button {
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
+  void drawPicture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const { picture(c, x, r, ink); }  // its picture somewhere else
   // takes part in the light engine: shines while on, catches the light of its neighbours. Off on the top bar, the tools over
   // the tracks and the bottom bar: flat faces only (Ilja, 22 and 23 Dec 2026)
   bool lit = false;
@@ -191,6 +198,7 @@ class ArrClock : public View {
  public:
   static constexpr float kBarW = 132, kTimeW = 146, kBetween = 5, kWide = kBarW + kBetween + kTimeW, kStack = 138, kTall = 32;
   ArrClock();
+  BarLook worn;  // the sign before the time
   void setStacked(bool on);
   bool stacked() const { return fStacked; }
   std::function<void()> onBar;  // a click on the BAR box
@@ -266,103 +274,6 @@ class MidiLights : public Button {
   bool fOn[2] = {false, false};
 };
 
-// One row of the Map's switches (Ilja, 23 Dec 2026): not to be seen until the pointer is on it or near it. It keeps its room
-// and the switches keep their state; only the look fades.
-class MapChips : public View {
- public:
-  void show(bool on);
-  bool shown() const { return fOn; }
-  // How clear its switches are drawn: kRest while the pointer is elsewhere (Ilja, 25 Dec 2026: "faint as to know that there
-  // are buttons there"), 1 near them. They mix it into their own colours: no see-through layer over a picture that moves.
-  static constexpr float kRest = 0.38f;
-  float strength() const { return fClear; }
-  static float of(const View* chip) { return static_cast<const MapChips*>(chip->parent())->fClear; }
-  void heldBy(View* menu) { fMenu = menu; }  // a drop-down of the row is open: the row stays until it closes
-  bool held() const { return fMenu && window() && window()->hasLayer(fMenu); }
-  bool tick(double now) override;
-  bool hitSelf(SkPoint) const override { return false; }
-
- private:
-  bool fOn = false;
-  float fClear = kRest;
-  double fAt = -1;
-  const View* fMenu = nullptr;
-};
-
-// The Spectrum's button in the Map's lower left corner (Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to
-// find and click"): quiet until the pointer is over the Map, blue while the spectrum is open. The whole corner takes the click.
-class MapCorner : public WebButton {
- public:
-  static constexpr float kW = 26, kTall = 20, kIn = 4;
-  MapCorner(const Icon* icon, std::function<void()> click);
-  void setClear(bool on) { if (on != fClear) { fClear = on; invalidate(); } }
-  void paint(SkCanvas* c, const Ctx& x) override;
-  std::string describe() const override { return "Spectrum in the Map"; }
-
- private:
-  bool fClear = false;
-};
-
-// the bottom Map panel (the page's #mapw)
-class ArrMapPanel : public View {
- public:
-  explicit ArrMapPanel(ArrangeScreen* s);
-  void master(const song::Meter& m);  // the master's meter lines (from the screen's meter step)
-  bool wantsScopes() const;           // the stereo picture and spectrum need the meter lines' frames
-  void songChanged();
-  void paint(SkCanvas* c, const Ctx& x) override;
-  void paintOver(SkCanvas* c, const Ctx& x) override;
-  // Ilja's pick MR1 (24 Dec 2026): the Map's whole edge towards the tracks sizes it. The edge lights up under the pointer,
-  // a drag far past the smallest height hides the Map, a double-click brings the normal height back. Its tab only clicks.
-  static constexpr float kEdge = 5;     // points of the edge that take the drag
-  static constexpr float kMinH = 60, kMaxH = 320, kNormalH = 110;
-  static constexpr float kLetGo = 40;   // this far past the smallest height: letting go hides it
-  bool onEdge(SkPoint p) const { return fAtTop ? p.y() > bounds().height() - kEdge : p.y() < kEdge; }
-  bool edgeLit() const { return fEdgeHot || fResize; }
-  bool hidesOnUp() const { return fResize && fWillHide; }
-  std::function<void()> onHideDrag;     // let go far past the smallest height
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return onEdge(p) || fResize ? Cursor::SizeV : Cursor::None; }
-  std::string hintAt(SkPoint p) const override { return fWillHide ? "Let go: hide the Map" : onEdge(p) || fResize ? "Drag: make the Map taller or lower · Far past the smallest: hide it · Double-click: normal height" : ""; }
-  bool pointer(const PointerEvent& e, SkPoint p) override;  // its edge towards the tracks
-  View* overviewPane() const { return fOvPane; }
-  MapCorner* specButton() const { return fCorner; }
-  bool heatStereo = true, gridStereo = true, numsStereo = true;
-  bool trackSpec = true, scrollSpec = false;  // task MWV: the selected tracks over the master; the scrolling picture instead of the line
-  MapWave* wave() const { return fWaveV; }
-  MapSpectrum* spectrum() const { return fSpecV; }
-  void playheadMoved();
-  void pointerAt(SkPoint p, bool inside);  // window points: shows the rows of switches the pointer is near, hides the others
-  void clearOfTab(float under);  // the Map's tab hangs this far into the Map from above: the wave's row stands under it
-  const std::vector<MapChips*>& chipRows() const { return fChips; }  // stereo, spectrum, wave
-  // the Map's switches and choices as text, kept with the app's settings
-  std::string state() const;
-  void applyState(const std::string& s);
-  std::function<void(const std::string&)> onState;
-  float panelHeight = 110;
-  void setPanelHeight(float h);
-  void setAtTop(bool on);  // above the tracks: the edge to drag is the lower one
-  std::function<void(float)> onHeight;  // after a drag
-
- private:
-  ArrangeScreen* fS;
-  View *fStereo = nullptr, *fSpec = nullptr, *fWave = nullptr, *fLevels = nullptr, *fOvPane = nullptr;
-  MeterView *fScope = nullptr, *fL = nullptr, *fR = nullptr;
-  HistoryView* fSpecH = nullptr;
-  MapWave* fWaveV = nullptr;
-  MapSpectrum* fSpecV = nullptr;
-  std::vector<MapChips*> fChips;
-  float fUnderTab = 0;
-  MapCorner* fCorner = nullptr;
-  View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
-  void sync(bool keep);
-  std::vector<MenuItem> placeItems(), styleItems();
-  void waveMenu(SkPoint at);
-  void specMenu(SkPoint at);
-  float fLufsM = -70, fLufsS = -70, fLufsI = -70, fCorr = 0, fPeakDb = -200;
-  bool fResize = false, fAtTop = false, fEdgeHot = false, fWillHide = false;
-  float fY0 = 0, fH0 = 0;
-  SkRect levelsRect() const;
-  friend class MapToggle;
-};
-
 }  // namespace fn::ui
+
+#include "arrange/map_panel.h"  // the Map: it builds on the buttons above

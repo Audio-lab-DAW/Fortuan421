@@ -45,7 +45,7 @@ Linux CI, where Skia and the embedded fonts make them stable. Screenshots of eve
 - A one-line text in a control is a `Label` with `oneLine()`: its box is rounded up to whole pixels, so it never wraps.
 - `view->fit(1)` on a row: when its children need more width than there is, the whole row is drawn smaller. `fit(2)` on a bar
   directly in the window's root: the bars together are drawn smaller when they would leave the main view under 130 points.
-  A window (layer) bigger than the screen is always drawn smaller as a whole, with the pill above it (`View::headRoom`) counted in. Give a pane that may shrink a `minWidth`.
+  A window (layer) bigger than the screen is always drawn smaller as a whole, with the title above it (`View::headRoom`) counted in. Give a pane that may shrink a `minWidth`.
 - `view->scrolls` (1 sideways, 2 up and down, 4 names may be shortened) tells the layout test what may leave its box.
 - `fortuan_native_layout_test --out DIR [--part controls|app|devices] [--only NAME] [--png 1]` opens every command's window,
   menu and device at three window sizes and 50 to 200 %, and fails on text that is cut, breaks, overlaps or is shortened.
@@ -65,30 +65,32 @@ cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `u
 `utf8::cut()` or `utf8::pop()`, never with `substr()` or `pop_back()`. `fortuan_native_names_test` opens every window with
 names full of special characters and fails when half a character is drawn.
 
-## The window pill (task WCN)
-One design language for every window (Ilja, 22 Dec 2026). `core/ui/win_tab.h`.
-- A pill 18 points high holds the window's name, the gear and the X. A window's own buttons (the Mixer's Level meters,
-  Cables) are a pill of their own beside it: `WinTab::addTool`.
-- Inside where there is room: `addWinTab(window, firstRow, name, close, ownMenuItems)` puts the pill in the upper right
-  corner, 4 points from the edges, and keeps its room free at the end of the window's first row.
-- Floating where there is none: `addFloatPill(window, name, close, ownMenuItems)` puts two pills above the upper edge,
-  the name at the left end and the buttons at the right end. They slide behind the window while the pointer is away and
-  come out when it is near the upper edge (a new window shows them for a moment first). The window keeps no room for them.
+## The window's title (task WCN)
+One design language for every window (Ilja, 22 Dec 2026); flat, without pills, since 25 Dec 2026 (Ilja's picks WI5, WO3, WH0).
+`core/ui/win_tab.h`.
+- Inside, where the window's first row has room: `addWinTab(window, firstRow, name, close, ownMenuItems)`. The name is the
+  first thing in that row, in quiet grey (`WinTab::lead`); the X stands at the row's right end in line with it, 4 points from the
+  window's edge, and the row keeps its room free. The gear beside the X shows only while the pointer is over the window or its
+  menu is open; its room stays, so nothing moves. The window's own buttons (`WinTab::addTool`) stand before the gear.
+- In the line, where there is no such row: `addFloatPill(window, name, close, ownMenuItems)`. Pieces 18 points high (the name
+  left, the buttons right) are centred on the window's upper line, on the window's own ground (`WinTab::ground` where that is
+  not the theme's panel), and interrupt it. They hang 9 points into the window, so it needs that much padding on top. They
+  fade while the pointer is away and come back when it is near the upper edge (a new window shows them for a moment
+  first). `aboveLine()`: they stand on the line instead (a plug-in fills its window).
+- While on, a word has an accent line under it, a sign a filled accent square with the theme's control corner.
 - Every window has the same corner on all four sides: the theme's `radiusW`, read with `windowCorner()` or
-  `WinTab::corner()`. It is the pill's curve (`kWindowCorner`, 13 = half the pill + its inset) unless the theme names
-  another (key `lkCornerW`; the flat look has 4, and the pill stays round). `addWinTab` and `addFloatPill` set it: a Box
-  given `kWindowCorner` follows the theme by itself; a window drawn by hand asks `windowCorner()` when it paints, never
-  the constant.
-- A window narrower than its floating pills: `WinTab::fit` (by itself in every layout) shortens the name; tools with a step
+  `WinTab::corner()`. `addWinTab` and `addFloatPill` set it: a Box given `kWindowCorner` follows the theme by itself; a
+  window drawn by hand asks `windowCorner()` when it paints, never the constant.
+- A window narrower than its title: `WinTab::fit` (by itself in every layout) shortens the name; tools with a step
   (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The gear and the X always stay. The Mixer is the example.
-- The gear, and a right-click on a pill, open the window's menu: its own entries, then "Back to its first place",
+- The gear, and a right-click on the title, open the window's menu: its own entries, then "Back to its first place",
   "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`.
-- Moving: a press no control uses moves the window (every empty place), a pill does, and so do the 6 points around the
+- Moving: a press no control uses moves the window (every empty place), the title does, and so do the 6 points around the
   window (`Window::ringLayer`). The Mixer is not a layer and does the same itself (`MixerPanel::pointer`, `hitPad`).
-- Questions and notices with their own answer buttons have no pill (`View::question`).
+- Questions and notices with their own answer buttons have no title (`View::question`).
 - A new window needs one of the two calls and its command in the list of `tests/wintab_test.cpp`
-  (`fortuan_native_wintab_test --scan 1` finds windows without a pill).
-- CPU: the pill animates only while it slides (`animate()`), wakes once to hide, and has no timer of its own.
+  (`fortuan_native_wintab_test --scan 1` finds windows without one).
+- CPU: it animates only while it or the gear fades (`animate()`), wakes once to hide, and has no timer of its own.
 
 ## Glass windows (Ilja, 25 Dec 2026)
 

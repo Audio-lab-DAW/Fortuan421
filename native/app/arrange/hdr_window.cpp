@@ -202,7 +202,7 @@ int HdrWindow::partAt(SkPoint p) const {
 std::vector<HdrWindow::Btn> HdrWindow::buttons() const {
   std::vector<Btn> v;
   const HdrLayout L = fS->hdrEdited(fCompact);
-  v.push_back({Per, SkRect::MakeXYWH(kPad, 6, 88, 22), "Per track", fS->hdrPerTrack});
+  v.push_back({Per, SkRect::MakeXYWH(kPad + 92, 6, 88, 22), "Per track", fS->hdrPerTrack});
   const song::Song* S = fS->song();
   if (fS->hdrPerTrack && usable() && S && S->tracks[fS->selTrack].hczd.isObj()) v.push_back({SameAsAll, SkRect::MakeXYWH(kW - kPad - 122, kTitle + 2, 122, 20), "Same as all tracks"});
   const float t = yTabs();

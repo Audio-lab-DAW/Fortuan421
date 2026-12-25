@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/map_panel.h"
 #include "arrange/song_overview.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
@@ -112,9 +113,9 @@ int main(int argc, char** argv) {
   check(P.text("arrange.snap") == "off", "Snap off");
   R.run("snap.toggle");
   check(P.text("arrange.snap") == "1/32", "Snap back on at the last step");
-  const bool ov = A->overview() && !A->overview()->hidden();
+  const bool ov = A->mapPanel()->shows('O');
   R.run("view.mapOverview");
-  check(A->overview() && A->overview()->hidden() == ov, "The song picture in the Map hides / shows");
+  check(A->mapPanel()->shows('O') != ov, "The song picture in the Map hides / shows");
   R.run("view.mapOverview");
   R.run("view.overview");
   check(A->songOverview()->isOpen(), "Song overview opens");

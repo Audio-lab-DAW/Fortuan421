@@ -610,7 +610,7 @@ class ChainGap : public ui::View {
   bool joined = false;  // inside a group: the devices beside it hang together
 };
 // The gap as a place to add a device (Ilja, 23 Dec 2026): at rest a small "+" floats in it. When the pointer rests near the
-// seam the devices glide apart, to both sides, and a slim card with a faint "New effect" grows out of it; a click opens the
+// seam the devices glide apart, to both sides, and a slim card "+ Add effect" grows out of it; a click opens the
 // browser for this place. A device in the hand opens it further: the slot it lands in.
 class ChainPlus : public ui::View {
  public:
@@ -640,7 +640,7 @@ class ChainPlus : public ui::View {
   void slide(double t);
   void put(float extra);
   void kinds();
-  // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: New effect, Plug-in
+  // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: Effect, Plug-in
   int part(float y) const { return fBoth && fOpen && y > bounds().centerY() ? 1 : 0; }
   int fPart = 0, fHeldPart = 0;
   bool fBoth = false;
@@ -653,18 +653,27 @@ class ChainPlus : public ui::View {
   std::string fBefore;
 };
 inline bool sketches = true;  // Settings > Look > Sketch drawings
+// The strip after the last device: "+ Add effect", as slim as a device's side, with a drawing over the words (Ilja, 25 Dec
+// 2026). Always one button; the places between devices have two when there are plug-ins, and never a drawing.
 class AddSlot : public ui::View {
  public:
-  explicit AddSlot(std::function<void()> click);
+  static constexpr float kWide = 36;
+  explicit AddSlot(DeviceHost* host);
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  ui::Button* button() const { return fBtn; }
-  void setSketch(int kind);  // which drawing stands behind the button (devices/add_sketch.h)
-  int sketch() const { return fKind; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  void wake(double now) override;
+  bool tick(double now) override;
+  void stilled() override;
+  std::string describe() const override { return "\xEF\xBC\x8B Add effect"; }
+  SkRect drawing() const;  // where the drawing stands, local points; empty while the drawings are off
  private:
-  ui::Button* fBtn;
-  int fKind = 0;
-  SkPath fPath;   // the drawing for fFor, built once
-  SkRect fFor = SkRect::MakeEmpty();
+  DeviceHost* fHost;
+  bool fDown = false, fGo = false;
+  ui::Tween fMove;    // the drawing lights up from the words outwards while the pointer is on the strip
+  float fGlow = 0;
+  mutable SkPath fPath;  // built once per room
+  mutable float fRoom = -1;
 };
 
 // stands in the chain for a device that shows in its own window
@@ -750,6 +759,7 @@ class DeviceChain : public ui::View {
   bool showTrackTabs = false;
   struct Spot { std::string id; bool inst; const View* v; bool note = false; };
   const std::vector<Spot>& spots() const { return fSpots; }  // every device in the chain, in order (plug-ins and pinned ones too)
+  View* addSlot() const { return fRow->children().empty() ? nullptr : fRow->children().back().get(); }  // "+ Add effect", after the last device
   View* lead() const { return fLead; }    // the start of the row: the track's strip, scrolls along
   // a device in the hand: the gap it is over (-1 = none), whether this kind may land there, the gap that opens for it
   void setFirst(ChainPlus* p);  // the gap before the first device (it stands in lead())
