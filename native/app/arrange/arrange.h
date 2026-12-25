@@ -35,6 +35,7 @@
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
 #include "arrange/snap.h"
+#include "song/live_log.h"
 #include "song/live_play.h"
 #include "song/arrange_range.h"
 #include "song/engine.h"
@@ -1045,7 +1046,9 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher& launcher() { return fLaunch; }
   song::LivePlay& livePlay() { return fPartPlay; }    // Live: the parts of the song (song/live_play.h)
   std::function<void()> onParts;                      // which part plays, waits or is held changed
-  struct LiveRec { bool take = false, layers = false; double seconds = 0; int layerCount = 0; } liveRec;  // recording in Live, as the row of parts shows it
+  std::function<void()> onSongLeaves;                 // another song is about to take this one's place
+  struct LiveRec { bool take = false, layers = false; double seconds = 0; int layerCount = 0; } liveRec;  // recording in Live (files/live_rec.cpp keeps it); onParts when it changes
+  song::LiveLogger liveLog;                           // what Live plays, written down while it plays (song/live_log.h)
   // ---- Live on the screen (live_screen.cpp, live_row.h)
   LiveRow* liveRow() const { return fLiveRow; }
   LiveCell* liveCell() const { return fLiveCell; }

@@ -726,6 +726,7 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
 
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
+  if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
   if (fSong) fSong->hearClip.clear();
@@ -765,6 +766,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fPartsAuto.span = [this](int t, double& a, double& b) { return liveSpanOf(t, a, b); };
   fFillPart = fHandsOf = fPartSent = "";
   if (mapping() >= 0) mapPartHand(-1, -1);
+  liveLog.clear();
   fPartPlay.start = [this](double b) { play(b); };
   fPartPlay.stop = [this] { stop(); };
   fPartPlay.reload = [this] { reloadEngine(); };
@@ -1144,6 +1146,7 @@ void ArrangeScreen::play(double beat) {
   const bool was = playing();
   if (fSong->liveOn && beat >= fSong->liveBeats()) beat = 0;
   beat = fPartPlay.playFrom(beat);
+  if (fPartPlay.on()) { if (was) liveLog.jumped(beat); else liveLog.started(beat); }
   syncLiveTracks();
   if (!was && fMode == Mode::Clips) clipOnly();   // the song's own clips stay quiet
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
@@ -1240,7 +1243,7 @@ void ArrangeScreen::locate(double b) {
     phFx.jumpT = window()->now();
     phKick();
   }
-  if (playing()) { fCursor = fPartPlay.playFrom(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
+  if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
   if (!playing()) { mixFollows(); sendSectionMix(); }
@@ -1503,7 +1506,7 @@ bool ArrangeScreen::tick(double now) {
   if (fMixPush) mixFollows();
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
-    if (pl) fPartPlay.update(); else if (fPartPlay.transport && !fStarting) { fPartPlay.transport = false; fPartPlay.stopped(); }
+    if (pl) { fPartPlay.update(); liveLog.follow(*fSong, fPartPlay, fSong->dragging()); } else if (fPartPlay.transport && !fStarting) { fPartPlay.transport = false; fPartPlay.stopped(); }
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
     else if (fFresh) {   // the engine's first answers after Play can still be the place where it stopped before
       if (fFreshAt < 0) fFreshAt = now;

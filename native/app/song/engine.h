@@ -442,6 +442,8 @@ class Engine {
   // the system's microphone permission: 1 allowed, 0 not asked yet (ask = the system asks now), -1 refused
   virtual int microphone(bool ask) { (void)ask; return 1; }
   std::string recordInput;   // task NGP8: the input recordStart records from ("" = the default, "computer" = the computer's sound)
+  // the takes as far as they are on the disk now, while the recording goes on: the same answer as recordStop's
+  virtual void recordNow(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }

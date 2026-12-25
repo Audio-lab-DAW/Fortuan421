@@ -408,7 +408,7 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
-  fArr->onSettle = [this] { fFreeze->look(); };
+  fArr->onSettle = [this] { fFreeze->look(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
