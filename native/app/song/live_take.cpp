@@ -480,8 +480,15 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
   // ---- the controls: lanes as they ran, what the parts bring along, what was turned by hand
   std::set<std::string> pids;
   std::map<std::string, std::vector<const LiveLog::Turn*>> turns;
-  for (const auto& q : log.turns) if (q.t >= t0 - 1e-6 && q.t <= t1 && pids.insert(q.pid).second) turns[q.pid];
-  for (const auto& q : log.turns) if (q.t >= t0 - 1e-6 && q.t <= t1) turns[q.pid].push_back(&q);
+  std::map<std::string, LiveLog::Turn> before;  // in the hand already when the take begins
+  for (const auto& q : log.turns) {
+    if (q.t > t1) break;
+    if (q.t < t0 - 1e-6) { before[q.pid] = q; continue; }
+    pids.insert(q.pid);
+    auto& L = turns[q.pid];
+    if (auto b = before.find(q.pid); L.empty() && b != before.end() && b->second.run == q.run) { b->second.t = t0; L.push_back(&b->second); }
+    L.push_back(&q);
+  }
   for (size_t k = 0; k < plain; ++k) {
     const Value PA = st[k].root.get("pauto");
     if (const fm::ObjRep* o = PA.obj()) for (uint32_t i = 0; i < o->size(); ++i) if (o->valAt(i).size()) pids.insert(std::string(fm::Keys::get().text(o->keyAt(i))));
@@ -634,7 +641,9 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     bool rnd = false;
     for (const Pt& x : lane) { lo = std::min(lo, x.v); hi = std::max(hi, x.v); rnd = rnd || x.r > 0; }
     if (!rnd && hi - lo < 1e-5 && knob && std::fabs(knob.base() - lo) < 1e-5) continue;  // it never moved
-    PA = fm::objWith(PA, K(pid.c_str()), pointsValue(lane));
+    std::vector<Value> dots = items(pointsValue(lane));  // it keeps four digits; a filter that stood still would be a hair beside its place
+    if (dots.size() == lane.size()) for (size_t i = 0; i < dots.size(); ++i) dots[i] = with(dots[i], "v", N(std::round(std::clamp(lane[i].v, 0.0, 1.0) * 1e9) / 1e9));
+    PA = fm::objWith(PA, K(pid.c_str()), fm::makeArr(std::move(dots)));
     if (knob && !PL.find(K(pid.c_str()))) {
       const std::string own = text(lastT.at((size_t)knob.ti).get("name"));
       PL = with(PL, pid.c_str(), Str(own + " \xC2\xB7 " + knob.name()));
