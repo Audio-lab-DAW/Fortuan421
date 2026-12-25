@@ -586,6 +586,29 @@ MOVERS = {
  ],
 }
 
+# After round 35: variations of the effects rated great on drums, in Black Hole, Filter, Fractal and Lattice
+DRUMS = {
+ 'filter2': [
+  ('m-growl-mid', 'Low-pass|Ladder on the edge, middle', dict(model='ladder', mode='lp', freq=420, res=92, drive=60, mix=100, out=-3)),
+  ('m-ladder-hp-edge', 'Other shapes|Ladder high-pass on the edge', dict(model='ladder', mode='hp', freq=300, res=92, drive=55, mix=100, out=-4)),
+ ],
+ 'crk': [
+  ('m-gate-332', 'Trance gate|Gate on a 3-3-2 rhythm', dict(ns=8, l1=100, l2=70, l3=0, l4=100, l5=70, l6=0, l7=100, l8=45, len=60, shp=25, sm=1, rl=0, rt=0)),
+  ('m-gate-push', 'Trance gate|Gate that skips and pushes', dict(ns=8, l1=100, l2=0, l3=65, l4=100, l5=0, l6=80, l7=100, l8=100, len=48, shp=20, sm=1, sw=0, rl=0, rt=0)),
+  ('m-gate-tight', 'Trance gate|Swung gate, very short', dict(ns=4, l1=100, l2=55, l3=85, l4=65, len=26, shp=35, sm=2.5, sw=62, rl=0, rt=0)),
+ ],
+ 'latt': [
+  ('m-loose-low', 'Rattles|Loose floor plate', dict(gshape='Rectangle 2:1', knote='F1', loss=.7, hiloss=45, rtype='Loose plate', rattle=75, gap=30, stiff=45, mix=45, gain=-2)),
+  ('m-chain-tight', 'Rattles|Short chain on a skin', dict(gshape='Circle', knote='G2', loss=.35, hiloss=30, rtype='Chain', rattle=85, gap=15, stiff=15, mix=50, gain=-1)),
+  ('m-metal-short', 'Plates|Metal room, short', dict(edge='Free', grid='16x16', gshape='Rectangle 2:1', knote='D2', loss=.6, hiloss=25, stiff=80, mix=40, gain=-4)),
+ ],
+ 'bhole': [
+  ('m-chop-triplet', 'Rhythm|Triplet chop with ringing attacks', dict(trig='Grid', gsync='Triplet', gnote='1/8', glow=65, hor=90, mass=110, orbits=3, pfade=5, pgap=35, level=-1)),
+  ('m-chop-drop', 'Rhythm|Dotted chop that drops an octave', dict(trig='Grid', gsync='Dotted', gnote='1/8', hor=170, mass=115, shift=12, dim=60, dilate=40, plunge=85, smear=0, turb=0)),
+  ('m-ghost-dotted', 'Ghost|Dark ghost, dotted, wide', dict(place='Hawking', hawk=-2, hdnote='1/8', hdsync='Dotted', hor=110, mass=95, htemp=25, sp=70, exp=70, hi=-9, swid=160, level=-2.5)),
+ ],
+}
+
 # Resonant Matter made no sound as an effect before 1.853, so its older presets had no Level yet: at 0 dB a chord drives the body far
 # into its limiter. {type: {preset: {what it lacks}}}, only added where the preset has no such setting
 LACKS = {'rmat': {'default': dict(lv=-13.5), 'drumlooptobell': dict(lv=-11.5), 'Drum Loop to Bell': dict(lv=-11.5)}}
@@ -598,7 +621,7 @@ def main():
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     added = filled = 0
     for d in cat['fx']:
-        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], []) + MOVERS.get(d['type'], [])
+        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], []) + MOVERS.get(d['type'], []) + DRUMS.get(d['type'], [])
         if not more:
             continue
         have = {p['id'] for p in d['presets']}
