@@ -392,6 +392,23 @@ double modCycles(const Value& m, double beat, const PartAt* part) {
   return per > 0 ? beat / per : -1;
 }
 
+std::string pressureKnob(const Value& tracks, int track) {
+  const Value inst = tracks.at((size_t)track).get("inst");
+  const std::string ty = text(inst.get("preset"));
+  if (ty.empty() || dev::songPlug(inst).isObj() || ty == "vst3" || ty == "drums" || ty == "pno") return "";  // a plug-in hears the pressure itself, a piano can't be pressed on
+  std::vector<std::string> want;
+  if (ty == "fila" || ty == "rmat" || ty == "latt") {
+    const std::string x = text(inst.get("exc"));
+    want = {x == "Bow" || x == "Breath" ? "bpres" : "bright", "hard"};
+  } else if (ty == "acen") want = {"charge"};
+  else if (ty == "growl") want = {"mouth"};
+  else if (ty == "vxsyn" || ty == "cortex") want = {"vib"};
+  else want = {"cutoff", "cut", "fc", "bright", "tone", "ei", "mtilt", "hard"};
+  const std::vector<Knob> all = knobsOf(tracks, track);
+  for (const std::string& w : want) for (const Knob& k : all) if (k.pid.rfind("i:", 0) == 0 && k.key == w) return k.pid;
+  return "";
+}
+
 // Is it played as a kit, 16 pads and steps? Fortuan's own kits are; a plug-in or an empty track when its name says so. Whole words:
 // "Instrument" has "rum" in it.
 bool playsAsKit(const std::string& preset, const std::string& name) {
@@ -430,7 +447,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       }
       const double d = depthOf(R.at(r)) * num(p, "amt", 1);
       double a = -1, b = 1;
-      if (ty == "env") a = 0;
+      if (ty == "env" || ty == "prs") a = 0;
       else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
       else if (ty == "vmap") a = vmOut(m, r).at == al::vmap::DIST || vmOut(m, r).at == al::vmap::SPEED ? 0 : -1;
       else if (ty == "sigil") a = sgOut(m, r).at == al::sigil::DIST ? 0 : -1;
@@ -481,7 +498,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         from = part ? part->a : 0;
         if (per <= 0) per = ty == "lfo" && num(p, "syn", 1) == 0 ? (bps > 0 ? bps / std::max(0.001, num(p, "hz", 1)) : 0) : part && part->len > 0 ? part->len : 4;
       }
-      if (ty == "env" || ty == "side") { known = drawn = false; continue; }  // they follow the sound: only the engine knows
+      if (ty == "env" || ty == "side" || ty == "prs") { known = drawn = false; continue; }  // they follow the sound and the hands: only the engine knows
       const bool exact = per > 0 && (mine || (int)num(p, "rt", 0) == 0);
       const double hz = std::max(0.001, num(p, "hz", 1));
       if (!exact) known = false;
@@ -609,6 +626,10 @@ struct ModText {
     } else if (ty == "side") {
       e += "\"side\"";
       n("th", num(p, "th", -40)); n("at", num(p, "at", 5)); n("rl", num(p, "rl", 120)); n("inv", num(p, "inv", 1) != 0 ? 1 : 0);
+    } else if (ty == "prs") {  // the old app's feel: 0 as the Settings said (even), 1 soft, 2 even, 3 firm
+      e += "\"press\"";
+      const int feel = std::clamp((int)num(p, "cv", 2), 0, 3);
+      n("sh", feel ? feel - 1 : 1); n("rl", num(p, "sm", 30));
     } else if (ty == "vmap") {
       if (r >= kVmOutputs) return "";
       e += "\"vmap\"";

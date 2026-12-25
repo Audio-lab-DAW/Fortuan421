@@ -149,3 +149,10 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **The Push window** has four pages, Arpeggiator, Scales, Chords and Chord Match, which follow the Push and switch it (`Push1::showTab`).
   Pull or scroll on the drawn display to turn the knob above it.
 - Closing the Mixer in the app takes the Push out of its Mixer mode.
+- **Pressure as a modulator** (`{type: "prs", p: {cv, sm, amt}}`, as in the old app's songs): how hard a pad or key of the track is
+  pressed moves any knob. Feel Soft / Even / Firm (`cv` 1 to 3), Smooth, Amount. The engine's source 13 (`ModGraph::PRESS`) reads the
+  track's live pressure itself, so nothing waits for the screen; a track with one gets no vibrato from its pads on top.
+- The first firm press (over 20 %) on an instrument adds one on the knob that suits it (`song::pressureKnob`: the filter, Growl's mouth,
+  a bow's pressure ...), one undo step, once per track (`przNo` in the track). None for plug-ins, the piano and drum kits.
+- All notes of a track share one pressure: the hardest pad counts. Pressure is not recorded into clips.
+- Checks: ctl_test, knobs_test, `tools/native-lab/nb_press_check.py` (the engine, played live).
