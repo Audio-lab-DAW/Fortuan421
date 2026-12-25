@@ -139,7 +139,7 @@ static bool isCount(const ParamDef& p) {
                                                 "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
                                                 "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave", "Birds", "Flock",
-                                                "Branches"};  // group Ringing and feedback: Ceiba
+                                                "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
   auto whole = [](double x) { return x == std::floor(x); };
   static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus
   return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
