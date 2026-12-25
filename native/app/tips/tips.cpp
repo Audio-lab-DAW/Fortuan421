@@ -517,7 +517,7 @@ const std::vector<Tip>& all() {
       // ---- modulators
       {"mod.onMod", "Modulators", "Let one modulator move another", "Click Map on a modulator, then a dial of another one: from now on it moves that dial.",
        {{0, Key::Unknown, "click Map, then a dial"}}, kDevices, [](Screen& A) { openModulators(A, {"lfo", "lfo"}); },
-       [](Act& a) { a.wait(0.5).click(control("modulator LFO 2", "Map")).wait(0.4).click(modDial("amt")).wait(0.2).to(moved(-20, 70), 0.5).wait(1.2); }  // away from the dial: its ring shows how far it moves,
+       [](Act& a) { a.wait(0.5).click(control("modulator LFO 2", "Map")).wait(0.4).click(modDial("amt")).wait(0.2).to(moved(-20, 70), 0.5).wait(1.2); },
        [](Screen& A) { const fm::Value r = modOf(A, 1).get("routes"); return r.size() == 1 && r.at(0).get("pid").str().find("tips-m1:amt") != std::string_view::npos; }},
       {"mod.sigilDraw", "Modulators", "Draw a shape for a modulator", "Sigil, Shape, Draw: the line you draw is the way its dot travels. Drag a point to move it.",
        {{0, Key::Unknown, "draw a line in Sigil's picture"}}, kDevices, [](Screen& A) { openModulators(A, {"sigil"}); },
