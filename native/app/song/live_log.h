@@ -2,6 +2,7 @@
 // "Recording"). One look a frame, taken with the look LivePlay takes anyway. Times are ticks: beats since Live runs, on the
 // engine's straight line, which no jump and no round interrupts. song/live_take.h makes a song of it.
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,7 @@ struct LiveLog {
     std::string pid;
     double t = 0, v = 0;
     int run = 0;          // one press to its release
+    bool back = false;    // let go, and the control goes back to where the song has it (the Fill)
   };
 
   std::vector<Stretch> main;
@@ -58,7 +60,7 @@ class LiveLogger {
   void jumped(double beat);                           // a click somewhere else while it plays
   // every frame while Live plays, after LivePlay::update(). busy: something is being dragged, the song is not looked at
   void follow(const Song& s, const LivePlay& p, bool busy);
-  void turned(const std::string& pid, double v, int phase);  // 0 press, 1 move, 2 release, 3 a single step
+  void turned(const std::string& pid, double v, int phase);  // 0 press, 1 move, 2 release, 3 a single step, 4 release and back to the song's own value
   void layer(const fm::Value& root, const std::string& track, double from);  // a layer was written that was heard from this tick on
 
  private:
@@ -66,7 +68,7 @@ class LiveLogger {
   double fJump = -1;        // the beat of a jump the engine has not come to yet
   bool fNew = true;
   int fRun = 0;
-  std::string fPid;
+  std::map<std::string, std::pair<int, double>> fHands;  // what is in a hand now (a macro moves several): its run, its place
   double fLast = 0;
 };
 

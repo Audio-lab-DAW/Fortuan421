@@ -52,7 +52,7 @@ void LiveLogger::clear() {
   log = {};
   fNew = true;
   fStart = fJump = -1;
-  fPid.clear();
+  fHands.clear();
 }
 
 void LiveLogger::started(double beat) {
@@ -139,9 +139,16 @@ void LiveLogger::follow(const Song& s, const LivePlay& p, bool busy) {
 
 void LiveLogger::turned(const std::string& pid, double v, int phase) {
   if (fNew || log.empty() || log.turns.size() >= kMost) return;
-  if (phase == 0 || phase == 3 || pid != fPid) { ++fRun; fPid = pid; }
-  log.turns.push_back({pid, fLast, v, fRun});
-  if (phase == 2 || phase == 3) fPid.clear();
+  auto h = fHands.find(pid);
+  if (phase == 4) {
+    if (h == fHands.end()) return;
+    log.turns.push_back({pid, fLast, h->second.second, h->second.first, true});
+  } else {
+    if (phase == 0 || phase == 3 || h == fHands.end()) h = fHands.insert_or_assign(pid, std::pair<int, double>(++fRun, v)).first;
+    h->second.second = v;
+    log.turns.push_back({pid, fLast, v, h->second.first});
+  }
+  if (phase >= 2) fHands.erase(h);
 }
 
 void LiveLogger::layer(const fm::Value& root, const std::string& track, double from) {

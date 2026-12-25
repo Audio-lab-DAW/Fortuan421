@@ -264,6 +264,33 @@ void takes() {
     const auto& p = T.pauto["t:t1:vol"];
     check(eq(laneAt(p, 5), 0.25, 0.01) && laneAt(p, 2) > 0.4 && laneAt(p, 9.5) > 0.4, "a part's own fader is a step there and back: " + n3(laneAt(p, 2)) + " " + n3(laneAt(p, 5)) + " " + n3(laneAt(p, 9.5)));
   }
+  {  // two knobs of a macro at once, held still for a while; the Fill, let go by the next part; an XY pad
+    Clock c;
+    c.S.setPartValue(at(c.S, "B"), "xy", parse("[{\"n\":\"\",\"v\":0.5,\"to\":[{\"id\":\"t:t1:pan\",\"a\":0.2,\"b\":0.4}]},{\"n\":\"\",\"v\":0,\"to\":[]}]"), "Map");
+    c.L.refresh();
+    c.L.launch(c.id("A"), 0);
+    c.run(2);
+    for (int i = 0; i <= 10; ++i) for (const char* k : {"t:t1:vol", "t:t2:vol"}) { c.G.turned(k, 0.7 - 0.04 * i, i ? 1 : 0); if (k[3] == '2') c.run(0.1); }
+    c.run(2);  // still in the hand
+    c.S.setTrackValue(0, "vol", 0.1, false);
+    c.S.setTrackValue(1, "vol", 0.1, false);
+    c.run(0.05);
+    c.G.turned("t:t1:vol", 0.3, 2);
+    c.G.turned("t:t2:vol", 0.3, 2);
+    c.run(0.5);
+    c.G.turned("t:t2:pan", 0.9, 0);  // the Fill
+    c.L.launch(c.id("B"), c.beat);
+    c.to("B");
+    c.G.turned("t:t2:pan", 0, 4);
+    c.run(3);
+    song::Song T;
+    opened(T, c.take());
+    const auto &a = T.pauto["t:t1:vol"], &b = T.pauto["t:t2:vol"], &f = T.pauto["t:t2:pan"], &x = T.pauto["t:t1:pan"];
+    check(eq(laneAt(a, 2.5), 0.5, 0.03) && eq(laneAt(b, 2.5), 0.5, 0.03) && eq(laneAt(a, 4.5), 0.3, 0.02) && a.size() < 12 && b.size() < 12, "two knobs turned at once are two lines: " + n3(laneAt(a, 2.5)) + " " + n3(laneAt(b, 2.5)) + " " + n3(laneAt(a, 4.5)) + ", " + std::to_string(a.size()) + " dots");
+    const double seam = T.sections.size() > 1 ? T.sections[1].start : 0;
+    check(eq(laneAt(f, seam - 0.05), 0.9, 0.01) && eq(laneAt(f, seam + 0.01), 0.5, 0.01), "the Fill holds its knobs up to the next part, there they go back: " + n3(seam) + " " + n3(laneAt(f, seam - 0.05)) + " " + n3(laneAt(f, seam + 0.01)));
+    check(eq(laneAt(x, seam - 0.1), 0.5, 0.01) && eq(laneAt(x, seam + 1), 0.3, 0.01), "an XY pad's knobs stand where the part puts them: " + n3(laneAt(x, seam + 1)));
+  }
   {  // a lane that runs along, a slower stretch, 3/4 in B
     Clock c(",\"tempo\":[{\"b\":8,\"bpm\":80},{\"b\":12,\"bpm\":120}],\"sigs\":[{\"b\":4,\"n\":3,\"d\":4},{\"b\":10,\"n\":4,\"d\":4}],\"pauto\":{\"t:t1:vol\":[{\"b\":0,\"v\":0.2},{\"b\":4,\"v\":0.6},{\"b\":12,\"v\":0.8}]}");
     // (the test clock knows no tempo changes inside a part, so what the engine's clock would have told is written by hand)
