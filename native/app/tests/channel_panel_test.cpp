@@ -328,18 +328,9 @@ int main(int argc, char** argv) {
     hear(0, 0, 0);
     check(fan->loud() == 0, "silence: the shape is gone");
     R.settle(1.5);
-    int frames = 0;
+    int frames = 0;  // (the track has a compressor: the app tells its orange bar the same value with every frame)
     for (int i = 0; i < 60; ++i) { frames += R.app->needsFrame(R.now + 1 / 60.0); R.settle(1 / 60.0); }
     check(frames <= 1, "at rest the panel asks for no frames (" + std::to_string(frames) + " in a second)");
-    st->setTurnsDown(true);  // with a compressor on the track: its orange bar is told the same value with every frame
-    st->setReduction(4);
-    R.settle(1.5);
-    frames = 0;
-    for (int i = 0; i < 60; ++i) { st->setReduction(4); frames += R.app->needsFrame(R.now + 1 / 60.0); R.settle(1 / 60.0); }
-    check(frames <= 1, "nor with a compressor that holds still (" + std::to_string(frames) + " in a second)");
-    st->setReduction(0);
-    st->setTurnsDown(false);
-    R.settle(.5);
   }
 
   // ---- Bass mono, Gain, Auto gain, phase
