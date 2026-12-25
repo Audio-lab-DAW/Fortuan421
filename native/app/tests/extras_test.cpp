@@ -2748,10 +2748,10 @@ int main(int argc, char** argv) {
     // ---- track effects on / off: each device keeps its own switch
     a.app->arrangement()->selectTrack(0);
     a.settle();
-    a.part(dev::TrackStrip::FxOn);
+    a.part(dev::TrackStrip::Dry);
     Value t = a.song()->value().get("tracks").at(0);
     check(fm::scene::truthy(t.get("fxByp")) && a.fx(0).at(0).get("on").boolean() && !a.fx(0).at(1).get("on").boolean(), "FX off: the track skips its effects, every device keeps its own switch");
-    a.part(dev::TrackStrip::FxOn);
+    a.part(dev::TrackStrip::A);
     t = a.song()->value().get("tracks").at(0);
     check(!fm::scene::truthy(t.get("fxByp")) && a.fx(0).at(0).get("on").boolean() && !a.fx(0).at(1).get("on").boolean(), "FX on again: the device that was off stays off");
 

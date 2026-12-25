@@ -262,6 +262,7 @@ class Engine {
     std::vector<std::pair<std::string, double>> fx;
   };
   virtual bool trackLoads(std::map<std::string, TrackLoad>& out) { (void)out; return false; }
+  virtual int blockFrames() { return 0; }     // samples the sound card takes at once (0 = it has not played yet)
   virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
   // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.

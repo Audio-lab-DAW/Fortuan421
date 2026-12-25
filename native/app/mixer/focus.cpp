@@ -1006,7 +1006,7 @@ void MixerPanel::effectMenu(int track, int slot, SkPoint at) {
   if (MixerStrip* s = track < 0 ? fMaster : track < (int)fStrips.size() ? fStrips[(size_t)track] : nullptr) s->fxMenu(slot, at);
 }
 void MixerPanel::outputMenu(int track, SkPoint at) {
-  if (track >= 0 && track < (int)fStrips.size()) fStrips[(size_t)track]->outMenu(&at);
+  if (std::vector<MenuItem> items = outputItems(track); !items.empty() && window()) lastLayer = openMenu(*window(), std::move(items), at);
 }
 
 void MixerPanel::sendMenu(int track, const std::string& ret, SkPoint at) {

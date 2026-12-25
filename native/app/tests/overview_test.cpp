@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
     app.pointer({PointerEvent::Down, p.x(), p.y(), button, clicks, mods});
     app.pointer({PointerEvent::Up, p.x(), p.y(), button, clicks, mods});
   };
+  auto m0 = [&] { return at(A->timeline(), {500, 200}); };
   auto esc = [&] { app.key({true, false, Key::Escape, 0}); };
 
   // how much two frames differ, 0..255 a pixel
@@ -150,6 +151,8 @@ int main(int argc, char** argv) {
     return d;
   };
 
+  // at the far end: a pause, then the push that has to come before the overview does
+  auto push = [&] { wheel(m0(), -1); settle(0.5); for (int i = 0; i < 28 && O->shown() == 0; ++i) { wheel(m0(), -1.6f); frame(); } };
   // ---- zooming out: it ends where the overview begins, and only a real push opens it
   const SkPoint m = at(A->timeline(), {500, 200});
   A->follow = false;
@@ -173,12 +176,27 @@ int main(int argc, char** argv) {
   shot("1-far-end");
   const ui::ArrangeScreen::ViewState was = A->viewState();
   change();
-  wheel(m, -4);
-  float least = 1, most = 0;
-  for (int i = 0; i < 12; ++i) { frame(); least = std::min(least, O->shown()); most = std::max(most, O->shown()); }
-  check(most > 0 && most < 0.3, "a small nudge goes a little way (" + std::to_string(most) + ")");
-  settle(0.8);
+  wheel(m, -30);
+  float most = 0;
+  for (int i = 0; i < 20; ++i) { frame(); most = std::max(most, O->shown()); }
+  check(most == 0, "a turn of the wheel there does nothing yet");
+  settle(1.2);
+  wheel(m, -50);
+  for (int i = 0; i < 20; ++i) { frame(); most = std::max(most, O->shown()); }
+  check(most > 0 && most < 0.3, "a harder one shows a little of it (" + std::to_string(most) + ")");
+  settle(1.2);
   check(!O->isOpen() && A->view().ppb == was.ppb && A->view().x0 == was.x0 && A->view().y0 == was.y0, "left there it settles back to the tracks");
+  {  // one long movement, however hard: it ends at the far end
+    A->zoomTo(4, 0, 0, true);
+    settle(0.5);
+    for (int i = 0; i < 200; ++i) { wheel(m, -20); frame(); }
+    check(!O->isOpen() && A->view().ppb <= O->farEnd() * 1.0001, "one long zoom out never goes into the overview");
+    settle(0.5);
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }());
+    A->viewChanged();
+    push();
+    settle(0.6);
+  }
   // slowly all the way: the picture follows the zoom, no step stands out
   auto way = [&](float dy, const char* name, bool in) {
     std::vector<double> steps;
@@ -213,7 +231,9 @@ int main(int argc, char** argv) {
   A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }());
   A->viewChanged();
   settle(0.6);
-  for (int i = 0; i < 12 && !O->isOpen(); ++i) { wheel(m, -30); settle(0.05); }
+  wheel(m, -1);
+  settle(0.5);
+  for (int i = 0; i < 12 && O->shown() < 1; ++i) { wheel(m, -30); settle(0.05); }
   settle(0.6);
   check(O->alpha == 1 && O->ppb() <= was.ppb + 1e-6 && O->ppb() > was.ppb * 0.3, "it takes over the scale: one zoom");
   shot("3-open");
@@ -260,7 +280,11 @@ int main(int argc, char** argv) {
       }
       moved = std::max({moved, offX, offY});
     };
-    for (int i = 0; i < 400 && O->shown() < 1; ++i) { wheel(m, -2.5f); frame(); look(); }
+    bool rested = false;
+    for (int i = 0; i < 400 && O->shown() < 1; ++i) {
+      wheel(m, -2.5f); frame(); look();
+      if (!rested && A->view().ppb <= O->farEnd(!wide) * 1.0001) { rested = true; settle(0.5); }
+    }
     settle(0.7);
     look();
     check(O->isOpen() && offX < 1, "out from the middle: the bar under the pointer stays there, " + std::to_string(offX) + " points off at most" + how);
@@ -284,6 +308,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 80 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, A->view().ppb > O->farEnd() * 1.5 ? -30 : -2); settle(0.1); }
     settle(0.8);
     const auto left = A->viewState();
+    push();
     for (int i = 0; i < 60 && O->shown() < 1; ++i) { wheel(m, -2); frame(); }
     settle(0.5);
     const SkPoint m2 = at(A->timeline(), {620, 260});
@@ -433,6 +458,7 @@ int main(int argc, char** argv) {
   settle(0.6);
   for (int i = 0; i < 80 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, -10); settle(0.05); }
   settle(0.8);
+  push();
   ms.clear();
   for (int i = 0; i < 60 && O->shown() < 1; ++i) { wheel(m, -1.5f); frame(); }
   std::printf("     the way in by zoom: %.1f ms a frame (%d frames, longest %.1f)\n", mid(ms), (int)ms.size(), ms.empty() ? 0 : *std::max_element(ms.begin(), ms.end()));
@@ -446,6 +472,43 @@ int main(int argc, char** argv) {
   settle(1);
   check(mid(share) < plain + 0.005, "playing it redraws a small share (median " + std::to_string(mid(share)) + ", " + std::to_string(mid(ms)) + " ms)");
   A->stop();
+
+  // ---- Ilja's song of 25 Dec: nearly empty, one track with automation in open lanes
+  {
+    song::Song few;
+    fm::Value v;
+    const std::string js = R"({"bpm":120,"tracks":[{"id":"a","name":"One","kind":"audio","color":"#7ab8ff","vol":0.8,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[]},
+      {"id":"b","name":"Two","kind":"audio","color":"#d94f8a","vol":0.8,"pan":0,"fx":[],"sends":{},"lanes":["p:t:b:vol","p:t:b:pan"],"clips":[]}],
+      "pauto":{"t:b:pan":[{"b":0,"v":0.4},{"b":8,"v":0.9},{"b":12,"v":0.1},{"b":22.5,"v":0.5}]}})";
+    fm::json::read(js, v, err);
+    few.openValue(v, "Few");
+    const std::string f = out + "/few.421";
+    check(few.save(f, err) && app.openSong(f), "a nearly empty song opens " + err);
+    settle(0.6);
+    check(S()->tracks.size() == 2 && S()->tracks[1].lanes.size() == 2, "with two open lanes");
+    A->view().ppb = 60; A->view().x0 = 0; A->view().y0 = 0; A->setTrackScale(1);
+    A->viewChanged();
+    settle(0.5);
+    for (int i = 0; i < 200; ++i) { wheel(m, -6); frame(); }
+    check(!O->isOpen() && A->view().ppb < 16 && std::fabs(A->trackScale() - A->minTrackScale()) < 1e-3, "it zooms out to thin tracks and a small song first (" + std::to_string(A->view().ppb) + ")");
+    A->view().x0 = -4; A->view().ppb = O->farEnd(false); A->setTrackScale(1);  // only wider: tall tracks, so the places show
+    A->viewChanged();
+    settle(0.5);
+    const float top = A->timeline()->winRect().top() + A->rowTop(1) - A->view().y0, tall = A->rowTop(2) - A->rowTop(1), clips = A->rowHeight(1);
+    shot("12-few-before");
+    app.frame().prefs.set("arrange.zoomStyle", frame::Json("wide"));
+    settle(0.2);
+    push();
+    const float k = O->shown();
+    const SkRect r = O->rowRect(1);
+    check(O->isOpen() && k < 0.3 && std::fabs(r.top() + O->winRect().top() - top) < 1.5f && std::fabs(r.height() - tall) < 1.5f && clips < tall, "the overview lies over the track and its lanes (" + std::to_string(r.top() + O->winRect().top() - top) + ", " + std::to_string(r.height() - tall) + ")");
+    for (int i = 0; i < 40 && O->shown() < 1; ++i) { wheel(m, -2); frame(); }
+    settle(0.5);
+    const SkRect q = O->rowRect(1);
+    check(std::fabs((m.y() - O->winRect().top() - q.top()) / q.height() - (m.y() - top) / tall) < 0.02f && q.height() > tall * 0.5f, "all the way too: what was under the pointer still is");
+    shot("13-few-overview");
+    app.frame().prefs.reset("arrange.zoomStyle");
+  }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

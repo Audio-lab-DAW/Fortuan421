@@ -471,6 +471,34 @@ colour, cut-outs, the plate); it writes `devices/emblems.inc` and, with `--sheet
 A new instrument needs a mark there (devices_test checks). Rules for a mark: one idea, readable at 34 x 20, no text.
 The paths are parsed once; drawing is a few gradients and paths, no blur, no timers.
 
+## The channel panel (`track_strip.*`, Ilja's picks of 25 Dec 2026: LY1 ST5 LV3 CM1 GP1 HD2 LT2 F1 F2 F4 F5 F6 F7 F8 F12)
+
+The shown track's own controls, the first card of the devices row. 198 x 214 points, slim 52 (remembered, `devices.slimChannel`).
+Ilja: "a little bit more clean and simple, but also have more features at the same time, intuitively implemented".
+
+- **Rules of the hand.** Nothing jumps to the pointer: a value moves on from where it stood (`drag`), Shift is an eighth of
+  that, the wheel turns whatever it is over, a click on a number types one (`type`, `take` reads "-6,5 dB", "L20", "off"),
+  a double-click is the default, a right-click opens the same menu everywhere (`menu`: the value's own entries, the lane, the
+  modulators, type, copy, paste, default). A new value needs `valueOf`, `setValue`, `defaultOf`, `textOf`, `take` and a rect.
+- **Rows.** `place()` gives every kind of track its own: an audio track has its input and Listen, a group no record, a return
+  no sends, the Master its loudness, Bass mono and Mono / Dim / L-R. The Fan takes what the other rows leave; when they need
+  more, one send goes. `fortuan_native_channel_panel_test` checks that nothing overlaps for every kind, wide and slim.
+- **Level.** Two bars of one `MeterView` and one thin orange bar for what the track's compressors take away
+  (`DevicesDock::stripTrack` finds them with `ArrangeScreen::signKind`, `setReductions` adds them up). The fader is a line over
+  them (`paintOver`).
+- **The Fan** (`StereoFan`) is seen from where you sit: it opens with the width, turns with the pan, orange is wider than the
+  recording. The bright shape is the sound now, worked out from the two levels and the correlation every meter line already
+  carries (`reach`), so the engine sends nothing more. It steps on the window's beat, 30 times a second at most.
+- **Light.** Every lit button is a lamp as everywhere (`Lit`). The level is one too: in steps of six points, 15 times a second at
+  most, never in the lightest look.
+- **Dry | A | B** is one switch for `fxByp` and `fxAB`. A dragged onto B copies it there, B onto A takes it from there
+  (`Song::fxAB` 'c' and 'o').
+- **Sends** go through `ArrangeScreen::turnKnob` like a controller's, so lanes, Touch / Latch and a send's first connection
+  work as elsewhere. The two rows are the sends in use first, then the song's other returns; the menu brings another one.
+- **Dots** are automation as on the dials: red = a lane moves it, a ring = its lane is off, a click shows the lane.
+- **Auto gain** hears three seconds of sound and sets Gain once: -18 dB on average, no peak over -6 dB.
+- The app's side is `AppCore::wireStrip`.
+
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
   `p.bands`). Track picker; the browser drawer opens above the devices.

@@ -52,6 +52,7 @@ static void monFetch(BusGraph* g) {
 // Every node must stand at sk (after a seek, or at playFrame between quanta). Returns false when the path cannot run.
 // task SPB (22 Dec 2026): 'frames' is the size of the device's buffer. The queue must hold more than one callback takes at once, or
 // a big buffer (2048 frames = 43 ms at 48 kHz, over the usual 40 ms ahead) would run it dry in every callback.
+static constexpr int BUF_MAX = 8192;   // the largest buffer Settings > Audio offers: the queue has room for two of them (tbAlloc)
 static int hvoNeed(const BusGraph* g, int frames) { return (frames + g->quantum - 1) / g->quantum + 1; }   // quanta one callback may take, and one in hand
 static bool hvoArm(BusGraph* g, long long sk, int frames) {
         if (!(E.tbState.load(std::memory_order_acquire) == 1 && E.tbOn.load() && E.tbNodes == (int)g->nodes.size() && E.tbK > 0)) return false;
@@ -335,10 +336,11 @@ static void render(void*, float** out, int, int frames) {
     E.cbInNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: the watchdog's 'ping' sees a callback that never ends
     E.inRender.store(1);
     int src = E.source.load();
-    if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms), then play on
+    if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms, with a big buffer a quarter of it: a gap would be as long as the buffer), then play on
         E.inSpin.store(1);
         const auto t0 = std::chrono::steady_clock::now();
-        while (E.stSwap.load() && E.source.load() == 0 && !BRG.open.load() && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(5)) {}
+        const double lim = std::max(0.005, 0.25 * frames / std::max(1.0, E.rate.load(std::memory_order_relaxed)));
+        while (E.stSwap.load() && E.source.load() == 0 && !BRG.open.load() && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < lim) {}
         src = E.source.load(); E.inSpin.store(0);
         if (src == 4) E.stWaits++; else if (!BRG.open.load()) E.stGaps++;
     }
@@ -374,6 +376,7 @@ static void render(void*, float** out, int, int frames) {
     if (src == 4) {   // task NB, meters: what the device plays, for the master's meters and views
         uint64_t w = E.mrW.load(std::memory_order_relaxed);
         for (int i = 0; i < frames; i++) { const size_t k = (size_t)(w + i) & (Eng::MRN - 1); E.mrL[k] = out[0][i]; E.mrR[k] = out[1][i]; }
+        E.mrB.store(frames, std::memory_order_relaxed); E.mrNs.store(E.cbInNs.load(std::memory_order_relaxed), std::memory_order_relaxed);
         E.mrW.store(w + (uint64_t)frames, std::memory_order_release);
         if (E.mrSpec) E.mrSpec->mono(out[0], out[1], frames);   // task RST-A
         {   // task RECB: with the beat at the block's end, so a kept part lands where it was heard

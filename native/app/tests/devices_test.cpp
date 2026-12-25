@@ -2890,32 +2890,33 @@ int main(int argc, char** argv) {
       r.win.pointer({PointerEvent::Up, w.x() - 30, w.y(), 0, 1, 0});
       check(keys.size() == 1 && keys[0] == "1width" && tracks.at(1).get("width").num() < 100 && st->widthPct() < 100,
             "strip: Width drag writes the track's width (" + std::to_string(st->widthPct()) + ")");
-      r.click(at(TrackStrip::Mono));
-      check(tracks.at(1).get("width").num() == 0, "strip: Mono = width 0 %");
-      r.click(at(TrackStrip::Mono));
-      check(tracks.at(1).get("width").num() == 100, "strip: Mono again = full width");
+      r.win.pointer({PointerEvent::Down, w.x(), w.y(), 0, 2, 0});
+      r.win.pointer({PointerEvent::Up, w.x(), w.y(), 0, 2, 0});
+      check(tracks.at(1).get("width").num() == 100, "strip: a double-click on Width = full width again");
       int rl = reloads;
-      r.click(at(TrackStrip::FxOn));
+      r.click(at(TrackStrip::Dry));
       r.settle();
       fm::Value F = tracks.at(1).get("fx");
-      check(reloads == rl + 1 && tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX off keeps every device's own switch");
-      check(sceneFxIndex(F, 0, true) == -1 && sceneFxIndex(F, 2, false) == 1, "strip: with FX off no effect is in the scene");
+      check(reloads == rl + 1 && tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: Dry keeps every device's own switch");
+      check(sceneFxIndex(F, 0, true) == -1 && sceneFxIndex(F, 2, false) == 1, "strip: with Dry no effect is in the scene");
       {
         fm::Value sc = fm::scene::build(fm::objWith(fm::emptyObj(), fm::key("tracks"), tracks));
-        check(sc.get("nodes").at(1).get("fx").size() == 0, "strip: the scene of a track with FX off has no effects");
+        check(sc.get("nodes").at(1).get("fx").size() == 0, "strip: the scene of a track on Dry has no effects");
       }
-      r.click(at(TrackStrip::FxOn));
+      r.click(at(TrackStrip::A));
       r.settle();
       F = tracks.at(1).get("fx");
-      check(!tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: FX on again, the device that was off is still off");
+      check(!tracks.at(1).get("fxByp").boolean() && F.at(0).get("on").boolean() && !F.at(1).get("on").boolean(), "strip: A plays them again, the device that was off is still off");
       r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});
       check(tracks.at(1).get("bmono").get("on").boolean() && tracks.at(1).get("bmono").get("f").num() == 120, "strip: Bass mono on at 120 Hz");
       std::string abs;
       dock->trackAB = [&](int t, char a) { abs += std::to_string(t) + a; };
       r.click(at(TrackStrip::B));
       r.click(at(TrackStrip::A));
-      r.click(at(TrackStrip::AtoB));
-      check(abs == "1b1a1c", "strip: A, B and the copy arrow ask for the other version of the devices (" + abs + ")");
+      check(abs == "1b", "strip: B asks for the other version of the devices, A plays already (" + abs + ")");
+      r.drag(at(TrackStrip::A), at(TrackStrip::B));
+      r.drag(at(TrackStrip::B), at(TrackStrip::A));
+      check(abs == "1b1c1o", "strip: A dragged onto B copies it there, B onto A takes it from there (" + abs + ")");
       r.settle();
       r.png(out + "/dock-strip.png");
       r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});

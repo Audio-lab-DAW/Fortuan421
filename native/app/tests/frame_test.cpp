@@ -875,9 +875,17 @@ void testPanels(const std::string& out) {
   // About
   r.fr().cmds.run("app.about");
   r.shot("about");
-  check(r.findAny("421Thalamus engine") != nullptr && r.findAny("Synapse") != nullptr && r.findAny("Check for updates") != nullptr, "About: the features and Check for updates are shown");
+  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Stem splitter") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
+  check(r.findAny("Synapse") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
+  r.click(r.findAny("More features"));
+  r.settle(0.4);
+  r.shot("about-more");
+  check(r.findAny("Synapse") != nullptr && r.findAny("421Thalamus") != nullptr && r.findAny("Mix in 3D") == nullptr, "About: More features shows the whole list instead");
   r.click(r.findAny("Copy details"));
   check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
+  r.click(r.findAny("Back"));
+  r.settle(0.4);
+  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Synapse") == nullptr, "About: Back shows the main features again");
   r.closeAll();
 
   // notifications
@@ -996,7 +1004,7 @@ void testStartup(const std::string& out) {
     r.closeAll();
     r.fr().cmds.run("app.about");
     r.settle(0.2);
-    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: Ilja's picture with the live title (" + fn::frame::artVersionLine() + ")");
+    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: the window opens with the version (" + fn::frame::artVersionLine() + ")");
     r.shot("about-art");
     r.closeAll();
     r.fr().cmds.run("app.settings");
@@ -1005,7 +1013,7 @@ void testStartup(const std::string& out) {
     r.shot("settings-card");
     r.click(r.findAny("Fortuan " + fn::frame::artVersionLine()));
     r.settle(0.2);
-    check(r.findAny("Check for updates") != nullptr && r.findAny("Chord Match") != nullptr, "Settings: a click on the card opens the About page");
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Mix in 3D") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);

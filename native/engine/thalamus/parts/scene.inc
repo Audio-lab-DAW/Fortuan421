@@ -156,13 +156,14 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     k.master = old->masterChain && g->masterChain && stAll(master, old->masterChain->size());
     return k;
 }
-// command thread, before quiesce: the playback path plays out what it rendered ahead (see tbDrain); at most aheadMs + 150 ms.
+// command thread, before quiesce: the playback path plays out what it rendered ahead (see tbDrain); at most aheadMs + 150 ms, with a big buffer what is queued and two of its turns.
 // tbDrain stays on until the audio threads are off (stDrained): a path that starts again in between (a re-arm after the edit
 // before this one, a jump) renders nothing ahead, so every track stands at playFrame when the new graph takes it over (task W2-C)
 static void stDrain() {
     E.tbDrainIdle = false; E.tbDrain = true; E.tbRearm = false; E.tbSem.post();   // it may nap over a full queue
     for (int i = 0; E.inRender.load() && i < 4000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // a callback that did not see it yet may just be arming the path
-    const auto t0 = std::chrono::steady_clock::now(); const double lim = std::min(450.0, E.tbAheadMs.load() + 150.0);
+    const auto t0 = std::chrono::steady_clock::now(); const double sr = std::max(1.0, E.rate.load());
+    const double lim = std::max(std::min(450.0, E.tbAheadMs.load() + 150.0), 1000.0 * (E.tbD.load() * (E.graph ? E.graph->quantum : 128) + 2.0 * E.mrB.load()) / sr);
     while (E.tbState.load() == 2 && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() < lim)
         std::this_thread::sleep_for(std::chrono::microseconds(200));
 }

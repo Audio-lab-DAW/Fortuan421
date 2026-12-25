@@ -14,7 +14,7 @@
 4 arrange/clip_tabs.cpp
 1 arrange/controls.cpp
 5 arrange/fortuan_logo.h
-29 arrange/frame_bars.cpp
+28 arrange/frame_bars.cpp
 3 arrange/frame_bars.h
 2 arrange/hands.cpp
 17 arrange/hdr_layout.cpp
@@ -92,8 +92,6 @@
 20 devices/plug_pics.cpp
 1 devices/plug_pics.h
 8 devices/tags.cpp
-8 devices/track_strip.cpp
-1 devices/track_strip.h
 2 devices/train_box.cpp
 2 devices/vector_map.cpp
 1 devices/wave_stack.cpp
@@ -101,7 +99,6 @@
 1 files/files.cpp
 4 files/record.cpp
 23 files/song_picture.cpp
-23 frame/about.cpp
 7 frame/axolotl.cpp
 2 frame/axolotl.h
 1 frame/settings.cpp
@@ -109,7 +106,7 @@
 16 frame/settings_look.cpp
 15 frame/settings_pics.cpp
 17 frame/settings_playhead.cpp
-6 frame/splash.cpp
+3 frame/splash.cpp
 17 frame/time_machine.cpp
 72 frame/updater.cpp
 1 frame/wall.cpp

@@ -62,26 +62,65 @@ class BottomBar : public View {
   bool fStretchLast = true;
 };
 
-class PlayStop : public WebButton {
+// The transport's buttons that can be on (Ilja's picks B4 and W2, 25 Dec 2026). What runs, Play and Record, is a solid block
+// of its colour; what is only switched on, the loop, a soft tint of it. It fades in and out within a tenth of a second and
+// has the same size on and off. Play and Record have a strip along the bottom in a darker tone that shows something real.
+class TransportButton : public WebButton {
+ public:
+  using WebButton::WebButton;
+  float lit() const { return fLit.to; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  void stilled() override { fLit.end(); }
+  virtual void settle();  // the state right now, without the way there (the benchmark, before it measures a still screen)
+  static constexpr double kFade = 0.12;
+
+ protected:
+  virtual void over(SkCanvas*, const Ctx&, bool /*on*/) {}  // drawn on the face: its own sign, its strip
+  // a piece of the strip, from..to = 0..1 of the button's width; strong = the part that counts
+  void strip(SkCanvas* c, const Ctx& x, float from, float to, bool strong) const;
+
+ private:
+  Glide fLit;
+  bool fWasLit = false;
+};
+
+class PlayStop : public TransportButton {
  public:
   explicit PlayStop(std::function<void()> click);
   float square() const { return fAt.to; }  // 1 = the square (playing)
+  void beatAt(int beat, int of);           // the song is in this beat of a bar with so many; 0 = it stands
+  int beat() const { return fBeat; }
+  int beats() const { return fOf; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
-  void stilled() override { fAt.end(); }
-  void settle();  // the shape of the state right now, without the morph (the benchmark, before it measures a still screen)
+  void stilled() override { TransportButton::stilled(); fAt.end(); }
+  void settle() override;
   std::string describe() const override { return fOn ? "Stop" : "Play"; }
 
  private:
+  void over(SkCanvas* c, const Ctx& x, bool on) override;
   Glide fAt;
   bool fWas = false;
-  double fNow = 0;
+  int fBeat = 0, fOf = 0;
 };
 
-// The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a face in the colour of the
-// ruler's loop. While the song plays inside the loop the face darkens from the left as far as the pass has come, and the
+class RecordButton : public TransportButton {
+ public:
+  RecordButton(const Icon* icon, std::function<void()> click) : TransportButton("", icon, std::move(click)) {}
+  void levelAt(float v);  // 0..1, the loudest track that records
+  float level() const { return fLevel; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+
+ private:
+  void over(SkCanvas* c, const Ctx& x, bool on) override;
+  float fLevel = 0;
+};
+
+// The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a soft tint of the
+// ruler's loop. While the song plays inside the loop the tint gets stronger from the left as far as the pass has come, and the
 // arrow runs round the sign, one turn a bar.
-class LoopButton : public WebButton {
+class LoopButton : public TransportButton {
  public:
   explicit LoopButton(std::function<void()> click);
   // from the playhead's step, 30 a second at most: no frames of its own. pass 0..1 through the loop, below 0 = not looping
@@ -92,6 +131,7 @@ class LoopButton : public WebButton {
   void paint(SkCanvas* c, const Ctx& x) override;
 
  private:
+  void over(SkCanvas* c, const Ctx& x, bool on) override;
   float fFill = 0, fTurn = 0;
 };
 

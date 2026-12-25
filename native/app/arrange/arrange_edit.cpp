@@ -57,7 +57,6 @@ SkPath tri(SkPoint a, SkPoint b, SkPoint c) {
   return p;
 }
 
-std::vector<song::Pt> simplify(const std::vector<song::Pt>& p, double tol) { return song::simplifyPts(p, tol); }
 double valueAt(const std::vector<song::Pt>& p, double b, double def) { return song::ptsAt(p, b, def); }
 double laneDef(const std::string& k) {
   if (k == "vol" || k.size() > 4 && k.compare(k.size() - 4, 4, ":vol") == 0) return 0.75;
@@ -843,7 +842,7 @@ std::vector<MenuItem> ArrangeScreen::laneMenuItems(int ti, int li) {
     openAutoEditor(ti, li, cid);
   });
   items.push_back({"-"});
-  add("Simplify", each("Simplify", [](std::vector<song::Pt> p, double) { return simplify(p, 0.02); }));
+  add("Simplify", each("Simplify", [](std::vector<song::Pt> p, double) { return song::fewerPts(p, 0.01); }));
   add("Reverse", each("Reverse", [](std::vector<song::Pt> p, double end) {
         for (auto& q : p) { q.b = end - q.b; q.c = -q.c; }
         std::reverse(p.begin(), p.end());

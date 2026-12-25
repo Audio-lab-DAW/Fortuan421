@@ -395,6 +395,20 @@ DevicesDock::DevicesDock() {
   fStrip->onRecord = [this](bool other) { if (record) record(other); };
   fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
+  fStrip->onLane = [this](const std::string& pid) { if (showLane) showLane(pid); };
+  fStrip->moves = [this](const std::string& pid) {
+    if (!look || pid.empty()) return 0;
+    const ui::DialLook L = look(pid);
+    return L.lane ? L.on ? 1 : 2 : L.mod ? 3 : 0;
+  };
+  fStrip->knobAt = [this](const std::string& pid) { const ui::DialLook L = look ? look(pid) : ui::DialLook(); return L.lane && L.on ? (double)L.v : -1.0; };
+  fStrip->onMenu = [this](const std::string& pid, std::vector<ui::MenuItem> own, SkPoint at) {
+    if (!window()) return;
+    std::vector<ui::MenuItem> items;
+    if (!pid.empty() && !onMaster()) knobMenuMoving(items, DeviceState(), pid);  // as on every dial: its lane, its modulators, MIDI learn
+    for (ui::MenuItem& m : own) items.push_back(std::move(m));
+    openMenu(*window(), scoped(std::move(items)), at);
+  };
   fArrow = fChain->lead()->add<ChainPlus>(&fHost, false, "");  // before the first device; rebuild() says what it adds
   fChain->setFirst(fArrow);
   fChain->onEdge = [this] { if (auto f = fDragOn) f(); };
@@ -870,7 +884,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncMacros();
   syncDifference();
   if (shape() != fShape) { later(); return; }
-  if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
+  if (fTrack >= 0) stripTrack();
   if (fTrack < 0) return;
   fGroups = groupsNow();
   for (auto& g : fGroups) if (auto* h = fChain->head(g.id)) h->setOn(g.on);
@@ -941,6 +955,8 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
       const SkRect s = fStrip->winRect();
       add("t:" + tid + ":vol", fStrip, fStrip->rect(TrackStrip::Fader).makeOffset(s.left(), s.top()));
       add("t:" + tid + ":pan", fStrip, fStrip->rect(TrackStrip::Pan).makeOffset(s.left(), s.top()));
+      for (TrackStrip::Part p : {TrackStrip::Send0, TrackStrip::Send1})
+        if (const std::string pid = fStrip->pidOf(p); !pid.empty()) add(pid, fStrip, fStrip->rect(p).makeOffset(s.left(), s.top()));
       for (DevicePanel* p : fChain->panels()) panel(*p);
     }
     eachFloat([&](int ti, DevicePanel& p) { if (ti == t) panel(p); });
@@ -1127,6 +1143,7 @@ void DevicesDock::looks() {
 void DevicesDock::lanesChanged() {
   Scope here(this, -1);
   looks();
+  fStrip->movesChanged();
 }
 
 // Modulated dials go on moving while the song stands (Ilja, 22 Dec 2026). While it plays, every frame brings a new
@@ -1291,6 +1308,8 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
   const std::string t = "t:" + trackId() + ":";
   add(onMaster() ? "ms" : t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
   if (!onMaster()) add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
+  for (TrackStrip::Part p : {TrackStrip::Send0, TrackStrip::Send1})
+    if (const std::string pid = fStrip->pidOf(p); !pid.empty()) add(pid, fStrip, fStrip->rect(p));
   for (DevicePanel* p : fChain->panels()) {
     p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
     if (PicControls* c = p->picControls(); !c->hidden())
@@ -1383,6 +1402,17 @@ void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int pha
   fDragOn = [this, &d, preset, win] { dragNew(d, preset, 1, win); };
 }
 
+// the channel panel beside the devices: the track as it is now, and whether one of its effects turns it down
+void DevicesDock::stripTrack() {
+  const fm::Value t = trackValue(), fx = t.get("fx");
+  fStrip->setTrack(t, fTrack, fTracks);
+  fDowns.clear();
+  if (turnsDown && !t.get("fxByp").boolean())
+    for (size_t i = 0; i < fx.size(); ++i)
+      if (const std::string id(fx.at(i).get("id").str()); turnsDown(id)) fDowns.push_back(id);
+  fStrip->setTurnsDown(!fDowns.empty());
+}
+
 void DevicesDock::rebuild() {
   if (fDrag) dragEnd();  // the device in the hand is about to go
   Scope here(this, -1);
@@ -1398,7 +1428,7 @@ void DevicesDock::rebuild() {
   fShape = shape();
   syncMacros();
   fm::Value t = trackValue();
-  fStrip->setTrack(t, fTrack);
+  stripTrack();
   auto list = shownDevices(t);
   fInfo->setText(!list.empty() ? "" : onMaster() ? "No effects on the Master. Press \xEF\xBC\x8B Add effect to choose one" : "No devices on this track. Press \xEF\xBC\x8B Add effect to choose one");
   for (auto& s : list) {
@@ -1945,6 +1975,7 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
 }
 
 void DevicesDock::flush() {
+  if (fStrip) fStrip->flush();
   if (!fPending.on) return;
   Pending p = fPending;
   fPending.on = false;
@@ -2119,6 +2150,10 @@ void DevicesDock::setLevel(const std::string& track, const std::string& id, cons
 void DevicesDock::setReductions(const std::function<float(const std::string&)>& dB) {
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsReduction()) p->setReduction(dB(p->state().id));
+  if (fDowns.empty()) return;
+  float all = 0;
+  for (const std::string& id : fDowns) all += std::fabs(dB(id));
+  fStrip->setReduction(all);
 }
 
 void DevicesDock::showDevice(const std::string& id) {
@@ -2126,13 +2161,13 @@ void DevicesDock::showDevice(const std::string& id) {
   fChain->reveal(id);
 }
 
-void DevicesDock::setLive(float l, float r) {
+void DevicesDock::setLive(float l, float r, float average, float alike) {
   if (hidden()) return;
   if (l == fLastL && r == fLastR) return;  // nothing new (stopped, or the same meter frame again)
   fLastL = l;
   fLastR = r;
   ++liveSets;
-  fStrip->setLevel(l, r);  // task WLP: the track strip's meter (the window's one meter pass)
+  fStrip->heard(l, r, average, alike);
   if (!wantsLive()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r);
 }

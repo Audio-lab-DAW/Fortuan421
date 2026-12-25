@@ -70,11 +70,12 @@ class WebButton : public Button {
   Ground ground = Own;
   // the flat look: the face while on is a tint of its colour and not the solid colour, so that a red mark on it stays red
   bool tinted = false;
-  // the flat look: the edge that faces a lit neighbour catches its light, as one sharp line (the transport's group)
-  bool catches = false;
+  SkColor signOn = 0;  // the flat look: its icon on the solid face (0 = white or black, whichever can be read)
 
  protected:
   virtual void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const;  // in the icon's place
+  void drawFlat(SkCanvas* c, const Ctx& x, bool on);  // all of it in the flat look, on or off
+  SkRect flatCell() const;  // its face there: as high as its group, the first one and the last one up to the group's ends
 
  private:
   void flatPaint(SkCanvas* c, const Theme& th, bool on);

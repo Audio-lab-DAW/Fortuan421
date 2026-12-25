@@ -563,7 +563,7 @@ void installMoreCommands(AppCore& app) {
       D->chooseInstrument([ap](const dev::DeviceDef& d, const Value& inst) { if (addInstrumentTrack(*ap, d.type, inst) >= 0) ap->showDevices(true); },
                           [ap, D, shown, folded] { if (!shown) ap->showDevices(false); else D->setFolded(folded); });
     }));
-  // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %
+  // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 1 %
   C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int t = a->selTrack;
       if (t < 0 || t >= (int)s->tracks.size()) return;
@@ -572,7 +572,7 @@ void installMoreCommands(AppCore& app) {
       size_t before = 0, after = 0;
       for (auto& [id, P] : s->pauto) {
         if (id.rfind(pre, 0) != 0 || P.size() < 3) continue;
-        std::vector<song::Pt> q = song::simplifyPts(P, 0.004);
+        std::vector<song::Pt> q = song::fewerPts(P, 0.01);
         if (q.size() >= P.size()) continue;
         before += P.size();
         after += q.size();

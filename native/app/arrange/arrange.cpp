@@ -1074,7 +1074,8 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   if (editingAudio()) f = fAudioBar->zoom(f);
   const double p0 = fV.ppb;
   const bool over = canOverview();  // zooming out ends where the song overview begins
-  double p = std::clamp(p0 * f, std::min(over ? fSongOv->farEnd() : kPpbMin, p0), std::max(kPpbMax, p0));
+  if (tall && !collapsed) tallFrom(p0);
+  double p = std::clamp(p0 * f, std::min(over ? fSongOv->farEnd(tall) : kPpbMin, p0), std::max(kPpbMax, p0));
   const double past = over && f < 1 && p > p0 * f ? p0 * f / p : 1;  // the rest of this zoom goes into the overview
   if (picOn() && picFp > 0) {  // task WLP5c: the page's picZoomF: 0.45x..8x of the fit while the note editor is in the clip
     const double lo = picFp * 0.45, hi = picFp * 8;
@@ -1084,7 +1085,7 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   const double r = p / p0;
   const bool inSong = fV.x0 >= 0;
   const float inX = float((beat - fV.x0) * p0), inY = y - fV.y0;
-  if (std::fabs(std::log(r)) < 1e-9) { if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed); return; }
+  if (std::fabs(std::log(r)) < 1e-9) { if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false); return; }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
@@ -1095,12 +1096,9 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   // (Ilja, 23 Dec 2026). Only an editor open in a clip keeps to the song
   if (!over && inSong) fV.x0 = std::max(0.0, fV.x0);
   else roam();
-  if (tall && !collapsed) {
-    tallFrom(p0);
-    growRows(r, y, fy * h);
-  }
+  if (tall && !collapsed) growRows(r, y, fy * h);
   viewChanged();
-  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed);
+  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, true);
 }
 
 void ArrangeScreen::tallFrom(double ppb) {
@@ -1561,6 +1559,7 @@ bool ArrangeScreen::tick(double now) {
       curveStep(b, now);
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
+      playBeatTo(b, pl);
       tabSignTo(b, now, pl);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
@@ -2310,6 +2309,9 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 void ArrangeScreen::recLevels(std::map<std::string, float> now) {
   if (!fSong) return;
   std::swap(fRecLevels, now);  // now = what was
+  float loud = 0;
+  for (const auto& [id, v] : fRecLevels) loud = std::max(loud, v);
+  if (fRecLit) fRecLit->levelAt(loud);
   for (int i = 0; i < (int)fSong->tracks.size() && i < (int)fRowY.size(); ++i) {
     const std::string& id = fSong->tracks[(size_t)i].id;
     const auto was = now.find(id), is = fRecLevels.find(id);
