@@ -174,8 +174,7 @@ class MidiBounce : public Sheet {
     note->setText("Rendering…");
     sign->work(ui::Sign::Press);
     const int gen = ++fGen;
-    ui::View* me = this;
-    auto live = [this, me, gen] { return ui::View::alive(me) && gen == fGen; };
+    auto live = [this, life = std::weak_ptr<int>(fLife), gen] { return !life.expired() && gen == fGen; };
     fBusy = true;
     renderPart(fApp, part, fStart, fStart + fLen, std::atof(fTail->now().c_str()), [this, live](files::Pcm a) {
       if (!live()) return;
@@ -192,6 +191,7 @@ class MidiBounce : public Sheet {
   }
 
  private:
+  std::shared_ptr<int> fLife = std::make_shared<int>(0);  // gone with the window
   void ready(bool on) { fNew->setEnabled(on); fPick->setEnabled(on); }
   void dropAt(SkPoint p) {
     ui::ArrangeScreen* A = fApp.arrangement();
@@ -297,14 +297,15 @@ class AudioToMidi : public Sheet {
     S->findClip(fId, t, c);
     const song::Clip& k = S->tracks[t].clips[c];
     fPart = b->slice((size_t)(k.off * 60 / S->bpm * b->sr), (size_t)(k.len * fH.spb * b->sr));
-    ui::View* me = this;
-    background(fApp, [this, me, part = fPart, spb = fH.spb, len = fH.len]() -> std::function<void()> {
+    // the window may be closed by then, and another one stand at its address: View::alive() alone would take that one for it
+    background(fApp, [this, life = std::weak_ptr<int>(fLife), part = fPart, spb = fH.spb, len = fH.len]() -> std::function<void()> {
       auto h = std::make_shared<Heard>(hear(part.ch, part.sr, spb, len));
-      return [this, me, h] { if (ui::View::alive(me)) { fRoll->rest(); fH = std::move(*h); detect(); } };
+      return [this, life, h] { if (!life.expired()) { fRoll->rest(); fH = std::move(*h); detect(); } };
     });
   }
 
  private:
+  std::shared_ptr<int> fLife = std::make_shared<int>(0);  // gone with the window
   void detect() {
     gA2m = P;
     for (auto& [m, b] : fModes) b->setOn(m == P.mode);
@@ -457,11 +458,10 @@ class AudioToMidi : public Sheet {
     j.tail = 1;
     note->setText("Rendering the notes…");
     bouncePending(fApp, 1);
-    ui::View* me = this;
     AppCore* ap = &fApp;
-    e.bounce(j, work, [this, ap, me, gen, both = k == "both", out = j.out](bool ok, std::string res) {
+    e.bounce(j, work, [this, ap, life = std::weak_ptr<int>(fLife), gen, both = k == "both", out = j.out](bool ok, std::string res) {
       bouncePending(*ap, -1);
-      if (!ui::View::alive(me) || gen != fGen) return;
+      if (life.expired() || gen != fGen) return;
       files::Pcm a;
       std::string err;
       if (!ok || !files::readAudio(out, a, err)) { note->setText("Could not play the notes: " + (ok ? err : res)); return; }
