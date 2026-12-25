@@ -1,4 +1,4 @@
-// Fortuan Native: Crystal's picture (type obsid; 25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
+// Fortuan Native: Crystal Forest's picture (type obsid; 25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
 // A plate of crystal with the crack a hard hit makes in it now: as many rays as pieces, as long as they last (Shards), more
 // jagged with Force; the fields between them are filled where pieces freeze, rays that stand in steps are drawn as steps, and
 // the rings around are the ringing splinters. Pull the middle for Brittle (left, right) and Force (up, down), the end of a ray

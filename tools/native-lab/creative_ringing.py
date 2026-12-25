@@ -64,7 +64,7 @@ DEVICES = {
    ('rustle', 'Seasons|Only the leaves move', dict(count=63, trunk=57, reach=3.5, ring=0.5, wood=20, leaves=100, season=1.6, spread=100, crown=45, mix=70, out=-3.5)),
   ]),
  'obsid': dict(
-  name='Crystal', color='#b9a4ff', group='Drive', start='splinter',
+  name='Crystal Forest', color='#b9a4ff', group='Drive', start='splinter',
   desc='A plate of crystal: quiet sound passes clean, a hard hit breaks it, and for a moment the sound splinters, rattles and rings in key. Then it heals',
   p=[('force', 'Force', 0, 100, 60, '%', 0), ('brittle', 'Brittle', 0, 100, 60, '%', 0), ('shards', 'Shards', 20, 240, 90, 'ms', 1), ('pieces', 'Pieces', 1, 8, 5, '', 0),
      ('freeze', 'Freeze', 0, 100, 40, '%', 0), ('turn', 'Turn', 4, 80, 10, 'ms', 1), ('steps', 'Steps', 0, 100, 30, '%', 0), ('ring', 'Ring', 0, 100, 35, '%', 0), ('ringt', 'Ring time', .05, 6, .6, 's', 1),

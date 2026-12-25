@@ -606,7 +606,7 @@ device goes to another track.
 - Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
   control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
 
-### Ringing and feedback: Crystal (25 Dec 2026, `fx_pics_obsid.cpp`)
+### Ringing and feedback: Crystal Forest (25 Dec 2026, `fx_pics_obsid.cpp`)
 - Type `obsid` (it was called Obsidian while it was built), engine `native/engine/core/dev_obsid.h`: quiet sound passes clean; a hard hit breaks off up to eight pieces that
   are folded, stand in steps or freeze, and glass rings in the song's notes. `glass_modes.h` holds the tones of glass splinters
   (made by `tools/native-lab/glass_modes.py`); `band_step.h` is a step without fold-back for any device.
