@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <sstream>
 
+#include "core/live_parts.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
@@ -103,6 +104,8 @@ std::string ArrangeScreen::orderKey(const View* v) const {
 }
 
 std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
+  if (!liveParts)  // the row over the ruler holds only the Arrange / Clips / Live switch, which is put away
+    return {{fTopBar, "ui.order.top", "Top bar"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"}, {fTransport, "ui.order.transport", "Transport bar"}};
   return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Over the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
           {fTransport, "ui.order.transport", "Transport bar"}};
 }

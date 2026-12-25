@@ -164,6 +164,8 @@ void ArrangeScreen::toggleMixer() {
 bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
 
 void ArrangeScreen::soundChanged(bool reload) {
+  if (fMixHeld == "ms") fMixHeld.clear();  // the Master's fader was let go
+  fMixPush = false;  // the list goes below
   fHeaders->invalidate();
   if (reload) reloadEngine();
   else {
@@ -171,6 +173,7 @@ void ArrangeScreen::soundChanged(bool reload) {
     if (onSound) onSound();
     if (onSettle) onSettle();
   }
+  mixFollows();
   if (onMix) onMix();
 }
 
@@ -845,6 +848,8 @@ void ArrangeScreen::takeTones() {
 }
 
 void ArrangeScreen::songChanged(bool reload) {
+  if (fMixHeld == "ms") fMixHeld.clear();
+  fMixPush = false;
   measureTones();
   fOverview->drop();
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not
@@ -854,6 +859,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (fPiano) fPiano->songChanged();
   updateChordRow();
   fTempoHead->beatTo(fBeat);
+  mixFollows();
   updateLiveValues(fBeat);
   syncSectionRow();
   refreshButtons();
@@ -898,7 +904,7 @@ void ArrangeScreen::reloadEngine() {
       wake();
       return;
     }
-    if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); }
+    if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); sendSectionMix(true); }
     hearLoaded();
     if (size_t p = res.find("\"rate\":"); ok && p != std::string::npos) dev::setSoundRate(std::atof(res.c_str() + p + 7));
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + utf8::cut(res, 120));
@@ -1225,6 +1231,7 @@ void ArrangeScreen::locate(double b) {
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
+  if (!playing()) { mixFollows(); sendSectionMix(); }
   wake();
   if (onPlace) onPlace();
 }
@@ -1409,7 +1416,8 @@ void ArrangeScreen::sendLevels(const std::vector<double>& was, const std::vector
     const std::string pid = "t:" + fSong->tracks[i].id + ":vol";
     lanes = std::count(fAutoPids.begin(), fAutoPids.end(), pid) || std::count(fAutoSilent.begin(), fAutoSilent.end(), pid);
   }
-  if (lanes) pushAuto();
+  if (lanes || fSong->mixesOn()) pushAuto();
+  mixFollows();
   if (onSound) onSound();
   if (onSettle) onSettle();
 }
@@ -1450,6 +1458,7 @@ bool ArrangeScreen::tick(double now) {
     if (fStartingAt < 0) fStartingAt = now;
     if (pl || now - fStartingAt > 5) fStarting = false;
   }
+  if (fMixPush) mixFollows();
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
@@ -1478,6 +1487,9 @@ bool ArrangeScreen::tick(double now) {
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
+    mixFollows();
+    if (numbers) mixGlide();
+    if (!pl) sendSectionMix(true);
     if (pl && !only && !alone && !fSong->liveOn) skipStep(b); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
     if (pl && !alone) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
@@ -2177,6 +2189,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, area().height()), fillP(x.th.accent));
   }
   paintCrosses(c, x);
+  paintSnapGuide(c, x);
   int ct, ck;
   if ((fG == G::ResizeR || fG == G::ResizeL || fG == G::StretchR || fG == G::StretchL) && measureLook.caliper && fS->fSong->findClip(fClipId, ct, ck)) {
     const song::Clip& k = fS->fSong->tracks[ct].clips[ck];

@@ -1,4 +1,5 @@
 #include "rest/clip_menu.h"
+#include "core/live_parts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,7 @@
 #include "rest/analysis.h"
 #include "rest/audio_notes.h"
 #include "rest/casts.h"
+#include "rest/groove_window.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
@@ -662,6 +664,7 @@ void drop(std::vector<MenuItem>& from, const std::string& label) {
   from.erase(std::remove_if(from.begin(), from.end(), [&](auto& m) { return m.label == label; }), from.end());
 }
 
+constexpr const char* kGrooveTip = "Take how this clip swings, put it on others, and see what it changed";
 Menu warpMenu(AppCore* ap, const std::string& id) {
   song::Song* S = songOf(*ap);
   ui::ArrangeScreen* A = ap->arrangement();
@@ -756,7 +759,7 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   m.sep();
   m.add("Copy", [A] { A->copySelection(false); }, "", "=edit.copy");
-  m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
+  if (liveParts) m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
   m.add("Cut", [A] { A->copySelection(true); }, "", "=edit.cut");
   m.add("Paste at playhead", [A] { A->paste(); }, "", "=edit.paste");
   m.sep();
@@ -850,6 +853,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     w.checked = c.warpOn;
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
+    m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
     m.add("Make the tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in a free recording and puts the song's bars onto them; the clip stays as it was played", "=clip.tempoFollow");
     m.add("Line up with the lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves the words of this clip onto the words of another track; the lead is not changed", "=clip.lineUp");
     m.sep();
@@ -932,6 +936,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   } else {
     m.sep();
     m.add("Quantize notes (1/16)", [ap] { ap->frame().cmds.run("clip.quantize16"); });
+    m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
     for (int d : {12, -12})
       m.add(d > 0 ? "Transpose +1 octave" : "Transpose −1 octave", [ap, A, sel, d] {
         song::Song* S = songOf(*ap);

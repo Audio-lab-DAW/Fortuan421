@@ -37,7 +37,7 @@ bool ArrangeScreen::throwDown(const std::string& ret) {
     return false;
   }
   const std::string tid = fSong->tracks[(size_t)selTrack].id, pid = "t:" + tid + ":sd-" + ret;
-  const song::Knob k = song::findKnob(fSong->value().get("tracks"), pid);
+  const song::Knob k = song::findKnob(fSong->shown().get("tracks"), pid);
   if (!k) return false;
   fThrow = {};
   fThrow.ret = ret;
@@ -53,7 +53,7 @@ bool ArrangeScreen::throwDown(const std::string& ret) {
   fSong->throwSends({{selTrack, ret, fThrow.level, {}}}, "Throw into " + name, false);
   const auto links = fSong->sendLinks();
   const bool open = fLinks.count(pid) > 0;
-  if (open) sendKnob(song::findKnob(fSong->value().get("tracks"), pid), fThrow.level);
+  if (open) sendKnob(song::findKnob(fSong->shown().get("tracks"), pid), fThrow.level);
   if (fThrow.lane && playing()) {  // the lane plays on: until the release it stays up (in the typed copy only)
     fSong->pauto[pid] = stepped(fThrow.pts, fThrow.b0, 1e9, song::ptsAt(fThrow.pts, fThrow.b0, fThrow.old), fThrow.level, fThrow.level);
     autoChanged();
@@ -79,7 +79,7 @@ void ArrangeScreen::throwUp() {
     const bool wrote = !pts.empty();
     fSong->throwSends({{ti, T.ret, T.old, std::move(pts)}}, "Throw", true);
     if (!wrote && !T.pts.empty()) fSong->pauto[pid] = T.pts;
-    sendKnob(song::findKnob(fSong->value().get("tracks"), pid), T.old);
+    sendKnob(song::findKnob(fSong->shown().get("tracks"), pid), T.old);
     fMixer->holdStrips = false;
     edited(false);
     autoChanged();

@@ -14,6 +14,7 @@
 #include "arrange/arrange.h"
 #include "arrange/song_overview.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -385,10 +386,13 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::O, kShift});
   settle(0.5);
   check(O->isOpen(), "Shift+O still does");
-  A->setMode(ui::ArrangeScreen::Mode::Clips);
-  settle(0.2);
-  check(!O->isOpen() && O->hidden(), "the Clips page closes it");
-  A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+  {
+    fn::WithLiveParts parts;  // the Clips view is put away for now (core/live_parts.h)
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    settle(0.2);
+    check(!O->isOpen() && O->hidden(), "the Clips page closes it");
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+  }
   app.frame().prefs.reset("arrange.overview");
   settle(0.2);
   A->setHeadersRight(true);

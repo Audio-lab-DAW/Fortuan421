@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "core/live_parts.h"
 #include "edits.h"
 #include "files/audio.h"
 #include "frame/frame.h"
@@ -23,6 +24,7 @@
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/groove_window.h"
 #include "scene.h"
 #include "song/launcher.h"
 #include "core/ui/value_table.h"
@@ -544,6 +546,19 @@ void installClips(AppCore& app, Reg& C) {
   ui::ArrangeScreen* A = app.arrangement();
   AppCore* ap = &app;
 
+  // grooves (groove_window.h)
+  installGroove(app);
+  auto picked = [ap]() -> std::vector<std::string> {
+    if (!songOf(*ap)) { needSong(*ap); return {}; }
+    auto s = ap->arrangement()->selected();
+    if (s.empty()) ap->ui().notify("Select a clip first.", 2);
+    return s;
+  };
+  C("groove.extract", "Extract groove from the selected clip", "Edit", "groove swing feel template pool shuffle", [ap, picked] { if (const auto s = picked(); !s.empty()) extractGroove(*ap, s[0]); });
+  C("groove.window", "Groove window", "Edit", "groove pool swing feel apply shuffle", [ap] { openGroove(*ap); });
+  C("groove.onOff", "Groove on or off (selected clips)", "Edit", "groove bypass before after compare", [ap, picked] { if (const auto s = picked(); !s.empty() && !grooveOnOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
+  C("groove.remove", "Take the groove off the selected clips", "Edit", "groove remove undo straight", [ap, picked] { if (const auto s = picked(); !s.empty() && !takeGrooveOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
+
   // linked clips
   C("clip.linkedDup", "Duplicate as linked copy", "Edit", "linked duplicate alias ghost copy", [ap] {
     ui::ArrangeScreen* a = ap->arrangement();
@@ -644,23 +659,25 @@ void installClips(AppCore& app, Reg& C) {
     for (auto& g : rec->segs) if (g.track == track && g.b < 0) g.b = beat;
     if (!scene.empty()) rec->segs.push_back({track, scene, beat, -1});
   };
-  C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    rec->armed = !rec->armed;
-    if (rec->armed) {
-      rec->segs.clear();
-      // what plays now counts from here
-      if (song::Song* S = songOf(*ap))
-        for (auto& t : S->tracks)
-          if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
-      rec->wasPlaying = a->playing();
-      watch->animate();
-      ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
-    } else {
-      if (a->playing()) watch->finish(a->beatNow());
-      ap->ui().notify("Record to arrangement is off", 0);
-    }
-  }, [rec] { return rec->armed; });
+  if (liveParts) {  // put away with the Clips view and the loop dock, where its buttons are (core/live_parts.h)
+    C("ses.record", "Clip launcher: record to arrangement (on or off)", "Clips", "record launcher arrangement session", [ap, rec, watch] {
+      ui::ArrangeScreen* a = ap->arrangement();
+      rec->armed = !rec->armed;
+      if (rec->armed) {
+        rec->segs.clear();
+        // what plays now counts from here
+        if (song::Song* S = songOf(*ap))
+          for (auto& t : S->tracks)
+            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
+        rec->wasPlaying = a->playing();
+        watch->animate();
+        ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
+      } else {
+        if (a->playing()) watch->finish(a->beatNow());
+        ap->ui().notify("Record to arrangement is off", 0);
+      }
+    }, [rec] { return rec->armed; });
+  }
 }
 
 // ---------------------------------------------------------------- the whole part

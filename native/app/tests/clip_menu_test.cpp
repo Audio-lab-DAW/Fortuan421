@@ -16,6 +16,7 @@
 #include "spectral/view.h"
 #include "ai/ai.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
 #include "files/audio.h"
@@ -288,14 +289,14 @@ void testMenus(Rig& R) {
   R.menu("m1");
   if (R.app->ui().layers().empty()) { check(false, "a right-click on the clip opens its menu"); return; }
   sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Open in piano roll", "Make step sequencer clip",
-    "Chords from this clip → chord lane", "Make the tempo follow this clip…", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Join with the next clip", "Bounce to audio",
-    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Lock automation to the song", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
+    "Chords from this clip → chord lane", "Make the tempo follow this clip…", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Groove", "Transpose +1 octave", "Transpose −1 octave", "Join with the next clip", "Bounce to audio",
+    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Cut", "Paste at playhead", "Automation editor…", "Lock automation to the song", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
   R.shot("menu_midi");
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Make the tempo follow this clip…", "Line up with the lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
-    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Join with the next clip", "Reset clip gain", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Lock automation to the song", "Show envelope"},
+    "Warp", "Warp markers and quantize", "Groove", "Make the tempo follow this clip…", "Line up with the lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
+    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Join with the next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Automation editor…", "Lock automation to the song", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
   auto open = [&](const char* list, const char* pic) {
@@ -816,8 +817,11 @@ void testShared(Rig& R) {
   check(S->tracks[1].clips.size() == 3, "Copy, then Paste at playhead");
   R.run("c2", "Cut");
   check(!R.clip("c2"), "Cut");
-  R.run("c1", "Copy to the Clips view");
-  check(R.clip("c1") && fm::json::toText(S->value()).find("\"ses\"") != std::string::npos, "Copy to the Clips view: the clip stays, a copy is in a slot");
+  {
+    fn::WithLiveParts parts;  // the Clips view is put away for now (core/live_parts.h): its line comes back with it
+    R.run("c1", "Copy to the Clips view");
+    check(R.clip("c1") && fm::json::toText(S->value()).find("\"ses\"") != std::string::npos, "Copy to the Clips view: the clip stays, a copy is in a slot");
+  }
   R.run("c1", "Rename");
   R.settle();
   R.shot("rename");
@@ -2772,7 +2776,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "ranges") testRanges(R);
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
-    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); }
+    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTimingAlone(R); }
     if (only.empty() || only == "key") testKey(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);

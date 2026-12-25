@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include <functional>
 
 namespace fn {
@@ -288,6 +289,8 @@ const BarLine kBar[] = {
     item("Lock or Unlock Clip", "clip.lock"),
     line(),
     item("Quantize (1/16)", "clip.quantize16"),
+    item("Extract Groove", "groove.extract"),
+    item("Groove Window", "groove.window"),
     item("Make the Tempo Follow This Clip…", "clip.tempoFollow"),
     item("Line Up with the Lead…", "clip.lineUp"),
     item("Create Fade or Crossfade", "clip.fade"),
@@ -689,12 +692,31 @@ void eachItem(const std::vector<MenuItem>& items, std::vector<MenuItem>& out) {
   }
 }
 
+// kBar without the lines of the live parts while they are put away (core/live_parts.h): the Clip Launcher submenu, Clips View
+// and Live View. The lines themselves stay in kBar.
+const std::vector<BarLine>& barLines() {
+  static const std::vector<BarLine> lines = [] {
+    std::vector<BarLine> v;
+    bool skip = false;
+    for (const BarLine& l : kBar) {
+      if (!liveParts) {
+        if (l.row == Row::Sub && std::string(l.title) == "Clip Launcher") { skip = true; continue; }
+        if (skip) { skip = l.row != Row::End; continue; }
+        if (l.row == Row::Item && (std::string(l.id) == "view.clips" || std::string(l.id) == "view.live")) continue;
+      }
+      v.push_back(l);
+    }
+    return v;
+  }();
+  return lines;
+}
+
 }  // namespace
 
 const std::vector<std::string>& AppCore::menuIds() {
   static const std::vector<std::string> ids = [] {
     std::vector<std::string> v;
-    for (const BarLine& l : kBar) if (l.row == Row::Item) v.push_back(l.id);
+    for (const BarLine& l : barLines()) if (l.row == Row::Item) v.push_back(l.id);
     return v;
   }();
   return ids;
@@ -718,7 +740,7 @@ std::vector<Menu> AppCore::menus() {
   std::vector<Menu> m;
   std::vector<MenuItem>* into = nullptr;  // the menu's items, or the open submenu's
   int n = (int)Command::FirstById;
-  for (const BarLine& l : kBar) switch (l.row) {
+  for (const BarLine& l : barLines()) switch (l.row) {
       case Row::Menu: m.push_back({l.title, {}}); into = &m.back().items; break;
       case Row::Item: into->push_back({l.title, Command(n++)}); break;
       case Row::Fixed: into->push_back({l.title, l.cmd, l.key, l.shift}); break;

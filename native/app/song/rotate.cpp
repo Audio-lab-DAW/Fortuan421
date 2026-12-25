@@ -228,7 +228,7 @@ bool Song::turnSound(const Turn& t, double by, const ReadSound& read, std::strin
     }
     c = with(with(with(c, "buf", Value::str(m.buf)), "dur", Value::num(m.secs)), "off", N(num(c.get("off")) - p.a));
     if (c.get("rgO").isNum()) c = with(c, "rgO", N(num(c.get("rgO")) - p.a));
-    if (warped) c = with(c, "warp", without(without(with(c.get("warp"), "pts", warpPtsValue(m.warp)), "qg"), "qa"));
+    if (warped) c = with(c, "warp", without(without(without(with(c.get("warp"), "pts", warpPtsValue(m.warp)), "qg"), "qa"), "gr"));
     else if (c.get("warp").isObj()) c = with(c, "warp", without(c.get("warp"), "pts"));
     c = without(c, "wg");
     if (const std::string l = text(c.get("link")); !l.empty()) { keys.back() = l + key; ++links[keys.back()].first; }

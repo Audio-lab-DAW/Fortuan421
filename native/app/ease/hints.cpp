@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
+#include "arrange/sections.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "mixer/mixer.h"
@@ -251,6 +252,17 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
   if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
   return {};
+}
+
+std::string ArrSectionRow::hintAt(SkPoint p) const {
+  if (!fS->song()) return {};
+  if (p.y() < markH()) return markerHit(p) >= 0 ? "Click: go there · Drag: move the marker · Double-click: rename · Right-click: menu" : "Double-click: add a marker · Right-click: menu";
+  G zone = G::None;
+  const int i = sectionHit(p, &zone);
+  if (i < 0) return "Drag: mark a section · Double-click: 8 bars · Right-click: menu";
+  if (mixMark(i).contains(p.x(), p.y())) return "This section has a mix of its own · Click: change it";
+  if (zone != G::Block) return "Drag: move this edge";
+  return "Click: loop this section · Drag: move it with its music · Alt: a copy · Mod: the label alone · Double-click: rename · Right-click: menu, a mix of its own";
 }
 
 std::string ArrRuler::hintAt(SkPoint p) const {

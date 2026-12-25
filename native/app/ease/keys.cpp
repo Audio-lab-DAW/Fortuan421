@@ -4,6 +4,7 @@
 #include <map>
 
 #include "ai/ai.h"
+#include "core/live_parts.h"
 #include "arrange/arrange.h"
 #include "arrange/frame_bars.h"
 #include "cmds/more_commands.h"
@@ -385,14 +386,16 @@ void installKeys(AppCore& app) {
     [A] { return A->tool == T::Scissors; });
   C("view.arrangement", "Arrangement", "View", "timeline tracks", [ap, A] { ap->showArrangement(true); A->setMode(M::Arrangement); },
     [A] { return A->mode() == M::Arrangement; });
-  C("view.clips", "Clips view on / off", "View", "launcher scenes slots", [ap, A] {
-      ap->showArrangement(true);
-      A->setMode(A->mode() == M::Clips ? M::Arrangement : M::Clips);
-    }, [A] { return A->mode() == M::Clips; });
-  C("view.live", "Live view on / off", "View", "page pads loop", [ap, A] {
-      ap->showArrangement(true);
-      A->setMode(A->mode() == M::Live ? M::Arrangement : M::Live);
-    }, [A] { return A->mode() == M::Live; });
+  if (liveParts) {  // put away with their views (core/live_parts.h): Tab is free until then
+    C("view.clips", "Clips view on / off", "View", "launcher scenes slots", [ap, A] {
+        ap->showArrangement(true);
+        A->setMode(A->mode() == M::Clips ? M::Arrangement : M::Clips);
+      }, [A] { return A->mode() == M::Clips; });
+    C("view.live", "Live view on / off", "View", "page pads loop", [ap, A] {
+        ap->showArrangement(true);
+        A->setMode(A->mode() == M::Live ? M::Arrangement : M::Live);
+      }, [A] { return A->mode() == M::Live; });
+  }
   C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(true); },
     [A] { return A->mapPanel() && !A->mapPanel()->hidden(); });
   C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });

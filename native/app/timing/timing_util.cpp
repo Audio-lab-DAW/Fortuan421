@@ -6,7 +6,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
-#include "clipfx/panel.h"
+#include "clipfx/model.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn::timing {
@@ -19,19 +19,24 @@ double along(const TimeLine& L, double x) {
 }
 TimeLine turned(TimeLine L) { for (auto& p : L) std::swap(p.first, p.second); return L; }
 
-bool partOf(AppCore& app, const std::string& id, Part& o) {
-  song::Song* S = rest::songOf(app);
+song::Song* songIn(ui::ArrangeScreen* a) { return a && a->song() && !a->song()->empty() ? a->song() : nullptr; }
+void say(const Hooks& h, const std::string& text, int kind) { if (h.say) h.say(text, kind); }
+void work(const Hooks& h, std::function<std::function<void()>()> w) {
+  if (h.background) h.background(std::move(w));
+  else if (auto then = w()) then();
+}
+
+bool partOf(song::Song& S, const std::string& id, Part& o) {
   int t, c;
-  auto fx = clipfx::lastInstalled().lock();
-  if (!S || !fx || !S->findClip(id, t, c) || S->tracks[(size_t)t].clips[(size_t)c].midi) return false;
-  const song::Clip& k = S->tracks[(size_t)t].clips[(size_t)c];
+  if (!S.findClip(id, t, c) || S.tracks[(size_t)t].clips[(size_t)c].midi) return false;
+  const song::Clip& k = S.tracks[(size_t)t].clips[(size_t)c];
   o.id = id;
-  o.buf = fx->model().source(k.buf);
-  o.line = S->recordingLine(id);
+  o.buf = clipfx::loadSource(S.wavPath(k.buf));
+  o.line = S.recordingLine(id);
   if (!o.buf || !o.buf->frames()) return false;
-  if (o.line.size() < 2) { const double s = S->tempo.secOf(S->recStart(k)); o.line = {{0, s}, {o.buf->seconds(), s + o.buf->seconds()}}; }
-  o.a = S->tempo.secOf(k.start);
-  o.z = S->tempo.secOf(k.start + k.len);
+  if (o.line.size() < 2) { const double s = S.tempo.secOf(S.recStart(k)); o.line = {{0, s}, {o.buf->seconds(), s + o.buf->seconds()}}; }
+  o.a = S.tempo.secOf(k.start);
+  o.z = S.tempo.secOf(k.start + k.len);
   o.gain = k.gain;
   return true;
 }

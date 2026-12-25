@@ -36,6 +36,7 @@ void drumChecks(T t) {
   const int scale = R->scale;
   const bool lock = R->scaleLock;
   const double snap = R->snap;
+  const bool smart = R->smart;
   const std::set<int> closed = R->kitClosed;
   const fm::Value inst = S->trackValue(ti).get("inst");
   const std::vector<pr::Note> was = S->clipNotes(id);
@@ -47,7 +48,7 @@ void drumChecks(T t) {
   auto at = [&](double beat, int p) { return SkPoint{C->winRect().left() + C->xOf(z + beat), C->winRect().top() + C->yOf(p) + C->rowH / 2}; };
   auto pad = [&](float x, int p) { return SkPoint{C->winRect().left() + x, C->winRect().top() + C->yOf(p) + C->rowH / 2}; };
   auto find = [&](double s, int p) { for (int i = 0; i < (int)R->notes.size(); ++i) if (std::fabs(R->notes[(size_t)i].s - z - s) < 1e-6 && R->notes[(size_t)i].p == p) return i; return -1; };
-  R->kitClosed.clear(); R->padsHide = false; R->velLane = false; R->snap = 0.25; R->scale = 1; R->scaleLock = true;
+  R->kitClosed.clear(); R->padsHide = false; R->velLane = false; R->setSnap(0.25); R->scale = 1; R->scaleLock = true;
   S->editTrack(ti, "test kit", [](fm::Value& v) { v = fm::objWith(v, fm::key("inst"), fm::objWith(fm::emptyObj(), fm::key("type"), fm::Value::str("drums"))); return true; });
   std::vector<pr::Note> beat;
   for (int b = 0; b < 8; ++b) {
@@ -148,7 +149,7 @@ void drumChecks(T t) {
   R->songChanged();
   settle(0.2);
   check(!R->drums() && C->KEYW == PrCanvas::KEYS && R->fold == fold, "another instrument: the piano keys are back, Fold as it was");
-  R->kitClosed = closed; R->padsHide = hide; R->velLane = lane; R->scale = scale; R->scaleLock = lock; R->snap = snap;
+  R->kitClosed = closed; R->padsHide = hide; R->velLane = lane; R->scale = scale; R->scaleLock = lock; R->snap = snap; R->smart = smart;
   R->setHost(host);
   R->refreshBar();
   settle(0.3);

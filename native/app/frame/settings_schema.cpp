@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "frame/settings.h"
+#include "core/live_parts.h"
 
 namespace fn::frame {
 namespace {
@@ -111,12 +112,8 @@ std::vector<SettingTab> build() {
     T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.sketches", "Sketch drawings", true, "The faint drawings behind \xEF\xBC\x8B Add effect after the last device. Every track has its own one", "science drawings spiral overtones crystal rings"),
     H("Preset picker"),
-    C("picker.size", "Preset picker size", "full", {"full|Full", "compact|Compact"}, "Compact is smaller and shows fewer presets and groups at once", "preset picker wheel small"),
-    T("picker.columns", "Groups beside the list", true, "The groups left and right of yours stand as columns, each with its presets. Off: only the list and the tabs", "preset picker wheel columns pillars"),
-    T("picker.soft", "Far presets out of focus", true, "What is far from the picked preset gets soft as well as faint. Off: it only fades", "preset picker wheel blur"),
-    T("picker.ticks", "Marks beside the list", true, "A small mark for every preset, a longer one every fourth, and marks under the tabs", "preset picker wheel ladder ruler"),
-    T("picker.bounce", "Steps click into place", true, "Every step lands with a small bounce. Off: it is there at once", "preset picker wheel animation spring"),
-    S("picker.dim", "Darkness behind it", 46, 0, 80, 2, " %", "How dark the rest of the window goes while the picker is open", "preset picker wheel background dim"),
+    C("picker.size", "Preset picker size", "full", {"full|Full", "compact|Compact"}, "Compact is smaller and shows fewer presets at once", "preset picker wheel small"),
+    T("picker.bounce", "Steps glide", true, "The blue bar and the list glide to the next preset, short and quick. Off: they are there at once", "preset picker wheel animation spring"),
     H("Night"),
     T("comfort.night", "Night", false, "The whole picture darker and warmer. The colours stay in step, so everything stays readable", "dark evening blue light warm brightness eyes"),
     S("comfort.brightness", "Brightness", 80, 50, 100, 5, " %", "While Night is on", "night dim"),
@@ -256,7 +253,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
-    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the Grid button over the tracks"),
+    C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
     H("Following the playhead"),
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
@@ -396,6 +393,8 @@ std::vector<SettingTab> build() {
     return n;  // a tab nobody listed: after the others, in the order it was made
   };
   std::stable_sort(t.begin(), t.end(), [&](const SettingTab& a, const SettingTab& b) { return place(a.id) < place(b.id); });
+  if (!liveParts)  // the rows of the Live view and the loop dock are put away with them (core/live_parts.h)
+    for (SettingTab& tab : t) std::erase_if(tab.rows, [](const SettingRow& r) { return r.id == "look.stageLive" || r.id == "arrange.gridDock"; });
   return t;
 }
 

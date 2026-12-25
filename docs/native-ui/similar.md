@@ -10,8 +10,8 @@ Code: `native/app/similar/`. Test: `fortuan_native_similar_test` (in native-ui.y
 
 | Where | What | How |
 | --- | --- | --- |
-| A pad of the Drum kit | that pad's sound | the swap box that shows on the pad under the pointer (left of M): click = the next similar sound, Shift-click = the one before. Right-click the pad for the menu. |
-| The Drum kit as a whole | every pad that is not locked, in one step | the swap button right of the preset arrows |
+| A pad of the Drum kit | that pad's sound | the swap box that shows on the pad under the pointer (left of M): click = the next similar sound, its left arrow or Shift-click = the one before. Right-click the pad for the menu. |
+| The Drum kit as a whole | every pad that is not locked, in one step | the swap button right of the preset arrows; it has a small arrow on either side (back, on), Ilja, 25 Dec 2026 |
 | Any other instrument | its preset | the same button: the next preset that sounds most like what the dials give now |
 | Sampler, Emit, Vector Grain | the sample | the same button: a sample of the library of the same kind (hit, loop, long) |
 | An audio clip | the clip's file | clip menu, "Swap for a similar sample"; with the Clip tab open and clips selected the commands act on them |

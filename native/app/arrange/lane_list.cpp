@@ -218,7 +218,7 @@ class LanePanel : public Box {
     const bool on = !c.on;
     c.on = on;
     if (on) {
-      const song::Knob k = c.pid.empty() ? song::Knob() : song::findKnob(S->value().get("tracks"), c.pid);
+      const song::Knob k = c.pid.empty() ? song::Knob() : song::findKnob(S->shown().get("tracks"), c.pid);
       LaneHistory h;
       h.read(s->laneHistory);
       h.add(c.pid.empty() ? "env:" + c.key : generic(k));

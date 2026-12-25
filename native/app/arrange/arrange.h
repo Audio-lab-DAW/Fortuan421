@@ -334,6 +334,15 @@ class ArrangeScreen : public View, public ClipsHost {
   float playFlash() const { return fPlayFlash; }
   std::function<void()> onSamples;                       // the Browser button: the devices dock's browser
   void soundChanged(bool reload);
+  // sections.cpp / section_mixes.cpp
+  void useMixHere(int section);            // the mix as it is becomes this section's own
+  void tieMix(int section, const std::string& snapshot);  // "" = no mix of its own
+  std::vector<MenuItem> sectionMixItems(int section);
+  bool ownMix(int section) const;
+  void refreshMaster();                    // its window, when it is open
+  void holdMaster(double gain, bool stay = false);  // the Master's fader is in the hand: the sections leave it alone
+  bool guardMoved();                       // the headroom guard turned the Master down: true = the sections' steps take it along
+  double mixValue(const std::string& pid, double stored) const;  // the knob where the sections have it now, fades too
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
@@ -582,10 +591,16 @@ class ArrangeScreen : public View, public ClipsHost {
   bool recording() const { return fRec.active; }  // the open Automation editor (null when closed)
   double snapBeat(double b, bool free) const;   // to the Snap grid, or a clip edge near it (free: no snap)
   double snapStep() const;
+  double landBeat(double b);  // where something dragged in from outside lands
   double gridBeat(double b) const;               // the grid alone: bars follow the time signatures
   double barNear(double b) const { return fSong ? fSong->sigs.nearestBar(b) : std::round(std::max(0.0, b) / 4) * 4; }
   double snapMove(double start, double d, double len, bool free) const;  // where a moved clip starts (task W1-C, snap.cpp)
   void snapHold(bool on, bool loop = true);     // a drag begins / ends: the clip edges are listed once; loop = the loop's too
+  bool snapSmart() const { return snapChoice(snap).beats == -1; }
+  void snapHand(int track, double hit = -1) { fSnapRow = track; fSnapHit = hit; }  // whose row the hand is on; a moved recording's first hit, beats after its start
+  double firstHitOf(const song::Clip& c) const;  // that hit, -1 = none
+  struct SnapGuide { double at = 0; float y0 = 0, y1 = 0; std::string word; bool on = false; };
+  const SnapGuide& snapGuide() const { return fGuide; }  // the line to what the thing in the hand holds to
   SnapOptions snapOpt;
   void setSnapOptions(const SnapOptions& o);
   void snapChanged();                           // the Grid button shows the choice
@@ -742,6 +757,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onAutoChanged;              // a line of automation was drawn or taken away: the devices' dials look at their lanes again
+  std::function<void()> onSelection;                // other clips are selected (the Groove window follows)
+  std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -1181,10 +1198,17 @@ class ArrangeScreen : public View, public ClipsHost {
   void rangeRedraw();
   void stretchMenu(std::vector<MenuItem>& out);
   bool takesInRanges() const;
-  bool snapMagnet(double b, double* to) const;
-  std::vector<double> snapEdges() const;
-  std::vector<double> fSnapEdges;
+  const SnapSpot* snapMagnet(double b, double most) const;  // the nearest place that pulls, within `most` beats
+  std::vector<SnapSpot> snapSpots() const;
+  double smartLine(double b) const;
+  double smartMove(double start, double d, double len) const;
+  double snapFound(double at, const SnapSpot* to, double line, const std::string& word = {}) const;
+  void guideTo(SnapGuide g) const;
+  mutable std::vector<SnapSpot> fSpots;
+  mutable SnapGuide fGuide;
   bool fSnapHeld = false, fSnapLoop = true;
+  int fSnapRow = -1;
+  double fSnapHit = -1;
   void needSectionRow();
   View* fNameField = nullptr;
   ClipsView* fClipsV = nullptr;
@@ -1235,6 +1259,15 @@ class ArrangeScreen : public View, public ClipsHost {
   bool clipWrite(int track, const std::string& k, double v, int phase);
   void clipWritePut();
   void clipWriteEnd();
+  // a mix of its own for a section (section_mixes.cpp): the screen, the faders and a standing engine follow the playhead
+  void mixFollows();                       // the playhead or the song moved
+  void mixGlide();                         // the faders between two mixes, while the song plays
+  void sendSectionMix(bool again = false); // a standing song's lanes rest: its mix goes as plain values
+  void holdMix(const std::string& pid, double v);  // a knob the sections move is in the hand: they leave it alone
+  std::string fMixHeld, fMixSent, fMixTold;        // that knob; what the engine has; the mix a notice named already
+  double fMixHeldV = 0, fMixHeldAt = 0;
+  unsigned fMixWrites = 0;
+  bool fMixPush = false, fMixGlides = false;
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine
@@ -1411,6 +1444,7 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
+  void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -1478,6 +1512,8 @@ class ArrTimeline : public View {
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
+  float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
+  void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
   void warpLines(const song::Clip& k, const SkRect& r, double step, const std::function<void(float, int)>& f) const;
   // ---- clip_tabs.cpp: a clip's colours, and the repeat tabs and resize lines at the ends of the clip under the pointer
   static constexpr float kClipHead = 15;  // the name strip
@@ -1617,6 +1653,8 @@ class ArrTimeline : public View {
   void wheelStart();
   int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
   int ghostRow(SkPoint p) const;
+  int handTrack(SkPoint p) const;  // whose row a drag is on (snap.cpp)
+  double fHandHit = -1;            // a moved recording's first hit, beats after its start
   void drawGhost(SkCanvas* c, const Ctx& x);
   void dropGhost();
   std::string fClipId;

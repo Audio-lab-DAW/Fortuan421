@@ -17,7 +17,6 @@
 namespace fn::timing {
 using fm::Value;
 using rest::drawText;
-using rest::songOf;
 using ui::Ctx;
 using ui::Label;
 using ui::View;
@@ -27,7 +26,7 @@ constexpr float kW = 720, kWave = 118, kTop = 20, kCurve = 74;  // the picture: 
 
 class Follow : public rest::Sheet {
  public:
-  Follow(AppCore& app, const std::string& id) : Sheet("Make the tempo follow this clip", kW + 28), fApp(app), fId(id) {
+  Follow(ui::ArrangeScreen* a, const std::string& id, Hooks h) : Sheet("Make the tempo follow this clip", kW + 28), fScreen(a), fHooks(std::move(h)), fId(id) {
     View* top = body->add<View>();
     top->row().alignItems(1).gap(6);
     fHead = top->add<Label>("Listening…", 2, Label::Ink);
@@ -64,11 +63,11 @@ class Follow : public rest::Sheet {
     fKeep->setOn(true);
     ready(false);
   }
-  ~Follow() override { if (fPlay > 0) if (ui::ArrangeScreen* A = fApp.arrangement()) A->engine().previewStop(); }
+  ~Follow() override { if (fPlay > 0 && ui::View::alive(fScreen)) fScreen->engine().previewStop(); }
   std::string describe() const override { return "Make the tempo follow this clip"; }
 
   bool load() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     int t, c;
     if (!S || !S->findClip(fId, t, c)) return false;
     const song::Clip& k = S->tracks[(size_t)t].clips[(size_t)c];
@@ -85,7 +84,7 @@ class Follow : public rest::Sheet {
     // the recordings made at the same moment, and what else is picked
     fMine = S->chainOf(fId);
     std::set<std::string> in(fMine.begin(), fMine.end());
-    for (const std::string& s : fApp.arrangement()->selected()) if (in.insert(s).second) fMine.push_back(s);
+    for (const std::string& s : fScreen->selected()) if (in.insert(s).second) fMine.push_back(s);
     fWith.clear();
     for (const song::Track& T : S->tracks)
       for (const song::Clip& q : T.clips)
@@ -106,16 +105,20 @@ class Follow : public rest::Sheet {
       heard(std::move(P));
       return true;
     }
-    if (!partOf(fApp, fId, fPart)) { fApp.ui().notify("This clip's audio is not loaded", 2); return false; }
+    if (!partOf(*S, fId, fPart)) { say(fHooks, "This clip's audio is not loaded", 2); return false; }
     ui::View* me = this;
     const int gen = ++fGen;
-    rest::background(fApp, [this, me, gen, part = fPart]() -> std::function<void()> {
+    work(fHooks, [this, me, gen, part = fPart]() -> std::function<void()> {
       const TimeLine back = turned(part.line);
       const double sr = part.buf->sr;
       const size_t a = (size_t)std::max(0.0, along(back, part.a) * sr), z = std::min(part.buf->frames(), (size_t)std::max(0.0, along(back, part.z) * sr));
       auto P = std::make_shared<std::vector<Press>>();
-      if (z > a + (size_t)(sr / 4)) *P = pressesIn(part.buf->ch[0].data() + a, part.buf->ch.back().data() + a, z - a, sr);
-      for (Press& p : *P) p.t = along(part.line, p.t + (double)a / sr);
+      // from a little before the clip: a clip cut out of a sound that goes on does not start with a press
+      const size_t b = a - std::min(a, (size_t)(sr / 5));
+      if (z > a + (size_t)(sr / 4)) *P = pressesIn(part.buf->ch[0].data() + b, part.buf->ch.back().data() + b, z - b, sr);
+      for (Press& p : *P) p.t = along(part.line, p.t + (double)b / sr);
+      std::erase_if(*P, [&](const Press& p) { return p.t < part.a - .02; });
+      for (Press& p : *P) p.t = std::max(p.t, part.a);
       auto W = std::make_shared<Wave>(waveOf({part}, part.a, part.z));
       return [this, me, gen, P, W] { if (ui::View::alive(me) && gen == fGen) { fWave = std::move(*W); heard(std::move(*P)); } };
     });
@@ -165,7 +168,7 @@ class Follow : public rest::Sheet {
     return q;
   }
   void plan() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     if (!S || fB.at.size() < 3) return;
     fPlan = S->followPlan(ask());
     fKeep->setEnabled(fPlan.ok);
@@ -209,7 +212,7 @@ class Follow : public rest::Sheet {
     if (fB.at.size() < 3) return;
     // the beats; the bars are the thick ones with a number
     const double gap = (fB.at.back() - fB.at.front()) / (double)(fB.at.size() - 1) / (fV1 - fV0) * kW;
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     const int bar1 = S && fPlan.ok ? S->sigs.pos(fPlan.one + 1e-6).bar + 1 : 1;
     float free = -100;
     for (size_t i = 0; i < fB.at.size(); ++i) {
@@ -305,7 +308,7 @@ class Follow : public rest::Sheet {
 
   void stopped() { if (fPlay > 0) { fPlay = 0; fListen->setText("▶ Listen with clicks"); } }
   void listen() {
-    song::Engine& en = fApp.arrangement()->engine();
+    song::Engine& en = fScreen->engine();
     en.previewStop();
     if (fPlay > 0) { stopped(); return; }
     const double sr = 48000;
@@ -342,7 +345,7 @@ class Follow : public rest::Sheet {
   }
 
   void keep() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     if (!S || !fPlan.ok) return;
     if (!fm::equal(S->clipValue(fId), fWas)) {  // changed meanwhile: what is shown here is not in the song any more
       if (!load()) { close(); return; }
@@ -361,14 +364,16 @@ class Follow : public rest::Sheet {
           for (const song::Clip& b : T.clips) if (!stay.count(b.id) && b.start < a.start + a.len - 1e-3 && b.start + b.len > a.start + 1e-3) over = T.name;
     char s[220];
     std::snprintf(s, sizeof s, "The song follows your playing: %.0f to %.0f BPM.%s", fPlan.slow, fPlan.fast, over.empty() ? "" : (" On \"" + over + "\" it reaches over another clip now.").c_str());
-    AppCore* ap = &fApp;
+    ui::ArrangeScreen* a = fScreen;
+    const Hooks h = fHooks;
     const std::string text = s;
     close();
-    ap->arrangement()->edited(true);
-    ap->ui().notify(text, over.empty() ? 1 : 2);
+    a->edited(true);
+    timing::say(h, text, over.empty() ? 1 : 2);
   }
 
-  AppCore& fApp;
+  ui::ArrangeScreen* fScreen;
+  Hooks fHooks;
   std::string fId;
   Value fWas;
   Part fPart;
@@ -392,16 +397,16 @@ class Follow : public rest::Sheet {
 };
 }  // namespace
 
-void openFollow(AppCore& app, const std::string& id) {
-  song::Song* S = songOf(app);
+std::unique_ptr<rest::Sheet> followWindow(ui::ArrangeScreen* a, const std::string& id, Hooks h) {
+  song::Song* S = songIn(a);
   int t, c;
-  if (!S || !S->findClip(id, t, c)) return;
+  if (!S || !S->findClip(id, t, c)) return nullptr;
+  if (S->freeOf({id}).empty()) return nullptr;  // locked: its note says so
   const Value rev = S->clipValue(id).get("cd").get("rev");
-  if (rev.isBool() ? rev.boolean() : rev.isNum() && rev.num() != 0) { app.ui().notify("Turn Reverse off first: the beats are found in the recording as it was played", 2); return; }
-  auto w = std::make_unique<Follow>(app, id);
-  Follow* p = w.get();
-  rest::openSheet(app, "tempoFollow", std::move(w));
-  if (!p->load()) p->close();
+  if (rev.isBool() ? rev.boolean() : rev.isNum() && rev.num() != 0) { say(h, "Turn Reverse off first: the beats are found in the recording as it was played", 2); return nullptr; }
+  auto w = std::make_unique<Follow>(a, id, std::move(h));
+  if (!w->load()) return nullptr;
+  return w;
 }
 
 }  // namespace fn::timing

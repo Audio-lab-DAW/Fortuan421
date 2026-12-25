@@ -177,7 +177,7 @@ class PictureView : public ui::View {
   std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
   std::function<void(int pitch, bool on)> onHear;
   std::function<void(int pad, bool mute, int clicks)> onPad;  // Drum kit: a press on a pad, or on its M
-  // Drum kit, similar sounds: the pad's swap box was pressed (dir +1, with Shift -1), or the pad was right-clicked (dir 0)
+  // Drum kit, similar sounds: the pad's swap box was pressed (dir +1, its left arrow or with Shift -1), or the pad was right-clicked (dir 0)
   std::function<void(int pad, int dir, SkPoint at)> onPadSwap;
   std::string hintAt(SkPoint local) const override;  // the Drum kit's pads say what a press does
   // an instrument with its own picture: its grab points now, and what its buttons switched
@@ -256,6 +256,8 @@ class IconButton : public ui::View {
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
+  bool steps = false;  // a small arrow on either side of the sign (Similar): the left one goes back. See dir
+  int dir = 1;         // with steps: -1 = the left arrow, or a click with Shift
   bool disc = false;  // task WLP: the side rail's round button face
   int count = 0;      // a small number at its corner
   const char* word = nullptr;  // a small word under the icon ("Map")
@@ -270,6 +272,7 @@ class IconButton : public ui::View {
  private:
   Icon fIcon;
   bool fDown = false;
+  int fPart = 0;       // with steps: the arrow under the pointer, -1 or 1; 0 = the sign
 };
 
 // One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.

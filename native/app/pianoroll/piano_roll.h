@@ -158,8 +158,13 @@ class PianoRoll : public View {
   std::array<std::string, 4> qSlots;        // the Quantize panel's own settings A to D (JSON, empty = free)
   static std::string quantJson(const pr::QOpts& o, const pr::QLen& l);
   static void quantFrom(const std::string& json, pr::QOpts& o, pr::QLen& l);
+  // Smart snap (note_snap.cpp): the step follows the zoom, and notes hold to each other. `snap` stays the note value for
+  // quantize, nudging and lengths
+  bool smart = true;
+  void setSmart(bool on);
+  double gridNow() const;        // the step in use at this zoom; 0 = off
   double snapStep() const { return snap > 0 ? snap : 1 / 16.0; }
-  double snapB(double b, bool free) const;
+  double snapB(double b, bool free, bool fixed = false) const;  // fixed: to `snap`, whatever the zoom
 
   // ---- commands (menus, keys, tests)
   void quantize(bool preview = false);      // preview only fills `ghost`
@@ -489,6 +494,7 @@ class PianoRoll : public View {
   bool fits(const std::string& id) const;               // a MIDI clip of the song, no step clip
   std::vector<std::string> joinable(const std::vector<std::string>& ids, bool say) const;  // without repeats and linked copies of each other
   bool writeParts(const char* label, bool live);
+  void followGroove();
   void setParts(const std::vector<std::string>& ids);   // while open; keeps the selected notes
   void placeSeveral();
   void useCanvases();
@@ -729,6 +735,13 @@ class PrCanvas : public View {
   void drawHits(SkCanvas* c, float y0, float y1);
   void drawStep(SkCanvas* c, float y0, float y1);
   double gridDrag(double from, double by) const;  // how far a drag by `by` moves what stood at `from`
+  double smartDrag(double from, double by, double other);  // Smart: the same with the notes that are not in the hand; other = the held note's other end
+  void drawSnapGuide(SkCanvas* c, const Ctx& x);
+ public:
+  double step() const;            // the grid's step on this canvas, 0 = off
+  struct Guide { double at = 0; int a = -1, b = -1; bool on = false; };  // a line at a beat, between two pitches
+  Guide guide;
+ private:
   bool press(const PointerEvent& e, SkPoint p);
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute, soft, loud, flag; };  // soft, loud: the fill at velocity 0 and 1

@@ -189,8 +189,7 @@ void AppCore::placesDrag(const places::Drag& d, int phase, SkPoint win) {
         const song::Track& T = S->tracks[(size_t)s.track];
         L.where = L.live ? "on the Live page" : T.kind == "audio" ? "on " + T.name : "on a new audio track under " + T.name;
       } else if (fArr->trackAtY(yc) < 0 && win.x() >= t.left() && yc < fArr->masterTop()) {  // below the last track: a new one
-        double b = V.x0 + (win.x() - t.left()) / V.ppb;
-        if (const double q = fArr->snapStep(); q > 0) b = std::round(b / q) * q;
+        const double b = fArr->landBeat(V.x0 + (win.x() - t.left()) / V.ppb);
         L.ok = L.line = true;
         L.beat = std::max(0.0, b);
         const float y = t.top() + fArr->rowTop(n) - V.y0, x = t.left() + (float)((L.beat - V.x0) * V.ppb);
