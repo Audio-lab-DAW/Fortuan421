@@ -177,6 +177,14 @@ class ThalEngine : public Engine {
     std::string cmd = std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
     post([cmd] { thal::command(cmd); });
   }
+  void mpe(const std::string& id, const char* kind, int channel, int p, double v) override {
+    std::string q;
+    for (char c : id) if (c != '"' && c != '\\') q += c;
+    char b[80];
+    std::snprintf(b, sizeof b, "\",\"c\":%d,\"p\":%d,\"v\":%.4f}", channel, p, v);
+    std::string cmd = std::string("{\"cmd\":\"mpe\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
+    post([cmd] { thal::command(cmd); });
+  }
   void watchNotes(const std::string& track) override {
     thal::watchNotes(track);
     std::lock_guard<std::mutex> g(fM);

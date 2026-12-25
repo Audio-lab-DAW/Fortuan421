@@ -797,7 +797,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
       utf8::draw(c, s.name, b.left() + 4, 11.5f, f, fillP(withAlpha(white, 0.85f)));
       c->restore();
     }
-    if (S->loopOn && S->loopB > S->loopA) c->drawRect(SkRect::MakeLTRB(X(S->loopA), 14, X(S->loopB), 17), fillP(ArrRuler::kLoop));
+    if (S->loopOn && S->loopB > S->loopA) c->drawRect(SkRect::MakeLTRB(X(S->loopA), 14, X(S->loopB), 17), fillP(loopCol()));
     SkFont nf = x.text.mono();
     nf.setSize(9);
     for (const Bar& b : bars) {

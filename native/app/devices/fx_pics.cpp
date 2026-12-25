@@ -657,6 +657,7 @@ void duckAndHolePics(std::map<std::string, InstPic>& o);  // fx_pics6.cpp
 void bounceAndRackPics(std::map<std::string, InstPic>& o);  // fx_pics7.cpp
 void singPics(std::map<std::string, InstPic>& o);  // fx_pics8.cpp
 void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
+void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 // creative devices, group Time
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
@@ -692,6 +693,7 @@ const InstPic* fxPic(const std::string& type) {
     bounceAndRackPics(o);
     singPics(o);
     synapsePics(o);
+    waterPics(o);
     bodyFxPics(o);
     // creative devices, group Time
     abacusPics(o);

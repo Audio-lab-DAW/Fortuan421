@@ -132,32 +132,94 @@ int main(int argc, char** argv) {
     auto lum = [](SkColor c) { return (int)(SkColorGetR(c) + SkColorGetG(c) + SkColorGetB(c)); };
     const bool on0 = S->loopOn;
     const double a0 = S->loopA, b0 = S->loopB;
+    S->setLoop(false, 8, 24);
+    A->timeline()->invalidate();
+    settle(0.2);
+    const SkRect tr = A->timeline()->winRect();
+    auto ground = [&] {
+      std::vector<SkColor> v;
+      for (double b : {4.3, 15.3, 27.3}) v.push_back(px(tr.left() + A->timeline()->xOf(b), tr.top() + 110));
+      return v;
+    };
+    const auto bare = ground();
     S->setLoop(true, 8, 24);
     A->timeline()->invalidate();
     A->ruler()->invalidate();
     settle(0.2);
-    const SkRect tr = A->timeline()->winRect();
     const float y = tr.top() + 110;  // inside the first tracks, before their first clip
-    const float in = tr.left() + A->timeline()->xOf(15.3), away = tr.left() + A->timeline()->xOf(27.3);
-    check(lum(px(in, y)) > lum(px(away, y)) + 6, "the loop's bars are lighter than the rest (" + std::to_string(lum(px(in, y))) + " / " + std::to_string(lum(px(away, y))) + ")");
-    {  // Ilja, 23 Dec: the loop on the ruler is Logic's yellow, grey while it is off; the scale is in the arrangement's corner
+    check(ground() == bare, "no shade over the tracks: in the loop and beside it they look as without one");
+    {  // Ilja's pick, 25 Dec 2026: a soft yellow band that fills, grey while it is off
       const SkRect rw = A->ruler()->winRect();
       const float lx = rw.left() + A->timeline()->xOf(15.3), ly = rw.top() + 4;
       SkColor k = px(lx, ly);
-      check(SkColorGetR(k) > 190 && SkColorGetG(k) > 140 && SkColorGetB(k) < 110, "the loop on the ruler is yellow");
+      auto warm = [](SkColor q) { return (int)SkColorGetR(q) - (int)SkColorGetB(q); };
+      check(warm(k) > 20 && SkColorGetR(k) < 130, "the loop on the ruler is a soft yellow band (" + std::to_string(warm(k)) + ")");
+      {  // the hairlines at its ends, behind the clips
+        int seen = 0;
+        for (double e : {8.0, 24.0}) {
+          int best = 0;
+          for (int dx = -2; dx <= 2; ++dx) best = std::max(best, warm(px(tr.left() + A->timeline()->xOf(e) + dx, y)));
+          seen += best > 60;
+        }
+        check(seen == 2, "a hairline in the loop's colour at each end");
+      }
+      {  // what has been played of it fills up, the numbers on it stay light
+        A->locate(21);
+        settle(0.4);
+        const SkColor done = px(rw.left() + A->timeline()->xOf(14.3), ly), todo = px(rw.left() + A->timeline()->xOf(22.6), ly);
+        check(warm(done) > warm(todo) + 40, "the band is filled up to the playhead (" + std::to_string(warm(done)) + " / " + std::to_string(warm(todo)) + ")");
+        int light = 0;
+        for (float sx = 2; sx < 18; ++sx) for (float sy = 2; sy < 13; ++sy) light = std::max(light, (int)SkColorGetB(px(rw.left() + A->timeline()->xOf(16) + sx, rw.top() + sy)));
+        check(light > 150, "a bar number on the filled part stays light (" + std::to_string(light) + ")");
+        shot("loop-filled");
+      }
+      {  // the pointer on an end: it turns white, and its line lights up through all tracks; on the marker of the playhead nothing of it
+        const float ex = std::round(rw.left() + A->timeline()->xOf(24)) + 0.5f, ty = tr.top() + 300;
+        auto line = [&] { int best = 0; for (int dx = -1; dx <= 0; ++dx) best = std::max(best, warm(px(ex + dx, ty))); return best; };
+        A->locate(40);
+        app.pointer({PointerEvent::Move, ex + 60, rw.top() + 24});
+        settle(0.4);
+        auto quiet = [&] { int n = 0; for (int i = 0; i < 60; ++i) n += frame(); return n; };  // other things may still move on the screen
+        const int was = line(), before = quiet();
+        check(px(ex - 1, rw.top() + 8) != SK_ColorWHITE && warm(px(ex - 1, rw.top() + 8)) > 80, "the end's line is yellow at rest");
+        app.pointer({PointerEvent::Move, ex - 2, rw.top() + 6});
+        settle(0.4);
+        const SkColor lit = px(ex - 1, rw.top() + 8);
+        check(SkColorGetB(lit) > 230 && A->ruler()->loopGlow().h[2] == 1, "under the pointer it is white");
+        check(SkColorGetB(px(ex + 1, rw.top() + 1)) > 180, "a second flag has folded out beside it");
+        check(line() > 100 && line() >= was, "its line lights up through the tracks (" + std::to_string(was) + " -> " + std::to_string(line()) + ")");
+        check(A->ruler()->cursorAt({ex - 2 - rw.left(), 6}, 0) == Cursor::SizeH, "the pointer shows that it can be pulled");
+        shot("loop-end-hover");
+        app.pointer({PointerEvent::Move, ex + 60, rw.top() + 24});
+        settle(0.5);
+        check(!A->ruler()->loopGlow().ends() && line() == was, "beside it all of that goes (" + std::to_string(line()) + ")");
+        const int after = quiet();
+        check(after <= before, "and it draws no more frames (" + std::to_string(before) + " / " + std::to_string(after) + ")");
+        A->locate(0);
+        settle(0.5);
+      }
+      for (const char* id : {"blue", "grey"}) {
+        app.frame().prefs.set("arrange.loopColor", frame::Json(id));
+        settle(0.2);
+        const SkColor q = px(lx, ly);
+        check(id[0] == 'b' ? warm(q) < -20 : std::abs(warm(q)) < 8, std::string("Settings > Arrange > Loop colour: ") + id);
+        shot(std::string("loop-") + id);
+      }
+      app.frame().prefs.reset("arrange.loopColor");
+      settle(0.2);
       k = px(rw.left() + A->timeline()->xOf(27.3), ly);
       check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 20, "beside the loop the ruler is grey");
       // the diagonal lines: brighter and darker in turn along the strip, on both sides of the loop, only while it is on
       auto stripes = [&](double from, double to) {
         int lo = 255, hi = 0;
         for (float sx = A->timeline()->xOf(from); sx < A->timeline()->xOf(to); sx += 1) {
-          const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
+          const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 1));
           lo = std::min(lo, g);
           hi = std::max(hi, g);
         }
         return hi - lo;
       };
-      check(stripes(4.5, 7.5) >= 6 && stripes(24.5, 27.5) >= 6, "diagonal lines on both sides of the loop");
+      check(stripes(4.5, 7.5) >= 2 && stripes(24.5, 27.5) >= 2, "very faint diagonal lines on both sides of the loop");
       {  // they go on to both ends of the ruler: over the track headers on the left, and before bar 1
         const auto v0 = A->view();
         auto strip = [&](float from, float to) {  // the widest stretch without a change of brightness
@@ -165,7 +227,7 @@ int main(int argc, char** argv) {
           int last = -1;
           for (float sx = from; sx < to; sx += 1) {
             const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
-            flat = last >= 0 && std::abs(g - last) < 3 ? flat + 1 : 0;
+            flat = last >= 0 && g == last ? flat + 1 : 0;
             most = std::max(most, flat);
             last = g;
           }
@@ -180,14 +242,16 @@ int main(int argc, char** argv) {
           float l = A->ruler()->area().left(), r = A->ruler()->area().right();
           shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
           check(l < 0, "the ruler goes on over the track headers");
-          if (at > 0) {  // the light stripes are as wide as the dark ones: half of ten pairs (24.8 points each here) is light
+          if (at > 0) {  // the light stripes are as wide as the dark ones: half of 17.5 pairs (14.1 points each) is light
             std::vector<int> g;
             for (int i = 0; i < 248; ++i) g.push_back(SkColorGetG(px(rw.left() + 400 + i, rw.top() + 2)));
             auto q = g;
             std::sort(q.begin(), q.end());
-            const int half = (q[12] + q[235]) / 2;
-            const auto light = std::count_if(g.begin(), g.end(), [&](int x) { return x > half; });
-            check(light > 109 && light < 139, "light and dark diagonal lines are equally wide (" + std::to_string(light) + " of 248 light)");
+            const int both = q[12] + q[235];
+            int twice = 0;  // a point on an edge counts half
+            for (int x : g) twice += x * 2 > both ? 2 : x * 2 == both;
+            const int light = twice / 2;
+            check(light > 99 && light < 149, "light and dark diagonal lines are equally wide (" + std::to_string(light) + " of 248 light)");
           }
           check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
         }
@@ -197,7 +261,7 @@ int main(int argc, char** argv) {
       S->setLoop(false, 8, 24);
       A->ruler()->invalidate();
       settle(0.1);
-      check(stripes(4.5, 7.5) < 4 && stripes(24.5, 27.5) < 4, "no diagonal lines while looping is off");
+      check(stripes(4.5, 7.5) < 2 && stripes(24.5, 27.5) < 2, "no diagonal lines while looping is off");
       k = px(lx, ly);
       check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 24, "the loop is grey while looping is off");
       S->setLoop(true, 8, 24);
