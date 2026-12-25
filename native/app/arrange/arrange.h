@@ -544,6 +544,8 @@ class ArrangeScreen : public View, public ClipsHost {
     std::vector<char> fold;
     std::vector<int> rows;              // the tracks of the open clips
     std::vector<std::string> clips;
+    float aut0 = 0, aut1 = 0;           // the room for the Automation editor, from and to
+    bool aut = false;                   // it is about that one, not about a clip
   } fPicMove;
   bool picSpan(int& row, double& start, double& len) const;  // the open clips together
   void picGo(int row, double start, double len, const PicMove& was, bool open);
@@ -638,6 +640,15 @@ class ArrangeScreen : public View, public ClipsHost {
   void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor window
   void laneRemoveAsk(int track, int lane, SkPoint at);
   AutoEditor* autoEd = nullptr;
+  void closeAutoEditor(AutoEditor* e);
+  // room for it (auto_room.cpp): the arrangement zooms in on the lane and the range, and back out when it closes (track empty)
+  void autoFollow(const std::string& track, const std::string& key, double a, double b);
+  void autoSeen(double a, double b);                          // the range was set in numbers: it stays in view
+  void autoPlace();                                           // the timeline may have another size
+  void setAutoTall(float h);                                  // the open lane's height, dragged at its header
+  bool autoLane(int t, int l) const { return t == fAutoT && l == fAutoL && t >= 0 && fAutoRoom.k > 0; }
+  SkRect autoSlot() const;                                    // the lane with the controls, in the timeline's points; empty = none
+  float autoShade() const { return fAutoRoom.k; }             // 0..1: how far what is around it is darkened
   // ---- automation recording (stage 7b, the page's Touch / Latch, task TLA). Off: moving an automated knob turns its
   // lane off (the page's override). Touch: while playing, a held knob writes its lane; on release the line glides back
   // to the old one. Latch: writing goes on after release, with the last value, until the transport stops.
@@ -724,6 +735,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& id, const std::string& v)> savePref;  // a setting changed in a menu
   // rows: a track's main row, then its lanes; hidden tracks (in a folded group) take no room
   float laneTop(int track, int lane) const;
+  float laneHeight(int track, int lane) const;  // of its line: the same for all, but for the one the Automation editor is open on
+  float laneSlot(int track, int lane) const;    // with the editor's controls
+  float lanesHeight(int track) const;           // all of a track's lanes
+  int laneAt(int track, float in) const;        // the lane so far under the track's own row
   int trackUnder(SkPoint win, SkRect& shown) const;  // the track whose header or row lies there (its header), -1 = the Master row, -2 = none
   int trackAtY(float yContent, int* lane = nullptr) const;  // -1 = below the last
   // the parameter lanes' values at the playhead (the live value line), by "track|key"
@@ -1001,6 +1016,16 @@ class ArrangeScreen : public View, public ClipsHost {
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }
+  struct AutoRoom { std::string track, key; float over = 0, curve = 0, under = 0, peek = 0, k = 0, w = 0, h = 0; } fAutoRoom;
+  int fAutoT = -1, fAutoL = -1;            // its rows now
+  bool fAutoSaved = false;
+  ArrView fAutoView;                       // the view to go back to
+  double fAutoA = 0, fAutoB = 1;           // what was zoomed in on
+  float fAutoTall = 0;                     // the lane's height by hand, 0 = what fits
+  View* fAutoHold = nullptr;
+  std::unique_ptr<View> fAutoGone;
+  void autoFind();
+  void autoFit();
   void showView(const ArrView& v) { fV = v; roam(); rowsChanged(); }
 
   // the meters as last read (track index order), for the headers
@@ -2030,7 +2055,7 @@ class ArrHeaders : public View {
   std::string laneName(int track, int lane) const;  // as its header shows it
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
   void boxMoved(int track, bool pan) { invalidate((pan ? panRect(track) : volRect(track)).makeOutset(2, 2)); }
-  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + std::min(18.f, laneLine2()), bounds().width() - 48, laneTopV(track, lane) + 36)); }
+  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + std::min(18.f, laneLine2(track, lane)), bounds().width() - 48, laneTopV(track, lane) + 36)); }
   // ---- track_drag.cpp: a dragged track moves with the hand, the others make room
   bool tick(double now) override;
   bool cancelDrag();                 // Esc: everything back where it was
@@ -2053,7 +2078,7 @@ class ArrHeaders : public View {
  private:
   void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between
   float laneTopV(int track, int lane) const;
-  float laneLine2() const;  // where a lane's buttons sit, from its top
+  float laneLine2(int track, int lane) const;  // where a lane's buttons sit, from its top
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
   ui::View* fMeterBox = nullptr;  // holds them

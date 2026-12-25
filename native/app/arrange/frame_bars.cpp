@@ -2083,6 +2083,7 @@ void ArrangeScreen::buildTopSlot() { fTopSlot = add<FloatHolder>(); }
 void ArrangeScreen::placeFloats() {
   fSongOv->place();
   if (fPiano) fPiano->roomChanged(fTimeline->winRect().width());
+  autoPlace();
   if (!fFoot) return;
   setFoot(fFoot->place(hidden() ? nullptr : this));
   placeBarParts();
@@ -2095,7 +2096,7 @@ void ArrangeScreen::setFoot(float h) {
   for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
-  for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
+  for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
   for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 

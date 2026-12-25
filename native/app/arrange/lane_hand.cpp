@@ -46,7 +46,7 @@ LaneHand::Place LaneHand::place(int ti, int li) const {
   P.L = &S->tracks[ti].lanes[li];
   P.param = P.L->param;
   P.top = fS->laneTop(ti, li) - fS->view().y0;
-  P.h = fS->view().laneH;
+  P.h = fS->laneHeight(ti, li);
   return P;
 }
 LaneHand::Place LaneHand::place(const std::string& track, const std::string& key) const {
@@ -887,8 +887,8 @@ void LaneHand::envDrag(const PointerEvent& e, SkPoint p) {
   fLand.s = s;
   fLand.e = z;
   const Place P = place(t.id, fHeld.key);
-  const float top = P.L ? P.top : fS->rowTop(row) - fS->view().y0 + fS->rowHeight(row) - fS->view().laneH;
-  const SkRect r = SkRect::MakeLTRB(xOf(s), top, xOf(z), top + fS->view().laneH);
+  const float top = P.L ? P.top : fS->rowTop(row) - fS->view().y0 + fS->rowHeight(row) - fS->view().laneH, high = P.L ? P.h : fS->view().laneH;
+  const SkRect r = SkRect::MakeLTRB(xOf(s), top, xOf(z), top + high);
   fT->invalidate(unite(fLand.r, r).makeOutset(3, 3));
   fLand.r = r;
 }

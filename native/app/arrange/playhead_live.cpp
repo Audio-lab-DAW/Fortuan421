@@ -288,10 +288,10 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     for (size_t l = 0; l < fS->lanesShown((int)i); ++l) {
       const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0 + fS->shiftOf((int)i);
-      if (ly > ar.height() || ly + fS->fV.laneH < 0) continue;
+      if (ly > ar.height() || ly + fS->laneHeight((int)i, (int)l) < 0) continue;
       auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);
       if (it == fS->liveValues.end()) continue;
-      const float cy = LaneHand::yOf(it->second, ly, fS->fV.laneH, S->tracks[i].lanes[l].param);
+      const float cy = LaneHand::yOf(it->second, ly, fS->laneHeight((int)i, (int)l), S->tracks[i].lanes[l].param);
       if (fS->laneSlide && cy + 3 > fS->rowEndShown((int)i) - fS->fV.y0) continue;  // not uncovered yet
       c->drawCircle(px, cy, 3, fillP(x.th.ink));
     }

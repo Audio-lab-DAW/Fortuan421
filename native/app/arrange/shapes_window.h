@@ -1,4 +1,5 @@
-// Fortuan Native: the Shapes window of the Automation editor: load a saved, standard or extra shape, or save the range as one.
+// Fortuan Native: the shapes of the Automation editor, the list under its shape button: every shape as a picture, by kind, one's own
+// first. At its foot the range can be saved as one of them.
 #pragma once
 #include <string>
 #include <vector>
@@ -13,9 +14,11 @@ class AutoEditor;
 
 class ShapesWindow : public Box {
  public:
-  ShapesWindow(ArrangeScreen* s, AutoEditor* e, bool save);
-  std::string describe() const override { return fSave ? "Save shape" : "Load shape"; }
-  TextField* field = nullptr;  // the name to save under, or what to look for
+  static constexpr float kW = 7 * 72 + 6 * 6 + 24;
+  ShapesWindow(ArrangeScreen* s, AutoEditor* e);
+  std::string describe() const override { return "Shapes"; }
+  float tall() const { return fTall; }
+  TextField* field = nullptr;  // the name to save under
   void save();
   void remove(size_t i);       // a saved shape
   size_t shown() const { return fShown; }
@@ -24,7 +27,7 @@ class ShapesWindow : public Box {
   void fill();
   ArrangeScreen* fS;
   AutoEditor* fE;
-  bool fSave;
+  float fTall = 0;
   ScrollView* fList = nullptr;
   size_t fShown = 0;
 };

@@ -342,7 +342,7 @@ bool ArrangeScreen::showKnobLane(const std::string& pid, bool live) {
   for (size_t l = 0; l < L.size(); ++l) {
     if (L[l].key != key) continue;
     const float top = laneTop(ti, (int)l), h = fTimeline->frame().height();
-    if (h > 0 && (top < fV.y0 || top + fV.laneH > fV.y0 + h)) fV.y0 = std::clamp(top - h / 2, 0.f, std::max(0.f, contentHeight() - h));
+    if (h > 0 && (top < fV.y0 || top + laneHeight(ti, (int)l) > fV.y0 + h)) fV.y0 = std::clamp(top - h / 2, 0.f, std::max(0.f, contentHeight() - h));
   }
   viewChanged();
   return true;
@@ -429,7 +429,7 @@ void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
       for (size_t l = 0; l < fSong->tracks[i].lanes.size(); ++l)
         if (const song::Lane& L = fSong->tracks[i].lanes[l]; L.param && !fSong->tracks[i].hidden)
           if (auto it = fSong->pauto.find(L.key.substr(2)); it != fSong->pauto.end() && song::anyRandom(it->second))
-            fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), laneTop((int)i, (int)l) - (float)fV.y0 - 1, fTimeline->area().width(), fV.laneH + 2));
+            fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), laneTop((int)i, (int)l) - (float)fV.y0 - 1, fTimeline->area().width(), laneHeight((int)i, (int)l) + 2));
   }
   for (size_t i = 0; i < fSong->tracks.size(); ++i) {
     const song::Track& t = fSong->tracks[i];
@@ -2001,10 +2001,10 @@ SkRect ArrHeaders::foldRect(int t) const {  // the fold arrow in a group's colou
 }
 SkRect ArrHeaders::laneButton(int t, int lane, int which) const {
   float y = laneTopV(t, lane);
-  return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + laneLine2(), 19, 16);
+  return SkRect::MakeXYWH(bounds().width() - 46 + which * 22, y + laneLine2(t, lane), 19, 16);
 }
 // the name has the first line for itself, the value and the buttons are under it; a very low lane has one line
-float ArrHeaders::laneLine2() const { const float h = fS->fV.laneH; return h < 30 ? std::min(4.f, std::max(0.f, (h - 16) / 2)) : std::min(20.f, h - 18); }
+float ArrHeaders::laneLine2(int t, int l) const { const float h = fS->laneHeight(t, l); return h < 30 ? std::min(4.f, std::max(0.f, (h - 16) / 2)) : std::min(20.f, h - 18); }
 std::string ArrHeaders::laneName(int t, int lane) const {
   const song::Track& T = fS->fSong->tracks[t];
   const std::string own = T.name + " \xC2\xB7 ", &l = T.lanes[lane].label;  // the lane is under its track: without the track's name
@@ -2564,7 +2564,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (fS->laneSlide && !lanes.empty()) c->clipRect(SkRect::MakeLTRB(0, y + h, w, std::max(y + h, yEnd)));
     for (size_t l = 0; l < lanes.size() && !fS->rowGone((int)i); ++l) {
       const song::Lane& L = lanes[l];
-      float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
+      float ly = laneTopV((int)i, (int)l), lh = fS->laneHeight((int)i, (int)l);
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(th.flat ? shaded(th.panel) : pageC(0xff15171a)));
       if (th.flat) c->drawRect(SkRect::MakeXYWH(ind, ly, 3, lh), fillP(t.mute ? th.dis : tc));  // the track's bar runs on
       else c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(tc, 0.55f)));
@@ -2572,7 +2572,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
       const bool two = lh >= 30 && L.take < 0;
-      const float line2 = laneLine2(), left = w - (l ? 50 : 72);  // where the buttons begin
+      const float line2 = laneLine2((int)i, (int)l), left = w - (l ? 50 : 72);  // where the buttons begin
       c->clipRect(SkRect::MakeLTRB(ind + 22, ly, two ? w - 4 : left, ly + lh));
       const std::string own = t.name + " \xC2\xB7 ";  // the lane is under its track: without the track's name
       if (L.take >= 0) {  // a take: a record dot and its name; a click plays all of it
@@ -2735,6 +2735,19 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (const SkRect r = card((int)i); fS->rowShown((int)i) && !fS->picRow((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), p);
     c->drawRRect(SkRRect::MakeRectXY(masterRect(0), masterR(), masterR()), p);
   }
+  if (const SkRect slot = fS->autoSlot(); !slot.isEmpty()) {  // the Automation editor on a lane: its controls go on under the lane's header, the other tracks are darker
+    const float ly = laneTopV(fS->fAutoT, fS->fAutoL), lb = ly + fS->laneHeight(fS->fAutoT, fS->fAutoL);
+    const SkPaint body = fillP(winBody(th.panel2)), line = fillP(winEdge(th.line));
+    c->drawRect(SkRect::MakeLTRB(0, slot.top(), w, ly), body);
+    c->drawRect(SkRect::MakeLTRB(0, lb, w, slot.bottom()), body);
+    c->drawRect(SkRect::MakeXYWH(0, slot.top(), w, 1), line);
+    c->drawRect(SkRect::MakeXYWH(0, slot.bottom() - 1, w, 1), line);
+    SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * fS->autoShade()));
+    p.setAntiAlias(true);
+    for (size_t i = 0; i < S->tracks.size(); ++i)
+      if (const SkRect r = card((int)i); (int)i != fS->fAutoT && fS->rowShown((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), p);
+    c->drawRRect(SkRRect::MakeRectXY(masterRect(0), masterR(), masterR()), p);
+  }
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
   if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
     const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
@@ -2749,7 +2762,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {  // the edges light up
     int ti = -1, l = -1;
     const int g = edgeAt(p, &ti, &l);
-    const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->fV.laneH : 0)) - fS->fV.y0;
+    const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->laneHeight(ti, l) : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
     const int n = noteAt(p);
     fS->noteMarks->move(this, true, n >= 0 ? S->tracks[n].id : "", n >= 0 ? card(n) : SkRect::MakeEmpty(), p);
