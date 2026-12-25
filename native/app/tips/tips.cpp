@@ -9,6 +9,10 @@
 #include "arrange/lane_hand.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
+#include "arrange/sections.h"
+#include "devices/catalog.h"
+#include "devices/dock.h"
+#include "devices/song_link.h"
 #include "mixer/mixer.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
@@ -82,7 +86,7 @@ At noteUp(float rows, double beats) {
 const ui::View* wordsIn(const ui::View* v, const std::string& w) {
   if (v->hidden()) return nullptr;
   const std::string d = v->describe();
-  if (d.rfind(w, 0) == 0 && (d.size() == w.size() || d[w.size()] == '.') && v->bounds().width() > 4 && v->bounds().height() < 100) return v;
+  if (d.rfind(w, 0) == 0 && (d.size() == w.size() || d[w.size()] == '.' || d[w.size()] == ':') && v->bounds().width() > 4 && v->bounds().height() < 100) return v;
   for (auto& k : v->children()) if (const ui::View* f = wordsIn(k.get(), w)) return f;
   return nullptr;
 }
@@ -112,6 +116,21 @@ void pick(Screen& A, std::vector<std::pair<int, int>> v) {
   for (auto [t, c] : v) ids.push_back(clipOf(A, t, c).id);
   A.select(ids, false);
 }
+
+// the real devices of a track, along the bottom of the stage
+dev::DevicesDock* gDevices = nullptr;
+dev::DevicesDock* devicesOf(Screen& A) { return gDevices && A.window()->hasLayer(gDevices) ? gDevices : nullptr; }
+void openDevices(Screen& A, int t) {
+  auto d = std::make_unique<dev::DevicesDock>();
+  const SkSize w = A.window()->size();
+  const float h = 250;
+  d->width(w.width()).height(h);
+  dev::DevicesDock* D = gDevices = d.get();
+  A.window()->openLayer(std::move(d), {0, w.height() - h}, false, false);
+  D->setTracks(dev::tracksAndMaster(A.song()->value()));
+  D->setTrack(t);
+}
+At section(int i) { return [=](Screen& A) { const SkRect r = A.sectionRow->sectionRect(i); return inWin(A.sectionRow, r.centerX(), r.centerY()); }; }
 
 // types into the field that has the keyboard, letter by letter
 void type(Act& a, const char* t) {
@@ -228,6 +247,18 @@ const std::vector<Tip>& all() {
          a.wait(0.5).key(Key::Enter, 0, enter).wait(0.4).to(clip(kVocal, 0, 0.8f, 1.6f)).to(noteMark(kVocal, 0)).wait(0.8).run([](Screen& A) { gHeard = A.noteMarks && A.noteMarks->card(); });
        },
        [](Screen& A) { return std::exchange(gHeard, false) && clipOf(A, kVocal, 0).note == "Sing this again, softer at the end"; }, "clip.note"},
+      {"rec.early", "Clips", "Recordings start before Record", "An armed track keeps the last seconds. Select a new recording: what you played before Record stands pale on its left, pull the edge to bring it in.",
+       {{0, Key::Unknown, "pull the clip's left edge"}}, kMid,
+       [](Screen& A) {
+         song::Song* S = A.song();
+         const std::string id = clipOf(A, kVocal, 1).id;
+         S->setClipEdges(id, 24, 6, false);
+         S->editClip(id, "Record", [](fm::Value& c) { c = fm::objWith(c, fm::key("early"), fm::Value::num(3)); return true; });
+         A.view().x0 = 8;
+         A.edited(false);
+       },
+       [](Act& a) { a.click(clip(kVocal, 1, 0.5f, 0.6f)).wait(1.2).to(clip(kVocal, 1, 0, 0.75f, 3)).drag(by(-5, 0), 1.6); },
+       [](Screen& A) { return is(clipOf(A, kVocal, 1).start, 19) && clipOf(A, kVocal, 1).early > 0; }},
       {"clip.fade", "Clips", "Fade a clip in or out", "Drag the dot at its upper corner inwards. The dot on the curve bends the fade.",
        {{0, Key::Unknown, "drag the dot at an upper corner"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); },
        [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.4f)).to(clip(kVocal, 0, 0, 0, 20, 22)).drag(moved(60, 0), 1.4).wait(0.3).to(clip(kVocal, 0, 1, 0, -20, 22)).drag(moved(-50, 0), 1.2); },
@@ -281,6 +312,26 @@ const std::vector<Tip>& all() {
          a.wait(0.8).key(Key::Enter, 0, enter);
        },
        [](Screen& A) { auto& t = A.song()->tracks; return t[1].name == "Choir 1" && t[2].name == "Choir 2" && t[3].name == "Choir 3" && t[0].name == "Drums"; }, "edit.rename"},
+      {"section.mix", "Tracks", "A mix for every section", "Right-click a section, Use this mix here. Move the faders while the playhead is in it: they change only there.",
+       {{0, Key::Unknown, "right-click a section"}}, kMid,
+       [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Chorus", 8, 8); A.setSectionRow(true); A.locate(2); A.edited(false); },
+       [](Act& a) {
+         a.to(section(1)).down(1, 1).up().wait(0.7).click(words("Use this mix here")).wait(0.4).click(onRuler(10)).wait(0.3);
+         for (int t : {kDrums, kBass}) a.to(volume(t, 0.75f)).drag(volume(t, 0.3f), 1);
+         a.wait(0.3).click(onRuler(3)).wait(1).click(onRuler(10)).wait(0.6);
+       },
+       [](Screen& A) { return A.song()->mixesOn() && A.song()->tracks[kDrums].vol < 0.6 && A.song()->tracks[kBass].vol < 0.6 && A.song()->tracks[kVocal].vol > 0.7; }, "arr.secMix"},
+      {"fx.difference", "Tracks", "Hear only what an effect changes", "The triangle on an effect plays just what it adds and takes away. A second click and you hear the song again.",
+       {{0, Key::Unknown, "click the triangle on an effect"}}, kWide,
+       [](Screen& A) {
+         if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+         A.edited(false);
+         openDevices(A, kDrums);
+         if (dev::DevicesDock* D = devicesOf(A)) D->difference = [](const std::string&, int, const std::string&, bool, std::function<void(bool)> done) { if (done) done(true); };
+         gHeard = false;
+       },
+       [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
+       [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
       // ---- Mixer
       {"mixer.swipe", "Mixer", "Swipe over channels", "Press Mute, Solo or record on one channel and drag sideways over the others.",
        {{0, Key::Unknown, "drag sideways over the buttons"}}, kWide, [](Screen& A) { A.toggleMixer(); },
