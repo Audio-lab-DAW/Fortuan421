@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "../model/scene.h"
+#include "devices/catalog.h"
 #include "song/knobs.h"
 
 namespace fn::song {

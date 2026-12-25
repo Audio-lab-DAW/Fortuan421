@@ -130,7 +130,7 @@ int TideField::hitFloat(SkPoint p) const {
     if (const float d = SkPoint::Distance(p, floatAt(i)); d < dist) { dist = d; best = i; }
   return best;
 }
-Cursor TideField::cursorAt(SkPoint p, uint32_t) const { return fGrab >= 0 || (fGrab == -2 && hitFloat(p) >= 0) ? Cursor::SizeH : Cursor::Hand; }
+Cursor TideField::cursorAt(SkPoint p, uint32_t) const { return fGrab >= 0 || (fGrab == -2 && hitFloat(p) >= 0) ? Cursor::SizeH : Cursor::Grab; }
 
 bool TideField::pointer(const PointerEvent& e, SkPoint q) {
   if (e.kind == PointerEvent::Down && e.button == 0) {

@@ -826,11 +826,13 @@ int main(int argc, char** argv) {
       // the sound itself throws a stone when it begins: the ring lifts the float, then the water is calm again
       song::Song w2;
       tune(w2, 4);
-      const Value calmSea = tide(R"({"sync":64,"wa":0.25,"ri":0,"lv":-1,"st":1,"wh":0.5,"by":"s","ca":0.8,"start":0})", R"([{"pid":"t:ta:vol","d":0.3,"s":0.5,"at":"h"}])");
+      const Value calmSea = tide(R"({"sync":64,"wa":0.25,"ri":0,"lv":-1,"st":1,"wh":0.5,"by":"s","ca":0.8})", R"([{"pid":"t:ta:vol","d":0.1,"s":0.5,"at":"h"}])");
       w2.setTrackDevices(0, "mods", fm::makeArr({calmSea}), false);
       const auto W3 = render(w2), W3b = render(w2);
-      const double hit = rms(W3, 2.04 * 2, 2.10 * 2), rest = rms(W3, 4 * 2, 5 * 2);
-      check(W3 == W3b && hit > 1.3 * rest && rest > 0, "Tide: a hit throws a stone and the ring lifts the float (" + std::to_string(hit) + " then " + std::to_string(rest) + ")");
+      w2.setTrackDevices(0, "mods", fm::makeArr({song::modDialSet(calmSea, "st", 0)}), false);
+      const auto W4 = render(w2);  // the same water without stones
+      const double hit = rms(W3, 4, 4.2), none = rms(W4, 4, 4.2), after = rms(W3, 7, 7.9), still = rms(W4, 7, 7.9);
+      check(W3 == W3b && hit > 1.15 * none && none > 0 && std::fabs(after / still - 1) < .05, "Tide: a hit throws a stone, its ring lifts the float and the water is calm again (" + std::to_string(hit) + " with it, " + std::to_string(none) + " without; later " + std::to_string(after) + ", " + std::to_string(still) + ")");
     }
     { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false); std::vector<song::Pt> one(1); one[0].v = 0.9; s.setPoints(1, "p:" + VOL, "", one, false);
       song::Song k; k.openValue(parse(kSong), "Knobs");
