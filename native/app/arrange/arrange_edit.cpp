@@ -246,10 +246,10 @@ void ArrangeScreen::pushAuto(bool fresh) {
   a.live = true;
   if (fRec.active) { a.held = fRec.id; a.heldV = fRec.last; }
   else if (!fMixHeld.empty()) { a.held = fMixHeld; a.heldV = fMixHeldV; }
+  if (fPartPlay.on()) a.parts = &fPartsAuto;
   fMixPush = false;
   std::string l = fSong->autoListJson(a), rest;
   if (!fresh) {
-    const fm::Value T = fSong->shown().get("tracks");
     for (const std::string& id : fAutoPids) {
       if (std::find(pids.begin(), pids.end(), id) != pids.end()) continue;
       if (id == "ms") {
@@ -258,9 +258,10 @@ void ArrangeScreen::pushAuto(bool fresh) {
         rest += (rest.empty() ? "" : ",") + std::string(g);
         continue;
       }
-      const song::Knob k = song::findKnob(T, id);
+      const song::Knob k = song::findKnob(song::knobTracks(fSong->shown(), id), id);
       if (!k) continue;
-      std::string e = song::knobParam(k, fRec.active && fRec.id == id ? fRec.last : fMixHeld == id ? fMixHeldV : k.base(), fSong->liveGain(k.ti));
+      const auto hand = fPartsAuto.hand.find(id);  // a macro of Live's part is in the hand
+      std::string e = song::knobParam(k, fRec.active && fRec.id == id ? fRec.last : fMixHeld == id ? fMixHeldV : hand != fPartsAuto.hand.end() ? hand->second : k.base(), k.ti < (int)fSong->tracks.size() ? fSong->liveGain(k.ti) : 1);
       if (!e.empty()) rest += (rest.empty() ? "" : ",") + e;
     }
   }
@@ -290,6 +291,7 @@ double ArrangeScreen::knobMovedAgo(const std::string& pid) const {
 
 bool ArrangeScreen::knobOwned(const std::string& pid) const {
   if (!fSong) return false;
+  if (double v; liveKnob(pid, v)) return true;
   if (playing() && writesAuto(song::findKnob(fSong->shown().get("tracks"), pid).ti)) return true;
   auto it = fSong->pauto.find(pid);
   return (it != fSong->pauto.end() && !it->second.empty()) || std::find(fAutoPids.begin(), fAutoPids.end(), pid) != fAutoPids.end();
@@ -304,6 +306,7 @@ ArrangeScreen::KnobLook ArrangeScreen::knobLook(const std::string& pid) const {
     o.on = !fSong->laneOff(pid);
     o.v = song::ptsAtPass(it->second, fBeat, 0, fSong->pass, pid);
   }
+  if (liveKnob(pid, o.v)) o.lane = o.on = true;  // a macro of the part that plays
   const int ti = fSong->trackIndex(song::pidTrack(pid));
   if (ti >= 0) {
     // while the song stands, the modulators go on by the clock (Ilja, 22 Dec 2026: always show them moving); playing,
@@ -2040,6 +2043,7 @@ double ArrangeScreen::volNow(const song::Track& t) const { return autoNow(t, son
 double ArrangeScreen::panNow(const song::Track& t) const { return autoNow(t, song::Knob::Pan, "pan", t.pan); }
 double ArrangeScreen::autoNow(const song::Track& t, song::Knob::Kind kind, const char* key, double stored) const {
   const std::string pid = "t:" + t.id + ":" + key;
+  if (double v; liveKnob(pid, v)) { song::Knob k; k.kind = kind; return k.real(v); }
   const auto it = fSong->pauto.find(pid);
   if (it == fSong->pauto.end() || it->second.empty() || fSong->laneOff(pid)) {
     return mixValue(pid, stored);  // between two sections' mixes it glides
@@ -3096,6 +3100,7 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
 
 ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase) {
   if (!fSong) return Touched::Free;
+  if (touchPartKnob(id, v, phase)) return Touched::Written;
   const song::Knob k = song::findKnob(fSong->shown().get("tracks"), id);
   if (!k) return Touched::Free;
   v = std::clamp(v, 0.0, 1.0);

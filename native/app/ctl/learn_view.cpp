@@ -71,10 +71,11 @@ class Marks : public ui::View {
     v->knobSpots(spots);
     if (!spots.empty()) {
       const SkRect at = v->winRect();
+      const float k = v->winScale();
       for (auto& s : spots) {
         const bool chosen = s.pid == fM.picked();
         if (!chosen && !fM.of(s.pid)) continue;
-        const SkRect r = s.r.makeOffset(at.left(), at.top());
+        const SkRect r = SkRect::MakeXYWH(at.left() + s.r.left() * k, at.top() + s.r.top() * k, s.r.width() * k, s.r.height() * k);
         const ui::View* top = window()->viewAt({r.centerX(), r.centerY()});  // scrolled away or under another window: no mark
         while (top && top != v) top = top->parent();
         if (top) out.push_back({r, chosen});

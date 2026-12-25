@@ -114,6 +114,11 @@ CParam SongModel::param(const std::string& id) {
   if (n < 0) return p;
   p.id = id;
   p.norm = n;
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0) {  // a macro of the part Live plays
+    p.name = fArr.liveMacroName(m);
+    p.text = paramText(id, n);
+    return p;
+  }
   if (q == "ms") {
     char b[32];
     std::snprintf(b, sizeof b, n <= 0.001 ? "-inf dB" : "%.1f dB", song::taperDb(n));
@@ -135,6 +140,8 @@ std::string SongModel::paramLabel(const std::string& id) {
   auto* s = fArr.song();
   const std::string q = pid(id);
   if (!s || q.empty()) return {};
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0)
+    return m == ui::ArrangeScreen::kFillKey ? "Live, Fill" : "Live, " + (m == song::kPadX ? std::string("XY pad left to right") : m == song::kPadY ? "XY pad down to up" : "macro " + std::to_string(m + 1)) + " of the part that plays";
   if (q == "ms") return "Master volume";
   const song::Knob k = song::findKnob(song::knobTracks(s->shown(), q), q);
   if (!k) return {};
@@ -145,6 +152,7 @@ std::string SongModel::paramLabel(const std::string& id) {
 double SongModel::paramDefault(const std::string& id) {
   auto* s = fArr.song();
   const std::string q = pid(id);
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0) return m == song::kPadX || m == song::kPadY ? 0.5 : 0;
   if (q == "ms") return song::taperPos(0);
   const song::Knob k = s ? song::findKnob(song::knobTracks(s->shown(), q), q) : song::Knob();
   if (k.kind == song::Knob::Pan) return .5;
@@ -157,6 +165,7 @@ std::string SongModel::paramText(const std::string& id, double n) {
   auto* s = fArr.song();
   const std::string q = pid(id);
   if (!s) return {};
+  if (const int m = ui::ArrangeScreen::liveMacroOf(q); m >= 0) return m == ui::ArrangeScreen::kFillKey ? n >= 0.5 ? "on" : "off" : std::to_string((int)std::lround(n * 100)) + " %";
   if (q == "ms") {
     char b[32];
     std::snprintf(b, sizeof b, n <= 0.001 ? "-inf dB" : "%.1f dB", song::taperDb(n));
@@ -185,7 +194,8 @@ std::vector<CDevice> SongModel::devices(int track) {
   auto* s = fArr.song();
   const std::string id = idOf(track);
   if (id.empty()) return {};
-  if (fDevTrack == id && fDevVersion == s->version && !fDevs.empty()) return fDevs;
+  const bool live = fArr.livePlay().on();
+  if (fDevTrack == id && fDevVersion == s->version && fDevLive == live && !fDevs.empty()) return fDevs;
   std::vector<CDevice> r;
   r.push_back(CDevice{"Track", true, {}});
   std::string last;  // the device part of the id: two of the same effect stay two devices
@@ -196,6 +206,11 @@ std::vector<CDevice> SongModel::devices(int track) {
     }
     r.back().params.push_back(k.pid);
   }
+  if (live) {  // Live: the macros and the pad of the part that plays, behind the track's devices so those keep their places
+    r.push_back(CDevice{"Live macros", false, {}});
+    for (int m = 0; m < song::kPartHands; ++m) r.back().params.push_back(ui::ArrangeScreen::liveMacroPid(m));
+  }
+  fDevLive = live;
   fDevTrack = id;
   fDevVersion = s->version;
   fDevs = r;

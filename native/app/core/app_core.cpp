@@ -252,7 +252,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     // an automated one goes on as in the track's header: it writes the lane while that records, else the lane is switched off
     const std::string pid = "t:" + tr.id + ":" + k;
     const auto lane = s->pauto.find(pid);
-    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid)) || !fArr->severalTracks(t).empty()) {
+    double held = 0;
+    if (fStripTurns || fArr->liveKnob(pid, held) || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid)) || !fArr->severalTracks(t).empty()) {
       const bool pan = std::string(k) == "pan";
       const double n = pan ? (v + 1) / 2 : v;
       if (!fStripTurns) fArr->withStart(t, k, pan ? (tr.pan + 1) / 2 : tr.vol);  // the other selected tracks go along (many_tracks.cpp)
@@ -1706,20 +1707,31 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
-// 1 to 9 play the parts while Live is on, unless something is typed or asked, or the note editor has the keyboard (there they
-// are its tools)
+// While Live is on 1 to 9 play the parts and 0 is the Fill for as long as it is held, unless something is typed or asked, or the
+// note editor has the keyboard (there they are its tools)
 bool AppCore::partKey(const KeyEvent& e) {
-  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num1 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (e.key == Key::Num0 && fFillKey && (!e.down || e.repeat)) {  // the Fill is held
+    if (!e.down) { fFillKey = false; if (fArr) fArr->setFill(false); }
+    return true;
+  }
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num0 || e.key > Key::Num9 || fUi.keyCapture) return false;
   if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
+  if (e.key == Key::Num0 && fArr->song()->liveFill().empty()) return false;  // no Fill yet: 0 stays what it is
   if (const ui::View* f = fUi.focused()) {
     if (f->typing()) return false;
     for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
+  }
+  if (e.key == Key::Num0) {
+    if (fArr->fillOn()) return true;
+    fFillKey = fFrame->cmds.run("live.fill");
+    return true;
   }
   return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
 }
 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
+  if (fFillKey && !e.down && partKey(e)) return;
   if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();

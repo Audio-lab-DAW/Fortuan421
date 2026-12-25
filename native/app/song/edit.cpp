@@ -1536,26 +1536,33 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   std::sort(ids.begin(), ids.end());  // the same song, the same text
   const std::vector<std::string> mod = modulatedPids(T);
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  const std::vector<std::string> brought = a.parts ? livePids() : std::vector<std::string>();  // Live: what its parts bring (song/part_macros.h)
+  for (const std::string& id : brought) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
   std::vector<std::string> listed;
   std::string o = "[";
   for (const std::string& id : ids) {
-    const Knob k = findKnob(T, id);
-    if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
+    const bool part = std::binary_search(brought.begin(), brought.end(), id);
+    const Knob k = findKnob(part ? knobTracks(value(), id) : T, id);
+    const bool master = part && k && k.ti >= (int)tracks.size();  // an effect of the Master: only the parts move it
+    if (!k || (k.ti >= (int)tracks.size() && !master) || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     if (k.kind == Knob::Stage && (k.fx < 0 || !room)) continue;  // the Stage's room is off, or this track is not in it
-    const Track& t = tracks[k.ti];
+    static const Track none;
+    const Track& t = master ? none : tracks[k.ti];
     std::vector<char> heard;  // per mix
     if (k.kind == Knob::Vol && mixes) { heard = heardIn(k.ti, a.only); if (!a.sections) heard.assign(1, heard[0]); }
     const bool never = heard.empty() ? !audible(k.ti, solo) : std::count(heard.begin(), heard.end(), 1) == 0;
     if (k.kind == Knob::Vol && (never || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
     std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
-    const bool held = a.held == id;
+    const auto hand = part ? a.parts->hand.find(id) : std::map<std::string, double>::const_iterator();
+    const bool macro = part && hand != a.parts->hand.end(), held = a.held == id || macro;
+    const double heldV = macro ? hand->second : a.heldV;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
     std::vector<al::RandPt> rnd;
     if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bakeRandom(pa->second, rnd);
     if (mixes && a.sections && !held) {
-      if (pts.empty() && !mods.empty()) pts = sectionSteps(id, k);  // (a knob nothing else moves: sectionList below)
-      if (!heard.empty() && std::count(heard.begin(), heard.end(), 0) > 0) {  // muted in some section
+      if (pts.empty() && (!mods.empty() || part)) pts = sectionSteps(id, k);  // (a knob nothing else moves: sectionList below)
+      if (!part && !heard.empty() && std::count(heard.begin(), heard.end(), 0) > 0) {  // muted in some section
         if (pts.empty()) { Pt p; p.v = k.base(); pts.push_back(p); }
         else if (!rnd.empty()) { pts = bake(pa->second); rnd.clear(); }  // (random dots stand in their middle there)
         pts = mutedLane(pts, heard);
@@ -1563,6 +1570,11 @@ std::string Song::autoListJson(const AutoArgs& a) const {
       }
     }
     if (sideFrom < kNoSide) pts = partEdges(pts, rnd, k.base());  // no line runs from the song into a part beside it
+    if (part && !held) {
+      if (!rnd.empty()) { pts = bake(pa->second); rnd.clear(); }
+      pts = partSteps(id, std::move(pts), k.base(), *a.parts);
+      if (!heard.empty() && std::count(heard.begin(), heard.end(), 0) > 0) { pts = mutedLane(pts, heard); mods.clear(); }
+    }
     if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";
@@ -1580,7 +1592,8 @@ std::string Song::autoListJson(const AutoArgs& a) const {
           if (rnd[i].w[j] > 0) { o += (first ? "" : ",") + std::to_string(i) + "," + std::to_string(rnd[i].n[j]) + "," + sig7(rnd[i].w[j]); first = false; }
       o += "]";
     }
-    if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
+    if (pts.empty()) { o += ",\"b\":"; num(held ? heldV : k.base()); }
+    if (part) o += ",\"part\":1";
     if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
       const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
@@ -1681,6 +1694,7 @@ std::vector<std::string> Song::sendLinks() const {
   };
   for (const auto& [id, pts] : pauto) if (!pts.empty()) add(id);
   for (const std::string& id : modulatedPids(T)) add(id);
+  if (playSides) for (const std::string& id : livePids()) add(id);  // Live is on
   for (const MixPlan::Var& q : mixPlan().vars) if (q.kind == MixPlan::Var::Send && !std::count(o.begin(), o.end(), q.pid)) o.push_back(q.pid);
   return o;
 }

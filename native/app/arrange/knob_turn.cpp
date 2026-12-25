@@ -14,6 +14,10 @@ double masterGain(double db) { return song::masterGainAt(db); }
 
 double ArrangeScreen::knobNow(const std::string& pid) const {
   if (!fSong) return -1;
+  if (const int m = liveMacroOf(pid); m >= 0) {
+    const int p = handsPart();
+    return m == kFillKey ? (fillOn() ? 1 : 0) : p < 0 ? -1 : partHand(p, m).v;
+  }
   auto t = fTurns.find(pid);
   if (t != fTurns.end()) return t->second.n;
   if (pid == "ms") return song::taperPos(fSong->masterDb);
@@ -26,6 +30,12 @@ double ArrangeScreen::knobNow(const std::string& pid) const {
 void ArrangeScreen::turnKnob(const std::string& pid, double n) {
   if (!fSong) return;
   n = std::clamp(n, 0.0, 1.0);
+  if (const int m = liveMacroOf(pid); m >= 0) {
+    if (m == kFillKey) setFill(n >= 0.5);
+    else turnPartHand(handsPart(), m, n);
+    return;
+  }
+  if (mapping() >= 0) { mapKnob(pid, true); return; }  // a controller's knob is moved while a macro is being mapped
   auto it = fTurns.find(pid);
   const bool first = it == fTurns.end();
   if (pid == "ms") {
@@ -52,6 +62,7 @@ void ArrangeScreen::hearKnob(const std::string& pid, double n) {
 }
 
 void ArrangeScreen::holdKnob(const std::string& pid, bool on) {
+  if (const int m = liveMacroOf(pid); m >= 0) { if (m != kFillKey) holdPartHand(handsPart(), m, on); return; }
   if (on) { fHands.insert(pid); return; }
   fHands.erase(pid);
   if (fTurns.count(pid)) endTurn(pid);
