@@ -161,6 +161,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Throat `inst.thrt.add`
   - Canvas `inst.canvs.add`
   - Carousel `inst.carou.add`
+  - Khartoum `inst.meldo.add`
   - Topograph `inst.topo.add`
 - Track Presets… `track.presets`
 

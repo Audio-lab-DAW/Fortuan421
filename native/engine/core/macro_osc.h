@@ -27,6 +27,27 @@ struct MacroOsc {
     };
 
     // ---- for the picture and the menus
+    struct Item { const char *name, *x, *y, *tip; };              // what its two dials do
+    static const Item& item(int e) {
+        static const Item I[kEngines] = {
+            {"Shape", "Sine to square", "Second voice, octave below", "One wave from round to hard"},
+            {"Swarm", "Wander", "From detuned to notes of the key", "Seven saws, close together or spread over the key"},
+            {"Twin sync", "First pull", "Second pull", "Two square waves torn back to the note"},
+            {"Bend", "How much it bends", "Which overtones", "A sine that bends a sine, folded at the top"},
+            {"Rubber", "How rough", "Feedback", "A sine that chews on itself"},
+            {"Arcade", "Chord and width", "Speed", "One pulse that runs through a chord, like an old game"},
+            {"Endless", "Falls, stands or rises", "How many octaves", "Rises or falls for ever and never arrives"},
+            {"Skin", "How long", "Drum skin to metal", "Something that is hit"},
+            {"Kick storm", "Where it lands", "How far it falls", "Every cycle of the note is a small kick drum"},
+            {"Dust loop", "Dull to bright", "How fast it changes", "A tiny loop of noise that slowly becomes another"},
+            {"Modem", "Speed of the bits", "Which row of bits", "Ones and zeros in a loop"},
+            {"Rain", "How dense", "Crackle, drops, bubbles", "Drops that fall on notes of the key"},
+            {"Breath", "Height", "From wind to whistle", "Noise that sings the note"},
+            {"Chord key", "Sine to square", "Which note is on top", "Four notes of the song's key from one"},
+            {"Reed", "Mouth", "How long each puff rings", "Puffs of air through a small pipe"},
+            {"Papel picado", "How many holes", "Turning", "A wave cut like the paper flags of a feast"}};
+        return I[e < 0 || e >= kEngines ? 0 : e];
+    }
     static const char* key(int e) { static const char* K[] = {"shape", "swarm", "sync", "bend", "rubber", "arcade", "endless", "skin", "kick", "dust", "modem", "rain", "breath", "chord", "reed", "papel"}; return K[e < 0 || e >= kEngines ? 0 : e]; }
     static int byKey(const std::string& k) { for (int i = 0; i < kEngines; i++) if (k == key(i)) return i; return 0; }
 
@@ -107,25 +128,34 @@ private:
     static double indexFor(double n) { double i = std::max(0.0, n - .7); for (int k = 0; k < 4; k++) i = std::max(0.0, i - (sides(i) - n) / (1 + 1.34 * std::pow(std::max(i, .02), -.667))); return i; }
     double room() const { return .9 * .5 * lim_ / std::max(1.0, hz_); }        // so many times the pitch fit under half the rate
 
-    // sine, triangle, saw and square at one phase, all standing on the same sine; ws..wq how much of each
-    void wave(int k, double& p, double d, float ws, float wt, float ww, float wq) {
-        const double p0 = p; double p1 = p0 + d; const double e = p1; if (p1 >= 1) p1 -= 1; p = p1; const float t = (float)p1;
-        float v = 0;
-        if (ws != 0) v -= ws * edge::qsin(t);
-        if (wt != 0) v += wt * (t < .25f ? -4.f * t : t < .75f ? 4.f * t - 2.f : 4.f - 4.f * t);
-        v += ww * (2.f * t - 1.f) + wq * (t < .5f ? -1.f : 1.f); o()[k] += v;
-        const double id = 1 / d;
-        if (e >= 1) step(k, 1 - (e - 1) * id, -2.f * (ww + wq));
-        if (wq != 0 && p0 < .5 && e >= .5) step(k, 1 - (e - .5) * id, 2.f * wq);
-        if (wt != 0) { const float c = (float)(8 * d) * wt; if (p0 < .25 && e >= .25) kink(k, 1 - (e - .25) * id, c); if (p0 < .75 && e >= .75) kink(k, 1 - (e - .75) * id, -c); }
-    }
     // a plain sine: ratio from slot `ra`, loudness from slot `lo`
     void sine(int k0, int k1, double& p, int ra, int lo, float g) {
         float ph[MAXN], *w = o(); double e = p; const bool quiet = std::fabs(s_[lo].v) < 2e-4f && std::fabs(s_[lo].t) < 2e-4f;
         if (quiet) { for (int k = k0; k < k1; k++) e += inc_[k] * at(ra, k); p = fr(e); return; }
-        for (int k = k0; k < k1; k++) { e += inc_[k] * at(ra, k); ph[k] = (float)(e - (double)(int)e); } p = fr(e);
-        const float v = s_[lo].v * g, d = s_[lo].d * g; for (int k = k0; k < k1; k++) w[k] += (v + d * (float)(k + 1)) * edge::qsin(ph[k]);
+        float q = at(ra, k0 - 1); const float dq = s_[ra].d; for (int k = k0; k < k1; k++) { q += dq; e += inc_[k] * q; if (e >= 1) e -= (double)(int)e; ph[k] = (float)e; } p = e;
+        const float v = s_[lo].v * g, d = s_[lo].d * g; for (int k = k0; k < k1; k++) w[k] += (v + d * (float)(k + 1)) * edge::qsin01(ph[k]);
     }
+    // the same wave for a whole piece: its phase first, then only the parts that are there. ra: the slot of its ratio (-1: `mul`), lo: of its level (-1: 1)
+    void waves(int k0, int k1, double& p, int ra, double mul, int lo) {
+        const bool sin = s_[0].v != 0 || s_[0].t != 0, tri = s_[1].v != 0 || s_[1].t != 0, saw = s_[2].v != 0 || s_[2].t != 0, sq = s_[3].v != 0 || s_[3].t != 0;
+        if (lo >= 0 && s_[lo].v == 0 && s_[lo].t == 0) { for (int k = k0; k < k1; k++) p += std::min(.45, inc_[k] * (ra >= 0 ? at(ra, k) : mul)); p = fr(p); return; }
+        float t[MAXN], *w = o(); double e = p; const int m = k1 - k0; const float c0 = (float)(k0 + 1);
+        for (int k = k0; k < k1; k++) {
+            const double d = std::min(.45, inc_[k] * (ra >= 0 ? at(ra, k) : mul)), was = e; e += d;
+            if (sq && was < .5 && e >= .5) step(k, 1 - (e - .5) / d, 2.f * at(3, k) * (lo >= 0 ? at(lo, k) : 1.f));
+            if (tri && ((was < .25 && e >= .25) || (was < .75 && e >= .75))) { const bool up = e < .75 || was < .25; kink(k, 1 - (e - (up ? .25 : .75)) / d, (float)(up ? 8 * d : -8 * d) * at(1, k) * (lo >= 0 ? at(lo, k) : 1.f)); }
+            if (e >= 1) { if (saw || sq) step(k, 1 - (e - 1) / d, -2.f * (at(2, k) + at(3, k)) * (lo >= 0 ? at(lo, k) : 1.f)); e -= 1; }
+            t[k - k0] = (float)e;
+        }
+        p = e; w += k0;
+        float g[MAXN]; if (lo >= 0) { const float v = s_[lo].v, d = s_[lo].d; for (int j = 0; j < m; j++) g[j] = v + d * (c0 + (float)j); } else for (int j = 0; j < m; j++) g[j] = 1.f;
+        if (sin) { const float v = s_[0].v, d = s_[0].d; for (int j = 0; j < m; j++) w[j] -= g[j] * (v + d * (c0 + (float)j)) * edge::qsin01(t[j]); }
+        if (tri) { const float v = s_[1].v, d = s_[1].d; for (int j = 0; j < m; j++) { float u = t[j] + .25f; u -= u >= 1.f ? 1.f : 0.f; w[j] += g[j] * (v + d * (c0 + (float)j)) * (std::fabs(4.f * u - 2.f) - 1.f) ; } }
+        if (saw) { const float v = s_[2].v, d = s_[2].d; for (int j = 0; j < m; j++) w[j] += g[j] * (v + d * (c0 + (float)j)) * (2.f * t[j] - 1.f); }
+        if (sq) { const float v = s_[3].v, d = s_[3].d; for (int j = 0; j < m; j++) w[j] += g[j] * (v + d * (c0 + (float)j)) * (t[j] < .5f ? -1.f : 1.f); }
+    }
+    // 2 to the power of a times u, for u from 0 to 1 and a from -14 to 0: in rows
+    static void expo(const float* u, float* o, int n, float a) { for (int j = 0; j < n; j++) { const float x = a * u[j] * (1.f / 16), y = 1 + x * (.69314718f + x * (.24022651f + x * (.05550411f + x * (.00961813f + x * .00133336f)))), y2 = y * y, y4 = y2 * y2, y8 = y4 * y4; o[j] = y8 * y8; } }
     static void four(float x, float w[4]) {                       // from sine (0) to square (1), equally loud all the way
         static const float L[4] = {1.f, 1.22f, 1.22f, .72f}; const float q = x * 3; const int i = q >= 2.9999f ? 2 : (int)q; const float u = q - (float)i;
         w[0] = w[1] = w[2] = w[3] = 0; w[i] = L[i] * (1 - u); w[i + 1] = L[i + 1] * u;
@@ -241,13 +271,11 @@ private:
     void run(int k0, int k1) {
         float* w = o();
         switch (eng_) {
-        case Shape: for (int k = k0; k < k1; k++) {
-                const float g = at(4, k), g2 = at(5, k), g3 = at(6, k), a = at(0, k), b = at(1, k), c = at(2, k), d = at(3, k);
-                wave(k, p_, inc_[k], a * g, b * g, c * g, d * g); if (g2 > 0) wave(k, a_[1], inc_[k] * r_, a * g2, b * g2, c * g2, d * g2); if (g3 > 0) wave(k, a_[2], inc_[k] * .5, a * g3, b * g3, c * g3, d * g3);
-            } break;
-        case Swarm: for (int i = 0; i < 7; i++) for (int k = k0; k < k1; k++) {
-                const double d = std::min(.45, inc_[k] * at(i, k)); const float g = at(7 + i, k); double e = a_[i] + d;
-                if (e >= 1) { e -= 1; step(k, 1 - e / d, -2 * g); } a_[i] = e; w[k] += g * (float)(2 * e - 1);
+        case Shape: waves(k0, k1, p_, -1, 1, 4); waves(k0, k1, a_[1], -1, r_, 5); waves(k0, k1, a_[2], -1, .5, 6); break;
+        case Swarm: for (int i = 0; i < 7; i++) {
+                double e = a_[i]; float ra = at(i, k0 - 1), g = at(7 + i, k0 - 1), ph[MAXN]; const float dr = s_[i].d, dg = s_[7 + i].d, g0 = g;
+                for (int k = k0; k < k1; k++) { ra += dr; g += dg; const double d = inc_[k] * ra; e += d; if (e >= 1) { e -= 1; step(k, 1 - e / d, -2 * g); } ph[k] = (float)e; }
+                a_[i] = e; for (int k = k0; k < k1; k++) w[k] += (g0 + dg * (float)(k - k0 + 1)) * (2.f * ph[k] - 1.f);
             } break;
         case TwinSync: for (int k = k0; k < k1; k++) {
                 const double d = inc_[k]; p_ += d; double past = -1; if (p_ >= 1) { p_ -= 1; past = p_ / d; }
@@ -293,13 +321,21 @@ private:
         case Breath: for (int k = k0; k < k1; k++) {
                 const float g = at(0, k), q = at(1, k), h = 1 / (1 + g * (g + q)), v3 = (2 * rnd() - 1) - f2_, v1 = h * (f1_ + g * v3), v2 = f2_ + g * v1; f1_ = 2 * v1 - f1_; f2_ = 2 * v2 - f2_; w[k] += v1 * at(2, k);
             } break;
-        case ChordKey: for (int i = 0; i < 4; i++) for (int k = k0; k < k1; k++) wave(k, a_[i], std::min(.45, inc_[k] * at(4 + i, k)), at(0, k), at(1, k), at(2, k), at(3, k)); break;
-        case Reed: for (int k = k0; k < k1; k++) {
-                p_ += inc_[k]; if (p_ >= 1) p_ -= 1; const float u = (float)p_, r = at(0, k), r2 = at(2, k), g2 = at(3, k), a = at(1, k) * 1.442695f, up = u < .1f ? .5f - .5f * edge::qsin(u * 5 + .25f) : 1.f;
-                float e = edge::qexp2(-a * u), v = 0; const float q = edge::qexp2(-a);
-                for (int j = 0; j < 3; j++) { const double t = u + j; v += e * (j ? 1.f : up) * (sn(t * r) + g2 * sn(t * r2)); e *= q; }
-                w[k] += v + .22f * edge::qsin(u);
-            } break;
+        case ChordKey: for (int i = 0; i < 4; i++) waves(k0, k1, a_[i], 4 + i, 1, -1); break;
+        case Reed: {                                           // three bursts over each other, two tones in each
+            float u[MAXN], x1[MAXN], up[MAXN], v[MAXN]; const int m = k1 - k0; const float g2 = s_[3].t; double e = p_;
+            for (int j = 0; j < m; j++) { e += inc_[k0 + j]; if (e >= 1) e -= 1; u[j] = (float)e; } p_ = e;
+            for (int j = 0; j < m; j++) { const float q = std::min(1.f, u[j] * 10); up[j] = .5f - .5f * edge::qsin01(.25f + .5f * q); v[j] = 0; }
+            const float a0 = at(1, k0) * 1.442695f, q = edge::qexp2(-a0); float dec[MAXN]; expo(u, dec, m, -a0);
+            for (int i = 0; i < 3; i++) {
+                for (int tone = 0; tone < (g2 > 0 || s_[3].v > 0 ? 2 : 1); tone++) {
+                    const float r = s_[tone ? 2 : 0].v, d = s_[tone ? 2 : 0].d, c = (float)(k0 + 1); for (int j = 0; j < m; j++) { const float t = (u[j] + (float)i) * (r + d * (c + (float)j)); x1[j] = t - (float)(int)t; }
+                    if (tone) for (int j = 0; j < m; j++) v[j] += dec[j] * (i ? 1.f : up[j]) * g2 * edge::qsin01(x1[j]); else for (int j = 0; j < m; j++) v[j] += dec[j] * (i ? 1.f : up[j]) * edge::qsin01(x1[j]);
+                }
+                for (int j = 0; j < m; j++) dec[j] *= q;
+            }
+            for (int j = 0; j < m; j++) w[k0 + j] += v[j] + .22f * edge::qsin01(u[j]);
+            break; }
         case Papel: for (int k = k0; k < k1; k++) {
                 const double d = inc_[k]; double e = p_ + d; bool wrap = false; if (e >= 1) { e -= 1; wrap = true; } p_ = e; q_ += r_; if (q_ >= 1) q_ -= 1;
                 const float base = .5f * (float)(2 * e - 1) - edge::qsin((float)e), mix = at(0, k); const double du = d + r_, u1 = fr(e + q_), u0 = u1 - du;

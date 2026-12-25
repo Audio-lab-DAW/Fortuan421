@@ -60,6 +60,11 @@ inline float qsin(float turns) {   // sin(2 pi turns), turns >= 0
     const float s = t < 0 ? -1.f : 1.f, a = s * t, b = a > .25f ? .5f - a : a, x = 6.2831853f * b, x2 = x * x;
     return -s * x * (1.f - x2 * (.16666667f - x2 * (.0083333310f - x2 * (.00019840874f - x2 * 2.7525562e-6f))));
 }
+// the same for 0 <= turns < 1, without a choice in it, so a compiler does four or eight side by side
+inline float qsin01(float turns) {
+    const float t = turns - .5f, b = .25f - std::fabs(std::fabs(t) - .25f), x = 6.2831853f * b, x2 = x * x;
+    return -std::copysign(x * (1.f - x2 * (.16666667f - x2 * (.0083333310f - x2 * (.00019840874f - x2 * 2.7525562e-6f)))), t);
+}
 inline float qtan(float x) { const float x2 = x * x; return x * (945.f - x2 * (105.f - x2)) / (945.f - x2 * (420.f - 15.f * x2)); }
 
 }  // namespace edge

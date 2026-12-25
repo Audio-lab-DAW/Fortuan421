@@ -132,6 +132,8 @@ inline bool songNotesFx(std::string_view t) {
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // the two-part synth
+        "meldo",
     };
     for (auto k : T) if (t == k) return true;
     return false;

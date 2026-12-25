@@ -34,6 +34,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Snare Designer](snare-designer.md) — Zero-latency synthesized snare drum designer (`100–420 Hz` two-tone shell with `Pitch drop`, `Overtone`, high-passed wire `Snap` & `Rattle`, `1.6 ms` stick `Click`, auto-levelled `Drive`, dynamic `Vel to tone` darkening, and 4-take `Variation` for non-repeating rolls) with interactive `Tune`/`Decay` waveform handles and 23 presets.
 - [Starlings](starlings.md) — A flock of up to 64 tones that lands on the chord and settles like a string section; the mouse is the hawk that scatters it.
 - [Butterfly](butterfly.md) — A synth that runs on chaos, on a leash: from a clean tuned tone to a growl to flying free, on one dial.
+- [Khartoum](khartoum.md) — Two whole sounds in one note, A and B, and one dial that melts one into the other.
 - [Carousel](carousel.md) — A turning drum that plucks a ring of strings, bells, wood, skins or glass; turned fast, the plucks melt into a bow.
 - [Throat](throat.md) — A voice built from vocal folds, a throat, a tongue and lips that sings and talks; also an effect that any sound can speak through, copying a singer on another track.
 - [Canvas](canvas.md) — Paint the sound: left to right is time, up is pitch, bright is loud; free or on the song's notes, with a photo or a sound under the brush.

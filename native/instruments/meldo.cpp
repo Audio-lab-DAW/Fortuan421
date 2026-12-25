@@ -34,7 +34,7 @@ constexpr int CT = 32, NV = 10, VOICES = 8, COPIES = 4, SLOTS = 16;
 
 // the dials of a half, twice; then what both share
 enum H { X, Y, OCT, SEMI, FINE, CUT, RES, THIRD, LEV, PAN, ATT, DEC, SUS, REL, nH };
-enum K { A0 = 0, B0 = nH, MELT = 2 * nH, HARDER, LONGER, AFTER, INTO, ZKEY, ZSOFT, UNI, DET, WIDTH, GLIDE, L1R, L1A, L1P, L1Q, L2R, L2A, L2P, L2Q, MATT, MDEC, MSUS, MREL, DRIVE, TONE, SPACE, VSENS, TUNE, GAIN, MS, MT = MS + SLOTS, MA = MT + SLOTS, kN = MA + SLOTS };
+enum K { A0 = 0, B0 = nH, MELT = 2 * nH, HARDER, LONGER, AFTER, INTO, ZKEY, ZSOFT, UNI, DET, WIDTH, GLIDE, L1R, L1A, L1P, L1Q, L2R, L2A, L2P, L2Q, MATT, MDEC, MSUS, MREL, DRIVE, TONE, SPACE, VSENS, TUNE, GAIN, MA, kN = MA + SLOTS };
 enum Src { sNone, sLfo1, sLfo2, sEnv, sVel, sKey, sTime, sSpread, sRandom, sWheel, sPress, sSlide, sEnvA, sEnvB, kSrc };
 enum Tgt { tNone, tPitch, tPitchA, tPitchB, tAx, tAy, tBx, tBy, tMelt, tInto, tCutA, tCutB, tResA, tResB, tThirdA, tThirdB, tLevA, tLevB, tPan, tRate1, tRate2, tDrive, kTgt };
 enum Wave { wSine, wTri, wSaw, wSquare, wShop };                  // wShop and up: the shapes of the workshop
@@ -43,7 +43,7 @@ struct Glide { double v = 0, t = 0; void go(double c) { v = t + (v - t) * c; if 
 struct Switches {
     int eng[2] = {MacroOsc::Shape, MacroOsc::Bend}, filt[2] = {VoiceFilt::Clean, VoiceFilt::Clean}, loop[3] = {0, 0, 0};
     int way = 0, into = 0, wave[2] = {wSine, wTri}, tool[2][2] = {}, copy = 0; double sync[2] = {0, 0}; bool free_[2] = {false, false};
-    bool zone = false, stackKey = false, glideKey = false, pitchKey = false, mono = false, notes = true;
+    int from[SLOTS] = {}, to[SLOTS] = {}; bool zone = false, stackKey = false, glideKey = false, pitchKey = false, mono = false, notes = true;
 };
 struct Now { double v[kN]; Switches w; double pmSt = 0, sr = 48000, bpm = 120, beat = 0, wheel = 0, press = 0, slide = 0; bool rolling = false; uint16_t mask = 0xFFF; };
 
@@ -113,9 +113,9 @@ struct Voice {
     void tick(const Now& N) {                                     // the next `len` samples, at twice the rate, into oL and oR
         const Switches& W = N.w; const double* V = N.v; pos = 0;
         bool fast = false; double rate[2]; for (int i = 0; i < 2; i++) { rate[i] = W.sync[i] > 0 ? N.bpm / 60 / W.sync[i] : V[i ? L2R : L1R]; }
-        double src[kSrc] = {}; bool wants[kTgt] = {}; for (int s = 0; s < SLOTS; s++) if (V[MA + s] != 0 && V[MS + s] > .5) wants[std::min(kTgt - 1, (int)std::lround(V[MT + s]))] = true;
+        double src[kSrc] = {}; bool wants[kTgt] = {}; for (int s = 0; s < SLOTS; s++) if (V[MA + s] != 0 && W.from[s]) wants[W.to[s]] = true;
         // the movement that belongs to the note
-        for (int i = 0; i < 2; i++) { const double o = extra(V, i ? tRate2 : tRate1); if (o != 0) rate[i] = std::min(200.0, std::max(.01, rate[i] * std::exp2(4 * o))); fast |= rate[i] > 25; }
+        for (int i = 0; i < 2; i++) { const double o = extra(N, i ? tRate2 : tRate1); if (o != 0) rate[i] = std::min(200.0, std::max(.01, rate[i] * std::exp2(4 * o))); fast |= rate[i] > 25; }
         len = fast ? CT / 2 : CT; const int n = len, m = n * 2; const double dt = n / N.sr;
         t += dt;
         const double envA = amp[0].step(dt, V[A0 + ATT], V[A0 + DEC], V[A0 + SUS] / 100, V[A0 + REL], W.loop[0]), envB = amp[1].step(dt, V[B0 + ATT], V[B0 + DEC], V[B0 + SUS] / 100, V[B0 + REL], W.loop[1]);
@@ -139,7 +139,7 @@ struct Voice {
         double drvX = 0;
         for (int i = 0; i < copies; i++) {
             Copy& C = c[(size_t)i]; const double own = copies == 1 ? 0 : 2.0 * i / (copies - 1) - 1; src[sSpread] = own;
-            double d[kTgt] = {}; for (int s = 0; s < SLOTS; s++) { const double am = V[MA + s]; if (am == 0) continue; const int a = std::max(0, std::min(kSrc - 1, (int)std::lround(V[MS + s]))), b = std::max(0, std::min(kTgt - 1, (int)std::lround(V[MT + s]))); d[b] += src[a] * am / 100; }
+            double d[kTgt] = {}; for (int s = 0; s < SLOTS; s++) { const double am = V[MA + s]; if (am == 0) continue; d[W.to[s]] += src[W.from[s]] * am / 100; }
             // the copies of a note: beside it, or on other notes of the key
             double st = 0; if (copies > 1) { if (W.stackKey) { static const int F[COPIES] = {0, 1, -1, 2}; const int q = (int)std::lround(keyed); st = SongNotes::walk(q, F[i] * (1 + (int)std::lround(V[DET] / 100 * 6)), scale(N, noteT)) - q + .03 * own; } else st = V[DET] / 100 * own * (1 + .11 * (i & 1)); }
             const double meltD = V[MELT] / 100 + V[HARDER] / 100 * (vel - .5) + V[LONGER] / 100 * soft01(t / std::max(.01, V[AFTER])) + d[tMelt], melt = clamp01(meltD);
@@ -219,7 +219,7 @@ struct Voice {
     }
     double last[kSrc] = {}; bool toneOn = false;
     // what the table adds to an LFO's own speed: from the piece before, so that an LFO can move itself
-    double extra(const double* V, int target) const { double o = 0; for (int s = 0; s < SLOTS; s++) if (V[MA + s] != 0 && (int)std::lround(V[MT + s]) == target) o += last[std::max(0, std::min(kSrc - 1, (int)std::lround(V[MS + s])))] * V[MA + s] / 100; return o; }
+    double extra(const Now& N, int target) const { double o = 0; for (int s = 0; s < SLOTS; s++) if (N.w.to[s] == target) o += last[N.w.from[s]] * N.v[MA + s] / 100; return o; }
     static uint16_t scale(const Now& N, double root) { if (N.mask != 0xFFF) return N.mask; const int r = (((int)std::lround(root)) % 12 + 12) % 12, m = 0x5AD; return (uint16_t)(((m << r) | (m >> (12 - r))) & 0xFFF); }
 };
 
@@ -241,9 +241,7 @@ public:
                 {"matt", "Env attack", "s", .001, 10, .001}, {"mdec", "Env decay", "s", .003, 10, .4}, {"msus", "Env sustain", "%", 0, 100, 0}, {"mrel", "Env release", "s", .003, 15, .3},
                 {"drive", "Drive", "%", 0, 100, 0}, {"tone", "Tone", "%", -100, 100, 0}, {"space", "Space", "%", 0, 100, 15}, {"vsens", "Velocity", "%", 0, 100, 50}, {"tune", "Tune", "st", -24, 24, 0}, {"gain", "Volume", "dB", -24, 12, 0}};
             q.insert(q.end(), c.begin(), c.end());
-            for (int i = 0; i < SLOTS; i++) q.push_back({"ms" + std::to_string(i), "From", "", 0, kSrc - 1, 0, false});
-            for (int i = 0; i < SLOTS; i++) q.push_back({"mt" + std::to_string(i), "To", "", 0, kTgt - 1, 0, false});
-            for (int i = 0; i < SLOTS; i++) q.push_back({"ma" + std::to_string(i), "Amount", "%", -100, 100, 0, false});
+            for (int i = 0; i < SLOTS; i++) q.push_back({"ma" + std::to_string(i), "Amount " + std::to_string(i + 1), "%", -100, 100, 50, false});
             return q;
         }();
         return P;
@@ -256,6 +254,11 @@ public:
         if (key == "aeng" || key == "beng") w_.eng[k[0] == 'b'] = MacroOsc::byKey(v);
         else if (key == "aft" || key == "bft") w_.filt[k[0] == 'b'] = VoiceFilt::byKey(v.c_str());
         else if (key == "alp" || key == "blp" || key == "mlp") w_.loop[k[0] == 'a' ? 0 : k[0] == 'b' ? 1 : 2] = pick({"once", "loop", "pulse"});
+        else if (key.size() > 2 && k[0] == 'm' && (k[1] == 's' || k[1] == 't') && k[2] >= '0' && k[2] <= '9') {       // the table: from, to
+            const int i = std::atoi(k + 2); if (i < 0 || i >= SLOTS) return;
+            if (k[1] == 's') w_.from[i] = pick({"none", "lfo1", "lfo2", "env", "vel", "key", "time", "spread", "random", "wheel", "press", "slide", "enva", "envb"});
+            else w_.to[i] = pick({"none", "pitch", "pitcha", "pitchb", "ax", "ay", "bx", "by", "melt", "into", "cuta", "cutb", "resa", "resb", "ma", "mb", "leva", "levb", "pan", "rate1", "rate2", "drive"});
+        }
         else if (key == "way") w_.way = pick({"fade", "split", "start", "open"});
         else if (key == "how") w_.into = pick({"bend", "ring", "sync", "break"});
         else if (key == "zone") w_.zone = v == "on";
@@ -287,7 +290,7 @@ protected:
     void reset() override {
         (void)edge::EdgeTables::get();
         for (Voice& v : v_) { v.on = false; v.pos = v.len = CT; v.prepare(sr_); }
-        room_.prepare(sr_); pitchModReset(); age_ = 0; seq_ = 0; pmSt_ = 0; left_ = 0; nh_ = 0; lastNote_ = -1; still_ = true; say_ = 0; wheel_ = press_ = slide_ = 0; dc_[0] = dc_[1] = dcx_[0] = dcx_[1] = 0;
+        room_.prepare(sr_); pitchModReset(); age_ = 0; seq_ = 0; pmSt_ = 0; left_ = 0; nh_ = 0; lastNote_ = -1; still_ = true; pk_ = 0; say_ = 0; wheel_ = press_ = slide_ = 0; dc_[0] = dc_[1] = dcx_[0] = dcx_[1] = 0;
         for (auto& h : d2_) h.reset();
         settle();
     }
@@ -329,9 +332,9 @@ protected:
             }
             double pm = 1; for (int q = 0; q < m; q++) pm = pitchMod(sr_);
             pmSt_ = pm == 1 ? 0 : 12 * std::log2(pm);
-            double pk = 0; const double hp = 1 - dsp::TAU * 6 / sr_;
-            for (int c = 0; c < 2; c++) { float* o = (c ? R : L) + i; for (int q = 0; q < m; q++) { const double y = d2_[c].down(w2_[c][q * 2], w2_[c][q * 2 + 1]); dc_[c] = y - dcx_[c] + hp * dc_[c]; dcx_[c] = y; pk = std::max(pk, std::fabs(dc_[c])); o[q] = (float)dc_[c]; } }
-            if (!any && pk < 1e-9) { still_ = true; for (auto& h : d2_) h.reset(); dc_[0] = dc_[1] = dcx_[0] = dcx_[1] = 0; }
+            const double hp = 1 - dsp::TAU * 6 / sr_;
+            for (int c = 0; c < 2; c++) { float* o = (c ? R : L) + i; for (int q = 0; q < m; q++) { const double y = d2_[c].down(w2_[c][q * 2], w2_[c][q * 2 + 1]); dc_[c] = y - dcx_[c] + hp * dc_[c]; dcx_[c] = y; pk_ = std::max(pk_, std::fabs(dc_[c])); o[q] = (float)dc_[c]; } }
+            if (left_ <= m) { if (!any && pk_ < 1e-7) { still_ = true; for (auto& h : d2_) h.reset(); dc_[0] = dc_[1] = dcx_[0] = dcx_[1] = 0; } pk_ = 0; }          // asked on the same grid whatever the block size
             for (int q = 0; q < m; q++) { wet_ += ((g_[SPACE].t > 0) - wet_) * kc_; send[q] = .7 * wet_ * wet_ * (L[i + q] + R[i + q]); space_ += (g_[SPACE].t / 100 - space_) * kc_; ret[q] = space_ < 1e-5 ? 0 : space_ * 1.2; }
             room_.process(send, ret, L + i, R + i, m);
             const double gt = gainT(); for (int q = 0; q < m; q++) { gain_ += (gt - gain_) * kc_; L[i + q] *= (float)gain_; R[i + q] *= (float)gain_; }
@@ -340,14 +343,13 @@ protected:
     }
 
 private:
-    double gainT() const { return std::pow(10.0, p("gain") / 20) * .6; }
-    bool uses(int s) const { for (int i = 0; i < SLOTS; i++) if (g_[(size_t)(MA + i)].t != 0 && (int)std::lround(g_[(size_t)(MS + i)].t) == s) return true; return false; }
+    double gainT() const { return std::pow(10.0, p("gain") / 20); }
+    bool uses(int s) const { for (int i = 0; i < SLOTS; i++) if (g_[(size_t)(MA + i)].t != 0 && w_.to[i] && w_.from[i] == s) return true; return false; }
     void lift(int pitch) { for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; } }
     void look() { const double c = std::exp(-CT / (.012 * sr_)); kc_ = 1 - std::exp(-1 / (.01 * sr_)); for (Glide& g : g_) g.go(c); }
     void fill() {
         for (int i = 0; i < kN; i++) now_.v[i] = g_[(size_t)i].v;
         for (int i : {(int)UNI, A0 + OCT, B0 + OCT}) now_.v[i] = g_[(size_t)i].t;
-        for (int i = MS; i < MA; i++) now_.v[i] = g_[(size_t)i].t;
         now_.w = w_; now_.pmSt = pmSt_; now_.sr = sr_; now_.bpm = bpm_; now_.beat = beat_ + (rolling_ ? at_ * bpf_ : 0); now_.rolling = rolling_; now_.wheel = wheel_; now_.press = press_; now_.slide = slide_;
         now_.mask = w_.notes ? notes_.at(now_.beat) : 0xFFF;
     }
@@ -360,7 +362,7 @@ private:
     }
 
     std::array<Voice, NV> v_; std::array<Glide, kN> g_; Now now_{}; Switches w_; SongNotes notes_; SpaceRoom room_; al::dsp::Half d2_[2];
-    float w2_[2][CT * 2] = {}; double dc_[2] = {}, dcx_[2] = {}, gain_ = 1, space_ = 0, wet_ = 0, kc_ = .01, pmSt_ = 0, lastNote_ = -1, beat_ = 0, bpf_ = 0, wheel_ = 0, press_ = 0, slide_ = 0;
+    float w2_[2][CT * 2] = {}; double pk_ = 0, dc_[2] = {}, dcx_[2] = {}, gain_ = 1, space_ = 0, wet_ = 0, kc_ = .01, pmSt_ = 0, lastNote_ = -1, beat_ = 0, bpf_ = 0, wheel_ = 0, press_ = 0, slide_ = 0;
     long say_ = 0, at_ = 0; int left_ = 0, nh_ = 0, held_[32] = {}; bool still_ = true, rolling_ = false; unsigned long age_ = 0; static constexpr int kSay = 16; float dr_[kSay] = {}; uint32_t seq_ = 0;
 };
 

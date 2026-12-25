@@ -76,6 +76,15 @@ private:
         const float a1 = 1.f / (1.f + g * (g + k)), v3 = x - z[1], v1 = a1 * (z[0] + g * v3), v2 = z[1] + g * v1;
         z[0] = 2.f * v1 - z[0]; z[1] = 2.f * v2 - z[1]; return {v2, v1, x - k * v1 - v2};
     }
+    // two in a row on settings that stand still: no division, the sums side by side
+    static void still2(float* x, int n, float* z, float g, float k, float k2, const float* w) {
+        const float p = 1.f / (1.f + g * (g + k)), p2 = g * p, p3 = g * p2, q = 1.f / (1.f + g * (g + k2)), q2 = g * q, q3 = g * q2, wl = w[0], wb = w[1], wh = w[2], wb2 = wb * 1.2f; float s0 = z[0], s1 = z[1], t0 = z[2], t1 = z[3];
+        for (int i = 0; i < n; i++) {
+            const float u = x[i] - s1, a = p * s0 + p2 * u, b = s1 + (p2 * s0 + p3 * u); s0 = 2.f * a - s0; s1 = 2.f * b - s1; const float y = b * wl + a * wb + (x[i] - k * a - b) * wh;
+            const float v = y - t1, c = q * t0 + q2 * v, d = t1 + (q2 * t0 + q3 * v); t0 = 2.f * c - t0; t1 = 2.f * d - t1; x[i] = d * wl + c * wb2 + (y - k2 * c - d) * wh;
+        }
+        z[0] = s0; z[1] = s1; z[2] = t0; z[3] = t1;
+    }
     // how much of low, band and high for the dial: the loudness stays the same on the way
     static void mix(float m, float k, float w[3]) {
         m = m < 0 ? 0 : m > 1 ? 1 : m; const float a = m < .5f ? m * 2 : 2 - m * 2, s = edge::qsin(a * .25f), c = edge::qsin(.25f + a * .25f);
@@ -92,6 +101,7 @@ private:
             const float dg = (g1 - g_) * in, dk = (k1 - k_) * in, d0 = (w1[0] - w_[0]) * in, d2 = (w1[1] - w_[1]) * in, d3 = (w1[2] - w_[2]) * in, dd = (d1 - w_[3]) * in;
             float g = g_, k = k_, a = w_[0], b = w_[1], c = w_[2], d = w_[3];
             if (s.type == Soft) for (int i = 0; i < n; i++) { g += dg; k += dk; a += d0; b += d2; c += d3; const Out o = svf(z_, x[i], g, k); x[i] = o.l * a + o.b * b + o.h * c; }
+            else if (s.type == Clean && dg == 0 && dk == 0 && d0 == 0 && d2 == 0 && d3 == 0) still2(x, n, z_, g, k, 1.1f, w1);
             else if (s.type == Clean) for (int i = 0; i < n; i++) {
                 g += dg; k += dk; a += d0; b += d2; c += d3; const Out o = svf(z_, x[i], g, k); const float y = o.l * a + o.b * b + o.h * c;
                 const Out q = svf(z_ + 2, y, g, 1.1f); x[i] = q.l * a + q.b * b * 1.2f + q.h * c;
