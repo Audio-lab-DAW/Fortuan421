@@ -14,7 +14,7 @@ struct SongHead {   // made by setPrepare, handed to the device's thread as BRG.
 struct SongBridge {
     // the head. Device's thread: pos, wait; the command thread arms it and takes it back only while no callback runs
     std::atomic<SongHead*> armed{nullptr}; std::atomic<SongHead*> on{nullptr}; std::atomic<uint32_t> started{0};   // started: the id whose first sample is on its way
-    long long wait = 0; size_t pos = 0; float g = 1; std::atomic<bool> cut{false};
+    long long wait = 0; size_t pos = 0; float g = 1; std::atomic<bool> cut{false}; std::atomic<long long> rest{0};   // rest: samples of it still to come, for the other threads
     // open: the old song is in the tail, the next one not in its place yet: a callback need not wait for that
     // the tail: the song before, at rest. The device's thread renders it until a tenth of a second lies ready, then its own thread does
     static constexpr size_t RN = 1u << 16;
@@ -27,12 +27,12 @@ struct SongBridge {
     };
     std::atomic<Tail*> tail{nullptr}; std::thread th; al::Sem sem; std::atomic<bool> run{false}, open{false}; std::atomic<uint64_t> late{0}, seams{0};
 
-    long long left() const { const SongHead* h = on.load(std::memory_order_relaxed); return h ? wait + (long long)(h->L.size() - pos) : 0; }
+    long long left() const { const SongHead* h = on.load(std::memory_order_acquire); return h ? rest.load(std::memory_order_acquire) : 0; }
     // the device's thread: the song that plays came to rest; its last sample leaves `ahead` frames after this callback's first
     void seam(uint32_t id, long long ahead, double rate) {
         SongHead* h = armed.load(std::memory_order_acquire); if (!h || h->id != id || h->sr != rate || !armed.compare_exchange_strong(h, nullptr)) return;
         wait = std::max(0LL, ahead); pos = 0; g = 1; cut.store(false, std::memory_order_relaxed); seams++;
-        on.store(h, std::memory_order_relaxed); started.store(id, std::memory_order_release);
+        rest.store(wait + (long long)h->L.size(), std::memory_order_relaxed); on.store(h, std::memory_order_release); started.store(id, std::memory_order_release);
     }
     static void quantum(Tail& t) {   // one more of the old song, resting
         BusGraph* G = t.g.get(); const int Q = G->quantum;
@@ -61,6 +61,7 @@ struct SongBridge {
                 if (wait > 0) { wait--; continue; }
                 oL[i] += h->L[pos] * g; oR[i] += h->R[pos] * g; pos++;
             }
+            rest.store(wait + (long long)(N - pos), std::memory_order_release);
         }
         if (Tail* t = tail.load(std::memory_order_acquire)) {
             if (t->who.load(std::memory_order_acquire) == 0) {
