@@ -1418,8 +1418,8 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     }
     if (!member && !(P.fx && P.level)) {
       t = fm::objWith(fm::objWith(t, fm::key("vol"), Value::num(1)), fm::key("pan"), Value::num(0));
-      for (const char* k : {"split", "sends", "vca", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
-      if (!P.fx || !fm::scene::Builder::gainFront(t)) t = fm::objWithout(t, fm::key("trim"));  // (before the effects it is a part of their sound)
+      for (const char* k : {"split", "sends", "vca"}) t = fm::objWithout(t, fm::key(k));
+      t = fm::objWith(t, fm::key("ownLive"), Value::str(!P.fx || !fm::scene::Builder::gainFront(t) ? "all" : "behind"));  // (a Gain before the effects is a part of their sound)
     }
     if (!P.clips.empty()) {
       std::vector<Value> cl;

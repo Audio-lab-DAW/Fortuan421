@@ -383,8 +383,7 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, i
     if (b == ti) {
       t = with(with(t, "vol", N(1)), "pan", N(0));
       for (const char* k : {"split", "grp", "out", "vca", "mute", "solo"}) t = without(t, k);
-      if (!mixer) for (const char* k : {"width", "phase"}) t = without(t, k);
-      if (!mixer && (mode == Render::Pre || !fm::scene::Builder::gainFront(t))) t = without(t, "trim");  // (before the effects it is a part of their sound)
+      if (!mixer) t = with(t, "ownLive", Value::str(mode == Render::Pre || !fm::scene::Builder::gainFront(t) ? "all" : "behind"));  // (a Gain before the effects is a part of their sound)
       const Value F = t.get("fx");
       const int cut = mode == Render::Post && !tracks[ti].group ? liveFxFrom(ti, mode, upto) : (int)F.size();
       std::vector<Value> keep;

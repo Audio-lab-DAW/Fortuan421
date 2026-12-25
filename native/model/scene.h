@@ -379,9 +379,13 @@ public:
             for (size_t r = 0; r < R.size(); r++) if (idText(R.at(r).get("pid")) == pid) return true; }
         return false;
     }
+    // "ownLive", only in the copy a recording of the track is made from: what stays live behind the recording and must not be
+    // in it as well, also not when a lane or a modulator moves it ("behind": Width, phase, Bass mono; "all": the Gain too)
+    static bool staysLive(const Value& t, const char* which) { const std::string_view l = t.get("ownLive").str(); return l == "all" || l == which; }
     // (a frozen track's recording has it already, unless it was made before the devices)
-    bool ownBefore(const Value& t) const { return gainFront(t) && t.get("frz").get("mode").str() != "post" && (ownGain(t) != 0 || moved(t, "gain")); }
+    bool ownBefore(const Value& t) const { return gainFront(t) && !staysLive(t, "all") && t.get("frz").get("mode").str() != "post" && (ownGain(t) != 0 || moved(t, "gain")); }
     bool ownBehind(const Value& t) const {
+        if (staysLive(t, "behind")) return false;
         return !gainFront(t) || (t.get("width").isNum() && t.get("width").num() != 100) || truthy(t.get("phase")) || truthy(t.get("bmono").get("on")) || moved(t, "width");
     }
     // where its 'stage' device stands in its node's fx list: the number the engine knows it by (lanes, live moves)

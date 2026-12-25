@@ -16,6 +16,7 @@
 
 #include "ai/audio.h"
 #include "arrange/arrange.h"
+#include "cmds/track_menu.h"
 #include "core/app_core.h"
 #include "devices/dock.h"
 #include "include/core/SkCanvas.h"
@@ -1011,6 +1012,9 @@ int main(int argc, char** argv) {
       d.setMixValue(1, "trimIn", Value::boolean(true));
       check(!has(post, "@in") && !has(post, "@own") && has(d.trackRenderScene(1, song::Song::Render::Post, false, 48000), "@in") && !has(d.trackRenderScene(1, song::Song::Render::Pre, false, 48000), "@in"),
             "a freeze with the effects has the Gain before them in it, and the one behind them stays live");
+      const std::string wide = w.trackRenderScene(1, song::Song::Render::Post, false, 48000);
+      check(!has(wide, "@own") && !has(cmds::recordingAuto(w, 1, true), "@own") && has(cmds::recordingAuto(w, 1, true) + w.autoListJson(), "@own"),
+            "a moving Width is not in the recording, it stays live behind it");
       // "=": what a version adds is taken off the level that plays, not off the song or an export
       song::Song q; fresh(q); const double v0 = q.liveVols()[1];
       q.setEven("ts", true); q.even["ts"].db[0] = -6;
