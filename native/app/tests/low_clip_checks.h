@@ -60,9 +60,10 @@ inline void lowClipChecks(fn::AppCore& app, const std::string& out, double& now,
   // ---- the name steps back a little, and comes again
   size(24, 14);
   A->sel.clear();
+  // the third clip begins with a rest: nothing but the clip's ground is under its name
   A->edited(false);
   away();
-  const SkRect tw = A->timeline()->winRect(), r = A->timeline()->clipRect(track, 0).makeOffset(tw.left(), tw.top());
+  const SkRect tw = A->timeline()->winRect(), r = A->timeline()->clipRect(track, 2).makeOffset(tw.left(), tw.top());
   auto light = [&] {  // the brightest there: the letters
     int most = 0;
     for (int y = int(r.top() * 2) + 4; y < int(r.top() * 2) + 22; ++y)
@@ -75,11 +76,19 @@ inline void lowClipChecks(fn::AppCore& app, const std::string& out, double& now,
   settle(0.8);
   shot("low-name-near");
   const int near1 = light();
-  check(near1 < before - 25 && near1 > before / 3, "near the pointer a low clip's name steps back, but stays (" + std::to_string(before) + " to " + std::to_string(near1) + ")");
+  check(near1 < before - 25 && near1 > before / 2, "near the pointer a low clip's name steps back, but stays (" + std::to_string(before) + " to " + std::to_string(near1) + ")");
   check(!app.needsFrame(now + 1 / 60.0), "then nothing moves");
   away();
   shot("low-name-after");
   check(std::abs(light() - before) <= 2, "and it comes back (" + std::to_string(light()) + ")");
+  // ---- a selected low clip: a light line along its top, its name as light as before
+  A->select({S->tracks[(size_t)track].clips[2].id}, false);
+  away();
+  shot("low-selected");
+  const SkColor line = pm.getColor(int((r.left() + 12) * 2), int((r.top() + 1.25f) * 2)), body = pm.getColor(int((r.left() + 12) * 2), int((r.bottom() - 3) * 2));
+  check((int)SkColorGetG(line) > (int)SkColorGetG(body) + 40 && light() > before - 15, "a selected low clip has a light line on top, and its name reads");
+  A->sel.clear();
+  A->edited(false);
   // ---- thin automation lanes: the name is whole, in the middle of its row
   S->showLane(track, volKey, true);
   S->showLane(track, "p:t:" + S->tracks[(size_t)track].id + ":pan", true);

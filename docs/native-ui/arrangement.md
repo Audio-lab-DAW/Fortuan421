@@ -59,6 +59,10 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
+- Low clips (Ilja, 25 Dec 2026, `clip_name.cpp`): from 54 points of height down to 30 the name strip goes (`headShare`), gradually.
+  Below that the wave, the notes and the folded automation have the whole clip (`clipBody`, `noteBox`), and the name floats over
+  them, small, whole letters only (`drawClipName`). The pointer within 10 points of it: it steps back to 65 % in 0.35 s. A selected
+  low clip keeps a thin light line on top. These functions depend on the clip's rectangle alone; the song overview uses them too.
 - Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind. Where a
   hit lands the peaks are a little brighter and more solid and fade back over the tail (Ilja, 24 Dec): `PeakLevels::impact`, made once with
   the levels, a colour per point of the same triangles. How strong: `waveLook` (arrange.h), two numbers. A mix without peaks above its
