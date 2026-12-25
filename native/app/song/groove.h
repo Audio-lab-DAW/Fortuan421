@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "store.h"
+#include "../../model/store.h"
 #include "song/tempo.h"
 
 namespace fn::song {
