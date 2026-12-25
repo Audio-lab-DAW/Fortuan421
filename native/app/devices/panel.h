@@ -654,7 +654,7 @@ class ChainPlus : public ui::View {
 };
 inline bool sketches = true;  // Settings > Look > Sketch drawings
 // The strip after the last device: "+ Add effect", as slim as a device's side, with a drawing over the words (Ilja, 25 Dec
-// 2026). On a computer with effect plug-ins it is two buttons, as the places between devices: Effect over Plug-in.
+// 2026). Always one button; the places between devices have two when there are plug-ins, and never a drawing.
 class AddSlot : public ui::View {
  public:
   static constexpr float kWide = 36;
@@ -665,19 +665,15 @@ class AddSlot : public ui::View {
   void wake(double now) override;
   bool tick(double now) override;
   void stilled() override;
-  std::string describe() const override { return "add effect at the end"; }
-  bool both() const { return fBoth; }
-  SkRect place(int part) const;    // a button, local points
-  SkRect drawing(int part) const;  // where its drawing stands; empty while the drawings are off
+  std::string describe() const override { return "\xEF\xBC\x8B Add effect"; }
+  SkRect drawing() const;  // where the drawing stands, local points; empty while the drawings are off
  private:
-  int part(float y) const { return fBoth && y > bounds().centerY() ? 1 : 0; }
   DeviceHost* fHost;
-  int fPart = 0;
-  bool fBoth = false, fDown = false, fGo = false;
-  ui::Tween fMove;    // the drawing lights up from the words outwards while the pointer is on its button
+  bool fDown = false, fGo = false;
+  ui::Tween fMove;    // the drawing lights up from the words outwards while the pointer is on the strip
   float fGlow = 0;
-  mutable SkPath fPath[2];  // built once per room
-  mutable float fRoom[2] = {-1, -1};
+  mutable SkPath fPath;  // built once per room
+  mutable float fRoom = -1;
 };
 
 // stands in the chain for a device that shows in its own window

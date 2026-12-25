@@ -3575,57 +3575,45 @@ bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
   return fDown;
 }
 
-// The strip after the last device. The drawing (add_sketch.cpp) stands over the words, never under them.
+// The strip after the last device: one button. The drawing (add_sketch.cpp) stands over the words, never under them.
+constexpr float kAddPad = 12;
+const char* const kAddEffect = "Add effect";
+
 AddSlot::AddSlot(DeviceHost* host) : fHost(host) {
   width(kWide).height(kPanelH).shrink(0);
   card = 10;
-  fBoth = fHost && fHost->plugEffects && fHost->plugEffects() && fHost->insertAt;
   tip = "Add an effect after the last device";
 }
 
-SkRect AddSlot::place(int i) const {
+SkRect AddSlot::drawing() const {
+  if (!sketches || !window()) return SkRect::MakeEmpty();
   const SkRect b = bounds();
-  if (!fBoth) return b;
-  const float h = (b.height() - 4) / 2;
-  return SkRect::MakeXYWH(b.fLeft, b.fTop + (float)i * (h + 4), b.width(), h);
-}
-
-// half a strip is short: a smaller drawing, closer to everything
-constexpr float kAddPad = 12, kAddPadHalf = 9;
-
-SkRect AddSlot::drawing(int i) const {
-  if (!sketches || !window() || (i && !fBoth)) return SkRect::MakeEmpty();
-  const SkRect b = place(i);
-  const float pad = fBoth ? kAddPadHalf : kAddPad;
-  const float bottom = b.fBottom - pad - addWordsLen(window()->text(), addWords(false, fBoth, i)) - (fBoth ? 7 : 10), top = b.fTop + pad;
+  const float bottom = b.fBottom - kAddPad - addWordsLen(window()->text(), kAddEffect) - 10, top = b.fTop + kAddPad;
   if (bottom - top < 16) return SkRect::MakeEmpty();
-  if (fRoom[i] != bottom - top) fPath[i] = addSketch(bottom - top, fBoth ? 0.62f : 1), fRoom[i] = bottom - top;
-  SkRect at = fPath[i].getBounds();
+  if (fRoom != bottom - top) fPath = addSketch(bottom - top), fRoom = bottom - top;
+  SkRect at = fPath.getBounds();
   at.offset(b.centerX(), std::round((bottom + top + at.height()) / 2));  // centred in its room
   return at;
 }
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
-  for (int i = 0; i < (fBoth ? 2 : 1); ++i) {
-    const SkRect b = place(i);
-    const bool lit = hovered() && fPart == i;
-    addCard(c, x, b, lit, fDown && lit, 1);
-    addWordsUp(c, x, b.centerX(), b.fBottom - (fBoth ? kAddPadHalf : kAddPad), addWords(false, fBoth, i), lit, 1);
-    const SkRect at = drawing(i);
-    if (at.isEmpty()) continue;
-    SkPaint q = line(withAlpha(x.th.ink, 0.26f), 1);
-    q.setStrokeJoin(SkPaint::kRound_Join);
-    q.setStrokeCap(SkPaint::kRound_Cap);
-    c->save();
-    c->translate(b.centerX(), at.fBottom);
-    c->drawPath(fPath[i], q);
-    if (fGlow > 0 && fPart == i) {  // lit from the words up to where the light has come
-      c->clipRect(SkRect::MakeLTRB(-b.width() / 2, -(at.height() + 2) * fGlow, b.width() / 2, 2));
-      q.setColor(withAlpha(x.th.ink, 0.4f));
-      c->drawPath(fPath[i], q);
-    }
-    c->restore();
+  const SkRect b = bounds();
+  addCard(c, x, b, hovered(), fDown, 1);
+  addWordsUp(c, x, b.centerX(), b.fBottom - kAddPad, kAddEffect, hovered(), 1);
+  const SkRect at = drawing();
+  if (at.isEmpty()) return;
+  SkPaint q = line(withAlpha(x.th.ink, 0.26f), 1);
+  q.setStrokeJoin(SkPaint::kRound_Join);
+  q.setStrokeCap(SkPaint::kRound_Cap);
+  c->save();
+  c->translate(b.centerX(), at.fBottom);
+  c->drawPath(fPath, q);
+  if (fGlow > 0) {  // lit from the words up to where the light has come
+    c->clipRect(SkRect::MakeLTRB(-b.width() / 2, -(at.height() + 2) * fGlow, b.width() / 2, 2));
+    q.setColor(withAlpha(x.th.ink, 0.4f));
+    c->drawPath(fPath, q);
   }
+  c->restore();
 }
 
 void AddSlot::hoverChanged() {
@@ -3653,19 +3641,12 @@ void AddSlot::stilled() {
 }
 
 bool AddSlot::pointer(const PointerEvent& e, SkPoint p) {
-  if (!fDown && part(p.y()) != fPart) {
-    fPart = part(p.y());
-    tip = fPart ? "Add an effect plug-in after the last device" : "Add an effect after the last device";
-    hoverChanged();
-  }
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
     invalidate();
-    if (!bounds().contains(p.x(), p.y()) || part(p.y()) != fPart || !fHost) return true;
-    if (fPart) fHost->insertAt(false, "", true);  // the plug-ins, for the end of the chain
-    else if (fHost->browse) fHost->browse(false);
+    if (bounds().contains(p.x(), p.y()) && fHost && fHost->browse) fHost->browse(false);
     return true;
   }
   return fDown;
