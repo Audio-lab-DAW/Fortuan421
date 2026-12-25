@@ -253,8 +253,8 @@ class AboutView : public View {
 
     std::string plat = i.platform.rfind("mac", 0) == 0 ? "macOS" : i.platform.rfind("win", 0) == 0 ? "Windows" : i.platform.rfind("linux", 0) == 0 ? "Linux" : i.platform;
     if (size_t d = i.platform.find('-'); d != std::string::npos) plat += " · " + i.platform.substr(d + 1);
-    fFacts = {{"Built on", i.build.empty() ? "–" : i.build}, {"System", plat}, {"Sound engine", i.engine},
-              {"Designed by", "Ilja V. Jakovliev"}, {"Licence", "Open source, GPL-3.0"}, {"Plug-ins found", i.plugins < 0 ? "Not looked yet" : std::to_string(i.plugins)}};
+    fFacts = {{"Build date", i.build.empty() ? "–" : i.build}, {"System", plat}, {"Sound engine", i.engine},
+              {"Built by", "Ilja V. Jakovliev"}, {"Licence", "Open source, GPL-3.0"}, {"Plug-ins found", i.plugins < 0 ? "Not looked yet" : std::to_string(i.plugins)}};
     const std::string info = "Fortuan " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + " · " + i.engine + " · " + i.platform + " · " + i.build;
     fMore = add<AboutButton>("More features", AboutButton::Bare, [this] { turn(!fTurned); });
     fCopy = fAll->add<AboutButton>("Copy details", AboutButton::Face, [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });
