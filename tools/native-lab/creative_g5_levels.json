@@ -1,6 +1,6 @@
 {
-"starl": {"init":-2.4,"murmuration":-2.8,"warmroost":-2.5,"wingchoir":-2.1,"section":-3.2,"lowstrings":-3.3,"stringswell":-1.6,"dusk":-2.1,"hundredwings":-6.0,"risechord":-4.4,"fallchord":-5.7,"scatter":-1.2,"onebird":0.5,"squadron":0.6,"peck":2.5,"feather":6.1,"swanbrass":1.1,"ravenbass":-1.1,"underflock":1.4},
-"bfly": {"init":-5.4,"tornbass":4.2,"stillair":10.9,"spirallead":-4.8,"silverwire":-7.1,"weather":-11.2,"foldedsky":-8.2,"twomoons":-11.3,"glasswing":1.3,"mothkeys":-2.2,"strangebell":-10.3,"chrysalis":-12.8,"stormbrass":-9.5,"stung":-3.3,"flutter":3.2,"offleash":-12.2,"rust":-9.7,"letgo":-6.4,"hurricane":-7.1},
-"thrt": {"init":-8.6,"tenor":-1.3,"diva":-5.0,"choirah":-12.5,"choiroo":-10.4,"morph":-10.9,"monks":-13.2,"oohstring":-10.8,"brassmouth":-11.9,"talkbass":12,"ogrebass":10.0,"undersub":5.7,"popvow":10.6,"drops":-2.4,"lalakeys":-0.1,"bellmouth":-8.9,"heyey":0.1,"chatter":8.9,"swallow":-1.5,"hush":0.5},
-"fx.thrt": {"yeah":0.1,"chat":0.1,"lala":-1.0,"hitwow":-0.3,"hitchat":0.7,"growl":3.5,"mouse":1.6,"glass":5.1,"radio":1.1}
+"starl": {"init":-2.0,"wingchoir":-2.1,"stringswell":-1.6,"fallchord":-5.7,"peck":2.5,"chapel":-2.6,"eveninggold":-4.5,"landingstr":-3.8,"flocklead":-0.1,"singingflock":0.6,"beakbass":-0.4,"wingpluck":6.9,"choirkeys":4.8,"pecking":7.5,"flockstab":3.2,"fanfare":1.0,"skyclimbs":-5.3},
+"bfly": {"init":-5.9,"stung":-3.3,"monarch":-11.2,"paintedlady":-11.9,"swarmlead":-7.0,"hotwings":-4.2,"stingbass":5.5,"waspbass":9.5,"wingdust":-1.0,"nectar":-4.2,"beewaltz":3.0,"stungtwice":-5.4,"wingfanfare":-6.8,"leashsnaps":-4.5},
+"thrt": {"init":-9.1,"choirah":-12.5,"monks":-13.2,"talkbass":12,"lalakeys":-0.1,"chatter":8.9,"rosewindow":-10.9,"abbey":-15.9,"soloists":0.1,"nanana":-12.1,"yobass":9.8,"wowbass":6.2,"badabap":4.9,"mamakeys":-3.0,"gossip":5.8,"choirhit":3.8,"crowdwow":-10.0},
+"fx.thrt": {"growl":3.5,"radio":1.1,"snarldog":4.5,"drumthroat":7.2,"ogreloop":-2.0,"bassyeah":-1.1,"basswow":-3.8,"kitwah":8.4,"megaphone":7.6,"tinradio":0.0}
 }
