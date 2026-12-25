@@ -244,6 +244,9 @@ const Line kLines[] = {
      "Blur: blur! + size* / hold | Tone: tone | ~Output: mix*"},
     {"clouds", false,
      "Grains: c:freeze / pos! + size* dens* | Pitch: pitch* pj | Scatter: scat= chaos= rev= smooth= | Space: spread fb | ~Output: mix* / out"},
+    {"tide", false,
+     "Water> Water: c:mode / amt! + level* edge* | Time: c:sync / c:dir / rate* start / c:hold | Waves: waves* ripple* / deep refl | Stones: stones* / speed calm"
+     " || Sound> Bands: c:bands / c:src / c:srcT / ring* | Banks: lo [] hi / land= | Sides: c:st / width* | Boat: boat drift | ~Output: mix* / out"},
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,

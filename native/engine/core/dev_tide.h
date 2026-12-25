@@ -21,6 +21,7 @@
 // its ring has run, how high), 28 band levels in dB from bank to bank, how many bands sound.
 #pragma once
 #include "device.h"
+#include "key_line.h"
 #include "water.h"
 #include "../../instruments/phy_kit.h"
 #include <cstring>
@@ -85,10 +86,10 @@ struct Tide : Processor {
     enum { AMT, LEVEL, EDGE, WAVES, RIPPLE, DEEP, REFLECT, START, WIDTH, BOAT, DRIFT, LO, HI, RING, LAND, RATE, STONES, SPEED, CALM, NG };
     RenderContext& c;
     double sr;
-    int mode = 0, sync = 9, stereo = 0, tune = 0, want = 24, kp = 4095; bool left = false, hold = false;
+    int mode = 0, sync = 9, stereo = 0, tune = 0, want = 24; bool left = false, hold = false;
     double T[NG], C[NG]; bool moving = true;
     double mixT = 1, outT = 1;
-    double tl[2048]; int tn = 0, ti = 0;
+    KeyLine keys;
     int lastPv = -1; bool started = false;
     // the water
     water::Swell swell; water::Stones stones;
@@ -155,24 +156,12 @@ struct Tide : Processor {
         T[RATE] = num("rate", 0.25, 0.01, 8);
         T[STONES] = num("stones", 0, 0, 100) / 100; T[SPEED] = num("speed", 0.8, 0.05, 4); T[CALM] = num("calm", 1.2, 0.1, 10);
         mixT = num("mix", 100, 0, 100) / 100; outT = dbToGain(num("out", 0, -24, 24));
-        kp = (int)num("kp", 4095, 0, 4095); if (!kp) kp = 4095;
-        const JValue& tv = p.at("tl"); tn = 0;
-        if (tv.t == JValue::Array) {
-            const int n = std::min(1024, (int)(tv.a.size() / 2));
-            for (int i = 0; i < 2 * n; i++) { const double v = Params::toNumber(tv.a[(size_t)i]); tl[i] = std::isfinite(v) ? v : 0; }
-            tn = n;
-        }
+        keys.read(p);
         placed = false;   // the bands are placed again
     }
     // ---- where the bands stand ----
     int maskAt(double beat) {
-        if (tune == 0) return 0;
-        if (tune == 1 || tn < 1) return kp;
-        ti = std::min(ti, tn - 1);
-        while (ti + 1 < tn && beat >= tl[2 * ti + 2]) ti++;
-        while (ti > 0 && beat < tl[2 * ti]) ti--;
-        for (int i = ti; i >= 0 && beat >= tl[0]; i--) if (((int)tl[2 * i + 1]) & 4095) return ((int)tl[2 * i + 1]) & 4095;   // a gap keeps the last chord
-        return kp;
+        return tune == 0 ? 0 : tune == 1 ? keys.key : keys.at(beat);
     }
     void place() {
         const double lo = T[LO], hi = std::max(T[HI], lo + 0.4);

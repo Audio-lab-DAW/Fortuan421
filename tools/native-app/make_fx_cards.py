@@ -308,6 +308,11 @@ P["voice"] = grid() + [wave(lambda p: math.sin(p) * (0.6 + 0.4 * math.sin(p * 0.
     _shift(wave(lambda p, k=k: math.sin(p + k * 0.6) * (0.6 + 0.4 * math.sin(p * 0.31)), amp=8, cycles=3, a=1 - abs(k) * 0.25), k * 14) for k in (-1, 1)]
 P["prism"] = grid() + [R(6, TOP, 3, RANGE, INK)] + [
     S(f"M{16 + k * 7} 6C{30 + k * 7} 34 {52 + k * 7} 50 {84 + k * 5} 54", 1.6, C, 1 - k * 0.3) for k in range(3)]
+def _tide():
+    def y(x, k): return 26 + 15 * math.sin(x / 100 * 2 * math.pi * 1.5 + k) + 4 * math.sin(x / 100 * 2 * math.pi * 6 + 2 * k)
+    pts = [(2 + i, y(i, 0.6)) for i in range(101)]
+    return [R(3 + i * 7, y(1 + i * 7, 0.6), 4, BASE - y(1 + i * 7, 0.6), GHOST, 0.5) for i in range(14)] + [F(poly(pts) + f"L102 {BASE}L2 {BASE}Z", C, 0.3), S(poly(pts), 1.8), D(27, 8, 2.4, INK)]
+P["tide"] = _tide()
 P["comb"] = grid() + freq(lambda x: 30 - 20 * math.cos((x - 3) / 98 * 2 * math.pi * 5.5) ** 5 if math.cos((x - 3) / 98 * 2 * math.pi * 5.5) > 0 else 30 - 20 * math.cos((x - 3) / 98 * 2 * math.pi * 5.5) ** 5, step=0.6)
 
 # Modulation
@@ -487,6 +492,7 @@ L = {
     "pcorr": [ls("M8 3v7a4 4 0 0 0 8 0V3M12 14v7", 2.6)],
     "voice": [ls("M3 12c3-6.5 15-6.5 18 0c-3 6.5-15 6.5-18 0Z", 2.4), ls("M7.5 12h9", 2.2, 1)],
     "prism": [ls("M12 4l9 16H3z", 2.4), ls("M14.5 12l7.5-3M15 14.5l7 1", 1.5, 1)],
+    "tide": [ls("M2.5 8c3.2-4.6 6.4-4.6 9.5 0s6.3 4.6 9.5 0", 2.6), ls("M6 13v7M12 15v5M18 13v7", 2.4, 1)],
     "comb": [lr(3, 3.5, 18, 4.5), ls("M5 8v12.5M9.7 8v12.5M14.3 8v12.5M19 8v12.5", 2.2)],
     "phaser": [ls(circ(12, 12, 8.4), 2.2), ls("M4 12c3-5.4 5-5.4 8 0s5 5.4 8 0", 2.2, 1)],
     "chorus": [ls("M3 6.5c3-3 6 3 9 0s6 3 9 0", 2.4), ls("M3 12c3-3 6 3 9 0s6 3 9 0", 2.4, 0, .7), ls("M3 17.5c3-3 6 3 9 0s6 3 9 0", 2.4, 0, .45)],

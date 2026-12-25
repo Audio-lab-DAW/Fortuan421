@@ -79,7 +79,7 @@ int main() {
     // ---- open and closed
     for (int n : {8, 16, 24, 32}) {
         double lo = 1e9, hi = -1e9; char b[160]; std::snprintf(b, sizeof b, R"({"level":100,"amt":36,"edge":50,"width":0,"bands":"%d"})", n);
-        for (double f = 30; f < 17000; f *= 1.13) { const double v = gainAt(b, f); if (getenv("SHOW")) printf("%.0f:%.1f ", f, v); lo = std::min(lo, v); hi = std::max(hi, v); }
+        for (double f = 30; f < 17000; f *= 1.13) { const double v = gainAt(b, f); lo = std::min(lo, v); hi = std::max(hi, v); }
         check("open water, " + std::to_string(n) + " bands: the balance stays, 30 Hz to 17 kHz (dB from lowest to highest)", hi - lo < 9 && hi < 4.5, hi - lo);
     }
     {
@@ -123,14 +123,14 @@ int main() {
         for (const char* k : {R"("amt":60)", R"("level":60)", R"("edge":90)", R"("waves":6)", R"("deep":0)", R"("start":180)", R"("lo":600)", R"("hi":2000)", R"("ring":80)", R"("bands":"8")", R"("src":"key")", R"("st":"weave")", R"("width":100)", R"("out":-12)", R"("land":-48)", R"("rate":4)"}) {
             const Out o = play(R"({"sync":"free","rate":0.2,"kp":2741})", x, 128, 0, [&](tide::Tide& d, size_t i) { if (i == 48000) d.set(jv(std::string("{") + k + "}")); });
             double w = 0; for (size_t i = 40000; i + 1 < x.size(); i++) w = std::max(w, (double)std::fabs(o.l[i + 1] - 2 * o.l[i] + o.l[i - 1]));   // the sine itself: 0.00166
-            if (getenv("SHOW")) printf("  %s %.5f\n", k, w);
             if (w > worst) { worst = w; which = k; }
         }
         check("a turned knob does not click (largest bend; the tone itself 0.0017), worst: " + which, worst < .012, worst);
     }
+    const double slack = getenv("TIDE_CPU_SLACK") ? atof(getenv("TIDE_CPU_SLACK")) : 1;   // a build with sanitizers is slow
     for (double sr : {44100., 48000., 96000.}) {
         SR = sr; const Buf x = noise(4); const auto t = std::chrono::steady_clock::now(); const Out o = play(R"({"bands":"32","stones":60,"sync":"1/4"})", x);
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); check("32 bands at " + std::to_string((int)sr) + " Hz: share of one core (%)", ms / 40 < 8, ms / 40 + 0 * o.l[0]);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); check("32 bands at " + std::to_string((int)sr) + " Hz: share of one core (%)", ms / 40 < 8 * slack, ms / 40 + 0 * o.l[0]);
     }
     printf("%d checks, %d failed\n", total, fails);
     return fails ? 1 : 0;

@@ -141,6 +141,7 @@ void registerCoreDevices() {
     // part 2 (dev_notefx3.h)
     deviceRegistry()["nharm"] = mk<midi::Harmonize>();
     deviceRegistry()["nseq"] = mk<midi::StepSeq>();
+    deviceRegistry()["ntide"] = mk<midi::TideNotes>();   // Tide Notes (dev_notefx4.h)
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
