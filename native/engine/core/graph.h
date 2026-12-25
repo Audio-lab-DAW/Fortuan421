@@ -118,8 +118,9 @@ struct ChainSlot {
         const double db = pr.numGet(ogAt);
         return std::isfinite(db) && db != 0 ? (float)std::pow(10.0, std::max(-24.0, std::min(24.0, db)) / 20) : 1.f;
     }
+    int cut = 0;   // 1: the device fades out over this block, 2: it is silent and fades in over this one: a choice changes in between (thalamus/parts/modgraph.inc, pickNow)
     void gain(float* L, float* R, int n) {
-        const float g = ogGoal();
+        float g = ogGoal(); if (cut == 1) { cut = 2; g = 0.f; } else cut = 0;
         if (!ogOn) { ogOn = true; ogC = g; }
         if (g == 1.f && ogC == 1.f) return;
         const float d = (g - ogC) / (float)n;

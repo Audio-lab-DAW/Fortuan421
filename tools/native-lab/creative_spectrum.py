@@ -120,6 +120,41 @@ def write_sets():
 
 
 
+# ---- Chimera's animals: their parts (as SETS) and what they play in eight beats: beat, part, steps in the song's notes above the
+# part's first note (None: as it is), length in beats, loudness
+ANIMALS = {
+'speak': ([('growl','talkbox',[41,45,48,53],1.1), ('growl','oo2ah',[41,45,48,53],1.1), ('growl','yoi',[41,45,48,53],1.1)],
+          [(0,0,0,.9,1), (1,1,0,.4,.8), (1.5,2,1,.45,.9), (2,0,2,.9,1), (3,2,1,.45,.9), (3.5,1,0,.45,.8), (4,1,0,1.4,1), (5.5,0,1,.45,.9), (6,2,0,.7,1), (6.75,0,-1,.2,.7), (7,1,-1,.9,.9)]),
+'choir': ([('venom','p_choir',[48,52,55,60,64,67],3.2)],
+          [(0,0,0,3.9,.8), (0,0,2,3.9,.8), (0,0,4,3.9,.8), (4,0,1,3.9,.8), (4,0,3,3.9,.8), (4,0,5,3.9,.8)]),
+'beast': ([('growl','neuro',[33,38,43],1.6), ('growl','tear',[33,38,43],1.4), ('growl','screech',[45,50],1.0)],
+          [(0,0,0,1.4,1), (1.5,1,0,.45,.9), (2.5,1,1,.9,.9), (3.5,2,0,.45,.8), (4,0,0,.9,1), (5,1,0,.9,1), (6,2,2,.4,.7), (6.5,0,-1,1.4,1)]),
+'drums': ([('kick','n_909',[36],.45), ('zsnare','n_909',[38],.4), ('zhat','c909',[42],.25), ('zhat','o909',[42],.4), ('perc','m_conga',[60],.35)],
+          [(b,0,None,.9,1) for b in (0,2.5,4,6.5)]+[(b,1,None,.9,.9) for b in (1,3,5,7)]+[(b/2,2,None,.4,.35+.2*(b%2==0)) for b in range(16) if b!=15]+[(7.5,3,None,.45,.5), (3.75,4,None,.2,.6), (6,4,None,.4,.6)]),
+'bells': ([('fm6','bell',[60,65,70,75,80],1.6)],
+          [(i*.5,0,d,1.4,1-.25*(i%2)) for i,d in enumerate((0,2,4,7,5,4,2,4, 1,3,5,8,7,5,3,1))]),
+'strings': ([('fila','bowedcello',[43,48,53,58],3.0), ('fila','m_violin',[62,67,72],3.0)],
+            [(0,0,0,3.9,1), (0,0,4,3.9,.7), (0,1,2,1.9,.6), (2,1,3,1.9,.6), (4,0,-2,3.9,1), (4,0,2,3.9,.7), (4,1,1,3.9,.6)]),
+}
+ANIMAL_PITCHED = {'speak', 'choir', 'beast', 'bells', 'strings'}
+
+
+def write_animals():
+    out = ['// Made by tools/native-lab/creative_spectrum.py: Chimera\'s animals. Parts: {animal, pitched, instrument, seconds per note, notes,',
+           '// how many, the preset}. Calls: {animal, beat, part, steps above the part\'s first note, beats, loudness}', '#ifdef CHIM_PARTS']
+    presets = json.load(open(os.path.join(ROOT, 'native/app/devices/inst_presets.json'), encoding='utf-8'))
+    for name, (parts, _) in ANIMALS.items():
+        for typ, pre, notes, sec in parts:
+            js = json.dumps(next(q for q in presets[typ]['list'] if q['id'] == pre)['p'], separators=(',', ':'), ensure_ascii=True)
+            out.append('{"%s", %s, "%s", %.2ff, {%s}, %d, R"~(%s)~"},' % (name, 'true' if name in ANIMAL_PITCHED else 'false', typ, sec, ', '.join(str(n) for n in notes), len(notes), js))
+    out += ['#endif', '#ifdef CHIM_CALLS']
+    for name, (_, calls) in ANIMALS.items():
+        out.append(' '.join('{"%s", %.2ff, %d, %s, %.2ff, %.2ff},' % (name, b, i, 'kHit' if d is None else d, n, v) for b, i, d, n, v in calls))
+    out.append('#endif')
+    open(os.path.join(ROOT, 'native/engine/core/chim_sets.inc'), 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+    print('chim_sets.inc:', sum(len(x) for x in out), 'bytes')
+
+
 # ---- the devices in the catalog. dial: key, label, lowest, highest, start, unit, 1 = logarithmic
 def dial(k, label, lo, hi, start, unit, log=0):
     return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, start, unit, log]}
@@ -206,15 +241,131 @@ def talavera(cat):
         'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'choir'}, TALAVERA_TIPS)
 
 
+CHIMERA_TIPS = {
+    'colour': 'Whose colour it has: the vowels, the body and the brightness, from this sound to the second one',
+    'rhythm': 'Whose rhythm it has: how loud it is from moment to moment, from this sound to the second one',
+    'note': 'Whose notes it plays, from this sound to the second one. On the way every note glides to the nearest one of the other',
+    'breath': 'Lets the air, the hiss and the consonants of the second sound through, so words can be understood',
+    'size': 'Makes the body it speaks with smaller and higher, or bigger and deeper. The notes stay',
+    'detail': 'How finely the colour is taken over: broad strokes or every edge',
+    'smooth': 'How slowly the colour may change', 'keep': 'Below this the sound itself stays, so a kick or a bass keeps its weight',
+    'mix': 'Between the sound itself and the melted one',
+    'tiles': 'The second sound: one of six we play for you in key and on the beat, or another track',
+    'meet': 'Gliding moves the notes from the one to the other, Fading lets one set go while the other comes',
+    'resp': 'Best takes the two apart more cleanly. Quick is late by less, for playing live'}
+CHIMERA = dict(colour=100, rhythm=100, note=0, breath=40, size=0, detail=80, smooth=0, keep=0, mix=100, tiles='speak', meet='glide', src='song', root='0', scale='minor', srcT='', resp='best')
+CHIMERA_PRESETS = [
+    ('speaks', 'Voices|Chords that speak', dict(tiles='speak', colour=100, rhythm=80, breath=45)),
+    ('inside', 'Voices|A choir inside', dict(tiles='choir', colour=95, rhythm=10, smooth=60)),
+    ('pocket', 'Voices|Pocket animal', dict(tiles='speak', colour=100, rhythm=60, size=7, breath=60)),
+    ('giant', 'Voices|Giant behind the wall', dict(tiles='speak', colour=100, rhythm=45, size=-9, breath=0, smooth=40)),
+    ('pumped', 'Rhythm|Pumped by drums', dict(tiles='drums', colour=30, rhythm=100, breath=0)),
+    ('stencil', 'Rhythm|Drum stencil', dict(tiles='drums', colour=90, rhythm=85, breath=80, detail=60)),
+    ('growlgroove', 'Rhythm|Growling groove', dict(tiles='beast', colour=90, rhythm=70, keep=110)),
+    ('chimes', 'Rhythm|Struck like bells', dict(tiles='bells', colour=25, rhythm=100, breath=0)),
+    ('halfhalf', 'Melt|Half and half', dict(tiles='choir', colour=50, rhythm=50, note=50)),
+    ('bowedin', 'Melt|Strings grow through it', dict(tiles='strings', colour=60, rhythm=30, note=38, keep=90)),
+    ('bellanimal', 'Melt|Bell animal', dict(tiles='bells', colour=80, rhythm=70, note=62)),
+    ('bothsing', 'Melt|Both sing at once', dict(tiles='speak', colour=55, rhythm=50, note=50, meet='fade')),
+    ('shadow', 'Quiet|Warm shadow', dict(tiles='strings', colour=70, rhythm=0, breath=0, smooth=300, detail=50, mix=60)),
+    ('mist', 'Quiet|Mist of a choir', dict(tiles='choir', colour=55, rhythm=20, note=25, size=4, breath=70, meet='fade', mix=55)),
+    ('wakes', 'Strange|The beast wakes', dict(tiles='beast', colour=100, rhythm=90, note=72, size=-4)),
+    ('blurred', 'Strange|Blurred face', dict(tiles='speak', colour=100, rhythm=25, detail=5, smooth=220, size=3)),
+    ('glassmask', 'Strange|Glass mask', dict(tiles='bells', colour=100, rhythm=20, detail=100, size=12, breath=20)),
+    ('live', 'Quiet|Quick tongue', dict(tiles='speak', colour=85, rhythm=60, resp='quick', keep=120, mix=85)),
+]
+
+
+def chimera(cat):
+    return with_tips({
+        'color': '#ef7d3c', 'desc': 'Melts two sounds into one new animal: the notes of the first, the colour and the rhythm of the second, or anything between',
+        'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Chimera',
+        'p': [dial('colour', 'Colour', 0, 100, 100, '%'), dial('rhythm', 'Rhythm', 0, 100, 100, '%'), dial('note', 'Notes', 0, 100, 0, '%'),
+              dial('breath', 'Breath', 0, 100, 40, '%'), dial('size', 'Size', -12, 12, 0, 'st'), dial('detail', 'Detail', 0, 100, 80, '%'),
+              dial('smooth', 'Smooth', 0, 500, 0, 'ms'), dial('keep', 'Keep lows', 0, 600, 0, 'Hz'), dial('mix', 'Mix', 0, 100, 100, '%')],
+        'sel': [pick('tiles', 'Second', ('speak', 'Speaking'), ('choir', 'Choir'), ('beast', 'Beast'), ('drums', 'Drums'), ('bells', 'Bells'), ('strings', 'Strings'), ('track', 'Another track')),
+                pick('meet', 'Notes meet', ('glide', 'Gliding'), ('fade', 'Fading'))] + notes_from(cat) +
+               [pick('resp', 'Response', ('best', 'Best (76 ms)'), ('quick', 'Quick (41 ms)'))],
+        'presets': [{'id': i, 'name': n, 'v': {**CHIMERA, **v}} for i, n, v in CHIMERA_PRESETS],
+        'sec': None, 'tabs': None, 'type': 'chim', 'viz': True, 'start': 'speaks'}, CHIMERA_TIPS)
+
+
+def tick(k, label):
+    return {'chk': True, 'k': k, 'l': label, 'o': []}
+
+
+DUNE_TIPS = {
+    'sift': 'Sieves out what does not stand out. The first half cleans up, the second lets only the strongest grains through, down to four',
+    'trails': 'How long every tone goes on by itself after it has stopped, up to 30 seconds. All the way up it never ends',
+    'wind': 'Blows the whole sound up or down by so many hertz: a little makes it beat, a lot turns notes into bells',
+    'slide': 'A landslide sorts the grains: the strongest slide down to the lowest place, the weakest up to the highest',
+    'drift': 'The trails sink or rise while they die away', 'damp': 'High trails die away sooner than low ones, as in a real room',
+    'hits': 'How much of the sound\'s own hits stands in front of the sand', 'mix': 'Between the sound itself and the sand',
+    'hold': 'Holds the trails as they are. New sound still comes on top', 'resp': 'Best tells close notes apart. Quick is late by less, for playing live'}
+DUNE = dict(sift=0, trails=0, wind=0, slide=0, drift=0, damp=30, hits=0, mix=100, hold='0', resp='best')
+DUNE_PRESETS = [
+    ('shadows', 'Shadows|Long shadows', dict(sift=25, trails=66, damp=35, hits=40)),
+    ('halo', 'Shadows|Halo at dusk', dict(sift=45, trails=80, damp=20, mix=55)),
+    ('forever', 'Shadows|Mirage that never ends', dict(sift=78, trails=100, damp=0, mix=60)),
+    ('sinking', 'Shadows|Sinking sun', dict(sift=50, trails=72, drift=-5, damp=40, hits=50)),
+    ('rising', 'Shadows|Heat rises', dict(sift=55, trails=70, drift=7, damp=60, hits=30, mix=80)),
+    ('bones', 'Sieve|Only the bones', dict(sift=88, trails=22, damp=20)),
+    ('four', 'Sieve|Four grains', dict(sift=100, trails=38, damp=0)),
+    ('clean', 'Sieve|Brushed clean', dict(sift=22, hits=60)),
+    ('footprints', 'Sieve|Footprints', dict(sift=72, trails=30, damp=50, hits=85)),
+    ('storm', 'Wind|Sandstorm', dict(sift=30, trails=48, wind=352, slide=35, hits=30)),
+    ('shimmer', 'Wind|Air over hot sand', dict(sift=10, trails=35, wind=5, mix=50)),
+    ('bellwind', 'Wind|Bells in the wind', dict(sift=70, trails=60, wind=173, damp=15)),
+    ('undertow', 'Wind|Pulled under', dict(sift=35, trails=40, wind=-95, drift=-4, hits=45)),
+    ('buried', 'Landslide|Buried', dict(sift=62, trails=55, slide=90, wind=-20, damp=40)),
+    ('avalanche', 'Landslide|Halfway down the slope', dict(sift=40, trails=30, slide=45, hits=70)),
+    ('upside', 'Landslide|Loose ground', dict(sift=55, trails=45, slide=22, drift=3, hits=60, mix=85)),
+    ('live', 'Sieve|Quick rake', dict(sift=45, trails=28, hits=55, resp='quick', mix=85)),
+]
+
+
+def dune(cat):
+    return with_tips({
+        'color': '#e0ab63', 'desc': 'Your sound as sand: sieve it, let it trail into long shadows, blow it up or down, or start a landslide',
+        'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Dune',
+        'p': [dial('sift', 'Sift', 0, 100, 0, '%'), dial('trails', 'Trails', 0, 100, 0, '%'), dial('wind', 'Wind', -800, 800, 0, 'Hz'),
+              dial('slide', 'Landslide', 0, 100, 0, '%'), dial('drift', 'Drift', -12, 12, 0, 'st'), dial('damp', 'Dusk', 0, 100, 30, '%'),
+              dial('hits', 'Hits', 0, 100, 0, '%'), dial('mix', 'Mix', 0, 100, 100, '%')],
+        'sel': [tick('hold', 'Hold'), pick('resp', 'Response', ('best', 'Best (64 ms)'), ('quick', 'Quick (32 ms)'))],
+        'presets': [{'id': i, 'name': n, 'v': {**DUNE, **v}} for i, n, v in DUNE_PRESETS],
+        'sec': None, 'tabs': None, 'type': 'dune', 'viz': True, 'start': 'shadows'}, DUNE_TIPS)
+
+
+KEYSTONE_OUT = [   # the reverb without the key's notes, so what plays stays clear in front of it
+    ('o-room', 'Out of the way|Clear in front of it', dict(size=70, decay=5, pdly=30, damp=8000, lo=60, early=15, strength=90, width=30, mix=30)),
+    ('o-halo', 'Out of the way|Strange halo', dict(size=100, decay=14, pdly=20, damp=12000, lo=150, early=0, strength=100, width=35, shimmer=30, mix=36)),
+    ('o-chord', 'Out of the way|Room between the chords', dict(src='chords', hold=True, size=85, decay=8, pdly=40, damp=6000, lo=60, early=10, strength=100, width=40, mix=32)),
+]
+
+
+def keystone(cat):
+    """the switch that turns Keystone round, on every preset, and three that use it"""
+    d = next(x for x in cat['fx'] if x['type'] == 'kstone')
+    c = pick('side', "Key's notes", ('keep', 'Stay'), ('out', 'Go'))
+    c['t'] = 'Stay: only the notes of the key ring on. Go: the other way round, they are taken out of the reverb, so what plays them stays clear in front of it'
+    d['sel'] = [c] + [x for x in d['sel'] if x['k'] != 'side']
+    base = dict(damp=7000, decay=4, duck=0, early=25, freeze=False, hold=False, lo=120, mix=35, pdly=20, root='0', scale='minor', shimmer=0, size=55, src='song', srcT='', strength=80, width=30)
+    mine = {i for i, _, _ in KEYSTONE_OUT}
+    d['presets'] = [x for x in d['presets'] if x['id'] not in mine] + [{'id': i, 'name': n, 'v': {**base, **v}} for i, n, v in KEYSTONE_OUT]
+    for x in d['presets']:
+        x['v']['side'] = 'out' if x['id'] in mine else 'keep'
+
+
 def write_catalog():
     text = open(CATALOG, encoding='utf-8').read()
     cat = json.loads(text)
-    for d in (talavera(cat),):
+    for d in (talavera(cat), chimera(cat), dune(cat)):
         at = [i for i, x in enumerate(cat['fx']) if x['type'] == d['type']]
         if at:
             cat['fx'][at[0]] = d
         else:
             cat['fx'].append(d)
+    keystone(cat)
     new = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     if new != text:
         open(CATALOG, 'w', encoding='utf-8').write(new)
@@ -223,4 +374,5 @@ def write_catalog():
 
 if __name__ == '__main__':
     write_sets()
+    write_animals()
     write_catalog()

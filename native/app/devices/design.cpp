@@ -284,16 +284,22 @@ const Line kLines[] = {
     {"bdelay", false,
      "Bounce: c:shape / c:sync / c:fit | Ball: bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
     {"kstone", false,
-     "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
+     "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: c:side / strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- G3 spectrum (25 Dec 2026)
     {"tala", false,
      "Tiles: c:tiles / c:own / size! + layers* | Choice: faith* stick / c:sync / c:resp | Notes: c:tune / c:src / c:root / c:scale / c:srcT | Tiles' sound: rhythm pitch / rev width | Detail: keep= seed= | ~Output: mix*"},
+    {"chim", false,
+     "Melt: c:tiles / colour! + rhythm! | Notes: note! / c:meet | Notes from: c:src / c:root / c:scale / c:srcT | Animal: size* breath / detail smooth | Detail: keep= / c:resp | ~Output: mix*"},
+    {"dune", false,
+     "Sand: sift! + trails! / wind* + slide* | Shadows: c:hold / drift damp | Detail: c:resp / hits | ~Output: mix*"},
     // ---- end G3
     // ---- group Ringing and feedback
     {"ceiba", false,
      "Tree: count! + trunk* / ring* | Nature: wood= season= sway= leaves= | Crown: reach= spread= crown= rise= | Key: c:src / c:root / c:scale / c:srcT / letgo= | ~Output: mix* / out"},
     {"obsid", false,
      "Hit: force! + brittle* + whole / c:brk | Pieces: shards* pieces* | Glass: ring* ringt* glass | Kind: freeze= turn= steps= spread= | Room: fly= flyt= | Key: c:src / c:root / c:scale / c:srcT | ~Output: mix* / out"},
+    {"serp", false,
+     "Lap: c:lap / len! note + glide= | Bite: bite! / c:hold / c:gate | Every lap: climb* step* venom* / shade thin= | Sides: wide= duck= | Key: c:src / c:root / c:scale / c:srcT | ~Output: mix* / out"},
     // ---- drums and small instruments
     {"kick", true,
      "Pitch: tune! + start* sweep bend / c:kt | Body: len* tail | Click: c:ctype / click | Drive: drive | ~Output: gain*"},
@@ -381,6 +387,10 @@ const Line kLines[] = {
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
     // ---- creative devices, group Time
+    {"bsig", false, "Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold | ~Output: mix*"},
+    {"colib", false,
+     "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
+     " || Held > Each bird stays on: p1= p2= p3= p4="},
     {"abac", false,
      "Echo > Steps: c:step c:split / slide! + rep* width* | ~Output: mix*"
      " || Beads > Low: b0= b1= b2= b3= | High: b4= b5= b6= b7="},

@@ -1335,6 +1335,7 @@ SkColor LaneHand::colour(const std::string& track, const std::string& key) {
     }
   }
   if (key.rfind("p:", 0) == 0) {
+    if (song::isLiveLane(key.substr(2))) return colour(track, "p:" + song::laneKnob(key.substr(2)));  // a Live lane has the colour of its knob's own lane
     const auto it = fCols.find(key.substr(2));
     return it != fCols.end() ? it->second : song::parseColor(S->value().get("acol").get(key).str(), song::nextAutoColour(fCols, track));
   }
@@ -1564,7 +1565,32 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   };
   std::vector<int> sel;
   if (fSelLine.ok() && fSelLine.track == t.id && fSelLine.key == L.key) sel = dots();
-  if (P) {
+  if (L.liveOnly) {  // Live automation: a line of its own in each part
+    const auto it = S->pauto.find(L.key.substr(2));
+    for (const song::Section& s : S->sections) {
+      if (s.start + s.len < b0 || s.start > b1) continue;
+      const SkRect r2 = SkRect::MakeLTRB(xOf(s.start), y + 1, xOf(s.start + s.len), y + h - 1);
+      c->drawRect(r2, fillP(withAlpha(s.color, 0.10f)));
+      c->drawRect(SkRect::MakeXYWH(r2.left(), r2.top(), 1, r2.height()), fillP(withAlpha(s.color, 0.6f)));
+      std::vector<Pt> own;
+      std::vector<int> mine;
+      if (it != S->pauto.end())
+        for (size_t i = 0; i < it->second.size(); ++i)
+          if (const Pt& q = it->second[i]; q.b >= s.start - 1e-6 && q.b < s.start + s.len - 1e-6) {
+            if (std::find(sel.begin(), sel.end(), (int)i) != sel.end()) mine.push_back((int)own.size());
+            own.push_back(q);
+          }
+      if (own.empty()) dashed(std::max(r2.left(), clipR.left()), std::min(r2.right(), clipR.right()), Y(fS->laneRest(L)));
+      else {
+        c->save();
+        c->clipRect(SkRect::MakeLTRB(r2.left() - 4, y, r2.right() + 4, y + h));
+        line(own, 0, s.start, s.start + s.len, col, mine.empty() ? nullptr : &mine, !sel.empty());
+        c->restore();
+      }
+      if (h >= 26 && r2.width() > 90) textAt(c, x, own.empty() ? "Draw here, for Live" : "Live only", own.empty() ? std::max(r2.left(), clipR.left()) + 6 : r2.right() - 48, y + h - 6, 9.5f, th.mut);
+    }
+    if (S->sections.empty()) textAt(c, x, "This song has no parts yet: name one in the ruler", xOf(std::max(b0, 0.0)) + 8, y + h / 2 + 4, 10, th.mut);
+  } else if (P) {
     auto it = S->pauto.find(L.key.substr(2));
     if (it != S->pauto.end() && !it->second.empty()) {
       const bool rnd = song::anyRandom(it->second);

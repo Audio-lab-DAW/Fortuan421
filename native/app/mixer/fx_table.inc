@@ -12,21 +12,26 @@ static const FxCat kFxCats[] = {
   {"Stereo & utility", {"ftrot", "sdly"}},
   {"More", {"prism"}},
   // creative devices, group Time
-  {"Time & glitch", {"abac"}},
-  {"Spectrum", {"tala"}},  // G3, 25 Dec 2026
+  {"Time & glitch", {"abac", "colib", "bsig"}},
+  {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba", "obsid"}},
+  {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
+  {"colib", "Colibri", "Colibri", {}},
+  {"bsig", "Bad Signal", "BadSig", {}},
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},
   {"bhole", "Black Hole", "BlkHole", {}},
   {"blur", "Blur", "Blur", {{"size", 0.35}, {"blur", 70.0}, {"hold", 40.0}, {"tone", 5000.0}, {"mix", 40.0}}},
   {"bnotes", "Bouncy Notes", "BncNote", {}},
+  {"chim", "Chimera", "Chimera", {}},
+  {"dune", "Dune", "Dune", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
-  {"obsid", "Obsidian", "Obsid", {}},
+  {"obsid", "Crystal Forest", "Cryst", {}},
+  {"serp", "Serpent", "Serp", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},

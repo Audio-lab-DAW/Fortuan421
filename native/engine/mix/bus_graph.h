@@ -217,7 +217,7 @@ struct BusNode {
     // it, and a held track's own round (hB > hA): its place = hA + (tick - hBase) round its length. The thread that renders the node
     static constexpr long PART_PLACED = LONG_MIN, PART_LOST = LONG_MIN + 1;
     bool partOn = false, partLow = false; long partPos = 0, partNext = PART_PLACED; int cutN = -1; long cutOld = 0;
-    long hA = 0, hB = 0, hShift = 0; long long hBase = 0; uint32_t partPass = 1;   // partPass: a held track counts its own rounds
+    long hA = 0, hB = 0, hShift = 0; long long hBase = 0; uint32_t hNo = 0, hRound = 1, partPass = 1;   // partPass: a held track counts its own rounds; hNo, hRound: the part it is held in and the round that began at hBase (partOfHold)
     float dcL = 0, dcR = 0; int dcK = 0, dcAt = 0;   // a recording cut in the middle: its last step is taken away over CUT_SOFT frames
     static constexpr int CUT_SOFT = 240;
     bool heldPart() const { return hB > hA; }
@@ -879,6 +879,7 @@ struct BusGraph {
                 const long a = (long)h->a, z = (long)h->b, len = z - a, here = N > LOST ? N : cut >= 0 ? old : p; long at = here;
                 if (at < a || at > z) at = a + (long)(s.pa == h->a && s.pb == h->b ? partRound(s.tick - s.poff, len) : partRound((s.cut >= 0 ? s.old : s.pos) - s.a, len));
                 nd.hA = a; nd.hB = z; nd.hBase = s.tick - (at - a); nd.hShift = shift; if (N == PLACED) N = here;
+                partOfHold(s, h->a, h->b, nd.hBase, nd.hNo, nd.hRound);
             }
         } else if (was) { nd.hA = nd.hB = 0; chase = true; }
         if (nd.heldPart()) {

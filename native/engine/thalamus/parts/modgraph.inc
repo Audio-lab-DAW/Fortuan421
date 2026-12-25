@@ -30,12 +30,17 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
         for (size_t i = 0; i + 2 < P.a.size(); i += 3) { L.b.push_back(P.a[i].num(0)); L.v.push_back(P.a[i + 1].num(0)); L.c.push_back(P.a[i + 2].num(0)); }
         bool sorted = true; for (size_t i = 1; i < L.b.size(); i++) if (!(L.b[i] >= L.b[i - 1])) sorted = false;
         if (!sorted) { bad(id + " " + k + " points out of order"); continue; }
-        const JValue& RD = e["rnd"];   // random ranges: [dot, which random dot, weight, ...]; "rs": the lane's own number
+        const JValue& RD = e["rnd"];   // random ranges: [dot, which random dot, weight, ...]; "rs": the lane's own number. On a "part" lane a pass is a round of the part
         if (RD.t == JValue::Array) for (size_t i = 0; i + 2 < RD.a.size(); i += 3) {
             const double k0 = RD.a[i].num(-1), n0 = RD.a[i + 1].num(0), w = RD.a[i + 2].num(0);
-            if (!(k0 >= 0 && k0 < (double)L.b.size()) || !(n0 >= 0) || !(w > 0 && w <= 1)) continue;
+            if (!(k0 >= 0 && k0 < (double)L.b.size()) || !(n0 >= 0) || !(w != 0 && std::fabs(w) <= 1)) continue;
             if (L.rnd.empty()) { L.rnd.resize(L.b.size()); L.salt = (uint32_t)(int64_t)std::max(0.0, std::min(4294967295.0, e["rs"].num(0))); }
             L.rnd[(size_t)k0].add((uint32_t)n0, w);
+        }
+        const JValue& SP = e["sp"];    // the song's parts for the modulators that go by them: [from, to, a lap's beginning, its length, its round, ...]
+        if (SP.t == JValue::Array) for (size_t i = 0; i + 4 < SP.a.size(); i += 5) {
+            ModGraph::Lane::Span q; q.s = SP.a[i].num(NAN); q.e = SP.a[i + 1].num(NAN); q.o = SP.a[i + 2].num(NAN); q.len = SP.a[i + 3].num(NAN); q.r = (uint32_t)std::max(1.0, std::min(1e9, SP.a[i + 4].num(1)));
+            if (std::isfinite(q.s) && std::isfinite(q.e) && std::isfinite(q.o) && std::isfinite(q.len) && q.e > q.s && q.len > 0 && (L.sp.empty() || q.s >= L.sp.back().s)) L.sp.push_back(q);
         }
         if (M.t == JValue::Array) for (auto& x : M.a) L.map.push_back(x.num(0));
         bool fin = true; for (double x : L.map) if (!std::isfinite(x)) fin = false;
@@ -64,16 +69,18 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
                 const std::string on = q["on"].str(), sk = q["src"].str();
                 M.own = L.node; M.node = on.empty() ? L.node : g->find(on); if (!on.empty() && M.node < 0) return false;
                 if (M.type == ModGraph::SIDE) { M.key = sk.empty() ? M.node : g->find(sk); if (M.key < 0) return false; if (M.key != L.node && L.node >= 0) S->ties.push_back({M.key, L.node}); }
-                if ((M.type == ModGraph::ENV || M.type == ModGraph::PRESS || M.rt == 1) && M.node >= 0 && L.node >= 0 && M.node != L.node) S->ties.push_back({L.node, M.node});
+                if ((M.notes() || M.type == ModGraph::PRESS) && M.node >= 0 && L.node >= 0 && M.node != L.node) S->ties.push_back({L.node, M.node});
                 return true;
             };
             const std::string w = e["w"].str();   // "w": the knob's name for the picture (core/mod_watch.h)
             for (auto& q : e["mods"].a) {
                 const double d = q["d"].num(0); const int i = std::isfinite(d) ? S->addSource(q, place, g->ctx.lineBpm()) : -1;
                 if (i < 0) { bad(id + " " + k + " modulator"); continue; }
-                if (const int ty = S->src[(size_t)i].type; !w.empty() && (ty == ModGraph::SIGIL || ty == ModGraph::WEATHER)) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
+                if (const int ty = S->src[(size_t)i].type; !w.empty() && (ty == ModGraph::SIGIL || ty == ModGraph::TIDE || ty == ModGraph::WEATHER)) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
                 L.routes.push_back({i, d});
             }
+            const JValue& V = e["vals"];   // a choice that a Morph switches: its text (or number) at every dot
+            if (V.t == JValue::Array) { if (L.routes.size() != 1 || S->src[(size_t)L.routes[0].src].type != ModGraph::MORPH || V.a.empty() || L.kind != PK_FX) { bad(id + " " + k + " choice"); continue; } for (auto& x : V.a) { JValue o; o.t = JValue::Object; o.o.push_back({L.key, x}); L.picks.push_back(o); } }
             if (!w.empty() && !L.routes.empty()) L.watch = modWatch(w, true);
             for (size_t i = 0; i < L.routes.size(); i++)   // the id: where a Note LFO stands goes on when the same lane comes again with as many modulators
                 S->nameSource(L.routes[i].src, "a:" + std::to_string(L.node) + ":" + std::to_string(L.kind) + ":" + std::to_string(L.slot) + ":" + L.key + "#" + std::to_string(i) + "/" + std::to_string(L.routes.size()));
@@ -195,6 +202,21 @@ static bool applyAutoStand(BusGraph* g, long long frame) {
 // THE VALUE LAW (core/mod_graph.h) for a graph on any graph of tracks (the live one above, or an export's own copy).
 // own (task NB H26): 0 every target; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i]); 3 one node's.
 // playing false: the song stands (lanes rest; sources only for an "idle" graph).
+// A choice that a Morph switches: the device itself says which one is on. Switched while it sounds it would click, so the device fades
+// out over one block, changes, and comes back over the next; several choices of one device change together
+static void pickNow(BusGraph* g, Eng::AutoSet* S, ModGraph::Lane& L, const ModGraph::Now& t) {
+    Chain* c = L.node == -2 ? g->masterChain.get() : L.node >= 0 && L.node < (int)g->nodes.size() ? g->nodes[(size_t)L.node].chain.get() : nullptr;
+    if (!c || L.slot < 0 || L.slot >= (int)c->size()) return;
+    const JValue& to = L.picks[(size_t)std::max(0, std::min((int)L.picks.size() - 1, (int)std::lround(S->valueOf(L.routes[0].src, t))))];
+    auto& slot = c->slot((size_t)L.slot); const Processor& pr = slot.dev->proc();
+    const int at = pr.numIdx(L.key);
+    if (at >= 0) {
+        const JValue &a = pr.p.v.o[(size_t)at].second, &b = to.o[0].second;
+        if (a.t == b.t && (a.t == JValue::String ? a.s == b.s : a.t == JValue::Bool ? a.b == b.b : a.t == JValue::Number && a.n == b.n)) return;
+    }
+    if (slot.ogOn && slot.cut != 2) { slot.cut = 1; return; }
+    slot.take(to); if (L.node >= 0) devLatCheck(g, L.node);
+}
 static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec, bool playing, uint32_t songPass, const PartNow* pn) {
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     if (!playing && !S->standWork) return;
@@ -213,7 +235,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
     if (srcOn) for (size_t i = 0; i < S->src.size(); i++) {
         const ModGraph::Src& M = S->src[i];
         const bool env = M.type == ModGraph::ENV;
-        if (M.type == ModGraph::EXT || (M.rt != 1 && !env && M.type != ModGraph::SIDE && M.type != ModGraph::PRESS) || !mine(M.owner())) continue;
+        if (M.type == ModGraph::EXT || (!M.notes() && M.type != ModGraph::SIDE && M.type != ModGraph::PRESS) || !mine(M.owner())) continue;
         ModGraph::SrcSt& st = S->ss[i];
         if (M.type == ModGraph::PRESS) { ModGraph::pressStep(M, st, M.node >= 0 && M.node < N ? g->nodes[M.node].livePress : 0, 1000.0 * g->quantum / g->sr); continue; }
         if (M.type == ModGraph::SIDE) {   // its track's last quantum (the live path reads a playback track from the slot that plays now)
@@ -273,7 +295,8 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         ModGraph::LaneSt& st = S->ls[li];
         const PartOf po = partOf(pn, L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size() ? g->nodes[(size_t)L.node].in[(size_t)L.slot].from : L.node, frame, g->quantum);
         const double bEnd = (double)std::max(po.from, po.place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)po.place + 0.5 * g->quantum) * bpf;
-        const uint32_t pass = po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;
+        if (!L.picks.empty()) { if (srcOn) pickNow(g, S, L, {bMid, f0 + 0.5 * g->quantum / g->sr, bpm, playing, (double)po.a * bpf, (double)po.len * bpf, po.round}); continue; }
+        const uint32_t pass = L.part && po.len ? partPass(po.no, po.round) : po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;   // a part's own ranges pick once a round
         const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;
         const bool laneOn = !L.b.empty() && playing && !held;
         bool fo = force;
@@ -295,9 +318,11 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         }
         auto modAt = [&](bool m) -> double {   // the routes' sum at the quantum's middle or end
             const double fs = f0 + (m ? 0.5 : 1.0) * g->quantum / g->sr, beat = m ? bMid : bEnd; double s = 0;
+            double pA = (double)po.a * bpf, pL = (double)po.len * bpf; uint32_t pR = po.round;
+            if (!po.len && playing && !L.sp.empty()) L.spanAt(beat, pA, pL, pR);
             for (size_t r = 0; r < L.routes.size(); r++) {
                 const ModGraph::Route& R = L.routes[r];
-                s += (S->src[(size_t)R.src].type == ModGraph::EXT ? S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) : S->valueOf(R.src, {beat, fs, bpm, playing, (double)po.a * bpf, (double)po.len * bpf, po.round})) * R.d;
+                s += (S->src[(size_t)R.src].type == ModGraph::EXT ? S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) : S->valueOf(R.src, {beat, fs, bpm, playing, pA, pL, pR})) * R.d;
             }
             return s;
         };

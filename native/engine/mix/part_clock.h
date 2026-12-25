@@ -20,6 +20,7 @@ struct PartNow {
     uint32_t turn = 0;                              // which switching on of Live this is (PartCfg::turn)
     uint32_t id = 0, pass = 1;                      // which part (the app's own rising number), how many times it plays now
     long long tick = 0, since = 0, glide = 0;       // frames since Live runs (never back), when this part took over, how long its values glide
+    uint32_t pid = 0, ppass = 1;                    // the part before: its number, its round when it was left
     long long pa = -1, pb = -1, poff = 0;           // the part before: a track held a moment late goes on in it (its place = pa + (tick - poff) round pb - pa)
     // the last seam, for the screen: what is heard lies behind what is rendered
     long long seamAt = 0, seamFrom = 0, seamTo = 0, seamLen = 0; uint32_t seamId = 0, seamPass = 0;   // seamLen: how long the part before it was
@@ -38,6 +39,16 @@ struct PartCfg {
 };
 
 inline long long partRound(long long x, long long n) { x %= n; return x < 0 ? x + n : x; }
+inline long long partRounds(long long x, long long n) { return (x - partRound(x, n)) / n; }   // the whole rounds in x
+// A track is held from here on in the part a..b, in a round of it that began at tick `base`: whose number that round has. It goes on
+// counting the rounds of the part it is held in, so what a part counts or picks by its rounds does not start over
+inline void partOfHold(const PartNow& s, long long a, long long b, long long base, uint32_t& no, uint32_t& round) {
+    const long long n = b - a, half = n / 2;
+    auto since = [&](uint32_t id, uint32_t pass, long long began) { no = id; round = (uint32_t)std::max(1LL, pass + partRounds(base - began + half, n)); };
+    if (s.a == a && s.b == b) since(s.id, s.pass, s.tick - (s.pos - s.a));
+    else if (s.pa == a && s.pb == b) since(s.pid, s.ppass, s.poff);
+    else { no = s.id; round = 1; }
+}
 
 // the next quantum: s.pos is where it would start if nothing happened
 inline void partClock(PartNow& s, const PartCfg& c, int Q) {
@@ -63,7 +74,7 @@ inline void partClock(PartNow& s, const PartCfg& c, int Q) {
     const long long e = s.pos + Q;
     auto jump = [&](long long at) {
         if (x.stop) { seam(at, s.b); s.pos = s.b; s.rest = true; s.id = x.id; return; }
-        s.pa = s.a; s.pb = s.b; s.poff = s.tick - (s.pos - s.a);
+        s.pa = s.a; s.pb = s.b; s.poff = s.tick - (s.pos - s.a); s.pid = s.id; s.ppass = s.pass;
         seam(at, x.a);
         s.a = x.a; s.b = x.b; s.id = x.id; s.pass = 1; s.since = s.tick + s.cut; s.glide = x.glide; s.rest = false;
     };

@@ -141,6 +141,7 @@ class SongModel : public Model {
   int fRoot = 0, fScale = 1;                   // fScale: index into pr::scales()
   // devices(): the last answer, while the song has not changed (asked several times per repaint)
   uint64_t fDevVersion = 0;
+  bool fDevLive = false;
   std::string fDevTrack;
   std::vector<CDevice> fDevs;
   // Browse: the track's device value before the first preset was tried on it

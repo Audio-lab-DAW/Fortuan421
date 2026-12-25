@@ -84,7 +84,8 @@ void WebField::step(double t) {
   if (!fNet || (fShown >= 0 && t - fShown < 1 / 31.0 && t >= fShown)) return;
   const double dt = fShown >= 0 ? std::clamp(t - fShown, 0.0, .1) : 0;
   fShown = t;
-  if (fGrab >= 0 && fPluck >= 0 && t >= fPluck) letGo();
+  if (fGrab >= 0 && fPluck >= 0 && t >= fPluck && fOut > 1) letGo();  // a slow picture never swallows the pluck
+  if (fGrab >= 0) ++fOut;
   if (fGrab >= 0) {
     fDesk->hold(fGrab, fHx, fHy);
     if (onPull) onPull(fGrab, fHx, fHy, 1);
@@ -252,6 +253,7 @@ bool WebField::pointer(const PointerEvent& e, SkPoint p) {
       fHx = fNet->ux[fGrab] * .2;
       fHy = fNet->uy[fGrab] * .2;
       fPluck = now() + .07;
+      fOut = 0;
       animate();
     }
     return true;

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../../engine/core/rand_range.h"
+
 namespace fn::song {
 
 void LivePlay::bind(Song* s, Engine* e) {
@@ -246,6 +248,14 @@ void LivePlay::releaseAll() {
   fHold.clear();
   send();
   changed();
+}
+
+uint32_t LivePlay::roundOf(const std::string& track) const {
+  if (!fOn || !transport || !fSeen || fNow.rest) return 0;
+  uint32_t no = fNow.id;
+  int round = std::max(1, fNow.pass);
+  heldRound(track, no, round);
+  return al::partPass(no, (uint32_t)round);
 }
 
 double LivePlay::left() const {

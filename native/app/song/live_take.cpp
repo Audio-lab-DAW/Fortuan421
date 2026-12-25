@@ -12,6 +12,7 @@
 #include "scene.h"
 #include "song/arrange_time.h"
 #include "song/knobs.h"
+#include "song/part_macros.h"
 #include "song/shape.h"
 
 namespace fn::song {
@@ -52,11 +53,16 @@ struct State {
   std::map<std::string, bool> heard;        // Mute and Solo
 };
 
-std::map<std::string, bool> heardOf(const std::map<std::string, Value>& T) {
+// part: its Mutes count more than the song's
+std::map<std::string, bool> heardOf(const std::map<std::string, Value>& T, const Value& part = Value()) {
   auto up = [&](const Value& t) { auto i = T.find(text(t.get("grp"))); return i != T.end() && text(i->second.get("kind")) == "group" ? &i->second : nullptr; };
   auto any = [&](const Value& t, const char* k) {
     const Value* x = &t;
-    for (int n = 0; x && n < 13; ++n, x = up(*x)) if (truthy(x->get(k))) return true;
+    const bool mute = std::string(k) == "mute";
+    for (int n = 0; x && n < 13; ++n, x = up(*x)) {
+      const Value own = mute ? part.get("snap").get("t:" + text(x->get("id")) + ":mute") : Value();
+      if (own.isNum() ? own.num() > 0.5 : truthy(x->get(k))) return true;
+    }
     return false;
   };
   bool solo = false;
@@ -280,6 +286,43 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     return r;
   };
 
+  auto section = [&](const Piece& p) -> Value {  // the part a piece belongs to
+    const std::string& id = p.stretch >= 0 ? log.main[(size_t)p.stretch].part : log.held[(size_t)(-1 - p.stretch)].part;
+    auto i = st[(size_t)p.state].parts.find(id);
+    return i == st[(size_t)p.state].parts.end() ? Value() : i->second;
+  };
+  // which round of its part a piece is, and as al::partPass names it
+  auto roundOf = [&](const Piece& p) { return p.stretch >= 0 ? log.roundAt(log.main[(size_t)p.stretch], p.t) : log.roundAt(log.held[(size_t)(-1 - p.stretch)], p.t); };
+  auto passOf = [&](const Piece& p) { return al::partPass(p.stretch >= 0 ? log.main[(size_t)p.stretch].no : log.held[(size_t)(-1 - p.stretch)].no, (uint32_t)roundOf(p)); };
+  // some part has Mutes of its own: a track may be silent in one and heard in another
+  bool partMutes = false;
+  for (size_t k = 0; k < plain; ++k) for (auto& [pid, q] : st[k].parts) {
+    const Value N = q.get("snap");
+    if (const fm::ObjRep* o = N.obj()) for (uint32_t i = 0; i < o->size(); ++i) { const std::string& w = fm::keyText(o->keyAt(i)); partMutes = partMutes || (w.size() > 5 && w.compare(w.size() - 5, 5, ":mute") == 0); }
+  }
+  std::map<std::pair<int, std::string>, std::map<std::string, bool>> heardIn;  // a state and a part
+  auto heardAt = [&](const Piece& p, const std::string& id) {
+    const Value q = partMutes ? section(p) : Value();
+    if (!q.isObj()) { auto i = st[(size_t)p.state].heard.find(id); return i == st[(size_t)p.state].heard.end() || i->second; }
+    auto [i, neu] = heardIn.insert({{p.state, text(q.get("id"))}, {}});
+    if (neu) i->second = heardOf(st[(size_t)p.state].tracks, q);
+    const auto h = i->second.find(id);
+    return h == i->second.end() || h->second;
+  };
+  // for every look at the song: in which parts each track is heard ("" = this never differs)
+  std::vector<std::map<std::string, std::string>> mutesAt(partMutes ? plain : 0);
+  for (size_t k = 0; k < mutesAt.size(); ++k) {
+    auto same = [&] {
+      if (!k || !st[k].root.get("tracks").sameNode(st[k - 1].root.get("tracks")) || st[k].parts.size() != st[k - 1].parts.size()) return false;
+      for (auto a = st[k].parts.begin(), b = st[k - 1].parts.begin(); a != st[k].parts.end(); ++a, ++b)
+        if (a->first != b->first || !(a->second.get("snap").sameNode(b->second.get("snap")))) return false;
+      return true;
+    };
+    if (same()) { mutesAt[k] = mutesAt[k - 1]; continue; }
+    for (auto& [id, on] : st[k].heard) mutesAt[k][id] = on ? "1" : "0";
+    for (auto& [pid, q] : st[k].parts) if (q.get("snap").isObj()) for (auto& [id, on] : heardOf(st[k].tracks, q)) mutesAt[k][id] += pid + (on ? "1" : "0");
+  }
+
   // ---- the tracks
   Value R = st[plain - 1].root;
   const double bpm0 = [&] { const Piece& p = main.front(); const State& s = st[(size_t)p.state]; return s.tempo.on() ? s.tempo.bpmAt(p.a) : s.tempo.first(); }();
@@ -294,18 +337,24 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     Value t = t0v;
     const std::string id = text(t.get("id"));
     const std::vector<Piece>& own = lines[id] = line(id);
+    if (partMutes) {
+      ever[id] = false;
+      always[id] = true;
+      for (const Piece& p : own) (heardAt(p, id) ? ever[id] : always[id]) = heardAt(p, id);
+    }
     const bool cutMutes = ever[id] && !always[id];
     // where its clips changed, or whether it was heard
     auto lay = [&](const char* frz) {
       auto clipsOf = [&](size_t k) { auto i = st[k].tracks.find(id); return i == st[k].tracks.end() ? Value() : frz ? i->second.get("frz").get("clips") : i->second.get("clips"); };
-      auto mute = [&](size_t k) { auto i = st[k].heard.find(id); return cutMutes && i != st[k].heard.end() && !i->second; };
-      struct C { double t; int k; bool off; };
+      auto mute = [&](size_t k) { auto i = st[k].heard.find(id); return cutMutes && !partMutes && i != st[k].heard.end() && !i->second; };
+      struct C { double t; int k; bool off; std::string in; };
       std::vector<C> c;
       for (size_t k = 0; k < plain; ++k) {
         const bool off = mute(k);
         const double t = k ? sixteenth(st[k].t) : st[0].t;
-        if (!c.empty() && c.back().off == off && clipsOf((size_t)c.back().k).sameNode(clipsOf(k))) continue;
-        c.push_back({t, (int)k, off});
+        const std::string in = partMutes && cutMutes ? mutesAt[k][id] : "";
+        if (!c.empty() && c.back().off == off && c.back().in == in && clipsOf((size_t)c.back().k).sameNode(clipsOf(k))) continue;
+        c.push_back({t, (int)k, off, in});
       }
       for (auto& [tr, k] : layers) if (tr == id) {  // a layer counts from the round it was played in
         const Value was = clipsOf(k);
@@ -314,7 +363,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
         const bool off = i ? c[i - 1].off : false;
         // the states between its round and its writing do not know it yet
         while (i < c.size() && !clipsOf((size_t)c[i].k).sameNode(was)) c.erase(c.begin() + (long)i);
-        c.insert(c.begin() + (long)i, {std::max(st[k].t, st[0].t), (int)k, off});
+        c.insert(c.begin() + (long)i, {std::max(st[k].t, st[0].t), (int)k, off, i ? c[i - 1].in : ""});
       }
       std::vector<std::pair<double, int>> change;
       for (size_t i = 0; i < c.size(); ++i) change.push_back({c[i].t, (int)i});
@@ -345,7 +394,9 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
           r.push_back(std::move(v));
         }
       };
-      const std::vector<Piece> cut = cutAt(own, change);
+      std::vector<Piece> cut = cutAt(own, change);
+      if (partMutes && cutMutes)  // where the part silences the track there are no clips
+        std::erase_if(cut, [&](const Piece& p) { Piece q = p; q.state = std::min(c[(size_t)p.state].k, (int)plain - 1); return !heardAt(q, id); });
       std::vector<Piece> whole = cut, plainOnes;
       for (Piece& p : whole) p.state = c[(size_t)p.state].k;
       const std::vector<Piece> fit = fitted(whole);
@@ -395,7 +446,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     }
     t = with(t, "solo", Value::boolean(false));
     if (ever[id]) t = with(t, "mute", Value::boolean(false));
-    else if (!heardOf(st[plain - 1].tracks)[id]) t = with(t, "mute", Value::boolean(true));
+    else if (partMutes || !heardOf(st[plain - 1].tracks)[id]) t = with(t, "mute", Value::boolean(true));
     tracks.push_back(std::move(t));
   }
   R = with(R, "tracks", fm::makeArr(std::move(tracks)));
@@ -404,6 +455,48 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
   const std::vector<Piece> byPart = joined(main, true);
   std::vector<Value> secs, chords, marks;
   std::set<std::string> marked;
+  // modulators that go by the part (a ramp over it, the pass count) are told which round of what is where (Song::partSpans)
+  struct Lap { double to, off, len; int round; };
+  std::map<std::string, std::vector<Lap>> laps;
+  {
+    auto put = [&](const std::string& track, const std::vector<Piece>& ps) {
+      std::vector<Lap>& L = laps[track];
+      const Piece* was = nullptr;
+      for (const Piece& p : ps) {
+        const bool m = p.stretch >= 0;
+        const double a = m ? log.main[(size_t)p.stretch].a : log.held[(size_t)(-1 - p.stretch)].a, b = m ? log.main[(size_t)p.stretch].b : log.held[(size_t)(-1 - p.stretch)].b;
+        const Lap x{p.to, p.a - a, b - a, roundOf(p)};
+        if (was && was->stretch == p.stretch && !L.empty())
+          if (const Lap& l = L.back(); std::fabs(l.round * l.len + l.off + x.to - l.to - x.round * x.len - x.off) < 2e-3) { was = &p; continue; }  // it just goes on
+        L.push_back(x);
+        was = &p;
+      }
+    };
+    auto goes = [&](const Value& t) {
+      for (const Value& m : items(t.get("mods"))) if (text(m.get("type")) == "pass" || num(m.get("p").get("rt")) == 3) return true;
+      return false;
+    };
+    bool any = false;
+    for (const auto& [id, t] : st[plain - 1].tracks) if (goes(t)) {
+      any = true;
+      if (std::any_of(lines[id].begin(), lines[id].end(), [](const Piece& p) { return p.stretch < 0; })) put(id, lines[id]);
+    }
+    if (any) put("", main);
+  }
+  auto lapsOf = [&](double from, double till) {
+    Value o;
+    for (const auto& [id, L] : laps) {
+      std::vector<Value> r;
+      for (size_t k = 0; k < L.size(); ++k) {
+        const Lap& l = L[k];
+        if (l.to >= till - 1e-6 || (k + 1 < L.size() && L[k + 1].to <= from + 1e-6)) continue;
+        const double at = std::max(from, l.to), in = l.off + at - l.to, n = std::floor(in / l.len + 1e-6);
+        r.push_back(fm::makeArr({N(r6(at - from)), N(r6(in - n * l.len)), N(r6(l.len)), N(l.round + n)}));
+      }
+      if (!r.empty()) o = fm::objWith(o.isObj() ? o : fm::emptyObj(), fm::key(id), fm::makeArr(std::move(r)));
+    }
+    return o;
+  };
   for (size_t i = 0; i < main.size();) {
     size_t j = i;
     while (j < main.size() && main[j].stretch == main[i].stretch) ++j;
@@ -413,12 +506,13 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     ++out.parts;
     const auto& P = st[(size_t)main[i].state].parts;
     if (auto q = P.find(s.part); !s.part.empty() && q != P.end()) {
-      Value v = q->second;
+      Value v = without(q->second, "laps");
       for (const char* k : {"side", "play", "glide", "macros", "xy", "snap", "lanes"}) v = without(v, k);
       if (j == main.size()) {  // the last one goes on to the bar's end
         const SigMap& g = st[(size_t)e.state].sigs;
         len += g.barEnd(e.b - 1e-6) - e.b;
       }
+      if (const Value L = lapsOf(main[i].to, main[i].to + len); L.isObj()) v = with(v, "laps", L);
       secs.push_back(with(with(with(v, "id", Str(rid())), "start", N(r6(main[i].to))), "len", N(r6(len))));
     }
     i = j;
@@ -504,20 +598,20 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
       }
     }
   }
-  auto section = [&](const Piece& p) -> Value {  // the part a piece belongs to
-    const std::string& id = p.stretch >= 0 ? log.main[(size_t)p.stretch].part : log.held[(size_t)(-1 - p.stretch)].part;
-    auto i = st[(size_t)p.state].parts.find(id);
-    return i == st[(size_t)p.state].parts.end() ? Value() : i->second;
-  };
   // what a part brings for a control: dots from its start, empty = nothing
-  auto brings = [&](const Value& s, const std::string& pid) {
+  // how: 1 a value that stays, 2 one it picked for this round (pass), 3 a line of its own
+  auto brings = [&](const Piece& p, const Value& s, const std::string& pid, int* how = nullptr) {
     std::vector<Pt> r;
+    if (how) *how = 0;
     if (!s.isObj()) return r;
-    if (r = pointsOf(s.get("lanes").get(pid.c_str())); !r.empty()) return r;
+    if (!truthy(st[(size_t)p.state].root.get("pautoOff").get(kLiveLane + pid)))
+      if (r = pointsOf(s.get("lanes").get(pid.c_str())); !r.empty()) { for (Pt& x : r) x.r = 0; if (how) *how = 3; return r; }
     double v = NAN;
     if (const Value x = s.get("snap").get(pid.c_str()); x.isNum()) v = x.num();
-    for (const char* k : {"macros", "xy"}) for (const Value& m : items(s.get(k)))
-      if (m.get("v").isNum()) for (const Value& q : items(m.get("to"))) if (text(q.get("id")) == pid) v = num(q.get("a")) + (num(q.get("b"), 1) - num(q.get("a"))) * m.get("v").num();
+    const std::vector<PartMacro> M = readPartMacros(s);
+    for (int m = 0; m < kPartHands; ++m)
+      if (const MacroTo* t = M[(size_t)m].find(pid)) { v = t->at(macroAt(M[(size_t)m], text(s.get("id")), m, passOf(p))); if (how) *how = M[(size_t)m].r > 0 ? 2 : 1; }
+    if (how && !*how && std::isfinite(v)) *how = 1;
     if (std::isfinite(v)) { Pt x; x.v = std::clamp(v, 0.0, 1.0); r.push_back(x); }
     return r;
   };
@@ -527,6 +621,11 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     if (const Value s = section(p); s.isObj()) {
       for (const char* k : {"snap", "lanes"}) { const Value O = s.get(k); if (const fm::ObjRep* o = O.obj()) for (uint32_t i = 0; i < o->size(); ++i) pids.insert(std::string(fm::Keys::get().text(o->keyAt(i)))); }
       for (const char* k : {"macros", "xy"}) for (const Value& m : items(s.get(k))) for (const Value& q : items(m.get("to"))) pids.insert(text(q.get("id")));
+    }
+  for (const auto& h : log.held)  // the part of a held track
+    for (const State& z : st) if (auto q = z.parts.find(h.part); q != z.parts.end()) {
+      for (const char* k : {"snap", "lanes"}) { const Value O = q->second.get(k); if (const fm::ObjRep* o = O.obj()) for (uint32_t i = 0; i < o->size(); ++i) pids.insert(fm::keyText(o->keyAt(i))); }
+      for (const char* k : {"macros", "xy"}) for (const Value& m : items(q->second.get(k))) for (const Value& w : items(m.get("to"))) pids.insert(text(w.get("id")));
     }
 
   const Value last = st[plain - 1].root, lastT = knobTracks(last, "f:@master:");
@@ -554,6 +653,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     std::vector<Piece> ps = cutAt(L == lines.end() ? main : fitted(L->second), change);
     // every source is a time line of its own, one behind the other; the pieces are taken from them
     constexpr double kApart = 1e6;
+    constexpr int kMost = 4000;
     std::map<std::pair<int, std::string>, int> place;
     std::vector<Pt> all;
     std::vector<TimeSeg> segs;
@@ -563,12 +663,13 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
       Piece q = p;
       q.state = (int)s.k;
       const Value sec = section(q);
-      std::vector<Pt> own = brings(sec, pid);
+      int how = 0;
+      std::vector<Pt> own = brings(q, sec, pid, &how);
       brought = brought || !own.empty();
-      const std::string part = own.empty() ? "" : text(sec.get("id"));
+      const std::string part = own.empty() ? "" : text(sec.get("id")) + (how == 2 ? "#" + std::to_string(passOf(q)) : "");
       auto [at, neu] = place.insert({{p.state, part}, (int)place.size()});
-      const double off = std::min(at->second, 400) * kApart;
-      if (neu && at->second <= 400) {
+      const double off = std::min(at->second, kMost) * kApart;
+      if (neu && at->second <= kMost) {
         if (!own.empty()) for (Pt& x : own) x.b += num(sec.get("start"));
         else {
           const Value& S = st[s.k].root;
@@ -627,7 +728,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
       if (!back) for (const Piece& p : ps) {
         Piece q = p;
         q.state = (int)src[(size_t)p.state].k;
-        if (p.t <= H[j - 1]->t + 1e-6 && !brings(section(q), pid).empty()) { const double e = out.beatOf(H[j - 1]->t); if (e < p.to + p.b - p.a) till = std::max(till, p.t + p.b - p.a); }
+        if (int how = 0; p.t <= H[j - 1]->t + 1e-6 && !brings(q, section(q), pid, &how).empty() && how == 1) { const double e = out.beatOf(H[j - 1]->t); if (e < p.to + p.b - p.a) till = std::max(till, p.t + p.b - p.a); }
       }
       if (j < H.size()) till = std::min(till, H[j]->t);
       const double a = run.front().b, z = std::min(out.beats, back ? run.back().b : std::max(run.back().b + 0.02, out.beatOf(std::min(till, t1))));
