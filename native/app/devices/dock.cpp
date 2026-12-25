@@ -161,7 +161,7 @@ DevicesDock::DevicesDock() {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
     return touch ? touch(pid, n, phase) : 0;
   };
-  fHost.modMenu = [this](const std::string& pid, SkPoint at, ui::MenuItem note) { modMenu(pid, at, std::move(note)); };
+  fHost.modMenu = [this](const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) { modMenu(pid, at, std::move(more)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
   static auto kind = [](const DeviceState& s) { return s.type == "vst3" ? plugKind(s) : s.type; };
   static auto inst = [](const DeviceState& s) { return s.type != "vst3" && s.inst; };
@@ -1175,7 +1175,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
 }
 
 // a dial of a modulator: its lane, the modulators that move it, its default
-void DevicesDock::modMenu(const std::string& pid, SkPoint at, ui::MenuItem note) {
+void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) {
   std::string tid, mid, key;
   if (!window() || cur() < 0 || !song::modPidParts(pid, tid, mid, key)) return;
   const fm::Value M = trackValue().get("mods");
@@ -1222,8 +1222,8 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, ui::MenuItem note)
   for (auto& [type, name] : ModulatorsView::types()) mod.kids.push_back({"New " + name, [link, t = type, device] { link("", t, device); }});
   items.push_back(std::move(mod));
   if (knobItems) knobItems(pid, items);
+  for (ui::MenuItem& m : more) items.push_back(std::move(m));  // a note length for a dial that counts time
   items.push_back({"-"});
-  if (!note.label.empty()) items.push_back(std::move(note));
   items.push_back({"Back to the default", [this, mid, key] {
     const fm::Value M = trackValue().get("mods");
     const int i = song::modIndex(M, mid);

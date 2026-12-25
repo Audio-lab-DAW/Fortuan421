@@ -2013,6 +2013,18 @@ void testSigil(const std::string& out, const std::string& file) {
   const double sync0 = num("sync");
   turn("sync", 30);
   check(num("sync") < sync0, "Speed turned up: a lap is shorter (" + std::to_string(sync0) + " to " + std::to_string(num("sync")) + " beats)");
+  auto noteLength = [&](const char* key, const char* kind, const char* name) {
+    a.click(E()->dial(key)->winRect().center(), 1);
+    check(a.find("Show automation") && a.find("Modulate with") && a.find("Note length"), std::string("the menu of ") + key + " has its lane, the modulators and the note lengths");
+    for (const char* w : {"Note length", kind}) if (auto* v = a.find(w)) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
+    a.png(std::string("sigil-note-") + key + ".png");
+    a.pick(name);
+    a.settle(.5);
+  };
+  noteLength("sync", "Dotted", "1/4 dotted");
+  check(!mod().get("p").get("syn").boolean() && std::fabs(num("hz") - 4 / 3.0) < 1e-6 && E()->dial("hz") && E()->dial("hz")->format(E()->dial("hz")->value()) == "1/4D", "a lap of a dotted quarter, which its own list does not have, is held in Hz and reads 1/4D");
+  noteLength("hz", "Note length", "1/2");
+  check(mod().get("p").get("syn").boolean() && num("sync") == 2 && E()->dial("sync"), "a lap of 1/2 is its own time again");
   turn("re", 60);
   check(num("re") > .1, "it waits at the corners");
   // ---- a dial of the Sigil is a knob: its menu, its lane, another modulator on it

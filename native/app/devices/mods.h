@@ -50,6 +50,7 @@ class ModulatorsView : public ui::View {
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
   void addMod(const std::string& type);  // it belongs to the focused device
   void removeSelected();
+  double noteHeld(const std::string& key) const;       // the note length a dial is held to, in beats; 0 = none
   void setNote(const ParamDef& q, double beats);  // a time to a note length (note_lengths.h); 0 = the number stays
   static fm::Value modNew(const std::string& type, const std::string& device);
   static SkColor colorOf(const fm::Value& mod);
@@ -62,7 +63,7 @@ class ModulatorsView : public ui::View {
   // its own dials are knobs too (song/mod_dials.h): what they draw, the hand on one (2 = its lane takes it), right click
   std::function<ui::DialLook(const std::string& pid)> lookOf;
   std::function<int(const std::string& pid, double n, int phase)> touch;
-  std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> knobMenu;
+  std::function<void(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more)> knobMenu;
   void updateLooks(bool moving);
   bool dialsMove() const { return fMove; }       // after updateLooks: one that shows is moved by something
   void eachDial(const std::function<void(const std::string& pid, const ui::View*)>& f) const;
@@ -100,7 +101,8 @@ class ModulatorsView : public ui::View {
   void vectorNow();
   void buildSigil();
   void sigilNow();
-  void wire(ui::Dial* d, const std::string& key, std::function<void(float)> change, std::function<ui::MenuItem()> note = nullptr);  // the dial of that key: also a knob; note = its note lengths for the right-click menu
+  std::vector<ui::MenuItem> noteItems(const std::string& key);
+  void wire(ui::Dial* d, const std::string& key, std::function<void(float)> change);  // the dial of that key: also a knob
   void wire(DepthBar* b, const std::string& key, std::function<void(float)> change);
   std::string dialPid(const std::string& key) const;
   SigilField* fSigil = nullptr;
