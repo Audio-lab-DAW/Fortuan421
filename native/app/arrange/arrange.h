@@ -33,6 +33,7 @@
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
 #include "arrange/snap.h"
+#include "song/live_play.h"
 #include "song/arrange_range.h"
 #include "song/engine.h"
 #include "song/knobs.h"
@@ -1033,6 +1034,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // up; win = the pointer in window points. true = what lies there takes them, so they wait at home (2: it has taken them)
   std::function<bool(const std::vector<std::string>& ids, int phase, SkPoint win, bool copy)> onCarryOut;
   song::Launcher& launcher() { return fLaunch; }
+  song::LivePlay& livePlay() { return fPartPlay; }    // Live: the parts of the song (song/live_play.h)
+  std::function<void()> onParts;                      // which part plays, waits or is held changed
   ClipsView* clipsView() const { return fClipsV; }
   SongEdge* edge() const;
   // a launcher clip in the hand, in window points; false = the song does not lie free under the pointer
@@ -1083,7 +1086,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hSoundStop(std::function<void(SlotSound&&)> done) override;
   void hPlayClips() override { clipOnly(); play(fCursor); }
   void hPref(const char* key, const std::string& value) override { if (onPref) onPref(key, value); }
-  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only() && fSong->hearClip.empty(), a, b); }  // clip-only play never jumps
+  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only() && !fPartPlay.on() && fSong->hearClip.empty(), a, b); }  // clip-only play never jumps
   void pressPlay();                                   // Play while only the dock's loops play: the song, from where it was
   void hPlayFrom(double beat) override { play(beat); }
   Window* hWindow() override { return window(); }
@@ -1175,6 +1178,7 @@ class ArrangeScreen : public View, public ClipsHost {
   Button *fBackBtn = nullptr, *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   int fLanesOff = -1;
   song::Launcher fLaunch;
+  song::LivePlay fPartPlay;
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;
   void clipOnly();

@@ -40,7 +40,7 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
         if (M.t == JValue::Array) for (auto& x : M.a) L.map.push_back(x.num(0));
         bool fin = true; for (double x : L.map) if (!std::isfinite(x)) fin = false;
         if (!fin || L.map.size() == 1) { bad(id + " " + k + " map"); continue; }
-        L.key = e["key"].str();
+        L.key = e["key"].str(); L.part = e["part"].num(0) != 0;
         if (k == "vol" && !mst) L.kind = PK_VOL;
         else if (k == "pan" && !mst) L.kind = PK_PAN;
         else if (k == "panl" && !mst) L.kind = PK_PANL;
@@ -169,7 +169,7 @@ static inline Eng::AutoSet* mgTakeNext() {
 // this quantum's pass, for the nodes this thread renders (their clip envelopes read it)
 static void stampPass(BusGraph* g, int own, const uint8_t* live, uint32_t pass) {
     const size_t N = g->nodes.size();
-    for (size_t k = 0; k < N; k++) if (own == 0 || !live || (own == 2) != (live[k] != 0)) g->nodes[k].pass = pass;
+    for (size_t k = 0; k < N; k++) if (own == 0 || !live || (own == 2) != (live[k] != 0)) { BusNode& n = g->nodes[k]; n.pass = n.heldPart() ? n.partPass : pass; }
 }
 static void applyAuto(BusGraph* g, long long frame) {
     const int st = E.tbState.load(std::memory_order_acquire), own = st == 2 || st == 3 ? 1 : 0;
@@ -177,7 +177,7 @@ static void applyAuto(BusGraph* g, long long frame) {
     E.passHeard.store(E.passDev, std::memory_order_relaxed);
     Eng::AutoSet* S = mgTakeNext();
     if (!S || !g || S->g != g || S->lanes.empty()) return;
-    applyAutoSet(S, g, frame, E.autoDirty.exchange(false), own, E.cbLive.empty() ? nullptr : E.cbLive.data(), (double)E.modQ.load(std::memory_order_relaxed) * g->quantum / g->sr, true, E.passDev);   // force: a knob from the page landed on an automated value: put the lane's back
+    applyAutoSet(S, g, frame, E.autoDirty.exchange(false), own, E.cbLive.empty() ? nullptr : E.cbLive.data(), (double)E.modQ.load(std::memory_order_relaxed) * g->quantum / g->sr, true, E.passDev, &E.lvDev);   // force: a knob from the page landed on an automated value: put the lane's back
     E.autoQuanta++;
 }
 // task VE7, the device's thread, before a quantum rendered while the song stands (live keys): lanes rest, the hand's base, the
@@ -192,13 +192,13 @@ static bool applyAutoStand(BusGraph* g, long long frame) {
 // THE VALUE LAW (core/mod_graph.h) for a graph on any graph of tracks (the live one above, or an export's own copy).
 // own (task NB H26): 0 every target; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i]); 3 one node's.
 // playing false: the song stands (lanes rest; sources only for an "idle" graph).
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec, bool playing, uint32_t pass) {
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec, bool playing, uint32_t songPass, const PartNow* pn) {
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     if (!playing && !S->standWork) return;
     // volume, pan and the master glide over the quantum (BusNode::volNow): their target is the lane at the quantum's end, so
     // the glide draws the lane's own line; effects and instruments take the value at the quantum's middle (a step is then
     // heard at most half a quantum, 1.3 ms, from its beat)
-    const double bpf = g->ctx.lineBpm() / (60.0 * g->sr), bEnd = (double)(frame + g->quantum) * bpf, bMid = ((double)frame + 0.5 * g->quantum) * bpf;
+    const double bpf = g->ctx.lineBpm() / (60.0 * g->sr); const bool parts = pn && pn->run();   // parts: a held track's lanes stand where the track does (partOf)
     const int N = (int)g->nodes.size(); const bool srcOn = playing || S->idle;
     const double f0 = fsec >= 0 ? fsec : (double)frame / g->sr;   // the Free clock: fsec, or the frame in an export
     auto mine = [&](int node) -> bool {
@@ -232,14 +232,14 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         st.fLast.store(f0, std::memory_order_relaxed);
         if (M.node < 0 || M.node >= N) continue;
         BusNode& nd = g->nodes[M.node]; const long long Q = g->quantum; long long at = -1;
-        const long long own = g->placeOf(M.node, (long)frame), off = frame - own;   // reduced latency: the track's own song runs a little behind
+        const long long songAt = frame, frame = parts ? pn->tick : songAt, own = g->placeOf(M.node, (long)songAt), off = frame - own;   // Live with parts: on its own clock, which never jumps;   // reduced latency: the track's own song runs a little behind
         if (playing) {
             for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < own + Q; k++) if (nd.notes[k].on == 1) at = std::max<long long>(at, nd.notes[k].frame + off);
             for (auto& xl : nd.nx) for (size_t k = xl.pos; k < xl.notes.size() && xl.notes[k].frame < own + Q; k++) if (xl.notes[k].on == 1) at = std::max<long long>(at, xl.notes[k].frame + off);
         }
         const uint32_t ons = st.ons.load(std::memory_order_relaxed);
         if (env) {
-            const bool jump = playing && st.next.load(std::memory_order_relaxed) != frame;   // a jump or the loop's wrap: the clips' notes ended
+            const bool jump = playing && (st.next.load(std::memory_order_relaxed) != frame || (parts && nd.cutN >= 0));   // a jump or the loop's wrap: the clips' notes ended
             long long gate = !playing || jump ? -1 : st.gate.load(std::memory_order_relaxed);
             if (playing) {
                 for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < own + Q; k++) if (nd.notes[k].on == 1) gate = std::max<long long>(gate, nd.notes[k].frame + off + nd.notes[k].len);
@@ -267,6 +267,9 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         const bool rt = srcOn && !L.routes.empty();
         if (!playing && !x && L.drv < 0 && !rt) continue;   // a lane without a handle rests while the song stands, as always
         ModGraph::LaneSt& st = S->ls[li];
+        const PartOf po = partOf(pn, L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size() ? g->nodes[(size_t)L.node].in[(size_t)L.slot].from : L.node, frame, g->quantum);
+        const double bEnd = (double)std::max(po.from, po.place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)po.place + 0.5 * g->quantum) * bpf;
+        const uint32_t pass = po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;
         const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;
         const bool laneOn = !L.b.empty() && playing && !held;
         bool fo = force;
@@ -292,8 +295,9 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
                 const ModGraph::Route& R = L.routes[r]; const ModGraph::Src& M = S->src[(size_t)R.src];
                 if (M.type == ModGraph::EXT) s += S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) * R.d;
                 else if (M.type == ModGraph::VMAP) s += ModGraph::vecVal(M, playing ? beat * 60.0 / bpm : fs) * R.d;
+                else if (M.type == ModGraph::PASS) s += ModGraph::passVal(M, po.round) * R.d;
                 else if (M.type >= ModGraph::ENV) s += ModGraph::stateVal(M, S->ss[R.src]) * R.d;
-                else s += ModGraph::srcVal(M, S->ss[R.src].trig.load(std::memory_order_relaxed), beat, fs, bpm) * R.d;
+                else s += ModGraph::srcVal(M, S->ss[R.src].trig.load(std::memory_order_relaxed), beat, fs, bpm, (double)po.a * bpf, (double)po.len * bpf) * R.d;
             }
             return s;
         };
@@ -310,6 +314,11 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
             const ModGraph::LaneSt& c = S->ls[L.drv]; double cv = (mid ? c.mid : c.end).load(std::memory_order_relaxed);
             if (L.dinv) cv = 1 - cv;
             base = L.da + (L.db - L.da) * cv;
+        }
+        if (L.part && parts && pn->glide > 0 && po.a == pn->a) {   // the part that took over brought this value: it glides there
+            if (st.jumped.load(std::memory_order_relaxed) != pn->since) { st.jumped.store(pn->since, std::memory_order_relaxed); st.from.store(st.base.load(std::memory_order_relaxed), std::memory_order_relaxed); }
+            const double w = (double)(pn->tick + g->quantum - pn->since) / (double)pn->glide, f0 = st.from.load(std::memory_order_relaxed);
+            if (w < 1 && std::isfinite(f0) && std::isfinite(base)) base = f0 + (base - f0) * std::max(0.0, w);
         }
         if (!std::isfinite(base)) { if (playing || L.b.empty()) E.mgNoBase.fetch_add(1, std::memory_order_relaxed); continue; }   // no lane (or it rests) and no value from the hand yet: what sounds stays. Counted when the editor forgot the base ("b")
         st.base.store(base, std::memory_order_relaxed);
@@ -347,11 +356,12 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
         if (sa.live[t.first]) return false;
         E.cuSrcL[t.first] = sa.data.data() + (size_t)t.first * 2 * Q; E.cuSrcR[t.first] = E.cuSrcL[t.first] + Q;
     }
-    if (sa.frame != E.cuFrame) g->jumpNode(nd, (size_t)sa.frame, (long)E.cuFrame);   // the loop's wrap, as the queue made it
+    if (sa.pn.run()) partsNodes(g, sa.pn, E.lvDevCfg, E.cuMask.data(), 1);
+    else if (sa.frame != E.cuFrame) g->jumpNode(nd, (size_t)sa.frame, (long)E.cuFrame);   // the loop's wrap, as the queue made it
     mgTag = mgTagOf(E.tbRuns.load(std::memory_order_relaxed), a); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_relaxed) & 0xFFFFFFu);   // task VE8: reported when slot a plays
     stampPass(g, 3, E.cuMask.data(), sa.pass);
-    Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr, true, sa.pass);
-    g->ctx.currentFrame = (double)sa.frame; g->tempoHere((size_t)sa.frame);   // task NB tempo
+    Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr, true, sa.pass, &sa.pn);
+    g->songAt((long)sa.frame);   // task NB tempo
     float* w[8] = {g->wL.data(), g->wR.data(), g->wtL.data(), g->wtR.data(), g->wvL.data(), g->wvR.data(), g->wsL.data(), g->wsR.data()};
     g->renderNode(k, (size_t)sa.frame, w, E.cuSrcL.data(), E.cuSrcR.data(), nullptr, false);
     float* d = E.cuRing.data() + (size_t)(a % (uint64_t)E.tbK) * 2 * Q;

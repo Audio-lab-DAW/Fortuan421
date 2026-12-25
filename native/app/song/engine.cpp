@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../dsp/al_mixmeasure.h"
+#include "../../engine/mix/part_clock.h"
 
 namespace fn::song {
 
@@ -169,13 +170,50 @@ class SimEngine : public Engine {
   bool loading() const override { return bool(fDone); }
   void play(double beat) override {
     fPlaying = true; fFrom = fLast = beat; fT0 = -1; fPass = 0;
+    if (fLiveCfg.on) { fLive.pos = frames(beat); fLive.pass = 1; fLive.rest = false; }
     if (fRecording && fRecBeat < 0) fRecBeat = beat;
   }
-  void stop() override { fFrom = fLast; fPlaying = false; }
+  void stop() override { fFrom = fLast; fPlaying = false; fLiveT = -1; }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fA = a; fB = b; }
+  // Live with parts: the engine's own clock (mix/part_clock.h), 960 frames a beat and a quantum of 8
+  static constexpr int kFpb = 960, kQ = 8;
+  long long frames(double beat) const { return std::llround(fMap.line(beat) * kFpb); }
+  void setParts(const LiveSet& s) override {
+    ++partsSent;
+    al::PartCfg& c = fLiveCfg;
+    c.on = s.on; c.to = s.to >= 0 ? frames(s.to) : -1; c.id = s.id; c.a = frames(s.a); c.b = frames(s.b); c.holds = 0;
+    c.next.id = s.next.id; c.next.a = frames(s.next.a); c.next.b = frames(s.next.b); c.next.now = s.next.now; c.next.stop = s.next.stop; c.next.pass = s.next.pass; c.next.n = 0;
+    for (double b : s.next.at) if (c.next.n < al::PartCfg::PTS) c.next.at[c.next.n++] = frames(b);
+    std::map<std::string, Held> h;
+    if (s.on)
+      for (const LiveSet::Hold& q : s.hold) {
+        const long long a = frames(q.a), n = std::max(1LL, frames(q.b) - a);
+        auto it = fHeld.find(q.track);
+        h[q.track] = it != fHeld.end() && it->second.a == a && it->second.n == n ? it->second : Held{a, n, fLive.tick - (fLive.pos - a)};
+      }
+    fHeld = std::move(h);
+    if (s.on && !fLive.on) { fLive.pos = frames(fLast); fLiveT = -1; }
+    if (!s.on && fLive.on) { if (s.to >= 0) fLast = s.to; fFrom = fLast; fT0 = -1; fLive.on = false; }
+    if (!fPlaying && s.on) step();
+  }
+  LiveNow liveNow() override {
+    return {fLive.on, fLive.rest, fLive.id, fLive.id, (int)fLive.pass, fMap.unline((double)std::max(0LL, fLive.pos) / kFpb), (double)fLive.tick / kFpb};
+  }
+  bool heldBeat(const std::string& track, const LiveNow& now, double& beat) override {
+    auto it = fHeld.find(track);
+    if (it == fHeld.end()) return false;
+    beat = fMap.unline((double)(it->second.a + al::partRound(std::llround(now.tick * kFpb) - it->second.base, it->second.n)) / kFpb);
+    return true;
+  }
   bool playing() const override { return fPlaying; }
   double beat(double now) override {
     if (!fPlaying) return fFrom;
+    if (fLiveCfg.on) {
+      if (fLiveT < 0 || now < fLiveT) fLiveT = now;
+      for (const double q = kQ / (kFpb * fBpm / 60.0); fLiveT + q <= now; fLiveT += q) step();
+      fPass = (int)fLive.pass - 1;
+      return fLast = liveNow().beat;
+    }
     if (fT0 < 0) fT0 = now;
     double b = fMap.on() ? fMap.beatOf(fMap.secOf(fFrom) + now - fT0) : fFrom + (now - fT0) * fBpm / 60.0;
     fPass = 0;
@@ -190,6 +228,12 @@ class SimEngine : public Engine {
     return fPlaying ? b : NAN;
   }
   double bpm() const override { return fBpm; }
+  void step() { al::partClock(fLive, fLiveCfg, kQ); if (fPlaying) al::partWent(fLive, kQ); }
+  struct Held { long long a = 0, n = 1, base = 0; };
+  std::map<std::string, Held> fHeld;
+  al::PartNow fLive;
+  al::PartCfg fLiveCfg;
+  double fLiveT = -1;
   bool launch(const std::string& track, const std::string& node, double at) override {
     ++launches;
     lastTrack = track; lastNode = node; lastAt = at;

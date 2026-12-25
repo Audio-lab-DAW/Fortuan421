@@ -1562,6 +1562,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
         mods.clear();  // a modulator would open it there
       }
     }
+    if (sideFrom < kNoSide) pts = partEdges(pts, rnd, k.base());  // no line runs from the song into a part beside it
     if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";

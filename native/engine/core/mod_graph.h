@@ -50,9 +50,11 @@ struct ModGraph {
     // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
     // quantum (SrcSt::lv), followed by the thread that owns the source.
     // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6 };
+    // Pass (PASS): how many times the part that plays in Live has come round: 0 the first time, 1 at the n-th; then it stays (mode 0) or
+    // starts again (mode 1). The song's playing without Live is 0 (Live with parts, alengine 1.78).
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, PASS = 7 };
     struct Src {
-        int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
+        int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free, 3 Part (restarts with the part that plays in Live; per 0: once a part)
         double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
         double st[16] = {};
         int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
@@ -79,6 +81,7 @@ struct ModGraph {
         int h = -1; ParamTable::Ent* ent = nullptr;   // its handle in the parameter table (the hand's base, hold, out), or none
         bool viaTab = false;                 // put into the sound the table's way (by place, ramped where the handle asks): 'pgraph' targets
         bool hasB = false;                   // 'auto' "b": the list brought the knob's own value (its base while no lane rules)
+        bool part = false;                   // 'auto' "part":1: its values belong to the parts of Live: they glide when a part takes over
         bool ctl = false;                    // a control: its value is published, nothing goes into the sound
         int drv = -1; double da = 0, db = 1; bool dinv = false;   // driven by control `drv` (an index in lanes, always before this one)
         std::vector<Route> routes; int r0 = 0;                    // its modulation; r0: its first place in the graph's route state
@@ -88,7 +91,8 @@ struct ModGraph {
     // a target's state other threads may read. base: the base it last used. laneN: the table's count of values taken when the lane
     // last ruled (a value from the hand counts as the base only when it came after that). mid, end: a control's value at the
     // quantum's middle and end (effects and instruments take the middle, volume, pan, sends and the master glide to the end).
-    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}, hand{NAN}; std::atomic<uint32_t> laneN{0}; };
+    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}, hand{NAN}; std::atomic<uint32_t> laneN{0};
+        std::atomic<double> from{NAN}; std::atomic<long long> jumped{-1}; };   // a part's value glides: from here, since that jump
 
     const void* g = nullptr;        // the graph of tracks it was resolved against
     ParamTable* tab = nullptr;      // the table its handles are in (never freed before this graph: both go at a project load)
@@ -134,7 +138,7 @@ struct ModGraph {
             Lane& L = lanes[i]; const int k = O.findLane(L); if (k < 0) continue;
             const Lane& K = O.lanes[(size_t)k];
             if (!L.hasB) ls[i].base.store(O.ls[k].base.load());   // (else: the base that came with the list is the newest)
-            ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
+            ls[i].from.store(O.ls[k].from.load()); ls[i].jumped.store(O.ls[k].jumped.load()); ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
             if (K.ent == L.ent) ls[i].laneN.store(O.ls[k].laneN.load());
             for (size_t r = 0; r < L.routes.size(); r++) { const std::string& id = src[(size_t)L.routes[r].src].id; if (id.empty()) continue;
                 for (size_t q = 0; q < K.routes.size(); q++) if (O.src[(size_t)K.routes[q].src].id == id) { rs[L.r0 + (int)r].store(O.rs[K.r0 + (int)q].load()); break; } }
@@ -188,8 +192,14 @@ struct ModGraph {
     // a Vector Map's value after T seconds: the song's while it plays, the Free clock's while it stands (the field then runs freely)
     static double vecVal(const Src& M, double T) { return M.vt ? vmap::value(M.vp, M.vt->at(T, M.pt), M.at5) * M.amt : 0; }
     // an LFO, Random or Steps source. beat: the song's beat; fs: seconds on the Free clock; bpm: the tempo; trig: its restart on that clock (-1: none yet)
-    static double srcVal(const Src& M, double trig, double beat, double fs, double bpm) {
-        const double per = M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
+    static double passVal(const Src& M, uint32_t round) {
+        const uint32_t n = (uint32_t)std::max(2, std::min(64, M.n)), k = round ? round - 1 : 0;
+        return (double)(M.mode ? k % n : std::min(k, n - 1)) / (n - 1) * M.amt;
+    }
+    // partA, partLen: where the part that plays starts and how long it is, in beats (0: no part)
+    static double srcVal(const Src& M, double trig, double beat, double fs, double bpm, double partA = 0, double partLen = 0) {
+        if (M.rt == 3) beat -= partA;
+        const double per = M.rt == 3 && !(M.per > 0) ? (partLen > 0 ? partLen : 4) : M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
         double x;
         if (M.rt == 1) x = trig >= 0 ? std::max(0.0, fs - trig) * rate : 0.0;
         else if (M.rt == 2) x = fs * rate;
@@ -221,7 +231,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "pass" ? PASS : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -233,7 +243,7 @@ struct ModGraph {
         const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
         M.a = q["a"].num(10); M.dc = q["dc"].num(200); M.su = std::max(0.0, std::min(1.0, q["su"].num(.6))); M.rl = q["rl"].num(M.type == SIDE ? 120 : 300);
         M.at = q["at"].num(5); M.th = q["th"].num(-40); M.inv = q["inv"].num(1) != 0;
-        bool ok = M.type >= LFO && M.type <= VMAP && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        bool ok = M.type >= LFO && M.type <= PASS && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
         for (double x : M.st) ok = ok && std::isfinite(x);
         if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
         if (ok && M.type == VMAP) {   // "vp": the field's numbers in the order of vmap::Par::put, "len": the song's seconds
