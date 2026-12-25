@@ -240,6 +240,8 @@ void FileServices::installRecord() {
   fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
   fArr->onMonitorMenu = [this](int t, SkPoint at) { monitorMenu(t, at); };
   fArr->onArmMenu = [this](int t, SkPoint at) { armMenu(t, at); };
+  fArr->inputOf = [this](int t) { return trackInput(t); };
+  fArr->onInputMenu = [this](int t, SkPoint at) { ui::openMenu(fWin, inputItems(t), at); };
   fArr->soundStart = [this](const std::string& t, std::function<void(bool)> f) { slotSoundStart(t, std::move(f)); };
   fArr->soundStop = [this](std::function<void(ui::SlotSound&&)> f) { slotSoundStop(std::move(f)); };
   fArr->recordOver = [this](SkCanvas* c, const SkRect& r) { drawTake(c, r); };
@@ -356,6 +358,8 @@ void FileServices::uninstallRecord() {
   fArr->onArmed = nullptr;
   fArr->onPlayedExpr = nullptr;
   fArr->onArmMenu = nullptr;
+  fArr->inputOf = nullptr;
+  fArr->onInputMenu = nullptr;
   fArr->recordOver = nullptr;
   fArr->takeRunning = nullptr;
   fArr->soundStart = nullptr;

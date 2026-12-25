@@ -226,14 +226,15 @@ Cursor ClipsCanvas::cursorAt(SkPoint p, uint32_t) const {
 
 namespace dev {
 
-// ---- the devices' channel strip
+// ---- the channel panel beside the devices
 
 Cursor TrackStrip::cursorAt(SkPoint p, uint32_t) const {
+  if (fDrag == None && dotAt(p) != None) return Cursor::Point;
   switch (fDrag != None ? (Part)fDrag : partAt(p)) {
     case None: return Cursor::None;
+    case Loud: return Cursor::Arrow;
     case Fader: case Readout: return Cursor::SizeV;
-    case Pan: case Gain: case Width: return Cursor::SizeH;
-    case BassMono: case A: case B: case AtoB: return Cursor::Arrow;  // not connected yet
+    case Pan: case Gain: case Width: case BassMono: case Send0: case Send1: return Cursor::SizeH;
     default: return Cursor::Point;
   }
 }

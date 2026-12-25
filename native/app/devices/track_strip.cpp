@@ -1,18 +1,22 @@
-// Fortuan Native (task WLP stream 3): the devices dock's track strip (track_strip.h).
+// Fortuan Native: the channel panel of the shown track, beside its devices (track_strip.h).
 #include "devices/track_strip.h"
-#include "core/ui/flat.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <tuple>
 
+#include "arrange/arrange.h"
+#include "core/safe_text.h"
 #include "core/text.h"
-#include "core/ui/materials.h"
-#include "mixer/blind.h"
+#include "core/ui/flat.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
-#include "modules/skparagraph/include/Paragraph.h"
+#include "mixer/blind.h"
+#include "platform/platform.h"
 #include "song/song.h"
 #include "yoga/Yoga.h"
 
@@ -23,105 +27,490 @@ float stripFaderPos(double g) { return (float)std::clamp(std::sqrt(std::max(0.0,
 double stripFaderGain(float p) { p = std::clamp(p, 0.f, 1.f); return 2.0 * p * p; }
 
 namespace {
-constexpr float kW = 198, kH = 214;
-constexpr float kFaderTop = 40, kFaderBot = kH - 12;  // the fader's travel (y of 0..1)
-constexpr SkColor kWell = 0xff0e0f13, kAmber = 0xffe8a640;
+constexpr float kPad = 8, kGap = 5, kLampStep = 6;
+constexpr float kFanLine = 14;                      // the row of Bass mono under the Fan
+constexpr double kBassLo = 40, kBassHi = 600;       // the ends of its line
+constexpr double kListen = 3;                       // Auto gain listens for so many seconds of sound
+constexpr double kAimAverage = -18, kAimPeak = -6;  // and aims at this average, with no peak over that
+constexpr SkColor kMute = 0xffd9a52b, kSolo = 0xff3b9be0, kRecord = 0xffd8404a;  // colour: the states' own, as in the track headers
+constexpr SkColor kAutomation = 0xffff6b5e;         // colour: the red dot of every automated dial
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint stroke(SkColor c, float w) { SkPaint p = fill(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); return p; }
+void bar(SkCanvas* c, float x, float y, float w, float h, SkColor k) { c->drawRect(SkRect::MakeXYWH(x, y, w, h), fill(k)); }
 
-void txt(SkCanvas* c, const Ctx& x, const std::string& s, float l, float cy, float size, SkColor col, bool bold = false,
-          int align = 0, float w = 200) {
-  auto p = x.text.paragraph(s, size, col, 1000, bold);
-  float tw = p->getMaxIntrinsicWidth();
-  if (tw > w) {  // too long: cut with an ellipsis (names)
-    std::string t = s;
-    while (t.size() > 1) {
-      size_t cut = t.size() - 1;
-      while (cut > 0 && (t[cut] & 0xC0) == 0x80) --cut;
-      t = t.substr(0, cut);
-      p = x.text.paragraph(t + "\xE2\x80\xA6", size, col, 1000, bold);
-      tw = p->getMaxIntrinsicWidth();
-      if (tw <= w) break;
-    }
+// one line of text whose middle is at cy. align 0 = from px, 1 = around it, 2 = up to it; longer than w: smaller, then cut
+enum { kLeft = 0, kMiddle = 1, kRight = 2 };
+float txt(SkCanvas* c, const Ctx& x, std::string s, float px, float cy, float size, SkColor col, int align = kLeft, float w = 1e6f, bool bold = false,
+          bool number = false) {
+  SkFont f = number ? x.text.mono() : x.text.inter(bold ? 600 : 400, size);
+  f.setSize(size);
+  if (number && bold) f.setEmbolden(true);
+  float tw = utf8::width(f, s);
+  if (tw > w) {
+    size = std::max(size * 0.88f, size * w / tw);
+    f.setSize(size);
+    for (tw = utf8::width(f, s); tw > w && s.size() > 1; tw = utf8::width(f, s + "…")) utf8::pop(s), utf8::pop(s), s += "…";
   }
-  float px = align == 0 ? l : align == 1 ? l + (w - tw) / 2 : l + w - tw;
-  p->paint(c, px, cy - p->getHeight() / 2);
+  const float at = align == kLeft ? px : align == kMiddle ? px - tw / 2 : px - tw;
+  utf8::draw(c, s, at, cy + size * 0.36f, f, fill(col));
+  return tw;
 }
-// a number with its unit after it in amber, right-aligned at r (or centred in [l, r])
-void numUnit(SkCanvas* c, const Ctx& x, const std::string& n, const std::string& u, float l, float r, float cy, float size,
-             SkColor col, bool centre, bool bold = true) {
-  auto pn = x.text.paragraph(n, size, col, 1000, bold);
-  auto pu = x.text.paragraph(u, x.th.flat ? std::max(9.f, size * 0.8f) : size * 0.72f, flatOr(&Theme::unit, kAmber), 1000, !x.th.flat);
-  float wn = pn->getMaxIntrinsicWidth(), wu = u.empty() ? 0 : pu->getMaxIntrinsicWidth() + 3;
-  float x0 = centre ? (l + r - wn - wu) / 2 : r - wn - wu;
-  pn->paint(c, x0, cy - pn->getHeight() / 2);
-  if (!u.empty()) pu->paint(c, x0 + wn + 3, cy - pu->getHeight() / 2 + 1);
+float wide(const Ctx& x, const std::string& s, float size, bool bold = false, bool number = false) {
+  SkFont f = number ? x.text.mono() : x.text.inter(bold ? 600 : 400, size);
+  f.setSize(size);
+  if (number && bold) f.setEmbolden(true);
+  return utf8::width(f, s);
 }
-void well(SkCanvas* c, const SkRect& r, float rad = 5) {
-  c->drawRRect(cornered(r, rad), fill(pageC(kWell)));
-  if (!flatLook()) c->drawRRect(cornered(r.makeInset(0.5f, 0.5f), rad), stroke(pageC(0x14ffffff), 1));
+// a value: the number in full ink, its unit quiet behind it
+float value(SkCanvas* c, const Ctx& x, const std::string& n, const std::string& u, float px, float cy, float size, int align, SkColor ink) {
+  const float wn = wide(x, n, size, true, true), wu = u.empty() ? 0 : wide(x, u, size * 0.86f) + 2.5f;
+  const float at = align == kLeft ? px : align == kMiddle ? px - (wn + wu) / 2 : px - wn - wu;
+  txt(c, x, n, at, cy, size, ink, kLeft, 1e6f, true, true);
+  if (!u.empty()) txt(c, x, u, at + wn + 2.5f, cy, size * 0.86f, x.th.lab);
+  return wn + wu;
 }
-// the flat look's value slider: the well filled with the accent from `from` to `to` (shares of its width)
-void valueFill(SkCanvas* c, const Ctx& x, const SkRect& r, float from, float to) {
+void drop(SkCanvas* c, float cx, float cy, SkColor k) {  // the mark of a list that opens
+  SkPath p;
+  p.moveTo(cx - 2.5f, cy - 1.3f);
+  p.lineTo(cx, cy + 1.3f);
+  p.lineTo(cx + 2.5f, cy - 1.3f);
+  c->drawPath(p, stroke(k, 1.1f));
+}
+void cap(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0, float size = 11.5f) {
+  lit.button(r, {.on = on, .hot = hot, .onColor = onCol, .radius = 2});
+  if (label.empty()) return;
+  const SkColor ink = dim ? withAlpha(x.th.ink, 0.35f) : on ? inkOn(litColor(x.th, onCol)) : x.th.ink;
+  txt(c, x, label, r.centerX(), r.centerY(), size, ink, kMiddle, r.width() - 2, true);
+}
+// a sunk box with a value in it, filled from `from` to `to` (shares of its width)
+void slider(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, float from, float to, SkColor col) {
+  const SkRRect rr = cornered(r, 3);
+  c->drawRRect(rr, fill(x.th.well));
   if (from > to) std::swap(from, to);
-  if (to - from < 0.004f) return;
-  c->save();
-  c->clipRRect(cornered(r, 3), true);
-  c->drawRect(SkRect::MakeLTRB(r.left() + r.width() * from, r.top(), r.left() + r.width() * to, r.bottom()), fill(withAlpha(x.th.accentFill, 0.72f)));
-  c->restore();
-}
-constexpr SkColor kRecLit = 0xffd8404a;  // record: the red of the track headers' record button
-void pill(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0) {
-  lit.button(r, {.on = on, .hot = hot, .onColor = onCol, .radius = 3});
-  SkColor ink = dim ? withAlpha(x.th.ink, 0.35f) : on ? pageC(SK_ColorWHITE) : pageC(0xffdcdee6);
-  txt(c, x, label, r.left(), r.centerY(), 12, ink, true, 1, r.width());
+  if (to - from > 0.004f) {
+    c->save();
+    c->clipRRect(rr, true);
+    c->drawRect(SkRect::MakeLTRB(r.left() + r.width() * from, r.top(), r.left() + r.width() * to, r.bottom()), fill(col));
+    c->restore();
+  }
+  lit.screen(r, 2);
 }
 bool tru(const fm::Value& v) {
   if (v.isBool()) return v.boolean();
   if (v.isNum()) return v.num() != 0;
   return v.isStr() ? !v.str().empty() : (v.isArr() || v.isObj());
 }
-std::string panText(double p) {
-  int v = (int)std::lround(p * 100);
-  if (v == 0) return "C";
-  return (v < 0 ? "L" : "R") + std::to_string(std::abs(v));
+std::string str(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+std::string decimals(double v, int n) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.*f", n, std::fabs(v) < 0.5 * std::pow(10, -n) ? 0.0 : v);
+  return b;
 }
+float bassPos(double hz) { return (float)std::clamp(std::log(hz / kBassLo) / std::log(kBassHi / kBassLo), 0.0, 1.0); }
+double bassAt(double pos) { return std::clamp(std::round(kBassLo * std::pow(kBassHi / kBassLo, pos) / 5) * 5, 50.0, 500.0); }
+
+// one line that is typed over a number or the name: Enter or a click elsewhere takes it, Escape leaves the old one
+class LineField : public TextField {
+ public:
+  using TextField::TextField;
+  std::function<void(const std::string&)> done;
+  void open(const std::string& t, std::function<void(const std::string&)> d) {
+    done = std::move(d);
+    setValue(t);
+    setHidden(false);
+    fHad = fEnd = false;
+    focus();
+    selectAll();
+  }
+  void end(bool keep) {
+    if (hidden()) return;
+    auto d = std::move(done);
+    done = nullptr;
+    const std::string v = value();
+    setHidden(true);
+    if (keep && d) d(v);
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.down && (e.key == Key::Escape || e.key == Key::Enter)) { end(e.key == Key::Enter); return true; }
+    return TextField::key(e);
+  }
+  void focusChanged() override {
+    TextField::focusChanged();
+    if (focused()) fHad = true;
+    else if (fHad) { fEnd = true; wakeAt(now()); }  // (not in the middle of a change of focus)
+  }
+  void wake(double t) override {
+    TextField::wake(t);
+    if (std::exchange(fEnd, false)) end(true);
+  }
+
+ private:
+  bool fHad = false, fEnd = false;
+};
 }  // namespace
 
+// ------------------------------------------------------------------------------------------------ the Fan
+
+StereoFan::Place StereoFan::place(double pan, double width) {
+  const float half = (float)std::clamp(width / 200, 0.0, 1.0), in = std::min(half, 0.5f), at = (float)std::clamp(pan, -1.0, 1.0) * (1 - in);
+  return {at, half, in, std::clamp(at - half, -1.f, 1.f), std::clamp(at + half, -1.f, 1.f)};
+}
+float StereoFan::radius() const { return std::max(8.f, std::min(bounds().height() - 6, bounds().width() / 2 - 4)); }
+SkPoint StereoFan::foot() const {
+  const SkRect b = bounds();
+  return {b.centerX(), b.bottom() - 1.5f - std::max(0.f, (b.height() - 6 - radius()) / 2)};
+}
+SkPoint StereoFan::spot(float u, float share) const {
+  const float a = (u - 1) * 1.5707963f, r = radius() * share;
+  return {foot().x() + std::cos(a) * r, foot().y() + std::sin(a) * r};
+}
+
+// Left and right as two sounds of these levels, this much alike: how loud the two together are towards u. A place u lies
+// between the speakers (-1 only left, 0 the middle, 1 only right), so a mono sound is one line and an unlike pair is round.
+float StereoFan::reach(float u) const {
+  const float top = std::max(fSeen[0], fSeen[1]);
+  if (top <= 0) return 0;
+  const float a = std::max(0.02f, fSeen[0] / top), b = std::max(0.02f, fSeen[1] / top), k = std::clamp(fSeen[2], -0.98f, 0.985f);
+  const float t = (u + 1) * 0.78539816f, l = std::cos(t) / a, r = std::sin(t) / b;
+  return std::sqrt((1 - k * k) / std::max(1e-6f, l * l - 2 * k * l * r + r * r));
+}
+float StereoFan::spread() const {
+  float top = 0;
+  int n = 0;
+  for (int i = 0; i <= 40; ++i) top = std::max(top, reach(i / 20.f - 1));
+  for (int i = 0; i <= 40; ++i) n += reach(i / 20.f - 1) > top * 0.5f;
+  return n / 41.f;
+}
+
+void StereoFan::heard(float l, float r, float alike) {
+  fPend[0] = l; fPend[1] = r; fPend[2] = alike;
+  fNew = true;
+  step(now());
+}
+void StereoFan::wake(double t) { step(t); }
+void StereoFan::step(double t) {
+  Window* w = window();
+  if (!fNew || hidden() || !w) return;
+  if (!w->beat(t) || (t - fLast < 1 / 31.0 && t >= fLast)) { wakeAt(w->nextBeat()); return; }
+  fLast = t;
+  fNew = false;
+  const float top = std::max(fPend[0], fPend[1]);
+  const float loud = top <= 0.001f ? 0 : std::min(1.f, 1.25f * std::pow(stripFaderPos(top), 0.7f));
+  const float was[4] = {fSeen[0], fSeen[1], fSeen[2], fLoud};
+  if (loud > 0) {  // how alike the two are moves calmly, or the shape would flicker
+    fSeen[0] = fPend[0] / top;
+    fSeen[1] = fPend[1] / top;
+    fSeen[2] = fLoud <= 0 ? fPend[2] : fSeen[2] + (fPend[2] - fSeen[2]) * 0.35f;
+  }
+  fLoud = loud;
+  if (std::fabs(was[3] - fLoud) > 0.004f || (loud > 0 && (std::fabs(was[0] - fSeen[0]) > 0.01f || std::fabs(was[1] - fSeen[1]) > 0.01f || std::fabs(was[2] - fSeen[2]) > 0.005f)))
+    invalidate();
+}
+
+void StereoFan::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const SkRect b = bounds();
+  Lit lit(this, c, x);
+  lit.ready();
+  c->drawRRect(cornered(b, 3), fill(th.well));
+  lit.screen(b, 2);
+  const bool split = fS->fSplit;
+  if (!split) {
+    const SkPoint f = foot();
+    const float R = radius();
+    const Place g = place(fS->pan(), fS->widthPct());
+    const SkRect arc = SkRect::MakeLTRB(f.x() - R, f.y() - R, f.x() + R, f.y() + R);
+    const SkColor col = fS->fIndex >= 0 ? th.trackCol(fS->fColor) : th.dis, line = mix(th.ink, th.well, 0.2f);
+    auto wedge = [&](float l, float r, SkColor k) {
+      SkPath p;
+      p.moveTo(f);
+      p.arcTo(arc, (l + 1) * 90 - 180, (r - l) * 90, false);
+      p.close();
+      c->drawPath(p, fill(k));
+    };
+    for (float s : {1.f, 0.62f}) {
+      SkPath p;
+      p.addArc(SkRect::MakeLTRB(f.x() - R * s, f.y() - R * s, f.x() + R * s, f.y() + R * s), 180, 180);
+      c->drawPath(p, stroke(line, 1));
+    }
+    bar(c, f.x() - R, f.y(), 2 * R, 1, line);
+    for (float u : {-0.5f, 0.f, 0.5f}) c->drawLine(spot(u, 1 - 3 / R), spot(u), stroke(th.lab, 1));
+    if (g.half > 0.012f) {
+      if (g.half > 0.5f) wedge(g.l, g.r, mix(th.warn, th.well, 0.34f));
+      wedge(std::clamp(g.at - g.in, -1.f, 1.f), std::clamp(g.at + g.in, -1.f, 1.f), mix(col, th.well, 0.3f));
+    }
+    if (fLoud > 0 && !fS->fCovered) {  // the sound itself
+      constexpr int n = 56;
+      float r[n + 1], top = 0;
+      for (int i = 0; i <= n; ++i) top = std::max(top, r[i] = reach(2.f * i / n - 1));
+      SkPath p;
+      p.moveTo(f);
+      for (int i = 0; i <= n; ++i) p.lineTo(spot(2.f * i / n - 1, top > 0 ? r[i] / top * fLoud * 0.97f : 0));
+      p.close();
+      c->drawPath(p, fill(col));
+    }
+    const bool grip = fS->hot(TrackStrip::Width);
+    SkPaint edge = stroke(th.ink, grip ? 2.2f : 1.5f);
+    edge.setStrokeCap(SkPaint::kRound_Cap);
+    for (float u : {g.l, g.r}) c->drawLine(spot(u, 0.62f), spot(u), edge);
+    c->drawCircle(spot(g.at), fS->hot(TrackStrip::Pan) ? 3.4f : 2.7f, fill(th.ink));
+  }
+  // its two numbers, in the corners the half circle leaves free
+  auto read = [&](const char* name, const std::string& n, const char* u, bool lit_, int align) {
+    const float px = align == kLeft ? 4 : b.right() - 4;
+    txt(c, x, name, px, 7, 9, lit_ ? th.ink : th.lab, align);
+    value(c, x, n, u, px, 17, 9.5f, align, th.ink);
+  };
+  if (!split) read("Pan", fS->textOf(TrackStrip::Pan), "", fS->hot(TrackStrip::Pan), kLeft);
+  else txt(c, x, "Split pan", 4, 8, 9, th.lab);
+  read("Width", fS->textOf(TrackStrip::Width), "%", fS->hot(TrackStrip::Width), kRight);
+  if (split && fS->screen) SplitPan::draw(c, x, fS->splitBox().makeOffset(-frame().left(), -frame().top()), fS->fSides = SplitPan::of(*fS->screen, fS->fIndex), fS->fSplitHand.held(fS->fIndex));
+}
+
+// ------------------------------------------------------------------------------------------------ the panel
+
 TrackStrip::TrackStrip() {
-  width(kW).height(kH);
+  width(kWide).height(kHigh);
   card = 12;
   coversMeters = false;
-  fMeter = add<MeterView>(MeterView::StereoBar, 7, kFaderBot - kFaderTop);
-  YGNodeStyleSetPositionType(fMeter->node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(fMeter->node(), YGEdgeLeft, 30);
-  YGNodeStyleSetPosition(fMeter->node(), YGEdgeTop, kFaderTop);
+  paintsOverMeters = true;  // the fader's line lies across the level
+  fMeter = add<MeterView>(MeterView::StereoBar, 20, 100);
+  fMeter->bare = true;
+  fMeter->setLook(9.5f, 0, 0, MeterView::Column);
+  fRed = add<MeterView>(MeterView::Reduction, 3, 100);
+  fRed->bare = true;
+  fRed->setHidden(true);
+  fFan = add<StereoFan>(this);
+  auto* f = add<LineField>("", "Number", 60);
+  YGNodeStyleSetMinHeight(f->node(), 0);
+  f->setHidden(true);
+  fField = f;
+  place();
+}
+
+// Where everything stands. The rows of the right half have fixed heights; the stereo picture takes what is left, and a
+// panel with more rows (an audio track has an input) shows one send instead of two.
+void TrackStrip::place() {
+  for (SkRect& r : fR) r = SkRect::MakeEmpty();
+  fLoudBox = SkRect::MakeEmpty();
+  const float W = fSlim ? kSlim : kWide, foot = kHigh - kPad;
+  const bool live = fIndex >= 0, ret = fKind == "return", group = fKind == "group", audio = fKind == "audio";
+  if (fSlim) {
+    fR[Slim] = SkRect::MakeLTRB(kPad, kPad, W - kPad, kPad + 20);
+    if (!fMaster) {
+      const float w = (W - 2 * kPad - 3) / 2;
+      fR[Mute] = SkRect::MakeXYWH(kPad, foot - 18, w, 18);
+      fR[Solo] = SkRect::MakeXYWH(kPad + w + 3, foot - 18, w, 18);
+    }
+  } else {
+    const bool out = live && !fMaster;
+    const float end = W - kPad - (out ? 64 : 0);
+    fR[Slim] = SkRect::MakeXYWH(end - 16, kPad, 16, 20);
+    fR[Name] = SkRect::MakeLTRB(kPad, kPad, end - 18, kPad + 20);
+    if (out) fR[Out] = SkRect::MakeXYWH(W - kPad - 60, kPad, 60, 20);
+  }
+  // the level: its scale, the two bars, the orange bar; the fader's line reaches a little over them
+  const float x = fSlim ? 5 : kPad, top = 37, bot = foot - (fSlim && !fMaster ? 22 : 0) - 17;
+  fLevel = SkRect::MakeLTRB(x + 15, top, x + 35, bot);
+  fR[Fader] = SkRect::MakeLTRB(x, top - 4, x + (fSlim ? 42 : 46), bot + 3);
+  fR[Readout] = SkRect::MakeLTRB(x + 1, bot + 3, x + (fSlim ? 41 : 45), bot + 17);
+  fMeter->placeNow(fLevel);
+  fRed->placeNow(SkRect::MakeXYWH(x + (fSlim ? 38 : 43), top, 3, bot - top));
+
+  SkRect fan = SkRect::MakeEmpty();
+  if (!fSlim && fMaster) {
+    const float l = kPad + 56, r = W - kPad;
+    fLoudBox = SkRect::MakeLTRB(l, 35, r, 90);
+    fR[Loud] = fLoudBox;
+    fR[BassMono] = SkRect::MakeLTRB(l, 112, r, 112 + kFanLine);
+    const float w = std::floor((r - l - 8) / 3);
+    for (int i = 0; i < 3; ++i) fR[CheckMono + i] = SkRect::MakeXYWH(l + i * (w + 4), foot - 20, w, 20);
+  } else if (!fSlim) {
+    enum { Keys, Picture, From, Trim, Sends, Compare };
+    struct Row { int what; float h, least; };
+    const int n = sends();
+    std::vector<Row> rows = {{Keys, 19, 19}, {Picture, 62, 55}};
+    if (audio) rows.push_back({From, 16, 16});
+    rows.push_back({Trim, 17, 17});
+    if (live && !ret) rows.push_back({Sends, n == 2 ? 35.f : 16.f, 16});
+    rows.push_back({Compare, 20, 20});
+    const float room = foot - 33;
+    auto over = [&] { float h = kGap * (rows.size() - 1) - room; for (const Row& q : rows) h += q.h; return h; };
+    rows[1].h = std::max(rows[1].least, rows[1].h - std::max(0.f, over()));
+    if (over() > 0) for (Row& q : rows) if (q.what == Sends) q.h = q.least;
+    if (over() < 0) rows[1].h = std::min(96.f, rows[1].h - over());
+    const float gap = kGap + std::max(0.f, -over()) / (rows.size() - 1);
+    const float l = kPad + 54, r = W - kPad, w = r - l;
+    float y = 33;
+    for (const Row& q : rows) {
+      const SkRect at = SkRect::MakeLTRB(l, std::round(y), r, std::round(y + q.h));
+      if (q.what == Keys) {
+        std::vector<Part> ps = {Mute, Solo};
+        if (!group && !ret) ps.push_back(Rec);
+        if (audio) ps.push_back(Listen);
+        const float one = (w - 4 * (ps.size() - 1)) / ps.size();
+        for (size_t i = 0; i < ps.size(); ++i) fR[ps[i]] = SkRect::MakeXYWH(l + i * (one + 4), at.top(), one, at.height());
+      } else if (q.what == Picture) {
+        fan = SkRect::MakeLTRB(l, at.top(), r, at.bottom() - kFanLine - 3);
+        fR[Pan] = fan;
+        fR[Width] = SkRect::MakeXYWH(r - 34, at.top(), 34, 23);
+        fR[BassMono] = SkRect::MakeLTRB(l, at.bottom() - kFanLine, r, at.bottom());
+      } else if (q.what == From) fR[Input] = at;
+      else if (q.what == Trim) {
+        fR[Gain] = SkRect::MakeLTRB(l, at.top(), r - 51, at.bottom());
+        fR[AutoGain] = SkRect::MakeLTRB(r - 48, at.top(), r - 20, at.bottom());
+        fR[Phase] = SkRect::MakeLTRB(r - 17, at.top(), r, at.bottom());
+      } else if (q.what == Sends) {
+        if (!n) fR[NewSend] = at;
+        for (int i = 0; i < n && i * 19 < at.height() - 1; ++i) {
+          fR[Send0 + i] = SkRect::MakeXYWH(l, at.top() + i * 19, w - 16, 16);
+          fR[Pre0 + i] = SkRect::MakeXYWH(r - 14, at.top() + i * 19, 14, 16);
+        }
+      } else {
+        const float one = (w - 4) / 3;
+        for (int i = 0; i < 3; ++i) fR[Dry + i] = SkRect::MakeLTRB(std::round(l + 1 + i * (one + 1)), at.top() + 1, std::round(l + 1 + i * (one + 1) + one), at.bottom() - 1);
+      }
+      y += q.h + gap;
+    }
+  }
+  fFan->setHidden(fan.isEmpty() || fCovered);
+  if (!fan.isEmpty()) fFan->placeNow(fan);
+  fMeter->setHidden(fCovered);
+  fRed->setHidden(fCovered || !fDown);
+  invalidate();
+}
+
+void TrackStrip::setSlim(bool on) {
+  if (on == fSlim) return;
+  flush();
+  static_cast<LineField*>(fField)->end(true);
+  fSlim = on;
+  fHot = None;
+  width(on ? kSlim : kWide);
+  place();
+  relayout();
+}
+void TrackStrip::setTurnsDown(bool on) {
+  if (on == fDown) return;
+  fDown = on;
+  fRed->setHidden(!on || fCovered);
+  invalidate();
+}
+void TrackStrip::setCovered(bool on) {
+  if (on == fCovered) return;
+  fCovered = on;
+  place();
+}
+void TrackStrip::setReduction(float dB) { if (!fRed->hidden()) fRed->setLevel(std::sqrt(std::clamp(dB / 24, 0.f, 1.f))); }
+
+void TrackStrip::setLoudness(float lufs, float target, float range) {
+  if (std::fabs(lufs - fLufs) < 0.05f && target == fTarget && std::fabs(range - fRange) < 0.05f) return;
+  fLufs = lufs; fTarget = target; fRange = range;
+  if (!fLoudBox.isEmpty()) invalidate(fLoudBox);
+}
+
+double TrackStrip::send(int row) const {
+  if (row < 0 || row >= (int)fSends.size()) return 0;
+  const SendRow& s = fSends[(size_t)row];
+  return s.live >= 0 ? s.live : s.now;
 }
 
 void TrackStrip::follow() {
-  if (fIndex < 0 || !autoNow) return;
-  const auto [v, p] = autoNow(fVol, fPan);
-  if (std::fabs(stripFaderPos(v) - stripFaderPos(fNowVol)) > 0.002) { fNowVol = v; invalidate(rect(Fader)); invalidate(rect(Readout)); }
-  if (fSplit && screen) {
-    const ui::SplitPan::Sides s = ui::SplitPan::of(*screen, fIndex);
-    if (std::fabs(s.l - fSides.l) > .01 || std::fabs(s.r - fSides.r) > .01) { fNowPan = p; invalidate(rect(Pan)); }
-  } else if (std::fabs(p - fNowPan) > 0.01) { fNowPan = p; invalidate(rect(Pan)); }
+  if (fIndex < 0) return;
+  if (autoNow) {
+    const auto [v, p] = autoNow(fVol, fPan);
+    if (std::fabs(stripFaderPos(v) - stripFaderPos(fNowVol)) > 0.002) { fNowVol = v; invalidate(rect(Fader)); invalidate(rect(Readout)); }
+    if (fSplit && screen) {
+      const SplitPan::Sides s = SplitPan::of(*screen, fIndex);
+      if (std::fabs(s.l - fSides.l) > .01 || std::fabs(s.r - fSides.r) > .01) { fNowPan = p; fFan->invalidate(); }
+    } else if (std::fabs(p - fNowPan) > 0.01) { fNowPan = p; fFan->invalidate(); }
+  }
+  if (knobAt)
+    for (int i = 0; i < sends(); ++i) {
+      if (moving((Part)(Send0 + i)) != 1) continue;
+      SendRow& s = fSends[(size_t)i];
+      const double v = knobAt(pidOf((Part)(Send0 + i)));
+      if (v >= 0 && std::fabs(v - s.now) > 0.005) { s.now = v; invalidate(rect((Part)(Send0 + i))); }
+    }
+}
+void TrackStrip::askMoves() {
+  int i = 0;
+  for (Part p : {Fader, Pan, Send0, Send1}) fMoves[i++] = moves && !fMaster && shows(p) ? moves(pidOf(p)) : 0;
+}
+void TrackStrip::movesChanged() {
+  int was[4];
+  std::copy(fMoves, fMoves + 4, was);
+  askMoves();
+  if (!std::equal(was, was + 4, fMoves)) invalidate();
 }
 
-void TrackStrip::setTrack(const fm::Value& t, int index) {
+void TrackStrip::heard(float l, float r, float average, float alike) {
+  const float top = std::max(l, r), av = std::min(average < 0 ? fAverage : average, top);  // (not measured: it is only falling)
+  fAverage = av;
+  fMeter->setAverage(stripFaderPos(top > 0 ? av * l / top : 0), stripFaderPos(top > 0 ? av * r / top : 0));
+  fMeter->setLevel(stripFaderPos(l), stripFaderPos(r));
+  fFan->heard(l, r, alike);
+  if (fAuto.on) autoGain(l, r, average);
+  // The level throws its light on what stands beside it. It moves in steps, 15 times a second at most, and not at all in the
+  // lightest look: every step draws the left half again.
+  const int lamp = fCovered || LightEngine::power <= 0 ? -1 : (int)(stripFaderPos(top) * fLevel.height() / kLampStep);
+  const double t = now();
+  if (lamp != fLamp && (top <= 0 || t - fLampAt > 1 / 15.5 || t < fLampAt)) {
+    fLamp = lamp;
+    fLampAt = t;
+    if (!fSlim) invalidate(SkRect::MakeLTRB(0, 0, 100, kHigh));
+  }
+}
+
+// ---- Auto gain: hears three seconds of the track, then sets Gain once. It asks for an average of -18 dB, where most
+// devices are made to work, and keeps the loudest peak at -6 dB. The level is measured behind the fader, so the fader is
+// taken out of it.
+void TrackStrip::autoGain(float l, float r, float average) {
+  const double f = vol(), t = now(), dt = fAuto.last < 0 ? 0 : std::clamp(t - fAuto.last, 0.0, 0.1);
+  fAuto.last = t;
+  const float top = std::max(l, r);
+  if (f < 1e-3 || average < 0 || top < 0.0032f) return;  // nothing to hear (below -50 dB)
+  fAuto.secs += dt;
+  fAuto.sum += (average / f) * (average / f);
+  ++fAuto.n;
+  fAuto.peak = std::max(fAuto.peak, (float)(top / f));
+  if (!rect(AutoGain).isEmpty()) invalidate(rect(AutoGain));
+  if (fAuto.secs < kListen) return;
+  const double av = 10 * std::log10(fAuto.sum / fAuto.n), pk = 20 * std::log10(fAuto.peak);
+  const double to = std::clamp(std::round((fTrim + std::min(kAimAverage - av, kAimPeak - pk)) * 10) / 10, -24.0, 24.0);
+  fAuto = {};
+  invalidate();
+  if (std::fabs(to - fTrim) < 0.1) { if (say) say("Auto gain: the level is already right"); return; }
+  const std::string was = decimals(fTrim, 1);
+  fTrim = to;
+  if (onKey) onKey("trim", fm::Value::num(to));
+  if (say) say("Auto gain: from " + was + " to " + decimals(to, 1) + " dB");
+}
+
+void TrackStrip::setTrack(const fm::Value& t, int index, const fm::Value& tracks) {
+  const std::string id = index >= 0 ? str(t.get("id")) : "";
+  if (id != fId || index < 0) {  // another track: what was in the hand, listened to or typed belongs to the old one
+    static_cast<LineField*>(fField)->end(false);
+    fAuto = {};
+    fShown.clear();
+    fDrag = fLate = None;
+  }
   fIndex = index;
-  fMaster = index >= 0 && t.get("kind").str() == "master";
+  fId = id;
+  fKind = index >= 0 ? str(t.get("kind")) : "";
+  fMaster = fKind == "master";
   if (index < 0 || !t.isObj()) {
     fName = "No track";
-    fHasFx = false;
-    invalidate();
+    fSends.clear();
+    fHasFx = fMute = fSolo = fPhase = fBassMono = fSplit = false;
+    place();
     return;
   }
   auto num = [&](const char* k, double d) { fm::Value v = t.get(k); return v.isNum() ? v.num() : d; };
-  fName = std::string(t.get("name").str());
+  fName = str(t.get("name"));
   if (fName.empty()) fName = "Track " + std::to_string(index + 1);
-  fColor = song::parseColor(t.get("color").str(), 0xff7a8bff);
+  fColor = fMaster ? 0 : song::parseColor(t.get("color").str(), pageTheme().accent);
   fVol = num("vol", 0.8);
   fPan = num("pan", 0);
   std::tie(fNowVol, fNowPan) = autoNow ? autoNow(fVol, fPan) : std::pair{fVol, fPan};
@@ -134,199 +523,83 @@ void TrackStrip::setTrack(const fm::Value& t, int index) {
   const fm::Value bm = t.get("bmono");
   fBassMono = bm.isObj() && tru(bm.get("on"));
   fBassHz = bm.isObj() && bm.get("f").isNum() ? bm.get("f").num() : 120;
-  fB = t.get("fxAB").isObj() && std::string(t.get("fxAB").get("cur").str()) == "b";
-  fm::Value F = t.get("fx");
-  fHasFx = F.size() > 0;
+  fB = t.get("fxAB").isObj() && str(t.get("fxAB").get("cur")) == "b";
+  fHasFx = t.get("fx").size() > 0;
   fFxOn = !tru(t.get("fxByp"));
-  if (fDrag == None) { fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = -1; }
-  invalidate();
+
+  // where it goes, and the returns it can send to: the ones it uses first, then the song's others
+  const std::string out = str(t.get("out")), into = out == "master" ? "" : !out.empty() ? out : str(t.get("grp"));
+  fOut = "Master";
+  fOutColor = 0;
+  std::vector<SendRow> old = std::move(fSends);
+  fSends.clear();
+  const fm::Value S = t.get("sends"), P = t.get("sendPre");
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    const fm::Value o = tracks.at(i);
+    const std::string oid = str(o.get("id"));
+    if (!into.empty() && oid == into) { fOut = str(o.get("name")); fOutColor = song::parseColor(o.get("color").str(), 0); }
+    if (str(o.get("kind")) != "return" || fKind == "return" || fMaster) continue;
+    SendRow s;
+    s.id = oid;
+    s.name = str(o.get("name"));
+    s.color = song::parseColor(o.get("color").str(), pageTheme().accent);
+    s.level = s.now = S.isObj() && S.get(oid).isNum() ? std::clamp(S.get(oid).num(), 0.0, 1.0) : 0;
+    if (P.isObj()) s.pre = tru(P.get(oid));
+    else for (size_t k = 0; k < P.size(); ++k) s.pre |= str(P.at(k)) == oid;
+    if (fDrag == Send0 || fDrag == Send1) for (const SendRow& q : old) if (q.id == oid) s.live = q.live;
+    fSends.push_back(std::move(s));
+  }
+  if (fDrag == Send0 || fDrag == Send1) {  // the row in the hand stays where it is
+    std::stable_sort(fSends.begin(), fSends.end(), [&](const SendRow& a, const SendRow& b) {
+      auto at = [&](const SendRow& s) { for (size_t i = 0; i < old.size(); ++i) if (old[i].id == s.id) return i; return old.size(); };
+      return at(a) < at(b);
+    });
+  } else {
+    std::stable_sort(fSends.begin(), fSends.end(), [](const SendRow& a, const SendRow& b) { return (a.level > 0) > (b.level > 0); });
+    for (size_t i = 1; i < fSends.size(); ++i)
+      if (fSends[i].id == fShown) { std::rotate(fSends.begin(), fSends.begin() + (long)i, fSends.begin() + (long)i + 1); break; }
+  }
+  if (knobAt) for (int i = 0; i < sends(); ++i) if (const double v = knobAt(pidOf((Part)(Send0 + i))); v >= 0) fSends[(size_t)i].now = v;
+
+  if (fDrag == None && fLate == None) { fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = fLiveBass = -1; }
+  fMeter->setColumn(fMaster ? pageTheme().lab : pageTheme().trackCol(fColor), 0, stripFaderPos(1));
+  place();
+  askMoves();
+  fFan->invalidate();
 }
 
-SkRect TrackStrip::rect(Part p) const {
-  const float L = 48, R = kW - 8, W = R - L;
+// ------------------------------------------------------------------------------------------------ values
+
+std::string TrackStrip::pidOf(Part p) const {
+  if (fMaster) return p == Fader || p == Readout ? "ms" : "";
   switch (p) {
-    case Name: return SkRect::MakeLTRB(8, 8, 114, 30);
-    case Gain: return SkRect::MakeLTRB(118, 9, R, 29);
-    case Fader: return SkRect::MakeLTRB(8, kFaderTop - 6, 44, kFaderBot + 6);
-    case Pan: return SkRect::MakeLTRB(L, 36, R, 54);
-    case Width: return SkRect::MakeLTRB(L, 58, R, 86);
-    case Readout: return SkRect::MakeLTRB(L, 90, R, 110);
-    case Mute: case Solo: case Rec: case Phase: {
-      float w = (W - 3 * 5) / 4;
-      int i = p - Mute;
-      return SkRect::MakeXYWH(L + i * (w + 5), 115, w, 17);
-    }
-    case Mono: return SkRect::MakeXYWH(L, 136, 70, 17);
-    case BassMono: return SkRect::MakeLTRB(L, 156, R, 170);
-    case FxOn: return SkRect::MakeLTRB(L, 174, R, 191);
-    case A: return SkRect::MakeXYWH(L, 195, 44, 15);
-    case B: return SkRect::MakeXYWH(L + 46, 195, 44, 15);
-    case AtoB: return SkRect::MakeLTRB(L + 92, 195, R, 210);
-    default: return SkRect::MakeEmpty();
+    case Fader: case Readout: return "t:" + fId + ":vol";
+    case Pan: return "t:" + fId + ":pan";
+    case Send0: case Send1: return sendOf(p) < (int)fSends.size() ? "t:" + fId + ":sd-" + fSends[(size_t)sendOf(p)].id : "";
+    default: return "";
   }
 }
-
-TrackStrip::Part TrackStrip::partAt(SkPoint p) const {
-  for (int i = 0; i < kParts; ++i)
-    if (shows((Part)i) && rect((Part)i).contains(p.x(), p.y())) return (Part)i;
-  return None;
+bool TrackStrip::isValue(Part p) const {
+  return p == Fader || p == Readout || p == Pan || p == Width || p == BassMono || p == Gain || p == Send0 || p == Send1;
 }
-
-void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
-  SkRect b = bounds();
-  const float rad = cardCorner(12);
-  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
-  c->drawRRect(rr, fill(cardBody(pageC(0xff1a1c22))));
-  // the track colour along the top edge (follows the rounding); the flat look has no coloured strips on panels, the dot
-  // beside the name carries the colour
-  if (!x.th.flat) {
-    c->save();
-    c->clipRRect(rr, true);
-    c->drawRect(SkRect::MakeXYWH(0, 0, b.width(), 2.5f), fill(fIndex >= 0 ? fColor : x.th.dis));
-    c->restore();
+double TrackStrip::valueOf(Part p) const {
+  switch (p) {
+    case Fader: case Readout: return stripFaderPos(vol());
+    case Pan: return pan();
+    case Width: return widthPct();
+    case Gain: return trim();
+    case BassMono: return bassOn() ? bassPos(bassHz()) : 0;
+    case Send0: case Send1: return send(sendOf(p));
+    default: return 0;
   }
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(pageC(0x16ffffff)), 1));
-  if (ui::mixHidden()) {  // the Mixer's Blind test: volume, pan, mute and solo would say which mix is on (mixer/blind.h)
-    Lit(this, c, x).ready();
-    txt(c, x, fName, 24, 19.5f, 13, pageC(0xffe6e8ee), true, 0, rect(Name).right() - 26);
-    txt(c, x, "Blind test", 6, b.centerY() - 8, 12, pageC(0xffe6e8ee), true, 1, b.width() - 12);
-    txt(c, x, "covered", 6, b.centerY() + 8, 11, x.th.lab, false, 1, b.width() - 12);
-    return;
-  }
-  const bool live = fIndex >= 0;
-  auto hot = [&](Part p) { return fHot == p || fDrag == p; };
-  Lit lit(this, c, x);
-  if (fMute) lit.lamp(rect(Mute), 0xffd9a52b);
-  if (fSolo) lit.lamp(rect(Solo), 0xff3b9be0);
-  const bool arm = !fMaster && armed && armed();  // the lamp and the face read the same state
-  if (arm) lit.lamp(rect(Rec), kRecLit);
-  if (fPhase) lit.lamp(rect(Phase), x.th.onTop);
-  if (!fMaster && widthPct() < 0.5) lit.lamp(rect(Mono), x.th.onTop);
-  if (fBassMono) lit.lamp(rect(BassMono), x.th.onTop);
-  if (live && !fMaster) lit.lamp(rect(fB ? B : A), x.th.onTop);  // the chain that plays
-  lit.ready();
-  lit.halo(b);
-  // name + dot
-  c->drawCircle(14, 19.5f, 4.5f, fill(live ? x.th.trackCol(fColor) : x.th.dis));
-  txt(c, x, fName, 24, 19.5f, 13, hot(Name) ? pageC(SK_ColorWHITE) : pageC(0xffe6e8ee), true, 0, rect(Name).right() - 26);
-  char buf[32];
-  // Gain (trim)
-  if (!fMaster) {
-  SkRect g = rect(Gain);
-  well(c, g);
-  lit.screen(g, 5);
-  txt(c, x, "Gain", g.left() + 5, g.centerY(), 11, x.th.lab);
-  c->drawRect(SkRect::MakeXYWH(g.left() + 32, g.top() + 3, 2, g.height() - 6), fill(pageC(0xffdcdee6)));
-  std::snprintf(buf, sizeof buf, "%.1f", std::fabs(trim()) < 0.05 ? 0.0 : trim());
-  numUnit(c, x, buf, "dB", g.left() + 36, g.right() - 4, g.centerY(), 11, pageC(0xffeef0f4), false);
-  }
-  // fader: travel line in the track colour, ticks, the cap
-  float fx = 20;
-  const float cy = kFaderBot - stripFaderPos(vol()) * (kFaderBot - kFaderTop);
-  if (x.th.flat) {  // a groove, the track's colour up to where the fader stands
-    c->drawRect(SkRect::MakeLTRB(fx - 2.5f, kFaderTop, fx + 2.5f, kFaderBot), fill(x.th.display));
-    c->drawRect(SkRect::MakeLTRB(fx - 1.5f, cy, fx + 1.5f, kFaderBot), fill(live ? x.th.trackCol(fColor) : x.th.dis));
-  } else {
-    c->drawRRect(cornered(SkRect::MakeLTRB(fx - 1.5f, kFaderTop, fx + 1.5f, kFaderBot), 1.5f), fill(withAlpha(live ? fColor : x.th.dis, 0.85f)));
-  }
-  for (double db : {6.0, 0.0, -6.0, -12.0, -24.0, -48.0}) {
-    float y = kFaderBot - stripFaderPos(std::pow(10, db / 20)) * (kFaderBot - kFaderTop);
-    c->drawRect(SkRect::MakeXYWH(db == 0 ? fx - 8 : fx + 4, y, db == 0 ? 16 : 3, 1), fill(withAlpha(x.th.ink, db == 0 ? 0.55f : 0.3f)));
-  }
-  c->drawRect(SkRect::MakeLTRB(29, kFaderTop, 38, kFaderBot), fill(x.th.light ? x.th.display : pageC(kWell)));  // the meter's well
-  SkRect cap = SkRect::MakeXYWH(fx - 9, cy - 5, 18, 10);
-  if (x.th.flat) {
-    c->drawRRect(cornered(SkRect::MakeXYWH(fx - 9, cy - 2, 18, 4), 2), fill(live ? hot(Fader) ? SK_ColorWHITE : x.th.ink : x.th.dis));
-  } else {
-    c->drawRRect(cornered(cap, 3), fill(live ? mix(fColor, pageC(SK_ColorWHITE), 0.85f) : x.th.dis));
-    c->drawRRect(cornered(cap, 3), stroke(withAlpha(SK_ColorBLACK, 0.5f), 1));
-    c->drawRect(SkRect::MakeXYWH(cap.left() + 3, cy - 1, cap.width() - 6, 2), fill(pageC(SK_ColorWHITE)));
-  }
-  if (!fMaster) {
-  // Pan
-  SkRect pn = rect(Pan);
-  well(c, pn, 3);
-  if (fSplit && screen) {
-    txt(c, x, "Pan", pn.left() + 6, pn.centerY(), 12, x.th.flat ? x.th.ink : x.th.lab);
-    ui::SplitPan::draw(c, x, splitBox(), fSides = ui::SplitPan::of(*screen, fIndex), fSplitHand.held(fIndex));
-  } else {
-  float mid = pn.centerX() + (x.th.flat ? 0 : 10);
-  if (x.th.flat) valueFill(c, x, pn, 0.5f, 0.5f + (float)pan() * 0.5f);
-  txt(c, x, "Pan", pn.left() + 6, pn.centerY(), 12, x.th.flat ? x.th.ink : x.th.lab);
-  if (x.th.flat) c->drawRect(SkRect::MakeXYWH(mid - 0.5f, pn.top(), 1, pn.height()), fill(x.th.mut));
-  else c->drawRect(SkRect::MakeXYWH(mid - 1, pn.top() + 3, 2, pn.height() - 6), fill(withAlpha(x.th.ink, 0.6f)));
-  if (!x.th.flat && std::fabs(pan()) > 0.005) {
-    float half = (pn.right() - 6 - mid);
-    float px = mid + (float)pan() * half;
-    c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pn.bottom() - 4, std::max(mid, px), pn.bottom() - 2), fill(x.th.accent));
-  }
-  txt(c, x, panText(pan()), pn.left(), pn.centerY(), 12, pageC(0xffeef0f4), true, 2, pn.width() - 8);
-  }
-  // Width: label + value, then the four-part bar with its fill
-  SkRect wd = rect(Width);
-  txt(c, x, "Width", wd.left(), wd.top() + 6, 12, x.th.lab);
-  std::snprintf(buf, sizeof buf, "%d%%", (int)std::lround(widthPct()));
-  txt(c, x, buf, wd.left(), wd.top() + 6, 12, pageC(0xffeef0f4), true, 2, wd.width());
-  SkRect wb = SkRect::MakeLTRB(wd.left(), wd.top() + 14, wd.right(), wd.bottom());
-  well(c, wb, 2);
-  lit.screen(wb, 2);
-  float fw = (float)std::clamp(widthPct() / 200.0, 0.0, 1.0) * (wb.width() - 2);
-  if (x.th.flat) valueFill(c, x, wb, 0, (float)std::clamp(widthPct() / 200.0, 0.0, 1.0));
-  else c->drawRect(SkRect::MakeXYWH(wb.left() + 1, wb.top() + 1, fw, wb.height() - 2), fill(withAlpha(x.th.accent, 0.22f)));
-  if (x.th.flat) c->drawRect(SkRect::MakeXYWH(wb.centerX() - 0.5f, wb.top(), 1, wb.height()), fill(withAlpha(x.th.ink, 0.45f)));  // 100 %
-  else for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(wb.left() + wb.width() * i / 4, wb.top() + 2, 1.5f, wb.height() - 4), fill(withAlpha(x.th.ink, 0.45f)));
-  }
-  // volume read-out
-  SkRect ro = rect(Readout);
-  well(c, ro, 5);
-  lit.screen(ro, 5);
-  double v = vol();
-  if (x.th.flat) valueFill(c, x, ro, 0, stripFaderPos(v));
-  std::string dbs = v < 0.001 ? "-inf" : (std::snprintf(buf, sizeof buf, "%.1f", std::fabs(20 * std::log10(v)) < 0.05 ? 0.0 : 20 * std::log10(v)), buf);
-  numUnit(c, x, dbs, "dB", ro.left(), ro.right(), ro.centerY(), 14, pageC(0xffeef0f4), true);
-  if (!fMaster) {
-  // M S record phase
-  pill(lit, c, x, rect(Mute), "M", fMute, hot(Mute), !live, 0xffd9a52b);
-  pill(lit, c, x, rect(Solo), "S", fSolo, hot(Solo), !live, 0xff3b9be0);
-  {
-    SkRect r = rect(Rec);
-    pill(lit, c, x, r, "", arm, hot(Rec), !live, kRecLit);
-    c->drawCircle(r.centerX(), r.centerY(), 4, fill(live ? pageC(0xffe6e8ee) : x.th.dis));
-  }
-  pill(lit, c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);
-  pill(lit, c, x, rect(Mono), "Mono", widthPct() < 0.5, hot(Mono), !live);
-  }
-  SkRect bm = rect(BassMono);
-  if (fBassMono || hot(BassMono)) pill(lit, c, x, bm, "", fBassMono, hot(BassMono), !live);
-  txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.lab);
-  numUnit(c, x, std::to_string((int)std::lround(fBassHz)), "Hz", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.ink, false, false);
-  if (fMaster) return;
-  pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
-  // A / B: two versions of this track's devices
-  SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
-  c->drawRRect(cornered(ab, 8), fill(wellGround(0xff15161b)));
-  lit.halo(ab);
-  pill(lit, c, x, rect(A), "A", live && !fB, hot(A), !live);
-  pill(lit, c, x, rect(B), "B", live && fB, hot(B), !live);
-  txt(c, x, fB ? "B\xE2\x86\x92" "A" : "A\xE2\x86\x92" "B", rect(AtoB).left(), rect(AtoB).centerY(), 11, withAlpha(x.th.ink, !live ? 0.35f : hot(AtoB) ? 1.f : 0.8f), true, 1, rect(AtoB).width());
 }
-
-bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
-  Part pt = partAt(p);
-  if (std::fabs(e.dx) > std::fabs(e.dy) || ui::mixHidden()) return false;  // sideways moves the row of devices, the strip with it
-  if (fIndex < 0 || (pt != Fader && pt != Readout && pt != Pan)) return false;
-  float d = e.dy * (e.precise ? 0.004f : 0.04f);
-  if (pt == Pan) {
-    double v = std::clamp(fNowPan + d, -1.0, 1.0);
-    fPan = fNowPan = v;
-    if (onNum) onNum("pan", v, true);
-  } else {
-    double v = stripFaderGain(stripFaderPos(fNowVol) + d);
-    fVol = fNowVol = v;
-    if (onNum) onNum("vol", v, true);
+double TrackStrip::defaultOf(Part p) const {
+  switch (p) {
+    case Fader: case Readout: return stripFaderPos(1);
+    case Width: return 100;
+    case BassMono: return bassPos(120);
+    default: return 0;
   }
-  invalidate();
-  return true;
 }
 
 void TrackStrip::setBass(bool on, double hz) {
@@ -336,148 +609,650 @@ void TrackStrip::setBass(bool on, double hz) {
   if (onKey) onKey("bmono", b.build());
 }
 
-void TrackStrip::bassMenu() {
-  if (!window()) return;
-  std::vector<ui::MenuItem> items;
-  ui::MenuItem head;
-  head.label = "Bass mono below";
-  head.head = true;
-  items.push_back(std::move(head));
-  for (int f : {50, 80, 100, 120, 150, 200, 300, 500}) {
-    ui::MenuItem m;
-    m.label = std::to_string(f) + " Hz";
-    m.check = true;
-    m.checked = fBassMono && std::lround(fBassHz) == f;
-    m.sub = f <= 100 ? "Only the deepest bass" : f <= 150 ? "Kick and bass (usual)" : "Bass and low mids";
-    m.run = [this, f] { setBass(true, f); };
-    items.push_back(std::move(m));
-  }
-  items.push_back({"-"});
-  ui::MenuItem off;
-  off.label = "Off";
-  off.check = true;
-  off.checked = !fBassMono;
-  off.run = [this] { setBass(false, fBassHz); };
-  items.push_back(std::move(off));
-  const SkRect r = rect(BassMono), w = winRect();
-  openMenu(*window(), std::move(items), {w.left() + r.left(), w.top() + r.bottom() + 2});
-}
-
-void TrackStrip::drag(SkPoint p, bool commit) {
-  const bool fine = false;
-  switch (fDrag) {
-    case Fader: case Readout: {
-      float pos = fDrag == Fader ? (kFaderBot - p.y()) / (kFaderBot - kFaderTop)
-                                 : stripFaderPos(fStart) + (fDown.y() - p.y()) / 200.f;
-      fLiveVol = stripFaderGain(pos);
-      if (onNum) onNum("vol", fLiveVol, commit);
+void TrackStrip::setValue(Part p, double v, int phase) {
+  const bool done = phase >= 2;
+  switch (p) {
+    case Fader: case Readout:
+      fLiveVol = stripFaderGain((float)v);
+      if (done) fVol = fNowVol = fLiveVol;
+      if (onNum) onNum("vol", fLiveVol, done);
+      if (done) fLiveVol = -1;
+      invalidate(rect(Fader));
+      invalidate(rect(Readout));
       break;
-    }
-    case Pan: {
-      double v = std::clamp(fStart + (p.x() - fDown.x()) / 100.0, -1.0, 1.0);
-      if (std::fabs(v) < 0.02) v = 0;
-      fLivePan = v;
-      if (onNum) onNum("pan", v, commit);
+    case Pan:
+      fLivePan = std::clamp(v, -1.0, 1.0);
+      if (done) fPan = fNowPan = fLivePan;
+      if (onNum) onNum("pan", fLivePan, done);
+      if (done) fLivePan = -9;
+      fFan->invalidate();
       break;
-    }
-    case Gain: {
-      fLiveTrim = std::clamp(std::round((fStart + (fDown.y() - p.y()) * 0.2) * 10) / 10, -24.0, 24.0);
-      if (commit && onKey) onKey("trim", fm::Value::num(fLiveTrim));
+    case Width:  // these three are part of the track's scene in the engine: they go into the song when the turn is over
+      fLiveWidth = std::clamp(std::round(v), 0.0, 200.0);
+      if (done) { const double w = std::exchange(fLiveWidth, -1); if (w != fWidth && onKey) { fWidth = w; onKey("width", fm::Value::num(w)); } }
+      fFan->invalidate();
       break;
-    }
-    case Width: {
-      fLiveWidth = std::clamp(std::round(fStart + (p.x() - fDown.x()) * 1.5), 0.0, 200.0);
-      if (commit && onKey) onKey("width", fm::Value::num(fLiveWidth));
+    case Gain:
+      fLiveTrim = std::clamp(std::round(v * 10) / 10, -24.0, 24.0);
+      if (done) { const double g = std::exchange(fLiveTrim, -100); if (g != fTrim && onKey) { fTrim = g; onKey("trim", fm::Value::num(g)); } }
+      invalidate(rect(Gain));
+      break;
+    case BassMono:
+      fLiveBass = v <= 0.01 ? 0 : bassAt(v);
+      if (done) {
+        const double hz = std::exchange(fLiveBass, -1);
+        const bool on = hz > 0;
+        if (on != fBassMono || (on && hz != fBassHz)) { fBassMono = on; if (on) fBassHz = hz; setBass(on, fBassHz); }
+      }
+      invalidate(rect(BassMono));
+      break;
+    case Send0: case Send1: {
+      const int i = sendOf(p);
+      if (i >= (int)fSends.size()) return;
+      SendRow& s = fSends[(size_t)i];
+      s.live = std::clamp(v, 0.0, 1.0);
+      const std::string id = s.id;
+      const double to = s.live;
+      if (done) { s.level = s.now = to; s.live = -1; }
+      invalidate(rect(p));
+      if (onSend) onSend(id, to, phase);  // (the song changes: the rows may be others now)
       break;
     }
     default: break;
   }
-  (void)fine;
+}
+
+void TrackStrip::flush() {
+  if (fLate == None) return;
+  const Part p = std::exchange(fLate, None);
+  setValue(p, valueOf(p), 3);
+}
+void TrackStrip::wake(double t) {
+  if (fLate == None) return;
+  if (t >= fLateAt - 0.01) flush();
+  else wakeAt(fLateAt);
+}
+
+std::string TrackStrip::textOf(Part p) const {
+  switch (p) {
+    case Fader: case Readout: return vol() < 0.001 ? "-inf" : decimals(20 * std::log10(vol()), 1);
+    case Pan: {
+      const int v = (int)std::lround(pan() * 100);
+      return v == 0 ? "C" : (v < 0 ? "L" : "R") + std::to_string(std::abs(v));
+    }
+    case Width: return std::to_string((int)std::lround(widthPct()));
+    case Gain: return (trim() > 0.04 ? "+" : "") + decimals(trim(), 1);
+    case BassMono: return bassOn() ? std::to_string((int)std::lround(bassHz())) : "Off";
+    case Send0: case Send1: { const int v = (int)std::lround(send(sendOf(p)) * 100); return v ? std::to_string(v) : "Off"; }
+    default: return "";
+  }
+}
+
+// "-3", "-3,2 dB", "L20", "20 R", "off", "1.2 k"
+bool TrackStrip::take(Part p, const std::string& typed) {
+  std::string s;
+  for (size_t i = 0; i < typed.size(); ++i) {
+    if (typed.compare(i, 3, "\xE2\x88\x92") == 0) { s += '-'; i += 2; continue; }  // the minus sign of a text
+    if (!std::isspace((unsigned char)typed[i])) s += typed[i] == ',' ? '.' : (char)std::tolower((unsigned char)typed[i]);
+  }
+  if (s.empty()) return false;
+  const bool off = s == "off" || s == "-inf" || s == "mono";
+  const size_t at = s.find_first_of("+-.0123456789");
+  if (at == std::string::npos && !off && !(p == Pan && (s == "c" || s == "l" || s == "r"))) return false;
+  double v = at == std::string::npos ? 0 : std::strtod(s.c_str() + at, nullptr);
+  switch (p) {
+    case Fader: case Readout: v = off ? 0 : stripFaderPos(std::pow(10, v / 20)); break;
+    case Pan: {
+      const bool l = s.find('l') != std::string::npos, r = s.find('r') != std::string::npos;
+      if (at == std::string::npos && (l || r)) v = 100;
+      v = (l ? -std::fabs(v) : r ? std::fabs(v) : v) / 100;
+      break;
+    }
+    case BassMono: v = off || v <= 0 ? 0 : bassPos(s.find('k') != std::string::npos ? v * 1000 : v); break;
+    case Send0: case Send1: v = off ? 0 : v / 100; break;
+    default: if (off) v = 0;
+  }
+  setValue(p, v, 3);
+  return true;
+}
+
+// ------------------------------------------------------------------------------------------------ the mouse
+
+SkRect TrackStrip::splitBox() const {
+  const SkRect r = rect(Pan);
+  return r.isEmpty() ? r : SkRect::MakeLTRB(r.left() + 5, r.bottom() - 21, r.right() - 5, r.bottom() - 4);
+}
+
+TrackStrip::Part TrackStrip::partAt(SkPoint p) const {
+  if (!rect(Pan).isEmpty() && rect(Pan).contains(p.x(), p.y())) {
+    if (rect(Width).contains(p.x(), p.y())) return Width;
+    if (fSplit) return Pan;
+    // the two sides of the Fan: near its white lines, from the inner ring outwards
+    const StereoFan::Place g = StereoFan::place(pan(), widthPct());
+    const SkRect f = fFan->frame();
+    for (float u : {g.l, g.r}) {
+      const SkPoint a = fFan->spot(u, 0.6f) + SkPoint{f.left(), f.top()}, b = fFan->spot(u, 1.05f) + SkPoint{f.left(), f.top()};
+      const SkPoint d = b - a, q = p - a;
+      const float t = std::clamp((q.x() * d.x() + q.y() * d.y()) / std::max(1.f, d.x() * d.x() + d.y() * d.y()), 0.f, 1.f);
+      if (SkPoint::Distance(p, {a.x() + d.x() * t, a.y() + d.y() * t}) < 5.5f) return Width;
+    }
+    return Pan;
+  }
+  for (int i = 0; i < kParts; ++i)
+    if (i != Pan && i != Width && rect((Part)i).contains(p.x(), p.y())) return (Part)i;
+  return None;
+}
+
+SkRect TrackStrip::numberRect(Part p) const {
+  const SkRect r = rect(p);
+  if (r.isEmpty()) return r;
+  switch (p) {
+    case Readout: return r;
+    case Pan: return fSplit ? SkRect::MakeEmpty() : SkRect::MakeXYWH(r.left() + 2, r.top() + 1, 32, 22);
+    case Width: return r;
+    case BassMono: return SkRect::MakeLTRB(r.right() - 44, r.top(), r.right(), r.bottom());
+    case Gain: case Send0: case Send1: return SkRect::MakeLTRB(r.right() - 38, r.top(), r.right(), r.bottom());
+    default: return SkRect::MakeEmpty();
+  }
+}
+SkRect TrackStrip::dotRect(Part p) const {
+  const SkRect r = rect(p);
+  if (r.isEmpty()) return r;
+  SkPoint m;
+  if (p == Fader) m = {fLevel.left() - 7, rect(Readout).centerY() - 5};
+  else if (p == Pan) m = {r.left() + 24, r.top() + 7};
+  else if (p == Send0 || p == Send1) m = {r.right() - 3.5f, r.top() + 3.5f};
+  else return SkRect::MakeEmpty();
+  return SkRect::MakeLTRB(m.x() - 4, m.y() - 4, m.x() + 4, m.y() + 4);
+}
+TrackStrip::Part TrackStrip::dotAt(SkPoint p) const {
+  for (Part q : {Fader, Pan, Send0, Send1})
+    if (moving(q) && dotRect(q).contains(p.x(), p.y())) return q;
+  return None;
+}
+
+SkPoint TrackStrip::windowAt(SkPoint p) const {
+  const SkRect w = winRect();
+  return {w.left() + p.x() * winScale(), w.top() + p.y() * winScale()};
+}
+
+void TrackStrip::openField(const std::string& text, SkRect r, std::function<void(const std::string&)> done) {
+  fField->placeNow(r);
+  static_cast<LineField*>(fField)->open(text, std::move(done));
+}
+void TrackStrip::type(Part p) {
+  SkRect r = numberRect(p);
+  if (r.isEmpty()) return;
+  const float w = std::max(46.f, r.width()), h = 20;
+  r = SkRect::MakeXYWH(std::clamp(r.centerX() - w / 2, 2.f, bounds().width() - w - 2), std::clamp(r.centerY() - h / 2, 2.f, kHigh - h - 2), w, h);
+  openField(textOf(p), r, [this, p](const std::string& s) { take(p, s); });
+}
+void TrackStrip::rename() {
+  if (fMaster || fIndex < 0 || !onRename) return;
+  openField(fName, rect(Name), [this](const std::string& s) { if (!s.empty() && s != fName) onRename(s); });
+}
+
+void TrackStrip::hoverChanged() {
+  fHot = None;
+  if (hovered() && delay) delay();
   invalidate();
 }
 
+// the right-click menu of a value, the same for each of them: the lane and the modulators (from the dock), then the number
+void TrackStrip::menu(Part p, SkPoint at) {
+  if (!window()) return;
+  std::vector<ui::MenuItem> v;
+  if (p == Width) {
+    for (auto [label, w] : {std::pair{"Mono", 0.0}, {"As it was recorded", 100.0}, {"Wide", 150.0}}) {
+      ui::MenuItem m;
+      m.label = label;
+      m.check = true;
+      m.checked = std::lround(widthPct()) == std::lround(w);
+      m.value = std::to_string((int)w) + "%";
+      m.run = [this, w = w] { setValue(Width, w, 3); };
+      v.push_back(std::move(m));
+    }
+    v.push_back({"-"});
+  }
+  if (p == Pan && screen) {  // one place for the sound, or a left and a right one
+    v = screen->panItems(fIndex);
+    if (!v.empty()) v.push_back({"-"});
+  }
+  if (p == BassMono) {
+    ui::MenuItem head;
+    head.label = "Bass mono below";
+    head.head = true;
+    v.push_back(std::move(head));
+    for (int f : {50, 80, 100, 120, 150, 200, 300, 500}) {
+      ui::MenuItem m;
+      m.label = std::to_string(f) + " Hz";
+      m.check = true;
+      m.checked = fBassMono && std::lround(fBassHz) == f;
+      m.sub = f <= 100 ? "Only the deepest bass" : f <= 150 ? "Kick and bass (usual)" : "Bass and low mids";
+      m.run = [this, f] { fBassMono = true; fBassHz = f; setBass(true, f); };
+      v.push_back(std::move(m));
+    }
+    ui::MenuItem off;
+    off.label = "Off";
+    off.check = true;
+    off.checked = !fBassMono;
+    off.run = [this] { fBassMono = false; setBass(false, fBassHz); };
+    v.push_back({"-"});
+    v.push_back(std::move(off));
+    v.push_back({"-"});
+  }
+  if (const int i = sendOf(p); i >= 0 && i < (int)fSends.size()) {
+    const SendRow s = fSends[(size_t)i];
+    for (bool pre : {false, true}) {
+      ui::MenuItem m;
+      m.label = pre ? "Before the fader (pre)" : "After the fader (post)";
+      m.check = true;
+      m.checked = s.pre == pre;
+      m.run = [this, id = s.id, pre] { if (onSendPre) onSendPre(id, pre); };
+      v.push_back(std::move(m));
+    }
+    if (fSends.size() > (size_t)sends() || rect(Send1).isEmpty()) {  // the song's other returns, one of them can stand here
+      ui::MenuItem more{"Show another send"};
+      for (size_t k = 0; k < fSends.size(); ++k) {
+        if ((int)k == i || (k < 2 && !rect((Part)(Send0 + k)).isEmpty())) continue;
+        more.kids.push_back({fSends[k].name, [this, id = fSends[k].id] {
+          fShown = id;
+          for (size_t q = 1; q < fSends.size(); ++q) if (fSends[q].id == id) { std::rotate(fSends.begin(), fSends.begin() + (long)q, fSends.begin() + (long)q + 1); break; }
+          place();
+        }});
+      }
+      if (!more.kids.empty()) v.push_back(std::move(more));
+    }
+    if (onNewSend) v.push_back({"New return…", [this, at] { onNewSend(at); }});
+    ui::MenuItem off{"Remove send", [this, id = s.id] { if (onSendOff) onSendOff(id); }};
+    off.danger = true;
+    off.disabled = s.level <= 0;
+    v.push_back(std::move(off));
+    v.push_back({"-"});
+  }
+  if (!numberRect(p == Fader ? Readout : p).isEmpty()) v.push_back({"Type a number…", [this, p] { type(p == Fader ? Readout : p); }});
+  v.push_back({"Copy the value", [this, p] { if (window()) window()->host().setClipboardText(textOf(p)); }});
+  v.push_back({"Paste a value", [this, p] { if (window() && !take(p, window()->host().clipboardText()) && say) say("There is no number to paste"); }});
+  v.push_back({"Back to the default", [this, p] { setValue(p, defaultOf(p), 3); }});
+  if (onMenu) onMenu(pidOf(p), std::move(v), at);
+  else openMenu(*window(), std::move(v), at);
+}
+
+void TrackStrip::click(Part p, SkPoint at, uint32_t mods) {
+  switch (p) {
+    case Mute: if (onToggle) onToggle("mute"); break;
+    case Solo: if (onToggle) onToggle(mods & kPrimary ? "soloOther" : "solo"); break;
+    case Rec: if (onRecord) onRecord(mods & kPrimary); break;
+    case Listen: if (onListen) onListen(); break;
+    case Phase: if (onKey) onKey("phase", fm::Value::boolean(!fPhase)); break;
+    case AutoGain: {
+      const bool on = !fAuto.on;
+      fAuto = {};
+      fAuto.on = on;
+      invalidate();
+      break;
+    }
+    case Pre0: case Pre1: if (const int i = sendOf(p); i < (int)fSends.size() && onSendPre) onSendPre(fSends[(size_t)i].id, !fSends[(size_t)i].pre); break;
+    case Dry: if (fHasFx && onFxOn) onFxOn(); break;
+    case A: case B: {
+      const bool other = (p == B) != fB;
+      if (!fFxOn && fHasFx && onFxOn) onFxOn();  // from Dry: the effects are on again
+      if (other && onAB) onAB(p == B ? 'b' : 'a');
+      break;
+    }
+    case BassMono: fBassMono = !fBassMono; setBass(fBassMono, fBassHz); break;
+    case Out: if (onOut) onOut(at); break;
+    case Input: if (onInput) onInput(at); break;
+    case NewSend: if (onNewSend) onNewSend(at); break;
+    case Slim: setSlim(!fSlim); if (onSlim) onSlim(fSlim); break;
+    case CheckMono: case CheckDim: case CheckSwap: if (onCheck) onCheck(p - CheckMono); invalidate(); break;
+    default: break;
+  }
+}
+
+// how far the hand went since the press, less with Shift. Nothing jumps to the pointer: a value moves on from where it stood
+void TrackStrip::drag(SkPoint d) {
+  const auto snap = [&](double v, double to, double near_) { return std::fabs(v - to) < near_ ? to : v; };
+  switch (fDrag) {
+    case Fader: setValue(Fader, std::clamp(fStart - d.y() / fLevel.height(), 0.0, 1.0), 1); break;
+    case Readout: setValue(Readout, std::clamp(fStart - d.y() / 200, 0.0, 1.0), 1); break;
+    case Pan: setValue(Pan, snap(std::clamp(fStart + d.x() / fFan->radius(), -1.0, 1.0), 0, 0.03), 1); break;
+    case Width: {
+      const double by = fSide ? fSide * d.x() * 200 / fFan->radius() : d.x() * 1.6;
+      setValue(Width, snap(std::clamp(fStart + (fSide && fStart < 2 ? std::fabs(by) : by), 0.0, 200.0), 100, 3), 1);  // (closed, the two sides lie on each other)
+      break;
+    }
+    case Gain: setValue(Gain, snap(fStart + d.x() * 0.3, 0, 0.35), 1); break;
+    case BassMono: setValue(BassMono, std::clamp(fStart + d.x() / rect(BassMono).width(), 0.0, 1.0), 1); break;
+    case Send0: case Send1: setValue(fDrag, std::clamp(fStart + d.x() / rect(fDrag).width(), 0.0, 1.0), 1); break;
+    default: break;
+  }
+}
+
+bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
+  if (std::fabs(e.dx) > std::fabs(e.dy) || fCovered || fIndex < 0 || fDrag != None) return false;  // sideways moves the row of devices, the strip with it
+  Part pt = partAt(p);
+  if (!isValue(pt) || (pt == Pan && fSplit)) return false;
+  if (e.momentum) return true;  // the finger left the pad: no drifting on
+  if (fLate != None && fLate != pt) flush();
+  const double d = e.dy * (e.precise ? 0.004 : 0.04) * (e.mods & (kShift | kAlt) ? 0.12 : 1);
+  const double v = valueOf(pt);
+  switch (pt) {
+    case Fader: case Readout: setValue(pt, std::clamp(v + d, 0.0, 1.0), 3); return true;
+    case Pan: setValue(pt, std::clamp(v + d, -1.0, 1.0), 3); return true;
+    case Send0: case Send1: setValue(pt, std::clamp(v + d, 0.0, 1.0), 3); return true;
+    // written when the wheel rests: each of them asks the engine for a new scene
+    case Width: setValue(pt, v + (std::fabs(d) < 0.01 ? (d > 0 ? 1 : -1) : d * 125), 1); break;
+    case Gain: setValue(pt, v + (std::fabs(d) < 0.01 ? (d > 0 ? 0.1 : -0.1) : d * 12.5), 1); break;
+    default: setValue(pt, bassOn() ? std::max(0.0, bassPos(bassHz()) + (d > 0 ? std::max(d, 0.02) : std::min(d, -0.02))) : d > 0 ? bassPos(50) : 0, 1);
+  }
+  fLate = pt;
+  fLateAt = now() + 0.3;
+  wakeAt(fLateAt);
+  return true;
+}
+
 bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
-  if (ui::mixHidden()) return e.kind == PointerEvent::Down;  // covered during the Mixer's Blind test
-  if (e.kind == PointerEvent::Move && fDrag == None) {
-    Part h = partAt(p);
+  if (fCovered) return e.kind == PointerEvent::Down;  // covered during the Mixer's Blind test
+  if (e.kind == PointerEvent::Move && fDrag == None && !fSplitHand.held()) {
+    const Part dot = dotAt(p), h = dot != None ? dot : partAt(p);
+    static const char* tips[kParts] = {
+        "The track whose devices show here. Double-click: a new name. Right-click: show another track's",
+        "Fold this panel to a slim one, and back",
+        "Where the track goes: its group, the Master or another track",
+        "Volume. Drag anywhere, it never jumps to the pointer. Double-click: 0 dB. Shift: fine",
+        "Volume in dB. Drag, or click it to type a number",
+        "Mute", "Solo", "Record (F9)",
+        "Hear the input through this track: off, auto (while the track is armed), always",
+        "Pan. Drag sideways, double-click: the middle. The bright shape is the sound as it is now. Right-click: split it into a left and a right place",
+        "Width. Drag a side of the fan or the number: 0 % is mono, 100 % is as it was recorded, orange is wider than that. Double-click: 100 %",
+        "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Drag: the frequency",
+        "What this track records",
+        "Gain: how loud the track goes into its fader, after its effects. Double-click: 0 dB",
+        "Auto gain: listens to three seconds of the track, then sets Gain so that the average sits at -18 dB and no peak goes over -6 dB. Click again to stop",
+        "Phase: flips the track's wave upside down",
+        "Send: how much of the track goes to this return. Drag", "Send: how much of the track goes to this return. Drag",
+        "Before the fader: the send stays as loud when you pull the volume down", "Before the fader: the send stays as loud when you pull the volume down",
+        "A return with a reverb or a delay, and this track sends to it",
+        "Dry: without the effects for a moment, to hear the difference (the instrument and note effects stay on)",
+        "A: the first version of this track's devices. Drag it onto B to copy it there", "B: a second version of this track's devices, to compare. Drag it onto A to copy it there",
+        "How loud the whole song is over the last three seconds, and the target",
+        "Hear the song in mono", "Everything 20 dB quieter for a moment", "Left and right the other way round"};
     if (h != fHot) {
       fHot = h;
-      static const char* tips[kParts] = {
-          "The track whose devices show here. Right-click: show another track's", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
-          "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre). Right-click: split it into a left and a right place", "Width (drag, double-click = 100 %)",
-          "Volume (drag up / down)", "Mute", "Solo", "Record (F9)", "Phase: flip the track's polarity",
-          "Mono: width 0 %",
-          "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Right-click or click the number: the frequency",
-          "All of this track's effects off for a moment, to hear the difference (the instrument and note effects stay on)", "Devices A: the first version of this track's devices",
-          "Devices B: a second version of this track's devices. Switch to compare", "Copy the devices you hear to the other version"};
-      tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Right-click or click the number: the frequency" : tips[h];
+      tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Drag: the frequency" : tips[h];
+      if (const int i = sendOf(h); i >= 0 && i < (int)fSends.size() && (h == Send0 || h == Send1)) tip = "Send to " + fSends[(size_t)i].name + ": how much of the track goes there. Drag, Shift: fine. Right-click: before or after the fader, other sends";
+      if (h == Out) tip += ". Now: " + fOut;
       tipFirst = nullptr;
       if (h == Name && delay) tipFirst = [this] { const std::string d = delay(); return d.empty() ? d : (fMaster ? "The Master's effects: " : "This track's devices: ") + d; };
       invalidate();
     }
+    if (dot != None && tip.rfind("Automated", 0) != 0) tip = moving(dot) == 3 ? "A modulator moves this. Click: its lane" : "Automated. Click: show its lane";
     return false;
   }
   if (fIndex < 0) return false;
-  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == BassMono) { bassMenu(); return true; }
-  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == Name) { if (onPick) onPick(); return true; }
-  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == Pan && !fMaster && screen) {
-    const SkRect w = winRect();
-    ui::SplitPan::menu(*screen, fIndex, {w.left() + p.x() * winScale(), w.top() + p.y() * winScale()});
+  if (e.kind == PointerEvent::Down && e.button == 1) {
+    const Part h = partAt(p);
+    const SkPoint at = windowAt(p);
+    flush();
+    if (h == Name || (h == Slim && fSlim)) { if (onPick) onPick(); return true; }
+    if (h == Rec && onArmMenu) { onArmMenu(at); return true; }
+    if (h == Listen && onListenMenu) { onListenMenu(at); return true; }
+    if (h == Out && onOut) { onOut(at); return true; }
+    if (h == Input && onInput) { onInput(at); return true; }
+    if ((h == A || h == B) && window()) {
+      const bool mine = (h == B) == fB;
+      openMenu(*window(), {{h == A ? "Copy A to B" : "Copy B to A", [this, mine] { if (onAB) onAB(mine ? 'c' : 'o'); }},
+                           {h == A ? "Copy B to A" : "Copy A to B", [this, mine] { if (onAB) onAB(mine ? 'o' : 'c'); }}}, at);
+      return true;
+    }
+    if (isValue(h)) { menu(h, at); return true; }
+    return h != None;
+  }
+  if (e.kind == PointerEvent::Down && e.button == 0 && fSplit && screen && partAt(p) == Pan && dotAt(p) == None) {
+    fSplitHand.down(screen, fIndex, splitBox(), p, e);
+    fFan->invalidate();
     return true;
   }
-  if (e.kind == PointerEvent::Down && e.button == 0 && fSplit && screen && partAt(p) == Pan) {
-    fSplitHand.down(screen, fIndex, splitBox(), p, e);
+  if (fSplitHand.held() && e.kind != PointerEvent::Down) { fSplitHand.drag(e, p); fFan->invalidate(); return true; }
+
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    flush();
+    if (const Part d = dotAt(p); d != None) { if (onLane) onLane(pidOf(d)); return true; }
+    const Part h = partAt(p);
+    if (h == None) return false;
+    if (e.clicks >= 2) {
+      if (h == Name) { rename(); return true; }
+      if (isValue(h) && h != BassMono) { setValue(h, defaultOf(h), 3); return true; }
+    }
+    fDrag = h;
+    fMoved = false;
+    fAt = p;
+    fGone = {0, 0};
+    fStart = valueOf(h);
+    fSide = 0;
+    if (h == Width && !rect(Width).contains(p.x(), p.y())) {
+      const StereoFan::Place g = StereoFan::place(pan(), widthPct());
+      const SkPoint q = p - SkPoint{fFan->frame().left(), fFan->frame().top()};
+      fSide = SkPoint::Distance(q, fFan->spot(g.l, 0.85f)) < SkPoint::Distance(q, fFan->spot(g.r, 0.85f)) ? -1 : 1;
+    }
     invalidate();
     return true;
   }
-  if (fSplitHand.held() && e.kind != PointerEvent::Down) { fSplitHand.drag(e, p); invalidate(); return true; }
-  if (e.kind == PointerEvent::Down && e.button == 0) {
-    Part h = partAt(p);
-    if (h == None) return false;
-    if (e.clicks >= 2) {  // double-click: back to the default
-      if (h == Fader || h == Readout) { fVol = fNowVol = 1; if (onNum) onNum("vol", 1, true); }
-      else if (h == Pan) { fPan = fNowPan = 0; if (onNum) onNum("pan", 0, true); }
-      else if (h == Gain) { fTrim = 0; if (onKey) onKey("trim", fm::Value::num(0)); }
-      else if (h == Width) { fWidth = 100; if (onKey) onKey("width", fm::Value::num(100)); }
-      if (h == Fader || h == Readout || h == Pan || h == Gain || h == Width) { invalidate(); return true; }
-    }
-    switch (h) {
-      case Name: return true;  // (its list is on the right-click)
-      case Mute: if (onToggle) onToggle("mute"); return true;
-      case Solo: if (onToggle) onToggle(e.mods & kPrimary ? "soloOther" : "solo"); return true;
-      case Rec: if (onRecord) onRecord(e.mods & kPrimary); return true;
-      case Phase: if (onKey) onKey("phase", fm::Value::boolean(!fPhase)); return true;
-      case Mono: if (onKey) onKey("width", fm::Value::num(widthPct() < 0.5 ? 100 : 0)); return true;
-      case FxOn: if (fHasFx && onFxOn) onFxOn(); return true;
-      case BassMono:
-        if (p.x() >= rect(BassMono).left() + 66) bassMenu();
-        else setBass(!fBassMono, fBassHz);
-        return true;
-      case A: if (onAB) onAB('a'); return true;
-      case B: if (onAB) onAB('b'); return true;
-      case AtoB: if (onAB) onAB('c'); return true;
-      case Fader: case Readout: case Pan: case Gain: case Width:
-        fDrag = h;
-        fDown = p;
-        fStart = h == Pan ? fNowPan : h == Gain ? fTrim : h == Width ? fWidth : fNowVol;
-        if (h == Fader) drag(p, false);
-        return true;
-      default: return true;  // dim parts take the click and do nothing
-    }
+  if (fDrag == None) return false;
+  if (e.kind == PointerEvent::Move) {
+    const float k = e.mods & kShift ? 0.12f : 1;
+    fGone += {(p.x() - fAt.x()) * k, (p.y() - fAt.y()) * k};
+    fAt = p;
+    if (!fMoved && std::fabs(fGone.x()) + std::fabs(fGone.y()) < 2 * k) return true;
+    if (!std::exchange(fMoved, true) && sendOf(fDrag) >= 0 && isValue(fDrag) && onSend) onSend(fSends[(size_t)sendOf(fDrag)].id, fStart, 0);
+    if (isValue(fDrag)) drag(fGone);
+    else invalidate();  // A on its way to B
+    return true;
   }
-  if (e.kind == PointerEvent::Move && fDrag != None) { drag(p, false); return true; }
-  if (e.kind == PointerEvent::Up && fDrag != None) {
-    drag(p, true);
-    if (fLiveVol >= 0) fVol = fNowVol = fLiveVol;
-    if (fLivePan > -2) fPan = fNowPan = fLivePan;
-    if (fLiveTrim > -99) fTrim = fLiveTrim;
-    if (fLiveWidth >= 0) fWidth = fLiveWidth;
-    fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = -1;
-    fDrag = None;
+  if (e.kind == PointerEvent::Up) {
+    const Part h = std::exchange(fDrag, None);
+    const bool moved = std::exchange(fMoved, false);
+    if (moved && isValue(h)) setValue(h, valueOf(h), 2);
+    else if (moved && (h == A || h == B) && partAt(p) == (h == A ? B : A)) { if (onAB) onAB((h == B) == fB ? 'c' : 'o'); }
+    else if (!moved || partAt(p) == h) {
+      if (isValue(h) && (h != BassMono || fBassMono) && numberRect(h).contains(p.x(), p.y())) { if (e.clicks < 2) type(h); }
+      else click(h, windowAt(p), e.mods);
+    }
     invalidate();
     return true;
   }
   return false;
+}
+
+// ------------------------------------------------------------------------------------------------ drawing
+
+void TrackStrip::drawDot(SkCanvas* c, const Ctx& x, Part p) {
+  const int m = moving(p);
+  if (!m) return;
+  const SkRect r = dotRect(p);
+  if (m == 2) c->drawCircle(r.centerX(), r.centerY(), 1.9f, stroke(x.th.mut, 1.1f));
+  else c->drawCircle(r.centerX(), r.centerY(), 2.2f, fill(m == 3 ? x.th.accent : kAutomation));
+}
+
+void TrackStrip::drawLevel(SkCanvas* c, const Ctx& x, Lit& lit) {
+  const Theme& th = x.th;
+  const SkRect w = fLevel;
+  const SkColor col = fMaster ? th.lab : fIndex >= 0 ? th.trackCol(fColor) : th.dis;
+  auto yOf = [&](double db) { return w.bottom() - stripFaderPos(std::pow(10, db / 20)) * w.height(); };
+  for (auto [db, t] : {std::pair{6, "+6"}, {0, "0"}, {-6, "6"}, {-12, "12"}, {-24, "24"}, {-40, "40"}})
+    txt(c, x, t, w.left() - 4, yOf(db), 8.5f, db == 0 ? th.ink : th.lab, kRight, 1e6f, false, true);
+  c->drawRect(w, fill(mix(col, th.well, 0.1f)));
+  lit.screen(w, 1);
+  if (fDown) {
+    const SkRect r = SkRect::MakeXYWH(fRed->frame().left(), w.top(), 3, w.height());
+    c->drawRect(r, fill(th.well));
+  }
+  value(c, x, textOf(Readout), "", w.centerX(), rect(Readout).centerY(), 12, kMiddle, th.ink);
+}
+
+// over the two bars: where 0 dB is, and the fader
+void TrackStrip::paintOver(SkCanvas* c, const Ctx& x) {
+  if (fCovered) return;
+  const SkRect w = fLevel;
+  const float zero = w.bottom() - stripFaderPos(1) * w.height(), y = w.bottom() - stripFaderPos(vol()) * w.height();
+  bar(c, w.left(), zero - 0.5f, w.width(), 1, withAlpha(x.th.ink, 0.28f));
+  const bool h = hot(Fader) || hot(Readout);
+  bar(c, w.left() - 3, y - (h ? 1.25f : 1), w.width() + 6, h ? 2.5f : 2, fIndex >= 0 ? x.th.ink : x.th.dis);
+  for (Part p : {Fader, Pan, Send0, Send1}) drawDot(c, x, p);
+}
+
+void TrackStrip::drawSend(SkCanvas* c, const Ctx& x, Lit& lit, int row) {
+  const Theme& th = x.th;
+  const Part p = (Part)(Send0 + row);
+  const SkRect r = rect(p);
+  if (r.isEmpty() || c->quickReject(r.makeOutset(18, 2))) return;
+  const SendRow& s = fSends[(size_t)row];
+  const SkColor col = th.trackCol(s.color);
+  const float v = (float)send(row);
+  slider(lit, c, x, r, 0, v, mix(col, th.well, hot(p) ? 0.62f : 0.48f));
+  if (v > 0.004f) bar(c, r.left() + r.width() * v - 1, r.top(), 1, r.height(), col);
+  const std::string n = textOf(p);
+  const float w = value(c, x, n, v > 0.004f ? "%" : "", r.right() - 6, r.centerY(), 10, kRight, v > 0.004f ? th.ink : th.lab);
+  txt(c, x, s.name, r.left() + 5, r.centerY(), 10.5f, v > 0.004f || hot(p) ? th.ink : th.lab, kLeft, r.width() - w - 16);
+  const Part q = (Part)(Pre0 + row);
+  cap(lit, c, x, rect(q), "P", s.pre, hot(q), false, 0, 9.5f);
+}
+
+void TrackStrip::drawMaster(SkCanvas* c, const Ctx& x, Lit& lit) {
+  const Theme& th = x.th;
+  const SkRect r = fLoudBox;
+  const bool heard_ = fLufs > -69;
+  value(c, x, heard_ ? decimals(fLufs, 1) : "–", "LUFS", r.left(), r.top() + 11, 19, kLeft, th.ink);
+  const SkRect b = SkRect::MakeXYWH(r.left(), r.top() + 27, r.width(), 4);
+  auto at = [&](float l) { return std::clamp((l + 36) / 36, 0.f, 1.f) * b.width(); };
+  c->drawRect(b, fill(th.well));
+  if (heard_) bar(c, b.left(), b.top(), at(fLufs), b.height(), fLufs > fTarget + 1 ? th.warn : th.ok);
+  bar(c, b.left() + at(fTarget) - 0.75f, b.top() - 2, 1.5f, 8, th.ink);
+  txt(c, x, "Target " + decimals(fTarget, 0), r.left(), r.top() + 42, 10, th.lab);
+  if (fRange > 0) txt(c, x, "Range " + decimals(fRange, 0), r.right(), r.top() + 42, 10, th.lab, kRight);
+  static const char* names[3] = {"Mono", "Dim", "L/R"};
+  for (int i = 0; i < 3; ++i) cap(lit, c, x, rect((Part)(CheckMono + i)), names[i], checkOn && checkOn(i), hot((Part)(CheckMono + i)), false, th.warn, 10.5f);
+}
+
+void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const SkRect b = bounds();
+  const float rad = cardCorner(12);
+  const SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
+  const bool live = fIndex >= 0;
+  const SkColor col = fMaster ? th.lab : live ? th.trackCol(fColor) : th.dis;
+  c->drawRRect(rr, fill(cardBody(pageC(0xff1a1c22))));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(pageC(0x16ffffff)), 1));
+  Lit lit(this, c, x);
+  if (fCovered) {  // the Mixer's Blind test: volume, pan, mute and solo would say which mix is on (mixer/blind.h)
+    lit.ready();
+    if (!fSlim) txt(c, x, fName, 24, 18, 13, th.ink, kLeft, 100, true);
+    txt(c, x, fSlim ? "Blind" : "Blind test", b.centerX(), b.centerY() - 8, 12, th.ink, kMiddle, b.width() - 8, true);
+    txt(c, x, "covered", b.centerX(), b.centerY() + 8, 11, th.lab, kMiddle, b.width() - 8);
+    return;
+  }
+  const bool arm = shows(Rec) && armed && armed();  // the lamp and the face read the same state
+  const int mon = shows(Listen) && listens ? listens() : 0;
+  const Part plays = !fFxOn && fHasFx ? Dry : fB ? B : A;
+  if (fMute) lit.lamp(rect(Mute), kMute);
+  if (fSolo) lit.lamp(rect(Solo), kSolo);
+  if (arm) lit.lamp(rect(Rec), kRecord);
+  if (mon == 2) lit.lamp(rect(Listen), th.onTop);
+  if (fPhase) lit.lamp(rect(Phase), th.onTop);
+  if (fAuto.on) lit.lamp(rect(AutoGain), th.onTop);
+  if (live) lit.lamp(rect(plays), th.onTop);
+  for (int i = 0; i < sends(); ++i) if (fSends[(size_t)i].pre) lit.lamp(rect((Part)(Pre0 + i)), th.onTop);
+  if (fMaster) for (int i = 0; i < 3; ++i) if (checkOn && checkOn(i)) lit.lamp(rect((Part)(CheckMono + i)), th.warn);
+  if (fLamp > 0 && !fSlim) lit.lamp(SkRect::MakeLTRB(fLevel.left(), fLevel.bottom() - fLamp * kLampStep, fLevel.right(), fLevel.bottom()), col);
+  lit.ready();
+  lit.halo(b);
+
+  if (fSlim) {
+    const SkRect k = rect(Slim);
+    c->drawRRect(cornered(k, 3), fill(hot(Slim) ? mix(col, th.ink, 0.88f) : col));
+    lit.edge(k, 2);
+    txt(c, x, fMaster ? "M" : live ? std::to_string(fIndex + 1) : "–", k.centerX(), k.centerY(), 12, inkOn(col), kMiddle, k.width() - 4, true);
+  } else {
+    c->drawCircle(14, 18, 4.5f, fill(col));
+    txt(c, x, fName, 24, 18, 13, th.ink, kLeft, rect(Name).right() - 26, true);
+    const SkRect s = rect(Slim);  // a panel with its narrow side filled
+    const SkColor k = hot(Slim) ? th.ink : th.lab;
+    c->drawRect(SkRect::MakeXYWH(s.centerX() - 4.5f, s.centerY() - 4, 9, 8), stroke(k, 1.2f));
+    bar(c, s.centerX() - 4.5f, s.centerY() - 4, 3.2f, 8, k);
+    if (const SkRect o = rect(Out); !o.isEmpty()) {
+      cap(lit, c, x, o, "", false, hot(Out), false);
+      c->drawCircle(o.left() + 8, o.centerY(), 2.3f, fill(fOutColor ? th.trackCol(fOutColor) : th.lab));
+      txt(c, x, fOut, o.left() + 13.5f, o.centerY(), 10.5f, th.ink, kLeft, o.width() - 25);
+      drop(c, o.right() - 7, o.centerY(), th.lab);
+    }
+  }
+  if (!c->quickReject(SkRect::MakeLTRB(0, 28, rect(Fader).right(), b.bottom()))) drawLevel(c, x, lit);
+  if (shows(Mute)) {
+    cap(lit, c, x, rect(Mute), "M", fMute, hot(Mute), !live, kMute);
+    cap(lit, c, x, rect(Solo), "S", fSolo, hot(Solo), !live, kSolo);
+  }
+  if (const SkRect r = rect(Rec); !r.isEmpty()) {
+    cap(lit, c, x, r, "", arm, hot(Rec), !live, kRecord);
+    c->drawCircle(r.centerX(), r.centerY(), 3.7f, fill(!live ? th.dis : arm ? SK_ColorWHITE : litColor(th, kRecord)));
+  }
+  if (const SkRect r = rect(Listen); !r.isEmpty()) {  // headphones; on Auto they stand in the accent, always on the key is lit
+    cap(lit, c, x, r, "", mon == 2, hot(Listen), false);
+    const SkColor k = mon == 2 ? inkOn(litColor(th, 0)) : mon == 1 ? th.accent : th.ink;
+    const float cx = r.centerX(), cy = r.centerY();
+    SkPath p;
+    p.addArc(SkRect::MakeLTRB(cx - 4, cy - 3.6f, cx + 4, cy + 4.4f), 180, 180);
+    c->drawPath(p, stroke(k, 1.3f));
+    bar(c, cx - 5, cy + 0.2f, 2.2f, 3.8f, k);
+    bar(c, cx + 2.8f, cy + 0.2f, 2.2f, 3.8f, k);
+  }
+  if (fSlim) return;
+  if (fMaster) drawMaster(c, x, lit);
+  if (const SkRect r = rect(BassMono); !r.isEmpty()) {
+    const bool on = bassOn();
+    txt(c, x, "Bass mono", r.left(), r.centerY() - 1.5f, 9.5f, hot(BassMono) ? th.ink : th.lab);
+    value(c, x, textOf(BassMono), on ? "Hz" : "", r.right(), r.centerY() - 1.5f, 10, kRight, on ? th.ink : th.lab);
+    bar(c, r.left(), r.bottom() - 2, r.width(), 2, th.strip);
+    if (on) {
+      const float w = r.width() * bassPos(bassHz());
+      bar(c, r.left(), r.bottom() - 2, w, 2, th.accent);
+      bar(c, r.left() + w - 0.75f, r.bottom() - 4, 1.5f, 4, th.ink);
+    }
+  }
+  if (fMaster) return;
+  if (const SkRect r = rect(Input); !r.isEmpty()) {
+    cap(lit, c, x, r, "", false, hot(Input), false);
+    const float w = txt(c, x, "From", r.left() + 6, r.centerY(), 10.5f, th.lab);
+    txt(c, x, "Input " + (input ? input() : std::string("1")), r.left() + 11 + w, r.centerY(), 10.5f, th.ink, kLeft, r.width() - w - 26);
+    drop(c, r.right() - 7, r.centerY(), th.lab);
+  }
+  if (const SkRect r = rect(Gain); !r.isEmpty()) {
+    const float v = (float)(trim() + 24) / 48;
+    slider(lit, c, x, r, 0.5f, v, withAlpha(th.accentFill, hot(Gain) ? 0.85f : 0.72f));
+    bar(c, r.centerX() - 0.5f, r.top(), 1, r.height(), withAlpha(th.ink, 0.25f));
+    txt(c, x, "Gain", r.left() + 5, r.centerY(), 10.5f, th.ink);
+    value(c, x, textOf(Gain), "", r.right() - 4, r.centerY(), 10, kRight, th.ink);
+    const SkRect a = rect(AutoGain);
+    cap(lit, c, x, a, "Auto", fAuto.on, hot(AutoGain), !live, 0, 10);
+    if (fAuto.on) bar(c, a.left(), a.bottom() - 2, a.width() * (float)std::min(1.0, fAuto.secs / kListen), 2, inkOn(litColor(th, 0)));
+    cap(lit, c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live, 0, 11);
+  }
+  for (int i = 0; i < sends(); ++i) drawSend(c, x, lit, i);
+  if (const SkRect r = rect(NewSend); !r.isEmpty()) {
+    cap(lit, c, x, r, "", false, hot(NewSend), false);
+    txt(c, x, "+ Send to a new return", r.left() + 6, r.centerY(), 10.5f, th.lab, kLeft, r.width() - 10);
+  }
+  if (const SkRect r = rect(Dry); !r.isEmpty()) {  // one switch: what you hear of the devices
+    const SkRect w = SkRect::MakeLTRB(r.left() - 1, r.top() - 1, rect(B).right() + 1, r.bottom() + 1);
+    c->drawRRect(cornered(w, 3), fill(th.well));
+    lit.screen(w, 2);
+    const Part to = fMoved && fDrag == A ? B : fMoved && fDrag == B ? A : None;
+    cap(lit, c, x, r, "Dry", live && plays == Dry, hot(Dry), !live || !fHasFx, 0, 11);
+    for (Part p : {A, B}) {
+      cap(lit, c, x, rect(p), p == to ? "Copy" : p == A ? "A" : "B", live && plays == p, hot(p) || p == to, !live, 0, 11);
+      if (p == to) c->drawRRect(cornered(rect(p).makeInset(0.5f, 0.5f), 3), stroke(th.ink, 1));
+    }
+  }
 }
 
 }  // namespace fn::dev
