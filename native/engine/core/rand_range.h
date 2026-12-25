@@ -17,6 +17,10 @@ inline double randPick(uint32_t pass, uint32_t salt, uint32_t n) {   // 0 to 1
     return (double)(x >> 11) * (1.0 / 9007199254740992.0);
 }
 
+// The parts of Live (25 Dec 2026): a pass there is one round of the part that plays. no: the part's own number, which rises with every
+// start (PartCfg::id), so the same part picks anew each time it comes; round: 1 the first time through
+inline uint32_t partPass(uint32_t no, uint32_t round) { const uint32_t p = no * 2654435761u + round; return p ? p : 1; }
+
 struct RandPt {
     uint32_t n[2] = {0, 0}; float w[2] = {0, 0};
     double at(uint32_t pass, uint32_t salt) const {

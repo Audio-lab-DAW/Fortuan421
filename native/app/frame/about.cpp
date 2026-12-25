@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "arrange/frame_bars.h"
-#include "core/live_parts.h"
 #include "frame/panels.h"
 #include "frame/splash.h"
 #include "include/core/SkCanvas.h"
@@ -43,7 +42,7 @@ const Feat kFeats[12] = {
     {&kMic, "Sing", "Hum a melody and an instrument plays it", false},
     {&kDraw, "Automation editor", "Draw, bend and simplify every move", false},
     {&kWarp, "Audio warping", "Any recording locks to the grid", false},
-    {&kClips, "Clip view", "Launch clips and scenes live", false},
+    {&kClips, "Live", "Play the parts of your song by hand", false},
     {&kNotes, "Pitch editor", "Reshape sung notes right on the clip", false},
     {&kBlock, "421Thalamus engine", "Its own native engine, steady playback", false},
     {&kStems, "Stem splitter", "Vocals, drums and bass from any song", false},
@@ -128,13 +127,7 @@ class AboutView : public View {
   AboutView(Window& w, const AboutInfo& i) {
     outset = 14;
     clips = true;
-    // the Clip view is put away while the live section is designed anew (core/live_parts.h): its card says so
-    static const std::vector<Feat> feats = [] {
-      std::vector<Feat> v(std::begin(kFeats), std::end(kFeats));
-      if (!liveParts) for (Feat& f : v) if (f.ic == &kClips) f.soon = true;
-      return v;
-    }();
-    for (const Feat& f : feats) fFeats.push_back(add<FeatView>(f));
+    for (const Feat& f : kFeats) fFeats.push_back(add<FeatView>(f));
     Window* win = &w;
     std::string plat = i.platform.rfind("mac", 0) == 0 ? "macOS" : i.platform.rfind("win", 0) == 0 ? "Windows" : i.platform.rfind("linux", 0) == 0 ? "Linux" : i.platform;
     if (size_t d = i.platform.find('-'); d != std::string::npos) plat += " · " + i.platform.substr(d + 1);

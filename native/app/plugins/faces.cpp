@@ -5,6 +5,7 @@
 #include <cstdlib>
 
 #include "devices/plug_face.h"
+#include "devices/plug_presets.h"
 #include "yoga/Yoga.h"
 
 namespace fn::plug {
@@ -18,7 +19,7 @@ Faces::Faces(PluginHost& h) : fH(h) {
   };
   dev::plugPreset = [this](const std::string& key, const std::string& id) {
     dev::makePlugFace(key).preset = id;
-    fH.preset(key, std::atoi(id.c_str() + 1), [this, key](std::vector<Value> v, std::string err) {
+    fH.preset(key, id, [this, key](std::vector<Value> v, std::string err) {
       if (!err.empty()) { if (window()) window()->notify("Preset: " + err, 2); return; }
       take(key, v, true);
       values(key);
@@ -61,12 +62,23 @@ void Faces::want(const std::string& key) {
 
 void Faces::forget() {
   fH.unlisten(this);
-  fHeard.clear(); fShape.clear(); fPar.clear(); fTry.clear(); fHand.clear(); fAsked.clear(); fTurned.clear();
+  fHeard.clear(); fShape.clear(); fPar.clear(); fTry.clear(); fHand.clear(); fAsked.clear(); fTurned.clear(); fType.clear(); fStock.clear();
   dev::clearPlugFaces();
 }
 
+namespace {
+std::string stock(const std::string& type) {
+  const auto& v = dev::plugPresets(type);
+  return std::to_string(v.size()) + (dev::presetsTidied() ? "t" : "") + (v.empty() ? "" : v.back().id);
+}
+}  // namespace
+
+void Faces::presetsMoved() {
+  for (auto& k : std::set<std::string>(fHeard)) if (fShape.count(k) && fStock[k] != stock(fType[k])) read(k);
+}
+
 void Faces::read(const std::string& key) {
-  fH.params(key, [this, key](std::vector<Param> ps, std::vector<PresetRef> pr, std::string err) {
+  fH.params(key, [this, key](std::vector<Param> ps, std::vector<PresetRef> pr, std::string err, std::string cameWith) {
     dev::PlugFace& f = dev::makePlugFace(key);
     if (!err.empty()) {  // the song is just being loaded, or the plug-in is not on this computer
       Try& t = fTry[key];
@@ -77,17 +89,29 @@ void Faces::read(const std::string& key) {
     }
     fTry.erase(key);
     f.why.clear();
-    std::string shape;
+    std::string name, vendor, type;
+    bool inst = false;
+    if (onName) onName(key, name, vendor, inst, type);
+    fType[key] = type;
+    std::string shape = fStock[key] = stock(type);
     auto& par = fPar[key];
     par.clear();
     for (auto& p : ps) { shape += std::to_string(p.id) + p.name + (p.steps == 1 ? "!" : p.ro ? "-" : ";"); par[p.id] = p; }
     for (auto& p : pr) shape += "|" + p.name;
     const bool other = !f.def || fShape[key] != shape;
     if (other) {
-      std::string name, vendor;
-      bool inst = false;
-      if (onName) onName(key, name, vendor, inst);
-      dev::setFaceDef(key, pluginDef(name, vendor, inst, ps, pr));
+      // what the plug-in lists itself, with the names the Browser shows; the Browser may know more of them
+      dev::DeviceDef d = pluginDef(name, vendor, inst, ps, pr);
+      if (const auto& known = dev::plugPresets(type); !known.empty()) {
+        std::vector<dev::Preset> own = std::move(d.presets);
+        d.presets.clear();
+        takePresets(d, known);
+        std::set<std::string> had;
+        for (auto& p : d.presets) had.insert(p.id);
+        for (auto& p : own) if (!had.count(p.id)) d.presets.push_back(std::move(p));
+      }
+      if (!f.def && f.preset.empty()) f.preset = cameWith;
+      dev::setFaceDef(key, std::move(d));
       fShape[key] = shape;
       f.v.clear(); f.s.clear(); f.text.clear();
     }

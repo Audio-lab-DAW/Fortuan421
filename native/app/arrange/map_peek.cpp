@@ -54,6 +54,11 @@ void ArrangeScreen::mapPointer(const PointerEvent& e) {
   const float z = window()->zoom();
   const SkPoint p{e.x / z, e.y / z};  // window points, as winRect()
   partsPointer(p, e.kind != PointerEvent::Leave && !hidden(), fPeek.down);
+  if (fMapHandle && (e.kind != PointerEvent::Move || !fPeek.down)) {
+    bool by = e.kind != PointerEvent::Leave && !fMapHandle->hidden() && fMapHandle->winRect().makeOutset(MapHandle::kNear, MapHandle::kNear).contains(p.x(), p.y());
+    for (const View* l : window()->layers()) if (by && l->winRect().contains(p.x(), p.y())) by = false;  // a window or a menu lies there
+    fMapHandle->setNear(by);
+  }
   if (e.kind != PointerEvent::Move || !fPeek.down)  // while something is dragged the Map's switches stay as they are
     fMap->pointerAt(p, e.kind != PointerEvent::Leave && !hidden() && !fMap->hidden());
   if (hidden() || (!fMap->hidden() && !fPeek.home) || fPeek.slide) return;

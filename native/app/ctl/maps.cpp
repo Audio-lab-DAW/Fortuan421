@@ -11,6 +11,8 @@
 
 namespace fn::ctl {
 
+static const std::string kFill = "lm:fill";  // Live's Fill (ui::ArrangeScreen::liveMacroOf)
+
 namespace {
 const char* kTakeId[] = {"pickup", "scale", "jump"};
 const char* kEncId[] = {"abs", "rel2c", "relsb", "rel64"};
@@ -290,7 +292,10 @@ bool Maps::input(const std::string& dev, char type, int ch, int num, int raw) {
     for (auto& m : fAll)
       if (sameControl(m, dev, type, ch, num) && m.project == project && m.target.rfind("@pad:", 0) == 0)
         return pad && pad(dev, ch, num, std::atoi(m.target.c_str() + 5), raw);  // no drum kit there: the note plays as before
-  if (type == 'n' && raw == 0) return true;
+  if (type == 'n' && raw == 0) {  // a key let go: only Live's Fill is held with it
+    for (auto& m : fAll) if (sameControl(m, dev, type, ch, num) && m.project == project && m.target == kFill) fM.setParam(kFill, 0);
+    return true;
+  }
   std::vector<std::string> ids;  // the song's own mappings win over the general ones
   for (auto& m : fAll)
     if (sameControl(m, dev, type, ch, num) && m.project == project) ids.push_back(m.id);
@@ -347,6 +352,7 @@ void Maps::move(Mapping& m, int raw) {
   if (id != r.id) { r = Rt{}; r.id = id; }  // it means another knob now: catch that one first
   const CParam p = fM.param(id);
   if (!p.valid()) return;
+  if (id == kFill) { fM.setParam(id, m.type == 'n' ? raw > 0 : raw >= (m.type == 'p' ? 8192 : 64)); return; }  // as long as it is down
   if (m.find && !settle(m, raw, r)) return;
   const double L = std::min(m.lo, m.hi), H = std::max(m.lo, m.hi), cur = p.norm;
   double n;

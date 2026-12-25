@@ -436,14 +436,16 @@ void keyRoomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   V v{a.d, a.s};
   const KeyRow g(z);
   const KeptKey k = keptKey(v);
-  const float x = g.L + text(c, a, "Keeps", g.L, g.T - 5, a.col, 9.5f, 0, true) + 6;
+  const bool out = v.text("side", "keep") == "out";  // the other way round: the key's notes are hollow, the rest rings
+  const float x = g.L + text(c, a, out ? "Takes out" : "Keeps", g.L, g.T - 5, a.col, 9.5f, 0, true) + 6;
   text(c, a, k.says, x, g.T - 5, white(.6f), 9);
   static const char* const kLetter[12] = {"C", "", "D", "", "E", "F", "", "G", "", "A", "", "B"};
   for (int i = 0; i < 12; ++i) {
     const SkRect r = g.cell(i);
     const bool on = k.bits >= 0 && (k.bits >> i & 1), black = !*kLetter[i];
-    c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(i == k.root ? kAmber : a.col, .85f) : white(k.bits < 0 ? .06f : black ? .03f : .075f)));
-    if (!black) text(c, a, kLetter[i], r.centerX(), r.centerY() + 3, on ? SkColorSetARGB(220, 0, 0, 0) : white(.4f), 8, 1, true);
+    if (on && out) c->drawRoundRect(r.makeInset(.5f, .5f), 2, 2, stroke(withAlpha(i == k.root ? kAmber : a.col, .85f), 1));
+    else c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(i == k.root ? kAmber : a.col, .85f) : white(k.bits < 0 ? .06f : out ? .16f : black ? .03f : .075f)));
+    if (!black) text(c, a, kLetter[i], r.centerX(), r.centerY() + 3, on && !out ? SkColorSetARGB(220, 0, 0, 0) : white(.4f), 8, 1, true);
   }
 }
 void keyRoomHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o) { spaceHandles(d, s, roomOf(z), u, o); }
@@ -472,6 +474,12 @@ void keyRoomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 
 bool keyRoomTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
   const KeyRow g(z);
+  if (p.y() >= g.T - 17 && p.y() < g.T - 3 && p.x() >= g.L && p.x() < g.L + 50) {  // the word: Keeps or Takes out
+    std::string& side = s.s["side"];
+    side = side == "out" ? "keep" : "out";
+    keys.push_back("c:side");
+    return true;
+  }
   if (p.y() < g.T - 3 || p.y() > g.B + 3 || p.x() < g.L || p.x() >= g.R) return false;
   const std::string note = std::to_string(std::min(11, (int)((p.x() - g.L) / g.cw)));
   auto now = [&](const char* k, const char* dflt) { auto it = s.s.find(k); return it == s.s.end() || it->second.empty() ? std::string(dflt) : it->second; };
@@ -660,6 +668,15 @@ void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
 void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 // creative devices, group Time
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
+void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
+void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
+void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
+void chimeraPic(std::map<std::string, InstPic>& o);  // fx_pics_chim.cpp (G3 spectrum)
+void dunePic(std::map<std::string, InstPic>& o);     // fx_pics_dune.cpp (G3 spectrum)
+// group Ringing and feedback
+void ceibaPics(std::map<std::string, InstPic>& o);  // fx_pics_ceiba.cpp
+void obsidPics(std::map<std::string, InstPic>& o);  // fx_pics_obsid.cpp
+void serpPics(std::map<std::string, InstPic>& o);  // fx_pics_serp.cpp
 // group G5
 void throatFxPic(std::map<std::string, InstPic>& o);  // inst_pics7.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
@@ -695,10 +712,19 @@ const InstPic* fxPic(const std::string& type) {
     bounceAndRackPics(o);
     singPics(o);
     synapsePics(o);
+    talaveraPic(o);
+    chimeraPic(o);
+    dunePic(o);
     waterPics(o);
     bodyFxPics(o);
     // creative devices, group Time
     abacusPics(o);
+    colibriPics(o);
+    badSignalPics(o);
+    // group Ringing and feedback
+    ceibaPics(o);
+    obsidPics(o);
+    serpPics(o);
     // group G5
     throatFxPic(o);
     return o;

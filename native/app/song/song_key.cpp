@@ -102,12 +102,14 @@ Value moveDevices(const Value& list, int d, bool onlyKeystone) {
     if (!p.isObj()) return f;
     auto root = [&](const char* k) { return with(f, "p", with(p, k, stepKey(p.get(k), d))); };
     const std::string scale = text(p.get("scale"));
-    if (ty == "kstone" || fm::scene::songNotesFx(ty)) return text(p.get("src")) == "scale" ? root("root") : f;
-    if (ty == "ftrack") {
-      const Value ch = p.get("chains");
+    if (ty == "ftrack" || ty == "serp") {  // the effects in its chains, and Serpent's own key
+      const Value ch = p.get("ch");
       const Value now = each(ch, [&](const Value& c) { const Value x = c.get("fx"), y = moveDevices(x, d, onlyKeystone); return y.sameNode(x) ? c : with(c, "fx", y); });
-      return now.sameNode(ch) ? f : with(f, "p", with(p, "chains", now));
+      Value q = now.sameNode(ch) ? p : with(p, "ch", now);
+      if (ty == "serp" && text(p.get("src")) == "scale") q = with(q, "root", stepKey(q.get("root"), d));
+      return q.sameNode(p) ? f : with(f, "p", q);
     }
+    if (ty == "kstone" || fm::scene::songNotesFx(ty)) return text(p.get("src")) == "scale" ? root("root") : f;
     if (onlyKeystone) return f;
     if (ty == "mutil" || ty == "nrand" || ty == "nseq") return scale.empty() || scale == "off" || scale == "project" ? f : root("root");
     if (ty == "bnotes") return scale.empty() || scale == "chromatic" ? f : root("tonic");

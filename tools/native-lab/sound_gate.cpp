@@ -86,11 +86,11 @@ static Snd effect(const Case& c, const JValue& p, const Snd& in, double sr, int 
 struct Play { std::vector<int> keys; double on, sec; };
 static Snd play(const Case& c, const JValue& p, const Play& y, double sr, int B, const Jump* j = nullptr, double* ms = nullptr) {
     auto I = inst::makeInstrument(c.type); I->prepare(sr); I->setJson(p); I->setTempo(120);
-    Snd o((size_t)(y.sec * sr) / (size_t)B * (size_t)B); const long at = j ? (long)(j->at * sr) / B * B : -1, off = (long)(y.on * sr) / B * B;
+    Snd o((size_t)(y.sec * sr) / (size_t)B * (size_t)B); const long at = j ? (long)(j->at * sr) / B * B : -1, off = (long)(y.on * sr);   // the notes end on this frame, whatever the block: otherwise "block" measures the gate itself
     const auto t0 = std::chrono::steady_clock::now();
     for (size_t f = 0; f < o.n(); f += (size_t)B) {
         if (!f) for (int k : y.keys) I->noteOn(0, k, .8);
-        if ((long)f == off) for (int k : y.keys) I->noteOff(0, k);
+        if (off >= (long)f && off < (long)f + B) for (int k : y.keys) I->noteOff((int)(off - (long)f), k);
         if ((long)f == at) I->set(j->key, j->v);
         I->songPos((long)f, 0); I->songBeat(f / sr * 2, 2 / sr, true); I->process(&o.L[f], &o.R[f], B);
     }

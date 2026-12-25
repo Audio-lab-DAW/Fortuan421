@@ -2976,21 +2976,22 @@ int main(int argc, char** argv) {
     settle(0.3);
     shot("map-wave-menu");
     app.ui().closeLayersAbove(nullptr);
-    {  // the rows of switches are away until the pointer is near them
+    {  // the rows of switches are faint until the pointer is near them
       settle(0.5);
       auto to = [&](PointerEvent::Kind k, SkPoint p) { const float z = app.ui().zoom(); app.pointer({k, p.x() * z, p.y() * z, 0, 1, 0}); };
       auto& rows = map->chipRows();
-      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 3 && rows[0]->alpha == (float)a && rows[1]->alpha == (float)b && rows[2]->alpha == (float)c; };
+      auto lvl = [](bool on) { return on ? 1.f : ui::MapChips::kRest; };
+      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 3 && rows[0]->strength() == lvl(a) && rows[1]->strength() == lvl(b) && rows[2]->strength() == lvl(c); };
       const SkRect mr = map->winRect();
       const SkPoint away{r.centerX(), r.bottom() - 8}, tracks{r.centerX(), mr.top() - 200};
       to(PointerEvent::Move, tracks);
       settle(0.5);
-      check(seen(0, 0, 0), "Map switches: away while the pointer is elsewhere");
+      check(seen(0, 0, 0), "Map switches: faint while the pointer is elsewhere");
       shot("map-switches-away");
       settle(6);  // the spectrum has fallen to its bottom edge
       int n = 0;
       for (int i = 0; i < 30; ++i) n += frame();
-      check(n == 0, "Map switches: away, nothing is drawn (" + std::to_string(n) + ")");
+      check(n == 0, "Map switches: faint, nothing is drawn (" + std::to_string(n) + ")");
       to(PointerEvent::Move, away);
       settle(0.5);
       check(seen(0, 0, 0), "Map switches: the lower part of the Map does not bring them up");

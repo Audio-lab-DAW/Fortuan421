@@ -894,7 +894,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     }, "The samples in your folders that sound closest to this clip");
     m.sep();
     Menu e;
-    for (const char* k : {"Strip silence…"}) take(edit, k, e);
+    for (const char* k : {"Remove silence…"}) take(edit, k, e);
     take(own, "Split at hits", e);
     e.head("Crop");
     e.add("Crop to clip", [ap, id] { cropAudio(*ap, id); }, "Throws away the audio before and after the clip");

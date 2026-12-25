@@ -201,7 +201,12 @@ struct Eng {
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
     int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
     int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
-    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
+    // Live with parts (parts/live.inc). lvCfg: what the app asked for, under lvM; each audio thread has its own copy. lvDev: the clock as
+    // the device's thread stands (lvStart: where the playback path begins); lvH*: the held tracks' rounds by node; lvPub: for the screen
+    std::mutex lvM; PartCfg lvCfg, lvDevCfg, lvTbCfg; std::atomic<uint64_t> lvGen{0}; std::atomic<bool> lvOn{false}; std::atomic<uint32_t> lvRun{0}; std::string lvText;
+    PartNow lvDev, lvStart; std::atomic<long long> lvHA[TBN] = {}, lvHB[TBN] = {}, lvHT[TBN] = {}; std::atomic<uint64_t> lvHN[TBN] = {};   // lvHN: hNo and hRound
+    static constexpr int LVP = 13; std::atomic<uint32_t> lvSeq{0}; std::atomic<long long> lvPub[LVP] = {};
+    struct TbSlot { long long frame = 0; int n = 0; PartNow pn; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
         uint64_t dfId = 0; bool dfOn = false; float dfVol = 1; std::vector<float> df; };   // parts/difference.inc: the difference that belongs to this slot (dfId 0: none)
     // hear only what an effect changes (parts/difference.inc): the command thread's, then the one the audio threads take, then the device's thread's own
     std::unique_ptr<Difference> dfObj; std::vector<std::pair<int64_t, std::unique_ptr<Difference>>> dfOld; std::string dfNode, dfFx; int dfAt = -1; uint64_t dfIds = 0;
@@ -261,7 +266,7 @@ struct Eng {
 };
 static Eng E;
 static int64_t steadyNs();
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true, uint32_t pass = 1);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true, uint32_t pass = 1, const PartNow* pn = nullptr);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
 static void stampPass(BusGraph* g, int own, const uint8_t* live, uint32_t pass);   // this quantum's pass for the clip envelopes' random dots
 // task NB H26: whether the device's thread may touch node i now (every node unless the playback path runs)
 static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl);   // task NB H26 step 3

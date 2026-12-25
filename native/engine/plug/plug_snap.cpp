@@ -1,4 +1,4 @@
-// A plug-in's window pictured in a process of its own (plug_snap.h); the same on every system.
+// A plug-in's window pictured, or its presets read, in a process of its own (plug_snap.h); the same on every system.
 #include "plug_snap.h"
 
 #include <chrono>
@@ -50,19 +50,26 @@ constexpr int kShotX = 0;        // under the desktop picture (plugShotStart)
 #else
 constexpr int kShotX = -20000;   // off every screen
 #endif
-bool plugShotChild(int argc, char** argv, int& code) {
-    if (argc < 5 || strcmp(argv[1], "--al-shot-one")) return false;
-    const int secs = argc > 5 ? atoi(argv[5]) : 25;
+namespace {
+// this process holds a plug-in now: quietly, out of everybody's way, and not for ever
+void childStart(int secs) {
 #ifdef _WIN32
+    (void)secs;
     alwinproc::quietChild();
 #else
     if (nice(10) == -1) {}
     alarm((unsigned)secs);
 #endif
-    code = 3;
     plugShotStart();
     plugUiAttach();
     setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
+}
+}  // namespace
+
+bool plugShotChild(int argc, char** argv, int& code) {
+    if (argc < 5 || strcmp(argv[1], "--al-shot-one")) return false;
+    code = 3;
+    childStart(argc > 5 ? atoi(argv[5]) : 25);
     PluginInfo info;
     info.path = argv[2]; info.uid = argv[3]; info.format = formatOf(info.path)->name();
     std::string err;
@@ -85,13 +92,39 @@ bool plugShotChild(int argc, char** argv, int& code) {
     return true;
 }
 
-bool plugShot(const std::string& self, const std::string& path, const std::string& uid, const std::string& file, int secs, const std::function<bool()>& stopped) {
+bool plugPresetsChild(int argc, char** argv, int& code) {
+    if (argc < 5 || strcmp(argv[1], "--al-presets-one")) return false;
+    code = 3;
+    childStart(argc > 5 ? atoi(argv[5]) : 25);
+    PluginInfo info;
+    info.path = argv[2]; info.uid = argv[3]; info.format = formatOf(info.path)->name();
+    std::string err;
+    std::shared_ptr<PluginInstance> p(formatOf(info.path)->create(info, err).release());
+    if (p && p->prepare(48000, 512, false, err)) {
+        plugShotRun(0.3);   // some list their presets a moment after they start
+        const std::vector<PresetInfo> l = p->presets();
+        const std::vector<std::string> refs = presetRefs(l);
+        std::ofstream f(std::filesystem::u8path(argv[4]), std::ios::binary);
+        auto line = [](std::string s) { for (char& c : s) if ((unsigned char)c < 32) c = ' '; return s; };
+        for (size_t i = 0; i < l.size(); i++) if (l[i].source == "program list") f << line(refs[i]) << '\t' << line(l[i].name) << '\n';
+        if (f.flush()) code = 0;
+    }
+    if (code) fprintf(stderr, "%s\n", err.c_str());
+    fflush(stderr);
+    _exit(code);   // without the plug-in's unload code, as the scanner
+    return true;
+}
+
+namespace {
+// this program once more, with these arguments: true when it ended well in time
+bool runSelf(const std::string& self, const std::vector<std::string>& args, int secs, const std::function<bool()>& stopped) {
 #ifdef _WIN32
-    const auto c = alwinproc::run(self, {"--al-shot-one", path, uid, file, std::to_string(secs)}, secs, false, stopped);
+    const auto c = alwinproc::run(self, args, secs, false, stopped);
     return c.started && !c.timedOut && !c.crashed && c.exitCode == 0;
 #else
-    const std::string t = std::to_string(secs);
-    const char* av[] = {self.c_str(), "--al-shot-one", path.c_str(), uid.c_str(), file.c_str(), t.c_str(), nullptr};
+    std::vector<const char*> av{self.c_str()};
+    for (const std::string& x : args) av.push_back(x.c_str());
+    av.push_back(nullptr);
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
@@ -103,7 +136,7 @@ bool plugShot(const std::string& self, const std::string& path, const std::strin
     posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);   // none of the app's files and pipes
 #endif
     pid_t pid = 0;
-    const int e = posix_spawn(&pid, self.c_str(), &fa, &at, const_cast<char**>(av), environ);
+    const int e = posix_spawn(&pid, self.c_str(), &fa, &at, const_cast<char**>(av.data()), environ);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&at);
     if (e) return false;
@@ -117,6 +150,14 @@ bool plugShot(const std::string& self, const std::string& path, const std::strin
     }
     return WIFEXITED(st) && WEXITSTATUS(st) == 0;
 #endif
+}
+}  // namespace
+
+bool plugShot(const std::string& self, const std::string& path, const std::string& uid, const std::string& file, int secs, const std::function<bool()>& stopped) {
+    return runSelf(self, {"--al-shot-one", path, uid, file, std::to_string(secs)}, secs, stopped);
+}
+bool plugPresets(const std::string& self, const std::string& path, const std::string& uid, const std::string& file, int secs, const std::function<bool()>& stopped) {
+    return runSelf(self, {"--al-presets-one", path, uid, file, std::to_string(secs)}, secs, stopped);
 }
 
 #ifndef __APPLE__

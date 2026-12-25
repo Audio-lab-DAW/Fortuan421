@@ -67,17 +67,22 @@ struct ModReach {
 };
 // one LFO, Random or Steps: its value (-1..1, one-sided 0..1, without its amount) after x cycles, as 421Thalamus runs it
 double modAt(const fm::Value& mod, double x);
-double modCycles(const fm::Value& mod, double beat);  // the cycles at a beat; -1 = only the engine knows (Hz, notes, sound)
+// where a round of the part that is heard begins, how long it is, which round it is; len 0 = there is none (docs/native-ui/live-part-mix.md)
+struct PartAt { double a = 0, len = 0; int round = 1; };
+double modCycles(const fm::Value& mod, double beat, const PartAt* part = nullptr);  // the cycles at a beat; -1 = only the engine knows (Hz, notes, sound)
+bool modByPart(const fm::Value& mod);                // it goes by the part: starts again with it, or counts its rounds
 bool modOff(const fm::Value& mod);                    // switched off: it moves nothing
 // sec: the song's seconds at that beat (a Vector Map runs by them), -1 = not known
 // bps: beats a second there (an LFO in Hz is drawn by it), 0 = not known
-ModReach modReach(const fm::Value& track, const std::string& pid, double beat, double sec = -1, double bps = 0);
+ModReach modReach(const fm::Value& track, const std::string& pid, double beat, double sec = -1, double bps = 0, const PartAt* part = nullptr);
 // the engine's "mods" list for a knob ("" = nothing moves it). tracks: to check a Sidechain's source
 // secs, beats: how long the song is (a Vector Map's movement, and that of a modulator whose speed is moved, are worked out so far
 // ahead). lane: what a knob's lane says to the engine, "\"pts\":[beat,value,curve, ...]", or "\"b\":value" in the hand, "" = no lane
 using LaneText = std::function<std::string(const std::string& pid)>;
 std::string modsJson(const fm::Value& tracks, int track, const std::string& pid, double secs = 240, double beats = 1024, const LaneText& lane = nullptr);
 // every knob id some modulator of the song moves
+// the choices that a track's Morph pads switch, as entries of the engine's list ("" = none; song/morph.h)
+std::string morphChoices(const fm::Value& tracks, int track, double secs = 240, double beats = 1024, const LaneText& lane = nullptr);
 std::vector<std::string> modulatedPids(const fm::Value& tracks);
 // what follows {"n":.. in the engine's 'auto' entry and its live 'autobase' line: "\"n\":..,\"k\":..[,\"i\":..,\"key\":..][,\"from\":..]"
 std::string knobAddress(const Knob& k);

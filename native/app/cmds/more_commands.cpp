@@ -688,6 +688,11 @@ void installMoreCommands(AppCore& app) {
   C("fx.tide.add", "Add Tide to the selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
+  C("fx.colib.add", "Add Colibri to the selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
+  C("fx.bsig.add", "Add Bad Signal to the selected track", "Insert", "bad signal codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
+  C("fx.ceiba.add", "Add Ceiba to the selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
+  C("fx.obsid.add", "Add Crystal Forest to the selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
+  C("fx.serp.add", "Add Serpent to the selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {
@@ -884,7 +889,7 @@ void installMoreCommands(AppCore& app) {
     const bool rec = ap->fileServices().recording();
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
-    const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
+    const double end = s ? std::ceil((std::max(s->allEnd, s->loopB) + 64) / 64) * 64 : 256;
     const Metro m = metroFrom(ap->frame().prefs);
     std::string line = clickLine(end, m.gain(), s ? &s->tempo : nullptr, s ? &s->sigs : nullptr, &m);
     const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes, time signatures and the click's own settings

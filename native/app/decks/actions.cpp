@@ -57,13 +57,13 @@ std::function<void(SkCanvas*, const SkRect&, SkColor)> flipped(ui::Glyph g) {
 // colours on the black screens of these devices, whatever theme the app has
 SkColor familyOn(ui::Family f) {
   switch (f) {
-    case ui::Family::Danger: return 0xffff5c5c;
-    case ui::Family::Add: return 0xff58d68d;
-    case ui::Family::Time: return 0xffffb84d;
-    case ui::Family::Sound: return 0xff5cb8ff;
-    case ui::Family::View: return 0xffb79cff;
-    case ui::Family::File: return 0xff7fd8d0;
-    default: return 0xffd3d7df;
+    case ui::Family::Danger: return 0xffff5c5c;  // colour: shown on the device's own black screen
+    case ui::Family::Add: return 0xff58d68d;  // colour: shown on the device's own black screen
+    case ui::Family::Time: return 0xffffb84d;  // colour: shown on the device's own black screen
+    case ui::Family::Sound: return 0xff5cb8ff;  // colour: shown on the device's own black screen
+    case ui::Family::View: return 0xffb79cff;  // colour: shown on the device's own black screen
+    case ui::Family::File: return 0xff7fd8d0;  // colour: shown on the device's own black screen
+    default: return 0xffd3d7df;  // colour: shown on the device's own black screen
   }
 }
 
@@ -169,17 +169,17 @@ Face Actions::face(const std::string& id) {
     if (c == "transport.play") {
       f.on = A.model->playing();
       if (f.on) f.text = "Stop", f.icon = picture(ui::glyphNamed("stop"));
-      f.color = 0xff58d68d;
+      f.color = 0xff58d68d;  // colour: shown on the device's own black screen
     } else if (c == "transport.record") f.on = A.model->recording();
-    else if (c == "track.mute") f.on = selected().mute, f.color = 0xffffb84d;
-    else if (c == "track.solo") f.on = selected().solo, f.color = 0xffffe066;
+    else if (c == "track.mute") f.on = selected().mute, f.color = 0xffffb84d;  // colour: shown on the device's own black screen
+    else if (c == "track.solo") f.on = selected().solo, f.color = 0xffffe066;  // colour: shown on the device's own black screen
     else if (c == "rec.arm") f.on = selected().arm;
     return f;
   }
   if (const ui::ToolInfo* t = toolOf(id)) {
     f.text = t->name;
     f.icon = [k = t->tool](SkCanvas* c, const SkRect& r, SkColor col) { ui::drawToolIcon(c, k, r, col); };
-    f.color = 0xffe9ecf2;
+    f.color = 0xffe9ecf2;  // colour: shown on the device's own black screen
     ui::PianoRoll::Tool n;
     f.on = A.notes && A.notes() ? ui::sameNoteTool(t->tool, n) && A.arr->pianoRoll()->tool == n : A.arr->tool == t->tool;
     return f;
@@ -228,7 +228,7 @@ Face Actions::face(const std::string& id) {
   }
   if (starts(id, "page:")) {
     const std::string p = after(id);
-    f.color = 0xff8f96a3;
+    f.color = 0xff8f96a3;  // colour: shown on the device's own black screen
     if (p == "+" || p == "-") {
       f.text = p == "+" ? "Next page" : "Page back";
       f.icon = [on = p == "+"](SkCanvas* c, const SkRect& r, SkColor col) {
