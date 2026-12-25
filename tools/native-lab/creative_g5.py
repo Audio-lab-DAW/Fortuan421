@@ -134,6 +134,52 @@ DEVICES['bfly'] = dict(
     ])
 
 
+# ------------------------------------------------------------------------------------------------- Throat
+WORDS = [('wow', 'Wow'), ('yeah', 'Yeah'), ('ohah', 'Oh ah'), ('ayee', 'Ay ee'), ('aeiou', 'A e i o u'), ('wah', 'Wah wah'), ('lala', 'La la'), ('mama', 'Ma ma'), ('nana', 'Na na'),
+         ('baba', 'Ba ba'), ('yoyo', 'Yo yo'), ('om', 'Om'), ('hush', 'Hush'), ('chat', 'Chatter')]       # engine/core/mouth_words.h
+WORD_TIME = [('off', 'Free'), ('4', '4 bars'), ('2', '2 bars'), ('1', '1 bar'), ('1/2', '1/2'), ('1/4', '1/4'), ('1/8', '1/8'), ('1/16', '1/16')]
+DEVICES['thrt'] = dict(
+    name='Throat', group='Synths', color='#f08a7a',
+    desc='A voice that is built, not recorded: vocal folds, a throat, a tongue, lips and a nose, worked out as the wave in the tube itself. Drag the tongue and it sings ah, ee and oo, at any size from a mouse to a giant.',
+    p=[dial('front', 'Tongue front', 0, 100, 20, '%'), dial('open', 'Tongue low', 0, 100, 85, '%'), dial('lips', 'Lips', 0, 100, 55, '%'), dial('tip', 'Tongue tip', 0, 100, 0, '%'),
+       dial('nose', 'Nose', 0, 100, 0, '%'), dial('sqz', 'Squeeze', 0, 100, 0, '%'), dial('size', 'Size', 5, 50, 16, 'cm', 1), dial('walls', 'Walls', 0, 100, 15, '%'),
+       dial('slide', 'Slide', 0, 100, 50, '%'), dial('keyf', 'Size by key', 0, 100, 15, '%'), dial('press', 'Press', 0, 100, 55, '%'), dial('voice', 'Voice', 0, 100, 100, '%'),
+       dial('breath', 'Breath', 0, 100, 18, '%'), dial('rasp', 'Rasp', 0, 100, 0, '%'), dial('human', 'Human', 0, 100, 35, '%'), dial('vib', 'Vibrato', 0, 100, 20, '%'),
+       dial('vrate', 'Vibrato rate', .1, 10, 5.4, 'Hz', 1), dial('vdel', 'Vibrato after', 0, 4, .35, 's'), dial('sing', 'Singers', 1, 5, 1, 'n'), dial('spread', 'Spread', 0, 100, 45, '%'),
+       dial('width', 'Width', 0, 100, 70, '%'), dial('talk', 'Talk', 0, 100, 0, '%'), dial('trate', 'Word time', .05, 16, 1, 's', 1), dial('cut', 'Bright', 100, 20000, 20000, 'Hz', 1),
+       dial('sub', 'Ground', 0, 100, 0, '%'), dial('att', 'Attack', .001, 10, .03, 's', 1), dial('dec', 'Decay', .01, 10, .8, 's', 1), dial('sus', 'Sustain', 0, 100, 90, '%'),
+       dial('rel', 'Release', .01, 15, .25, 's', 1), dial('glide', 'Glide', 0, 4, .04, 's'), dial('scoop', 'Scoop', -12, 12, 0, 'st'), dial('space', 'Space', 0, 100, 20, '%'),
+       dial('vsens', 'Velocity', 0, 100, 50, '%'), dial('seed', 'Singer', 1, 99, 1, 'n'), dial('tune', 'Tune', -24, 24, 0, 'st'), dial('fine', 'Fine', -100, 100, 0, 'ct'), dial('gain', 'Volume', -24, 12, 0, 'dB')],
+    sel=[choice('word', 'Says', WORDS, 'wow'), choice('tsync', 'Word lasts', WORD_TIME, 'off'), choice('once', 'Then', [('loop', 'Again and again'), ('once', 'Holds the last')], 'loop'),
+         choice('play', 'Play', [('poly', 'Chords'), ('mono', 'One note, legato')], 'poly')],
+    presets=[
+        ('init', 'Default', 'Init', {}),
+        ('tenor', 'First Light', 'Lead', dict(front=12, open=88, size=17, press=62, vib=34, vdel=.4, breath=14, human=45, glide=.07, scoop=-1, space=34, att=.04, rel=.3, play='mono')),
+        ('diva', 'Glass Balcony', 'Lead', dict(front=30, open=70, size=13.5, press=70, vib=55, vrate=5.8, vdel=.25, breath=8, human=30, glide=.09, space=46, rel=.45, walls=30, play='mono')),
+        ('growler', 'Gravel Prophet', 'Lead', dict(front=25, open=80, size=21, press=92, rasp=70, vib=12, breath=30, human=70, sqz=30, glide=.03, scoop=-2, space=18, att=.01, play='mono')),
+        ('choirah', 'Choir at Noon', 'Pad', dict(front=10, open=90, sing=4, spread=60, size=16.5, press=48, breath=24, vib=30, human=60, att=.5, rel=1.4, space=62, width=95)),
+        ('choiroo', 'Moon Choir', 'Pad', dict(front=5, open=12, sing=4, spread=50, size=17.5, press=38, breath=30, vib=22, human=55, att=.9, rel=2.2, space=70, width=95, sub=12)),
+        ('morph', 'Slow Vowels', 'Pad', dict(talk=85, word='aeiou', tsync='4', slide=95, sing=3, spread=55, size=16, press=52, breath=16, human=40, vib=16, att=.7, rel=1.8, space=52, width=90)),
+        ('monks', 'Nine Monks', 'Pad', dict(talk=100, word='om', trate=6, slide=80, once='once', sing=3, spread=70, size=22, press=74, rasp=16, tune=-12, breath=12, vib=6, human=50, att=.35, rel=1.6, space=66, walls=35)),
+        ('oohstring', 'Humming Strings', 'Strings', dict(front=35, open=30, lips=30, nose=45, sing=5, spread=80, size=15, press=60, vib=42, breath=12, human=50, att=.28, rel=.9, space=48, width=100)),
+        ('reedpipe', 'Nose Organ', 'Organ', dict(front=60, open=50, nose=80, size=19, walls=70, press=76, breath=5, human=6, vib=12, vdel=0, att=.012, dec=.1, sus=100, rel=.09, space=38, sing=2, spread=30, sub=22)),
+        ('brassmouth', 'Mouth Brass', 'Brass', dict(front=20, open=75, talk=70, word='wah', trate=.5, once='once', sing=3, spread=30, size=20, walls=55, press=88, breath=6, human=22, vib=14, att=.025, dec=.6, sus=82, rel=.16, space=28, slide=30)),
+        ('talkbass', 'Talking Bass', 'Bass', dict(talk=100, word='yeah', trate=.24, once='once', slide=22, size=24, walls=40, press=90, breath=4, human=8, vib=0, att=.001, dec=.13, sus=0, rel=.05, sub=55, space=0, tune=0, keyf=0, play='mono', glide=.03)),
+        ('ogrebass', 'Ogre', 'Bass', dict(front=8, open=80, size=38, sqz=35, press=96, rasp=55, breath=12, human=25, vib=0, att=.001, dec=.12, sus=0, rel=.05, sub=60, space=4, keyf=0, walls=30, talk=60, word='wah', trate=.3, once='once', slide=20)),
+        ('undersub', 'Chest Tone', 'Sub bass', dict(front=0, open=5, size=30, press=20, breath=0, human=0, vib=0, att=.002, dec=.14, sus=15, rel=.06, sub=100, space=0, keyf=0, cut=700)),
+        ('popvow', 'Pop Talk', 'Pluck', dict(talk=100, word='baba', trate=.42, once='once', slide=12, size=15, press=72, breath=8, human=15, vib=0, att=.001, dec=.3, sus=0, rel=.1, space=22, walls=45, sub=14)),
+        ('drops', 'Tongue Drops', 'Pluck', dict(front=90, open=30, tip=0, size=9, walls=85, press=45, breath=10, human=10, vib=0, att=.001, dec=.16, sus=0, rel=.12, space=34, talk=80, word='yoyo', trate=.3, once='once', slide=10)),
+        ('lalakeys', 'La La Keys', 'Keys', dict(talk=100, word='lala', trate=.9, once='once', slide=20, size=14.5, press=50, breath=15, human=25, vib=12, vdel=.4, att=.004, dec=1.4, sus=25, rel=.3, space=26, walls=25, vsens=75)),
+        ('bellmouth', 'Bronze Mouth', 'Bell', dict(front=80, open=15, size=12, walls=100, press=30, breath=22, human=5, vib=0, att=.001, dec=.5, sus=0, rel=1.2, space=55, nose=30, sing=2, spread=100, width=100)),
+        ('heyey', 'Hey You', 'Stab', dict(talk=100, word='ayee', trate=.34, once='once', sing=4, spread=70, slide=25, size=17, press=85, breath=20, rasp=12, human=60, vib=0, att=.004, dec=.42, sus=0, rel=.18, space=58, width=100)),
+        ('chatter', 'Small Talk', 'Arp', dict(talk=100, word='chat', tsync='1', slide=18, size=10.5, press=66, breath=12, human=25, vib=0, att=.002, dec=.18, sus=0, rel=.08, space=24, walls=30)),
+        ('whisper', 'Whisper Wall', 'Texture', dict(voice=0, breath=100, talk=100, word='chat', trate=2.4, slide=30, sing=5, spread=100, size=15, att=.5, rel=1.8, space=60, width=100, human=60)),
+        ('crowd', 'Market Square', 'Texture', dict(voice=70, breath=45, talk=100, word='chat', trate=1.7, slide=26, sing=5, spread=100, size=16, press=60, human=100, vib=0, att=.7, rel=2, space=50, width=100, keyf=60, rasp=10)),
+        ('swallow', 'Swallowed', 'FX', dict(talk=100, word='wow', trate=3, slide=60, size=42, walls=60, press=94, rasp=45, sqz=50, breath=30, scoop=-12, sing=3, spread=90, att=.05, rel=1.5, space=55, width=100)),
+        ('hush', 'Wind in the Teeth', 'FX', dict(voice=25, breath=90, talk=100, word='hush', trate=2, slide=55, size=12, press=30, sing=3, spread=80, att=.2, rel=1.5, space=65, width=100, walls=50)),
+    ])
+
+
 # ------------------------------------------------------------------------------------------------- upgrade U2: the motion Flock of the Vector devices
 # (native/engine/core/flock.h): the third choice of Motion, and presets that show it. Each starts from one that was there.
 FLOCK_CHOICE = ['k', 'Flock']
