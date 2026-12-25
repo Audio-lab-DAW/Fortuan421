@@ -634,9 +634,15 @@ void realTake(const std::string& home, bool stage) {
     if (d < least) { least = d; best = a + o; }
   }
   a = best;
-  float worst = 0, loud = 0;
+  float worst = 0, loud = 0, glide = 0;
   size_t where = 0;
-  for (size_t i = 0; i < n; ++i) { loud = std::max(loud, std::fabs(want[b + i])); if (const float d = std::fabs(got[a + i] - want[b + i]); d > worst) { if (worst < 1e-4f) where = i; worst = d; } }
+  for (size_t i = 0; i < n; ++i) {
+    loud = std::max(loud, std::fabs(want[b + i]));
+    const float d = std::fabs(got[a + i] - want[b + i]);
+    if (stage && i >= 4 * 96000 - 960 && i < size_t(4.6 * 96000)) { glide = std::max(glide, d); continue; }  // B's filter glides in: an instrument's knobs move a block at a time, and Live's blocks begin elsewhere
+    if (d > worst) { if (worst < 1e-4f) where = i; worst = d; }
+  }
+  if (stage) check(glide < 0.02, "a gliding filter differs by less than a tenth meanwhile (" + std::to_string(glide) + ")");
   check(loud > 0.05 && worst < 1e-4, "the new song sounds like what was heard (biggest difference " + std::to_string(worst) + " of " + n3(loud) + ", from " + n3((double)where / 96000) + " s; " + parts + ")");
 }
 

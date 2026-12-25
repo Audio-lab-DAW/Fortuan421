@@ -641,7 +641,9 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     bool rnd = false;
     for (const Pt& x : lane) { lo = std::min(lo, x.v); hi = std::max(hi, x.v); rnd = rnd || x.r > 0; }
     if (!rnd && hi - lo < 1e-5 && knob && std::fabs(knob.base() - lo) < 1e-5) continue;  // it never moved
-    PA = fm::objWith(PA, K(pid.c_str()), pointsValue(lane));
+    std::vector<Value> dots = items(pointsValue(lane));  // it keeps four digits; a filter that stood still would be a hair beside its place
+    if (dots.size() == lane.size()) for (size_t i = 0; i < dots.size(); ++i) dots[i] = with(dots[i], "v", N(std::round(std::clamp(lane[i].v, 0.0, 1.0) * 1e9) / 1e9));
+    PA = fm::objWith(PA, K(pid.c_str()), fm::makeArr(std::move(dots)));
     if (knob && !PL.find(K(pid.c_str()))) {
       const std::string own = text(lastT.at((size_t)knob.ti).get("name"));
       PL = with(PL, pid.c_str(), Str(own + " \xC2\xB7 " + knob.name()));
