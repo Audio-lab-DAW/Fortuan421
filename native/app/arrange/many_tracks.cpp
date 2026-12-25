@@ -125,7 +125,7 @@ double ArrangeScreen::moveWith(bool volume, double was, double from, double to) 
   return g < 0.0011 ? 0 : g;
 }
 
-bool ArrangeScreen::writing(const std::string& pid) const { return (fRec.active && fRec.id == pid) || !fClipW.key.empty(); }
+bool ArrangeScreen::writing(const std::string& pid) const { return (fRec.active && fRec.id == pid) || std::any_of(fRecAlong.begin(), fRecAlong.end(), [&](const Rec& r) { return r.id == pid; }) || !fClipW.key.empty(); }
 
 bool ArrangeScreen::laneRuns(const std::string& pid) const {
   if (!fSong) return false;

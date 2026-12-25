@@ -162,6 +162,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "c:k" is a choice; `button` works while it is held (Abduct).
 - A choice with one option that starts with "@" is a button, not a setting: `@type` asks for words, `@setb` keeps the settings as
   State B (`stateB`), `@ab` goes to it and back with Morph. The song never holds these keys.
+- `inst_pics7.cpp`: group G5, the creative instruments (25 Dec 2026, Ilja's picks): Starlings. Their dials, choices and presets stand in
+  `tools/native-lab/creative_g5.py`, which writes them into catalog.json and inst_presets.json (after a merge conflict: take the other side's
+  files, run it again); levels: `creative_g5_levels.json`. **Starlings** (`starl`, `native/instruments/starl.cpp`): the flock is
+  `native/engine/core/flock.h`, shared by the sound, the picture and the Vector devices. The engine tells every bird's place (`drRead`: number and
+  loudness, then left-right and height packed in one number a bird), so the picture shows the birds that sound. Holding the mouse in the sky is
+  the hawk (`hk`, `hx`, `hy`); `PicHandle::letGo` puts Hawk back when the button comes up.
+  **Butterfly** (`bfly`, `native/instruments/bfly.cpp`): a path of chaos as a wave. The paths and their steps are `native/engine/core/chaos.h`
+  (four or eight flights at once, `Pack`), shared by the sound and the picture, which draws the flight from the same start places. The leash
+  pulls every cycle back with a crossfade that is a function of the note's phase, never of the sample grid: that keeps it clean. `drRead` tells the
+  loudness, path, turns, heat, place and the state one cycle began with. The ear (View) goes round by the bottom of the picture.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
@@ -470,6 +480,8 @@ device goes to another track.
 - The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
 - Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.
 - Sigil (`sigil`, `devices/sigil.h`, `song/sigil.h`, 25 Dec 2026): a dot on a shape, 8 outputs (`routes[].at` = x y d g, `.x` = 2^x times as fast, `.d` depth, `.c` centre, `.s` laps ahead). The shapes and the dot's place are `engine/core/sigil.h` (std only, the picture uses it too): 16 shapes, or the points of an own drawing (`p.da`, `p.db`, at most 64). In time (`p.syn`) the place is a pure function of the song's beat. When automation or a song-synced modulator moves Speed or Turn, the engine adds the way up ahead from beat 0 (`ModGraph::Way`), so a bar is the same wherever Play starts and in the export. What only the engine knows (notes, a sound, envelopes) is added up while it plays and starts at 0 with Play. Push listens like a Sidechain. A value goes out once per 128 samples (2.7 ms), so it makes no tones of its own.
+- Weather (`weather`, `devices/weather.h`, `song/weather.h`, controls in `devices/mods_move.cpp`): a small sky moves up to 8 knobs together. Outputs (`routes[].at`): wind, warm, press, rain, drops, dir; each has a depth `d`, a centre `c` and `s` = how far ahead (lows). `engine/core/weather.h`: Lorenz' equations of 1984 with two slow seasons and moisture, worked out ahead once per sky number (99 skies), every step rounded so that all computers get the same sky; engine, map, forecast and export read the same track. Only the sky's number chooses the movement; Pace, Storm, Rain, Gusts, Shift and the place on the map are ways to look at it, so all can be turned and automated without a jump. Drag the cross on the map (px, py), drag the forecast sideways (Shift, double-click: back to 0). "Drops as notes" writes the single drops as a clip in the song's key (`song::wtNotes`). Test: `fortuan_native_extras_test --weather`.
+- A hand that moves several knobs at once says so first (`ArrangeScreen::pullKnobs`, from a modulator's picture `ModulatorsView::pull`): their lanes are then recorded together, in one undo step.
 
 ### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
 - One law for playing and exporting: knob = clamp(lane value or own value + sum of depth x modulator, 0..1), then the knob's
@@ -604,6 +616,14 @@ device goes to another track.
 - Its controls, tips and presets are made by `tools/native-lab/creative_ringing.py` (catalog.json, fx_defaults.h). There a
   control can have a tip of its own (`"t"` in catalog.json, `ParamDef::tip`), said in place of the general one.
 
+### Ringing and feedback: Obsidian (25 Dec 2026, `fx_pics_obsid.cpp`)
+- Type `obsid`, engine `native/engine/core/dev_obsid.h`: quiet sound passes clean; a hard hit breaks off up to eight pieces that
+  are folded, stand in steps or freeze, and glass rings in the song's notes. `glass_modes.h` holds the tones of glass splinters
+  (made by `tools/native-lab/glass_modes.py`); `band_step.h` is a step without fold-back for any device.
+- The picture: pull the middle of the crack for Force (up and down) and Brittle (left and right), the end of its ray for Shards,
+  the ring for the ring time. A press on the glass breaks it (`c:brk`). `drRead`: input, hits so far, strength of the last, its
+  pieces, the glass, how much of the sound is taken away.
+
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
 - Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.
@@ -622,6 +642,7 @@ device goes to another track.
 - Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).
 - A new note device needs: its class and a line in `midi::isNoteDevice` (dev_midifx.h), `fm::scene::noteFxType` (model/scene.h), the registry (devices.cpp), the catalog, a row in mixer/fx_table.inc. Checks: `alnotefxcheck` (engine), `fortuan_native_extras_test --chain` (the "+" places with real clicks).
 - Part 2 (dev_notefx3.h): Harmonize (follows the chord lane), Step Sequencer, Bend and Note LFO. The last two send controllers to the instrument; the rule for them is in note-effects.md.
+- Part 3 (dev_canon.h, dev_notefx5.h): Canon, Colony, Habit, Metro, Fireflies, Answer, the devices that make their own notes. A drawn list (cells, pins, stations) is told to the song when the pointer lets go (`PicHandle::part`).
 - What other programs have and what is still open: docs/native-ui/note-effects.md.
 
 ## Own presets, effects on / off, right-click menus

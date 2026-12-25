@@ -38,6 +38,7 @@
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
 #include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
+#include "dev_obsid.h"     // Obsidian
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -151,6 +152,13 @@ void registerCoreDevices() {
     deviceRegistry()["ntide"] = mk<midi::TideNotes>();   // Tide Notes (dev_notefx4.h)
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
+    deviceRegistry()["ncan"] = mk<midi::Canon>();   // dev_canon.h
+    // they make their own notes (dev_notefx5.h)
+    deviceRegistry()["colny"] = mk<midi::Colony>();
+    deviceRegistry()["nhab"] = mk<midi::Habit>();
+    deviceRegistry()["nmet"] = mk<midi::Metro>();
+    deviceRegistry()["nffl"] = mk<midi::Fireflies>();
+    deviceRegistry()["nans"] = mk<midi::Answer>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator
@@ -180,6 +188,7 @@ void registerCoreDevices() {
     deviceRegistry()["dune"] = mk<dune::Dune>();          // Dune, the sound as sand (dev_dune.h)
     // ==== end G3 ====
     deviceRegistry()["ceiba"] = mk<ceiba::Ceiba>();       // group G4: Ceiba, the tree that rings (dev_ceiba.h)
+    deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Obsidian, the glass that breaks when it is hit (dev_obsid.h)
     });
 }
 }  // namespace al

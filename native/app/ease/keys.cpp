@@ -52,6 +52,7 @@ const KeyLine kKeys[] = {
     {"ses.back", Key::F10, 0, ""},
     {"transport.metronome", Key::O, 0, ""},
     {"transport.loop", Key::L, 0, ""},
+    {"live.on", Key::L, kShift, ""},  // Live; while it is on 1 to 9 play the parts (AppCore::key)
     {"loop.selection", Key::L, P, ""},
     {"loop.select", Key::L, PS, ""},
     {"transport.capture", Key::C, PS, ""},
@@ -196,7 +197,6 @@ const KeyLine kKeys[] = {
 // more keys of the same commands: Bitwig's key where Live's is the first, and the keys Fortuan had before this table
 const KeyLine kSecond[] = {
     {"transport.record", Key::R, kShift, ""},
-    {"transport.loop", Key::L, kShift, ""},
     {"clip.split", Key::S, kShift, ""},
     {"track.newAudio", Key::A, PS, ""},
     {"track.newInstrument", Key::I, PS, ""},

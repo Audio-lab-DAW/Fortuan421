@@ -210,6 +210,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
         frzTidy(dir, 0); return "\"ok\":true,\"frozen\":0";
     }
     const std::string busy = "\"ok\":true,\"busy\":true,\"frozen\":" + std::to_string(frzCount());
+    if (E.lvOn.load()) return busy;   // Live with parts: every track is rendered, the parts come in any order
     if (!g || !E.doc.head || E.doc.nodes.size() != g->nodes.size() || E.source.load() != 4) return busy;
     if (E.playing.load() || E.recRun.load() || E.bouncing.load() || steadyNs() - E.liveLastNs.load() < 3000000000LL || E.frzAck.load() != E.frzSent) return busy;
     const double least = m.num("min", 0.03), maxMB = m.num("maxMB", 768), diskMB = m.num("diskMB", 4096);
@@ -272,5 +273,11 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
         return "";   // answered by the thread
     }
     return std::string("\"ok\":true,") + (dirty ? "\"dirty\":true" : "\"idle\":true") + ",\"frozen\":" + std::to_string(on);
+}
+// Live goes on: every recorded track is rendered again, unheard until its tails have built up
+static std::string partsCmd(const std::string& text) {
+    const bool was = E.lvOn.load(); std::string err; if (!partsSet(text, err)) return "\"ok\":false,\"error\":" + jstr("parts: " + err);
+    if (E.lvOn.load() && !was) { if (BusGraph* g = E.graph) for (auto& kv : E.frzTakes) { const int k = g->find(kv.first); if (k >= 0) frzSend(k, FZ_WARM); } }
+    return "\"ok\":true";
 }
 // ---- end background freeze ----

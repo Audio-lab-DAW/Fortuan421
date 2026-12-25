@@ -6,7 +6,7 @@ static const FxCat kFxCats[] = {
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf"}},
   {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
-  {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide"}},
+  {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"}},
   {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
   {"Stereo & utility", {"ftrot", "sdly"}},
@@ -15,7 +15,7 @@ static const FxCat kFxCats[] = {
   {"Time & glitch", {"abac"}},
   {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba"}},
+  {"Ringing & feedback", {"ceiba", "obsid"}},
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
@@ -28,10 +28,12 @@ static const FxDef kFxDefs[] = {
   {"chim", "Chimera", "Chimera", {}},
   {"dune", "Dune", "Dune", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
+  {"obsid", "Obsidian", "Obsid", {}},
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},
   {"clip", "Clipper", "Clipper", {}},
   {"clouds", "Clouds", "Clouds", {}},
+  {"colny", "Colony", "Colony", {}},
   {"comb", "Comb and Resonator", "CombRes", {}},
   {"comp", "Compressor", "Comp", {{"threshold", -18.0}, {"ratio", 4.0}, {"attack", 10.0}, {"release", 200.0}, {"makeup", 3.0}, {"knee", 6.0}, {"rms", 0.0}, {"hpf", 20.0}, {"mix", 100.0}}},
   {"conv", "Convolution Reverb", "ConvVrb", {}},
@@ -58,14 +60,19 @@ static const FxDef kFxDefs[] = {
   {"mband", "Multiband Dynamics", "MBDyn", {}},
   {"mutil", "MIDI Toolkit", "MIDITlk", {}},
   {"nacc", "Accent", "Accent", {}},
+  {"nans", "Answer", "Answer", {}},
   {"nbend", "Bend", "Bend", {}},
   {"ndelay", "Note Delay", "NoteDly", {}},
   {"nfilt", "Note Filter", "NoteFlt", {}},
+  {"nffl", "Fireflies", "Firefly", {}},
+  {"nhab", "Habit", "Habit", {}},
   {"nharm", "Harmonize", "Harmnz", {}},
   {"nlatch", "Latch", "Latch", {}},
   {"nlen", "Note Length", "NoteLen", {}},
   {"nlfo", "Note LFO", "NoteLFO", {}},
+  {"nmet", "Metro", "Metro", {}},
   {"nmono", "Mono", "Mono", {}},
+  {"ncan", "Canon", "Canon", {}},
   {"nquant", "Quantize", "Quantiz", {}},
   {"nrand", "Randomize", "Random", {}},
   {"nrep", "Note Repeats", "Repeats", {}},

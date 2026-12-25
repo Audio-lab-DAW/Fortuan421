@@ -138,8 +138,8 @@ static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
                                                 "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
-                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave",
-                                                "Branches"};  // group Ringing and feedback: Ceiba
+                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave", "Birds", "Flock",
+                                                "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
   auto whole = [](double x) { return x == std::floor(x); };
   static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus
   return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
@@ -620,6 +620,8 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     if (!d.inst) s.v["sd"] = 1;  // ... and as effects they leave the dry sound in stereo and ring out (engine/core/dev_fila.h)
   }
   if (d.type == "nharm" && !d.inst) s.v["kv"] = 1;   // it knows every kind of chord the chord lane can hold (chordLane there)
+  if ((d.type == "colny" || d.type == "nmet") && !d.inst && !d.presets.empty())  // a drawing and a map to begin with: their first preset's
+    for (auto& [k, x] : d.presets[0].lists) s.nest[k] = x;
   if (d.type == "chord" && !d.inst)  // a major chord (its preset Major); without the list it plays the note alone
     s.nest["notes"] = fm::makeArr({fm::Value::num(0), fm::Value::num(4), fm::Value::num(7)});
   return s;

@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|weather, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -14,6 +14,7 @@
 #include "value.h"
 #include "devices/sigil.h"
 #include "devices/vector_map.h"
+#include "devices/weather.h"
 
 namespace fn::dev {
 
@@ -50,6 +51,7 @@ class ModulatorsView : public ui::View {
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
   void addMod(const std::string& type);  // it belongs to the focused device
   void removeSelected();
+  double noteHeld(const std::string& key) const;       // the note length a dial is held to, in beats; 0 = none
   void setNote(const ParamDef& q, double beats);  // a time to a note length (note_lengths.h); 0 = the number stays
   static fm::Value modNew(const std::string& type, const std::string& device);
   static SkColor colorOf(const fm::Value& mod);
@@ -58,11 +60,14 @@ class ModulatorsView : public ui::View {
   void setTime(double beat, double sec);  // the song plays and is here: the picture of a Vector Map or a Sigil moves with it
   VectorField* field() const { return fField; }  // of a Vector Map that shows, else null
   SigilField* sigil() const { return fSigil; }   // of a Sigil that shows, else null
+  WeatherField* weather() const { return fWeather; }  // of a Weather that shows, else null
   static bool wide(const fm::Value& mod);        // its controls need more room
   // its own dials are knobs too (song/mod_dials.h): what they draw, the hand on one (2 = its lane takes it), right click
   std::function<ui::DialLook(const std::string& pid)> lookOf;
   std::function<int(const std::string& pid, double n, int phase)> touch;
-  std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> knobMenu;
+  std::function<void(const std::string& mod)> rainNotes;               // a Weather's drops as a clip; empty where a track takes no notes
+  std::function<bool(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on; true: they are recorded
+  std::function<void(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more)> knobMenu;
   void updateLooks(bool moving);
   bool dialsMove() const { return fMove; }       // after updateLooks: one that shows is moved by something
   void eachDial(const std::function<void(const std::string& pid, const ui::View*)>& f) const;
@@ -100,10 +105,21 @@ class ModulatorsView : public ui::View {
   void vectorNow();
   void buildSigil();
   void sigilNow();
-  void wire(ui::Dial* d, const std::string& key, std::function<void(float)> change, std::function<ui::MenuItem()> note = nullptr);  // the dial of that key: also a knob; note = its note lengths for the right-click menu
+  std::vector<ui::MenuItem> noteItems(const std::string& key);
+  void wire(ui::Dial* d, const std::string& key, std::function<void(float)> change);  // the dial of that key: also a knob
   void wire(DepthBar* b, const std::string& key, std::function<void(float)> change);
   std::string dialPid(const std::string& key) const;
   SigilField* fSigil = nullptr;
+  // devices/mods_move.cpp
+  struct Choice { std::string name, tip; std::function<void()> run; bool on; };
+  struct Tab { const char *id, *name, *tip; };
+  struct DialTip { const char *key, *word, *tip; };  // word: null = the knob's own name
+  struct Side;
+  void buildWeather();
+  void weatherNow();
+  void setRoute(size_t i, const char* k, fm::Value v);
+  void pull(const std::vector<std::pair<std::string, double>>& to, int phase);  // the hand in a picture moves these dials to these values
+  WeatherField* fWeather = nullptr;
   char fDraw = 0;                          // the shape of a Sigil that is drawn on
   std::vector<std::pair<std::string, ui::Dial*>> fKnobs;
   std::vector<std::pair<std::string, DepthBar*>> fBars;
