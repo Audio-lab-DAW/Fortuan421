@@ -1727,13 +1727,17 @@ std::vector<std::string> Song::sendLinks() const {
   std::vector<std::string> o;
   const Value T = value().get("tracks");
   auto add = [&](const std::string& id) {
-    if (id.rfind("t:", 0) != 0 || id.find(":sd-") == std::string::npos) return;
+    if (id.rfind("t:", 0) != 0) return;
     const Knob k = findKnob(T, id);
-    if (k && k.value <= 0 && !std::count(o.begin(), o.end(), id)) o.push_back(id);
+    if (k.kind == Knob::Own) { if (!std::count(o.begin(), o.end(), id)) o.push_back(id); }
+    else if (k.kind == Knob::Send && k.value <= 0 && !std::count(o.begin(), o.end(), id)) o.push_back(id);
   };
   for (const auto& [id, pts] : pauto) if (!pts.empty()) add(id);
   for (const std::string& id : modulatedPids(T)) add(id);
   if (playSides) for (const std::string& id : livePids()) add(id);  // Live is on
+  for (const Track& t : tracks)
+    for (const char* key : {":gain", ":width"})
+      if (const std::string id = "t:" + t.id + key; !std::count(o.begin(), o.end(), id) && findKnob(T, id).fx >= 0) o.push_back(id);
   for (const MixPlan::Var& q : mixPlan().vars) if (q.kind == MixPlan::Var::Send && !std::count(o.begin(), o.end(), q.pid)) o.push_back(q.pid);
   return o;
 }

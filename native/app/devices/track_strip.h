@@ -40,12 +40,13 @@ class TrackStrip : public ui::View {
   std::function<void()> onPick;                                       // the name, right-click: the list of tracks
   std::function<void(const std::string&)> onRename;
   std::function<void(const char* key, double v, bool commit)> onNum;  // "vol" | "pan": live while dragging, commit on release
-  std::function<void(const char* key, fm::Value v)> onKey;            // "trim" | "width" | "phase" | "bmono": one step, new scene
+  std::function<void(const char* key, fm::Value v)> onKey;            // "phase" | "bmono" | "trimIn" (the Gain sits before the devices): one step, new scene
   std::function<void(const char* key)> onToggle;                      // "mute" | "solo" | "soloOther"
   std::function<void(bool other)> onRecord;                           // other: Cmd / Ctrl was held
   std::function<void(char act)> onAB;                                 // 'a' / 'b' = switch, 'c' = copy to the other, 'o' = take the other's
   std::function<void()> onFxOn;                                       // all the track's effects on / off
   std::function<void(const std::string& ret, double v, int phase)> onSend;  // phase 0 taken, 1 moved, 2 let go, 3 one step (the wheel, a number)
+  std::function<void(const char* key, double v, int phase)> onOwn;    // "gain" (dB) | "width" (%): the same phases
   std::function<void(const std::string& ret, bool pre)> onSendPre;
   std::function<void(const std::string& ret)> onSendOff;
   std::function<void(SkPoint at)> onOut, onInput, onNewSend, onArmMenu, onListenMenu;  // their menus, window points
@@ -63,7 +64,7 @@ class TrackStrip : public ui::View {
   std::function<std::string()> input;                                 // "1", "1+2": what an audio track records
   std::function<bool(int which)> checkOn;
   std::function<int(const std::string& pid)> moves;                   // what moves a value: 0 nothing, 1 its lane, 2 a lane that is switched off, 3 a modulator
-  std::function<double(const std::string& pid)> knobAt;               // where a send stands now, 0..1 (-1 = as in the song)
+  std::function<double(const std::string& pid)> knobAt;               // where a send, the Gain or the Width stands now, 0..1 (-1 = as in the song)
   std::function<std::pair<double, double>(double vol, double pan)> autoNow;  // volume and pan at the playhead: their lanes' values, or the two given
   std::function<std::string()> delay;                                 // how late the whole track is, for the tip of its name
   ui::ArrangeScreen* screen = nullptr;                                // where a split pan is moved
@@ -95,13 +96,14 @@ class TrackStrip : public ui::View {
   double vol() const { return fLiveVol >= 0 ? fLiveVol : fNowVol; }
   bool muted() const { return fMute; }
   double pan() const { return fLivePan > -2 ? fLivePan : fNowPan; }
-  double trim() const { return fLiveTrim > -99 ? fLiveTrim : fTrim; }
-  double widthPct() const { return fLiveWidth >= 0 ? fLiveWidth : fWidth; }
+  double trim() const { return fLiveTrim > -99 ? fLiveTrim : fNowTrim; }
+  bool gainFront() const { return fFront; }  // the Gain sits before the devices
+  double widthPct() const { return fLiveWidth >= 0 ? fLiveWidth : fNowWidth; }
   bool bassOn() const { return fLiveBass >= 0 ? fLiveBass > 0 : fBassMono; }
   double bassHz() const { return fLiveBass > 0 ? fLiveBass : fBassHz; }
   double send(int row) const;
   std::string pidOf(Part p) const;       // a value's id in the song (song/knobs.h), "" = it has none
-  int moving(Part p) const { return p == Fader ? fMoves[0] : p == Pan ? fMoves[1] : p == Send0 ? fMoves[2] : p == Send1 ? fMoves[3] : 0; }  // as `moves` told
+  int moving(Part p) const { return p == Fader ? fMoves[0] : p == Pan ? fMoves[1] : p == Send0 ? fMoves[2] : p == Send1 ? fMoves[3] : p == Gain ? fMoves[4] : p == Width ? fMoves[5] : 0; }  // as `moves` told
   bool listening() const { return fAuto.on; }  // Auto gain is listening
   const ui::View* field() const { return fField; }  // tests: the line a number or a name is typed in
 
@@ -143,13 +145,15 @@ class TrackStrip : public ui::View {
   std::string fName, fId, fKind, fOut;
   SkColor fColor = 0, fOutColor = 0;
   double fVol = 0.8, fPan = 0, fTrim = 0, fWidth = 100;
-  double fNowVol = 0.8, fNowPan = 0;     // shown: the lane's value while the volume or pan is automated, else fVol, fPan
+  double fNowVol = 0.8, fNowPan = 0, fNowTrim = 0, fNowWidth = 100;  // shown: the lane's value while it is automated, else the song's
+  bool fFront = true;
   double fLiveVol = -1, fLivePan = -9, fLiveTrim = -100, fLiveWidth = -1, fLiveBass = -1;  // in the hand (fLiveBass 0 = off)
   bool fMute = false, fSolo = false, fPhase = false, fFxOn = true, fHasFx = false, fBassMono = false, fB = false;
   double fBassHz = 120;
   bool fMaster = false, fSlim = false, fDown = false, fCovered = false, fSplit = false;
   std::vector<SendRow> fSends;           // the first two show: what the track sends to, then the song's other returns
-  int fMoves[4] = {0, 0, 0, 0};          // what moves the volume, the pan and the two sends
+  static constexpr Part kMoving[6] = {Fader, Pan, Send0, Send1, Gain, Width};
+  int fMoves[6] = {};                    // what moves them
   void askMoves();
   float fAverage = 0;                    // the last average heard
   std::string fShown;                    // a return picked for the second row, by id

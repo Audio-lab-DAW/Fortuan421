@@ -337,7 +337,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       return;
     }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
+    s->label(std::string(k) == "trimIn" ? "Where the Gain sits" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
   };
@@ -1250,6 +1250,15 @@ void AppCore::wireStrip() {
     s->amendNext();
     s->setSendPre(ti, ret, true);
     fArr->edited(true);
+  };
+  p->onOwn = [this, track](const char* key, double v, int phase) {  // its own Gain and Width, in the same way
+    const song::Track* t = track();
+    if (!t) return;
+    const std::string pid = "t:" + t->id + ":" + key;
+    if (phase == 0 || phase == 3) fArr->noteKnob(pid);
+    if (phase == 0) fArr->holdKnob(pid, true);
+    if (phase) fArr->turnKnob(pid, std::string(key) == "gain" ? (v + 24) / 48 : v / 200);
+    if (phase == 2) fArr->holdKnob(pid, false);
   };
   p->onSendPre = [this, at](const std::string& ret, bool pre) { if (song::Song* s = fArr->song()) { s->setSendPre(at(), ret, pre); fArr->edited(true); } };
   p->onSendOff = [this, at](const std::string& ret) { if (song::Song* s = fArr->song()) { s->removeSend(at(), ret); fArr->edited(true); } };

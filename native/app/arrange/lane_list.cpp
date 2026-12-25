@@ -31,6 +31,7 @@ std::string generic(const song::Knob& k) {
     case song::Knob::Send: return "send:" + k.key;
     case song::Knob::Inst: return "i:" + k.device + ":" + k.key;
     case song::Knob::Fx: return "f:" + k.device + ":" + k.key;
+    case song::Knob::Own: return "own:" + k.key;
     case song::Knob::Stage: return "sp:" + k.key;
     case song::Knob::Mod: return "m:" + k.mod + ":" + (k.key.size() > 1 && k.key[1] == '@' ? k.key.substr(0, 1) : k.key);
     default: return "";

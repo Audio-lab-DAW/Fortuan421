@@ -943,7 +943,7 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
       const SkRect s = fStrip->winRect();
       add("t:" + tid + ":vol", fStrip, fStrip->rect(TrackStrip::Fader).makeOffset(s.left(), s.top()));
       add("t:" + tid + ":pan", fStrip, fStrip->rect(TrackStrip::Pan).makeOffset(s.left(), s.top()));
-      for (TrackStrip::Part p : {TrackStrip::Send0, TrackStrip::Send1})
+      for (TrackStrip::Part p : {TrackStrip::Send0, TrackStrip::Send1, TrackStrip::Gain, TrackStrip::Width})
         if (const std::string pid = fStrip->pidOf(p); !pid.empty()) add(pid, fStrip, fStrip->rect(p).makeOffset(s.left(), s.top()));
       for (DevicePanel* p : fChain->panels()) panel(*p);
     }
@@ -1296,7 +1296,7 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
   const std::string t = "t:" + trackId() + ":";
   add(onMaster() ? "ms" : t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
   if (!onMaster()) add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
-  for (TrackStrip::Part p : {TrackStrip::Send0, TrackStrip::Send1})
+  for (TrackStrip::Part p : {TrackStrip::Send0, TrackStrip::Send1, TrackStrip::Gain, TrackStrip::Width})
     if (const std::string pid = fStrip->pidOf(p); !pid.empty()) add(pid, fStrip, fStrip->rect(p));
   for (DevicePanel* p : fChain->panels()) {
     p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });

@@ -174,6 +174,10 @@ inline Value withoutTiming(const Value& sc) {
 // ring; the engine's side is engine/core/dev_stage.h.
 constexpr const char* kStageRing = "@space";     // the hidden return's id
 constexpr const char* kStageRingFx = "@tail";
+// The track's own Gain, Width, phase and Bass mono are 'util' devices in its fx list, behind the song's own. The engine finds
+// their knobs by these ids ("d" in params, auto and pmap), so their places in the list say nothing.
+constexpr const char* kOwnFx = "@own";          // behind the devices: Width, phase, Bass mono, and the Gain of a song from before 1.859
+constexpr const char* kFrontFx = "@in";         // before the devices ("front"): the Gain
 constexpr const char* kStageFx = "@stage";       // the id of a placed track's 'stage' device in the scene
 constexpr double kStageX = 0, kStageY = 2, kStageZ = 0;   // where a sound stands before it is moved: two metres in front
 inline bool spaceOn(const Value& song) { return truthy(song.get("space").get("on")); }
@@ -256,21 +260,22 @@ public:
                 // then its place in the room; the room's ring gets its share through a send of its own ("sp")
                 std::vector<Value> L; const Value F = fxList(t.get("fx"), truthy(t.get("fxByp")), idText(t.get("id")));
                 for (size_t k = 0; k < F.size(); k++) L.push_back(F.at(k));
-                if (stageUtil(t)) L.push_back(stageUtilFx(t));
+                if (ownBehind(t)) L.push_back(ownFx(t));
                 L.push_back(stageFx(t));
+                if (ownBefore(t)) L.push_back(frontFx(t));
                 n.set(key("fx"), makeArr(std::move(L)));
                 placed.push_back(id);
             } else {
-            n.set(key("fx"), fxList(t.get("fx"), truthy(t.get("fxByp")), idText(t.get("id"))));
-            // task WLP: the track's own Gain (trim dB), Width (%) and phase from the devices dock's track strip; the engine
-            // puts them after the devices (scene_load.h, the track utility)
-            if (t.get("trim").isNum() && t.get("trim").num() != 0) n.set(key("trim"), t.get("trim"));
-            if (t.get("width").isNum() && t.get("width").num() != 100) n.set(key("width"), t.get("width"));
-            if (truthy(t.get("phase"))) n.set(key("phase"), Value::boolean(true));
-            if (truthy(t.get("bmono").get("on"))) {  // Bass mono: the side goes away under this many Hz
-                const Value f = t.get("bmono").get("f");
-                n.set(key("bmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
+            // the track's own Gain (trim dB), Width (%), phase and Bass mono, from the channel panel beside the devices
+            Value F = fxList(t.get("fx"), truthy(t.get("fxByp")), idText(t.get("id")));
+            if (const bool behind = ownBehind(t), before = ownBefore(t); behind || before) {
+                std::vector<Value> L;
+                for (size_t k = 0; k < F.size(); k++) L.push_back(F.at(k));
+                if (behind) L.push_back(ownFx(t));
+                if (before) L.push_back(frontFx(t));
+                F = makeArr(std::move(L));
             }
+            n.set(key("fx"), F);
             }
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
@@ -360,15 +365,30 @@ public:
         for (int n = 0; d && n < 64; n++) { if (truthy(d->get("sp").get("on")) && d->get("kind").str() != "return") return false; d = dest(*d); }
         return true;
     }
-    // its own Gain, Width, phase or Bass mono is set: in the room they are a device before its place
-    static bool stageUtil(const Value& t) {
-        return (t.get("trim").isNum() && t.get("trim").num() != 0) || (t.get("width").isNum() && t.get("width").num() != 100) || truthy(t.get("phase")) || truthy(t.get("bmono").get("on"));
+    // Where the track's Gain sits: before its devices (Ilja, 25 Dec 2026: GP1). A song from before that has its Gain behind them,
+    // and keeps it there, so it sounds as it did: a Gain that is not 0 without the mark "trimIn". Turning the Gain writes the
+    // mark, true or false, so it does not change places on its way through 0.
+    static double ownGain(const Value& t) { return t.get("trim").isNum() ? t.get("trim").num() : 0; }
+    static bool gainFront(const Value& t) { const Value* in = t.find("trimIn"); return in ? truthy(*in) : ownGain(t) == 0; }
+    // is one of the song's lanes or modulators on this knob of the track? (its device has to be there then, at any value)
+    bool moved(const Value& t, const char* knob) const {
+        const std::string pid = "t:" + idText(t.get("id")) + ":" + knob;
+        if (const Value L = S_.get("pauto").get(pid); truthy(L) && L.size()) return true;
+        const Value M = t.get("mods");
+        for (size_t i = 0; i < M.size(); i++) { const Value R = M.at(i).get("routes");
+            for (size_t r = 0; r < R.size(); r++) if (idText(R.at(r).get("pid")) == pid) return true; }
+        return false;
+    }
+    // (a frozen track's recording has it already, unless it was made before the devices)
+    bool ownBefore(const Value& t) const { return gainFront(t) && t.get("frz").get("mode").str() != "post" && (ownGain(t) != 0 || moved(t, "gain")); }
+    bool ownBehind(const Value& t) const {
+        return !gainFront(t) || (t.get("width").isNum() && t.get("width").num() != 100) || truthy(t.get("phase")) || truthy(t.get("bmono").get("on")) || moved(t, "width");
     }
     // where its 'stage' device stands in its node's fx list: the number the engine knows it by (lanes, live moves)
     static int stageFxAt(const Value& t) {
         int n = 0; const Value F = t.get("fx"); const bool byp = truthy(t.get("fxByp"));
         for (size_t i = 0; i < F.size(); i++) if (fxInScene(F.at(i), byp)) n++;
-        return n + (stageUtil(t) ? 1 : 0);
+        return n + (Builder(emptyObj()).ownBehind(t) ? 1 : 0);
     }
 
     // Per track id the delay in microseconds its timing asks for (the engine's nudgeUs; the page's ltNgPlan). A source track
@@ -541,16 +561,22 @@ private:
         f.set(key("type"), Value::str("stage")); f.set(key("id"), Value::str(kStageFx)); f.set(key("p"), stageRoom(std::move(o)).build());
         return f.build();
     }
-    static Value stageUtilFx(const Value& t) {
+    static Value frontFx(const Value& t) {
+        ObjBuilder o, u;
+        o.set(key("gain"), Value::num(ownGain(t))); o.set(key("width"), Value::num(100));
+        u.set(key("type"), Value::str("util")); u.set(key("id"), Value::str(kFrontFx)); u.set(key("front"), Value::boolean(true)); u.set(key("p"), o.build());
+        return u.build();
+    }
+    static Value ownFx(const Value& t) {
         const bool ph = truthy(t.get("phase"));
         ObjBuilder o;
-        o.set(key("gain"), Value::num(t.get("trim").isNum() ? t.get("trim").num() : 0));
+        o.set(key("gain"), Value::num(gainFront(t) ? 0 : ownGain(t)));
         o.set(key("width"), Value::num(t.get("width").isNum() ? t.get("width").num() : 100));
         o.set(key("phl"), Value::boolean(ph)); o.set(key("phr"), Value::boolean(ph));
         const Value f = t.get("bmono").get("f");
         o.set(key("bmf"), Value::num(truthy(t.get("bmono").get("on")) ? (f.isNum() && f.num() > 0 ? f.num() : 120) : 0));
         ObjBuilder u;
-        u.set(key("type"), Value::str("util")); u.set(key("id"), Value::str("@sputil")); u.set(key("p"), o.build());
+        u.set(key("type"), Value::str("util")); u.set(key("id"), Value::str(kOwnFx)); u.set(key("p"), o.build());
         return u.build();
     }
     Value fxList(const Value& list, bool byp = false, const std::string& track = "") const {   // nbFx

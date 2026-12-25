@@ -425,7 +425,7 @@ class Song {
   // Mute / Solo changed: the levels that differ from `was` (liveVols before), as a list for Engine::params; "" = none
   std::string levelParams(const std::vector<double>& was) const;
   // sends at 0 that a lane or a modulator opens: they need their connection in the engine's scene
-  std::vector<std::string> sendLinks() const;
+  std::vector<std::string> sendLinks() const;  // (and the tracks' own Gains and Widths that have a device in the scene)
   // ---- arrangement edits (stage 7). Each is one undo step; live = part of a drag (one step from press to release,
   // the caller passes absolute values computed from the press and calls endGesture() on release)
   struct ClipMove { std::string id; double start = 0; int track = -1; };

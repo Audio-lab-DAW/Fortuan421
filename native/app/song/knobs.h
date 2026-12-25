@@ -3,6 +3,7 @@
 //   t:<track>:panl | t:<track>:panr                            split stereo pan: where its left and right channel sit (while it is on)
 //   i:<track>:<key>                                            its instrument's knobs
 //   f:<track>:<effect id>:<key>                                an effect's knobs
+//   t:<track>:gain | t:<track>:width                           its own Gain (dB) and Width (%), from the channel panel
 //   t:<track>:sx | t:<track>:sy | t:<track>:sz                 its place in the Stage's room: left/right, front/back, height
 //   m:<track>:<modulator>:<key>                                a dial of one of its modulators (song/mod_dials.h)
 // A lane's points and a modulator's depth work on 0..1 (the knob's travel); norm()/real() go between that and the value the
@@ -25,10 +26,11 @@ double taperPos(double db);
 double gainPos(double gain);  // a track's volume number (a gain) -> the fader's travel
 
 struct Knob {
-  enum Kind { None, Vol, Pan, Send, Inst, Fx, Stage, Mod } kind = None;
-  std::string pid, track, key;  // key: vol, pan, the return's id, or the parameter's key (Stage: x, y, z)
+  enum Kind { None, Vol, Pan, Send, Inst, Fx, Stage, Mod, Own } kind = None;
+  std::string pid, track, key;  // key: vol, pan, the return's id, or the parameter's key (Stage: x, y, z; Own: gain, width)
   int ti = -1;                  // the track's place
   int fx = -1;                  // Fx: its index in the engine's scene, -1 = switched off (not in the scene)
+                                // Own: 0 = its device is in the scene, -1 = it is not (at rest, and nothing moves it)
                                 // Stage: the index of the track's place device there, -1 = the track is not in the room
   std::string label, device;    // "Threshold", "Compressor" ("" = the track itself)
   double value = 0;             // the song's value (real)
@@ -36,6 +38,7 @@ struct Knob {
   bool known = true;            // false: a plug-in that is not read yet, so nobody knows where it stands
   std::string plug;             // a plug-in's parameter: the plug-in's key (devices/plug_face.h); its value is not in the song
   std::string mod;              // Mod: the modulator's type
+  bool front = false;           // Own: the Gain sits before the track's devices
   explicit operator bool() const { return kind != None; }
   double norm(double v) const;  // real value -> 0..1
   double real(double n) const;  // 0..1 -> real value

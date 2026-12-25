@@ -17,6 +17,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/blind.h"
 #include "platform/platform.h"
+#include "scene.h"
 #include "song/song.h"
 #include "yoga/Yoga.h"
 
@@ -426,6 +427,10 @@ void TrackStrip::follow() {
       if (std::fabs(s.l - fSides.l) > .01 || std::fabs(s.r - fSides.r) > .01) { fNowPan = p; fFan->invalidate(); }
     } else if (std::fabs(p - fNowPan) > 0.01) { fNowPan = p; fFan->invalidate(); }
   }
+  if (knobAt && moving(Gain) == 1)
+    if (const double v = knobAt(pidOf(Gain)); v >= 0 && std::fabs(v * 48 - 24 - fNowTrim) > 0.05) { fNowTrim = v * 48 - 24; invalidate(rect(Gain)); }
+  if (knobAt && moving(Width) == 1)
+    if (const double v = knobAt(pidOf(Width)); v >= 0 && std::fabs(v * 200 - fNowWidth) > 0.5) { fNowWidth = v * 200; fFan->invalidate(); }
   if (knobAt)
     for (int i = 0; i < sends(); ++i) {
       if (moving((Part)(Send0 + i)) != 1) continue;
@@ -436,13 +441,13 @@ void TrackStrip::follow() {
 }
 void TrackStrip::askMoves() {
   int i = 0;
-  for (Part p : {Fader, Pan, Send0, Send1}) fMoves[i++] = moves && !fMaster && shows(p) ? moves(pidOf(p)) : 0;
+  for (Part p : kMoving) fMoves[i++] = moves && !fMaster && shows(p) ? moves(pidOf(p)) : 0;
 }
 void TrackStrip::movesChanged() {
-  int was[4];
-  std::copy(fMoves, fMoves + 4, was);
+  int was[6];
+  std::copy(fMoves, fMoves + 6, was);
   askMoves();
-  if (!std::equal(was, was + 4, fMoves)) invalidate();
+  if (!std::equal(was, was + 6, fMoves)) invalidate();
 }
 
 void TrackStrip::heard(float l, float r, float average, float alike) {
@@ -483,8 +488,7 @@ void TrackStrip::autoGain(float l, float r, float average) {
   invalidate();
   if (std::fabs(to - fTrim) < 0.1) { if (say) say("Auto gain: the level is already right"); return; }
   const std::string was = decimals(fTrim, 1);
-  fTrim = to;
-  if (onKey) onKey("trim", fm::Value::num(to));
+  setValue(Gain, to, 3);
   if (say) say("Auto gain: from " + was + " to " + decimals(to, 1) + " dB");
 }
 
@@ -515,8 +519,9 @@ void TrackStrip::setTrack(const fm::Value& t, int index, const fm::Value& tracks
   fPan = num("pan", 0);
   std::tie(fNowVol, fNowPan) = autoNow ? autoNow(fVol, fPan) : std::pair{fVol, fPan};
   fSplit = !fMaster && tru(t.get("split").get("on"));
-  fTrim = num("trim", 0);
-  fWidth = num("width", 100);
+  fTrim = fNowTrim = num("trim", 0);
+  fWidth = fNowWidth = num("width", 100);
+  fFront = fm::scene::Builder::gainFront(t);
   fMute = tru(t.get("mute"));
   fSolo = tru(t.get("solo"));
   fPhase = tru(t.get("phase"));
@@ -559,6 +564,10 @@ void TrackStrip::setTrack(const fm::Value& t, int index, const fm::Value& tracks
     for (size_t i = 1; i < fSends.size(); ++i)
       if (fSends[i].id == fShown) { std::rotate(fSends.begin(), fSends.begin() + (long)i, fSends.begin() + (long)i + 1); break; }
   }
+  if (knobAt && !fMaster) {
+    if (const double v = knobAt(pidOf(Gain)); v >= 0) fNowTrim = v * 48 - 24;
+    if (const double v = knobAt(pidOf(Width)); v >= 0) fNowWidth = v * 200;
+  }
   if (knobAt) for (int i = 0; i < sends(); ++i) if (const double v = knobAt(pidOf((Part)(Send0 + i))); v >= 0) fSends[(size_t)i].now = v;
 
   if (fDrag == None && fLate == None) { fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = fLiveBass = -1; }
@@ -575,6 +584,8 @@ std::string TrackStrip::pidOf(Part p) const {
   switch (p) {
     case Fader: case Readout: return "t:" + fId + ":vol";
     case Pan: return "t:" + fId + ":pan";
+    case Gain: return "t:" + fId + ":gain";
+    case Width: return "t:" + fId + ":width";
     case Send0: case Send1: return sendOf(p) < (int)fSends.size() ? "t:" + fId + ":sd-" + fSends[(size_t)sendOf(p)].id : "";
     default: return "";
   }
@@ -627,17 +638,21 @@ void TrackStrip::setValue(Part p, double v, int phase) {
       if (done) fLivePan = -9;
       fFan->invalidate();
       break;
-    case Width:  // these three are part of the track's scene in the engine: they go into the song when the turn is over
-      fLiveWidth = std::clamp(std::round(v), 0.0, 200.0);
-      if (done) { const double w = std::exchange(fLiveWidth, -1); if (w != fWidth && onKey) { fWidth = w; onKey("width", fm::Value::num(w)); } }
+    case Width: {
+      const double w = fLiveWidth = std::clamp(std::round(v), 0.0, 200.0);
+      if (done) { fWidth = fNowWidth = w; fLiveWidth = -1; }
       fFan->invalidate();
+      if (onOwn) onOwn("width", w, phase);
       break;
-    case Gain:
-      fLiveTrim = std::clamp(std::round(v * 10) / 10, -24.0, 24.0);
-      if (done) { const double g = std::exchange(fLiveTrim, -100); if (g != fTrim && onKey) { fTrim = g; onKey("trim", fm::Value::num(g)); } }
+    }
+    case Gain: {
+      const double g = fLiveTrim = std::clamp(std::round(v * 10) / 10, -24.0, 24.0);
+      if (done) { fTrim = fNowTrim = g; fLiveTrim = -100; }
       invalidate(rect(Gain));
+      if (onOwn) onOwn("gain", g, phase);
       break;
-    case BassMono:
+    }
+    case BassMono:  // a part of the track's scene in the engine: it goes into the song when the turn is over
       fLiveBass = v <= 0.01 ? 0 : bassAt(v);
       if (done) {
         const double hz = std::exchange(fLiveBass, -1);
@@ -762,11 +777,13 @@ SkRect TrackStrip::dotRect(Part p) const {
   if (p == Fader) m = {fLevel.left() - 7, rect(Readout).centerY() - 5};
   else if (p == Pan) m = {r.left() + 24, r.top() + 7};
   else if (p == Send0 || p == Send1) m = {r.right() - 3.5f, r.top() + 3.5f};
+  else if (p == Gain) m = {r.left() - 1, r.top() + 3.5f};
+  else if (p == Width) m = {r.left() - 2, r.top() + 7};
   else return SkRect::MakeEmpty();
   return SkRect::MakeLTRB(m.x() - 4, m.y() - 4, m.x() + 4, m.y() + 4);
 }
 TrackStrip::Part TrackStrip::dotAt(SkPoint p) const {
-  for (Part q : {Fader, Pan, Send0, Send1})
+  for (Part q : kMoving)
     if (moving(q) && dotRect(q).contains(p.x(), p.y())) return q;
   return None;
 }
@@ -817,6 +834,18 @@ void TrackStrip::menu(Part p, SkPoint at) {
   if (p == Pan && screen) {  // one place for the sound, or a left and a right one
     v = screen->panItems(fIndex);
     if (!v.empty()) v.push_back({"-"});
+  }
+  if (p == Gain) {
+    for (bool front : {true, false}) {
+      ui::MenuItem m;
+      m.label = front ? "Before the devices" : "After the devices";
+      m.sub = front ? "How hard the track drives them" : "A second volume, as in older songs";
+      m.check = true;
+      m.checked = fFront == front;
+      m.run = [this, front] { if (onKey && fFront != front) onKey("trimIn", fm::Value::boolean(front)); };
+      v.push_back(std::move(m));
+    }
+    v.push_back({"-"});
   }
   if (p == BassMono) {
     ui::MenuItem head;
@@ -968,7 +997,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         "Width. Drag a side of the fan or the number: 0 % is mono, 100 % is as it was recorded, orange is wider than that. Double-click: 100 %",
         "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Drag: the frequency",
         "What this track records",
-        "Gain: how loud the track goes into its fader, after its effects. Double-click: 0 dB",
+        "Gain: how loud the track goes into its devices. Drag, Shift: fine. Double-click: 0 dB. Right-click: before or after the devices, automation",
         "Auto gain: listens to three seconds of the track, then sets Gain so that the average sits at -18 dB and no peak goes over -6 dB. Click again to stop",
         "Phase: flips the track's wave upside down",
         "Send: how much of the track goes to this return. Drag", "Send: how much of the track goes to this return. Drag",
@@ -981,6 +1010,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (h != fHot) {
       fHot = h;
       tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Drag: the frequency" : tips[h];
+      if (h == Gain && !fFront) tip = "Gain, after the devices: a second volume, as in songs from before 1.859. Right-click: move it before the devices, automation";
       if (const int i = sendOf(h); i >= 0 && i < (int)fSends.size() && (h == Send0 || h == Send1)) tip = "Send to " + fSends[(size_t)i].name + ": how much of the track goes there. Drag, Shift: fine. Right-click: before or after the fader, other sends";
       if (h == Out) tip += ". Now: " + fOut;
       tipFirst = nullptr;
@@ -1045,7 +1075,10 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     fGone += {(p.x() - fAt.x()) * k, (p.y() - fAt.y()) * k};
     fAt = p;
     if (!fMoved && std::fabs(fGone.x()) + std::fabs(fGone.y()) < 2 * k) return true;
-    if (!std::exchange(fMoved, true) && sendOf(fDrag) >= 0 && isValue(fDrag) && onSend) onSend(fSends[(size_t)sendOf(fDrag)].id, fStart, 0);
+    if (!std::exchange(fMoved, true) && isValue(fDrag)) {
+      if (sendOf(fDrag) >= 0) { if (onSend) onSend(fSends[(size_t)sendOf(fDrag)].id, fStart, 0); }
+      else if ((fDrag == Gain || fDrag == Width) && onOwn) onOwn(fDrag == Gain ? "gain" : "width", fStart, 0);
+    }
     if (isValue(fDrag)) drag(fGone);
     else invalidate();  // A on its way to B
     return true;
@@ -1099,7 +1132,7 @@ void TrackStrip::paintOver(SkCanvas* c, const Ctx& x) {
   bar(c, w.left(), zero - 0.5f, w.width(), 1, withAlpha(x.th.ink, 0.28f));
   const bool h = hot(Fader) || hot(Readout);
   bar(c, w.left() - 3, y - (h ? 1.25f : 1), w.width() + 6, h ? 2.5f : 2, fIndex >= 0 ? x.th.ink : x.th.dis);
-  for (Part p : {Fader, Pan, Send0, Send1}) drawDot(c, x, p);
+  for (Part p : kMoving) drawDot(c, x, p);
 }
 
 void TrackStrip::drawSend(SkCanvas* c, const Ctx& x, Lit& lit, int row) {
