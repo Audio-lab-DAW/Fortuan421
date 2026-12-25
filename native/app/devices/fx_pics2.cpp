@@ -60,7 +60,7 @@ namespace {
 struct FiltBox {
   float L, R, T, B;
   double f, fLo, fHi, q, sweep = 0;
-  std::string qk, kind = "lp", own;  // own: a model of 25 Dec 2026 (engine/core/voice_filt.h)
+  std::string qk, kind = "lp", own;  // own: a model of 25 Dec 2026 (engine/core/filter_models.h)
   double ty = 0, dirt = 0, skin = 0;
   ParamDef qp;
   bool steep = false, hasQ = false;

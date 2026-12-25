@@ -1,5 +1,5 @@
 // Fortuan Native: the curve of the one Type dial (25 Dec 2026), for the pictures of the Filter, the Auto Filter and the Grid's Type
-// filter: low-pass, band-pass at 1/3, high-pass at 2/3, notch at 1, mixed as vfilt::Morph mixes them (native/engine/core/voice_filt.h).
+// filter: low-pass, band-pass at 1/3, high-pass at 2/3, notch at 1, mixed as vfilt::Morph mixes them (native/engine/core/filter_models.h).
 #pragma once
 #include <algorithm>
 #include <cmath>

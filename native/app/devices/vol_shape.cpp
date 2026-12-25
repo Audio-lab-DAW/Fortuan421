@@ -71,7 +71,7 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "root" || key == "scale") return src != "scale";
     if (key == "srcT") return src != "track";
   }
-  if (type == "filter2") {  // the models of 25 Dec 2026 (engine/core/voice_filt.h) have a Shape and a Vowel of their own, or none
+  if (type == "filter2") {  // the models of 25 Dec 2026 (engine/core/filter_models.h) have a Shape and a Vowel of their own, or none
     const std::string m = text(s, "model", "ladder");
     if (key == "mode" || key == "vowel") return m == "dial" || m == "crunch" || m == "switched" || m == "ring";
     if (key == "drive" || key == "os") return m == "ring";  // nothing in it bends the sound

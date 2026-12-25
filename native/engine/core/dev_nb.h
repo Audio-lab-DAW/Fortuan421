@@ -13,7 +13,7 @@
 #include "../../dsp/al_fft.h"
 #include "device.h"
 #include "../../dsp/al_dsp.h"
-#include "voice_filt.h"
+#include "filter_models.h"
 
 namespace al {
 namespace nb {

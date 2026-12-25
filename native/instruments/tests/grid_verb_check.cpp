@@ -291,7 +291,7 @@ int main() {
         const St s96 = play(shared(), ch, 6, b128, 96000), s44 = play(perVoice(), ch, 6, b128, 44100);
         check("the Grid at 96 kHz and 44.1 kHz: finite", finite(s96) && finite(s44), peak(s96));
     }
-    // ---- the Type filter (25 Dec 2026, engine/core/voice_filt.h) ----
+    // ---- the Type filter (25 Dec 2026, engine/core/filter_models.h) ----
     {
         auto type = [](const char* p) { return patch(std::string(R"({"id":"f","type":"morph","p":)") + p + "}", R"({"a":"v","ao":0,"b":"f","bi":0},{"a":"f","ao":0,"b":"out","bi":0})"); };
         const std::vector<Note> ch = {{.01, 1, 48}, {.01, 1, 55}, {.01, 1, 64}};

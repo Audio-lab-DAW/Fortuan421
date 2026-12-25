@@ -48,7 +48,7 @@ static double toneAt(const std::vector<float>& x, double hz, size_t from, size_t
     double a = 0, b = 0; for (size_t i = 0; i < n; i++) { const double w = 2 * M_PI * hz * i / SR, h = .5 - .5 * std::cos(2 * M_PI * i / n); a += h * x[from + i] * std::cos(w); b += h * x[from + i] * std::sin(w); }
     return 4 * std::sqrt(a * a + b * b) / n;
 }
-// The models of 25 Dec 2026 (voice_filt.h), Utility's Tone
+// The models of 25 Dec 2026 (filter_models.h), Utility's Tone
 static void newModels(const std::vector<float>& nz) {
     std::vector<float> L, R, L2, R2; char b[400];
     const size_t S = (size_t)SR;

@@ -12,7 +12,7 @@
 // scale). The Auto Filter adds its LFO (sine, triangle, saw, square; free or synced: a synced LFO's phase comes from the
 // song position, so a bounce and playback sweep alike) and its envelope follower, both in cents on the cutoff, and maps
 // its types and Q onto the core as the web's sndAfMap does; Hi-Fi off (q 'classic' or none) runs the core at 1x.
-// Four models more since 25 Dec 2026 (voice_filt.h says what they are): One dial (one Type from low to notch, 'ty'; the Auto
+// Four models more since 25 Dec 2026 (filter_models.h says what they are): One dial (one Type from low to notch, 'ty'; the Auto
 // Filter has it too), Crunch and Switched ('dirt') and Ring in key ('mat', and the song's notes: song_notes.h). Their Drive is
 // anti-aliased, "clean" (p._sq) runs them at 4x, and with Mix at 0 they hand on the sound untouched. The models before them give
 // the same bits as before.
@@ -22,7 +22,7 @@
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_halfband.h"   // Half, HalfLite, Os24
 #include "device.h"
-#include "voice_filt.h"
+#include "filter_models.h"
 
 namespace al {
 namespace flt {

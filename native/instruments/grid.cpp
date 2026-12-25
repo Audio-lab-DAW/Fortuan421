@@ -8,7 +8,7 @@
 // The 31 modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
 // Ladder 24, Comb, Formant, Wavefolder, Drive, Bitcrush, Ring mod, Envelope (ADSR), AD env, LFO, Sample & hold, Amp,
 // Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output, Type filter
-// (one dial from low-pass over band and high-pass to notch: engine/core/voice_filt.h). Cables that close a loop read the previous sample.
+// (one dial from low-pass over band and high-pass to notch: engine/core/filter_models.h). Cables that close a loop read the previous sample.
 // Improvements over the web version (N6): the Comb plays in tune at any pitch (Web Audio's 128-frame minimum delay
 // in a loop made high notes flat), a Morph osc's FM moves both of its shapes, the Supersaw's five saws start at
 // spread phases, the Reverb is a feedback delay network (RT60 about half the Size) in place of a noise convolution.
@@ -32,7 +32,7 @@
 #include <memory>
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_halfband.h"
-#include "../engine/core/voice_filt.h"
+#include "../engine/core/filter_models.h"
 #include "grid_verb.h"
 #include "instrument.h"
 

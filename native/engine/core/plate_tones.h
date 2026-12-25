@@ -1,4 +1,4 @@
-// The tones of a plate and of a skin (25 Dec 2026): for the Filter's Ring in key (voice_filt.h) and its picture in the app.
+// The tones of a plate and of a skin (25 Dec 2026): for the Filter's Ring in key (filter_models.h) and its picture in the app.
 #pragma once
 #include <algorithm>
 
