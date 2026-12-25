@@ -28,7 +28,7 @@ constexpr double kPi = 3.14159265358979323846;
 
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
-                          {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a}, {"prs", "Pressure", 0xffa3e05a},
+                          {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a}, {"prs", "Pressure", 0xffa3e05a},  // colour: as below
                           {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},  // colour: as below
                           {"tide", "Tide", 0xff5fd0e6}, {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},  // colour: as below
                           {"morph", "Morph pad", 0xffff9ecb}, {"pass", "Pass count", 0xffff9f68}};  // colour: each kind of modulator keeps its own in every theme

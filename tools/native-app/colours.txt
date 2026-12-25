@@ -83,7 +83,7 @@
 7 devices/inst_pics6.cpp
 6 devices/inst_pics_kit.h
 2 devices/macros.cpp
-7 devices/mods.cpp
+5 devices/mods.cpp
 8 devices/mouth_kit.cpp
 10 devices/panel.cpp
 1 devices/panel.h
