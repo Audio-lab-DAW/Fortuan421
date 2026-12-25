@@ -31,6 +31,7 @@ class MapWave : public View {
   Style style = Line;
   Place place = End;
   float numbersY = 27;  // the bar numbers stand here, under the row of switches (ArrMapPanel::clearOfTab)
+  const View* switches = nullptr;  // that row, beside this view in the same pane
   double zoom = 1;  // 1 = 90 points a second (0.08 .. 60)
   static const char* styleName(int s);
   static const char* placeName(int p);
