@@ -392,6 +392,9 @@ const Line kLines[] = {
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
     // ---- creative devices, group Time
+    {"pcard", false,
+     "Card: c:step c:roll / tears! slack! | Card tools: c:@tools | ~Output: mix*"
+     " || More > Holes: c:row c:mode / skip seed | Reverse: c:curve / hit"},
     {"bsig", false, "Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold | ~Output: mix*"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"

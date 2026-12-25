@@ -122,6 +122,7 @@ void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Rende
   Song* S = songOf(*ap);
   if (!S || i >= ids.size()) {
     --gBusy;
+    ap->arrangement()->making("");
     if (S && ids.size() > 1) ap->ui().notify(std::to_string(done0) + " tracks are frozen. Right-click them to unfreeze.", 1);
     return;
   }
@@ -129,11 +130,12 @@ void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Rende
   if (ti < 0) { freezeNext(ap, ids, i + 1, mode, done0); return; }
   const std::string name = S->tracks[ti].name;
   ap->ui().notify("Freezing " + name + "…", 0);
+  ap->arrangement()->making(ids[i], ui::Sign::Crystal);
   record(*ap, ti, mode, false, [=, was = Parts(S->trackValue(ti))](Take t, std::string why) {
     Song* S = songOf(*ap);
     const int ti = S ? S->trackIndex(ids[i]) : -1;
     int n = done0;
-    if (!S) { --gBusy; return; }
+    if (!S) { --gBusy; ap->arrangement()->making(""); return; }
     std::string err = why, buf;
     if (ti < 0) { /* the track is gone */ }
     else if (!was.same(Parts(S->trackValue(ti)))) ap->ui().notify(name + " was changed while it was being frozen, so it stays as it is.", 2);
@@ -260,10 +262,12 @@ bool bounceTrack(AppCore& app, int ti) {
   AppCore* ap = &app;
   ++gBusy;
   app.ui().notify("Bouncing " + name + "…", 0);
+  app.arrangement()->making(id, ui::Sign::Press);
   // Bounce takes the whole chain: an effect that listens to another track hears nothing here, as in the web app's freeze it
   // is left out from there on
   record(app, ti, Song::Render::Post, true, [ap, id, name](Take t, std::string why) {
     --gBusy;
+    ap->arrangement()->making("");
     Song* S = songOf(*ap);
     const int ti = S ? S->trackIndex(id) : -1;
     if (ti < 0) return;

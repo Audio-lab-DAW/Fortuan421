@@ -314,7 +314,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     section before it. Right-click = loop a section.
   - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
-  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn while notes come in (design-language.md, "Moving signs").
+  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn only while a key is held or sound comes into what Capture keeps (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on

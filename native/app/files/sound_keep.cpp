@@ -4,6 +4,7 @@
 #include <filesystem>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_buttons.h"
 #include "core/ui/view.h"
 #include "files/audio.h"
 #include "files/files.h"
@@ -43,6 +44,10 @@ void FileServices::installSound() {
   b.notify = [this](const std::string& m, int kind) { fWin.notify(m, kind); };
   b.chosen = [this](SoundBuffer::Source s) { fFrame.prefs.set("capture.sound", Json(s == SoundBuffer::Mix ? "mix" : s == SoundBuffer::Input ? "in" : "off")); };
   b.place = [this](const SoundBuffer::Part& p, int track, double at) { return placeSound(p, track, at); };
+  ui::CaptureButton* cap = fArr->captureButton();
+  cap->keeps = [&b] { return b.source() == SoundBuffer::Mix ? ui::CaptureButton::Mix : b.source() == SoundBuffer::Input ? ui::CaptureButton::Input : ui::CaptureButton::NoSound; };
+  cap->inputPeak = [&b] { return b.fresh(); };
+  b.onSource = [cap, alive = std::weak_ptr<bool>(cap->alive)] { if (!alive.expired()) cap->listen(); };
   const std::string was = fFrame.prefs.text("capture.sound");
   b.start(was == "mix" ? SoundBuffer::Mix : was == "in" ? SoundBuffer::Input : SoundBuffer::Off);
 }

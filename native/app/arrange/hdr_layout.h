@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "arrange/split_pan.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/view.h"
 #include "value.h"
 #include "frame/json.h"
@@ -26,6 +27,14 @@ const char* hdrKey(int part);    // the web app's names ("strip", "icon", ...)
 const char* hdrLabel(int part);
 const char* hdrHint(int part);
 int hdrPartOf(const std::string& key);  // -1 = none
+
+// what a track does now: it records (a microphone that fills), or it is frozen or bounced (value: how far)
+struct TrackSign {
+  Sign sign = Sign::Mic;
+  float value = -1;
+  double turned = 0;
+  bool on = false;
+};
 
 struct HdrLayout {
   static constexpr int kCols = 10, kRows = 5;
@@ -106,14 +115,14 @@ struct HdrState {
   bool split = false;             // split stereo pan: its two sides, and the one in the hand
   SplitPan::Sides sides;
   SplitPan::Part held = SplitPan::None;
-  float rec = -1;                 // it records now: how loud, 0..1 (a microphone before the name); below 0 = it does not
+  TrackSign sign;                 // before the name, where the layout has no picture
   int lanes = 0;
   float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
   float indent = 0;               // room left of the name (a group's fold arrow)
   std::function<void(SkCanvas*, SkRect)> icon;
 };
-void drawRecPicture(SkCanvas* c, const SkRect& box, SkColor col, float level);  // the same microphone in the track's picture box
-float recSign(SkCanvas* c, const Ctx& x, float left, const SkRect& r, float level);  // the microphone of a track that records, before its name; the room it takes
+void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g);  // a track's sign in its picture box
+float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g);  // the same before its name; the room it takes
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line);  // a small open arrow; down: 0 = right, 1 = down
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);
 // the extra buttons of a grid layout that shine while on (freeze, FX off, output, sends, phase, mono), and their colour; 0 = not one

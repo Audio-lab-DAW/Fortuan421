@@ -182,6 +182,8 @@ static void renderProject(float* L, float* R, int frames) {
         E.liveHeldN = 0;
     }
     const bool on = E.playing.load();
+    if (E.lvJoin) { E.lvJoin = false; if (on && BRG.left() > 0) { E.waitFrames = BRG.left(); E.lvHead = true; } }   // the next song of the set goes on where its head ends
+    else if (E.lvHead && E.waitFrames.load(std::memory_order_relaxed) <= 0) E.lvHead = false;
     applyLiveDeferred(g);   // task NB H26
     {   // task NB H26: stopped, or a jump asked while the playback path runs: it stops first (silence until it has, well under a quantum)
         const int st = E.tbState.load(std::memory_order_acquire);
@@ -217,7 +219,7 @@ static void renderProject(float* L, float* R, int frames) {
     const long long sk = E.seekReq.exchange(-1);
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
-        E.liveStopped = false;
+        E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
         E.passDev = ++E.passGen; g->seek((size_t)sk); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
         for (auto& n : g->nodes) if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr);   // a held key goes on sounding
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
@@ -225,21 +227,25 @@ static void renderProject(float* L, float* R, int frames) {
         // played in the last 4 s; the rest goes (back) to the playback path.
         E.tbRearm = false; E.tbPrimeSpin = false; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
     }
-    else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && E.waitFrames.load(std::memory_order_relaxed) == 0 && !E.tbDrain.load(std::memory_order_acquire)) {
+    else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && (E.lvHead || E.waitFrames.load(std::memory_order_relaxed) == 0) && !E.tbDrain.load(std::memory_order_acquire)) {
         E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
-        if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed), frames)) { E.tbPrimeSpin = true; E.tbRearms++; }
+        if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed), frames)) { E.tbPrimeSpin = !E.lvHead; E.tbRearms++; }   // (behind a head there is time to fill the queue)
     }
     E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
     // task NB, recording: the graph frame of the next sample handed to the device, and now
-    if (on && !E.tbPrime) { const long long behind = E.qFill - E.qRead, wait = E.waitFrames.load(std::memory_order_relaxed), at = E.playFrame.load(std::memory_order_relaxed) - (E.lvDev.rest ? 0 : behind);
-              E.outPub.store(E.lvDev.on && !wait ? std::max(0LL, at) : at - wait); partsPublish(behind + wait);
+    if (on && (!E.tbPrime || E.lvHead)) { const long long behind = E.qFill - E.qRead, wait = E.waitFrames.load(std::memory_order_relaxed), at = E.playFrame.load(std::memory_order_relaxed) - (E.lvDev.rest ? 0 : behind);
+              E.outPub.store(E.lvDev.on && (!wait || E.lvHead) ? std::max(0LL, at) : at - wait); partsPublish(behind + wait);
               E.outPubNs.store((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
     else E.outPub.store(-1);
     bool two = E.tbState.load(std::memory_order_acquire) == 2;   // task NB H26 (task SM: no longer const, see the drain below)
     const int FADE = 240;                   // 5 ms at 48 kHz
-    if (E.stopReq.exchange(false)) { E.fade = FADE; E.playing = false; }
+    if (E.stopReq.exchange(false)) { E.fade = FADE; E.playing = false; if (E.lvHead) { E.lvHead = false; E.waitFrames = 0; } }
     for (int i = 0; i < frames; i++) {
         if (!E.playing.load(std::memory_order_relaxed) && E.fade == 0) { L[i] = R[i] = 0.f; continue; }
+        if (E.lvHead && E.waitFrames.load(std::memory_order_relaxed) > 0) {   // the head sounds (BRG.mix); here only the click goes on under it
+            long long at = E.playFrame.load(std::memory_order_relaxed) - E.waitFrames.load(std::memory_order_relaxed); if (at < E.lvDev.a && E.lvDev.pass > 1) at += E.lvDev.b - E.lvDev.a;
+            PWK.at(i, at); E.waitFrames--; L[i] = R[i] = 0.f; continue;
+        }
         if (E.waitFrames.load(std::memory_order_relaxed) > 0) { NPC.at(i, E.waitFrames.load(std::memory_order_relaxed)); E.waitFrames--; L[i] = R[i] = 0.f; continue; }   // task NP 29: the count-in
         // task SM: a reload waits (tbDrain); once the playback path is idle and its queue is played out (or nothing was queued
         // yet), this thread goes on alone from here: every node is at playFrame, so the new graph can take their state over
@@ -291,6 +297,7 @@ static void renderProject(float* L, float* R, int frames) {
             { const uint64_t nap = E.tbNap.load(std::memory_order_seq_cst); if (nap && r + 2 >= nap && E.tbNap.exchange(0, std::memory_order_seq_cst)) E.tbSem.post(); }   // enough room again: the playback thread goes on
             E.qRead = 0; E.qFill = sl.n;
             if (parts) partWent(E.lvDev, Q);
+            if (parts && E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);   // the next song of the set starts there
             E.playFrame.store(parts ? E.lvDev.pos : pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }
         if (E.qRead >= E.qFill) {
@@ -306,6 +313,7 @@ static void renderProject(float* L, float* R, int frames) {
             E.qRead = 0; E.qFill = g->quantum;
             if (!parts && la >= 0 && lb > la && pf < lb && pf + g->quantum > lb) E.qFill = (int)(lb - pf);   // the loop's end, to the frame
             if (parts) partWent(E.lvDev, g->quantum);
+            if (parts && E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);
             E.playFrame.store(parts ? E.lvDev.pos : pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }
         float a = E.qL[E.qRead], b = E.qR[E.qRead]; E.qRead++;
@@ -322,9 +330,9 @@ static void render(void*, float** out, int, int frames) {
     if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms), then play on
         E.inSpin.store(1);
         const auto t0 = std::chrono::steady_clock::now();
-        while (E.stSwap.load() && E.source.load() == 0 && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(5)) {}
+        while (E.stSwap.load() && E.source.load() == 0 && !BRG.open.load() && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(5)) {}
         src = E.source.load(); E.inSpin.store(0);
-        if (src == 4) E.stWaits++; else E.stGaps++;
+        if (src == 4) E.stWaits++; else if (!BRG.open.load()) E.stGaps++;
     }
     if (src == 1) {
         double inc = 440.0 / E.rate.load();
@@ -344,6 +352,7 @@ static void render(void*, float** out, int, int frames) {
         renderProject(out[0], out[1], frames);
         slowNote(t0, frames, pa0, as0, lv0);
     } else { memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames); }
+    if (BRG.busy() && src != 1 && src != 2) BRG.mix(out[0], out[1], frames, E.playing.load(std::memory_order_relaxed));   // from one song of the set to the next
     // task NB-R4 (review C6): NaN and infinity become silence, anything past full scale is held at full scale. Every legal
     // sample (-1 to 1, and -0) passes untouched, so this costs nothing in bit-perfect terms.
     uint32_t nf = 0, cl = 0;

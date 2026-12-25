@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <set>
 #include <string>
 #include <thread>
@@ -12,7 +13,6 @@
 #include "arrange/arrange.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
-#include "core/live_parts.h"
 #include "devices/song_link.h"
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
@@ -188,22 +188,6 @@ int pushAppChecks(const std::string& out) {
   pad(0, true); pad(0, false);
   check(midiwin::hub().ring.notes().size() == heard + 1, "notes played on the pads can be captured");
 
-  // ---- Session: launch, stop
-  const std::string sc = S->addScene("One");
-  S->newSlotClip(S->tracks[1].id, sc, 4);
-  A->edited(true);
-  frames(5);
-  // the waves of the key and of Scales pass over the pads for up to 0.35 s of real time: quicker machines get here before they end
-  std::this_thread::sleep_for(std::chrono::milliseconds(450));
-  frames(3);
-  press(p1::Session);
-  check(p->pad(56 + 1) != 0 && p->pad(56) == 0, "Session: the clip lights its pad (" + std::to_string(p->pad(56 + 1)) + ", " + std::to_string(p->pad(56)) + ")");
-  pad(56 + 1, true); pad(56 + 1, false); frames(5);
-  const song::LaunchState* st = A->launcher().state(S->tracks[1].id);
-  check(st && (st->playing == sc || st->queued == sc) && A->playing(), "its pad launches it");
-  A->stop(); frames(5);
-  press(p1::Session);
-
   auto shot = [&](const std::string& file) {
     frames(4);
     SkPixmap px;
@@ -211,64 +195,106 @@ int pushAppChecks(const std::string& out) {
     if (surf->peekPixels(&px)) SkPngEncoder::Encode(&f, px, {});
   };
 
-  // ---- Session while the app shows Live: the page on the pads
+  // ---- Session is Live: the parts of the song under the display, the tracks against them on the pads
   {
-    fn::WithLiveParts parts;  // the Live view is put away for now (core/live_parts.h)
-    A->setMode(ui::ArrangeScreen::Mode::Live);
+    song::LivePlay& L = A->livePlay();
+    const int T = 1, row = 56 - 8 * T, bar = 4;  // the second track: the second row from the top
+    const std::string track = S->tracks[T].id;
+    std::vector<std::string> old;
+    for (auto& t : S->tracks) for (auto& c : t.clips) old.push_back(c.id);
+    if (!old.empty()) S->deleteClips(old);
+    const char* names[] = {"Verse", "Chorus", "Break"};
+    for (int k = 0; k < 3; ++k) S->addSection(names[k], k * bar, bar);
+    for (int k : {0, 1}) S->addMidiClip(T, k * bar, bar);
+    int Z = 0;  // another track for clips with notes, in the Break alone
+    while (Z == T || S->tracks[Z].kind == "audio" || S->tracks[Z].group || S->tracks[Z].bus) ++Z;
+    const int rowZ = 56 - 8 * Z;
+    S->addMidiClip(Z, 2 * bar, bar);
+    A->edited(true);
+    A->locate(0);
     frames(5);
+    // the waves of the key and of Scales pass over the pads for up to 0.35 s of real time
+    std::this_thread::sleep_for(std::chrono::milliseconds(450));
+    frames(3);
+    auto until = [&](const std::function<bool()>& f) {
+      for (int i = 0; i < 600 && !f(); ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(4)); }
+      return f();
+    };
+    const uint8_t col = colorOf(S->tracks[T].color & 0xffffff), cz = colorOf(S->tracks[Z].color & 0xffffff);
+    check(!L.on() && !p->glows(p1::Session), "Live is off, Session rests");
     press(p1::Session);
-    const int T = 1, row = 56 - 8 * T;  // the second track: the second row from the top
-    auto clips = [&]() -> const std::vector<song::Clip>& { return S->tracks[T].clips; };
-    auto tap = [&](int x) { pad(row + x, true); pad(row + x, false); frames(3); };
-    const uint8_t col = colorOf(S->tracks[T].color & 0xffffff);
-    const uint8_t rest = shade(col, 1 + std::min(1, 2 - p->opts().bright));
-    const size_t before = undoSteps();
-    check(S->liveOn && has(p->lcd()[1], "Live") && has(p->lcd()[1], "8 bars") && has(p->lcd()[3], "A") && has(p->lcd()[3], "+"),
-          "Live: the display shows the page and its letters (" + p->lcd()[3].substr(0, 18) + ")");
-    check(p->button(Row1) == kGreen && p->button(Row1 + 1) == kOff && p->pad(row) == 0, "the first upper button is page A, the pads are empty");
-    tap(2);
-    check(clips().size() >= 1 && std::fabs(clips()[0].start - 8) < 1e-6 && undoSteps() == before + 1, "an empty pad gets a clip at its bar, one undo step");
-    const double len = clips().empty() ? 0 : clips()[0].len;
-    check(p->pad(row + 2) == rest, "and is lit in the track's colour, below full");
-    tap(2);
-    check(p->pad(row + 2) == 0, "a lit pad is emptied (" + std::to_string(len) + " beats)");
-    press(Undo);
-    check(p->pad(row + 2) == rest, "Undo brings it back");
-    tap(5);
+    check(L.on() && p->mode() == Push1::Mode::Session && p->glows(p1::Session), "Session switches Live on and glows");
+    check(has(p->lcd()[3], "Verse") && has(p->lcd()[3], "Chorus") && has(p->lcd()[3], "Break") && has(p->lcd()[3], "+"),
+          "the names of the parts stand above their buttons (" + p->lcd()[3] + ")");
+    check(p->button(Row1) == kGreen && p->button(Row1 + 1) == kAmberDim && p->button(Row1 + 3) == kAmberDim && p->button(Row1 + 4) == kOff, "the part you are in is green, + is the last button");
+    check(p->pad(row) == col && p->pad(row + 1) == shade(col, 2) && p->pad(row + 2) == 0 && p->pad(row + 3) == 0, "a pad is lit where the track has a clip, full where it plays");
+    check(p->pad(rowZ) == 1 && p->pad(rowZ + 2) == shade(cz, 2), "a track with nothing in the playing part: its pad is grey");
     ui::View* pushWin = app->controllers()->openPush();
     shot("push-live.png");
     if (pushWin) app->ui().closeLayer(pushWin);
-    tap(5);
-    A->locate(8.1);
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));  // not a double press of the Play above
-    press(p1::Play);
-    std::set<int> seen;
-    for (int i = 0; i < 100; ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(8)); seen.insert(p->pad(row + 2)); }
-    check(A->playing() && seen.count(col), "the pad under the playhead rises to full (" + std::to_string(seen.size()) + " shades)");
+
+    press(Row1);
+    check(until([&] { return A->playing(); }) && L.part() == S->sections[0].id, "a part's button starts it while the song stands");
     press(Row1 + 1);
-    check(S->livePages.size() == 1 && p->button(Row1 + 1) == kYellow && has(p->lcd()[3], ">+"), "+ while playing: a new page waits for the end of the pass");
+    check(L.waiting() == S->sections[1].id && has(p->lcd()[3], ">Chorus") && has(p->lcd()[1], ">Chorus"), "another one waits, the display says so");
+    std::set<int> pads, buttons;
+    until([&] { pads.insert(p->pad(row + 1)); buttons.insert(p->button(Row1 + 1)); return L.part() == S->sections[1].id; });
+    check(pads.count(col) && pads.count(0) && buttons.count(kYellow) && buttons.count(kOff), "its pads and its button blink meanwhile");
+    frames(3);
+    check(L.part() == S->sections[1].id && p->button(Row1 + 1) == kGreen && p->pad(row + 1) == col && p->pad(row) == shade(col, 2), "then it plays");
+    pad(row + 2, true); pad(row + 2, false); frames(2);
+    check(L.waiting() == S->sections[2].id, "a pad chooses its part too, also a dark one");
+    pad(row + 2, true); pad(row + 2, false); frames(2);
+    check(L.waiting().empty(), "again: it doesn't take over");
+
+    press(RateHi - T);
+    check(L.held(track) && p->button(RateHi - T) == kGreen && p->button(RateHi) == kAmberDim, "the button at the end of a row holds its track");
+    check(p->pad(row + 1) == shade(col, -1), "a held track is pale in its part");
+    L.setWhen("beat");
+    press(Row1 + 2);
+    until([&] { return L.part() == S->sections[2].id; });
+    frames(3);
+    check(p->pad(row + 1) == shade(col, -1) && p->pad(row + 2) == 0 && p->pad(rowZ + 2) == cz, "the others go on without it");
+    press(RateHi - T);
+    check(!L.held(track), "again: it goes with the others");
+    A->livePlay().launch(S->sections[0].id, A->beatNow());
+    frames(2);
+    check(until([&] { return p->button(Row1) == kGreen; }), "a part chosen in the app shows on the Push");
+    L.setWhen("bar");
+
+    press(p1::Mute);
+    press(Row1 + T);
+    check(S->tracks[T].mute && has(p->lcd()[3], "mute"), "after Mute the upper row mutes tracks");
+    press(Row1 + T);
+    press(p1::Mute);
+
+    press(Row1 + 3);
+    check(S->sections.size() == 4 && has(p->lcd()[3], "8 empty bars"), "+ makes a new part beside the song (" + p->lcd()[3].substr(0, 40) + ")");
+    cc(Shift, 127); press(Row1 + 4); cc(Shift, 0); frames(2);
+    check(S->sections.size() == 5 && has(p->lcd()[3], "a copy"), "Shift and + copy the playing one");
+    for (int k = 0; k < 6; ++k) press(Row1 + (int)S->sections.size() - (S->sections.size() > 7 ? (int)S->sections.size() - 7 : 0));
+    check(S->sections.size() == 11, "a new part stays in sight, + beside it (" + std::to_string(S->sections.size()) + ")");
+    press(Left); press(Left);
+    frames(2);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    check(p->button(Row1) == kGreen, "Left and Right move along the parts");
+
+    press(Note);
+    check(L.on() && p->mode() != Push1::Mode::Session && p->glows(p1::Session), "Note: the pads play notes, Live goes on");
+    press(p1::Session);
+    check(L.on() && p->mode() == Push1::Mode::Session, "Session: the parts again");
+    A->liveNext = {"Encore Song", "ready", true, false};  // (core/set_list.h says it; the set itself is tested by set_list_test)
+    check(until([&] { return has(p->lcd()[2], "Next song: Encore Song") && has(p->lcd()[2], "ready, Shift+Session"); }), "the next song of the set list is on the display (" + p->lcd()[2] + ")");
+    shot("push-live-set.png");
+    A->liveNext = {};
+    check(until([&] { return !has(p->lcd()[2], "Next song"); }), "without one the line is empty");
+    press(p1::Session);
+    check(!L.on() && p->mode() != Push1::Mode::Session && A->playing(), "and once more: Live is off, the song plays on");
     press(p1::Stop);
     frames(3);
-    check(!A->playing() && S->livePages.size() == 2 && S->liveCur == 1 && p->button(Row1 + 1) == kGreen && p->button(Row1) == kAmberDim, "Stop: page B is there");
-    check(clips().empty() && p->pad(row + 2) == 0, "page B is empty");
-    press(Row1 + 2);
-    check(S->livePages.size() == 2 && has(p->lcd()[3], "still empty"), "no third page while B is empty");
-    press(Row1);
-    check(S->liveCur == 0 && p->pad(row + 2) == rest, "page A again, with its clip");
-    press(p1::Mute);
-    press(Row1 + T);
-    check(S->tracks[T].mute, "after Mute the upper row mutes tracks");
-    press(Row1 + T);
-    press(p1::Mute);
-    S->setLiveBars(3);
+    check(!A->playing(), "Stop");
+    while (S->sections.size() > 3) S->removePart((int)S->sections.size() - 1);  // the rest of the test writes past the song's end
     A->edited(true);
-    frames(3);
-    tap(7);
-    check(S->livePads().count == 6 && p->pad(row + 7) == 0, "3 bars: six pads of half a bar, the last two dark");
-    press(p1::Session);
-    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
-    frames(5);
-    check(!S->liveOn && !has(p->lcd()[1], "Live"), "the song is back");
   }
 
   // ---- the browser: a new instrument track, an effect, presets tried and kept

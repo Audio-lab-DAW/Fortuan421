@@ -54,6 +54,9 @@ void drawToolSign(SkCanvas* c, const std::string& id, SkPoint m, SkColor ink) {
     b.moveTo(x + 6.5f * d, y - 4.5f).lineTo(x + 6.5f * d, y + 4.5f);
   } else if (id == "clr") {
     b.moveTo(x - 4.5f, y - 4.5f).lineTo(x + 4.5f, y + 4.5f).moveTo(x + 4.5f, y - 4.5f).lineTo(x - 4.5f, y + 4.5f);
+  } else if (id == "copy" || id == "paste") {  // two sheets; an arrow onto a sheet
+    if (id == "copy") b.addRect(SkRect::MakeXYWH(x - 2, y - 2.5f, 7, 8.5f)).moveTo(x - 4.5f, y + 2.5f).lineTo(x - 5.5f, y + 2.5f).lineTo(x - 5.5f, y - 6).lineTo(x + 1.5f, y - 6).lineTo(x + 1.5f, y - 5);
+    else { b.moveTo(x - 2.5f, y - 2).lineTo(x - 5, y - 2).lineTo(x - 5, y + 6).lineTo(x + 5, y + 6).lineTo(x + 5, y - 2).lineTo(x + 2.5f, y - 2); arrow(x, y - 6.5f, x, y + 2.5f); }
   } else {  // a die
     c->drawRRect(cornered(SkRect::MakeXYWH(x - 6, y - 6, 12, 12), 2.5f), p);
     p.setStyle(SkPaint::kFill_Style);

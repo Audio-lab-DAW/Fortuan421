@@ -84,7 +84,9 @@ void MiniPush::sync() {
   if (!p && !g) return;
   ctl::Model& M = fHub.model();
   const bool lists = p && ((p->listKind() >= 0 && p->listKind() != 2) || p->setsOpen());  // the pads show a list for now
-  const bool ses = p ? p->mode() == ctl::Push1::Mode::Session && !lists : g->mode() == ctl::Grid::Mode::Session;
+  const bool clips = p ? p->mode() == ctl::Push1::Mode::Session && !lists : g->mode() == ctl::Grid::Mode::Session;
+  const ctl::CLive live = clips ? M.live() : ctl::CLive();
+  const bool ses = clips && !live.can;  // Live shows its pads as they are lit: tracks against the parts of the song
   if (ses != fSession) { fSession = ses; fDown = {}; fClips.clear(); invalidate(); }
   fPanel->setHidden(fBare || fOut <= 0 || !p);
   fStop->setHidden(fBare || fOut <= 0 || !ses);
@@ -131,8 +133,9 @@ void MiniPush::sync() {
         fLook[r][x] = k;
         invalidate(cell(x, r).makeOutset(1, 1));
       }
-    std::string what = "Note · " + std::string(kKeys[((M.keyRoot() % 12) + 12) % 12]) + " " + M.scaleName();
-    if (p) {
+    std::string what = live.can ? "Live" + (live.part >= 0 ? " · " + live.parts[(size_t)live.part].name : "") : "Note · " + std::string(kKeys[((M.keyRoot() % 12) + 12) % 12]) + " " + M.scaleName();
+    if (live.can) {
+    } else if (p) {
       if (lists) what = p->setsOpen() ? "Chord sets" : "Browse";
       else if (p->mode() == ctl::Push1::Mode::Drum) what = "Drums";
       else if (p->mode() == ctl::Push1::Mode::Mixer) what = "Mixer";
