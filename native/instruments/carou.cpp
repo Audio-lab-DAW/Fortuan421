@@ -219,10 +219,10 @@ private:
                 const double lo = g_[LOOSE].v / 100; const int i = place(m); if (!want_[i]) continue;
                 const double vel = (1 - vs + vs * wvel_[i]) * (1 - g_[ACC].v / 100 * kAcc[q]) * (1 - .45 * lo * chance(who + 2, no)) * std::sqrt(pluck);
                 const double in = (m - m0) / std::max(1e-12, m1 - m0) * CT + lo * .035 * sr_ * chance(who + 3, no);
-                if (nq_ < kQueue) late_[nq_++] = {i, q, std::max(0.0, in), vel};
+                if (nq_ < kQueue) late_[nq_++] = {i, q, std::floor(std::max(0.0, in) + 1e-3), vel};   // a whole sample, the same however the beat was rounded
             }
             // the pin just before a place brushes it; on it, it bows it
-            const double nextT = (Q.next - m0) / std::max(1e-12, m1 - m0) * CT / sr_; if (g_[DAMP].v > .5 && nextT < .014 && Q.next % skip == 0) { double& d = brush[place(Q.next)]; d = std::max(d, g_[DAMP].v / 100); }
+            const double nextT = (Q.next - m0) / std::max(1e-12, m1 - m0) * CT / sr_; if (g_[DAMP].v > .5 && nextT < .01403 && Q.next % skip == 0) { double& d = brush[place(Q.next)]; d = std::max(d, g_[DAMP].v / 100); }
             if (rosin > 1e-3) {
                 const long n0 = (long)std::floor(m0);
                 for (long m = n0 - 1; m <= n0 + 2; m++) { if (m < 0 || m % skip) continue; const double d = std::fabs(m0 - m); if (d < 1.15) { const double w = std::cos(d / 1.15 * kTau / 4); double& e = bow[place(m)]; e = std::max(e, w * w); } }
@@ -232,7 +232,7 @@ private:
         again_ = false; clock_ += CT * bpf;
         // the touches that fall into this piece, each on its own sample
         int cut = 0; double cuts[kQueue + 1];
-        for (int k = 0; k < nq_; k++) if (late_[k].in < CT) cuts[cut++] = std::floor(late_[k].in);
+        for (int k = 0; k < nq_; k++) if (late_[k].in < CT) cuts[cut++] = late_[k].in;
         std::sort(cuts, cuts + cut); cuts[cut] = CT;
         mean = std::min(1.0, mean);
         for (int i = 0; i < kRing; i++) {
@@ -249,7 +249,7 @@ private:
         if (low.now >= 0) stand(kLow, false);
         for (int part = 0, from = 0; part <= cut; part++) {
             const int to = (int)std::min<double>(CT, cuts[part]); if (to > from) { ring(from, to - from, brush, vs); from = to; }
-            if (part < cut) for (int k = 0; k < nq_; k++) if (late_[k].in >= 0 && std::floor(late_[k].in) == cuts[part]) { touch(late_[k].slot, late_[k].pin, late_[k].vel); late_[k].in = -1; }
+            if (part < cut) for (int k = 0; k < nq_; k++) if (late_[k].in >= 0 && late_[k].in == cuts[part]) { touch(late_[k].slot, late_[k].pin, late_[k].vel); late_[k].in = -1; }
         }
         int kept = 0; for (int k = 0; k < nq_; k++) if (late_[k].in >= 0) { late_[kept] = late_[k]; late_[kept++].in -= CT; } nq_ = kept;
         hush_ = false;
