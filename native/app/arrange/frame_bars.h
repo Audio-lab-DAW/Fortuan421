@@ -70,8 +70,6 @@ class WebButton : public Button {
   Ground ground = Own;
   // the flat look: the face while on is a tint of its colour and not the solid colour, so that a red mark on it stays red
   bool tinted = false;
-  // the flat look: the edge that faces a lit neighbour catches its light, as one sharp line (the transport's group)
-  bool catches = false;
 
  protected:
   virtual void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const;  // in the icon's place

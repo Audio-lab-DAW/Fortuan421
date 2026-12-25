@@ -496,7 +496,7 @@ WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> o
 // task WLP / LGT (Ilja 22 Dec): the web app's light engine: a button that is on is a lamp in its own colour and the buttons
 // nearby catch its light on the edge facing it. Only where `lit` is set: the bars' buttons are plain (Ilja, 23 Dec).
 void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
-  if (style == Lcd || !(lit || (catches && x.th.flat))) return;
+  if (style == Lcd || !lit) return;
   Lit l(this, c, x);
   if (on && enabled()) l.lamp(bounds(), x.th.flat ? flatOn(x.th) : litTop ? withAlpha(mix(litTop, SK_ColorWHITE, 0.8f), 1) : SkColorSetRGB(76, 141, 255));
   l.ready();
@@ -1616,7 +1616,6 @@ void ArrangeScreen::buildBottom() {
     b->width(w);
     b->height(26);
     b->ink = ink;
-    b->catches = true;
     return b;
   };
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) { return tset(gt->add<WebButton>("", ic, std::move(f)), 32, ink); };

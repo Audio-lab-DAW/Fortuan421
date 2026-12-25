@@ -1047,6 +1047,37 @@ int main(int argc, char** argv) {
     A->loopButton()->setOn(was);
     r.frames(4);
   }
+  {  // the transport's buttons (Ilja, 25 Dec 2026): on or off, a button has one size, and no neighbour lights up with it
+    ui::View* G = view("transport.play")->parent();
+    const SkRect g = around(G, 4);
+    auto grab = [&] {
+      r.away();
+      r.frames(30);
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkIRect q = SkRect::MakeLTRB(g.left() * kScale, g.top() * kScale, g.right() * kScale, g.bottom() * kScale).round();
+      std::vector<uint32_t> o;
+      for (int y = q.top(); y < q.bottom(); ++y) for (int x = q.left(); x < q.right(); ++x) o.push_back(*m.addr32(x, y));
+      return std::pair{q, o};
+    };
+    for (const char* id : {"transport.loop", "transport.play", "transport.record"}) {
+      auto* b = static_cast<ui::WebButton*>(view(id));
+      const auto real = b->onFn;
+      auto look = [&](bool on) { b->onFn = [on] { return on; }; G->invalidate(); return grab(); };
+      const auto [q, off] = look(false);
+      const auto on = look(true).second;
+      r.png(out + "/on-" + std::string(id).substr(10) + ".png", g);
+      SkIRect d = SkIRect::MakeEmpty();
+      const int w = q.width();
+      for (int i = 0; i < (int)off.size(); ++i) if (off[i] != on[i]) d.join(SkIRect::MakeXYWH(q.left() + i % w, q.top() + i / w, 1, 1));
+      const SkRect c = b->winRect(), got = SkRect::MakeLTRB(d.left() / kScale, d.top() / kScale, d.right() / kScale, d.bottom() / kScale);
+      check(!d.isEmpty() && got.left() >= c.left() - 0.01f && got.right() <= c.right() + 0.01f && got.top() >= G->winRect().top() - 0.01f && got.bottom() <= G->winRect().bottom() + 0.01f,
+            std::string("on, it changes nothing outside its own place: ") + id + " (" + std::to_string(got.left() - c.left()) + " to " + std::to_string(got.right() - c.right()) + ")");
+      b->onFn = real;
+      G->invalidate();
+      r.frames(30);
+    }
+  }
   {  // BAR and T+: names under the numbers; stacked when room is short
     auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
     check(!K->stacked(), "a wide window: BAR and T+ side by side, names under the numbers");
