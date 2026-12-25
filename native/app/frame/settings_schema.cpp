@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "frame/settings.h"
+#include "core/live_parts.h"
 
 namespace fn::frame {
 namespace {
@@ -256,7 +257,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
-    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the Grid button over the tracks"),
+    C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
     H("Following the playhead"),
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
@@ -396,6 +397,8 @@ std::vector<SettingTab> build() {
     return n;  // a tab nobody listed: after the others, in the order it was made
   };
   std::stable_sort(t.begin(), t.end(), [&](const SettingTab& a, const SettingTab& b) { return place(a.id) < place(b.id); });
+  if (!liveParts)  // the rows of the Live view and the loop dock are put away with them (core/live_parts.h)
+    for (SettingTab& tab : t) std::erase_if(tab.rows, [](const SettingRow& r) { return r.id == "look.stageLive" || r.id == "arrange.gridDock"; });
   return t;
 }
 

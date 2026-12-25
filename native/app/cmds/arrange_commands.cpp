@@ -1,4 +1,5 @@
 #include "cmds/arrange_commands.h"
+#include "core/live_parts.h"
 
 #include <cmath>
 
@@ -43,10 +44,12 @@ void installArrangeCommands(AppCore& app) {
   P.define("arrange.snapEdges", Json(false));
   P.define("arrange.snapRelative", Json(false));
   P.define("arrange.snapDots", Json(true));
+  for (const char* id : {"arrange.snapSmartClips", "arrange.snapSmartPlaces", "arrange.snapSmartHit", "arrange.snapSmartKeep", "arrange.snapGuides"}) P.define(id, Json(true));
   P.define("arrange.gridAfter", Json("fade"));
   auto snapOptions = [ap, A] {
     auto& p = ap->frame().prefs;
-    A->setSnapOptions({p.flag("arrange.snapEdges"), p.flag("arrange.snapRelative"), p.flag("arrange.snapDots"), p.flag("look.gridTicks"), p.text("arrange.gridAfter")});
+    A->setSnapOptions({p.flag("arrange.snapEdges"), p.flag("arrange.snapRelative"), p.flag("arrange.snapDots"), p.flag("look.gridTicks"), p.text("arrange.gridAfter"),
+                       p.flag("arrange.snapSmartClips"), p.flag("arrange.snapSmartPlaces"), p.flag("arrange.snapSmartHit"), p.flag("arrange.snapSmartKeep"), p.flag("arrange.snapGuides")});
   };
   snapOptions();
   P.observe([snapOptions](const std::string& id) { if (id.rfind("arrange.snap", 0) == 0 || id == "look.gridTicks" || id == "arrange.gridAfter") snapOptions(); });
@@ -125,7 +128,7 @@ void installArrangeCommands(AppCore& app) {
   C("range.stretch", "Stretch the range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
   C("take.next", "Next take (the lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
   C("take.prev", "Previous take (the lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));
-  C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
+  if (liveParts) C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
 }
 
 }  // namespace fn::cmds

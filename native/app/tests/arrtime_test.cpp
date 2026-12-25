@@ -14,6 +14,7 @@
 #include "arrange/silence.h"
 #include "arrange/swatches.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -415,6 +416,7 @@ int main(int argc, char** argv) {
   up(a.x() + 24, a.y());
   settle();
   check(A->song()->markers[0].b > 24, "a marker drags");
+  fn::liveParts = true;  // the loop dock is put away for now (core/live_parts.h): here it is opened once more
   A->setDock(true);
   a = P(A->sectionRow->sectionRect(2), 0.5f);
   down(a.x(), a.y(), 0, 1);
@@ -422,6 +424,7 @@ int main(int argc, char** argv) {
   shot("4-menu-marker-dock");
   app.ui().closeLayersAbove(nullptr);
   A->setDock(false);
+  fn::liveParts = false;
   bool picked = false;
   ui::openSwatches(app.ui(), {400, 300}, song::sectionColors()[2], song::sectionColors(), [&](SkColor c) { picked = c == song::sectionColors()[7]; });
   settle();
@@ -634,6 +637,106 @@ int main(int argc, char** argv) {
     check(eq(A->snapStep(), 1), "zoomed out: beats");
     A->view().ppb = 3;
     check(eq(A->snapStep(), 4), "far out: bars");
+    A->view().ppb = 170;
+    check(eq(A->snapStep(), 0.125), "close up: 1/32");
+    A->view().ppb = 340;
+    check(eq(A->snapStep(), 1 / 16.0), "closer: 1/64");
+    {  // Smart's sums, without a song
+      namespace sm = ui::smart;
+      check(eq(sm::pick(10.1, 10, {10.15}, 40, 40).at, 10.15) && eq(sm::pick(10.05, 10, {10.15}, 40, 40).at, 10), "Smart: the nearer of the line and the place wins");
+      check(eq(sm::pick(10.3, 10, {10.6}, 40, 40).at, 10), "a place farther than 8 points does not pull");
+      check(sm::pick(10.02, 10, {10.03}, 40, 40).which == -1, "a place that looks the same as the line: the line");
+      check(eq(sm::keepOrLine(4.4, 4, 4.02, 0.02, 40, 500), 4.02), "10 ms late: played timing stays");
+      check(eq(sm::keepOrLine(4.4, 4, 4.12, 0.12, 40, 500), 4), "60 ms late and too little to see: the line");
+      check(eq(sm::keepOrLine(4.4, 4, 4.3, 0.3, 40, 500), 4.3) && eq(sm::keepOrLine(4.1, 4, 4.3, 0.3, 40, 500), 4), "an offset you can see: both places, the nearer one wins");
+      std::vector<short> mm(200, 0);
+      for (int i = 40; i < 100; ++i) { mm[(size_t)i * 2] = -20000; mm[(size_t)i * 2 + 1] = 20000; }
+      check(sm::firstHit(mm, 0, 100, 0.005) == 40 && sm::firstHit(mm, 40, 100, 0.005) == -1, "a recording's first hit after silence; none when it starts with it");
+    }
+    {  // Smart on a real drag: a clip goes to the end of one on another row that lies beside the grid
+      A->view().ppb = 40;
+      int ra = -1, rb = -1;
+      for (size_t t = 0; t < Q->tracks.size() && rb < 0; ++t) {
+        const float y = A->rowTop((int)t) - A->view().y0;
+        if (Q->tracks[t].hidden || Q->tracks[t].bus || Q->tracks[t].group || Q->tracks[t].clips.empty() || y < 40 || y > A->timeline()->bounds().height() - 120) continue;
+        if (ra < 0) ra = (int)t; else rb = (int)t;
+      }
+      check(rb >= 0, "two rows with clips");
+      const auto keep = Q->tracks;
+      const std::string held = Q->tracks[(size_t)rb].clips[0].id;
+      const song::Clip c0 = Q->tracks[(size_t)ra].clips[0], c1 = Q->tracks[(size_t)rb].clips[0];
+      auto place = [&](double start) {  // straight into the song, no undo step: again after each drag
+        auto &ca = Q->tracks[(size_t)ra].clips, &cb = Q->tracks[(size_t)rb].clips;
+        ca = {c0};
+        cb = {c1};
+        ca[0].start = 400; ca[0].len = 5.3;
+        cb[0].start = start; cb[0].len = 4;
+        A->edited(false);
+        settle();
+      };
+      place(412);
+      A->view().x0 = 398;
+      A->edited(false);
+      A->select({}, false);
+      settle();
+      const size_t u0 = Q->history().undoSteps().size();
+      const SkRect tw = A->timeline()->winRect();
+      auto grab = [&](double to, uint32_t mods = 0) {  // the clip's start is pulled to `to`, not let go
+        const float x = tw.left() + A->timeline()->xOf(clip(*Q, held)->start + 2), y = tw.top() + A->rowTop(rb) - A->view().y0 + 14;
+        const float dx = float((to - clip(*Q, held)->start) * 40);
+        down(x, y);
+        move(x + (dx < 0 ? -5 : 5), y, mods);
+        move(x + dx, y, mods);
+        settle();
+        return SkPoint{x + dx, y};
+      };
+      SkPoint q = grab(405.36);
+      check(A->snapGuide().on && eq(A->snapGuide().at, 405.3) && A->snapGuide().word.empty(), "a line shows the clip it holds to");
+      shot("17-smart-clip-end");
+      up(q.x(), q.y());
+      settle();
+      check(eq(clip(*Q, held)->start, 405.3), "Smart: right behind the end of a clip on another row (" + std::to_string(clip(*Q, held)->start) + ")");
+      check(!A->snapGuide().on, "the line is gone after the release");
+      place(412);
+      q = grab(407.9);
+      check(!A->snapGuide().on, "on a plain line of the grid nothing is shown");
+      up(q.x(), q.y());
+      check(eq(clip(*Q, held)->start, 408), "and to the grid where nothing is close");
+      place(412);
+      A->locate(409.7);
+      q = grab(409.75);
+      check(A->snapGuide().word == "Playhead" && A->snapGuide().on, "the resting playhead pulls");
+      shot("18-smart-playhead");
+      up(q.x(), q.y());
+      check(eq(clip(*Q, held)->start, 409.7), "to the playhead (" + std::to_string(clip(*Q, held)->start) + ")");
+      place(412);
+      P.set("arrange.snapSmartPlaces", frame::Json(false));
+      q = grab(409.7);
+      up(q.x(), q.y());
+      check(eq(clip(*Q, held)->start, 409.5) || eq(clip(*Q, held)->start, 410), "switched off it does not pull");
+      P.set("arrange.snapSmartPlaces", frame::Json(true));
+      place(412);
+      place(412.02);  // played a little late
+      q = grab(415.1);
+      const std::string why = A->snapGuide().word;
+      shot("19-smart-timing");
+      up(q.x(), q.y());
+      check(eq(clip(*Q, held)->start, 415.02) && why.rfind("Keeps its timing", 0) == 0, "a clip played a little late stays as late (" + std::to_string(clip(*Q, held)->start) + ", " + why + ")");
+      place(412);
+      q = grab(405.37, kAlt);
+      check(!A->snapGuide().on, "Alt: free, no line");
+      KeyEvent esc;
+      esc.down = true;
+      esc.key = Key::Escape;
+      app.key(esc);
+      up(q.x(), q.y());
+      while (Q->history().undoSteps().size() > u0) Q->undo();
+      Q->tracks = keep;
+      A->edited(false);
+      A->locate(0);
+      A->view().x0 = 0;
+      settle();
+    }
     A->view().ppb = 40;
     P.set("arrange.snap", frame::Json("1/8T"));
     check(eq(A->snapBeat(1.3, false), 4 / 3.0) && eq(A->snapBeat(1.3, true), 1.3), "1/8 triplets; Alt places freely");
@@ -687,6 +790,11 @@ int main(int argc, char** argv) {
     }
     P.set("arrange.gridAfter", frame::Json("fade"));
     P.set("arrange.snap", frame::Json("auto"));
+    A->snapMenu({600, 60});
+    settle();
+    shot("20-smart-menu");
+    app.key(esc);
+    settle();
     A->view().ppb = ppb0;
     A->view().x0 = 0;
     A->edited(false);
@@ -824,6 +932,7 @@ int main(int argc, char** argv) {
     A->edited(true);
     settle();
   }
+  fn::liveParts = true;  // from here on the Clips view, which is put away for now
   A->setMode(ui::ArrangeScreen::Mode::Clips);
   settle();
   shot("6-clips-bar");

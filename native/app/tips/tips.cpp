@@ -303,6 +303,11 @@ const std::vector<Tip>& all() {
          a.key(Key::R, kAlt, [](Screen& A) { A.song()->setFades(clipOf(A, kVocal, 0).id, clipOf(A, kGuitar, 0).fi, 0, false); A.edited(false); });
        },
        [](Screen& A) { return clipOf(A, kVocal, 0).fi > 2 && is(clipOf(A, kVocal, 0).fi, clipOf(A, kGuitar, 0).fi); }, "edit.again"},
+      {"clip.smartSnap", "Clips", "Let a clip find its place", "It holds to the grid, other clips, the playhead, the loop and markers. A line shows what it found. {Alt} places freely.",
+       {{0, Key::Unknown, "drag a clip"}}, kMid,
+       [](Screen& A) { A.view().ppb = 26; A.view().x0 = 4; A.song()->setClipEdges(clipOf(A, kVocal, 0).id, 2, 9.3, false); A.snapChanged(); A.edited(false); },
+       [](Act& a) { a.to(clip(kGuitar, 1, 0.3f, 0.6f)).drag(by(-4.65, 0), 2.2); },
+       [](Screen& A) { return is(clipOf(A, kGuitar, 1).start, 11.3) || is(clipOf(A, kGuitar, 0).start, 11.3); }},
       {"clip.groove", "Clips", "Give a clip the feel of another", "Right-click a clip, Groove, Extract groove: its timing and accents are kept. Then click it for any other clip.",
        {{0, Key::Unknown, "right-click a clip, Groove"}}, kTall, openGrooves,
        [](Act& a) {

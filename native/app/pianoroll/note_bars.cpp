@@ -393,15 +393,21 @@ void PianoRoll::barChanged() {  // a key's text or its place: lay the bar out ag
 }
 
 std::string PianoRoll::snapName() const {
+  if (smart) return isTriplet() ? "Smart T" : "Smart";
   for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1 bar", 4}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/64", 1 / 16.0},
                                                                  {"1/4 T", 2 / 3.0}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}, {"1/32 T", 1 / 12.0}, {"1/64 T", 1 / 24.0}})
     if (std::fabs(snap - v) < 1e-9) return l;
   return "Off";
 }
-bool PianoRoll::isTriplet() const { return snap > 0 && snapName().back() == 'T'; }
+bool PianoRoll::isTriplet() const {  // two thirds of a plain note value
+  const double l = std::log2(snap * 3);
+  return snap > 0 && std::fabs(l - std::round(l)) < 1e-6;
+}
 void PianoRoll::setTriplet(bool on) {
   if (snap <= 0 || snap >= 4 || on == isTriplet()) return;
+  const bool was = smart;
   setSnap(on ? snap * 2 / 3 : snap * 1.5);
+  if (was) setSmart(true);
 }
 
 std::string PianoRoll::keyShort() const {

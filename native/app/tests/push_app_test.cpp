@@ -12,6 +12,7 @@
 #include "arrange/arrange.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "devices/song_link.h"
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
@@ -212,6 +213,7 @@ int pushAppChecks(const std::string& out) {
 
   // ---- Session while the app shows Live: the page on the pads
   {
+    fn::WithLiveParts parts;  // the Live view is put away for now (core/live_parts.h)
     A->setMode(ui::ArrangeScreen::Mode::Live);
     frames(5);
     press(p1::Session);

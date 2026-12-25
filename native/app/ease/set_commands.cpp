@@ -33,6 +33,7 @@ using song::Song;
 struct SetState {
   double in = -1, out = -1;                      // a range that has only one end yet (markIn, markOut)
   double noteSnap = 0.25;                        // the note editor's grid before it was switched off
+  bool noteSmart = true;
   float rows = 0;                                // the track height before Tallest or Lowest
   ui::View* letters = nullptr;                   // the open tool menu ...
   std::map<Key, std::function<void()>> letter;   // ... and what its letters do
@@ -869,8 +870,8 @@ void installSetCommands(AppCore& app) {
   C("note.unquantize", "Back to the timing as played", "Notes", "undo quantize dequantize original", N([](ui::PianoRoll* p) { p->backToPlayed(); }));
   C("note.split", "Split the notes at the playhead", "Notes", "split cut notes playhead", N([ap](ui::PianoRoll* p) { splitNotes(ap, p); }));
   C("note.snap", "Note editor: grid on / off", "Notes", "snap grid notes", N([ap, st](ui::PianoRoll* p) {
-      if (p->snap > 0) st->noteSnap = p->snap;
-      p->setSnap(p->snap > 0 ? 0 : st->noteSnap);
+      if (p->snap > 0) { st->noteSnap = p->snap; st->noteSmart = p->smart; p->setSnap(0); }
+      else { p->setSnap(st->noteSnap); p->setSmart(st->noteSmart); }
       say(ap, p->snap > 0 ? "The note grid is on" : "The note grid is off");
     }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->snap > 0; });
   C("note.stepIn", "Step input on / off", "Notes", "step input record keyboard", N([](ui::PianoRoll* p) { p->setStepIn(!p->stepIn()); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->stepIn(); });

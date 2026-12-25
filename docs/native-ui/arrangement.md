@@ -234,6 +234,34 @@ Stage 7b adds ~25 checks (bend, baked stairs, shape kept in the file, editor app
 with the header pan, Read override, clip bar, warp job); `fortuan_native_play_test` renders a Beats warp through the
 linked engine and checks the scene plays the render.
 
+## The live parts are put away for now (Ilja, 25 Dec 2026)
+
+Ilja: "Remove the arrange clips and live switch on the top left ... And also for now, remove the loop dock. We will rethink
+that as well." The live section is being designed anew, so the parts are hidden, not deleted. One switch does it:
+`fn::liveParts` in `native/app/core/live_parts.h`, false for now. While it is false:
+
+- No Arrange / Clips / Live switch over the ruler and no loop dock button beside the Browser. Customise the buttons does not
+  offer them, and its row "Over the time ruler" is gone with them.
+- `ArrangeScreen::setMode` keeps the arrangement, and `setDock`, `openDock` and `slideDock` keep the dock shut. So a saved
+  screen that was made in Clips or Live, or a call from anywhere else, cannot lead there.
+- The commands `view.clips`, `view.live`, `ses.panel`, `ses.record`, `ses.fromSections`, `ses.capture` and `ses.layOut` are
+  not made (no key, not in the palette, not in the list of keys). Tab is free. `view.arrangement`, `ses.back` (F10) and
+  `ses.stopAll` stay: a Push or a grid controller can still start clips, and these are the way back.
+- The menu bar has no Clips View, Live View or Clip Launcher submenu (`barLines()` in core/menu_bar.cpp leaves them out), a
+  clip's menu has no Copy to Live, Copy to the Clips view or Park in the loop dock, and Settings has no "Stage in the Live
+  view" and no "Grid in the loop dock". The About window marks the Clip view as coming soon.
+- A song keeps its scenes, its loops in the dock, its Live pages and its note whether the dock was open. It opens in the
+  arrangement with the dock shut, and saving it changes none of that.
+- Not touched: the Push's and the grid controllers' Session mode, and the DAWproject import of launcher clips.
+
+To bring them back, set `liveParts` to true: nothing else was changed. The buttons, the commands, the menu bar and the
+Settings rows read it once while they are made, so a test of these parts sets it first thing in `main()` (clips, theme,
+ngp3, ngp7) or holds a `fn::WithLiveParts` around the lines that need it. `fortuan_native_bar_test --live-parts 1` runs the
+checks of the switch and of the dock's button; without it, bar_test checks that every way in is shut.
+
+Everything below about the Clips view, the loop dock, the Live view and the switch describes those parts as they are in the
+code, behind that switch.
+
 ## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
 
 - Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view, the loop dock and Push all show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
@@ -302,6 +330,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
     over all of them; the Clips bar leaves the place free). They go up with the tracks (`modesScroll()`). Commands `view.clips` (Tab)
     and `view.live` (Shift + Tab).
+    Put away for now, see "The live parts are put away for now".
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
   - Back to automation and Record automation are one pill on the transport bar (see "The transport bar in three islands").
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
@@ -427,10 +456,23 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
   shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
 - **Snap and grid** (`arrange/snap.{h,cpp}`), the web app's Grid menu: the Grid button (right-click = on / off) and a right-click on the
-  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` by
-  default (you snap to the finest lines you see). Use `snapBeat(beat, free)` for any place and `snapMove(start, delta, len, free)` for
-  something that is moved: it knows clip edges (`arrange.snapEdges`, 8 points, listed once per drag by `snapHold`) and relative moves
-  (`arrange.snapRelative`). `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
+  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` = Smart by
+  default. Use `snapBeat(beat, free)` for any place, `snapMove(start, delta, len, free)` for something that is moved and
+  `landBeat(beat)` for something dragged in from outside. `snapHold(true)` at the start of a drag lists what pulls, once;
+  `snapHand(track, hit)` says whose row the hand is on; `snapHold(false)` at the end takes the line away.
+  A fixed step has two options of its own: magnetic edges (`arrange.snapEdges`, 8 points) and relative (`arrange.snapRelative`).
+- **Smart snap** (24 Dec 2026, sums in `arrange/smart_snap.{h,cpp}`, shared with the note editor): the best of Logic (the step
+  follows the zoom, a line shows what lines up), Ableton (clip edges and markers), Cubase (events + grid + cursor), Bitwig (the
+  timing a clip has is one more place it can go) and REAPER (a reach in points, only what you see).
+  - The step: the finest line that is clearly there (11.3 points apart): bar, beat, 1/8, 1/16, close up 1/32 and 1/64 (from 20
+    points, `SongGridLook::fine` draws them), from very far every fourth bar. Bars and beats are the song's (7/8 too).
+  - It also holds to the edges of clips on the tracks in view (`arrange.snapSmartClips`), to the resting playhead, the loop, markers
+    and sections (`snapSmartPlaces`), to a recording's first hit after silence (`snapSmartHit`), and a clip's end to a bar line.
+    Reach: 5 to 8 points, never more than a third of the way to the next line. The nearest wins; what looks the same as the line is the line.
+  - A clip beside the grid (`snapSmartKeep`): up to 40 ms counts as played timing and stays; an offset you can see (6 points)
+    gives two places, the line and its own timing; what lies between goes to the line. Straight up or down it keeps its place.
+  - The line to what it found: `snapGuide()`, `arrange.snapGuides`. One hairline in the drag's own dirty rectangles.
+  - Alt, Cmd / Ctrl as before: free. `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
 ## Track menus, freeze and bounce, spectrum overlay (task RST-A, 22 Dec 2026)
 
 - `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
@@ -700,7 +742,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
+- (Put away for now with the dock, see "The live parts are put away for now".) **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
   as quiet as Undo, blue while the dock is in view. The same click opens and closes the dock, wherever the song and the
   tracks are scrolled to. Nothing of it lies on the tracks. Before that it was a word on the transport bar and then a grip
   at the tracks' left edge; both were too much in the way for Ilja, so do not bring them back. The dock is a place left of

@@ -11,6 +11,7 @@
 
 #include "clips/slot_menu.h"
 #include "core/app_core.h"
+#include "core/live_parts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -91,6 +92,7 @@ std::unique_ptr<song::Engine> makeRec() { return std::make_unique<RecEngine>(); 
 }  // namespace
 
 int main(int argc, char** argv) {
+  fn::liveParts = true;  // this test is also about the live parts that are put away for now (core/live_parts.h)
   std::string out = "clips-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];

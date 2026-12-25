@@ -198,9 +198,9 @@ public:
             pr.monoIn = m;
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
+            if (s.gate.used) s.gate.keep(L, R, n);
             Difference* const df = dfAt == (int)si ? dfNow : nullptr;
             if (df) df->in(L, R, n, std::max(pr.lookAhead(), pr.addedLatency()));
-            if (s.gate.used) s.gate.keep(L, R, n);
             if (slotNs && si < nSlotNs) {
                 const auto a = std::chrono::steady_clock::now();
                 if (s.rampN) ramped(s, L, R, tL, tR, n); else

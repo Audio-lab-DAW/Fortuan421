@@ -1,6 +1,7 @@
 // Fortuan Native (task WLP stream 1): the web app's tab bar, transport bar and Map in the native app (see frame_bars.h).
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
 #include "arrange/float_glass.h"
+#include "core/live_parts.h"
 #include "arrange/frame_bars.h"
 
 #include <algorithm>
@@ -1160,6 +1161,7 @@ void ArrangeScreen::buildTopBar() {
   dk->first = true;
   dk->grow();
   dk->tip = "Loop dock: loops that play on their own, left of the song start. Click to open it, and again to close it";
+  gd->setHidden(!liveParts);  // put away with the dock (core/live_parts.h)
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -1223,7 +1225,7 @@ void ArrangeScreen::buildTopBar() {
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 81, false, smp, true);
-  barControl("view.dock", "Loop dock button", dk, 26, false, dk, true);
+  if (liveParts) barControl("view.dock", "Loop dock button", dk, 26, false, dk, true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
@@ -1316,6 +1318,7 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
+  gv->setHidden(!liveParts);  // the switch is put away with its views (core/live_parts.h)
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -1378,9 +1381,11 @@ void ArrangeScreen::buildFloats() {
   fol->tip = "Follow: the view goes with the playhead. Move the view while the song plays and it waits; a click brings it back. Right-click: how it follows";
   fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   barControl("top.archive", "Archive button", arch, 40, false, arch, true);
-  barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
-  barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
-  barControl("view.live", "Live button", fModeBtn[2], 42, false, fModeBtn[2], true);
+  if (liveParts) {
+    barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
+    barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
+    barControl("view.live", "Live button", fModeBtn[2], 42, false, fModeBtn[2], true);
+  }
   barControl("top.follow", "Follow button", fol, 30, false, fol, true);
   barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);

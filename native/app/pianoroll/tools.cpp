@@ -39,6 +39,7 @@ bool same(double a, double b) { return std::fabs(a - b) < 1e-6; }
 // commands
 void PianoRoll::setSnap(double v) {
   snap = v;
+  smart = false;
   if (v > 0) lastLen = v;  // new notes start as long as the grid just picked
   refreshBar();
   fCanvas->invalidate();
@@ -46,7 +47,8 @@ void PianoRoll::setSnap(double v) {
 
 std::vector<MenuItem> PianoRoll::snapItems() {
   std::vector<MenuItem> it;
-  for (auto [l, v] : snaps()) it.push_back(tickItem(l, same(snap, v), [this, v = v] { setSnap(v); }));
+  it.push_back(tickItem("Smart (follows the zoom and the notes)", smart, [this] { setSmart(true); }));
+  for (auto [l, v] : snaps()) it.push_back(tickItem(l, !smart && same(snap, v), [this, v = v] { setSnap(v); }));
   it.push_back({"-"});
   it.push_back(hitsItem());
   return it;
@@ -422,7 +424,7 @@ void PrCanvas::fitNotes(bool onlySel) {
 std::vector<pr::Cut> PrCanvas::cutsOf(SkPoint a, SkPoint b, bool flip) const {
   const auto& o = fR->opts;
   const auto& N = fR->notes;
-  const double G = o.sliceGrid != flip ? (o.sliceStep > 0 ? o.sliceStep : fR->snapStep()) : 0;
+  const double G = o.sliceGrid != flip ? (o.sliceStep > 0 ? o.sliceStep : step() > 0 ? step() : 1 / 16.0) : 0;
   const float dx = b.x() - a.x(), dy = b.y() - a.y(), padX = 4, padY = std::min(3.f, rowH * 0.2f);
   const bool click = std::fabs(dx) < 3 && std::fabs(dy) < 3;
   std::vector<pr::Cut> out;

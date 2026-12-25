@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "arrange/auto_editor.h"
+#include "core/live_parts.h"
 #include "arrange/arrange.h"
 #include "arrange/notes_mark.h"
 
@@ -701,11 +702,11 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
   if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "=view.noteEditor"); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "=clip.split");
   add("Duplicate", [this] { duplicateSelection(); }, "=clip.duplicate");
-  if (!fSong->liveOn) {
+  if (liveParts && !fSong->liveOn) {  // these three lines lead into the parts that are put away (core/live_parts.h)
     const std::string cid = id;
     add(sel.size() > 1 ? "Copy " + std::to_string(sel.size()) + " clips to Live" : "Copy to Live", [this, cid] { toLive(cid); });
   }
-  if (sel.size() == 1) {
+  if (liveParts && sel.size() == 1) {
     std::string cid0 = id;
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
     add("Park in the loop dock", [this, cid0] { toDock(cid0); });
@@ -1307,6 +1308,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (fS->tool == ArrangeScreen::Tool::Scissors) {  // a line to pull over the tracks; letting go cuts
       fG = G::Cut;
+      fS->snapHold(true);
       fCutY1 = p.y();
       fCutBeat = std::max(0.0, fS->snapBeat(beatAt(p.x()), free));
       cutLine(p, free);
@@ -1497,7 +1499,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (fG == G::Pan || fG == G::Hand) { handDrag(p); return true; }
     if (fG == G::Cut) { cutLine(p, free); return true; }
     if (fG == G::Slide) { slideTo(p); return true; }
-    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) >= 3) fS->snapHold(true);
+    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) >= 3) {
+      fS->snapHold(true);
+      if (int a, bb; fG == G::Move && fOrig.size() == 2 && S->findClip(fClipId, a, bb)) fHandHit = fS->firstHitOf(S->tracks[a].clips[bb]);  // one clip in the hand
+      else fHandHit = -1;
+    }
+    fS->snapHand(handTrack(p), fHandHit);
     if (fRangeG) return rangeDrag(e, p);
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     if (!fMoved && fG == G::Move && !fCopy && S->held(fClipId)) fG = G::Held;

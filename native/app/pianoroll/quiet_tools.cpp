@@ -110,7 +110,7 @@ double PianoRoll::stepBeat() const {
   const double b = fS->beatNow() - songOff();
   const bool grows = !fS->song() || fS->song()->chainOf(p.clipId).size() < 2;  // a repeat never grows: from its start again
   if (b < p.from() - 1e-6 || b > p.from() + p.len + (grows ? 1e-6 : -1e-6)) return p.from();
-  return std::max(p.from(), snapB(b, false));
+  return std::max(p.from(), snapB(b, false, true));
 }
 
 void PianoRoll::setStepIn(bool on) {

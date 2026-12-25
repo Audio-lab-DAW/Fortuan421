@@ -1784,9 +1784,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {
       const auto& V = fArr->view();
       track = -1;
-      beat = V.x0 + (at.x() - tl->winRect().left()) / V.ppb;
-      if (const double q = fArr->snapStep(); q > 0) beat = std::round(beat / q) * q;
-      beat = std::max(0.0, beat);
+      beat = fArr->landBeat(V.x0 + (at.x() - tl->winRect().left()) / V.ppb);
     }
     std::vector<std::string> audio;
     for (const std::string& p : paths) {

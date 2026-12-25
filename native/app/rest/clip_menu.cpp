@@ -1,4 +1,5 @@
 #include "rest/clip_menu.h"
+#include "core/live_parts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -758,7 +759,7 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   m.sep();
   m.add("Copy", [A] { A->copySelection(false); }, "", "=edit.copy");
-  m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
+  if (liveParts) m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
   m.add("Cut", [A] { A->copySelection(true); }, "", "=edit.cut");
   m.add("Paste at playhead", [A] { A->paste(); }, "", "=edit.paste");
   m.sep();

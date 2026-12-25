@@ -98,11 +98,11 @@ struct Clip {
   bool linked = false;     // shares its content with another clip (c.link)
   bool rev = false;        // plays backwards (c.cd.rev)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
+  double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
   std::string tie;         // tied with the clips of the same id (c.tie): picked, moved, copied and deleted together (song/clip_hold.cpp)
   bool tied = false;       // there are others with this tie in the song
   bool lock = false;       // locked by the user (c.lock)
   bool held = false;       // locked, or tied to a clip that is: nothing moves, trims, cuts or deletes it
-  double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 
@@ -646,6 +646,8 @@ class Song {
   int setWarpHits(const std::string& id, const std::vector<double>& secs, double sens, bool fresh, bool live);
   double gridLine(double beat, double grid) const;          // the closest line of a grid that starts at every bar
   std::vector<std::string> warpGroup(const std::string& id) const;  // the clips warped together with it, from the top (alone = itself)
+  double beatOfSecond(const Clip& c, double sec) const;    // a second of the clip's recording, as a beat of the song
+  double secondOfBeat(const Clip& c, double beat) const;   // and back
   double warpShift(const Clip& from, const Clip& to) const; // a second of `from`'s recording + this = the same moment in `to`'s
   bool linkWarps(const std::string& lead, const std::vector<std::string>& ids);  // `lead`'s markers count
   bool unlinkWarps(const std::vector<std::string>& ids);
