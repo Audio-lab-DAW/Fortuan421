@@ -2,6 +2,7 @@
 #include "mice/mice.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -39,22 +40,64 @@ const Model* model(const std::string& id) {
   return nullptr;
 }
 
-const Model* modelOf(const MouseDevice& d) {
-  const uint32_t id = (uint32_t)d.vendor << 16 | (uint32_t)(d.product & 0xffff);
+namespace {
+uint32_t idOf(const MouseDevice& d) { return (uint32_t)d.vendor << 16 | (uint32_t)d.product; }
+const Known* known(uint32_t id) {
+  const auto& v = knownMice();
+  const auto it = std::lower_bound(v.begin(), v.end(), id, [](const Known& k, uint32_t i) { return k.id < i; });
+  return it != v.end() && it->id == id ? &*it : nullptr;
+}
+const Model* byId(uint32_t id) {
   for (const Model& m : models()) if (std::find(m.ids.begin(), m.ids.end(), id) != m.ids.end()) return &m;
+  return nullptr;
+}
+}  // namespace
+
+const Model* modelOf(const MouseDevice& d) {
+  if (const Model* m = byId(idOf(d))) return m;
+  if (const Known* k = known(idOf(d))) return &models()[(size_t)k->model];
   const std::string n = lower(d.name);
-  const Model* best = nullptr;  // the longest name that is in it: "mx master 3s" before "mx master"
+  const Model* best = nullptr;  // the longest name that is in it, from the start of a word: "mx master 3s" before "mx master"
   size_t len = 0;
   for (const Model& m : models())
-    for (const char* w : m.names)
-      if (const size_t k = std::strlen(w); k > len && n.find(w) != std::string::npos) best = &m, len = k;
+    for (const char* w : m.names) {
+      const size_t k = std::strlen(w);
+      if (k <= len) continue;
+      for (size_t at = n.find(w); at != std::string::npos; at = n.find(w, at + 1))
+        if (!at || !std::isalnum((unsigned char)n[at - 1])) { best = &m, len = k; break; }
+    }
   return best;
 }
 
-bool manyMice(const MouseDevice& d) {
-  if (d.vendor != 0x046d) return false;
-  static constexpr int kReceivers[] = {0xc52b, 0xc532, 0xc534, 0xc52f, 0xc548, 0xc547, 0xc539, 0xc53a, 0xc53f, 0xc541, 0xc545, 0xc54d, 0xc52e, 0xc531};
-  return std::find(std::begin(kReceivers), std::end(kReceivers), d.product) != std::end(kReceivers) || lower(d.name).find("receiver") != std::string::npos;
+std::string nameOf(const Model& m) {
+  const std::string b = m.brand;
+  return b == "Other mice" || b == "Trackballs" || b == "Light gaming mice" ? m.name : b + " " + m.name;
+}
+std::string nameOf(const MouseDevice& d) {
+  if (!byId(idOf(d))) if (const Known* k = known(idOf(d))) return k->name;
+  const Model* m = modelOf(d);
+  return m ? nameOf(*m) : d.name;
+}
+
+const Model& modelFor(const std::vector<int>& codes, std::vector<int>* sends) {
+  std::vector<int> more;  // what it has besides left, right and the wheel
+  for (int c : codes) if (c > 2 && std::find(more.begin(), more.end(), c) == more.end()) more.push_back(c);
+  const size_t n = more.size();
+  const Model& m = *model(n == 0 ? "generic-3" : n <= 2 ? "generic-5" : n == 3 ? "generic-6" : n <= 5 ? "generic-8" : "generic-12");
+  std::vector<int> own(m.buttons.size(), -1);
+  for (int i = 0; i < 3; ++i) own[(size_t)i] = i;
+  std::vector<int> free;  // the thumb's keys first, where there are many
+  for (int i = n > 5 ? 5 : 3; i < (int)own.size(); ++i) free.push_back(i);
+  if (n > 5) free.push_back(3), free.push_back(4);
+  auto put = [&](int button, int code) {
+    own[(size_t)button] = code;
+    std::erase(free, button);
+    std::erase(more, code);
+  };
+  if (n <= 5) for (int c : {3, 4}) if (std::find(more.begin(), more.end(), c) != more.end() && c < (int)own.size()) put(c, c);  // back and forward are where they always are
+  while (!more.empty() && !free.empty()) put(free.front(), more.front());
+  if (sends) *sends = std::move(own);
+  return m;
 }
 
 Picture::Picture(const Model& m) : fM(m) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes native/app/mice/mice_data.cpp: the pictures of the mice in Settings > Arrange > Mouse tools.
 
-Usage: make.py PIPER LIBRATBAG OPENRAZER     (three checkouts, git clone --depth 1)
+Usage: make.py PIPER LIBRATBAG OPENRAZER SOLAAR USB.IDS LSUSB.md     (four checkouts, git clone --depth 1, and two files: known.py)
   https://github.com/libratbag/piper          the traced drawings (data/svgs), GPL-2.0-or-later
   https://github.com/libratbag/libratbag      the USB and Bluetooth ids (data/devices), MIT
   https://github.com/openrazer/openrazer      Razer's ids (driver/razermouse_driver.h), GPL-2.0-or-later
@@ -12,9 +12,9 @@ brand, name, shape, colours, words of its name in small letters, ids, names of i
 The colours are the body, the big buttons, the small ones, and the wheel, ball or light."""
 import glob, os, re, sys
 
-if len(sys.argv) != 4: sys.exit(__doc__)
-PIPER, RATBAG, RAZER = sys.argv[1:]
-import svg
+if len(sys.argv) != 7: sys.exit(__doc__)
+PIPER, RATBAG, RAZER, SOLAAR, USBIDS, LSUSB = sys.argv[1:]
+import known, svg
 from shapes import *
 
 def norm(layers):
@@ -95,27 +95,27 @@ M('mx-anywhere-2',L,'MX Anywhere 2 and 2S','logitech-mx-anywhere2','2b2e35 35394
 M('mx-vertical',L,'MX Vertical','logitech-mx-vertical','3a3c42 45474e 5b5e66 a4a7ae',['mx vertical'],RAT['Logitech MX Vertical'],{5:(-1,'Button on top')})
 M('lift',L,'Lift','logitech-mx-vertical','3d3f45 484a51 5f626a a4a7ae',['logitech lift','logi lift','lift'],lg(0xb031,0xb033),{5:(-1,'Button on top')})
 own('e9',e9())
-M('e9','Solakaka','E9 and E9 Pro','e9','26272b 2f3035 3a3c42 3fdc5a',['e9 pro','solakaka','e9'],[],{**{3+i:('key',i) for i in range(7)},10:(-1,'Button 7'),11:(-1,'Button 8'),12:(-1,'Button 9'),13:(-1,'Button 10 (DPI)'),14:(-1,'Button 11 (DPI)')})  # it sends the numbers 0 to 6 as it comes; what 7, 8 and 9 send its maker says in two ways
+M('e9','Solakaka','E9 and E9 Pro','e9','26272b 2f3035 3a3c42 3fdc5a',['e9 pro','solakaka','e9 bt','e9'],[0x04f3026f,0x04f3026d],{**{3+i:('key',i) for i in range(7)},10:(-1,'Button 7'),11:(-1,'Button 8'),12:(-1,'Button 9'),13:(-1,'Button 10 (DPI)'),14:(-1,'Button 11 (DPI)')})  # it sends the numbers 0 to 6 as it comes; what 7, 8 and 9 send its maker says in two ways
 M('mx-ergo',L,'MX Ergo','logitech-mx-ergo','303238 3b3d44 53565e 5b6a80',['mx ergo'],RAT['Logitech MX Ergo'],{5:(-1,'Precision button')})
 M('m720',L,'M720 Triathlon','logitech-m720','2e3138 393d45 565a63 9da1aa',['m720','triathlon'],RAT['Logitech M720'],{8:(-1,'Switch button')})
 own('m650',ambi(w=104,waist=97,back=106,yb=182,side=2,dpi=1)); own('basic',ambi(w=112,waist=104,back=113,length=380,yb=176,side=0,dpi=0)); own('basic5',ambi(w=106,waist=98,back=110,length=380,yb=176,side=2,dpi=0))
 own('pebble',[('B',-1,spline(mirror([(0,0),(60,2),(92,24),(104,90),(106,200),(104,300),(90,366),(58,390),(0,392)])))]+[('P',0,'M-260 -60L0 -60L0 186L-260 186Z',1),('P',1,'M260 -60L0 -60L0 186L260 186Z',1)]+wheel(80,18,44,4))
 M('m650',L,'Signature M650 and M750','m650',GRY,['m650','m750','m550'],[],{5:(-1,'Button behind the wheel')})
 M('m585',L,'M585, M590 and M510','basic5','35373d 404249 5a5d65 9a9da5',['m585','m590','m510','m545','m705','m310'],RAT['Logitech M585/M590']+RAT['Logitech M545']+RAT['Logitech M705']+RAT['Logitech Marathon M705'])
-M('m185',L,'M185, M325, B100 and the like','basic','2d2f34 3a3c42 50535b 8a8d94',['m185','m325','m235','m170','m220','m330','m90','b100','m100','m105','m110','m280','m317'],RAT['Logitech M325']+lg(0x4038,0x4054,0x4055,0xc077,0xc05a,0xc05b,0xc06c))
-M('pebble',L,'Pebble M350','pebble',W,['pebble','m350'],lg(0x4080))
+M('m185',L,'M185, M325, B100 and the like','basic','2d2f34 3a3c42 50535b 8a8d94',['m185','m325','m235','m170','m220','m330','m90','b100','m100','m105','m110','m280','m317'],RAT['Logitech M325']+lg(0x4038,0x4054,0x4055,0xc05a,0xc05b,0xc06c))
+M('pebble',L,'Pebble M350','pebble',W,['pebble','m350','m340'],lg(0x4080))
 M('m500s',L,'M500s','logitech-m500s','2c2e33 383a40 53565d 8f929a',['m500'],RAT['Logitech M500s'])
 own('m575',thumbball()); own('m570',thumbball())
-M('ergo-m575',L,'Ergo M575 and M570','m575','33353a 3f4147 575a61 3f6fb5',['m575','m570'],RAT['Logitech M570'])
+M('ergo-m575',L,'Ergo M575 and M570','m575','33353a 3f4147 575a61 3f6fb5',['m575','m570'],RAT['Logitech M570']+lg(0x1028,0xb027,0x4096))
 P_('logitech-g502',(9,10)); P_('logitech-g502-x',(6,7)); P_('logitech-g102-g203'); P_('logitech-g-pro-wireless',(5,)); P_('logitech-g-pro-x-wireless-superlight'); P_('logitech-g403'); P_('logitech-g402'); P_('logitech-g600',(3,4)); P_('logitech-g604',(11,12)); P_('logitech-g303-se'); P_('logitech-g705'); P_('logitech-g900',(9,10)); P_('logitech-g700',(11,12)); P_('logitech-g500',(6,7)); P_('logitech-mx518'); P_('logitech-g300'); P_('logitech-g9',(6,7,5))
 S5={5:(-1,'Sniper button'),6:(-1,'DPI down'),7:(-1,'DPI up'),8:(-1,'Button behind the wheel')}
 M('g502',L,'G502 Hero, Lightspeed and Proteus','logitech-g502','1d1e21 292a2e 3f4147 3f9fe0',['g502'],RAT['Logitech G502 Hero']+RAT['Logitech G502 Hero Wireless']+RAT['Logitech G502 Proteus Core']+RAT['Logitech G502 Proteus Spectrum'],S5)
 M('g502-x',L,'G502 X and X Plus','logitech-g502-x',GM,['g502 x'],RAT['Logitech G502 X']+RAT['Logitech G502 X Wireless']+RAT['Logitech G502 X PLUS'],{4:(-1,'Sniper button'),5:(4,'Forward'),8:(-1,'Button behind the wheel'),9:(-1,'DPI up'),10:(-1,'DPI down')})
-M('superlight',L,'G Pro X Superlight 1 and 2','logitech-g-pro-x-wireless-superlight',W,['superlight','pro x 2'],RAT['Logitech G Pro X Wireless Superlight']+lg(0xc09b,0x40a9))
+M('superlight',L,'G Pro X Superlight 1 and 2','logitech-g-pro-x-wireless-superlight',W,['superlight','pro x 2','superstrike','g pro x3','pro x wireless'],RAT['Logitech G Pro X Wireless Superlight']+lg(0xc09b,0x40a9))
 M('g-pro-wireless',L,'G Pro Wireless','logitech-g-pro-wireless',GM,['pro wireless','g pro'],RAT['Logitech G Pro Wireless'],{6:(-1,'Right side, back'),7:(-1,'Right side, forward')})
 M('g203',L,'G203, G102 and G Pro','logitech-g102-g203',GM,['g203','g102','g103','pro gaming mouse'],RAT['Logitech Gaming Mouse G102/G103/G203']+RAT['Logitech Gaming Mouse G Pro'],DPI)
 own('g305',ambi(w=100,waist=92,back=104,length=386,yb=188,side=2,dpi=1))
-M('g305',L,'G305 and G304','g305','202125 2a2c31 3f4148 c9ccd2',['g305','g304'],RAT['Logitech Gaming Mouse G305'],DPI)
+M('g305',L,'G305 and G304','g305','202125 2a2c31 3f4148 c9ccd2',['g305','g304','g309'],RAT['Logitech Gaming Mouse G305'],DPI)
 M('g403',L,'G403, G603 and G703','logitech-g403',GM,['g403','g603','g703'],sum((RAT[k] for k in RAT if re.search('G403|G603|G703',k)),[]),DPI)
 M('g402',L,'G402 Hyperion Fury','logitech-g402','1d1e21 292a2e 3f4147 3f9fe0',['g402'],RAT['Logitech G402 Gaming Mouse'],S5)
 M('g600',L,'G600','logitech-g600','24252a 303238 474a52 7f828a',['g600'],RAT['Logitech G600'],{5:(-1,'Ring finger button'),6:(-1,'G7'),7:(-1,'G8'),**{i:(-1,'G%d'%(i+1)) for i in range(8,20)}})
@@ -129,28 +129,53 @@ M('mx518',L,'MX518','logitech-mx518','4a4e57 565b65 2a2c31 8f929a',['mx518','mx5
 M('g300',L,'G300 and G300s','logitech-g300',GM,['g300'],RAT['Logitech G300'],{3:(-1,'G4'),4:(-1,'G5'),5:(-1,'G6'),6:(-1,'G7'),7:(-1,'G9'),8:(-1,'G8')})
 M('g9',L,'G9 and G9x','logitech-g9',GM,['g9x','g9 '],sum((RAT[k] for k in RAT if 'G9 ' in k+' ' or 'G9x' in k),[]),{8:(-1,'DPI down'),9:(-1,'DPI up')})
 # --- Apple
-own('magic',magic()); own('trackpad',trackpad())
-AP='dcdde0 f3f4f6 cfd1d5 b0b3b9'
-M('magic-mouse','Apple','Magic Mouse','magic','f1f2f4 f6f7f9 cfd1d5 b0b3b9',['magic mouse'],[0x05ac030d,0x05ac0269,0x004c0269,0x05ac0323,0x004c0323])
-M('magic-trackpad','Apple','Magic Trackpad','trackpad','e6e7ea eeeff2 cfd1d5 b0b3b9',['magic trackpad'],[0x05ac0265,0x004c0265,0x05ac030e,0x05ac0324,0x004c0324])
+own('magic',magic()); own('trackpad',trackpad()); own('mighty',mighty()); own('promouse',mighty(False)); own('puck',puck()); own('laptop-pad',laptop_pad())
+A='Apple'; AW='f1f2f4 f6f7f9 cfd1d5 b0b3b9'; AB='26272a 2c2d31 3c3e43 6a6d74'
+SQ={2:(2,'Little ball, pressed'),3:(3,'Both sides squeezed')}
+M('magic-mouse',A,'Magic Mouse','magic',AW,['magic mouse'],[0x05ac030d,0x05ac0269,0x004c0269,0x05ac0323,0x004c0323])
+M('magic-mouse-black',A,'Magic Mouse, black','magic',AB,[])
+M('mighty-mouse',A,'Mighty Mouse','mighty',AW,['mighty mouse','apple optical usb mouse','apple mouse'],[0x05ac0304,0x05ac030c],SQ)
+M('pro-mouse',A,'Pro Mouse','promouse','e9ebee eff1f3 cfd1d5 b0b3b9',['pro mouse'],[0x05ac0302,0x05ac0306])
+M('pro-mouse-black',A,'Pro Mouse, black','promouse',AB,[])
+M('puck',A,'iMac mouse, the round one','puck','dfe3e8 3f8fb0 cfd1d5 b0b3b9',[],[0x05ac0301])
+M('magic-trackpad',A,'Magic Trackpad','trackpad','e6e7ea eeeff2 cfd1d5 b0b3b9',['magic trackpad'],[0x05ac0265,0x004c0265,0x05ac030e,0x05ac0324,0x004c0324])
+M('magic-trackpad-black',A,'Magic Trackpad, black','trackpad',AB,[])
+M('macbook-pad',A,"A MacBook's trackpad",'laptop-pad','3a3b3f 404145 cfd1d5 b0b3b9',['internal keyboard / trackpad','apple internal'],[0x05ac030a,0x05ac030b])
 # --- Razer
 R='Razer'; RB='1c1d1f 262729 3a3c40 44d62c'
-own('deathadder',ergo(bn=(4,3))); own('deathadder-v3',ergo(dpi=0,yb=200)); own('basilisk',ergo(rest=True,dpi=2,extra=[('S',7,rr(-118,142,22,34,6,-24))])); own('viper',ambi(w=100,waist=88,back=100,yb=196,side=2,dpi=0)); own('viper-both',ambi(w=100,waist=88,back=100,yb=196,side=2,both=True,dpi=1)); own('cobra',ambi(w=100,waist=90,back=102,length=372,yb=182)); own('orochi',ambi(w=98,waist=92,back=100,length=350,yb=172))
-own('naga',ergo(side=0,dpi=2,extra=[(r,(b-1 if b==99 else b),p) for r,b,p in pad(3,4,5)]))
-own('naga-6',ergo(side=0,dpi=2,extra=pad(3,2,5,y0=190,rh=40)))
-own('proclick',ergo(side=2,dpi=1,yb=190))
-M('deathadder',R,'DeathAdder Elite, V2 and Essential','deathadder',RB,['deathadder'],rz(r'DEATHADDER(?!_V[34]).*'),DPI)
-M('deathadder-v3',R,'DeathAdder V3 and V4','deathadder-v3',RB,['deathadder v3','deathadder v4'],rz(r'DEATHADDER_V[34].*'))
-M('basilisk',R,'Basilisk, V2, V3 and Ultimate','basilisk',RB,['basilisk'],rz('BASILISK.*'),{5:(-1,'DPI up'),6:(-1,'DPI down'),7:(-1,'Sniper button')})
+own('deathadder',ergo(dpi=0)); own('deathadder-elite',ergo(dpi=2)); own('deathadder-mini',ergo(dpi=1,scale=.96)); own('deathadder-v3',ergo(dpi=0,yb=200))
+SNIPE=[('S',7,rr(-118,142,22,34,6,-24))]
+own('basilisk',ergo(rest=True,dpi=2,extra=SNIPE)); own('basilisk-x',ergo(rest=True,dpi=1)); own('basilisk-v3',ergo(rest=True,dpi=2,extra=SNIPE+[('A',-1,tube([(-118,350),(-60,392),(6,402),(70,388),(104,330)],[2,5,6,5,2]))]))
+VP=dict(w=100,waist=88,back=100,yb=196,side=2)
+own('viper',ambi(**VP,dpi=0)); own('viper-mini',ambi(w=98,waist=86,back=98,length=378,yb=186,side=2,dpi=1)); own('viper-both',ambi(**VP,both=True,dpi=1)); own('lancehead',ambi(w=104,waist=90,back=106,yb=194,side=2,both=True,dpi=2))
+own('cobra',ambi(w=100,waist=90,back=102,length=372,yb=182)); own('orochi',ambi(w=98,waist=92,back=100,length=350,yb=172)); own('abyssus',ambi(w=104,waist=96,back=106,length=376,yb=184,side=0,dpi=0))
+own('naga',ergo(side=0,dpi=2,extra=pad(3,4,5))); own('naga-6',ergo(side=0,dpi=2,extra=pad(3,2,5,y0=190,rh=40)))
+own('naga-left',flipped(ergo(side=0,dpi=2,extra=pad(3,4,5))))
+own('proclick',ergo(side=2,dpi=1,yb=190)); own('proclick-v2',ergo(rest=True,side=2,dpi=1,yb=190)); own('proclick-vertical',upright())
+M('deathadder',R,'DeathAdder Essential, Chroma and 2013','deathadder',RB,['deathadder'],rz(r'DEATHADDER(?!_(V[234]|ELITE)).*'))
+M('deathadder-elite',R,'DeathAdder Elite, V2 and V2 Pro','deathadder-elite',RB,['deathadder elite','deathadder v2'],rz(r'DEATHADDER_ELITE',r'DEATHADDER_V2(?!_(MINI|LITE)).*'),{5:(-1,'DPI up'),6:(-1,'DPI down')})
+M('deathadder-mini',R,'DeathAdder V2 Mini and Lite','deathadder-mini',RB,['deathadder v2 mini','deathadder v2 lite'],rz(r'DEATHADDER_V2_(MINI|LITE)'),DPI)
+M('deathadder-v3',R,'DeathAdder V3 and V4 Pro','deathadder-v3',RB,['deathadder v3','deathadder v4'],rz(r'DEATHADDER_V[34].*'))
+M('basilisk',R,'Basilisk, V2 and Ultimate','basilisk',RB,['basilisk'],rz('BASILISK(?!_(V3|X_|ESS|MOB)).*'),{5:(-1,'DPI up'),6:(-1,'DPI down'),7:(-1,'Sniper button')})
+M('basilisk-v3',R,'Basilisk V3, V3 Pro and Mobile','basilisk-v3',RB,['basilisk v3','basilisk mobile'],rz('BASILISK_(V3(?!_X)|MOB).*'),{5:(-1,'Wheel mode button'),6:(-1,'DPI button'),7:(-1,'Sniper button')})
+M('basilisk-x',R,'Basilisk X, V3 X and Essential','basilisk-x',RB,['basilisk x','basilisk v3 x','basilisk essential'],rz('BASILISK_(X_|V3_X|ESS).*'),DPI)
 M('viper',R,'Viper V2, V3 and V4 Pro','viper',RB,['viper v2','viper v3','viper v4'],rz(r'VIPER_V[234].*'))
-M('viper-ultimate',R,'Viper, Mini and Ultimate','viper-both',RB,['viper'],rz(r'VIPER(?!_V[234]).*'),{5:(-1,'Right side, back'),6:(-1,'Right side, forward'),7:(-1,'DPI button')})
+M('viper-mini',R,'Viper Mini','viper-mini',RB,['viper mini'],rz(r'VIPER_MINI.*'),DPI)
+RS={5:(-1,'Right side, back'),6:(-1,'Right side, front'),7:(-1,'DPI button')}
+M('viper-ultimate',R,'Viper, Ultimate and 8K','viper-both',RB,['viper'],rz(r'VIPER(?!_(V[234]|MINI)).*'),RS)
 NG={3:(-1,'DPI up'),4:(-1,'DPI down'),**{i+4:(-1,'Side button %d'%i) for i in range(1,13)}}
-M('naga',R,'Naga, Trinity, V2 and Pro','naga',RB,['naga'],rz(r'NAGA(?!_HEX).*'),NG)
+M('naga',R,'Naga, Trinity, X, V2 and Pro','naga',RB,['naga'],rz(r'NAGA(?!_(HEX|LEFT)).*'),NG)
+M('naga-left',R,'Naga Left-Handed','naga-left',RB,['naga left'],rz(r'NAGA_LEFT.*'),NG)
 M('naga-hex',R,'Naga Hex','naga-6',RB,['naga hex'],rz('NAGA_HEX.*'),NG)
 M('cobra',R,'Cobra and Cobra Pro','cobra',RB,['cobra'],rz('COBRA.*'),DPI)
 M('orochi',R,'Orochi V2 and Atheris','orochi',RB,['orochi','atheris'],rz('OROCHI.*','ATHERIS.*'),DPI)
-M('pro-click',R,'Pro Click','proclick',W,['pro click'],rz(r'PRO_CLICK_(WIRED|RECEIVER|MINI.*|V2_WIRE.*)'),DPI)
-M('mamba',R,'Mamba and Lancehead','deathadder',RB,['mamba','lancehead'],rz('MAMBA.*','LANCEHEAD.*'),DPI)
+M('mamba',R,'Mamba and Imperator','deathadder-elite',RB,['mamba','imperator'],rz('MAMBA.*','IMPERATOR'),{5:(-1,'DPI up'),6:(-1,'DPI down')})
+M('lancehead',R,'Lancehead, Diamondback, Taipan and Ouroboros','lancehead',RB,['lancehead','diamondback','taipan','ouroboros'],rz('LANCEHEAD.*','DIAMONDBACK.*','TAIPAN','OUROBOROS'),{5:(-1,'Right side, back'),6:(-1,'Right side, front'),7:(-1,'DPI up'),8:(-1,'DPI down')})
+M('abyssus',R,'Abyssus','abyssus',RB,['abyssus','salmosa'],rz('ABYSSUS.*'))
+M('pro-click',R,'Pro Click','proclick',W,['pro click'],rz(r'PRO_CLICK_(WIRED|RECEIVER)'),DPI)
+M('pro-click-v2',R,'Pro Click V2','proclick-v2',W,['pro click v2'],rz(r'PRO_CLICK_V2_WIRE.*'),DPI)
+M('pro-click-vertical',R,'Pro Click V2 Vertical','proclick-vertical','2a2b2e 333438 484a50 7f828a',['pro click v2 vertical'],rz(r'PRO_CLICK_V2_VERT.*'),DPI)
+M('pro-click-mini',R,'Pro Click Mini','orochi',W,['pro click mini'],rz(r'PRO_CLICK_MINI.*'),DPI)
 # --- Microsoft
 MS='Microsoft'
 own('intelli',ergo(side=2,dpi=0,yb=180)); own('surface',[('B',-1,spline(mirror([(0,0),(58,1),(92,18),(102,80),(103,200),(101,310),(88,370),(54,390),(0,392)])))]+[('P',0,'M-260 -60L0 -60L0 172L-260 172Z',1),('P',1,'M260 -60L0 -60L0 172L260 172Z',1)]+wheel(78,16,42,4))
@@ -190,25 +215,105 @@ M('pulsefire','HyperX','Pulsefire Haste, Core and Surge','haste','1f2023 292a2e 
 own('zowie-ec',ergo(dpi=0,yb=188)); own('zowie-fk',ambi(w=98,waist=88,back=100,yb=188,dpi=0))
 M('zowie-ec','Zowie','EC1, EC2 and EC3','zowie-ec','232427 2c2d31 3c3e43 b9433f',['zowie ec','ec1','ec2','ec3'])
 M('zowie-fk','Zowie','FK, S and ZA','zowie-fk','232427 2c2d31 3c3e43 b9433f',['zowie','benq'])
-own('kensington',bigball()); own('slimblade',bigball(ring=False)); own('orbit',[('B',-1,rr(0,170,230,340,70)),('S',0,'M-102 60C-60 90 -70 200 -10 236L-10 320L-60 322C-100 320 -108 280 -110 240Z',1),('S',1,'M102 60C60 90 70 200 10 236L10 320L60 322C100 320 108 280 110 240Z',1),('T',-1,disc(0,128,90)),('O',-1,disc(0,128,72))])
-BB={2:(2,'Top left button'),3:(3,'Top right button')}
-M('expert','Kensington','Expert Mouse','kensington','2a2c30 35373c 3f4147 2b3f63',['expert mouse','kensington expert'],[0x047d1020,0x047d8018,0x047d8019],BB)
-M('slimblade','Kensington','SlimBlade','slimblade','35373c 404248 4a4c53 a3262e',['slimblade'],[0x047d2041,0x047d80d4,0x047d80d5],BB)
-M('orbit','Kensington','Orbit','orbit','2a2c30 35373c 3f4147 2b5fa8',['orbit','kensington'],[0x047d2048,0x047d1022])
+own('kensington',bigball()); own('slimblade',bigball(ring=False)); own('orbit',orbit()); own('orbit-plain',[q for q in orbit(196) if q[0]!='T']); own('ergoball',ergoball()); own('ergoball-tilt',ergoball(True)); own('smallball',smallball()); own('smallball-2',smallball(0))
+BB={2:(2,'Top left button'),3:(3,'Top right button')}; K='Kensington'
+def kn(*p): return [0x047d0000|x for x in p]
+M('expert',K,'Expert Mouse','kensington','2a2c30 35373c 3f4147 2b3f63',['expert mouse','kensington expert','expert wireless'],kn(0x1002,0x1005,0x1006,0x1014,0x1015,0x1020,0x1021,0x8018,0x8019),BB)
+M('slimblade',K,'SlimBlade and SlimBlade Pro','slimblade','35373c 404248 4a4c53 a3262e',['slimblade'],kn(0x2041,0x80d4,0x80d5,0x80d6,0x80d7),BB)
+M('orbit',K,'Orbit with the scroll ring','orbit','2a2c30 35373c 3f4147 2b5fa8',['orbit','kensington'],kn(0x2048))
+M('orbit-plain',K,'Orbit','orbit-plain','3a3c42 404248 55575e 7f8fb0',['orbit optical','orbit wireless'],kn(0x1003,0x1009,0x1016,0x1022))
+EB={5:(-1,'Lower left button'),6:(-1,'Lower right button'),7:(-1,'Button over the ball')}
+M('pro-fit',K,'Pro Fit Ergo Vertical and TB675','ergoball-tilt','26282c 303237 474a51 8d2f36',['pro fit ergo vertical','tb675'],kn(0x8068),EB)
+M('tb550',K,'Pro Fit Ergo TB450 and TB550','ergoball','26282c 303237 474a51 8d2f36',['tb450','tb550','pro fit ergo'])
+own('trackman',thumbball(200,0)); own('marble',marble())
+M('marble',L,'Trackman Marble','marble','565a63 6d727c 82878f 9c2730',['trackman marble','usb trackball','marble mouse'],lg(0xc408,0xc402))
+M('trackman',L,'Trackman Wheel and Cordless Trackball','trackman','6d727c 7a7f89 8c919a 9c2730',['trackman','cordless trackball'],lg(0xc401,0xc403,0xc404,0xc508))
+EL='Elecom'; EK='1f2023 292a2e 3b3d43 a3262e'
+def el(*p): return [0x056e0000|x for x in p]
+FN={5:(-1,'Fn1'),6:(-1,'Fn2'),7:(-1,'Fn3')}
+own('huge',fingerball()); own('deft',fingerball('deft')); own('explorer',fingerball('explorer')); own('classic-ball',fingerball('classic')); own('exg',thumbball(204,2)+[('S',5,rr(-104,132,34,15,6,-28))]); own('exg-left',flipped(thumbball(204,2)+[('S',5,rr(-104,132,34,15,6,-28))]))
+M('huge',EL,'HUGE and HUGE Plus','huge',EK,['huge','m-ht1'],el(0x010c,0x010d,0x011c,0x019b,0x01aa,0x01ab,0x01ac),FN)
+M('deft',EL,'DEFT and DEFT Pro','deft',EK,['deft','m-dt1','m-dt2','m-dpt1'],el(0x00fe,0x00ff,0x018d,0x0131,0x0132,0x0133),FN)
+M('ex-g',EL,'EX-G and EX-G Pro','exg',EK,['ex-g','m-xt1','m-xt2','m-xt3','m-xpt1','elecom trackball'],el(0x00f1,0x00f2,0x00f9,0x00fa,0x00fb,0x018f,0x00fc,0x018c,0x0128,0x0129,0x0130),{5:(-1,'Fn')})
+M('ex-g-left',EL,'EX-G, left hand','exg-left',EK,['m-xt4'],el(0x00fd,0x018e),{5:(-1,'Fn')})
+M('bitra',EL,'bitra and other small ones','smallball',EK,['bitra','m-mt1','m-mt2','m-mf1'])
+PL='Ploopy'; PC='26272b 34363b 4b4e56 2f6fd0'
+def pl(*p): return [0x50430000|x for x in p]
+own('adept',adept())
+M('ploopy-adept',PL,'Adept','adept',PC,['ploopy adept','madromys'],pl(0x5c47),{2:(2,'Top right, inner'),3:(3,'Top left, outer'),4:(4,'Top right, outer'),5:(-1,'Top left, inner')})
+M('ploopy-classic',PL,'Classic','classic-ball',PC,['ploopy classic','classic trackball'],pl(0x5442),{3:(3,'Back'),4:(4,'Forward')})
+M('ploopy-thumb',PL,'Thumb','m575',PC,['ploopy thumb','thumb trackball'],pl(0x5c46))
+M('ploopy-mini',PL,'Trackball Mini','classic-ball',PC,['trackball mini'],pl(0x1eab))
+own('ltrac',ltrac()); own('gameball',gameball())
+TB='Trackballs'
+M('ltrac',TB,'CST and X-keys L-Trac','ltrac','2a2b2e 35373b 3a3c41 b3262e',['l-trac','ltrac','x-keys','cst'],[],{2:(2,'Button over the ball'),5:(-1,'Wheel, pressed')},)
+M('gameball',TB,'GameBall','gameball','1c1d20 27282c 3a3c42 e0592b',['gameball'],[],{5:(-1,'Settings button'),6:(-1,'Precision button')})
+M('trackball-explorer','Microsoft','Trackball Explorer','explorer','8a8f99 a3a8b1 7a7f89 c0392b',['trackball explorer'],[0x045e0024])
+M('trackball-optical','Microsoft','Trackball Optical','m575','8a8f99 a3a8b1 7a7f89 c0392b',['trackball optical'],[0x045e0023])
+M('protoarc',TB,'ProtoArc, Nulea, Seenda and the like','exg','2b2d31 36383d 51545c 4a78c8',['protoarc','nulea','seenda','em01','em03','em04','em05','m501'],[],{5:(-1,'DPI button')})
+M('perixx',TB,'Perixx, Sanwa and Adesso','exg','232428 2e3035 474a52 2f6fd0',['perimice','sanwa','adesso','imouse t'],[],{5:(-1,'DPI button')})
+own('roller',roller())
+M('rollermouse','Contour','RollerMouse','roller','1f2023 2a2b2f 40424a 9a9da4',['rollermouse'],[0x0b330401,0x0b330700,0x0b331000],{3:(3,'Copy'),4:(4,'Paste'),5:(-1,'Roller, pressed'),6:(-1,'Double-click')})
+own('evoluent',upright(three=True)); own('evoluent-left',upright(three=True,left=True)); own('upright-left',upright(left=True)); own('upright',upright())
+EV={2:(2,'Middle finger'),3:(3,'Thumb, lower'),4:(4,'Thumb, upper'),5:(-1,'Wheel, pressed'),6:(-1,'Pointer speed')}
+M('evoluent','Evoluent','VerticalMouse 3, 4, C and D','evoluent','3a3c42 4a4d55 62656e a4a7ae',['evoluent','verticalmouse'],[0x1a7c0068,0x1a7c0168,0x1a7c0191,0x1a7c0195],EV)
+M('evoluent-left','Evoluent','VerticalMouse, left hand','evoluent-left','3a3c42 4a4d55 62656e a4a7ae',['verticalmouse left'],[],EV)
 P_('marsgaming-mm4')
 RD='1f2023 2a2b2f 40424a d8323c'
 M('redragon','Redragon','M908 Impact and M913','scimitar',RD,['redragon','m908','m913'],[],E12)
 M('mm4','Mars Gaming','MM4','marsgaming-mm4','242529 303136 474a52 d8323c',['mars gaming','mm4'],RAT['Mars Gaming MM4'],{3:(-1,'Side button 1'),4:(-1,'Side button 2'),5:(-1,'Side button 3'),**{i:(-1,'Side button %d'%(i-6)) for i in range(10,19)},6:(-1,'Front button'),7:(-1,'DPI down'),8:(-1,'DPI up'),9:(-1,'Thumb button')})
+# --- the light ones many players have (csdb.gg and prosettings.net, Dec 2026)
+own('light',ambi(w=98,waist=88,back=100,length=386,yb=190,side=2,dpi=0)); own('light-ergo',ergo(dpi=0,yb=192,scale=.97)); own('light-holes',ambi(w=98,waist=86,back=100,length=386,yb=190,side=2,dpi=0,extra=holes()))
+own('mouse-dpi',ambi(w=98,waist=88,back=100,length=386,yb=190,side=2,dpi=1)); own('holes-dpi',ambi(w=98,waist=86,back=100,length=386,yb=190,side=2,dpi=1,extra=holes(244)))
+own('g8',ergo(dpi=2,extra=[('S',7,tube([(-104,58),(-104,82),(-102,106)],[7,11,7]))]))
+own('trackpoint',[('B',-1,rr(0,60,380,120,14)),('P',0,rr(-116,60,136,70,10)),('S',2,rr(0,60,84,70,10)),('P',1,rr(116,60,136,70,10)),('L',-1,'M-24 60L24 60')])
+M('superlight-dex',L,'G Pro X Superlight 2 Dex','light-ergo',GM,['superlight 2 dex','dex'])
+M('g100s',L,'G100s and G90','abyssus',GM,['g100','g90 '],lg(0xc247))
+M('pop',L,'POP Mouse and POP Icon','pebble','f2c84b f5d36b 2b2d31 2b2d31',['pop mouse','pop icon'],lg(0xb030))
+LK='1f2023 292a2e 3d3f45 7f828a'
+M('pulsar','Pulsar','X2, X2H and FS-1','light',LK,['pulsar','pulsar x2'],[])
+M('pulsar-xlite','Pulsar','Xlite and ZywOo','light-ergo',LK,['xlite','zywoo'])
+M('lamzu','Lamzu','Atlantis, Maya and Inca','light','e4e5e7 eeeff1 cfd1d5 9a9da4',['lamzu','atlantis','maya'])
+M('lamzu-thorn','Lamzu','Thorn','light-ergo',LK,['thorn'])
+M('wlmouse','WLMouse','Beast X','light-holes','2b2c30 36383d 4a4d55 9a9da4',['wlmouse','beast x'])
+M('finalmouse','Finalmouse','UltralightX, Starlight and Ultralight 2','light-holes','e4e5e7 eeeff1 cfd1d5 9a9da4',['finalmouse','ultralight','starlight'])
+M('vaxee','VAXEE','XE, NP-01 and ZYGEN','light',LK,['vaxee','zygen','np-01'])
+M('vaxee-ergo','VAXEE','E1 and OUTSET AX','light-ergo',LK,['outset','vaxee e1'])
+M('endgame','Endgame Gear','OP1 and XM2','light',LK,['endgame gear','op1','xm1','xm2'])
+M('light-other','Light gaming mice','Ninjutso, Hitscan, ATK, VXE and the like','light',LK,['ninjutso','sora','hitscan','hyperlight','atk ','vxe','vgn','dragonfly','dareu','darmoshark','ajazz','mchose','incott','scyrox','sprime','fantech','g-wolves','hati','waizowl','rapoo'],[],None)
+M('attack-shark','Light gaming mice','Attack Shark X3, X6 and R1','mouse-dpi',LK,['attack shark'],[],DPI)
+M('xtrfy','Cherry Xtrfy','M4, M8 and MZ1','holes-dpi',LK,['xtrfy'],[],DPI)
+M('model-o-pro','Glorious','Series One and Model O 2','light',GM,['series one','model o 2'])
+# --- what stands beside most computers (linux-hardware.org, 332,025 computers, Dec 2026)
+own('office',ambi(w=100,waist=96,back=106,length=370,yb=172,side=0,dpi=0)); own('office-dpi',ambi(w=100,waist=94,back=104,length=372,yb=176,side=2,dpi=1))
+OF='26272a 2e3034 3f4147 6d7078'
+M('dell','Dell','MS116, MS3320 and the like','office',OF,['dell','ms116'],[0x413c301a])
+M('hp','HP','Optical Mouse','office',OF,['hp usb','hp optical','hp wireless','hewlett'],[0x03f0094a,0x03f0134a,0x04614d0f])
+M('hp-5','HP','Comfort Mouse, 900 series','office-dpi',OF,['hp 5-button','hp comfort','hp 93','hp 43'],[],DPI)
+M('lenovo','Lenovo','Optical Mouse','office',OF,['lenovo'],[0x17ef608d,0x17ef6019])
+M('trackpoint','Lenovo','ThinkPad TrackPoint','trackpoint','2a2b2e 35363a 4a4c52 d5232e',['trackpoint'],[],{2:(2,'Middle button')})
+M('ms-basic','Microsoft','Basic Optical and Wheel Mouse','office',W,['basic optical','wheel mouse optical','microsoft 3-button'],[0x045e00cb,0x045e0040])
+M('genius','Genius','DX-110, DX-120 and NetScroll','office',OF,['genius','netscroll'],[0x0458003a,0x04580186])
+M('a4tech','A4Tech','OP-620, Bloody and the like','office-dpi',OF,['a4tech','bloody'],[0x09da000a,0x09dac10a],DPI)
+M('trust','Trust','Office and GXT','office-dpi',OF,['trust','gxt'],[],DPI)
+M('cherry','Cherry','MC, MW and Stream','office-dpi',OF,['cherry'],[],DPI)
+M('amazon','Amazon','Basics mouse','office',OF,['amazon'])
+M('delux','Delux','M618 and Seeker, upright','upright','26272b 313338 474a52 3d7fd6',['delux','m618','seeker'],[],{5:(-1,'DPI button')})
+M('swiftpoint','Swiftpoint','Z and Z2','g8',LK,['swiftpoint'],[],{5:(-1,'DPI up'),6:(-1,'DPI down'),7:(-1,'Front side button')})
+M('cooler-master','Cooler Master','MM711, MM710 and MM720','holes-dpi',LK,['cooler master','mm710','mm711','mm720','mm731'],[],DPI)
+M('msi','MSI','Clutch','deathadder-mini','1f2023 292a2e 3e4046 e0334b',['msi','clutch gm'],[],DPI)
 # --- without a brand
 G='Other mice'
 own('gen2',ambi(w=96,waist=88,back=98,length=372,yb=176,side=0,dpi=0)); own('gen5',ambi(dpi=0)); own('gen6',ergo()); own('gen8',ergo(dpi=2,extra=[('S',7,tube([(-104,58),(-104,82),(-102,106)],[7,11,7]))]))
 own('gen12',ambi(w=108,waist=100,back=112,length=390,yb=184,side=0,dpi=2,extra=pad(3,4,5)))
+own('gen1',ambi(w=96,waist=88,back=98,length=372,yb=176,side=0,dpi=0)[:1]+[('H',0,'M-260 -60L260 -60L260 460L-260 460Z',1)])
 M('generic-3',G,'Two buttons and a wheel','gen2',GRY,[])
 M('generic-5',G,'With two side buttons','gen5',GRY,[],RAT.get('Etekcity Scroll Alpha',[]))
 M('generic-6',G,'With side buttons and a DPI button','gen6',GRY,[],[0x258a0027,0x258a0029,0x258a0051,0x258a1007,0x258a0012],DPI)
 M('generic-8',G,'With eight buttons','gen8',GRY,[],[],{5:(-1,'DPI up'),6:(-1,'DPI down'),7:(-1,'Front side button')})
 M('generic-12',G,'With twelve buttons for the thumb','gen12',GRY,[],[],E12)
-M('generic-vertical',G,'A vertical mouse','logitech-mx-vertical',GRY,['vertical','evoluent','anker'],[],{5:(-1,'Button on top')})
+M('generic-vertical',G,'An upright mouse','upright',GRY,['vertical','anker'],[],{5:(-1,'DPI button')})
+M('generic-vertical-left',G,'An upright mouse, left hand','upright-left',GRY,[],[],{5:(-1,'DPI button')})
 M('generic-ball',G,'A trackball for the thumb','m575',GRY,['trackball'])
 M('generic-bigball',G,'A trackball for the fingers','slimblade',GRY,[],[],BB)
 M('generic-pad',G,'A trackpad','trackpad','8d9096 989ba1 cfd1d5 b0b3b9',['trackpad','touchpad','precision touch'])
@@ -224,7 +329,11 @@ def emit(out):
     for i,br,nm,look,sh,bt,ids,ns in MD:
         w,h=size[sh]
         o.append('      {"%s", "%s", "%s", "%s", %d, %d, {%s}, {%s}, {%s}, %d},'%(i,br,nm,look,w,h,', '.join('{ui::kKeyButton + (int)Key::Num%d, "Button %d"}'%(b[1],b[1]) if b[0]=='key' else '{%d, "%s"}'%b for b in bt),', '.join('0x%08x'%x for x in ids),', '.join('"%s"'%x for x in ns),used.index(sh)))
+    kn=known.collect(USBIDS,LSUSB,SOLAAR+'/lib/logitech_receiver/descriptors.py',RAT,RZ,{m[0] for m in MD},{x for m in MD for x in m[6]})
+    o.append('  };\n  return v;\n}\n\nconst std::vector<Known>& knownMice() {\n  static const std::vector<Known> v = {')
+    for x in sorted(kn): o.append('      {0x%08x, "%s", %d},'%(x,kn[x][0],[m[0] for m in MD].index(kn[x][1])))
+    print(len(kn),'more numbers of mice')
     o.append('  };\n  return v;\n}\n\n}  // namespace fn::mice\n'); open(out,'w').write('\n'.join(o))
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../../native/app/mice/mice_data.cpp')
 if __name__=='__main__':
-    emit(OUT); print(len(MD),'mice',os.path.getsize(OUT))
+    emit(OUT); print(len(MD),'mice,',sum(len(m[6]) for m in MD),'numbers of their own,',os.path.getsize(OUT))

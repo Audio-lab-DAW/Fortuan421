@@ -33,10 +33,19 @@ struct Model {
 };
 const std::vector<Model>& models();                 // by brand, the usual ones last
 const std::vector<std::vector<Layer>>& shapes();
+struct Known {
+  uint32_t id;       // vendor << 16 | product
+  const char* name;  // "Logitech RX 250 Optical Mouse"
+  int model;         // the drawing that comes closest, an index into models()
+};
+const std::vector<Known>& knownMice();              // sorted by id
 
 const Model* model(const std::string& id);          // nullptr = none
 const Model* modelOf(const MouseDevice& d);         // the drawing for a mouse that is plugged in; nullptr = none fits
-bool manyMice(const MouseDevice& d);                // a receiver: it does not say which mouse it belongs to
+std::string nameOf(const Model& m);                 // "Logitech MX Master 3 and 3S"
+std::string nameOf(const MouseDevice& d);           // the best name there is for it
+// a mouse nobody knows, from the buttons it has: the plain drawing that fits, and which of its buttons sends which code
+const Model& modelFor(const std::vector<int>& codes, std::vector<int>* sends);
 
 // The picture, in a box: it is centred there and keeps its shape
 class Picture {

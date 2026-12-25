@@ -5,6 +5,7 @@
 #include <string>
 
 #include "platform/input_devices.h"
+#include "platform/logi_receiver.h"
 
 namespace fn::platform {
 namespace {
@@ -37,34 +38,126 @@ std::string productName(const std::wstring& path) {
   CloseHandle(h);
   return ok ? utf8Of(b) : std::string();
 }
-}  // namespace
-
-std::vector<MouseDevice> connectedMice() {
-  std::vector<MouseDevice> out;
+std::vector<RAWINPUTDEVICELIST> devices() {
   UINT n = 0;
-  if (GetRawInputDeviceList(nullptr, &n, sizeof(RAWINPUTDEVICELIST)) != 0 || !n) return out;
+  if (GetRawInputDeviceList(nullptr, &n, sizeof(RAWINPUTDEVICELIST)) != 0 || !n) return {};
   std::vector<RAWINPUTDEVICELIST> all(n);
   n = GetRawInputDeviceList(all.data(), &n, sizeof(RAWINPUTDEVICELIST));
-  if (n == (UINT)-1) return out;
-  for (UINT i = 0; i < n && i < all.size(); ++i) {
-    if (all[i].dwType != RIM_TYPEMOUSE) continue;
-    UINT len = 0;
-    GetRawInputDeviceInfoW(all[i].hDevice, RIDI_DEVICENAME, nullptr, &len);
-    std::wstring path(len, 0);
-    if (!len || GetRawInputDeviceInfoW(all[i].hDevice, RIDI_DEVICENAME, path.data(), &len) == (UINT)-1) continue;
-    path.resize(wcsnlen(path.c_str(), path.size()));
-    std::wstring up = path;
-    for (wchar_t& c : up) c = (wchar_t)std::towupper(c);
+  if (n == (UINT)-1) return {};
+  all.resize(std::min<size_t>(n, all.size()));
+  return all;
+}
+std::wstring pathOf(HANDLE dev) {
+  UINT len = 0;
+  GetRawInputDeviceInfoW(dev, RIDI_DEVICENAME, nullptr, &len);
+  std::wstring path(len, 0);
+  if (!len || GetRawInputDeviceInfoW(dev, RIDI_DEVICENAME, path.data(), &len) == (UINT)-1) return {};
+  path.resize(wcsnlen(path.c_str(), path.size()));
+  return path;
+}
+std::wstring upper(std::wstring s) {
+  for (wchar_t& c : s) c = (wchar_t)std::towupper(c);
+  return s;
+}
+std::vector<MouseDevice> connected(DWORD type) {
+  std::vector<MouseDevice> out;
+  for (const RAWINPUTDEVICELIST& d : devices()) {
+    if (d.dwType != type) continue;
+    const std::wstring path = pathOf(d.hDevice), up = upper(path);
     MouseDevice m{idIn(up, L"VID_", L"VID&"), idIn(up, L"PID_", L"PID&"), {}};
-    if (!m.vendor) continue;  // the mouse of a remote desktop
+    if (!m.vendor) continue;  // the one of a remote desktop
     m.name = productName(path);
     if (std::find(out.begin(), out.end(), m) == out.end()) out.push_back(m);
   }
   return out;
 }
+// a read or a write that waits no longer than this
+bool within(HANDLE h, OVERLAPPED& o, BOOL now, DWORD ms, DWORD* n) {
+  if (!now && GetLastError() != ERROR_IO_PENDING) return false;
+  if (WaitForSingleObject(o.hEvent, ms) != WAIT_OBJECT_0) CancelIoEx(h, &o);
+  return GetOverlappedResult(h, &o, n, TRUE) != 0;  // TRUE: nothing is still using the buffer
+}
+}  // namespace
+
+std::vector<MouseDevice> connectedMice() {
+  std::vector<MouseDevice> out;
+  for (MouseDevice& m : connected(RIM_TYPEMOUSE)) {
+    if (logiReceiver(m.vendor, m.product)) {
+      bool done = false;
+      const std::vector<MouseDevice> own = miceOfReceiver(m.product, &done);
+      if (!done) m.asking = true;
+      if (!own.empty()) { out.insert(out.end(), own.begin(), own.end()); continue; }
+    }
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+// the receiver's own channel (usage page ff00): short reports go out on the first of its two devices, long ones come in on the second
+void withReceiver(uint16_t product, const std::function<void(const std::function<HidAnswer(const HidQuestion&)>&)>& talk) {
+  HANDLE io[2] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+  for (const RAWINPUTDEVICELIST& d : devices()) {
+    if (d.dwType != RIM_TYPEHID) continue;
+    RID_DEVICE_INFO info{};
+    info.cbSize = sizeof info;
+    UINT n = sizeof info;
+    if (GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICEINFO, &info, &n) == (UINT)-1) continue;
+    const int k = info.hid.usUsage - 1;
+    if (info.hid.dwVendorId != 0x046d || info.hid.dwProductId != product || info.hid.usUsagePage != 0xff00 || (k != 0 && k != 1) || io[k] != INVALID_HANDLE_VALUE) continue;
+    io[k] = CreateFileW(pathOf(d.hDevice).c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+  }
+  const HANDLE event[2] = {CreateEventW(nullptr, TRUE, FALSE, nullptr), CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+  if (io[0] != INVALID_HANDLE_VALUE && io[1] != INVALID_HANDLE_VALUE && event[0] && event[1]) {
+    talk([&](const HidQuestion& q) {
+      OVERLAPPED w{};
+      w.hEvent = event[0];
+      ResetEvent(event[0]);
+      DWORD n = 0;
+      if (!within(io[0], w, WriteFile(io[0], q.data(), (DWORD)q.size(), nullptr, &w), 300, &n)) return HidAnswer();
+      const ULONGLONG until = GetTickCount64() + 400;
+      // an answer is long, an error or a ping's answer is short: both are read, whichever comes first
+      uint8_t in[2][64] = {};
+      OVERLAPPED r[2] = {};
+      bool open[2] = {};
+      HidAnswer got;
+      auto start = [&](int k) {
+        r[k] = {};
+        r[k].hEvent = event[k];
+        ResetEvent(event[k]);
+        open[k] = ReadFile(io[k], in[k], k ? 20 : 7, nullptr, &r[k]) || GetLastError() == ERROR_IO_PENDING;
+      };
+      start(0);
+      start(1);
+      while (got.empty() && (open[0] || open[1])) {
+        const ULONGLONG t = GetTickCount64();
+        if (t >= until) break;
+        const DWORD which = WaitForMultipleObjects(2, event, FALSE, (DWORD)(until - t));
+        if (which != WAIT_OBJECT_0 && which != WAIT_OBJECT_0 + 1) break;
+        const int k = (int)(which - WAIT_OBJECT_0);
+        if (!open[k]) break;
+        n = 0;
+        open[k] = false;
+        if (!GetOverlappedResult(io[k], &r[k], &n, FALSE)) break;
+        if (answers(q, in[k], n)) got.assign(in[k], in[k] + n);
+        else start(k);
+      }
+      for (int k : {0, 1})
+        if (open[k]) {
+          CancelIoEx(io[k], &r[k]);
+          GetOverlappedResult(io[k], &r[k], &n, TRUE);
+        }
+      return got;
+    });
+  }
+  for (HANDLE h : io) if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+  for (HANDLE h : event) if (h) CloseHandle(h);
+}
 
 KeyboardInfo connectedKeyboard() {
   KeyboardInfo k;
+  const std::vector<MouseDevice> mice = connected(RIM_TYPEMOUSE);
+  for (const MouseDevice& d : connected(RIM_TYPEKEYBOARD))  // a mouse that sends keys is a keyboard too: that one is not meant
+    if (!d.name.empty() && std::none_of(mice.begin(), mice.end(), [&](auto& m) { return m.vendor == d.vendor && m.product == d.product; })) { k.device = d.name; break; }
   const HKL lay = GetKeyboardLayout(0);
   const LANGID lang = LOWORD((DWORD_PTR)lay);
   wchar_t name[128] = {};
