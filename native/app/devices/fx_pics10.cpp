@@ -1,4 +1,4 @@
-// Fortuan Native: Tide's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp). The water is the
+// Fortuan Native: the pictures of Tide and Tide Notes (25 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp). The water is the
 // engine's own (native/engine/core/water.h, dev_tide.h), so what is drawn is what is heard: from bank to bank the surface says how
 // far down every band is turned (Filter), which way it leans (Pan, band by band) or where the boat floats (Pan, the whole sound).
 // The thin line is the right side where it differs. Outside the banks lies the land: how loud the sound passes there. While sound
@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "../../engine/core/water.h"
+#include "../../engine/core/water_plan.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/live_kit.h"
 #include "scene.h"
@@ -206,6 +206,117 @@ void tideHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const PicU
   g.reach = 9;
   o.push_back(std::move(g));
 }
+
+// ================================================================================================= Tide Notes
+// Above, the water with its floats: a lit one plays now. Below, the notes the two waters make of one key (Middle) over the length
+// of the pitch wave, up to four bars; both from the engine's own rule (water_plan.h). It moves while the song plays.
+struct NotesBox {
+  al::midi::TidePlan P;
+  double mid, span, beats, stones;
+  int mask = 4095;
+  std::string lands;
+  float L = 10, R, wT = 24, wB = 82, rT = 104, rB;
+
+  struct Says { const V& v; double num(const char* k, double d) const { return v(k, d); } std::string text(const char* k, const char* d) const { return v.text(k, d); } };
+  NotesBox(const V& v, SkSize z) : R(z.width() - 10), rB(z.height() - 20) {
+    P.read(Says{v});
+    mid = std::round(clampd(v("mid", 60), 24, 96)); stones = v("stones");
+    span = std::max(12., P.range * (1 + std::fabs(P.fan))) + 2;
+    beats = clampd(std::max(P.tcyc, P.cyc), 2, 16);
+    const std::string src = v.text("src", "key");
+    const int root = ((picKeyRoot() % 12) + 12) % 12, m = picKeyRoot() < 0 ? 0 : fm::scene::scaleBits(picKeyScale());
+    if (src == "held") { mask = 0; for (int i : {0, 3, 7}) mask |= 1 << (((int)mid + i) % 12); lands = "on the held notes (here a minor chord)"; }
+    else if (src == "off") lands = "on every note";
+    else { if (m) mask = fm::scene::rot12(m, root); lands = src == "chords" ? "on the chord lane's notes" : src == "track" ? "on a track's notes" : m ? "in the song's key" : "on every note: the song has no key yet"; }
+  }
+  float x(double u) const { return L + (R - L) * (float)u; }
+  float wy(double h) const { return (wT + wB) / 2 - (wB - wT) * .36f * (float)clampd(h, -1.35, 1.35); }
+  float ry(double pitch) const { return (rT + rB) / 2 - (rB - rT) / 2 * (float)clampd((pitch - mid) / span, -1, 1); }
+  double perSemi() const { return (rB - rT) / 2 / span; }
+  double crest() const {  // the wave's top nearest the middle
+    const double one = 1 / P.hit.waves;
+    double best = P.start * one;
+    for (int k = -9; k <= 9; ++k) if (std::fabs(P.start * one + k * one - .4) < std::fabs(best - .4)) best = P.start * one + k * one;
+    return clampd(best, .08, .8);
+  }
+};
+
+void notesWater(SkCanvas* c, const PicArgs& a, const NotesBox& M, double beat) {
+  SkPathBuilder p;
+  for (int i = 0; i <= 90; ++i) {
+    const double u = i / 90.;
+    if (i) p.lineTo(M.x(u), M.wy(M.P.height(u, beat))); else p.moveTo(M.x(u), M.wy(M.P.height(u, beat)));
+  }
+  area(c, p, M.L, M.R, M.wB, fill(withAlpha(a.col, .18f)), stroke(a.col, 1.8f));
+  const double step = std::floor(beat / M.P.grid + 1e-6) * M.P.grid;
+  al::midi::TidePlan::Hit h[8];
+  const int n = M.P.step(step, M.mid, M.mask, h, [](double, double) { return 0.; });
+  for (int i = 0; i < M.P.floats; ++i) {
+    const double u = M.P.place(i), y = M.P.height(u, beat);
+    bool now = false;
+    for (int k = 0; k < n; ++k) now = now || h[k].at == i;
+    c->drawCircle(M.x(u), M.wy(y), now ? 4.2f : 2.8f, fill(now ? SK_ColorWHITE : y > M.P.line() ? withAlpha(kAmber, .95f) : white(.4f)));
+  }
+}
+void notesRoll(SkCanvas* c, const PicArgs& a, const NotesBox& M, double from) {
+  const int steps = (int)std::lround(M.beats / M.P.grid);
+  const float w = (M.R - M.L) / (float)M.beats;
+  for (int k = 0; k < steps; ++k) {
+    al::midi::TidePlan::Hit h[8];
+    const int n = M.P.step(from + k * M.P.grid, M.mid, M.mask, h, [](double, double) { return 0.; });
+    for (int i = 0; i < n; ++i) {
+      const float x = M.L + w * (float)(k * M.P.grid);
+      c->drawRect(SkRect::MakeXYWH(x, M.ry(h[i].p) - 1.5f, std::min(M.R - x, std::max(2.f, w * (float)(M.P.grid * h[i].len) - 1)), 3), fill(withAlpha(a.col, (float)(.3 + .65 * h[i].v))));
+    }
+  }
+}
+
+void notesPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const V v{a.d, a.s};
+  const NotesBox M(v, z);
+  const float w = text(c, a, fmt("%d floats", M.P.floats), M.L, 13, a.col, 9.5f, 0, true);
+  text(c, a, "a wave in " + v.text("sync", "1 bar"), M.L + w + 6, 13, white(.5f), 9);
+  hline(c, M.wB, M.L, M.R, stroke(white(.12f), 1));
+  hline(c, M.wy(M.P.line()), M.L, M.R, stroke(withAlpha(kAmber, .55f), 1, true, 3, 3));  // a float over this line plays
+  c->drawRect(SkRect::MakeLTRB(M.L, M.rT, M.R, M.rB), fill(white(.03f)));
+  hline(c, M.ry(M.mid), M.L, M.R, stroke(white(.16f), 1));
+  for (int b = 0; b <= (int)M.beats; ++b) if (M.beats <= 4 || b % 4 == 0) vline(c, M.L + (M.R - M.L) * (float)(b / M.beats), M.rT, M.rB, stroke(white(b % 4 ? .05f : .1f), 1));
+  text(c, a, M.lands, M.L, z.height() - 7, white(.4f), 8.5f);
+  if (!a.under) {
+    notesWater(c, a, M, 0);
+    notesRoll(c, a, M, 0);
+  }
+}
+void notesMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const NotesBox M(V{a.d, a.s}, z);
+  const double beat = std::max(0., a.heard->rep(0)), from = std::floor(beat / M.beats) * M.beats;
+  notesWater(c, a, M, beat);
+  notesRoll(c, a, M, from);
+  playline(c, M.L + (M.R - M.L) * (float)((beat - from) / M.beats), M.rT, M.rB);
+}
+void notesHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  const NotesBox M(V{d, st}, z);
+  const double top = M.crest(), waves = M.P.hit.waves;
+  o.push_back(handle("start", M.x(top), M.wy(M.P.height(top, 0)), d.color, fmt("Start %.0f\xC2\xB0 \xC2\xB7 ", M.P.start * 360) + fmt("%.2g waves", waves), {"start", "waves"}, [M, waves](DeviceState& s, SkPoint, SkPoint m) {
+    double t = std::fmod(M.P.start + m.x() / (M.R - M.L) * waves, 1.);
+    s.v["start"] = std::round((t < 0 ? t + 1 : t) * 360);
+    s.v["waves"] = std::round(clampd(waves * std::pow(2., -m.y() / 40), .25, 8) * 100) / 100;
+  }));
+  PicHandle l = handle("level", M.R - 6, M.wy(M.P.line()), kAmber, fmt("Water level %+.0f%%", M.P.level * 100), {"level"}, [M](DeviceState& s, SkPoint, SkPoint m) {
+    s.v["level"] = std::round(clampd(M.P.level + m.y() / ((M.wB - M.wT) * .36 * 1.05), -1, 1) * 100);  // the line goes down: more floats are up
+  });
+  l.look = PicHandle::Ring;
+  l.reach = 10;
+  o.push_back(std::move(l));
+  o.push_back(handle("range", M.R - 6, M.ry(M.mid + M.P.range), d.color, fmt("Range %.0f st", M.P.range), {"range"}, [M](DeviceState& s, SkPoint, SkPoint m) {
+    s.v["range"] = std::round(clampd(M.P.range - m.y() / M.perSemi(), 0, 36));
+  }));
+  PicHandle q = handle("mid", M.L + 6, M.ry(M.mid), SK_ColorWHITE, "Middle " + noteName((int)M.mid), {"mid"}, [M](DeviceState& s, SkPoint, SkPoint m) {
+    s.v["mid"] = std::round(clampd(M.mid - m.y() / M.perSemi(), 24, 96));
+  });
+  q.look = PicHandle::Ring;
+  o.push_back(std::move(q));
+}
 }  // namespace
 
 void waterPics(std::map<std::string, InstPic>& o) {
@@ -214,5 +325,10 @@ void waterPics(std::map<std::string, InstPic>& o) {
   p.move = tideMove;
   p.told = tideTold;
   o["tide"] = p;
+  InstPic n{260, notesPaint, notesHandles};
+  n.jump = InstPic::Near;
+  n.move = notesMove;
+  n.song = true;
+  o["ntide"] = n;
 }
 }  // namespace fn::dev

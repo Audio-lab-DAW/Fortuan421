@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts Tide (native/engine/core/dev_tide.h, 25 Dec 2026) into native/app/devices/catalog.json: its dials, choices and presets.
+"""Puts Tide and Tide Notes (native/engine/core/dev_tide.h and dev_notefx4.h, 25 Dec 2026) into native/app/devices/catalog.json: its dials, choices and presets.
 Run from anywhere; running it again replaces its own entries only (after a conflict in catalog.json: take the other side's file,
 run this, then fx_preset_loudness.py --apply).
 
@@ -67,6 +67,42 @@ PRESETS = [
     ('weave', 'Colour|Woven stereo', dict(st='weave', width=80, hold=True, level=60, amt=20, waves=1, bands='32')),
 ]
 
+NOTES = dict(
+    type='ntide', name='Tide Notes', group='MIDI',
+    desc='Two waters play the instrument: floats on the first one play a note whenever a wave lifts them, the second one says how high. Always on the notes of the song, and every key you play throws a stone in',
+    p=[dial('floats', 'Floats', 1, 16, 8, 'n'), dial('level', 'Water level', -100, 100, 0, '%'), dial('waves', 'Waves', .25, 8, 1.5, 'x', 1), dial('ripple', 'Ripples', 0, 100, 30, '%'),
+       dial('deep', 'Deep water', 0, 100, 50, '%'), dial('refl', 'Bounce back', 0, 100, 0, '%'), dial('start', 'Start', 0, 360, 0, '\u00b0'),
+       dial('stones', 'Stones', 0, 100, 0, '%'), dial('speed', 'Ring speed', .05, 4, .8, '/s', 1), dial('calm', 'Calm after', .1, 10, 1.2, 's', 1),
+       dial('range', 'Range', 0, 36, 12, 'st'), dial('pwaves', 'Pitch waves', .25, 8, .7, 'x', 1), dial('fan', 'Fan', -100, 100, 40, '%'), dial('mid', 'Middle', 24, 96, 60, 'n'),
+       dial('v1', 'Softest', 1, 100, 40, '%'), dial('v2', 'Loudest', 1, 100, 100, '%'), dial('l1', 'Shortest', 5, 800, 50, '%', 1), dial('l2', 'Longest', 5, 800, 150, '%', 1),
+       dial('swing', 'Swing', 0, 75, 0, '%'), dial('most', 'At once', 1, 8, 3, 'n')],
+    sel=[pick('rate', 'Steps', *[(x, x) for x in ('1/32', '1/16', '1/8 triplet', '1/8', '1/4 triplet', '1/4', '1/2', '1 bar')]),
+         pick('when', 'A float plays', ('rise', 'When a wave lifts it'), ('up', 'On every step it is up')),
+         pick('sync', 'One wave', *SYNC[1:]), pick('dir', 'Flow', ('right', 'Up, to the right'), ('left', 'Down, to the left')),
+         pick('psync', 'Pitch wave', *SYNC[1:]), pick('src', 'Lands on', ('key', 'Song key'), ('chords', 'Chord lane'), ('track', 'MIDI track'), ('held', 'Held notes'), ('off', 'Every note')),
+         pick('srcT', 'Notes from', ('', 'Pick a track')), check('alone', 'Plays by itself')])
+NBASE = dict(rate='1/16', when='rise', sync='1 bar', dir='right', psync='4 bars', src='key', srcT='', alone=False)
+NPRESETS = [
+    ('wander', 'Melodies|Wandering line', dict(most=1)),
+    ('harp', 'Melodies|Harp on the waves', dict(floats=12, waves=2, range=7, fan=100, most=2, l1=100, l2=400)),
+    ('fall', 'Melodies|Falling water', dict(floats=8, dir='left', sync='1/2', waves=1, ripple=0, range=5, fan=90, most=1, psync='8 bars')),
+    ('climb', 'Melodies|Climbing runs', dict(floats=8, sync='1/2', waves=1, ripple=0, range=5, fan=90, most=1, psync='8 bars')),
+    ('long', 'Melodies|A tune that takes sixteen bars', dict(floats=7, sync='2 bars', psync='16 bars', deep=100, ripple=80, range=14, most=1, rate='1/8', l1=80, l2=300)),
+    ('dots', 'Rhythms|One note, dotted current', dict(floats=5, sync='1/4 dotted', waves=1, range=0, fan=0, most=1, l1=30, l2=80)),
+    ('bass', 'Rhythms|Bass under water', dict(floats=5, sync='1/2', waves=1.5, ripple=60, range=5, fan=0, most=1, mid=36, l1=40, l2=100, v1=55)),
+    ('euclid', 'Rhythms|Tides against each other', dict(floats=3, sync='1/4 dotted', waves=2, ripple=0, refl=50, range=4, fan=100, most=1, psync='2 bars')),
+    ('hats', 'Rhythms|Hats like rain', dict(floats=6, when='up', sync='1/2', waves=.5, ripple=100, range=0, fan=0, most=1, l1=20, l2=40, v1=15, src='off')),
+    ('chop', 'Rhythms|Chord chops', dict(floats=6, when='up', sync='1/2', waves=.25, ripple=0, range=0, fan=100, most=4, src='held', l1=40, l2=70, rate='1/8', level=-20)),
+    ('broken', 'Chords|Broken chord over two octaves', dict(src='held', floats=8, sync='1/2', range=6, fan=100, most=1, l1=60, l2=200)),
+    ('lane', 'Chords|Chord lane, played by the sea', dict(src='chords', floats=10, sync='1 bar', waves=2, ripple=50, range=9, fan=80, most=2, l1=100, l2=300)),
+    ('cloud', 'Chords|Slow cloud of notes', dict(src='chords', floats=12, sync='4 bars', waves=1.5, ripple=60, deep=100, range=12, fan=100, most=3, rate='1/8', l1=300, l2=800, v1=25, v2=70)),
+    ('pond', 'Stones|Your keys wake it', dict(level=-90, stones=90, floats=12, ripple=10, range=10, fan=100, most=2, speed=.5, calm=4, l1=60, l2=200)),
+    ('answer', 'Stones|It answers what you play', dict(level=-55, stones=70, floats=9, sync='2 bars', range=12, fan=60, most=1, speed=1, calm=2.5, rate='1/8')),
+    ('alone', 'By itself|A sea in the key of the song', dict(alone=True, floats=9, sync='2 bars', waves=2, ripple=70, deep=100, range=14, fan=50, most=2, rate='1/8', l1=80, l2=300)),
+    ('bells', 'By itself|Bells, far apart', dict(alone=True, floats=5, sync='4 bars', waves=1, ripple=40, range=10, fan=100, most=1, rate='1/4', mid=72, l1=200, l2=500, v1=25, v2=75)),
+    ('drums', 'By itself|A drum kit in the surf', dict(alone=True, src='off', floats=6, sync='1/2', waves=1.5, ripple=60, range=3, fan=100, mid=41, most=2, psync='2 bars', l1=30, l2=60)),
+]
+
 def entry(d, base, presets):
     std = {**{x['k']: x['s'][2] for x in d['p']}, **base}
     keys = {x['k']: x for x in d['p']}
@@ -77,13 +113,13 @@ def entry(d, base, presets):
             assert k not in keys or keys[k]['s'][0] <= x <= keys[k]['s'][1], (pid, k, x)
         out.append({'id': pid, 'name': name, 'v': {**std, **v}})
     assert len({p['id'] for p in out}) == len(out)
-    return {'color': COL, 'desc': d['desc'], 'group': d['group'], 'kind': 'fx', 'midi': False, 'name': d['name'], 'p': d['p'], 'presets': out,
+    return {'color': COL, 'desc': d['desc'], 'group': d['group'], 'kind': 'fx', 'midi': d['group'] == 'MIDI', 'name': d['name'], 'p': d['p'], 'presets': out,
             'sec': None, 'sel': d['sel'], 'tabs': None, 'type': d['type'], 'viz': True, 'start': out[0]['id']}
 
 def main():
     cat = json.load(open(PATH, encoding='utf-8'))
-    new = [entry(TIDE, BASE, PRESETS)]
-    for e in new:
+    new = [entry(TIDE, BASE, PRESETS), entry(NOTES, NBASE, NPRESETS)]
+    for e in new[:1]:
         old = {q['id']: q['v'].get('out') for f in cat['fx'] if f['type'] == e['type'] for q in f['presets']}
         for q in e['presets']:   # the output levels fx_preset_loudness.py measured stay
             if old.get(q['id']) is not None and q['v']['out'] == 0: q['v']['out'] = old[q['id']]
