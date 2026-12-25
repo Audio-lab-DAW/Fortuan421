@@ -2001,7 +2001,7 @@ void DevicePanel::buildDelay(View* side) {
   fDelaySmp = row->add<NumberField>(0, -n, n, "smp", 0);
   fDelaySmp->step = 1;
   fDelaySmp->onChange = [this](double v) { if (!fSyncing) setDelay(std::round(v) * 1000 / soundRate()); };
-  fDelayMs->tip = fDelaySmp->tip = "Drag, or double-click to type a value. Negative is earlier";
+  fDelayMs->tip = fDelaySmp->tip = "Drag, or click to type a value. Negative is earlier";
   step(row->add<IconButton>(IconButton::Next, nullptr, "One step later (Shift: 10)"), 1);
   row->add<Button>("0", [this] { setDelay(0); })->tip = "Back in time (0)";
 }

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 4): see widgets.h.
 #include "core/ui/widgets.h"
+#include "core/ui/type_value.h"
 #include "core/ui/notice_heard.h"
 #include "core/ui/materials.h"
 #include "core/ui/menu_icons.h"
@@ -20,6 +21,12 @@
 #include "modules/skparagraph/include/Paragraph.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
+
+#ifdef __APPLE__
+#define FN_MODCLICK "Cmd-click"
+#else
+#define FN_MODCLICK "Ctrl-click"
+#endif
 
 namespace fn::ui {
 using skia::textlayout::Paragraph;
@@ -243,8 +250,8 @@ void Button::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 static std::string withTip(const std::string& tip, const char* how) { return tip.empty() ? how : tip + " · " + how; }
-std::string Dial::hintAt(SkPoint) const { return withTip(tip, "Drag up or down · Shift: fine · Double-click: default"); }
-std::string NumberField::hintAt(SkPoint) const { return fEditing ? "Enter: done · Esc: back" : withTip(tip, "Drag up or down · Shift: fine · Double-click: type"); }
+std::string Dial::hintAt(SkPoint) const { return withTip(tip, "Drag up or down · Shift: fine · Click the number: type · Double-click: default"); }
+std::string NumberField::hintAt(SkPoint) const { return fEditing ? "Enter: done · Esc: back" : withTip(tip, "Drag up or down · Shift: fine · Click: type"); }
 
 bool Button::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button == 1 && onRightClick) {
@@ -368,6 +375,22 @@ void ValueView::setValue(float v, bool notify) {
   valueChanged();
   if (onLook) onLook();
   if (notify && onChange) onChange(fV);
+}
+
+bool ValueView::typeValue() {
+  const std::string now = numberText();
+  if (now.empty() || !enabled() || !window()) return false;
+  SkRect r = numberRect();
+  if (r.isEmpty()) r = SkRect::MakeXYWH(0, bounds().height() / 2 - 8, bounds().width(), 16);
+  typeOver(this, r, now, [this](const std::string& t) { if (!typed(t) && window()) window()->notify("\"" + t + "\" is no value of this control", 0); });
+  return true;
+}
+bool ValueView::typed(const std::string& t) {
+  float v = fV;
+  auto say = format ? format : std::function<std::string(float)>([](float x) { return std::to_string((int)std::lround(x * 100)) + " %"; });
+  if (!valueFromText(t, say, fV, stepsNow(), &v)) return false;
+  takeTyped(v);
+  return true;
 }
 
 bool ValueView::key(const KeyEvent& e) {
@@ -827,7 +850,37 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+SkRect Dial::numberRect() const {
+  if (face() == Count) return SkRect::MakeEmpty();  // it stands in the cap, which is turned: Cmd-click opens it
+  return fValue->hidden() ? SkRect::MakeEmpty() : fValue->frame();
+}
+void Dial::takeTyped(float v) {
+  if (onPress) onPress();
+  setValue(snapped(v), true);
+  if (onRelease) onRelease();
+  if (onDone) onDone();
+  refresh();
+}
 bool Dial::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && e.clicks < 2 && ((e.mods & kPrimary) || numberRect().contains(p.x(), p.y()))) {
+    fTypeWait = true;
+    fTypeP = p;
+    return true;
+  }
+  if (fTypeWait) {
+    if (e.kind == PointerEvent::Up) { fTypeWait = false; typeValue(); return true; }
+    if (e.kind != PointerEvent::Move || std::hypot(p.x() - fTypeP.x(), p.y() - fTypeP.y()) < 3) return true;
+    fTypeWait = false;  // a drag after all
+    PointerEvent d = e;
+    d.kind = PointerEvent::Down;
+    d.button = 0;
+    d.clicks = 1;
+    d.mods &= ~kPrimary;
+    press(d, fTypeP);
+  }
+  return press(e, p);
+}
+bool Dial::press(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) {
     const SkRect w = winRect();
     onMenu({w.left() + p.x(), w.top() + p.y()});
@@ -976,7 +1029,7 @@ SkRect Slider::block(int k) const {
 }
 
 std::string Slider::hintAt(SkPoint p) const {
-  if (fLook != Blocks) return withTip(tip, steps > 1 ? "Drag: it clicks from one to the next · Double-click: default" : "Drag · Double-click: default");
+  if (fLook != Blocks) return withTip(tip, steps > 1 ? "Drag: it clicks from one to the next · Double-click: default" : numberText().empty() ? "Drag · Double-click: default" : fLook == Plain ? "Drag · " FN_MODCLICK ": type · Double-click: default" : "Drag · Click the number: type · Double-click: default");
   const SkRect b = bar();
   const int n = blocks(), k = std::clamp((int)std::floor((p.x() - b.left()) / std::max(1.f, b.width()) * n), 0, n - 1);
   const std::string name = !tip.empty() ? tip : fName;
@@ -1069,6 +1122,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     if (amount) {
       const float w = fit(vf, read, numberRoom - 4);
       utf8::draw(c, read, r.right() - w, base, vf, fill(ink));
+      fNumL = r.right() - w, fNumR = r.right();
     }
     sliderMarks(c, t, fMarks, b, l, e, V, kc);
     return;
@@ -1082,6 +1136,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     if (hot) c->drawRect(SkRect::MakeLTRB(xv - 0.75f, y - 3, xv + 0.75f, y + 2), fill(ink));  // under the hand: where it stands
     const float w = fit(vf, read, b.width() - 4);
     utf8::draw(c, read, b.centerX() - w / 2, b.top() + 9.5f, vf, fill(ink));
+    fNumL = b.centerX() - w / 2, fNumR = b.centerX() + w / 2;
     sliderMarks(c, t, fMarks, b, l, e, V, kc);
     return;
   }
@@ -1109,6 +1164,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     const float w = fit(vf, read, b.width() - 2 * px);
     nx = b.right() - px - w;
     utf8::draw(c, read, nx, base, vf, fill(ink));
+    fNumL = nx, fNumR = nx + w;
   }
   if (inside && !fName.empty()) {
     const float px = fLook == Flat ? 8 : 6;
@@ -1121,7 +1177,45 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   sliderMarks(c, t, fMarks, b, l, e, V, kc);
 }
 
+// the number: at the right end of a bar, in the middle over a thin line, behind the blocks of an amount
+SkRect Slider::numberRect() const {
+  if (fNumR <= fNumL || (fLook == Plain && !number) || (fLook == Blocks && !options.empty())) return SkRect::MakeEmpty();
+  const SkRect b = bar();
+  return SkRect::MakeLTRB(fNumL - 3, b.top(), fNumR + 3, b.bottom());
+}
+std::string Slider::numberText() const {
+  if (fLook == Blocks && !options.empty()) return {};
+  if (format) return format(fV);
+  if (fRead.empty() || std::fabs(readNumber(fRead).v - fV * 100) < 1) return std::to_string((int)std::lround(fV * 100)) + " %";
+  return {};  // what stands there was worked out elsewhere: nobody knows the way back
+}
+void Slider::takeTyped(float v) {
+  if (onPress) onPress();
+  setValue(snapped(v), !onRelease);
+  if (onRelease && onDrag) onDrag(fV);
+  if (onRelease && onChange) onChange(fV);
+  if (onLetGo) onLetGo();
+  if (onDone) onDone();
+}
 bool Slider::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && e.clicks < 2 && ((e.mods & kPrimary) || (fLook != Plain && numberRect().contains(p.x(), p.y()))) && !numberText().empty()) {
+    fTypeWait = true;
+    fTypeP = p;
+    return true;
+  }
+  if (fTypeWait) {
+    if (e.kind == PointerEvent::Up) { fTypeWait = false; typeValue(); return true; }
+    if (e.kind != PointerEvent::Move || std::hypot(p.x() - fTypeP.x(), p.y() - fTypeP.y()) < 3) return true;
+    fTypeWait = false;  // a drag after all
+    PointerEvent d = e;
+    d.kind = PointerEvent::Down;
+    d.button = 0;
+    d.clicks = 1;
+    press(d, p);
+  }
+  return press(e, p);
+}
+bool Slider::press(const PointerEvent& e, SkPoint p) {
   const SkRect b = bar();
   auto blockAt = [&] { const int n = blocks(); return std::clamp((int)std::floor((p.x() - b.left()) / std::max(1.f, b.width()) * n), 0, n - 1); };
   auto move = [&] {
@@ -1259,16 +1353,24 @@ bool NumberField::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     fDrag = true;
+    fTurned = false;
+    fX0 = p.x();
     fY0 = p.y();
     fV0 = fValue;
     return true;
   }
   if (e.kind == PointerEvent::Move && fDrag) {
+    if (!fTurned && std::fabs(p.y() - fY0) < 3 && std::fabs(p.x() - fX0) < 3) return true;
+    if (!fTurned) { fTurned = true; fY0 = p.y(); }
     double k = (e.mods & kShift) ? 0.1 : 1;
     setValue(fV0 + std::round((fY0 - p.y()) * k) * step, true);
     return true;
   }
-  if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; return true; }
+  if (e.kind == PointerEvent::Up && fDrag) {  // a click: type
+    fDrag = false;
+    if (!fTurned) { fEdit = shown(); fEditing = fAll = true; invalidate(); }
+    return true;
+  }
   return false;
 }
 

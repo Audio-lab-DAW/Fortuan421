@@ -45,6 +45,15 @@ struct Pt {
   bool tie = false;   // worked out: it stands for the dot before it and shares its pick
 };
 
+// a lane's trim: one amount for the whole line and dots that bend it (song/auto_trim.h)
+struct AutoTrim {
+  double level = 0;       // the fader in the lane's header
+  std::vector<Pt> dots;   // v = the amount on top of the fader; between two dots the way is round
+  std::vector<Pt> base;   // the lane without its trim
+  bool none() const { return level == 0 && dots.empty(); }
+  double at(double beat) const;   // the fader and the dots together
+};
+
 // one layer of a clip envelope, and one visible piece of an envelope lane (song/env_layers.h)
 struct EnvLayer {
   std::string id;
@@ -353,6 +362,7 @@ class Song {
   std::unordered_map<std::string, Audio> audio;  // by buffer id
   uint32_t pass = 0;  // which pass of the song plays now (Engine::pass), 0 while it stands: what random dots picked
   std::unordered_map<std::string, std::vector<Pt>> pauto;  // parameter lanes by id ("t:<track>:vol", ...)
+  std::unordered_map<std::string, AutoTrim> trims;               // S.pautoT: the lanes that have a trim, as kept (song/auto_trim.h)
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;
   Session ses;
@@ -728,6 +738,10 @@ class Song {
   int lanesOff() const;  // how many parameter lanes with a line on them are off (by their switch, or a knob moved by hand)
   bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
+  // a lane's trim (song/auto_trim.h), with the line as it is without it
+  AutoTrim trimOf(const std::string& pid) const;
+  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label);
+  bool keepTrim(const std::string& pid);  // the line stays as it sounds, its trim is 0 again
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the warp bar (song/warp_group.cpp)
   bool setWarpQuantize(const std::string& id, double grid, double amount, bool live);  // a setting of the clip; grid 0 = off, the markers go back

@@ -161,6 +161,7 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
+    if (const std::string t = fHand->trimHint(h.track, h.lane, p); !t.empty()) return t;
     if (fHand->onDot(p, h)) return "Drag: move the dot · Mod+Alt-drag up or down: a random range, a new value every pass · Shift: copy it · Double-click or right-click: delete it";
     return "Drag: draw · Click: one dot · Double-click a dot: delete it · Mod: bend the line, or off the grid · Alt: move the line · Shift: copy dots · Right-click: shapes and menu";
   }
@@ -263,6 +264,8 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (lane == 0 && in(laneButton(t, 0, -1).makeOutset(1, 2))) return "Add an automation lane · Right-click: menu";
     if (in(laneButton(t, lane, 0).makeOutset(2, 2))) return "This automation on or off";
     if (in(laneButton(t, lane, 1).makeOutset(2, 2))) return "Remove or archive this automation";
+    if (in(trimNumber(t, lane))) return "Trim · Click: type how much, as +3 or -2.5 · Double-click: back to 0";
+    if (in(trimRect(t, lane))) return "Trim · Drag: the whole automation up or down · Shift: fine · Double-click: back to 0";
     return "Automation lane · Right-click: menu";
   }
   static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "", "", "Devices · Show this track's instrument and effects",

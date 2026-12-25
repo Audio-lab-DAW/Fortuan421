@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): see song.h.
+#include "song/auto_trim.h"
 #include "song/arrange_time.h"
 #include "song/song.h"
 #include "song/section_mix.h"
@@ -746,9 +747,15 @@ void Song::rebuild() {
   }
   pauto.clear();
   pautoL.clear();
+  trims.clear();
   Value PA = S.get("pauto");
   if (const fm::ObjRep* o = PA.obj())
     for (uint32_t i = 0; i < o->size(); ++i) pauto[std::string(fm::Keys::get().text(o->keyAt(i)))] = readPts(o->valAt(i));
+  if (const Value PT = S.get("pautoT"); const fm::ObjRep* o = PT.obj())
+    for (uint32_t i = 0; i < o->size(); ++i) {
+      const std::string id(fm::Keys::get().text(o->keyAt(i)));
+      if (auto it = pauto.find(id); it != pauto.end() && !it->second.empty()) trims[id] = readTrim(o->valAt(i), trimInDb(id));
+    }
   arch.clear();
   Value AR = S.get("arch");
   for (size_t i = 0; i < AR.size(); ++i) {

@@ -265,7 +265,7 @@ bool ArrTimeline::takePointer(const PointerEvent& e, SkPoint p, int ti, int li) 
 
 void ArrTimeline::takeDrag(const PointerEvent& e, SkPoint p) {
   const float top = fS->laneTop(fLaneTrack, fLaneIdx) - fS->fV.y0;
-  auto redraw = [&](double a, double b) { invalidate(SkRect::MakeLTRB(xOf(std::min(a, b)) - 2, top, xOf(std::max(a, b)) + 2, top + fS->fV.laneH)); };
+  auto redraw = [&](double a, double b) { invalidate(SkRect::MakeLTRB(xOf(std::min(a, b)) - 2, top, xOf(std::max(a, b)) + 2, top + fS->laneHeight(fLaneTrack, fLaneIdx))); };
   if (e.kind == PointerEvent::Move) {
     const double was = fTakeB, now = fS->snapBeat(beatAt(p.x()), e.mods & kShift);
     const bool first = !fMoved && std::fabs(p.x() - fP0.x()) > 3;
