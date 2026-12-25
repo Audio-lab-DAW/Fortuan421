@@ -184,18 +184,21 @@ class RowView : public View {
         for (auto& q : o) if (const std::string n = settingPicName(r.id + "=" + q.first); !n.empty()) q.second = n;
         if (sideBySide(r, o)) {  // two to five short choices: all in sight, one click
           fSeg = ctl->add<SegRow>(o, r.label, [this](const std::string& v) { fPrefs.set(fRow.id, Json(v)); });
+          fSeg->quiet = true;
           fSeg->onPoint = [this](const std::string& v) { if (fPoint && fHot) fPoint(&fRow, v); };
           fSeg->onMenu = [this](SkPoint at) { backMenu(at); };
           break;
         }
         fChoice = ctl->add<Button>("", [this] { openChoices(); });
         small(fChoice);
+        fChoice->quiet = true;
         YGNodeStyleSetMaxWidth(fChoice->node(), 330);
         break;
       }
       case SettingRow::Slider:
         fSlider = ctl->add<Slider>(r.id == "look.zoom" ? 230.f : 150.f);  // the size of everything: a long bar, easy to set
         fSlider->setLook(Slider::Text);
+        fSlider->quiet = true;
         // where a column is short of room the bar gives way, not the name: the name stays on one line and the bar still
         // begins in the column of the controls
         fSlider->shrink(1);
@@ -218,14 +221,17 @@ class RowView : public View {
         fNumber->step = r.step;
         fNumber->onChange = [this](double v) { fPrefs.set(fRow.id, Json(v)); };
         fNumber->minWidth(72);
+        fNumber->quiet = true;
         break;
       case SettingRow::Text:
         fText = ctl->add<TextField>("", "default", 150.f);
+        fText->quiet = true;
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
         fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : r.options.empty() ? std::string("Open…") : r.options[0], [run, id = r.id] { if (run) run(id); });
         small(fAction);
+        fAction->quiet = true;
         break;
       case SettingRow::Info:
         fValue = ctl->add<Label>(fLive && fLive->value ? fLive->value() : "", 2, Label::Lab);
@@ -388,11 +394,11 @@ class RowView : public View {
       SkPaint p;
       p.setAntiAlias(true);
       if (fHot) {
-        p.setColor(withAlpha(x.th.accent, x.th.flat ? 0.1f : 0.13f));  // a veil: the picture and a grey button still show on it
+        p.setColor(withAlpha(x.th.ink, 0.05f));  // a veil: the picture and a quiet button still show on it
         c->drawRect(bounds().makeInset(1, 0.5f), p);  // from line to line, all of the row
       }
       if (changed()) {  // not the default: a small ↺ between the picture and the name
-        const float cx = kStripW + kStripGap / 2 + 1, cy = fName->winRect().centerY() - winRect().top(), q = 3.6f;
+        const float cx = kStripW + kStripGap / 2 - 1.5f, cy = fName->winRect().centerY() - winRect().top(), q = 3.6f;
         p.setColor(x.th.accent);
         p.setStyle(SkPaint::kStroke_Style);
         p.setStrokeWidth(1.4f);
