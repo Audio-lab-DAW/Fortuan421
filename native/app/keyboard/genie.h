@@ -10,14 +10,15 @@ namespace fn::ui {
 
 class Genie : public View {
  public:
-  Genie();
+  struct Times { double in, out, settle; };
+  Genie(Times t = {kIn, kOut, kSettle});
   static constexpr double kIn = 0.56, kOut = 0.48, kSettle = 0.26;  // seconds: into the button, out of it, the button's light after
   // `win` keeps its place in the tree; while it flows out it is invisible (alpha 0) and takes presses already
   void start(View* win, sk_sp<SkPicture> pic, SkRect from, SkRect button, bool in);
   bool stop();  // true = one was running
   bool running() const { return fPic != nullptr; }
   static SkPoint at(const SkRect& from, const SkRect& button, float u, float v, float t);  // where a point (0..1) of the window is at t (0..1)
-  static float glow(float sec, bool in);  // the button's light, 0..1
+  static float glow(float sec, bool in, float inLen = (float)kIn, float settle = (float)kSettle);  // the button's light, 0..1
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
   bool hitSelf(SkPoint) const override { return false; }
@@ -25,6 +26,8 @@ class Genie : public View {
   std::string describe() const override { return "genie"; }
 
  private:
+  void stands();
+  Times fTimes;
   View* fWin2 = nullptr;
   sk_sp<SkPicture> fPic;
   sk_sp<SkImage> fImg;

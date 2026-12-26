@@ -17,7 +17,7 @@
 namespace fn::ui {
 namespace {
 constexpr SkColor kGrey = 0xffb9bcc4;  // colour: the Map is a dark screen in every theme
-constexpr float kFootPad = 4;  // the song begins and ends this far from the picture's sides
+constexpr float kNumberGround = 0.72f;  // the ground behind a minute's number, so that no line of the view box strikes it through
 std::string clock(double sec) {
   char t[24];
   std::snprintf(t, sizeof t, "%d:%02d", (int)(sec / 60), (int)std::fmod(sec, 60));
@@ -180,19 +180,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   }
   c->drawPicture(fPic);
   if (soundOn && fSoundPic) c->drawPicture(fSoundPic);
-  if (minutesOn) {
-    // as many as stand well apart: every 10 seconds in a short loop, every few minutes in a long set
-    const double perSec = (b.width() - 2 * kFootPad) / std::max(1.0, S->tempo.secOf(S->allEnd + 4));
-    double step = 0;
-    for (double s : {10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1200.0, 3600.0}) if (s * perSec >= 48) { step = s; break; }
-    for (double t = step; step > 0 && t < 86400; t += step) {
-      const float px = std::round(xOf(S->tempo.beatOf(t)));
-      if (px > b.width() - kFootPad) break;
-      c->drawRect(SkRect::MakeLTRB(px, g.clipsA, px + 1, g.end), fillP(withAlpha(th.ink, 0.12f)));
-      const std::string s = clock(t);
-      if (b.height() >= 62 && px + 4 + textW(x, s, 9, true) < b.width()) textAt(c, x, s, px + 3, g.end - 3, 9, th.ink, true);
-    }
-  }
+  drawMinutes(c, x, g, false);
   if (loopOn) {
     bool on = false;
     double la = 0, lb = 0;
@@ -202,6 +190,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   drawBox(c, x);  // the visible part
+  drawMinutes(c, x, g, true);
   if (loudOn)
     if (const auto it = fS->fOvers.find("@master"); it != fS->fOvers.end())
       for (double q : it->second) c->drawRect(SkRect::MakeXYWH(std::round(xOf(q)) - 1, g.end - 4, 4, 4), fillP(th.rec));
@@ -220,6 +209,26 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       if (!mono) c->drawRect(SkRect::MakeXYWH(px - 7, 4, 3, 10), fillP(col));
       textAt(c, x, fNext, px, 12.5f, 10.5f, th.ink);
     }
+  }
+}
+
+void ArrOverview::drawMinutes(SkCanvas* c, const Ctx& x, const Geo& g, bool numbers) const {
+  const float W = bounds().width();
+  const song::Song* S = fS->fSong.get();
+  if (!minutesOn || (numbers && bounds().height() < 62)) return;
+  // as many as stand well apart: every 10 seconds in a short loop, every few minutes in a long set
+  const double perSec = (W - 2 * kFootPad) / std::max(1.0, S->tempo.secOf(S->allEnd + 4));
+  double step = 0;
+  for (double s : {10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1200.0, 3600.0}) if (s * perSec >= 48) { step = s; break; }
+  for (double t = step; step > 0 && t < 86400; t += step) {
+    const float px = std::round(xOf(S->tempo.beatOf(t)));
+    if (px > W - kFootPad) break;
+    if (!numbers) { c->drawRect(SkRect::MakeLTRB(px, g.clipsA, px + 1, g.end), fillP(withAlpha(x.th.ink, 0.12f))); continue; }
+    const std::string s = clock(t);
+    const float tw = textW(x, s, 9, true);
+    if (px + 4 + tw >= W) continue;
+    c->drawRect(SkRect::MakeLTRB(px + 1, g.end - 12, px + 5 + tw, g.end - 2), fillP(withAlpha(mapGround(x.th), kNumberGround)));
+    textAt(c, x, s, px + 3, g.end - 3, 9, x.th.ink, true);
   }
 }
 
@@ -271,18 +280,27 @@ std::string ArrOverview::hintAt(SkPoint p) const {
   std::string s;
   for (const song::Section& q : fS->fSong->sections) if (b >= q.start && b < q.start + q.len) s = q.name + ", ";
   s += "bar " + std::to_string(fS->fSong->sigs.pos(b).bar + 1) + ", " + clock(fS->fSong->tempo.secOf(b));
-  const Grab g = grabAt(p);
+  bool line = false, play = false;
+  const uint32_t mods = window() ? window()->mods() : 0;
+  splitTakes(p, mods, &line);
+  const Grab g = pick(p, mods, &play);
+  const bool alt = mods & kAlt;  // the part says what Alt takes there, and lights up while it is held
+  if (line) s += alt ? " \u00b7 Alt: the box's side" : " \u00b7 Alt: the line between the pictures";
+  else if (play) s += (g == Grab::Play) == alt ? " \u00b7 Alt: the playhead" : " \u00b7 Alt: the box's side";
+  if (g == Grab::Play) return "Playhead, " + s + " \u00b7 Drag: move it \u00b7 Double-click: play from it";
   return s + (g == Grab::Out ? " \u00b7 Click: go there" : g == Grab::Move ? " \u00b7 Drag: move the view" : " \u00b7 Drag: zoom") + " \u00b7 Double-click: the whole song, and back";
-}
-
-void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
-  if (!fS->fSong) return;
-  c->drawRect(LinePos::line(this, xOf(fS->fBeat), 1.2f, geo().row, bounds().height()), fillP(0xffffffff));
 }
 
 void ArrOverview::playheadTo(double beat) {
   if (fS->mapPanel()) fS->mapPanel()->playheadMoved();
-  if (fPlay.moved(this, xOf(beat), 0, bounds().width())) overlayMoved();
+  if (fPlay.moved(this, xOf(beat), 0, bounds().width())) {
+    overlayMoved();
+    if (hovered() && fGrab == Grab::None && !fPhDrag) {  // it comes to a pointer that rests, or leaves it
+      const Grab was = fHoverG;
+      hoverAt(toLocal(window()->pointerPos()), window()->mods());
+      if (fHoverG != was) window()->pointerShape();
+    }
+  }
   if (!nextOn || !fS->fSong || hidden()) return;
   const int bar = fS->fSong->sigs.pos(std::max(0.0, beat)).bar;  // the words change once a bar
   if (bar == fNextBar) return;
