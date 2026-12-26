@@ -980,7 +980,7 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
   A hold key is drawn as a small key cap with its letter (`drawKeyCap`).
 - **Every list of tools says where each tool sits** (`ArrangeScreen::placeChips`): the menus of the left and right button, of the added
-  tools, of the settings page and of a macro pad. At the right end of a row stand small chips: a mouse with that button filled and its words
+  tools, of the settings page and of a macro pad; the picture of the keyboard under Shortcuts > Keys shows a held tool on its key too. At the right end of a row stand small chips: a mouse with that button filled and its words
   ("middle", "⇧ + middle"), "hold" and a key cap, then the command's own shortcut. The main tool of that menu, the one the left (or right)
   button has all the time, has a tinted row, semibold words and a chip "Left button" in the accent. `MenuItem::side` and
   `MenuItem::main` can do that in any menu; a heading can have small lines under it (`MenuItem::sub`), which say what the press did before.

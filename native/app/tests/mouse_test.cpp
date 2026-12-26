@@ -517,6 +517,16 @@ void testPage(Rig& R) {
   pull(chip(T::Eraser), middle(keys(), keys()->capOf(Key::Z)));
   R.shot("page-all");
 
+  // the page beside it, with every key: the held tool stands on its key there too
+  { R.hit(605, 118);  // the tab "Keys" of Shortcuts
+    R.settle();
+    auto* kp = static_cast<ui::KeyboardPic*>(R.layer("Keyboard: "));
+    check(kp && kp->mark && kp->mark(Key::Z, 0).tip.find("Hold Z: Eraser") == 0 && kp->mark(Key::Z, 0).tip.find("waits") != std::string::npos, "Keys: Z shows the Eraser that is held with it, and what waits for the key: " + (kp ? kp->mark(Key::Z, 0).tip : ""));
+    R.shot("page-keys");
+    R.hit(662, 118);
+    R.settle();
+    check(R.layer("Tools to drag") != nullptr, "Keys: and back to the mouse"); }
+
   // a mouse nobody knows: the finder
   give(R, "");
   R.host.plugged = {{0x1234, 0x5678, "USB Optical Mouse"}};
