@@ -3441,10 +3441,10 @@ void addCross(SkCanvas* c, float cx, float cy, float k, SkColor col, float w) {
 
 void addCard(SkCanvas* c, const Ctx& x, const SkRect& b, bool lit, bool down, float a) {
   const float r = std::min(cardCorner(10), b.width() / 2);
-  const SkColor ground = cardBody(pageC(0xff17181d));
+  const SkColor ground = x.th.flat ? x.th.panel : pageC(0xff17181d);
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(withAlpha(mix(x.th.ink, ground, down ? 0.1f : lit ? 0.05f : 0), a));
+  f.setColor(glassCard ? withAlpha(x.th.ink, (down ? 0.1f : lit ? 0.05f : 0) * a) : withAlpha(mix(x.th.ink, ground, down ? 0.1f : lit ? 0.05f : 0), a));
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), f);
   const SkColor edge = lit ? withAlpha(x.th.ink, 0.28f) : cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.08f));
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), r, r), line(withAlpha(edge, (float)SkColorGetA(edge) / 255 * a), 1));

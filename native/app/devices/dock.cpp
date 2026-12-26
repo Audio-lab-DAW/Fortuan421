@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
+#include "core/ui/glass_windows.h"
 #include "core/ui/win_tab.h"
 #include "core/ui/flat.h"
 #include "devices/pic_controls.h"
@@ -347,6 +348,8 @@ DevicesDock::DevicesDock() {
 
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
+  setGlass("devices", true);
+  glassKeeps = true;
   fBrowser->setHidden(true);
   fBrowser->onAdd = [this](const DeviceDef& d) { pickDevice(d, ""); };
   fBrowser->onDrag = [this](const DeviceDef& d, const std::string& p, int phase, SkPoint win) { dragNew(d, p, phase, win); };
@@ -491,13 +494,24 @@ bool DevicesDock::hitSelf(SkPoint p) const {
 }
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
-  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : cardBody(pageC(0xff111217)), 1.f, false, true}); });
+  const bool glass = glassPart("devices");  // the dock's own glass; a Browser over the devices has the glass of windows
+  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own || (glass && !browserCard(r)) ? SkColor(0) : cardBody(pageC(0xff111217)), 1.f, false, true}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
   if (!fMain || fMain->hidden() || fChain->hidden()) return;
   fChain->between([&](const SkRect& r) {  // the playhead stops at "Add note effect" and the like, too (Ilja, 26 Dec 2026)
     const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
     extras.push_back(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()));
+  });
+}
+
+bool DevicesDock::browserCard(const SkRect& r) const { return fBrowser && !fBrowser->hidden() && fBrowser->parent() == this && r == fBrowser->frame(); }
+
+void DevicesDock::glassPanes(std::vector<SkRRect>& out) const {
+  const SkRect w = winRect();
+  const float s = winScale();
+  eachCard([&](const SkRect& r, float radius, bool) {
+    if (!browserCard(r)) out.push_back(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.left() + r.left() * s, w.top() + r.top() * s, r.width() * s, r.height() * s), radius * s, radius * s));
   });
 }
 
@@ -2123,6 +2137,7 @@ class BrowserSide : public View {
   std::string describe() const override { return "browser panel"; }
   bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
   void paint(SkCanvas* c, const Ctx& x) override {
+    if (glassPart("browser")) return;  // the Browser in it is glass and stands over the song
     SkPaint p;
     p.setColor(x.th.flat ? x.th.panel : mix(x.th.chrome, x.th.bg, 0.5f));
     c->drawRect(bounds(), p);
@@ -2223,6 +2238,16 @@ bool DevicesDock::browserShows() const {
   if (!browserOpen()) return false;
   for (const View* v = fBrowser; v; v = v->parent()) if (v->hidden()) return false;
   return true;
+}
+
+// the panel stands in another place now (beside the song, or over it as glass)
+void DevicesDock::sideMoved() {
+  if (!fBrowserSide) return;
+  View* host = sideHost ? sideHost() : nullptr;
+  if (!host || fBrowserSide->parent() == host) return;
+  host->addChild(fBrowserSide->parent()->takeChild(fBrowserSide));
+  relayout();
+  if (onSide) onSide();
 }
 
 void DevicesDock::setSideHeight(float h) {

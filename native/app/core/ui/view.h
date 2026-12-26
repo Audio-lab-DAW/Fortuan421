@@ -174,7 +174,11 @@ class View {
   SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   const std::string& glassId() const { return fGlassId; }
-  void setGlass(const std::string& id);  // which window of Settings > Look > Theme > Glass it is (glass_windows.h)
+  void setGlass(const std::string& id, bool part = false);  // part: a part of the main view, see glassPart()
+  virtual void glassPanes(std::vector<SkRRect>& out) const;  // where its glass stands, window points; a window: its body
+  bool glassKeeps = false;   // a glass part that is kept as a finished picture while only what is behind it changes
+  bool overGlass = false;    // floats over the main view: never in the picture its glass parts show
+  bool slides = false;       // a glass window on its way in: its picture reaches over the whole window until it stands
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
   // while this view is not drawn at all (alpha 0) because another one covers it: that one hears of every change in here
@@ -246,6 +250,7 @@ class View {
   friend class Window;
   void dropGlass();
   std::string fGlassId;
+  bool fGlassPart = false;
   void attach(Window* w);
   View* fParent = nullptr;
   Window* fWin = nullptr;
@@ -458,6 +463,8 @@ class Window {
     std::function<SkRect()> reads;  // what of the window its picture shows, window points
     std::function<void(SkCanvas* c, sk_sp<SkImage> behind, const SkRect& at, float k)> take;  // k = pixels a point
   } sheet;
+  int partPictures() const;   // and for the glass parts of the main view
+  void glassAgain(const View* v, SkCanvas* c, const Ctx& x, const SkRect& r) const;  // a glass part lays its own glass over what it has painted in r already (rows that slide over others)
   int glassPictures() const;  // pictures taken for the full glass windows (glass_windows.cpp; tests)
   void renewSheet();  // before the next frame is drawn
   void wakeSheet();   // from the sheet's own wake()
@@ -599,14 +606,18 @@ class Window {
   void sheetChanged(float area);
   void pastSheet(const View* v, const SkRect& r);
   void takeSheet(SkCanvas* c, const Ctx& x);
-  void paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, Part part, const View* at);  // what is behind glass, for its picture
+  void paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, float k, Part part, const View* at, const SkRect& r);  // what is behind glass, for its picture
   // full glass windows (glass_windows.cpp)
-  std::shared_ptr<struct WinGlass> fWinGlass;
+  std::shared_ptr<struct WinGlass> fWinGlass, fPartGlass;  // the windows; the parts of the main view
+  bool fAsidePart = false, fPartNew = false;  // the picture being painted is the parts'; they have a new one in this frame
+  const View* fNoGlass = nullptr;             // painted without its glass, for its finished picture; or whose picture is being taken
   bool isGlass(const View* v) const;
   bool behindGlass(const View* v, const SkRect& r);
   bool glassDue() const;
   void readyGlass(SkCanvas* c, const Ctx& x);
-  void drawGlass(const View* v, SkCanvas* c, const Ctx& x);
+  void readyGlass(std::shared_ptr<struct WinGlass>& kept, bool part, SkCanvas* c, const Ctx& x);
+  void drawGlass(const View* v, SkCanvas* c, const Ctx& x) const;
+  void keepParts(SkCanvas* c, const Ctx& x);
   bool fPastGlass = false;  // Part::Before has come to it: the rest of the tree is left out
   sk_sp<SkSurface> fBehind;
   sk_sp<SkImage> fBehindPic;
@@ -618,7 +629,11 @@ class Window {
     SkIRect at = SkIRect::MakeEmpty();  // device pixels
     bool all = true, use = false;       // all = nothing of it is right; use = drawn instead of the view in this frame
     std::vector<SkRect> stale;          // window points
-  } fKept;
+  };
+  Kept fKept;
+  std::vector<Kept> fKeptParts;
+  void keptStale(Kept& q, const View* v, const SkRect& r);
+  bool keepUp(Kept& q, const View* v, SkCanvas* c, const Ctx& x);
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
   static constexpr double kBeatGap = 1.0 / 60 - 0.002;

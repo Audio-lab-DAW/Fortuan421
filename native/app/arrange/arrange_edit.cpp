@@ -2341,6 +2341,7 @@ std::string ArrHeaders::dragNumber(int t, bool volumeShown) const {
 static constexpr float kSelLift = 0.13f;  // how much lighter the selected track's header is (it was 0.05: too subtle to see)
 
 SkColor ArrHeaders::rowGround(const Theme& th, SkColor tc, bool group) {
+  if (glassCard) return withAlpha(tc, group ? 0.34f : 0.26f);  // a wash of its colour over the glass
   if (th.flat) return mix(tc, shaded(th.panel), 0.28f);  // every row carries its track's colour, so a track is found by it at a glance
   return group ? mix(tc, shaded(pageC(0xff17191c)), 0.20f) : shaded(pageC(0xff1b1d20));
 }
@@ -2552,6 +2553,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     c->clipRRect(SkRRect::MakeRectXY(card((int)i).makeOffset(0, -fS->shiftOf((int)i)), cardR(), cardR()), true);
     const bool grp = t.group || t.bus;
     // the row: groups tinted with their colour, tracks dark (the flat look: both tinted)
+    if (glassCard && (fS->laneSlide || fS->heldRow >= 0 || fS->shiftOf((int)i) != 0)) window()->glassAgain(this, c, x, SkRect::MakeLTRB(0, y, w, yEnd));  // it slides over other rows: they do not show through it
     c->drawRect(row, fillP(rowGround(th, tc, grp)));
     if (grp && !th.flat) {  // the tint fades to the right like the web's group card
       SkPoint pts[2] = {{0, y}, {w, y}};
@@ -2743,7 +2745,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     for (size_t l = 0; l < lanes.size() && !fS->rowGone((int)i); ++l) {
       const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->laneHeight((int)i, (int)l);
-      c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(th.flat ? shaded(th.panel) : pageC(0xff15171a)));
+      c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(glassCard ? SK_ColorTRANSPARENT : th.flat ? shaded(th.panel) : pageC(0xff15171a)));
       if (th.flat) c->drawRect(SkRect::MakeXYWH(ind, ly, 3, lh), fillP(t.mute ? th.dis : tc));  // the track's bar runs on
       else c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(tc, 0.55f)));
       if (L.take < 0) c->drawRect(SkRect::MakeXYWH(ind + 15, ly, 3, lh), fillP(L.off ? th.dis : fS->timeline()->hand().colour(t.id, L.key)));  // the colour of its line
@@ -2894,7 +2896,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (mr.top() < clip.bottom() && mr.bottom() > clip.top()) {
       SkAutoCanvasRestore card(c, true);
       c->clipRRect(SkRRect::MakeRectXY(mr, masterR(), masterR()), true);
-      c->drawRect(mr, fillP(th.flat ? shaded(th.panel) : pageC(0xff1a1c1f)));
+      if (glassCard && (fS->laneSlide || fS->heldRow >= 0)) window()->glassAgain(this, c, x, mr);
+      c->drawRect(mr, fillP(glassCard ? SK_ColorTRANSPARENT : th.flat ? shaded(th.panel) : pageC(0xff1a1c1f)));
       if (fS->masterSelected()) c->drawRect(mr, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
       lit.halo(SkRect::MakeLTRB(18, mr.top(), w, mr.bottom()));
       if (!th.flat) c->drawRect(SkRect::MakeXYWH(0, mr.top(), 18, mr.height()), fillP(pageC(0xff2a2d32)));

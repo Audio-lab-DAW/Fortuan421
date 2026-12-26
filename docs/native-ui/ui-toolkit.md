@@ -109,6 +109,23 @@ All off), a line that says glass costs speed, then a tick for each group of wind
 - The note editor has its own glass (`Window::Sheet`, pianoroll.md): its frame always, all of it with `glass.notes`.
 - Test: `tests/glass_test.cpp`. A new window: one line in the list.
 
+### The main window as glass (Ilja, 26 Dec 2026)
+
+Ilja: with Everything glass on "everything should be glass": the devices, the channel strip before them, the transport bar, the
+tracks, the Browser. The group "Main window" of the same list has a tick for each (`glass.tracks`, `glass.devices`, `glass.bar`);
+the Browser keeps the one it had. Who had every window as glass before gets these too, once (`look.glassParts`).
+
+- A part says `setGlass("id", true)` and names its panes in `glassPanes()` (the tracks: every header; the devices: every card).
+  While it is painted `glassCard` is true: `cardBody()` leaves the ground of a card out. Buttons, read-outs and pictures stay solid.
+  In a track's header the track's colour is a wash over the glass.
+- The parts share a picture of their own: the arrangement alone (`View::overGlass` = floats over it, never in the picture), painted
+  only where the panes stand, at half size on a Retina screen. It follows a scroll in every frame, small changes 20 times a second.
+- `glassKeeps` (the devices, the bar): a finished picture of all that stands on the glass, so a scroll behind it paints no control.
+- A glass window over the main view shows these parts as they look (its picture is taken with them in it).
+- The Browser as glass stands in `SideOver` (app_core.cpp), over the tracks and the devices, down to the transport bar, and slides in.
+  Nothing moves aside for it but the Mixer, which would hide it. Solid it stands beside the song as before.
+- Lightest look: none of it, all solid (`ui::glassPart()` asks for that too).
+
 ## Menus with pictures (task VMN, 22 Dec 2026)
 
 Ilja: every menu more visual, easier to find your way in, a little movement where it helps. All menus are `ui::openMenu`, so
