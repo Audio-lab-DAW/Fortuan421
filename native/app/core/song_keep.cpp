@@ -349,7 +349,7 @@ void AppCore::forgetKept(const std::string& file) { removeKept(u8(file)); }
 void AppCore::sweepKept() {
   if (fReading || !fSessionLive) return;  // the tabs of the last session are not known yet
   for (auto& k : unsavedSongs())
-    if (k.days <= 0 && fHost.moveToTrash(k.file)) forgetKept(k.file);
+    if (k.at > 0 && k.days <= 0 && fHost.moveToTrash(k.file)) forgetKept(k.file);
 }
 
 void AppCore::wireKeep() {
