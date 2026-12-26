@@ -3,7 +3,9 @@
 # serial port, and a computer that somebody forgot, at 6 seconds instead of 30 minutes.
 L=/usr/lib/fortuan-system
 out() { echo "$1" > /dev/ttyS0; }   # opened anew each time: the login prompt there hangs up on everybody else
-say() { out "CHECK $1 $2"; }
+say() { out "CHECK $1 $2"; echo "CHECK $1 $2" >> /run/fortuan/check.said; }
+# the login prompt on the serial port hangs up on everybody else whenever it starts again: lines got lost. It is not needed here
+systemctl stop serial-getty@ttyS0.service 2>/dev/null; systemctl mask --runtime -q serial-getty@ttyS0.service 2>/dev/null
 # do the MacBook's drivers fit this kernel? Loading one shows it, also on a computer without that part.
 for m in /usr/lib/modules/$(uname -r)/updates/*.ko; do
   [ -e "$m" ] || continue
@@ -33,6 +35,7 @@ if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
   r=$($L/install look); say look-again "$(echo "$r" | sed -n 's/^MODE=//p')"; plan=$(echo "$r" | sed -n 's/^PLAN=//p')
   r=$($L/install update "$plan"); say update "$?"; echo "$r" | grep -E '^(WHY|DONE)' | while IFS= read -r l; do out "LOG update: $l"; done
   while IFS= read -r l; do out "LOG log: $l"; done < /run/fortuan/disk/data/install-log.txt
+  while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said   # once more, should a line have been lost
   say finished yes; sleep 2; systemctl poweroff; exit
 fi
 if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
