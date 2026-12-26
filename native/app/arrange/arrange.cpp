@@ -6,6 +6,7 @@
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "keyboard/genie.h"
 #include "arrange/notes_mark.h"
 #include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
@@ -15,6 +16,7 @@
 #include "arrange/sections.h"
 #include "arrange/audio_bar.h"
 #include "arrange/bar_buttons.h"
+#include "arrange/mini_mixer.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -180,10 +182,23 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
 }
 
 void ArrangeScreen::toggleMixer() {
-  fMixer->open(fMixer->hidden());
+  // out of its button and back into it, as the keyboard window does, only much faster (Ilja, 26 Dec 2026)
+  if (fMini) fMini->drop();
+  Window* w = window();
+  const bool was = !fMixer->hidden(), flows = w && !Tween::instant;
+  if (fMixerGenie) fMixerGenie->stop();
+  sk_sp<SkPicture> pic = flows && was ? w->picture(fMixer) : nullptr;
+  const SkRect from = fMixer->winRect();
+  fMixer->open(!was);
   fMixerBtn->setOn(!fMixer->hidden());
+  if (flows) {
+    if (!fMixerGenie) fMixerGenie = add<Genie>(Genie::Times{0.085, 0.09, 0.06});
+    if (!was) pic = w->picture(fMixer);
+    fMixerGenie->start(fMixer, pic, was ? from : fMixer->winRect(), fMixerBtn->winRect(), was);
+  }
   static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
   if (onState) onState();
+  if (fHeaders->metersBehind) wake();  // the levels it covered
 }
 
 bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
@@ -199,6 +214,7 @@ void ArrangeScreen::soundChanged(bool reload) {
     if (onSettle) onSettle();
   }
   mixFollows();
+  mixerFadersSync();
   if (onMix) onMix();
 }
 
@@ -1000,6 +1016,15 @@ void ArrangeScreen::showRow(int t) {
   viewChanged();
 }
 
+// how far a hand moves the first track down: most of the view while there are few tracks, less as they fill it, and
+// nothing once they are well taller than it (Ilja, 26 Dec 2026)
+float ArrangeScreen::roomAbove() const {
+  const float viewH = fTimeline->frame().height();
+  if (viewH <= 0) return 0;
+  const float tracks = fRowY.empty() ? 0 : fRowY.back() - kBand;  // without the Master row, which is always there
+  return kAbove * viewH * std::clamp(1 - tracks / (kAboveEnd * viewH), 0.f, 1.f);
+}
+
 void ArrangeScreen::viewChanged() {
   ++phEpoch;
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
@@ -1011,15 +1036,17 @@ void ArrangeScreen::viewChanged() {
     const double farLeft = -0.9 * timelineWidth() / fV.ppb;
     lo = std::max(farLeft, fRoam ? farLeft : std::min(0.0, fRoamX0));
   }
-  // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026); scrolling
-  // takes that space back but adds none
+  // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026). A hand
+  // moves them down into empty space too, as far as roomAbove() allows (Ilja, 26 Dec 2026); what places the view by itself
+  // adds none
   const float viewH = fTimeline->frame().height(), top = 0;
   float loY = std::min(top, fRoamLo), hiY = std::max(maxY, fRoamHi);
   if (fRoamY && !(fSong && fSong->liveOn)) {
     loY = std::min(top, -0.9f * viewH);
     hiY = std::max(maxY, contentHeight() - 0.1f * viewH);
   }
-  fRoam = fRoamY = false;
+  if (fRoamTop && !(fSong && fSong->liveOn)) loY = std::min(loY, -roomAbove());
+  fRoam = fRoamY = fRoamTop = false;
   fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->allEnd : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, loY, hiY);
   fRoamLo = std::min(top, fV.y0);
@@ -1073,6 +1100,7 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   if (dy != 0) endNameEdit();
   fV.x0 += beats;
   if (beats != 0) roam();
+  if (dy != 0) roamTop();
   fV.y0 += dy;
   viewChanged();
 }
@@ -1657,6 +1685,7 @@ bool ArrangeScreen::tick(double now) {
       }
     }
     if (const bool rests = pl && followRests(); rests != fFollowRests) { fFollowRests = rests; fFollowBtn->invalidate(); }
+    if (pl && !fWasPlaying) fHeaders->peaksAnew();
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); frameStateChanged(); }
   }
   if (fEngine->takeReload()) { fLaunch.refresh(false); reloadEngine(); }  // a launch the engine cannot swap in while it plays
@@ -1667,7 +1696,6 @@ bool ArrangeScreen::tick(double now) {
     fLastMeterT = now;
     syncLiveTracks();
     std::vector<std::pair<std::string, song::Meter>> m;
-    std::vector<song::Meter> old = fMeters;
     bool changed = false;
     if (fEngine->meters(m)) {
       for (auto& e : fMeters) e = {};
@@ -1713,11 +1741,15 @@ bool ArrangeScreen::tick(double now) {
       loud.step(now, mm, pl);
       // a frame that brings no levels leaves them where they are; only a stop lets them end
       if (changed || !pl) static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l, fMasterNow.r);
+      if (fMini && (changed || !pl)) fMini->levels();
+      if (pl) mixerFadersSync();  // automation moves the faders while the song plays
       fSpecTail = analysers.step(now, fBeat, pl);
       viz.step(now);
     }
     if (redTail && !pl) fMixerTail = true;
-    if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
+    if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
+    if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
+    else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   const bool hands = (!fPartTurns.empty() || !fKnobTurns.empty()) && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
@@ -2135,6 +2167,7 @@ void ArrTimeline::rowGround(SkCanvas* c, const Theme& th, int i, float y, float 
   if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(th.flat ? mix(th.trackCol(S->tracks[i].color), th.lkLane, 0.10f) : mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
   else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
   if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+  if (th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(pageC(0xffffffff), 0.035f)));  // a light band behind the selected track's clips
 }
 void ArrTimeline::groupBars(SkCanvas* c, const Theme& th, int i, float y, float h, double b0, double b1) {
   const song::Song* S = fS->fSong.get();
@@ -2532,15 +2565,21 @@ SkRect ArrHeaders::iconRect(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
+SkRect ArrHeaders::addZone() const {
+  const SkRect r = masterRect(5);
+  return SkRect::MakeLTRB(0, r.top() - 14, masterRect(8).left() - 4, r.bottom() + 12);
+}
 SkRect ArrHeaders::masterRect(int which) const {
   float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), kA = ArrangeScreen::kAddH, y = y0 + kA, h = fS->fV.masterH - kA;
   switch (which) {
     case 0: return SkRect::MakeXYWH(0, y, w, h);
     case 5: return SkRect::MakeXYWH(0, y0, w, kA);
-    case 6: return SkRect::MakeXYWH(20, y0 + 5, 55, 24);
-    case 7: return SkRect::MakeXYWH(76, y0 + 5, 84, 24);
-    case 8: return SkRect::MakeXYWH(w - 54, y0 + 5, 26, 24);
-    case 9: return SkRect::MakeXYWH(w - 28, y0 + 5, 26, 24);
+    // "+ Add track" is one faint box (10); 6 and 7 are its halves, Audio and Instrument, which share an edge
+    case 10: return SkRect::MakeLTRB(18, y0 + 8, w - 58, y0 + 36);
+    case 6: { const SkRect b = masterRect(10); return SkRect::MakeLTRB(b.left(), b.top(), b.left() + std::round(b.width() * 0.4f), b.bottom()); }
+    case 7: { const SkRect b = masterRect(10); return SkRect::MakeLTRB(b.left() + std::round(b.width() * 0.4f), b.top(), b.right(), b.bottom()); }
+    case 8: return SkRect::MakeXYWH(w - 54, y0 + 10, 26, 24);
+    case 9: return SkRect::MakeXYWH(w - 28, y0 + 10, 26, 24);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }
@@ -2554,17 +2593,21 @@ SkRect ArrHeaders::meterRect(int t) const {
   return SkRect::MakeXYWH(bounds().width() - 17, y + 5, 12, std::max(0.f, h - 12));
 }
 
-void ArrHeaders::metersChanged(const std::vector<song::Meter>& old) {
+void ArrHeaders::metersChanged() {
   const auto& now = fS->fMeters;
   if (fMeters.size() != now.size()) placeMeters();
   auto k = [](float v) { float db = v > 1e-5f ? 20 * std::log10(v) : -90; return std::clamp((db + 54) / 54, 0.f, 1.f); };
   // task NPF: meters the open Mixer covers are not touched (they would only redraw the Mixer over them)
   const bool mixerUp = fS->fMixer && !fS->fMixer->hidden();
   const SkRect mr = mixerUp ? fS->fMixer->winRect() : SkRect::MakeEmpty();
+  metersBehind = false;
   for (size_t i = 0; i < now.size() && i < fMeters.size(); ++i) {
-    if (mixerUp && mr.contains(fMeters[i]->winRect())) continue;
-    song::Meter o = i < old.size() ? old[i] : song::Meter{};
-    if (std::fabs(o.l - now[i].l) > 1e-4f || std::fabs(o.r - now[i].r) > 1e-4f) fMeters[i]->setLevel(k(now[i].l), k(now[i].r));
+    // against what the meter was last given, not against the levels before: one that was left out here catches up later
+    // (else it would keep an old level for good once the sound has stopped)
+    const float l = k(now[i].l), r = k(now[i].r), a = fMeters[i]->given(0), b = fMeters[i]->given(1);
+    if (std::fabs(l - a) <= 1e-4f && std::fabs(r - b) <= 1e-4f && (l > 0 || a <= 0) && (r > 0 || b <= 0)) continue;
+    if (mixerUp && mr.contains(fMeters[i]->winRect())) { metersBehind = true; continue; }
+    fMeters[i]->setLevel(l, r);
   }
 }
 
@@ -2579,6 +2622,8 @@ void ArrHeaders::placeMeters() {
     YGNodeStyleSetPosition(fMeterBox->node(), YGEdgeTop, 0);
     for (size_t i = 0; i < n; ++i) {
       MeterView* m = fMeterBox->add<MeterView>(MeterView::StereoBar, 12, 30);
+      m->arrow = true;
+      m->outset = MeterView::kArrowW + MeterView::kArrowGap + 1;
       YGNodeStyleSetPositionType(m->node(), YGPositionTypeAbsolute);
       fMeters.push_back(m);
     }
@@ -2598,6 +2643,82 @@ void ArrHeaders::placeMeters() {
     fMeters[i]->placeNow(r);
     fMeterAt[i] = r;
   }
+  showOver();
+}
+
+// ---- the peak since Play, and the red mark (Ilja's picks of 26 Dec 2026: LK5 ST3 HT2 CL2 NR2)
+
+void ArrHeaders::showOver() {
+  if (!fS->fSong) return;
+  for (size_t i = 0; i < fMeters.size() && i < fS->fSong->tracks.size(); ++i) fMeters[i]->setOver(!fOver.empty() && fOver.count(fS->fSong->tracks[i].id));
+}
+
+void ArrHeaders::peaksIn() {
+  if (!fS->fSong) return;
+  const auto& T = fS->fSong->tracks;
+  bool more = false;
+  for (size_t i = 0; i < fS->fMeters.size() && i < T.size(); ++i) {
+    const float v = std::max(fS->fMeters[i].l, fS->fMeters[i].r);
+    if (v <= 0) continue;
+    float& top = fTop[T[i].id];
+    if (v <= top) continue;
+    top = v;
+    if (v > 1.001f) more |= fOver.insert(T[i].id).second;
+  }
+  if (more) showOver();
+  if (fPeakAt >= 0 && peakText(fPeakAt) != fPeakShown) invalidate(peakBox(fPeakAt).makeOutset(1, 1));
+}
+
+void ArrHeaders::peaksAnew() {
+  fTop.clear();
+  fOver.clear();
+  showOver();
+  if (fPeakAt >= 0) invalidate(peakBox(fPeakAt).makeOutset(1, 1));
+}
+
+void ArrHeaders::clearOver(int t) {
+  if (t < 0) fOver.clear();
+  else if (fS->fSong && t < (int)fS->fSong->tracks.size()) fOver.erase(fS->fSong->tracks[(size_t)t].id);
+  showOver();
+}
+
+int ArrHeaders::levelAt(SkPoint p) const {
+  if (!fS->fSong) return -1;
+  for (size_t i = 0; i < fS->fSong->tracks.size(); ++i)
+    if (fS->rowShown((int)i)) if (const SkRect r = meterRect((int)i); r.height() > 4 && r.makeOutset(3, 1.5f).contains(p.x(), p.y())) return (int)i;
+  return -1;
+}
+
+std::string ArrHeaders::peakText(int t) const {
+  if (!fS->fSong || t < 0 || t >= (int)fS->fSong->tracks.size()) return {};
+  const auto it = fTop.find(fS->fSong->tracks[(size_t)t].id);
+  if (it == fTop.end() || it->second < 0.001f) return {};
+  char b[24];
+  const double db = std::round(200 * std::log10(it->second)) / 10;
+  std::snprintf(b, sizeof b, "%s%.1f dB", db > 0 ? "+" : "", db == 0 ? 0.0 : db);
+  return b;
+}
+
+SkRect ArrHeaders::peakBox(int t) const {
+  const SkRect r = meterRect(t);
+  return SkRect::MakeXYWH(r.left() - MeterView::kArrowGap - MeterView::kArrowW - 62, std::round(r.centerY() - 9), 60, 18);
+}
+
+void ArrHeaders::hoverLevel(int t) {
+  if (t == fPeakAt) return;
+  for (int k : {fPeakAt, t}) if (k >= 0) invalidate(peakBox(k).makeOutset(1, 1));
+  fPeakAt = t;
+}
+
+void ArrHeaders::hoverWithin(bool in) { if (!in) hoverLevel(-1); }
+
+void ArrHeaders::paintPeak(SkCanvas* c, const Ctx& x) {
+  fPeakShown = peakText(fPeakAt);
+  if (fPeakShown.empty() || !fS->rowShown(fPeakAt)) return;
+  const SkRect r = peakBox(fPeakAt);
+  c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.well : pageC(0xff0b0c0e)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.25f, 0.25f), markCorner(3), markCorner(3)), lineP(withAlpha(x.th.ink, 0.35f), 0.5f));  // apart from the box it stands over
+  textAt(c, x, fPeakShown, r.centerX() - textW(x, fPeakShown, 11.5f) / 2, r.centerY() + 4, 11.5f, fPeakShown[0] == '+' ? x.th.meter[3] : x.th.ink);
 }
 
 bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan(0, e.dy, e.precise); return true; }
@@ -2620,7 +2741,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(b.left(), kRowA, b.right(), b.height()), fillP(lowGround(th)));
   // a thin dark line between the loop bar and the time bar (the flat look: one even grey)
   c->save();
-  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, SkColor col) { utf8::draw(c, t, gx, y, f, fillP(col)); };
+  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, const SkPaint& p) { utf8::draw(c, t, gx, y, f, p); };
   if (!th.flat) c->drawLine(b.left(), kRowA - 0.5f, b.right(), kRowA - 0.5f, lineP(SkColorSetARGB(th.light ? 46 : 110, 0, 0, 0)));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
@@ -2654,6 +2775,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
   auto faded = [](SkColor col, float share) { return SkColorSetA(col, (U8CPU)std::lround(SkColorGetA(col) * share)); };
+  auto ink = [&](double beat, SkColor col) { return loopNumber(loop, beat, col, 0, kRowA - 1, v.x0, v.ppb); };
   auto loopStarts = [&](double beat) { return hasLoop && std::fabs(beat - loop.a) < 1e-6; };  // the loop's own line stands there
   const SkColor num = tx(0xffd5d8df, 1), chosen = th.flat ? th.ink : num;  // the numbers inside a loop that is on
   auto bars = [&](SkColor num, SkColor between, SkColor line, float soft) {
@@ -2665,7 +2787,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const double at = barStart(bar);
       const float share = loopShare(loop, at);
       if (!loopStarts(at)) c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(faded(line, share)));
-      if (a >= 0.02f) label(std::to_string(bar + 1), gx + loopLabelAt(loop, fGlow, at, 4), 11.5f, nf, withAlpha(on && share == 1 ? chosen : full ? num : between, a * share));
+      if (a >= 0.02f) label(std::to_string(bar + 1), gx + loopLabelAt(loop, fGlow, at, 4), 11.5f, nf, ink(at, withAlpha(on && share == 1 ? chosen : full ? num : between, a * share)));
     }
     if (v.ppb < 7) return;  // the beats: short ticks, zoomed in with bar.beat beside them
     const SkFont bf = x.text.inter(400, 10.5f);
@@ -2675,7 +2797,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
         const double at = s0 + k * one;
         const float gx = std::floor(xOf(at)) + 0.5f, share = loopShare(loop, at);
         if (!loopStarts(at)) c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(faded(line, share)));
-        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + loopLabelAt(loop, fGlow, at, 3), 11.5f, bf, withAlpha(num, soft * share));
+        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + loopLabelAt(loop, fGlow, at, 3), 11.5f, bf, ink(at, withAlpha(num, soft * share)));
       }
     }
   };
@@ -2703,7 +2825,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const int mi = int(sec / 60), sc = int(std::fmod(sec, 60));
       if (T < 1) std::snprintf(lt, sizeof lt, "%d:%04.1f", mi, std::fmod(sec, 60));
       else std::snprintf(lt, sizeof lt, "%d:%02d", mi, sc);
-      label(lt, gx + 3, by - 3, tf, th.flat ? th.mut : withAlpha(num, th.lk ? 0.8f : 0.42f));
+      label(lt, gx + 3, by - 3, tf, fillP(th.flat ? th.mut : withAlpha(num, th.lk ? 0.8f : 0.42f)));
     }
   }
   if (fS->fSong) fS->edge()->paintRuler(c, x);

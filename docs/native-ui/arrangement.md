@@ -20,6 +20,10 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 
 ## Drawing rules kept
 - No timer: the screen ticks on the window clock only while playing, loading or meters fall.
+- A track's level (Ilja's picks of 26 Dec 2026, LK5 ST3 HT2 CL2 NR2): one small arrow left of it at the louder side's peak in place of two
+  lines (`MeterView::arrow`; it stands a second, then sinks), a red mark at the top once the track went over 0 dB, until a click (Alt: all
+  tracks) or the next Play, and the peak since Play as a number while the pointer is over the level (`ArrHeaders::peaksIn`, `paintPeak`).
+  The Mixer keeps its peak lines: it has a peak number of its own.
 - Playhead: two 4-point strips per frame on the timeline, ruler and overview. Follow pages (one redraw per page).
 - Each clip's waveform recorded once into an SkPicture in beat units, replayed with a matrix (zoom reuses it). Notes: see "Notes true to their place".
 
@@ -311,7 +315,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - A soft band (20 % of its colour) that fills (60 %) as far as the pass has come, a flag of 6 points and a line of 1 point
     at each end, no line along the top. Off: the same shapes in grey.
   - Beside it, to both ends of the ruler and only while looping is on: stripes of 5 and 5 points at 45 degrees, white at
-    1.25 %, and numbers and bar lines at 55 % (`kLoopAway`).
+    1.25 % with less blue in it (plain white looked purple on the cool grey, Ilja, 26 Dec 2026), and numbers and bar lines at
+    55 % (`kLoopAway`). The stripes go on through those numbers, very faintly (`loopNumber`).
   - Over the tracks no shade at all, only a hairline at each end, behind the clips.
   - An end under the pointer or in the hand turns white, folds out a second flag and draws its line over the clips through
     all tracks (`LoopGlow`, an eighth of a second). It moves only then; the line and the filled part are drawn in the overlays,
@@ -679,6 +684,10 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
   by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there: a press moves the view.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
+- Above the first track there is empty space too (Ilja, 26 Dec 2026): a hand (wheel, trackpad, dragging, a throw) moves the tracks down,
+  with a few tracks by most of the view's height, with less room the more of the view the tracks fill, and not at all once they are 1.5 times as
+  tall as it. `ArrangeScreen::roomAbove()` is that room (`kAbove`, `kAboveEnd`), `roamTop()` before `viewChanged` marks such a move; everything
+  that places the view by itself stops at the first track. The view stays where it is when tracks are added or grow; scrolling back takes the space away.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 
 ## Song overview (task SOV)
@@ -759,7 +768,7 @@ Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo
   others are in its menu. A row that would lie under the Map's tab begins right of it, or stands lower (`rowsClearOfTab`).
 - **The song** (`ArrOverview`, map_song.cpp, map_box.cpp): from top to bottom (`Geo`) the switches with what comes next ("Drop in 8
   bars", made anew once a bar), the parts' names (click: show the part, double-click: play it), the clips, the loudness from the Master's
-  map, and the automation in its own strip when the song has some. The view is a thin frame with a line at its foot. Small arrows
+  map, and the automation in its own strip when the song has some. The view is a hairline frame (below). Small arrows
   mark the last three places worked on (`editedAt`; not kept with the song), red marks where the master was too loud, the loop has its line and
   the selected track stands out. The clips and the sound are two kept pictures; only the sound is made again while playing, once a second.
 - **Looks.** Wave (map_wave): Double heat, Half heat, Double, Three bands, Left and right, Heat line, Outline. Spectrum: Range (a
@@ -773,6 +782,30 @@ Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo
 - An open drop-down keeps its row, dragging past does not bring one up, and a window that lies over the Map keeps them away.
   `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
 - Test: `fortuan_native_map_test` (`--sound FILE` shows a recording in place of the made-up tone; song/sim_hooks.h).
+
+### The view box (Ilja, 26 Dec 2026)
+
+- The box in the song's picture shows what the arrangement shows (`ArrOverview`, map_box.cpp). All four sides are the same hairline on whole
+  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is a little darker.
+- Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
+  `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
+- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
+- The minutes' numbers are drawn over it, each on a small ground (`kNumberGround`, map_song.cpp), so no line goes through a number.
+- The playhead leaves the box's upper and lower line whole (a gap of `kPlayGap`), and on one of its sides it takes the accent colour.
+
+### Where two grab zones meet
+
+The rule for two things that can be dragged and lie over each other; here the box's right side and the line between the pictures, and
+the box's side and the playhead. It can be used anywhere in the app:
+
+1. Where only one of the two is, it has its whole zone (above and below the box: the other one).
+2. Where both are, they share the room at one border between them; a tie goes to the box's side.
+3. What has the pointer keeps it until the pointer is 2 points past the border (`kHoldOn`), so nothing flickers.
+4. Only one lights up; the pointer's shape and the hint line say the same, and a press takes what is lit.
+5. Alt (Option) takes the other one, and the hint says so only there.
+
+`ArrOverview` decides (`beside`, `pick`, `splitTakes`). `MapSplit` lies over the picture and asks it in `hitSelf`; where that says no, the
+press goes through to the picture. The line keeps at least its outer 4 points. Checks: `fortuan_native_map_test --only box`.
 
 ## Notes true to their place
 
@@ -809,8 +842,12 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
   reader of that setting asks `controlHidden()`.
 - **Everything on the bar and the top row can be moved by hand** (Ilja's picks, 25 Dec 2026: E1 E2 S1 S5 T1 D1 D4 G3 R1 R3
-  X1 X2 X3 X4 X7). Right-click > Move the buttons, the command `view.moveButtons`, or a button held for half a second
-  (`Window::holds` / `onHold`). `BarMover` (`arrange/bar_move.{h,cpp}`) is one layer over the window: the parts come loose, the rest
+  X1 X2 X3 X4 X7). A right-click starts it at once, without a menu, on an empty place of
+  the bar or the top row and on every part without a menu of its own (`barRightClick`; Ilja, 26 Dec 2026). A part with its own menu or window
+  has one entry in it, Customise transport bar (or the top row); there is no "Customise the <part>" any more, another name is in a
+  part's right-click menu while customising. On Windows the top row's empty places keep the system's window menu. The command
+  `view.moveButtons` and a button held for half a second (`Window::holds` / `onHold`) start it too. A flexible gap is only faint black or
+  white stripes on the bar's own ground. `BarMover` (`arrange/bar_move.{h,cpp}`) is one layer over the window: the parts come loose, the rest
   goes dark, a shelf with more parts, flexible gaps and saved bars opens on the bar. The others make room for a dragged part
   and a faint copy of it stands where it will land; off the bar it goes back to the shelf. Shift-click takes several, the end
   of a fixed space pulls it wider (`ui.space.<id>`), Cmd/Ctrl+Z goes back, Esc ends it. The song plays on.
@@ -875,8 +912,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   only while it is needed: Back (the arrow back to the line) while a lane is off because its knob was moved by hand;
   "Auto" always (a lane with a red ring at its end; a red dot and "Writing" while it records); how it writes beside it
   while it records (a pen for Write, a fingertip for Touch, a padlock for Latch).
-- **The Mixer peeks out** (MX3): under the pointer the top edge of the Mixer window comes up 6.5 points from behind the
-  button, inside the island.
+- **The Mixer flows out of its button** and back into it (`ArrangeScreen::toggleMixer`, the keyboard window's `Genie` with its
+  own `Times`: 0.17 s out, 0.16 s in; Ilja, 26 Dec 2026). It replaces the edge that peeked out under the pointer (MX3).
 - **A second row on demand** (SH5, `BarShelf`): a solid tray beside the bar's middle, a child of the window's root (as the
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
   (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes

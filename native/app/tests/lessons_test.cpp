@@ -2,11 +2,13 @@
 // each step is first not done, then done by "Do it for me" (or by hand where the lesson wants a hand), and the runner
 // moves on by itself; progress is kept in the settings.
 //   fortuan_native_lessons_test --out DIR      (exit 0 = every check passed)
+//   --engine (FN_ENGINE builds): "Do it for me" on every step in real time, with the levels 421Thalamus measures
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
@@ -19,6 +21,7 @@
 #include "lessons/lessons.h"
 #include "pf421.h"
 #include "platform/fontmgr.h"
+#include "song/engine.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -47,6 +50,14 @@ struct TestHost : Host {
   double displayHz() override { return 60; }
 };
 
+std::unique_ptr<song::Song> songOf(const std::string& j) {
+  fm::Value v;
+  std::string err;
+  fm::json::read(j, v, err, fm::pf::fileJson());
+  auto s = std::make_unique<song::Song>();
+  s->openValue(v, "Lesson test");
+  return s;
+}
 std::unique_ptr<song::Song> lessonSong() {
   std::string notes;
   for (int b = 0; b < 4; ++b) notes += std::string(notes.empty() ? "" : ",") + "{\"p\":33,\"s\":" + std::to_string(b) + ",\"l\":0.5,\"v\":1}";
@@ -56,24 +67,28 @@ std::unique_ptr<song::Song> lessonSong() {
     {"id":"tb","name":"Bass","kind":"inst","vol":0.8,"inst":{"preset":"bass","cutoff":800,"d":0.4},"fx":[],
      "clips":[{"id":"cb","name":"Bass","start":0,"len":4,"notes":[)" + notes + R"(]}]}],
     "sections":[{"name":"Intro","start":0,"len":16},{"name":"Build","start":16,"len":16},{"name":"Drop","start":32,"len":32}]})";
-  fm::Value v;
-  std::string err;
-  fm::json::read(j, v, err, fm::pf::fileJson());
-  auto s = std::make_unique<song::Song>();
-  s->openValue(v, "Lesson test");
-  return s;
+  return songOf(j);
 }
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "lessons-out";
-  for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+  bool real = false;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+    else if (std::string(argv[i]) == "--engine") real = true;
+  }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out);
   fs::create_directories(out + "/state");
   out = fs::absolute(out).string();
   const auto t0 = std::chrono::steady_clock::now();
 
+#ifdef FN_ENGINE
+  if (real) song::useThalamus(argv[0]);
+#else
+  real = false;
+#endif
   TestHost host;
   host.dir = out + "/state";
   const int W = 1280, H = 800;
@@ -82,6 +97,7 @@ int main(int argc, char** argv) {
   double now = 0;
   auto frame = [&](double dt = 1 / 60.0) {
     now += dt;
+    if (real) std::this_thread::sleep_until(t0 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(now)));
     if (!app->needsFrame(now)) return;
     app->draw(surf->getCanvas(), W, H, 1, now);
     app->frameDone({2.0, -1, dt * 1000});
@@ -94,6 +110,70 @@ int main(int argc, char** argv) {
     SkFILEWStream f((out + "/" + name + ".png").c_str());
     SkPngEncoder::Encode(&f, pm, {});
   };
+  // "Do it for me" alone finishes every lesson, whatever the song holds: it adds the track, notes, pump or loop a step needs
+  auto alone = [&](bool heard) {
+  ui::ArrangeScreen* A = app->arrangement();
+  const std::string piano = R"({"id":"tp","name":"Grand","kind":"inst","vol":0.8,"inst":{"preset":"pno"},"fx":[],
+     "clips":[{"id":"cp","name":"Grand","start":0,"len":16,"notes":[{"p":60,"s":0,"l":1,"v":1}]}]})";
+  const std::string vst = R"({"id":"tv","name":"Bass","kind":"inst","vol":1,"inst":{"preset":"pno"},"fx":[],"clips":[]})";
+  const std::string audio = R"({"id":"ta","name":"Bass take","kind":"audio","vol":0.5,"fx":[],"clips":[]})";
+  const std::string muted = R"({"id":"tk","name":"Kick","kind":"inst","vol":0.1,"mute":true,"inst":{"preset":"kick"},"fx":[],"clips":[]})";
+  const std::string acid = R"({"id":"tb","name":"Bass","kind":"inst","vol":0.9,"inst":{"preset":"acid"},"fx":[{"id":"f1","type":"side","on":false,"p":{"depth":10,"shape":90,"sync":"1/8"}}],
+     "clips":[{"id":"cb","name":"Bass","start":4,"len":2,"off":0.5,"notes":[{"p":40,"s":1,"l":0.5,"v":1}]}]})";
+  struct Case { const char* name; std::string json; };
+  const std::vector<Case> cases = {
+      {"no tracks", R"({"bpm":120,"tracks":[]})"},
+      {"only a piano", R"({"bpm":120,"tracks":[)" + piano + "]}"},
+      {"a Bass without Cutoff", R"({"bpm":90,"tracks":[)" + vst + "," + piano + "]}"},
+      {"a recorded bass, a muted kick", R"({"bpm":174,"tracks":[)" + audio + "," + muted + "]}"},
+      {"a short acid clip, a loop on", R"({"bpm":145,"loop":true,"loopRange":{"a":4,"b":12},"tracks":[)" + muted + "," + acid + "]}"}};
+  for (const Case& k : cases) {
+    if (heard && &k > &cases[1]) break;  // in real time: the empty song and the piano
+    for (const auto& les : lessons::all()) {
+      lessons::end();
+      A->stop();
+      A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+      A->openSong(songOf(k.json));
+      settle(0.2);
+      const std::string who = std::string(k.name) + " · " + les.id;
+      if (!lessons::start(les.id)) { check(false, who + " starts"); continue; }
+      settle(0.1);
+      if (std::string(les.id) == "lm.rollingBass" && std::string(k.name) == "only a piano") shot("piano-before");
+      for (int i = 0; i < (int)les.steps.size(); ++i) {
+        const std::string what = who + " step " + std::to_string(i + 1) + " (" + les.steps[i].check + ")";
+        if (lessons::stepIndex() != i) { check(false, what + " is reached"); break; }
+        const size_t before = A->song()->history().undoSteps().size();
+        const bool was = lessons::stepOk();
+        const bool did = was || lessons::doIt();
+        for (double t = 0; t < (heard ? 25 : 14) && lessons::running() && lessons::stepIndex() == i; t += 1 / 60.0) {
+          frame();
+          double sum = 0;  // what the master would show: every heard track, 3 dB hot
+          bool solo = false;
+          for (auto& T : A->song()->tracks) solo = solo || T.solo;
+          for (auto& T : A->song()->tracks) if (!T.mute && (!solo || T.solo) && !T.clips.empty()) sum += T.vol;
+          if (!heard && A->playing()) lessons::notePeak(20 * std::log10(std::max(1e-5, sum * 1.4)));
+        }
+        const bool on = !lessons::running() || lessons::stepIndex() == i + 1;
+        check(did && on, what + (was ? " was done already" : " done for you") + (on ? "" : ": " + lessons::liveLine()));
+        const size_t after = A->song()->history().undoSteps().size();
+        if (after > before + 1) check(false, what + " is one undo step (" + std::to_string(after - before) + ")");
+        if (!on) break;
+      }
+      if (std::string(les.id) == "lm.rollingBass" && std::string(k.name) == "only a piano") shot("piano-after");
+      check(!lessons::running(), who + " is finished by Do it for me alone");
+    }
+  }
+  };
+
+  if (real) {
+    settle(0.2);
+    app->arrangement()->openSong(lessonSong());
+    app->showArrangement(true);
+    settle(2);  // 421Thalamus starts
+    alone(true);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   auto& R = app->frame().cmds;
 
   check(R.find("help.lessons") && R.find("lm.rollingBass") && R.find("lm.sidechain") && R.find("lm.filterBuild") && R.find("lm.mixDrop"),
@@ -209,6 +289,32 @@ int main(int argc, char** argv) {
   lessons::end();
   settle(0.2);
   check(!lessons::running() && app->ui().topLayer() == nullptr, "Close removes the card");
+
+  alone(false);
+  {  // a clip drawn by hand during the step counts, and a pump left off by a closed lesson comes back on
+    A->stop();
+    A->openSong(songOf(R"({"bpm":145,"tracks":[{"id":"tb","name":"Bass","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"clips":[]}]})"));
+    settle(0.2);
+    lessons::start("lm.rollingBass", 2);
+    settle(0.3);
+    const std::string id = A->song()->addMidiClip(0, 0, 4);
+    std::vector<song::Song::ENote> ns;
+    for (int q = 0; q < 16; ++q) if (q % 4) { song::Song::ENote n; n.p = 33; n.s = q * .25; n.l = .2; n.v = 1; ns.push_back(n); }
+    A->song()->setClipNotes(id, ns, false);
+    A->edited(true);
+    settle(0.3);
+    check(lessons::stepOk(), "a Bass clip drawn by hand during the step is seen (" + lessons::liveLine() + ")");
+    lessons::end();
+    lessons::start("lm.sidechain", 4);
+    settle(0.2);
+    lessons::doIt();
+    settle(0.3);
+    check(!A->song()->tracks[0].fx.empty() && !A->song()->tracks[0].fx.back().on, "Compare: the pump goes off first");
+    lessons::end();
+    settle(0.1);
+    check(A->song()->tracks[0].fx.back().on, "closing the lesson leaves the pump on");
+    A->stop();
+  }
 
   const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   std::printf("%d checks, %d failed, %.1f s\n", gChecks, gFails, secs);

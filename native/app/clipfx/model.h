@@ -11,6 +11,7 @@
 #include "clipfx/settings.h"
 #include "value.h"
 
+namespace fn::dev { struct Sketch; }
 namespace fn::song { class Song; }
 
 namespace fn::clipfx {
@@ -28,6 +29,7 @@ class ClipModel {
   virtual std::vector<std::string> audioClips() const = 0;            // every audio clip id, track order
   virtual fm::Value clip(const std::string& id) const = 0;            // null when gone
   virtual std::string trackColor(const std::string& clipId) const { (void)clipId; return ""; }
+  virtual const dev::Sketch* sketch(const std::string& clipId) const { (void)clipId; return nullptr; }  // the drawing of its track (devices/add_sketch.h)
   virtual std::vector<std::string> selection() const = 0;             // selected clip ids
   // one undo step (live = part of a drag: merged into one step until endGesture)
   virtual bool setClip(const std::string& id, const KeyEdits& keys, const char* label, bool live = false) = 0;

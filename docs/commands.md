@@ -102,7 +102,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chord Match on the Push pads (Shift + Note) |  | `ctl.chordMatchPush` |
 | Sample browser: listen, find similar, fits this song… |  | `smp.panel` |
 | Where it clipped… |  | `mix.whereClipped` |
-| Move the buttons |  | `view.moveButtons` |
+| Customise transport bar |  | `view.moveButtons` |
 | Chord Match (chords on top, matching notes below, on the Push pads) |  | `view.chordMemory` |
 | Chord Match presets |  | `browser.chords` |
 | Hint the next chords |  | `chordMatch.hints` |

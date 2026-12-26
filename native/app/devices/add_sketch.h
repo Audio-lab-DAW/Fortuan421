@@ -40,7 +40,7 @@ const Sketch* trackSketch(const fm::Value& track);  // the one the song holds, o
 fm::Value withSketch(const fm::Value& track, const std::string& id);  // chosen by hand; "" = back to a fitting one
 // how well it fits this track, 0 = not at all
 float sketchFit(const Sketch& s, const fm::Value& track);
-// every track that has a device (or a name that says what it is) and no drawing yet gets one: calls set for each
+// every track without a drawing gets one (an empty one: any, the song decides): calls set for each
 // again: tracks that get another one although they have one
 void dressTracks(const fm::Value& tracks, const std::function<void(size_t track, fm::Value sk)>& set, const std::function<bool(size_t track)>& again = {});
 fm::Value dressSong(const fm::Value& song);           // a song that is being opened

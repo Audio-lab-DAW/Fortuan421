@@ -5,7 +5,8 @@
 //   - the presets of the picked group under them, the picked one in blue; a long group scrolls;
 //   - a step glides one row, short and quick, and never past its place. Another group is there at once.
 // Ilja's rules (19 Dec 2026) are as before: Up / Down load each preset at once, so it is heard while the song plays;
-// Left / Right change the group and load nothing; the mouse wheel and the group names only browse; a click on a
+// Left / Right go to the next group and load its first preset at once, too (Ilja, 26 Dec 2026); the mouse wheel and a
+// click on a group's name only browse, what plays stays; a click on a
 // preset loads it, on the picked one it also closes. Enter keeps the highlighted one, Esc puts the sound from before
 // back, a click beside it keeps what plays. Everything loaded in one visit is one undo step.
 // Settings > Look > Preset picker: PickerLook.
@@ -62,6 +63,8 @@ class PresetWheel : public ui::View {
   int rows() const { return fRows; }      // how many presets are in sight at once
   bool under() const { return fUnder; }   // it hangs under the device: no room above it
   // how far the last step still has to go, in rows (the blue bar and the list)
+  float gear() const { return fGear.at(now()); }  // how plain the gear is: kGearRest, kGearNear, 1 = the pointer is on it
+  static constexpr float kGearRest = 0.16f, kGearNear = 0.55f;
   float slide() const { return std::fabs(fList.at(now()) - fTop) + std::fabs(fBar.at(now()) - (fPi - fTop)); }
 
  private:
@@ -81,6 +84,8 @@ class PresetWheel : public ui::View {
   void dirty();
   void turn(int d, bool groups);
   void load();
+  void loadKey(bool repeat);       // after an arrow key: at once, or once a held key rests
+  void aimGear(SkPoint p);         // the pointer is there: near the gear it comes out
   void revert();
   void close();
   DevicePanel* panel() const;  // null once another track or device stands there
@@ -108,7 +113,8 @@ class PresetWheel : public ui::View {
   std::vector<SkRect> fTab;        // the groups' names
 
   ui::Glide fList, fBar, fOpen;    // the first row in sight; the blue bar, in rows from the top; how far it has grown
-  bool fRan = false;
+  ui::Glide fGear;                 // the gear is very faint until the pointer comes near (Ilja, 26 Dec 2026)
+  bool fRan = false, fGearRan = false;
   double fLoadAt = 0;
   bool fStale = false;       // the window changed its size: it closes
   Hit fHot, fDown_;

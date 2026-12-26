@@ -561,6 +561,7 @@ class ClipPanel : public Win {
   // the panels hold what the song says: new ones when the devices changed, otherwise their values in place
   void syncChain() {
     std::vector<dev::DeviceState> st = fxStates(chain());
+    fChain->setSketch(M().sketch(fId));  // as on its track
     std::string sig = fxSig();
     if (sig != fFxSig) { fFxSig = sig; fChain->setDevices(st); return; }
     for (auto& s : st) if (dev::DevicePanel* p = fChain->panel(s.id); p && !fOwnEdit) p->setState(s);

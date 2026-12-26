@@ -90,7 +90,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | B (also 3) | Draw tool | Live (Bitwig: 3) |
 | 1, 2, 4, 5 | Pointer, time range, eraser, scissors | Bitwig |
 | T | Mouse tools menu | Fortuan |
-| Cmd+T while a marquee is drawn (or double-click in it) | Transform: handles on the marquee | Photoshop |
+| Cmd+T while a marquee is drawn (or double-click in it) | Transform: handles on the marquee. Cmd+Shift+A and the Track menu still make an audio track | Photoshop |
 | Cmd held on a handle | Slant a side, the top or the bottom; squeeze a corner | Photoshop |
 | Alt+D | Marquee: copy it and change it again | Photoshop (Transform Again) |
 | Alt+Space | Marquee: play only what is in it | - |

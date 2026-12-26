@@ -40,6 +40,7 @@ bool inScale(const Cfg& c, int pitch);
 std::vector<int> chordNotes(const Cfg& c, int pitch);
 int posOfKey(Key k);           // the US place of a key without a position (tests, old events)
 const char* posName(int pos);  // the US letter
+int placeOf(const KeyEvent& e);  // where the key is; 0 = no letter, number or sign key (the number pad's keys never are)
 int padOfPos(int pos);         // 0..15 (Z X C V at the bottom), -1
 }  // namespace kp
 
@@ -66,7 +67,15 @@ class KeyPiano : public View {
   void hide();
   std::function<SkRect()> buttonRect;  // the half of the transport's keyboard button for the window, in window points; empty = it is not shown
   Genie* genie() const { return fGenie; }
-  bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
+  bool keyEvent(const KeyEvent& e);  // true = it is the piano's: a note, the octave, a release, or a key without a note
+  // While the keys play, every letter, number and sign key is the piano's alone, also one without a note (Ilja, 26 Dec 2026:
+  // "it should be dedicated to playing the keyboard and not have multiple shortcuts through each other"). With Cmd, Ctrl or
+  // Alt they are shortcuts as ever. Settings > Shortcuts > Advanced lets some through:
+  bool shiftKeys = false;            // Shift + a key runs the shortcut of the key alone
+  std::string keepKeys;              // these stay shortcuts and play nothing: "AFK"
+  bool owns(const KeyEvent& e) const;  // this press is the piano's and no shortcut
+  bool shiftRuns(const KeyEvent& e) const;  // this press with Shift is the shortcut of the key alone
+  std::function<bool(const KeyEvent&)> onSilent;  // a key without a note was pressed; true = the user was told, don't ask again
   void releaseAll();
   std::vector<int> lit() const;
   std::string settings() const;
@@ -118,6 +127,7 @@ class KeyPiano : public View {
   ArrangeScreen* fA;
   Genie* fGenie = nullptr;
   std::vector<Held> fHeld;
+  bool fTold = false;                // onSilent said something since the keys were switched on
   bool fCaps = false, fCapsPlay = false, fCapsWin = false, fAway = false;  // what Caps Lock holds on, until it goes out or is overruled
   std::string fNames[kp::kKeys + 1];
   View *fHead, *fBody, *fGrip, *fEdge;

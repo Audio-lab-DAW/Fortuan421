@@ -60,7 +60,7 @@ struct ArrView {
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
   float scale = 1;    // every track's height times this (part of the view: an editor inside a clip puts it back with the rest)
-  float masterH = 98;  // the add-track row (kAddH = 34) and the Master row (64) under the tracks
+  float masterH = 110;  // the add-track row (kAddH = 46) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -212,6 +212,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
+  std::vector<song::Meter>& metersForTest() { return fMeters; }  // tests: the levels of the tracks
   song::Engine& engine() { return *fEngine; }
 
   // transport
@@ -383,6 +384,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hideControl(const std::string& id, bool hide);
   void renameControl(const std::string& id, const std::string& name);
   void customiseControl(const std::string& id);
+  void barRightClick(View* at, const std::string& id);  // on a part without a menu of its own
   void askControlName(const std::string& id);
   // moving them and the Workshop's Controls page (controls.cpp); a key = a control's id, or "+" and the first id of a button group
   const std::vector<BarControl>& barControls() const { return fBarControls; }
@@ -443,6 +445,10 @@ class ArrangeScreen : public View, public ClipsHost {
   // to ask again. may = the app is in front and somebody is there
   double nowAndThen(double clock, bool may);
   std::function<void()> onNowAndThen;                      // ask again now: Low latency mode went on
+  int faderTrack(int slider) const;  // the track whose fader slider 0..2 of the Mixer button stands for, -1 = none
+  class MiniMixer* miniMixer() const { return fMini; }
+  void mixerFaderDone();   // the move is written into the song
+  void mixerFadersSync();  // the Mixer button's sliders read the faders again
   void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
@@ -815,6 +821,9 @@ class ArrangeScreen : public View, public ClipsHost {
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
   void roam() { fRoam = true; }   // before viewChanged: moved by hand, the view may go into the empty space before the song
   void roamAll() { fRoam = fRoamY = true; }  // ... or above and under the tracks: a zoom has put it there
+  void roamTop() { fRoamTop = true; }  // ... or above the tracks: a hand scrolls or drags it there
+  float roomAbove() const;              // how far that goes, in points
+  static constexpr float kAbove = 0.8f, kAboveEnd = 1.5f;  // of the view's height: the most there is, and the height of the tracks that leaves none
   static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
@@ -865,7 +874,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   static constexpr float kBand = 32;  // a row of floating buttons over the first track
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
-  static constexpr float kAddH = 34;  // the row between the tracks and the Master: + Audio, + Instrument, Write, Lanes
+  static constexpr float kAddH = 46;  // the row between the tracks and the Master: + Add track in its faint box, Write, Lanes; room above and below (Ilja, 26 Dec 2026)
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
   bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
@@ -952,6 +961,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void disarmAll();
   std::function<void()> onArmed;                            // the list changed (input monitoring follows)
   // task RST-A: the headers' input monitor button. monitorOf: -1 = the track has none, 0 off, 1 auto, 2 in.
+  std::function<bool(int track)> monitorHears;              // its input is heard right now: the button is lit
+  std::function<void()> onHeard;                            // which inputs are heard changed
+  std::string fHeard;                                       // the same, a letter per track, as last drawn
+  std::function<void(int track, int mode)> onMonitorPick;   // straight to one of the three
   std::function<int(int track)> monitorOf;
   std::function<void(int track)> onMonitor;                 // a click: Off, Auto, In
   std::function<void(int track, SkPoint at)> onMonitorMenu;
@@ -1501,6 +1514,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fRoam = false;      // the next viewChanged may go further left than the view was
   double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
   bool fRoamY = false;                  // the next viewChanged() leaves the tracks where a zoom has put them
+  bool fRoamTop = false;                // the next viewChanged() may go into the empty space above the tracks
   float fRoamLo = 0, fRoamHi = 0;       // ... and how far that was
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
@@ -1675,6 +1689,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::shared_ptr<View*> fMetroPop = std::make_shared<View*>(nullptr);
   std::shared_ptr<View*> fTutorial = std::make_shared<View*>(nullptr);
   Button *fHelpBtn = nullptr;
+  std::map<int, float> fFaderLive;  // faders being moved (track, -1 = the master): not in the song yet
+  std::string fFaderLast[3];        // the track last moved in each third
+  std::vector<std::pair<std::string, double>> fFaderSeen;  // every track's volume at the last look: the one that changed was moved
+  class MiniMixer* fMini = nullptr;    // the three faders over the Mixer button
+  class Genie* fMixerGenie = nullptr;  // the Mixer flowing out of its button and back
   double fMasterFrom = 0, fMasterAt = 0;
   bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);
@@ -2160,7 +2179,16 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
-  void metersChanged(const std::vector<song::Meter>& old);
+  void metersChanged();
+  // the highest level of every track since Play, and the red mark of those that went over 0 dB
+  void peaksIn();          // from the screen's levels
+  void peaksAnew();        // Play was pressed
+  void clearOver(int track);  // -1 = all
+  int levelAt(SkPoint p) const;  // the track whose level is at that place, -1 = none
+  std::string peakText(int track) const;  // "-3.2 dB", "" = nothing sounded yet
+  SkRect peakBox(int track) const;        // where it stands while the pointer is over the level
+  void hoverWithin(bool in) override;
+  bool metersBehind = false;  // some row's level was not shown (the Mixer or the song overview covers it): it catches up
   void hoverChanged() override { fEdgeHover = 0; addHover(0, false); invalidate(); }
   bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;
@@ -2175,7 +2203,8 @@ class ArrHeaders : public View {
   bool signInPicture(int t) const;  // a track that records or is being made shows its sign in the picture box; without one, before the name
   void signChanged(const std::string& id);   // draws the sign's place again
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
-  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
+  SkRect addZone() const;                          // where the pointer opens "+ Add track": the row and a little of what is above and below it
+  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map, (10 the faint box of + Add track)
                                                    // 5 the add-track row, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
@@ -2217,6 +2246,13 @@ class ArrHeaders : public View {
   std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
+  void showOver();
+  void hoverLevel(int track);
+  void paintPeak(SkCanvas* c, const Ctx& x);
+  std::unordered_map<std::string, float> fTop;  // by track id
+  std::set<std::string> fOver;
+  int fPeakAt = -1;         // the pointer is over this track's level
+  std::string fPeakShown;
   void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between
   float laneTopV(int track, int lane) const;
   float laneLine2(int track, int lane) const;  // where a lane's buttons sit, from its top
@@ -2372,9 +2408,21 @@ class ArrOverview : public View {
   Geo geo() const;
   SkRect viewBox() const;  // what the arrangement shows
   bool holding() const { return fGrab != Grab::None; }
+  static constexpr float kFootPad = 4;   // the song begins and ends this far from the picture's sides
+  // Where two grab zones meet (docs/native-ui/arrangement.md): which one takes the pointer, the box's right side or the line
+  // between the pictures (MapSplit, which lies over this picture's right end and asks here), the box's side or the playhead
+  static constexpr float kLineZone = 6;  // the outer points that belong to the line between the pictures
+  static constexpr float kAltReach = 4;  // Alt gets that line this much further in
+  enum class Held : uint8_t { None, Side, Split, Play };
+  bool splitTakes(SkPoint p, uint32_t mods, bool* shared = nullptr) const;  // shared: both are within reach, Alt takes the other
+  void holdAt(SkPoint p);                // the pointer is there: what has it keeps it for kHoldOn points past the border
+  void holdNone() { fHeld = Held::None; }
+  void keysChanged(SkPoint p, uint32_t mods) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  char lit() const;                      // what is lit: l r t b = a side, p = the playhead, m = the box, o = beside it, 0 = nothing
 
  private:
-  enum class Grab { None, Out, Move, Left, Right, Top, Bottom };
+  enum class Grab { None, Out, Move, Left, Right, Top, Bottom, Play };
   int partAt(SkPoint p) const;           // the part whose name is there, -1 = none
   int recentAt(SkPoint p) const;
   std::string nextText(double beat) const;
@@ -2383,7 +2431,13 @@ class ArrOverview : public View {
   float rowStep() const;                 // the height of one track's row
   float mapY(float yContent) const;
   float contentY(float mapY) const;
-  Grab grabAt(SkPoint p) const;
+  Grab grabAt(SkPoint p) const;          // the box alone
+  Grab pick(SkPoint p, uint32_t mods, bool* shared = nullptr) const;  // what a press there takes: the box or the playhead
+  Held beside(SkPoint p) const;          // the box's right side or the line between the pictures; None = they do not meet there
+  void hoverAt(SkPoint p, uint32_t mods);
+  SkRect boxLines() const;               // viewBox() on whole device pixels, as it is drawn
+  void drawMinutes(SkCanvas* c, const Ctx& x, const Geo& g, bool numbers) const;  // the faint lines, or their numbers
+  Held fHeld = Held::None;
   void drawBox(SkCanvas* c, const Ctx& x) const;
   Grab fGrab = Grab::None, fHoverG = Grab::None;
   ArrangeScreen::ViewState fStart, fBefore;

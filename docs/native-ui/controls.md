@@ -32,6 +32,11 @@ Every shape means one thing, so a dial is read before its name.
 - **The number** stands under the name, in the text face. Only a count has it in its cap. While the hand turns a dial,
   how far it was turned stands in the cap (`turnNumber`; under the hub of a needle). Never a bubble, never the same
   number twice.
+- **The ruler** (`core/ui/dial_ruler.h`, Ilja, 26 Dec 2026): while the hand turns a dial, a ruler goes by under it. Its
+  marks stand at round values of what the dial says (long at 50 and 60, shorter at 55; a lead has a short one for each
+  unit, too) and the value is at the small needle in the middle, so at 53 % the needle stands between 50 and 55. The
+  marks come from the dial's own `format`, so Hz get a log ruler and dB theirs; nothing has to be set. A dial that says
+  names gets a mark for each twentieth of its travel. A scale, a count, a closed ring and a moved dial have none.
 - **Other ways to read**: `bipolar` (the arc grows from the top), `rev` (from the right end: what is cut away),
   `endless` (a closed ring; marks appear around it while it is turned).
 - **Clicks**: with `steps`, drag, wheel and arrow keys go from state to state, and the pointer eases from mark to mark.
@@ -47,8 +52,7 @@ Every shape means one thing, so a dial is read before its name.
   lead) is drawn again. Envelope followers and sidechains follow the sound, so only the engine knows them: they show
   the range only.
 - **Motion**: all of it through `animate()`, only while something moves. The arc and the pointer follow the hand at
-  once; a stepped pointer eases to the next mark in 0.09 s; ticks go by in the gap of the ring while it is turned; a
-  dial that is switched off (`setEnabled(false)`) fades to grey in 0.16 s.
+  once; a stepped pointer eases to the next mark in 0.09 s; a dial that is switched off (`setEnabled(false)`) fades to grey in 0.16 s.
 
 Panels built from the catalog (devices/panel.cpp) set `steps` from `ParamDef::count`, the needle from the labels Mix,
 Wet and Dry/Wet (and L, R for a two-way Pan or Balance), and the size from the design's marks (`key!` lead, `key*`

@@ -22,6 +22,7 @@ struct StackView {
   float yaw = kYaw, tilt = kTilt;  // radians; yaw > 0: the back stands to the right. tilt 0: from the side, more: from above
   bool three = true;               // off: only the cycle that sounds, large and flat
   bool level = true;               // each cycle as high as it is loud (only where the levels are known)
+  bool both = true;                // Ballistic: both wavetables beside each other; off: the tab's own, large, with the wave it makes
   // the hand moved by d points since the press, which found the view at `from`: the front of the stack follows it
   static StackView turned(StackView from, SkPoint d) {
     from.yaw = std::clamp(from.yaw - d.x() * .008f, -kYawMax, kYawMax);
@@ -54,6 +55,9 @@ class StackRoom {
   SkPath curtain(const SkPath& line, float place) const;                                  // from that line down to the ground
   // the rail beside the waves on the side one can see: its inner and outer edge at a place
   std::pair<SkPoint, SkPoint> rail(float place) const;
+  SkPoint onRail(float place) const { const auto [a, b] = rail(place); return {(a.x() + b.x()) / 2, (a.y() + b.y()) / 2}; }
+  double along(SkPoint p) const;   // the place on the rail beside a point
+  bool byRail(SkPoint p) const;    // on the rail or its numbers; false too while the rail is seen from its end, too short to slide on
   float side() const { return fSide; }  // 1: the free side is the right one, -1: the left one
   static constexpr float kRail0 = 1.03f, kRail1 = 1.11f;
 

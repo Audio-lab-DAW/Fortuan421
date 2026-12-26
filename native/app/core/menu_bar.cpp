@@ -603,7 +603,7 @@ const BarLine kBar[] = {
     line(),
     sub("Customise"),
     item("Customise the Buttons…", "view.controls"),
-    item("Move the Buttons", "view.moveButtons"),
+    item("Customise Transport Bar", "view.moveButtons"),
     item("Bring All Buttons Back", "view.controlsReset"),
     line(),
     item("Save My Customisations as One File", "customise.save"),
