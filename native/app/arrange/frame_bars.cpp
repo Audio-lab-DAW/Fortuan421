@@ -1725,7 +1725,7 @@ void ArrangeScreen::buildBottom() {
   ga->userHides = [this](const char* id) { return pref && pref(std::string("ui.hide.") + id) == "1"; };
   ga->resized = [bar] { bar->relayout(); };
   fAutoSync = [ga](bool force) { ga->sync(force); };
-  // the Mixer: its window peeks out over the button under the pointer (pick MX3)
+  // the Mixer: a key whose three sliders stand as its faders do
   WebGroup* gx = group(78);
   auto* mx = gx->add<MixerButton>(this, [this] { toggleMixer(); });
   mx->onRightClick = [this] { toggleMasterPop(); };
@@ -1972,13 +1972,44 @@ void ArrangeScreen::buildBottom() {
 void ArrangeScreen::mixerLook(const std::string& id) {
   auto* b = static_cast<MixerButton*>(fMixerBtn);
   b->setLook(MixerButton::lookOf(id));
+  mixerFadersSync();
   fMixerPair();
   b->invalidate();
   if (fTransport) fTransport->relayout();
 }
 
 void ArrangeScreen::mixerFader(int track, float pos) {
-  if (fMixerBtn) static_cast<MixerButton*>(fMixerBtn)->faderMoved(track, fSong ? (int)fSong->tracks.size() : 1, pos);
+  if (!fSong || track >= (int)fSong->tracks.size()) return;
+  fFaderLive[track] = pos;
+  const int n = (int)fSong->tracks.size();
+  if (track >= 0) fFaderLast[n <= 3 ? track : track * 3 / n] = fSong->tracks[(size_t)track].id;
+  mixerFadersSync();
+}
+
+void ArrangeScreen::mixerFaderDone() {
+  fFaderLive.clear();
+  mixerFadersSync();
+}
+
+// The Mixer button's three sliders stand where the faders stand. Each is a third of the tracks in their order: the one whose
+// fader was moved last, else their mean; the master's fader takes all of them with it.
+void ArrangeScreen::mixerFadersSync() {
+  if (!fMixerBtn || !fSong || (fMixer && fMixer->blind())) return;  // a Blind test: the faders must not tell which mix is on
+  auto live = [this](int t, double gain) { const auto it = fFaderLive.find(t); return it == fFaderLive.end() ? gain : 2.0 * it->second * it->second; };
+  const double db = mixValue("ms", fSong->masterDb);
+  const double master = live(-1, db <= -60 ? 0 : std::pow(10, db / 20));
+  const int n = (int)fSong->tracks.size();
+  float sum[3] = {0, 0, 0}, last[3] = {-1, -1, -1}, pos[3];
+  int count[3] = {0, 0, 0};
+  for (int t = 0; t < n; ++t) {
+    const song::Track& k = fSong->tracks[(size_t)t];
+    const int i = n <= 3 ? t : t * 3 / n;
+    const float p = faderPos(live(t, mixValue("t:" + k.id + ":vol", k.vol)) * master);
+    sum[i] += p, ++count[i];
+    if (k.id == fFaderLast[i]) last[i] = p;
+  }
+  for (int i = 0; i < 3; ++i) pos[i] = last[i] >= 0 ? last[i] : count[i] ? sum[i] / count[i] : faderPos(master);
+  static_cast<MixerButton*>(fMixerBtn)->faders(pos);
 }
 
 void ArrangeScreen::captureChanged() {

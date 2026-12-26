@@ -89,6 +89,7 @@ void ArrangeScreen::setTool(Tool t) {
   if (fWarpBar) fWarpBar->sync();
   if (fClipBar) fClipBar->sync();
   if (fTimeline) fTimeline->invalidate();
+  mixerFadersSync();
   frameStateChanged();
 }
 

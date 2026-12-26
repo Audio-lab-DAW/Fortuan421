@@ -845,8 +845,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   only while it is needed: Back (the arrow back to the line) while a lane is off because its knob was moved by hand;
   "Auto" always (a lane with a red ring at its end; a red dot and "Writing" while it records); how it writes beside it
   while it records (a pen for Write, a fingertip for Touch, a padlock for Latch).
-- **The Mixer peeks out** (MX3): under the pointer the top edge of the Mixer window comes up 6.5 points from behind the
-  button, inside the island.
+- **The Mixer flows out of its button** and back into it (`ArrangeScreen::toggleMixer`, the keyboard window's `Genie` with its
+  own `Times`: 0.17 s out, 0.16 s in; Ilja, 26 Dec 2026). It replaces the edge that peeked out under the pointer (MX3).
 - **A second row on demand** (SH5, `BarShelf`): a solid tray beside the bar's middle, a child of the window's root (as the
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
   (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes
