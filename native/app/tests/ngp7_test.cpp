@@ -15,6 +15,7 @@
 #include "mixer/mixer.h"
 #include "../engine/mix/np_reference.h"
 #include "arrange/arrange.h"
+#include "lessons/lessons.h"
 #include "core/app_core.h"
 #include "core/ui/live_sign.h"
 #include "core/live_parts.h"

@@ -84,11 +84,14 @@ std::unique_ptr<song::Song> lessonSong() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "lessons-out", only, tut;
+  std::string out = "lessons-out", only, tut, theme;
+  int W = 1440, H = 900;
   bool real = false;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = std::string(",") + argv[++i] + ",";
+    else if (std::string(argv[i]) == "--theme" && i + 1 < argc) theme = argv[++i];
+    else if (std::string(argv[i]) == "--size" && i + 2 < argc) { W = std::atoi(argv[++i]); H = std::atoi(argv[++i]); }
     else if (std::string(argv[i]) == "--tut" && i + 1 < argc) tut = std::string(",") + argv[++i] + ",";  // mouse and look: only these
     else if (std::string(argv[i]) == "--engine") real = true;
   }
@@ -106,8 +109,8 @@ int main(int argc, char** argv) {
 #endif
   TestHost host;
   host.dir = out + "/state";
-  const int W = 1440, H = 900;
   auto app = std::make_unique<AppCore>(host, 0, false);
+  if (!theme.empty()) app->frame().prefs.set("look.theme", frame::Json(theme));
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   double now = 0;
   auto frame = [&](double dt = 1 / 60.0) {
