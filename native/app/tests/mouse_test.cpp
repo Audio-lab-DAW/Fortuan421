@@ -414,6 +414,8 @@ void testPage(Rig& R) {
     return SkPoint{s.x() + r.left(), s.y() + r.top()};
   };
   auto pad = [&] { const SkRect r = R.layer("Mouse: ")->winRect(); return SkPoint{r.centerX(), r.bottom() - 26}; };  // on the picture, on no button of it
+  auto row = [&](int b) { ui::View* v = R.layer("Mouse: "); return middle(v, frame::mouseRow(v, b)); };
+  auto twice = [&](SkPoint a, int button, uint32_t mods = 0) { R.hit(a.x(), a.y(), button, mods); R.hit(a.x(), a.y(), button, mods); };  // the first press shows it, the second opens its tools
   auto text = [&] { return p.text(kSet); };
   auto pull = [&](SkPoint a, SkPoint b) { R.drag(a.x(), a.y(), b.x(), b.y()); R.settle(.1); };
   auto chip = [&](T t) { auto* v = R.layer("Tools to drag"); return middle(v, frame::toolPlate(v, t)); };
@@ -421,30 +423,29 @@ void testPage(Rig& R) {
 
   // press it over the picture, choose
   SkPoint s = pad();
-  R.hit(s.x(), s.y(), 2);
+  twice(s, 2);
   check(R.click("Scissors") && text() == "middle=scissors", "Page: the wheel is pressed over the picture, its tools open there: " + text());
-  R.hit(s.x(), s.y(), 1);
+  twice(s, 1);
   check(R.click("Eraser") && R.A->toolRight == T::Eraser, "Page: a right click there is about the right button");
   R.A->setToolRight(T::Menu);
-  s = spot(3);
+  s = row(3);
   R.hit(s.x(), s.y());
-  check(R.click("Mute") && text() == "middle=scissors;b4=mute", "Page: a click on a button in the picture does the same: " + text());
+  check(R.click("Mute") && text() == "middle=scissors;b4=mute", "Page: a click on a button's row opens its tools at once: " + text());
   // a key held over the mouse
   s = spot(0);
   R.at(PointerEvent::Move, s.x(), s.y(), kPrimary);
   R.shot("page-held");
-  R.hit(s.x(), s.y(), 0, kPrimary);
+  twice(s, 0, kPrimary);
   check(R.click("Marquee") && text() == "middle=scissors;b4=mute;mod+left=marquee", "Page: with Cmd/Ctrl held the left button gets one more: " + text());
   // a modifier clicked on the keyboard
   SkPoint k = middle(keys(), keys()->capOfMod(kAlt));
   R.hit(k.x(), k.y());
-  s = spot(0);
-  R.hit(s.x(), s.y());
+  twice(spot(0), 0);
   check(R.click("Eraser") && text().find("alt+left=eraser") != std::string::npos, "Page: a click on Alt in the picture holds it: " + text());
   R.shot("page-mx");
   R.hit(k.x(), k.y());
 
-  // a button that sends a key, never heard of before: it takes the first free place and its tools open
+  // a button that sends a key, never heard of before: it takes the first free place, and pressed again its tools open
   give(R, "");
   p.set(map, frame::Json(std::string()));
   R.settle();
@@ -453,15 +454,20 @@ void testPage(Rig& R) {
   R.tap(Key::F13);
   R.settle(.1);
   check(p.text(map).find("=key.F13") == 1, "Page: a button that sends F13 finds its place by one press: " + p.text(map));
+  R.tap(Key::F13);
+  R.settle(.1);
   R.shot("page-press");
   check(R.click("Glue") && text() == "key.F13=glue", "Page: and has its tool with one click: " + text());
   // it was another one: say which
   const std::string first = p.text(map).substr(0, 1);
   s = pad();
   R.at(PointerEvent::Move, s.x(), s.y());
+  R.settle(5);
+  R.tap(Key::F13);
+  check(!R.layer("Marquee"), "Page: five seconds later it only shows again");
   R.tap(Key::F13);
   R.settle(.1);
-  R.click("This is another button of my mouse…");
+  R.click(R.layer("It is another one in the picture…") ? "It is another one in the picture…" : "This is another button of my mouse…");
   s = spot(4);
   R.hit(s.x(), s.y());
   check(p.text(map).find("4=key.F13") != std::string::npos && p.text(map).find(first + "=b5") != std::string::npos, "Page: it was another button, the two change places: " + p.text(map));
@@ -471,7 +477,7 @@ void testPage(Rig& R) {
   R.settle();
   int blank = -1;
   for (int b = 0; b < (int)mice::model(shown)->buttons.size(); ++b) if (*mice::model(shown)->buttons[(size_t)b].name && mice::model(shown)->buttons[(size_t)b].code < 0) blank = b;
-  s = spot(blank);
+  s = row(blank);
   R.hit(s.x(), s.y());
   check(R.layer("Now press ") != nullptr, "Page: a button that isn't known yet asks to be pressed");
   R.hit(s.x(), s.y(), 7);
@@ -545,11 +551,11 @@ void testPage(Rig& R) {
   s = pad();
   R.at(PointerEvent::Move, s.x(), s.y());
   R.tap(Key::F14);
+  R.tap(Key::F14);
   R.settle(.1);
   check(R.click("Scissors") && text() == "key.F14=scissors", "Finder: and that one takes a tool: " + text());
   R.hit(s.x(), s.y(), 5);
   check(p.text("mouse.find.12345678").rfind("generic-8", 0) == 0 && p.text("mouse.map.12345678").find("key.F14") != std::string::npos, "Finder: a button that was forgotten is added later: " + p.text("mouse.find.12345678") + " " + p.text("mouse.map.12345678"));
-  R.tap(Key::Escape);
   R.host.plugged = {{0x046d, 0xb034, "MX Master 3S"}};
   R.settle(2.5);
   check(R.layer("Mouse: Logitech MX Master 3") != nullptr, "Finder: the known mouse again is itself again");
@@ -622,6 +628,231 @@ void testPage(Rig& R) {
   p.set("look.theme", frame::Json(std::string("light")));
   R.settle(2.5);
   R.shot("page-light");
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
+  R.settle();
+}
+
+// ============================================================================================ which button is this
+
+void testFinder(Rig& R) {
+  R.fresh();
+  give(R, "middle=lasso;b4=eraser");
+  auto& p = R.app->frame().prefs;
+  p.set("keys.layout", frame::Json(std::string("us")));
+  const std::string map = "mouse.map.e9";
+  p.set(map, frame::Json(std::string()));
+  R.host.plugged = {{0x04f3, 0x026f, "2.4G Wireless mouse"}};
+  R.app->frame().cmds.run("tool.more");
+  R.settle();
+  auto view = [&] { return R.layer("Mouse: "); };
+  auto in = [&](SkRect r) { const float k = view()->winScale(); return SkPoint{view()->winRect().left() + r.centerX() * k, view()->winRect().top() + r.centerY() * k}; };
+  auto row = [&](int b) { return in(frame::mouseRow(view(), b)); };
+  auto button = [&] { int b = -1; frame::mousePill(view(), &b); return b; };
+  auto pill = [&] { return frame::mousePill(view()); };
+  auto log = [&] { ui::View* v = R.layer("Last presses"); return v ? v->describe() : std::string(); };
+  auto open = [&] { return R.layer("Marquee") != nullptr; };  // a list of tools
+  auto shut = [&] { R.tap(Key::Escape); R.settle(.1); };
+  auto down = [&](SkPoint a, int b, uint32_t m = 0) { R.at(PointerEvent::Move, a.x(), a.y(), m); R.app->pointer({PointerEvent::Down, a.x(), a.y(), b, 1, m}); R.frame(); };
+  auto up = [&](SkPoint a, int b, uint32_t m = 0) { R.app->pointer({PointerEvent::Up, a.x(), a.y(), b, 1, m}); R.frame(); };
+  if (!view()) { check(false, "Finder: the E9 is on the page"); return; }
+  const SkRect sq = frame::mouseSquare(view());
+  const SkPoint square = in(sq);
+  auto spot = [&](int b) {
+    const mice::Picture pic(*mice::model("e9"));
+    const SkRect r = view()->winRect();
+    const float side = std::min(176.f, r.width() * 0.29f) + 26;
+    const SkPoint s = pic.spot(SkRect::MakeLTRB(side, 14, r.width() - side, r.height() - 22), b);
+    return SkPoint{s.x() + r.left(), s.y() + r.top()};
+  };
+  const SkPoint picture{view()->winRect().centerX(), view()->winRect().bottom() - 26};
+  check(sq.width() > 120 && sq.height() >= 56 && square.x() > view()->winRect().centerX() && R.layer("Last presses show here.") && !open(), "Finder: a square under the rows on the right, and an empty line of presses");
+  R.at(PointerEvent::Move, 5, 5);
+  R.settle(1);
+  R.shot("finder-rest");
+
+  // the first press shows, the picture and the square both listen
+  for (const SkPoint& at : {square, picture}) {
+    const std::string where = at == square ? " (square)" : " (picture)";
+    down(at, 2);
+    R.settle(3);  // as long as it is held
+    check(button() == 2 && pill() == "Wheel, pressed: Lasso" && !open(), "Finder: the wheel is shown while it is down, and nothing opens: " + pill() + where);
+    if (at == square) R.shot("finder-pressed");
+    up(at, 2);
+    R.settle(1.2);
+    check(button() == 2, "Finder: it stays a moment after it is let go" + where);
+    R.settle(.6);
+    check(button() == -1 && pill().empty(), "Finder: then it goes" + where);
+    R.hit(at.x(), at.y(), 1);
+    check(button() == 1 && pill() == "Right button: Menu" && !open(), "Finder: the right button" + where);
+    down(at, 0);
+    check(button() == 0 && pill() == "Left button: Pointer", "Finder: the left button" + where);
+    up(at, 0);
+    R.settle(.1);
+    check(!open(), "Finder: its first press opens nothing" + where);
+    down(at, 0);
+    up(at, 0);
+    R.settle(.1);
+    check(open(), "Finder: its second press opens its tools" + where);
+    shut();
+    R.settle(5);
+  }
+  check(log() == "Last presses: Left button → Pointer | Left button → Pointer | Right button → Menu | Wheel, pressed → Lasso | Left button → Pointer", "Finder: the line has the last five, the newest first: " + log());
+
+  // the second press of the same button
+  R.hit(square.x(), square.y(), 2);
+  R.settle(3.5);
+  R.hit(square.x(), square.y(), 2);
+  check(open(), "Finder: the wheel once more within four seconds: its tools");
+  R.shot("finder-tools");
+  check(R.click("Glue") && p.text(kSet).find("middle=glue") != std::string::npos && pill() == "Wheel, pressed: Glue", "Finder: and one is chosen there, the name at the button says so: " + p.text(kSet) + ", " + pill());
+  R.settle(5);
+  R.hit(square.x(), square.y(), 2);
+  R.settle(4.2);
+  R.hit(square.x(), square.y(), 2);
+  check(!open() && pill() == "Wheel, pressed: Glue", "Finder: after four seconds it only shows again");
+  R.settle(5);
+  R.hit(square.x(), square.y(), 2);
+  R.hit(square.x(), square.y(), 1);
+  R.hit(square.x(), square.y(), 2);
+  check(!open(), "Finder: with another button in between it begins anew");
+  R.settle(5);
+  R.hit(square.x(), square.y(), 2);
+  R.hit(square.x(), square.y(), 2, kShift);
+  check(!open() && pill() == ui::triggerKeys(kShift) + " + Wheel, pressed", "Finder: with Shift held it is another press, and has no tool: " + pill());
+  R.at(PointerEvent::Move, square.x(), square.y());
+
+  // keys that the mouse sends
+  R.settle(5);
+  R.down(Key::Num3);
+  R.settle(2);
+  check(button() == 6 && pill() == "Button 3" && !open(), "Finder: a thumb key that sends 3 is Button 3, as long as it is down: " + pill());
+  for (int i = 0; i < 3; ++i) R.down(Key::Num3, 0, true);
+  check(!open(), "Finder: a key that repeats is one press");
+  R.up(Key::Num3);
+  R.settle(2);
+  check(button() == -1, "Finder: let go, it goes");
+  R.tap(Key::Num3);
+  check(open(), "Finder: once more, its tools");
+  shut();
+
+  // one the page never heard of
+  R.settle(5);
+  const std::string before = p.text(map);
+  R.tap(Key::F16);
+  R.settle(.1);
+  check(button() == 10 && pill() == "Button 7" && !open() && p.text(map) == "10=key.F16", "Finder: an unknown one is known by one press: " + pill() + ", " + p.text(map));
+  R.shot("finder-learned");
+  R.tap(Key::F16);
+  R.settle(.1);
+  check(open() && R.layer("It is another one in the picture…"), "Finder: and has its tools at the second, with a way to say it is another one");
+  shut();
+  R.settle(5);
+  // presses that no place is left for: named by what they send
+  for (Key k : {Key::F17, Key::F18, Key::F19, Key::F15}) R.tap(k);
+  R.tap(Key::F14);
+  R.settle(.1);
+  check(button() == -1 && pill().find("F14") != std::string::npos && !open(), "Finder: more buttons than the picture has: " + pill());
+  p.set(map, frame::Json(std::string()));
+  R.settle(5);
+
+  // rows and dragging
+  const std::string line = log();
+  SkPoint a = row(2);
+  R.at(PointerEvent::Move, a.x(), a.y());
+  R.shot("finder-hover");
+  R.hit(a.x(), a.y());
+  check(open() && log() == line && button() == -1, "Finder: a click on a row opens its tools at once and is no press");
+  shut();
+  auto* tray = R.layer("Tools to drag");
+  SkRect plate = frame::toolPlate(tray, T::Scissors);
+  plate.offset(tray->winRect().left(), tray->winRect().top());
+  a = spot(1 + 2);
+  R.drag(plate.centerX(), plate.centerY(), a.x(), a.y());
+  R.settle(.1);
+  check(p.text(kSet).find("key.0=scissors") != std::string::npos && log() == line && button() == -1, "Finder: a tool dropped on the picture lands, and is no press: " + p.text(kSet));
+  const SkPoint b = spot(4);
+  R.press(a.x(), a.y());
+  check(button() == 0, "Finder: pressed on a button with a tool it is the left button");
+  for (int i = 1; i <= 6; ++i) R.at(PointerEvent::Move, a.x() + (b.x() - a.x()) * (float)i / 6, a.y() + (b.y() - a.y()) * (float)i / 6);
+  check(button() == -1, "Finder: until it pulls the tool off");
+  R.at(PointerEvent::Up, b.x(), b.y());
+  R.settle(.1);
+  check(p.text(kSet).find("key.1=scissors") != std::string::npos && log() == line && !open(), "Finder: that moved the tool and was no press: " + p.text(kSet));
+
+  // keys lost while a button is down
+  R.at(PointerEvent::Move, square.x(), square.y());
+  R.down(Key::Num5);
+  R.app->keysLost();
+  R.settle(2);
+  check(button() == -1, "Finder: a button whose release never comes doesn't stay lit");
+
+  // nothing is painted while nothing changes, and a press paints its own part only
+  R.settle(5);
+  uint64_t drawn = R.app->ui().stats().framesDrawn;
+  R.settle(1.5);
+  check(R.app->ui().stats().framesDrawn == drawn, "Finder: nothing is painted while nothing changes: " + std::to_string(R.app->ui().stats().framesDrawn - drawn));
+  down(square, 2);
+  R.settle(.3);
+  drawn = R.app->ui().stats().framesDrawn;
+  R.settle(2);
+  check(R.app->ui().stats().framesDrawn == drawn, "Finder: nor while a button is held: " + std::to_string(R.app->ui().stats().framesDrawn - drawn));
+  up(square, 2);
+  R.settle(2);
+  check(R.app->ui().stats().framesDrawn - drawn < 20, "Finder: one short fade at its end: " + std::to_string(R.app->ui().stats().framesDrawn - drawn));
+  // five long ones in the line
+  for (int k : {1, 2, 0, 2, 100 + (int)Key::Num1}) R.hit(square.x(), square.y(), k);
+  R.shot("finder-presses");
+  R.settle(5);
+
+  // on every mouse there is room for the square, beside no row; and the longest name stays in the picture
+  { std::string bad;
+    R.host.plugged = {{0x1234, 0x5679, "USB Optical Mouse"}};
+    p.set("mouse.find.12345679", frame::Json(std::string("e9")));
+    R.settle(2.5);
+    for (const mice::Model& m : mice::models()) {
+      p.set("mouse.find.12345679", frame::Json(std::string(m.id)));
+      R.settle(.1);
+      ui::View* v = view();
+      const SkRect q = frame::mouseSquare(v);
+      bool ok = q.width() > 120 && q.height() >= 55.5f && v->bounds().height() <= 310 && q.bottom() <= v->bounds().height();
+      for (int i = 0; i < (int)m.buttons.size(); ++i) {
+        const SkRect a1 = frame::mouseRow(v, i);
+        ok = ok && !SkRect::Intersects(a1, q);
+        for (int k = 0; k < i; ++k) ok = ok && !SkRect::Intersects(a1, frame::mouseRow(v, k));
+      }
+      if (!ok) bad += std::string(" ") + m.id;
+    }
+    check(bad.empty(), "Finder: every mouse has the square under its rows, over none of them" + bad);
+    for (const char* id : {"naga", "naga-left", "generic-3", "generic-8", "mx-master-4"}) {
+      p.set("mouse.find.12345679", frame::Json(std::string(id)));
+      R.settle(.2);
+      const SkPoint q = in(frame::mouseSquare(view()));
+      R.hit(q.x(), q.y(), 1);
+      R.shot(std::string("finder-") + id);
+      R.settle(2);
+    } }
+
+  // the light theme, and small and big
+  R.host.plugged = {{0x04f3, 0x026f, "2.4G Wireless mouse"}};
+  p.set("look.theme", frame::Json(std::string("light")));
+  R.settle(2.5);
+  R.hit(square.x(), square.y(), 2);
+  R.shot("finder-light");
+  p.set("look.theme", frame::Json(std::string("dark")));
+  for (double z : {0.5, 0.75, 1.5, 2.0}) {
+    p.set("look.zoom", frame::Json(z));
+    R.settle(5);
+    const SkPoint q = in(frame::mouseSquare(view()));
+    const float k = R.app->ui().zoom();
+    R.settle(.1);
+    R.hit(q.x() * k, q.y() * k, 2);
+    check(pill() == "Wheel, pressed: Glue", "Finder: at " + std::to_string((int)(z * 100)) + " %");
+    R.shot("finder-size-" + std::to_string((int)(z * 100)));
+  }
+  p.reset("look.zoom");
+  p.reset("look.theme");
+  give(R, "");
+  R.settle(.3);
   for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
   R.settle();
 }
@@ -1262,7 +1493,7 @@ void testMove(const std::string& dir) {
 
 int main(int argc, char** argv) {
   gOut = "mouse-out";
-  std::string only;  // --only matrix
+  std::string only;  // --only matrix, --only page
   for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--only") only = argv[i + 1];
   for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--out" && i + 1 < argc) gOut = argv[++i];
   std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -1277,12 +1508,14 @@ int main(int argc, char** argv) {
   {
     Rig R(gOut + "/app");
     if (only == "matrix" || only == "inclip") { testMatrix(R, only == "inclip"); std::printf("%s\n", gFails ? "FAILED" : "PASS"); return gFails ? 1 : 0; }
+    if (only == "page") { testFinder(R); testPage(R); std::printf("%s\n", gFails ? "FAILED" : "PASS"); return gFails ? 1 : 0; }
     testTracks(R);
     testBar(R);
     testNotes(R);
     testHold(R);
     testFade(R);
     testLists(R);
+    testFinder(R);
     testPage(R);
     testMatrix(R);
   }

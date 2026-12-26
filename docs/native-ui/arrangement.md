@@ -988,13 +988,29 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
   keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
   press where the pointer's view says `keyIsButton`, unless a window or menu over that view is open. Everywhere else it stays a key.
 - **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, a row of tools,
-  their keyboard. The pictures are pads: with the pointer over one, any button of the real mouse or any key opens its tools right there.
-  A tool can also be dragged from the row onto a button, a letter (a hold key) or a modifier (that key and a click);
+  their keyboard. The pictures are pads: with the pointer over the keyboard any key opens its tools right there; the mouse first says which
+  button it is (next point). A tool can also be dragged from the row onto a button, a letter (a hold key) or a modifier (that key and a click);
   dragged from one button to another it moves, dropped beside everything it is gone. A key held, or clicked in the picture, shows the mouse
   with that key. A press that no button of the picture sends takes the next free one (`mouse.map.<model or number>`), and its menu can say
   that it was another one.
   Beside every mouse Left button, Wheel pressed and Right button stand together and first, on the side away from the thumb's buttons
   (Ilja, 26 Dec 2026); the others follow in the order they lie on the mouse (`MouseView::place`).
+- **Which button is this** (Ilja, 26 Dec 2026, his picks FD3 RD2 AF3 UN2 NM1 LS2 on a working drawing). With the pointer over the mouse **or**
+  over the square beside it ("Rest the pointer here / and press any button"), a press lights the button, its line and its row in the
+  accent, and a pill with its name (and ": tool") stands at the button, as long as it is held and 1.4 s longer; then one fade of 0.2 s.
+  - The first press only shows. The same button with the same keys held, pressed again within 4 s of being let go, opens its tools; another
+    one in between begins anew. A click on a row opens its tools at once, as before.
+  - Every way a press arrives counts: buttons, keys that the mouse sends, with Shift, Alt, Cmd or Ctrl held too. A left click anywhere on the
+    picture is the left button, also over another button of the drawing: the page says what was pressed, not what the pointer is on. It
+    counts when it comes up, so a tool can still be pulled off the button under it, and that is no press.
+  - A row whose button was never heard is fainter and says "press it once". A press that no button of the picture sends takes the next of
+    these (the menu at its second press can say that it is another one).
+  - One line under the mouse holds the last five presses, the newest first, each with the tool it had then (`PressLine`). It is never saved.
+  - The square stands under the rows on the right; with more than five there, on the side with fewer rows. `place` keeps room for it, so
+    every drawing has it without being higher (checked for all of them in the test). The row of tools is a little tighter since then and
+    fits one line at the usual size, so the keyboard stands where it stood.
+  - While the finder of an unknown mouse asks, the presses show too, without tools. The keyboard's picture is as before: its keys have
+    their letters on them, nobody has to find them.
 - **Which mouse** (`mouseNow`). `Host::mice()` says what is plugged in; `mice::modelOf` finds the drawing by USB or Bluetooth number, then by
   name; a trackpad comes last. A Logitech receiver is asked which mouse is its own (`platform/logi_receiver.{h,cpp}`, HID++, only questions,
   on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain
