@@ -787,11 +787,15 @@ void sketchChecks(const std::string&) {
   for (int i = 0; i < 30; ++i) got.insert(idAt(dressSong(song({inst("t" + std::to_string(i * 7919), "pno")})), 0));
   check(got.size() >= 8, "one piano in thirty songs: " + std::to_string(got.size()) + " drawings");
 
+  const Value bare = dressSong(song({audio("x", "Audio 1"), audio("y", "Audio 2"), audio("z", "Audio 3")}));
+  check(!idAt(bare, 0).empty() && !idAt(bare, 1).empty() && !idAt(bare, 2).empty() && idAt(bare, 0) != idAt(bare, 1) && idAt(bare, 1) != idAt(bare, 2) && idAt(bare, 0) != idAt(bare, 2),
+        "a new song of empty audio tracks: a drawing each, " + idAt(bare, 0) + ", " + idAt(bare, 1) + ", " + idAt(bare, 2));
+
   fm::Store st;
   st.load(dressSong(song({inst("a", "pno"), inst("b", "drums"), audio("c", "Audio 3"), audio("d", "Vocals")})));
   st.prepare([&](fm::Tx& tx) { dressSong(tx, st.root()); });
   const std::string a = idAt(st.root(), 0), b = idAt(st.root(), 1), d = idAt(st.root(), 3);
-  check(!a.empty() && !b.empty() && a != b && idAt(st.root(), 2).empty() && !d.empty(), "an empty track waits, one named Vocals has its drawing: " + a + ", " + b + ", " + d);
+  check(!a.empty() && !b.empty() && a != b && !idAt(st.root(), 2).empty() && idAt(st.root(), 2) != a && !d.empty(), "an empty track has a drawing like any other, one named Vocals one that fits: " + a + ", " + b + ", " + d);
   auto edit = [&](const fm::Path& p, Value v) { fm::Tx t = st.begin("edit"); t.set(p, std::move(v)); t.commit(); };
   for (auto& L : std::vector<std::vector<Value>>{{fx("reverb")}, {fx("reverb"), fx("delay"), fx("crush")}, {fx("crush")}, {}}) {
     edit(trackPath(0, "fx"), fm::makeArr(std::vector<Value>(L)));
@@ -799,10 +803,10 @@ void sketchChecks(const std::string&) {
   }
   edit(trackPath(1, "name"), S("Other"));
   check(idAt(st.root(), 0) == a && idAt(st.root(), 1) == b, "effects come and go, the drawings stay");
-  edit(trackPath(2, "fx"), fm::makeArr({fx("delay")}));
   const std::string c = idAt(st.root(), 2);
+  edit(trackPath(2, "fx"), fm::makeArr({fx("delay")}));
   edit(trackPath(2, "fx"), fm::makeArr({fx("reverb"), fx("delay")}));
-  check(!c.empty() && idAt(st.root(), 2) == c, "an audio track gets one with its first effect and keeps it: " + c);
+  check(!c.empty() && idAt(st.root(), 2) == c, "an empty track keeps its drawing with its first effects: " + c);
   edit(trackPath(1, "inst"), obj({{"preset", S("pad")}}));
   check(trackSketch(st.root().get("tracks").at(1)) && sketchFit(*trackSketch(st.root().get("tracks").at(1)), st.root().get("tracks").at(1)) > 0, "another instrument: one that fits it, " + idAt(st.root(), 1));
   st.undo();
