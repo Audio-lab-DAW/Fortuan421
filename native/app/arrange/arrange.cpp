@@ -2147,6 +2147,7 @@ void ArrTimeline::rowGround(SkCanvas* c, const Theme& th, int i, float y, float 
   if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(th.flat ? mix(th.trackCol(S->tracks[i].color), th.lkLane, 0.10f) : mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
   else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
   if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+  if (th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(pageC(0xffffffff), 0.035f)));  // a light band behind the selected track's clips
 }
 void ArrTimeline::groupBars(SkCanvas* c, const Theme& th, int i, float y, float h, double b0, double b1) {
   const song::Song* S = fS->fSong.get();
