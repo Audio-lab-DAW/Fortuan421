@@ -120,9 +120,10 @@ void AppFrame::begin() {
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
-  updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
-  updater.setOlderFeed("https://github.com/Audio-lab-DAW/Fortuan421/releases/download/older-versions/older-versions.json");
-  updater.setOrigin("https://github.com/Audio-lab-DAW/");
+  updater.setFeeds({"https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/fortuan-native-manifest.json",
+                    "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});  // and the name before the rename
+  updater.setOlderFeed("https://github.com/Fortuan-Audio/Fortuan/releases/download/older-versions/older-versions.json");
+  updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/");  // the account before and after its rename
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
     if (saidLater(v)) return;
@@ -477,8 +478,8 @@ void AppFrame::registerCommands() {
     });
   C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
   C("help.report", "Report a problem or a wrong answer", "Help", [this] {
-      fHost.setClipboardText("https://github.com/Audio-lab-DAW/Fortuan421/issues");
-      notices.post("Address copied: github.com/Audio-lab-DAW/Fortuan421/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
+      fHost.setClipboardText("https://github.com/Fortuan-Audio/Fortuan/issues");
+      notices.post("Address copied: github.com/Fortuan-Audio/Fortuan/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
     }, Key::Unknown, 0, "bug issue feedback assistant ai inappropriate support");
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] { openKeySettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); },
     Key::Unknown, 0, "keys key sheet hotkeys change key set daw keyboard");

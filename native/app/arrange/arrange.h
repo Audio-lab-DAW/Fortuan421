@@ -709,6 +709,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void moveSide(int track, bool right, double at, int phase);
   bool splitPan(int track, bool on);
   bool setSplit(const std::vector<song::Song::SplitAt>& to, const char* label);
+  // How wide a track sounds, by hand: its left and right channel stand w (0..1) to both sides of mid. As wide as the place
+  // allows = one plain pan again. phase 0 begins, 1 goes on, 2 ends it: one undo step
+  void moveWidth(int track, double mid, double w, int phase);
   void panMenu(int track, SkPoint at);
   std::vector<MenuItem> panItems(int track);
   // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).

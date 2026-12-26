@@ -80,7 +80,7 @@ bool parseThemeCode(const std::string& text, ThemeCode& out) {
     if (text[i++] != '.') return false;
   }
   if (n < 5) return false;
-  const int lo[6] = {0, 0, -100, 0, 0, 0}, hi[6] = {100, 100, 100, 100, 360, 3};
+  const int lo[6] = {0, 0, -100, 0, 0, 0}, hi[6] = {100, 100, 100, 100, 360, 4};
   for (int k = 0; k < 6; ++k) if (v[k] < lo[k] || v[k] > hi[k]) return false;
   out = {v[0], v[1], v[2], v[3], v[4], v[5]};
   return true;
@@ -237,6 +237,11 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   t.lkRadius = 1;
   t.lkHead = light ? -0.3f : -0.38f;
   t.lkDarkInk = light;
+  if (code.x == kGroundVivid) {  // the clips stand out: nearly their full colour, with a title bar only a little darker
+    t.lkClipA = light ? 0.72f : 0.66f;
+    t.lkHead = -0.1f;
+    t.lkRadius = 2;
+  }
 
   // the track colours: at 100 the song's own, below 70 all in one band of lightness and strength, between the two on the way
   if (code.k < 100) {
@@ -263,10 +268,11 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
 // ---- the saved themes
 
 const std::vector<SavedTheme>& builtInThemes() {
-  // Four with a practical reason; the colours of the big programs people come from; the colours of the themes
+  // Five with a practical reason; the colours of the big programs people come from; the colours of the themes
   // Fortuan had before 1.853 (their ids are the old ones, so a saved choice stays). A new line here is a new theme.
   static const std::vector<SavedTheme> v = {
       {"dark", "Dark", 0, "FT-22.50.0.100.262"},
+      {"bright-dark", "Bright dark", 0, "FT-30.90.-6.100.262.4"},
       {"light", "Light", 0, "FT-100.50.0.62.262"},
       {"contrast", "High contrast", 0, "FT-6.100.0.100.262"},
       {"stage", "Stage", 0, "FT-0.32.0.52.262"},

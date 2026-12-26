@@ -92,10 +92,10 @@ inline void mixerCompareChecks(MixRig& R) {
 
   // ------------------------------------------------------------------------------------------ the pill
   {
-    check(M->historyButton() && M->mixButton(0) && M->mixButton(1) && M->compareButton() && M->refButton(), "the pill has History, A, B, the compare arrow and Ref");
-    const SkRect h = M->historyButton()->winRect(), a = M->mixButton(0)->winRect(), b = M->mixButton(1)->winRect(), c = M->compareButton()->winRect(), r = M->refButton()->winRect();
+    check(M->showButton() && M->mixButton(0) && M->mixButton(1) && M->compareButton() && M->refButton(), "the title has Show, A, B, the compare arrow and Ref");
+    const SkRect h = M->showButton()->winRect(), a = M->mixButton(0)->winRect(), b = M->mixButton(1)->winRect(), c = M->compareButton()->winRect(), r = M->refButton()->winRect();
     check(!h.isEmpty() && h.right() <= a.left() + 0.5f && a.right() <= b.left() + 0.5f && b.right() <= c.left() + 0.5f && c.right() <= r.left() + 0.5f,
-          "in the order history, A, B, arrow, Ref (" + num(h.left()) + ", " + num(a.left()) + ", " + num(b.left()) + ", " + num(c.left()) + ", " + num(r.left()) + ")");
+          "in the order Show, A, B, arrow, Ref (" + num(h.left()) + ", " + num(a.left()) + ", " + num(b.left()) + ", " + num(c.left()) + ", " + num(r.left()) + ")");
     check(std::fabs(c.width() - c.height()) < 4.5f && c.width() < 24, "the compare arrow is a small square (" + num(c.width()) + " x " + num(c.height()) + ")");
   }
 
@@ -480,10 +480,11 @@ inline void mixerCompareChecks(MixRig& R) {
     const size_t all = M->history().size();
     const double panNow = S->tracks[2].pan;
     // the window: newest first, a click on a line goes back to it
-    tapView(M->historyButton());
+    tapView(M->showButton());
+    tapView(find(app.ui().topLayer(), "History\xE2\x80\xA6"));
     R.settle(0.2);
     ui::View* pop = app.ui().topLayer();
-    check(pop && pop->describe() == "Mixer history" && find(pop, last()), "the History button opens the list, the newest line in it");
+    check(pop && pop->describe() == "Mixer history" && find(pop, last()), "History in the Show menu opens the list, the newest line in it");
     R.shot("mixer-history");
     ui::View* row = pop ? find(pop, M->history()[(size_t)top - 2].text) : nullptr;
     check(row != nullptr, "the line from before the mute is in the list");
@@ -507,7 +508,8 @@ inline void mixerCompareChecks(MixRig& R) {
         Other() : Box(Box::Panel, 10, true) { width(120).height(40); }
         void* same = nullptr;  // as large as the list, so that it gets its place
       };
-      tapView(M->historyButton());
+      tapView(M->showButton());
+    tapView(find(app.ui().topLayer(), "History\xE2\x80\xA6"));
       ui::View* list = app.ui().topLayer();
       closeAll();
       std::vector<ui::View*> open;

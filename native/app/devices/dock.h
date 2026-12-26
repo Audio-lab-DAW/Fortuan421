@@ -28,6 +28,7 @@ class BrowserWindow;
 class BrowserSide;
 class QuickAdd;
 class DiceWindow;
+class SketchPicker;
 class DevicesDock : public ui::View {
  public:
   DevicesDock();
@@ -92,6 +93,12 @@ class DevicesDock : public ui::View {
   void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "side 312"
   std::function<void(const std::string&)> saveBrowserPlace;
   // The quick add window (his pick BR7; devices/quick_add.h): a small search at the pointer. note, before, plug: as insertAt
+  // the drawing of "+ Add effect": the window to choose one (sketch_picker.h), the hidden ones as the settings keep them
+  void pickSketch(SkPoint at);
+  SketchPicker* sketchWindow() const;
+  void setHiddenSketches(const std::string& ids);
+  std::function<void(const std::string& ids)> saveHiddenSketches;
+  std::function<void(fm::Value sk)> setMasterSketch;
   void quickAdd(SkPoint at, bool note = false, const std::string& before = "", bool plug = false);
   // an instrument for this track, or for a new one (`made` as in chooseInstrument)
   void quickInstrument(SkPoint at, std::function<void(const DeviceDef&, const fm::Value& inst)> made);
@@ -444,6 +451,9 @@ class DevicesDock : public ui::View {
   float fSideW = kSideW, fSideH = 600;
   void sideSaved();
   ui::View* fQuick = nullptr;
+  ui::View* fSketchPick = nullptr;
+  void syncSketch();
+  void setSketch(const std::string& id);  // on the shown track; "" = one that fits is chosen for it
   int fQuickNo = 0;
   void openQuick(std::unique_ptr<QuickAdd> q, SkPoint at);
   std::string beforeAt(float x) const;

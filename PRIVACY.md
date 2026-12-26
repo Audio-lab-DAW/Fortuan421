@@ -22,4 +22,4 @@ The services' own policies: [GitHub](https://docs.github.com/en/site-policy/priv
 [Hugging Face](https://huggingface.co/privacy), [Anthropic](https://www.anthropic.com/legal/privacy), [Google](https://policies.google.com/privacy),
 [Groq](https://groq.com/privacy-policy), [OpenRouter](https://openrouter.ai/privacy), [OpenAI](https://openai.com/policies/privacy-policy).
 
-Questions: open an [issue](https://github.com/Audio-lab-DAW/Fortuan421/issues).
+Questions: open an [issue](https://github.com/Fortuan-Audio/Fortuan/issues).

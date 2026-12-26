@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
   if (net) {  // the real network layer against the page the app downloads from (it answers with a redirect)
     auto http = fn::ai::makePlatformHttp();
     if (!http) { std::printf("no network layer on this platform\nPASS\n"); return 0; }
-    const std::string url = "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/cortex-models/cortex-models.json", file = U(out / "net.json");
+    const std::string url = "https://github.com/Fortuan-Audio/Fortuan/releases/download/cortex-models/cortex-models.json", file = U(out / "net.json");
     bool same = false;
     std::string why;
     for (int i = 0; i < 3 && !same; ++i) {

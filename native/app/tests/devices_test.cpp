@@ -49,6 +49,7 @@ namespace fs = std::filesystem;
 using namespace fn;
 using namespace fn::dev;
 using fn::ui::View;
+void sketchChecks(const std::string& out);
 
 namespace {
 int gFails = 0, gChecks = 0;
@@ -749,6 +750,92 @@ static void cornersClear() {
   check(bad.empty(), "the numbers in the corner cover no control in any tab" + bad);
 }
 
+// which drawing a track gets (add_sketch.h): it fits, it varies, it stays
+void sketchChecks(const std::string&) {
+  using fm::Value;
+  auto K = [](const char* k) { return fm::key(k); };
+  auto obj = [&](std::vector<std::pair<const char*, Value>> kv) { Value o = fm::emptyObj(); for (auto& [k, v] : kv) o = fm::objWith(o, K(k), v); return o; };
+  auto S = [](const std::string& s) { return Value::str(s); };
+  auto fx = [&](const std::string& type) { return obj({{"id", S("fx" + type)}, {"type", S(type)}}); };
+  auto inst = [&](const std::string& id, const std::string& type) { return obj({{"id", S(id)}, {"kind", S("inst")}, {"name", S(id)}, {"inst", obj({{"preset", S(type)}})}, {"fx", fm::makeArr({})}}); };
+  auto audio = [&](const std::string& id, const std::string& name) { return obj({{"id", S(id)}, {"kind", S("audio")}, {"name", S(name)}, {"fx", fm::makeArr({})}}); };
+  auto song = [&](std::vector<Value> t) { return obj({{"tracks", fm::makeArr(std::move(t))}}); };
+  auto idAt = [](const Value& s, size_t i) { const Sketch* k = trackSketch(s.get("tracks").at(i)); return std::string(k ? k->id : ""); };
+  auto trackPath = [&](size_t i, const char* k) { return fm::Path{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key(k))}; };
+  hiddenSketches.clear();
+  size_t least = 999;
+  std::string which;
+  for (bool in : {true, false})
+    for (auto& d : in ? Catalog::get().instruments() : Catalog::get().effects()) {
+      const Value t = in ? inst("a", d.type) : fm::objWith(audio("a", "x"), K("fx"), fm::makeArr({fx(d.type)}));
+      size_t n = 0;
+      for (auto& k : allSketches()) n += sketchFit(k, t) > 0;
+      if (n < least) least = n, which = d.type;
+    }
+  check(least >= 10, "every device has at least 10 drawings that fit: " + std::to_string(least) + " (" + which + ")");
+  std::vector<Value> P;
+  for (int i = 0; i < 12; ++i) P.push_back(inst("p" + std::to_string(i), "pno"));
+  const Value pianos = dressSong(song(P));
+  std::set<std::string> got;
+  std::string list;
+  bool fit = true;
+  for (size_t i = 0; i < 12; ++i) got.insert(idAt(pianos, i)), list += idAt(pianos, i) + " ", fit &= sketchFit(*trackSketch(pianos.get("tracks").at(i)), P[i]) > 0;
+  check(got.size() == 12 && fit, "twelve pianos, twelve drawings that all fit: " + list);
+  check(idAt(dressSong(song(P)), 5) == idAt(pianos, 5), "the same song gets the same ones every time");
+  // different songs: a first piano is not always the same picture
+  got.clear();
+  for (int i = 0; i < 30; ++i) got.insert(idAt(dressSong(song({inst("t" + std::to_string(i * 7919), "pno")})), 0));
+  check(got.size() >= 8, "one piano in thirty songs: " + std::to_string(got.size()) + " drawings");
+
+  fm::Store st;
+  st.load(dressSong(song({inst("a", "pno"), inst("b", "drums"), audio("c", "Audio 3"), audio("d", "Vocals")})));
+  st.prepare([&](fm::Tx& tx) { dressSong(tx, st.root()); });
+  const std::string a = idAt(st.root(), 0), b = idAt(st.root(), 1), d = idAt(st.root(), 3);
+  check(!a.empty() && !b.empty() && a != b && idAt(st.root(), 2).empty() && !d.empty(), "an empty track waits, one named Vocals has its drawing: " + a + ", " + b + ", " + d);
+  auto edit = [&](const fm::Path& p, Value v) { fm::Tx t = st.begin("edit"); t.set(p, std::move(v)); t.commit(); };
+  for (auto& L : std::vector<std::vector<Value>>{{fx("reverb")}, {fx("reverb"), fx("delay"), fx("crush")}, {fx("crush")}, {}}) {
+    edit(trackPath(0, "fx"), fm::makeArr(std::vector<Value>(L)));
+    edit(trackPath(1, "fx"), fm::makeArr(std::vector<Value>(L)));
+  }
+  edit(trackPath(1, "name"), S("Other"));
+  check(idAt(st.root(), 0) == a && idAt(st.root(), 1) == b, "effects come and go, the drawings stay");
+  edit(trackPath(2, "fx"), fm::makeArr({fx("delay")}));
+  const std::string c = idAt(st.root(), 2);
+  edit(trackPath(2, "fx"), fm::makeArr({fx("reverb"), fx("delay")}));
+  check(!c.empty() && idAt(st.root(), 2) == c, "an audio track gets one with its first effect and keeps it: " + c);
+  edit(trackPath(1, "inst"), obj({{"preset", S("pad")}}));
+  check(trackSketch(st.root().get("tracks").at(1)) && sketchFit(*trackSketch(st.root().get("tracks").at(1)), st.root().get("tracks").at(1)) > 0, "another instrument: one that fits it, " + idAt(st.root(), 1));
+  st.undo();
+  check(idAt(st.root(), 1) == b, "undo brings the drawing back, too");
+  {  // a copy of a track
+    fm::Tx t = st.begin("copy");
+    t.insert({fm::Seg::key(K("tracks"))}, 1, fm::objWith(st.root().get("tracks").at(0), K("id"), S("a2")));
+    t.commit();
+  }
+  check(idAt(st.root(), 0) == a && !idAt(st.root(), 1).empty() && idAt(st.root(), 1) != a, "a copy of a track gets a variation: " + idAt(st.root(), 1));
+  // chosen by hand
+  const std::string own = allSketches().back().id;
+  auto put = [&](size_t i, const std::string& id) { fm::Tx t = st.begin("own"); t.set({fm::Seg::key(K("tracks")), fm::Seg::idx((uint32_t)i)}, withSketch(st.root().get("tracks").at(i), id)); t.commit(); };
+  put(0, own);
+  edit(trackPath(0, "inst"), obj({{"preset", S("drums")}}));
+  check(idAt(st.root(), 0) == own, "one chosen by hand stays, also with another instrument");
+  put(0, "");
+  check(!idAt(st.root(), 0).empty(), "Choose for me: one that fits again, " + idAt(st.root(), 0));
+  // hidden ones
+  for (auto& k : allSketches()) if (std::string_view(k.tags).find_first_of("Kk") != std::string_view::npos) hiddenSketches.insert(k.id);
+  const Value some = dressSong(song(P));
+  bool clean = true;
+  for (size_t i = 0; i < 12; ++i) clean &= !hiddenSketches.count(idAt(some, i)) && !idAt(some, i).empty();
+  check(clean, "hidden drawings are never given to a track");
+  hiddenSketches = {a};
+  check(sketchOf(pianos.get("tracks"), 0) != nullptr, "a track always shows one");
+  for (size_t i = 0; i < 12; ++i) { hiddenSketches = {idAt(pianos, i)}; const Sketch* k = sketchOf(pianos.get("tracks"), i); clean &= k && k->id != idAt(pianos, i); }
+  check(clean, "hiding the one a track has gives it another");
+  hiddenSketches.clear();
+  const Value M = tracksAndMaster(st.root());
+  check(sketchOf(M, M.size() - 1) != nullptr, "the Master has its own");
+}
+
 #include "sound_dials_checks.h"
 
 int main(int argc, char** argv) {
@@ -842,16 +929,20 @@ int main(int argc, char** argv) {
     }
   }
   {  // the "+ Add effect" strip (Ilja, 25 Dec 2026): slim, one button, a drawing that is never pulled and has nothing on it
-    int off = 0, big = 0, high = 0;
-    for (float room = 20; room < 190; room += 7) {
-      const SkRect b = addSketch(room).getBounds();
-      off += std::fabs(b.centerX()) > 0.5f || b.width() > 2 * kSketchHalf || b.width() < 1.4f * kSketchHalf;
-      big += b.height() > room + 0.1f || b.fBottom > 0.1f;
-      const float waves = b.height() / 15;
-      high += std::fabs(waves - std::round(waves)) > 0.01f;
+    int off = 0, empty = 0, twice = 0;
+    std::set<std::string> ids;
+    for (auto& k : allSketches()) {
+      const SkPath line = k.stroked(), fill = k.filled();
+      SkRect b = line.computeTightBounds();
+      if (!fill.isEmpty()) b.join(fill.computeTightBounds());
+      empty += line.isEmpty() && fill.isEmpty();
+      if (b.fLeft < -12.5f || b.fRight > 12.5f || b.fTop < -1.5f || b.fBottom > kSketchHigh + 2 || b.height() < 40) { ++off; std::printf("  %s: %.1f %.1f %.1f %.1f\n", k.id, b.fLeft, b.fTop, b.fRight, b.fBottom); }
+      twice += !ids.insert(k.id).second;
+      bool g = false;
+      for (auto& [c, n] : sketchGroups()) g |= c == k.group;
+      off += !g || !*k.tags || !*k.about;
     }
-    check(!off && !big, "add effect drawing: in the middle, within its room");
-    check(!high, "add effect drawing: more room gives more waves, never longer ones");
+    check(allSketches().size() == 80 && !off && !empty && !twice, "add effect drawings: 80, each whole in its box, in a group, with its sounds");
     Rig r(300, 246);
     r.root->row().gap(16).padding(16);
     int browsed = 0, plugs = 0;
@@ -860,6 +951,9 @@ int main(int argc, char** argv) {
     host.insertAt = [&](bool, const std::string&, bool) { ++plugs; };
     host.plugEffects = [] { return true; };
     AddSlot* a = r.root->add<AddSlot>(&host);
+    r.settle();
+    check(a->drawing().isEmpty(), "add effect strip: plain without a drawing");
+    a->setSketch(findSketch(allSketches()[0].id));
     r.settle();
     const SkRect whole = a->drawing();
     check(a->bounds().width() == 36 && a->bounds().makeInset(6, 9).contains(whole), "add effect strip: 36 points wide, its drawing has room at the sides");
@@ -889,6 +983,7 @@ int main(int argc, char** argv) {
     r.win.invalidateAll();
     r.settle();
   }
+  sketchChecks(out);
   // formats
   ParamDef q{"t", "Time", "s", 0.02, 2, 0.25};
   check(q.format(0.25) == "250 ms" && q.format(1.5) == "1.50 s", "seconds format (" + q.format(0.25) + ", " + q.format(1.5) + ")");

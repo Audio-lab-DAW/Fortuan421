@@ -1,18 +1,85 @@
-# Fortuan 4:2:1
+![Fortuan](docs/store/0-logo-wall.jpg)
 
-A digital audio workstation for Mac and Windows, written in C++: the UI is drawn with Skia, the sound engine is 421Thalamus.
+# Fortuan (alpha)
 
-## What it does
-- Arrange, record and mix audio and MIDI tracks, with a clip launcher, a piano roll, automation on every parameter, time stretching and pitch editing.
-- Comes with its own instruments and effects (each has a page in [docs/manual](docs/manual/index.md)) and hosts VST3 and CLAP plug-ins, with ARA.
-- Works with MIDI controllers, among them the Ableton Push 1.
-- Splits songs into stems and checks a mix on your own computer. An AI assistant is optional and uses the service you choose.
+**Fortuan is an open source DAW, now in alpha.** Record, make beats and melodies, mix your song and play it live. Free for Windows and Mac, written in C++: the UI is drawn with Skia, the sound engine is 421Thalamus.
+
+```
+( /\/\/\~~~ ) |
+F O R T U A N   -   A L P H A
+```
+
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB)** · [Releases for Windows and Mac](https://github.com/Fortuan-Audio/Fortuan/releases/latest) · [Manual](docs/manual/index.md)
+
+## Features
+
+**Arrange and record**
+- Audio and MIDI tracks
+- Marquee: stretch, tilt or bend many tracks at once
+- Advanced automation with ready shapes
+- Time stretching and pitch editing
+- Piano roll with quantize and swing
+
+**Sound**
+- 49 built-in instruments
+- 100 built-in effects and MIDI tools
+- Modulators that move any dial
+- Your own VST3 and CLAP plug-ins, with ARA
+
+**Mix**
+- A Mixer you set up your own way
+- Mix in 3D: place every sound in a room around you
+- Mix check
+- Split a song into vocals, drums and more, on your computer
+
+**Play live**
+- Launch clips live
+- Ableton Push 1 with 30 short lessons
+- Chord memory
+- MIDI and MPE controllers
+- Stream Deck and Loupedeck support
+
+**Make it yours**
+- Shortcuts from nine other DAWs
+- A tool on every mouse button
+- Themes
+
+**Free and private**
+- No account, no ads, no tracking
+- Your songs stay on your computer
+- Open source (GNU GPL, version 3 or later)
+
+This is an alpha: still in development, so expect rough edges.
+
+The AI assistant is optional. It answers questions and changes your song when you ask, and is off until you connect an AI service with your own key. AI answers can be wrong, and you can undo what an answer changed. Some AI tools download their model the first time you use them.
+
+## Pictures
+
+![Reshape everything at once](docs/store/1-transform-box.jpg)
+
+![Mix in 3D](docs/store/2-mix-in-3d.jpg)
+
+![49 instruments built in](docs/store/3-instruments.jpg)
+
+![Get creative with effects](docs/store/4-effects.jpg)
+
+![Advanced automation tools](docs/store/5-automation.jpg)
+
+![Make the Mixer your own](docs/store/6-mixer.jpg)
+
+![Play your song on a Push](docs/store/7-push-and-lessons.jpg)
+
+![Keep the shortcuts you know](docs/store/8-shortcuts.jpg)
+
+![Put a tool on every mouse button](docs/store/9-mouse-buttons.jpg)
+
+![Your tools on real buttons](docs/store/10-stream-deck-and-loupedeck.jpg)
 
 ## Download
 It is free.
 - **Windows 10 or 11 (64-bit):** get [Fortuan from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB). Microsoft signs that copy, so Windows opens it without a warning, and the Store keeps it up to date.
-  - Without the Store: unzip `Fortuan-Native-windows-x64.zip` from the [Releases page](https://github.com/Audio-lab-DAW/Fortuan421/releases/latest) and run `Fortuan Native.exe`. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
-- **Mac (Apple Silicon and Intel):** unzip `Fortuan-Native-mac-universal.zip` from the [Releases page](https://github.com/Audio-lab-DAW/Fortuan421/releases/latest) and move `Fortuan Native.app` to Applications. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
+  - Without the Store: unzip `Fortuan-Native-windows-x64.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and run `Fortuan Native.exe`. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
+- **Mac (Apple Silicon and Intel):** unzip `Fortuan-Native-mac-universal.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and move `Fortuan Native.app` to Applications. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
 
 **To remove it,** uninstall it like any Store app, or delete the folder `Fortuan Native` (Windows, without the Store) or the app (Mac).
 Without the Store there is no installer, and settings stay in

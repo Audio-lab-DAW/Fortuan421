@@ -12,9 +12,9 @@ Free, all markets, no trial.
 
 ## Properties
 - Category: Music.
-- Privacy policy: https://github.com/Audio-lab-DAW/Fortuan421/blob/main/PRIVACY.md
-- Website: https://github.com/Audio-lab-DAW/Fortuan421
-- Support: https://github.com/Audio-lab-DAW/Fortuan421/issues
+- Privacy policy: https://github.com/Fortuan-Audio/Fortuan/blob/main/PRIVACY.md
+- Website: https://github.com/Fortuan-Audio/Fortuan
+- Support: https://github.com/Fortuan-Audio/Fortuan/issues
 - Product declarations: the app uses generative AI (the optional assistant and the AI tools).
 - System needs: Windows 10 version 2004 or later, 64-bit. Microphone and MIDI controller optional.
 
@@ -23,46 +23,71 @@ Answer the questionnaire as it is: no violence, no gambling, no purchases, no ch
 Say yes where it asks about AI that writes answers or about access to online services: the assistant can be connected to one.
 
 ## Description
-Kept short on purpose (Ilja, 25 Dec 2026): what it does in plain words, then the features.
-> Fortuan is a free music studio for your computer.
->
-> Record your voice or an instrument, make beats and melodies, and mix everything into a finished song. You see your whole song on one screen, and every sound has its own colour, so you always know what you are hearing.
->
-> FEATURES
-> - Record and arrange audio and MIDI
-> - 30+ built-in instruments: synths, basses, drums, piano, samplers
-> - Built-in effects: EQ, compressor, reverb, delay, drive and more
-> - A Mixer that shows every sound
-> - Mix in 3D: place each sound in a room around you
-> - Piano roll with quantize and swing
-> - Automation: draw how any dial moves over time
-> - Time stretching and pitch editing
-> - Launch clips live
-> - Split a song into vocals, drums and more, on your own computer
-> - Use your own VST3 and CLAP plug-ins
-> - Works with MIDI keyboards and controllers
->
-> FREE AND PRIVATE
-> - No account, no ads, no tracking
-> - Your songs stay on your computer
-> - Open source (GNU GPL, version 3 or later)
->
-> OPTIONAL AI ASSISTANT
-> It answers questions and changes your song when you ask. It is off until you connect an AI service of your choice with your own key. AI answers can be wrong, and you can undo what an answer changed. To report an answer, choose "Report an answer" in the assistant's menu.
->
-> Some AI tools download their model the first time you use them.
+As saved in submission 2 (26 Dec 2026). The README carries the same points.
+```
+( /\/\/\~~~ ) |
+F O R T U A N   -   A L P H A
+Free, open source music studio (DAW). Record, produce, mix and play live.
+
+.:|||:.  ARRANGE AND RECORD  .:|||:.
+> Audio and MIDI tracks
+> Marquee: stretch, tilt or bend many tracks at once
+> Advanced automation with ready shapes
+> Time stretching and pitch editing
+> Piano roll with quantize and swing
+
+.:|||:.  SOUND  .:|||:.
+> 49 built-in instruments
+> 100 built-in effects and MIDI tools
+> Modulators that move any dial
+> Your own VST3 and CLAP plug-ins, with ARA
+
+.:|||:.  MIX  .:|||:.
+> A Mixer you set up your own way
+> Mix in 3D: place every sound in a room around you
+> Mix check
+> Split a song into vocals, drums and more, on your computer
+
+.:|||:.  PLAY LIVE  .:|||:.
+> Launch clips live
+> Ableton Push 1 with 30 short lessons
+> Chord memory
+> MIDI and MPE controllers
+> Stream Deck and Loupedeck support
+
+.:|||:.  MAKE IT YOURS  .:|||:.
+> Shortcuts from nine other DAWs
+> A tool on every mouse button
+> Themes
+
+.:|||:.  FREE AND PRIVATE  .:|||:.
+> No account, no ads, no tracking
+> Your songs stay on your computer
+> Open source (GNU GPL, version 3 or later)
+
+~~ /\/\/\ ~~
+ALPHA: still in development, so expect rough edges.
+
+Optional AI assistant: answers questions and changes your song when you ask. It is off until you connect an AI service with your own key. AI answers can be wrong, and you can undo what an answer changed. To report one, choose "Report an answer" in the assistant's menu. Some AI tools download their model the first time you use them.
+
+( /\/\/\~~~ ) |
+```
 
 Short description:
-> A free music studio for your computer. Record, make beats and melodies, and mix your song, with 30+ instruments built in.
+> Fortuan is an open source DAW, now in alpha. Record, make beats and melodies, mix your song and play it live.
+> Then as points: 49 instruments and 100 effects and MIDI tools; Mix in 3D; Reshape many tracks at once; Advanced automation; Split songs into vocals and drums; VST3 and CLAP plug-ins; Ableton Push 1 support.
 
-Search terms (7 at most): `DAW`, `music production`, `audio recorder`, `MIDI`, `synthesizer`, `mixer`, `VST3 host`
+What's new (rewrite for each version):
+> A calmer Mixer you set up your own way; Mix in 3D on the new Stage; Stretch, tilt or bend many tracks at once with the Marquee; A new Automation editor; A new Map of your song and a new Browser; Move the buttons of the bottom bar where you want them; Bright dark theme and a flatter look; 80 new drawings for Add effect; Tools on your mouse buttons and short lessons.
 
-Copyright and licence: `GPL-3.0-or-later`, https://github.com/Audio-lab-DAW/Fortuan421/blob/main/LICENSE
+Product features (one per box): the points of the description.
+
+Search terms (7 at most): `music maker`, `beat maker`, `recording studio`, `DAW`, `music production`, `audio editor`, `synthesizer`
+
+Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Fortuan-Audio/Fortuan/blob/main/LICENSE
 
 ## Pictures
-Up to 10 desktop screenshots, PNG, 1366 x 768 or larger; the Store may put text over the bottom third.
-Current set: `store/designed/` in the project's files (flat colour, close-ups of the real app, simple labels with arrows).
-The hieroglyph wall with the logo goes into "16:9 Super hero art", the large picture at the top of the page. No words may be in it.
+The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10; `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art". `social-preview.jpg` (1280 x 640) is for GitHub: repository Settings > General > Social preview.
 Microsoft's guide asks for no added logos or marketing messages in screenshots: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images
 
 ## Notes for certification

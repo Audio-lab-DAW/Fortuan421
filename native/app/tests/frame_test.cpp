@@ -463,6 +463,12 @@ void testUpdater(const std::string& out) {
     o.setOrigin("https://github.com/Audio-lab-DAW/");
     o.check();
     check(o.state() == Updater::UpToDate && !o.error().empty(), "Updater: a download address outside the project's page is not offered");
+    // the account may be renamed: a second address the project owns is accepted too
+    Updater r("1.2", "mac-arm64", d, io);
+    r.setFeeds({"https://new-name/m.json"});
+    r.setOrigin("https://github.com/Audio-lab-DAW/", "https://x/");  // where the test's download lives
+    r.check();
+    check(r.state() == Updater::Available, "Updater: the second address is accepted");
     Updater b("1.5", "mac-arm64", d, io);
     b.setFeeds({"https://new-name/m.json"});
     m.set("build", 12);
@@ -515,7 +521,7 @@ void testUpdater(const std::string& out) {
         "The Store's copy: Check for updates says who does it");
   r.host.by.clear();
   r.fr().cmds.run("help.report");
-  check(r.host.clip == "https://github.com/Audio-lab-DAW/Fortuan421/issues", "Report a problem copies the address");
+  check(r.host.clip == "https://github.com/Fortuan-Audio/Fortuan/issues", "Report a problem copies the address");
   r.fr().prefs.set("general.checkUpdates", Json(true));
   r.fr().checkUpdatesQuietly();
   r.settle(0.3);
