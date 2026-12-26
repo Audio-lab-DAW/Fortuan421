@@ -282,3 +282,20 @@ Latch with the glide and the simplifying (Record and MIDI > Recording), what sou
 and MIDI > Capture and controllers), play a clicked sample (Audio > Listening) and the Assistant (General). The menus and
 windows write the same settings; `AppCore::wireSettings` passes a change of a row on.
 MPE input, Pad and key pressure and MIDI In / Out lights came after them, once they did something (controllers.md).
+
+## The look of every menu (Ilja's picks, 26 Dec 2026)
+
+Ilja picked the look of the drop-down and right-click menus on a page of drawings (WD3 EX1 ES3 MW4 VA2 CS2 TG3 IC1 HL2 GR1
+RH2 KY3 PN3 DD2). What `MenuView` / `MenuRow` (core/ui/widgets.cpp) do since then, for every `ui::openMenu`:
+
+- The panel is the controls' grey with a soft shadow and no line around it. The row in use has a grey highlight that
+  glides; the accent stays for what is switched on. A row keeps its own colours on the highlight.
+- On or off (`check`, `onOff`) is a tick box at the right end, also in a list of choices. No tick at the left: the words
+  start in line with the headings, or after the pictures.
+- The grey line (`sub`) is two points under the smallest size (`Label` size -1). It never makes a menu wider than 220
+  points (`MenuView::kWidest`): the menu is as wide as its longest name, the grey lines may widen it up to 220 and then
+  wrap (`MenuView::fitWidth`, before the first frame). A grey line is never cut; keep it to five words.
+- What a submenu has chosen goes into `value` (at the right end, before the arrow), not into `sub`.
+- A shortcut stands with every key on a cap of its own ("Ctrl+Shift+D" and "⌘⇧D" both give three caps).
+- A heading right after a line draws no line of its own.
+- The words themselves (shortest names, Every Word With a Capital in menus) follow docs/design/wording.md.

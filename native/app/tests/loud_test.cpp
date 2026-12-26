@@ -217,8 +217,8 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   w0 = V.panel()->winRect();
   r.press({w0.left() + 200, w0.top() + 100}, 1);
   r.png(out + "/viz-menu.png");
-  pick("Max hold");
-  check(!V.state().hold, "Max hold off");
+  pick("Peak hold");
+  check(!V.state().hold, "Peak hold off");
   V.set([](ui::VizState& s) { s.map = "magma"; s.range = 60; s.hold = true; });
   r.frames(30);
   r.png(out + "/viz-magma.png");
