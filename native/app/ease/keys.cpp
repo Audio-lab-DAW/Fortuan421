@@ -453,10 +453,10 @@ void installKeys(AppCore& app) {
 
   installKeySets(app);  // the shortcuts of another DAW, when they are chosen
 
-  // the key of New audio track (Cmd+T) means Transform while a marquee is drawn, wherever the keyboard is but in the note
+  // the key of New audio track (Cmd+T) means Transform while a marquee is drawn or clips are selected (with another DAW's keys: a marquee only), wherever the keyboard is but in the note
   // editor. Its second key (Cmd+Shift+A) and the menu entry always make a track
   R.keyMeans = [ap](const CommandDef& c) {
-    return c.id == "track.newAudio" && !noteEditorHasKeys(*ap) && !ap->arrangement()->hidden() && ap->arrangement()->box()->toggle();
+    return c.id == "track.newAudio" && !noteEditorHasKeys(*ap) && !ap->arrangement()->hidden() && (keySetOn(*ap) ? ap->arrangement()->box()->toggle() : ap->arrangement()->box()->transform());
   };
 
   // the arrangement and the note editor ask the registry for the keys of their area

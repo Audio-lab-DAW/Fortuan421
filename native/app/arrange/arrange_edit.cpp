@@ -1363,6 +1363,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         if (t >= 0 && fS->phraseAt(beatAt(p.x()), t, lane, r.a, r.b)) {
           r.top = r.bottom = S->tracks[(size_t)t].id + "|" + (lane >= 0 ? S->tracks[(size_t)t].lanes[(size_t)lane].key : "");
           fS->setRange(r);
+          fS->box()->drawn();
         } else if (window()) window()->notify("It is silent here: double-click on a sound, a melody or a curve to take the whole phrase.", 0);
         return true;
       }
@@ -1906,7 +1907,8 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       if (added && (!fMoved || !fS->range.on() || fS->rangeNarrow())) fS->dropRange();  // nothing drawn: the others stay as they were
       else if (!fMoved) fS->setRange({});
       else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line
-      fS->box()->changed();  // it stands: its numbers come
+      fS->box()->drawn();
+      fS->box()->changed();  // it stands: its handles and its numbers come
       return true;
     }
     if (g == G::Hook) {

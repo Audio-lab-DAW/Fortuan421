@@ -99,6 +99,7 @@ At onTrimLine(int t, double beat) {
 }
 double trimOf(Screen& A, int t) { return A.timeline()->hand().trimAt("t:" + A.song()->tracks[(size_t)t].id + ":vol").level; }
 At onRange(float fx, float fy, float dx = 0) { return [=](Screen& A) { const SkRect r = A.rangeRect(); return inWin(A.timeline(), r.left() + r.width() * fx + dx, r.top() + r.height() * fy); }; }
+At onHandle(float fx, float fy) { return [=](Screen& A) { const SkRect r = A.box()->at(); return inWin(A.timeline(), r.left() + r.width() * fx, r.top() + r.height() * fy); }; }
 At onStrip(double beat) { return [=](Screen& A) { return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), 3); }; }
 void marquee(Screen& A) { A.setTool(Screen::Tool::Marquee); }
 At onBox(float fx, float fy) { return [=](Screen& A) { const SkRect r = A.timeline()->hand().boxRect(); return inWin(A.timeline(), r.left() + r.width() * fx, r.top() + r.height() * fy); }; }
@@ -663,7 +664,7 @@ const std::vector<Tip>& all() {
        [](Screen& A) { curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}}); },
        [](Act& a) {
          a.to(onLane(kDrums, 8, 0.75)).hold(kShift).drag(onLane(kDrums, 16, 0.25), 1.0, 1).hold(0).wait(0.3);
-         a.to(onBox(0.75f, 0)).drag(moved(0, -20), 1.0).wait(0.3).to(onBox(1, 0.5f)).drag(by(4, 0), 1.0);
+         a.to(onBox(0.5f, 0)).drag(moved(0, -20), 1.0).wait(0.3).to(onBox(1, 0.5f)).drag(by(4, 0), 1.0);
        },
        [](Screen& A) { return A.range.on() && is(A.range.b, 20) && song::ptsAt(curveOf(A, kDrums), 14, -1) > 0.75; }, "auto.curve"},
       {"auto.trim", "Automation", "Turn a whole automation up or down", "The fader under a lane's name moves the whole line. Click its number to type, double-click the fader for 0.",
@@ -759,18 +760,18 @@ const std::vector<Tip>& all() {
        [](Act& a) { a.to(words("song key number")).drag(moved(0, -42), 1.6).wait(0.8).drag(moved(0, -28), 1.2); },
        [](Screen& A) { return song::keyMoved(A.song()->value()) == 5; }, "song.key"},
       // ---- the marquee (arrange/range_box.h)
-      {"marquee.transform", "Marquee", "Transform it like a picture", "Press {Mod} T: handles. Sides stretch it, top and bottom make it stronger or weaker, corners tilt it.",
-       {{P, Key::T}, {0, Key::Unknown, "pull a handle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {24, 0.4}}); marquee(A); },
+      {"marquee.transform", "Marquee", "Transform it like a picture", "Draw it: its handles are there. Sides stretch it, top and bottom make it stronger or weaker, corners tilt it.",
+       {{0, Key::Unknown, "pull a handle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {24, 0.4}}); marquee(A); },
        [](Act& a) {
-         a.to(clip(kDrums, 0, 0, 0.6f, 2)).drag(onLane(kDrums, 8, 0.3), 1.0).wait(0.2).key(Key::T, P, [](Screen& A) { A.box()->toggle(); }).wait(0.3);
-         a.to(onRange(1, 0.5f)).drag(by(4, 0), 1.0).wait(0.2).to(onRange(0.25f, 0)).drag(moved(0, 24), 1.0);
+         a.to(clip(kDrums, 0, 0, 0.6f, 2)).drag(onLane(kDrums, 8, 0.3), 1.0).wait(0.4);
+         a.to(onHandle(1, 0.5f)).drag(by(4, 0), 1.0).wait(0.2).to(onHandle(0.5f, 0)).drag(moved(0, 24), 1.0);
        },
        [](Screen& A) { return A.range.on() && is(A.range.b, 12) && A.box()->shape().strength() < 0.95; }, "range.transform"},
-      {"marquee.slant", "Marquee", "Slant it", "Hold {Mod} on a side: one end up, the other down. The top or bottom leans sideways, a corner squeezes its end.",
-       {{P}, {0, Key::Unknown, "pull a side"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {4, 0.65}, {8, 0.5}, {12, 0.65}, {16, 0.5}, {24, 0.5}}); marquee(A); },
+      {"marquee.slant", "Marquee", "Slant it", "Pull a green diamond: on a side one end goes up, the other down. On the top it leans sideways. Orange ones squeeze an end.",
+       {{0, Key::Unknown, "pull a green diamond"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {12, 0.7}, {16, 0.4}, {24, 0.4}}); marquee(A); },
        [](Act& a) {
          a.to(onLane(kDrums, 2, 0.8)).drag(onLane(kDrums, 14, 0.3), 1.0).wait(0.3);
-         a.to(onBox(1, 0.5f)).hold(P).drag(moved(0, -22), 1.2).hold(0).wait(0.3).to(onBox(0.25f, 0)).hold(P).drag(by(2, 0), 1.0).hold(0);
+         a.to(onBox(1, 0.25f)).drag(moved(0, -22), 1.2).wait(0.3).to(onBox(0.75f, 0)).drag(by(2, 0), 1.0);
        },
        [](Screen& A) { return A.range.on() && A.box()->shape().slant > 0.1 && A.box()->shape().leanT > 0.5; }, "range.transform"},
       {"marquee.bend", "Marquee", "Bend it, or move its middle", "Pull the middle dot up or down: a bend. Sideways: the middle comes earlier or later, the ends stay.",
@@ -805,7 +806,7 @@ const std::vector<Tip>& all() {
       {"marquee.again", "Marquee", "Copy and change again", "Change a marquee, then press {Alt} D: a copy behind it, changed once more. Each press goes one step further.",
        {{kAlt, Key::D}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.3}, {1, 0.8}, {2, 0.3}, {24, 0.3}}); A.setRange({0, 2, A.song()->tracks[kDrums].id + "|p:t:" + A.song()->tracks[kDrums].id + ":vol", A.song()->tracks[kDrums].id + "|p:t:" + A.song()->tracks[kDrums].id + ":vol"}); },
        [](Act& a) {
-         a.to(onBox(0.75f, 0)).drag(moved(0, 14), 0.9).wait(0.3);
+         a.to(onBox(0.5f, 0)).drag(moved(0, 14), 0.9).wait(0.3);
          for (int i = 0; i < 3; ++i) a.key(Key::D, kAlt, [](Screen& A) { A.box()->again(); }).wait(0.4);
        },
        [](Screen& A) { return A.range.on() && is(A.range.a, 6); }, "range.again"},
@@ -826,11 +827,11 @@ const std::vector<Tip>& all() {
          a.key(kDelete, 0, [](Screen& A) { A.rangeDelete(); });
        },
        [](Screen& A) { return clips(A, kDrums) >= 5; }},
-      {"time.stretch", "Time", "Stretch a part of the song", "Select time, then hold Shift and drag its edge: clips, notes and automation of all its tracks go along.",
-       {{kShift}, {0, Key::Unknown, "drag an edge of the selected time"}}, kMid, {},
+      {"time.stretch", "Time", "Stretch a part of the song", "Select time, then pull the handle in the middle of its side: clips, notes and automation of all its tracks go along.",
+       {{0, Key::Unknown, "pull a side of the selected time"}}, kMid, {},
        [](Act& a) {
          a.to(clip(kGuitar, 1, 0, 0.3f, 2)).hold(P).drag(clip(kBass, 1, 1, 0.7f, -1), 1.0, 1).hold(0).wait(0.3);
-         a.to(rangeEdge(0.5f)).hold(kShift).drag(by(4, 0), 1.6).hold(0);
+         a.to(onHandle(1, 0.5f)).drag(by(4, 0), 1.6);
        },
        [](Screen& A) { return A.range.on() && is(A.range.b - A.range.a, 8); }},
       {"time.zoomBox", "Time", "Zoom to a box", "Hold Z and draw a box: it fills the window, in time and in height. X goes back.",

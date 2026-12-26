@@ -342,6 +342,10 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
     h.checked = fRangeBox->on();
     h.run = [this] { fRangeBox->toggle(); };
     items.push_back(std::move(h));
+    MenuItem side;
+    side.label = "A pulled side";
+    side.kids = fRangeBox->sideItems();
+    items.push_back(std::move(side));
     MenuItem m;
     m.label = fRangeBox->curvesOnly() ? "Scale, tilt or stretch the curve" : "Stronger, weaker, tilt";
     m.kids = curveItems();
@@ -427,6 +431,7 @@ void ArrTimeline::rangeLine(double b) { invalidate(SkRect::MakeXYWH(xOf(b) - 2, 
 // a press while there is a range. false = the press is for the clips (the range goes)
 bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   int z = fOwnHand ? 0 : rangeZone(p);  // a tool by its own key or button does its work here too, the range goes as with a press beside it
+  if (const int g = fOwnHand ? 0 : fS->box()->part(p); g == RangeBox::FrameL || g == RangeBox::FrameR) z = g == RangeBox::FrameL ? 2 : 4;  // an end of the blue band
   if (!z && !fOwnHand && !fS->more.empty()) z = rangeOthers(p);
   const bool next = (e.mods & kShift) && !(e.mods & kAlt);  // one more range is drawn beside the ones there are
   if (e.button == 1) {
@@ -449,13 +454,6 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
     fSlipOpen = false;
     return true;
   }
-  if ((z & 6) && stretchKey(e.mods) && !fS->rangeNarrow()) {  // its left or right edge with Shift: what is inside gets longer or shorter
-    fRangeG = z & 6;
-    fRangeStr = std::make_unique<song::RangeStretch>();
-    fB0 = beatAt(p.x());
-    fSteps0 = fS->fSong->history().undoSteps().size();
-    return true;
-  }
   if (z == 1 && fS->box()->picked().on() && fS->box()->grab(e, p)) return true;  // what the Lasso took moves alone
   if (z == 1 && e.clicks >= 2 && !fS->rangeNarrow() && !(e.mods & (kShift | kPrimary | kAlt))) {  // a double-click inside: the handles come or go
     if (fS->box()->toggle()) return true;
@@ -468,6 +466,7 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   fB0 = beatAt(p.x());
   fRow0 = fS->trackAtY(p.y() + fS->fV.y0);
   fRangeAt = fS->range.a;
+  fRange0 = fS->range;
   fRangeDt = 0;
   fRangeCopy = fRangeRip = false;
   return true;
@@ -532,17 +531,16 @@ void ArrTimeline::slipDrop() {
 }
 
 bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {
-  if (fRangeStr) return rangeStretchDrag(e, p);
   if (e.kind == PointerEvent::Move) {
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     const bool first = !fMoved, free = e.mods & kAlt;
     fMoved = true;
     const double b = beatAt(p.x());
-    if (fRangeG != 1) {  // an edge or a corner: only the frame changes
+    if (fRangeG != 1) {  // an edge or a corner: only the frame changes. Shift = off the grid, Alt = both sides, as on the handles
       ArrangeScreen::Range r = fS->range;
-      const double q = std::max(0.0, edgeBeat(b, free, r.top, r.bottom));
-      if (fRangeG & 2) r.a = std::min(q, r.b - 1 / 16.0);
-      if (fRangeG & 4) r.b = std::max(q, r.a + 1 / 16.0);
+      const double q = std::max(0.0, edgeBeat((fRangeG & 2 ? fRange0.a : fRange0.b) + b - fB0, e.mods & kShift, r.top, r.bottom)), least = 1 / 16.0;
+      if (fRangeG & 2) { r.a = std::min(q, fRange0.b - least); r.b = free ? std::max(r.a + least, fRange0.b + fRange0.a - r.a) : fRange0.b; }
+      if (fRangeG & 4) { r.b = std::max(q, fRange0.a + least); r.a = free ? std::clamp(fRange0.a + fRange0.b - r.b, 0.0, r.b - least) : fRange0.a; }
       if (fRangeG & 8 && p.y() < fS->rangeRect().bottom() - 4) r.top = rowKey(p.y(), true);
       if (fRangeG & 16 && p.y() > fS->rangeRect().top() + 4) r.bottom = rowKey(p.y(), false);
       fS->setRange(r, true);
@@ -619,11 +617,10 @@ void ArrTimeline::paintRange(SkCanvas* c, const Ctx& x) {
       textAt(c, x, "Cutting line", r.left() + 7, std::max(r.top(), 0.f) + 12.5f, 10, SK_ColorWHITE);
       return;
     }
-    RangeBox::block(c, x, r, measureText(*fS->fSong, q.a, q.b), active);
-    if (active && fRangeStr) paintRangeStretch(c, x, r);
+    RangeBox::block(c, x, r, measureText(*fS->fSong, q.a, q.b), active, active && (fS->box()->held() || fS->box()->shown()));
   }
-  if (fRangeG != 1 || !fMoved || fRangeStr) {
-    if (!fRangeStr) fS->box()->draw(c, x);
+  if (fRangeG != 1 || !fMoved) {
+    fS->box()->draw(c, x);
     return;
   }
   // in the hand: its clips where they would land

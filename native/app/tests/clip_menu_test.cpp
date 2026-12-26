@@ -13,6 +13,7 @@
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 #include "arrange/clip_info.h"
+#include "arrange/range_box.h"
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
@@ -2556,15 +2557,18 @@ void testRanges(Rig& R) {
     q.top = R.S->tracks[(size_t)t0].id + "|";
     q.bottom = R.S->tracks[(size_t)t1].id + "|" + (R.S->tracks[(size_t)t1].lanes.empty() ? "" : R.S->tracks[(size_t)t1].lanes.back().key);
     R.A->setRange(q);
+    R.A->box()->setOn(false);
     R.settle(.1);
   };
-  range(2, 4, 1, 2);
-  drag(at(1, 4), at(1, 6), kShift, 0, false);
+  auto hands = [&](double a, double b, int t0, int t1) { range(a, b, t0, t1); R.A->box()->setOn(true); R.settle(.1); };  // with its handles
+  auto side = [&](double b) { const SkRect r = R.A->rangeRect(), w = R.A->timeline()->winRect(); return SkPoint{at(1, b).x(), w.top() + (r.top() + 20 + r.bottom()) / 2}; };  // the dot in the middle of a side
+  hands(2, 4, 1, 2);
+  drag(side(4), side(6), 0, 0, false);
   R.shot("range_stretch");
-  R.at(PointerEvent::Up, at(1, 6).x(), at(1, 6).y(), 0, 1, kShift);
+  R.at(PointerEvent::Up, side(6).x(), side(6).y(), 0, 1, 0);
   R.settle(.2);
   const song::Clip *s0 = piece(1, 2), *n0 = piece(2, 2);
-  check(same(R.A->range.a, 2) && same(R.A->range.b, 6), "Shift on the right edge: the range is twice as long");
+  check(same(R.A->range.a, 2) && same(R.A->range.b, 6), "its right side pulled: the range is twice as long");
   check(s0 && same(s0->len, 4) && s0->warpOn && piece(1, 6) && same(piece(1, 6)->off, 6) && same(piece(1, 6)->len, 2) && piece(1, 0) && same(piece(1, 0)->len, 2), "the sound in it is stretched over what comes behind, which is cut there");
   check(n0 && same(n0->len, 4) && R.S->clipNotes(n0->id).size() >= 3 && same(piece(2, 0)->len, 2), "the notes in it too");
   double late = 0;
@@ -2575,22 +2579,22 @@ void testRanges(Rig& R) {
   check(R.S->history().undoSteps().back().label == "Stretch range", "the step is called Stretch range");
   undo();
   check(song() == was, "the cuts and the stretch are one undo step");
-  range(2, 4, 1, 2);
-  drag(at(1, 2), at(1, 3), kShift);
+  hands(2, 4, 1, 2);
+  drag(side(2), side(3));
   check(same(R.A->range.a, 3) && same(R.A->range.b, 4) && piece(1, 3) && same(piece(1, 3)->len, 1) && !piece(1, 2) && piece(1, 4) && same(piece(1, 4)->off, 4), "the left edge to the right: half as long, its end stays, the room stays empty");
   undo();
-  range(2, 4, 1, 2);
-  drag(at(1, 4), at(1, 4.05), kShift);
+  hands(2, 4, 1, 2);
+  drag(side(4), side(4.05));
   check(song() == was && same(R.A->range.b, 4), "back where it was: no cuts either");
-  range(2, 4, 1, 1);
-  drag(at(1, 4), at(1, 5.13), kShift | kPrimary);
-  check(std::fabs(R.A->range.b - 5.13) < .04 && !same(R.A->range.b, 5), "with Cmd / Ctrl off the grid");
+  hands(2, 4, 1, 1);
+  drag(side(4), side(5.6), kShift);
+  check(std::fabs(R.A->range.b - 4.16) < .03, "with Shift finer and off the grid");
   undo();
   range(2, 4, 1, 1);
   drag(at(1, 4), at(1, 6));
-  check(song() == was && same(R.A->range.b, 6), "without Shift the edge only resizes the range");
-  range(21, 23, 0, 0);
-  drag(at(0, 23), at(0, 24), kShift);
+  check(song() == was && same(R.A->range.b, 6), "without its handles the edge only resizes the range");
+  hands(21, 23, 0, 0);
+  drag(side(23), side(24));
   check(song() == was, "an empty range has nothing to stretch");
   range(0, 4, 2, 2);
   R.app->frame().cmds.run("range.stretchTwice");

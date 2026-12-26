@@ -1,6 +1,6 @@
-// Fortuan Native: a time range made longer or shorter with everything in it, over all its tracks. Shift and drag its left or
-// right edge: the clips are cut at the range, then clips, notes and automation stretch together (Cmd / Ctrl with it: off the
-// grid, as on a clip's edge). A longer range covers what comes behind it, a shorter one leaves the rest empty. The song's side
+// Fortuan Native: a time range made longer or shorter with everything in it, over all its tracks, by
+// command and from the menu (by hand: the marquee's handles, range_box.h). The clips are cut at the range, then clips, notes and
+// automation stretch together. A longer range covers what comes behind it, a shorter one leaves the rest empty. The song's side
 // is Song::stretchRange (song/arrange_range.cpp).
 #include <algorithm>
 #include <cmath>
@@ -23,60 +23,6 @@ void settle(ArrangeScreen& a, const song::RangeStretch& s, size_t steps) {
 }
 void back(song::Song& s, size_t steps) { while (s.history().undoSteps().size() > steps && s.canUndo()) s.undo(); }
 }  // namespace
-
-bool ArrTimeline::rangeStretchDrag(const PointerEvent& e, SkPoint p) {
-  song::Song* S = fS->fSong.get();
-  song::RangeStretch& s = *fRangeStr;
-  const bool left = fRangeG & 2;
-  if (e.kind == PointerEvent::Move) {
-    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
-    if (!fMoved) {
-      fMoved = true;
-      const song::RangeSel r = fS->rangeSel();
-      S->splitRange(r);
-      if (!S->openRangeStretch(r, s)) {  // nothing in it: no cuts either, the frame alone cannot be stretched
-        back(*S, fSteps0);
-        if (window()) window()->notify("There is nothing to stretch in this range.", 0);
-      }
-    }
-    if (!s.ok()) return true;
-    const double a = s.r.a, b = s.r.b, stay = left ? b : a, edge = left ? a : b;
-    const double to = fS->snapBeat(edge + beatAt(p.x()) - fB0, e.mods & (kAlt | kPrimary));
-    const double k = S->stretchBy(s.clips, (to - stay) / (edge - stay), left);
-    ArrangeScreen::Range r = fS->range;
-    r.a = left ? b - (b - a) * k : a;
-    r.b = left ? b : a + (b - a) * k;
-    if (std::fabs(r.a - fS->range.a) < 1e-9 && std::fabs(r.b - fS->range.b) < 1e-9) return true;
-    S->stretchRange(s, k, left, true);
-    fS->setRange(r, true);
-    fS->liveEdited();
-    return true;
-  }
-  if (e.kind != PointerEvent::Up) return false;
-  const std::unique_ptr<song::RangeStretch> held = std::move(fRangeStr);
-  fRangeG = 0;
-  if (!fMoved || !held->ok()) return true;
-  S->endGesture();
-  const double len = fS->range.b - fS->range.a;
-  if (std::fabs(len - (held->r.b - held->r.a)) < 1e-6) back(*S, fSteps0);  // back where it was
-  else settle(*fS, *held, fSteps0);
-  fS->setRange(fS->range, true);
-  fS->edited(true);
-  return true;
-}
-
-void ArrTimeline::paintRangeStretch(SkCanvas* c, const Ctx& x, const SkRect& r) {
-  if (!fMoved || !fRangeStr->ok()) return;
-  const double k = (fS->range.b - fS->range.a) / (fRangeStr->r.b - fRangeStr->r.a);
-  const std::string t = std::to_string((int)std::lround(k * 100)) + " %";
-  const float w = textW(x, t, 12) + 14, top = std::max(r.top(), 0.f), bottom = std::min(r.bottom(), area().height());
-  const SkRect tag = SkRect::MakeXYWH(r.centerX() - w / 2, (top + bottom) / 2 - 10, w, 20);
-  if (r.width() < w + 4) return;  // no room: the frame's redraw does not reach further
-  SkPaint bg = fillP(0xd0101216);  // colour: dark on any clip, as the cutting line's label
-  bg.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(tag, x.th.radius, x.th.radius), bg);
-  textAt(c, x, t, tag.left() + 7, tag.centerY() + 4.2f, 12, SK_ColorWHITE);
-}
 
 bool ArrangeScreen::rangeStretch(double k) {
   double a, b;

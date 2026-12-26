@@ -344,7 +344,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Another range after this one |  | `range.addNext` |
 | Stretch the range to half its length |  | `range.stretchHalf` |
 | Stretch the range to twice its length |  | `range.stretchTwice` |
-| Marquee transform: handles on / off |  | `range.transform` |
+| Transform the marquee or the selected clips: handles on / off |  | `range.transform` |
 | Marquee: copy it and change it again | Alt+D (arrangement) | `range.again` |
 | Marquee backwards |  | `range.backwards` |
 | Marquee upside down |  | `range.upsideDown` |
