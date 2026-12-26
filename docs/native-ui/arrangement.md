@@ -649,6 +649,10 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
   by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there: a press moves the view.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
+- Above the first track there is empty space too (Ilja, 26 Dec 2026): a hand (wheel, trackpad, dragging, a throw) moves the tracks down,
+  with a few tracks by most of the view's height, with less room the more of the view the tracks fill, and not at all once they are 1.5 times as
+  tall as it. `ArrangeScreen::roomAbove()` is that room (`kAbove`, `kAboveEnd`), `roamTop()` before `viewChanged` marks such a move; everything
+  that places the view by itself stops at the first track. The view stays where it is when tracks are added or grow; scrolling back takes the space away.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 
 ## Song overview (task SOV)

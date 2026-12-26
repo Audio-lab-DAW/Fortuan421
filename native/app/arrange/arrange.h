@@ -812,6 +812,9 @@ class ArrangeScreen : public View, public ClipsHost {
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
   void roam() { fRoam = true; }   // before viewChanged: moved by hand, the view may go into the empty space before the song
   void roamAll() { fRoam = fRoamY = true; }  // ... or above and under the tracks: a zoom has put it there
+  void roamTop() { fRoamTop = true; }  // ... or above the tracks: a hand scrolls or drags it there
+  float roomAbove() const;              // how far that goes, in points
+  static constexpr float kAbove = 0.8f, kAboveEnd = 1.5f;  // of the view's height: the most there is, and the height of the tracks that leaves none
   static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
@@ -1488,6 +1491,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fRoam = false;      // the next viewChanged may go further left than the view was
   double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
   bool fRoamY = false;                  // the next viewChanged() leaves the tracks where a zoom has put them
+  bool fRoamTop = false;                // the next viewChanged() may go into the empty space above the tracks
   float fRoamLo = 0, fRoamHi = 0;       // ... and how far that was
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();

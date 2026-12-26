@@ -1000,6 +1000,15 @@ void ArrangeScreen::showRow(int t) {
   viewChanged();
 }
 
+// how far a hand moves the first track down: most of the view while there are few tracks, less as they fill it, and
+// nothing once they are well taller than it (Ilja, 26 Dec 2026)
+float ArrangeScreen::roomAbove() const {
+  const float viewH = fTimeline->frame().height();
+  if (viewH <= 0) return 0;
+  const float tracks = fRowY.empty() ? 0 : fRowY.back() - kBand;  // without the Master row, which is always there
+  return kAbove * viewH * std::clamp(1 - tracks / (kAboveEnd * viewH), 0.f, 1.f);
+}
+
 void ArrangeScreen::viewChanged() {
   ++phEpoch;
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
@@ -1011,15 +1020,17 @@ void ArrangeScreen::viewChanged() {
     const double farLeft = -0.9 * timelineWidth() / fV.ppb;
     lo = std::max(farLeft, fRoam ? farLeft : std::min(0.0, fRoamX0));
   }
-  // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026); scrolling
-  // takes that space back but adds none
+  // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026). A hand
+  // moves them down into empty space too, as far as roomAbove() allows (Ilja, 26 Dec 2026); what places the view by itself
+  // adds none
   const float viewH = fTimeline->frame().height(), top = 0;
   float loY = std::min(top, fRoamLo), hiY = std::max(maxY, fRoamHi);
   if (fRoamY && !(fSong && fSong->liveOn)) {
     loY = std::min(top, -0.9f * viewH);
     hiY = std::max(maxY, contentHeight() - 0.1f * viewH);
   }
-  fRoam = fRoamY = false;
+  if (fRoamTop && !(fSong && fSong->liveOn)) loY = std::min(loY, -roomAbove());
+  fRoam = fRoamY = fRoamTop = false;
   fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->allEnd : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, loY, hiY);
   fRoamLo = std::min(top, fV.y0);
@@ -1073,6 +1084,7 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   if (dy != 0) endNameEdit();
   fV.x0 += beats;
   if (beats != 0) roam();
+  if (dy != 0) roamTop();
   fV.y0 += dy;
   viewChanged();
 }
