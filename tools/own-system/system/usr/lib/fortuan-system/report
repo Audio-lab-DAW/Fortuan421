@@ -10,10 +10,11 @@ one() {
     [ -d "$c" ] && cards="$cards${cards:+,}{\"id\":\"$(q "$(cat "$c/id")")\",\"usb\":$([ -e "$c/usbid" ] && echo "\"$(cat "$c/usbid")\"" || echo null)}"
   done
   s=$(cat /run/user/1000/standin.json 2>/dev/null)
-  local pid up open=
+  local pid up open= held=
   pid=$(cat /run/user/1000/fortuan.pid 2>/dev/null); up=$(ps -o etimes= -p "${pid:-0}" 2>/dev/null | tr -d ' ')
   for c in /proc/asound/card[0-9]*/pcm*p/sub0/status; do
     grep -q '^state: RUNNING' "$c" 2>/dev/null && open="$open${open:+,}$(cat "${c%/pcm*}/id")"
+    grep -q '^state:' "$c" 2>/dev/null && held="$held${held:+,}$(cat "${c%/pcm*}/id"):$(sed -n 's/^state: //p' "$c"):$(sed -n 's/^owner_pid *: //p' "$c")"
   done
   x=$(runuser -u fortuan -- env DISPLAY=:0 XAUTHORITY="$(ls -t /home/fortuan/.serverauth.* /home/fortuan/.Xauthority 2>/dev/null | head -1)" xset q 2>/dev/null)
   drv=$(for i in /sys/class/drm/card[0-9]*/device/driver; do [ -e "$i" ] && basename "$(readlink -f "$i")"; done | sort -u | paste -sd, -)
@@ -21,7 +22,7 @@ one() {
 {"model":"$(q "$(cat /sys/class/dmi/id/product_name 2>/dev/null)")","kernel":"$(uname -r)","realtime_kernel":$([ "$(cat /sys/kernel/realtime 2>/dev/null)" = 1 ] && echo true || echo false),
 "slot":"$(sed -n 's/.*fortuan.system=\([ab]\).*/\1/p' /proc/cmdline)","up":$(cut -d. -f1 /proc/uptime),"root":"$(findmnt -no FSTYPE /)","system_locked":$(findmnt -no OPTIONS /run/fortuan/system | grep -qw ro && echo true || echo false),
 "session":"$(systemctl is-active fortuan-session)","failed":"$(systemctl --failed --no-legend --plain | awk '{print $1}' | paste -sd, -)","xorg":$(pgrep -x Xorg >/dev/null && echo true || echo false),"awake":$(pgrep -x fortuan-awake >/dev/null && echo true || echo false),
-"program":"$(q "$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null)")","program_up":${up:--1},"playing_on":"$(q "$open")",
+"program":"$(q "$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null)")","program_up":${up:--1},"program_pid":${pid:-0},"playing_on":"$(q "$open")","sound_held":"$(q "$held")",
 "windows":"$(q "$(pgrep -x zenity >/dev/null && echo menu)")","graphics":"$drv","screen_power":"$(printf '%s' "$x" | sed -n 's/.*Monitor is \(.*\)/\1/p')",
 "cards":[$cards],"default_card":"$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)","controllers":"$(q "$(sed -n 's/^Client *[0-9]* : "\(.*\)" \[Kernel.*/\1/p' /proc/asound/seq/clients 2>/dev/null | grep -vE '^(System|Midi Through)$' | paste -sd, -)")",
 "wifi":"$(q "$(ls /sys/class/net 2>/dev/null | grep '^wl' | paste -sd, -)")","touchbar":$([ -e /dev/dri/touchbar ] && echo true || echo false),"wifi_file":$([ -s $D/firmware/brcm/brcmfmac43602-pcie.txt ] && echo true || echo false),"session_type":"$(loginctl show-session "$(loginctl list-sessions --no-legend | awk '$3=="fortuan" && $4=="seat0"{print $1; exit}')" -p Type -p Active -p Remote --value 2>/dev/null | paste -sd, -)","battery":"$(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -1)",
