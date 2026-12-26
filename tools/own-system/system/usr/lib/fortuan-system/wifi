@@ -1,0 +1,23 @@
+#!/bin/bash
+# The Wi-Fi card of the 2017 MacBook Pro (BCM43602) needs a settings file that nobody may pass on. wifi-file.sh puts it on
+# the user's own stick, in the start part; here it gets this computer's own address and goes where the kernel looks
+# (firmware_class.path in the start line).
+set -u
+V=/sys/firmware/efi/efivars; F=brcmfmac43602-pcie.txt
+TO=/run/fortuan/disk/data/firmware/brcm; M=/run/fortuan/start
+# the part this start came from, as the start program noted it
+id=$(tail -c +5 $V/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f 2>/dev/null | tr -d '\0' | tr A-Z a-z)
+[ -n "$id" ] && [ -e "/dev/disk/by-partuuid/$id" ] || exit 0
+mkdir -p $M $TO
+modprobe -q nls_iso8859-1; mount -t vfat -o ro "/dev/disk/by-partuuid/$id" $M || exit 0
+if [ -s $M/fortuan/$F ]; then
+  mac=$(od -An -tx1 -j4 -N6 $V/ROM-4d1ede05-38c7-4a6a-9cc6-4bcca8b38c14 2>/dev/null | xargs | tr ' ' :)
+  if [[ "$mac" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ && "$mac" != 00:00:00:00:00:00 ]]; then
+    tr -d '\r' < $M/fortuan/$F | sed "s/^macaddr=.*/macaddr=$mac/" > $TO/new
+  else
+    tr -d '\r' < $M/fortuan/$F | sed '/^macaddr=/d' > $TO/new
+  fi
+  mv $TO/new $TO/$F
+fi
+umount $M
+exit 0

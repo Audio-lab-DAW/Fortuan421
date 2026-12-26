@@ -1,0 +1,47 @@
+# Fortuan as its own system (tools/own-system): builds the image with the stand-in program and starts it in a virtual machine.
+# Nothing is published. The MacBook's drivers are not built here (drivers/make.sh); a virtual machine has none of those parts.
+name: Own system
+
+on:
+  push:
+    paths:
+      - 'tools/own-system/**'
+      - '.github/workflows/own-system.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-system-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs \
+            librsvg2-bin libx11-dev libxext-dev libxss-dev libasound2-dev qemu-system-x86 qemu-utils ovmf imagemagick > /dev/null
+          sudo chmod a+rw /dev/kvm
+      - name: Build the image
+        run: |
+          sudo tools/own-system/build.sh out > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          tail -8 build.txt
+      - name: Start it
+        run: |
+          python3 tools/own-system/test/start_test.py out/fortuan-system.img shots | tee check.txt
+          { echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: own-system-pictures
+          path: |
+            shots/*.png
+            shots/*.txt
+            shots/result.json
+          retention-days: 7
