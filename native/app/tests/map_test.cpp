@@ -16,7 +16,6 @@
 
 #include "arrange/arrange.h"
 #include "arrange/loudness.h"
-#include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
 #include "arrange/map_panel.h"
 #include "core/app_core.h"
@@ -948,13 +947,8 @@ int main(int argc, char** argv) {
     check(A->view().ppb < p2 / 1.1, "and the song");
     app.frame().prefs.reset("arrange.pinchFlip");
     const double db = A->song()->masterDb;
-    std::function<ui::View*(ui::View*)> dial = [&](ui::View* v) -> ui::View* {
-      if (v->hidden()) return nullptr;
-      if (dynamic_cast<ui::MixerButton*>(v) && !v->winArea().isEmpty()) return v;
-      for (auto& c : v->children()) if (ui::View* f = dial(c.get())) return f;
-      return nullptr;
-    };
-    ui::View* b = dial(app.ui().root());
+    const auto* k = A->findControl("transport.mixer");
+    ui::View* b = k ? k->view : nullptr;
     check(b != nullptr, "the Mixer button is there");
     if (b) { pinch(b, 1.3f); check(A->song()->masterDb == db, "a pinch over a level does not turn it"); }
   }
