@@ -10,6 +10,7 @@
 #include <filesystem>
 
 #include "arrange/arrange.h"
+#include "arrange/sections.h"
 #include "arrange/draw_util.h"
 #include "arrange/quick.h"
 #include "arrange/song_overview.h"
@@ -92,6 +93,7 @@ void ArrangeScreen::placeHead(double b) {
   fBeat = b;
   fTimeline->playheadTo(b);
   fRuler->playheadTo(b);
+  sectionRow->playheadTo(b);
   overviewsTo(b);
   fSongOv->playheadTo(b);
   fPiano->playheadTo(b);

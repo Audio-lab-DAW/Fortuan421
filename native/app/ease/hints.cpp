@@ -310,7 +310,8 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
-  if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
+  if (in(button(2).makeOutset(2, 2))) return "Sections and markers in a row of their own, or in a slim strip";
+  if (in(button(3).makeOutset(2, 2))) return "List of sections, markers and kept loops · Click a row: go there";
   return {};
 }
 
@@ -323,7 +324,7 @@ std::string ArrSectionRow::hintAt(SkPoint p) const {
   if (playMark(i).contains(p.x(), p.y())) return "Click: Live from this part";
   if (mixMark(i).contains(p.x(), p.y())) return "This section has a mix of its own · Click: change it";
   if (zone != G::Block) return "Drag: move this edge";
-  return "Click: loop this section · Drag: move it with its music · Alt: a copy · Mod: the label alone · Double-click: rename · Right-click: menu, a mix of its own";
+  return "Click: go to its start · Double-click: " + std::string(fS->sectionLooped(i) ? "end the loop" : "loop it") + " · Drag: move it with its music · Alt: a copy · Mod: the label alone · Enter: rename · Right-click: menu";
 }
 
 std::string ArrRuler::hintAt(SkPoint p) const {
@@ -337,11 +338,11 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
-  if (partArrow(p)) return "Click: Live from this part · Right-click: section menu";
   if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
   const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
+  if (const int k = keptAt(fS, p); k >= 0 && !keptIsLoop(fS, k)) return S->loops[(size_t)k].name + " · Click: loop it · Right-click: rename, make section, remove";
   if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";
-  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
+  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Mod + click: keep it by name · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move the playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }

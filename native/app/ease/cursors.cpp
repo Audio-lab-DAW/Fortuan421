@@ -163,7 +163,7 @@ Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const {
 }
 
 Cursor ArrCorner::cursorAt(SkPoint p, uint32_t) const {
-  for (const SkRect& r : {button(0), button(1), button(2)}) if (r.contains(p.x(), p.y())) return Cursor::Point;
+  for (const SkRect& r : {button(0), button(1), button(2), button(3)}) if (r.contains(p.x(), p.y())) return Cursor::Point;
   return Cursor::None;
 }
 

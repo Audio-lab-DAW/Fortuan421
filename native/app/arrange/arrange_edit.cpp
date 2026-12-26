@@ -19,6 +19,7 @@
 #include "arrange/live_icons.h"
 #include "core/live_parts.h"
 #include "arrange/arrange.h"
+#include "arrange/sections.h"
 #include "arrange/notes_mark.h"
 
 #include "devices/plug_face.h"
@@ -119,6 +120,7 @@ void ArrangeScreen::warpToggle(const std::string& id) {
 void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   if (fTimeline) fTimeline->hand().clearSelection();  // one kind of thing is selected at a time
   if (!add) sel.clear();
+  selectSection(-1);
   for (const std::string& id : ids) sel.insert(id);
   // a repeat selects its whole chain (block move)
   if (fSong) {
@@ -3327,7 +3329,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     fS->scrubStart(std::max(0.0, fS->fV.x0 + p.x() / fS->fV.ppb));
     return true;
   }
-  if (phPointer(e, p)) { if (fHand.d == LoopHand::D::None) glowAt(0); return true; }  // the quick actions beside the marker, the pointer to a playhead out of sight
+  if (phPointer(e, p)) { if (fHand.d == LoopHand::D::None) glowAt(0); fKept.hover(this, fS, -1); return true; }  // the quick actions beside the marker, the pointer to a playhead out of sight
   if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
@@ -3339,16 +3341,19 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   auto loopAt = [&](const LoopSpan& s) { const int end = LoopHand::edgeAt(s, p.x()); return end ? end : p.y() < kRowA + 2 && LoopHand::inBand(s, p.x()) ? 3 : 0; };
   if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop's ends light up
     glowAt(std::fabs(p.x() - phx) < 6 ? 0 : loopAt(L));
-    partAt(p, p.y() >= kRowB && S ? S->sectionAt(b) : -1);
+    fKept.hover(this, fS, std::fabs(p.x() - phx) < 6 ? -1 : keptAt(fS, p));
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { fPartNext = -1; setPart(-1); glowAt(fHand.hot()); return false; }
+  if (e.kind == PointerEvent::Leave) { glowAt(fHand.hot()); fKept.hover(this, fS, -1); return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
+    const int kept = onPh ? -1 : keptAt(fS, p);
+    fKept.hover(this, fS, -1);  // no name over it while it is in the hand
     if (e.button == 1) {
       if (onPh) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
-      if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // the coloured section lines
+      if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // next to the sections
+      if (kept >= 0 && !keptIsLoop(fS, kept)) { fS->keptMenu(S->loops[(size_t)kept].id, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
       if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) { LoopHand::off(fS); return true; }  // the band: off, then removed
       if (p.y() >= kRowA && b >= S->skipA && b < S->skipB) {  // task RST-A: the skipped part's own menu
         openMenu(*window(), fS->skipItems(), {winRect().left() + p.x(), winRect().top() + p.y()});
@@ -3358,8 +3363,8 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
-    if (!onPh && partArrow(p)) { fS->playPart(fPart); return true; }
-    if (e.clicks >= 2) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
+    const bool names = !onPh && (e.mods & kPrimary) && loopAt(L) == 3;  // Cmd / Ctrl + click on the loop: it is kept by name
+    if (e.clicks >= 2 && !names) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
       fHand.d = LoopHand::D::None;
@@ -3368,6 +3373,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (onPh) { fPhDrag = true; fS->grabPlayhead(b, free); return true; }
     fY0 = p.y(); fPpb0 = v.ppb; fZoom = false;
     fHand.down(L, p.x(), b, p.y() < kRowA + 2, true);
+    fKept.down(fS, p, names);
     glowAt(fHand.hot());
     return true;
   }
@@ -3401,6 +3407,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up) {
     if (fZoom) { fZoom = false; return true; }
+    if (fKept.up(fS, fHand.moved || fHand.d == LoopHand::D::NewLoop)) { fHand.d = LoopHand::D::None; glowAt(0); return true; }
     if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
     glowAt(hovered() && !parts ? loopAt(loopSpan(fS, v.x0, v.ppb)) : 0);
     return true;
@@ -3636,9 +3643,9 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
   if (fS->collapsed) lit.lamp(button(1), 0xff3b6fd8);
   if (fS->sectionRowOn) lit.lamp(button(2), 0xff3b6fd8);
   lit.ready();
-  for (int b = 0; b < 3; ++b) {
+  for (int b = 0; b < 4; ++b) {
     SkRect r = button(b);
-    bool on = b == 0 ? fS->autoZoom : b == 1 ? fS->collapsed : fS->sectionRowOn;
+    bool on = b == 0 ? fS->autoZoom : b == 1 ? fS->collapsed : b == 2 && fS->sectionRowOn;
     hdrButton(lit, c, x, r, "", on, 0xff3b6fd8, 0xffffffff);
     const SkColor ink = signInk(x.th, on, 0xffe6e8ec);
     SkPaint ip = lineP(ink, 1.3f);
@@ -3656,6 +3663,12 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
       f.lineTo(l + 2, r.top() + 8.5f);
       f.close();
       c->drawPath(f, fillP(ink));
+    } else if (b == 3) {  // a list: every named place
+      for (int q = 0; q < 3; ++q) {
+        const float y = r.top() + 6 + q * 4;
+        c->drawLine(l, y, l + 2, y, ip);
+        c->drawLine(l + 4, y, rr2, y, ip);
+      }
     } else {  // thin strips
       for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
     }
@@ -3663,12 +3676,12 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool ArrCorner::hitSelf(SkPoint p) const {
-  for (const SkRect& r : {button(0), button(1), button(2)}) if (r.makeOutset(1, 1).contains(p.x(), p.y())) return true;
+  for (const SkRect& r : {button(0), button(1), button(2), button(3)}) if (r.makeOutset(1, 1).contains(p.x(), p.y())) return true;
   return false;
 }
 void ArrCorner::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
-  for (const SkRect& r : {button(0), button(1), button(2)}) out.push_back(SkRRect::MakeRectXY(r.makeOffset(w.left(), w.top()), 4, 4));
+  for (const SkRect& r : {button(0), button(1), button(2), button(3)}) out.push_back(SkRRect::MakeRectXY(r.makeOffset(w.left(), w.top()), 4, 4));
 }
 
 bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
@@ -3676,6 +3689,7 @@ bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
   else if (button(2).makeOutset(2, 2).contains(p.x(), p.y())) { if (fS->onCommand) fS->onCommand("view.sections"); invalidate(); }
+  else if (button(3).makeOutset(2, 2).contains(p.x(), p.y())) fS->openPlaces();
   return true;
 }
 }  // namespace fn::ui

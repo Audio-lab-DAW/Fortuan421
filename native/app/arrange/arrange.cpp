@@ -110,10 +110,10 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fLiveRow = right->add<LiveRow>(this);  // Live: the parts of the song, over the ruler (live_row.h)
   fLiveRow->height(0).setHidden(true);
   fRuler = right->add<ArrRuler>(this);
+  sectionRow = right->add<ArrSectionRow>(this);  // right under the ruler: closed, it is a strip of the ruler
+  sectionRow->setHidden(true);
   fTempoRow = right->add<ArrTempoRow>(this);
   fTempoRow->setHidden(true);
-  sectionRow = right->add<ArrSectionRow>(this);
-  sectionRow->setHidden(true);
   chordRow = right->add<ArrChordRow>(this);
   chordRow->setHidden(true);
   arcRow = right->add<View>();
@@ -141,10 +141,10 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fLiveCell = left->add<LiveCell>(this);  // beside the row of parts
   fLiveCell->height(0).setHidden(true);
   left->add<Spacer>()->height(ArrRuler::kH);  // beside the ruler
+  fSectionSpacer = left->add<Spacer>();  // beside the sections (task W1-C)
+  fSectionSpacer->setHidden(true);
   fTempoHead = left->add<ArrTempoHead>(this);  // task RST-A: beside the tempo lane
   fTempoHead->setHidden(true);
-  fSectionSpacer = left->add<Spacer>();  // beside the sections row (task W1-C)
-  fSectionSpacer->setHidden(true);
   fChordSpacer = left->add<Spacer>();  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -1341,7 +1341,7 @@ void ArrangeScreen::locate(double b) {
     phKick();
   }
   if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd) autoEd->playheadTo(fBeat);
   if (!playing()) { mixFollows(); sendSectionMix(); }
   wake();
@@ -1360,6 +1360,7 @@ void ArrangeScreen::setFollow(bool on, const std::string& mode) {
 void ArrangeScreen::playheadLookChanged() {
   fTimeline->overlayMoved();
   fRuler->overlayMoved();
+  sectionRow->overlayMoved();
   if (fSongOv->isOpen()) fSongOv->overlayMoved();
   wake();
 }
@@ -1626,6 +1627,7 @@ bool ArrangeScreen::tick(double now) {
     if (!only) {
       fTimeline->playheadTo(b);
       fRuler->playheadTo(b);
+      sectionRow->playheadTo(b);
       overviewsTo(b);
       fSongOv->playheadTo(b);
       if (fPartPlay.on()) { fLiveRow->beatTo(b); fTimeline->heldTo(); }
@@ -2402,10 +2404,6 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   edge.paintOver(c, x);
   paintStrip(c, x);
   if (fS->range.on() || !fS->more.empty()) paintRange(c, x);
-  if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
-    c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), area().height()), fillP(withAlpha(x.th.accent, 0.10f)));
-    if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, area().height()), fillP(x.th.accent));
-  }
   paintCrosses(c, x);
   paintSnapGuide(c, x);
   int ct, ck;
@@ -2770,7 +2768,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   // the top half is the loop bar (bar lines and numbers; the loop's look is in loop_hand.cpp: a soft band with a flag at each
   // end, faint stripes and dimmer numbers beside it, grey while looping is off; what has been played of it fills up in the
   // overlay); the lower half is the time (m:ss, ticks from its bottom edge, the
-  // playhead's marker sits here); under it each section as a line
+  // playhead's marker sits here); the sections come under it (sections.h)
   c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
   SkRect b = area();
@@ -2778,7 +2776,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   auto ln = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerLine, a) : pageC(page); };
   auto tx = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerTxt, a) : pageC(page); };
   c->drawRect(SkRect::MakeLTRB(b.left(), 0, b.right(), kRowA), fillP(th.lk ? th.lkRuler : shaded(pageC(kBarTop))));
-  c->drawRect(SkRect::MakeLTRB(b.left(), kRowA, b.right(), b.height()), fillP(th.flat ? th.lkRuler : th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow))));
+  c->drawRect(SkRect::MakeLTRB(b.left(), kRowA, b.right(), b.height()), fillP(lowGround(th)));
   // a thin dark line between the loop bar and the time bar (the flat look: one even grey)
   c->save();
   auto label = [&](const std::string& t, float gx, float y, const SkFont& f, const SkPaint& p) { utf8::draw(c, t, gx, y, f, p); };
@@ -2798,6 +2796,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
     hatch(std::max(clip.left(), lx2), std::min(b.right(), clip.right()));
   }
+  drawKept(c, this, fS, fKept.hot);
   if (hasLoop && lx2 > b.left() - 8 && lx1 < b.right() + 8) drawLoopBand(c, th, this, loop, 0, kRowA - 1, fGlow);
   // bar numbers: a line over the loop bar's whole height and the number beside it; the in-between numbers fade in as
   // there is room
@@ -2841,6 +2840,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     }
   };
   bars(num, th.flat ? th.dis : num, ln(0xff6a6e78, 0.8f), 0.55f);
+  drawKeptName(c, x, fS, fKept.hot);
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes
   const double from = std::max(0.0, b0), bps = map ? (b1 - from) / std::max(1e-6, S->tempo.span(from, b1)) : (S ? std::max(1.0, S->bpm) : 120) / 60, pps = bps * v.ppb;
@@ -2866,18 +2866,9 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       label(lt, gx + 3, by - 3, tf, fillP(th.flat ? th.mut : withAlpha(num, th.lk ? 0.8f : 0.42f)));
     }
   }
-  // sections
-  if (S)
-    for (const song::Section& sec : S->sections) {
-      if (sec.start + sec.len < b0 || sec.start > b1) continue;
-      const float sx = xOf(sec.start), ex = xOf(sec.start + sec.len);
-      c->drawRect(SkRect::MakeLTRB(sx + 1, b.height() - 3, ex - 2, b.height() - 1.5f), fillP(sec.color));
-      c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
-      c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
-    }
   if (fS->fSong) fS->edge()->paintRuler(c, x);
-  if (const SkRect q = partTag(fPart); !q.isEmpty()) drawPartTag(c, x, q, S->sections[(size_t)fPart]);
   c->restore();
+  if (fS->sectionRow->strip()) return;  // the strip of the sections is one piece with it
   c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
 }
 
