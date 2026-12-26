@@ -224,7 +224,7 @@ public:
     std::atomic<double> drift{0.25};
 };
 
-BEGIN_FACTORY_DEF("AudioLab test", "https://github.com/Audio-lab-DAW", "mailto:none@example.com")
+BEGIN_FACTORY_DEF("AudioLab test", "https://github.com/Fortuan-Audio", "mailto:none@example.com")
 DEF_CLASS2(INLINE_UID_FROM_FUID(ProcUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "AL Strict Synth", Vst::kDistributable, "Instrument|Synth", "0.8.0", kVstVersionString, StrictProcessor::make)
 DEF_CLASS2(INLINE_UID_FROM_FUID(Proc33UID), PClassInfo::kManyInstances, kVstAudioEffectClass, "AL Strict Synth 33 outs", Vst::kDistributable, "Instrument|Synth", "0.8.0", kVstVersionString, StrictProcessor::make33)
 DEF_CLASS2(INLINE_UID_FROM_FUID(CtrlUID), PClassInfo::kManyInstances, kVstComponentControllerClass, "AL Strict Synth Controller", 0, "", "0.8.0", kVstVersionString, StrictController::make)
