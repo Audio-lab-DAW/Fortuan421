@@ -4,13 +4,13 @@ Ilja, 26 Dec 2026: "if you type in car, it will not only show everything that ha
 even though it doesn't is in the name, or maybe car alarm or a beep or anything related."
 
 Code: `native/app/samples/sound_math.*`, `sound_model.*`, `sound_search.*`, and the sound pass in `library.*`. Test:
-`fortuan_native_sound_search_test` (in native-ui.yml, Linux and Windows). **State: the engine is done, no view shows it yet.**
+`fortuan_native_sound_search_test` (in native-ui.yml, Linux and Windows). The views: `samples/views.*`.
 
 ## How it works
 
 - **Model**: LAION CLAP `clap-htsat-unfused` (Apache-2.0), two quantized ONNX graphs: one turns 10 s of sound into 512 numbers,
-  one does the same with a text, and the two lie close together when the words fit the sound. 162 MB, plus ONNX Runtime
-  (8 to 72 MB, shared with the stem splitter), downloaded once when the user switches the search on, SHA-256 checked, into
+  one does the same with a text, and the two lie close together when the words fit the sound. 155 MB, plus ONNX Runtime
+  (26 MB on an Apple Mac, 28 on an Intel Mac, 72 on Windows, 8 on Linux; shared with the stem splitter), downloaded once when the user switches the search on, SHA-256 checked, into
   `<settings>/models/clap-htsat-unfused/`. Nothing of the user's leaves the computer.
 - **Hearing** (`SoundModel::hear`): the first 60 s, mono, 48 kHz, up to four windows of 10 s (`soundWindows`), 64 mel levels each
   (`SoundFront`, the published recipe), the mean of the windows' vectors. Half the cores, at most 4.
@@ -20,9 +20,39 @@ Code: `native/app/samples/sound_math.*`, `sound_model.*`, `sound_search.*`, and 
   Read on a job thread; the last 32 are remembered. The text graph stays open after the first search (about 170 MB of memory).
 - **Score** = closeness to the words less `base`, the sample's mean closeness to a bank of 127 sound words (`soundBank`): some
   samples lie close to every text. The bank's mean vector is worked out once and kept as `words.bank` beside the model.
-- **Result**: the name matches as ever, then the samples found by sound, best first, down to 0.10 under the best of them
+- **Result**: the name matches as ever, then the samples found by sound, best first, down to 0.15 under the best of them
   (`kSoundCut`), at most 150 (`kSoundMost`). All filters hold for both. A model like this cannot tell nonsense from a real
   word, so there is no "nothing sounds like this".
+
+## What the user sees
+
+The Samples tab of the Browser and the Sample browser window (`SampleBrowser`) are the same view.
+
+- **The list**: what has the words in its name, as ever; then one quiet line, `Sounds like "car"`, and under it what sounds like
+  them, the closest first. A sample found by its sound has a small wave before its name (the turning cassette takes its place while
+  it is heard). Everything else about such a row is as in the others. The line is no row: a click picks nothing, the arrows step
+  over it. Pictures: a group of its own; Columns: the words "by sound" at the right end.
+- **While the words are read** the names stand there at once, and the sounds found by the words before stay under their old line
+  until the new ones come, so nothing flickers while one types. A row that is held keeps the list from being built anew.
+- **The foot**, at the right of "7 shown · 10 samples":
+
+| State | What stands there |
+| --- | --- |
+| Off | the button Search by sound. It asks first (`openAsk`: how many MB, Not now, Get); if the files are there already it starts at once |
+| Downloading | Getting sound search 42 % |
+| Preparing | Listening… (how many are known is only read then) |
+| Ready, some not heard | Listening 1,240 of 20,000. While samples still wait for their fingerprint the foot counts those instead |
+| Ready | nothing |
+| Failed | Sound search failed, and Try again; why is in the tip |
+| Unavailable | nothing |
+
+- **The search field** says "Search name or sound…" once it is ready.
+- **Settings > Audio**: Search samples by sound, with the size of the download in its note (`settingNotes`). Switched on there it downloads
+  without asking again. Not in the browser build.
+
+It looks twice a second, only while something is downloaded or heard and the view is in sight (`SampleBrowser::watch`); `paint()`
+starts it again when the Browser is opened. `Library::soundVersion()` counts the changes that only said "more were heard": without typed
+words the list isn't built anew for those.
 
 ## For the views
 
@@ -67,7 +97,8 @@ not be read is not in the file, so the next start tries again.
 
 ## Running the test
 
-    build/fortuan_native_sound_search_test --out DIR          # a fresh DIR each time
+    build/fortuan_native_sound_search_test --out DIR          # a fresh DIR each time; pictures of the views in DIR/views
+    build/fortuan_native_sound_search_test --out DIR --only views --theme orbit
     FN_ORT_LIB=/path/libonnxruntime.so FN_CLAP_DIR=/path/models FN_ESC_DIR=/path/ESC-50-master build/fortuan_native_sound_search_test --out DIR
 
 `FN_CLAP_DIR` holds `onnx/audio_model_quantized.onnx`, `onnx/text_model_quantized.onnx`, `vocab.json` and `merges.txt`; `FN_ESC_DIR`
@@ -86,13 +117,13 @@ line only. The numbers it holds the port to (`tests/sound_words.h`) come from th
 | Cut | shown a search | right | of the right ones shown |
 | --- | --- | --- | --- |
 | 0.05 | 2.4 | 94 % | 56 % |
-| **0.10** | 3.3 | 93 % | 76 % |
-| 0.15 | 3.9 | 87 % | 86 % |
+| 0.10 | 3.3 | 93 % | 76 % |
+| **0.15** | 3.9 | 87 % | 86 % |
 | 0.20 | 4.8 | 77 % | 92 % |
 | 0.25 | 6.1 | 64 % | 98 % |
 
 ## Not done
 
-- No view uses it yet: rows by sound, the switch with its download, the progress.
+- The search for everything (the command window) and the Browser's Everything and Favourites tabs still find samples by name only.
 - The files cannot be deleted from inside the app.
 - Very short sounds are repeated to fill 10 s, as the model's makers do; how well it hears one-shot drums was not measured.

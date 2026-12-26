@@ -169,8 +169,11 @@ void SoundSearch::unobserve(int token) {
 }
 void SoundSearch::tell() {
   fLib.touch();
-  const auto obs = fObs;  // one may leave while it is told
-  for (auto& [id, f] : obs) if (f) f();
+  std::vector<int> ids;  // one may leave while another is told
+  for (auto& o : fObs) ids.push_back(o.first);
+  for (int id : ids)
+    for (auto& o : fObs)
+      if (o.first == id) { if (const auto f = o.second) f(); break; }
 }
 
 void SoundSearch::pump() { if (fJobs) fJobs->pump(); }

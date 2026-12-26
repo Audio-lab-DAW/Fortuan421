@@ -15,7 +15,8 @@ Code: `native/app/samples/` (library.*, cliplog.*, views.*, install.*). Test: `f
   `native/engine/jobs/aj_listen.h`; tempo from the file name, else (only for punchy / drum-like sounds) from the
   autocorrelation of the onset strength over 1..4 beats, snapped to whole bars; mini waveform (48 peaks).
 - **Typed search by sound** (off until the user asks for its model): `SoundSearch::search` gives the name matches, then the
-  samples that sound like the words. Its own page: sound-search.md. The engine is there, the views do not show it yet.
+  samples that sound like the words. In the Samples tab and
+  the Sample browser window they stand under a line `Sounds like "car"`. Its own page: sound-search.md.
 - **Find similar**: z-scored, weighted fingerprint distance over the library (page weights), score 0..100 %, "same kind only".
 - **Fits this song**: song key from its MIDI notes (Krumhansl), sample key same scale (relative major/minor, or one clear
   note in the scale), tempo within 3 % (also half / double); the playback rate for the song's tempo is computed.

@@ -385,6 +385,13 @@ DAWs ... and also like a real like the Apple Finder." Which views, their names a
   List. Splice keeps its own list.
 - Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
 
+### The Samples tab: names, then sounds (26 Dec 2026)
+
+`smp::SampleBrowser` (`samples/views.*`). Typed words find samples by name and, once the user has got its model with the button Search
+by sound at the foot, also by how they sound: they stand under the line `Sounds like "car"` with a small wave before the name. The
+foot says how far the download or the listening is. In sound-search.md: what stands there in each state. In the narrow panel the picked
+sample's buttons take two lines; until this change they stood on the foot.
+
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
 drag them into the song that is open.

@@ -865,7 +865,7 @@ int Library::hearNow(int max) {
     if (h != SoundListener::Heard::Yes && h != SoundListener::Heard::Unreadable) break;
     ++n;
   }
-  if (n) { saveSounds(); changed(); }
+  if (n) { saveSounds(); moreHeard(); }
   return n;
 }
 
@@ -915,7 +915,7 @@ void Library::idleLoop() {
     if (!words && !sounds) {
       if (marked() || sinceSave) { save(); sinceSave = 0; }
       if (heard) { saveSounds(); heard = 0; }
-      if (shown) { changed(); shown = 0; }
+      if (shown) { moreHeard(); shown = 0; }
       if (awake) { awake->rest(); awake.reset(); }
       std::unique_lock<std::mutex> l(fM);
       fCv.wait_for(l, std::chrono::seconds(5), [this, &unheard] {
@@ -944,7 +944,7 @@ void Library::idleLoop() {
     }
     if (h == SoundListener::Heard::Later || h == SoundListener::Heard::Broken) continue;
     if (++heard >= 300) { saveSounds(); heard = 0; }
-    if (++shown >= 25) { changed(); shown = 0; }  // not after every one: the views build their lists anew
+    if (++shown >= 25) { moreHeard(); shown = 0; }  // not after every one: the views build their lists anew
   }
   if (marked() || sinceSave) save();
   if (heard) saveSounds();

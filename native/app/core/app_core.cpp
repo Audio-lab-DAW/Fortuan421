@@ -1779,7 +1779,7 @@ void AppCore::showBrowserTab(int tab) {
 void AppCore::browserSounds() {
   smp::SamplesFeature* F = fSamples;
   dev::BrowserDrawer* B = fDevices->browser();
-  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
+  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true, &F->sound);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };

@@ -127,6 +127,7 @@ class Library {
   std::vector<Sample> all() const;
   int todo() const;                       // not listened to yet
   uint64_t version() const { return fVersion.load(); }  // grows with every change (views compare it)
+  uint64_t soundVersion() const { return fSoundVersion.load(); }  // how many of those only said that more samples were heard
 
   // the user's marks
   void setFav(const std::string& path, bool on);
@@ -177,12 +178,13 @@ class Library {
   bool saveSounds();
   std::vector<std::pair<Sample, double>> closest(const Sample& to, size_t n, bool sameKind) const;  // fM is held
   void changed() { fVersion.fetch_add(1); }
+  void moreHeard() { fSoundVersion.fetch_add(1); changed(); }
   void idleLoop();
   std::string fPath;
   mutable std::mutex fM;
   std::vector<std::string> fFolders;
   std::vector<Sample> fS;
-  std::atomic<uint64_t> fVersion{1};
+  std::atomic<uint64_t> fVersion{1}, fSoundVersion{0};
   // idle listener
   std::thread fThread;
   std::condition_variable fCv;
