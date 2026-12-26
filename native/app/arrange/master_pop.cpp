@@ -124,7 +124,7 @@ class MasterPop : public Box {
       fS->addControlItems(m, "transport.mixer");
       const SkRect at = fBar->winRect();
       openMenu(*window(), std::move(m), {at.left(), at.bottom() + 2});
-    });
+    })->drop();
     fBar->tip = "Change the Mixer button's picture, move it, hide it or customise it";
     refresh();
   }

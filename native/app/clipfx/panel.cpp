@@ -579,7 +579,7 @@ class ClipPanel : public Win {
     for (auto [t, name] : {std::pair{"eq", "EQ"}, {"comp", "Compressor"}, {"reverb", "Reverb"}, {"delay", "Delay"}})
       add->add<Button>(name, [this, t = std::string(t)] { auto c = chain(); c.push_back(makeFx(t)); setChain(c, "Add Clip FX"); });
     add->add<Button>("Clear", [this] { setChain({}, "Clear Clip FX"); });
-    add->add<Button>("More…", [this] { addFxMenu(); })->tip = "Every other effect";
+    add->add<Button>("More…", [this] { addFxMenu(); })->drop()->tip = "Every other effect";
     fHost.browse = [this](bool) { addFxMenu(); };
     fHost.remove = [this](const std::string& id) {
       auto c = chain();

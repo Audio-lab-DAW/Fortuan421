@@ -333,7 +333,7 @@ KeyList::KeyList(Registry& r, KeySay say, std::string hits) : fReg(r), fSay(std:
     fPress = tools->add<Button>("Press a key", [this] { later([this] { if (fKey != Key::Unknown) findKey(Key::Unknown, 0); else listen(!fListen); }); });
     fPress->tip = "Press any keys and see what they do";
     fPress->quiet = true;
-    fChapters = tools->add<Button>("", [this] { chapterMenu(); });
+    fChapters = tools->add<Button>("", [this] { chapterMenu(); })->drop();
     fChapters->tip = "Only one kind of command";
     fChapters->quiet = true;
     auto* show = tools->add<SegRow>(std::vector<std::pair<std::string, std::string>>{{"keys", "With a key"}, {"own", "Yours"}, {"all", "All"}}, "Show",

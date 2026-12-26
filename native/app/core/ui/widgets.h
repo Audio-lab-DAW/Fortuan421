@@ -81,7 +81,11 @@ SkColor quietFace(const Theme& t, bool hot = false);
 class Button : public View {
  public:
   Button(std::string text, std::function<void()> onClick = {});
-  void setText(const std::string& t) { fLabel->setText(t); }
+  void setText(const std::string& t);
+  // A button whose press opens a list shows one small arrow after its words (Ilja's pick DD2, 26 Dec 2026). It is
+  // drawn here, never typed: drop() switches it on, and a text that ends in " \u25BE" switches it on by itself (the
+  // sign is taken out of the shown words; describe() still gives the text as it was set).
+  Button* drop();
   void setOn(bool on) {
     if (on == fOn) return;
     if (on && glows) { fOutset = outset; outset = std::max(outset, 21.f); }  // room for the glow (Lit::kHalo)
@@ -101,14 +105,17 @@ class Button : public View {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
-  std::string describe() const override { return fLabel->text(); }
+  std::string describe() const override { return fSaid.empty() ? fLabel->text() : fSaid; }
   Label* label() const { return fLabel; }
 
  protected:
   Label* fLabel;
+  View* fArrow = nullptr;  // the room of the list arrow
+  std::string fSaid;       // the text as set, where it carried the arrow sign
   bool fPressed = false, fOn = false, fToggles = false;
   float fOutset = 3;
 };
+void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow of everything that opens a list
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
 void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);

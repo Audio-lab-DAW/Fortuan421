@@ -60,7 +60,7 @@ class Pick : public ui::View {
       for (auto& [k, l] : fItems()) { MenuItem i; i.label = l; i.check = true; i.checked = k == fNow; i.run = [this, k = k] { set(k); fF(k); }; m.push_back(i); }
       const SkRect r = fB->winRect();
       ui::openMenu(*window(), m, {r.left(), r.bottom() + 4});
-    });
+    })->drop();
     set(fNow);
   }
   void set(const std::string& k) {
@@ -155,7 +155,7 @@ class MidiBounce : public Sheet {
       m.push_back(n);
       const SkRect q = fPick->winRect();
       ui::openMenu(*window(), m, {q.left(), q.bottom() + 4});
-    });
+    })->drop();
     b->add<View>()->grow();
     b->add<ui::Button>("Cancel", [this] { close(); });
   }

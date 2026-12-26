@@ -371,12 +371,12 @@ LiveStage::LiveStage(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s), fW(sW)
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6).height(24);
   bar->add<Label>("Macros of", 2, Label::Lab)->oneLine();
-  fPart = bar->add<Button>("", [this] { partItems(under(fPart)); });
+  fPart = bar->add<Button>("", [this] { partItems(under(fPart)); })->drop();
   fPart->tip = "Whose macros these are. They follow the part that plays, or stay on one so you can prepare it";
   bar->add<View>()->grow();
-  fMix = bar->add<Button>("", [this] { if (window() && part() >= 0) openMenu(*window(), fS->partMixItems(part()), under(fMix)); });
+  fMix = bar->add<Button>("", [this] { if (window() && part() >= 0) openMenu(*window(), fS->partMixItems(part()), under(fMix)); })->drop();
   fMix->tip = "Levels, pans, sends, Mutes and knobs this part holds. They come back whenever it plays in Live, and the song keeps its own";
-  fGlide = bar->add<Button>("", [this] { glideItems(under(fGlide)); });
+  fGlide = bar->add<Button>("", [this] { glideItems(under(fGlide)); })->drop();
   fGlide->tip = "When this part takes over, its values are there at once or glide in over this time";
   View* low = add<View>();
   low->row().gap(8).height(kHands);

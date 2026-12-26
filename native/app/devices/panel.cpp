@@ -1835,7 +1835,7 @@ void DevicePanel::build() {
   }
   if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Map: let an LFO, envelope or sidechain move this device's knobs");
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
-    fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
+    fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); })->drop();
     fKeyBtn->shrink(0);
     fKeyBtn->tip = "Sidechain: the track this device listens to";
   }
@@ -1945,7 +1945,7 @@ void DevicePanel::build() {
         const SkRect r = fModeBtn->winRect();
         auto items = fHost->modeItems(fS.id);
         if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-      });
+      })->drop();
       fModeBtn->height(20).shrink(1);
       if (fD.blends()) YGNodeStyleSetMargin(fModeBtn->node(), YGEdgeRight, 6);
       fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
@@ -1974,7 +1974,7 @@ void DevicePanel::build() {
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 12);  // the preset box's own top: the body's 6 and the card's 6
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
-    auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
+    auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); })->drop();
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
     fEqDisplay = b;
     if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
