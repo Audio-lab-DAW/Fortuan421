@@ -21,7 +21,7 @@ constexpr double kTau = 6.283185307179586;
 struct Item { const char *id, *name, *tip, *amount; };   // amount: what its one dial does
 
 // ---- the shapes ----
-enum { RAMP, WANDER, ALTERNATE, EUCLID, PULSES, SHAPES };
+enum { RAMP, WANDER, ALTERNATING, EUCLID, PULSES, SHAPES };
 inline const Item* shapes() {
     static const Item s[SHAPES] = {
         {"ramp", "Ramp", "Rises once and stays up. With \"On every note\" each note starts it again", "Bend: slow at first or fast at first"},
@@ -40,7 +40,7 @@ inline double shape(int kind, double ph, long long turn, double a, unsigned seed
     switch (kind) {
         case RAMP: return turn < 0 ? -1 : turn > 0 ? 1 : 2 * std::pow(ph, std::exp2((.5 - a) * 5)) - 1;
         case WANDER: { const double go = 1 - .95 * a, u = std::min(1.0, ph / go), k = u * u * (3 - 2 * u), p = toss(seed, turn - 1); return p + (toss(seed, turn) - p) * k; }
-        case ALTERNATE: return std::sin(kTau * ph) * (turn & 1 ? a : 1);
+        case ALTERNATING: return std::sin(kTau * ph) * (turn & 1 ? a : 1);
         case EUCLID: {
             const int n = 16, k = hits(EUCLID, a), i = std::min(n - 1, (int)(ph * n)); int g = 0;
             while (((i + n - g) % n * k) % n >= k) g++;   // steps since the last hit; the first step always is one
