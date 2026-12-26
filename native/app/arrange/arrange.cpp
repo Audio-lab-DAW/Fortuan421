@@ -2643,7 +2643,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(b.left(), kRowA, b.right(), b.height()), fillP(th.flat ? th.lkRuler : th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow))));
   // a thin dark line between the loop bar and the time bar (the flat look: one even grey)
   c->save();
-  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, SkColor col) { utf8::draw(c, t, gx, y, f, fillP(col)); };
+  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, const SkPaint& p) { utf8::draw(c, t, gx, y, f, p); };
   if (!th.flat) c->drawLine(b.left(), kRowA - 0.5f, b.right(), kRowA - 0.5f, lineP(SkColorSetARGB(th.light ? 46 : 110, 0, 0, 0)));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
@@ -2676,6 +2676,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
   auto faded = [](SkColor col, float share) { return SkColorSetA(col, (U8CPU)std::lround(SkColorGetA(col) * share)); };
+  auto ink = [&](double beat, SkColor col) { return loopNumber(loop, beat, col, 0, kRowA - 1, v.x0, v.ppb); };
   auto loopStarts = [&](double beat) { return hasLoop && std::fabs(beat - loop.a) < 1e-6; };  // the loop's own line stands there
   const SkColor num = tx(0xffd5d8df, 1), chosen = th.flat ? th.ink : num;  // the numbers inside a loop that is on
   auto bars = [&](SkColor num, SkColor between, SkColor line, float soft) {
@@ -2687,7 +2688,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const double at = barStart(bar);
       const float share = loopShare(loop, at);
       if (!loopStarts(at)) c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(faded(line, share)));
-      if (a >= 0.02f) label(std::to_string(bar + 1), gx + loopLabelAt(loop, fGlow, at, 4), 11.5f, nf, withAlpha(on && share == 1 ? chosen : full ? num : between, a * share));
+      if (a >= 0.02f) label(std::to_string(bar + 1), gx + loopLabelAt(loop, fGlow, at, 4), 11.5f, nf, ink(at, withAlpha(on && share == 1 ? chosen : full ? num : between, a * share)));
     }
     if (v.ppb < 7) return;  // the beats: short ticks, zoomed in with bar.beat beside them
     const SkFont bf = x.text.inter(400, 10.5f);
@@ -2697,7 +2698,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
         const double at = s0 + k * one;
         const float gx = std::floor(xOf(at)) + 0.5f, share = loopShare(loop, at);
         if (!loopStarts(at)) c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(faded(line, share)));
-        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + loopLabelAt(loop, fGlow, at, 3), 11.5f, bf, withAlpha(num, soft * share));
+        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + loopLabelAt(loop, fGlow, at, 3), 11.5f, bf, ink(at, withAlpha(num, soft * share)));
       }
     }
   };
@@ -2724,7 +2725,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const int mi = int(sec / 60), sc = int(std::fmod(sec, 60));
       if (T < 1) std::snprintf(lt, sizeof lt, "%d:%04.1f", mi, std::fmod(sec, 60));
       else std::snprintf(lt, sizeof lt, "%d:%02d", mi, sc);
-      label(lt, gx + 3, by - 3, tf, th.flat ? th.mut : withAlpha(num, th.lk ? 0.8f : 0.42f));
+      label(lt, gx + 3, by - 3, tf, fillP(th.flat ? th.mut : withAlpha(num, th.lk ? 0.8f : 0.42f)));
     }
   }
   // sections
