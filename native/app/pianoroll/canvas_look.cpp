@@ -408,7 +408,7 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
       if (gx < KEYW - 1) return;
       const float share = loopShare(L, beat + off);
       if (!L.has || std::fabs(beat + off - L.a) > 1e-6) c->drawLine(gx, RUL0 + 1, gx, LOOPB - 1, lineP(withAlpha(bars, 0.16f * share)));
-      say(c, x, std::to_string(n), gx + loopLabelAt(L, fGlow, beat + off, 5), LOOPB - 4, 10, 500, withAlpha(num, share));
+      utf8::draw(c, std::to_string(n), gx + loopLabelAt(L, fGlow, beat + off, 5), LOOPB - 4, x.text.inter(500, 10), loopNumber(L, beat + off, withAlpha(num, share), RUL0, LOOPB - RUL0 - 1, beatAt(0) + off, ppb));
     };
     if (pic) {  // in a clip the bars count from its start; a clip that starts inside a bar counts from there
       const song::SigMap::Pos first = sigs.pos(std::max(0.0, start) + 1e-6);

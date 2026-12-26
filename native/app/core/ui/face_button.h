@@ -30,6 +30,9 @@ class FaceButton : public Button {
   // where there is little room: its picture alone, `w` points wide; describe() and the tip still say its name
   void setBrief(bool on, float w = 26);
   bool brief() const { return fBrief; }
+  // with its name in a row where every point counts: less room around it, `w` points wide (0 = its own room again)
+  void setTight(float w);
+  float tightWidth();  // the least it takes with its name
 
  protected:
   SkColor ink(const Theme& t) const;  // of the word and a picture without a colour
@@ -40,7 +43,7 @@ class FaceButton : public Button {
   void room();
   Face fFace;
   bool fPic, fBare, fBrief = false;
-  float fBriefW = 26;
+  float fBriefW = 26, fTight = 0;
   Glyph fG;
   SkColor fCol;
   std::string fSaid;
