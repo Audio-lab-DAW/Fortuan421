@@ -92,18 +92,6 @@ One design language for every window (Ilja, 22 Dec 2026); flat, without pills, s
   (`fortuan_native_wintab_test --scan 1` finds windows without one).
 - CPU: it animates only while it or the gear fades (`animate()`), wakes once to hide, and has no timer of its own.
 
-## A button that opens a list (Ilja's pick DD2, 26 Dec 2026)
-
-A `Button` whose press opens a list shows one small arrow after its words. The button draws it (`drawListArrow`,
-6 by 3 points, in the words' colour a little fainter); nobody types a sign for it.
-
-- New code says `add<Button>("Quantise: 1 bar", ...)->drop()`.
-- A text that ends in " ▾" switches the arrow on by itself and the sign is taken out of the shown words, so the
-  older places and their `setText` calls keep working. `describe()` still gives the text as it was set, sign and all:
-  a test that looks for "Pluck ▾" finds the button as before.
-- A button with three dots, and one that asks before it does something, takes no arrow.
-- A view that draws itself and opens a list calls `drawListArrow`, so that there is one arrow in the app.
-
 ## Glass windows (Ilja, 25 Dec 2026)
 
 Ilja: every window can be glass, each switched on by itself, all off as standard. Settings > Look > Theme, at the foot of
@@ -145,6 +133,18 @@ Settings (frame/settings_look.*): every page has a colour (`tabColor`) and pictu
 the page title (`addPageHead`) and section marks (`addSectionHead`). A page fades in when it is chosen. A part of the app
 can draw its own things under the rows of a tab with `settingsExtra()[tabId]` (Settings > Chord sets: midiwin/chord_sets_page.cpp).
 A new tab needs its lines in `iconOf`, `tabColor` and `tabAbout`.
+
+## A button that opens a list (Ilja's pick DD2, 26 Dec 2026)
+
+A `Button` whose press opens a list shows one small arrow after its words. The button draws it (`drawListArrow`,
+6 by 3 points, in the words' colour a little fainter); nobody types a sign for it.
+
+- New code says `add<Button>("Quantise: 1 bar", ...)->drop()`.
+- A text that ends in " ▾" switches the arrow on by itself and the sign is taken out of the shown words, so the
+  older places and their `setText` calls keep working. `describe()` still gives the text as it was set, sign and all:
+  a test that looks for "Pluck ▾" finds the button as before.
+- A button with three dots, and one that asks before it does something, takes no arrow.
+- A view that draws itself and opens a list calls `drawListArrow`, so that there is one arrow in the app.
 
 ## Settings pages in the shape of a channel (23 Dec 2026)
 
