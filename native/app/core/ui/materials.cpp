@@ -692,6 +692,7 @@ bool MixerRate::due(Window* w, double t, double last) {
 }
 
 double MeterView::rate = 30;
+bool MeterView::settling = false;
 float MeterView::fall = 0;
 int MeterView::maxGhosts = 6;
 bool MeterView::holdPeaks = true;
@@ -763,7 +764,7 @@ void MeterView::take(double t) {
       wakeAt(w->nextBeat());
       return;
     }
-    const double slot = std::floor(t * rate);
+    const double rate = rateNow(), slot = std::floor(t * rate);
     next = (slot + 1) / rate + 1e-6;
     if (slot == fLast) {
       fWaking = true;

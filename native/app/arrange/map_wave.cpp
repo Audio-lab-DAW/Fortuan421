@@ -635,7 +635,7 @@ void MapSpectrum::analyse(Trace& t, bool master, double dt) {
 
 bool MapSpectrum::tick(double t) {
   if (hidden()) { fTicking = false; return false; }
-  if (fLastTick >= 0 && (t - fLastTick < 1 / 30.0 - 0.002 || !window()->beat(t))) return true;  // 30 a second is enough for a meter
+  if (fLastTick >= 0 && (t - fLastTick < MeterView::gapNow() || !window()->beat(t))) return true;  // 30 a second is enough while it plays
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.25);
   fLastTick = t;
   float top = kFloor;
