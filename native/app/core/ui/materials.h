@@ -211,13 +211,16 @@ class MeterView : public View {
   float rangeLow() const { return fLo; }   // tests: the line's ends, 0..1 (low > high = no line yet)
   float rangeHigh() const { return fHi; }
   enum class Dots { Accent, Heat, White } dots = Dots::Accent;  // the scope's colours (Heat, White: the Map's stereo picture)
+  bool roundSteps = false;  // Column in steps: small dots instead of bricks
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
   bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
+  bool across = false;  // Column lying down: silence at the left, loud at the right
   bool bare = false;   // no ground of its own behind the level: what it stands on draws it
 
  private:
+  void column(const Theme& th, const SkRect& b, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
   void take(double now);
   Kind fKind;
   float fBar = 0, fSegOn = 0, fSegGap = 0;

@@ -114,9 +114,9 @@
 9 keyboard/mini_push.cpp
 1 midiwin/chord_sets_page.cpp
 1 mixer/compare.cpp
-19 mixer/console.cpp
+18 mixer/console.cpp
 84 mixer/fader_looks.cpp
-6 mixer/focus.cpp
+5 mixer/focus.cpp
 6 mixer/levels.cpp
 7 mixer/mixer.cpp
 15 mixer/mixer_look.cpp

@@ -231,7 +231,7 @@ int main(int argc, char** argv) {
       const SkRect T = t->winRect(), W = M->winRect();
       std::string bad;
       if (T.right() > W.right() + .5f || T.left() < W.left() - .5f || T.top() < W.top() - .5f) bad += " outside the Mixer;";
-      for (const char* n : {"Level meters", "Cables", "Window menu", "Close"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
+      for (const char* n : {"Show", "Window menu", "Close"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
       const size_t was = r.win().layers().size();
       r.click(mid(t->gear));
       if (r.win().layers().size() <= was) bad += " the gear opens nothing;";

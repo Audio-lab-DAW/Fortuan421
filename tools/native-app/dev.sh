@@ -46,7 +46,7 @@ wait_change() {  # blocks until a file under native/app changes
 if [ "$MODE" = preview ]; then
   D="$CACHE/web-preview"; rm -rf "$D"; mkdir -p "$D"
   say "downloading the newest browser preview…"
-  curl -fsSL -o "$D/web.zip" "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/Fortuan-Native-web.zip"
+  curl -fsSL -o "$D/web.zip" "https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Native-web.zip"
   (cd "$D" && unzip -q web.zip && rm web.zip)
   W=$(dirname "$(find "$D" -name index.html | head -1)")
   say "open http://localhost:$PORT/  (Ctrl+C stops)"

@@ -5,6 +5,7 @@
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
 #include "devices/quick_add.h"
+#include "devices/sketch_picker.h"
 #include "devices/plug_pics.h"
 
 #include "devices/canvas_paper.h"
@@ -302,6 +303,7 @@ DevicesDock::DevicesDock() {
     const std::string d = delay(trackId(), at);
     return s.on ? d : "Off: no delay";
   };
+  fHost.sketchMenu = [this](SkPoint at) { pickSketch(at); };
   fHost.insertAt = [this](bool note, const std::string& before, bool plug) { quickAdd(window()->pointerPos(), note, before, plug); };
   fHost.plugEffects = [] { return Catalog::plugins(false) > 0; };
   fHost.browse = [this](bool inst) {
@@ -895,6 +897,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncMacros();
   syncDifference();
   if (shape() != fShape) { later(); return; }
+  syncSketch();
   if (fTrack >= 0) stripTrack();
   if (fTrack < 0) return;
   fGroups = groupsNow();
@@ -1332,6 +1335,7 @@ void DevicesDock::setTrack(int i) {
   if (i < 0 || (size_t)i >= fTracks.size()) return;
   if (i != fTrack && fChg.on) endChange(true);
   if (QuickAdd* q = quickWindow(); q && i != fTrack) q->close();  // it was for the other track
+  if (SketchPicker* p = sketchWindow(); p && i != fTrack) p->close();
   Scope here(this, -1);
   flush();
   if (i != fTrack && !fMods->hidden()) closeModulators();
@@ -1501,6 +1505,7 @@ void DevicesDock::rebuild() {
     fArrow->set(inst, list.empty() || list[0].inst ? "" : list[0].id, !list.empty());
   }
   fGroups = groupsNow();
+  syncSketch();
   fChain->setDevices(list, trackId(), fGroups);
   showPicks();
   looks();
@@ -1668,6 +1673,53 @@ std::string DevicesDock::beforeAt(float x) const {
   for (auto& s : fChain->spots())
     if (!s.inst && !s.note && s.v && s.v->winRect().left() >= x) return s.id;
   return "";
+}
+
+void DevicesDock::syncSketch() {
+  fChain->setSketch(cur() < 0 ? nullptr : sketchOf(fTracks, (size_t)cur()));
+  if (SketchPicker* p = sketchWindow()) p->show(fChain->sketch());
+}
+
+void DevicesDock::setSketch(const std::string& id) {
+  if (cur() < 0) return;
+  if (onMaster()) {
+    if (setMasterSketch) setMasterSketch(id.empty() ? fm::Value() : withSketch(fm::emptyObj(), id).get("sk"));
+  } else if (editTrack) {
+    editTrack(fTrack, "Choose a drawing", [id](const fm::Value& T, int t) { return withSketch(T.at((size_t)t), id); });
+  }
+}
+
+void DevicesDock::setHiddenSketches(const std::string& ids) {
+  hiddenSketches.clear();
+  std::istringstream in(ids);
+  for (std::string s; in >> s;) if (findSketch(s)) hiddenSketches.insert(s);
+}
+
+SketchPicker* DevicesDock::sketchWindow() const { return View::alive(fSketchPick) && fSketchPick->window() ? static_cast<SketchPicker*>(fSketchPick) : nullptr; }
+
+void DevicesDock::pickSketch(SkPoint at) {
+  if (cur() < 0 || !window()) return;
+  if (SketchPicker* old = sketchWindow()) old->close();
+  if (QuickAdd* q = quickWindow()) q->close();
+  auto p = std::make_unique<SketchPicker>(trackValue(), fChain->sketch());
+  SketchPicker* P = p.get();
+  p->onPick = [this](const std::string& id) { setSketch(id); };
+  p->onHide = [this] {
+    std::string ids;
+    for (auto& s : hiddenSketches) ids += (ids.empty() ? "" : " ") + s;
+    if (saveHiddenSketches) saveHiddenSketches(ids);
+    syncSketch();
+  };
+  // the dock lets go when the window does: View::alive() alone says only that some view lives at that address
+  p->onGone = [this, a = std::weak_ptr<int>(fAlive)] {
+    if (a.lock()) fSketchPick = nullptr;
+  };
+  fSketchPick = P;
+  // over the strip, or beside it where there is no room: the drawing on the track stays in sight
+  const SkRect s = fChain->addSlot() ? fChain->addSlot()->winRect() : SkRect::MakeXYWH(at.x(), at.y(), 1, 1);
+  const float over = s.top() - 10 - SketchPicker::kH;
+  window()->openLayer(std::move(p), over >= 4 ? SkPoint{s.centerX() - SketchPicker::kW / 2, over} : SkPoint{s.left() - 10 - SketchPicker::kW, s.bottom() - SketchPicker::kH}, false, true);
+  window()->focus(P->searchField());
 }
 
 void DevicesDock::openQuick(std::unique_ptr<QuickAdd> q, SkPoint at) {

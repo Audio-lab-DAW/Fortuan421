@@ -589,6 +589,12 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
+      - name: Free space (the Mac mini's disk is small)
+        if: github.event_name == 'workflow_dispatch' && inputs.machine == 'own'
+        run: |
+          rm -rf "$GITHUB_WORKSPACE"/{build-arm64,build-x64,nui-out,upd,upd-net,upd-pkg} "$GITHUB_WORKSPACE"/Fortuan-Native-mac-universal.zip
+          F=$(df -m "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}'); echo "free: $F MB"
+          [ "$F" -ge 8000 ] || { echo "::error title=Mac disk::only $F MB free, 8000 needed"; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
         run: |
@@ -690,6 +696,11 @@ jobs:
             nui-out/window
             machine.txt
           retention-days: 14
+      - name: Remove this build from the Mac mini (the results are already uploaded)
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.machine == 'own'
+        run: |
+          rm -rf build-arm64 build-x64 build-arm64.txt build-x64.txt cmake-arm64.txt cmake-x64.txt nui-out upd upd-net upd-pkg Fortuan-Native-mac-universal.zip "$RUNNER_TEMP/vst3sdk"
+          df -m . | tail -1
 
   # A check on the Mac mini while somebody works on it: compiles for Apple Silicon and runs only what opens no window and plays
   # nothing. The same safety lock as above. Its build is removed again at the end (the disk is small).
@@ -811,6 +822,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # the addresses installed copies are given. They only download from the ones they know (updater.h), so these stay
+          # on the old account name after a rename (GitHub redirects them) until installed copies accept the new one
+          LINK_REPO: Audio-lab-DAW/Fortuan421
         run: |
           ls -la dist
           V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
@@ -821,12 +835,12 @@ jobs:
           Windows: unzip Fortuan-Native-windows-x64.zip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
           # what the installed app reads to find this build (native/app/frame/updater.h): always from releases/latest
-          python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$GH_REPO/releases/download/$T" \
+          python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$LINK_REPO/releases/download/$T" \
             --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
           gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
           # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
-          python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
+          python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --link-repo "$LINK_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
           # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
           # the cortex-* model releases stay (the app downloads models from them)
           for round in 1 2 3 4 5 6 7 8 9 10; do

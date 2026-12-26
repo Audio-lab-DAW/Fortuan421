@@ -23,7 +23,7 @@ main() {
   APP="${FN_PREVIEW_APP:-$HOME/Applications/Fortuan Preview.app}"
   BIN="Contents/MacOS/Fortuan Preview"
   SET="$HOME/Library/Application Support/Fortuan Preview"
-  REPO="${FN_PREVIEW_REPO:-https://github.com/Audio-lab-DAW/Fortuan421.git}"
+  REPO="${FN_PREVIEW_REPO:-https://github.com/Fortuan-Audio/Fortuan.git}"
   BRANCH="${FN_PREVIEW_BRANCH:-}"; FIXED="$BRANCH"   # empty = pick() finds the newest work
   SELF="$HOME_DIR/preview_mac.sh"   # the copy the app starts: a branch without this script, or with an older one, cannot take it away
   POLL="${FN_PREVIEW_POLL:-30}"
