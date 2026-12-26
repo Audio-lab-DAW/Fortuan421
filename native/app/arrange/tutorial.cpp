@@ -136,7 +136,11 @@ class TutorialLayer : public View {
     pointerAt(fWin->pointerPos());
     wakeAt(fWin->now());
   }
-  void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
+  void fitTo(SkSize s) override {
+    width(s.width());
+    height(s.height());
+    if (s != fFit) { fFit = s; place(s); }
+  }
   bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return "Pointing"; }
   void pointerAt(SkPoint p) override {
@@ -219,20 +223,25 @@ class TutorialLayer : public View {
     if (!any) { fCard->setHidden(true); return; }
     if (const size_t k = cap.empty() ? std::string::npos : title.find(" (" + cap + ")"); k != std::string::npos) title.resize(k);
     const bool changed = fCard->set(title, cap, body, value);
-    const SkSize s = fCard->size(), W = window()->size();
-    float x = fAt.x() + 16, y = fAt.y() + 20;
-    if (x + s.width() > W.width() - 6) x = std::max(6.f, fAt.x() - 12 - s.width());
-    if (y + s.height() > W.height() - 6) y = std::max(6.f, fAt.y() - 12 - s.height());
-    const SkRect r = SkRect::MakeXYWH(std::round(x), std::round(y), s.width(), s.height());
     if (fCard->hidden()) fCard->setHidden(false);
-    if (r != fCard->frame()) fCard->placeNow(r);
+    place(window()->size());
     if (changed) fCard->invalidate();
+  }
+  void place(SkSize W) {  // the card beside the pointer, always inside the window
+    if (!fCard || fCard->hidden()) return;
+    const SkSize s = fCard->size();
+    float x = fAt.x() + 16, y = fAt.y() + 20;
+    if (x + s.width() > W.width() - 6) x = std::max(6.f, std::min(fAt.x() - 12, W.width() - 6) - s.width());
+    if (y + s.height() > W.height() - 6) y = std::max(6.f, std::min(fAt.y() - 12, W.height() - 6) - s.height());
+    const SkRect r = SkRect::MakeXYWH(std::round(x), std::round(y), s.width(), s.height());
+    if (r != fCard->frame()) fCard->placeNow(r);
   }
   ArrangeScreen* fS;
   std::shared_ptr<View*> fCell;
   Window* fWin = nullptr;
   bool fTips = true;
-  HelpCard* fCard;
+  HelpCard* fCard = nullptr;
+  SkSize fFit{0, 0};
   SkPoint fAt{-1e6f, -1e6f};
   SkRect fArea = SkRect::MakeEmpty();
 };

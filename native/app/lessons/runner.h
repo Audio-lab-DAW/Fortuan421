@@ -100,6 +100,12 @@ class Runner {
   bool ended = false;       // over: the box asks what to do with the added tracks
   bool finished = false, answered = false, kept = false;  // to its end; the question has its answer, and which
   std::set<int> did;        // the steps that were right once
+  std::set<ui::View*> stood, opened;  // the windows that were open when it began; those that came since (only compared, never used)
+  std::set<ui::View*> windows() const {
+    std::set<ui::View*> L;
+    for (ui::View* l : app.ui().layers()) if (l->winId != "tutorial" && !app.ui().isNotice(l)) L.insert(l);
+    return L;
+  }
   const Work* inWork = nullptr;  // the step that was entered
   std::set<std::string> atStart;  // the tracks the song had when the tutorial began
   std::vector<std::string> added() const {

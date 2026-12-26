@@ -3,7 +3,7 @@
 Ilja, 24 Dec 2026: "in the tutorial mode [...] have like a tips button where we have all these functions with the visualizations", and
 "visualized with the actual real program. Mixed with your own visuals, so everything looks exactly like it does in the real program."
 
-Where: Tutorial mode's bar (Tips, beside Learn), the ? button's right-click menu, Help > Tips…, command `help.tips`. A list of the
+Where: the short films in the Tutorials window and in the search of the ? menu ([tutorials.md](tutorials.md)), Help > Tips…, command `help.tips`. A list of the
 functions by area on the left; on the right the stage, the keys that light up while they are held, and one or two lines of text.
 Arrow keys go through the list, Escape closes.
 

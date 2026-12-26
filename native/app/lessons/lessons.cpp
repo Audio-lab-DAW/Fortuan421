@@ -138,6 +138,11 @@ bool start(const std::string& id, int at) {
   if (!R->S()) R->app.frame().cmds.run("project.new");  // the first steps are for somebody without a song
   if (!R->S()) { R->app.ui().notify("Open a song first", 0); return false; }
   if (R->les) end();
+  // what the last tutorial opened (Export, the window of a track that follows the chords) would lie over the places of this one
+  auto* x = R->app.fileServices().exporter();
+  for (ui::View* l : R->windows()) if (R->opened.count(l) && !(x && x->busy())) R->app.ui().closeLayer(l);
+  R->opened.clear();
+  R->stood = R->windows();
   R->les = les;
   R->i = std::clamp(at, 0, (int)les->steps.size() - 1);
   R->pk.clear();
@@ -161,6 +166,8 @@ void end() {
   Runner* R = gRun;
   if (!R || !R->les) return;
   if (!R->ended) R->leaveStep();
+  R->opened.clear();
+  for (ui::View* l : R->windows()) if (!R->stood.count(l)) R->opened.insert(l);
   R->les = nullptr;
   R->ended = false;
   if (Guide* g = R->guide) { R->guide = nullptr; R->app.ui().closeLayer(g); }
