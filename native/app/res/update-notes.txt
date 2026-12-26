@@ -1,3 +1,4 @@
+v1.863 Tracks have their full colour now, with white writing and controls in darker shades of it. Selected tracks stand out with a white frame, a white number and a short soft light. Settings can show clips in full colour, too.
 v1.863 Closing a song or the app now asks whether to save. What you don't save stays 30 days in File > Unsaved songs.
 v1.863 Menus have a calmer look: a grey highlight, tick boxes, a cap for every key of a shortcut, and smaller grey explanations that wrap.
 v1.863 Press a button again to close what it opened: the assistant, Settings, Capture and nearly every other window, also by key and from the menu.
@@ -14,7 +15,8 @@ v1.863 Double-click a device's side strip to fold it, and again to open it. With
 v1.863 With "Everything glass" on, the tracks, the devices, the channel strip, the transport bar and the Browser are glass too, and the Browser slides over the song.
 v1.863 A clip's name strip shows a small mark for notes or sound and one block per repeat. Its length and marks for changes show on the selected clip and under the pointer.
 v1.863 Song sections show their name and length in a slim strip, a click on one goes there, and a loop can be kept by name and found again in a list of all named places.
-v1.863 In the Automation editor you see at a glance how each control is moved: Slide has a track with a handle, Timing, Size, Level and Tilt are small dials, and Flip and Reverse are buttons that stay lit.
+v1.863 The Automation editor's controls stand in a compact box under the lane. Slide has a track with a handle, Timing, Size, Level and Tilt are small dials, and Flip and Reverse are buttons with their own signs.
+v1.863 Pinching on a trackpad works like a touch screen everywhere: spread two fingers to zoom in, bring them together to zoom out. Settings > Arrange > Zoom and scroll > Reverse the pinch turns it round.
 v1.863 Every button that opens a list shows the same small arrow after its words.
 v1.863 The keyboard piano is one button: click it and your computer's keys play notes, and a small button slides out beside it for the piano window.
 v1.863 A key with a mouse tool is held like a modifier, the tools of the middle and side buttons work on automation too, and nothing stays stuck.
