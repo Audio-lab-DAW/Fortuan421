@@ -56,6 +56,8 @@ const KeyLine kKeys[] = {
     {"transport.loop", Key::L, 0, ""},
     {"live.on", Key::L, kShift, ""},  // Live; while it is on 1 to 9 play the parts (AppCore::key)
     {"set.next", Key::N, kShift, ""},
+    {"arr.secNext", Key::Period, kAlt, ""}, {"arr.secPrev", Key::Comma, kAlt, ""},
+    {"arr.secLoopSel", Key::L, kAlt, "arrange"}, {"arr.secRenameSel", Key::Enter, 0, "arrange"},
     {"loop.selection", Key::L, P, ""},
     {"loop.select", Key::L, PS, ""},
     {"transport.capture", Key::C, PS, ""},

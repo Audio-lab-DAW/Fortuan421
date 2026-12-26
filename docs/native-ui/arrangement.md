@@ -449,14 +449,26 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   notes, every automation lane in `S.pauto`, the drawn energy line and loop takes. Insert / delete / duplicate time
   (`editTime`) and section moves (`moveBlock`) are such lists; a new time edit should be one too. `relayPoints` cuts bent and
   shaped lines without changing their form and adds no dots where the line runs on.
-- **Sections row** (`arrange/sections.{h,cpp}`, `ArrSectionRow`): under the ruler, off by default as in the web app; the flag
-  button over the track headers, `view.sections`, or the first section or marker added shows it (pref `arrange.sections`).
-  Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
-  after the section under the pointer, on whole bars in empty places. A click loops a section, the next one ends that. Edges resize (a longer one pushes its neighbour). A drag in the empty strip draws one. Double
-  click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
-  tint are drawn; the song changes and the engine loads once, on release.
-  Three small faders at its end = the section has a mix of its own (mixer.md); a click on them opens the section's menu.
-- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
+- **Sections** (`arrange/sections.{h,cpp}`, `ArrSectionRow`; Ilja's picks, 26 Dec 2026): right under the ruler, always in sight when the
+  song has some. The flag button over the track headers, `view.sections`, or the first section or marker added opens a row of
+  their own (pref `arrange.sections`, off by default); closed they are a slim strip that belongs to the ruler.
+  - Closed ("Tab and line"): 13 points. A tab in the section's colour with its name in dark ink, a 2 point line along the top to its end, a
+    tick there. The tab stands at the left edge while the start is scrolled off. `strip()`, `room()` (what it takes; `rowsAbove()` counts it).
+  - Open ("Flat"): 20 points, the colour mixed 44 % into the panel's, brighter under the pointer, a thin white outline on the selected one.
+    Three small faders at its end = the section has a mix of its own (mixer.md); a click on them opens the section's menu.
+  - Both take the same gestures. **A click works like a locator**: the playhead goes to its start at once, also while the song plays, and the
+    section is selected. Double-click loops it, once more ends that. Enter renames the selected one (`arr.secRenameSel`), Alt+L loops it
+    (`arr.secLoopSel`), Alt+. and Alt+, go to the next and previous section (`arr.secNext`, `arr.secPrev`).
+  - Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
+    after the section under the pointer, on whole bars in empty places. Edges resize (a longer one pushes its neighbour). A drag in an empty
+    place draws one, a double-click there adds 8 bars. Right-click (also on the ruler's foot) has the rest. The song changes and the
+    engine loads once, on release.
+  - **Overlays, nothing is painted again** (`paintOverlay`): the part played so far (`playedRect()`: the whole height at 30 % in the open row,
+    the line brighter in the strip), a hairline at both ends of the section under the pointer or in the hand through all tracks
+    (`lit()`, `ArrTimeline::sectionLine`), a white line 2 points wide where a dragged block lands (`dropLine`), the playhead. No shade over the tracks.
+- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the open row grows only when there are some. Closed: small
+  triangles over the strip, the name under the pointer. They hang over the ruler's foot (a negative margin) and take no room; between them
+  the ruler is pressed (`hitSelf`). Click = go there, drag = move, double-click = rename, open or closed.
 - **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
   end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
 - **Insert silence** (`arrange/silence.{h,cpp}`, as Live's Create > Insert Silence): `time.silence` (menu Create), "Insert silence

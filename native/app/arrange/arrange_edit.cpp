@@ -19,6 +19,7 @@
 #include "arrange/live_icons.h"
 #include "core/live_parts.h"
 #include "arrange/arrange.h"
+#include "arrange/sections.h"
 #include "arrange/notes_mark.h"
 
 #include "devices/plug_face.h"
@@ -117,6 +118,7 @@ void ArrangeScreen::warpToggle(const std::string& id) {
 void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   if (fTimeline) fTimeline->hand().clearSelection();  // one kind of thing is selected at a time
   if (!add) sel.clear();
+  selectSection(-1);
   for (const std::string& id : ids) sel.insert(id);
   // a repeat selects its whole chain (block move)
   if (fSong) {
@@ -3310,16 +3312,15 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   auto loopAt = [&](const LoopSpan& s) { const int end = LoopHand::edgeAt(s, p.x()); return end ? end : p.y() < kRowA + 2 && LoopHand::inBand(s, p.x()) ? 3 : 0; };
   if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop's ends light up
     glowAt(std::fabs(p.x() - phx) < 6 ? 0 : loopAt(L));
-    partAt(p, p.y() >= kRowB && S ? S->sectionAt(b) : -1);
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { fPartNext = -1; setPart(-1); glowAt(fHand.hot()); return false; }
+  if (e.kind == PointerEvent::Leave) { glowAt(fHand.hot()); return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
     if (e.button == 1) {
       if (onPh) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
-      if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // the coloured section lines
+      if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // next to the sections
       if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) { LoopHand::off(fS); return true; }  // the band: off, then removed
       if (p.y() >= kRowA && b >= S->skipA && b < S->skipB) {  // task RST-A: the skipped part's own menu
         openMenu(*window(), fS->skipItems(), {winRect().left() + p.x(), winRect().top() + p.y()});
@@ -3329,7 +3330,6 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
-    if (!onPh && partArrow(p)) { fS->playPart(fPart); return true; }
     if (e.clicks >= 2) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));

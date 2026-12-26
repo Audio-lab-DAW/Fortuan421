@@ -80,6 +80,15 @@ void installArrangeCommands(AppCore& app) {
       if (i < 0) a->window()->notify("No section at the playhead", 0);
       else a->loopSection(i);
     }));
+  for (int d : {1, -1})
+    C(d > 0 ? "arr.secNext" : "arr.secPrev", d > 0 ? "Go to next section" : "Go to previous section", "Transport", "section part start jump locate locator", S([d](ui::ArrangeScreen* a, song::Song*) { a->goToSection(d); }));
+  auto chosen = [S](std::function<void(ui::ArrangeScreen*, int)> f) {
+    return S([f](ui::ArrangeScreen* a, song::Song*) {
+      if (const int i = a->selectedSection(); i >= 0) f(a, i); else a->window()->notify("Click a section under the ruler first", 0);
+    });
+  };
+  C("arr.secLoopSel", "Loop selected section", "Transport", "section loop cycle selected", chosen([](ui::ArrangeScreen* a, int i) { a->loopSection(i); }));
+  C("arr.secRenameSel", "Rename selected section…", "Edit", "section name selected", chosen([](ui::ArrangeScreen* a, int i) { a->renameSection(i); }));
   C("arr.marker", "Add a marker at the playhead", "Edit", "marker flag cue locate", S([](ui::ArrangeScreen* a, song::Song*) { a->addMarkerAt(a->beatNow()); }));
   auto jump = [S](int dir) {  // the next or last section start or marker
     return S([dir](ui::ArrangeScreen* a, song::Song* s) {

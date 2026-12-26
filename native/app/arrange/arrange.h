@@ -1181,12 +1181,15 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeDelete();
   bool rangeDuplicate();
   void rangeMenu(SkPoint at);
-  // task W1-C: the sections and markers row (arrange/sections.h), under the ruler; off = only the ruler's coloured lines
+  // task W1-C: the sections and markers (arrange/sections.h), under the ruler: a row of their own, or a slim strip while it is closed
   ArrSectionRow* sectionRow = nullptr;
-  bool sectionRowOn = false;
+  bool sectionRowOn = false;                     // the row is open
   void setSectionRow(bool on);
+  int selectedSection() const;                   // -1 = none
+  void selectSection(int i);                     // a click on it; Enter renames it
+  void goToSection(int dir);                     // the start of the next (1) or the last one (-1), and selects it
   float rowsAbove() const;                       // the height of the rows between the ruler and the tracks
-  void addSectionAt(double beat);                // asks its name; whole bars; inside a section it cuts that one in two
+  void addSectionAt(double beat, bool open = true);  // asks its name (open: a closed row opens); whole bars; inside a section it cuts that one in two
   void renameSection(int i, bool isNew = false);
   void sectionMenu(int i, double beat, SkPoint at);  // i < 0 = an empty place
   void addMarkerAt(double beat);
@@ -1200,7 +1203,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void loopSection(int i);  // loops it, or ends that loop
   bool sectionLooped(int i) const;
   void layOutScenes(double bars);                // every scene of the Clips view as a song, then shows it
-  double dropBeat = -1, dropA = -1, dropB = -1;  // a section block in the hand: where it would go, the beats it takes along
+  double dropBeat = -1;                          // a section block in the hand: where it would go
   bool dropCopy = false;
   ArrCorner* corner() const { return fCorner; }
   PianoRoll* pianoRoll() const { return fPiano; }
@@ -1514,6 +1517,7 @@ class ArrangeScreen : public View, public ClipsHost {
   int fSnapRow = -1;
   double fSnapHit = -1;
   void needSectionRow();
+  std::string fSelSection;                       // its id
   View* fNameField = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
@@ -1818,6 +1822,7 @@ class ArrTimeline : public View {
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB; arrange/playhead_live.cpp)
+  SkRect sectionLine(int end) const;  // the line at the start (1) or end (2) of the section under the pointer or in the hand; empty = none
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void heldTo();                  // Live: the held tracks' playheads moved
@@ -2281,9 +2286,10 @@ class ArrCorner : public View {
 
 class ArrRuler : public View {
  public:
-  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
+  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row); the sections' strip or row comes right under it
   static constexpr float kH = 35, kRowA = 16, kRowB = 30;
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
+  static SkColor lowGround(const Theme& th) { return th.flat ? th.lkRuler : th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow)); }  // the lower half, and the sections' strip under it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   const LoopGlow& loopGlow() const { return fGlow; }
   bool drawingLoop() const { return fHand.d == LoopHand::D::NewLoop; }
@@ -2299,7 +2305,6 @@ class ArrRuler : public View {
   bool tick(double now) override;   // the playhead's small motions: only while one runs
   void wake(double now) override;   // the pointer rested on the marker: the quick actions come out
   static constexpr ph::Rows kRows{kRowA, kRowB, kH};
-  SkRect partTag(int section) const;  // in Live or not: a part's name with a play arrow, while the pointer is on its line
   SkRect actionsRect() const;       // the quick actions' pill, local
   bool offscreen(bool* left = nullptr, std::string* text = nullptr) const;  // the playhead is out of sight: which side, how far
   SkRect offRect() const { return fOffR; }
@@ -2319,12 +2324,6 @@ class ArrRuler : public View {
   bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
   bool fZoom = false;
-  int fPart = -1;  // the part whose name shows, with an arrow that plays it in Live
-  void setPart(int i);
-  void partAt(SkPoint p, int line);  // the pointer moved: on that part's line, or off the lines (-1)
-  bool partArrow(SkPoint p) const { const SkRect q = partTag(fPart); return q.contains(p.x(), p.y()) && p.x() < q.left() + 22; }
-  int fPartNext = -1;       // the part whose line the pointer rests on, before its name shows
-  double fPartT = 0;
   LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
   void glowAt(int at);
   double fPpb0 = 0;

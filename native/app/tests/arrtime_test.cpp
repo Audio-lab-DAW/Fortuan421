@@ -309,18 +309,151 @@ int main(int argc, char** argv) {
   auto move = [&](float x, float y, uint32_t m = 0) { app.pointer({PointerEvent::Move, x, y, 0, 1, m}); };
   auto up = [&](float x, float y, uint32_t m = 0) { app.pointer({PointerEvent::Up, x, y, 0, 1, m}); };
   auto type = [&](const std::string& s) { KeyEvent a; a.down = true; a.key = Key::A; a.mods = kCtrl; app.key(a); TextEvent te; te.utf8 = s; app.text(te); KeyEvent k; k.down = true; k.key = Key::Enter; app.key(k); settle(); };
-  check(A->sectionRow->hidden(), "the sections row is off at first");
+  auto P = [&](const SkRect& r, float fx) { const SkRect w = A->sectionRow->winRect(); return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.centerY()}; };
+  auto click = [&](SkPoint p, uint32_t m = 0) { move(p.x(), p.y(), m); down(p.x(), p.y(), m); up(p.x(), p.y(), m); };
+  auto twice = [&](SkPoint p) { click(p); down(p.x(), p.y(), 0, 0, 2); up(p.x(), p.y()); settle(); };
+  auto press = [&](Key k, uint32_t m = 0) { KeyEvent e; e.down = true; e.key = k; e.mods = m; app.key(e); settle(); };
+  auto linesUp = [&] { return eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6); };
+  auto* R = A->sectionRow;
+  // ---- the row closed: a slim strip under the ruler
+  {
+    A->view().ppb = 3;
+    A->view().x0 = 0;
+    A->viewChanged();
+    settle();
+    check(!A->sectionRowOn && R->strip() && eq(R->room(), 13), "closed, the sections are a strip 13 points high");
+    check(eq(R->winRect().top(), A->ruler()->winRect().bottom(), 0.01) && eq(R->winRect().bottom(), A->timeline()->winRect().top(), 0.01) && linesUp(), "right under the ruler; headers and tracks line up");
+    const song::Section s1 = S->sections[1];
+    const SkRect tr = A->timeline()->winRect();
+    A->locate(0);
+    click(P(R->sectionRect(1), 0.5f));
+    settle();
+    check(eq(A->cursor(), s1.start) && !S->loopOn && A->selectedSection() == 1, "a click goes to the section's start and selects it, no loop");
+    // the lines at both its ends, through all tracks
+    SkRect a = A->timeline()->sectionLine(1), z = A->timeline()->sectionLine(2);
+    check(R->lit() == 1 && eq(a.left(), s1.start * 3, 1) && eq(z.left(), (s1.start + s1.len) * 3, 1) && eq(a.width(), 1, 0.01) && a.top() == 0 && eq(a.height(), A->timeline()->area().height(), 0.6), "under the pointer: a line at each end through the tracks");
+    shot("1a-strip-hover");
+    move(tr.centerX(), tr.centerY());
+    check(R->lit() < 0 && A->timeline()->sectionLine(1).isEmpty() && A->timeline()->sectionLine(2).isEmpty(), "beside it they are gone");
+    settle();
+    twice(P(R->sectionRect(1), 0.5f));
+    check(A->sectionLooped(1) && eq(A->cursor(), s1.start), "a double-click loops it");
+    twice(P(R->sectionRect(1), 0.5f));
+    check(!A->song()->loopOn, "a double-click on the looped one ends the loop");
+    // Enter
+    click(P(R->sectionRect(1), 0.5f));
+    press(Key::Enter);
+    type("Second");
+    check(A->song()->sections[1].name == "Second" && A->selectedSection() == 1, "Enter renames the selected section (" + A->song()->sections[1].name + ")");
+    // the commands
+    A->locate(0);
+    A->selectSection(-1);
+    press(Key::Period, kAlt);
+    check(eq(A->cursor(), s1.start) && A->selectedSection() == 1, "the key for the next section goes there and selects it");
+    press(Key::L, kAlt);
+    check(A->sectionLooped(1), "and the key for its loop");
+    press(Key::L, kAlt);
+    check(!A->song()->loopOn, "again: the loop ends");
+    app.frame().cmds.run("arr.secPrev");
+    check(eq(A->cursor(), A->song()->sections[0].start), "the previous section");
+    // what has been played of it
+    check(R->playedRect().isEmpty(), "stopped: nothing is filled");
+    A->play(s1.start + 1);
+    settle(1);
+    SkRect f = R->playedRect();
+    check(A->playing() && eq(f.left(), s1.start * 3, 0.6) && eq(f.right(), A->beatNow() * 3, 1) && eq(f.height(), 2) && f.right() > f.left(), "while it plays the line is filled up to the playhead");
+    shot("1b-strip-plays");
+    settle(0.3);
+    {
+      int again = 0;
+      app.ui().onInvalid = [&](const ui::View* v, const SkRect&) { again += v == R || v == A->ruler() || v == A->timeline(); };
+      const double b = A->beatNow();
+      settle(0.5);
+      app.ui().onInvalid = nullptr;
+      check(A->beatNow() > b && !again, "and nothing of the strip, the ruler or the tracks is painted again (" + std::to_string(again) + ")");
+    }
+    click(P(R->sectionRect(0), 0.5f));
+    check(A->playing() && eq(A->cursor(), A->song()->sections[0].start), "a click while it plays goes there at once");
+    A->stop();
+    settle();
+    check(R->playedRect().isEmpty(), "stopped: empty again");
+    // an edge, and the music by a drag
+    SkPoint p = P(R->sectionRect(0), 1);
+    const double len = A->song()->sections[0].len;
+    down(p.x() - 2, p.y());
+    move(p.x() + 8, p.y());
+    move(p.x() + 12, p.y());
+    check(R->lit() == 0 && eq(A->timeline()->sectionLine(2).left(), (A->song()->sections[0].start + A->song()->sections[0].len) * 3, 1), "an edge in the hand: the line goes along");
+    up(p.x() + 12, p.y());
+    settle();
+    check(A->song()->sections[0].len > len, "an edge drags in the strip too");
+    A->undo();
+    settle();
+    p = P(R->sectionRect(1), 0.5f);
+    const SkPoint to = P(R->sectionRect(0), 0.2f);
+    down(p.x(), p.y());
+    move(p.x() - 6, p.y());
+    move(to.x(), to.y());
+    settle();
+    const SkRect d = ui::dropLine(A->timeline(), A, 0, 100);
+    check(A->dropBeat == 0 && eq(d.width(), 2) && eq(d.centerX(), 0, 0.6), "a dragged block: a line 2 points wide where it lands");
+    shot("1c-strip-drag");
+    up(to.x(), to.y());
+    settle();
+    check(A->song()->sections[0].name == "Second" && A->dropBeat < 0 && ui::dropLine(A->timeline(), A, 0, 100).isEmpty(), "released, it plays first");
+    A->undo();
+    settle();
+    // the name stays in sight when the start is out of it: the tab stands at the left edge
+    A->view().x0 = A->song()->sections[1].start + 8;
+    A->viewChanged();
+    settle();
+    shot("1d-strip-scrolled");
+    A->view().x0 = 0;
+    A->viewChanged();
+    // markers: small triangles over the strip
+    const std::string id = A->song()->addMarker("Vocal in", 20);
+    A->edited(false);
+    settle();
+    check(eq(R->room(), 13) && linesUp() && eq(R->winRect().bottom(), A->timeline()->winRect().top(), 0.01), "a marker takes no room while the row is closed");
+    p = P(R->markerRect(0), 0.5f);
+    check(p.y() < A->ruler()->winRect().bottom() && p.y() > A->ruler()->winRect().bottom() - 8, "it hangs over the strip");
+    A->locate(0);
+    click(p);
+    settle();
+    check(eq(A->cursor(), 20), "a click on it goes there");
+    shot("1e-strip-marker");
+    A->locate(0);
+    const SkRect ru = A->ruler()->winRect();
+    click({ru.left() + 40 * 3, ru.bottom() - 6});
+    settle();
+    check(eq(A->cursor(), 40, 1), "beside it the ruler is pressed");
+    down(p.x(), p.y());
+    move(p.x() + 20, p.y());
+    move(p.x() + 24, p.y());
+    up(p.x() + 24, p.y());
+    settle();
+    check(A->song()->markers[0].b > 24, "it drags");
+    twice(P(R->markerRect(0), 0.5f));
+    type("Voice");
+    check(A->song()->markers[0].name == "Voice", "a double-click renames it");
+    A->song()->removeMarker(id);
+    A->song()->setSections({{1, -1, 0, s1.name}}, "Rename section");
+    A->edited(false);
+    A->selectSection(-1);
+    A->locate(0);
+    settle();
+    S = A->song();
+  }
   down(cw.left() + cb.centerX(), cw.top() + cb.centerY());
   up(cw.left() + cb.centerX(), cw.top() + cb.centerY());
   settle();
-  check(!A->sectionRow->hidden() && A->sectionRowOn, "the flag button shows it");
+  check(!R->hidden() && A->sectionRowOn && !R->strip() && eq(R->room(), 20), "the flag button opens the row");
   check(eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6), "headers and tracks still line up");
   A->view().ppb = 3;
   A->view().x0 = 0;
   A->viewChanged();
   settle();
   shot("2-row-on");
-  auto P = [&](const SkRect& r, float fx) { const SkRect w = A->sectionRow->winRect(); return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.centerY()}; };
   const std::string n0 = S->sections[0].name, n1 = S->sections[1].name;
   const double l0 = S->sections[0].len, l1 = S->sections[1].len;
   const auto h0 = heard(*S);
@@ -353,14 +486,25 @@ int main(int argc, char** argv) {
   check(S->sections[0].len > l0 && eq(S->sections[1].start, S->sections[0].start + S->sections[0].len), "the edge between two sections moves both");
   A->undo();
   settle();
-  // as in the web app: a click loops a section, the next one ends that; a drag in the empty strip draws one
-  a = P(A->sectionRow->sectionRect(1), 0.5f);
-  down(a.x(), a.y());
-  up(a.x(), a.y());
-  check(A->sectionLooped(1) && eq(A->cursor(), A->song()->sections[1].start), "a click loops the section");
-  down(a.x(), a.y());
-  up(a.x(), a.y());
-  check(!A->song()->loopOn, "another click ends the loop");
+  // a click goes to its start, a double-click loops it and ends that; a drag in the empty strip draws one
+  a = P(R->sectionRect(1), 0.5f);
+  click(a);
+  settle();
+  check(!A->song()->loopOn && A->selectedSection() == 1 && eq(A->cursor(), A->song()->sections[1].start), "a click goes to the section's start and selects it");
+  shot("2a-selected");
+  twice(a);
+  check(A->sectionLooped(1), "a double-click loops it");
+  twice(a);
+  check(!A->song()->loopOn, "another one ends the loop");
+  A->play(A->song()->sections[1].start + 4);
+  settle(1);
+  {
+    const SkRect f = R->playedRect(), q = R->sectionRect(1);
+    check(eq(f.left(), q.left(), 0.6) && eq(f.right(), A->beatNow() * 3, 1) && f.top() == q.top() && f.bottom() == q.bottom(), "the open row fills over its whole height");
+    shot("2b-plays");
+  }
+  A->stop();
+  settle();
   {
     const size_t n = A->song()->sections.size();
     const double end = A->song()->sections.back().start + A->song()->sections.back().len;
@@ -393,15 +537,11 @@ int main(int argc, char** argv) {
   down(rx, ry, 0, 1);
   app.pointer({PointerEvent::Up, rx, ry, 1, 1, 0});
   check(A->song()->loopB <= A->song()->loopA, "right click again: the bar is gone");
-  // rename by double click
-  a = P(A->sectionRow->sectionRect(0), 0.5f);
-  down(a.x(), a.y());
-  up(a.x(), a.y());
-  down(a.x(), a.y(), 0, 0, 2);
-  up(a.x(), a.y());
-  settle();
+  // rename: Enter on the selected one
+  click(P(R->sectionRect(0), 0.5f));
+  press(Key::Enter);
   type("Opening");
-  check(A->song()->sections[0].name == "Opening", "double click renames (" + A->song()->sections[0].name + ")");
+  check(A->song()->sections[0].name == "Opening", "Enter renames (" + A->song()->sections[0].name + ")");
   // menus and markers
   A->locate(20);
   app.frame().cmds.run("arr.marker");

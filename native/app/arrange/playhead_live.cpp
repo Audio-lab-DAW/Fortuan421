@@ -10,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/lane_hand.h"
+#include "arrange/sections.h"
 
 namespace fn::ui {
 namespace {
@@ -223,7 +224,7 @@ SkRect ArrTimeline::overlayArea() const {
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
-  if (fS->phFx.wide() || fS->fRuler->loopGlow().ends() || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
+  if (fS->phFx.wide() || fS->fRuler->loopGlow().ends() || fS->dropBeat >= 0 || fS->sectionRow->lit() >= 0 || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
   const float px = xOf(fS->fBeat), w = 10 + L.width;
   SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + (fS->timeline()->hand().gripShown() ? 90 : w), a.bottom());  // (the trim's grip and its number stand beside it)
   return r.intersect(a) ? r : SkRect::MakeEmpty();
@@ -241,6 +242,9 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   const float h = ar.height(), px = LinePos::snap(this, xOf(fS->fBeat));
   const SkColor base = ph::baseColor(x.th, L);
   if (!live) {
+    for (int end : {1, 2})  // the section under the pointer or in the hand
+      if (const SkRect r = sectionLine(end); !r.isEmpty()) c->drawRect(r, fillP(withAlpha(S->sections[(size_t)fS->sectionRow->lit()].color, 0.75f)));
+    if (const SkRect r = dropLine(this, fS, 0, h); !r.isEmpty()) c->drawRect(r, fillP(dropInk(x.th)));
     if (fS->fRuler->loopGlow().ends()) drawLoopReach(c, this, loopSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fRuler->loopGlow(), 0, h);  // the end in the hand, through all tracks
     if (L.wash && n.play > 0.01f) {  // what has played since Play: from where it began, or from the loop's start after a jump back.
       // One plain rectangle in the overlay: nothing under it is painted again (on a graphics card it costs nothing to speak of)
@@ -420,7 +424,6 @@ void ArrRuler::glowAt(int at) {
 
 void ArrRuler::wake(double now) {
   ArrangeScreen::PhFx& F = fS->phFx;
-  if (fPartNext >= 0 && now + 1e-3 >= fPartT) { setPart(fPartNext); fPartNext = -1; }
   if (fRestT < 0 || now + 1e-3 < fRestT) return;
   fRestT = -1;
   if (!fS->phLook.actions || !F.grabOn || fPhDrag || fHand.d != LoopHand::D::None || fZoom || fS->fPhHeld || F.actOpen) return;
@@ -471,7 +474,7 @@ bool ArrRuler::phPointer(const PointerEvent& e, SkPoint p) {
       const bool hasLoop = S->loopB > S->loopA;
       const float lx1 = float((S->loopA - v.x0) * v.ppb), lx2 = float((S->loopB - v.x0) * v.ppb);
       const bool onLoop = hasLoop && (std::fabs(p.x() - lx1) <= 8 || std::fabs(p.x() - lx2) <= 8 || (p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2));
-      // only where a click moves the playhead: not on the loop, not on the sections' lines
+      // only where a click moves the playhead: not on the loop
       if (!onLoop && p.y() < kRowB && p.x() >= 0) sk = std::max(0.0, fS->snapBeat(v.x0 + p.x() / v.ppb, e.mods & (kShift | kAlt)));
     }
     if (sk != F.skim) { F.skim = sk; changed = true; }

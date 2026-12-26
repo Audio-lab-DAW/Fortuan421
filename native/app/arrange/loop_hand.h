@@ -48,6 +48,7 @@ void drawLoopHatch(SkCanvas* c, const Theme& th, float left, float right, float 
 void drawLoopBand(SkCanvas* c, const Theme& th, const View* v, const LoopSpan& L, float top, float bottom, const LoopGlow& g);
 // only in an overlay: the part of the band that has been played. Numbers and flags under it stay as they are
 void drawLoopFill(SkCanvas* c, const Theme& th, View* v, const LoopSpan& L, double beat, float top, float bottom);
+void drawPlayed(SkCanvas* c, const Theme& th, View* v, const SkRect& r, SkColor col, float share);  // the same for any strip that fills as it plays
 void drawLoopLines(SkCanvas* c, const View* v, const LoopSpan& L, float top, float bottom);                     // the hairlines behind the clips
 void drawLoopReach(SkCanvas* c, const View* v, const LoopSpan& L, const LoopGlow& g, float top, float bottom);  // the lit end's line over them
 

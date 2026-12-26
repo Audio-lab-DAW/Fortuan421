@@ -849,6 +849,14 @@ const std::vector<Tip>& all() {
        {{P}, {0, Key::L}}, kMid, {},
        [](Act& a) { a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.3).key(Key::L, P, [](Screen& A) { const song::Clip& c = clipOf(A, kGuitar, 0); A.loopRange(c.start, c.start + c.len); }); },
        [](Screen& A) { const song::Song* s = A.song(); return s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "loop.selection"},
+      {"section.go", "Time", "Go to a section, or loop it", "Click a section under the ruler: the playhead goes to its start. Double-click: it goes round. Enter renames it.",
+       {{0, Key::Unknown, "click a section"}, {0, Key::Unknown, "double-click it"}}, kMid,
+       [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Chorus", 8, 8); A.locate(2); A.edited(false); },
+       [](Act& a) {
+         a.click(section(1)).wait(0.2).run([](Screen& A) { gHeard = is(A.cursor(), 8) && !A.song()->loopOn; }).wait(0.8);
+         a.down(1).up().down(2).up().wait(1);
+       },
+       [](Screen& A) { const song::Song* s = A.song(); return std::exchange(gHeard, false) && s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "arr.secRenameSel"},
       {"live.parts", "Live", "Play the parts of your song", "Live lets a part go round until you choose the next one. The number keys play the parts, each from the next bar on.",
        {{kShift}, {0, Key::L}, {0, Key::Unknown, "then a number key"}}, kWide, twoParts,
        [](Act& a) {
