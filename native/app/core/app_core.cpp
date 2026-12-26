@@ -661,6 +661,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->onSilent = [this](const KeyEvent& e) {
+    const frame::CommandDef* c = fFrame->cmds.hit("arrange", e);
+    if (!c) c = fFrame->cmds.hit("", e);
+    if (!c) return false;
+    fUi.notify(frame::Registry::shortcutText(e.key, 0) + " has no note. While the keyboard piano is on, its keys are no shortcuts.", 0);
+    return true;
+  };
   fKeys->buttonRect = [this] { return fArr->keysButton(); };
   fKeys->apply(fFrame->prefs.text("keyboard.state"));
   fArr->pianoRoll()->newInstrument = [this](const char* type, const char* name, const char* label, const std::function<void(fm::Value&)>& more) {
@@ -2024,17 +2031,30 @@ bool AppCore::partKey(const KeyEvent& e) {
   return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
 }
 
-void AppCore::key(const KeyEvent& e) {
+void AppCore::key(const KeyEvent& ev) {
+  KeyEvent e = ev;
   fComfort->input();
   if (fFillKey && !e.down && partKey(e)) return;
-  if (fUi.keyButton(e)) { syncClipDock(); return; }
-  if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
-  // the key that switches the keyboard piano on switches it off again (M, as in Ableton Live): the piano never plays it
-  if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
-    if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
-  if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  bool toPiano = fKeys && !fUi.keyCapture && (!e.down || !typing);
+  if (toPiano && e.down) {
+    if (fKeys->shiftRuns(e)) { e.mods &= ~kShift; toPiano = false; }  // the user lets Shift + a key be that key's shortcut
+    else if (fKeys->owns(e)) {  // before the tools on a held key, too
+      // the letter that switches the piano on (M, as in Ableton Live) is a note now: with Shift it switches it off
+      if ((e.mods & kShift) && !e.repeat) {
+        KeyEvent plain = e;
+        plain.mods &= ~kShift;
+        for (const KeyEvent& k : {e, plain})
+          if (const frame::CommandDef* c = fFrame->cmds.hit("", k); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
+      }
+      fKeys->keyEvent(e);
+      return;
+    }
+  }
+  if (fUi.keyButton(e)) { syncClipDock(); return; }
+  if (heldKey && heldKey(e)) return;
+  if (toPiano && fKeys->keyEvent(e)) return;
   if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
