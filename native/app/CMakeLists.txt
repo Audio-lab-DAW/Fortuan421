@@ -188,6 +188,8 @@ target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edi
 target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/pulse.cpp midiwin/chordmatch.cpp midiwin/chord_zones.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp midiwin/chord_sets_page.cpp midiwin/capture_window.cpp)
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
+# typed search that finds samples by how they sound (docs/native-ui/sound-search.md)
+target_sources(fn_core PRIVATE samples/sound_math.cpp samples/sound_model.cpp samples/sound_search.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp arrange/stash_page.cpp core/app_stash.cpp)
 # the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
@@ -580,6 +582,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_similar_test PRIVATE fn_core)
   endif()
+  # typed search by sound: the maths, the search with a stand-in model; the real model with FN_ORT_LIB and FN_CLAP_DIR
+  add_executable(fortuan_native_sound_search_test tests/sound_search_test.cpp)
+  target_link_libraries(fortuan_native_sound_search_test PRIVATE fn_core)
   # merged devices: the mode switch in the whole app
   add_executable(fortuan_native_family_test tests/family_test.cpp)
   target_link_libraries(fortuan_native_family_test PRIVATE fn_core)

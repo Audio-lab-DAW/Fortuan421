@@ -1857,7 +1857,7 @@ void AppCore::showBrowserTab(int tab) {
 void AppCore::browserSounds() {
   smp::SamplesFeature* F = fSamples;
   dev::BrowserDrawer* B = fDevices->browser();
-  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
+  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true, &F->sound);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
@@ -1931,6 +1931,7 @@ void AppCore::engineReady() {
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
   if (fPresets) fPresets->pump();
+  if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }

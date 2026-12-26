@@ -12,6 +12,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <string_view>
+#include <unordered_map>
 
 #include "../engine/jobs/aj_listen.h"
 #include "dr_libs/dr_flac.h"  // the implementation is compiled once in song/song.cpp
@@ -534,7 +536,7 @@ int Library::addFolder(const std::string& dir) {
     for (auto& s : found) {
       auto it = std::find_if(fS.begin(), fS.end(), [&](const Sample& x) { return x.path == s.path; });
       if (it == fS.end()) fS.push_back(std::move(s));
-      else if (it->size != s.size || it->mtime != s.mtime) { it->size = s.size; it->mtime = s.mtime; it->a = Info(); }
+      else if (it->size != s.size || it->mtime != s.mtime) { it->size = s.size; it->mtime = s.mtime; it->a = Info(); it->snd.reset(); }
     }
     std::sort(fS.begin(), fS.end(), [](const Sample& a, const Sample& b) { return a.path < b.path; });
     fDirtySave = true;
@@ -563,7 +565,7 @@ int Library::rescan() {
     for (auto& s : found) {
       auto it = std::find_if(fS.begin(), fS.end(), [&](const Sample& x) { return x.path == s.path; });
       if (it != fS.end() && it->size == s.size && it->mtime == s.mtime) next.push_back(*it);
-      else if (it != fS.end()) { Sample k = *it; k.size = s.size; k.mtime = s.mtime; k.a = Info(); next.push_back(k); }
+      else if (it != fS.end()) { Sample k = *it; k.size = s.size; k.mtime = s.mtime; k.a = Info(); k.snd.reset(); next.push_back(k); }
       else next.push_back(s);
     }
     std::sort(next.begin(), next.end(), [](const Sample& a, const Sample& b) { return a.path < b.path; });
@@ -589,35 +591,63 @@ bool Library::get(const std::string& path, Sample* out) const {
   return false;
 }
 
-std::vector<Sample> Library::search(const Query& q) const {
+namespace {
+std::vector<std::string> wordsOf(const std::string& text) {
   std::vector<std::string> words;
-  {
-    std::string t = lower(q.text), w;
-    for (char c : t + " ") {
-      if (c == ' ') { if (!w.empty()) words.push_back(w); w.clear(); }
-      else w += c;
-    }
+  std::string t = lower(text), w;
+  for (char c : t + " ") {
+    if (c == ' ') { if (!w.empty()) words.push_back(w); w.clear(); }
+    else w += c;
   }
+  return words;
+}
+bool passes(const Sample& s, const Query& q) {
+  if (q.favOnly && !s.fav) return false;
+  if (!q.kind.empty() && s.a.kind != q.kind) return false;
+  if (q.color && !s.has(q.color)) return false;
+  return !q.fitsOnly || fits(s.a, q.song).ok;
+}
+bool named(const Sample& s, const std::vector<std::string>& words) {
+  if (words.empty()) return true;
+  std::string hay = s.name + " " + U8(P8(s.path).parent_path().filename()) + " " + s.a.kind + " " + keyName(s.a.keyRoot, s.a.keyMode);
+  for (auto& t : s.tags) hay += " " + t;
+  for (auto& w : s.a.words) hay += " " + w;
+  if (s.fav) hay += " fav favourite";
+  if (s.a.bpm > 0) hay += " " + std::to_string((int)std::lround(s.a.bpm)) + "bpm";
+  hay = lower(hay);
+  for (auto& w : words) if (hay.find(w) == std::string::npos) return false;
+  return true;
+}
+}  // namespace
+
+std::vector<Sample> Library::search(const Query& q) const {
+  const std::vector<std::string> words = wordsOf(q.text);
   std::vector<Sample> out;
   std::lock_guard<std::mutex> g(fM);
   for (auto& s : fS) {
-    if (q.favOnly && !s.fav) continue;
-    if (!q.kind.empty() && s.a.kind != q.kind) continue;
-    if (q.color && !s.has(q.color)) continue;
-    if (q.fitsOnly && !fits(s.a, q.song).ok) continue;
-    if (!words.empty()) {
-      std::string hay = s.name + " " + U8(P8(s.path).parent_path().filename()) + " " + s.a.kind + " " + keyName(s.a.keyRoot, s.a.keyMode);
-      for (auto& t : s.tags) hay += " " + t;
-      for (auto& w : s.a.words) hay += " " + w;
-      if (s.fav) hay += " fav favourite";
-      if (s.a.bpm > 0) hay += " " + std::to_string((int)std::lround(s.a.bpm)) + "bpm";
-      hay = lower(hay);
-      bool all = true;
-      for (auto& w : words) if (hay.find(w) == std::string::npos) { all = false; break; }
-      if (!all) continue;
-    }
+    if (!passes(s, q) || !named(s, words)) continue;
     out.push_back(s);
     if (out.size() >= q.limit) break;
+  }
+  return out;
+}
+
+std::vector<SoundMatch> Library::soundMatches(const Query& q, const SoundAsk& ask, double cut, size_t most) const {
+  std::vector<SoundMatch> out;
+  if (ask.empty() || !most) return out;
+  const std::vector<std::string> words = wordsOf(q.text);
+  std::vector<std::pair<double, const Sample*>> found;
+  std::lock_guard<std::mutex> g(fM);
+  for (auto& s : fS)
+    if (s.snd && s.snd->heard && passes(s, q)) found.push_back({ask.score(*s.snd), &s});
+  std::sort(found.begin(), found.end(), [](auto& a, auto& b) { return a.first != b.first ? a.first > b.first : a.second->path < b.second->path; });
+  double best = 0;
+  for (auto& [score, s] : found) {
+    if (!out.empty() && score < best - cut) break;
+    if (!words.empty() && named(*s, words)) continue;  // only the few at the top are asked for their names
+    if (out.empty()) best = score;
+    out.push_back({*s, true, score});
+    if (out.size() >= most) break;
   }
   return out;
 }
@@ -751,6 +781,94 @@ bool Library::listenOne() {
   return true;
 }
 
+// ---- what samples sound like
+std::string Library::soundPath() const {
+  if (fPath.empty()) return "";
+  const size_t dot = fPath.rfind(".json");
+  return (dot != std::string::npos && dot + 5 == fPath.size() ? fPath.substr(0, dot) : fPath) + ".sound";
+}
+
+void Library::setSoundListener(std::shared_ptr<SoundListener> l, const std::string& model) {
+  std::vector<SoundEntry> es;
+  bool read = false;
+  {
+    std::lock_guard<std::mutex> g(fM);
+    read = l && fSoundModel != model;
+  }
+  if (read) {  // read without the lock: 100,000 samples are 60 MB
+    std::string data;
+    if (!soundPath().empty() && frame::readFile(soundPath(), &data)) unpackSounds(data, model, es);
+  }
+  {
+    std::lock_guard<std::mutex> g(fM);
+    if (read) {
+      std::unordered_map<std::string_view, const SoundEntry*> by;
+      by.reserve(es.size());
+      for (auto& e : es) by.emplace(e.path, &e);
+      for (auto& s : fS) {
+        s.snd.reset();
+        auto it = by.find(s.path);
+        if (it != by.end() && it->second->size == s.size && it->second->mtime == s.mtime) s.snd = it->second->v;
+      }
+      fSoundModel = model;
+    }
+    fSound = std::move(l);
+  }
+  changed();
+  fCv.notify_all();
+}
+
+Library::SoundCount Library::soundCount() const {
+  std::lock_guard<std::mutex> g(fM);
+  SoundCount c;
+  for (auto& s : fS) if (s.a.v >= 0) { ++c.total; c.done += s.snd != nullptr; }
+  return c;
+}
+
+bool Library::saveSounds() {
+  const std::string to = soundPath();
+  std::vector<SoundEntry> es;
+  std::string model;
+  {
+    std::lock_guard<std::mutex> g(fM);
+    model = fSoundModel;
+    for (auto& s : fS) if (s.snd) es.push_back({s.path, s.size, s.mtime, s.snd});
+  }
+  return !to.empty() && !model.empty() && frame::writeFileAtomic(to, packSounds(model, es));
+}
+
+SoundListener::Heard Library::hearOne() {
+  using Heard = SoundListener::Heard;
+  std::shared_ptr<SoundListener> l;
+  std::string path;
+  double size = 0, mtime = 0;
+  {
+    std::lock_guard<std::mutex> g(fM);
+    l = fSound;
+    if (l) for (auto& s : fS) if (s.a.v == 1 && !s.snd) { path = s.path; size = s.size; mtime = s.mtime; break; }
+  }
+  if (path.empty()) return Heard::Later;
+  auto v = std::make_shared<SoundVec>();
+  const Heard h = l->hear(path, [this] { return fStop.load() || (fBusy && fBusy()); }, *v);
+  std::lock_guard<std::mutex> g(fM);
+  if (h == Heard::Broken) { if (fSound == l) fSound.reset(); return h; }
+  if (h == Heard::Later || fSound != l) return Heard::Later;  // switched off, or another model, while it was heard
+  v->heard = h == Heard::Yes;
+  for (auto& s : fS) if (s.path == path && s.size == size && s.mtime == mtime) s.snd = v;
+  return h;
+}
+
+int Library::hearNow(int max) {
+  int n = 0;
+  while (n < max) {
+    const auto h = hearOne();
+    if (h != SoundListener::Heard::Yes && h != SoundListener::Heard::Unreadable) break;
+    ++n;
+  }
+  if (n) { saveSounds(); moreHeard(); }
+  return n;
+}
+
 int Library::listenNow(int max) {
   int n = 0;
   while (n < max && listenOne()) ++n;
@@ -780,19 +898,30 @@ void Library::idleLoop() {
 #if !defined(_WIN32) && !defined(__APPLE__)
   // low priority is the scheduler's business on Linux; macOS / Windows threads start at normal priority, which is fine
 #endif
-  int sinceSave = 0;
+  int sinceSave = 0, heard = 0, shown = 0;  // since the last save of samples.json, of samples.sound, since the views were told
+  std::shared_ptr<SoundListener> awake;     // the listener that has something in memory
   auto marked = [this] {  // stars, colours, tags or folders changed since the last look
     std::lock_guard<std::mutex> g(fM);
     return std::exchange(fDirtySave, false);
   };
+  auto unheard = [this] {  // fM is held
+    if (fSound) for (auto& s : fS) if (s.a.v == 1 && !s.snd) return true;
+    return false;
+  };
   while (!fStop) {
-    if (todo() == 0) {
+    const bool words = todo() > 0;
+    bool sounds = false;
+    if (!words) { std::lock_guard<std::mutex> g(fM); sounds = unheard(); }
+    if (!words && !sounds) {
       if (marked() || sinceSave) { save(); sinceSave = 0; }
+      if (heard) { saveSounds(); heard = 0; }
+      if (shown) { moreHeard(); shown = 0; }
+      if (awake) { awake->rest(); awake.reset(); }
       std::unique_lock<std::mutex> l(fM);
-      fCv.wait_for(l, std::chrono::seconds(5), [this] {
+      fCv.wait_for(l, std::chrono::seconds(5), [this, &unheard] {
         if (fStop) return true;
         for (auto& s : fS) if (s.a.v == 0) return true;
-        return false;
+        return unheard();
       });
       continue;
     }
@@ -802,9 +931,23 @@ void Library::idleLoop() {
       fCv.wait_for(l, std::chrono::milliseconds(400), [this] { return fStop.load(); });
       continue;
     }
-    if (listenOne() && ++sinceSave >= 25) { save(); sinceSave = 0; }
+    if (words) {
+      if (listenOne() && ++sinceSave >= 25) { save(); sinceSave = 0; }
+      continue;
+    }
+    if (sinceSave) { save(); sinceSave = 0; }
+    { std::lock_guard<std::mutex> g(fM); awake = fSound; }
+    const auto h = hearOne();
+    if (h == SoundListener::Heard::Later) {
+      std::unique_lock<std::mutex> l(fM);
+      fCv.wait_for(l, std::chrono::milliseconds(100), [this] { return fStop.load(); });
+    }
+    if (h == SoundListener::Heard::Later || h == SoundListener::Heard::Broken) continue;
+    if (++heard >= 300) { saveSounds(); heard = 0; }
+    if (++shown >= 25) { moreHeard(); shown = 0; }  // not after every one: the views build their lists anew
   }
   if (marked() || sinceSave) save();
+  if (heard) saveSounds();
 }
 
 frame::Json Library::toJson() const {
