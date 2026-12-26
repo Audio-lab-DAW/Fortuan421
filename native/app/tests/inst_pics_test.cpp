@@ -876,16 +876,16 @@ int main(int argc, char** argv) {
         }
         if (dev::pickerSettings) {
           {  // the gear: very faint, there when the pointer is near, plain under it (Ilja, 26 Dec 2026)
-            const SkPoint g = spot(dev::PresetWheel::Gear), far = spot(dev::PresetWheel::Tab, 0);
+            const SkPoint g = spot(dev::PresetWheel::Gear), tabAt = spot(dev::PresetWheel::Tab, 0);
             auto to = [&](SkPoint q) { app->pointer({PointerEvent::Move, q.x(), q.y()}); settle(0.4); return wheel()->gear(); };
-            const float away = to(far);
+            const float away = to(tabAt);
             png("wheel-gear-away.png");
-            const float near = to({g.x() - 30, g.y()});
+            const float close = to({g.x() - 30, g.y()});
             png("wheel-gear-near.png");
             const float over = to(g);
             png("wheel-gear-over.png");
-            check(away < 0.2f && near > away + 0.2f && near < 0.7f && over == 1, n + "the gear is very faint, comes out near the pointer and is plain under it (" + std::to_string(away) + " " + std::to_string(near) + " " + std::to_string(over) + ")");
-            check(to(far) == away, n + "and fades again");
+            check(away < 0.2f && close > away + 0.2f && close < 0.7f && over == 1, n + "the gear is very faint, comes out near the pointer and is plain under it (" + std::to_string(away) + " " + std::to_string(close) + " " + std::to_string(over) + ")");
+            check(to(tabAt) == away, n + "and fades again");
           }
           click(spot(dev::PresetWheel::Gear));
           settle(0.4);

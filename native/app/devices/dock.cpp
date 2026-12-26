@@ -1848,6 +1848,11 @@ void DevicesDock::pickSketch(SkPoint at) {
 void DevicesDock::openQuick(std::unique_ptr<QuickAdd> q, SkPoint at) {
   if (QuickAdd* old = quickWindow()) old->close();
   QuickAdd* Q = q.get();
+  // the dock lets go when the window does: View::alive() alone says only that some view lives at that address
+  q->onGone = [this, Q, before = std::move(q->onGone), a = std::weak_ptr<int>(fAlive)] {
+    if (!a.expired() && fQuick == Q) fQuick = nullptr;
+    if (before) before();
+  };
   fQuick = Q;
   // under the pointer; over it where there is no room, so what was pressed stays in sight
   const float under = at.y() + 14, over = at.y() - 24 - QuickAdd::kH;

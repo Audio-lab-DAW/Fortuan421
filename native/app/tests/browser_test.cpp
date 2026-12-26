@@ -971,7 +971,7 @@ void quick(const std::string& out) {
   check(Q->list()->selected() == 1, "the arrows mark the next");
   key(a, Key::Up);
   key(a, Key::Enter);
-  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0));
+  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0) + " (before: " + was + ")");
   // ---- between two devices
   D->showDevice("");
   a.settle(.6);

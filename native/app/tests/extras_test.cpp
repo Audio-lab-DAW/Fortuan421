@@ -1432,7 +1432,8 @@ void testFloating(const std::string& out) {
     const SkRect M = A->headers()->masterRect(0).makeOffset(H.left(), H.top());
     check(in({H.centerX(), M.bottom() + 14}, A->timeline()), "nor is there anything behind the headers under the last one");
     const SkRect add = A->headers()->masterRect(6).makeOffset(H.left(), H.top());
-    check(in({add.left() - 12, add.centerY()}, A->timeline()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, the space beside it is the arrangement");
+    // the whole row takes the pointer, so that crossing its edges does not close "+ Add track"
+    check(in({add.left() - 12, add.centerY()}, A->headers()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, and the row around it belongs to it");
     // a wheel turn over a device stays with the devices when a gap comes under the pointer
     a.png("float-gaps.png");
     A->scrollBy(-1e5f, -1e5f);

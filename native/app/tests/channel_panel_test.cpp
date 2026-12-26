@@ -323,6 +323,7 @@ int main(int argc, char** argv) {
     // a moving level draws its part only: the same picture as when everything is drawn
     hear(.9f, .6f, .5f);
     hear(.2f, .3f, .5f);
+    R.settle(2);  // the peak lines come down by themselves: at rest before the two pictures
     const SkRect box = st->winRect().makeOutset(6, 2);
     const SkBitmap part = R.grab(box);
     R.app->ui().invalidateAll();
