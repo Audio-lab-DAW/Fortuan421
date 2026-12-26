@@ -190,8 +190,9 @@ a device, "panel" = the parameter side. The codes are stable.
 
 When two rules pull apart: MT11, MT10, MT9, then the rest.
 
-In code: `PicSwitch` and `DevicePanel::buildPen` (devices/panel.cpp) are the model, the Kick designer's Pitch / Amp / Draw /
-Reset and the Fractal's Draw / Reset. A test finds such a button by its name (`describe()`), as it found the old text button.
+In code: `PicSwitch` and `picSwitchRow` (devices/pic_switch.h) and `DevicePanel::buildPen` (devices/panel.cpp) are the model, the Kick designer's Pitch / Amp / Draw /
+Reset, the Fractal's Draw / Reset and the Sigil modulator's Draw / Draw second (devices/mods.cpp). A row of picture tools
+that stays in the panel (`c:@tools`) stands in the panel's first group, at the picture's border (MT6). A test finds such a button by its name (`describe()`), as it found the old text button.
 
 ## The main window in the flat theme (step 2)
 
