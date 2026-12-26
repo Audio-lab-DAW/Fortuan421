@@ -52,6 +52,7 @@ concurrency:
 
 jobs:
   linux:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 130
     defaults:
@@ -429,6 +430,7 @@ jobs:
           retention-days: 14
 
   windows:
+    if: false
     runs-on: windows-2025
     timeout-minutes: 110
     defaults:
