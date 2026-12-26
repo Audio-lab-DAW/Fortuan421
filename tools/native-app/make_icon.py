@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Builds the app icon's files from the logo's two 1024 px pictures in docs/brand/ (needs Pillow):
-  fortuan-app-icon-master.png   the shortcut icon: the cartouche with 4:2:1 above it
-  fortuan-logo-master.png       the cartouche alone, for 16 to 32 px, where the numbers cannot be read
-(both are fortuan-app-icon.svg / fortuan-logo.svg opened in a browser at 1024 x 1024 and saved as PNG)
+  fortuan-app-icon-master.png         the shortcut icon: the cartouche over faint hieroglyphs in columns
+  fortuan-app-icon-small-master.png   up to 64 px, where the signs cannot be seen: a larger cartouche without them
+(both are the .svg of the same name opened in a browser at 1024 x 1024 and saved as PNG)
 Writes native/app/res/icon/icon.icns (Mac: the rounded tile with its margin and shadow; 16 and 32 px as is32 / il32,
 because PNGs under icp4 / icp5 show as noise inside an .app), native/app/res/icon/icon.ico (Windows: the tile fills the
 square) and docs/brand/fortuan-app-icon.png. Afterwards: python3 tools/native-app/check_icon.py"""
@@ -12,7 +12,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BRAND, OUT = ROOT / "docs/brand", ROOT / "native/app/res/icon"
 FULL = Image.open(BRAND / "fortuan-app-icon-master.png").convert("RGB")
-SMALL = Image.open(BRAND / "fortuan-logo-master.png").convert("RGB")
+SMALL = Image.open(BRAND / "fortuan-app-icon-small-master.png").convert("RGB")
+SMALL_UP_TO = 64
 
 def mask(margin):
     """the tile's shape, a superellipse, on a 1024 square"""
@@ -47,7 +48,7 @@ def tile(art, mac):
     return out
 
 def at(size, mac):
-    t = tile(SMALL if size <= 32 else FULL, mac).resize((size, size), Image.LANCZOS)
+    t = tile(SMALL if size <= SMALL_UP_TO else FULL, mac).resize((size, size), Image.LANCZOS)
     return t.filter(ImageFilter.UnsharpMask(0.6, 60, 0)) if size <= 32 else t
 
 def png(im):
