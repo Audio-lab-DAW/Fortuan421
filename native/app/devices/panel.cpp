@@ -1192,7 +1192,7 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->dryWet = balanceParam(*q) == 1;
   if (balanceParam(*q) == 2) d->setSides("L", "R");
   d->format = [this, q](float t) { return valueText(*q, t); };
-  if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
+  if (fD.type == "vst3") d->slowText = true, d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { const std::string n = noteText(fS, *q, t); return !n.empty() ? n : delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
   d->tip = q->says();
   d->onChange = [this, q](float t) {
