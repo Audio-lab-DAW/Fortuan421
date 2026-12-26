@@ -1,6 +1,9 @@
+#include "arrange/track_look.h"
 #include "arrange/hdr_window.h"
+#include "core/ui/materials.h"
 #include "core/safe_text.h"
 
+#include <optional>
 #include <algorithm>
 #include <cmath>
 
@@ -13,6 +16,7 @@ namespace fn::ui {
 namespace {
 constexpr float kW = 356, kPad = 14, kTitle = 34, kCell = 22, kGap = 3, kTrayRows = 3;
 constexpr SkColor kPageBlue = 0xff4cc9f0, kRed = 0xffff5a5f;
+constexpr SkColor kChosen = 0xff3b6fd8;  // colour: the layout in use; litColor makes it the accent in the flat look
 struct Preset { HdrWindow::Act a; const char *key, *label; };
 constexpr Preset kPresets[] = {{HdrWindow::Custom, "custom", "Custom"}, {HdrWindow::Minimal, "min", "Minimal"}, {HdrWindow::Standard, "std", "Standard"}, {HdrWindow::Mixing, "mix", "Mixing"}, {HdrWindow::Everything, "all", "Everything"}};
 constexpr const char* kPanName[] = {"Slider", "Half dial", "Round dial"};
@@ -427,7 +431,8 @@ bool HdrWindow::key(const KeyEvent& e) {
   return true;
 }
 
-void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
+void HdrWindow::paint(SkCanvas* c, const Ctx& page) {
+  const Ctx& x = page;
   const Theme& th = x.th;
   const SkRect b = bounds();
   const SkColor blue = th.flat ? th.accent : kPageBlue;
@@ -436,6 +441,9 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint rim = lineP(winEdge(pageC(0xff3a3e46)));
   rim.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), wc, wc), rim);
+  Lit lit(this, c, x);
+  for (auto& q : buttons()) if (q.on && q.a != Normal && q.a != Compact && q.a != Per) lit.lamp(q.r, kChosen);  // the layout in use
+  lit.ready();
   const song::Song* S = fS->song();
   const int ti = fS->selTrack;
   const bool have = S && ti >= 0 && ti < (int)S->tracks.size();
@@ -458,15 +466,20 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   };
   for (int y = 0; y < HdrLayout::kRows; ++y) for (int q = 0; q < HdrLayout::kCols; ++q) squareAt(g.cell(q, y, 1, 1));
   const bool dragging = fD == D::Part;
+  const Theme& own = have ? trackTheme(page.th, S->tracks[(size_t)ti].color, false) : page.th;
   auto part = [&](int k, SkRect r, float alpha) {
+    std::optional<ScreenColours> white;
+    if (own.onTrack && page.th.light) white.emplace();
     HdrState s = fS->hdrState(ti, k);
     s.na = s.gone = false;  // the window shows every part as it is on a track that has it
     if (!have) s.name = "Track";
+    else if (k == HpIcon) dressIcon(s, S->tracks[(size_t)ti], own);
     const bool layer = alpha < 1;
     if (layer) c->saveLayerAlphaf(nullptr, alpha);
     s.right = L.side == 'R';
-    const bool thinBar = x.th.flat && (L.side == 'L' || L.side == 'R');  // the flat look's bar and number (drawHdrPart) stand on grey
-    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(thinBar ? x.th.strip : s.color));
+    const Ctx x{own, page.text, page.now};  // as in the track's header
+    const Theme& th = own;
+    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(x.th.onTrack ? x.th.strip : s.color));
     else if (hdrBare(x.th, k, s.on)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(x.th.strip));  // a sign without a box still shows here what can be taken hold of
     if (k == HpStrip && r.width() > 10 && r.height() > 20 && have) drawHdrPart(c, x, k, r, s, L.pan, false);
     if (k != HpStrip) {
@@ -476,7 +489,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     if (k == HpLevel) {  // two still bars
       const SkRect m = r.makeInset(std::max(2.f, (r.width() - 14) / 2), 2);
       const float w = (m.width() - 1) / 2;
-      for (int ch = 0; ch < 2; ++ch) c->drawRect(SkRect::MakeLTRB(m.left() + ch * (w + 1), m.bottom() - m.height() * (ch ? 0.52f : 0.64f), m.left() + ch * (w + 1) + w, m.bottom()), fillP(pageC(0xff2fd06a)));
+      for (int ch = 0; ch < 2; ++ch) c->drawRect(SkRect::MakeLTRB(m.left() + ch * (w + 1), m.bottom() - m.height() * (ch ? 0.52f : 0.64f), m.left() + ch * (w + 1) + w, m.bottom()), fillP(th.onTrack ? th.accent : pageC(0xff2fd06a)));
     }
     if (layer) c->restore();
   };
@@ -534,7 +547,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     if (tab) {
       c->drawRect(q.r, fillP(q.on ? pageC(0xff0e0f13) : pageC(0xff1d1f24)));
       if (q.on) c->drawRect(SkRect::MakeXYWH(q.r.left(), q.r.top(), q.r.width(), 2), fillP(blue));
-    } else flatFace(c, th, q.r, {.on = q.on, .onColor = 0xff3b6fd8, .radius = 5});
+    } else lit.button(q.r, {.on = q.on, .onColor = kChosen, .radius = 5});
     const bool menu = q.a == PanStyle || q.a == VolSize;
     const float size = 11;
     textAt(c, x, q.label, menu ? q.r.left() + 9 : q.r.centerX() - textW(x, q.label, size) / 2, q.r.centerY() + 4, size, q.on ? pageC(0xffffffff) : pageC(0xffd0d4dc), false, q.on);

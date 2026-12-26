@@ -398,7 +398,7 @@ void LightEngine::relightAround(View* v, const Own& o, const SkRect& redrawn) {
   for (const Spec& s : o.s) {
     const SkRect w = s.r.makeOffset(o.at.x(), o.at.y());
     const float R = reachOf(s.r);
-    if (v) {
+    if (v && Lit::kGlow > 0) {  // the glow's room; without a glow only what catches the light changes
       SkRect g = w.makeOutset(Lit::kHalo, Lit::kHalo);
       if (!redrawn.contains(g)) fWin.invalidateFrom(nullptr, g);
     }
@@ -603,19 +603,38 @@ void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
   ++L.bandsDrawn;
 }
 
-void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0, 1); }
+void Lit::edge(const SkRect& r, float radius, bool on) { draw(r, radius, 0, on ? kOnFace : 1); }
 void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1, kScreen); }
 
 int Lit::stale = 0;
+int Lit::dark = 0;
+bool Lit::darkKeep = false;
+std::vector<std::string> Lit::darkLog;
 
 void Lit::button(const SkRect& r, Face f) {
   // a button drawn off must not have been named a lamp: its glow would stay on the panel after it is switched off
   if (!f.on)
     for (const auto& s : fOwn)
       if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
+  if (f.on && !f.dim && LightEngine::power > 0 && !fC->quickReject(r)) {  // and a button drawn on must have been named one: else it is lit and lights nothing beside it
+    bool named = false;
+    for (const auto& s : fOwn) named = named || (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY()));
+    if (!named) {
+      ++dark;
+      if (darkKeep && darkLog.size() < 400) darkLog.push_back(fV->describe() + " @ " + std::to_string((int)r.left()) + "," + std::to_string((int)r.top()));
+    }
+  }
   f.lamp = f.on && LightEngine::power > 0;
-  flatFace(fC, fX.th, r, f);
+  flatFace(fC, fDress ? *fDress : fX.th, r, f);
   draw(r, f.radius < 0 ? fX.th.radius + 1 : f.radius, 0, f.on ? kOnFace : 1);
+  if (fDress && f.on) {  // a lit button on a track of nearly its own colour: a white line shows that it is on (a blue Solo on a blue track)
+    SkPaint e = solid(fDress->ink);
+    e.setStyle(SkPaint::kStroke_Style);
+    e.setStrokeWidth(1.5f);
+    e.setAntiAlias(true);
+    const float q = f.radius < 0 ? fX.th.radius + 1 : f.radius;
+    fC->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), q, q), e);
+  }
 }
 
 // ================================================================================================== textures, wells
@@ -681,6 +700,7 @@ bool MixerRate::due(Window* w, double t, double last) {
 }
 
 double MeterView::rate = 30;
+bool MeterView::settling = false;
 float MeterView::fall = 0;
 int MeterView::maxGhosts = 6;
 bool MeterView::holdPeaks = true;
@@ -752,7 +772,7 @@ void MeterView::take(double t) {
       wakeAt(w->nextBeat());
       return;
     }
-    const double slot = std::floor(t * rate);
+    const double rate = rateNow(), slot = std::floor(t * rate);
     next = (slot + 1) / rate + 1e-6;
     if (slot == fLast) {
       fWaking = true;
@@ -844,6 +864,15 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
     c->drawPath(p.detach(), solid(withAlpha(x.th.ink, 0.85f)));
   }
   if (Window* w = window()) w->materials().meters.submit(this, c);
+}
+
+void MeterView::setOwn(SkColor colour) {
+  if (fTint == Own && fColumn == colour) return;
+  fTint = Own;
+  fColumn = colour;
+  arrow = false;
+  bare = true;
+  invalidate();
 }
 
 void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
@@ -975,10 +1004,11 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     float x0 = b.left() + ch * (bw + gap), x1 = x0 + bw;
     float lv = fShown[ch], H = b.height();
     auto yAt = [&](float v) { return b.bottom() - v * H; };
-    struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, .7f, g0, g1}, {.7f, .9f, g1, y1}, {.9f, 1, y1, r1}};
+    const float s1 = fTint == Own ? 45.f / 54 : .7f, s2 = fTint == Own ? 51.f / 54 : .9f;  // the headers' scale is 54 dB high
+    struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, s1, g0, g1}, {s1, s2, g1, y1}, {s2, 1, y1, r1}};
     if (fSegOn > 0 || fTint != Gradient) {  // a fader design of its own: segments or stepped / whole-bar colours
       auto colAt = [&](float v) {
-        if (fTint == Steps) return v > .9f ? r1 : v > .7f ? y1 : g1;
+        if (fTint == Steps || fTint == Own) return v > s2 ? r1 : v > s1 ? y1 : fTint == Own ? fColumn : g1;
         for (auto& s : segs) if (v <= s.z) return mix(s.cz, s.ca, (v - s.a) / (s.z - s.a));
         return r1;
       };
@@ -1006,7 +1036,15 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       top.push_back(cz);
       bot.push_back(s.ca);
     }
-    if (holdPeaks && !arrow && fPeak[ch] > 0.01f) {
+    if (fTint == Own) {
+      const float pk = std::max(fPeak[0], fPeak[1]);
+      if (ch == 1 && holdPeaks && pk > 0.01f) {  // one line over both
+        if (lines) lines->push_back(rs.size());
+        rs.push_back(SkRect::MakeLTRB(b.left(), yAt(pk), b.right(), std::min(b.bottom(), yAt(pk) + 1.25f)));
+        top.push_back(withAlpha(SK_ColorWHITE, 0.9f));
+        bot.push_back(top.back());
+      }
+    } else if (holdPeaks && !arrow && fPeak[ch] > 0.01f) {
       float y = yAt(fPeak[ch]);
       if (lines) lines->push_back(rs.size());
       SkColor pc = fPeak[ch] > 0.98f ? r1 : withAlpha(th.ink, 0.85f);
@@ -1398,16 +1436,19 @@ bool LitButton::tick(double t) {
 
 void LitButton::paint(SkCanvas* c, const Ctx& x) {
   placeLamp();
+  Lit lit(this, c, x);  // a lamp of the light engine like every button that is on, so the plain buttons beside it catch its light
+  if (fOn && enabled()) lit.lamp(bounds(), fLampColor);
+  lit.ready();
   if (x.th.flat) {  // the flat look: a solid face in the lamp's colour, no shadow, no run of colours, no glow inside
     flatFace(c, x.th, bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled(), fOn, fLampColor});
-    const float q = x.th.radius + 1;
-    if (Window* w = window()) w->materials().light.band(c, this, SkRRect::MakeRectXY(bounds(), q, q), true, 1.4f, fLamp);
+    lit.edge(bounds(), x.th.radius + 1, fOn);
     return;
   }
   const SkRRect rr = SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius);
   // thrown shadow (no blur: a soft offset shape)
   c->drawRRect(rr.makeOffset(0, 1.5f), solid(SkColorSetARGB(70, 0, 0, 0)));
   float g = fGlow.at(x.now);
+  const bool plain = !fOn || fLampColor == x.th.onTop;  // Button draws it, with the light that falls on it
   if (fOn && fLampColor != x.th.onTop) {  // latched: the face takes the lamp's colour (Rec red, Play green...)
     SkPaint f;
     f.setAntiAlias(true);
@@ -1433,9 +1474,7 @@ void LitButton::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(bounds(), p);
     c->restore();
   }
-  // lit by the other lamps (its own lamp sits in its centre and faces no edge)
-  Window* w = window();
-  if (w) w->materials().light.band(c, this, rr, true, 1.4f, fLamp);
+  if (!plain) lit.edge(bounds(), x.th.radius, true);  // lit by the other lamps (its own lights no edge of itself)
 }
 
 void MatPanel::paint(SkCanvas* c, const Ctx& x) {

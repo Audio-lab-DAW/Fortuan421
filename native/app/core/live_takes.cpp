@@ -70,7 +70,7 @@ std::string AppCore::addLiveTake(fm::Value root) {
     fUi.notify("live.take", "What you played is a new song: \xE2\x80\x9C" + t.name + "\xE2\x80\x9D", 1, {{"Open it", [this, kept = t.kept] {
       for (size_t i = 0; i < fTabs.size(); ++i) if (fTabs[i].kept == kept || (fTabs[i].song && fTabs[i].song->keepId == kept)) { switchTab((int)i); return; }
     }}}, 12);
-  else fUi.notify("What you played is kept as \xE2\x80\x9C" + t.name + "\xE2\x80\x9D. Seven songs are open, so it has no tab: File > Bring back an unsaved song", 1);
+  else fUi.notify("What you played is kept as \xE2\x80\x9C" + t.name + "\xE2\x80\x9D. Seven songs are open, so it has no tab: File > Unsaved songs", 1);
   return t.name;
 }
 

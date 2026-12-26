@@ -1,0 +1,6 @@
+# A sound card came or went: choose the default again, put its interrupts first
+SUBSYSTEM=="sound", KERNEL=="card*", ACTION=="add|change|remove", TAG+="systemd", RUN+="/usr/bin/systemctl --no-block restart fortuan-sound.service"
+# fortuan-awake turns the picture of a closed MacBook dark
+SUBSYSTEM=="backlight", ACTION=="add", RUN+="/usr/bin/chgrp video $sys$devpath/brightness", RUN+="/usr/bin/chmod g+w $sys$devpath/brightness"
+# Sound and MIDI over USB are never switched to saving
+SUBSYSTEM=="usb", ACTION=="add", TEST=="power/control", ATTR{power/control}="on"

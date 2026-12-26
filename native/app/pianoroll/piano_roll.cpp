@@ -985,6 +985,12 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   else if (folded()) stretch();
   c->clipRect(bounds());
   const Theme& th = x.th;
+  // the lit buttons at the left edge: Fold, the waveform's and the chosen lane's name
+  Lit lit(this, c, x);
+  if (fR->foldOn()) lit.lamp(foldCorner(), th.accentFill);
+  if (fR->waveMode != 0) lit.lamp(waveBtn(), th.accentFill);
+  if (fR->velLane) lit.lamp(laneNameRect(fR->laneKey.empty() ? "vel" : fR->laneKey), th.accentFill);
+  lit.ready();
   const SkRect b = bounds();
   const float gb = gridBottom(), W = b.width();
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
@@ -1040,8 +1046,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   else drawOverview(c, x);
   drawRuler(c, x);
   if (fR->velLane) drawVel(c, x, bright);
-  drawKeys(c, x, gb);
-  drawLaneNames(c, x);
+  drawKeys(c, x, gb, lit);
+  drawLaneNames(c, x, lit);
 }
 
 // Every second bar a touch lighter, a hairline between all rows, then bars (counted in song beats), beats and snap steps, each
@@ -1144,22 +1150,22 @@ bool PrCanvas::scrollView(const ScrollEvent& e, SkPoint p) {
   fScrolledAt = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   if (p.x() < KEYW && (e.pinch || (e.mods & (kPrimary | kCtrl)))) {  // over the keys only the rows zoom, also in a clip (Ilja, 23 Dec 2026)
     const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;
-    zoomBy(e.pinch ? std::exp(-d * 0.01f) : (float)fR->screen()->wheelZoom(d), p, false, true);
+    zoomBy(e.pinch ? (float)e.pinchZoom() : (float)fR->screen()->wheelZoom(d), p, false, true);
     return true;
   }
   if (fR->inClip && (e.pinch || (e.mods & (kPrimary | kCtrl))) && !(e.mods & kAlt)) {  // in a clip the arrangement zooms, in its own style or (its key) the other
     ArrangeScreen* A = fR->screen();
     const SkRect a = winRect(), t = A->timeline()->winRect();
     const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
-    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-d * 0.01) : A->wheelZoom(d), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top(), A->zoomTall(A->zoomBy(e)));
+    A->timeline()->wheelZoomBy(e.pinch ? e.pinchZoom() : A->wheelZoom(d), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top(), A->zoomTall(A->zoomBy(e)));
     return true;
   }
   if (e.pinch && (e.mods & kAlt)) {  // Alt: only the rows
-    zoomBy(std::exp(-e.dy * 0.01f), p, false, true);
+    zoomBy((float)e.pinchZoom(), p, false, true);
     return true;
   }
   if (e.pinch || (e.mods & (kPrimary | kCtrl))) {  // wheel up = closer, around the pointer, time and rows together (Shift = rows only)
-    zoomBy(std::exp((e.pinch ? -e.dy : e.dy) * 0.01f), p, !(e.mods & kShift), true);
+    zoomBy(std::exp(e.dy * 0.01f), p, !(e.mods & kShift), true);
     return true;
   }
   if (e.mods & kAlt) {  // Alt: only the rows get taller or shorter
@@ -1273,6 +1279,15 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (R->velLane && p.y() >= gridBottom()) { laneDown(e, p); return true; }
+    if (fBoxHand) {
+      fG = G::Box;
+      fBox = SkRect::MakeEmpty();
+      fBoxSel = true;
+      fWasPlaced = fPlaced = fToggled = fWasSel = fCopy = false;
+      if (!(e.mods & (kShift | kPrimary | kCtrl))) R->selectIdx({}, false);  // with Shift the ones it finds come to the picked ones
+      fSel0 = S;
+      return true;
+    }
     if (e.button == 0 && onCurveDot(p)) {
       if (e.clicks >= 2) R->moves().straight(); else fG = G::Speed;
       return true;

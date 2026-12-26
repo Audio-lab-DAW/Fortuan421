@@ -80,7 +80,18 @@ void installArrangeCommands(AppCore& app) {
       if (i < 0) a->window()->notify("No section at the playhead", 0);
       else a->loopSection(i);
     }));
+  for (int d : {1, -1})
+    C(d > 0 ? "arr.secNext" : "arr.secPrev", d > 0 ? "Go to next section" : "Go to previous section", "Transport", "section part start jump locate locator", S([d](ui::ArrangeScreen* a, song::Song*) { a->goToSection(d); }));
+  auto chosen = [S](std::function<void(ui::ArrangeScreen*, int)> f) {
+    return S([f](ui::ArrangeScreen* a, song::Song*) {
+      if (const int i = a->selectedSection(); i >= 0) f(a, i); else a->window()->notify("Click a section under the ruler first", 0);
+    });
+  };
+  C("arr.secLoopSel", "Loop selected section", "Transport", "section loop cycle selected", chosen([](ui::ArrangeScreen* a, int i) { a->loopSection(i); }));
+  C("arr.secRenameSel", "Rename selected section…", "Edit", "section name selected", chosen([](ui::ArrangeScreen* a, int i) { a->renameSection(i); }));
   C("arr.marker", "Add a marker at the playhead", "Edit", "marker flag cue locate", S([](ui::ArrangeScreen* a, song::Song*) { a->addMarkerAt(a->beatNow()); }));
+  C("loop.keep", "Keep loop…", "Transport", "loop name keep save rename locator cycle place", S([](ui::ArrangeScreen* a, song::Song*) { a->nameLoop(); }));
+  C("arr.places", "List of sections, markers and kept loops…", "Transport", "places list go to jump locate locators sections markers loops", S([](ui::ArrangeScreen* a, song::Song*) { a->openPlaces(); }));
   auto jump = [S](int dir) {  // the next or last section start or marker
     return S([dir](ui::ArrangeScreen* a, song::Song* s) {
       const double b = a->beatNow();
@@ -132,7 +143,9 @@ void installArrangeCommands(AppCore& app) {
   C("range.addNext", "Another range after this one", "Edit", "time range several second add", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeNext(); }));
   C("range.stretchHalf", "Stretch the range to half its length", "Edit", "time range stretch shorter faster", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(0.5); }));
   C("range.stretchTwice", "Stretch the range to twice its length", "Edit", "time range stretch longer slower", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(2); }));
-  C("range.transform", "Marquee transform: handles on / off", "Edit", "marquee time range transform free stretch slant bend tilt handles photoshop", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->toggle(); }), [A] { return A->box()->on(); });
+  C("range.transform", "Transform the marquee or the selected clips: handles on / off", "Edit", "marquee time range transform free stretch slant bend tilt handles photoshop", S([](ui::ArrangeScreen* a, song::Song*) {
+    if (!a->box()->transform()) a->window()->notify("Draw a marquee first, or select clips", 0);
+  }), [A] { return A->box()->on(); });
   C("range.again", "Marquee: copy it and change it again", "Edit", "marquee transform again step repeat duplicate echo", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->again(); }));
   C("range.backwards", "Marquee backwards", "Edit", "marquee transform reverse flip horizontal", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnTime(); }));
   C("range.upsideDown", "Marquee upside down", "Edit", "marquee transform invert flip vertical mirror", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnOver(); }));

@@ -138,7 +138,7 @@ class SerpentSheet : public TrackSheet {
       b->setOn(id == fOpen);
       if (id == fOpen) at = i;
     }
-    fPlus = r->add<ui::Button>("+ Effect", [this] { const SkRect q = fPlus->winRect(); addMenu({q.left(), q.bottom() + 4}); });
+    fPlus = r->add<ui::Button>("+ Effect", [this] { const SkRect q = fPlus->winRect(); addMenu({q.left(), q.bottom() + 4}); })->drop();
     fPlus->tip = "Any effect of Fortuan: the sound goes through it again on every lap";
     r->add<View>()->grow();
     if (L.size() > 1) {

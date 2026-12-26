@@ -31,6 +31,7 @@ class GridView : public ui::View {
   GridView(GridHost host, bool big, GridLook look = {});
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool dragsLayer(SkPoint) const override { return false; }
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;

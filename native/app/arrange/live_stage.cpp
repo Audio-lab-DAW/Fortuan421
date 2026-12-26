@@ -1,6 +1,7 @@
 // See live_stage.h. Everything stands still but the line of the playing part, which is an overlay. The countdown is painted
 // again only when it says something else; the dials when a part takes over or a hand moves them.
 #include "arrange/live_stage.h"
+#include "core/ui/materials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -237,9 +238,12 @@ int StageHolds::at(SkPoint p) const {
 void StageHolds::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Song* S = fS->song();
-  if (!S) return;
   const song::LivePlay& L = fS->livePlay();
   const std::vector<int> T = tracks();
+  Lit lit(this, c, x);
+  for (int n = 0; n < (int)T.size(); ++n) if (L.held(S->tracks[(size_t)T[(size_t)n]].id)) lit.lamp(rect(n), th.accentFill);
+  lit.ready();
+  if (!S) return;
   if (!T.empty()) textAt(c, x, "Hold", 0, 20.5f, 13, L.on() ? th.lab : th.mut);
   for (int n = 0; n < (int)T.size(); ++n) {
     const song::Track& t = S->tracks[(size_t)T[(size_t)n]];
@@ -248,6 +252,7 @@ void StageHolds::paint(SkCanvas* c, const Ctx& x) {
     SkColor f = on ? litColor(th, th.accentFill) : th.strip;
     if (fHot == n && L.on()) f = shade(f, th.light ? -0.05f : 0.08f);
     face(c, q, f);
+    lit.edge(q, ctlCorner(5), on);
     const SkColor ink = on ? inkOn(f) : L.on() ? th.ink : th.mut;
     const int i = on ? S->partById(L.heldPart(t.id)) : -1;
     c->save();
@@ -335,7 +340,11 @@ void StageFill::paint(SkCanvas* c, const Ctx& x) {
   const bool on = fS->fillOn(), can = fS->livePlay().on() && fS->song() && !fS->song()->liveFill().empty();
   SkColor f = on ? litColor(th, th.accentFill) : th.strip;
   if (hovered() && can && !on) f = shade(f, th.light ? -0.05f : 0.08f);
+  Lit lit(this, c, x);
+  if (on) lit.lamp(b, th.accentFill);
+  lit.ready();
   face(c, b, f);
+  lit.edge(b, ctlCorner(5), on);
   const SkColor ink = on ? inkOn(f) : can ? th.ink : th.mut;
   textAt(c, x, "Fill", std::round(b.centerX() - textW(x, "Fill", 24) / 2), b.centerY() + 4, 24, ink, false, true);
   const std::string say = on ? "until you let go" : "hold, or key 0";
@@ -371,12 +380,12 @@ LiveStage::LiveStage(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s), fW(sW)
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6).height(24);
   bar->add<Label>("Macros of", 2, Label::Lab)->oneLine();
-  fPart = bar->add<Button>("", [this] { partItems(under(fPart)); });
+  fPart = bar->add<Button>("", [this] { partItems(under(fPart)); })->drop();
   fPart->tip = "Whose macros these are. They follow the part that plays, or stay on one so you can prepare it";
   bar->add<View>()->grow();
-  fMix = bar->add<Button>("", [this] { if (window() && part() >= 0) openMenu(*window(), fS->partMixItems(part()), under(fMix)); });
+  fMix = bar->add<Button>("", [this] { if (window() && part() >= 0) openMenu(*window(), fS->partMixItems(part()), under(fMix)); })->drop();
   fMix->tip = "Levels, pans, sends, Mutes and knobs this part holds. They come back whenever it plays in Live, and the song keeps its own";
-  fGlide = bar->add<Button>("", [this] { glideItems(under(fGlide)); });
+  fGlide = bar->add<Button>("", [this] { glideItems(under(fGlide)); })->drop();
   fGlide->tip = "When this part takes over, its values are there at once or glide in over this time";
   View* low = add<View>();
   low->row().gap(8).height(kHands);

@@ -1,0 +1,58 @@
+#!/bin/bash
+# The whole session: a window manager without a desktop, fortuan-awake, and Fortuan, started again whenever it ends.
+set -u
+L=/usr/lib/fortuan-system
+KEYBOARD=us KEYBOARD_VARIANT= DPI= DARK_AFTER=1800 WIFI=off
+. /run/fortuan/disk/data/settings.env 2>/dev/null
+export ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/run/fortuan/asound.conf
+export FORTUAN_SYSTEM=1 XDG_CURRENT_DESKTOP=Fortuan XDG_SESSION_DESKTOP=Fortuan
+systemctl --user import-environment DISPLAY XAUTHORITY ALSA_CONFIG_PATH FORTUAN_SYSTEM XDG_CURRENT_DESKTOP 2>/dev/null
+xsetroot -solid '#0b0c10'
+setxkbmap -layout "$KEYBOARD" -variant "$KEYBOARD_VARIANT"
+if [ -z "$DPI" ]; then
+  w=$(xrandr | sed -n 's/.*current \([0-9]*\) x.*/\1/p'); DPI=96; [ "${w:-0}" -ge 2560 ] && DPI=168
+fi
+echo "Xft.dpi: $DPI" | xrdb -merge
+# Only "off", after a long time without use. While Fortuan plays or records it holds this back itself (keepAwake).
+xset s off; xset dpms 0 0 "$DARK_AFTER"
+# Wi-Fi stays off until it is asked for in the menu (or WIFI=on in settings.env): nothing looks for networks during a concert
+[ "$WIFI" = on ] || (nmcli radio wifi off 2>/dev/null &)
+openbox --config-file /etc/fortuan-system/openbox.xml &
+"$L/fortuan-awake" wm   # Fortuan's window opens only once the window manager is there to make it fill the screen
+(while :; do "$L/fortuan-awake"; sleep 2; done) &
+# the Touch Bar, on a MacBook that has one
+(until [ -S /run/t1bridge/touchbar.sock ]; do sleep 2; done; systemctl --user start t1-touchbar.service) &
+app=/usr/bin/fortuan; [ -x $app ] || app=$L/fortuan-standin
+# A sound card on USB that is plugged in must be the default before Fortuan opens the sound, not a moment after it
+usb_sound() { local i; for i in /sys/bus/usb/devices/*/bInterfaceClass; do [ "$(cat "$i" 2>/dev/null)" = 01 ] && [ "$(cat "${i%Class}SubClass" 2>/dev/null)" = 02 ] && return 0; done; return 1; }
+usb_default() { local c; c=$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null); [ -n "$c" ] && [ -e "/proc/asound/$c/usbid" ]; }
+# An inside sound chip shows up late: its driver is there long before its card is. Fortuan must not start in between,
+# or the list of cards changes under it right after it opened the sound.
+inside_coming() { local c; for c in /sys/bus/pci/devices/*/class; do case "$(cat "$c" 2>/dev/null)" in 0x0403*) ls -d "${c%class}"sound/card* > /dev/null 2>&1 || return 0 ;; esac; done; return 1; }
+sound_chosen() {
+  [ "$(systemctl is-active fortuan-sound.service 2>/dev/null)" = activating ] && return 1
+  if usb_sound; then usb_default; else [ -s /run/fortuan/asound.conf ] || ! ls -d /proc/asound/card[0-9]* > /dev/null 2>&1; fi
+}
+waited=0
+if [ ! -e "$XDG_RUNTIME_DIR/fortuan.sound-waited" ]; then   # once after switching on, not at "Restart Fortuan"
+  udevadm settle --timeout=3 2>/dev/null
+  for _ in $(seq 25); do inside_coming || break; sleep 0.2; waited=$((waited + 1)); done
+  udevadm settle --timeout=2 2>/dev/null; sleep 0.4   # the card's arrival starts fortuan-sound, which waits 0.3 s itself
+  : > "$XDG_RUNTIME_DIR/fortuan.sound-waited"
+fi
+for _ in $(seq 40); do sound_chosen && break; sleep 0.2; waited=$((waited + 1)); done
+echo "sound when Fortuan starts: default $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null), cards $(cat /proc/asound/card*/id 2>/dev/null | paste -sd' ' -), waited $waited, $(cut -d' ' -f1 /proc/uptime) s after the start"
+note() { echo "$(date '+%F %T') $*" >> "$HOME/session.log"; }   # what happened when, to read after a concert
+note "started: system $(cat /etc/fortuan-system/version 2>/dev/null), sound $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)"
+quick=0
+while :; do
+  t=$SECONDS
+  "$app" & echo $! > "$XDG_RUNTIME_DIR/fortuan.pid"
+  wait $!; code=$?
+  [ -e "$XDG_RUNTIME_DIR/fortuan.stopping" ] && exit 0
+  echo "Fortuan ended ($code) after $((SECONDS - t)) s"; note "Fortuan ended ($code) after $((SECONDS - t)) s"
+  [ -e "$XDG_RUNTIME_DIR/fortuan.again" ] && { rm -f "$XDG_RUNTIME_DIR/fortuan.again"; continue; }   # "Restart Fortuan" in the menu
+  if [ $((SECONDS - t)) -lt 10 ]; then quick=$((quick + 1)); else quick=0; fi
+  if [ $code = 0 ]; then "$L/menu" ended                              # closed by hand
+  elif [ $quick -ge 3 ]; then "$L/menu" broken; quick=0; fi
+done

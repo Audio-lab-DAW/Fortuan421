@@ -154,6 +154,9 @@ inline double sendLevel(const song::Track& t, const std::string& ret) {
 inline bool sendPre(const song::Track& t, const std::string& ret) {
   return std::find(t.sendPre.begin(), t.sendPre.end(), ret) != t.sendPre.end();
 }
+// the before / after switch of a send: P at the end of its row, and the larger one of an opened channel
+inline SkRect sendPRect(const SkRect& row) { return SkRect::MakeLTRB(row.right() - 13, row.top() + 2, row.right() - 1, row.bottom() - 2); }
+inline SkRect sendPreRect(const SkRect& row) { return SkRect::MakeLTRB(row.right() - 42, row.bottom() - 16, row.right(), row.bottom() - 2); }
 // a small filled triangle (drop-down / fold marks; the UI font has no ▾)
 inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col) {
   SkPath p;

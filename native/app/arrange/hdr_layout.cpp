@@ -419,14 +419,14 @@ void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, 
 
 static SkColor signInk(Sign s) { return s == Sign::Mic ? pageTheme().rec : pageTheme().accent; }
 
-void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g) {
+void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g, SkColor ink) {
   const float h = std::min(24.f, std::min(box.width(), box.height()) * 0.7f);
-  drawSign(c, g.sign, {box.centerX() - signWidth(g.sign, h) / 2, box.centerY() - h / 2}, h, signInk(g.sign), g.turned, g.value);
+  drawSign(c, g.sign, {box.centerX() - signWidth(g.sign, h) / 2, box.centerY() - h / 2}, h, ink ? ink : signInk(g.sign), g.turned, g.value);
 }
 
-float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g) {
+float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g, SkColor ink) {
   const float h = std::min(15.f, r.height() - 2);
-  drawSign(c, g.sign, {left, r.centerY() - h / 2}, h, signInk(g.sign), g.turned, g.value);
+  drawSign(c, g.sign, {left, r.centerY() - h / 2}, h, ink ? ink : signInk(g.sign), g.turned, g.value);
   return signWidth(g.sign, h) + 5;
 }
 
@@ -445,8 +445,8 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   const bool lit1 = s.on && !s.na, bare = hdrBare(th, part, lit1);
   auto face = [&](SkColor onFace, bool on) { if (bare) return; const Face f{.on = on && !s.na, .onColor = onFace, .radius = 3}; if (lit) lit->button(r, f); else flatFace(c, th, r, f); };
   // the flat look: signs in the label grey; one without a box shows that it is on by its colour
-  const SkColor off = s.na ? th.dis : th.lab;
-  const SkColor ink = !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : mix(th.accent, SK_ColorWHITE, 0.75f);  // a lighter accent: it stands on the track's own colour
+  const SkColor off = s.na || (th.onTrack && part == HpRead) ? th.dis : th.lab;
+  const SkColor ink = !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : th.onTrack ? th.ink : mix(th.accent, SK_ColorWHITE, 0.75f);  // a lighter accent: it stands on the track's own colour
   SkPaint lp = lineP(ink, small ? 1.1f : 1.3f);
   lp.setAntiAlias(true);
   lp.setStrokeCap(SkPaint::kRound_Cap);
@@ -461,15 +461,9 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   };
   switch (part) {
     case HpStrip: {
-      if (th.flat && r.width() >= 10 && r.width() < r.height()) {  // the flat look: a thin bar at the outer edge, the number beside it in grey
-        const SkRect bar = SkRect::MakeXYWH(s.right ? r.right() - 3 : r.left(), r.top(), 3, r.height());
-        c->drawRect(bar, fillP(s.mute ? th.dis : s.color));
-        if (!s.group) mid(c, x, s.number, SkRect::MakeXYWH(r.left() + (s.right ? -1.5f : 1.5f), r.top() + (r.height() < 30 ? (r.height() - 14) / 2 : 3), r.width(), 14), 11, th.lab);
-        break;
-      }
-      c->drawRect(r, fillP(s.mute ? th.dis : s.color));
+      c->drawRect(r, fillP(th.onTrack ? th.plate : s.mute ? th.dis : s.color));  // on the track's own colour: the darker step of it
       if (r.width() < 10 || r.height() < 10) break;  // a line along the top or bottom
-      if (!s.group) mid(c, x, s.number, SkRect::MakeXYWH(r.left(), r.top() + (r.height() < 30 ? (r.height() - 14) / 2 : 3), r.width(), 14), 11, 0xff15161a);
+      if (!s.group) mid(c, x, s.number, SkRect::MakeXYWH(r.left(), r.top() + (r.height() < 30 ? (r.height() - 14) / 2 : 3), r.width(), 14), 11, th.onTrack ? th.plateInk : SkColor(0xff15161a));
       break;
     }
     case HpIcon: {
@@ -495,13 +489,13 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       const float size = small ? std::min(12.f, r.height() - 1) : 13;
       float l = r.left() + 3 + s.indent;
       if (s.frozen) {
-        SkPaint fp = lineP(pageC(0xff7fd0ff), 1.3f);
+        SkPaint fp = lineP(th.onTrack ? th.ink : pageC(0xff7fd0ff), 1.3f);
         fp.setAntiAlias(true);
         const float rr = small ? 3.5f : 5;
         for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f; c->drawLine(l + rr - std::cos(a) * rr, cy - std::sin(a) * rr, l + rr + std::cos(a) * rr, cy + std::sin(a) * rr, fp); }
         l += rr * 2 + 4;
       }
-      if (s.sign.on) l += signBefore(c, l, r, s.sign);
+      if (s.sign.on) l += signBefore(c, l, r, s.sign, th.onTrack ? th.ink : 0);
       std::string n = s.name;
       if (textW(x, n, size) > r.right() - l) {
         while (!n.empty() && textW(x, n + "...", size) > r.right() - l) utf8::pop(n);
@@ -529,7 +523,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
       textAt(c, x, dv, r.left() + 6, cy + 4.2f, 12, pageC(0xffeef0f3), true);
       const SkColor hand = th.flat ? th.lab : pageC(0xfff4f5f7);
-      if (std::fabs(zx - hx) > 4) c->drawLine(zx, r.top() + 4, zx, r.bottom() - 4, lineP(pageC(0xff4a4e56)));
+      if (std::fabs(zx - hx) > 4) c->drawLine(zx, r.top() + 4, zx, r.bottom() - 4, lineP(th.onTrack ? th.dis : pageC(0xff4a4e56)));
       SkPathBuilder h;
       h.moveTo(hx - 4.5f, r.top() + 2); h.lineTo(hx + 4.5f, r.top() + 2); h.lineTo(hx + 1, r.top() + 7); h.lineTo(hx + 1, r.bottom() - 2);
       h.lineTo(hx - 1, r.bottom() - 2); h.lineTo(hx - 1, r.top() + 7); h.close();
@@ -546,7 +540,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       if (pan == 0) {
         hdrWell(c, th, r);
         const float px = cx + v * (r.width() / 2 - 4);
-        if (std::fabs(v) > 0.01f) c->drawRect(SkRect::MakeLTRB(std::min(cx, px), cy - 2, std::max(cx, px), cy + 2), fillP(th.flat ? th.accent : withAlpha(th.accent, 0.55f)));
+        if (std::fabs(v) > 0.01f) c->drawRect(SkRect::MakeLTRB(std::min(cx, px), cy - 2, std::max(cx, px), cy + 2), fillP(th.onTrack ? th.dis : th.flat ? th.accent : withAlpha(th.accent, 0.55f)));
         c->drawRect(SkRect::MakeXYWH(px - 0.75f, r.top() + 2, 1.5f, r.height() - 4), fillP(pageC(0xfff4f5f7)));
         break;
       }
@@ -555,7 +549,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       const float rad = half ? std::min(r.width() / 2 - 2, r.height() - 3) : std::min(r.width(), r.height()) / 2 - 1;
       const float ox = cx, oy = half ? r.bottom() - 1.5f : cy, sweep = half ? 90.f : 135.f;
       const SkRect a = SkRect::MakeLTRB(ox - rad, oy - rad, ox + rad, oy + rad);
-      SkPaint ap = lineP(pageC(0xff41454c), small ? 1.6f : 2.2f);
+      SkPaint ap = lineP(th.onTrack ? th.well : pageC(0xff41454c), small ? 1.6f : 2.2f);
       ap.setAntiAlias(true);
       c->drawArc(a, 270 - sweep, sweep * 2, false, ap);
       ap.setColor(th.accent);
@@ -595,7 +589,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
     case HpByp: face(hdrOnColor(HpByp), s.on); mid(c, x, "FX", r, small ? 7 : 9, s.on ? 0xff101114 : ink); break;
     case HpOut: face(hdrOnColor(HpOut), s.on); poly({{-6, 0}, {2, 0}}); poly({{-1, -3.5f}, {2.5f, 0}, {-1, 3.5f}}); poly({{5.5f, -5}, {5.5f, 5}}); break;
     case HpSends: face(hdrOnColor(HpSends), s.on); poly({{5, -5}, {5, -0.5f}, {2, 2.5f}, {-5, 2.5f}}); poly({{-2, -0.5f}, {-5, 2.5f}, {-2, 5.5f}}); break;
-    case HpColor: face(0, false); c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 5 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u), 2, 2), fillP(s.color)); break;
+    case HpColor: face(0, false); c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 5 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u), 2, 2), fillP(th.onTrack ? th.ink : s.color)); break;
     case HpPhase: face(hdrOnColor(HpPhase), s.on); lp.setColor(s.on ? 0xff101114 : ink); c->drawCircle(cx, cy, 4 * u, lp); poly({{-4.5f, 4.5f}, {4.5f, -4.5f}}); break;
     case HpMon: {  // headphones: lit orange = heard now (In, or Auto while it listens), an orange outline and an A = Auto that waits
       const SkColor orange = 0xfff0962f;

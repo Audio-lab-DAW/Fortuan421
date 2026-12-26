@@ -15,11 +15,16 @@ Everything is shown as something fired. The picture on the left follows the tab 
 
   **Source** on these tabs chooses between a **Table** and a **Cast**, a recorded sound: see below.
 - **Mix**: the payload. Four bars for A, B, Sub and Noise; the chip under each sends it through the filter or past it. Click the sub's or the noise's picture to change its kind.
-- **Filter**: the target the sound passes through. Drag the sight for cutoff and resonance, the amber dot for how far Env 2 moves the cutoff, the dot on the right for the drive. Click the name for the nine filter types (Low-pass 24 and High-pass 24 are new).
-- **Env**: four trajectories. Each has a launch, an apex (attack), a cruise (decay and sustain) and an impact (release). Env 1 is the level, Env 2 moves the filter, 3 and 4 are for the matrix. An envelope that moves nothing yet is dim and says so.
+- **Filter**: the target the sound passes through. Drag the sight for cutoff and resonance, the amber dot for how far Env 2 moves the cutoff, the dot on the right for the drive. Click the name for the eleven filter types. **Phaser** and **Crusher** work on every note by itself: the Phaser sweeps notches through the sound, the Crusher looks at it only so many times a second. **Colour**, the bar at the top, changes Comb, Formant, Phaser and Crusher.
+- **Env**: four trajectories. Each has a launch, an apex (attack), a cruise (decay and sustain) and an impact (release). Env 1 is the level, Env 2 moves the filter, 3 and 4 are for the matrix. An envelope that moves nothing yet is dim and says so. Under **Loop** each can start again and again while the key is down: `Loop` keeps the sustain level, `Loop to nothing` always falls to silence. **Every** says when it starts again: right after attack and decay, or in the song's time.
 - **LFO**: two sweeps drawn over one bar (synced) or two seconds. Drag the dot on the middle line for the rate, the ring on the ground for the fade in.
+  - Five more shapes: **Ramp** (rises once and stays), **Wander**, **Alternate** (one big swing, one small), **Euclid** and **Pulses**. **Form** changes each of them.
+  - **Workshop 1** and **Workshop 2**: two tools for each LFO that change its wave before it moves anything, such as Fold, Steps, Spring or Dice, each with an amount. The faint line is the wave before the tools.
+  - **Tone** runs the LFO 20 to 200 times a second. You no longer hear a movement but a new colour in the sound.
 - **Plan**: the flight plan, a curve of up to 16 waypoints. Drag a waypoint, drag the small ring between two for the bend, double-click to add or remove one. It becomes a source called Plan in the matrix.
-- **Matrix**: fire control. Sixteen links, each "source ▸ target" with a bar. Click the source or the target for its list, drag the bar for how far and which way, right-click to clear a link. Sources: LFO 1 and 2, Env 1 to 4, Velocity, Key, Macro 1 to 4, Plan, and Random (a new value for every note).
+- **Matrix**: what moves stands above, what is moved stands at the side. **Drag in a cell**: up for more, down for the other way round. Right-click or double-click clears it. Sixteen cells can be used at once. Sources: LFO 1 and 2, Env 1 to 4, Velocity, Key, Macro 1 to 4, Plan, Random (a new value for every note) and Spread. `List` shows the same sixteen links as a list, "source ▸ target" with a bar.
+  - **Spread** gives every unison voice its own value, from the lowest to the highest. Drag it to Cutoff and each voice of a chord of saws has its own filter. It needs Unison above 1 and takes more of the computer than anything else here.
+- **Unison in key**: **Steps** in the group of that name on tab Wavetable A or B. The unison voices play notes of the song's key instead of the same note. 2 is every second note, so one key gives a chord. **Way** says whether they stand around, above or below the note you play. The same group on tab Mix chooses where the notes come from: the song's key, the chord lane, a scale of its own or a MIDI track.
 - **FX** and **Space**: after the hit. The distortion's curve, the chorus, the echo as ricochets that get lower with the feedback, and the reverb as dust that settles. Drag the dots; click the distortion's name or the echo's division for their lists.
 
 ## Recorded sounds: Cast
@@ -60,6 +65,7 @@ The song keeps your own casts and their recordings, so it opens the same on anot
 
 ## What is new since Venom
 
+- Looping envelopes, five LFO shapes, the LFO workshop, LFOs as fast as a tone, Phaser and Crusher, Spread, unison in key, and the matrix as a table.
 - Recorded sounds (Cast) on both oscillators, blending two of them, and an editor for them.
 
 - 8 more wavetables: Organ Bars, Hollow Reed, Spectral Sweep, Phase Bend, Octave Stack, Harmonic Drive, Pulse Train, Dispersion.

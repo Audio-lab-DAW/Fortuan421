@@ -179,6 +179,48 @@ void testHoldKeys(Rig& R) {
   R.up(Key::B);
   check(A->tool == T::Eraser, "Hold: it goes back to the tool from before, not always to the Pointer");
   R.tap(Key::Num1);
+  // what can go wrong with a key that is held: none of it leaves a tool in the hand
+  auto wrong = [&](const std::string& what, const std::function<void()>& f) {
+    R.at(PointerEvent::Move, R.x(3), R.y(0));
+    R.down(Key::Num5);
+    const bool lent2 = A->tool == T::Scissors;
+    f();
+    R.settle(.1);
+    check(lent2 && A->tool == T::Pointer && !A->zoomKey, "Hold: " + what + ": the Pointer is back");
+    R.up(Key::Num5);
+    check(A->tool == T::Pointer, "Hold: " + what + ": a release that comes late changes nothing");
+  };
+  wrong("another program takes the keyboard", [&] { R.app->keysLost(); });
+  wrong("a menu opens", [&] { ui::openMenu(R.app->ui(), {{"One", [] {}}}, {300, 300}); });
+  R.tap(Key::Escape);
+  R.settle(.1);
+  wrong("the keyboard goes during a press", [&] { R.press(R.x(3), R.y(0)); R.app->keysLost(); });
+  R.at(PointerEvent::Up, R.x(3), R.y(0));
+  while (R.S->canUndo()) R.S->undo();
+  A->edited(true);
+  R.settle(.1);
+  R.down(Key::Num5);
+  R.settle(.6);
+  R.down(Key::Num4);
+  R.up(Key::Num5);
+  R.settle(.6);
+  R.up(Key::Num4);
+  check(A->tool == T::Pointer, "Hold: two tools' keys, let go in the order they went down, end at the Pointer");
+  R.down(Key::Z);
+  R.app->keysLost();
+  R.up(Key::Z);
+  check(!A->zoomKey && A->tool == T::Pointer, "Hold: the zoom key that lost its release lets go");
+  A->select({"c1"}, false);
+  const std::string whole = R.song();
+  R.down(Key::E, kPrimary);
+  R.down(Key::Up, kPrimary);
+  R.app->keysLost();
+  check(!A->chopDrag, "Hold: a chop that lost its release is over");
+  R.up(Key::Up, kPrimary);
+  R.up(Key::E, kPrimary);
+  while (R.S->canUndo() && R.song() != whole) R.S->undo();
+  A->edited(true);
+  R.settle(.1);
   // the note editor
   A->select({"m1"}, false);
   A->openPianoRoll("m1");

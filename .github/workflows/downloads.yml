@@ -1,0 +1,49 @@
+# The download page of each published build: short file names, a plain title, a text that says what every file is for
+# (tools/native-app/release_page.py). Runs after "Fortuan Native (C++ app preview)" on main, whatever its result: that run's
+# publish job has made the release by then, or it has not, and then there is nothing to do. If this fails, the release
+# stays as it was published. It never touches the app's update files (the two zips and fortuan-native-manifest.json).
+# The script comes from main, never from the run that started this one.
+name: Downloads
+
+on:
+  workflow_run:
+    workflows: ['Fortuan Native (C++ app preview)']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release to tidy (empty = the Latest one)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: downloads
+  cancel-in-progress: false
+
+jobs:
+  page:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash   # = -eo pipefail: a failure before '| tee' fails the job
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          ref: main
+          sparse-checkout: tools/native-app
+          sparse-checkout-cone-mode: false
+      - name: The script's own check
+        run: python3 tools/native-app/test_release_page.py | tail -3
+      - name: Short names, title and text
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} | tee out.txt
+          { echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

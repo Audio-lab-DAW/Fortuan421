@@ -1219,6 +1219,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   if (fPhase) lit.lamp(rect(Phase), th.onTop);
   if (fAuto.on) lit.lamp(rect(AutoGain), th.onTop);
   if (live) lit.lamp(rect(plays), th.onTop);
+  if (live && fHasFx && even && even()) lit.lamp(rect(Even), th.onTop);  // "=": on, so it shines like A and B beside it (Ilja, 26 Dec 2026)
   for (int i = 0; i < sends(); ++i) if (fSends[(size_t)i].pre) lit.lamp(rect((Part)(Pre0 + i)), th.onTop);
   if (fMaster) for (int i = 0; i < 3; ++i) if (checkOn && checkOn(i)) lit.lamp(rect((Part)(CheckMono + i)), th.warn);
   if (fLamp > 0 && !fSlim) lit.lamp(SkRect::MakeLTRB(fLevel.left(), fLevel.bottom() - fLamp * kLampStep, fLevel.right(), fLevel.bottom()), col);

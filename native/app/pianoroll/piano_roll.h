@@ -616,6 +616,7 @@ class PrCanvas : public View {
   bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { PianoRoll::Tool t; return !busy() && moreAt(p, mods, kKeyButton + (int)k, t) >= 0; }
   void keysChanged(SkPoint p, uint32_t mods) override { if (!busy()) moreHover(p, mods); }
   void hoverChanged() override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred
@@ -731,6 +732,8 @@ class PrCanvas : public View {
   bool pressAll(const PointerEvent& e, SkPoint p);
   std::string plainHint(SkPoint p) const;
   uint32_t fMoreMods = 0;
+  bool fBoxHand = false;            // the Marquee or the Lasso came by a key or a button: the press draws the box, also from on a note
+  bool boxShown() const;            // and it would do so now
   bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
   SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed
   SkPoint curveDot() const;
@@ -764,7 +767,7 @@ class PrCanvas : public View {
   Guide guide;
  private:
   bool press(const PointerEvent& e, SkPoint p);
-  void drawKeys(SkCanvas* c, const Ctx& x, float gb);
+  void drawKeys(SkCanvas* c, const Ctx& x, float gb, class Lit& lit);
   struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute, soft, loud, flag; };  // soft, loud: the fill at velocity 0 and 1
   SkColor fGround = 0xff1e2138;                         // what the notes stand on (set by paint)
   NoteInk noteInk(const Theme& th, bool bright, int of = -1) const;  // of: the clip whose colour; bright: a clip body that reads as light
@@ -820,7 +823,7 @@ class PrCanvas : public View {
   std::vector<SkRect> fPills;                           // the chord names
   void drawVel(SkCanvas* c, const Ctx& x, bool bright);
   void drawVelBars(SkCanvas* c, const Ctx& x, bool bright);
-  void drawLaneNames(SkCanvas* c, const Ctx& x);
+  void drawLaneNames(SkCanvas* c, const Ctx& x, class Lit& lit);
   bool laneNameDown(const PointerEvent& e, SkPoint p);
   void laneDown(const PointerEvent& e, SkPoint p);
   void laneTo(SkPoint p, bool fine);

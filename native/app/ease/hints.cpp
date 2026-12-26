@@ -152,13 +152,24 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
   if (fS->range.on())
-    if (const int part = fS->box()->part(p)) {
-      if (part == RangeBox::Mid) return "Drag up or down: bend it · Drag sideways: its middle comes earlier or later, the ends stay · Shift: fine";
-      if (part == RangeBox::Left || part == RangeBox::Right) return "Drag: stretch · Across the other side: backwards · Mod: slant, one side up, the other down · Alt: both sides · Shift: off the grid · Shift+Alt: repeat";
-      if (part & (RangeBox::Left | RangeBox::Right)) return "Drag: tilt · Mod: squeeze this end · Alt: the other end goes the other way · Shift: fine";
-      return "Drag: stronger or weaker · Mod: slant it sideways · Alt: both edges · Shift: fine";
+    if (const int part = fS->box()->under(p)) {
+      switch (part) {
+        case RangeBox::FrameL: case RangeBox::FrameR: return "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides";
+        case RangeBox::SlantL: case RangeBox::SlantR: return "Drag up or down: slant, one side up, the other down · Shift: finer";
+        case RangeBox::SqueezeL: case RangeBox::SqueezeR: return "Drag up or down: squeeze this end · Shift: finer · Alt: both ends";
+        case RangeBox::LeanT: case RangeBox::LeanB: return "Drag sideways: slant, high notes come earlier or later than low ones · Shift: finer · Alt: the other edge the other way";
+        case RangeBox::Number: return "Drag sideways: change it · Shift: finer";
+        case RangeBox::Inside: return "Drag up or down: higher or lower as it is · Shift: finer";
+        default: break;
+      }
+      if (part == RangeBox::Mid) return "Drag up or down: bend it · Drag sideways: its middle comes earlier or later, the ends stay · Shift: finer";
+      if (part == RangeBox::Left || part == RangeBox::Right) return std::string(fS->box()->repeats ? "Drag: repeat what is in it" : "Drag: stretch") + " · Shift: finer, off the grid · Alt: both sides · Mod: slant · Across the other side: backwards";
+      if (part & (RangeBox::Left | RangeBox::Right)) return "Drag: tilt · Shift: finer · Alt: the other end goes the other way · Mod: squeeze this end";
+      return "Drag: stronger or weaker · Shift: finer · Alt: both edges · Mod: slant it sideways";
     }
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && fS->toolShown() == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
+  if (h.zone == ArrHit::Lane && fS->toolShown() == T::Marquee) return "Drag: a marquee over the tracks and their automation · Space held: move it · Alt: off the grid";
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
     if (const std::string t = fHand->trimHint(h.track, h.lane, p); !t.empty()) return t;
@@ -174,8 +185,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   if (fS->range.on() && !fS->rangeNarrow()) {
     const int z = rangeZone(p);
-    if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Right-click: menu";
-    if (z & 6) return "Drag: resize the range · Shift: stretch what is in it · Shift+Mod: stretch it off the grid · Alt: off the grid";
+    if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Double-click: handles · Right-click: menu";
+    if (z & 6) return "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides";
     if (z) return "Drag: more or fewer tracks in the range";
   }
   if (tool == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
@@ -292,6 +303,8 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
     for (auto [k, w] : kGrid) if (in(gridRect(t, k))) return w;
   }
+  if (in(outRect(t))) return "Output · Where this track goes · Click: change it";
+  if (in(stripRect(t))) return "Click: track colour · Drag: move the track · Mod: select one more · Shift: up to here";
   return "Click: select · Mod: one more · Shift: up to here · Drag: move the track, or into a group · Double-click: its devices · Right-click: menu";
 }
 
@@ -299,7 +312,8 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
-  if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
+  if (in(button(2).makeOutset(2, 2))) return "Sections and markers in a row of their own, or in a slim strip";
+  if (in(button(3).makeOutset(2, 2))) return "List of sections, markers and kept loops · Click a row: go there";
   return {};
 }
 
@@ -312,7 +326,7 @@ std::string ArrSectionRow::hintAt(SkPoint p) const {
   if (playMark(i).contains(p.x(), p.y())) return "Click: Live from this part";
   if (mixMark(i).contains(p.x(), p.y())) return "This section has a mix of its own · Click: change it";
   if (zone != G::Block) return "Drag: move this edge";
-  return "Click: loop this section · Drag: move it with its music · Alt: a copy · Mod: the label alone · Double-click: rename · Right-click: menu, a mix of its own";
+  return "Click: go to its start · Double-click: " + std::string(fS->sectionLooped(i) ? "end the loop" : "loop it") + " · Drag: move it with its music · Alt: a copy · Mod: the label alone · Enter: rename · Right-click: menu";
 }
 
 std::string ArrRuler::hintAt(SkPoint p) const {
@@ -326,11 +340,11 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
-  if (partArrow(p)) return "Click: Live from this part · Right-click: section menu";
   if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
   const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
+  if (const int k = keptAt(fS, p); k >= 0 && !keptIsLoop(fS, k)) return S->loops[(size_t)k].name + " · Click: loop it · Right-click: rename, make section, remove";
   if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";
-  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
+  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Mod + click: keep it by name · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move the playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }
@@ -371,7 +385,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
   if (fR->velLane && p.y() >= gridBottom()) {
     if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";
     if (!fR->noteLane()) return "Drag: draw · Shift: a straight line · Alt: erase";
-    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
+    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : fR->laneKey == "pt" ? "Drag: how high on their pad the notes are played" : "Drag: how hard the notes play") +
            " · Shift: a line across them · Double-click: back to normal";
   }
   if (onCurveDot(p)) return "Drag: the notes get faster or slower · Double-click: as they were";

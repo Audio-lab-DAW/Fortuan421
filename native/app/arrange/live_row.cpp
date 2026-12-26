@@ -1,6 +1,7 @@
 // See live_row.h. Everything stands still but the line of the playing part: that is an overlay, and it moves only when it
 // lands on another pixel. The row is painted again when a part, a round or a name changes, never on a clock of its own.
 #include "arrange/live_row.h"
+#include "core/ui/materials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -291,13 +292,12 @@ void LiveRow::dragTo(SkPoint p, bool drop) {
   if (to != fTo) {
     fTo = to;
     fS->dropBeat = to;
-    fS->timeline()->invalidate();
-    if (fS->sectionRow) fS->sectionRow->invalidate();
+    fS->sectionRow->linesMoved();
   }
   if (!drop) return;
   fTo = -1;
   fS->dropBeat = -1;
-  fS->timeline()->invalidate();
+  fS->sectionRow->linesMoved();
   const int i = S && in && fPress >= 0 && fPress < count() ? S->partById(fIds[(size_t)fPress]) : -1;
   if (i < 0) return;
   const std::string name = S->sections[(size_t)i].name;
@@ -419,11 +419,16 @@ void HoldCol::covers(std::vector<SkRRect>& out) const {
 
 void HoldCol::paint(SkCanvas* c, const Ctx& x) {
   const song::Song* S = fS->song();
-  if (!S || !fS->liveShown()) return;
+  Lit lit(this, c, x);
+  if (!S || !fS->liveShown()) { lit.ready(); return; }
   const Theme& th = x.th;
   const song::LivePlay& L = fS->livePlay();
-  c->clipRect(SkRect::MakeLTRB(0, fS->liveRowH(), bounds().width(), bounds().height()));
+  const SkRect seen = SkRect::MakeLTRB(0, fS->liveRowH(), bounds().width(), bounds().height());
+  c->clipRect(seen);
   const float r = ctlCorner(5);
+  for (int t = 0; t < (int)S->tracks.size(); ++t)  // the tracks that are held are lit
+    if (L.held(S->tracks[(size_t)t].id)) if (SkRect q = holdRect(t); !q.isEmpty() && q.intersect(seen)) lit.lamp(q, th.accentFill);
+  lit.ready();
   for (int t = 0; t < (int)S->tracks.size(); ++t) {
     const SkRect q = holdRect(t);
     if (q.isEmpty() || q.bottom() < fS->liveRowH() || q.top() > bounds().height()) continue;
@@ -431,6 +436,7 @@ void HoldCol::paint(SkCanvas* c, const Ctx& x) {
     SkColor f = on ? litColor(th, th.accentFill) : th.strip;
     if (fHot == t) f = shade(f, th.light ? -0.05f : 0.08f);
     c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(f));
+    lit.edge(q, r, on);
     const SkColor ink = on ? inkOn(f) : th.lab;
     const int i = on ? S->partById(L.heldPart(S->tracks[(size_t)t].id)) : -1;
     const bool two = i >= 0 && q.height() >= 32;  // which part it stays in, where there is room

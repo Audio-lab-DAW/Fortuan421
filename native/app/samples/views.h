@@ -2,10 +2,12 @@
 //   SampleBrowser  - one view for both the Sample browser window (command smp.panel) and the browser drawer's Samples tab
 //                    (compact): search, folders, favourites, colours, tags, kinds, Fits this song, Find similar, preview,
 //                    To a track. It reads the Library and asks the app through SampleHost.
+//                    With the search by sound on, a line with the words, then what sounds like them, under the names.
 //   Where it clipped - a window over the ClipLog: one row per track with its clips and red dots where it clipped (bigger
 //                    = more hits), the master's waveform (1 byte per beat) with its own dots, the list below; a click
 //                    locates to the bar and selects the track; Clear empties the log.
-// Neither owns a timer: the browser takes a wake twice a second only while samples wait to be listened to.
+// Neither owns a timer: the browser takes a wake twice a second only while it is in sight and samples wait to be listened
+// to or the model of the search by sound comes in.
 #pragma once
 #include <functional>
 #include <string>
@@ -17,6 +19,7 @@
 #include "devices/browser_list.h"
 #include "samples/cliplog.h"
 #include "samples/library.h"
+#include "samples/sound_search.h"
 
 namespace fn::smp {
 
@@ -40,7 +43,8 @@ class SampleRow;
 
 class SampleBrowser : public ui::View {
  public:
-  SampleBrowser(Library& lib, SampleHost& host, bool compact);
+  // sound: typed search also finds by sound (docs/native-ui/sound-search.md); null = names only
+  SampleBrowser(Library& lib, SampleHost& host, bool compact, SoundSearch* sound = nullptr);
   ~SampleBrowser() override;
   void setQuery(const std::string& q);
   ui::TextField* searchField() const { return fSearch; }  // Search in the browser (Cmd/Ctrl+F) types here
@@ -62,6 +66,9 @@ class SampleBrowser : public ui::View {
   void samplerSelected();
   bool songTempo = true;  // preview at the song's tempo
   void refresh();         // rebuild the rows from the library (also on wake when it changed)
+  size_t byName() const { return fByName; }  // so many of shownPaths() match by name, the others by sound
+  std::string soundLine() const;             // what is said about the search by sound now, "" = nothing (tests)
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
   void wake(double now) override;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
@@ -86,6 +93,11 @@ class SampleBrowser : public ui::View {
  private:
   void rebuildList();
   void showDetail();
+  void footer();          // the line at the foot: how many, and how the search by sound stands
+  void askForSound();
+  void watch(double t);   // looks again in a moment, while something moves by itself and the view is in sight
+  bool inSight() const;
+  void reveal(const SampleRow* r);
   void say(const std::string& s);
   Library& fLib;
   SampleHost& fHost;
@@ -94,13 +106,21 @@ class SampleBrowser : public ui::View {
   bool fFav = false, fFits = false, fSimSame = false, fSimSong = false;
   Info fSimInfo;  // fSimSong: the clip's sound, named fSimName
   std::string fSimName;
-  uint64_t fSeen = 0;
+  uint64_t fSeen = 0, fSeenHeard = 0;
+  SoundSearch* fSound = nullptr;
+  int fSoundTok = 0;
+  bool fMoves = false;                 // samples are listened to or the model comes in: the foot changes by itself
+  size_t fByName = 0;
+  std::string fWords;                  // what the sounds shown now were found by
+  std::vector<SoundMatch> fSounds;     // they stay while the next words are read
   ui::TextField *fSearch, *fTag = nullptr;
   ui::Button *fBFav, *fBFits, *fBTempo;
   std::vector<std::pair<std::string, ui::Button*>> fKinds;
   ui::ScrollView* fScroll;
   ui::View *fList, *fDetail, *fFolders = nullptr, *fBar = nullptr, *fRoom = nullptr;
-  ui::Label *fStatus, *fInfo;
+  ui::Label *fStatus, *fInfo, *fSoundText = nullptr;
+  ui::View* fSoundBox = nullptr;       // at the right end of the foot; hidden when there is nothing to say
+  ui::Button* fSoundBtn = nullptr;
   std::vector<SampleRow*> fRows;
   void otherViews();
   dev::BrowseItem itemOf(const Sample& s) const;
@@ -116,7 +136,7 @@ class SampleBrowser : public ui::View {
 };
 
 // opens the Sample browser window (a layer)
-ui::View* openSampleBrowser(ui::Window& w, Library& lib, SampleHost& host, SampleBrowser** out = nullptr);
+ui::View* openSampleBrowser(ui::Window& w, Library& lib, SampleHost& host, SampleBrowser** out = nullptr, SoundSearch* sound = nullptr);
 
 // ---- Where it clipped
 struct ClipTrackInfo {

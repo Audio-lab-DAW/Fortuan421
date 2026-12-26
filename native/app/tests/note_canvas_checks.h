@@ -121,6 +121,18 @@ void noteCanvasChecks(T t) {
   R->selectIdx({}, false);
   click(org().left() + C->xOf(z) + 1, org().top() + C->laneY(0.6));
   check(near2(val(0, 64), 0.6, 0.03), "and Pressure sets how deep it is");
+  R->setLane("pt");
+  R->selectIdx({}, false);
+  {
+    const double rest = val(0, 64);
+    click(org().left() + C->xOf(z) + 1, org().top() + C->laneY(0.8));
+    const pr::Note& n = R->notes[(size_t)noteAt(0, 64)];
+    check(near2(rest, 0.5, 1e-6) && near2(pr::padAt(pr::padOf(n), 0), 0.8, 0.03) && pr::slideShapeOf(n, &semis) == "up", "Pad slide sets where the finger lands, the note's own slide stays");
+    for (auto& [p, s, g] : std::vector<std::tuple<int, double, pr::Glide>>{{64, 0, {{0, .8}, {.5, .3, true}, {1, .9, true}}}}) if (const int i = noteAt(s, p); i >= 0) pr::setPad(R->notes[(size_t)i], g);
+    C->invalidate();
+    frame();
+    shot("canvas-lane-pad");
+  }
   R->setLane("vel");
   frame();
   // ---- a line across the lane, and its bend

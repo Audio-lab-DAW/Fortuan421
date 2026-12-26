@@ -41,7 +41,7 @@ const BarLine kBar[] = {
     fixed("Start Screen…", Command::StartScreen, Key::N),
     fixed("Open…", Command::OpenFile, Key::O),
     item("Open a Backup…", "project.openBackup"),
-    fixed("Bring Back an Unsaved Song…", Command::BringBack),
+    fixed("Unsaved Songs…", Command::BringBack),
     item("Close Song", "project.close"),
     line(),
     fixed("Save", Command::Save, Key::S),
@@ -205,7 +205,7 @@ const BarLine kBar[] = {
     item("Proxima Centauri", "inst.acen.add"),
     item("Quasar", "inst.quasar.add"),
     item("Resonant Matter", "inst.rmat.add"),
-    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Throat", "inst.thrt.add"), item("Canvas", "inst.canvs.add"), item("Carousel", "inst.carou.add"),
+    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Throat", "inst.thrt.add"), item("Canvas", "inst.canvs.add"), item("Carousel", "inst.carou.add"), item("Rosetta", "inst.meldo.add"), item("Electrum", "inst.etrum.add"),
     item("Topograph", "inst.topo.add"),
     end(),
     item("Track Presets…", "track.presets"),
@@ -385,6 +385,9 @@ const BarLine kBar[] = {
     item("Go to Bar…", "transport.goToBar"),
     item("Next Section or Marker", "transport.nextMark"),
     item("Previous Section or Marker", "transport.prevMark"),
+    item("Next Section", "arr.secNext"),
+    item("Previous Section", "arr.secPrev"),
+    item("List of Sections, Markers and Kept Loops…", "arr.places"),
     item("Next Hit, Clip Edge or Marker", "nav.hitNext"),
     item("Previous Hit, Clip Edge or Marker", "nav.hitPrev"),
     line(),
@@ -410,6 +413,8 @@ const BarLine kBar[] = {
     item("Cycle (Loop)", "transport.loop"),
     item("Loop the Selection", "loop.selection"),
     item("Loop the Section at the Playhead", "arr.secLoop"),
+    item("Loop Selected Section", "arr.secLoopSel"),
+    item("Keep Loop…", "loop.keep"),
     item("Skip the Loop Range When Playing", "arrange.skip"),
     line(),
     item("Metronome", "transport.metronome"),
@@ -439,6 +444,7 @@ const BarLine kBar[] = {
     item("Add a Marker at the Playhead", "arr.marker"),
     item("Add a Section at the Playhead…", "arr.secAdd"),
     item("Rename the Section at the Playhead…", "arr.secRename"),
+    item("Rename Selected Section…", "arr.secRenameSel"),
     item("Duplicate the Section at the Playhead", "arr.secDup"),
     item("Delete the Section and Close the Gap", "arr.secDelete"),
     line(),
@@ -635,11 +641,11 @@ const BarLine kBar[] = {
 
     // ---------------------------------------------------------------- Help: learning, the performance test, repairs
     menu("Help"),
+    item("Tutorials…", "help.lessons"),
+    item("Look Around", "help.tour"),
+    item("Point at Things", "help.tutorial"),
     item("Tips…", "help.tips"),
-    item("Lessons…", "help.lessons"),
     item("Learn the Push…", "push.learn"),
-    item("Guided Tour", "help.tour"),
-    item("Tutorial Mode", "help.tutorial"),
     item("Assistant", "help.assistant"),
     line(),
     item("Key Sheet (Every Shortcut at a Glance)", "help.keySheet"),
@@ -769,7 +775,7 @@ const char* AppCore::menuCommand(Command c) {
 bool AppCore::menuChecked(Command c) const {
   const char* id = menuCommand(c);
   const frame::CommandDef* d = id ? fFrame->cmds.find(id) : nullptr;
-  return d && d->checked && d->checked();
+  return d && (d->checked ? d->checked() : fFrame->cmds.isOpen(id));
 }
 
 std::vector<Menu> AppCore::menus() {

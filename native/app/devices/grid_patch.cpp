@@ -12,7 +12,8 @@ using fm::Value;
 
 const std::vector<Cat>& cats() {
   static const std::vector<Cat> c = {{"I/O", 0xfff5c84c}, {"Oscillators", 0xffff4d6d}, {"Filters", 0xff3ecf8e}, {"Shapers", 0xffff9a3c},
-                                     {"Modulators", 0xff2dd4bf}, {"Math & routing", 0xffb583ff}, {"Effects", 0xff4cc9f0}};
+                                     {"Modulators", 0xff2dd4bf}, {"Math & routing", 0xffb583ff}, {"Effects", 0xff4cc9f0},
+                                     {"Rosetta's sounds", 0xffe879d2}};  // colour: a kind of module has its colour in every theme
   return c;
 }
 
@@ -37,6 +38,10 @@ const std::vector<Kind>& kinds() {
     const std::vector<std::string> waves = {"sine", "triangle", "sawtooth", "square"};
     auto wave = [&](const char* def) { Knob q = w("wave", "Wave", waves); q.p.unit = def; return q; };  // unit: the word a new one has
     auto res = [&](double lo, double hi, double def) { return n("res", "Reso", lo, hi, def, ""); };
+    auto sound = [&](const char* type, const char* name, const char* x, double x0, const char* y, double y0, const char* icon) {
+      Kind k{type, name, kSounds, {"1st", "2nd"}, {"out"}, {n("x", x, 0, 100, x0, "%"), n("y", y, 0, 100, y0, "%"), semi}, 5, 3, icon};
+      return k;
+    };
     return std::vector<Kind>{
         {"note", "Note in", 0, {}, {"gate"}, {}, 3, 2, "M9 18V5l10-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"},
         {"out", "Output", 0, {"in"}, {}, {n("lvl", "Level", 0, 1, .6, "x%")}, 3, 2, "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"},
@@ -53,6 +58,9 @@ const std::vector<Kind>& kinds() {
          5, 3, "M2 9h10c3 0 4-3 5 0s2 9 5 11"},
         {"ladder", "Ladder 24", 2, {"in", "cut"}, {"out"}, {n("cut", "Cutoff", 40, 16000, 900, "Hz", true), res(.1, 14, 3), n("mod", "Env", 0, 100, 60, "%")}, 5, 3,
          "M2 8h9c3 0 3-4 5 0l6 12M6 14h10M6 18h10"},
+        {"morph", "Type filter", 2, {"in", "cv"}, {"out"},
+         {n("ty", "Type", 0, 100, 0, "type"), n("cut", "Cutoff", 40, 16000, 1200, "Hz", true), n("res", "Reso", 0, 100, 30, "%"), n("tmod", "To type", -100, 100, 50, "%"), n("mod", "To cut", 0, 100, 0, "%")},
+         7, 3, "M2 8h5c3 0 3-4 5 0l3 10M22 8h-5c-3 0-3-4-5 0L9 18"},
         {"comb", "Comb", 2, {"in"}, {"out"}, {n("ratio", "Ratio", .5, 4, 1, "x"), n("fb", "Feedback", 0, 98, 80, "%"), n("damp", "Damp", 500, 16000, 6000, "Hz", true)}, 4, 3,
          "M2 7l2 10 2-10 2 10 2-10 2 10 2-10 2 10 2-10 2 10"},
         {"fmt", "Formant", 2, {"in"}, {"out"}, {w("vowel", "Vowel", {"a", "e", "i", "o", "u"}), res(2, 20, 8)}, 4, 3, "M3 18c2-12 4-12 5 0M10 18c2-14 4-14 5 0M17 18c1-8 3-8 4 0"},
@@ -74,6 +82,18 @@ const std::vector<Kind>& kinds() {
          "M2 12c3-6 6-6 9 0s6 6 9 0M2 15c3-6 6-6 9 0s6 6 9 0"},
         {"pan", "Pan", 6, {"in", "cv"}, {"out"}, {n("pan", "Pan", -1, 1, 0, ""), n("mod", "Env", 0, 100, 50, "%")}, 3, 3, "M4 18a8 8 0 0 1 16 0M12 18l4-7"},
         {"verb", "Reverb", 6, {"in"}, {"out"}, {n("size", "Size", .3, 6, 1.8, "s", true), n("mix", "Mix", 0, 100, 35, "%")}, 4, 3, "M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4"},
+        // eleven of Rosetta's sound engines (engine/core/macro_osc.h): two dials each, and a socket that moves each dial
+        sound("swarm", "Swarm", "Wander", 30, "Spread", 20, "M2 16 7 9v7l5-9v9l5-11v11l5-7"),
+        sound("bend", "Bend", "Bend", 40, "Tones", 40, "M2 12c2-9 4-9 5-2s2 8 4 2 2-9 4-2 2 10 7 0"),
+        sound("arcade", "Arcade", "Chord", 55, "Speed", 45, "M2 18h4v-4h4v-4h4V6h4v8h4"),
+        sound("endless", "Endless", "Drift", 70, "Octaves", 40, "M3 20 9 4M9 20 15 4M15 20 21 4"),
+        sound("kick", "Kick storm", "Land", 20, "Fall", 50, "M2 12c1-9 2-9 3 0s2 9 4 0 4-9 6 0 3 5 7 0"),
+        sound("dust", "Dust loop", "Bright", 60, "Change", 40, "M4 12a8 8 0 1 0 3-6M7 2v4h4M10 12h.1M14 10h.1M13 15h.1"),
+        sound("modem", "Modem", "Speed", 40, "Bits", 30, "M2 17V7h3v10h6V7h2v10h2V7h5v10h2"),
+        sound("rain", "Rain", "Dense", 40, "Drops", 50, "M7 4v5M13 3v7M18 6v5M5 14v5M11 14v6M17 15v4"),
+        sound("chord", "Chord key", "Wave", 60, "Top", 0, "M4 18h16M4 14h16M4 10h16M4 6h16"),
+        sound("reed", "Reed", "Mouth", 45, "Ring", 40, "M3 14V6h3v10M9 17V6h3v13M15 20V6h3v16M2 6h18"),
+        sound("papel", "Papel picado", "Holes", 45, "Turn", 30, "M3 4h18v12l-3 4-3-4-3 4-3-4-3 4-3-4zM9 9h.1M15 9h.1M12 12h.1"),
     };
   }();
   return all;

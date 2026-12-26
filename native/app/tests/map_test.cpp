@@ -2,7 +2,7 @@
 // picture grows with the song up to its limit, the switches inside the pictures, every look in colour and in black and
 // white, the pictures' order and widths by hand, a part by a click, the places last worked on, what comes next, the
 // reference song's line, and that everything comes back after a start.
-//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|box|song]      (exit 0 = every check passed)
+//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|box|song|pinch]      (exit 0 = every check passed)
 // --sound: a recording of the song; the pictures then show it in place of the made-up tone.
 #include <algorithm>
 #include <chrono>
@@ -16,6 +16,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/loudness.h"
+#include "arrange/bar_parts.h"
 #include "arrange/map_panel.h"
 #include "core/app_core.h"
 #include "files/audio.h"
@@ -189,7 +190,7 @@ int main(int argc, char** argv) {
   }
 
   if (part("looks")) {  // the usual look: every picture is there, in Ilja's order, with its look in colour
-    check(M->order() == "OWFSL", "the song first, then the wave, the spectrum, the stereo picture and the levels");
+    check(M->order() == "OFWSL", "the song first, then the spectrum, the wave, the stereo picture and the levels");
     check(M->wave()->style == ui::MapWave::Double && M->spectrum()->style == ui::MapSpectrum::Range && O->clipsOn && O->soundOn && O->autoOn && !M->refLine,
           "the usual looks: double heat, the range in many colours, clips and sound with the automation, no reference line");
     float x = -1;
@@ -298,6 +299,8 @@ int main(int argc, char** argv) {
   }
 
   if (part("hands")) {  // the pictures move: by their dots, and by themselves where a press has no other use
+    M->setOrder(ui::ArrMapPanel::kOrder);  // the song, the wave, the spectrum, the stereo picture, the levels
+    settle(0.3);
     drag(mid(M->chipRows()[0]->children()[0].get()), {M->pane('W')->winRect().centerX() + 40, M->winRect().centerY()});
     check(M->order() == "WOFSL", "the song dragged by its dots past the wave (" + M->order() + ")");
     drag({M->pane('L')->winRect().centerX(), M->winRect().bottom() - 30}, {M->pane('S')->winRect().left() + 10, M->winRect().bottom() - 30});
@@ -663,6 +666,208 @@ int main(int argc, char** argv) {
     check(M->state() == usual, "every choice comes back");
   }
 
+  if (part("sides")) {  // on every side of the tracks the same Map, and one of it (Ilja, 26 Dec 2026)
+    using ui::MapSide;
+    frame::Prefs& P = app.frame().prefs;
+    auto window = [&](const std::string& n) {
+      SkPixmap pm;
+      SkFILEWStream f((out + "/" + n + ".png").c_str());
+      if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+    };
+    std::function<ui::View*(ui::View*, const std::string&)> named = [&](ui::View* v, const std::string& t) -> ui::View* {
+      if (v->describe() == t) return v;
+      for (auto& k : v->children()) if (!k->hidden()) if (ui::View* q = named(k.get(), t)) return q;
+      return nullptr;
+    };
+    // the right-click menu on a picture of a Map, and an entry of "Move the Map" in it
+    auto entry = [&](const std::string& t) {
+      ui::View* e = app.ui().topLayer() ? named(app.ui().topLayer(), t) : nullptr;
+      check(e != nullptr, "the menu has " + t);
+      if (e) click(mid(e));
+      settle(0.4);
+    };
+    auto menuOf = [&](ui::ArrMapPanel* m, char id) { const SkRect r = m->pane(id)->winRect(); click({r.centerX(), r.bottom() - 12}, 1); settle(0.3); };
+    auto moveBy = [&](ui::ArrMapPanel* m, char id, const std::string& to) { menuOf(m, id); entry("Move the Map"); entry(to); away(); settle(0.4); };
+    const SkRect tracks0 = A->timeline()->winRect(), foot = M->winRect();
+    play(true);
+    settle(1);
+    window("side-bottom");
+    const char* pictures = "OFWSL";
+    for (MapSide s : {MapSide::Left, MapSide::Right, MapSide::Top}) {
+      const std::string name = ui::mapSideName(s);
+      moveBy(M, *pictures++, name);
+      check(M->side() == s && A->mapShown() && P.text("layout.mapSide") == ui::mapSideId(s), name + ": the Map moved there from the right-click menu, and it is kept");
+      const SkRect m = M->winRect(), t = A->timeline()->winRect();
+      check(s == MapSide::Left ? m.right() <= A->headers()->winRect().left() + 1 && m.left() < 1 : s == MapSide::Right ? m.left() >= t.right() - 1 && m.right() > 1499 : m.bottom() <= t.top() + 1,
+            name + ": it stands beside the tracks there");
+      check(s == MapSide::Top ? std::fabs(m.height() - ui::ArrMapPanel::kNormalH) < 1 : std::fabs(m.width() - ui::ArrMapPanel::kNormalW) < 1, name + ": in its normal size");
+      check(A->maps().size() == 1 && !A->mapAt(MapSide::Bottom) && t.bottom() >= tracks0.bottom() + (s == MapSide::Top ? -1 : 60), name + ": nothing is left at the bottom, the tracks have its room");
+      float end = -1;
+      bool sorted = true;
+      for (char k : M->order()) {
+        const SkRect r = M->pane(k)->winRect();
+        sorted = sorted && (M->column() ? r.top() >= end && r.height() >= 48 && std::fabs(r.left() - M->pane('O')->winRect().left()) < 1 : r.left() >= end);
+        end = (M->column() ? r.bottom() : r.right()) - 1;
+      }
+      check(sorted && std::fabs(end + 1 - (M->column() ? m.bottom() : m.right())) < 2, name + ": the pictures stand in their order and fill it");
+      ptr(PointerEvent::Move, {M->pane('W')->winRect().centerX(), M->pane('W')->winRect().top() + 20});
+      settle(3);
+      int chips = 0;
+      const SkRect tab = A->mapHandle()->winRect();
+      for (auto* row : M->chipRows()) for (auto& k : row->children()) if (!k->hidden()) { ++chips; check(!SkRect::Intersects(k->winRect(), tab), name + ": the tab lies over no switch: " + k->describe()); }
+      check(chips >= 17, name + ": with every switch the bottom one has (" + std::to_string(chips) + ")");
+      for (char k : std::string("WFSL")) check(colour(k) > 0.001, name + ": " + M->pane(k)->name() + " runs (" + std::to_string(colour(k)) + ")");
+      away();
+      settle(0.5);
+      window("side-" + name);
+      if (M->column()) {  // no line at the song's right end here: the view box keeps its whole side, the line is under the song
+        const auto keep = A->view();
+        const double full = A->song()->allEnd + 4;
+        A->setFollow(false);
+        A->view().ppb = A->timelineWidth() / (full * 0.4);
+        A->view().x0 = full * 0.6;
+        A->viewChanged();
+        settle(0.2);
+        const SkRect b = O->viewBox().makeOffset(O->winRect().left(), O->winRect().top());
+        ui::View* line = M->pane('O')->split;
+        ptr(PointerEvent::Move, {b.right() - 1, b.centerY()});
+        settle(0.1);
+        check(O->lit() == 'r' && !line->hovered(), name + ": the view box's right side can be taken at the song's end");
+        ptr(PointerEvent::Move, {O->winRect().centerX(), line->winRect().centerY()});
+        settle(0.1);
+        check(line->hovered() && O->lit() == 0 && app.ui().cursorNow() == Cursor::SizeV, name + ": the line under the song sizes the pictures");
+        away();
+        A->view() = keep;
+        A->viewChanged();
+        A->setFollow(true);
+        settle(0.2);
+      }
+      // its edge towards the tracks sizes it
+      const SkPoint g = s == MapSide::Left ? SkPoint{m.right() - 2, m.top() + 80} : s == MapSide::Right ? SkPoint{m.left() + 2, m.top() + 80} : SkPoint{m.left() + 200, m.bottom() - 2};
+      const SkPoint by = s == MapSide::Left ? SkPoint{50, 0} : s == MapSide::Right ? SkPoint{-50, 0} : SkPoint{0, 50};
+      drag(g, g + by);
+      check(std::fabs((M->column() ? M->winRect().width() - m.width() : M->winRect().height() - m.height()) - 50) < 1.5f, name + ": its edge makes it larger");
+      check(P.number(M->column() ? "layout.mapWidth" : "layout.mapHeight") == M->panelSize(), name + ": and the size is kept");
+      drag(g + by, g);
+      // hidden and back, the way the bottom one goes
+      click(mid(A->mapHandle()));
+      settle(0.5);
+      check(!A->mapShown() && M->hidden() && !P.flag("layout.map") && !A->mapHandle()->hidden(), name + ": a click on its tab hides it, the tab stays");
+      away();
+      settle(0.5);
+      if (M->column()) {
+        const SkRect full = A->timeline()->winRect();
+        check(full.width() > t.width() + 290, name + ": the tracks have all the room");
+        const SkPoint rest{s == MapSide::Left ? 2.f : 1498.f, full.top() + 60};
+        ptr(PointerEvent::Move, rest);
+        settle(0.7);
+        check(A->mapUp() && !M->hidden() && A->timeline()->winRect() == full && std::fabs(M->winRect().width() - m.width()) < 2 && std::fabs(M->winRect().height() - m.height()) < 2, name + ": it comes up at its edge and moves nothing");
+        window("side-" + name + "-peek");
+        away();
+        settle(0.5);
+        check(!A->mapUp() && M->hidden(), name + ": and goes when the pointer leaves");
+        window("side-" + name + "-hidden");
+        ptr(PointerEvent::Move, {m.centerX(), 948});
+        settle(0.7);
+        check(!A->mapUp(), name + ": at the bottom nothing comes up");
+        away();
+      }
+      click(mid(A->mapHandle()));
+      check(A->mapSliding(), name + ": a click on the tab slides it in");
+      settle(0.5);
+      check(A->mapShown() && !A->mapSliding() && M->winRect() == m, name + ": it stands where it was");
+      drag(g, g - SkPoint{by.x() * 30, by.y() * 6});
+      check(!A->mapShown() && M->hidden(), name + ": dragged far past its smallest size it hides");
+      A->toggleMap();
+      away();
+      settle(0.4);
+      check(M->winRect() == m, name + ": and comes back in the size it had");
+    }
+    check(P.text("layout.order") == "map,arr,fx,tr", "over the tracks it is the first row in Settings, too");
+    moveBy(M, 'L', "Bottom");
+    check(P.text("layout.order") == "arr,fx,tr,map" && M->winRect() == foot && A->timeline()->winRect() == tracks0, "back at the bottom everything is as it was");
+
+    // a column's pictures: moved by their dots, sized by the line between them
+    moveBy(M, 'S', "Right");
+    drag(mid(M->chipRows()[0]->children()[0].get()), {M->pane('F')->winRect().centerX(), M->pane('F')->winRect().centerY() + 20});
+    check(M->order() == "FOWSL", "in a column a picture moves down by its dots (" + M->order() + ")");
+    {
+      const float s0 = M->pane('S')->winRect().height(), l0 = M->pane('L')->winRect().height(), y = M->pane('S')->winRect().bottom() - 2, x = M->pane('S')->winRect().centerX();
+      drag({x, y}, {x, y - 30});
+      check(std::fabs(M->pane('S')->winRect().height() - s0 + 30) < 2 && std::fabs(M->pane('L')->winRect().height() - l0 - 30) < 2, "and the line under one sizes the two beside it");
+      const std::string kept = M->state();
+      M->applyState(usual);
+      settle(0.2);
+      check(std::fabs(M->pane('S')->winRect().height() - s0) < 2, "the normal sizes");
+      M->applyState(kept);
+      check(M->state() == kept, "the heights are kept");
+      M->applyState(usual);
+    }
+
+    // several at once: only where it is asked for
+    menuOf(M, 'W');
+    entry("Move the Map");
+    window("menu-move");
+    entry("Several Maps at once");
+    away();
+    settle(1);
+    check(P.flag("layout.mapSeveral") && A->maps().size() == 2 && A->mapAt(MapSide::Left), "switched on in the menu, a second Map stands on the other side");
+    if (A->maps().size() < 2) return 1;
+    ui::ArrMapPanel* B = A->maps()[1];
+    check(B->state() == M->state() && A->mapShown(B) && A->mapShown(), "it begins like the first one");
+    B->stereo()->style = (ui::MapStereo::Style)2;
+    B->show('O', false);
+    settle(0.3);
+    check(!B->shows('O') && M->shows('O') && P.text("map.others").find("off:O") != std::string::npos, "each has its own pictures, and they are kept");
+    A->addMap(MapSide::Bottom);
+    A->addMap(MapSide::Top);
+    settle(3);
+    check(A->maps().size() == 4 && !A->addMap(MapSide::Top), "one on each side, not more");
+    window("several");
+    {
+      int n = 0;
+      const auto t0 = std::chrono::steady_clock::now();
+      for (int i = 0; i < 60; ++i) n += frame();
+      std::printf("     four Maps while playing: %.1f ms a frame\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / std::max(1, n));
+    }
+    A->moveMap(M, MapSide::Left);
+    settle(0.4);
+    check(M->side() == MapSide::Left && B->side() == MapSide::Right && P.text("layout.mapSide") == "left", "moved onto another one the two change places");
+    ui::ArrMapPanel *C = A->mapAt(MapSide::Bottom), *D = A->mapAt(MapSide::Top);
+    click(mid(A->tabOf(C)));
+    settle(0.5);
+    check(!A->mapShown(C) && A->mapShown() && A->mapShown(B) && A->mapShown(D), "each tab hides its own Map");
+    A->removeMap(D);
+    away();
+    settle(0.4);
+    check(A->maps().size() == 3 && !A->mapAt(MapSide::Top) && D->hidden() && A->tabOf(D)->hidden(), "one is taken away, its tab with it");
+    const std::string others = P.text("map.others");
+    {  // the next start
+      app.frame().prefs.save();
+      TestHost h2;
+      h2.dir = host.dir;
+      AppCore two(h2, 0, false);
+      ui::ArrangeScreen* Z = two.arrangement();
+      check(Z->maps().size() == 3 && Z->mapDock().side == MapSide::Left && Z->mapAt(MapSide::Right) && !Z->mapAt(MapSide::Right)->shows('O') && !Z->mapShown(Z->mapAt(MapSide::Bottom)) && Z->otherMaps() == others,
+            "the next start has the same Maps");
+    }
+    P.set("layout.mapSeveral", frame::Json(false));
+    settle(0.5);
+    check(A->maps().size() == 1 && B->hidden() && A->tabOf(B)->hidden() && A->mapShown(), "switched off in Settings there is one again");
+    P.set("layout.mapSeveral", frame::Json(true));
+    settle(0.5);
+    check(A->maps().size() == 3 && A->mapShown(B) && !B->shows('O') && !A->mapShown(C), "switched on again the others are back as they were");
+    P.set("layout.mapSeveral", frame::Json(false));
+    P.set("layout.mapSide", frame::Json(std::string("bottom")));
+    settle(0.5);
+    check(M->winRect() == foot && A->timeline()->winRect() == tracks0, "and at the bottom everything is as it was");
+    play(false);
+    settle(9);
+    int n = 0;
+    for (int i = 0; i < 60; ++i) n += frame();
+    check(n == 0, "stopped, nothing is drawn (" + std::to_string(n) + ")");
+  }
+
   if (part("song")) {  // the song's picture is as wide as the song is long
     auto width = [&](int bars, bool automation, const std::string& name) {
       const std::string f = out + "/" + name + ".421";
@@ -714,6 +919,38 @@ int main(int argc, char** argv) {
     const float w2 = M->pane('O')->winRect().width();
     check(w0 < w2 - 60 && w1 > w0 && w1 < w2, "the picture grows while the song gets longer, smoothly (" + std::to_string(w0) + " " + std::to_string(w1) + " " + std::to_string(w2) + ")");
     check(!O->recent().empty(), "and the place is marked as worked on");
+  }
+
+  if (part("pinch")) {  // as on a touch screen: fingers apart = closer (Ilja, 26 Dec 2026)
+    auto pinch = [&](ui::View* v, float by) {
+      const SkRect r = v->winRect();
+      const float z = app.ui().zoom();
+      app.pinch({r.centerX() * z, r.centerY() * z, by});
+      settle(0.4);
+    };
+    ui::MapWave* V = M->wave();
+    V->zoom = 2;
+    pinch(V, 1.25f);
+    check(std::fabs(V->zoom - 2.5) < 0.01, "the wave in the Map: fingers apart zoom in, as far as the fingers go (" + std::to_string(V->zoom) + ")");
+    pinch(V, 0.8f);
+    check(std::fabs(V->zoom - 2) < 0.01, "fingers together zoom out (" + std::to_string(V->zoom) + ")");
+    const double p0 = A->view().ppb;
+    pinch(O, 1.25f);
+    const double p1 = A->view().ppb;
+    check(p1 > p0 * 1.1, "the song in the Map zooms the same way");
+    pinch(O, 0.8f);
+    app.frame().prefs.set("arrange.pinchFlip", frame::Json(true));
+    pinch(V, 1.25f);
+    check(V->zoom < 1.7, "the setting turns the wave round (" + std::to_string(V->zoom) + ")");
+    const double p2 = A->view().ppb;
+    pinch(O, 1.25f);
+    check(A->view().ppb < p2 / 1.1, "and the song");
+    app.frame().prefs.reset("arrange.pinchFlip");
+    const double db = A->song()->masterDb;
+    const auto* k = A->findControl("transport.mixer");
+    ui::View* b = k ? k->view : nullptr;
+    check(b != nullptr, "the Mixer button is there");
+    if (b) { pinch(b, 1.3f); check(A->song()->masterDb == db, "a pinch over a level does not turn it"); }
   }
 
   std::printf("%d checks, %d failed\n", gChecks, gFails);

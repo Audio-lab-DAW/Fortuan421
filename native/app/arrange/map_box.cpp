@@ -6,6 +6,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/map_panel.h"
 #include "arrange/song_overview.h"
 #include "core/ui/anim.h"
 #include "include/core/SkPath.h"
@@ -147,6 +148,8 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
 // and the playhead. Inside the box's height the two share the room at a border; above and below it the other one has all of
 // its zone. What has the pointer keeps it until kHoldOn past the border. Alt takes the other one where both are in reach.
 ArrOverview::Held ArrOverview::beside(SkPoint p) const {
+  const MapPane* o = map ? map->pane('O') : nullptr;
+  if (!o || map->column() || !o->split || o->split->hidden()) return Held::None;  // no line at its right end: the Map stands upright, or the song is last
   const SkRect b = viewBox();
   const float more = fHeld == Held::Side ? kHoldOn : 0;
   if (b.right() <= bounds().width() + 1 - kLineZone || std::fabs(p.x() - b.right()) > kSideReach) return Held::None;  // (the picture ends 1 point before its pane)
@@ -386,7 +389,7 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   const auto z = fS->zoomBy(e);
   const float d = e.dy == 0 && z != ArrangeScreen::ZoomBy::None ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
   if (z == ArrangeScreen::ZoomBy::Height) {
-    fS->tallerAt(e.pinch ? std::exp(-d * 0.01 * w.speed) : fS->wheelZoom(d), contentY(p.y()));
+    fS->tallerAt(e.pinch ? e.pinchZoom(w.speed) : fS->wheelZoom(d), contentY(p.y()));
     return true;
   }
   if (e.dx != 0 && z == ArrangeScreen::ZoomBy::None && std::fabs(e.dx) > std::fabs(e.dy)) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
@@ -395,7 +398,7 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   // the wheel alone zooms around the pointer; the amount runs out over a few frames, so it glides
   fZoomBeat = beatAt(p.x());
   fZoomRow = fS->rowAt(contentY(p.y()));
-  fZoomLeft += e.pinch ? -d * 0.01 * w.speed : std::log(fS->wheelZoom(d));
+  fZoomLeft += e.pinch ? d * 0.01 * w.speed : std::log(fS->wheelZoom(d));
   fZoomT = now();
   if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), fZoomTall); fZoomLeft = 0; }
   else animate();

@@ -218,7 +218,7 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
     }
     const SkRect r = fPreset->winRect();
     openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   fPreset->tip = "Ready-made settings for the ducking";
   addDials(this, {"amt", "cv", "th", "gain"});
   section("Timing", "after each hit");

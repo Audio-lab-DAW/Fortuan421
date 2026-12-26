@@ -27,6 +27,8 @@ namespace fn::dev {
 class BrowserWindow;
 class BrowserSide;
 class QuickAdd;
+class DiceWindow;
+class PlaceWindow;
 class SketchPicker;
 class DevicesDock : public ui::View {
  public:
@@ -89,6 +91,7 @@ class DevicesDock : public ui::View {
   bool browserShows() const;                 // it is open and on the screen, wherever it stands
   float sideWidth() const { return fBrowserSide && browserOpen() ? fSideW : 0; }
   void setSideHeight(float h);
+  void sideMoved();                         // sideHost gives another place than before
   void setBrowserWide(bool wide);            // the drawer over the devices, or the panel
   bool browserWide() const { return !fSide; }
   void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "side 312"
@@ -134,6 +137,7 @@ class DevicesDock : public ui::View {
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
+  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 1]; }
   void gridEditor();  // opens the Grid's big editor for this track, or closes it
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
@@ -238,6 +242,8 @@ class DevicesDock : public ui::View {
   void ungroup(const std::string& group);
   const std::vector<ChainGroup>& groups() const { return fGroups; }  // of the shown track
   void foldGroup(const std::string& group);
+  void foldPicked();  // the picked devices to their side strips, or open again
+  void foldAll();     // the whole row
   void renameGroup(const std::string& group);
   std::vector<ui::MenuItem> groupMenu(const std::string& group);
   // the editing commands go to the picked devices while the keyboard is with them: true = done here
@@ -306,11 +312,14 @@ class DevicesDock : public ui::View {
   // the devices float over the arrangement, each by itself (Ilja, 23 Dec 2026): the strip, every device, Add effect, and an
   // open browser or drawer. f gets each one that shows, in own points
   void eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const;
+  void glassPanes(std::vector<SkRRect>& out) const override;
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
   bool hitSelf(SkPoint p) const override;  // between the devices: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
-  std::vector<ui::MenuItem> areaMenu();
+  std::vector<ui::MenuItem> areaMenu(const std::string& id = "");
+  void openDice();  // the shown instrument's dice (dice_window.h)
+  void setPadSlide(const fm::Value& v);  // the instrument's dial that a finger moves on its pad (song/pad_slide.h)
   void knobSpots(std::vector<KnobSpot>& out) const override;
   uint64_t paramsSent = 0, writes = 0;
 
@@ -347,6 +356,14 @@ class DevicesDock : public ui::View {
   void differenceLooks();
   struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
   std::vector<Duck> fDucks;
+  DiceWindow* fDice = nullptr;
+  void syncDice();
+  // Electrum: the windows of the instruments in its two places; each stays on its track while the dock shows another one
+  PlaceWindow* fMeltWins[2] = {nullptr, nullptr};
+  std::string fPlaceOn[2];
+  void openPlace(int place);
+  void closePlaces();
+  void syncPlaces();
   void syncDucks();
   void swapDuck(const std::string& id);
   std::pair<std::string, SkColor> trackLook(const std::string& tid) const;
@@ -431,6 +448,9 @@ class DevicesDock : public ui::View {
   void duplicateDevices(const std::vector<std::string>& ids);
   void deleteDevices(const std::vector<std::string>& ids);
   void switchDevices(const std::vector<std::string>& ids, int on = -1);
+  void foldDevices(const std::vector<std::string>& ids, bool fold, const std::string& at = "");
+  bool anyOpen(const std::vector<std::string>& ids) const;
+  void foldItems(std::vector<ui::MenuItem>& items, const std::vector<std::string>& ids);
   std::vector<ui::MenuItem> pickedMenu();
   std::vector<ui::MenuItem> withGroup(std::vector<ui::MenuItem> items, const std::string& id);
   bool fLibOn = false, fLibIn = false;
@@ -529,6 +549,7 @@ class DevicesDock : public ui::View {
   ui::Label* fClipName = nullptr;
   bool fHasClip = false, fClipOn = false;
   void sideRoom();
+  bool browserCard(const SkRect& r) const;  // this card is the open Browser
   View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
   float fLastL = -1, fLastR = -1;
 };

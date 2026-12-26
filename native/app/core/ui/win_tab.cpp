@@ -56,7 +56,11 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     const bool word = fKind == Tool && !fT.icon && !fT.square && !fT.lamp;  // while on, a word has a line under it, a sign a filled square
     if (fOn) ink = word ? bright : th.onAccent;
     const SkRect h = b.makeInset(1, 0);
-    if (fOn && !word) patch(c, h, fT.lamp && !th.flat ? fT.lamp : th.accentFill);
+    const SkColor face = fT.lamp && !th.flat ? fT.lamp : th.accentFill;
+    Lit lit(this, c, x);
+    if (fOn && !word) lit.lamp(h, face);
+    lit.ready();
+    if (fOn && !word) { patch(c, h, face); lit.edge(h, ctlCorner(3), true); }  // off it is a sign without a box: nothing to catch light
     if (hovered()) patch(c, h, withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
     if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the title, up = it is open

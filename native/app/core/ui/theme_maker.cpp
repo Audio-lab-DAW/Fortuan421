@@ -235,19 +235,21 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   t.lkMixA = 0;
   t.lkClipA = light ? 0.42f : 0.36f;
   t.lkRadius = 1;
-  t.lkHead = light ? -0.3f : -0.38f;
+  t.lkHead = 0;  // the title bar has the track's own colour, as its header (Ilja's pick CL3, 26 Dec 2026)
   t.lkDarkInk = light;
-  if (code.x == kGroundVivid) {  // the clips stand out: nearly their full colour, with a title bar only a little darker
+  if (code.x == kGroundVivid) {  // the clips stand out: nearly their full colour
     t.lkClipA = light ? 0.72f : 0.66f;
-    t.lkHead = -0.1f;
     t.lkRadius = 2;
   }
 
   // the track colours: at 100 the song's own, below 70 all in one band of lightness and strength, between the two on the way
+  t.toneL = 0.64f;
+  t.toneC = 0.165f;
   if (code.k < 100) {
     t.lkBandL = light ? 0.62f : 0.72f;
     t.lkBandC = 0.025f + 0.15f * (float)code.k / 100;
     t.lkBandMix = std::clamp((100 - (float)code.k) / 30, 0.f, 1.f);
+    t.toneC *= t.lkBandC / 0.175f;
   }
   static const std::vector<SkColor> pal = {0xff4874c7, 0xff45ab88, 0xffcdb107, 0xffe44165, 0xffca8a48, 0xffa17ffe, 0xff20c3e5, 0xfffe73c4};
   t.palette = pal;

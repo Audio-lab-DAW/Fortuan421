@@ -44,16 +44,18 @@ double noteNorm(const std::string& type, double beats) {
 }
 
 const std::vector<ModDial>& modDials(const std::string& t) {
+  static const ModDial one{def("a1", "Tool 1", "x%", 0, 1, .5), "v1"}, two{def("a2", "Tool 2", "x%", 0, 1, .5), "v2"}, by{def("by", "Later", "x%", 0, 1, .25), "la"};
   static const std::vector<ModDial> lfo = {{def("sync", "Rate", "", 0, 1, 4), "per", true}, {def("hz", "Rate (Hz)", "Hz", .02, 20, 1, true), "hz"},
-                                           {def("ph", "Phase", "x%", 0, 1, 0), "ph"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
-  static const std::vector<ModDial> rnd = {{def("sync", "Rate", "", 0, 1, 1), "per", true}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+                                           {def("ph", "Phase", "x%", 0, 1, 0), "ph"}, {def("sa", "Shape", "x%", 0, 1, al::shop::kShape), "sa"},
+                                           {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, one, two, by};
+  static const std::vector<ModDial> rnd = {{def("sync", "Rate", "", 0, 1, 1), "per", true}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, one, two, by};
   static const std::vector<ModDial> steps = {{def("sync", "Rate", "", 0, 1, 1), "per", true}, {def("n", "Steps", "n", 4, 16, 16, false, true), "n"},
-                                             {def("gl", "Glide", "x%", 0, 1, .2), "gl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+                                             {def("gl", "Glide", "x%", 0, 1, .2), "gl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, one, two, by};
   static const std::vector<ModDial> env = {{def("a", "Attack", "ms", 1, 4000, 10, true), "a"}, {def("d", "Decay", "ms", 1, 4000, 200, true), "dc"},
                                            {def("s", "Sustain", "x%", 0, 1, .6), "su"}, {def("r", "Release", "ms", 1, 8000, 300, true), "rl"},
-                                           {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+                                           {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, by};
   static const std::vector<ModDial> side = {{def("th", "Threshold", "dB", -60, 0, -40), "th"}, {def("at", "Attack", "ms", .1, 200, 5, true), "at"},
-                                            {def("rl", "Release", "ms", 5, 2000, 120, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+                                            {def("rl", "Release", "ms", 5, 2000, 120, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, by};
   static const std::vector<ModDial> sigil = {
       {def("sync", "Speed", "", 0, 1, 4), "per", true}, {def("hz", "Speed (Hz)", "Hz", .02, 20, .5, true), "hz"}, {def("turn", "Turn", "times", -8, 8, 0), "tu"},
       {def("ang", "Angle", "turns", 0, 1, 0), "ang"}, {def("size", "Size", "x%", 0, 2, 1), "size"}, {def("str", "Stretch", "x%", -1, 1, 0), "str"},
@@ -79,7 +81,7 @@ const std::vector<ModDial>& modDials(const std::string& t) {
   static const std::vector<ModDial> pass = {{def("n", "Up to", "n", 2, 32, 4, false, true), "n"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
   static const std::vector<ModDial> morph = {{def("px", "Left and right", "x%", 0, 1, .5), "px"}, {def("py", "Up and down", "x%", 0, 1, .5), "py"},
                                              {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
-  static const std::vector<ModDial> prs = {{def("sm", "Smooth", "ms", 1, 500, 30, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> prs = {{def("sm", "Smooth", "ms", 1, 500, 30, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, by};
   static const std::vector<ModDial> none;
   return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "tide" ? tide : t == "weather" ? weather : t == "web" ? web : t == "morph" ? morph : t == "pass" ? pass : t == "prs" ? prs : none;
 }
@@ -92,8 +94,13 @@ const ModDial* modDial(const std::string& type, const std::string& key) {
 }
 bool modDialShows(const Value& m, const ModDial& d) {
   const std::string_view t = m.get("type").str();
+  const Value p = m.get("p");
+  if (d.def.k == "by") return p.get("how").str() == "later";
+  if (m.get("of").isStr()) return false;  // a copy: the dials are the first one's
+  if (d.def.k == "a1" || d.def.k == "a2") return modShop(m).f[d.def.k == "a2"] != al::shop::NONE;
+  if (d.def.k == "sa" && t == "lfo") return num(p, "sh", 0) >= 7;
   if (t != "lfo" && t != "sigil" && t != "tide" && t != "weather" && t != "web") return true;
-  const bool syn = num(m.get("p"), "syn", 1) != 0;
+  const bool syn = num(p, "syn", 1) != 0;
   return d.notes ? syn : d.def.k == "hz" ? !syn : true;
 }
 std::string modTypeName(const std::string& t) {
@@ -103,6 +110,66 @@ std::string modTypeName(const std::string& t) {
 int modIndex(const Value& M, const std::string& id) {
   for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("id").str() == id) return (int)i;
   return -1;
+}
+int modSeed(const Value& m) {  // two Randoms do not move together
+  const Value s = m.get("p").get("sd");
+  if (s.isNum()) return (int)s.num();
+  unsigned h = 7;
+  for (char ch : std::string(m.get("id").str())) h = h * 31 + (unsigned char)ch;
+  return (int)(h % 97);
+}
+bool modCopies(const std::string& t) { return t == "lfo" || t == "rnd" || t == "steps" || t == "env" || t == "side" || t == "prs"; }
+double modLater(const std::string& t) { return t == "rnd" || t == "steps" ? 4 : 1; }
+int modSourceOf(const Value& M, const Value& m) {
+  if (!m.get("of").isStr()) return -1;
+  const int i = modIndex(M, std::string(m.get("of").str()));
+  return i >= 0 && M.at((size_t)i).get("type").str() == m.get("type").str() && !M.at((size_t)i).get("of").isStr() ? i : -1;
+}
+Value modReal(const Value& M, const Value& m) {
+  if (!m.get("of").isStr()) return m;
+  const int i = modSourceOf(M, m);
+  Value p = i < 0 ? m.get("p") : M.at((size_t)i).get("p");
+  if (!p.isObj()) p = fm::emptyObj();
+  if (i >= 0) {
+    p = fm::objWith(p, fm::key("sd"), Value::num(modSeed(M.at((size_t)i))));  // the same chance
+    for (const char* k : {"how", "by"}) p = m.get("p").find(k) ? fm::objWith(p, fm::key(k), m.get("p").get(k)) : fm::objWithout(p, fm::key(k));
+  }
+  Value o = fm::objWithout(fm::objWith(m, fm::key("p"), p), fm::key("of"));
+  return i < 0 ? o : fm::objWith(o, fm::key("from"), M.at((size_t)i).get("id"));
+}
+Value modsReal(const Value& M) {
+  bool any = false;
+  for (size_t i = 0; i < M.size() && !any; ++i) any = M.at(i).get("of").isStr();
+  if (!any) return M;
+  std::vector<Value> xs;
+  for (size_t i = 0; i < M.size(); ++i) xs.push_back(modReal(M, M.at(i)));
+  return fm::makeArr(std::move(xs));
+}
+void modsAlone(const Value& M, std::vector<Value>& kept) {
+  for (Value& m : kept) {
+    if (!m.get("of").isStr()) continue;
+    const std::string_view of = m.get("of").str();
+    if (std::none_of(kept.begin(), kept.end(), [&](const Value& k) { return k.get("id").str() == of; })) m = fm::objWithout(modReal(M, m), fm::key("from"));
+  }
+}
+Value modsWithout(const Value& M, size_t at) {
+  std::vector<Value> xs;
+  for (size_t i = 0; i < M.size(); ++i) if (i != at) xs.push_back(M.at(i));
+  modsAlone(M, xs);
+  return fm::makeArr(std::move(xs));
+}
+al::shop::Par modShop(const Value& m) {
+  al::shop::Par o;
+  const std::string_view t = m.get("type").str();
+  if (t != "lfo" && t != "rnd" && t != "steps") return o;
+  const Value p = m.get("p");
+  for (int i = 0; i < 2; ++i) {
+    o.f[i] = al::shop::toolOf(std::string(p.get(i ? "f2" : "f1").str()).c_str());
+    o.a[i] = num(p, i ? "a2" : "a1", .5);
+  }
+  o.round = t == "lfo" ? 1 : 4;
+  o.seed = (unsigned)modSeed(m) + 11;
+  return o;
 }
 namespace {
 int routeOf(const Value& R, const std::string& pid) {
@@ -145,6 +212,8 @@ bool modLoops(const Value& M, const std::string& mod, const std::string& pid) {
     todo.pop_back();
     if (!modPidParts(p, t, m, k)) continue;
     if (m == mod) return true;
+    if (!routeKey(k))  // its copies move with its dials (one of their depths is only their own)
+      for (size_t c = 0; c < M.size(); ++c) if (M.at(c).get("of").str() == m && !m.empty()) todo.push_back(modPid(t, std::string(M.at(c).get("id").str()), "by"));
     if (std::count(seen.begin(), seen.end(), m)) continue;
     seen.push_back(m);
     const int i = modIndex(M, m);

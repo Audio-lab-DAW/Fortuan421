@@ -3,6 +3,7 @@
 // raster for tests). The core never sees a platform type; the platform never draws. Each window owns ONE GPU surface and
 // ONE frame clock tied to the display refresh; a frame is drawn only when the core says something changed.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -31,6 +32,8 @@ struct PointerEvent {
   int button = 0;      // 0 left, 1 right, 2 middle, 3 and up the side buttons (a view that did not ask for them gets 2: View::sideButtons)
   int clicks = 1;
   uint32_t mods = 0;
+  int held = -1;       // with Down: the buttons that are down now, one bit each (1 << button); -1 = the platform does not say. It
+                       // tells a second button beside a held one from a press whose release never came (Window::route)
 };
 
 struct ScrollEvent {
@@ -40,7 +43,11 @@ struct ScrollEvent {
   Phase phase = Phase::None;
   bool momentum = false;
   uint32_t mods = 0;
-  bool pinch = false;    // made from a trackpad pinch (zooms whatever the zoom key is)
+  // made from a trackpad pinch (AppCore::pinch), zooms whatever the zoom key is. dy > 0 = the fingers spread = closer, as with
+  // the wheel turned up: one rule for every view. Only views that say so get it (ui::View::pinches)
+  bool pinch = false;
+  // how much closer a pinch comes (1.02 = 2 %): at speed 1 exactly what the fingers do
+  double pinchZoom(double speed = 1) const { return std::exp(dy * 0.01 * speed); }
 };
 
 struct PinchEvent {
@@ -209,6 +216,7 @@ class Host {
   virtual void popMenuBar(float x, float y) {}  // the whole menu bar as one menu at this window point (WindowTop::menu)
   virtual void minimize() = 0;
   virtual void quit() = 0;
+  virtual void toFront() {}  // a question waits in the window: not minimised any more, in front of other apps
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
   // The user's library (core/library.h): a folder a person finds and can copy to another computer. Tests and the browser keep
   // it with the settings; the apps have it in Music/Fortuan, where other music programs keep theirs too.

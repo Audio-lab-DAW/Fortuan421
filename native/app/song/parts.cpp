@@ -121,6 +121,7 @@ void Song::settleParts(fm::Tx& t, bool all) const {
     if (const Value tv = relayVersions(T.at(i), segs); tv.isObj()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tv"))}, tv);
   }
   list(rootKey("markers"), R.get("markers"), "b");
+  if (const Value L = relayKept(R.get("loops"), segs); L.isArr()) t.set(rootKey("loops"), L);
   list(rootKey("chords"), R.get("chords"), "b");
   list(rootKey("tempo"), R.get("tempo"), "b");
   list(rootKey("sigs"), R.get("sigs"), "b");
@@ -366,6 +367,7 @@ void Song::setLiveWhen(const std::string& when) {
   if (!lv.isObj()) lv = fm::emptyObj();
   restate(with(value(), "lv", with(lv, "when", Str(when))));
   fViewDirty = true;
+  ++otherEdits;
 }
 
 // ------------------------------------------------------------------------------------------------ scenes, Live pages and docked loops

@@ -1,8 +1,12 @@
 // Fortuan Native: Settings > Shortcuts > Mouse tools (Ilja, 25 Dec 2026: "I like the mouse and keys ... make it look like the
 // actual mouse. And then you can put those tools on there. And under that, have a keyboard"; "find the button that you want by
 // hovering over that pad, pressing the macro key that you want it to bind to, and then you can pick the tool"). The user's own
-// mouse, a row of tools, and their own keyboard. Pressing any button or key over its picture opens its tools; a tool can also be
-// dragged there. A key that is held (or clicked in the picture) gives every button of the mouse another tool.
+// mouse, a row of tools, and their own keyboard. A tool can be dragged onto any of them.
+// Which button is which (Ilja, 26 Dec 2026, his picks FD3 RD2 AF3 UN2 NM1 LS2): a button pressed with the pointer over the mouse or over
+// the square beside it lights up there with its row, its line and a pill with its name; the same one again within four seconds
+// opens its tools, and so does a click on its row. A row whose button was never heard says "press it once". A line under the
+// mouse keeps the last five presses, until the page is left. A key of the keyboard opens its tools at the first press.
+// A key that is held (or clicked in the picture) gives every button of the mouse another tool.
 // The mouse is found by itself (Host::mice, mice/mice.h). One that nobody knows is asked for: each of its buttons is pressed
 // once, and the plain mouse with as many buttons is shown (the finder). A list with a search is behind the "⋯" button.
 // Settings: the added tools "arrange.mouseTools" (arrange/mouse_tools.h); "mouse.find.<number>" the picture chosen or found for
@@ -43,6 +47,9 @@ struct MouseNow {
 MouseNow mouseNow(Host& host, const Prefs& p);
 
 SkRect toolPlate(ui::View* row, ui::ArrangeScreen::Tool t);  // where a tool stands in the row "Tools to drag" (for tests)
+SkRect mouseRow(ui::View* picture, int button);  // the words of a button beside the mouse, in its view; empty = none (for the tests)
+SkRect mouseSquare(ui::View* picture);  // the square to rest the pointer on, in its view (for the tests)
+std::string mousePill(ui::View* picture, int* button = nullptr);  // what stands at the button that is shown as pressed; "" = none (for the tests)
 // every keyboard to choose from, with a search; it sets "keys.layout"
 ui::View* openKeyboardList(ui::Window& w, Prefs& p, SkPoint at, ui::View* from);
 

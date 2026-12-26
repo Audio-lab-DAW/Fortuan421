@@ -69,6 +69,9 @@ struct Tip {
 const std::vector<Tip>& all();      // the order of the list (tips.cpp)
 const Tip* find(const std::string& id);
 
+// the pointer as the computer shows it, drawn at `at`, k times as large (the hand of the tips and of the tutorials)
+void drawHand(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels);
+
 class Stage : public ui::View {
  public:
   Stage();

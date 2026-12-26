@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -332,7 +333,8 @@ void Window::fitZoom() {
 
 void Window::invalidateFrom(const View* v, const SkRect& r) {
   if (onInvalid) onInvalid(v, r);
-  if (v && fWinGlass && behindGlass(v, r)) return;
+  keptStale(v, r);  // also what a glass window hides: it comes back into sight later
+  if (v && (fWinGlass || fPartGlass) && behindGlass(v, r)) return;
   if (v && split()) {  // a window behind the Mixer: what the Mixer hides of it is not drawn (a level that moves there costs nothing)
     const View* top = v;
     while (top->fParent) top = top->fParent;
@@ -353,7 +355,6 @@ void Window::invalidateFrom(const View* v, const SkRect& r) {
     }
   }
   bool hit = false;
-  keptStale(v, r);
   if (floating.main) for (const SkRect& f : floating.rects) hit |= SkRect::Intersects(f, r);
   if (hit) {
     const View* p = v;
@@ -432,13 +433,12 @@ void Window::takeSheet(SkCanvas* c, const Ctx& x) {
   const SkIRect px = SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).roundOut();
   sk_sp<SkSurface> s = c->makeSurface(SkImageInfo::MakeN32Premul(px.size(), c->imageInfo().refColorSpace()));
   if (!s) return;
-  paintAside(s->getCanvas(), x, px, Part::Before, sheet.v);
+  paintAside(s->getCanvas(), x, px, k, Part::Before, sheet.v, SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k));
   sheet.take(c, s->makeImageSnapshot(), SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k), k);
   fSheetTaken = fNow;
 }
 
-void Window::paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, Part part, const View* at) {
-  const float k = pixelScale();
+void Window::paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, float k, Part part, const View* at, const SkRect& r) {  // px = the picture, k = its pixels a point, r = what of it is painted
   q->translate(-(float)px.left(), -(float)px.top());
   q->scale(k, k);
   q->drawColor(fTheme.bg, SkBlendMode::kSrc);
@@ -449,7 +449,7 @@ void Window::paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, Part part,
   fPartAt = at;
   fPastGlass = false;
   fAside = true;
-  paintTree(fRoot.get(), q, x, SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k));
+  paintTree(fRoot.get(), q, x, r);
   fAside = false;
   fPart = Part::All;
   fPastGlass = false;
@@ -564,6 +564,7 @@ void Window::forget(View* v) {
   if (fMat) fMat->forget(v);
   if (sheet.v == v) sheet = {};
   if (fKept.v == v) fKept = {};
+  std::erase_if(fKeptParts, [v](const Kept& q) { return q.v == v; });
 }
 
 bool Window::needsFrame(double now) const {
@@ -762,8 +763,14 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden || v == fSkip) return;
-  const bool onGlass = fWinGlass && isGlass(v);
-  if (onGlass && fAside && fPart != Part::Before) return;  // the picture the glass shows has none of these windows
+  const bool onGlass = (fWinGlass || fPartGlass) && isGlass(v);
+  if (onGlass && fAside && fPart != Part::Before && (fAsidePart ? !v->fGlassPart || v == fNoGlass : !v->fGlassPart)) return;  // the picture the glass shows has none of these windows
+  if (fAsidePart && (v->overGlass || v == over || v == sheet.v)) return;
+  struct Cards {  // all in a glass part leaves out the ground of its cards
+    bool was = glassCard;
+    ~Cards() { glassCard = was; }
+  } cards;
+  if (onGlass) glassCard = v->fGlassPart;
   if (v->screen && x.th.screen) {
     const ScreenColours dark;
     return paintTree(v, c, Ctx{*x.th.screen, x.text, x.now}, clip);
@@ -804,6 +811,20 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     c->restore();
     return;
   }
+  if (onGlass && v->fGlassPart && !fAside && v != fNoGlass)
+    for (const Kept& q : fKeptParts) {
+      if (!q.use || q.v != v) continue;
+      if (!SkRect::Intersects(v->widened(r, v->fScale).makeOutset(v->outset, v->outset), clip)) return;
+      if (fMat && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
+      c->save();
+      c->translate(r.x(), r.y());
+      if (v->fScale != 1) c->scale(v->fScale, v->fScale);
+      drawGlass(v, c, x);
+      c->resetMatrix();
+      c->drawImage(q.pic, (float)q.at.left(), (float)q.at.top());
+      c->restore();
+      return;
+    }
   if (!SkRect::Intersects(v->widened(r, v->fScale).makeOutset(v->outset, v->outset), clip)) return;
   // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
   if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
@@ -818,7 +839,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   const size_t metersBefore = fMat ? fMat->meters.pending() : 0;
   if (onPaint) onPaint(v);
   if (fPart != Part::From) {
-    if (onGlass) drawGlass(v, c, x);
+    if (onGlass && v != fNoGlass && !fAsidePart) drawGlass(v, c, x);  // (another part behind this one, the tracks behind the devices: only what stands on its glass)
     glassBody = onGlass;
     v->paint(c, x);
     glassBody = false;
@@ -959,7 +980,10 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
       if (l.v.get() == top) { above = true; continue; }
       if (!above || (isOver && behindOver(l.v.get()))) continue;
       if (l.modal && !l.v->dimsUnder) continue;  // see-through: what is under it stays visible
-      if (!l.modal && l.v->fFrame.width() >= fSize.width() * 0.95f && !l.v->hitSelf({1, 1})) continue;  // marks over the whole window (MIDI learn, macro mapping)
+      if (!l.modal && l.v->fFrame.width() >= fSize.width() * 0.95f && !l.v->hitSelf({1, 1})) {  // marks over the whole window (MIDI learn, macro mapping): only the boxes in it
+        for (auto& k : l.v->fKids) if (!k->fHidden && k->alpha > 0.004f && k->fFrame.width() < fSize.width() * 0.95f) k->covers(hides);
+        continue;
+      }
       if (l.modal) ++dims;
       if (!l.v->fHidden) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
     }
@@ -1029,46 +1053,52 @@ bool Window::glassAlone() const {
 
 // what `v` changes in the finished picture of floating.kept: nothing if it is of the arrangement behind it
 void Window::keptStale(const View* v, const SkRect& r) {
-  if (fKept.all || !fKept.v) return;
+  keptStale(fKept, v, r);
+  for (Kept& q : fKeptParts) keptStale(q, v, r);
+}
+
+void Window::keptStale(Kept& kept, const View* v, const SkRect& r) {
+  if (kept.all || !kept.v) return;
   for (const View* p = v; p; p = p->fParent) {
     if (p == floating.main) return;
-    if (p == fKept.v || !p->fParent) break;
+    if (p == kept.v || !p->fParent) break;
   }
   const float k = pixelScale();
-  if (!SkRect::Intersects(SkRect::MakeXYWH(fKept.at.left() / k, fKept.at.top() / k, fKept.at.width() / k, fKept.at.height() / k), r)) return;
-  for (SkRect& s : fKept.stale) if (SkRect::Intersects(s, r)) { s.join(r); return; }
-  fKept.stale.push_back(r);
-  if (fKept.stale.size() > 12) {
+  if (!SkRect::Intersects(SkRect::MakeXYWH(kept.at.left() / k, kept.at.top() / k, kept.at.width() / k, kept.at.height() / k), r)) return;
+  for (SkRect& s : kept.stale) if (SkRect::Intersects(s, r)) { s.join(r); return; }
+  kept.stale.push_back(r);
+  if (kept.stale.size() > 12) {
     SkRect b = r;
-    for (const SkRect& s : fKept.stale) b.join(s);
-    fKept.stale = {b};
+    for (const SkRect& s : kept.stale) b.join(s);
+    kept.stale = {b};
   }
 }
 
-bool Window::keepUp(SkCanvas* c, const Ctx& x) {
-  const View* v = floating.kept;
-  if (!v || !View::alive(v) || !shown(v) || v->winRect().isEmpty()) { fKept = {}; return false; }
+bool Window::keepUp(SkCanvas* c, const Ctx& x) { return keepUp(fKept, floating.kept, c, x); }
+
+bool Window::keepUp(Kept& kept, const View* v, SkCanvas* c, const Ctx& x) {
+  if (!v || !View::alive(v) || !shown(v) || v->winRect().isEmpty()) { kept = {}; return false; }
   for (const View* p = v; p; p = p->fParent) if (p->alpha < 1) return false;
   const float k = pixelScale();
   const SkRect w = v->winRect().makeOutset(v->outset, v->outset);
   const SkIRect at = SkRect::MakeLTRB(w.left() * k, w.top() * k, w.right() * k, w.bottom() * k).roundOut();
-  if (fKept.v != v || fKept.at != at || !fKept.s) {
-    if (!fKept.s || fKept.at.size() != at.size()) fKept.s = c->makeSurface(SkImageInfo::MakeN32Premul(at.size(), c->imageInfo().refColorSpace()));
-    if (!fKept.s) { fKept = {}; return false; }
-    fKept.v = v;
-    fKept.at = at;
-    fKept.all = true;
+  if (kept.v != v || kept.at != at || !kept.s) {
+    if (!kept.s || kept.at.size() != at.size()) kept.s = c->makeSurface(SkImageInfo::MakeN32Premul(at.size(), c->imageInfo().refColorSpace()));
+    if (!kept.s) { kept = {}; return false; }
+    kept.v = v;
+    kept.at = at;
+    kept.all = true;
   }
-  if (fKept.all) fKept.stale = {w};
-  if (!fKept.stale.empty()) {
-    fKept.pic.reset();  // or the surface keeps the old picture and copies itself
+  if (kept.all) kept.stale = {w};
+  if (!kept.stale.empty()) {
+    kept.pic.reset();  // or the surface keeps the old picture and copies itself
     const View* up = v->fParent;
     const SkMatrix m = up ? matrixOf(up) : SkMatrix::Scale(k, k);
     const SkPoint off = up ? up->scrollOff : SkPoint{0, 0};
     SkMatrix back;
     if (!m.invert(&back)) return false;
-    SkCanvas* q = fKept.s->getCanvas();
-    for (const SkRect& s : fKept.stale) {
+    SkCanvas* q = kept.s->getCanvas();
+    for (const SkRect& s : kept.stale) {
       SkIRect px = SkRect::MakeLTRB(s.left() * k, s.top() * k, s.right() * k, s.bottom() * k).roundOut();
       if (!px.intersect(at)) continue;
       q->save();
@@ -1082,11 +1112,11 @@ bool Window::keepUp(SkCanvas* c, const Ctx& x) {
       if (fMat) fMat->meters.flush(q, fTheme);
       q->restore();
     }
-    fKept.stale.clear();
-    fKept.all = false;
+    kept.stale.clear();
+    kept.all = false;
   }
-  if (!fKept.pic) fKept.pic = fKept.s->makeImageSnapshot();
-  return fKept.pic != nullptr;
+  if (!kept.pic) kept.pic = kept.s->makeImageSnapshot();
+  return kept.pic != nullptr;
 }
 
 // what the glass reads, as it is before the glass is painted, beside the screen: the devices over it stay as they are
@@ -1286,7 +1316,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     const SkIRect px = SkRect::MakeLTRB(p.left() * k, p.top() * k, p.right() * k, p.bottom() * k).roundIn();
     own = SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k);
   }
-  if (fAllDirty) fKept.all = true;
+  if (fAllDirty) { fKept.all = true; for (Kept& q : fKeptParts) q.all = true; }
   fStats.viewsPainted = 0;
   const SkRect win = SkRect::MakeWH(fSize.width(), fSize.height());
   std::vector<SkRect> rects;
@@ -1321,6 +1351,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       alone &= !whole;
     }
     if (alone) paintBehind(c, x);
+    if (!wasAll) keepParts(c, x);
     fKept.use = glassApart && !wasAll && (alone || whole) && keepUp(c, x);
     // an area that reaches over the sheet's edge goes in pieces: the one inside needs nothing of what is under the sheet
     if (!own.isEmpty() && !wasAll && !whole) {
@@ -1360,6 +1391,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       for (const SkRect& p : floating.panes()) area += p.width() * p.height();
     }
     fKept.use = false;
+    for (Kept& q : fKeptParts) q.use = false;
     fStats.paintMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count();
     ++fStats.framesDrawn;
     if (wasAll) ++fStats.framesFull;
@@ -1623,6 +1655,7 @@ void Window::noteOver() {
 }
 
 bool Window::bringBack(View* v) {
+  asked = v;
   if (!behindOver(v)) return false;
   raiseLayer(v);
   return true;
@@ -1704,6 +1737,17 @@ void Window::route(const PointerEvent& in) {
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};
+  auto bit = [](int button) { return button >= 0 && button < 31 ? 1u << button : 0u; };
+  if (fPassed && e.kind == PointerEvent::Up && (fPassed & bit(e.button))) { fPassed &= ~bit(e.button); return; }
+  if (fCapture && fCapBtn >= 0) {
+    const uint32_t mine = bit(fCapBtn);
+    const bool down = e.held >= 0 && mine && ((uint32_t)e.held & mine);  // the platform says so
+    if (e.kind == PointerEvent::Down && down && e.button != fCapBtn) { fPassed |= bit(e.button); return; }  // a second button leaves the press in the hand alone
+    // the release never came. Only a press says so, never a move: a program that makes a button press another one can send
+    // plain moves while that button is held
+    if (e.kind == PointerEvent::Down) endPress();
+  }
+  if (e.kind == PointerEvent::Down) fPassed = 0;
   fPtr = p;
   if (!fWatch.empty()) {  // the pills that come out when the pointer is near
     const std::vector<View*> w = fWatch;
@@ -1726,9 +1770,12 @@ void Window::route(const PointerEvent& in) {
   if (e.kind != PointerEvent::Move || SkPoint::Distance(p, fHoldPt) > 4) fHoldOn = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
+    fPressed = e.kind == PointerEvent::Up ? c : nullptr;
     c->pointer(eventFor(c, e), c->toLocal(p));
+    fPressed = nullptr;
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
+      fCapBtn = -1;
       View* layer = nullptr;
       setHover(hitTest(p, &layer));
     }
@@ -1746,6 +1793,7 @@ void Window::route(const PointerEvent& in) {
     keyFocus = false;
     if (fTip) { closeLayer(fTip); fTip = nullptr; }
     fTipDue = -1;
+    if (e.button == 0 && againModal(p)) { fPressUsed = true; return; }
     // a press outside the open menus closes them and is used up (as the page's menus do)
     bool insideMenu = false;
     for (auto& l : fLayers)
@@ -1784,8 +1832,12 @@ void Window::route(const PointerEvent& in) {
     bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
-      if (v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p))) {
+      fPressed = v;
+      const bool took = v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p));
+      fPressed = nullptr;
+      if (took) {
         fCapture = View::alive(v) ? v : nullptr;
+        fCapBtn = fCapture ? e.button : -1;
         if (fCapture && e.button == 0 && holds && holds(v)) {
           fHoldOn = v;
           fHoldPt = p;
@@ -1820,7 +1872,7 @@ void Window::scroll(const ScrollEvent& in) {
     hit = fScrollTo;
   fScrollTo = nullptr;
   for (View* v = hit; v; v = v->fParent)
-    if (v->scroll(e, v->toLocal(p))) {
+    if ((!e.pinch || v->pinches()) && v->scroll(e, v->toLocal(p))) {
       fScrollTo = v;
       fScrollPt = p;
       fScrollAt = fNow;
@@ -1838,6 +1890,7 @@ void Window::focus(View* v) {
   fFocus = v;
   if (old) { old->fFocus = false; old->focusChanged(); }
   if (v) { v->fFocus = true; v->focusChanged(); }
+  if (keysTaken && v && View::alive(v) && v->typing()) keysTaken();
   if (v && areas) {  // the innermost area that holds the focus
     const std::vector<View*> all = areas();
     for (View* p = v; p; p = p->fParent)
@@ -1897,23 +1950,23 @@ static bool typesText(const KeyEvent& e) {
 }
 
 bool Window::keyButton(const KeyEvent& e) {
-  auto press = [&](PointerEvent::Kind kind) {
+  auto press = [&](PointerEvent::Kind kind, Key k) {
     PointerEvent p;
     p.kind = kind;
     p.x = fPtr.x() * fTheme.zoom;
     p.y = fPtr.y() * fTheme.zoom;
-    p.button = kKeyButton + (int)e.key;
+    p.button = kKeyButton + (int)k;
     p.mods = e.mods;
     pointer(p);
   };
-  if (fKeyHand != Key::Unknown) {
-    if (e.key != fKeyHand) return false;
-    if (!e.down) {
-      press(PointerEvent::Up);
-      fKeyHand = Key::Unknown;
+  if (fKeyHand != Key::Unknown && (e.key == fKeyHand || (e.pos && e.pos == fKeyPos))) {
+    const bool fresh = e.down && !e.repeat;  // down again: its release never came
+    if (!e.down || fresh) {
+      const Key was = std::exchange(fKeyHand, Key::Unknown);
+      if (!std::exchange(fKeyOver, false)) press(PointerEvent::Up, was);
     }
-    return true;  // the key repeats while it is held
-  }
+    if (!fresh) return true;  // the key repeats while it is held
+  } else if (fKeyHand != Key::Unknown) return false;
   if (!e.down || e.repeat || e.key == Key::Unknown || keyCapture || fCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return false;
   if (!fHover || !View::alive(fHover)) return false;
   if (View* top = keyLayer()) {  // under an open menu or window the keys are not for what the pointer rests on
@@ -1922,12 +1975,66 @@ bool Window::keyButton(const KeyEvent& e) {
     if (!v) return false;
   }
   if (!fHover->keyIsButton(e.key, e.mods, fHover->toLocal(fPtr))) return false;
-  press(PointerEvent::Down);
-  fKeyHand = e.key;
+  fKeyHand = e.key;  // first: what the press opens may take the keyboard away
+  fKeyPos = e.pos;
+  fKeyOver = false;
+  press(PointerEvent::Down, e.key);
   return true;
 }
 
+void Window::endPress() {
+  if (fMove) {
+    PointerEvent u;
+    u.kind = PointerEvent::Up;
+    u.x = fPtr.x(), u.y = fPtr.y();
+    moveLayer(u);
+  }
+  fPressUsed = false;
+  fHoldOn = nullptr;
+  View* c = std::exchange(fCapture, nullptr);
+  const int b = std::exchange(fCapBtn, -1);
+  if (b >= kKeyButton) fKeyOver = true;
+  if (!c) return;
+  if (View::alive(c)) {
+    PointerEvent u;
+    u.kind = PointerEvent::Up;
+    u.x = fPtr.x(), u.y = fPtr.y();
+    u.button = std::max(b, 0);
+    u.mods = fMods;
+    fCapture = c;  // as with a real release: it still has the mouse while it hears of it
+    c->pointer(eventFor(c, u), c->toLocal(fPtr));
+    fCapture = nullptr;
+  }
+  setHover(hitTest(fPtr));
+}
+
+void Window::keysLost() {
+  endPress();
+  fKeyHand = Key::Unknown;
+  fKeyOver = false;
+  fPassed = 0;
+  modifiers(0);
+}
+
+void Window::askAgain() {
+  if (View* v = fCapture ? fCapture : fHover; v && View::alive(v)) v->keysChanged(v->toLocal(fPtr), fMods);
+  updateCursor();
+  updateHint();
+}
+
+bool Window::keysElsewhere() const {
+  if (keyCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return true;
+  return std::any_of(fLayers.begin(), fLayers.end(), [](const Layer& l) { return !l.behind && (l.modal || l.closeOutside || l.menu); });
+}
+
 bool Window::key(const KeyEvent& e) {
+  repeating = e.down && e.repeat;
+  const bool used = keyNow(e);
+  repeating = false;
+  return used;
+}
+
+bool Window::keyNow(const KeyEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (!e.down) {
     for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
@@ -1997,8 +2104,14 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
   }
   v->attach(this);
   fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved, View::alive(fFocus) ? fFocus : nullptr});
+  if (p->movable || !asked) asked = p;  // a notice that comes with a window is not what was asked for
+  if (modal && fPressed && View::alive(fPressed)) {
+    const SkRect r = fPressed->winRect();
+    if (r.width() <= 170 && r.height() <= 60) fLayers.back().opener = fPressed;  // a button, not a whole panel that draws its own
+  }
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
+  if (keysTaken && (modal || closeOutside)) keysTaken();
   return p;
 }
 
@@ -2012,10 +2125,12 @@ void Window::closeLayer(View* v) {
       invalidateWin(v->fFrame.makeOutset(12, 12));
       for (auto& k : v->fKids) if (!k->fHidden) invalidateWin(k->fLastWin.makeOutset(k->outset, k->outset));  // its pill stands above it
       if (fLayers[i].modal) invalidateAll();
+      const bool told = !fLayers[i].by.empty();
       v->attach(nullptr);  // forgets hover, capture, focus, ticks and wakes of the whole layer
       fGrave.push_back(std::move(fLayers[i].v));  // freed at the next frame: the caller may be the layer itself
       fLayers.erase(fLayers.begin() + i);
       layoutDirty();
+      if (told && onBy) onBy();
       for (bool more = true; more;) {  // its open menus: their entries point into it
         more = false;
         for (auto& l : fLayers)

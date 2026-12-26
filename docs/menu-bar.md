@@ -10,7 +10,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Start Screen… (Ctrl+N) `file.start`
 - Open… (Ctrl+O) `file.open`
 - Open a Backup… `project.openBackup`
-- Bring Back an Unsaved Song… `project.openAutosave`
+- Unsaved Songs… `project.openAutosave`
 - Close Song (Ctrl+W) `project.close`
 
 - Save (Ctrl+S) `project.save`
@@ -161,6 +161,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Throat `inst.thrt.add`
   - Canvas `inst.canvs.add`
   - Carousel `inst.carou.add`
+  - Rosetta `inst.meldo.add`
+  - Electrum `inst.etrum.add`
   - Topograph `inst.topo.add`
 - Track Presets… `track.presets`
 
@@ -310,6 +312,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Go to Bar… `transport.goToBar`
 - Next Section or Marker `transport.nextMark`
 - Previous Section or Marker `transport.prevMark`
+- Next Section (Alt+.) `arr.secNext`
+- Previous Section (Alt+,) `arr.secPrev`
+- List of Sections, Markers and Kept Loops… `arr.places`
 - Next Hit, Clip Edge or Marker (Alt+→ / Ctrl+→) `nav.hitNext`
 - Previous Hit, Clip Edge or Marker (Alt+← / Ctrl+←) `nav.hitPrev`
 
@@ -330,6 +335,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Cycle (Loop) (L) `transport.loop`
 - Loop the Selection (Ctrl+L) `loop.selection`
 - Loop the Section at the Playhead `arr.secLoop`
+- Loop Selected Section (Alt+L) `arr.secLoopSel`
+- Keep Loop… `loop.keep`
 - Skip the Loop Range When Playing `arrange.skip`
 
 - Metronome (O) `transport.metronome`
@@ -355,6 +362,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Add a Marker at the Playhead `arr.marker`
   - Add a Section at the Playhead… `arr.secAdd`
   - Rename the Section at the Playhead… `arr.secRename`
+  - Rename Selected Section… (Enter) `arr.secRenameSel`
   - Duplicate the Section at the Playhead `arr.secDup`
   - Delete the Section and Close the Gap `arr.secDelete`
   - Add a Tempo Change at the Playhead `arrange.addTempo`
@@ -528,11 +536,11 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Help
 
+- Tutorials… `help.lessons`
+- Look Around `help.tour`
+- Point at Things (F1) `help.tutorial`
 - Tips… `help.tips`
-- Lessons… `help.lessons`
 - Learn the Push… `push.learn`
-- Guided Tour `help.tour`
-- Tutorial Mode (F1) `help.tutorial`
 - Assistant `help.assistant`
 
 - Key Sheet (Every Shortcut at a Glance) (Shift+/) `help.keySheet`

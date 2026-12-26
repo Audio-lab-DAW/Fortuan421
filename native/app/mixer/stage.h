@@ -82,6 +82,7 @@ class StagePane : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
   SkRect overlayArea() const override { return fLanes; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void stilled() override;
@@ -175,7 +176,8 @@ class StagePane : public View {
   void drawRadar(SkCanvas* c, const Ctx& x) const;
   SkRect radar() const;                  // the small map of the Inside view, empty = not shown
   void drawLanes(SkCanvas* c, const Ctx& x);
-  void drawBars(SkCanvas* c, const Ctx& x) const;
+  bool chosen(const Part& p) const;      // a button of the bars that is on
+  void drawBars(SkCanvas* c, const Ctx& x, class Lit& lit) const;
   std::string hintText() const;
   float k() const;                       // how large the things in the picture are, by the room's size
   int itemOf(int track) const;

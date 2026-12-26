@@ -1,0 +1,56 @@
+#!/bin/bash
+# "Install on this MacBook" in the power button's menu: shows what would happen, asks twice, then lets install do it.
+L=/usr/lib/fortuan-system
+export GSK_RENDERER=cairo
+box() { zenity --no-markup --width=640 "$@"; }
+look=$(sudo -n $L/install look 2>&1); code=$?
+get() { echo "$look" | sed -n "s/^$1=//p"; }
+if [ $code != 0 ]; then
+  box --info --title="Install Fortuan" --text="$(get WHY)
+
+Nothing was changed."
+  exit 0
+fi
+[ "$1" = show ] && show=1   # the check in the virtual machine: only the first question
+disk="$(get DISK_NAME), $(get DISK_GB) GB"; plan=$(get PLAN)
+keep=$(get KEEP | sed 's/^/     /')
+if [ "$(get MODE)" = install ]; then
+  box --question --title="Install Fortuan" --ok-label="Go on" --cancel-label="Not now" --text="Fortuan goes into the part of the disk named FORTUAN ($(get TARGET_GB) GB) that you made in macOS.
+Everything in that part is erased. It is empty now.
+
+Inside disk: $disk
+Not touched:
+$keep
+
+Is your backup of the Mac finished? Is the charger plugged in?" || exit 0
+  [ -n "$show" ] && exit 0
+  word=$(box --entry --title="Install Fortuan" --text="Type the word  install  to start. It takes about two minutes.") || exit 0
+  [ "$(echo "$word" | tr 'A-Z' 'a-z' | tr -d ' ')" = install ] || { box --info --title="Install Fortuan" --text="Not started. Nothing was changed."; exit 0; }
+  what=go
+else
+  pick=$(box --question --switch --title="Fortuan on this MacBook" --text="Fortuan is on this MacBook's inside disk already ($(get TARGET_GB) GB).
+
+Update: the inside disk gets the system and the Fortuan of this stick. Songs and settings stay.
+Make new: everything of Fortuan on the inside disk is erased, its songs too. macOS is not touched either way." --extra-button="Make new" --extra-button="Update" --extra-button="Not now")
+  case "$pick" in
+    Update) what=update ;;
+    "Make new")
+      word=$(box --entry --title="Make Fortuan new" --text="This erases the songs in Fortuan's part of the inside disk.
+Type the word  erase  to start.") || exit 0
+      [ "$(echo "$word" | tr 'A-Z' 'a-z' | tr -d ' ')" = erase ] || { box --info --title="Fortuan" --text="Not started. Nothing was changed."; exit 0; }
+      what=again ;;
+    *) exit 0 ;;
+  esac
+fi
+out=$(mktemp)
+sudo -n $L/install $what "$plan" 2>&1 | tee "$out" | grep --line-buffered -E '^(#|[0-9]+$)' | zenity --progress --no-cancel --auto-close --width=640 --title="Install Fortuan" --text="Starting"
+why=$(sed -n 's/^WHY=//p' "$out"); ok=$(sed -n 's/^DONE=//p' "$out"); rm -f "$out"
+if [ -n "$ok" ]; then
+  box --info --title="Install Fortuan" --text="Fortuan is on this MacBook now. macOS is as it was.
+
+To start it: switch off, pull out the stick, then hold the Option key (⌥) while you switch on and choose EFI Boot.
+To make it start by itself: hold Control while you choose it there.
+To start macOS: hold Option while you switch on and choose Macintosh HD."
+else
+  box --error --title="Install Fortuan" --text="${why:-It stopped without saying why.}"
+fi

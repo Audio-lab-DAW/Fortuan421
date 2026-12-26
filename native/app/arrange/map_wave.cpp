@@ -467,7 +467,7 @@ bool MapWave::scroll(const ScrollEvent& e, SkPoint p) {
   const bool side = std::fabs(e.dx) > std::fabs(e.dy);
   if (!e.pinch && (side || (e.mods & kShift)) && !(fS->playing() && follow)) { pan(side ? e.dx : e.dy); return true; }
   const double d = std::clamp((double)(e.dy != 0 ? e.dy : e.dx), -80.0, 80.0);
-  if (d != 0) zoomBy(std::exp(d * (e.pinch ? 0.012 : 0.0035)), p.x());
+  if (d != 0) zoomBy(e.pinch ? e.pinchZoom() : std::exp(d * 0.0035), p.x());
   return true;
 }
 
@@ -635,7 +635,7 @@ void MapSpectrum::analyse(Trace& t, bool master, double dt) {
 
 bool MapSpectrum::tick(double t) {
   if (hidden()) { fTicking = false; return false; }
-  if (fLastTick >= 0 && (t - fLastTick < 1 / 30.0 - 0.002 || !window()->beat(t))) return true;  // 30 a second is enough for a meter
+  if (fLastTick >= 0 && (t - fLastTick < MeterView::gapNow() || !window()->beat(t))) return true;  // 30 a second is enough while it plays
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.25);
   fLastTick = t;
   float top = kFloor;

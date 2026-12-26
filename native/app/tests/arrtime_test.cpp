@@ -10,6 +10,8 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "arrange/places.h"
+#include "arrange/range_box.h"
 #include "arrange/sections.h"
 #include "arrange/silence.h"
 #include "arrange/swatches.h"
@@ -206,6 +208,47 @@ int main(int argc, char** argv) {
     check(s.save(f, err), "the song saves " + err);
     song::Song r;
     check(r.open(f, err) && r.markers.size() == 1 && r.markers[0].name == "Drop" && names(r) == names(s) && heard(r) == heard(s), "and opens again with its sections and markers");
+    // loops kept by name: S.loops, saved with the song, taken along by everything that moves time
+    {
+      song::Song q;
+      q.openValue(V, "small");
+      auto K = [&] { std::string r; char b[64]; for (auto& k : q.loops) { std::snprintf(b, sizeof b, "%s:%g-%g ", k.name.c_str(), k.a, k.b); r += b; } return r; };
+      const std::string la = q.addLoop("", 8, 24), lb = q.addLoop("Hook", 0, 4);  // Loop 1 lies across A and B
+      check(!la.empty() && !lb.empty() && K() == "Hook:0-4 Loop 1:8-24 " && q.addLoop("no", 4, 4).empty(), "loops kept by name, by their start (" + K() + ")");
+      check(q.setKeptLoop(la, "Turn") && !q.setKeptLoop(la, "Turn") && K() == "Hook:0-4 Turn:8-24 " && q.undo() && K() == "Hook:0-4 Loop 1:8-24 " && q.undo() && K() == "Loop 1:8-24 " && q.redo() && q.loopKept(0, 4) == 0 && q.loopKept(0, 5) == -1, "rename and add are one undo step each");
+      check(q.nextLoopName() == "Loop 3", "the next free name (" + q.nextLoopName() + ")");
+      std::string err;
+      const std::string f = out + "/kept.421";
+      check(q.save(f, err), "a song with kept loops saves " + err);
+      song::Song r;
+      check(r.open(f, err) && r.loops.size() == 2 && r.loops[1].name == "Loop 1" && r.loops[1].id == la && eq(r.loops[1].a, 8) && eq(r.loops[1].b, 24), "and opens again with them");
+      auto then = [&](const std::string& want, const std::string& what) { const std::string got = K(); q.undo(); check(got == want && K() == "Hook:0-4 Loop 1:8-24 ", what + " (" + got + ")"); };
+      q.editTime(0, 4, 8); then("Hook:0-4 Loop 1:12-28 ", "time inserted before a kept loop moves it");
+      q.editTime(0, 16, 20); then("Hook:0-4 Loop 1:8-28 ", "inserted inside it, it grows");
+      q.editTime(1, 0, 4); then("Loop 1:4-20 ", "deleted time takes the loop in it along");
+      q.editTime(1, 20, 32); then("Hook:0-4 Loop 1:8-20 ", "and cuts the one that reaches into it");
+      q.editTime(2, 0, 8); then("Hook:0-4 Hook:8-12 Loop 1:16-32 ", "duplicated time copies the whole ones");
+      q.moveBlock(32, 48, 0, false); then("Hook:16-20 Loop 1:24-40 ", "a section moved in front pushes them");
+      q.moveBlock(0, 16, 48, false); then("Loop 1:0-8 Hook:32-36 ", "a section takes its loops along; one cut in two stays round one piece");
+      const song::TimeMarks tm = q.copyMarks(0, 16);
+      check(tm.loops.size() == 1, "Copy time keeps the whole loops in it");
+      q.editTime(0, 32, 48);
+      check(q.pasteMarks(tm, 32) && K() == "Hook:0-4 Loop 1:8-24 Hook:32-36 " && q.loops[2].id != lb, "and Paste time puts them back (" + K() + ")");
+      q.undo();
+      q.undo();
+      const int at = q.sectionFromLoop(la);
+      check(at == 1 && names(q) == "A:0+8 Loop 1:8+16 B:24+8 C:32+16 " && q.loops.size() == 2, "a section of a kept loop: the ones under it give way (" + names(q) + ")");
+      q.undo();
+      q.sectionFromLoop(lb);
+      check(names(q) == "Hook:0+4 A:4+12 B:16+16 C:32+16 ", "at the start of one (" + names(q) + ")");
+      q.undo();
+      q.setSections({{0, 0, 48}}, "x");
+      q.removeSection(2);
+      q.removeSection(1);
+      q.sectionFromLoop(la);
+      check(names(q) == "A:0+8 Loop 1:8+16 A:24+24 " && q.sections[0].id != q.sections[2].id, "in the middle of one (" + names(q) + ")");
+      check(q.removeLoop(lb) && !q.removeLoop(lb) && q.loops.size() == 1, "a kept loop goes again");
+    }
     // tempo changes and time signatures go along (as in the web app)
     {
       fm::Value W = V;
@@ -309,18 +352,151 @@ int main(int argc, char** argv) {
   auto move = [&](float x, float y, uint32_t m = 0) { app.pointer({PointerEvent::Move, x, y, 0, 1, m}); };
   auto up = [&](float x, float y, uint32_t m = 0) { app.pointer({PointerEvent::Up, x, y, 0, 1, m}); };
   auto type = [&](const std::string& s) { KeyEvent a; a.down = true; a.key = Key::A; a.mods = kCtrl; app.key(a); TextEvent te; te.utf8 = s; app.text(te); KeyEvent k; k.down = true; k.key = Key::Enter; app.key(k); settle(); };
-  check(A->sectionRow->hidden(), "the sections row is off at first");
+  auto P = [&](const SkRect& r, float fx) { const SkRect w = A->sectionRow->winRect(); return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.centerY()}; };
+  auto click = [&](SkPoint p, uint32_t m = 0) { move(p.x(), p.y(), m); down(p.x(), p.y(), m); up(p.x(), p.y(), m); };
+  auto twice = [&](SkPoint p) { click(p); down(p.x(), p.y(), 0, 0, 2); up(p.x(), p.y()); settle(); };
+  auto press = [&](Key k, uint32_t m = 0) { KeyEvent e; e.down = true; e.key = k; e.mods = m; app.key(e); settle(); };
+  auto linesUp = [&] { return eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6); };
+  auto* R = A->sectionRow;
+  // ---- the row closed: a slim strip under the ruler
+  {
+    A->view().ppb = 3;
+    A->view().x0 = 0;
+    A->viewChanged();
+    settle();
+    check(!A->sectionRowOn && R->strip() && eq(R->room(), 13), "closed, the sections are a strip 13 points high");
+    check(eq(R->winRect().top(), A->ruler()->winRect().bottom(), 0.01) && eq(R->winRect().bottom(), A->timeline()->winRect().top(), 0.01) && linesUp(), "right under the ruler; headers and tracks line up");
+    const song::Section s1 = S->sections[1];
+    const SkRect tr = A->timeline()->winRect();
+    A->locate(0);
+    click(P(R->sectionRect(1), 0.5f));
+    settle();
+    check(eq(A->cursor(), s1.start) && !S->loopOn && A->selectedSection() == 1, "a click goes to the section's start and selects it, no loop");
+    // the lines at both its ends, through all tracks
+    SkRect a = A->timeline()->sectionLine(1), z = A->timeline()->sectionLine(2);
+    check(R->lit() == 1 && eq(a.left(), s1.start * 3, 1) && eq(z.left(), (s1.start + s1.len) * 3, 1) && eq(a.width(), 1, 0.01) && a.top() == 0 && eq(a.height(), A->timeline()->area().height(), 0.6), "under the pointer: a line at each end through the tracks");
+    shot("1a-strip-hover");
+    move(tr.centerX(), tr.centerY());
+    check(R->lit() < 0 && A->timeline()->sectionLine(1).isEmpty() && A->timeline()->sectionLine(2).isEmpty(), "beside it they are gone");
+    settle();
+    twice(P(R->sectionRect(1), 0.5f));
+    check(A->sectionLooped(1) && eq(A->cursor(), s1.start), "a double-click loops it");
+    twice(P(R->sectionRect(1), 0.5f));
+    check(!A->song()->loopOn, "a double-click on the looped one ends the loop");
+    // Enter
+    click(P(R->sectionRect(1), 0.5f));
+    press(Key::Enter);
+    type("Second");
+    check(A->song()->sections[1].name == "Second" && A->selectedSection() == 1, "Enter renames the selected section (" + A->song()->sections[1].name + ")");
+    // the commands
+    A->locate(0);
+    A->selectSection(-1);
+    press(Key::Period, kAlt);
+    check(eq(A->cursor(), s1.start) && A->selectedSection() == 1, "the key for the next section goes there and selects it");
+    press(Key::L, kAlt);
+    check(A->sectionLooped(1), "and the key for its loop");
+    press(Key::L, kAlt);
+    check(!A->song()->loopOn, "again: the loop ends");
+    app.frame().cmds.run("arr.secPrev");
+    check(eq(A->cursor(), A->song()->sections[0].start), "the previous section");
+    // what has been played of it
+    check(R->playedRect().isEmpty(), "stopped: nothing is filled");
+    A->play(s1.start + 1);
+    settle(1);
+    SkRect f = R->playedRect();
+    check(A->playing() && eq(f.left(), s1.start * 3, 0.6) && eq(f.right(), A->beatNow() * 3, 1) && eq(f.height(), 2) && f.right() > f.left(), "while it plays the line is filled up to the playhead");
+    shot("1b-strip-plays");
+    settle(0.3);
+    {
+      int again = 0;
+      app.ui().onInvalid = [&](const ui::View* v, const SkRect&) { again += v == R || v == A->ruler() || v == A->timeline(); };
+      const double b = A->beatNow();
+      settle(0.5);
+      app.ui().onInvalid = nullptr;
+      check(A->beatNow() > b && !again, "and nothing of the strip, the ruler or the tracks is painted again (" + std::to_string(again) + ")");
+    }
+    click(P(R->sectionRect(0), 0.5f));
+    check(A->playing() && eq(A->cursor(), A->song()->sections[0].start), "a click while it plays goes there at once");
+    A->stop();
+    settle();
+    check(R->playedRect().isEmpty(), "stopped: empty again");
+    // an edge, and the music by a drag
+    SkPoint p = P(R->sectionRect(0), 1);
+    const double len = A->song()->sections[0].len;
+    down(p.x() - 2, p.y());
+    move(p.x() + 8, p.y());
+    move(p.x() + 12, p.y());
+    check(R->lit() == 0 && eq(A->timeline()->sectionLine(2).left(), (A->song()->sections[0].start + A->song()->sections[0].len) * 3, 1), "an edge in the hand: the line goes along");
+    up(p.x() + 12, p.y());
+    settle();
+    check(A->song()->sections[0].len > len, "an edge drags in the strip too");
+    A->undo();
+    settle();
+    p = P(R->sectionRect(1), 0.5f);
+    const SkPoint to = P(R->sectionRect(0), 0.2f);
+    down(p.x(), p.y());
+    move(p.x() - 6, p.y());
+    move(to.x(), to.y());
+    settle();
+    const SkRect d = ui::dropLine(A->timeline(), A, 0, 100);
+    check(A->dropBeat == 0 && eq(d.width(), 2) && eq(d.centerX(), 0, 0.6), "a dragged block: a line 2 points wide where it lands");
+    shot("1c-strip-drag");
+    up(to.x(), to.y());
+    settle();
+    check(A->song()->sections[0].name == "Second" && A->dropBeat < 0 && ui::dropLine(A->timeline(), A, 0, 100).isEmpty(), "released, it plays first");
+    A->undo();
+    settle();
+    // the name stays in sight when the start is out of it: the tab stands at the left edge
+    A->view().x0 = A->song()->sections[1].start + 8;
+    A->viewChanged();
+    settle();
+    shot("1d-strip-scrolled");
+    A->view().x0 = 0;
+    A->viewChanged();
+    // markers: small triangles over the strip
+    const std::string id = A->song()->addMarker("Vocal in", 20);
+    A->edited(false);
+    settle();
+    check(eq(R->room(), 13) && linesUp() && eq(R->winRect().bottom(), A->timeline()->winRect().top(), 0.01), "a marker takes no room while the row is closed");
+    p = P(R->markerRect(0), 0.5f);
+    check(p.y() < A->ruler()->winRect().bottom() && p.y() > A->ruler()->winRect().bottom() - 8, "it hangs over the strip");
+    A->locate(0);
+    click(p);
+    settle();
+    check(eq(A->cursor(), 20), "a click on it goes there");
+    shot("1e-strip-marker");
+    A->locate(0);
+    const SkRect ru = A->ruler()->winRect();
+    click({ru.left() + 40 * 3, ru.bottom() - 6});
+    settle();
+    check(eq(A->cursor(), 40, 1), "beside it the ruler is pressed");
+    down(p.x(), p.y());
+    move(p.x() + 20, p.y());
+    move(p.x() + 24, p.y());
+    up(p.x() + 24, p.y());
+    settle();
+    check(A->song()->markers[0].b > 24, "it drags");
+    twice(P(R->markerRect(0), 0.5f));
+    type("Voice");
+    check(A->song()->markers[0].name == "Voice", "a double-click renames it");
+    A->song()->removeMarker(id);
+    A->song()->setSections({{1, -1, 0, s1.name}}, "Rename section");
+    A->edited(false);
+    A->selectSection(-1);
+    A->locate(0);
+    settle();
+    S = A->song();
+  }
   down(cw.left() + cb.centerX(), cw.top() + cb.centerY());
   up(cw.left() + cb.centerX(), cw.top() + cb.centerY());
   settle();
-  check(!A->sectionRow->hidden() && A->sectionRowOn, "the flag button shows it");
+  check(!R->hidden() && A->sectionRowOn && !R->strip() && eq(R->room(), 20), "the flag button opens the row");
   check(eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6), "headers and tracks still line up");
   A->view().ppb = 3;
   A->view().x0 = 0;
   A->viewChanged();
   settle();
   shot("2-row-on");
-  auto P = [&](const SkRect& r, float fx) { const SkRect w = A->sectionRow->winRect(); return SkPoint{w.left() + r.left() + r.width() * fx, w.top() + r.centerY()}; };
   const std::string n0 = S->sections[0].name, n1 = S->sections[1].name;
   const double l0 = S->sections[0].len, l1 = S->sections[1].len;
   const auto h0 = heard(*S);
@@ -353,14 +529,25 @@ int main(int argc, char** argv) {
   check(S->sections[0].len > l0 && eq(S->sections[1].start, S->sections[0].start + S->sections[0].len), "the edge between two sections moves both");
   A->undo();
   settle();
-  // as in the web app: a click loops a section, the next one ends that; a drag in the empty strip draws one
-  a = P(A->sectionRow->sectionRect(1), 0.5f);
-  down(a.x(), a.y());
-  up(a.x(), a.y());
-  check(A->sectionLooped(1) && eq(A->cursor(), A->song()->sections[1].start), "a click loops the section");
-  down(a.x(), a.y());
-  up(a.x(), a.y());
-  check(!A->song()->loopOn, "another click ends the loop");
+  // a click goes to its start, a double-click loops it and ends that; a drag in the empty strip draws one
+  a = P(R->sectionRect(1), 0.5f);
+  click(a);
+  settle();
+  check(!A->song()->loopOn && A->selectedSection() == 1 && eq(A->cursor(), A->song()->sections[1].start), "a click goes to the section's start and selects it");
+  shot("2a-selected");
+  twice(a);
+  check(A->sectionLooped(1), "a double-click loops it");
+  twice(a);
+  check(!A->song()->loopOn, "another one ends the loop");
+  A->play(A->song()->sections[1].start + 4);
+  settle(1);
+  {
+    const SkRect f = R->playedRect(), q = R->sectionRect(1);
+    check(eq(f.left(), q.left(), 0.6) && eq(f.right(), A->beatNow() * 3, 1) && f.top() == q.top() && f.bottom() == q.bottom(), "the open row fills over its whole height");
+    shot("2b-plays");
+  }
+  A->stop();
+  settle();
   {
     const size_t n = A->song()->sections.size();
     const double end = A->song()->sections.back().start + A->song()->sections.back().len;
@@ -393,15 +580,11 @@ int main(int argc, char** argv) {
   down(rx, ry, 0, 1);
   app.pointer({PointerEvent::Up, rx, ry, 1, 1, 0});
   check(A->song()->loopB <= A->song()->loopA, "right click again: the bar is gone");
-  // rename by double click
-  a = P(A->sectionRow->sectionRect(0), 0.5f);
-  down(a.x(), a.y());
-  up(a.x(), a.y());
-  down(a.x(), a.y(), 0, 0, 2);
-  up(a.x(), a.y());
-  settle();
+  // rename: Enter on the selected one
+  click(P(R->sectionRect(0), 0.5f));
+  press(Key::Enter);
   type("Opening");
-  check(A->song()->sections[0].name == "Opening", "double click renames (" + A->song()->sections[0].name + ")");
+  check(A->song()->sections[0].name == "Opening", "Enter renames (" + A->song()->sections[0].name + ")");
   // menus and markers
   A->locate(20);
   app.frame().cmds.run("arr.marker");
@@ -520,11 +703,12 @@ int main(int argc, char** argv) {
     A->edited(false);
     check(heard(*Q) == snap0, "one undo step");
     const SkPoint e = at(120, r0), e2 = at(128, r0);
-    down(e.x() - 2, e.y());
-    move(e.x() + 5, e.y());
-    move(e2.x(), e2.y());
-    up(e2.x(), e2.y());
-    check(eq(A->range.a, 104) && eq(A->range.b, 128) && heard(*Q) == snap0, "an edge only resizes the range");
+    const float band = tw.top() + A->rangeRect().top() + 7;  // the end of its blue band
+    down(e.x() - 2, band);
+    move(e.x() + 5, band);
+    move(e2.x(), band);
+    up(e2.x(), band);
+    check(eq(A->range.a, 104) && eq(A->range.b, 128) && heard(*Q) == snap0, "an end of its band only resizes the range " + std::to_string(A->range.a) + " " + std::to_string(A->range.b));
     app.frame().cmds.run("loop.sel");
     const SkPoint m = at(114, r0);
     down(m.x(), m.y(), 0, 1);
@@ -552,7 +736,8 @@ int main(int argc, char** argv) {
     check(heard(*Q).size() < snap0.size(), "Delete empties the range");
     Q->undo();
     check(A->rangeSel().pids.size() >= 1, "a track's automation goes with it");
-    // its lower edge: one more track
+    // its lower edge, without the handles: one more track
+    A->box()->setOn(false);
     const SkRect rr = A->rangeRect();
     const size_t rows = A->rangeRows().size();
     down(tw.left() + rr.centerX(), tw.top() + rr.bottom() - 2);
@@ -928,6 +1113,180 @@ int main(int argc, char** argv) {
     A->edited(true);
     settle();
   }
+  // ---- loops kept by name in the ruler, and the list of every named place
+  {
+    ui::ArrRuler* R = A->ruler();
+    A->view().x0 = 0;
+    A->view().ppb = 8;
+    A->viewChanged();
+    A->locate(100);
+    settle();
+    const SkRect w = R->winRect();
+    auto X = [&](double b) { return w.left() + float((b - A->view().x0) * A->view().ppb); };
+    const float top = w.top() + 2, mid = w.top() + 11;  // the bracket; the loop's band
+    auto kept = [&] { std::string r; char b[64]; for (auto& k : A->song()->loops) { std::snprintf(b, sizeof b, "%s:%g-%g ", k.name.c_str(), k.a, k.b); r += b; } return r; };
+    auto press1 = [&](float x, float y, uint32_t m = 0, int button = 0, int clicks = 1) { move(x, y, m); down(x, y, m, button, clicks); app.pointer({PointerEvent::Up, x, y, button, clicks, m}); settle(); };
+    auto key = [&](Key k) { KeyEvent e; e.down = true; e.key = k; app.key(e); settle(); };
+    auto word = [&](const std::string& s) { TextEvent te; te.utf8 = s; app.text(te); };
+    auto find = [&](const std::string& what) {
+      ui::View* hit = nullptr;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) { if (!hit && !v->hidden() && v->describe() == what) hit = v; for (auto& c : v->children()) walk(c.get()); };
+      const auto& L = app.ui().layers();
+      for (auto it = L.rbegin(); it != L.rend() && !hit; ++it) walk(*it);
+      return hit;
+    };
+    auto choose = [&](const std::string& what) {
+      ui::View* v = find(what);
+      check(v != nullptr, "the menu has \"" + what + "\"");
+      if (!v) return;
+      const SkRect r = v->winRect();
+      press1(r.centerX(), r.centerY());
+    };
+    A->loopRange(8, 24);
+    settle();
+    press1(X(16), mid, kPrimary);
+    check(A->nameField() && kept().empty() && A->song()->loopOn, "Cmd / Ctrl + click on the loop: a field at its start, looping stays on");
+    if (A->nameField()) check(std::fabs(A->nameField()->winRect().left() - X(8)) < 1.5f, "the field stands at the loop's start");
+    shot("18-loop-name");
+    key(Key::Escape);
+    check(!A->nameField() && kept().empty(), "Escape keeps nothing");
+    press1(X(16), mid, kPrimary);
+    key(Key::Enter);
+    check(!A->nameField() && kept() == "Loop 1:8-24 ", "Enter keeps the loop by its first name (" + kept() + ")");
+    press1(X(16), mid, kPrimary);
+    word("Hook");
+    key(Key::Enter);
+    check(kept() == "Hook:8-24 ", "the same loop again: renamed, not kept twice; the old name was selected (" + kept() + ")");
+    // the old functions of the loop
+    press1(X(16), mid);
+    const bool off = !A->song()->loopOn;
+    press1(X(16), top);
+    check(off && A->song()->loopOn, "a click on the loop is on / off as before, on its edge line too");
+    down(X(16), mid, kPrimary); move(X(17), mid, kPrimary); move(X(20), mid, kPrimary); up(X(20), mid, kPrimary);
+    settle();
+    check(eq(A->song()->loopA, 12) && eq(A->song()->loopB, 28) && !A->nameField(), "a drag moves it, with the key too");
+    press1(X(20), mid, 0, 0, 2);
+    check(A->playing(), "a double-click on the loop plays from there, as before");
+    A->stop();
+    A->locate(100);
+    A->loopRange(60, 64);
+    app.frame().cmds.run("loop.keep");
+    settle();
+    check(A->nameField() != nullptr, "the command opens the field too");
+    word("Fill");
+    key(Key::Enter);
+    A->loopRange(32, 48);
+    settle();
+    app.pointer({PointerEvent::Move, X(30), mid + 60, 0, 1, 0});
+    settle();
+    shot("19-kept");
+    // under the pointer: its name
+    move(X(20), top);
+    settle();
+    check(!R->keptHot().empty() && A->song()->loops[0].id == R->keptHot(), "a bracket under the pointer shows its name");
+    shot("20-kept-hover");
+    move(X(20), mid);
+    settle();
+    check(R->keptHot().empty(), "below it the ruler is the ruler");
+    press1(X(20), top);
+    check(A->song()->loopOn && eq(A->song()->loopA, 8) && eq(A->song()->loopB, 24) && eq(A->cursor(), 100), "a click on the bracket: it is the loop, looping on, the playhead stays");
+    A->undo();
+    A->loopRange(32, 48);
+    down(X(20), top); move(X(21), top); move(X(30), top); up(X(30), top);
+    settle();
+    check(eq(A->song()->loopA, 20) && std::fabs(A->song()->loopB - 30) <= 2, "a drag that starts on a bracket draws a loop as everywhere");
+    A->loopRange(32, 48);
+    // its menu
+    auto menu = [&] { press1(X(20), top, 0, 1); };
+    menu();
+    shot("21-kept-menu");
+    choose("Rename…");
+    word("Verse");
+    key(Key::Enter);
+    check(kept() == "Verse:8-24 Fill:60-64 ", "Rename (" + kept() + ")");
+    menu();
+    choose("Loop it");
+    check(A->song()->loopOn && eq(A->song()->loopA, 8), "Loop it");
+    A->loopRange(32, 48);
+    const size_t had = A->song()->sections.size();
+    menu();
+    choose("Make section");
+    {
+      const int i = A->song()->sectionAt(9);
+      check(i >= 0 && A->song()->sections[i].name == "Verse" && eq(A->song()->sections[i].start, 8) && eq(A->song()->sections[i].len, 16), "Make section");
+      bool apart = true;
+      const auto& L = A->song()->sections;
+      for (size_t k = 0; k + 1 < L.size(); ++k) apart = apart && L[k].start + L[k].len <= L[k + 1].start + 1e-6;
+      check(apart, "no two sections lie over each other");
+    }
+    A->undo();
+    check(A->song()->sections.size() == had, "one undo step");
+    A->song()->editTime(0, 0, 4);
+    A->edited(true);
+    check(kept() == "Verse:12-28 Fill:64-68 ", "time inserted before them moves both (" + kept() + ")");
+    A->undo();
+    settle();
+    // the list
+    A->song()->addMarker("Drop", 40);
+    A->edited(false);
+    settle();
+    const SkRect lb = A->corner()->button(3).makeOffset(A->corner()->winRect().left(), A->corner()->winRect().top());
+    check(A->corner()->winRect().right() <= A->archiveButton()->winRect().left() && A->archiveButton()->winRect().right() <= w.left(), "the list button has its place over the track headers");
+    press1(lb.centerX(), lb.centerY());
+    auto* list = static_cast<ui::PlacesList*>(find("Places"));
+    check(list && app.ui().layers().back() == list, "the button opens the list");
+    if (list) {
+      const auto L = list->rows();
+      bool order = true;
+      int mk = -1, lp = -1;
+      for (size_t i = 0; i < L.size(); ++i) {
+        order = order && (!i || L[i - 1].a <= L[i].a);
+        if (L[i].name == "Drop") mk = (int)i;
+        if (L[i].name == "Verse" && L[i].kind == ui::Place::Loop) lp = (int)i;
+      }
+      check(order && L.size() == A->song()->sections.size() + A->song()->markers.size() + 2, "every section, marker and kept loop, by position (" + std::to_string(L.size()) + ")");
+      const song::Section& s0 = A->song()->sections[0];
+      const auto first = std::find_if(L.begin(), L.end(), [](const ui::Place& p) { return p.kind == ui::Place::Section; });
+      check(first != L.end() && first->name == s0.name && first->bars == "1 to " + std::to_string((int)std::lround(s0.len / 4) + 1) && first->what == std::to_string((int)std::lround(s0.len / 4)) + " bars", "a section's row says its bars (" + first->bars + ", " + first->what + ", " + first->time + ")");
+      check(mk >= 0 && L[mk].bars == "11" && L[mk].what == "marker" && lp >= 0 && L[lp].bars == "3 to 7" && L[lp].what == "loop", "so do a marker and a kept loop");
+      move(list->rowRect(std::max(lp, 0)).centerX(), list->rowRect(std::max(lp, 0)).centerY());
+      settle();
+      shot("22-places");
+      const SkRect m = list->rowRect(std::max(mk, 0));
+      press1(m.centerX(), m.centerY());
+      check(!find("Places") && eq(A->cursor(), 40), "a click on a marker goes there, the list closes");
+      A->play(100);
+      settle(0.2);
+      app.frame().cmds.run("arr.places");
+      settle();
+      list = static_cast<ui::PlacesList*>(find("Places"));
+      check(list != nullptr, "the command opens it");
+      if (list) {
+        const SkRect r = list->rowRect(std::max(lp, 0));
+        press1(r.centerX(), r.centerY());
+        check(A->song()->loopOn && eq(A->song()->loopA, 8) && eq(A->song()->loopB, 24) && A->playing() && A->beatNow() < 24, "a kept loop while playing: it is the loop, the song goes on from its start (" + std::to_string(A->beatNow()) + ")");
+      }
+      A->stop();
+      app.frame().cmds.run("arr.places");
+      settle();
+      key(Key::Down);
+      key(Key::Enter);
+      check(!find("Places") && eq(A->cursor(), L[0].a), "the arrow keys and Enter do it too");
+      app.frame().cmds.run("arr.places");
+      settle();
+      list = static_cast<ui::PlacesList*>(find("Places"));
+      if (list) {
+        const SkRect r = list->rowRect(std::max(lp, 0));
+        press1(r.centerX(), r.centerY(), 0, 1);
+        check(find("Make section") != nullptr, "a right-click on a row has its menu");
+      }
+      choose("Remove");
+      check(kept() == "Fill:60-64 ", "Remove (" + kept() + ")");
+    }
+    app.ui().closeLayersAbove(nullptr);
+    settle();
+  }
+
   fn::liveParts = true;  // from here on the Clips view, which is put away for now
   A->setMode(ui::ArrangeScreen::Mode::Clips);
   settle();

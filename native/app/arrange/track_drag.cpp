@@ -245,8 +245,8 @@ bool ArrHeaders::tick(double t) {
     M.part = (float)std::clamp(fS->engine().bounceProgress(), 0.0, 1.0);
     signChanged(M.id);
   }
-  const bool adds = addStep(t);
-  return place(t) || scrolls || adds || !M.id.empty();
+  const bool adds = addStep(t), swells = swellStep(t);
+  return place(t) || scrolls || adds || swells || !M.id.empty();
 }
 
 void ArrHeaders::dragEnd(bool keep) {

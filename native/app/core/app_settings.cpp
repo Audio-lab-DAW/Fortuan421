@@ -147,27 +147,52 @@ void AppCore::applyRates() {
 }
 
 void AppCore::placeMap() {
-  if (fArrBottom) fArr->showMap(fFrame->prefs.flag("layout.map") && !(fDevices->mapIsAside() && !fDevices->hidden()));
+  if (!fArrBottom) return;
+  const bool aside = fDevices->mapIsAside() && !fDevices->hidden(), foot = fArr->mapDock().side == ui::MapSide::Bottom;
+  fArr->showMap(fFrame->prefs.flag("layout.map") && !(aside && foot));
+  fArr->otherAside(aside && !foot);
+}
+
+// The Map's side and the order of the rows say the same: over the tracks, or under them. `sideFirst`: the side was chosen
+// just now, so the Map's row moves; else the order says where it is. Left and right of them it has no row.
+void AppCore::mapSideAndOrder(bool sideFirst) {
+  auto& p = fFrame->prefs;
+  const ui::MapSide s = ui::mapSideOf(p.text("layout.mapSide"));
+  if (ui::upright(s)) return;
+  std::vector<std::string> o = frame::layoutOrder(p.text("layout.order"));
+  const auto at = std::find(o.begin(), o.end(), "map");
+  const bool above = at < std::find(o.begin(), o.end(), "arr");
+  if (above == (s == ui::MapSide::Top)) return;
+  if (!sideFirst) { p.set("layout.mapSide", frame::Json(std::string(above ? "top" : "bottom"))); return; }
+  o.erase(at);
+  o.insert(above ? o.end() : o.begin(), "map");
+  p.set("layout.order", frame::Json(o[0] + "," + o[1] + "," + o[2] + "," + o[3]));
 }
 
 void AppCore::applyLayout() {
   auto& p = fFrame->prefs;
   if (!fArrBottom) return;
   fArr->setHeadersRight(p.flag("layout.headersRight"));
-  placeMap();
   fArr->mapPeeks = p.flag("layout.mapHover");
   fArr->mapPanel()->setPanelHeight((float)p.number("layout.mapHeight"));
+  fArr->mapPanel()->setPanelWidth((float)p.number("layout.mapWidth"));
+  const ui::MapSide side = ui::mapSideOf(p.text("layout.mapSide"));
+  const bool moved = side != fArr->mapDock().side;
+  if (moved) fArr->placeMap(side);
+  fArr->setSeveralMaps(p.flag("layout.mapSeveral"));
+  placeMap();
   const std::vector<std::string> order = frame::layoutOrder(p.text("layout.order"));
-  if (order == fLayout) return;
+  if (order == fLayout && !moved) return;
   fLayout = order;
   bool above = true;
   for (auto& k : order) {
     if (k == "arr") { above = false; continue; }
+    if (k == "map" && ui::upright(side)) continue;
     ui::View* v = k == "fx" ? (ui::View*)fDevices : k == "tr" ? fArr->transportRow() : (ui::View*)fArr->mapPanel();
     ui::View* to = above ? fArr->topSlot() : fArrBottom;
     if (std::unique_ptr<ui::View> own = v->parent()->takeChild(v)) to->addChild(std::move(own));
-    if (k == "map") fArr->mapPanel()->setAtTop(above);
   }
+  fArr->placeOthers();
   fUi.invalidateAll();
 }
 
@@ -179,16 +204,45 @@ void AppCore::midiLightsPlace() {
 
 void AppCore::wireSettings() {
   auto& p = fFrame->prefs;
-  p.define("layout.mapHeight", frame::Json(110.0));  // set by dragging the Map's edge
+  p.define("layout.mapHeight", frame::Json((double)ui::ArrMapPanel::kNormalH));  // set by dragging the Map's edge
+  p.define("layout.mapWidth", frame::Json((double)ui::ArrMapPanel::kNormalW));
+  p.define("map.others", frame::Json(std::string("[]")));
+  // Until 26 Dec 2026 the Visualizer could stand on a side of the tracks: now the Map does. The text of its settings had its
+  // docked width then.
+  if (p.text("visualizer").find("\"w\"") != std::string::npos) {
+    const std::string at = p.text("layout.vizDock");
+    if (p.flag("layout.viz") && at != "float") {
+      if (!at.empty()) p.set("layout.mapSide", frame::Json(at));
+      mapSideAndOrder(true);
+      p.set("layout.map", frame::Json(true));
+      p.set("layout.viz", frame::Json(false));
+    }
+  }
+  p.set("layout.vizDock", frame::Json());
+  mapSideAndOrder(false);
+  if (fArrBottom) fArr->placeMap(ui::mapSideOf(p.text("layout.mapSide")));  // first: the others stand on the sides it leaves
+  fArr->setOtherMaps(p.text("map.others"));
   applyLayout();
-  fDevices->mapRoom = [this] { return fArr->mapShown() && fArr->mapPanel()->parent() != fArr->topSlot() ? fArr->mapPanel()->frame().height() : 0.f; };
+  fDevices->mapRoom = [this] {
+    ui::ArrMapPanel* m = fArr->mapAt(ui::MapSide::Bottom);
+    return m && fArr->mapShown(m) ? m->frame().height() : 0.f;
+  };
   fDevices->onMapAside = [this] { placeMap(); };
   fArr->onMapShown = [this](bool on) {
     if (on) fDevices->mapBack();
     fFrame->prefs.set("layout.map", frame::Json(on));
   };
-  fArr->mapPanel()->onHeight = [this](float h) { fFrame->prefs.set("layout.mapHeight", frame::Json((double)h)); };
-  p.observe([this](const std::string& id) { if (id.rfind("layout.", 0) == 0) applyLayout(); });
+  fArr->onMapSide = [this](ui::MapSide s) { fFrame->prefs.set("layout.mapSide", frame::Json(std::string(ui::mapSideId(s)))); };
+  fArr->onSeveralMaps = [this](bool on) { fFrame->prefs.set("layout.mapSeveral", frame::Json(on)); };
+  fArr->onOtherMaps = [this] { fFrame->prefs.set("map.others", frame::Json(fArr->otherMaps())); };
+  fArr->mapPanel()->onSize = [this] {
+    const ui::ArrMapPanel* m = fArr->mapPanel();
+    fFrame->prefs.set(m->column() ? "layout.mapWidth" : "layout.mapHeight", frame::Json((double)m->panelSize()));
+  };
+  p.observe([this](const std::string& id) {
+    if (id == "layout.mapSide" || id == "layout.order") mapSideAndOrder(id == "layout.mapSide");
+    if (id.rfind("layout.", 0) == 0) applyLayout();
+  });
   ui::MixerPanel* mx = fArr->mixer();
 
   // the Mixer's Throw button: its level and whether it writes automation (right-click the button)
@@ -377,6 +431,7 @@ void AppCore::wireSettings() {
     w.speed = p.number("arrange.zoomSpeed") / 100;
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
+    w.pinchFlip = p.flag("arrange.pinchFlip");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
@@ -397,6 +452,11 @@ void AppCore::wireSettings() {
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
+    if (const bool full = p.text("look.clipFill") == "full"; full != ui::clipFull) {
+      ui::clipFull = full;
+      fArr->timeline()->dropPictures();  // waves keep their ink
+      fUi.invalidateAll();
+    }
     if (const int k = p.text("look.noteContrast") == "strong" ? 2 : p.text("look.noteContrast") == "medium" ? 1 : 0; k != ui::noteContrast) {
       ui::noteContrast = k;
       fUi.invalidateAll();
@@ -414,17 +474,35 @@ void AppCore::wireSettings() {
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });
 
   // ---- Look > Theme > Glass windows
+  // The parts of the main view joined the list on 26 Dec 2026: who had everything glass before has them too, once.
+  static const char* const parts[] = {"glass.tracks", "glass.devices", "glass.bar"};
+  auto isPart = [](const std::string& id) { return std::any_of(std::begin(parts), std::end(parts), [&](const char* q) { return id == q; }); };
+  p.define("look.glassParts", frame::Json(false));  // that was done, or they were set by hand
+  if (!p.flag("look.glassParts")) {
+    bool all = true;
+    for (const ui::GlassGroup& g : ui::glassGroups())
+      for (const ui::GlassWindow& w : g.windows)
+        if (const std::string id = std::string("glass.") + w.id; !isPart(id)) all &= p.flag(id);
+    if (all) {
+      for (const char* id : parts) p.set(id, frame::Json(true));
+      p.set("look.glassParts", frame::Json(true));
+    }
+  }
   for (const ui::GlassGroup& g : ui::glassGroups())
     for (const ui::GlassWindow& w : g.windows) ui::setFullGlass(w.id, p.flag(std::string("glass.") + w.id));
-  p.observe([this](const std::string& id) {
+  p.observe([this, isPart](const std::string& id) {
+    if (id == "performance.lightest") { fDevices->sideMoved(); fUi.layoutDirty(); }  // no glass in it
     if (id.rfind("glass.", 0) != 0) return;
     ui::setFullGlass(id.substr(6), fFrame->prefs.flag(id));
+    if (isPart(id)) fFrame->prefs.set("look.glassParts", frame::Json(true));
+    if (id == "glass.browser") fDevices->sideMoved();
+    fUi.layoutDirty();
     fUi.invalidateAll();
   });
 
@@ -590,7 +668,7 @@ void AppCore::wireSettings() {
   C("settings.export", "Export settings…", "File", "format stems loudness", [page] { page("export"); });
   C("settings.performance", "Performance settings…", "File", "frame limit meters speed cpu", [page] { page("performance"); });
   C("transport.goToBar", "Go to bar…", "Transport", "locate position jump playhead bar beat", [this] { fArr->askBar(); });
-  C("help.tutorial", "Tutorial mode", "Help", "explain what does this button do help", [this] { fArr->toggleTutorial(); });
+  C("help.tutorial", "Point at things", "Help", "tutorial mode explain what does this button do help pointing", [this] { fArr->toggleTutorial(); });
   if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("help.tutorial"))) d->checked = [this] { return fArr->tutorial() != nullptr; };
   C("settings.audio", "Interface and DAC…", "File", "audio settings sound card output buffer", [page] { page("audio"); });
   C("rec.computerSong", "Song plays while recording computer audio", "Transport", "record computer audio song", [this] {

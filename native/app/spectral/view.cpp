@@ -132,6 +132,7 @@ class SpecCanvas : public View {
   explicit SpecCanvas(EditorBox* ed) : fEd(ed) { screen = clips = true; scrolls = 7; cursor = Cursor::Cross; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void hoverChanged() override { if (!hovered() && !fHoverText.empty()) { fHoverText.clear(); invalidate(top()); } }

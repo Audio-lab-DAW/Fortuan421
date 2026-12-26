@@ -25,10 +25,12 @@
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
+#include "arrange/kept_loops.h"
 #include "arrange/loop_hand.h"
 #include "arrange/song_edge.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
+#include "arrange/map_side.h"
 #include "arrange/visualizer.h"
 #include "arrange/tempo_orbit.h"
 #include "clips/clips.h"
@@ -76,6 +78,7 @@ class ArrTempoRow;
 class ArrTempoHead;
 class WarpBar;
 class ArrSectionRow;
+struct Place;
 class ArrCorner;
 class AudioBar;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
@@ -108,6 +111,7 @@ class ArrRuler;
 // where nothing hits). Ilja, 24 Dec: "a mix between soft and strong", so halfway between 0.20 / 0.78 (soft) and 0.88 / 1.0 (strong)
 struct WaveLook { float white = 0.54f, solid = 0.89f; };
 extern WaveLook waveLook;
+extern bool clipFull;   // clips are filled with their track's full colour (look.clipFill), else only their name strip is
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class SongOverview;
@@ -129,6 +133,7 @@ class HistoryButton;
 class BellButton;
 class MagnetButton;
 class KeysButton;
+class KeysPart;
 class CurveButton;
 class BoltButton;
 class AskButton;
@@ -261,7 +266,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void nudgeMaster(float dy);                   // the wheel on the Mixer button
   void settleMaster();
   float masterPeak = 0;                         // the highest master level since the last Reset (1 = 0 dB)
-  void toggleTutorial();                        // the ? button: point at a control to have it explained
+  void toggleTutorial();                        // Point at things: a card at the pointer explains what is under it
+  std::function<void()> onHelp;                 // the ? button: its menu (lessons/help_menu.cpp)
   View* tutorial() const { return *fTutorial; }
   Button* helpButton() const { return fHelpBtn; }
   bool playing() const { return fEngine->playing(); }
@@ -326,7 +332,30 @@ class ArrangeScreen : public View, public ClipsHost {
   // the devices panel and the transport bar float over the foot of the tracks (float_glass.h); AppCore calls it after every layout
   FloatHolder* foot() const { return fFoot; }
   void placeFloats();
+  // The Maps (map_docks.cpp). There is one, mapPanel(); others only while the user wants several at once.
   ArrMapPanel* mapPanel() const { return fMap; }
+  const std::vector<ArrMapPanel*>& maps() const { return fMaps; }  // the first one is mapPanel()
+  const MapDock& mapDock(int i = 0) const { return *fDocks[(size_t)i]; }
+  MapDock* dockOf(const ArrMapPanel* m) const;
+  MapHandle* tabOf(const ArrMapPanel* m) const { const MapDock* d = dockOf(m); return d ? d->tab : nullptr; }
+  void placeMap(MapSide s);                       // mapPanel() stands there from now on, shown or not (its row among the bars: AppCore)
+  void moveMap(ArrMapPanel* m, MapSide s);        // by hand; one that stands there already takes the place this one leaves
+  bool severalMaps() const { return fSeveral; }
+  void setSeveralMaps(bool on);                   // off: the others go, and are kept for the next time
+  bool addMap(MapSide s);
+  void removeMap(ArrMapPanel* m);
+  void toggleMap(ArrMapPanel* m, bool slide);
+  bool mapShown(const ArrMapPanel* m) const;
+  ArrMapPanel* mapAt(MapSide s) const;            // the one that stands there, shown or not
+  std::string otherMaps() const;                  // the added ones as text, kept with the app's settings
+  void setOtherMaps(const std::string& text);
+  void placeOthers();                             // the added ones stand after the bars again (the bars were put in another order)
+  std::vector<View*> mapTabs() const;
+  void otherAside(bool on);                       // the Browser needs the foot of the window: an added Map there steps aside
+  void mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m);  // in every menu of a Map: where it sits, hide it
+  std::function<void(MapSide)> onMapSide;         // mapPanel() was moved by hand
+  std::function<void()> onOtherMaps;              // something about the added ones changed
+  std::function<void(bool)> onSeveralMaps;        // switched in a menu
   // slide: shown out of hiding by hand, the Map comes in with a short slide (the tab, the commands)
   void toggleMap(bool slide = false);
   void showMap(bool on);
@@ -334,8 +363,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // the hidden Map comes up at its edge (map_peek.cpp)
   bool mapPeeks = true;                  // Settings > Layout
   void mapPointer(const PointerEvent& e);  // every pointer event of the window
-  bool mapUp() const { return fPeek.home != nullptr; }
-  bool mapSliding() const { return fPeek.slide; }  // shown by hand a moment ago: it slides into its place
+  bool mapUp() const { return !fDocks.empty() && fDocks[0]->home; }
+  bool mapSliding() const { return !fDocks.empty() && fDocks[0]->slide; }  // shown by hand a moment ago: it slides into its place
   // the transport bar's parts that lie over it (bar_place.cpp): the second row with its grip, the Map's handle, the loop
   // dock's grip at the song start
   BarShelf* shelf() const { return fShelf; }
@@ -352,7 +381,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void playBeatTo(double beat, bool playing);        // the beat of the bar, for the blocks under Play
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
-  void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
+  void mapMenu(SkPoint at, ArrMapPanel* m);       // the right-click of a Map's tab and of the Spectrum's button in its corner
   std::vector<MenuItem> latencyItems();           // Low latency mode: on or off, and when
   std::vector<MenuItem> latencyMenu();            // the Low latency button's right-click: that, the buffer size and reduced latency when monitoring
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
@@ -496,9 +525,21 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::vector<MouseTool>& moreTools() const { return fMore; }
   void setMoreTools(std::vector<MouseTool> t);        // and into the settings
   int moreFor(uint32_t mods, int button) const;       // the one on this press, -1 = none
-  void moreDown(int i);                               // it is in the hand: a press with it began (-1: it is over)
-  void moreHeld(int i);                               // its keys are held over the tracks or the notes
-  int moreLit() const { return fMoreDown >= 0 ? fMoreDown : fMoreHeld; }  // the one in use now
+  // Which tool is in the hand is said here and nowhere else. A press keeps the tool it began with until the button is let go;
+  // without a press it is the one whose key is held (the key pressed last), else the one whose modifiers are held
+  void moreDown(int i);                               // a press began: with this one, or (-1) with the button's own tool
+  void moreUp();                                      // that press is over
+  void moreHeld(int i);                               // its modifiers are held over the tracks or the notes
+  bool holdDown(Key k);                               // a key went down: true = a tool is on it, and in the hand until holdUp
+  bool holdUp(Key k);
+  void holdsEnd();
+  int holdAt(Key k) const;                            // the tool on this key, -1 = none
+  bool holdOn(Key k) const { return holdAt(k) >= 0; }  // there is a tool on this key
+  int holding() const;                                // the one whose key is held, -1 = none
+  int moreLit() const { const int h = fMorePress ? -1 : holding(); return fMorePress ? fMoreDown : h >= 0 ? h : fMoreHeld; }  // the one in use now
+  bool ownHand() const;                               // the one in use has a key or a button of its own: nothing else is meant by it
+  std::vector<MouseTrigger> placesOf(Tool t) const;   // everything this tool is on, the left and the right button too
+  void placeChips(MenuItem& m, Tool t, int main = 0) const;  // the same as small chips at the right end of a menu's row; main = the button whose tool is the main one of that menu
   int moreShown() const;                              // the one the fourth button shows: in use now, else used last
   Tool toolNow() const { return fMoreDown >= 0 ? fMore[(size_t)fMoreDown].tool : tool; }   // what the press in the hand does
   Tool toolShown() const { return moreLit() >= 0 ? fMore[(size_t)moreLit()].tool : tool; }  // what a press would do now
@@ -646,6 +687,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void clipMenu(const std::string& id, SkPoint at, double marker = -1);  // marker: a warp marker under the pointer (its second)
   void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
   void endNameEdit();                                // keeps what was typed
+  std::string instrumentOf(int track) const;  // the name of what it plays, "" = none
+  std::string outputOf(int track) const;      // the name of where it goes: its group, a track or the Master
+  std::function<std::string(const std::string& type)> instName;  // an instrument's name by its type (the devices' catalogue)
   void trackColor(int track, SkPoint at, bool members = false);  // the colour pop-up; members = a group and all in it
   View* nameField() const { return fNameField; }
   // Rename several (arrange/rename_many.cpp): the names the open window would give, by track or clip id. Shown in place of the
@@ -794,6 +838,7 @@ class ArrangeScreen : public View, public ClipsHost {
 
   // view
   ArrView& view() { return fV; }
+  const ArrView& view() const { return fV; }
   void scrollBy(double beats, float dy);
   void zoomAt(double factor, float xInTimeline);  // time alone
   // Settings > Arrange > Zoom style: like a picture (time, tracks and lanes together) or wider only, around that point
@@ -802,7 +847,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void tallerAt(double factor, float yContent);  // tracks and lanes alone, the time stays; that place stays where it is
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
   struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool otherControl = false;  // other = the Mac's Control key alone, which then no longer stands for Cmd
-    bool invert = false, pinch = true, atPlayhead = false, picture = true; };
+    bool invert = false, pinch = true, pinchFlip = false, atPlayhead = false, picture = true; };
   WheelKeys wheel;
   // what the held keys make of a wheel turn or a pinch: the chosen style, the other style, the height alone, or no zoom
   enum class ZoomBy : uint8_t { None, Style, Other, Height };
@@ -977,7 +1022,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void played(const std::string& track, int p, float v, bool on, double age);
   std::function<void(const std::string& track, int p, float v, bool on, double age)> onPlayed;
   // a finger bent (semitones) or pressed (0..1) the note p it holds on an MPE controller
-  std::function<void(const std::string& track, int p, bool bend, float v, double age)> onPlayedExpr;
+  std::function<void(const std::string& track, int p, char kind, float v, double age)> onPlayedExpr;
   // each played note at the song beat it was heard (latency taken off; not finite while stopped), before Record gets it;
   // true = taken (a clip slot records it), then it stays out of the arrangement
   std::function<bool(const std::string& track, int p, float v, bool on, double beat, int pass)> noteTap;
@@ -1017,6 +1062,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // stays the track new things go to, as with the Master; the next selectTrack, of the same track too, shows it again.
   void selectNoTrack();
   bool noTrackSelected() const { return fSelNone; }
+  bool trackPicked(int t) const;  // selected: one of several, or the one that shows as selected
   bool trackShown(int t) const { return t == selTrack && !fSelNone && !masterSelected(); }  // drawn as the selected track
   std::function<void()> onSelMaster;
   const song::Meter& masterNow() const { return fMasterNow; }  // the master's meter
@@ -1194,17 +1240,27 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeDelete();
   bool rangeDuplicate();
   void rangeMenu(SkPoint at);
-  // task W1-C: the sections and markers row (arrange/sections.h), under the ruler; off = only the ruler's coloured lines
+  // task W1-C: the sections and markers (arrange/sections.h), under the ruler: a row of their own, or a slim strip while it is closed
   ArrSectionRow* sectionRow = nullptr;
-  bool sectionRowOn = false;
+  bool sectionRowOn = false;                     // the row is open
   void setSectionRow(bool on);
+  int selectedSection() const;                   // -1 = none
+  void selectSection(int i);                     // a click on it; Enter renames it
+  void goToSection(int dir);                     // the start of the next (1) or the last one (-1), and selects it
   float rowsAbove() const;                       // the height of the rows between the ruler and the tracks
-  void addSectionAt(double beat);                // asks its name; whole bars; inside a section it cuts that one in two
+  void addSectionAt(double beat, bool open = true);  // asks its name (open: a closed row opens); whole bars; inside a section it cuts that one in two
   void renameSection(int i, bool isNew = false);
   void sectionMenu(int i, double beat, SkPoint at);  // i < 0 = an empty place
   void addMarkerAt(double beat);
   void renameMarker(const std::string& id);
   void markerMenu(const std::string& id, SkPoint at);
+  // loops kept by name (arrange/kept_loops.cpp) and the list of every named place (arrange/places.cpp)
+  void nameLoop();                               // keeps the loop: a field at its start; kept already: renames it
+  void renameKept(const std::string& id);
+  void loopKept(const std::string& id);          // it is the loop now, looping on
+  void keptMenu(const std::string& id, SkPoint at);
+  void goPlace(const Place& p);                  // the playhead there, a kept loop goes round too
+  void openPlaces();
   void askInsertBars(double beat);               // the Insert silence window at the bar line closest to the beat
   void askSilence();                             // ... at the range, else at the playhead (arrange/silence.cpp)
   void askSilence(double beat, const std::string& place);
@@ -1213,7 +1269,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void loopSection(int i);  // loops it, or ends that loop
   bool sectionLooped(int i) const;
   void layOutScenes(double bars);                // every scene of the Clips view as a song, then shows it
-  double dropBeat = -1, dropA = -1, dropB = -1;  // a section block in the hand: where it would go, the beats it takes along
+  double dropBeat = -1;                          // a section block in the hand: where it would go
   bool dropCopy = false;
   ArrCorner* corner() const { return fCorner; }
   PianoRoll* pianoRoll() const { return fPiano; }
@@ -1229,10 +1285,10 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
   WarpBar* warpBar() const { return fWarpBar; }
-  SkRect keysButton() const {  // the half of the keyboard piano's button that shows its window, in window points; empty = not shown
-    for (const View* v = fKeysB; v; v = v->parent()) if (v->hidden()) return SkRect::MakeEmpty();
-    return fKeysB ? fKeysB->winRect() : SkRect::MakeEmpty();
-  }
+  // where the keyboard piano's window goes when it hides, in window points: its button, else (the keys do not play) the main
+  // one; empty = not shown
+  SkRect keysButton() const;
+  KeysPart* keysPart() const { return fKeysPart; }
   SkPoint recordMenuAt() const { const SkRect r = fRecordB ? fRecordB->winRect() : SkRect::MakeEmpty(); return {r.left(), r.top() - 4}; }
   AudioBar* audioBar() const { return fAudioBar; }  // an audio clip opened in place (double-click)
   bool editingAudio() const;
@@ -1413,10 +1469,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void signWatch();  // the watch list for the song as it is now
   std::unordered_map<std::string, double> fRedAt;
   fm::Value fRedOf;  // the song the watch list was made for
-  bool takeReductions(double now, bool playing);
+  bool takeReductions(double now, bool playing, float k);  // k = what is left of a bar that falls
   std::unordered_map<std::string, int> fTrackIndex;
   std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
-  double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  double fBeat = 0, fCursor = 0, fLastMeterT = -1, fHeardT = -10, fLinesT = -10;  // looked at the levels; something sounded; the engine sent levels
   double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
@@ -1449,7 +1505,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string fMarkTrack;
   ArrHeaders* fHeaders = nullptr;
   ArrRuler* fRuler = nullptr;
-  ArrOverview* fOverview = nullptr;
+  ArrOverview* fOverview = nullptr;        // mapPanel()'s picture of the song
+  std::vector<ArrOverview*> fOverviews;    // and those of the other Maps
+  void redrawOverviews();
+  void overviewsTo(double beat);           // their playheads
   SongOverview* fSongOv = nullptr;
   ArrClock* fClock = nullptr;
   ArrTempoRow* fTempoRow = nullptr;
@@ -1528,6 +1587,8 @@ class ArrangeScreen : public View, public ClipsHost {
   int fSnapRow = -1;
   double fSnapHit = -1;
   void needSectionRow();
+  std::string fSelSection;                       // its id
+  void nameKept(const std::string& id, double a, double b);  // the field at the loop's start; no id = a new one is kept
   View* fNameField = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
@@ -1736,11 +1797,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
-  std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
+  std::unique_ptr<View> fShelfOwn;                  // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
   MapHandle* fMapHandle = nullptr;
-  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
+  struct { SkRect grip = SkRect::MakeEmpty(); } fPlaced;  // the place last asked for
   MetroButton* fMetro = nullptr;
   LoopButton* fLoopSign = nullptr;
   PlayStop* fPlayStop = nullptr;     // fPlayBtn
@@ -1753,32 +1814,38 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fChipsFolded = false;    // a narrow window sent them there
   std::function<void()> fChips;  // puts them where they belong now
   ArrMapPanel* fMap = nullptr;
-  struct Peek {
-    View* home = nullptr;
-    int at = 0, layers = 0;
-    bool armed = true, down = false, wait = false, top = false;
-    double since = -1;
-    float y = 0;
-    bool slide = false;   // in its place and sliding in (a click on its tab while it was hidden)
-    double slideT0 = -1;
-    float cut = 0;        // how much of it is still behind the edge it comes out of, points
-  };
-  mutable Peek fPeek;  // home = the row holder the Map was lifted out of while it is up
-  bool atMapEdge(SkPoint p) const;
-  void stepMapPeek(double t);
-  void slideMap();
-  void stepMapSlide(double t);
-  void mapCut(float cut);
-  bool nearMapTab(SkPoint p) const;
-  void liftMap();
-  void dockMap(bool show);
+  std::vector<std::unique_ptr<MapDock>> fDocks;  // [0] = fMap; one that was taken away waits (used = false) for the next one
+  std::vector<ArrMapPanel*> fMaps;       // those in use
+  View* fMapSlot[2] = {};                // left and right of the tracks
+  bool fSeveral = false, fOthersAside = false, fPressed = false;  // fPressed: a mouse button is down somewhere in the window
+  float fFootH = 0;                      // how far the arrangement goes on under the floating bars
+  MapDock& newDock(ArrMapPanel* m);
+  void listMaps();
+  View* holderOf(MapSide s) const;
+  void putMap(MapDock& d, MapSide s);
+  void showDock(MapDock& d, bool on);
+  bool inUse(const MapDock& d) const { return &d == fDocks[0].get() || (d.used && fSeveral); }
+  bool dockShown(const MapDock& d) const;
+  bool atMapEdge(MapDock& d, SkPoint p) const;
+  bool nearMapTab(const MapDock& d, SkPoint p) const;
+  void mapPointer(MapDock& d, const PointerEvent& e, SkPoint p);
+  void stepMapPeek(MapDock& d, double t);
+  void slideMap(MapDock& d);
+  void stepMapSlide(MapDock& d, double t);
+  void mapCut(MapDock& d, float cut);
+  void mapUnder(MapDock& d);
+  void liftMap(MapDock& d);
+  void dockMap(MapDock& d, bool show);
+  void placeMapTab(MapDock& d, bool seen);
   CpuMeter* fCpu = nullptr;
   MidiLights* fMidiLights = nullptr;
   uint64_t fClockSent = 0;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
   std::vector<MouseTool> fMore;        // the added mouse tools (mouse_tools.cpp)
-  int fMoreDown = -1, fMoreHeld = -1;  // in the hand; its keys are held
+  int fMoreDown = -1, fMoreHeld = -1;  // in the hand; its modifiers are held
+  bool fMorePress = false;             // a press is on: with fMoreDown, or with the button's own tool
+  std::vector<Key> fHolds;             // the held keys that have a tool, the last one pressed at the end
   int fMoreLast = -1;                  // the one used last: the fourth button stays on it
   Button* fMoreBtn[2] = {nullptr, nullptr};
   void moreButtons();                  // the third and the fourth button: there or not, how wide
@@ -1786,7 +1853,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void paintMore(SkCanvas* c, const Ctx& x, const SkRect& r, int k) const;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;
-  Button* fKeysB = nullptr;
+  KeysPart* fKeysPart = nullptr;
   TempoOrbit* fOrbit = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
@@ -1830,6 +1897,7 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
   void groupBars(SkCanvas* c, const Theme& th, int track, float y, float h, double b0, double b1);        // a group's row: the clips of its tracks as thin bars
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
@@ -1837,6 +1905,7 @@ class ArrTimeline : public View {
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB; arrange/playhead_live.cpp)
+  SkRect sectionLine(int end) const;  // the line at the start (1) or end (2) of the section under the pointer or in the hand; empty = none
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void heldTo();                  // Live: the held tracks' playheads moved
@@ -1916,7 +1985,7 @@ class ArrTimeline : public View {
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
   bool sideButtons() const override { return true; }
-  bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { return fG == G::None && moreAt(p, mods, kKeyButton + (int)k) >= 0; }
+  bool keyIsButton(Key k, uint32_t mods, SkPoint) const override { return fG == G::None && fS->song() && fS->moreFor(mods, kKeyButton + (int)k) >= 0; }
   bool press(const PointerEvent& e, SkPoint p);      // pointer() with an added tool's keys and button taken off it
   int moreAt(SkPoint p, uint32_t mods, int button) const;  // the added tool a press here has, -1 = none
   void moreHover(SkPoint p, uint32_t mods);
@@ -1925,6 +1994,7 @@ class ArrTimeline : public View {
   void moreChanged();                                // another tool is shown: the hands on the clip under the pointer come or go
  private:
   uint32_t fMoreMods = 0;                            // the keys that called the tool in the hand
+  bool fOwnHand = false;                             // it came by a key or a button of its own: it works on lanes and in a range too
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
   float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
   void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
@@ -1962,16 +2032,14 @@ class ArrTimeline : public View {
   SkRect ghostRect(const ArrangeScreen::Range& r) const;
   void ghostRedraw();
   int rangeOthers(SkPoint p);                // the pointer is on another range: that one is the active one now
-  bool rangeStretchDrag(const PointerEvent& e, SkPoint p);
   void paintRange(SkCanvas* c, const Ctx& x);
-  void paintRangeStretch(SkCanvas* c, const Ctx& x, const SkRect& r);  // how long it is now
   int fRangeG = 0, fRangeDt = 0;
   double fRangeAt = 0;
   bool fRangeCopy = false, fRangeRip = false;
   std::string rowKey(float y, bool top) const;
   void rangeLine(double b);  // redraws one upright line
   std::vector<song::RangeData> fRangeData;
-  std::unique_ptr<song::RangeStretch> fRangeStr;  // Shift on its left or right edge (range_stretch.cpp)
+  ArrangeScreen::Range fRange0;               // as it was when its edge was taken
   bool fRangeAdd = false;                         // Shift: this one is drawn beside the others
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
@@ -2227,9 +2295,32 @@ class ArrHeaders : public View {
   bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
   Thin thin(int track) const;
   void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
+  // ---- the flat look: tracks in full colour (arrange/track_look.h)
+  void paintRow(SkCanvas* c, const Ctx& page, int track, class Lit& lit);  // the header without its lanes
+  SkRect faceRect(int track) const;        // the coloured part of the row: right of the indent, clear of its neighbours
+  SkRect stripRect(int track) const;       // the number strip: a click opens the track's colours
+  float bandTop(int track) const;          // where the darker row of small signs begins (past the row: it has none)
+  float signsTop(int track) const;         // the top of the small signs, from the row's top
+  SkRect levelBox(int track) const;        // the well of the level and of the number over it
+  SkRect numberRect(int track) const;      // the highest level since Play, in whole dB; empty on a thin row
+  std::string peakShort(int track) const;  // "-3", "" = nothing sounded yet
+  SkRect outRect(int track) const;         // where the track goes, at the end of the small signs; empty = no room
+  struct Run { int first, last; SkRect r; };
+  bool swelling() const { return fSwell.pend || fSwell.w.dur > 0; }
+  void swell();                            // the selection changed: it lights up once
+  std::vector<Run> selectedRuns() const;   // the selected tracks: neighbours are one run, with one frame
   std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
+  void paintSelection(SkCanvas* c, const SkRect& clip);
+  void paintPeakNumber(SkCanvas* c, const Ctx& x, int track);
+  void numberChanged(int track);
+  void paintOut(SkCanvas* c, const Ctx& x, int track, const SkRect& r);
+  bool fStripPress = false;
+  int fRowOver = -1;            // the pointer is over this header: a faint line around it
+  void hoverRow(int track);
+  ui::Glide fSwell;             // 1 .. 0 after the selection changed
+  bool swellStep(double now);
   void showOver();
   void hoverLevel(int track);
   void paintPeak(SkCanvas* c, const Ctx& x);
@@ -2302,14 +2393,14 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(86); height(24); }
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(114); height(24); }
   bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
   void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
+  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections, 3 list of places
 
  private:
   ArrangeScreen* fS;
@@ -2317,11 +2408,13 @@ class ArrCorner : public View {
 
 class ArrRuler : public View {
  public:
-  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
+  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row); the sections' strip or row comes right under it
   static constexpr float kH = 35, kRowA = 16, kRowB = 30;
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
+  static SkColor lowGround(const Theme& th) { return th.flat ? th.lkRuler : th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow)); }  // the lower half, and the sections' strip under it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   const LoopGlow& loopGlow() const { return fGlow; }
+  const std::string& keptHot() const { return fKept.hot; }  // the kept loop whose name shows
   bool drawingLoop() const { return fHand.d == LoopHand::D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -2329,13 +2422,13 @@ class ArrRuler : public View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
   void hoverChanged() override { View::hoverChanged(); if (!hovered()) phLeave(); }  // the pointer went on to another view
   bool tick(double now) override;   // the playhead's small motions: only while one runs
   void wake(double now) override;   // the pointer rested on the marker: the quick actions come out
   static constexpr ph::Rows kRows{kRowA, kRowB, kH};
-  SkRect partTag(int section) const;  // in Live or not: a part's name with a play arrow, while the pointer is on its line
   SkRect actionsRect() const;       // the quick actions' pill, local
   bool offscreen(bool* left = nullptr, std::string* text = nullptr) const;  // the playhead is out of sight: which side, how far
   SkRect offRect() const { return fOffR; }
@@ -2354,13 +2447,8 @@ class ArrRuler : public View {
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
   bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
+  KeptHand fKept;        // the loops kept by name (kept_loops.h)
   bool fZoom = false;
-  int fPart = -1;  // the part whose name shows, with an arrow that plays it in Live
-  void setPart(int i);
-  void partAt(SkPoint p, int line);  // the pointer moved: on that part's line, or off the lines (-1)
-  bool partArrow(SkPoint p) const { const SkRect q = partTag(fPart); return q.contains(p.x(), p.y()) && p.x() < q.left() + 22; }
-  int fPartNext = -1;       // the part whose line the pointer rests on, before its name shows
-  double fPartT = 0;
   LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
   void glowAt(int at);
   double fPpb0 = 0;
@@ -2370,11 +2458,13 @@ void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const 
 
 class ArrOverview : public View {
  public:
+  ArrMapPanel* map = nullptr;  // the Map it stands in
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { screen = true; cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the view box and the mouse: map_box.cpp
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void hoverChanged() override;

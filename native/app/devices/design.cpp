@@ -140,6 +140,19 @@ const Line kLines[] = {
      "Path > Leash: c:path / chaos! + place* heat* | Cycle: c:turns / seam* view | Flight: c:flys / flya* flyr / penv | Many: uni* det* / spread width | ~Output: gain*"
      " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
      " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
+    // the two-part synth (tools/native-lab/creative_meldo.py)
+    {"meldo", true,
+     "Melt > Melt: c:way / melt! + into* / c:how | By playing: hard* long* / after | Keys: c:zone / zkey zsoft | Whole note: tone* drive* | ~Output: gain*"
+     " || A > Sound: c:aeng / ax! ay! | Pitch: aoct= / asemi= / afin= | Filter: c:aft / acut* ares* / am | Envelope: c:alp / aatt ^ adec / asus arel | Level: alev / apan"
+     " || B > Sound: c:beng / bx! by! | Pitch: boct= / bsemi= / bfin= | Filter: c:bft / bcut* bres* / bm | Envelope: c:blp / batt ^ bdec / bsus brel | Level: blev / bpan"
+     " || Move > LFO 1: c:l1w c:l1s / l1r* l1a / c:l1k | Its tools: c:l1f c:l1g / l1p l1q | Envelope: c:mlp / matt ^ mdec / msus mrel | LFO 2: c:copy / c:l2w c:l2s / l2r* l2a / c:l2k | Its tools: c:l2f c:l2g / l2p l2q"
+     " || Table > 1 to 4: c:ms0 c:mt0 ma0= / c:ms1 c:mt1 ma1= / c:ms2 c:mt2 ma2= / c:ms3 c:mt3 ma3= | 5 to 8: c:ms4 c:mt4 ma4= / c:ms5 c:mt5 ma5= / c:ms6 c:mt6 ma6= / c:ms7 c:mt7 ma7="
+     " || Table 2 > 9 to 12: c:ms8 c:mt8 ma8= / c:ms9 c:mt9 ma9= / c:ms10 c:mt10 ma10= / c:ms11 c:mt11 ma11= | 13 to 16: c:ms12 c:mt12 ma12= / c:ms13 c:mt13 ma13= / c:ms14 c:mt14 ma14= / c:ms15 c:mt15 ma15="
+     " || Play > Copies: c:stk / uni* det* / width | Glide: c:play c:gst / glide* | Pitch: c:pst / tune vsens | Notes: c:src / c:root c:scale c:srcT | Room: space!"},
+    // any two instruments melted into each other (tools/native-lab/creative_etrum.py)
+    {"etrum", true,
+     "Melt > Melt: c:way / melt! | By playing: hard* long* / after | A: c:apin / c:apre / c:aopen | B: c:bpin / c:bpre / c:bopen | ~Output: gain* / c:swap"
+     " || A and B > A: a1! a2! / aoct= / alev= / apan= | B: b1! b2! / boct= / blev= / bpan="},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
@@ -253,9 +266,9 @@ const Line kLines[] = {
     {"filter", false,
      "Cutoff: freq! + q*"},
     {"afilt", false,
-     "Cutoff: freq! + res* / drive | Type: c:type / c:q / vowel= | LFO: c:lshape / c:lsync / lamt* lrate | Follow: env* erel | ~Output: mix* / out"},
+     "Cutoff: freq! + res* / drive | Type: c:type / c:q / vowel= | {type=dial}Dial: ty! | LFO: c:lshape / c:lsync / lamt* lrate | Follow: env* erel | ~Output: mix* / out"},
     {"filter2", false,
-     "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | Quality: c:os | ~Output: mix* / out"},
+     "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | {model=dial}Dial: ty! | {model=crunch,switched}Dirt: dirt! | {model=ring}Plate: mat! | {model=ring}Key: c:src / c:root / c:scale / c:srcT | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
      "Drive: c:mode / drive! + bias | ~Output: tone out / mix*"},
@@ -281,12 +294,12 @@ const Line kLines[] = {
     {"prism", false,
      "Prism: amt! + pitch* spread* / fb tone | Sweep: c:dir / c:sync / c:band | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit | Pattern: c:@tools"},
+     "Pattern: c:@tools | Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit"},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
     {"util", false,
-     "Level: gain! + pan* width* | Sides: c:bmf / c:mono / c:phl / c:phr"},
+     "Level: gain! + pan* width* | Tone: tone* | Sides: c:bmf / c:mono / c:phl / c:phr"},
     {"ftrot", false,
      "Phase: deg! + hz="},
     {"sdly", false,
@@ -344,7 +357,7 @@ const Line kLines[] = {
      " || Sound > Movement: ei! + vi* | Envelope: att ^ dec / sus rel | Pitch: cpit* cfin | ~Output: gain* / wd"},
     // ---- instruments that had the automatic tabs Main, More ...
     {"wtab", true,
-     "Wave > Table: c:wt / c:tables / pos! | Scan: lamt lfoRate / penv pd | Unison: uni= det= width= | ~Output: gain*"
+     "Wave > Table: c:wt / c:tables / pos! | Scan: lamt lfoRate / penv pd | Unison: uni= det= width= | Spread: spos= scut= ust= / c:usd c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Shape > Layers: sub= noise= | Filter: c:ftype / cut! + res* fenv* | Envelope: a ^ d / s r"},
     {"growl", true,
      "Tone > Oscillator: fm! + ratio shape / det sub | Vowel: va* vb* / q mouth | ~Output: gain* / wide tone"
@@ -396,12 +409,12 @@ const Line kLines[] = {
      " || Output > Filter: c:ft / cut! + q* | Pitch: c:snap / c:kf c:pn | Each one: gpan= ggn="},
     // ---- Ballistic: a table or a cast (a recorded sound) on each oscillator, then the tabs its picture follows
     {"venom", true,
-     "Wavetable A> Source: c:acn | & {acn} Curves: acp= / acl= | {!acn} Table: c:aw c:tables / ap! | {acn} Attack: c:aca / c:ack c:acr / acv= | {acn} Body: c:acm c:aci / acs! ap* | {acn} Loop: c:aco / acb= / ace= / acj= / acz= | Oscillator: c:awm / al* awa fma / c:arn | Stack: aun aud abl | & Tune: aoc ase afi aph"
-     " || Wavetable B> Source: c:bcn | & {bcn} Curves: bcp= / bcl= | {!bcn} Table: c:bw / bp! | {bcn} Attack: c:bca / c:bck c:bcr / bcv= | {bcn} Body: c:bcm c:bci / bcs! bp* | {bcn} Loop: c:bco / bcb= / bce= / bcj= / bcz= | Oscillator: c:bwm / bl* bwa fmb / c:brn | Stack: bun bud bbl | & Tune: boc bse bfi bph"
-     " || Mix> Sub: c:sw / sl* soc | Noise: c:nt / nl* | Voice: c:mono / vol! gl maxv | Through the filter: c:fa c:fb / c:fs c:fn"
-     " || Filter> Filter: c:fo c:ft / fc! fr* fd | Movement: fe* fk"
-     " || Env> Env 1 (level) over Env 2 (filter): a1* d1* s1* r1* / a2* d2* s2* r2* | Env 3 over Env 4: a3* d3* s3* r3* / a4* d4* s4* r4*"
-     " || LFO> LFO 1: c:l1s c:l1m / c:l1y c:l1i / l1r* l1p l1f l1sm | LFO 2: c:l2s c:l2m / c:l2y c:l2i / l2r* l2p l2f l2sm"
+     "Wavetable A> Source: c:acn | & {acn} Curves: acp= / acl= | {!acn} Table: c:aw c:tables / ap! | {acn} Attack: c:aca / c:ack c:acr / acv= | {acn} Body: c:acm c:aci / acs! ap* | {acn} Loop: c:aco / acb= / ace= / acj= / acz= | Oscillator: c:awm / al* awa fma / c:arn | Stack: aun aud abl | & Tune: aoc ase afi aph | Unison in key: c:akd / aks"
+     " || Wavetable B> Source: c:bcn | & {bcn} Curves: bcp= / bcl= | {!bcn} Table: c:bw / bp! | {bcn} Attack: c:bca / c:bck c:bcr / bcv= | {bcn} Body: c:bcm c:bci / bcs! bp* | {bcn} Loop: c:bco / bcb= / bce= / bcj= / bcz= | Oscillator: c:bwm / bl* bwa fmb / c:brn | Stack: bun bud bbl | & Tune: boc bse bfi bph | Unison in key: c:bkd / bks"
+     " || Mix> Sub: c:sw / sl* soc | Noise: c:nt / nl* | Voice: c:mono / vol! gl maxv | Through the filter: c:fa c:fb / c:fs c:fn | Unison in key: c:src c:srcT / c:root c:scale"
+     " || Filter> Filter: c:fo c:ft / fc! fr* fd fcl | Movement: fe* fk"
+     " || Env> Env 1 (level) over Env 2 (filter): a1* d1* s1* r1* / a2* d2* s2* r2* | Env 3 over Env 4: a3* d3* s3* r3* / a4* d4* s4* r4* | Loop: c:e1m c:e2m / c:e3m c:e4m / c:elp"
+     " || LFO> LFO 1: c:l1s c:l1m / c:l1y c:l1i / l1r* l1p l1f l1sm | Workshop 1: c:l1t c:l1u / c:l1h / l1ta l1ua l1d l1q | LFO 2: c:l2s c:l2m / c:l2y c:l2i / l2r* l2p l2f l2sm | Workshop 2: c:l2t c:l2u / c:l2h / l2ta l2ua l2d l2q"
      " || Plan> Flight plan: c:mgl c:mgy c:mgi / mgt! mgs"
      " || Matrix> Macros: m1* m2* m3* m4*"
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
@@ -477,7 +490,8 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
         if (const size_t e = sec.name.find('}'); !sec.name.empty() && sec.name[0] == '{' && e != std::string::npos) {
           sec.when = sec.name.substr(1, e - 1);
           sec.name = trim(sec.name.substr(e + 1));
-          const std::string k = sec.when.substr(sec.when[0] == '!');
+          std::string k = sec.when.substr(sec.when[0] == '!');
+          k = k.substr(0, k.find('='));
           if (bad && !d.param(k) && !d.choice(k)) bad->push_back(d.type + ": no setting '" + k + "'");
         }
         if (!sec.name.empty() && sec.name[0] == '~') { sec.floats = true; sec.name = sec.name.substr(1); }

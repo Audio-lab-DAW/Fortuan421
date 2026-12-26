@@ -34,12 +34,15 @@ Value write(const Glide& g) {
   }
   return fm::makeArr(std::move(v));
 }
+// the paths that stretch with the note: its pressure and its place on the pad; where none is drawn, and what else is kept of one
+struct Along { const char* key; double none; std::initializer_list<const char*> drop; };
+const Along kAlong[] = {{"pp", 1, {"pk", "pd"}}, {"pt", .5, {"tk", "ta"}}};
 void put(Note& n, const char* key, const Glide& g, std::initializer_list<const char*> drop) {
   const Value raw = n.raw.isObj() ? n.raw : fm::emptyObj(), was = raw.get("nex");
   Value x = was.isObj() ? was : fm::emptyObj();
   for (const char* k : drop) x = fm::objWithout(x, fm::key(k));
   x = g.empty() ? fm::objWithout(x, fm::key(key)) : fm::objWith(x, fm::key(key), write(g));
-  n.raw = x.get("ps").isArr() || x.get("pp").isArr() ? fm::objWith(raw, fm::key("nex"), x) : fm::objWithout(raw, fm::key("nex"));
+  n.raw = x.get("ps").isArr() || x.get("pp").isArr() || x.get("pt").isArr() ? fm::objWith(raw, fm::key("nex"), x) : fm::objWithout(raw, fm::key("nex"));
 }
 double at(const Glide& g, double t, double none) {
   if (g.empty()) return none;
@@ -82,6 +85,14 @@ void fuse(Note& a, const Note& b, double slide, bool soft);
 bool hasGlide(const Note& n) { return n.raw.isObj() && ptsOf(n, "ps").size() > 0; }
 Glide glideOf(const Note& n) { return n.raw.isObj() ? read(ptsOf(n, "ps")) : Glide{}; }
 double glideAt(const Glide& g, double t) { return at(g, t, 0); }
+
+Glide padOf(const Note& n) { return n.raw.isObj() ? read(ptsOf(n, "pt")) : Glide{}; }
+double padAt(const Glide& g, double t) { return at(g, t, .5); }
+void setPad(Note& n, Glide g) {
+  for (GlidePt& p : g) { p.t = std::clamp(p.t, 0.0, 1.0); p.v = std::clamp(p.v, 0.0, 1.0); }
+  if (std::all_of(g.begin(), g.end(), [](const GlidePt& p) { return std::fabs(p.v - .5) < 1e-6; })) g.clear();
+  put(n, "pt", g, {"tk", "ta"});
+}
 
 void setGlide(Note& n, Glide g) {
   for (GlidePt& p : g) { p.t = std::clamp(p.t, 0.0, 1.0); p.v = std::clamp(p.v, -kGlideMost, kGlideMost); }
@@ -127,7 +138,7 @@ void reframe(Note& n, double s, double l) {
 Note splitNote(Note& n, double beat) {
   Note b = n;
   const double k = std::clamp((beat - n.s) / std::max(1e-9, n.l), 0.0, 1.0), end = n.s + n.l;
-  const Glide g = glideOf(n), press = read(ptsOf(n, "pp"));
+  const Glide g = glideOf(n);
   b.s = beat;
   b.l = end - beat;
   b.qo = b.ql = 0;
@@ -138,10 +149,11 @@ Note splitNote(Note& n, double beat) {
     setGlide(n, part(g, 0, k, 0));
     setGlide(b, shifted(part(g, k, 1, 0), -up));
   }
-  if (!press.empty()) {
-    put(n, "pp", part(press, 0, k, 1), {"pk", "pd"});
-    put(b, "pp", part(press, k, 1, 1), {"pk", "pd"});
-  }
+  for (const Along& w : kAlong)
+    if (const Glide path = read(ptsOf(n, w.key)); !path.empty()) {
+      put(n, w.key, part(path, 0, k, w.none), w.drop);
+      put(b, w.key, part(path, k, 1, w.none), w.drop);
+    }
   return b;
 }
 
@@ -171,13 +183,12 @@ void turnGlide(Note& n) {
 
 void backGlide(Note& n) {
   if (hasGlide(n)) setGlide(n, mirrored(glideOf(n)));
-  if (const Glide p = read(ptsOf(n, "pp")); !p.empty()) put(n, "pp", mirrored(p), {"pk", "pd"});
+  for (const Along& w : kAlong) if (const Glide p = read(ptsOf(n, w.key)); !p.empty()) put(n, w.key, mirrored(p), w.drop);
 }
 
 namespace {
 void fuse(Note& a, const Note& b, double slide, bool soft) {
   const Glide ga = glideOf(a), gb = shifted(glideOf(b), b.p - a.p);
-  const Glide pa = read(ptsOf(a, "pp")), pb = read(ptsOf(b, "pp"));
   const double s = a.s, wasL = a.l, L = std::max(b.s + b.l, s + kLeast * 2) - s, on = (b.s - s) / L;
   const double from = std::max(on - std::max(kLeast, slide) / L, 0.0);
   Glide g;
@@ -186,19 +197,21 @@ void fuse(Note& a, const Note& b, double slide, bool soft) {
   if (from > 1e-9) g.push_back({from, glideAt(ga, std::min(1.0, from * L / wasL)), false});
   g.push_back({on, gb.empty() ? double(b.p - a.p) : gb.front().v, soft});
   for (size_t i = 1; i < gb.size(); ++i) g.push_back({on + gb[i].t * (1 - on), gb[i].v, gb[i].soft});
-  Glide p;
-  if (!pa.empty() || !pb.empty()) {
-    const double end = std::min(on, wasL / L);
-    if (pa.empty()) p = {{0, 1, false}, {on, 1, false}};
-    for (const GlidePt& q : pa) if (q.t * wasL / L < on) p.push_back({q.t * wasL / L, q.v, q.soft});
-    if (!pa.empty()) p.push_back({end, at(pa, 1, 1), false});
-    if (pb.empty()) p.push_back({on, 1, false});
-    for (const GlidePt& q : pb) p.push_back({on + q.t * (1 - on), q.v, q.soft});
-  }
   a.l = L;
   a.ql = 0;
   setGlide(a, g);
-  put(a, "pp", p, {"pk", "pd"});
+  for (const Along& w : kAlong) {
+    const Glide pa = read(ptsOf(a, w.key)), pb = read(ptsOf(b, w.key));
+    if (pa.empty() && pb.empty()) continue;
+    Glide p;
+    const double end = std::min(on, wasL / L), none = w.none;
+    if (pa.empty()) p = {{0, none, false}, {on, none, false}};
+    for (const GlidePt& q : pa) if (q.t * wasL / L < on) p.push_back({q.t * wasL / L, q.v, q.soft});
+    if (!pa.empty()) p.push_back({end, at(pa, 1, none), false});
+    if (pb.empty()) p.push_back({on, none, false});
+    for (const GlidePt& q : pb) p.push_back({on + q.t * (1 - on), q.v, q.soft});
+    put(a, w.key, p, w.drop);
+  }
 }
 }  // namespace
 

@@ -1,5 +1,6 @@
 // Fortuan Native: the Grid's patch you can touch, see grid_view.h.
 #include "devices/grid_view.h"
+#include "core/ui/materials.h"
 
 #include <yoga/Yoga.h>
 
@@ -9,6 +10,7 @@
 #include "arrange/frame_bars.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/note_lengths.h"
+#include "devices/pass_mix.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
@@ -61,7 +63,11 @@ class IconWord : public ui::Button {
     f.onColor = tint;
     f.hot = hovered();
     f.down = fPressed;
-    ui::flatFace(c, x.th, bounds(), f);
+    ui::Lit lit(this, c, x);
+    if (on() && !tint) lit.lamp(bounds(), x.th.onTop);  // the tinted one (Add) is always green: an action, not a state
+    lit.ready();
+    if (tint) { ui::flatFace(c, x.th, bounds(), f); lit.edge(bounds(), x.th.radius + 1, true); }
+    else lit.button(bounds(), f);
     const SkColor ink = tint ? flatPage(0xff07130c) : x.th.ink;
     const float s = fWord.empty() ? 12 : 13;
     ui::drawIcon(c, fIcon, SkRect::MakeXYWH(bounds().centerX() - s / 2, fWord.empty() ? bounds().centerY() - s / 2 : 4, s, s), ink);
@@ -232,6 +238,10 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
       const float q = std::sin(i * 12.9898f + std::floor(tm * 20) * 7.82f) * 43758.5f;
       c->drawRect(SkRect::MakeXYWH(r.left() + i, r.centerY() + (std::fmod(q, 1.f)) * .5f * h * .9f, .9f, .9f), p);
     }
+  } else if (k.cat == kSounds) {
+    const std::vector<float> v = soundWave(t, P("x") / 100, P("y") / 100);  // two and a half turns of what it really makes
+    const float turn = v.size() / 2.5f, at = run - std::floor(run);
+    plot([&](float u) { return v[std::min(v.size() - 1, (size_t)((u * 1.4f + at) * turn))]; });
   } else if (t == "filt" || t == "ladder") {
     const float cu = std::log(P("cut") / 40) / std::log(400.f), q = P("res") / (t == "ladder" ? 14 : 20);
     const std::string ty = t == "ladder" ? "lowpass" : W("type");
@@ -244,6 +254,10 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
       if (ty == "peaking") return bump * 2;
       return d < 0 ? .4f + bump * 1.5f : .4f - d * steep;
     });
+  } else if (t == "morph") {  // the shape its one dial stands at
+    const float cu = std::log(P("cut") / 40) / std::log(400.f), q = .7071f * std::exp(P("res") / 100 * 2.4f);
+    const PassMix x = passMix(P("ty") / 100);
+    plot([&](float u) { return std::clamp((20 * std::log10(std::max(1e-3f, x.gain(std::exp((u - cu) * std::log(400.f)), q))) + 14) / 26, -1.f, 1.f); });
   } else if (t == "comb") {
     plot([&](float u) { return std::cos(u * 6.2831853f * 6 * P("ratio")) * P("fb") / 100 * .9f; });
   } else if (t == "fmt") {
@@ -289,7 +303,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
 }
 
 SkColor socketColor(const std::string& n) {
-  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" ? 0xffb583ff : flatPage(0xffd6d8e0);
+  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" || n == "1st" || n == "2nd" ? 0xffb583ff : flatPage(0xffd6d8e0);
 }
 std::string shortWord(const std::string& w) {
   static const std::map<std::string, std::string> m = {{"lowpass", "LP"}, {"highpass", "HP"}, {"bandpass", "BP"}, {"notch", "Nt"}, {"peaking", "Pk"}};
@@ -305,7 +319,7 @@ GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(hos
   clips = true;
   if (big) return;
   auto below = [this](ui::View* v) { const SkRect r = v->winRect(); return SkPoint{r.left(), r.bottom() + 2}; };
-  auto* add = this->add<IconWord>(kAdd, "Add", "Add module: 30 modules, grouped by colour. You can also right-click empty space.", nullptr);
+  auto* add = this->add<IconWord>(kAdd, "Add", "Add module: 42 modules, grouped by colour. You can also right-click empty space.", nullptr);
   add->tint = 0xff3ecf8e;
   add->onClick = [this, add, below] { addMenu(below(add), false, {0, 0}); };
   put(add, -1, 8, 74, -1);
@@ -561,7 +575,7 @@ bool GridView::scroll(const ScrollEvent& e, SkPoint p) {
   if (fLook.z <= 0) return false;
   const float unit = e.precise ? 1 : 40;
   if (e.pinch || (e.mods & kPrimary)) {
-    zoom(std::exp(std::clamp(e.dy * unit * .005f, -.5f, .5f)), p);
+    zoom(e.pinch ? (float)e.pinchZoom() : std::exp(std::clamp(e.dy * unit * .005f, -.5f, .5f)), p);
     return true;
   }
   float dx = e.dx * unit, dy = e.dy * unit;

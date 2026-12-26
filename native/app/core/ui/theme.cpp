@@ -17,7 +17,7 @@ SkColor mix(SkColor a, SkColor b, float t) {
 SkColor shade(SkColor c, float f) { return withAlpha(mix(f < 0 ? SK_ColorBLACK : SK_ColorWHITE, c, std::min(1.f, std::fabs(f))), SkColorGetA(c) / 255.f); }
 // A colour at another lightness and strength, its hue kept (OKLCH, where equal lightness looks equally light for every hue).
 // Yellows get a little more light, or they turn to mustard. Greys stay grey.
-static SkColor banded(SkColor c, float bandL, float bandC) {
+static SkColor banded(SkColor c, float bandL, float bandC, float yellow = 0.05f) {
   auto lin = [](unsigned v) { const float f = v / 255.f; return f <= 0.04045f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f); };
   const float r = lin(SkColorGetR(c)), g = lin(SkColorGetG(c)), b = lin(SkColorGetB(c));
   const float l = std::cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b), m = std::cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b),
@@ -25,7 +25,7 @@ static SkColor banded(SkColor c, float bandL, float bandC) {
   const float A = 1.9779984951f * l - 2.428592205f * m + 0.4505937099f * s, B = 0.0259040371f * l + 0.7827717662f * m - 0.808675766f * s;
   const float had = std::sqrt(A * A + B * B), hue = std::atan2(B, A);
   const float dy = (hue - 1.64f) / 0.61f;  // 94 degrees, 35 wide
-  const float L = bandL + 0.05f * std::exp(-dy * dy);
+  const float L = bandL + yellow * std::exp(-dy * dy);
   float C = had < 0.02f ? 0 : bandC;
   SkColor out = c;
   for (int i = 0; i < 40; ++i, C *= 0.95f) {  // less strength until the colour fits the screen
@@ -41,7 +41,17 @@ static SkColor banded(SkColor c, float bandL, float bandC) {
   return out;
 }
 
-SkColor Theme::clipCol(SkColor c) const { return lkBandL > 0 ? trackCol(c) : lkMixA > 0 ? mix(lkMix, c, lkMixA) : c; }
+SkColor Theme::tone(SkColor c, float lighter, float strength) const {
+  if (toneL <= 0) return c;
+  struct Seen { SkColor in = 0, out = 0; float l = 0, k = 0; };  // as in trackCol
+  static Seen seen[128];
+  const float l = std::clamp(toneL + lighter, 0.05f, 0.97f), k = toneC * strength;
+  Seen& e = seen[(c ^ (c >> 7) ^ (c >> 15) ^ (unsigned)(l * 977) ^ (unsigned)(k * 7919)) & 127];
+  if (e.in != c || e.l != l || e.k != k || e.out == 0) e = {c, banded(c, l, k, 0), l, k};
+  return e.out;
+}
+
+SkColor Theme::clipCol(SkColor c) const { return toneL > 0 ? tone(c) : lkBandL > 0 ? trackCol(c) : lkMixA > 0 ? mix(lkMix, c, lkMixA) : c; }
 
 SkColor Theme::trackCol(SkColor c) const {
   if (lkBandL <= 0) return c;

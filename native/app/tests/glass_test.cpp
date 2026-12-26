@@ -17,6 +17,9 @@
 #include "core/app_core.h"
 #include "core/ui/glass_windows.h"
 #include "core/ui/win_tab.h"
+#include "devices/browser.h"
+#include "devices/dock.h"
+#include "include/core/SkRRect.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
@@ -175,7 +178,7 @@ void testSettings(Rig& r) {
   r.click(show("All off"));
   check(r.on() == 0, "All off");
   r.click(show("Editors"));
-  check(r.on() == (int)ui::glassGroups()[0].windows.size() && r.prefs().flag("glass.grid"), "a group's tick turns on its windows");
+  check(r.on() == (int)ui::glassGroups()[1].windows.size() && r.prefs().flag("glass.grid"), "a group's tick turns on its windows");
   r.click(show("Editors"));
   check(r.on() == 0, "and off again");
   r.click(buttonIn(show("Editors")->parent()));
@@ -187,6 +190,137 @@ void testSettings(Rig& r) {
   r.shot("settings-unfolded");
   r.all(false);
   r.closeAll();
+}
+
+// The main window as glass (Ilja, 26 Dec 2026): the tracks, the devices with the channel strip, the transport bar, and the
+// Browser, which then stands over the song instead of moving it aside.
+void testMain(Rig& r) {
+  auto* A = r.app->arrangement();
+  auto* D = r.app->devicesDock();
+  auto& W = r.win();
+  r.closeAll();
+  r.all(false);
+  A->selectTrack(1);
+  r.app->showDevices(true);
+  r.settle(0.6);
+  View* bar = A->transportRow()->children()[0].get();
+  const auto part = [&](const char* id) {
+    View* v = nullptr;
+    std::function<void(View*)> look = [&](View* k) { if (k->glassId() == id && !k->hidden()) v = k; for (auto& c : k->children()) look(c.get()); };
+    look(W.root());
+    return v;
+  };
+  View *heads = part("tracks"), *devs = part("devices");
+  check(heads && devs == D && part("bar") == bar, "the tracks, the devices and the transport bar are parts of the main window that can be glass");
+  if (!heads || !devs) return;
+  const auto put = [&](bool on) { for (const char* id : {"tracks", "devices", "bar"}) r.prefs().set(std::string("glass.") + id, frame::Json(on)); r.settle(0.4); };
+  A->scrollBy(100, 0);  // clips behind the tracks
+  r.away();
+  const auto paneOf = [](View* v) { std::vector<SkRRect> p; v->glassPanes(p); return p.empty() ? SkRect::MakeEmpty() : p[0].rect(); };
+  const SkRect hp = paneOf(heads), dp = paneOf(devs), bp = paneOf(bar);
+  check(!hp.isEmpty() && !dp.isEmpty() && !bp.isEmpty(), "each has its panes");
+  const auto h0 = r.pixels(hp), d0 = r.pixels(dp), b0 = r.pixels(bp);
+  r.shot("main-solid");
+  // one step of a scroll: ms a frame, new pictures, views painted
+  struct Run { double ms; int pics; int views; };
+  const auto glide = [&](float dx, float dy, int n) {
+    r.settle(0.3);
+    Run q{0, -W.partPictures(), 0};
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < n; ++i) { A->scrollBy(dx, dy); r.now += 1 / 60.0; if (r.app->needsFrame(r.now)) r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now); q.views += W.stats().viewsPainted; }
+    q.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / n;
+    q.pics += W.partPictures();
+    A->scrollBy(-dx * n, -dy * n);
+    r.settle(0.2);
+    return q;
+  };
+  const Run s1 = glide(0.05, 0, 60), s2 = glide(0, 2, 60);
+  put(true);
+  const auto share = [&](const std::vector<SkColor>& a, const SkRect& at) { const auto b = r.pixels(at); size_t n = 0; for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) n += a[i] != b[i]; return a.empty() ? 0 : (int)(100 * n / a.size()); };
+  r.shot("main-glass");
+  const int hs = share(h0, hp), ds = share(d0, dp), bs = share(b0, bp);
+  check(hs > 30 && ds > 15 && bs > 8, "glass on " + std::to_string(hs) + " % of the tracks, " + std::to_string(ds) + " % of the channel strip, " + std::to_string(bs) + " % of the bar");
+  r.settle(0.5);
+  const int p0 = W.partPictures();
+  r.settle(1);
+  check(W.partPictures() == p0, "no new picture while nothing changes");
+  const Run g1 = glide(0.05, 0, 60), g2 = glide(0, 2, 60);
+  std::printf("     sideways %.1f ms a frame solid, %.1f glass; %d and %d views; up and down %.1f and %.1f ms, %d and %d views\n", s1.ms, g1.ms, s1.views / 60, g1.views / 60, s2.ms, g2.ms, s2.views / 60, g2.views / 60);
+  check(g1.pics >= 58 && g2.pics >= 58, "the glass follows a scroll in every frame (" + std::to_string(g1.pics) + ", " + std::to_string(g2.pics) + " of 60)");
+  check(g1.views <= s1.views + 60 * 40, "a sideways scroll paints no control of the devices and the bar");
+  {  // put together from kept pictures it looks as painted in one go
+    A->scrollBy(0.3, 0);
+    r.now += 1 / 60.0;
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now);
+    const SkRect all = SkRect::MakeWH(r.W, r.H);
+    const auto a = r.pixels(all);
+    r.full();
+    const auto b = r.pixels(all);
+    size_t off = 0;
+    for (size_t i = 0; i < a.size(); ++i) off += std::abs((int)SkColorGetR(a[i]) - (int)SkColorGetR(b[i])) + std::abs((int)SkColorGetG(a[i]) - (int)SkColorGetG(b[i])) + std::abs((int)SkColorGetB(a[i]) - (int)SkColorGetB(b[i])) > 12;
+    check(off < a.size() / 500, "a frame of a scroll looks as one painted whole (" + std::to_string(off) + " of " + std::to_string(a.size()) + " places differ)");
+  }
+  A->scrollBy(0, 90);
+  r.settle(0.3);
+  r.shot("main-glass-scrolled");
+  A->scrollBy(0, -90);
+  // the Browser
+  r.prefs().set("glass.browser", frame::Json(false));
+  D->setBrowserWide(false);
+  const SkRect t0 = A->timeline()->winRect(), d1 = D->winRect();
+  D->toggleBrowser();
+  r.settle(0.6);
+  check(A->timeline()->winRect().left() > t0.left() + 200, "a solid Browser moves the song aside");
+  r.shot("browser-solid");
+  r.prefs().set("glass.browser", frame::Json(true));  // while it is open
+  r.settle(0.6);
+  const SkRect at = D->browser()->winRect();
+  check(A->timeline()->winRect() == t0 && D->winRect() == d1, "as glass it goes over the song: the tracks and the devices stay where they are");
+  check(D->browserShows() && at.left() < 2 && at.width() > 250 && at.bottom() > D->winRect().bottom() - 8 && at.bottom() <= bp.top() + 1, "it stands at the left, down to the transport bar");
+  const auto over = [&](const View* v) { for (; v; v = v->parent()) if (v == D->browser()) return true; return false; };
+  check(over(W.viewAt({at.left() + 40, at.top() + 200})) && over(W.viewAt({at.left() + 40, D->winRect().bottom() - 60})), "and takes the clicks there, also over the devices");
+  r.shot("browser-glass");
+  D->closeBrowser();
+  r.settle(0.4);
+  check(!over(W.viewAt({40, at.top() + 200})), "closed, the tracks under it take the clicks again");
+  D->toggleBrowser();
+  int moved = 0;
+  const int w0 = W.glassPictures();
+  float was = -1e9f;
+  for (int i = 0; i < 30; ++i) {
+    r.now += 1 / 60.0;
+    if (r.app->needsFrame(r.now)) r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now);
+    const float x = D->browser()->winRect().left();
+    moved += x != was && x < 0;
+    was = x;
+  }
+  check(moved >= 4 && was == at.left(), "it slides in (" + std::to_string(moved) + " steps)");
+  std::printf("     %d pictures for it\n", W.glassPictures() - w0);
+  r.prefs().set("glass.browser", frame::Json(false));
+  r.settle(0.4);
+  check(A->timeline()->winRect().left() > t0.left() + 200 && D->browserShows(), "glass off again: beside the song");
+  D->closeBrowser();
+  put(false);
+  check(W.partPictures() == 0, "off: nothing is kept for them");
+  check(share(d0, dp) < 1, "and the channel strip looks as before");
+  A->scrollBy(-100, 0);
+}
+// who had every window as glass before the main window joined the list has that too, and only once
+void testOld(const std::string& out) {
+  Rig r(out + "/old");
+  r.app->newSong("beat");
+  const char* const parts[] = {"glass.tracks", "glass.devices", "glass.bar"};
+  r.all(true);
+  for (const char* id : parts) r.prefs().set(id, frame::Json(false));
+  r.prefs().set("look.glassParts", frame::Json(false));
+  r.prefs().save();
+  const auto again = [&] { r.app.reset(); r.app = std::make_unique<AppCore>(r.host, 200, false); r.app->newSong("beat"); r.settle(0.3); };
+  again();
+  check(r.prefs().flag(parts[0]) && r.prefs().flag(parts[1]) && r.prefs().flag(parts[2]), "everything glass from before takes in the main window");
+  r.prefs().set(parts[1], frame::Json(false));
+  r.prefs().save();
+  again();
+  check(!r.prefs().flag(parts[1]) && r.prefs().flag(parts[0]), "switched off by hand it stays off");
 }
 }  // namespace
 
@@ -207,11 +341,15 @@ int main(int argc, char** argv) {
   if (!theme.empty()) r.prefs().set("look.theme", frame::Json(theme));
   r.settle(0.5);
   if (only.empty() || only == "settings") testSettings(r);
+  if (only.empty() || only == "main") testMain(r);
+  if (only == "old") testOld(out);
 
-  if (only.empty())
+  if (only == "settings" || only == "main" || only == "old") { std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
+  const bool whole = only.empty();
+  if (whole)
     only = "view.mixer,album.page,arr.build,arr.phrases,audio.splitStems,audio.voiceAi,browser.chords,capture.history,capture.window,clip.lineUp,clip.tempoFollow,"
            "chord.track,ctl.mappings,ctl.pushEditor,edit.undoHistory,file.bundle,file.export,file.exportStemsOnly,file.start,"
-           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.tour,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
+           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
            "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
            "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
            "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
@@ -276,6 +414,7 @@ int main(int argc, char** argv) {
   r.settle(0.2);
   check(r.win().glassPictures() == 0, "all off: nothing is kept for the glass");
   if (n) std::printf("mean of %d windows: %.1f ms solid, %.1f ms glass\n", n, solidMs / n, glassMs / n);
+  if (whole) testOld(out);  // last: it starts apps of its own, and what is shared by the process is theirs from then on
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

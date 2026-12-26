@@ -12,6 +12,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "song/knobs.h"
+#include "song/mod_dials.h"
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
@@ -20,7 +21,7 @@ using fm::Value;
 
 namespace {
 constexpr int kRows = 3;
-constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540, kSigilW = 700, kTideW = 800, kWeatherW = 850, kWebW = 740, kMorphW = 560;
+constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kMoveW = 640, kVectorW = 540, kSigilW = 700, kTideW = 800, kWeatherW = 850, kWebW = 740, kMorphW = 560;
 const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps, smooth or slow drift",
                       "4 to 16 steps you draw, in time with the song", "Opens and closes with the notes on this track",
                       "Follows the level of another track (ducking, pumping)", "How hard a pad or key is pressed",
@@ -130,10 +131,15 @@ class DeviceMods::Slot : public View {
     } else if (ty == "env" || ty == "side") {
       const bool duck = ty == "side" && !(P.get("inv").isBool() && !P.get("inv").boolean());
       const double s = P.get("s").isNum() ? P.get("s").num() : 0.6;
-      const std::pair<double, double> env[] = {{0, 0}, {.1, 1}, {.35, s}, {.7, s}, {1, 0}}, side[] = {{0, 0}, {.08, 1}, {.5, .1}, {.51, 0}, {.58, 1}, {1, .1}};
+      const std::vector<std::pair<double, double>> once = {{0, 0}, {.1, 1}, {.35, s}, {.7, s}, {1, 0}}, laps = {{0, 0}, {.08, 1}, {.2, s}, {.33, s * .05}, {.41, 1}, {.53, s}, {.66, s * .05}, {.74, 1}, {.86, s}, {1, s * .05}},
+                                                   saws = {{0, 0}, {.08, 1}, {.33, 0}, {.41, 1}, {.66, 0}, {.74, 1}, {1, 0}};
+      const int lp = P.get("loop").isNum() ? (int)P.get("loop").num() : 0;
+      const bool up = P.get("how").str() == "up";
+      const auto& env = lp == 1 ? laps : lp == 2 ? saws : once;
+      const std::pair<double, double> side[] = {{0, 0}, {.08, 1}, {.5, .1}, {.51, 0}, {.58, 1}, {1, .1}};
       bool first = true;
       auto put = [&](double t, double v) {
-        const SkPoint q{r.left() + (float)t * r.width(), y(duck ? -v : v)};
+        const SkPoint q{r.left() + (float)t * r.width(), y(duck != up ? -v : v)};
         first ? b.moveTo(q) : b.lineTo(q);
         first = false;
       };
@@ -149,8 +155,9 @@ class DeviceMods::Slot : public View {
     } else {
       const double span = ty == "lfo" ? 2 : ty == "rnd" ? 6 : 16, end = std::max(0.0, cycles());
       const int N = 96;
+      song::ModWave w(fM);
       for (int i = 0; i <= N; ++i) {
-        const SkPoint q{r.left() + r.width() * i / N, y(song::modAt(fM, end - span + span * i / N))};
+        const SkPoint q{r.left() + r.width() * i / N, y(w.at(end - span + span * i / N))};
         i ? b.lineTo(q) : b.moveTo(q);
       }
     }
@@ -198,7 +205,7 @@ void DeviceMods::sync() {
   fMine = std::move(mine);
   if (!fPanel->modsOpen()) { fBuilt = false; return; }  // built when it is opened
   if (!same || (fEdit && !own)) { later(); return; }
-  for (size_t i = 0; i < fMine.size() && i < fSlots.size(); ++i) fSlots[i]->setMod(M.at((size_t)fMine[i]));
+  for (size_t i = 0; i < fMine.size() && i < fSlots.size(); ++i) fSlots[i]->setMod(song::modReal(M, M.at((size_t)fMine[i])));
 }
 
 void DeviceMods::setBeat(double beat) {
@@ -237,7 +244,7 @@ void DeviceMods::rebuild() {
     for (int r = 0; r < kRows; ++r) {
       const int i = c * kRows + r;
       const bool has = i < n;
-      auto* s = col->add<Slot>(this, has ? fMods.at((size_t)fMine[(size_t)i]) : Value(), has ? ModulatorsView::modName(fMods, fMine[(size_t)i]) : "");
+      auto* s = col->add<Slot>(this, has ? song::modReal(fMods, fMods.at((size_t)fMine[(size_t)i])) : Value(), has ? ModulatorsView::modName(fMods, fMine[(size_t)i]) : "");
       if (has) fSlots.push_back(s);
     }
   }
@@ -245,7 +252,7 @@ void DeviceMods::rebuild() {
     const bool fresh = !fEdit;
     if (fresh) {
       fEdit = fBox->add<ModulatorsView>(true);
-      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : song::isWt(fMods.at((size_t)sel)) ? kWeatherW : song::isTm(fMods.at((size_t)sel)) ? kTideW : song::isWb(fMods.at((size_t)sel)) ? kWebW : song::isMp(fMods.at((size_t)sel)) ? kMorphW : kEditW).height(202);
+      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : song::isWt(fMods.at((size_t)sel)) ? kWeatherW : song::isTm(fMods.at((size_t)sel)) ? kTideW : song::isWb(fMods.at((size_t)sel)) ? kWebW : song::isMp(fMods.at((size_t)sel)) ? kMorphW : std::string_view("lfo rnd steps env").find(fMods.at((size_t)sel).get("type").str()) != std::string_view::npos ? kMoveW : kEditW).height(202);
       fEdit->tracks = [this] { return fHost->modsTracks(); };
       fEdit->write = [this](const Value& m) { fHost->setMods(m); };
       fEdit->lookOf = fHost->modLook;
@@ -255,6 +262,7 @@ void DeviceMods::rebuild() {
       fEdit->editTrack = fHost->modTrack;
       fEdit->askName = fHost->askName;
       fEdit->knobMenu = fHost->modMenu;
+      fEdit->onCopy = [this](const std::string& id) { fOpened = id; fHost->setModsView(fPanel->state().id, true, id); };
       fEdit->onClose = [this] { open(""); };
       fEdit->onMap = [this](View* b) { map(fOpened, b); };
       fEdit->select(sel);
@@ -283,10 +291,8 @@ void DeviceMods::addMod(const std::string& type) {
 }
 
 void DeviceMods::remove(const std::string& id) {
-  std::vector<Value> xs;
-  for (size_t i = 0; i < fMods.size(); ++i) if (fMods.at(i).get("id").str() != id) xs.push_back(fMods.at(i));
   if (id == fOpened) { fOpened.clear(); fHost->setModsView(fPanel->state().id, true, ""); }
-  fHost->setMods(fm::makeArr(std::move(xs)));
+  if (const int i = indexOf(id); i >= 0) fHost->setMods(song::modsWithout(fMods, (size_t)i));
 }
 
 void DeviceMods::map(const std::string& id, View* from) {
@@ -386,7 +392,7 @@ bool ModMapper::pointer(const PointerEvent& e, SkPoint p) {
 
 bool ModMapper::scroll(const ScrollEvent& e, SkPoint p) {  // the devices still scroll under the line
   for (View* v = window()->viewUnder(p, this); v; v = v->parent())
-    if (v->scroll(e, v->toLocal(p))) break;
+    if ((!e.pinch || v->pinches()) && v->scroll(e, v->toLocal(p))) break;
   invalidate();
   aim(p);
   return true;
