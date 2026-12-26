@@ -3,9 +3,15 @@
 //   power button   opens the menu (never switches off by itself)
 //   lid            closed = the inside screen goes dark, everything else goes on
 //   battery        nearly empty AND the screen already dark from long disuse = switches off cleanly. While in use: never.
+//   notice         a small pill in the top right corner: the charger is out, the sound card is unplugged, the processor
+//                  is hot. What a desktop's status bar would say, and nothing else ever.
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <X11/extensions/dpms.h>
+#include <X11/extensions/shape.h>
+#include <cairo/cairo-xlib.h>
+#include <math.h>
 #include <alsa/asoundlib.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -21,7 +27,7 @@
 #include <unistd.h>
 
 #define LIB "/usr/lib/fortuan-system/"
-enum { kEmpty = 4 };  // percent
+enum { kEmpty = 4, kLow = 15 };  // percent: switches off (when nothing is in use); says so in red
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
 static int readNum(const char* path, int none) {
@@ -113,10 +119,90 @@ static int openKeys(struct pollfd* p, int most) {
   return n;
 }
 
-static void battery(Display* d) {
+// ---- the notice. Clicks go through it. It is drawn again only when what it says changes or the screen asks for it.
+static struct { Window w; int shown, level, wide, high; char text[200]; double k; } pill;
+static void pillDraw(Display* d) {
+  if (!pill.shown) return;
+  cairo_surface_t* s = cairo_xlib_surface_create(d, pill.w, DefaultVisual(d, DefaultScreen(d)), pill.wide, pill.high);
+  cairo_t* c = cairo_create(s);
+  const double k = pill.k, h = pill.high, r = h / 2;
+  cairo_set_source_rgb(c, 0.075, 0.082, 0.102); cairo_paint(c);
+  cairo_new_sub_path(c);   // a fine lighter line around it, so that it stands out on a dark song
+  cairo_arc(c, r, r, r - k * 0.5, M_PI / 2, M_PI * 1.5); cairo_arc(c, pill.wide - r, r, r - k * 0.5, -M_PI / 2, M_PI / 2); cairo_close_path(c);
+  cairo_set_source_rgb(c, 0.27, 0.29, 0.34); cairo_set_line_width(c, k); cairo_stroke(c);
+  if (pill.level > 1) cairo_set_source_rgb(c, 0.96, 0.33, 0.28); else cairo_set_source_rgb(c, 0.96, 0.74, 0.26);
+  cairo_arc(c, 15 * k, r, 4 * k, 0, 2 * M_PI); cairo_fill(c);
+  cairo_select_font_face(c, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL); cairo_set_font_size(c, 12.5 * k);
+  cairo_font_extents_t f; cairo_font_extents(c, &f);
+  cairo_set_source_rgb(c, 0.91, 0.92, 0.94); cairo_move_to(c, 26 * k, r + (f.ascent - f.descent) / 2); cairo_show_text(c, pill.text);
+  cairo_destroy(c); cairo_surface_destroy(s);
+}
+static void pillSay(Display* d, const char* text, int level) {
+  if (!strcmp(text, pill.text) && level == pill.level) return;
+  snprintf(pill.text, sizeof pill.text, "%s", text); pill.level = level;
+  char at[300]; const char* run = getenv("XDG_RUNTIME_DIR");   // for "About this system" and the check
+  if (run) { snprintf(at, sizeof at, "%s/fortuan.notice", run); FILE* o = fopen(at, "w"); if (o) { fprintf(o, "%s\n", text); fclose(o); } }
+  if (!*text) { if (pill.shown) { XUnmapWindow(d, pill.w); pill.shown = 0; XFlush(d); } return; }
+  const int scr = DefaultScreen(d);
+  if (!pill.w) {
+    const char* dpi = XGetDefault(d, "Xft", "dpi");
+    pill.k = dpi && atof(dpi) >= 48 ? atof(dpi) / 96 : 1;
+    XSetWindowAttributes a = {.override_redirect = True, .background_pixel = BlackPixel(d, scr), .event_mask = ExposureMask | VisibilityChangeMask};
+    pill.w = XCreateWindow(d, RootWindow(d, scr), 0, 0, 10, 10, 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect | CWBackPixel | CWEventMask, &a);
+    XStoreName(d, pill.w, "Fortuan notice");
+    XShapeCombineRectangles(d, pill.w, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);   // no place takes a click
+  }
+  const double k = pill.k;
+  cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 1, 1); cairo_t* c = cairo_create(s);
+  cairo_select_font_face(c, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL); cairo_set_font_size(c, 12.5 * k);
+  cairo_text_extents_t e; cairo_text_extents(c, text, &e);
+  cairo_destroy(c); cairo_surface_destroy(s);
+  pill.high = (int)lround(28 * k); pill.wide = (int)lround(e.x_advance + 40 * k);
+  XRectangle rows[256]; int n = 0;   // the round ends: one strip per line of the picture
+  const double r = pill.high / 2.0;
+  for (int y = 0; y < pill.high && n < 256; ++y) {
+    const double dy = r - (y + 0.5), in = r - sqrt(r * r - dy * dy);
+    rows[n++] = (XRectangle){(short)lround(in), (short)y, (unsigned short)(pill.wide - 2 * lround(in)), 1};
+  }
+  const int gap = (int)lround(12 * k);
+  XMoveResizeWindow(d, pill.w, DisplayWidth(d, scr) - pill.wide - gap, gap, pill.wide, pill.high);
+  XShapeCombineRectangles(d, pill.w, ShapeBounding, 0, 0, rows, n, ShapeSet, YSorted);
+  XMapRaised(d, pill.w); pill.shown = 1;
+  pillDraw(d); XFlush(d);
+}
+static void pillEvents(Display* d) {
+  static double raised = -10;
+  while (XPending(d)) {
+    XEvent e; XNextEvent(d, &e);
+    if (e.type == Expose && e.xexpose.count == 0) pillDraw(d);
+    // Fortuan's window came in front of it: back on top, once a second at most (two windows must never fight over it)
+    if (e.type == VisibilityNotify && e.xvisibility.state != VisibilityUnobscured && pill.shown && now() - raised > 1) { raised = now(); XRaiseWindow(d, pill.w); }
+  }
+  XFlush(d);
+}
+static int most(const char* pattern) {   // the largest number in the files of this pattern; -1: there are none
+  glob_t g; int v = -1;
+  if (glob(pattern, 0, NULL, &g) == 0) for (size_t i = 0; i < g.gl_pathc; ++i) { const int x = readNum(g.gl_pathv[i], -1); if (x > v) v = x; }
+  globfree(&g);
+  return v;
+}
+
+static void look(Display* d) {
   glob_t g;
-  if (glob("/sys/class/power_supply/*/capacity", 0, NULL, &g)) return;
   int left = -1, draining = 0;
+  static int hadUsbSound, slowed = -1; static double out = -1, hot = -100;
+  char text[200] = ""; int level = 0;
+  #define ADD(lv, ...) do { const size_t n_ = strlen(text); snprintf(text + n_, sizeof text - n_, "%s", n_ ? "   \xc2\xb7   " : ""); const size_t m_ = strlen(text); snprintf(text + m_, sizeof text - m_, __VA_ARGS__); if (lv > level) level = lv; } while (0)
+  // a sound card on USB that was there and is not now
+  int usb = 0;
+  if (glob("/proc/asound/card*/usbid", 0, NULL, &g) == 0) { usb = (int)g.gl_pathc; globfree(&g); }
+  if (usb) hadUsbSound = 1; else if (hadUsbSound) ADD(2, "The USB sound card is unplugged");
+  // the processor slowed down by heat within the last half minute
+  const int count = most("/sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count");
+  if (slowed >= 0 && count > slowed) hot = now();
+  slowed = count;
+  if (now() - hot < 30) ADD(1, "Hot: the processor is slowed down");
+  if (glob("/sys/class/power_supply/*/capacity", 0, NULL, &g)) { pillSay(d, text, level); return; }
   for (size_t i = 0; i < g.gl_pathc; ++i) {
     char at[512], s[32] = "";
     snprintf(at, sizeof at, "%.*s/scope", (int)(strrchr(g.gl_pathv[i], '/') - g.gl_pathv[i]), g.gl_pathv[i]);
@@ -127,6 +213,14 @@ static void battery(Display* d) {
     if (!strncmp(s, "Discharging", 11)) { draining = 1; left = readNum(g.gl_pathv[i], -1); }
   }
   globfree(&g);
+  if (!draining || left < 0) out = -1;
+  else {   // said in full when the charger comes out, then a small sign that stays until it is back
+    if (out < 0) out = now();
+    if (left <= kLow) ADD(2, "Battery %d %%: plug in the charger", left);
+    else if (now() - out < 10) ADD(1, "The charger is out, battery %d %%", left);
+    else ADD(1, "Battery %d %%", left);
+  }
+  pillSay(d, text, level);
   if (draining && left >= 0 && left <= kEmpty && screenDark(d)) {
     fprintf(stderr, "battery at %d%% and nothing in use: switching off\n", left);
     run("systemctl", "poweroff");
@@ -151,13 +245,15 @@ int main(int argc, char** argv) {
   if (!d) return 1;
   if (argc > 1 && !strcmp(argv[1], "wm")) return waitForWm(d);
   openControllers();
-  struct pollfd p[24];
+  struct pollfd p[25];
   int keys = openKeys(p, 16), found = seq != NULL;
-  double nextLook = now() + 5, nextKeys = now() + 60;
+  double nextLook = now() + 2, nextKeys = now() + 60;
   for (;;) {
     int n = keys;
     if (found) n += snd_seq_poll_descriptors(seq, p + keys, 8, POLLIN);
-    poll(p, n, 5000);
+    p[n++] = (struct pollfd){ConnectionNumber(d), POLLIN, 0};
+    poll(p, n, 2000);
+    pillEvents(d);
     if (found) controllers(d);
     for (int i = 0; i < keys; ++i) {
       struct input_event e;
@@ -168,7 +264,7 @@ int main(int argc, char** argv) {
       }
       if (p[i].revents & (POLLERR | POLLHUP)) nextKeys = 0;
     }
-    if (now() >= nextLook) { nextLook = now() + 5; battery(d); }
+    if (now() >= nextLook) { nextLook = now() + 2; look(d); }
     if (now() >= nextKeys) {  // keyboards that came since
       for (int i = 0; i < keys; ++i) close(p[i].fd);
       keys = openKeys(p, 16);

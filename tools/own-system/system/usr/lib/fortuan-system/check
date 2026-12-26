@@ -47,6 +47,10 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   modprobe snd-virmidi midi_devs=1; sleep 6
   x xset dpms 0 0 6
   battery 3 discharging; sleep 25; say playing-battery-empty "$(screen)"      # the tone plays: nothing may happen
+  notice() { tr -cs 'A-Za-z0-9\n' _ < /run/user/1000/fortuan.notice; }       # the sign in the corner, as one word
+  say notice-low "$(notice)"
+  battery 60 discharging; sleep 5; say notice-out "$(notice)"
+  battery 80 charging; sleep 5; say notice-charging "gone$(notice)"
   battery 80 charging; pkill -USR1 -x fortuan-standin; sleep 25; say nothing-in-use "$(screen)"
   m=$(ls /dev/snd/midiC*D0 | head -1); printf '\x90\x3c\x40' > "$m"; sleep 2; say after-a-note "$(screen)"
   sleep 25; say dark-again "$(screen)"

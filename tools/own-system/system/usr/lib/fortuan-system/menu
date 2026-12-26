@@ -43,7 +43,7 @@ About this system"
 }
 L=/usr/lib/fortuan-system
 while :; do
-  pick=$(zenity --question --switch --title=Fortuan --text="$text" --extra-button="Switch off" --extra-button="Restart" --extra-button="Restart Fortuan" --extra-button="More" --extra-button="$back")
+  pick=$(zenity --question --switch --no-markup --title=Fortuan --text="$(printf '%b\n\n%s' "$text" "$("$L/report" health)")" --extra-button="Switch off" --extra-button="Restart" --extra-button="Restart Fortuan" --extra-button="More" --extra-button="$back")
   case "$pick" in
     "Switch off") systemctl poweroff; exit 0 ;;
     Restart) systemctl reboot; exit 0 ;;
