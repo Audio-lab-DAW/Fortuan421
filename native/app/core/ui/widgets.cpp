@@ -220,6 +220,7 @@ SkColor quietFace(const Theme& t, bool hot) { return withAlpha(t.ink, hot ? 0.11
 
 void Button::paint(SkCanvas* c, const Ctx& x) {
   if (quiet && !fOn && !(fPressed && hovered())) {
+    Lit(this, c, x).ready();  // it may have been on: its lamp goes out with it
     const float rad = x.th.radius + 1;
     c->drawRRect(SkRRect::MakeRectXY(bounds(), rad, rad), fill(quietFace(x.th, hovered() && enabled())));
     return;

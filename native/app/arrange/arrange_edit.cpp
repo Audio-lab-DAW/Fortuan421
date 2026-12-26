@@ -2790,7 +2790,12 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       c->restore();
       auto sign = [&](SkRect r, const char* s) { textAt(c, x, s, r.centerX() - textW(x, s, 13) / 2, r.centerY() + 4.6f, 13, th.lab, false, true); };  // the flat look: no boxes
       if (l == 0 && th.flat) sign(laneButton((int)i, 0, -1), "+");
-      else if (l == 0) hdrButton(lit, c, x, laneButton((int)i, 0, -1), "+", true, 0xff6b5f33, 0xffffe08a);  // adds a lane
+      else if (l == 0) {  // adds a lane: a brown face of its own, not a button that is on, so no lamp
+        const SkRect r = laneButton((int)i, 0, -1);
+        flatFace(c, th, r, {.on = true, .lamp = LightEngine::power > 0, .onColor = 0xff6b5f33, .radius = 3});
+        lit.edge(r, 3, true);
+        textAt(c, x, "+", r.centerX() - textW(x, "+", 10.5f) / 2, r.centerY() + 3.8f, 10.5f, 0xffffe08a, false, true);
+      }
       for (int b = 0; b < 2 && L.take < 0; ++b) {
         SkRect br = laneButton((int)i, (int)l, b);
         bool laneOn = b == 0 && !L.off;

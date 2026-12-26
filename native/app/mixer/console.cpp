@@ -661,6 +661,15 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   if (mono) lit.lamp(fMonoR, th.warn);
   if (dim) lit.lamp(fDimR, th.warn);
   if (swap) lit.lamp(fSwapR, th.warn);
+  if (t && !t->sendPre.empty()) {  // sends before the fader: P in their rows, Before in an opened channel
+    const bool open = fOpen == MixerPanel::kSecSends && !fMore.isEmpty(), rows = fSendRows && !fSendArea.isEmpty();
+    const std::vector<int> rets = open || rows ? returnsFor(S, fTrack) : std::vector<int>();
+    for (int i = 0; i < (int)rets.size(); ++i) {
+      if (!sendPre(*t, S->tracks[rets[i]].id)) continue;
+      if (open && i < (int)fOpenSends.size()) lit.lamp(sendPreRect(fOpenSends[i]), th.accentFill);
+      if (rows && i < fSendRows) lit.lamp(sendPRect(sendRect(i)), th.accentFill);
+    }
+  }
   lit.ready();
   lit.halo(b, 0.5f);  // Ilja, 23 Dec 2026: not too much glow
   // a redraw that only reaches the effect tiles (a live sign moved): the tiles are all there is to draw
@@ -681,7 +690,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (t->note.empty()) drawTxt(c, x, "+ note", fNote.left() + 4, fNote.centerY() + 3.2f, 9, lab, fNote.width() - 8);
     else drawTxt(c, x, t->note, fNote.left() + 4, fNote.centerY() + 3.2f, 9.5f, ink, fNote.width() - 8);
   }
-  if (fOpen) paintOpen(c, x);
+  if (fOpen) paintOpen(c, x, lit);
 
   // the picture (stereo dots, a scrolling wave / field / spectrogram, child views; the EQ curve is drawn here)
   if (!fPic.isEmpty()) {
@@ -705,11 +714,13 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
       SkRect fill = bar;
       fill.fRight = bar.left() + bar.width() * (float)std::clamp(lv, 0.0, 1.0);
       if (fill.width() > 0.5f) c->drawRRect(SkRRect::MakeRectXY(fill, std::min(rad, fill.width() / 2), std::min(rad, fill.width() / 2)), fillP(mix(shownCol(R.color), pageC(kRow), 0.5f)));
+      lit.edge(bar, rad);  // the P beside it shines on it
       const bool held = fDrag == Send && fDragIndex == i && fLiveSend >= 0;
       if (held) drawTxt(c, x, std::to_string((int)std::lround(lv * 100)) + "%", bar.left() + 4, bar.centerY() + 3.3f, 9, ink, bar.width() - 6, false, true);
       else drawFit(c, x, R.name, bar.left() + 4, bar.centerY() + 3.3f, 9, 8, lv > 0 ? ink : lab, bar.width() - 6);
-      const SkRect pr = SkRect::MakeLTRB(r.right() - 13, r.top() + 2, r.right() - 1, r.bottom() - 2);
+      const SkRect pr = sendPRect(r);
       c->drawRRect(SkRRect::MakeRectXY(pr, corner(2, kMarkR), corner(2, kMarkR)), fillP(pre ? th.accentFill : pageC(kRow)));
+      lit.edge(pr, corner(2, kMarkR), pre);
       drawTxt(c, x, "P", pr.centerX(), pr.centerY() + 3.2f, 9, pre ? th.onAccent : lab, 99, true, false, true);
     }
   }

@@ -106,7 +106,8 @@ class Lit {
   void ready();
   void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
   void button(const SkRect& r, Face f);
-  void edge(const SkRect& r, float radius);    // the light on a raised control's edge
+  // the light on a raised control's edge; on = its face is lit itself (its own light drowns most of what falls on it)
+  void edge(const SkRect& r, float radius, bool on = false);
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
   static constexpr float kHalo = 20;           // the room around a lamp that is drawn again with it, points (the glow reached this far)
   // The strengths, each times LightEngine::power (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
@@ -117,6 +118,11 @@ class Lit {
   static constexpr float kGlow = 0, kCast = 0.8f, kScreen = 0.6f, kOnFace = 0.35f;
   static constexpr float kEdge = 1;  // the lit line on an edge: one point wide, sharp on both sides (Ilja, 24 Dec 2026: "only light up the edges", no fade)
   static int stale;  // tests: buttons drawn off while named a lamp (a glow that would stay behind); must stay 0
+  // tests: buttons drawn on that were not named a lamp, so they shine on nothing (Ilja, 26 Dec 2026: "make sure no buttons
+  // are missed"); must stay 0. darkLog: the first of them, as "view class @ left,top" (set darkKeep to collect them)
+  static int dark;
+  static bool darkKeep;
+  static std::vector<std::string> darkLog;
 
  private:
   void draw(const SkRect& r, float radius, int mode, float reflects);

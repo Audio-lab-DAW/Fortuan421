@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 11): Clips view and Live view (see clips.h).
 #include "clips/clips.h"
+#include "core/ui/materials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -132,9 +133,17 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   c->drawRect(area(), fillP(th.bg));
   song::Song* S = fH->hSong();
-  if (!S) { textAt(c, x, "Open a song to see its clip slots", 20, 40, 13, th.mut); return; }
+  Lit lit(this, c, x);
+  if (!S) { lit.ready(); textAt(c, x, "Open a song to see its clip slots", 20, 40, 13, th.mut); return; }
   auto C = cols();
   auto R = rows();
+  // the way back to the song, in the header of every track that is on the launcher: lit while it shows
+  auto backAt = [&](size_t k) {
+    const SkRect b = backRect((int)k);
+    return fH->hLauncher().state(S->tracks[C[k]].id) && b.right() > kSceneW && b.left() < bounds().width() ? b : SkRect::MakeEmpty();
+  };
+  for (size_t k = 0; k < C.size(); ++k) lit.lamp(backAt(k), th.flat ? th.warn : SkColor(0xffd9822b));
+  lit.ready();
   const bool flat = th.flat;  // the flat look: clips as in the arrangement, square corners, plain faces for the buttons
   const float cr4 = markCorner(4);  // a slot's corner
   // cells
@@ -253,10 +262,9 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->clipRect(SkRect::MakeXYWH(cr.left(), 0, kCellW - (off ? 78 : 53), kHeadH));
     textAt(c, x, t.name, cr.left() + 4, 19, 11.5f, C[k] == fH->hSelTrack() ? th.accent : th.ink, false, true);
     c->restore();
-    if (off) {
-      SkRect b = backRect((int)k);
-      if (flat) flatFace(c, th, b, {.on = true, .onColor = th.warn});
-      else roundRect(c, b, 4, fillP(0xffd9822b));
+    if (const SkRect b = backAt(k); !b.isEmpty()) {
+      if (flat) lit.button(b, {.on = true, .onColor = th.warn});
+      else { roundRect(c, b, 4, fillP(0xffd9822b)); lit.edge(b, 4, true); }
       textAt(c, x, "↩", b.centerX() - textW(x, "↩", 12) / 2, b.centerY() + 4, 12, flat ? inkOn(th.warn) : 0xff160c02);
     }
     if (const SkRect a = armRect((int)k); !a.isEmpty()) {
@@ -265,8 +273,8 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       else c->drawCircle(a.centerX(), a.centerY(), 4.5f, lineP(withAlpha(th.ink, 0.45f), 1.3f));
     }
     SkRect sr = stopRect((int)k);
-    if (flat) flatFace(c, th, sr, {});
-    else roundRect(c, sr, 4, fillP(th.panel2));
+    if (flat) lit.button(sr, {});
+    else { roundRect(c, sr, 4, fillP(th.panel2)); lit.edge(sr, 4); }
     c->drawRect(SkRect::MakeXYWH(sr.centerX() - 4, sr.centerY() - 4, 8, 8), fillP(th.ink));
   }
   c->restore();
