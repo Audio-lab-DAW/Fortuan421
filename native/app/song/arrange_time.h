@@ -36,6 +36,11 @@ std::vector<Pt> partEdgesAt(const std::vector<Pt>& pts, std::vector<al::RandPt>&
 // an empty lane plays outside the piece (NaN = the piece's own ends)
 std::vector<Pt> takePoints(const std::vector<Pt>& lane, double a, double b);
 std::vector<Pt> layPoints(const std::vector<Pt>& lane, const std::vector<Pt>& piece, double at, double len, double rest = NAN);
+// loops kept by name (song/kept_loops.cpp). The pieces laid out anew (null = there are none): one opened inside grows, one cut in
+// pieces that part stays round its longest, a copy comes only of a whole one. The whole ones in [a, b), from its start. Those laid at `at`
+fm::Value relayKept(const fm::Value& loops, const std::vector<TimeSeg>& segs);
+std::vector<fm::Value> keptIn(const fm::Value& loops, double a, double b);
+fm::Value withKept(const fm::Value& loops, const std::vector<fm::Value>& more, double at);
 void tidyPoints(std::vector<Pt>& p, double at);  // the dots at this beat go where the line runs straight through them
 // the pieces that move (or copy) the block [a, b) so that it starts where beat `to` is now; empty = nothing to do
 std::vector<TimeSeg> blockSegs(double a, double b, double to, bool copy);

@@ -475,7 +475,7 @@ bool ArrRuler::phPointer(const PointerEvent& e, SkPoint p) {
       const float lx1 = float((S->loopA - v.x0) * v.ppb), lx2 = float((S->loopB - v.x0) * v.ppb);
       const bool onLoop = hasLoop && (std::fabs(p.x() - lx1) <= 8 || std::fabs(p.x() - lx2) <= 8 || (p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2));
       // only where a click moves the playhead: not on the loop
-      if (!onLoop && p.y() < kRowB && p.x() >= 0) sk = std::max(0.0, fS->snapBeat(v.x0 + p.x() / v.ppb, e.mods & (kShift | kAlt)));
+      if (!onLoop && keptAt(fS, p) < 0 && p.y() < kRowB && p.x() >= 0) sk = std::max(0.0, fS->snapBeat(v.x0 + p.x() / v.ppb, e.mods & (kShift | kAlt)));
     }
     if (sk != F.skim) { F.skim = sk; changed = true; }
     if (changed) fS->playheadLookChanged();

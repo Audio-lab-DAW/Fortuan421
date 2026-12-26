@@ -319,6 +319,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
     hairlines, the loop button, the song overview's line and the playhead inside the loop.
   - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
+  - A click on it is on / off, a double-click plays from there, Cmd / Ctrl + click keeps it by name (see "Kept loops").
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
@@ -445,7 +446,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 
 - **One way to move time** (`song/arrange_time.{h,cpp}`): `Song::relayTime(segs, label)` takes a list of `TimeSeg` (old beats
   [a, b) go to `to`, `copy` = a second copy) and sends everything through it in one undo step: clips (cut only where their
-  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, bar
+  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, kept loops, bar
   notes, every automation lane in `S.pauto`, the drawn energy line and loop takes. Insert / delete / duplicate time
   (`editTime`) and section moves (`moveBlock`) are such lists; a new time edit should be one too. `relayPoints` cuts bent and
   shaped lines without changing their form and adds no dots where the line runs on.
@@ -469,6 +470,23 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the open row grows only when there are some. Closed: small
   triangles over the strip, the name under the pointer. They hang over the ruler's foot (a negative margin) and take no room; between them
   the ruler is pressed (`hitSelf`). Click = go there, drag = move, double-click = rename, open or closed.
+- **Kept loops** (Ilja's picks LN3 and LS2, 26 Dec 2026): `S.loops` = [{id, name, a, b}] in beats, by their start (`song/kept_loops.cpp`;
+  `addLoop`, `setKeptLoop`, `removeLoop`, `sectionFromLoop`, each one undo step). They lie across the sections as they like, and the
+  loop that plays (`S.loopRange`) knows nothing of them. Every time edit takes them along (`relayKept`): time opened inside one makes
+  it longer, one that is cut in two stays round its longest piece, a copy of time copies the whole ones in it.
+  - Naming (`ArrangeScreen::nameLoop`, `loop.keep`, "Keep loop…"): Cmd / Ctrl + click on the loop. A field (`arrange/name_field.h`, shared with the track
+    names) opens at its start with "Loop 1", "Loop 2", ... selected; Enter or a click elsewhere keeps it, Escape does not. A loop with exactly this range is
+    renamed, never kept twice. The double-click was taken: it plays from there, as everywhere on the ruler.
+  - In the ruler (`arrange/kept_loops.{h,cpp}`): a bracket along the top edge, a line of 1 point and an end of 7 points at each side, 62 % of the
+    loop's colour, behind the loop's own band and the numbers. Under the pointer: full colour, and its name in a chip at its start, never while something is
+    dragged. Click = it is the loop, looping on; right-click = Loop it, Rename, Make section, Remove. It answers in the top 9 points, over the
+    loop's band only in the top 6; the loop's ends go first, and a kept loop that is the loop now is the loop's own there. Of several under the pointer the shortest answers.
+    They belong to the ruler's picture: playing repaints nothing of them. In Live they are away.
+  - Make section: a section of that range and name; the ones under it are cut back, cut in two or go. The kept loop stays.
+- **The list of places** (`arrange/places.{h,cpp}`, `PlacesList`): the list button over the track headers (`ArrCorner::button(3)`), `arr.places`. Sections (bars,
+  how many, length), markers (bar, "marker", time) and kept loops (bars, "loop", length) by their start. A click = the playhead goes there, while playing too; a
+  kept loop is the loop then. Arrow keys and Enter do it as well, a right-click has the row's own menu. A view of its own with the face of the menus, because a menu row
+  has no columns and a menu does not scroll (from 18 rows on it does).
 - **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
   end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
 - **Insert silence** (`arrange/silence.{h,cpp}`, as Live's Create > Insert Silence): `time.silence` (menu Create), "Insert silence

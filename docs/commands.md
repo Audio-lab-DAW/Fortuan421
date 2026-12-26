@@ -617,6 +617,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Go to next section | Alt+. | `arr.secNext` |
 | Go to previous section | Alt+, | `arr.secPrev` |
 | Loop selected section | Alt+L (arrangement) | `arr.secLoopSel` |
+| Keep loop… |  | `loop.keep` |
+| List of sections, markers and kept loops… |  | `arr.places` |
 | Jump to next section or marker |  | `transport.nextMark` |
 | Jump to previous section or marker |  | `transport.prevMark` |
 | Marquee: play only what is in it | Alt+Space | `range.play` |
@@ -883,4 +885,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-799 commands.
+801 commands.

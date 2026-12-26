@@ -2637,6 +2637,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
     hatch(std::max(clip.left(), lx2), std::min(b.right(), clip.right()));
   }
+  drawKept(c, this, fS, fKept.hot);
   if (hasLoop && lx2 > b.left() - 8 && lx1 < b.right() + 8) drawLoopBand(c, th, this, loop, 0, kRowA - 1, fGlow);
   // bar numbers: a line over the loop bar's whole height and the number beside it; the in-between numbers fade in as
   // there is room
@@ -2679,6 +2680,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     }
   };
   bars(num, th.flat ? th.dis : num, ln(0xff6a6e78, 0.8f), 0.55f);
+  drawKeptName(c, x, fS, fKept.hot);
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes
   const double from = std::max(0.0, b0), bps = map ? (b1 - from) / std::max(1e-6, S->tempo.span(from, b1)) : (S ? std::max(1.0, S->bpm) : 120) / 60, pps = bps * v.ppb;
