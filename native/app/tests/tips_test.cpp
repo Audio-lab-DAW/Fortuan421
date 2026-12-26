@@ -1,5 +1,5 @@
 // Fortuan Native: every tip of the Tips window (tips/) is played to its end on the real arrangement, and its own proof is asked:
-// the function did what the tip says. Also the window itself: opened from the Tutorial bar, keys, the list, closing.
+// the function did what the tip says. Also the window itself: opened by its command, keys, the list, closing.
 //   fortuan_native_tips_test --out DIR [--only ID] [--film ID]      (exit 0 = every check passed)
 #include <algorithm>
 #include <cstdio>
@@ -87,7 +87,6 @@ int main(int argc, char** argv) {
   ArrangeScreen* A = app.arrangement();
   const size_t steps = A->song()->history().undoSteps().size();
 
-  // ---- the way in: the Tutorial bar's button
   std::set<std::string> ids;
   bool words = true;
   for (const tips::Tip& t : tips::all()) {
@@ -100,25 +99,11 @@ int main(int argc, char** argv) {
     if (const std::string at = tips::all()[i].area; !i || at != tips::all()[i - 1].area) grouped &= areas.insert(at).second;
   check(grouped, "the tips of an area stand together, so the list names every area once");
   check(words, "every tip has its own id, short words, keys and a proof, and its command exists");
-  A->toggleTutorial();
-  settle(0.2);
-  View* bar = A->tutorial();
-  std::function<Button*(View*, const std::string&)> button = [&](View* v, const std::string& n) -> Button* {
-    for (auto& k : v->children()) {
-      if (k->describe() == n && k->canFocus()) return static_cast<Button*>(k.get());
-      if (Button* b = button(k.get(), n)) return b;
-    }
-    return nullptr;
-  };
-  Button* b = bar ? button(bar, "Tips") : nullptr;
-  check(b != nullptr, "Tutorial mode has a Tips button");
-  if (!b) return 1;
-  shot("tutorial");
-  b->onClick();
+  app.frame().cmds.run("help.tips");
   settle(0.5);
   View* win = nullptr;
   for (View* l : app.ui().layers()) if (l->winId == "help.tips") win = l;
-  check(win && !A->tutorial(), "it opens the Tips window and Tutorial mode ends");
+  check(win != nullptr, "its command opens the Tips window");
   if (!win) return 1;
   tips::Stage* S = tips::stageOf(win);
   check(S->tip() == &tips::all().front(), "the first tip is shown");

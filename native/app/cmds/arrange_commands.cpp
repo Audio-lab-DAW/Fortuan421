@@ -143,7 +143,9 @@ void installArrangeCommands(AppCore& app) {
   C("range.addNext", "Another range after this one", "Edit", "time range several second add", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeNext(); }));
   C("range.stretchHalf", "Stretch the range to half its length", "Edit", "time range stretch shorter faster", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(0.5); }));
   C("range.stretchTwice", "Stretch the range to twice its length", "Edit", "time range stretch longer slower", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(2); }));
-  C("range.transform", "Marquee transform: handles on / off", "Edit", "marquee time range transform free stretch slant bend tilt handles photoshop", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->toggle(); }), [A] { return A->box()->on(); });
+  C("range.transform", "Transform the marquee or the selected clips: handles on / off", "Edit", "marquee time range transform free stretch slant bend tilt handles photoshop", S([](ui::ArrangeScreen* a, song::Song*) {
+    if (!a->box()->transform()) a->window()->notify("Draw a marquee first, or select clips", 0);
+  }), [A] { return A->box()->on(); });
   C("range.again", "Marquee: copy it and change it again", "Edit", "marquee transform again step repeat duplicate echo", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->again(); }));
   C("range.backwards", "Marquee backwards", "Edit", "marquee transform reverse flip horizontal", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnTime(); }));
   C("range.upsideDown", "Marquee upside down", "Edit", "marquee transform invert flip vertical mirror", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnOver(); }));

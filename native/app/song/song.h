@@ -329,9 +329,10 @@ class Song {
   std::string path, name;
   std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
   uint64_t keepSeq = 0;  // the state that file holds
+  uint64_t otherEdits = 0;  // changes that are no step of the store (a new name, a view value): they are kept too
   uint64_t versionSeq = ~0ull;  // the state the Time Machine kept last (core/song_versions.cpp), ~0 = none since the song opened
   bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
-  void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); }  // it holds work no file has yet (a kept or imported song), until it is saved
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); ++otherEdits; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   double allEnd = 64;         // endBeat, or the end of the last part beside the song
   double sideFrom = kNoSide;  // where the parts beside the song begin (kNoSide: there are none)
@@ -409,7 +410,7 @@ class Song {
   bool knowsPlug(const std::string& key) const { return fPlugKeys.count(key) > 0; }  // a plug-in of this song, or of its undo steps
   fm::Value withPlugStates(const fm::Value& v) const;                    // a song value or a device that leaves this song
   uint64_t plugEdits = 0;                                               // grows when settings changed
-  uint64_t keepMark() const { return fStore.seq() + plugEdits; }        // another number = something to keep (autosave)
+  uint64_t keepMark() const { return fStore.seq() + plugEdits + otherEdits; }  // another number = something to keep (autosave)
   static std::function<void(const std::string& key)> plugCopied;         // a plug-in was duplicated: its settings are wanted now
   static std::function<void(const Song&)> beforeWrite;                  // a file of this song is about to be made
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from

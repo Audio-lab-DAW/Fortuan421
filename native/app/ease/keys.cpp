@@ -455,10 +455,10 @@ void installKeys(AppCore& app) {
 
   installKeySets(app);  // the shortcuts of another DAW, when they are chosen
 
-  // the key of New audio track (Cmd+T) means Transform while a marquee is drawn, wherever the keyboard is but in the note
+  // the key of New audio track (Cmd+T) means Transform while a marquee is drawn or clips are selected (with another DAW's keys: a marquee only), wherever the keyboard is but in the note
   // editor. Its second key (Cmd+Shift+A) and the menu entry always make a track
   R.keyMeans = [ap](const CommandDef& c) {
-    return c.id == "track.newAudio" && !noteEditorHasKeys(*ap) && !ap->arrangement()->hidden() && ap->arrangement()->box()->toggle();
+    return c.id == "track.newAudio" && !noteEditorHasKeys(*ap) && !ap->arrangement()->hidden() && (keySetOn(*ap) ? ap->arrangement()->box()->toggle() : ap->arrangement()->box()->transform());
   };
 
   // the arrangement and the note editor ask the registry for the keys of their area
@@ -487,6 +487,7 @@ void installKeys(AppCore& app) {
 
   // the hint line, the keys in tooltips, the areas of the window
   ui::Window& W = app.ui();
+  R.covered = [A](Key k, uint32_t mods) { return !mods && A->holdOn(k); };
   W.keyOf = [&R](const std::string& id) { return R.keyText(id); };
   W.menuKey = [ap, &R](const std::string& spec) {
     const size_t bar = spec.find('|');

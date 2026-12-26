@@ -1,5 +1,6 @@
 // Fortuan Native: the see-through analyser (see analyser.h). Sizes, scales, colours and texts are the web app's.
 #include "arrange/analyser.h"
+#include "core/ui/materials.h"
 #include "core/ui/flat.h"
 
 #include <algorithm>
@@ -134,7 +135,11 @@ class HeadBtn : public Button {
   float quiet = 0.8f;
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
+    Lit lit(this, c, x);
+    if (fOn) lit.lamp(b, x.th.accentFill);
+    lit.ready();
     if (fOn || hovered()) c->drawRRect(ui::cornered(b, 6), fillP(fOn ? SkColorSetARGB(64, 76, 141, 255) : white(.1f)));
+    if (fOn) lit.edge(b, ctlCorner(6), true);
     const SkColor ink = fOn ? 0xffbcd6ff : withAlpha(0xffdfe2ec, hovered() ? 1 : quiet);
     if (fIc) { drawIcon(c, *fIc, SkRect::MakeXYWH(b.centerX() - 7, b.centerY() - 7, 14, 14), ink); return; }
     SkFont f = x.text.inter(600, 10.5f);

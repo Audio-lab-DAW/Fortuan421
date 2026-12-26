@@ -860,6 +860,15 @@ void installRefs(AppCore& app, Reg& C) {
     static_cast<RefWin*>(openSheet(*ap, "refs", std::make_unique<RefWin>(*ap)))->begin();
   });
   C("ref.flip", "Flip between mix and reference", "Transport", "reference flip a/b compare", [ap] { refFlip(*ap); });
+  if (const frame::CommandDef* f = ap->frame().cmds.find("ref.flip")) {
+    frame::CommandDef d = *f;
+    d.acts = true;
+    d.shut = [ap] {  // without a reference it only shows their window: a second press closes that
+      song::Song* S = songOf(*ap);
+      return S && refList(*S).empty() && ap->ui().again(ap->ui().openedBy("ref.panel"));
+    };
+    ap->frame().cmds.add(std::move(d));
+  }
   C("ref.mode", "Next listening mode (stereo, mono, side, sub, small speaker)", "Transport", "mono side sub small speaker listen", [ap] {
     Run& r = run();
     r.mode = (r.mode + 1) % 5;
@@ -886,7 +895,7 @@ void installRefs(AppCore& app, Reg& C) {
   }, [ap] { return ap->arrangement() && ap->arrangement()->mapPanel()->refLine; });
   if (ui::ArrangeScreen* A = app.arrangement()) {
     A->mapPanel()->refAsk = [ap](ui::MapSpectrum::Ref& r) { return lineOf(*ap, r); };
-    lineMoved() = [M = A->mapPanel()] { if (ui::View::alive(M)) M->refChanged(); };  // a file may be ready after the window is gone
+    lineMoved() = [A] { if (ui::View::alive(A)) for (ui::ArrMapPanel* M : A->maps()) M->refChanged(); };  // a file may be ready after the window is gone
     A->mapPanel()->refChanged();
     A->refIsOn = [] { return run().act >= 0; };
     if (A->mixer()) A->mixer()->refName = [ap] { std::string n; return refName(*ap, n) ? n : std::string(); };  // the Master's key while it sounds

@@ -11,6 +11,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/places.h"
+#include "arrange/range_box.h"
 #include "arrange/sections.h"
 #include "arrange/silence.h"
 #include "arrange/swatches.h"
@@ -702,11 +703,12 @@ int main(int argc, char** argv) {
     A->edited(false);
     check(heard(*Q) == snap0, "one undo step");
     const SkPoint e = at(120, r0), e2 = at(128, r0);
-    down(e.x() - 2, e.y());
-    move(e.x() + 5, e.y());
-    move(e2.x(), e2.y());
-    up(e2.x(), e2.y());
-    check(eq(A->range.a, 104) && eq(A->range.b, 128) && heard(*Q) == snap0, "an edge only resizes the range");
+    const float band = tw.top() + A->rangeRect().top() + 7;  // the end of its blue band
+    down(e.x() - 2, band);
+    move(e.x() + 5, band);
+    move(e2.x(), band);
+    up(e2.x(), band);
+    check(eq(A->range.a, 104) && eq(A->range.b, 128) && heard(*Q) == snap0, "an end of its band only resizes the range " + std::to_string(A->range.a) + " " + std::to_string(A->range.b));
     app.frame().cmds.run("loop.sel");
     const SkPoint m = at(114, r0);
     down(m.x(), m.y(), 0, 1);
@@ -734,7 +736,8 @@ int main(int argc, char** argv) {
     check(heard(*Q).size() < snap0.size(), "Delete empties the range");
     Q->undo();
     check(A->rangeSel().pids.size() >= 1, "a track's automation goes with it");
-    // its lower edge: one more track
+    // its lower edge, without the handles: one more track
+    A->box()->setOn(false);
     const SkRect rr = A->rangeRect();
     const size_t rows = A->rangeRows().size();
     down(tw.left() + rr.centerX(), tw.top() + rr.bottom() - 2);

@@ -14,6 +14,7 @@
 #include "json.h"
 #include "scene.h"
 #include "song/arrange_time.h"
+#include "devices/catalog.h"
 #include "song/knobs.h"
 #include "song/section_mix.h"
 #include "song/song.h"
@@ -1577,6 +1578,12 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     return x + "]";
   };
   std::vector<std::string> listed;
+  std::string keys[2];  // the notes for the knobs that go in key: the song's key, or the chord lane's chords
+  auto keyNotes = [&](bool chords) -> const std::string& {
+    std::string& x = keys[chords];
+    if (x.empty()) x = fm::json::toText(fm::scene::Builder(value()).knobNotes(chords));
+    return x;
+  };
   std::string o = "[";
   for (const std::string& id : ids) {
     const bool part = std::binary_search(brought.begin(), brought.end(), id);
@@ -1637,6 +1644,17 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (pts.empty()) { o += ",\"b\":"; num(held ? *held : k.base()); }
     if (part) o += ",\"part\":1";
     if (!mods.empty()) o += ",\"mods\":[" + mods + "]" + (a.live ? ",\"w\":" + fm::json::toText(Value::str(id)) : "");
+    const bool keyed = k.def && mods.find("\"key\":") != std::string::npos;
+    if (keyed) {  // In key (engine/core/mod_graph.h InKey)
+      const bool hz = k.def->unit == "Hz";
+      const std::string notes = keyNotes(mods.find("\"key\":2") != std::string::npos);
+      o += ",\"ky\":{\"abs\":" + std::string(hz ? "1" : "0") + ",\"lo\":";
+      num(hz ? 69 + 12 * std::log2(k.def->lo / 440) : k.def->lo);
+      o += ",\"span\":";
+      num(keySpan(k));
+      if (k.def->unit == "st" || k.def->unit == "semi") o += ",\"whole\":1";
+      o += "," + notes.substr(1);
+    }
     if (mods.find("\"rt\":3") != std::string::npos || mods.find("\"pass\"") != std::string::npos) {  // they go by the song's parts
       o += ",\"sp\":[";
       const std::vector<double> sp = partSpans(pidTrack(id));
@@ -1646,9 +1664,11 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
       const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
       o += ",\"map\":[";
-      for (int j = 0; j < 65; ++j) {
+      const bool line = keyed && k.def->unit != "Hz";  // a note has to be met exactly: whole semitones have no table of rounded ones between them
+      const int last = line ? 1 : keyed ? 256 : 64;
+      for (int j = 0; j <= last; ++j) {
         if (j) o += ',';
-        const double v = k.real(j / 64.0) * g;
+        const double v = (line ? (j ? k.def->hi : k.def->lo) : k.real(j / double(last))) * g;
         o += sig7(v);
       }
       o += "]";

@@ -1,0 +1,31 @@
+#!/bin/bash
+# Only for the check in the virtual machine (start line "fortuan.check" or "fortuan.check=forgotten"): the report on the
+# serial port, and a computer that somebody forgot, at 6 seconds instead of 30 minutes.
+L=/usr/lib/fortuan-system
+out() { echo "$1" > /dev/ttyS0; }   # opened anew each time: the login prompt there hangs up on everybody else
+say() { out "CHECK $1 $2"; }
+# do the MacBook's drivers fit this kernel? Loading one shows it, also on a computer without that part.
+for m in /usr/lib/modules/$(uname -r)/updates/*.ko; do
+  [ -e "$m" ] || continue
+  n=$(basename "$m" .ko); modprobe "$n" && say "driver-$n" "$(modinfo -n "$n" | grep -q /updates/ && echo fits)"
+done
+if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
+  x() { runuser -u fortuan -- env DISPLAY=:0 "$@"; }
+  screen() { x xset q | sed -n 's/.*Monitor is \(.*\)/\1/p'; }
+  until [ -s /run/user/1000/standin.json ] && pgrep -x fortuan-awake > /dev/null; do sleep 1; done
+  modprobe test_power; P=/sys/module/test_power/parameters
+  battery() { echo "$1" > $P/battery_capacity; echo "$2" > $P/battery_status; }
+  modprobe snd-virmidi midi_devs=1; sleep 6
+  x xset dpms 0 0 6
+  battery 3 discharging; sleep 25; say playing-battery-empty "$(screen)"      # the tone plays: nothing may happen
+  battery 80 charging; pkill -USR1 -x fortuan-standin; sleep 25; say nothing-in-use "$(screen)"
+  m=$(ls /dev/snd/midiC*D0 | head -1); printf '\x90\x3c\x40' > "$m"; sleep 2; say after-a-note "$(screen)"
+  sleep 25; say dark-again "$(screen)"
+  battery 3 discharging; sleep 40; say still-running "$(screen)"              # must not come this far
+  exit
+fi
+while :; do
+  out "REPORT $($L/report now)"
+  journalctl -q -u fortuan-session -o cat --cursor-file=/run/fortuan/check.cursor 2>/dev/null | while IFS= read -r l; do out "LOG $l"; done
+  sleep 2
+done

@@ -367,6 +367,7 @@ void Song::setLiveWhen(const std::string& when) {
   if (!lv.isObj()) lv = fm::emptyObj();
   restate(with(value(), "lv", with(lv, "when", Str(when))));
   fViewDirty = true;
+  ++otherEdits;
 }
 
 // ------------------------------------------------------------------------------------------------ scenes, Live pages and docked loops

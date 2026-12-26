@@ -10,7 +10,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Start Screen… (Ctrl+N) `file.start`
 - Open… (Ctrl+O) `file.open`
 - Open a Backup… `project.openBackup`
-- Bring Back an Unsaved Song… `project.openAutosave`
+- Unsaved Songs… `project.openAutosave`
 - Close Song (Ctrl+W) `project.close`
 
 - Save (Ctrl+S) `project.save`
@@ -161,6 +161,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Throat `inst.thrt.add`
   - Canvas `inst.canvs.add`
   - Carousel `inst.carou.add`
+  - Rosetta `inst.meldo.add`
   - Topograph `inst.topo.add`
 - Track Presets… `track.presets`
 
@@ -534,11 +535,11 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Help
 
+- Tutorials… `help.lessons`
+- Look Around `help.tour`
+- Point at Things (F1) `help.tutorial`
 - Tips… `help.tips`
-- Lessons… `help.lessons`
 - Learn the Push… `push.learn`
-- Guided Tour `help.tour`
-- Tutorial Mode (F1) `help.tutorial`
 - Assistant `help.assistant`
 
 - Key Sheet (Every Shortcut at a Glance) (Shift+/) `help.keySheet`

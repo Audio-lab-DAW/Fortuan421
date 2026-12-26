@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
       check(s.save(file, err), name + ": the song is saved " + err);
     }
     const bool ok = app->openSong(file);
-    while (ok && app->tabCount() > 1 && app->closeTab(app->tab() ? 0 : 1)) {}
+    while (ok && app->tabCount() > 1 && app->closeTab(app->tab() ? 0 : 1, AppCore::Close::Keep)) {}
     check(ok, name + ": opens");
     app->showArrangement(true);
     app->showDevices(true);

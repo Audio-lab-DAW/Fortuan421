@@ -6,6 +6,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/map_panel.h"
 #include "arrange/song_overview.h"
 #include "core/ui/anim.h"
 #include "include/core/SkPath.h"
@@ -147,6 +148,8 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
 // and the playhead. Inside the box's height the two share the room at a border; above and below it the other one has all of
 // its zone. What has the pointer keeps it until kHoldOn past the border. Alt takes the other one where both are in reach.
 ArrOverview::Held ArrOverview::beside(SkPoint p) const {
+  const MapPane* o = map ? map->pane('O') : nullptr;
+  if (!o || map->column() || !o->split || o->split->hidden()) return Held::None;  // no line at its right end: the Map stands upright, or the song is last
   const SkRect b = viewBox();
   const float more = fHeld == Held::Side ? kHoldOn : 0;
   if (b.right() <= bounds().width() + 1 - kLineZone || std::fabs(p.x() - b.right()) > kSideReach) return Held::None;  // (the picture ends 1 point before its pane)

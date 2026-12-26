@@ -121,6 +121,7 @@ bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std:
 bool sheetHeld();  // a stroke is under way: the song gets it as one step, however long the hand rests in it
 sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 40 Hz to 16 kHz bottom to top (Emit's; inst_pics3.cpp); null: no such sound
 void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
+void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);
@@ -132,7 +133,7 @@ void setPicView(const std::string& deviceId, const StackView& v);
 bool psyRollPicked(DeviceState& s, const std::string& key);
 // Pitch Correction: Own notes was switched on ("c:cus") with nothing picked yet: it starts from the notes of Key and Scale. true: they changed
 bool ownNotesPicked(const DeviceDef& d, DeviceState& s, const std::string& key);
-constexpr int kBallisticSources = 21, kBallisticTargets = 23;  // with none at 0; the numbers are the engine's (instruments/venom.cpp)
+constexpr int kBallisticSources = 22, kBallisticTargets = 26;  // with none at 0; the numbers are the engine's (instruments/venom.cpp)
 const char* ballisticSource(int i);  // the names in Ballistic's matrix
 const char* ballisticTarget(int i);
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture

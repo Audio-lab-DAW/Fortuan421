@@ -11,6 +11,7 @@
 //   "key=" = a one-line slider (name, bar and number in 18 pt): a column's sliders stand under each other in one stack.
 //   "a ^ b" = a pair of times (attack and release): the two dials stand either side of the small curve they shape.
 //   "a [] b" = a pair of cuts (low cut and high cut): the band they leave stands between, the second dial fills from its far end.
+//   In a row that begins with a choice it stands in that row, a line of a table: "c:from c:to amount=".
 //   For secondary settings where a stack fills a column that dials would leave half empty (Ilja, 23 Dec 2026: dials may
 //   become sliders where that fits better). It does all a dial does (DevicePanel::wireSlider).
 //   or switch; "c:@tools" = the row of small buttons that change the whole picture (InstPic::tools). A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.

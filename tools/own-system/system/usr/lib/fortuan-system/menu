@@ -1,0 +1,28 @@
+#!/bin/bash
+# The power button, and what stands there when Fortuan was closed: switch off, restart, Wi-Fi.
+exec 9> "$XDG_RUNTIME_DIR/fortuan-menu.lock"; flock -n 9 || exit 0
+why=${1:-button}
+export GSK_RENDERER=cairo   # drawn without the graphics card: quick to come up, and it works when graphics are the trouble
+back="Go on"; text="What would you like to do?"
+[ "$why" = ended ] && { back="Open Fortuan"; text="Fortuan is closed."; }
+[ "$why" = broken ] && { back="Try again"; text="Fortuan closed by itself three times in a row.\nYour songs are safe. Restarting may help."; }
+wifi() {
+  local list ssid pass out
+  list=$(nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null | sed 's/\\:/:/g' | awk 'length && !seen[$0]++')
+  [ -n "$list" ] || { zenity --info --title=Wi-Fi --text="No network found."; return; }
+  ssid=$(echo "$list" | zenity --list --title=Wi-Fi --text="Choose your network" --column=Network --height=500 --width=500) || return
+  [ -n "$ssid" ] || return
+  if out=$(nmcli connection up id "$ssid" 2>&1); then zenity --info --title=Wi-Fi --text="Connected."; return; fi
+  pass=$(zenity --password --title="Password of $ssid") || return
+  if out=$(nmcli device wifi connect "$ssid" ${pass:+password "$pass"} 2>&1); then zenity --info --no-markup --title=Wi-Fi --text="Connected."
+  else zenity --error --no-markup --title=Wi-Fi --text="No connection. $out"; fi
+}
+while :; do
+  pick=$(zenity --question --switch --title=Fortuan --text="$text" --extra-button="Switch off" --extra-button="Restart" --extra-button="Wi-Fi" --extra-button="$back")
+  case "$pick" in
+    "Switch off") systemctl poweroff; exit 0 ;;
+    Restart) systemctl reboot; exit 0 ;;
+    Wi-Fi) wifi ;;
+    *) exit 0 ;;
+  esac
+done

@@ -94,6 +94,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   // so the children stand from right to left
   body->row().grow();
   YGNodeStyleSetFlexDirection(body->node(), YGFlexDirectionRowReverse);
+  fMapSlot[1] = body->add<View>();  // a Map right of the tracks, outermost
   analysers.right = body->add<View>();
   View* docked = body;  // the docked analysers stand beside all of it
   View* col = docked->add<View>();
@@ -155,7 +156,10 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fLiveSpacer->setHidden(true);
   fHeaders = layered(left)->add<ArrHeaders>(this);
   fHeaders->grow();
+  fHeaders->setGlass("tracks", true);
   analysers.left = docked->add<View>();
+  fMapSlot[0] = docked->add<View>();  // a Map left of the tracks, right of the Browser
+  for (View* v : fMapSlot) { v->shrink(0); YGNodeStyleSetMaxWidthPercent(v->node(), 60); }
   fSideV = docked->add<SideRoom>();  // the Browser, left of all of it (sideRoom)
   fSideV->shrink(0).width(0).setHidden(true);
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
@@ -349,7 +353,7 @@ void ArrangeScreen::selectTrack(int t) {
   if (autoZoom && rows) updateRows();
   syncLiveTracks();
   fHeaders->invalidate();
-  fOverview->invalidate();  // the selected track stands out in it
+  for (ArrOverview* o : fOverviews) o->invalidate();  // the selected track stands out in it
   if (!fMixer->hidden()) fMixer->valuesChanged();  // the selected channel's frame
   if (onSelTrack) onSelTrack(t);
   captureChanged();
@@ -875,8 +879,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
   }
   songChanged(!now);
   fMixer->songChanged();
-  fOverview->songOpened();
-  if (fMap) fMap->songChanged();
+  for (ArrOverview* o : fOverviews) o->songOpened();
+  for (ArrMapPanel* m : fMaps) m->songChanged();
   loud.reset();
   fOrbit->beat(0, fSong.get());
   analysers.songChanged();
@@ -933,8 +937,8 @@ void ArrangeScreen::songChanged(bool reload) {
   if (fMixHeld == "ms") fMixHeld.clear();
   fMixPush = false;
   measureTones();
-  fOverview->drop();
-  if (fMap) fMap->songEdited();
+  for (ArrOverview* o : fOverviews) o->drop();
+  for (ArrMapPanel* m : fMaps) m->songEdited();
   fPartPlay.refresh();
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not
   fClipsV->refresh();
@@ -1061,7 +1065,7 @@ void ArrangeScreen::viewChanged() {
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
-  fOverview->invalidate();
+  for (ArrOverview* o : fOverviews) o->invalidate();
   fHeaders->placeMeters();
   if (fPiano) fPiano->syncFromArrange();
   if (fAudioBar) fAudioBar->place();
@@ -1129,7 +1133,10 @@ ArrangeScreen::ZoomBy ArrangeScreen::zoomBy(const ScrollEvent& e) const {
   // a Windows touchpad sends a pinch as Ctrl + wheel, so with the height key held both are down
   return wheel.zoom && wheel.height && m == (wheel.zoom | wheel.height) ? ZoomBy::Height : ZoomBy::None;
 }
-bool ArrangeScreen::zooming() const { return fTimeline->wheelZooms() || fOverview->gliding() || fPicMove.on; }
+bool ArrangeScreen::zooming() const {
+  for (const ArrOverview* o : fOverviews) if (o->gliding()) return true;
+  return fTimeline->wheelZooms() || fPicMove.on;
+}
 
 void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   if (!(f > 0)) return;
@@ -1334,7 +1341,7 @@ void ArrangeScreen::locate(double b) {
     phKick();
   }
   if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd) autoEd->playheadTo(fBeat);
   if (!playing()) { mixFollows(); sendSectionMix(); }
   wake();
@@ -1420,7 +1427,7 @@ void ArrangeScreen::toggleLoop() {
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();
-  fOverview->invalidate();
+  for (ArrOverview* o : fOverviews) o->invalidate();
 }
 void ArrangeScreen::loopTo(bool on, double a, double b) {
   if (!fSong || !(b > a) || fSong->liveOn) return;
@@ -1432,7 +1439,7 @@ void ArrangeScreen::loopTo(bool on, double a, double b) {
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();
-  fOverview->invalidate();
+  for (ArrOverview* o : fOverviews) o->invalidate();
 }
 void ArrangeScreen::loopShown() {
   hRestoreLoop();
@@ -1440,7 +1447,7 @@ void ArrangeScreen::loopShown() {
   double a, b;
   if (loopNow(on, a, b)) fLoopBtn->setOn(on);
   fRuler->invalidate();
-  fOverview->invalidate();
+  for (ArrOverview* o : fOverviews) o->invalidate();
   fTimeline->invalidate();
   if (fPiano) fPiano->loopChanged();
 }
@@ -1589,8 +1596,7 @@ void ArrangeScreen::setOvers(std::map<std::string, std::vector<double>> o) {
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool onBeat = !window() || window()->beat(now);  // levels and numbers change with everything else that moves
-  stepMapPeek(now);
-  stepMapSlide(now);
+  for (auto& d : fDocks) { stepMapPeek(*d, now); stepMapSlide(*d, now); }
   stepShelf(now);
   const bool sliding = stepLiveScreen(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
@@ -1622,7 +1628,7 @@ bool ArrangeScreen::tick(double now) {
       fTimeline->playheadTo(b);
       fRuler->playheadTo(b);
       sectionRow->playheadTo(b);
-      fOverview->playheadTo(b);
+      overviewsTo(b);
       fSongOv->playheadTo(b);
       if (fPartPlay.on()) { fLiveRow->beatTo(b); fTimeline->heldTo(); }
       if (stageWin) stageWin->beatTo(b);
@@ -1630,7 +1636,7 @@ bool ArrangeScreen::tick(double now) {
     fPiano->playheadTo(b);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
     // only move the playhead
-    const bool numbers = !pl || (now - fLastMeterT >= 1 / 30.0 && onBeat);
+    const bool numbers = !pl || (now - fLastMeterT >= MeterView::gapNow() && onBeat);
     if (numbers) {
       fClock->playing(pl);
       fClock->set(b, fSong.get());
@@ -1668,7 +1674,9 @@ bool ArrangeScreen::tick(double now) {
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && !fWasPlaying) { fStayX = std::clamp(x, w * 0.1f, w * 0.9f); fFollowHeld = false; }
-    const bool waiting = alone || fFollowHeld || !fSongOv->hidden() || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
+    bool waiting = false;  // for a hand in a Map, or one of these
+    for (const ArrOverview* o : fOverviews) waiting = waiting || o->holding();
+    waiting = waiting || alone || fFollowHeld || !fSongOv->hidden() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
     if (pl && follow && !only && !fSong->liveOn && !waiting && w > 0) {
       double want = fV.x0;
       if (followMode == "center") want = b - w * 0.5 / fV.ppb;
@@ -1692,17 +1700,44 @@ bool ArrangeScreen::tick(double now) {
   if (fTone && fTone->done) takeTones();
   if (fWarpDone->exchange(0) > 0) reloadEngine();  // a warp render finished: the clip plays from it
   // meters: what the engine measured (30 a second is enough for the eye)
-  if (fSong && now - fLastMeterT >= 1 / 30.0 && onBeat) {
+  // (After Stop 60 times a second: the fall of the levels is then all that moves. Everything that falls here goes by the
+  // time that passed, not by the number of looks. gapNow is a little under the 30th or 60th of a second: with exactly that,
+  // the second frame of a 60 Hz display often came a hair too early and the levels moved 20 times a second, not 30.)
+  MeterView::settling = !pl && now >= fHeardT && now - fHeardT < 2.5;  // only while a sound ends: what stands keeps its own rate
+  if (fSong && now - fLastMeterT >= MeterView::gapNow() && onBeat) {
+    const float k = (float)std::pow(0.6, 30 * std::clamp(now - fLastMeterT, 0.0, 0.1));
     fLastMeterT = now;
     syncLiveTracks();
     std::vector<std::pair<std::string, song::Meter>> m;
     bool changed = false;
-    if (fEngine->meters(m)) {
+    const bool lines = fEngine->meters(m);
+    if (pl) fHeardT = now;
+    for (auto& [id, v] : m) if (v.l > 1e-4f || v.r > 1e-4f) fHeardT = now;
+    // A standing song that has been silent for two seconds: its lines come four times a second and say nothing. They used
+    // to push the scrolling pictures on by a column each time, a crawl that never ended.
+    const bool rests = !pl && (now - fHeardT > 2 || now < fHeardT);
+    if (lines) fLinesT = now;
+    if (lines && !rests) {
+      if (!pl) {  // the sound was cut or rings out: a level sinks to what is heard, it does not drop there
+        auto sink = [k](song::Meter& v, const song::Meter& was) {
+          v.l = std::max(v.l, was.l * k < 0.002f ? 0 : was.l * k);
+          v.r = std::max(v.r, was.r * k < 0.002f ? 0 : was.r * k);
+        };
+        for (auto& [id, v] : m) {
+          if (id == "@master") sink(v, fMasterNow);
+          else if (auto it = fTrackIndex.find(id); it != fTrackIndex.end() && it->second < fMeters.size()) sink(v, fMeters[it->second]);
+        }
+      }
       for (auto& e : fMeters) e = {};
       for (auto& [id, v] : m) { auto it = fTrackIndex.find(id); if (it != fTrackIndex.end()) fMeters[it->second] = v; }
       for (auto& [id, v] : m)
         if (id == "@master") {  // task WLP2: the Master row's level and its loudness map
-          if (fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
+          std::vector<std::string> watched;  // the tracks the Maps' spectra draw: the engine sends the sound of three
+          for (ArrMapPanel* k : fMaps) {     // task WLP: the Maps' pictures and levels
+            k->master(v);
+            for (auto& t : k->watching()) if (watched.size() < 3 && std::find(watched.begin(), watched.end(), t) == watched.end()) watched.push_back(t);
+          }
+          if (fEngine->watching != watched) fEngine->watch(watched);
           fMasterNow = v;
           masterLv = std::max(v.l, v.r);
           masterMeter(v.l, v.r);
@@ -1710,7 +1745,7 @@ bool ArrangeScreen::tick(double now) {
           if (pl) {
             const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
             if (fSongOv->isOpen()) fSongOv->heard(a, b);
-            if (b >= a) fOverview->heard(a, b);
+            if (b >= a) for (ArrOverview* o : fOverviews) o->heard(a, b);
             if (b >= a) {
               const float k = float(fV.ppb / MasterMap::kPerBeat), my = masterTop() - fV.y0 + kAddH;
               fTimeline->invalidate(SkRect::MakeLTRB(float(a * k - fV.x0 * fV.ppb) - 2, my, float((b + 1) * k - fV.x0 * fV.ppb) + 2, my + fV.masterH - kAddH));
@@ -1721,23 +1756,24 @@ bool ArrangeScreen::tick(double now) {
         }
       if (!fMixer->hidden()) fMixer->metersIn(m);
       changed = true;
-    } else if (!pl) {  // fall to zero after a stop
+    } else if (!pl && (rests || now - fLinesT > 0.1)) {  // no lines (a frame between two of them is no silence): fall to zero
       masterMeter(0, 0);
-      fMasterNow.l = fMasterNow.l < 0.003f ? 0 : fMasterNow.l * 0.6f;
-      fMasterNow.r = fMasterNow.r < 0.003f ? 0 : fMasterNow.r * 0.6f;
-      for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
+      fMasterNow.l = fMasterNow.l < 0.003f ? 0 : fMasterNow.l * k;
+      fMasterNow.r = fMasterNow.r < 0.003f ? 0 : fMasterNow.r * k;
+      for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= k; e.r *= k; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
-    const bool redTail = takeReductions(now, pl);
+    const bool redTail = takeReductions(now, pl, k);
     // task WLP: the meter lines carry frames (scopes) while the Mixer or the Map's pictures show them
     // (task MWV: also while keys, a device or a preview sound in a standing song: the Map draws that too; never when silent)
     bool sounds = pl || fSoundAsked || now < fListenUntil;
     for (auto& e : fMeters) if (e.l > 0.001f || e.r > 0.001f) sounds = true;
-    const bool wantScopes = !fMixer->hidden() || (sounds && fMap && fMap->wantsScopes());
+    bool wantScopes = !fMixer->hidden();
+    for (const ArrMapPanel* k : fMaps) wantScopes = wantScopes || (sounds && k->wantsScopes());
     if (fEngine->scopesOn != wantScopes) fEngine->scopes(wantScopes);
-    if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
+    if (!pl && !fMixer->hidden() && fMixer->metersIdle(changed && lines && !rests ? 1 : k)) fMixerTail = true; else if (!pl) fMixerTail = false;
     {
       const song::Meter* mm = nullptr;
-      if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
+      if (lines) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
       // a frame that brings no levels leaves them where they are; only a stop lets them end
       if (changed || !pl) static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l, fMasterNow.r);
@@ -1750,7 +1786,7 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
     if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
     else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
-    if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
+    if (onMeters) onMeters(fBeat, pl, lines && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   const bool hands = (!fPartTurns.empty() || !fKnobTurns.empty()) && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
@@ -1759,16 +1795,18 @@ bool ArrangeScreen::tick(double now) {
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
-  if (sliding || pl || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
+  // the scrolling pictures get every line until the engine has been silent for two seconds, not a handful at each wake
+  const bool endsNow = !pl && now - fHeardT < 2 && now - fLinesT < 0.1;
+  if (sliding || pl || endsNow || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
-    if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); fOverview->drop(); fOverview->invalidate(); }
+    if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); redrawOverviews(); }
     else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
     fMapJob.reset();
     mapRendering = false;
     fTimeline->invalidate();
   }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
-  if (fPeek.slide) return true;   // the Map slides in: a sixth of a second
+  for (auto& d : fDocks) if (d->slide) return true;   // a Map slides in: a sixth of a second
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
@@ -1803,7 +1841,7 @@ void ArrangeScreen::signWatch() {
   fEngine->watchReductions(std::move(w));
 }
 
-bool ArrangeScreen::takeReductions(double now, bool pl) {
+bool ArrangeScreen::takeReductions(double now, bool pl, float k) {
   signWatch();
   std::unordered_map<std::string, float> in;
   fEngine->reductions(in);
@@ -1811,7 +1849,7 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
   bool tail = false;
   for (auto& [id, d] : fRed) {
     if (d <= 0 || (pl && now - fRedAt[id] < 0.25)) continue;  // no report for a while (stopped, asleep): it falls back
-    d = d * 0.6f < 0.1f ? 0 : d * 0.6f;
+    d = d * k < 0.1f ? 0 : d * k;
     tail = true;
   }
   std::unordered_map<std::string, song::Engine::Live> live;
@@ -1823,10 +1861,10 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
   }
   for (auto& [id, a] : fSign) {
     if (a <= 0 || (pl && now - fSignAt[id] < 0.25)) continue;  // the same fall as the bars beside the levels
-    a = a * 0.6f < 0.02f ? 0 : a * 0.6f;
+    a = a * k < 0.02f ? 0 : a * k;
     if (auto m = fEqMoves.find(id); m != fEqMoves.end()) {  // a Pro EQ's bands go back to where they stand
       bool any = false;
-      for (float& v : m->second) { v = std::fabs(v * 0.6f) < 0.1f ? 0 : v * 0.6f; any |= v != 0; }
+      for (float& v : m->second) { v = std::fabs(v * k) < 0.1f ? 0 : v * k; any |= v != 0; }
       if (!any) fEqMoves.erase(m);
     }
     tail = true;
@@ -1853,7 +1891,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Delete:
     case Key::Backspace: deletePress(); return true;
     case Key::Escape:
-      if (fPeek.home) { dockMap(false); fPeek.armed = false; return true; }
+      for (auto& d : fDocks) if (d->home) { dockMap(*d, false); d->armed = false; return true; }
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
       if (autoEd) { autoEd->finish(true); return true; }
@@ -2196,7 +2234,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const ArrView& v = fS->fV;
   SkRect b = area();
-  if (const SkRect q = c->getLocalClipBounds(); q.left() < 0 || q.right() > bounds().width()) {  // a level or a button of a track changed: nothing to paint under it
+  if (const SkRect q = c->getLocalClipBounds(); !window()->paintingAside() && (q.left() < 0 || q.right() > bounds().width())) {  // a level or a button of a track changed: nothing to paint under it
     const SkRect w = winRect();
     const float s = winScale();
     if (fS->fHeaders->hides(SkRect::MakeXYWH(w.left() + q.left() * s, w.top() + q.top() * s, q.width() * s, q.height() * s))) return;

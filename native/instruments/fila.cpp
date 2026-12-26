@@ -135,7 +135,7 @@ struct Sym {
 };
 struct Voice {
     bool on = false, held = false; int note = 60; long long born = 0;
-    double vel = 1, f0 = 261.6, fGo = 261.6, fNow = 261.6;
+    KeyPath kp{}; double vel = 1, f0 = 261.6, fGo = 261.6, fNow = 261.6;
     int fade = 0, fadeN = 1;
     // string design
     int Dint = 100, nb = 50, nn = 50, Dl = 1, Dr = 1, M = 0; double c = 0, g = 0, eta = 0, a = 0;
@@ -410,10 +410,12 @@ private:
         update();
         if (eff_ && !v_[0].on) { start(v_[0], knote_, 1, -1); }
         pm_ = pitchMod(sr_ / kBlk);
+        const KeyGlide* kg = keyGlide();
         const double gk = glideMs_ > 0 ? 1 - std::exp(-kBlk / (glideMs_ * 1e-3 * sr_ / 3)) : 1;
         for (Voice& v : v_) if (v.on) {
             bool rt = pm_ != pmUsed_;
-            if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
+            if (kg && v.fNow != v.fGo) { kg->goHz(v.kp, v.fNow, v.fGo, gk, keySoft(kBlk / sr_)); rt = true; }
+            else if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
             if (rt) design(v);
             v.blkPeak *= v.pkDec;   // a peak that falls 20 dB per loop period (pulses leave gaps between them)
         }

@@ -16,6 +16,7 @@
 #include "include/core/SkPath.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/piano_roll.h"
+#include "song/pad_slide.h"
 
 namespace fn::ui {
 
@@ -41,8 +42,18 @@ std::vector<MenuItem> PianoRoll::viewItems() {
     }
     return r;
   };
-  return {headline("The lane shows"), row({{4, "Flags"}, {5, "Ribbon"}, {6, "Dots"}, {0, "Bars"}, {1, "Lines"}, {2, "Stems"}, {3, "Heat"}}, &velView),
-          headline("Notes show velocity"), row({{0, "Plain"}, {1, "Brightness"}, {2, "Level line"}, {3, "Heat colour"}}, &noteView)};
+  std::vector<MenuItem> out;
+  song::Song* S = fS->song();
+  if (int t = -1, ci = -1; laneKey == "pt" && S && S->findClip(clipId, t, ci)) {  // which dial the slide moves
+    if (MenuItem m = song::padSlideItem(S->value().get("tracks").at((size_t)t), [this, id = S->tracks[(size_t)t].id](const fm::Value& v) {
+          song::Song* S = fS->song();
+          if (const int t = S ? S->trackIndex(id) : -1; t >= 0 && S->setTrackDevices(t, "slide", v, false)) fS->edited(true);
+        }); !m.label.empty()) out.push_back(std::move(m));
+    else out.push_back(headline("This instrument has no slide on the pads"));
+  }
+  for (MenuItem& m : std::vector<MenuItem>{headline("The lane shows"), row({{4, "Flags"}, {5, "Ribbon"}, {6, "Dots"}, {0, "Bars"}, {1, "Lines"}, {2, "Stems"}, {3, "Heat"}}, &velView),
+          headline("Notes show velocity"), row({{0, "Plain"}, {1, "Brightness"}, {2, "Level line"}, {3, "Heat colour"}}, &noteView)}) out.push_back(std::move(m));
+  return out;
 }
 
 void PianoRoll::viewMenu(SkPoint at) { openMenu(*window(), viewItems(), at); }

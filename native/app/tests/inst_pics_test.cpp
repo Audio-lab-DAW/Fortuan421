@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
     settle(0.2);
     auto openSong = [&](const std::string& f) {  // and closes the song before it: the app keeps seven open
       const bool ok = app->openSong(f);
-      while (ok && app->tabCount() > 1 && app->closeTab(app->tab() ? 0 : 1)) {}
+      while (ok && app->tabCount() > 1 && app->closeTab(app->tab() ? 0 : 1, AppCore::Close::Keep)) {}
       return ok;
     };
     int drags = 0, picks = 0;

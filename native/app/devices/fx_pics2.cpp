@@ -40,10 +40,12 @@
 
 #include "devices/inst_pics_kit.h"
 #include "devices/live_kit.h"
+#include "devices/pass_mix.h"
 #include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
 
 #define al fn_pic_al  // the engine's own curves, under the app's own names (see inst_sound.cpp)
+#include "../../engine/core/plate_tones.h"
 #include "../../engine/core/sat_curves.h"
 #include "../../engine/core/tape_read.h"
 #undef al
@@ -58,7 +60,8 @@ namespace {
 struct FiltBox {
   float L, R, T, B;
   double f, fLo, fHi, q, sweep = 0;
-  std::string qk, kind = "lp";
+  std::string qk, kind = "lp", own;  // own: a model of 25 Dec 2026 (engine/core/filter_models.h)
+  double ty = 0, dirt = 0, skin = 0;
   ParamDef qp;
   bool steep = false, hasQ = false;
   FiltBox(const DeviceDef& d, const V& v, SkSize z) {
@@ -73,27 +76,52 @@ struct FiltBox {
       kind = t.rfind("lp", 0) == 0 ? "lp" : t.rfind("hp", 0) == 0 ? "hp" : t == "formant" ? "bp" : t;
       steep = t == "lp24" || t == "hp24";
       sweep = v("lamt", 0);
+      if (t == "dial") own = t;
     } else if (d.type == "filter2") {
       const std::string m = v.text("model", "ladder");
       kind = m == "comb" || m == "formant" ? "bp" : v.text("mode", "lp");
       steep = m == "ladder" || m == "diode" || m == "svf24";
+      if (m == "dial" || m == "crunch" || m == "switched" || m == "ring") { own = m; kind = m == "ring" ? "bp" : "lp"; }
     }
+    ty = clampd(v("ty", 0) / 100, 0, 1); dirt = clampd(v("dirt", 50) / 100, 0, 1); skin = clampd(v("mat", 0) / 100, 0, 1);
+    if (!own.empty() && qp.unit == "%") q = .7071 * std::exp(raw / 100 * 2.4);
   }
   float x(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); }
   double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
   float y(double db) const { return T + (B - T) * (float)((24 - clampd(db, -60, 24)) / 66); }  // under -42 dB it leaves the picture
+  // what a broken filter does to its curve: Crunch tears it above the cutoff, Switched holds it in steps (as wide as its clock is slow)
+  double rough(int i) const {
+    if (own == "crunch") return dirt * 7 * std::sin(i * 2.1 + std::sin(i * .7) * 3) * clampd((20 * std::pow(1000., i / 160.) / f - .25) * 1.4, 0, 1);
+    if (own != "switched") return 0;
+    const int n = 2 + (int)std::round(dirt * 7);
+    return db(20 * std::pow(1000., i / n * n / 160.)) - db(20 * std::pow(1000., i / 160.));
+  }
   double db(double hz) const {
     const double w = hz / f, w2 = w * w, den = std::sqrt((1 - w2) * (1 - w2) + w2 / (q * q));
     double m = 1;
-    if (kind == "hp") m = w2 / den * (steep ? w2 / std::sqrt(1 + w2 * w2) : 1);
+    if (own == "dial") m = passMix((float)ty).gain((float)w, (float)q);
+    else if (kind == "hp") m = w2 / den * (steep ? w2 / std::sqrt(1 + w2 * w2) : 1);
     else if (kind == "bp") m = (w / q) / den;
     else if (kind == "notch") m = std::fabs(1 - w2) / den;
     else if (kind == "peak") m = 1 + std::min(4., q) * (w / q) / den;
     else m = 1 / den * (steep ? 1 / std::sqrt(1 + w2 * w2) : 1);
     return 20 * std::log10(std::max(1e-4, m));
   }
-  float dotY() const { return std::clamp(y(db(f)), T + 5, B - 5); }
+  // Ring in key: tone i of its plate or skin, and how high its line stands
+  double tone(int i) const { return f * std::pow(fn_pic_al::plate::ratios(false)[i], 1 - skin) * std::pow(fn_pic_al::plate::ratios(true)[i], skin); }
+  float toneY(int i) const { return B - (B - T) * (float)((.35 + .65 * std::fabs(std::sin(1.9 + i * 2.399963))) * std::pow(tone(i) / f, -.3 - .4 * skin)); }
+  float dotY() const { return own == "ring" ? toneY(0) : std::clamp(y(db(f)), T + 5, B - 5); }
 };
+
+// the lines of Ring in key; `lit`: how brightly each one rings now, on the note it really stands on (null: the still picture)
+void ringLines(SkCanvas* c, const FiltBox& F, SkColor col, const double* lit = nullptr, const float* notes = nullptr) {
+  for (int i = 0; i < 32; ++i) {
+    const double hz = notes ? 440 * std::pow(2., (notes[i] - 69) / 12) : F.tone(i);
+    if (hz > 20000 || hz < 20) continue;
+    vline(c, F.x(hz), F.toneY(i), F.B, stroke(withAlpha(col, lit ? .35f : .55f), 1.2f));
+    if (lit && lit[i] > .02) vline(c, F.x(hz), F.toneY(i), F.B, stroke(white((float)(.9 * lit[i])), 1.8f));
+  }
+}
 
 void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
@@ -105,6 +133,13 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   hline(c, F.y(0), F.L, F.R, stroke(white(.12f), 1, true, 2, 3));
   hline(c, F.B, F.L, F.R, stroke(white(.12f), 1));
+  if (F.own == "ring") {
+    if (!a.under) ringLines(c, F, col);
+    vline(c, F.x(F.f), F.dotY(), F.B, stroke(col, 2));
+    const float w = text(c, a, F.skin < .01 ? "Plate" : F.skin > .99 ? "Skin" : "Plate and skin", F.L, 13, col, 9.5f, 0, true);
+    text(c, a, "from " + hzText(F.f), F.L + w + 6, 13, white(.5f), 9);
+    return;
+  }
   if (F.sweep > .5) {  // how far the LFO carries the cutoff: up to four octaves each way (dev_filt.h: 4800 cents)
     const double oct = F.sweep / 100 * 4;
     c->drawRRect(cornered(SkRect::MakeLTRB(F.x(F.f / std::pow(2., oct)), F.B - 4, F.x(F.f * std::pow(2., oct)), F.B - 1), 1.5f), fill(withAlpha(kSoft, .55f)));
@@ -112,7 +147,8 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   SkPathBuilder p;
   for (int i = 0; i <= 160; ++i) {
     const double hz = 20 * std::pow(1000., i / 160.);
-    const float X = F.x(hz), Y = F.y(F.db(hz));
+    const float X = F.x(hz), Y = F.y(F.db(hz) + F.rough(i));
+    if (i && F.own == "switched") p.lineTo(X, F.y(F.db(20 * std::pow(1000., (i - 1) / 160.)) + F.rough(i - 1)));  // it holds, then steps
     if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
   }
   c->save();
@@ -120,8 +156,25 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   area(c, p, F.L, F.R, F.B, down(F.T, F.B, withAlpha(col, .32f), withAlpha(col, .03f)), stroke(col, 2));
   c->restore();
   vline(c, F.x(F.f), F.dotY(), F.B, stroke(withAlpha(col, .4f), 1, true, 3, 3));
-  text(c, a, "Passes", F.L, 13, col, 9.5f, 0, true);
-  text(c, a, hzText(F.f), F.L + 44, 13, white(.5f), 9);
+  const ParamDef* t = F.own == "dial" ? a.d.param("ty") : nullptr;
+  const float w = text(c, a, t ? t->format(F.ty * 100) : F.own == "crunch" ? "Crunches" : F.own == "switched" ? "Steps" : "Passes", F.L, 13, col, 9.5f, 0, true);
+  text(c, a, hzText(F.f), F.L + std::max(44.f, w + 6), 13, white(.5f), 9);
+}
+
+// Ring in key while it rings: every tone as bright as it sounds
+bool ringTold(const std::vector<float>& r) {
+  if (r.size() < 64) return false;
+  for (size_t i = 32; i < 64; ++i) if (r[i] > kQuiet) return true;
+  return false;
+}
+void ringMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const FiltBox F(a.d, V{a.d, a.s}, z);
+  const auto& r = a.heard->report;
+  if (r.size() < 64 || F.own != "ring") return;
+  std::vector<Drop> x(32);
+  for (size_t i = 0; i < 32; ++i) x[i] = {clampd((dbOf(r[32 + i]) + 54) / 44, 0, 1), 3};
+  const auto& q = falling(a, x);
+  ringLines(c, F, a.col, q.data(), r.data());
 }
 
 void filtHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -137,6 +190,14 @@ void filtHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                        s.v["freq"] = clampd(F.hz(p.x()), F.fLo, F.fHi);
                        if (F.hasQ) s.v[qk] = clampd(F.qp.fromNorm(clampd(F.qp.toNorm(raw) - by.y() / (F.B - F.T) * 1.3, 0, 1)), F.qp.lo, F.qp.hi);
                      }));
+  if (F.own == "dial") {  // the Type, along the top: Low, Band, High, Notch
+    const ParamDef* t = d.param("ty");
+    PicHandle h = handle("type", F.L + (F.R - F.L) * (float)F.ty, F.T + 2, kSoft, "Type " + (t ? t->format(F.ty * 100) : std::string()), {"ty"},
+                         [F](DeviceState& s, SkPoint p, SkPoint) { s.v["ty"] = clampd((p.x() - F.L) / (F.R - F.L), 0, 1) * 100; });
+    h.look = PicHandle::Ring;
+    h.reach = 9;
+    o.push_back(h);
+  }
   if (d.param("lamt")) {  // the far end of the LFO's sweep
     const double oct = std::max(.06, F.sweep / 100 * 4);
     PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO amount " + pct(F.sweep), {"lamt"},
@@ -688,6 +749,17 @@ void utilPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkPoint q = U.at(U.aim(), r * .45f);
     c->drawLine(U.cx, U.by, q.x(), q.y(), stroke(kTone, 4));
     text(c, a, fmt("mono below %d Hz", low), U.cx, U.by + 11, withAlpha(kTone, .9f), 8.5f, 1);
+  }
+  if (const double t = v("tone", 0); std::fabs(t) >= .5) {  // what the Tone takes away: a small curve over the foot, left the lows, right the highs
+    const float x0 = U.cx - U.rad, x1 = U.cx + U.rad, y0 = U.by - 13, at = (float)(t < 0 ? 1 + t / 100 * .9 : t / 100 * .9);
+    const float X = x0 + (x1 - x0) * at, bend = 16;
+    SkPathBuilder q;
+    if (t < 0) q.moveTo(x0, y0).lineTo(X - bend, y0).quadTo(X, y0, X + bend * .6f, U.by);
+    else q.moveTo(x1, y0).lineTo(X + bend, y0).quadTo(X, y0, X - bend * .6f, U.by);
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(x0, y0 - 2, x1, U.by));
+    c->drawPath(q.detach(), stroke(kTone, 1.5f));
+    c->restore();
   }
   const float w = text(c, a, "Beam", 10, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%+.1f dB \xC2\xB7 ", U.gain) + (std::fabs(U.pan) < .005 ? std::string("centre") : fmt("%.0f%% %s", std::fabs(U.pan) * 100, U.pan < 0 ? "left" : "right")) + " \xC2\xB7 " + pct(U.width), 10 + w + 6, 13, white(.5f), 9);
@@ -2797,6 +2869,7 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
     o[type].told = told;
     o[type].move = move;
   };
+  shows("filter2", ringTold, ringMove);
   shows("limit", limTold, limMove);
   shows("gate", gateTold, gateMove);
   shows("glue", glueTold, glueMove);
