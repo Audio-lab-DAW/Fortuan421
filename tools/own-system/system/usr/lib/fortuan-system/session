@@ -18,6 +18,7 @@ xset s off; xset dpms 0 0 "$DARK_AFTER"
 # Wi-Fi stays off until it is asked for in the menu (or WIFI=on in settings.env): nothing looks for networks during a concert
 [ "$WIFI" = on ] || (nmcli radio wifi off 2>/dev/null &)
 openbox --config-file /etc/fortuan-system/openbox.xml &
+"$L/fortuan-awake" wm   # Fortuan's window opens only once the window manager is there to make it fill the screen
 (while :; do "$L/fortuan-awake"; sleep 2; done) &
 # the Touch Bar, on a MacBook that has one
 (until [ -S /run/t1bridge/touchbar.sock ]; do sleep 2; done; systemctl --user start t1-touchbar.service) &

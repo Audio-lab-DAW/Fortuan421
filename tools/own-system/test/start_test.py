@@ -111,6 +111,8 @@ if {'start', 'unplug', 'power'} & set(do):
         app = lambda r: r.get('session') == 'active' and r.get('xorg') and ((a.deb and r.get('program_up', -1) >= 8 * slow) or ((r.get('standin') or {}).get('frames', 0) > 60 and r['standin']['sound_open']))
         r = m.wait('the program on the screen with sound', app, 60)
         took = time.time() - m.t0; seen['start'] = r; s = r.get('standin') or {}
+        if not a.deb and s.get('width') != s.get('screen_width'):   # the report can be a moment older than the window's last size
+            r = m.wait('the window at its full size', lambda r: app(r) and r['standin'].get('width') == r['standin'].get('screen_width'), 10) or r; s = r.get('standin') or {}
         check(bool(r) and app(r), 'it starts straight into the program, with sound', f'{took:.0f} s' + ('' if kvm else ' without KVM'))
         if kvm: check(took < 45, 'within 45 s', f'{took:.0f} s')
         if not a.deb: check(s.get('width') == s.get('screen_width') and s.get('height') == s.get('screen_height'), 'the window fills the screen', f"{s.get('width')} x {s.get('height')}")
