@@ -48,11 +48,13 @@ Mixing a drop) on the open song. `help.lessons` opens the list (progress per les
 bottom right shows the step, its text and a live line with the numbers the check looks at (tempo, notes on the 16ths,
 Decay against a 16th, pump depth and release, the master peak of the last 3 s, the written automation line). Checks run
 every 0.15 s through the card's `wakeAt` (no timer of its own); a passed step goes on after 1.3 s. "Do it for me" is
-one undo step; Back, Skip step and Close run on the card's next wake (never inside the button's own click). Progress is
+on every step and works in any open song, also an empty one: it adds the Kick or Bass, notes, loop or Sidechain a step needs
+(26 Dec 2026), and sets levels by the measured peak while the song plays. It is one undo step; Back, Skip step and Close run on the card's next wake (never inside the button's own click). Progress is
 kept in the settings (`lessons.progress`). Tracks are found by name (Kick, Bass) or preset; sections by name (Build or
-Rise, Drop or Peak). The master peak comes from the arrangement's meters (`@master`, chained onto `onMeters`).
+Rise, Drop or Peak); without one the loop that is on takes its place. A lesson that turns Decay and Cutoff takes the first
+Bass that has both, by the catalogue's units, else it adds one. The master peak comes from the arrangement's meters (`@master`, chained onto `onMeters`).
 
-Test: `build/fortuan_native_lessons_test --out DIR` (45 checks, about 3 s).
+Test: `build/fortuan_native_lessons_test --out DIR` (178 checks, 25 s); `--engine` runs "Do it for me" in real time with 421Thalamus.
 
 ## Workshop: Commands (task NGP5)
 `native/app/workshop/`: the Workshop's Commands tab (`view.commandsTab`). Every command with its key; Run, Key… (own
