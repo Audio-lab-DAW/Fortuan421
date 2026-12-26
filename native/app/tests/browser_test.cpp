@@ -16,6 +16,7 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/menu_icons.h"
 #include "core/ui/widgets.h"
 #include "devices/dock.h"
 #include "devices/quick_add.h"
@@ -1065,10 +1066,15 @@ void slim(const std::string& out) {
       a.settle(.4);
       check(C->first() == 2 && !C->nodes(2).empty() && plays() == inst, "its arrow shows its presets and tries nothing");
       a.png("83-" + n + "-columns-presets.png");
-      a.click(at(SkRect::MakeXYWH(10, 4, 40, 16)));
+      a.click(at(SkRect::MakeXYWH(8, 4, 6, 16)));
       check(C->first() == 1 && C->picked(1) == 0, "the line on top goes back");
-      a.click(at(SkRect::MakeXYWH(10, 4, 40, 16)), 0, 2);
+      a.click(at(SkRect::MakeXYWH(8, 4, 6, 16)), 0, 2);
       check(C->first() == 0 && !C->backTo(), "and back to the groups; a double-click goes one back, not two");
+      a.click(at(C->row(0, 1)));
+      a.click(at(C->arrow(1, 0)));
+      check(C->first() == 2, "in again, two steps");
+      a.click(at(SkRect::MakeXYWH(24, 4, 20, 16)));
+      check(C->first() == 0 && !C->backTo(), "a click on the first name of the line goes there at once");
       const std::string before = std::string(dev::deviceType(a.track(0).get("inst")));
       a.click(at(C->row(0, 1)), 0, 2);
       a.settle(.4);
@@ -1487,6 +1493,212 @@ void live(const std::string& out) {
   check(text(last()) == comp && !D->changing(), "closing the Browser keeps it");
 }
 
+// the look Ilja picked on 26 Dec 2026 (docs/native-ui/design-language.md, "The Browser"), by its colours and places
+void look(const std::string& out) {
+  using dev::BrowseView;
+  const std::string pics = gTheme.empty() ? "" : gTheme + "-";
+  App a(out, songFile(out), 1280, false);
+  dev::DevicesDock* D = a.dock();
+  BrowserDrawer* B = a.B();
+  D->setBrowserPlace("left 340");
+  a.app->showBrowserTab(BrowserDrawer::Effects);
+  a.settle();
+  const ui::Theme t = ui::pageTheme();
+  auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)(x * 2), (int)(y * 2)); };
+  auto like = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)) < 8; };
+  auto shot = [&](const std::string& n) {  // the Browser and a little of the song beside it
+    a.settle();
+    const SkRect r = B->winRect().makeOutset(D->browserFloats() ? 10 : 0, D->browserFloats() ? 10 : 0);
+    SkPixmap pm, part;
+    const float more = D->browserFloats() ? 0 : 60;
+    SkIRect i = SkIRect::MakeLTRB((int)(r.left() - more) * 2, (int)r.top() * 2, (int)(r.right() + more) * 2, (int)r.bottom() * 2);
+    if (!i.intersect(SkIRect::MakeWH(a.W * 2, a.H * 2)) || !a.surf->peekPixels(&pm) || !pm.extractSubset(&part, i)) return;
+    SkFILEWStream f((out + "/look-" + pics + n + ".png").c_str());
+    SkPngEncoder::Encode(&f, part, {});
+  };
+  auto away = [&] { a.app->pointer({PointerEvent::Move, 900, 200}); a.settle(); };
+  auto* L = B->list();
+  B->setView(BrowseView::List);
+  away();
+  const SkRect panel = B->winRect(), head = B->partHead()->parent()->winRect();
+  // ---- a band under the heading of a part
+  check(std::fabs(head.width() - panel.width()) < 3 && std::fabs(head.height() - dev::PartHead::kH) < 0.5f, "a part's heading runs from edge to edge: " + std::to_string((int)head.width()));
+  check(like(px(head.centerX(), head.top() + 2), t.strip) && !like(t.strip, t.panel), "it stands on its own tint");
+  check(like(px(panel.left() + 3, B->searchField()->winRect().centerY()), t.panel), "the row of the search on the panel's ground");
+  int all = 0;
+  for (auto& s : L->sections()) all += (int)s.items.size();
+  check(B->partHead()->count() == all && all > 60 && B->tableHead()->count() == all && B->partHead()->name() == "Effects", "its badge says how many: " + std::to_string(all));
+  // ---- rows
+  check(std::fabs(L->row(2).top() - L->row(1).top() - 21) < 0.01f && std::fabs(L->row(2).height() - 21) < 0.01f, "a row is 21 high");
+  check(std::fabs(L->row(2).width() - panel.width()) < 3, "and as wide as the panel");
+  a.click(a.at(L->row(2)));
+  away();
+  const SkPoint r2 = a.at(L->row(2));
+  check(like(px(panel.left() + 4, r2.y()), t.accentFill) && like(px(panel.right() - 1.5f, r2.y()), t.accentFill) && like(px(panel.right() - 12, r2.y()), t.accentFill), "the chosen row is solid from edge to edge");
+  const SkPoint r3 = a.at(L->row(3));
+  check(like(px(panel.left() + 4, r3.y()), t.panel), "the next one plain");
+  { const SkRect g = L->winRect();  // the first group's heading: its arrow and its badge are there without the pointer
+    bool ink = false, badge = false;
+    for (float x = 5; x < 17; x += 0.5f) for (float y = 6; y < 20; y += 0.5f) ink = ink || !like(px(g.left() + x, g.top() + y), t.panel);
+    for (float x = 60; x < 330; x += 0.5f) badge = badge || !like(px(g.left() + x, g.top() + 8), t.panel);
+    check(ink && badge, "a group's heading has its arrow and its number, without the pointer"); }
+  // ---- the open tab in a box
+  auto* fx = a.in(B, "Effects");
+  check(fx != nullptr, "the tab is there");
+  if (fx) {
+    const SkRect b = fx->winRect();
+    check(like(px(b.centerX(), b.top() + 3), t.strip), "the open tab stands in a box");
+    bool line = false;
+    for (float y = b.bottom() + 1; y < b.bottom() + 6; y += 0.5f) line = line || like(px(b.centerX(), y), t.accent);
+    check(!line, "without a line under it");
+  }
+  shot("left-effects-list");
+  // ---- under the pointer: an outline round the part, and only there
+  const SkRect part = B->listPart()->winRect();
+  check(!B->listPart()->lit(), "no outline without the pointer");
+  const SkColor off = px(part.left() + 0.5f, part.bottom() - 40);
+  a.app->pointer({PointerEvent::Move, part.centerX(), part.bottom() - 60});
+  a.settle();
+  check(B->listPart()->lit() && !like(px(part.left() + 0.5f, part.bottom() - 40), off), "the part under the pointer has a faint outline");
+  a.settle(0.5);
+  check(!a.app->needsFrame(a.now + 0.001), "and nothing moves for it");
+  shot("under-the-pointer");
+  a.app->pointer({PointerEvent::Move, B->searchField()->winRect().centerX(), B->searchField()->winRect().centerY()});
+  a.settle();
+  check(!B->listPart()->lit() && like(px(part.left() + 0.5f, part.bottom() - 40), off), "it goes when the pointer leaves the part");
+  // ---- a heading folds its part
+  a.click(mid(B->partHead()->winRect()));
+  check(!B->partHead()->open() && L->winRect().isEmpty() == false && L->parent()->parent()->hidden() + L->parent()->parent()->parent()->hidden() > 0, "a click on the heading folds the list");
+  shot("folded");
+  a.click(mid(B->partHead()->winRect()));
+  check(B->partHead()->open() && !L->parent()->parent()->parent()->hidden(), "a click again opens it");
+  a.click(mid(B->partHead()->winRect()));
+  B->setQuery("reverb");
+  a.settle();
+  check(B->partHead()->open(), "a search opens it too");
+  B->setQuery("");
+  // ---- where you are
+  check(B->pathLine()->hidden(), "the whole tab needs no path");
+  const std::string group = L->sections()[1].name;
+  B->setGroup(group);
+  a.settle();
+  check(!B->pathLine()->hidden() && B->pathLine()->steps().size() == 2 && B->pathLine()->steps()[1].name == group, "a group alone: Effects, " + group);
+  shot("path");
+  { const SkRect w = B->pathLine()->winRect(), s = B->pathLine()->box(0); a.click({w.left() + s.centerX(), w.top() + s.centerY()}); }
+  check(B->pathLine()->hidden() && L->sections().size() > 3, "a click on its first step shows all again");
+  // ---- the overview: the arrow folds a group, the name shows it alone
+  B->setView(BrowseView::Overview);
+  a.settle();
+  const std::string first = B->visibleCards().at(0)->def().group;
+  const size_t cards = B->visibleCards().size();
+  check(std::fabs(B->visibleCards()[0]->winRect().width() - panel.width()) < 3 && B->visibleCards()[0]->winRect().height() <= 27.5f, "Overview: its rows run from edge to edge, " + std::to_string((int)B->visibleCards()[0]->winRect().height()) + " high");
+  if (ui::View* g = a.in(B, "group " + first)) {
+    a.click({g->winRect().left() + 10, g->winRect().centerY()});
+    check(B->visibleCards().size() < cards && B->visibleCards().size() > 0, "its arrow folds " + first);
+    shot("overview-folded");
+    a.click({a.in(B, "group " + first)->winRect().left() + 10, a.in(B, "group " + first)->winRect().centerY()});
+    check(B->visibleCards().size() == cards, "and opens it");
+    a.click({a.in(B, "group " + first)->winRect().left() + 60, a.in(B, "group " + first)->winRect().centerY()});
+    check(!B->pathLine()->hidden() && B->pathLine()->steps().back().name == first, "its name shows it alone, and the path says so");
+    B->setGroup("");
+  } else check(false, "the first group has a heading");
+  a.settle();
+  a.click(mid(B->visibleCards()[1]->winRect()));
+  away();
+  { const SkRect k = B->visibleCards()[1]->winRect(); check(like(px(k.left() + 3, k.centerY()), t.accentFill), "a chosen device there is solid too"); }
+  shot("left-effects-overview");
+  // ---- Columns: the line over them
+  B->showTab(BrowserDrawer::Instruments);
+  B->setView(BrowseView::Columns);
+  a.settle();
+  auto* C = B->columns();
+  const std::string g0 = C->nodes(0)[1].name;
+  C->open(0, 1);
+  C->goTo(0);
+  a.settle();
+  auto row = [&](int l, int i) { const SkRect w = C->winRect(), r = C->row(l, i); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+  shot("left-instruments-columns-groups");
+  a.click(row(0, 1));
+  check(C->backTo() && C->steps().size() == 2 && C->steps()[0] == "Instruments" && C->steps()[1] == g0, "Columns: the line says Instruments, " + g0);
+  a.click(row(1, 0));
+  away();
+  { const SkPoint k = row(1, 0); check(like(px(panel.left() + 4, k.y()), t.accentFill) && std::fabs(C->row(1, 1).top() - C->row(1, 0).top() - 21) < 0.01f, "the chosen row is solid, a row 21 high"); }
+  shot("left-instruments-columns");
+  B->setView(BrowseView::List);
+  a.settle();
+  shot("left-instruments-list");
+  // ---- Presets, and the preview under them
+  B->showTab(BrowserDrawer::Presets);
+  a.settle();
+  shot("left-presets-list");
+  { dev::BrowseLook l = B->look(); l.panes |= dev::BrowseLook::bit(l.view); B->change(l); }
+  B->setQuery("warm");
+  a.settle();
+  if (L->count() > 2) a.click(a.at(L->row(1)));
+  away();
+  { const SkRect pv = B->preview()->winRect();
+    check(!B->preview()->hidden() && std::fabs(pv.width() - panel.width()) < 3 && like(px(pv.centerX(), pv.top() + 2), t.strip) && like(px(pv.left() + 3, pv.bottom() - 4), t.panel), "the preview has its heading on a band and stands on the panel's ground"); 
+    shot("left-presets-preview");
+    a.click({pv.left() + 40, pv.top() + 13});
+    check(B->preview()->folded() && B->preview()->winRect().height() < 30, "its heading folds it");
+    a.click({B->preview()->winRect().left() + 40, B->preview()->winRect().top() + 13});
+    check(!B->preview()->folded() && std::fabs(B->preview()->winRect().height() - pv.height()) < 1, "and opens it"); }
+  B->setQuery("");
+  { dev::BrowseLook l = B->look(); l.panes &= ~dev::BrowseLook::bit(l.view); B->change(l); }
+  B->setView(BrowseView::Columns);
+  shot("left-presets-columns");
+  B->setView(BrowseView::Pictures);
+  shot("left-presets-pictures");
+  // ---- at the right, and as a window
+  D->setBrowserAt(dev::BrowserAt::Right);
+  B->showTab(BrowserDrawer::Effects);
+  B->setView(BrowseView::List);
+  a.settle();
+  a.click(a.at(L->row(4)));
+  away();
+  shot("right-effects-list");
+  B->showTab(BrowserDrawer::Instruments);
+  B->setView(BrowseView::Columns);
+  shot("right-instruments-columns");
+  D->setBrowserFloat("1 1200 600");
+  a.settle();
+  if (!D->browserFloats()) { D->setBrowserAt(dev::BrowserAt::Window); a.settle(); }
+  B->showTab(BrowserDrawer::Presets);
+  B->setView(BrowseView::List);
+  a.settle();
+  auto* F = B->facets(false);
+  check(F->rows().size() > 5 && B->facetHead(false)->count() == (int)F->rows().size() - 1 && !B->facetHead(false)->winRect().isEmpty(), "the window: Device has its heading and number");
+  { const SkRect w = F->winRect(), r = F->row(2); a.click({w.left() + r.centerX(), w.top() + r.centerY()}); }
+  a.app->pointer({PointerEvent::Move, 5, 500});
+  a.settle();
+  { const SkRect w = F->winRect(), r = F->row(2);
+    check(F->on() == F->rows()[2].id && like(px(w.left() + 4, w.top() + r.centerY()), t.accentFill) && std::fabs(r.height() - 21) < 0.01f, "its chosen row is solid and 21 high");
+    check(!B->pathLine()->hidden() && B->pathLine()->steps().back().name == F->rows()[2].name, "and the path says " + F->rows()[2].name); }
+  shot("window-presets-list");
+  a.click(mid(B->facetHead(false)->winRect()));
+  check(!B->facetHead(false)->open() && F->parent()->parent()->hidden(), "its heading folds it");
+  a.click(mid(B->facetHead(false)->winRect()));
+  check(B->facetHead(false)->open() && !F->parent()->parent()->hidden(), "and opens it");
+  for (auto [tab, name] : {std::pair{BrowserDrawer::Effects, "effects"}, {BrowserDrawer::Instruments, "instruments"}})
+    for (auto [v, how] : {std::pair{BrowseView::Overview, "overview"}, {BrowseView::List, "list"}, {BrowseView::Columns, "columns"}}) {
+      B->showTab(tab);
+      B->setView(v);
+      a.settle();
+      shot(std::string("window-") + name + "-" + how);
+    }
+  // ---- only the folder's front is solid
+  for (const char* n : {"tab.all", "tab.instruments", "tab.effects", "tab.presets", "tab.library", "tab.stash"}) { const auto g = ui::glyphNamed(n); check(g.path && (!g.body || g.bodyFill < 0.5f), std::string(n) + " is not solid"); }
+  auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(320, 320));
+  s->getCanvas()->clear(SK_ColorTRANSPARENT);
+  s->getCanvas()->scale(20, 20);
+  ui::drawGlyph(s->getCanvas(), ui::glyphNamed("tab.files"), {8, 8}, SK_ColorWHITE, 16);
+  SkPixmap pm;
+  s->peekPixels(&pm);
+  auto alpha = [&](float x, float y) { return SkColorGetA(pm.getColor((int)(x * 20), (int)(y * 20))); };
+  check(alpha(8, 10) == 255 && alpha(4, 12) == 255, "the folder's front is filled");
+  check(alpha(4.6f, 5) == 0 && alpha(9, 5.8f) == 0 && alpha(1.7f, 5) == 255, "the flap behind it is only drawn round");
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "browser-out";
@@ -1496,7 +1708,7 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--theme" && i + 1 < argc) gTheme = argv[++i];
     else if (std::string(argv[i]) == "--engine") engine = true;
-    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side, right, slim, room, quick or live
+    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side, right, slim, room, quick, live or look
   }
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -1522,6 +1734,7 @@ int main(int argc, char** argv) {
     if (fresh("room")) room(out);
     if (fresh("quick")) quick(out);
     if (fresh("live")) live(out);
+    if (fresh("look")) look(out);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

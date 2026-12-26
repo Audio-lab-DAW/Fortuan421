@@ -719,8 +719,8 @@ void narrow(const std::string& out, const std::string& theirs) {
     a.host.pick = pack;
     const int asked = a.host.asked;
     const SkRect add = P->placeRect("Add a folder\xE2\x80\xA6");
-    ui::View* scroller = P->splitGrip()->parent()->children()[1].get();
-    static_cast<ui::ScrollView*>(scroller)->scrollTo(add.centerY() - scroller->winRect().top() - 60);
+    ui::ScrollView* scroller = P->placesScroll();
+    scroller->scrollTo(add.centerY() - scroller->winRect().top() - 60);
     a.settle();
     a.click(a.middle(P->placeRect("Add a folder\xE2\x80\xA6")));
     a.read();
@@ -735,7 +735,7 @@ void narrow(const std::string& out, const std::string& theirs) {
     shot(a, "35-files-taller.png");
     a.pull(grip(), 0, -900);
     const float least = P->placesSize();
-    check(least > 40 && least < 70, "the places keep a row or two: " + std::to_string((int)least));
+    check(least > 40 + dev::PartHead::kH && least < 70 + dev::PartHead::kH, "the places keep a row or two: " + std::to_string((int)least));
     a.pull(grip(), 0, 1500);
     check(P->rowRect(0).top() + 60 < P->winRect().bottom(), "and so does the list");
     a.click(grip(), 0, 2);
@@ -753,7 +753,7 @@ void narrow(const std::string& out, const std::string& theirs) {
     a.click(a.middle(P->foldHead(false)->winRect()));
     check(P->folded() == FilesPage::Both && std::fabs(P->placesSize() - mine) < 1, "a click again opens it, as high as it was");
     a.click(a.middle(P->foldHead(false)->winRect()));
-    static_cast<ui::ScrollView*>(scroller)->scrollTo(0);
+    scroller->scrollTo(0);
     a.settle();
     a.click(a.middle(P->placeRect("Recent songs")));
     check(P->folded() == FilesPage::Both && P->place() == "recent", "a click on a place opens the list again");
@@ -774,8 +774,142 @@ void narrow(const std::string& out, const std::string& theirs) {
   FilesPage* P = b.page();
   check(P->folded() == FilesPage::NoPlaces && P->place() == pack, "after a restart the places are still folded");
   b.click(b.middle(P->foldHead(true)->winRect()));
-  check(std::fabs(P->placesSize() - 210) < 2, "and as high as they were made: " + std::to_string((int)P->placesSize()));
+  check(std::fabs(P->placesSize() - 210 - dev::PartHead::kH) < 2, "and as high as they were made: " + std::to_string((int)P->placesSize()));
   P->unpin(pack);
+}
+
+// the look of the Browser (docs/native-ui/design-language.md) on Files and Samples: heads, path, badges, the solid row
+void look(const std::string& out, const std::string& theirs) {
+  const std::string own = out + "/look", pics = gTheme.empty() ? "" : gTheme + "-";
+  fs::remove_all(own);
+  fs::create_directories(own + "/state");
+  const fs::path disk = fs::absolute(fs::path(out) / "disk");
+  const std::string pack = (disk / "Pack").string();
+  App a(own, theirs, false);
+  auto shot = [&](const std::string& n) {
+    a.settle();
+    const bool wide = a.app->devicesDock()->browserFloats();
+    const SkRect r = a.B()->winRect();
+    const float more = wide ? 10 : 60, up = wide ? 10 : 0;
+    SkPixmap pm, part;
+    SkIRect i = SkIRect::MakeLTRB((int)(r.left() - more) * 2, (int)(r.top() - up) * 2, (int)(r.right() + more) * 2, (int)(r.bottom() + up) * 2);
+    if (!i.intersect(SkIRect::MakeWH(a.W * 2, a.H * 2)) || !a.surf->peekPixels(&pm) || !pm.extractSubset(&part, i)) return;
+    SkFILEWStream f((out + "/look-" + pics + n + ".png").c_str());
+    SkPngEncoder::Encode(&f, part, {});
+  };
+  auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)(x * 2), (int)(y * 2)); };
+  auto like = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)) < 8; };
+  auto away = [&] { a.app->pointer({PointerEvent::Move, 1200, 300}); a.settle(); };
+  using dev::BrowseView;
+  a.app->devicesDock()->setBrowserPlace("left 340");
+  a.app->devicesDock()->openBrowser(true);
+  a.B()->showTab(dev::BrowserDrawer::Files);
+  a.B()->setView(BrowseView::List);
+  a.settle();
+  a.read();
+  FilesPage* P = a.page();
+  P->pin(pack);
+  P->showPlace(pack);
+  a.read();
+  a.fold("Drums");
+  a.fold("Snares");
+  const ui::Theme t = ui::pageTheme();
+  const float left = a.B()->winRect().left();
+  auto head = [&](bool places) { return P->foldHead(places)->parent()->winRect(); };
+  a.click(a.at(a.row("snare 2")));
+  away();
+  const SkRect places = P->foldHead(true)->winRect(), list = head(false);
+  check(like(px(places.centerX(), places.top() + 2), t.strip) && like(px(list.left() + 60, list.top() + 2), t.strip), "Files: Places and Name stand on a band");
+  const SkRect r = P->rowRect(a.row("snare 2"));
+  check(std::fabs(r.height() - 21) < 0.01f && like(px(left + 3, r.centerY()), t.accentFill) && like(px(r.right() - 3, r.centerY()), t.accentFill), "the chosen file is solid from edge to edge, 21 high");
+  { const SkRect p = P->placeRect("Pack"); P->placesScroll()->scrollTo(400); away(); const SkRect q = P->placeRect("Pack");
+    check(std::fabs(p.height() - 21) < 0.01f && like(px(left + 3, q.centerY()), t.accentFill), "so is the open place"); }
+  check(P->head()->count() == 4, "Name says how many things are here: " + std::to_string(P->head()->count()));
+  check(!P->pathLine()->hidden() && P->pathLine()->winRect().top() >= list.bottom() - 1 && P->pathLine()->winRect().bottom() <= P->rowRect(0).top() + 1, "the path stands between the heading and the rows");
+  check(P->pathLine()->steps().back().name == "Pack" && P->pathLine()->steps()[0].name == "Computer", "from the computer down to Pack");
+  shot("left-files-list");
+  { const int n = (int)P->pathLine()->steps().size(); const SkRect w = P->pathLine()->winRect(), s = P->pathLine()->box(n - 2); a.click({w.left() + s.centerX(), w.top() + s.centerY()}); a.read(); }
+  check(P->place() == disk.string(), "a click on a step goes there");
+  P->showPlace(pack);
+  a.read();
+  P->placesScroll()->scrollTo(0);
+  a.settle();
+  check(!P->placeRect("Recent songs").isEmpty(), "the places have their groups");
+  a.click({P->placeRect("Songs").left() + 60, P->placeRect("Songs").centerY()});
+  check(P->placeRect("Recent songs").isEmpty() && !P->placeRect("This computer").isEmpty(), "a click on a group folds it");
+  shot("left-files-group-folded");
+  a.click({P->placeRect("Songs").left() + 60, P->placeRect("Songs").centerY()});
+  check(!P->placeRect("Recent songs").isEmpty(), "and opens it");
+  a.app->pointer({PointerEvent::Move, places.centerX(), places.bottom() + 40});
+  a.settle();
+  check(P->part(true)->lit() && !P->part(false)->lit(), "under the pointer: the places alone have the outline");
+  a.app->pointer({PointerEvent::Move, places.centerX(), P->rowRect(0).centerY()});
+  a.settle();
+  check(!P->part(true)->lit() && P->part(false)->lit(), "then the list alone");
+  { dev::BrowseLook l = a.B()->look(); l.panes |= dev::BrowseLook::bit(l.view); a.B()->change(l); a.settle(); a.fold("Drums"); a.fold("Drums"); a.click(a.at(a.row("one shot"))); a.read(); away(); shot("left-files-preview"); l.panes = 0; a.B()->change(l); }
+  a.B()->setView(BrowseView::Columns);
+  a.settle();
+  a.read();
+  shot("left-files-columns");
+  P->columns()->openPath({"Drums"});
+  a.read();
+  a.read();
+  shot("left-files-columns-in");
+  // ---- Samples
+  a.B()->showTab(dev::BrowserDrawer::Samples);
+  a.B()->setView(BrowseView::List);
+  a.settle();
+  smp::SampleBrowser* S = a.samples();
+  a.app->samples()->lib.addFolder((disk / "Vocals").string());
+  a.app->samples()->lib.addFolder(pack);
+  a.app->samples()->lib.listenNow();
+  S->showFolder((disk / "Pack" / "Drums" / "Snares").string());
+  a.settle(1);
+  auto* T = S->tree();
+  a.click(a.middle(T->rowRect(T->rowOf("Snares"))));
+  away();
+  { std::string s; for (auto& k : S->pathLine()->steps()) s += "/" + k.name; check(s == "/Samples/Pack/Drums/Snares" && !S->pathLine()->hidden(), "Samples: the path is " + s); }
+  { const SkRect q = T->rowRect(T->rowOf("Snares")); check(std::fabs(q.height() - 21) < 0.01f && like(px(left + 3, q.centerY()), t.accentFill), "its chosen folder is solid, 21 high"); }
+  check(S->partHead()->count() == (int)a.app->samples()->lib.size() && like(px(S->partHead()->winRect().centerX(), S->partHead()->winRect().top() + 2), t.strip), "its heading stands on a band and says " + std::to_string(S->partHead()->count()));
+  shot("left-samples-tree");
+  a.click(a.middle(T->rowRect(T->rowOf("snare 2"))));
+  away();
+  shot("left-samples-tree-sound");
+  { const SkRect w = S->pathLine()->winRect(), s = S->pathLine()->box(1); a.click({w.left() + s.centerX(), w.top() + s.centerY()}); }
+  check(T->selected() == pack, "a click on Pack in the path chooses it");
+  a.click(a.middle(S->partHead()->winRect()));
+  check(!S->partHead()->open() && T->parent()->parent()->hidden(), "its heading folds it");
+  a.click(a.middle(S->partHead()->winRect()));
+  a.B()->setView(BrowseView::Columns);
+  a.settle();
+  shot("left-samples-columns");
+  a.app->devicesDock()->setBrowserAt(dev::BrowserAt::Right);
+  a.B()->setView(BrowseView::List);
+  a.settle();
+  shot("right-samples-tree");
+  a.B()->showTab(dev::BrowserDrawer::Files);
+  a.settle();
+  a.read();
+  shot("right-files-list");
+  a.app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);
+  a.settle();
+  a.read();
+  a.click(a.at(a.row("one shot")));
+  away();
+  shot("window-files-list");
+  check(!P->foldHead(true)->winRect().isEmpty() && std::fabs(P->part(true)->winRect().top() - P->part(false)->winRect().top()) < 1, "the window: the places and the list stand beside each other, each with its heading");
+  a.click(a.middle(P->foldHead(true)->winRect()));
+  check(P->folded() == FilesPage::NoPlaces && P->part(true)->winRect().width() < 110, "the places fold there too");
+  shot("window-files-places-folded");
+  a.click(a.middle(P->foldHead(true)->winRect()));
+  a.B()->setView(BrowseView::Columns);
+  a.settle();
+  a.read();
+  shot("window-files-columns");
+  a.B()->showTab(dev::BrowserDrawer::Samples);
+  a.B()->setView(BrowseView::List);
+  a.settle();
+  shot("window-samples-tree");
 }
 
 int main(int argc, char** argv) {
@@ -806,6 +940,7 @@ int main(int argc, char** argv) {
     check(pinned && b.page()->place().find("Drums") != std::string::npos && b.row("kick") >= 0, "after a restart the Files tab is where it was, with its pin");
   }
   narrow(out, out + "/here.421");
+  look(out, out + "/here.421");
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }
