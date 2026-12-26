@@ -3,7 +3,7 @@
 name: Installers
 on:
   pull_request:
-    paths: ['tools/native-app/windows/**', '.github/workflows/installers.yml']
+    paths: ['tools/native-app/windows/**', 'tools/native-app/mac/**', '.github/workflows/installers.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,5 +42,34 @@ jobs:
           path: |
             dist/Fortuan-Windows.exe
             installer-test/
+            test.txt
+          retention-days: 14
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: tools/native-app/mac
+      - name: The newest published Mac build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Native-mac-universal.zip --dir dist
+      - name: Make Fortuan-Mac.pkg
+        run: tools/native-app/mac/make_pkg.sh dist/Fortuan-Native-mac-universal.zip dist | tee made.txt
+      - name: Install it, look at the Mac, run Fortuan, install over it, remove it
+        run: |
+          set -o pipefail
+          r=0; tools/native-app/mac/test_pkg.sh dist/Fortuan-Mac.pkg installer-test | tee test.txt || r=1
+          { echo "### Mac installer"; echo; echo '```'; cat made.txt test.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $r
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: Fortuan-Mac
+          path: |
+            dist/Fortuan-Mac.pkg
+            installer-test/install.txt
+            installer-test/selftest.txt
             test.txt
           retention-days: 14
