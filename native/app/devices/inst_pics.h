@@ -43,6 +43,7 @@ struct PicHandle {
 struct PicUi {
   bool amp = false;                    // Kick designer: the level curve instead of the pitch curve
   bool draw = false;                   // the Draw button is on
+  float tools = 0;                     // how wide the picture's own buttons stand at its top left (Draw, Reset; rule MT2), 0 = none
   int hover = -1;                      // Drum kit: the pad under the mouse
   double span = 0;                     // Kick designer: the time axis is held during a drag (seconds, 0 = free)
   std::vector<SkPoint> pts;            // the pen's stroke; a throw: from, to
@@ -64,8 +65,8 @@ struct InstPic {
   float width = 196;
   void (*paint)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   void (*handles)(const DeviceDef&, const DeviceState&, SkSize, const PicUi&, std::vector<PicHandle>&) = nullptr;
-  bool pen = false;      // has Draw and Reset buttons
-  bool modes = false;    // has Pitch and Amp buttons
+  bool pen = false;      // has Draw and Reset buttons, on the picture (rule MT1)
+  bool modes = false;    // has Pitch and Amp buttons, on the picture
   bool hear = false;     // a click beside the handles plays the instrument
   int hearPitch = 36;
   bool pads = false;     // the Drum kit: 16 pads to click (drum_pads.h)

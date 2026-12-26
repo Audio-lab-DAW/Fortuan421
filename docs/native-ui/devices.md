@@ -164,6 +164,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
+  These stand on the picture's top left as small buttons (`PicSwitch`, rules MT1 to MT3 in design-language.md), not in the panel
   (`liveText`, engine `Instrument::liveText`). A click beside the points of a drum designer or the Kick plays it (`DeviceHost::hear`).
 
 **Choices that name a track** (`DevicePanel::trackChoice`: `srcT` of Keystone, `ptrk` of the Comb, `ksrcT` of Resonant Matter, Filament and Lattice) list the song's tracks that play notes (`noteTrackItems` in track_pick.cpp); their value is the track's id. **A new effect is made by `newFx`**, never from a list of numbers: only then has it its choices, curve, steps, chord and marks. The Mixer's add list does so too.
