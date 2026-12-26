@@ -690,7 +690,8 @@ void testPointer(Rig& r) {
   pic->getCanvas()->clear(0xff555555);
   bool ok = true;
   float x = 6;
-  for (Cursor k : {Cursor::Pen, Cursor::Curve, Cursor::Scissors, Cursor::Stretch}) {
+  for (int i = (int)Cursor::Pen; i < kCursors; ++i) {
+    const Cursor k = (Cursor)i;
     std::vector<uint32_t> px;
     int side = 0;
     float hx = 0, hy = 0;
