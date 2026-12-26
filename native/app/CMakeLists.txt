@@ -415,6 +415,10 @@ if(NOT EMSCRIPTEN)
   if(FN_ENGINE)  # task SPB: --engine 1 measures with the real 421Thalamus
     target_link_libraries(fortuan_native_bench_test PRIVATE fn_engine_check)
   endif()
+  if(FN_ENGINE)  # what still moves after Stop moves as smoothly as while the song plays
+    add_executable(fortuan_native_fluid_test tests/fluid_test.cpp)
+    target_link_libraries(fortuan_native_fluid_test PRIVATE fn_core fn_engine_check)
+  endif()
   # stage 15: analysis and AI (stems, listening, mix checks, Generate, assistant with a fake AI, screens)
   add_executable(fortuan_native_ai_test tests/ai_test.cpp)
   target_link_libraries(fortuan_native_ai_test PRIVATE fn_core)

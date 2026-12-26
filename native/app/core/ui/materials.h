@@ -220,6 +220,11 @@ class MeterView : public View {
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
+  // The song stands and its sound is ending: what falls or fades now moves twice as often. While it plays the playhead
+  // carries the eye and the levels jump anyway; after Stop their fall is all that moves, and 30 steps a second show.
+  static bool settling;
+  static double rateNow() { return settling && rate >= 30 ? std::max(rate, 60.0) : rate; }
+  static double gapNow() { return 1 / (settling && rate >= 30 ? 60.0 : 30.0) - 0.002; }  // for what has a clock of its own
   bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
   bool across = false;  // Column lying down: silence at the left, loud at the right
   // The tracks' levels (Ilja, 26 Dec 2026): in place of the two peak lines one small arrow left of the level, at the louder side

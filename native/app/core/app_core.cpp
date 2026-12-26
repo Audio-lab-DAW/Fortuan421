@@ -1471,6 +1471,7 @@ void AppCore::feedMeasures() {
 
 // the notes the shown instrument plays: its picture moves with them. The engine writes down only this one track's
 void AppCore::feedNotes() {
+  dev::Heard::rate = ui::MeterView::rateNow();  // the last notes ring out as smoothly as the levels fall
   song::Engine* e = &fArr->engine();
   std::string id;
   if (e && fArr->song() && fDevTrack >= 0 && fDevices->wantsNotes()) id = std::string(fArr->song()->value().get("tracks").at((size_t)fDevTrack).get("id").str());
