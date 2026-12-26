@@ -342,10 +342,11 @@ int main(int argc, char** argv) {
   r.settle(0.5);
   if (only.empty() || only == "settings") testSettings(r);
   if (only.empty() || only == "main") testMain(r);
-  if (only.empty() || only == "old") testOld(out);
+  if (only == "old") testOld(out);
 
   if (only == "settings" || only == "main" || only == "old") { std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
-  if (only.empty())
+  const bool whole = only.empty();
+  if (whole)
     only = "view.mixer,album.page,arr.build,arr.phrases,audio.splitStems,audio.voiceAi,browser.chords,capture.history,capture.window,clip.lineUp,clip.tempoFollow,"
            "chord.track,ctl.mappings,ctl.pushEditor,edit.undoHistory,file.bundle,file.export,file.exportStemsOnly,file.start,"
            "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.tour,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
@@ -413,6 +414,7 @@ int main(int argc, char** argv) {
   r.settle(0.2);
   check(r.win().glassPictures() == 0, "all off: nothing is kept for the glass");
   if (n) std::printf("mean of %d windows: %.1f ms solid, %.1f ms glass\n", n, solidMs / n, glassMs / n);
+  if (whole) testOld(out);  // last: it starts apps of its own, and what is shared by the process is theirs from then on
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
