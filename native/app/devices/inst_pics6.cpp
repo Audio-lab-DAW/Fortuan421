@@ -18,7 +18,7 @@ using fm::Value;
 
 namespace {
 constexpr SkColor kAmber = 0xffffb648, kHotA = 0xffff7a2e, kSteel = 0xff6fc3ff, kRed = 0xffff5d52, kGreen = 0xff7fe08a, kGrey = 0xffaab2c2;
-constexpr SkColor kWell = 0xff0c0d12;  // where a slider or a curve lies
+constexpr SkColor kWell = 0xff0c0d12;  // colour: where a slider or a curve lies, always through wellGround(), which the theme answers
 constexpr double kPi = 3.14159265358979323846;
 enum Tab { kA, kB, kMix, kFilter, kEnv, kLfo, kPlan, kMatrix, kFx };
 
