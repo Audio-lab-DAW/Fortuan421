@@ -2487,7 +2487,6 @@ void testMovement(const std::string& out, const std::string& file) {
   A->play(0);
   a.settle(1.2);
   check(A->knobLook("f:ta:f1:q").mod.any && A->knobLook("f:ta:f1:q").mod.live, "the copy's knob moves");
-  { const auto l = A->knobLook("f:ta:f1:q").mod; std::printf("     any %d live %d shown %d now %f playing %d\n", l.any, l.live, l.shown, l.now, A->playing()); }
   a.png("move-play.png");
   A->stop();
   a.settle(.5);

@@ -570,7 +570,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       if (!exact) known = false;
       if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
       const double x = per > 0 ? (beat - from) / per : sec * hz;
-      if (modKeyed(m)) known = false;  // in steps of the notes: the engine tells, it knows which one was played
+      if (modKeyed(m) && keySpan(findKnob(fm::makeArr({track}), pid)) > 0) known = false;  // in steps of the notes: the engine tells, it knows which one was played
       runs.push_back({ModWave(m), d, x, per > 0 ? per : bps / hz});
       const double v = runs.back().w.at(x) * d;
       if (exact) o.now += v; else rough += v;
