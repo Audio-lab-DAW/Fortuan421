@@ -949,6 +949,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void disarmAll();
   std::function<void()> onArmed;                            // the list changed (input monitoring follows)
   // task RST-A: the headers' input monitor button. monitorOf: -1 = the track has none, 0 off, 1 auto, 2 in.
+  std::function<bool(int track)> monitorHears;              // its input is heard right now: the button is lit
+  std::function<void(int track, int mode)> onMonitorPick;   // straight to one of the three
   std::function<int(int track)> monitorOf;
   std::function<void(int track)> onMonitor;                 // a click: Off, Auto, In
   std::function<void(int track, SkPoint at)> onMonitorMenu;

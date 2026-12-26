@@ -789,7 +789,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
-  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
+  fArr->onState = [this] { fDevices->invalidate(); trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -1300,7 +1300,8 @@ void AppCore::wireStrip() {
   p->input = [this, at] { return fArr->inputOf ? fArr->inputOf(at()) : std::string("1+2"); };
   p->onInput = [this, at](SkPoint q) { if (fArr->onInputMenu) fArr->onInputMenu(at(), q); };
   p->listens = [this, at] { return fArr->monitorOf ? fArr->monitorOf(at()) : -1; };
-  p->onListen = [this, at] { if (fArr->onMonitor) fArr->onMonitor(at()); };
+  p->onListen = [this, at](int m) { if (fArr->onMonitorPick) fArr->onMonitorPick(at(), m); };
+  p->hears = [this, at] { return fArr->monitorHears && fArr->monitorHears(at()); };
   p->onListenMenu = [this, at](SkPoint q) { if (fArr->onMonitorMenu) fArr->onMonitorMenu(at(), q); };
   p->onArmMenu = [this, at](SkPoint q) { if (fArr->onArmMenu) fArr->onArmMenu(at(), q); };
   static constexpr ui::MixerStrip::Part kChecks[] = {ui::MixerStrip::Mono, ui::MixerStrip::Dim, ui::MixerStrip::Swap};
