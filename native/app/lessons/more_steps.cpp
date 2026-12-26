@@ -1008,8 +1008,8 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       if (c.empty()) return Place{};
       Place p = notesPlace(R, leadTrk(R), c, {});
       if (!p.first.empty()) return p;
-      if (const SkRect r = viewRect(R, findView(R.app.ui().root(), [](ui::View* v) { return v->tip.rfind("Quantize selected notes, or all", 0) == 0; })); !r.isEmpty()) p.r = r;
-      else for (ui::View* l : R.app.ui().layers()) if (const SkRect q = viewRect(R, findView(l, [](ui::View* v) { return v->tip.rfind("Quantize selected notes, or all", 0) == 0; })); !q.isEmpty()) p.r = q;
+      if (const SkRect r = viewRect(R, findView(R.app.ui().root(), [](ui::View* v) { return v->tip.rfind("Quantize the selected notes, or all", 0) == 0; })); !r.isEmpty()) p.r = r;
+      else for (ui::View* l : R.app.ui().layers()) if (const SkRect q = viewRect(R, findView(l, [](ui::View* v) { return v->tip.rfind("Quantize the selected notes, or all", 0) == 0; })); !q.isEmpty()) p.r = q;
       p.act = Place::Click;
       return p;
     };

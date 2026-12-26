@@ -498,7 +498,7 @@ int main(int argc, char** argv) {
       atEnd();
       const SkPoint up{on.x(), b.top() - 10};
       to(up);
-      check(line->hovered() && O->lit() == 0 && hint.find("size the two pictures") != std::string::npos && hint.find("Alt") == std::string::npos, "10 points above the box the line between the pictures is lit");
+      check(line->hovered() && O->lit() == 0 && hint.find("size two pictures") != std::string::npos && hint.find("Alt") == std::string::npos, "10 points above the box the line between the pictures is lit");
       press(up, -30);
       check(std::fabs(M->pane('O')->winRect().width() - o0 + 30) < 3 && std::fabs(A->view().ppb - p0) < 1e-6, "and a press there sizes the pictures");
       M->applyState(usual);

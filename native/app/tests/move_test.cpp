@@ -314,8 +314,8 @@ int main(int argc, char** argv) {
       bool entry = false;
       std::function<void(const ui::View*)> walk = [&](const ui::View* v) {
         const std::string t = v->describe();
-        entry |= t == "Customise transport bar" || t == "Customise top row" || t == "Button on the bar";
-        if (t.rfind("Customise the ", 0) == 0 && t != "Customise transport bar" && t != "Customise top row" && t != "Customise the buttons…") odd.push_back(t);
+        entry |= t == "Customise transport bar" || t == "Customise top row" || t == "Button on bar";
+        if (t.rfind("Customise the ", 0) == 0 && t != "Customise transport bar" && t != "Customise top row" && t != "Customise buttons…") odd.push_back(t);
         for (auto& c : v->children()) walk(c.get());
       };
       for (ui::View* l : r.app->ui().layers()) walk(l);

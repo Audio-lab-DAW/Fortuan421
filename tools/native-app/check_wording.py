@@ -10,7 +10,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'nat
 MAX_WORDS = 7
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"(\w*)\(.*?\)\1"|("(?:[^"\\\n]|\\.)*")|\'(?:[^\'\\\n]|\\.)+\'', re.S)
 # "the" that the sentence needs.
-KEEP = re.compile(r'\b(the (same|other|others|one|ones|rest|more|less|way)\b|all the time|the key the voice|the wave of the|balance the mix had|(in|into|out of) the (room|groove|box)\b)', re.I)
+KEEP = re.compile(r'\b(the (same|other|others|one|ones|rest|more|less|way)\b|all the time|quantize the selected notes, or all|the key the voice|the wave of the|balance the mix had|(in|into|out of) the (room|groove|box)\b)', re.I)
 # Not labels: names of sounds, devices and pictures, and text for the assistant's model.
 SKIP_FILES = re.compile(r'(preset|catalog|casts?\.|fx_pics|inst_pics|sounds|design\.)')
 SKIP_DIRS = {'third_party', 'res'}

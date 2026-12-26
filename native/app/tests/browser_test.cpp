@@ -783,7 +783,7 @@ void side(const std::string& out) {
     a.press("Wide");
     a.settle();
     check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash", "so has the wide drawer: " + names());
-    a.press("Beside the song");
+    a.press("Beside song");
     a.settle();
     at(p.width() + 80);
     B->showTab(BrowserDrawer::Effects);
