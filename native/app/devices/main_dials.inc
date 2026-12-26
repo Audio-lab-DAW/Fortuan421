@@ -49,6 +49,7 @@
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
     inst("canvs", "pace", "tilt", "cut");
+    inst("meldo", "melt", "into", "melt");
     fx("comp", "threshold", "ratio");
     fx("snps", "s1", "s2");
     fx("delay", "time", "feedback");
