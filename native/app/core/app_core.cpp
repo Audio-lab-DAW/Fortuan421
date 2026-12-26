@@ -1782,6 +1782,10 @@ void AppCore::browserSounds() {
   auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
+  F->onFolder = [this, B, P](const std::string& dir, bool open) {
+    if (open && !(fDevices->browserShows() && B->tab() == dev::BrowserDrawer::Samples)) showBrowserTab(dev::BrowserDrawer::Samples);
+    P->showFolder(dir);
+  };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
   auto bits = [color](const smp::Sample& s) {
     unsigned b = 0;

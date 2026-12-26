@@ -89,6 +89,7 @@ void AppCore::browserFiles() {
   h.toSamples = [this, F](const std::string& dir) {
     const int n = F->lib.addFolder(dir);
     fUi.notify(n ? std::to_string(n) + " sound" + (n == 1 ? "" : "s") + " of this folder are in your samples now" : "There is no sound in this folder", n ? 1 : 0);
+    if (F->onFolder) F->onFolder(dir, false);
   };
   h.pickFolder = [F](std::function<void(const std::string&)> done) { F->sampleHost.pickFolder(std::move(done)); };
   h.instName = [](const std::string& type) {

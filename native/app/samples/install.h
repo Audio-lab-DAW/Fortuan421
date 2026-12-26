@@ -65,6 +65,7 @@ class SamplesFeature : public ui::View {
   std::atomic<double> lastTick{0};
   void meters(double beat, bool playing, const std::vector<std::pair<std::string, song::Meter>>* m);
   ui::View* openBrowser(SampleBrowser** out = nullptr);
+  std::function<void(const std::string& dir, bool open)> onFolder;  // a folder joined the library: the Browser shows it; open: its Samples tab comes up
   void marks();
   ui::View* openClips();
 
