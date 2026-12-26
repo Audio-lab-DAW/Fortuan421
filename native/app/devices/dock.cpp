@@ -1151,7 +1151,7 @@ void DevicesDock::openPlace(int place) {
   if (!window() || cur() < 0) return;
   place &= 1;
   const std::string id = trackId();
-  if (PlaceWindow* w = fPlaces[place]) {
+  if (PlaceWindow* w = fMeltWins[place]) {
     if (fPlaceOn[place] == id) { w->close(); return; }
     w->close();
   }
@@ -1181,8 +1181,8 @@ void DevicesDock::openPlace(int place) {
     fTrack = was;
   };
   auto win = std::make_unique<PlaceWindow>(place, get, edit, fHost);
-  PlaceWindow* pw = fPlaces[place] = win.get();
-  pw->onGone = [this, place, w = std::weak_ptr<int>(fAlive)] { if (!w.expired()) fPlaces[place] = nullptr; };
+  PlaceWindow* pw = fMeltWins[place] = win.get();
+  pw->onGone = [this, place, w = std::weak_ptr<int>(fAlive)] { if (!w.expired()) fMeltWins[place] = nullptr; };
   pw->setTrack(std::string(trackValue().get("name").str()));
   const SkRect r = winRect();
   SkPoint p{60.f + 40 * place, std::max(46.f, r.top() - 330 - 40 * place)};
@@ -1190,10 +1190,10 @@ void DevicesDock::openPlace(int place) {
   window()->openLayer(std::move(win), p, false, false)->focus();
 }
 
-void DevicesDock::closePlaces() { for (int i = 0; i < 2; ++i) if (fPlaces[i]) fPlaces[i]->close(); }
+void DevicesDock::closePlaces() { for (int i = 0; i < 2; ++i) if (fMeltWins[i]) fMeltWins[i]->close(); }
 void DevicesDock::syncPlaces() {
   for (int i = 0; i < 2; ++i)
-    if (PlaceWindow* w = fPlaces[i]) {
+    if (PlaceWindow* w = fMeltWins[i]) {
       if (const int t = trackIndex(fPlaceOn[i]); t >= 0) w->setTrack(std::string(fTracks.at((size_t)t).get("name").str()));
       w->refresh();
     }
@@ -2729,7 +2729,7 @@ void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
   if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
-  for (int i = 0; i < 2; ++i) if (fPlaces[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fPlaces[i]->heard(in, level, stopped);
+  for (int i = 0; i < 2; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
 }
 
 bool DevicesDock::wantsLive() const {
