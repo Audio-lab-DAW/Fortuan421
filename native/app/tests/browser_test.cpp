@@ -774,7 +774,7 @@ void side(const std::string& out) {
   a.settle();
   check(D->browserShows() && !D->browserAside() && B->winRect().width() > 1200 && std::fabs(head().left() - head0.left()) < 1, "its arrows make it as wide as the window, over the devices");
   a.png("44-wide.png");
-  a.press("Beside the song");
+  a.press("Beside song");
   a.settle();
   check(D->browserAside() && std::fabs(B->winRect().width() - p.width() - 80) < 3, "and back beside the song, at its width");
   // ---- the Mixer and the devices
@@ -964,7 +964,7 @@ void quick(const std::string& out) {
   // ---- the whole Browser
   a.click(findSlot());
   type(a, "warm");
-  a.pick("Open the whole Browser");
+  a.pick("Open whole Browser");
   a.settle();
   check(!D->quickWindow() && D->browserShows() && !a.B()->instMode(), "its foot opens the whole Browser with the same words");
   check(a.B()->searchText() == "warm", "and they stand in its search field");

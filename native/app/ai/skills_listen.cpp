@@ -31,9 +31,9 @@ struct Note { int level; std::string text, why, fix; };  // level 0 = first to f
 std::vector<Note> notesOn(const MixHeard& m) {
   std::vector<Note> N;
   auto add = [&](int level, const std::string& t, const std::string& why, const char* fix) { N.push_back({level, t, why, fix}); };
-  if (m.out.peak >= -.05) add(0, "The master clips: it peaks at " + fmtDb(m.out.peak) + " dBFS.", "Anything at or over 0 dBFS distorts on every player.", "gain");
+  if (m.out.peak >= -.05) add(0, "Master clips: it peaks at " + fmtDb(m.out.peak) + " dBFS.", "Anything at or over 0 dBFS distorts on every player.", "gain");
   else if (m.bus.peak > -3)
-    add(m.bus.peak > -1 ? 0 : 1, "The mix is hot: it peaks at " + fmtDb(m.bus.peak) + " dBFS before the master effects.", "Peaks around -6 dBFS leave the master chain 3 to 6 dB of room.", "gain");
+    add(m.bus.peak > -1 ? 0 : 1, "Mix is hot: it peaks at " + fmtDb(m.bus.peak) + " dBFS before the master effects.", "Peaks around -6 dBFS leave the master chain 3 to 6 dB of room.", "gain");
   double loudest = -70;
   for (auto& t : m.tracks) loudest = std::max(loudest, t.mom);
   for (auto& t : m.tracks) {
@@ -109,7 +109,7 @@ Json asJson(const MixHeard& m) {
 }
 
 std::string check(Studio& S, const std::string& focus, bool json = false) {
-  return S.listen("Listening to the mix…", [&S, focus, json, teach = S.teaching()](Ear& ear) -> Then {
+  return S.listen("Listening to mix…", [&S, focus, json, teach = S.teaching()](Ear& ear) -> Then {
     const auto m = ear.mix();
     if (ear.off()) return nullptr;
     if (m->tracks.empty()) return saying(kSilent);
@@ -148,7 +148,7 @@ Staged stage(Edit& e, double busPeak, double hottest, const std::string& hotName
 const char* kStageWhy = "Gain sits after each track's devices, so their sound does not change, and the same move on every track keeps the balance while the master chain gets its room.";
 
 std::string gainStage(Studio& S, double target) {
-  return S.listen("Listening to the levels…", [&S, target](Ear& ear) -> Then {
+  return S.listen("Listening to levels…", [&S, target](Ear& ear) -> Then {
     const auto m = ear.mix();
     if (ear.off()) return nullptr;
     if (m->tracks.empty()) return saying(kSilent);
@@ -208,7 +208,7 @@ std::string balance(Studio& S, const std::string& q) {
     }
     const std::string kind = voice ? "vocal-led" : "kick-led";
     if (did.empty()) return saying("The balance is within 1.5 dB of a " + kind + " mix around " + anchor->name + ", so I left the faders alone.");
-    ear.say("Listening to the new balance…");
+    ear.say("Listening to new balance…");
     const Heard now = ear.bus(e.build(), {m->from, m->to, m->where});
     if (ear.off()) return nullptr;
     const Staged s = stage(e, now.peak, hottest, hotName, -6);
@@ -216,7 +216,7 @@ std::string balance(Studio& S, const std::string& q) {
     if (!stopped.empty()) { if (stopped.size() > 3) stopped.resize(3); text += " Stopped at the limit on " + joinText(stopped) + ": judge those by ear."; }
     if (s.by != 0) text += " " + s.text;
     return [&S, text, whys, staged = s.by != 0, was = ear.song, done = e.build()] {
-      S.apply(was, done, "Balance the mix");
+      S.apply(was, done, "Balance mix");
       for (auto& [w, y] : whys) S.did(w, y);
       if (staged) S.did("Gain on every track", kStageWhy);
       return text + S.why();
@@ -318,7 +318,7 @@ struct Goal { std::string q; double lufs = 0, tp = 1; };  // 0 and 1 = by the st
 std::string master(Studio& S, const Goal& goal) {
   const Style& G = styleFor(goal.q, S.bpm());
   const double target = std::clamp(goal.lufs < 0 ? goal.lufs : G.lufs, -24., -5.), tp = std::clamp(goal.tp <= 0 ? goal.tp : G.tp, -3., 0.);
-  return S.listen("Listening to the mix…", [&S, &G, target, tp](Ear& ear) -> Then {
+  return S.listen("Listening to mix…", [&S, &G, target, tp](Ear& ear) -> Then {
     const Ear::Span w = ear.busiest(16);
     const Heard mix = ear.bus(ear.song, w);
     if (ear.off()) return nullptr;
@@ -467,19 +467,19 @@ std::string levelMatch(Studio& S, bool on) {
   if (lim.empty()) return "There is no master chain of mine to compare yet. Say “master it” first.";
   const double out = fxNum(e, -1, lim, "out");
   if (!on) {
-    if (was.isNull()) return "The master already plays at full loudness.";
+    if (was.isNull()) return "Master already plays at full loudness.";
     e.setParam(-1, lim, "out", was);
     e.editFx(-1, lim, [](Value& x) { x = fm::objWithout(x, fm::key("axOut")); });
     S.commit(e.build(), "Master at full loudness");
-    return "The master is back at full loudness.";
+    return "Master is back at full loudness.";
   }
   if (!was.isNull()) return "The master is level-matched already. Say “master at full loudness” to end it.";
   if (numOf(f.get("axGain")) < .1) return "Mastering added no loudness here, so the master plays as loud as the mix already. Switch its effects off and on to compare.";
   const double added = numOf(f.get("axGain")), to = r1(std::max(-12., out - added));
   e.setParam(-1, lim, "out", vNum(to));
   e.editFx(-1, lim, [&](Value& x) { x = fm::objWith(x, fm::key("axOut"), vNum(out)); });
-  S.commit(e.build(), "Level match the master");
-  return "The limiter's output is down " + fmtNum(out - to) + " dB, so the master plays as loud as the mix" + (to > out - added + .05 ? " or nearly (its range ends there)" : "") +
+  S.commit(e.build(), "Level match master");
+  return "Limiter's output is down " + fmtNum(out - to) + " dB, so the master plays as loud as the mix" + (to > out - added + .05 ? " or nearly (its range ends there)" : "") +
          ". Switch the master effects off and on to judge tone and punch. Say “master at full loudness” before you export.";
 }
 
@@ -498,7 +498,7 @@ std::string rule(Studio& S, const std::string& text) {
       return check(S, "");
   }
   if (ask || !S.song()) return "";
-  if (rx(s, "^level.?match(ed)?( the master| it)?$|^(compare|listen) at (equal|the same) loudness$|^(equal|same) loudness$")) return levelMatch(S, true);
+  if (rx(s, "^level.?match(ed)?( (the )?master| it)?$|^(compare|listen) at (equal|the same) loudness$|^(equal|same) loudness$")) return levelMatch(S, true);
   if (rx(s, "^full loudness$|^level.?match(ed)? off$|^stop level.?match(ing)?$|^master (at )?full( loudness)?$")) return levelMatch(S, false);
   if (rx(s, "\\b(fix|set|do|correct|sort out)\\b.*\\b(gain.?stag|levels|gain\\b|headroom|clipping)|\\bmore headroom\\b|\\bstop (it |the )?clipping\\b|\\bnormali[sz]e (the )?(tracks|levels)")) {
     const double t = rx(s, "(-\\d+(\\.\\d+)?) ?db", m) ? std::clamp(std::atof(m[1].c_str()), -12., -1.) : -6;
@@ -537,11 +537,11 @@ void addListenSkills(Studio& st) {
   Skill s;
   s.id = "listen";
   s.title = "Levels, EQ space and mastering";
-  s.menu = {{"Mix", "Levels and space", "Fix gain staging"}, {"Mix", "Levels and space", "Balance the mix"}, {"Mix", "Levels and space", "Balance the mix around the kick"}, {"Mix", "Levels and space", "Make room with EQ"},
+  s.menu = {{"Mix", "Levels and space", "Fix gain staging"}, {"Mix", "Levels and space", "Balance mix"}, {"Mix", "Levels and space", "Balance mix around kick"}, {"Mix", "Levels and space", "Make room with EQ"},
             {"Mix", "Levels and space", "Make room with EQ for trap"},
             {"Mix", "Levels and space", "Louder"}, {"Mix", "Levels and space", "Quieter"},
-            {"Mix", "Master", "Master it"}, {"Mix", "Master", "Master it for streaming"}, {"Mix", "Master", "Master it for the club"}, {"Mix", "Master", "Master it for hip-hop"}, {"Mix", "Master", "Master it for pop"},
-            {"Mix", "Master", "Master it for lo-fi"}, {"Mix", "Master", "Master it for cinematic"}, {"Mix", "Master", "Level match the master"}, {"Mix", "Master", "Master at full loudness"}};
+            {"Mix", "Master", "Master it"}, {"Mix", "Master", "Master it for streaming"}, {"Mix", "Master", "Master it for club"}, {"Mix", "Master", "Master it for hip-hop"}, {"Mix", "Master", "Master it for pop"},
+            {"Mix", "Master", "Master it for lo-fi"}, {"Mix", "Master", "Master it for cinematic"}, {"Mix", "Master", "Level match master"}, {"Mix", "Master", "Master at full loudness"}};
   s.local = [S](const std::string& t) { return rule(*S, t); };
   s.sys = [] {
     return std::string("Listening: check_mix renders the busiest 16 bars (or the loop) track by track and measures them; it only runs when the user asks and only while the song is stopped. fix_gain_staging, balance_mix, make_eq_room "

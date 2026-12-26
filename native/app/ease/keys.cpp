@@ -429,13 +429,13 @@ void installKeys(AppCore& app) {
   auto N = [A](std::function<void(ui::PianoRoll*)> f) {
     return [A, f] {
       if (A->pianoRoll()->isOpen()) f(A->pianoRoll());
-      else if (A->window()) A->window()->notify("Open the note editor first", 0);
+      else if (A->window()) A->window()->notify("Open note editor first", 0);
     };
   };
-  C("note.quantize", "Quantize the notes", "Notes", "grid timing", N([](ui::PianoRoll* p) { p->quantize(); }));
+  C("note.quantize", "Quantize notes", "Notes", "grid timing", N([](ui::PianoRoll* p) { p->quantize(); }));
   C("note.quantizeWindow", "Quantize window…", "Notes", "grid timing swing feel", N([](ui::PianoRoll* p) { p->openQuantize(); }));
-  C("note.duplicate", "Duplicate the notes", "Notes", "copy repeat", N([](ui::PianoRoll* p) { p->duplicateSel(); }));
-  C("note.mute", "Mute the selected notes", "Notes", "silence", N([](ui::PianoRoll* p) { p->muteSel(); }));
+  C("note.duplicate", "Duplicate notes", "Notes", "copy repeat", N([](ui::PianoRoll* p) { p->duplicateSel(); }));
+  C("note.mute", "Mute selected notes", "Notes", "silence", N([](ui::PianoRoll* p) { p->muteSel(); }));
   C("note.fold", "Fold: only the key's rows and the rows that hold notes", "Notes", "fold rows pitches ableton", N([](ui::PianoRoll* p) { p->setFold(!p->foldOn()); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->foldOn(); });
   for (int i = 0; i < ui::PianoRoll::kTools; ++i) {
     const std::string name = ui::PianoRoll::toolName((ui::PianoRoll::Tool)i);

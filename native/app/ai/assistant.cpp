@@ -185,7 +185,7 @@ void Assistant::dropWait() {
 
 void Assistant::localDone(const std::string& text) {
   endChange();
-  fLocal += "The user asked: " + fAsked + "\nThe app answered by itself: " + text + "\n";
+  fLocal += "User asked: " + fAsked + "\nThe app answered by itself: " + text + "\n";
   if (answered) answered(fSkill);
 }
 
@@ -262,7 +262,7 @@ void Assistant::send(const std::string& text) {
   }
   loadUsage();
   if (fMonthUsd >= settings.stopUsd) {
-    fMsgs.push_back({"error", "The monthly stop (" + std::to_string((int)settings.stopUsd) + " $) is reached; raise it in the settings."});
+    fMsgs.push_back({"error", "Monthly stop (" + std::to_string((int)settings.stopUsd) + " $) is reached; raise it in the settings."});
     if (changed) changed();
     return;
   }
@@ -406,10 +406,10 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
     if (const Json* e = j.find("error")) msg = e->type == Json::Obj ? e->get("message") : e->str();
     if (status == 401) msg = "the key was not accepted (" + msg + ")";
     if (status == 429) msg = "too many requests right now; try again in a minute";
-    err = redact("The AI answered " + std::to_string(status) + (msg.empty() ? "" : ": " + msg));
+    err = redact("AI answered " + std::to_string(status) + (msg.empty() ? "" : ": " + msg));
     return true;
   }
-  if (!ok) { err = "The AI's answer could not be read."; return true; }
+  if (!ok) { err = "AI's answer could not be read."; return true; }
   const Provider* p = provider(settings.provider);
   const bool anth = !p || p->kind == "anthropic";
   std::string text;
@@ -453,7 +453,7 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
     err = "The AI declined to answer that. Ask it another way.";
     return true;
   }
-  if (blocks.a.empty()) { err = "The AI gave an empty answer."; return true; }
+  if (blocks.a.empty()) { err = "AI gave an empty answer."; return true; }
   Json m = Json::object();
   m.set("role", "assistant").set("content", blocks);
   fConv.push_back(m);

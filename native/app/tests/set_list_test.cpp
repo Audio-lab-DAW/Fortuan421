@@ -401,7 +401,7 @@ int main(int argc, char** argv) {
   a.ready();
   a.png("onward.png");
   stood = false;
-  check(a.until([&] { stood |= !A->playing(); return a.song()->path == files[2]; }, 24) && !stood, "Goes on by itself: at the end of its last part the next song follows");
+  check(a.until([&] { stood |= !A->playing(); return a.song()->path == files[2]; }, 24) && !stood, "Auto-advance: at the end of its last part the next song follows");
   check(L.part() == idOf(2, 0), "from its first part");
 
   // ---- songs that can't stand side by side: a short stop

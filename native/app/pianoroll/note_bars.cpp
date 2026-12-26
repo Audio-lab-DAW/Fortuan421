@@ -164,7 +164,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   more = make(Win, Ic::None, "More", true, false, nullptr, "The controls there is no room for here");
   more->onClick = [this] { openMenu(*window(), fR->moreItems(), under(more)); };
   window_ = make(Win, Ic::Window, "Window", false, false, [r] { r->setHost(false); }, "Edit these notes in a floating window of their own");
-  shut = make(Win, Ic::Close, "Close", false, true, [r] { r->close(); }, "Close the note editor (Esc)");
+  shut = make(Win, Ic::Close, "Close", false, true, [r] { r->close(); }, "Close note editor (Esc)");
   shut->danger = true;
 }
 
@@ -445,7 +445,7 @@ std::vector<MenuItem> PianoRoll::foldItems() {
   if (drums()) return kitItems();
   MenuItem k = pickItem("Fold to the key: its rows, and every row that holds a note", fold && foldKind == 1, [this] { setFoldMode(1); });
   k.disabled = scale <= 0;
-  return {k, pickItem("Only the rows that hold notes", fold && foldKind == 2, [this] { setFoldMode(2); }), pickItem("Every row", !fold, [this] { setFoldMode(0); })};
+  return {k, pickItem("Only rows that hold notes", fold && foldKind == 2, [this] { setFoldMode(2); }), pickItem("Every row", !fold, [this] { setFoldMode(0); })};
 }
 
 // ---- menus
@@ -596,7 +596,7 @@ std::string PianoRoll::toolHint() const {
     case Tool::Mute: return "Click or drag: mute or unmute notes";
     case Tool::Hand: return "Drag: move the view · Shift: select notes";
     case Tool::Zoom: return "Click: zoom in · Drag: zoom to a box · Alt: zoom out";
-    case Tool::Listen: return "Drag over the notes: hear them";
+    case Tool::Listen: return "Drag over notes: hear them";
     case Tool::Slide: return "Draw into a note or out of it: it slides · On to the next note: they join · Shift: between the rows";
   }
   return {};

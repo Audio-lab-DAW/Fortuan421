@@ -17,13 +17,13 @@ namespace fn::ui {
 
 const std::vector<SnapChoice>& snapChoices() {
   static const std::vector<SnapChoice> L = {
-      {"auto", "Smart (follows the zoom and what is there)", "Smart", -1},
+      {"auto", "Smart", "Smart", -1},
       {"8bar", "8 bars", "8 bars", 32}, {"4bar", "4 bars", "4 bars", 16}, {"2bar", "2 bars", "2 bars", 8},
       {"bar", "1 bar", "1 bar", 4}, {"1/2", "1/2 bar", "1/2 bar", 2},
       {"1/4", "Beat (1/4)", "1/4", 1}, {"1/8", "1/8", "1/8", 0.5}, {"1/16", "1/16", "1/16", 0.25}, {"1/32", "1/32", "1/32", 0.125},
       {"1/4T", "1/4 triplet", "1/4T", 2 / 3.0}, {"1/8T", "1/8 triplet", "1/8T", 1 / 3.0}, {"1/16T", "1/16 triplet", "1/16T", 1 / 6.0},
       {"tick", "Ticks (1/960 beat)", "Ticks", 1 / 960.0}, {"smp", "Samples (finest)", "Smp", -2},
-      {"off", "Off: place freely", "Off", 0}};
+      {"off", "Off", "Off", 0}};
   return L;
 }
 
@@ -256,7 +256,7 @@ void ArrangeScreen::snapMenu(SkPoint at) {
     m.checked = on;
   };
   const SnapChoice& cur = snapChoice(snap);
-  add("Snap in the arrangement", {}).head = true;
+  add("Snap in arrangement", {}).head = true;
   MenuItem& on = add("Snap on", [this] { if (runCmd) runCmd("snap.toggle"); });
   on.check = true;
   on.checked = cur.beats != 0;
@@ -270,9 +270,9 @@ void ArrangeScreen::snapMenu(SkPoint at) {
   }
   if (snapSmart()) {
     add("Smart also holds to", {}).head = true;
-    flag("Clips on the tracks you see", "arrange.snapSmartClips", snapOpt.clips);
+    flag("Clips on tracks you see", "arrange.snapSmartClips", snapOpt.clips);
     flag("Playhead, loop, markers and sections", "arrange.snapSmartPlaces", snapOpt.places);
-    flag("The first hit of a recording", "arrange.snapSmartHit", snapOpt.hit);
+    flag("First hit of a recording", "arrange.snapSmartHit", snapOpt.hit);
     flag("The timing of a clip played a little early or late", "arrange.snapSmartKeep", snapOpt.keep);
   }
   add("Also", {}).head = true;
@@ -283,7 +283,7 @@ void ArrangeScreen::snapMenu(SkPoint at) {
   flag("Snap automation dots", "arrange.snapDots", snapOpt.dots);
   flag("Show a line to what it holds to", "arrange.snapGuides", snapOpt.guides);
   flag("Show sixteenth lines", "look.gridTicks", snapOpt.sixteenths);
-  add("Outside the song", {}).head = true;
+  add("Outside song", {}).head = true;
   std::string now = "Fade out";
   std::vector<MenuItem> kids;
   for (const auto& [id, name] : outsideStyles()) {
@@ -295,7 +295,7 @@ void ArrangeScreen::snapMenu(SkPoint at) {
     m.run = [save, id = id] { save("arrange.gridAfter", id); };
     kids.push_back(std::move(m));
   }
-  add("Grid after the song end: " + now, {}).kids = std::move(kids);
+  add("Grid after song end: " + now, {}).kids = std::move(kids);
   openMenu(*window(), std::move(items), at);
 }
 

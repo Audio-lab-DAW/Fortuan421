@@ -229,7 +229,7 @@ std::vector<MenuItem> ArrangeScreen::panItems(int ti) {
     m.run = [this, id = t.id, on] { if (const int i = fSong ? fSong->trackIndex(id) : -1; i >= 0) splitPan(i, on); };
     v.push_back(m);
   };
-  mode("Stereo pan", "One place for the whole sound", false);
+  mode("Stereo pan", "One place for whole sound", false);
   mode("Split stereo pan", "Left and right each in a place", true);
   v.push_back({"-"});
   if (split) v.push_back({"Swap left and right", [each] { each("Swap left and right", [](auto& a, bool) { if (a.on) std::swap(a.l, a.r); }); }});

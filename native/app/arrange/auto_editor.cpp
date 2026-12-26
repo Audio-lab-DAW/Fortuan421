@@ -416,7 +416,7 @@ void AutoEditor::buildShape() {
     fUnit = col->add<Button>(std::string(kUnits[unit]) + " \xE2\x96\xBE", [this] {
       std::vector<MenuItem> m;
       const char* what[3] = {"So many in the range, however long it is", "So many in every bar", "So many in a second (Hz)"};
-      const char* full[3] = {"In the range", "Per bar", "Per second"};
+      const char* full[3] = {"In range", "Per bar", "Per second"};
       for (int u = 0; u < 3; ++u) {
         MenuItem i;
         i.label = full[u];
@@ -476,7 +476,7 @@ void AutoEditor::buildShape() {
   AutoTile* t = nullptr;
   if (gen == "flat") {
     fLevel = (lo + hi) / 2;
-    t = mine(fShapeBox->add<AutoTile>("Height", "How high the line lies", AutoTile::Way{0, 1, 0.5, 1, {0.25, 0.75}}, &fLevel), "level");
+    t = mine(fShapeBox->add<AutoTile>("Height", "How high line lies", AutoTile::Way{0, 1, 0.5, 1, {0.25, 0.75}}, &fLevel), "level");
     t->say = [](double v) { return num(v * 100, 0) + " %"; };
     t->always = true;
     const auto change = t->onChange;
@@ -770,7 +770,7 @@ void AutoEditor::rangeDrop() {
 
 std::string AutoEditor::rangeName() const {
   switch (fRange) {
-    case Range::Bars: return "From the playhead";
+    case Range::Bars: return "From playhead";
     case Range::Loop: return "Loop";
     case Range::Lane: return "Whole lane";
     case Range::Dots: return "Selected dots";
@@ -789,7 +789,7 @@ void AutoEditor::rangeMenu(SkPoint at) {
   if (!window() || !fS->song()) return;
   const auto& G = fS->song()->sigs;
   std::vector<MenuItem> m;
-  for (auto [r, l] : std::vector<std::pair<Range, const char*>>{{Range::Bars, "From the playhead"}, {Range::Clip, "Clip"}, {Range::Loop, "Loop"}, {Range::Lane, "Whole lane"},
+  for (auto [r, l] : std::vector<std::pair<Range, const char*>>{{Range::Bars, "From playhead"}, {Range::Clip, "Clip"}, {Range::Loop, "Loop"}, {Range::Lane, "Whole lane"},
                                                                 {Range::Selection, "Marked time"}, {Range::Dots, "Selected dots"}}) {
     double a = 0, b = 0;
     const bool ok = rangeOf(r, a, b);
@@ -805,7 +805,7 @@ void AutoEditor::rangeMenu(SkPoint at) {
   }
   m.push_back({"-"});
   MenuItem z;
-  z.label = "Zoom to the range";
+  z.label = "Zoom to range";
   z.run = [this] { if (View::alive(this)) lookAt(); };
   m.push_back(std::move(z));
   openMenu(*window(), std::move(m), at);

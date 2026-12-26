@@ -243,7 +243,7 @@ void CortexTrainer::start(const std::string& track) {
   fLive.part = 0;
   if (!helper.empty()) { prepare(); return; }
   fStep = Helper;
-  say("Looking for the training helper\xE2\x80\xA6");
+  say("Looking for training helper\xE2\x80\xA6");
   if (!fFetching) fetchHelper();
 }
 
@@ -344,10 +344,10 @@ void CortexTrainer::fetchHelper() {
         post([this, f, pc] {
           if (fStep != Helper) return;
           fLive.part = (float)f;
-          say("Downloading the training helper, only this once: " + std::to_string(pc) + " %");
+          say("Downloading training helper, only this once: " + std::to_string(pc) + " %");
         });
       }
-    }, [&] { post([this] { if (fStep == Helper) say("Unpacking the training helper\xE2\x80\xA6"); }); }, err);
+    }, [&] { post([this] { if (fStep == Helper) say("Unpacking training helper\xE2\x80\xA6"); }); }, err);
     ok = ready(dir, plat, prog) || ok;  // offline, or the newer one did not arrive: the one that is here works too
     return [this, alive, ok, err] {
       if (alive.expired()) return;
@@ -361,7 +361,7 @@ void CortexTrainer::fetchHelper() {
 void CortexTrainer::prepare() {
   fStep = Preparing;
   fLive.part = 0;
-  say("Reading the recordings\xE2\x80\xA6");
+  say("Reading recordings\xE2\x80\xA6");
   run([this, alive = std::weak_ptr<int>(fAlive), job = fJob, paths = fPaths, dir = jobDir(), stop = fStop](Jobs::Cancel) -> std::function<void()> {
     std::error_code ec;
     fs::create_directories(P(dir + "/in"), ec);
@@ -408,7 +408,7 @@ void CortexTrainer::line(const std::string& text) {
   const frame::Json j = frame::Json::parse(text);
   const std::string t = j.get("t");
   auto show = [this](const std::string& s) { if (!fLive.ending && !fHold) say(s); };
-  if (t == "label") show("Listening to the recordings: " + std::to_string((int)j.getNum("i")) + " of " + std::to_string((int)j.getNum("n")));
+  if (t == "label") show("Listening to recordings: " + std::to_string((int)j.getNum("i")) + " of " + std::to_string((int)j.getNum("n")));
   else if (t == "progress") {
     fLeft = j.getNum("eta_s");
     fLive.part = (float)std::clamp(1 - fLeft / (fLive.minutes * 60.0), 0.0, 1.0);
@@ -419,7 +419,7 @@ void CortexTrainer::line(const std::string& text) {
     tell();
   } else if (t == "done") {
     const std::string path = j.get("path");
-    if (path.empty()) { idle(); say("Stopped before the training began."); return; }
+    if (path.empty()) { idle(); say("Stopped before training began."); return; }
     fLive.ending = true;
     say("Finishing\xE2\x80\xA6");
     finish(path, j.get("performer"), true);
@@ -466,7 +466,7 @@ void CortexTrainer::deliver() {
 }
 
 void CortexTrainer::sayHeld() {
-  if (fStep == Ready) say(fLiveIn ? "Waits until you stop singing or playing." : "Waits until the song stops.");
+  if (fStep == Ready) say(fLiveIn ? "Waits until you stop singing or playing." : "Waits until song stops.");
   else say(fLiveIn ? "Paused while you sing or play. It goes on by itself." : "Paused while the song plays. It goes on by itself.");
 }
 
@@ -483,7 +483,7 @@ void CortexTrainer::hold(bool on, bool live) {
   if (fStep == Running && !fLive.ending) {
     fChild->say(on ? "pause" : "resume");
     if (on) sayHeld();
-    else say(fLeft >= 0 ? "Training: " + timeText(fLeft) + " left" : "Listening to the recordings\xE2\x80\xA6");
+    else say(fLeft >= 0 ? "Training: " + timeText(fLeft) + " left" : "Listening to recordings\xE2\x80\xA6");
   } else if (fStep == Ready) {
     if (on) sayHeld();
     else launch();

@@ -65,14 +65,14 @@ PitchBar::PitchBar(AppCore& app, ArrangeScreen* s) : fApp(app), fS(s) {
     const SkRect r = b->winRect();
     if (window()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 4});
   };
-  fWait = add<Label>("Finding the notes…", 2, Label::Custom, 600);
+  fWait = add<Label>("Finding notes…", 2, Label::Custom, 600);
   fWait->colorFn = [](const Theme& t) { return t.flat ? t.lab : kPillInk; };
   fWait->lines(1).shrink(0);
   fPitchB = pill("Pitch", false, "Drag a note up or down to retune it, sideways to move it in time, its ends to make it shorter or longer (Alt = free)", [this] { setMode(Mode::Pitch); });
   fSnapB = pill("Snap: C chromatic", true, "Pull notes onto the key (the note editor's key unless you pick one)", nullptr);
   fSnapB->onClick = [this, list] { list(fSnapB, snapMenu()); };
   fFlatB = pill("Flatten drift", false, "Takes the slow wandering out of the pitch inside each note (vibrato stays)", [this] { flatten(); });
-  fVibB = pill("Vibrato 100%", true, "How much of the sung vibrato stays", nullptr);
+  fVibB = pill("Vibrato 100%", true, "How much of sung vibrato stays", nullptr);
   fVibB->onClick = [this, list] { list(fVibB, vibratoMenu()); };
   fPenB = pill("Pen", false, "Draw the pitch line inside a note by hand (Alt + drag rubs it out)", [this] { setMode(Mode::Pen); });
   fFormB = pill("Formant", false, "Drag a note up or down to change its voice colour (formant), pitch stays", [this] { setMode(Mode::Formant); });
@@ -81,7 +81,7 @@ PitchBar::PitchBar(AppCore& app, ArrangeScreen* s) : fApp(app), fS(s) {
   pill("Split", false, "Splits the picked note at the playhead (or in the middle); double-click a note does the same where you click", [this] { split(); });
   pill("Join", false, "Joins the picked notes that follow each other", [this] { join(); });
   sep();
-  fAbB = pill("A/B", false, "Hear the clip without the pitch edits", [this] { ab(); });
+  fAbB = pill("A/B", false, "Hear clip without pitch edits", [this] { ab(); });
   fDoneB = pill("Done ✓", false, "Close the Pitch tool on this clip (Esc)", [this] { close(); });
 }
 
@@ -122,7 +122,7 @@ bool PitchBar::open(const std::string& id) {
   song::Song* S = fS->song();
   int t, ci;
   if (!S || !S->findClip(id, t, ci)) return false;
-  if (S->tracks[t].clips[ci].midi || S->tracks[t].clips[ci].buf.empty()) { say("The Pitch tool works on audio clips"); return false; }
+  if (S->tracks[t].clips[ci].midi || S->tracks[t].clips[ci].buf.empty()) { say("Pitch tool works on audio clips"); return false; }
   if (id == fId) return true;
   if (PianoRoll* R = fS->pianoRoll(); R && R->isOpen() && R->inClip) R->close();  // one editor in a clip at a time
   if (fS->audioBar()) fS->audioBar()->close();
@@ -220,10 +220,10 @@ void PitchBar::load(bool find, bool again) {
       if (n != fJob || id != fId) return;  // closed or another clip meanwhile
       fBusy = false;
       fA = A;
-      if (!err.empty()) say("Can't read the clip's audio: " + err);
+      if (!err.empty()) say("Can't read clip's audio: " + err);
       else if (find && found.empty()) say("No sung or played notes found in this clip (the Pitch tool works on one voice or instrument at a time)");
       else if (find) {
-        fS->song()->editClip(id, again ? "Find the notes again" : "Find the notes", [&](Value& v) { v = peWithFound(v, found); return true; });
+        fS->song()->editClip(id, again ? "Find notes again" : "Find notes", [&](Value& v) { v = peWithFound(v, found); return true; });
         fSel.clear();
         fP0 = fP1 = 0;
         fS->edited(false);
@@ -382,7 +382,7 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
     cv->drawPath(w, p);
   }
   if (fBusy || !fA || fA->curve.F <= 0) {
-    if (fBusy) textAt(cv, x, fN.empty() ? "Finding the notes…" : "Reading the pitch…", vx0 + kKeys + 10, top + 20, 12, 0x99ffffff, false, true);
+    if (fBusy) textAt(cv, x, fN.empty() ? "Finding notes…" : "Reading pitch…", vx0 + kKeys + 10, top + 20, 12, 0x99ffffff, false, true);
   } else {
     const al::aj::CpeCurve& A = fA->curve;
     const double sh = shift();
@@ -570,7 +570,7 @@ bool PitchBar::press(int phase, SkPoint p, uint32_t mods, int clicks) {
       }
     }
   } else if (d != Drag::None) {
-    commit(d == Drag::Pitch ? "Retune notes" : d == Drag::Time ? "Move notes in time" : d == Drag::Stretch ? "Stretch a note" : d == Drag::Formant ? "Note formant" : d == Drag::Gain ? "Note gain" : "Draw the pitch");
+    commit(d == Drag::Pitch ? "Retune notes" : d == Drag::Time ? "Move notes in time" : d == Drag::Stretch ? "Stretch a note" : d == Drag::Formant ? "Note formant" : d == Drag::Gain ? "Note gain" : "Draw pitch");
   }
   paintBar();
   redraw();
@@ -663,7 +663,7 @@ void PitchBar::flatten() {
 }
 
 void PitchBar::ab() {
-  setPe("Compare the pitch edits", [this](const Value& pe) { return fOn ? fm::objWith(pe, fm::key("on"), Value::boolean(false)) : fm::objWith(pe, fm::key("on"), Value::boolean(true)); });
+  setPe("Compare pitch edits", [this](const Value& pe) { return fOn ? fm::objWith(pe, fm::key("on"), Value::boolean(false)) : fm::objWith(pe, fm::key("on"), Value::boolean(true)); });
 }
 
 // both halves keep their place in time, the pitch they were moved to and their share of a drawn line
@@ -742,7 +742,7 @@ bool PitchBar::join() {
 std::vector<MenuItem> PitchBar::vibratoMenu() {
   std::vector<MenuItem> M;
   MenuItem h;
-  h.label = fSel.empty() ? "Vibrato of every note" : "Vibrato of the picked notes";
+  h.label = fSel.empty() ? "Vibrato of every note" : "Vibrato of picked notes";
   h.head = true;
   M.push_back(h);
   const std::vector<int> L = targets();
@@ -779,7 +779,7 @@ std::vector<MenuItem> PitchBar::snapMenu() {
     }
   };
   auto each = [this](const char* label, std::function<void(PeNote&)> f) { return [this, label, f] { for (int i : targets()) f(fN[(size_t)i]); commit(label); }; };
-  add(M, fSel.empty() ? "Snap every note now" : "Snap the picked notes now", [this, snap] { snap(1); commit("Snap to the key"); });
+  add(M, fSel.empty() ? "Snap every note now" : "Snap picked notes now", [this, snap] { snap(1); commit("Snap to key"); });
   add(M, "Reset pitch" + of, each("Reset pitch", [](PeNote& n) { n.d = 0; }));
   add(M, "Reset timing" + of, each("Reset timing", [](PeNote& n) { n.t = 0; n.k = 1; }));
   add(M, "Clear drawn pitch" + of, each("Clear drawn pitch", [](PeNote& n) { n.pl.clear(); }));
@@ -787,12 +787,12 @@ std::vector<MenuItem> PitchBar::snapMenu() {
   auto kids = [&](const std::string& label, std::vector<MenuItem> k) { MenuItem m; m.label = label; m.kids = std::move(k); M.push_back(m); };
   std::vector<MenuItem> ks, ss, ps;
   for (int i = 0; i < 12; ++i)
-    add(ks, kNames[i], [this, i, K] { setPe("Key of the pitch snap", [&](const Value& pe) {
+    add(ks, kNames[i], [this, i, K] { setPe("Key of pitch snap", [&](const Value& pe) {
       Value v = fm::objWith(pe, fm::key("key"), Value::num(i));
       return pe.get("sc").isStr() ? v : fm::objWith(v, fm::key("sc"), Value::str(K.scale)); }); }, i == K.root);
   for (const pr::Scale& s : pr::scales()) {
     const std::string n = lower(s.name);
-    add(ss, n, [this, n, K] { setPe("Scale of the pitch snap", [&](const Value& pe) {
+    add(ss, n, [this, n, K] { setPe("Scale of pitch snap", [&](const Value& pe) {
       Value v = fm::objWith(pe, fm::key("sc"), Value::str(n));
       return pe.get("key").isNum() ? v : fm::objWith(v, fm::key("key"), Value::num(K.root)); }); }, n == K.scale);
   }
@@ -800,7 +800,7 @@ std::vector<MenuItem> PitchBar::snapMenu() {
   kids("Scale: " + K.scale, ss);
   const Value pe = fS->song()->clipValue(fId).get("cd").get("pe");
   if (pe.get("key").isNum() || pe.get("sc").isStr())
-    add(M, "Follow the note editor's key", [this] { setPe("Key of the pitch snap", [](const Value& pe) { return fm::objWithout(fm::objWithout(pe, fm::key("key")), fm::key("sc")); }); });
+    add(M, "Follow note editor's key", [this] { setPe("Key of pitch snap", [](const Value& pe) { return fm::objWithout(fm::objWithout(pe, fm::key("key")), fm::key("sc")); }); });
   add(M, "-", nullptr);
   // the old Pitch Editor's presets
   add(ps, "Natural", each("Natural", [](PeNote& n) { n.d = n.dr = 0; n.vb = 1; }));
@@ -810,7 +810,7 @@ std::vector<MenuItem> PitchBar::snapMenu() {
   add(ps, "Wide vibrato", each("Wide vibrato", [](PeNote& n) { n.vb = 1.6; }));
   add(ps, "Reset every note", [this] { for (PeNote& n : fN) { PeNote q; q.s = n.s; q.e = n.e; q.p = n.p; n = q; } commit("Reset every note"); });
   kids("Presets", ps);
-  add(M, "Find the notes again", [this] { load(true, true); paintBar(); redraw(); });
+  add(M, "Find notes again", [this] { load(true, true); paintBar(); redraw(); });
   return M;
 }
 
@@ -824,7 +824,7 @@ void PitchBar::paintBar() {
   for (PicPill* b : fPills) b->setHidden(wait && b != fDoneB);
   for (PicSep* s : fSeps) s->setHidden(wait);
   fWait->setHidden(!wait);
-  fWait->setText(fBusy ? "Finding the notes…" : "No notes found");
+  fWait->setText(fBusy ? "Finding notes…" : "No notes found");
   fSnapB->setText(std::string("Snap: ") + kNames[K.root] + " " + K.scale);
   fVibB->setText("Vibrato " + std::to_string(L.empty() ? 100 : (int)std::lround(fN[(size_t)L[0]].vb * 100)) + "%");
   fPitchB->setOn(fMode == Mode::Pitch);

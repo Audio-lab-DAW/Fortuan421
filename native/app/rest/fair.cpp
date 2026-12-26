@@ -166,7 +166,7 @@ void installFair(AppCore& app, Reg& C) {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
     dev::DevicesDock* D = ap->devicesDock();
-    if (D->differs()) { D->endDifference(); ap->ui().notify("You hear the song again", 0); return; }
+    if (D->differs()) { D->endDifference(); ap->ui().notify("You hear song again", 0); return; }
     const int t = ap->arrangement()->selTrack;
     std::string fx;
     if (t >= 0 && t < (int)S->tracks.size())
@@ -191,7 +191,7 @@ void installFair(AppCore& app, Reg& C) {
     int t2, i2;
     if (fx.empty() || !slotOf(*S, S->tracks[t].id, fx, t2, i2)) { ap->ui().notify("No fair compare is running on this track.", 0); return; }
     setOn(*ap, t2, i2, true, 0);
-    ap->ui().notify("The compared device is on again", 0);
+    ap->ui().notify("Compared device is on again", 0);
   });
 }
 

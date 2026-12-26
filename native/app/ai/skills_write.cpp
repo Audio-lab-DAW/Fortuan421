@@ -202,7 +202,7 @@ std::string writeDrums(Studio& st, Memory& mem, DrumAsk q) {
   if (t < 0 && good(st.selectedTrack())) t = st.selectedTrack();
   for (int i = 0; t < 0 && i < (int)e.tracks.size(); ++i) if (good(i)) t = i;
   if (t < 0) { t = e.addInstrument("drums", freeName(e, "Drums")); made = true; }
-  if (t < 0) return "The drum kit is not available.";
+  if (t < 0) return "Drum kit is not available.";
   const Value T = e.tracks[(size_t)t];
   const int swing = q.swing ? std::clamp(q.swing, 50, 75) : G.swing;
   Rand rnd(q.seed * 7919 + bars);
@@ -449,7 +449,7 @@ std::string writeChords(Studio& st, Memory& mem, ChordAsk q) {
     ch.push_back(S.ch[i]);
     fixed = fixed && S.ch[i].inv == 0;
   }
-  if (ch.empty()) return "The chord set " + S.name + " has no chords on those pads.";
+  if (ch.empty()) return "Chord set " + S.name + " has no chords on those pads.";
   mw::SetCfg cfg = S.cfg;
   if (q.root >= 0) {  // another key: a minor key on a major set lands on its relative major, and the other way round
     const int base = q.minor == 1 && !minor ? (q.root + 3) % 12 : q.minor == 0 && minor ? (q.root + 9) % 12 : q.root, shift = ((base - key0.r) % 12 + 12) % 12;
@@ -678,7 +678,7 @@ std::string rule(Studio& st, Memory& mem, const std::string& text) {
     const std::vector<GNote> all = tuned(Edit(st.song()->value()));
     const size_t n = st.song()->chords().size();
     if (all.size() < 8) return "There are too few notes to tell a key yet.";
-    return "The notes of the song fit " + matchKey(all).name() + " best." + (n ? " The chord lane has " + std::to_string(n) + (n == 1 ? " chord." : " chords.") : "");
+    return "Notes of song fit " + matchKey(all).name() + " best." + (n ? " The chord lane has " + std::to_string(n) + (n == 1 ? " chord." : " chords.") : "");
   }
   if (rx(s, "\\bchord sets?\\b") && rx(s, "\\b(list|show|which|what|any|have|all)\\b")) return listSets(s);
   if (isQuestion(s)) {
@@ -769,9 +769,9 @@ void addWriteSkills(Studio& st) {
   s.id = "write";
   s.title = "Writing music";
   s.menu = {{"Write", "Chords", "Chords in A minor for 8 bars"}, {"Write", "Chords", "Neo-soul chords for 8 bars"}, {"Write", "Chords", "Rich chords in A minor for 8 bars"}, {"Write", "Chords", "Chords 1 6 4 5 for 8 bars"},
-            {"Write", "Chords", "Strummed chords for 8 bars"}, {"Write", "Chords", "Pad chords for 8 bars, 2 bars per chord"}, {"Write", "Chords", "Chords with bass for 8 bars"}, {"Write", "Chords", "List the chord sets"}, {"Write", "Chords", "What key is this in?"},
-            {"Write", "Melody", "Melody over the chords"}, {"Write", "Melody", "Sparse melody over the chords"}, {"Write", "Melody", "Hook over the chords"}, {"Write", "Melody", "Pluck melody over the chords"}, {"Write", "Melody", "Arp over the chords"},
-            {"Write", "Bass", "Bass line over the chords"}};
+            {"Write", "Chords", "Strummed chords for 8 bars"}, {"Write", "Chords", "Pad chords for 8 bars, 2 bars per chord"}, {"Write", "Chords", "Chords with bass for 8 bars"}, {"Write", "Chords", "List chord sets"}, {"Write", "Chords", "What key is this in?"},
+            {"Write", "Melody", "Melody over chords"}, {"Write", "Melody", "Sparse melody over chords"}, {"Write", "Melody", "Hook over chords"}, {"Write", "Melody", "Pluck melody over chords"}, {"Write", "Melody", "Arp over chords"},
+            {"Write", "Bass", "Bass line over chords"}};
   for (auto& g : grooves()) s.menu.push_back({"Write", "Drums", std::string("Write ") + (g.id == std::string("dnb") ? "drum and bass" : lowerText(g.name)) + " drums"});
   for (auto& x : sounds()) {
     const std::string n = x.id == std::string("b808") ? "808" : lowerText(x.name);

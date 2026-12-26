@@ -37,7 +37,7 @@ void quietToolsChecks(T t) {
   // ---- snap to the hits of another track
   check(R->snapHits().empty() && C->hitsDrawn == 0, "at first notes snap to the grid");
   const std::vector<ui::MenuItem> menu = R->snapItems();
-  check(menu.back().label == "Snap to the hits of" && menu.back().kids.size() > 2, "the Grid menu ends with Snap to the hits of and the tracks");
+  check(menu.back().label == "Snap to hits of" && menu.back().kids.size() > 2, "the Grid menu ends with Snap to the hits of and the tracks");
   bool ran = false;
   for (const ui::MenuItem& m : menu.back().kids) if (m.label == S->tracks[(size_t)rows[1]].name && !ran) { m.run(); ran = true; }
   settle(0.1);

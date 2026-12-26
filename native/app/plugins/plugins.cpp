@@ -737,7 +737,7 @@ PluginDevice::PluginDevice(PluginHost& host, Loaded who) : fH(host), fWho(std::m
   ed->tip = fH.windows() ? "Show the plug-in's own window in the app" : "Plug-in windows open in the Mac and Windows apps";
   fRcBtn = top->add<Button>("Remote Controls", [this] { showRc(!fRcOn); });
   fRcBtn->tip = "Pages of 8 dials you choose (Bitwig style)";
-  fStatus = add<Label>("Reading the plug-in's parameters…", 1, Label::Mut);
+  fStatus = add<Label>("Reading plug-in's parameters…", 1, Label::Mut);
   fDH.changed = [this](const dev::DeviceState& s, const std::string& k) {
     if (k == "preset") {
       if (s.preset.empty()) return;
@@ -793,7 +793,7 @@ std::string PluginDevice::dialText(uint32_t id, double v) const {
 
 void PluginDevice::build(std::vector<Param> ps, std::vector<PresetRef> pr, const std::string& err) {
   if (!err.empty()) {
-    fStatus->setText("The plug-in's parameters could not be read: " + err);
+    fStatus->setText("Plug-in's parameters could not be read: " + err);
     return;
   }
   fParams = std::move(ps);
@@ -1019,20 +1019,20 @@ std::vector<ui::MenuItem> EditorFrame::sizes() {
   }
   out.push_back(std::move(row));
   if (const double z = window() ? std::clamp((double)window()->zoom(), 0.5, 3.0) : 1; std::fabs(z - 1) > 0.01) {
-    ui::MenuItem m{"As big as the interface, " + pct(z), [this, z] { setZoom(z); }};
+    ui::MenuItem m{"As big as interface, " + pct(z), [this, z] { setZoom(z); }};
     m.check = true;
     m.checked = std::fabs(z - fZoom) < 0.005;
     out.push_back(std::move(m));
   }
   if (fRoom) {
-    out.push_back(head("Dragging the corner"));
+    out.push_back(head("Dragging corner"));
     ui::MenuItem two;
     two.chips = true;
     for (bool zooms : {false, true}) {
       ui::MenuItem m{zooms ? "Scales it" : "Gives more room", [this, zooms] { setDragZooms(zooms); }};
       m.check = true;
       m.checked = fDragZooms == zooms;
-      m.tip = zooms ? "The whole plug-in gets bigger or smaller" : "The plug-in decides: most show more, some zoom";
+      m.tip = zooms ? "Whole plug-in gets bigger or smaller" : "The plug-in decides: most show more, some zoom";
       two.kids.push_back(std::move(m));
     }
     out.push_back(std::move(two));
@@ -1057,7 +1057,7 @@ bool EditorFrame::addPresets() {
   prev.tip = prev.name;
   prev.run = [this] { stepPreset(-1); };
   name.name = "Presets";
-  name.tip = "The presets of " + fName;
+  name.tip = "Presets of " + fName;
   name.wide = 104;
   name.live = [this]() -> std::string {
     const dev::PlugFace* f = presetsOf(fKey);
@@ -1571,7 +1571,7 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   fScanBtn->setEnabled(!fH.safeMode());
   // the open song's plug-ins first: click opens the device panel
   c->add<Label>("In this song", 1, Label::Lab, 600);
-  if (loaded.empty()) c->add<Label>(err.empty() || err == "not loaded" ? "No plug-in in the open song." : "No plug-in in the open song (" + err + ").", 1, Label::Mut);
+  if (loaded.empty()) c->add<Label>(err.empty() || err == "not loaded" ? "No plug-in in open song." : "No plug-in in open song (" + err + ").", 1, Label::Mut);
   for (auto& x : loaded) {
     auto* r = c->add<Row>(x.name, x.inst ? "instrument" : "effect", x.inst ? 0xff5f8fd8 : 0xff9a7bd0);
     auto* b = r->add<Button>("Open", [this, x] { if (onOpen) onOpen(x); });

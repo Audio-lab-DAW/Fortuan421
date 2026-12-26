@@ -109,7 +109,7 @@ bool ArrangeScreen::stepTake(int d) {
     if (fSong->history().undoSteps().size() > steps + 1) fSong->squashSince(steps, "Use take");
     edited();
   }
-  if (window()) window()->notify(several ? (d > 0 ? "The next take on every track here" : "The take before on every track here") : "Take " + std::to_string(no) + " of " + std::to_string(of), 0);
+  if (window()) window()->notify(several ? (d > 0 ? "Next take on every track here" : "Take before on every track here") : "Take " + std::to_string(no) + " of " + std::to_string(of), 0);
   return true;
 }
 
@@ -138,7 +138,7 @@ void ArrangeScreen::takesMenu(int ti, std::vector<MenuItem>& out) {
   sh.run = [this, ti, on] { if (takes::show(*fSong, ti, !on)) edited(false); };
   tk.kids.push_back(sh);
   MenuItem fl;
-  fl.label = "Keep the comp, drop the takes";
+  fl.label = "Keep comp, drop takes";
   fl.run = [this, ti] { if (takes::flatten(*fSong, ti)) edited(); };
   tk.kids.push_back(fl);
   out.push_back(tk);
@@ -153,7 +153,7 @@ void ArrangeScreen::takeLaneMenu(int ti, int k, double beat, SkPoint at) {
   auto add = [&](const std::string& l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; items.push_back(m); };
   add("Use all of " + std::string(r->name[0] == 'T' ? "take" + r->name.substr(4) : r->name), [this, ti, k, beat] { useTake(ti, k, beat, -1e9, 1e9); });
   add("Hide take lanes", [this, ti] { if (takes::show(*fSong, ti, false)) edited(false); });
-  add("Keep the comp, drop the takes", [this, ti] { if (takes::flatten(*fSong, ti)) edited(); });
+  add("Keep comp, drop takes", [this, ti] { if (takes::flatten(*fSong, ti)) edited(); });
   if (takeMenuExtra) { items.push_back({"-"}); takeMenuExtra(items); }
   items.push_back({"-"});
   add("Delete this take", [this, ti, k, set = r->set] { if (takes::drop(*fSong, ti, set, k)) edited(); }, true);

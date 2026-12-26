@@ -329,7 +329,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     fS->fOverview = fSong;
     // one of the two always stays
     auto both = [this](bool* other) { return [this, other] { if (!fSong->clipsOn && !fSong->soundOn) *other = true; sync(true); }; };
-    p->chips->add<MapToggle>("Clips", &fSong->clipsOn, both(&fSong->soundOn), "The clips of every track");
+    p->chips->add<MapToggle>("Clips", &fSong->clipsOn, both(&fSong->soundOn), "Clips of every track");
     p->chips->add<MapToggle>("Sound", &fSong->soundOn, both(&fSong->clipsOn), "How loud the song is, under the clips. With the clips off the sound takes their place");
     p->chips->add<MapToggle>("Auto", &fSong->autoOn, inv, "The automation, in its own strip at the foot (it shows once the song has some)");
     p->onMenu = [this](SkPoint at) { songMenu(at); };
@@ -343,8 +343,8 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     p->onMenu = fWaveV->onMenu;
     fWaveV->onKeep = [this] { keep(); };
     choice(p->chips, [this] { return std::string(MapWave::styleName(fWaveV->style)); },
-           [this] { return pick("", fWaveV->style, MapWave::kStyles, MapWave::styleName, [this](int i) { fWaveV->style = (MapWave::Style)i; sync(true); }).kids; }, "How the wave is drawn");
-    p->chips->add<MapToggle>("Bars", &fWaveV->barLines, inv, "The bar lines and their numbers");
+           [this] { return pick("", fWaveV->style, MapWave::kStyles, MapWave::styleName, [this](int i) { fWaveV->style = (MapWave::Style)i; sync(true); }).kids; }, "How wave is drawn");
+    p->chips->add<MapToggle>("Bars", &fWaveV->barLines, inv, "Bar lines and their numbers");
     p->chips->add<MapToggle>("Loud", &fWaveV->clipMarks, inv, "A red mark where the sound is too loud and clips");
     p->chips->add<MapToggle>("Follow", &fWaveV->follow, [this] { fWaveV->setFollow(fWaveV->follow); sync(true); },
                              "Follow the playhead: the wave scrolls with it, also when you move it or jump back (off: the view stays put; drag to move it)");
@@ -363,7 +363,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     p->onMenu = [this](SkPoint at) { specMenu(at); };
     p->onOpen = [this] { fS->toggleSpectrum(); };
     choice(p->chips, [this] { return std::string(MapSpectrum::styleName(fSpecV->style)); },
-           [this] { return pick("", fSpecV->style, MapSpectrum::kStyles, MapSpectrum::styleName, [this](int i) { fSpecV->style = (MapSpectrum::Style)i; sync(true); }).kids; }, "How the spectrum is drawn");
+           [this] { return pick("", fSpecV->style, MapSpectrum::kStyles, MapSpectrum::styleName, [this](int i) { fSpecV->style = (MapSpectrum::Style)i; sync(true); }).kids; }, "How spectrum is drawn");
     p->chips->add<MapToggle>("Grid", &fSpecV->grid, inv, "The frequency lines: 100 Hz, 1 kHz, 10 kHz");
     p->chips->add<MapToggle>("Track", &trackSpec, inv, "The spectrum of the selected track, and of the tracks of selected clips, in its own colour");
     p->chips->add<MapToggle>("Keys", &fSpecV->keys, inv, "A piano at the foot that names the strongest notes");
@@ -391,7 +391,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     p->onMenu = [this](SkPoint at) { stereoMenu(at); };
     p->onOpen = [this] { fS->analysers.show(); };
     choice(p->chips, [this] { return std::string(MapStereo::styleName(fStereo->style)); },
-           [this] { return pick("", fStereo->style, MapStereo::kStyles, MapStereo::styleName, [this](int i) { fStereo->style = (MapStereo::Style)i; sync(true); }).kids; }, "How the stereo picture is drawn");
+           [this] { return pick("", fStereo->style, MapStereo::kStyles, MapStereo::styleName, [this](int i) { fStereo->style = (MapStereo::Style)i; sync(true); }).kids; }, "How stereo picture is drawn");
   }
   {
     MapPane* p = pane('L');
@@ -401,7 +401,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     p->onMenu = [this](SkPoint at) { levelMenu(at); };
     p->onOpen = [this] { fS->toggleLoudness(); };
     choice(p->chips, [this] { return std::string(MapLevels::styleName(fLevels->style)); },
-           [this] { return pick("", fLevels->style, MapLevels::kStyles, MapLevels::styleName, [this](int i) { fLevels->style = (MapLevels::Style)i; sync(true); }).kids; }, "How the levels are drawn");
+           [this] { return pick("", fLevels->style, MapLevels::kStyles, MapLevels::styleName, [this](int i) { fLevels->style = (MapLevels::Style)i; sync(true); }).kids; }, "How levels are drawn");
   }
   for (MapPane* p : fPanes) {  // the switches and the line lie over the picture
     std::vector<View*> o;
@@ -661,7 +661,7 @@ void ArrMapPanel::common(std::vector<MenuItem>& v, char id) {
   v.push_back({"-"});
   v.push_back(mapSwitch("Black and white", grey(id), [this, id] { setGrey(id, !grey(id)); }));
   MenuItem p;
-  p.label = "The Map's pictures";
+  p.label = "Map's pictures";
   for (char k : fOrder) {
     MenuItem m = mapSwitch(pane(k)->name(), shows(k), [this, k] { show(k, !shows(k)); });
     m.keep = true;
@@ -681,7 +681,7 @@ void ArrMapPanel::songMenu(SkPoint at) {
   static const Sw k[] = {{"Clips", "", &ArrOverview::clipsOn},
                          {"Sound", "how loud the song is", &ArrOverview::soundOn},
                          {"Automation", "in its own strip at the foot", &ArrOverview::autoOn},
-                         {"Names of the parts", "click one to show it, double-click to play from it", &ArrOverview::partsOn},
+                         {"Names of parts", "click one to show it, double-click to play from it", &ArrOverview::partsOn},
                          {"What comes next", "such as: Final in 8 bars", &ArrOverview::nextOn},
                          {"Loop", "", &ArrOverview::loopOn},
                          {"Red marks where it was too loud", "", &ArrOverview::loudOn},
@@ -695,11 +695,11 @@ void ArrMapPanel::songMenu(SkPoint at) {
       sync(true);
     }, s.sub));
   v.push_back({"-"});
-  v.push_back({"Whole song in the view, and back", [this] { fS->fitSongToggle(); }});
+  v.push_back({"Whole song in view, and back", [this] { fS->fitSongToggle(); }});
   v.push_back({"Where it clipped\u2026", [this] { if (fS->runCmd) fS->runCmd("mix.whereClipped"); }});
   common(v, 'O');
   v.push_back({"-"});
-  for (MenuItem& m : fS->viz.menu()) v.push_back(std::move(m));  // the Map, the Visualizer, Spectrum over everything
+  for (MenuItem& m : fS->viz.menu()) v.push_back(std::move(m));  // the Map, the Visualizer, Spectrum overlay
   openMenu(*window(), std::move(v), at);
 }
 
@@ -712,14 +712,14 @@ void ArrMapPanel::waveMenu(SkPoint at) {
   std::vector<MenuItem> v;
   v.push_back(pick("Look", w->style, MapWave::kStyles, MapWave::styleName, [this](int i) { fWaveV->style = (MapWave::Style)i; sync(true); }));
   withSubs(v.back(), MapWave::styleSub);
-  static const char* places[4] = {"Near the end: most of it is what just played", "In the middle", "Near the beginning", "Hidden"};
+  static const char* places[4] = {"Near the end: most of it is what just played", "In middle", "Near beginning", "Hidden"};
   v.push_back(pick("Playhead", w->place, 4, [](int i) { return places[i]; }, [this](int i) { fWaveV->place = (MapWave::Place)i; sync(true); }));
   v.push_back({"-"});
   auto flip = [this](bool MapWave::*f) { return [this, f] { fWaveV->*f = !(fWaveV->*f); sync(true); }; };
   v.push_back(mapSwitch("Bar lines and numbers", w->barLines, flip(&MapWave::barLines)));
   v.push_back(mapSwitch("Beat lines", w->beatLines, flip(&MapWave::beatLines)));
   v.push_back(mapSwitch("Red marks where it clips", w->clipMarks, flip(&MapWave::clipMarks)));
-  v.push_back(mapSwitch("Follow the playhead", w->follow, [this] { fWaveV->setFollow(!fWaveV->follow); sync(true); }));
+  v.push_back(mapSwitch("Follow playhead", w->follow, [this] { fWaveV->setFollow(!fWaveV->follow); sync(true); }));
   v.push_back({"-"});
   v.push_back({"Normal zoom", [this] { fWaveV->zoom = 1; sync(true); }});
   common(v, 'W');
@@ -733,7 +733,7 @@ void ArrMapPanel::specMenu(SkPoint at) {
   v.push_back({"-"});
   auto flip = [this](bool MapSpectrum::*f) { return [this, f] { fSpecV->*f = !(fSpecV->*f); sync(true); }; };
   v.push_back(mapSwitch("Frequency lines", fSpecV->grid, flip(&MapSpectrum::grid)));
-  v.push_back(mapSwitch("Highest level of the last moment", fSpecV->hold, flip(&MapSpectrum::hold), "a dotted line; not in the Range look"));
+  v.push_back(mapSwitch("Highest level of last moment", fSpecV->hold, flip(&MapSpectrum::hold), "a dotted line; not in the Range look"));
   v.push_back(mapSwitch("Piano and note names", fSpecV->keys, flip(&MapSpectrum::keys)));
   v.push_back(mapSwitch("Selected tracks in their colours", trackSpec, [this] { trackSpec = !trackSpec; sync(true); }));
   v.push_back(mapSwitch("Reference song as a thin line", refLine, [this] { if (fS->runCmd) fS->runCmd("ref.line"); }));

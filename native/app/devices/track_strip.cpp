@@ -501,7 +501,7 @@ void TrackStrip::autoGain(float l, float r, float average) {
   const double to = std::clamp(std::round(((in ? 0 : fTrim) + std::min(kAimAverage - av, kAimPeak - pk)) * 10) / 10, -24.0, 24.0);
   fAuto = {};
   invalidate();
-  if (std::fabs(to - fTrim) < 0.1) { if (say) say("Auto gain: the level is already right"); return; }
+  if (std::fabs(to - fTrim) < 0.1) { if (say) say("Auto gain: level is already right"); return; }
   const std::string was = decimals(fTrim, 1);
   setValue(Gain, to, 3);
   if (say) say("Auto gain: from " + was + " to " + decimals(to, 1) + " dB");
@@ -853,8 +853,8 @@ void TrackStrip::menu(Part p, SkPoint at) {
   if (p == Gain) {
     for (bool front : {true, false}) {
       ui::MenuItem m;
-      m.label = front ? "Before the devices" : "After the devices";
-      m.sub = front ? "How hard the track drives them" : "A second volume, as in older songs";
+      m.label = front ? "Before devices" : "After devices";
+      m.sub = front ? "How hard track drives them" : "A second volume, as in older songs";
       m.check = true;
       m.checked = fFront == front;
       m.run = [this, front] { if (onKey && fFront != front) onKey("trimIn", fm::Value::boolean(front)); };
@@ -872,7 +872,7 @@ void TrackStrip::menu(Part p, SkPoint at) {
       m.label = std::to_string(f) + " Hz";
       m.check = true;
       m.checked = fBassMono && std::lround(fBassHz) == f;
-      m.sub = f <= 100 ? "Only the deepest bass" : f <= 150 ? "Kick and bass (usual)" : "Bass and low mids";
+      m.sub = f <= 100 ? "Only deepest bass" : f <= 150 ? "Kick and bass (usual)" : "Bass and low mids";
       m.run = [this, f] { fBassMono = true; fBassHz = f; setBass(true, f); };
       v.push_back(std::move(m));
     }
@@ -889,7 +889,7 @@ void TrackStrip::menu(Part p, SkPoint at) {
     const SendRow s = fSends[(size_t)i];
     for (bool pre : {false, true}) {
       ui::MenuItem m;
-      m.label = pre ? "Before the fader (pre)" : "After the fader (post)";
+      m.label = pre ? "Before fader (pre)" : "After fader (post)";
       m.check = true;
       m.checked = s.pre == pre;
       m.run = [this, id = s.id, pre] { if (onSendPre) onSendPre(id, pre); };
@@ -915,9 +915,9 @@ void TrackStrip::menu(Part p, SkPoint at) {
     v.push_back({"-"});
   }
   if (!numberRect(p == Fader ? Readout : p).isEmpty()) v.push_back({"Type a number…", [this, p] { type(p == Fader ? Readout : p); }});
-  v.push_back({"Copy the value", [this, p] { if (window()) window()->host().setClipboardText(textOf(p)); }});
+  v.push_back({"Copy value", [this, p] { if (window()) window()->host().setClipboardText(textOf(p)); }});
   v.push_back({"Paste a value", [this, p] { if (window() && !take(p, window()->host().clipboardText()) && say) say("There is no number to paste"); }});
-  v.push_back({"Back to the default", [this, p] { setValue(p, defaultOf(p), 3); }});
+  v.push_back({"Back to default", [this, p] { setValue(p, defaultOf(p), 3); }});
   if (onMenu) onMenu(pidOf(p), std::move(v), at);
   else openMenu(*window(), std::move(v), at);
 }
@@ -1015,7 +1015,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         "What this track records",
         "Gain: how loud the track goes into its devices. Drag, Shift: fine. Double-click: 0 dB. Right-click: before or after the devices, automation",
         "Auto gain: listens to three seconds of the track, then sets Gain so that the average sits at -18 dB and no peak goes over -6 dB. Click again to stop",
-        "Phase: flips the track's wave upside down",
+        "Phase: flips track's wave upside down",
         "Send: how much of the track goes to this return. Drag", "Send: how much of the track goes to this return. Drag",
         "Before the fader: the send stays as loud when you pull the volume down", "Before the fader: the send stays as loud when you pull the volume down",
         "A return with a reverb or a delay, and this track sends to it",
@@ -1023,7 +1023,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         "A: the first version of this track's devices. Drag it onto B to copy it there", "B: a second version of this track's devices, to compare. Drag it onto A to copy it there",
         "Same loudness: Dry, A and B play equally loud, so you compare the sound and not the volume. It listens while a version plays. Only what you hear, an export stays as it is",
         "How loud the whole song is over the last three seconds, and the target",
-        "Hear the song in mono", "Everything 20 dB quieter for a moment", "Left and right the other way round"};
+        "Hear song in mono", "Everything 20 dB quieter for a moment", "Left and right the other way round"};
     if (h != fHot) {
       fHot = h;
       tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Drag: the frequency" : tips[h];
@@ -1031,7 +1031,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (const int i = sendOf(h); i >= 0 && i < (int)fSends.size() && (h == Send0 || h == Send1)) tip = "Send to " + fSends[(size_t)i].name + ": how much of the track goes there. Drag, Shift: fine. Right-click: before or after the fader, other sends";
       if (h == Out) tip += ". Now: " + fOut;
       tipFirst = nullptr;
-      if (h == Name && delay) tipFirst = [this] { const std::string d = delay(); return d.empty() ? d : (fMaster ? "The Master's effects: " : "This track's devices: ") + d; };
+      if (h == Name && delay) tipFirst = [this] { const std::string d = delay(); return d.empty() ? d : (fMaster ? "Master's effects: " : "This track's devices: ") + d; };
       invalidate();
     }
     if (dot != None && tip.rfind("Automated", 0) != 0) tip = moving(dot) == 3 ? "A modulator moves this. Click: its lane" : "Automated. Click: show its lane";

@@ -272,7 +272,7 @@ bool Song::followClip(const FollowAsk& q) {
   M.sec = [d = P.shift](double s) { return s + d; };
   const std::set<std::string> stay(q.stay.begin(), q.stay.end());
   const double r = M.to.first() / M.from.first();
-  fm::Tx t = tx("Tempo follows the clip", false);
+  fm::Tx t = tx("Tempo follows clip", false);
   for (size_t i = 0; i < tracks.size(); ++i) {
     double folder = NAN;
     const Value tk = t.root().get("tracks").at(i).get("tk");
@@ -328,7 +328,7 @@ Value Song::linedUp(const Value& was, const std::vector<std::pair<double, double
 }
 
 bool Song::lineUpClips(const std::vector<LineUp>& list, double amount) {
-  fm::Tx t = tx("Line up with the lead", false);
+  fm::Tx t = tx("Line up with lead", false);
   bool any = false;
   for (const LineUp& u : list) {
     int ti, ci;

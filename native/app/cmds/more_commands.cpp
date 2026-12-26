@@ -280,7 +280,7 @@ void installMoreCommands(AppCore& app) {
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
   C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
     [A] { bool on = false; double a, b; return A->loopNow(on, a, b) && on; });
-  C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
+  C("view.follow", "Follow playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
       p.set("midi.metronome", Json(!p.flag("midi.metronome")));
@@ -315,7 +315,7 @@ void installMoreCommands(AppCore& app) {
   C("transport.tapTempo", "Tap tempo", "Transport", "tap bpm tempo", S([tap](ui::ArrangeScreen* a, song::Song*) {
       const double bpm = tap();
       if (a->metroPop()) { a->metroTapped(bpm); return; }  // its menu is open: the pad there shows the tempo
-      if (bpm <= 0) { a->window()->notify("tap", "Tap again to set the tempo", 0, {}, 2); return; }
+      if (bpm <= 0) { a->window()->notify("tap", "Tap again to set tempo", 0, {}, 2); return; }
       char b[48];
       std::snprintf(b, sizeof b, std::fabs(bpm - std::round(bpm)) < 0.05 ? "Tempo %.0f BPM" : "Tempo %.1f BPM", bpm);
       a->window()->notify("tap", b, 0, {}, 2);
@@ -366,8 +366,8 @@ void installMoreCommands(AppCore& app) {
     a->edited(false);
     a->hRestoreLoop();
   });
-  C("loop.sel", "Loop the selected clips", "Transport", "loop selection clips", loopSel);
-  C("time.loop", "Loop the selected range or clips", "Transport", "loop range", loopSel);
+  C("loop.sel", "Loop selected clips", "Transport", "loop selection clips", loopSel);
+  C("time.loop", "Loop selected range or clips", "Transport", "loop range", loopSel);
 
   // ---- editing (stage 7)
   C("edit.copy", "Copy", "Edit", "copy clipboard", [A] { A->copySelection(false); });
@@ -376,17 +376,17 @@ void installMoreCommands(AppCore& app) {
   C("edit.delete", "Delete selection", "Edit", "delete remove", [A] { A->deletePress(); });
   C("edit.redoAlt", "Redo (second key)", "Edit", "redo", run("edit.redo"));
   C("clip.duplicate", "Duplicate clip", "Edit", "duplicate copy clip", [A] { A->duplicateSelection(); });
-  C("clip.split", "Split clip at the playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });
+  C("clip.split", "Split clip at playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });
   C("clip.glue", "Join the selected clips and fill the gaps", "Edit", "glue join merge consolidate fill gaps silence empty space one clip", [A] { A->glueSelection(); });
-  C("clip.stash", "Stash the selected clips", "Edit", "stash park keep out of the song clip browser shelf", [ap] {
+  C("clip.stash", "Stash selected clips", "Edit", "stash park keep out of the song clip browser shelf", [ap] {
     const std::vector<std::string> sel = ap->arrangement()->selected();
     if (sel.empty()) { ap->ui().notify("Select a clip to stash", 0); return; }
-    if (const int n = ap->stashClips(sel, false)) ap->ui().notify(n == 1 ? "The clip is in the Browser's Stash" : std::to_string(n) + " clips are in the Browser's Stash", 1);
+    if (const int n = ap->stashClips(sel, false)) ap->ui().notify(n == 1 ? "Clip is in Browser's Stash" : std::to_string(n) + " clips are in the Browser's Stash", 1);
   });
-  C("clip.mute", "Mute / unmute the selected clip", "Edit", "mute clip", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("clip.mute", "Mute / unmute selected clip", "Edit", "mute clip", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (s->muteClips(a->selected())) a->edited(true);
     }));
-  C("clip.rename", "Rename the selected clip", "Edit", "rename name clip", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("clip.rename", "Rename selected clip", "Edit", "rename name clip", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (ui::renameSelection(a, true)) return;  // several: one window for all of them
       auto sel = a->selected();
       int t, c;
@@ -406,7 +406,7 @@ void installMoreCommands(AppCore& app) {
       w->openLayer(std::move(box), {260, 120}, false, true);
       w->focus(f);
     }));
-  C("clip.note", "Note on the selected clip", "Edit", "note comment remark reminder memo text sticky", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("clip.note", "Note on selected clip", "Edit", "note comment remark reminder memo text sticky", S([](ui::ArrangeScreen* a, song::Song* s) {
       auto sel = a->selected();
       int t, c;
       if (sel.empty() || !s->findClip(sel[0], t, c)) { a->window()->notify("Select a clip first, then write its note", 0); return; }
@@ -465,7 +465,7 @@ void installMoreCommands(AppCore& app) {
   C("clip.nudge", "Move selected clips later by a step (the step follows the zoom)", "Edit", "nudge move right", nudge(1, 0, 0));
   C("clip.nudgeBig", "Move clips later by a bigger step (4 times)", "Edit", "nudge move", nudge(4, 0, 0));
   C("clip.nudgeFine", "Move clips later by the finest step (1/64 note)", "Edit", "nudge fine", nudge(1, 1.0 / 16, 0));
-  C("clip.moveToTrack", "Move selected clips to the track below", "Edit", "move track down", nudge(1, 0, 1));
+  C("clip.moveToTrack", "Move selected clips to track below", "Edit", "move track down", nudge(1, 0, 1));
   auto timeEdit = [S](int op) {
     return S([op](ui::ArrangeScreen* a, song::Song* s) {
       double lo, hi;
@@ -483,9 +483,9 @@ void installMoreCommands(AppCore& app) {
       if (!a->timeRange(lo, hi)) { a->askSilence(); return; }
       if (s->editTime(0, lo, hi)) a->edited(true);
     }));
-  C("time.delete", "Delete time (the range, closing the gap)", "Edit", "delete time range", timeEdit(1));
-  C("time.duplicate", "Duplicate time (the range, on every track)", "Edit", "duplicate time range", timeEdit(2));
-  C("arr.insertBars", "Insert an empty bar at the playhead", "Edit", "insert bars", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("time.delete", "Delete time (range, closing gap)", "Edit", "delete time range", timeEdit(1));
+  C("time.duplicate", "Duplicate time (range, on every track)", "Edit", "duplicate time range", timeEdit(2));
+  C("arr.insertBars", "Insert an empty bar at playhead", "Edit", "insert bars", S([](ui::ArrangeScreen* a, song::Song* s) {
       const double at = s->sigs.nearestBar(a->cursor());
       if (s->editTime(0, at, at + s->sigs.at(at).barLen())) a->edited(true);
     }));
@@ -495,20 +495,20 @@ void installMoreCommands(AppCore& app) {
   };
   C("arr.secDelete", "Delete the section at the playhead and close the gap", "Edit", "section delete", S([section](ui::ArrangeScreen* a, song::Song* s) {
       const song::Section* x = section(s, a->cursor());
-      if (!x) { a->window()->notify("No section at the playhead", 0); return; }
+      if (!x) { a->window()->notify("No section at playhead", 0); return; }
       if (s->editTime(1, x->start, x->start + x->len)) a->edited(true);
     }));
-  C("arr.secDup", "Duplicate the section at the playhead", "Edit", "section duplicate", S([section](ui::ArrangeScreen* a, song::Song* s) {
+  C("arr.secDup", "Duplicate section at playhead", "Edit", "section duplicate", S([section](ui::ArrangeScreen* a, song::Song* s) {
       const song::Section* x = section(s, a->cursor());
-      if (!x) { a->window()->notify("No section at the playhead", 0); return; }
+      if (!x) { a->window()->notify("No section at playhead", 0); return; }
       if (s->editTime(2, x->start, x->start + x->len)) a->edited(true);
     }));
-  C("track.mute", "Mute the selected track", "Edit", "mute track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "mute"); }));
-  C("track.solo", "Solo the selected track", "Edit", "solo track", S([](ui::ArrangeScreen* a, song::Song*) { a->pressFlag(ui::ArrangeScreen::Flag::Solo, selTracks(a)); }));
+  C("track.mute", "Mute selected track", "Edit", "mute track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "mute"); }));
+  C("track.solo", "Solo selected track", "Edit", "solo track", S([](ui::ArrangeScreen* a, song::Song*) { a->pressFlag(ui::ArrangeScreen::Flag::Solo, selTracks(a)); }));
   C("track.soloOther", "Solo the selected track: add it, or only it", "Edit", "solo together several more exclusive opposite", S([](ui::ArrangeScreen* a, song::Song*) { a->pressFlag(ui::ArrangeScreen::Flag::Solo, selTracks(a), true); }));
-  C("track.soloOnly", "Solo only the selected tracks, and back", "Edit", "solo exclusive alone only this track", S([](ui::ArrangeScreen* a, song::Song*) { a->soloOnly(selTracks(a)); }));
+  C("track.soloOnly", "Solo only selected tracks, and back", "Edit", "solo exclusive alone only this track", S([](ui::ArrangeScreen* a, song::Song*) { a->soloOnly(selTracks(a)); }));
   C("track.clearSolos", "Clear every solo", "Edit", "solo off unsolo all tracks", S([](ui::ArrangeScreen* a, song::Song*) { a->clearSolos(); }));
-  C("track.group", "Group the selected tracks", "Edit", "group folder bus", S([ap](ui::ArrangeScreen* a, song::Song* s) {
+  C("track.group", "Group selected tracks", "Edit", "group folder bus", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<int> ts = selTracks(a);
       if (ts.empty()) return;
       std::string gid;
@@ -538,10 +538,10 @@ void installMoreCommands(AppCore& app) {
       tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
       if (tx.commit()) a->edited(true);
     }));
-  C("track.lookColors", "Colour the tracks with the theme's colours", "Edit", "recolour palette look theme", S([ap](ui::ArrangeScreen* a, song::Song* s) {
+  C("track.lookColors", "Colour tracks with theme's colours", "Edit", "recolour palette look theme", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<SkColor> pal = ap->ui().theme().palette;
       if (pal.empty()) pal = {0xff4c8dff, 0xff3ecf8e, 0xfff5c84c, 0xffff6b6b, 0xffff9a3c, 0xffb583ff, 0xff4cc9f0, 0xffff7ac8};
-      fm::Tx tx = s->store().begin("Colour the tracks");
+      fm::Tx tx = s->store().begin("Colour tracks");
       Value T = tx.root().get("tracks");
       std::vector<Value> out;
       for (size_t i = 0; i < T.size(); ++i) {
@@ -613,7 +613,7 @@ void installMoreCommands(AppCore& app) {
       const int t = a->selTrack;
       if (t >= 0 && t < (int)s->tracks.size()) a->splitPan(t, !s->tracks[(size_t)t].split);
     }));
-  C("clip.quantize16", "Quantize the selected clip (1/16)", "Edit", "quantize sixteenth grid", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("clip.quantize16", "Quantize selected clip (1/16)", "Edit", "quantize sixteenth grid", S([](ui::ArrangeScreen* a, song::Song* s) {
       int n = 0;
       for (auto& id : a->selected()) {
         int t, c;
@@ -649,12 +649,12 @@ void installMoreCommands(AppCore& app) {
   };
   C("clip.newSteps", "New step sequencer clip", "Insert", "steps sequencer drum pattern", prItem(true, "Add step sequencer clip here"));
   C("clip.toSteps", "Make step sequencer clip", "Edit", "steps sequencer", prItem(false, "Make step sequencer clip"));
-  C("clip.toNotes", "Make normal MIDI clip", "Edit", "steps normal notes", prItem(false, "Make a normal clip (keep the notes)"));
-  C("clip.editSteps", "Edit steps of the selected clip", "Edit", "steps edit", S([](ui::ArrangeScreen* a, song::Song*) {
+  C("clip.toNotes", "Make normal MIDI clip", "Edit", "steps normal notes", prItem(false, "Make a normal clip (keep notes)"));
+  C("clip.editSteps", "Edit steps of selected clip", "Edit", "steps edit", S([](ui::ArrangeScreen* a, song::Song*) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a step clip", 0);
     }));
-  C("smp.slice", "Slice the selected audio clip…", "Edit", "slice audio clip", run("clip.device"));
+  C("smp.slice", "Slice selected audio clip…", "Edit", "slice audio clip", run("clip.device"));
 
   // ---- devices (stage 9)
   auto instAdd = [ap](const char* type) {
@@ -664,19 +664,19 @@ void installMoreCommands(AppCore& app) {
       else ap->ui().notify(std::string("Unknown instrument ") + type, 2);
     };
   };
-  C("inst.fila.add", "Add a Filament track (the physical instrument)", "Insert", "filament physical", instAdd("fila"));
-  C("inst.latt.add", "Add a Lattice track (the physical instrument)", "Insert", "lattice physical", instAdd("latt"));
-  C("inst.mlth.add", "Add a Monolith track (the physical instrument)", "Insert", "monolith physical", instAdd("mlth"));
+  C("inst.fila.add", "Add a Filament track (physical instrument)", "Insert", "filament physical", instAdd("fila"));
+  C("inst.latt.add", "Add a Lattice track (physical instrument)", "Insert", "lattice physical", instAdd("latt"));
+  C("inst.mlth.add", "Add a Monolith track (physical instrument)", "Insert", "monolith physical", instAdd("mlth"));
   C("inst.quasar.add", "Add a Quasar track (the black hole instrument)", "Insert", "quasar black hole", instAdd("quasar"));
   C("inst.rmat.add", "Add a Resonant Matter track (the physical instrument)", "Insert", "resonant matter physical", instAdd("rmat"));
-  C("inst.topo.add", "Add a Topograph track (the physical instrument)", "Insert", "topograph physical", instAdd("topo"));
+  C("inst.topo.add", "Add a Topograph track (physical instrument)", "Insert", "topograph physical", instAdd("topo"));
   C("inst.acen.add", "Add a Proxima Centauri track (the alien spaceship synth)", "Insert", "proxima centauri alien spaceship", instAdd("acen"));
   // group G5, the creative instruments
   C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
-  C("inst.canvs.add", "Add a Canvas track (paint the sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
+  C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
       if (!songOf(*ap)) { needSong(*ap); return; }
@@ -684,20 +684,20 @@ void installMoreCommands(AppCore& app) {
       else ap->ui().notify("Select a track first", 0);
     };
   };
-  C("fx.thrt.add", "Add Throat to the selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
-  C("fx.blackHole.add", "Add Black Hole to the selected track", "Insert", "black hole reverb", fxAdd("bhole"));
-  C("fx.fila.add", "Add Filament to the selected track", "Insert", "filament", fxAdd("fila"));
-  C("fx.latt.add", "Add Lattice to the selected track", "Insert", "lattice", fxAdd("latt"));
-  C("fx.prism.add", "Add Prism to the selected track", "Insert", "prism", fxAdd("prism"));
-  C("fx.tide.add", "Add Tide to the selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
+  C("fx.thrt.add", "Add Throat to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
+  C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
+  C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
+  C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
+  C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));
+  C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time
-  C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
-  C("fx.colib.add", "Add Colibri to the selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
-  C("fx.bsig.add", "Add Bad Signal to the selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
-  C("fx.pcard.add", "Add Punch Card to the selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
-  C("fx.ceiba.add", "Add Ceiba to the selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
-  C("fx.obsid.add", "Add Crystal Forest to the selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
-  C("fx.serp.add", "Add Serpent to the selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));
+  C("fx.abac.add", "Add Abacus to selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
+  C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
+  C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
+  C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
+  C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
+  C("fx.obsid.add", "Add Crystal Forest to selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
+  C("fx.serp.add", "Add Serpent to selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {
@@ -736,10 +736,10 @@ void installMoreCommands(AppCore& app) {
   C("ses.back", "Clip launcher: back to arrangement", "Transport", "launcher back arrangement", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().backAll(a->beatNow()); }));
   C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->beatNow()); }));
   if (liveParts) {
-    C("ses.fromSections", "Clip launcher: scenes from the sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
+    C("ses.fromSections", "Clip launcher: scenes from sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
         int n = s->scenesFromSections();
         a->hEdited(false);
-        a->window()->notify(n ? std::to_string(n) + " scenes made from the sections" : "The song has no sections", n ? 1 : 0);
+        a->window()->notify(n ? std::to_string(n) + " scenes made from the sections" : "Song has no sections", n ? 1 : 0);
       }));
     C("ses.capture", "Clip launcher: capture the selection as a scene", "Edit", "launcher capture scene", S([](ui::ArrangeScreen* a, song::Song* s) {
         // the selected clips' range on their tracks, else the section at the playhead on every track
@@ -873,7 +873,7 @@ void installMoreCommands(AppCore& app) {
 
   // ---- the frame's own windows under the page's ids
   C("view.settings", "Settings (open or close)", "View", "settings preferences", run("app.settings"));
-  C("help.palette", "Command palette (every command, and the Assistant)", "Help", "palette commands search", run("app.palette"));
+  C("help.palette", "Command palette (every command, and Assistant)", "Help", "palette commands search", run("app.palette"));
   C("help.keySheet", "Key sheet (every shortcut at a glance)", "Help", "keys shortcuts sheet", run("help.shortcuts"));
   C("view.lightMode", "Light mode on / off", "View", "light dark theme", [ap] {
       auto& p = ap->frame().prefs;

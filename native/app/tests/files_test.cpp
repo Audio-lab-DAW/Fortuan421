@@ -447,7 +447,7 @@ int main(int argc, char** argv) {
     for (auto& x : l) std::printf("     check: %s\n", x.c_str());
     check(l.size() == 4 && l[0].find("Voice") != std::string::npos, "the check names solo, muted tracks, missing samples and a closed master");
     es.range = "playhead";
-    check(files::exportCheck(q, es, 8, "").front() == "There is nothing after the playhead", "and an empty range");
+    check(files::exportCheck(q, es, 8, "").front() == "There is nothing after playhead", "and an empty range");
     es = {};
     q.openValue(fm::objWithout(v, fm::key("master")), "q");
     es.limiter = false;
@@ -614,7 +614,7 @@ int main(int argc, char** argv) {
     check(fades(part[0]) == fmt(0) + " " + fmt(5) && fades(part[1]) == fmt(2) + " " + fmt(5), "pulled apart: both cuts fade: " + fades(part[0]) + " | " + fades(part[1]));
     S->setFades(part[1], 1, 0, false);
     check(fades(part[1]) == fmt(500) + " " + fmt(5), "a fade of one's own stays as it is: " + fades(part[1]));
-    check(S->setEdgeFades(part, false) && fades(part[0]) == fmt(0) + " " + fmt(0) && S->undoLabel() == "No short fades at the edges", "switched off for these clips");
+    check(S->setEdgeFades(part, false) && fades(part[0]) == fmt(0) + " " + fmt(0) && S->undoLabel() == "No short fades at edges", "switched off for these clips");
     check(S->setEdgeFades(part, true) && fades(part[0]) == fmt(0) + " " + fmt(5), "and on");
     const std::string take = S->addAudioClip(on, S->addRecording(tone.L, tone.R, tone.sr, err), 40, "take");
     check(fades(take) == fmt(2) + " " + fmt(5), "a recording fades at its own ends too: " + fades(take));
@@ -1350,7 +1350,7 @@ int main(int argc, char** argv) {
 #ifndef _WIN32
     setenv("HOME", keep.c_str(), 1);
 #endif
-    check(n == 1 && fr.session.recent.size() && fr.session.recent[0].find("From the old app") != std::string::npos,
+    check(n == 1 && fr.session.recent.size() && fr.session.recent[0].find("From old app") != std::string::npos,
           "the old app's projects come over into the recent list (" + msg + ")");
   }
 

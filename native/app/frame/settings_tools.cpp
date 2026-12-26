@@ -41,11 +41,11 @@ class RawRow : public View {
       return;
     }
     fReset = add<Button>("↺", [this] { fP.reset(fId); });
-    fReset->tip = "Put back to the default";
+    fReset->tip = "Put back to default";
     if ((d ? *d : p.get(id)).type == Json::Bool) fToggle = add<Toggle>(p.flag(id), [this](bool on) { fP.set(fId, Json(on)); });
     else {
       fText = add<TextField>(p.get(id).dump(), "value", 120.f);
-      fText->tip = "Enter takes the new value";
+      fText->tip = "Enter takes new value";
       fText->onEnter = [this](const std::string& t) {
         bool ok = false;
         const Json v = Json::parse(t, &ok);
@@ -175,15 +175,15 @@ class ToolsView : public Box {
   // the buttons of the bars: hide, rename, move, back as it came
   void controls(View* c) {
     ControlsApi& api = controlsApi();
-    if (!api.rows) { fAbout->setText("The bars are not there yet"); return; }
+    if (!api.rows) { fAbout->setText("Bars are not there yet"); return; }
     const std::vector<ControlRow> rows = api.rows();
     size_t n = 0;
     for (auto& r : rows) n += r.changed();
     fAbout->setText("Every button of the two bars. A hidden one keeps its key and its command. The transport bar has a left, a centre and a right part: Left, Centre and Right put a button there. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
-    bar("Pick one on the screen", "Point at a button of the bars and click it", [this] { pick(fF, fHost); });
+    bar("Pick one on screen", "Point at a button of the bars and click it", [this] { pick(fF, fHost); });
     if (n) bar("Bring all back", "Every button as it came: shown, with its own name, in its old place", [] { controlsApi().resetAll(); });
     if (!api.kinds.empty()) {
-      c->add<Label>("Add to the transport bar", 2, Label::Mut, 600);
+      c->add<Label>("Add to transport bar", 2, Label::Mut, 600);
       View* a = c->add<View>();
       a->row().wrap().gap(6);
       for (auto& k : api.kinds)
@@ -202,18 +202,18 @@ class ToolsView : public Box {
       name[0] = (char)std::toupper((unsigned char)name[0]);
       t->add<Label>(r.shown.empty() ? name : name + ": “" + r.shown + "”", 2, r.hidden ? Label::Mut : Label::Ink, r.group ? 600 : 400)->lines(1);
       if (r.extra) {
-        b->add<Button>("Remove", [this, id = r.id] { later([id] { controlsApi().remove(id); }); })->tip = "Takes this part off the bar";
+        b->add<Button>("Remove", [this, id = r.id] { later([id] { controlsApi().remove(id); }); })->tip = "Takes this part off bar";
       } else if (!r.group) {
         Button* h = b->add<Button>(r.hidden ? "Show" : "Hide", [this, r] { later([r] { controlsApi().hide(r.id, !r.hidden); }); });
         h->setEnabled(!r.keep);
-        h->tip = r.keep ? "Fortuan always shows this one" : r.hidden ? "Back on the bar" : "Off the bar. Its key and command still work";
+        h->tip = r.keep ? "Fortuan always shows this one" : r.hidden ? "Back on bar" : "Off the bar. Its key and command still work";
         if (r.rename) b->add<Button>("Rename…", [id = r.id] { controlsApi().rename(id); });
       }
       if (r.island >= 0 && api.island) {  // a part of the transport bar: which of its three islands it stands on
         static const char* const names[3] = {"Left", "Centre", "Right"};
         for (int i = 0; i < 3; ++i) {
           Button* m = b->add<Button>(names[i], [this, id = r.id, i] { later([id, i] { controlsApi().island(id, i); }); });
-          m->tip = i == r.island ? "It stands there" : std::string("To the end of the bar's ") + (i == 0 ? "left" : i == 1 ? "centre" : "right") + " part";
+          m->tip = i == r.island ? "It stands there" : std::string("To end of bar's ") + (i == 0 ? "left" : i == 1 ? "centre" : "right") + " part";
           m->setEnabled(i != r.island);
         }
       }
@@ -239,11 +239,11 @@ class ToolsView : public Box {
       t->grow().shrink(1).gap(1);
       t->add<Label>(settingName(id), 2, Label::Ink)->lines(2);
       const Json* d = fF.prefs.defaultOf(id);
-      t->add<Label>(id == "workshop.commands" ? "Set in the Workshop's commands window" : settingText(id, fF.prefs.get(id)) + " now, " + (d ? settingText(id, *d) : std::string("nothing")) + " by default", 1, Label::Mut)->lines(2);
+      t->add<Label>(id == "workshop.commands" ? "Set in Workshop's commands window" : settingText(id, fF.prefs.get(id)) + " now, " + (d ? settingText(id, *d) : std::string("nothing")) + " by default", 1, Label::Mut)->lines(2);
       if (const SettingRow* r = findSetting(id))
         b->add<Button>("Show", [this, label = r->label] { openSettings(*window(), fF.prefs, [f = &fF](const std::string& x) { f->cmds.run(x); }, "", label); })->tip = "Opens it in Settings";
       Button* x = b->add<Button>("✕", [this, id] { fF.prefs.reset(id); });
-      x->tip = "Back to the default";
+      x->tip = "Back to default";
     }
     fAbout->setText(n ? count(n, "customisation") + ". Projects are never part of this list." : "Nothing is changed: Fortuan is as it came.");
     if (n) bar("Reset my customisations…", "Everything in this list back to the default, after a backup", [this] { command("customise.reset"); });
@@ -274,7 +274,7 @@ class ToolsView : public Box {
       t->add<Label>((diff.empty() ? std::string("The same as now") : count(diff.size(), "setting") + (diff.size() == 1 ? " differs" : " differ") + " from now") +
                         (b.version.empty() ? "" : " · made with " + b.version), 1, Label::Mut);
       if (!diff.empty()) l->add<Button>(fOpen == b.at ? "Hide" : "What differs", [this, at = b.at] { later([this, at] { fOpen = fOpen == at ? 0 : at; fill(); }); });
-      l->add<Button>("Restore…", [this, b] { restoreAsk(fF, *window(), b, "Restore the settings from " + backupTime(b.at) + "?"); })->tip = "Your settings as they are now are backed up first";
+      l->add<Button>("Restore…", [this, b] { restoreAsk(fF, *window(), b, "Restore settings from " + backupTime(b.at) + "?"); })->tip = "Your settings as they are now are backed up first";
       l->add<Button>("Save as a file…", [this, b] { saveFile(fF, fHost, b); });
       if (fOpen == b.at) for (auto& d : diff) box->add<Label>(d, 1, Label::Lab)->lines(3);
     }
@@ -294,7 +294,7 @@ class ToolsView : public Box {
     h.saveFileDialog("fortuan-customisations.json", [&f, text](std::string path) {
       if (path.empty()) return;
       if (writeFileAtomic(path, text)) f.notices.post("Saved: " + path, 1, Notices::Loud);
-      else f.notices.post("The file could not be written: " + path, 3, Notices::Loud);
+      else f.notices.post("File could not be written: " + path, 3, Notices::Loud);
     });
   }
   static void restoreAsk(AppFrame& f, Window& w, const SettingsBackup& b, const std::string& title) {
@@ -350,7 +350,7 @@ void addSettingsTools(AppFrame& f, Host& host, Window& w) {
   };
   add("view.workshop", "Workshop: every setting by its id", "View", "advanced settings list id", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::All); });
   add("view.whatIsChanged", "What is changed", "View", "customisation reset", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Changed); });
-  add("view.controls", "Customise the buttons…", "View", "controls hide rename move transport top bar toolbar", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Controls); });
+  add("view.controls", "Customise buttons…", "View", "controls hide rename move transport top bar toolbar", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Controls); });
   add("view.controlsReset", "Bring all buttons back", "View", "controls hidden renamed moved reset transport bar", [&f] {
     if (!controlsApi().resetAll) return;
     controlsApi().resetAll();
@@ -359,7 +359,7 @@ void addSettingsTools(AppFrame& f, Host& host, Window& w) {
   add("settings.backups", "Settings backups…", "View", "restore backup settings", [&f, &host, &w] { openSettingsTools(f, host, w, ToolsTab::Backups); });
   add("settings.backupNow", "Back up every setting now", "View", "backup settings", [&f, store] {
     if (store().keep("made by hand", unixNow())) f.notices.post("Settings backed up", 1, Notices::Loud);
-    else f.notices.post("The backup could not be saved", 3, Notices::Loud);
+    else f.notices.post("Backup could not be saved", 3, Notices::Loud);
   });
   add("customise.save", "Save my customisations as one file", "View", "settings export file", [&f, &host, store] {
     SettingsBackup b;
@@ -372,8 +372,8 @@ void addSettingsTools(AppFrame& f, Host& host, Window& w) {
       if (paths.empty()) return;
       std::string text, why;
       SettingsBackup b;
-      if (!readFile(paths[0], &text)) why = "The file could not be read";
-      else if (SettingsBackups::fromText(text, b, &why)) { ToolsView::restoreAsk(f, w, b, "Use the settings in this file?"); return; }
+      if (!readFile(paths[0], &text)) why = "File could not be read";
+      else if (SettingsBackups::fromText(text, b, &why)) { ToolsView::restoreAsk(f, w, b, "Use settings in this file?"); return; }
       f.notices.post(why, 3, Notices::Loud);
     });
   });

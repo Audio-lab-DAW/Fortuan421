@@ -88,9 +88,9 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
     };
     if (!there(M->showButton(), "Show\xE2\x80\xA6")) return "no Show menu";
     if (M->showItems().size() != 5) return "Show has not the picture, level meters, cables, output volume and history";
-    if (!there(M->refButton(), "Hear the reference song")) return "no Ref";
+    if (!there(M->refButton(), "Hear reference song")) return "no Ref";
     if (!there(M->compareButton(), "Compare A and B")) return "no compare arrow";
-    if (M->linked() && !there(M->linkedMark(), "Unlink the selected channels")) return "no linked mark";
+    if (M->linked() && !there(M->linkedMark(), "Unlink selected channels")) return "no linked mark";
     for (int v = 0; v < MO::kViews; ++v)
       if (M->viewButton(v)->hidden() == M->oneViewButton()->hidden()) return "no views, or twice";
     return "";

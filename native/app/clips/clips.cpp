@@ -524,23 +524,23 @@ void ClipsCanvas::cellMenu(int col, int row, SkPoint at) {
   Menu m;
   if (!clip) {
     m.add("New MIDI clip", [=, this] { newClip(tid, sid); }, S->tracks[ti].kind == "audio");
-    m.add("Copy the selected arrangement clip here", take, from.empty());
+    m.add("Copy selected arrangement clip here", take, from.empty());
   } else {
     const std::string name = clipLabel(*clip);
     m.add("Launch", [=, this] { play(tid, sid); });
     m.add("Stop this track", [=] { H->hLauncher().stop(tid, H->hBeat()); });
-    m.add("Back to the song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); });
+    m.add("Back to song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); });
     m.line();
     if (clip->midi) m.add("Edit notes", [=] { H->hEditSlot(tid, sid); });
-    m.add("Place in the song at the playhead", [=] {
+    m.add("Place in song at playhead", [=] {
       const double b = barOf(H, H->hBeat());
       if (H->hSong()->placeSlot(tid, sid, b)) { H->hEdited(true); H->hNotify("Placed " + name + " at " + barName(H, b) + ".", 1); }
     });
-    m.add("Duplicate into the next scene", [=, this] { std::string to = H->hSong()->duplicateSlotNext(tid, sid); if (!to.empty()) { H->hEdited(false); select(tid, to); } });
+    m.add("Duplicate into next scene", [=, this] { std::string to = H->hSong()->duplicateSlotNext(tid, sid); if (!to.empty()) { H->hEdited(false); select(tid, to); } });
     m.add("Rename…", [=] {
       askText(*H->hWindow(), "Rename clip", name, [=](const std::string& v) { if (!v.empty() && H->hSong()->setSlotName(tid, sid, v)) H->hEdited(false); });
     });
-    m.add("Replace with the selected arrangement clip", take, from.empty());
+    m.add("Replace with selected arrangement clip", take, from.empty());
     m.line();
     for (MenuItem& r : slotRules(H, tid, sid, [=] { H->hEdited(false); })) m.items.push_back(std::move(r));
     m.line();
@@ -562,9 +562,9 @@ void ClipsCanvas::sceneMenu(int row, SkPoint at) {
   m.add("Launch this scene", [=] { H->hScene(sid); });
   MenuItem& k = m.add("Other tracks keep playing", [=] { if (H->hSong()->setSceneKeep(sid, !keep)) H->hEdited(false); });
   k.check = true; k.checked = keep;
-  m.add("Place in the song at the playhead", [=] {
+  m.add("Place in song at playhead", [=] {
     const double b = barOf(H, H->hBeat());
-    if (H->hSong()->placeScene(sid, b)) { H->hEdited(true); H->hNotify("Placed the scene at " + barName(H, b) + ".", 1); } else H->hNotify("This scene has no clips yet.", 0);
+    if (H->hSong()->placeScene(sid, b)) { H->hEdited(true); H->hNotify("Placed scene at " + barName(H, b) + ".", 1); } else H->hNotify("This scene has no clips yet.", 0);
   });
   m.add("Copy to Live", [=] { slotToLive(H, "", sid); });
   m.add("Rename…", [=] {
@@ -585,7 +585,7 @@ void ClipsCanvas::headMenu(int col, SkPoint at) {
   ClipsHost* H = fH;
   Menu m;
   m.add("Stop this track", [=] { H->hLauncher().stop(tid, H->hBeat()); }, off);
-  m.add("Back to the song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); }, off);
+  m.add("Back to song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); }, off);
   openMenu(*window(), m.items, at);
 }
 
@@ -644,19 +644,19 @@ ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) 
   });
   quant->tip = "This clip's own launch quantise";
   then = add<Button>("Then: Keep looping", [this] { actionMenu(false); });
-  then->tip = "What happens after the clip has played";
+  then->tip = "What happens after clip has played";
   chance = add<NumberField>(100, 0, 100, "%", 0);
   chance->step = 5;
   chance->tip = "Chance of the first action; otherwise the second one happens";
   chance->onChange = [this](double v) { setFollow(nullptr, nullptr, v, -1); };
   orThen = add<Button>("Else: Keep looping", [this] { actionMenu(true); });
-  orThen->tip = "The second action, by chance";
+  orThen->tip = "Second action, by chance";
   loops = add<NumberField>(1, 1, 64, "loops", 0);
   loops->step = 1;
-  loops->tip = "How often the clip plays before that";
+  loops->tip = "How often clip plays before that";
   loops->onChange = [this](double v) { setFollow(nullptr, nullptr, -1, (int)std::lround(v)); };
   notes = add<Button>("Edit notes", [this] { fH->hEditSlot(fG->selTrack, fG->selScene); });
-  notes->tip = "Edit the notes in the piano roll";
+  notes->tip = "Edit notes in piano roll";
   setHidden(true);
 }
 const song::SlotClip* ClipBox::clip() const { return fH->hSong() ? fH->hSong()->ses.slot(fG->selTrack, fG->selScene) : nullptr; }

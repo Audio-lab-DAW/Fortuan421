@@ -282,7 +282,7 @@ bool Client::token(const std::string& form, std::string& err) {
   const Json j = Json::parse(a.body, &ok);
   const std::string got = j.get("access_token");
   if (a.status != 200 || !ok || got.empty()) {
-    err = a.status == 0 ? "Splice cannot be reached" : "Splice did not accept the sign-in";
+    err = a.status == 0 ? "Splice cannot be reached" : "Splice did not accept sign-in";
     if (a.status / 100 == 4) fRefresh.clear();  // it has run out; a network that is away is no reason to forget it
     return false;
   }
@@ -480,7 +480,7 @@ void Client::get(const Sound& s, std::function<void(const std::string&, const st
         f.close();
         if (!soundBytes(head)) { err = "What Splice sent is not a sound"; fs::remove(raw, ec); continue; }
         fs::rename(raw, to, ec);
-        if (ec) { err = "The file could not be saved in " + str(dir); break; }
+        if (ec) { err = "File could not be saved in " + str(dir); break; }
         path = str(to);
         err.clear();
       }
@@ -531,7 +531,7 @@ std::string Client::login() {
   while (code.empty()) {
     const double left = std::chrono::duration<double>(until - std::chrono::steady_clock::now()).count();
     const std::string q = left > 0 ? back.wait(left, [this] { return fStop || fQuit; }) : "";
-    if (q.empty()) return fStop || fQuit ? "stopped" : "The sign-in took too long";
+    if (q.empty()) return fStop || fQuit ? "stopped" : "Sign-in took too long";
     if (queryValue(q, "state") != state) continue;  // not the answer to our question
     code = queryValue(q, "code");
     if (code.empty()) return "Splice did not sign you in";

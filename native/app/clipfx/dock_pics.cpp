@@ -72,7 +72,7 @@ class Pic : public View {
 
  protected:
   void back(SkCanvas* c) { c->drawRRect(SkRRect::MakeRectXY(bounds(), cardCorner(8), cardCorner(8)), fillP(dark())); }
-  void wait(SkCanvas* c, const Ctx& x) { textAt(c, x, "Listening to the clip\u2026", 10, bounds().centerY(), 11, 0x59ffffff); }
+  void wait(SkCanvas* c, const Ctx& x) { textAt(c, x, "Listening to clip\u2026", 10, bounds().centerY(), 11, 0x59ffffff); }
   ClipDock& D;
 
  private:
@@ -533,7 +533,7 @@ class PitchPic : public Pic {
 class RepairPic : public Pic {
  public:
   RepairPic(ClipDock& d, std::string k) : Pic(d, "repair picture " + k), fK(std::move(k)) {
-    if (fK == "spec") tip = "Double-click to open the spectral editor";
+    if (fK == "spec") tip = "Double-click to open spectral editor";
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind != PointerEvent::Down || e.button != 0) return false;

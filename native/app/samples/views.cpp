@@ -218,7 +218,7 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   sp->grow(1);
   fBTempo = bar->add<FaceButton>(FaceButton::Tick, "", "At song tempo", [this] { songTempo = !songTempo; fBTempo->setOn(songTempo); });
   fBTempo->setOn(songTempo);
-  fBTempo->tip = "Preview loops at the song's tempo";
+  fBTempo->tip = "Preview loops at song's tempo";
   auto* folder = bar->add<Button>("+ Folder", [this] {
     fHost.pickFolder([this](const std::string& d) {
       if (d.empty()) return;

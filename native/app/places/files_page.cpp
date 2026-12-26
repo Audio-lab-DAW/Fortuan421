@@ -381,14 +381,14 @@ class FileTree : public View {
       if (tree) m.push_back({n.open ? "Fold it shut" : "Fold it open", fold});
       m.push_back({"Show only this folder", [this, dir] { if (onShow) onShow(dir); }});
       m.push_back({"-"});
-      m.push_back({"Pin it to the places", [this, dir] { if (onPin) onPin(dir); }});
+      m.push_back({"Pin it to places", [this, dir] { if (onPin) onPin(dir); }});
       if (fHost.toSamples) m.push_back({"Add it to my samples", [this, dir] { fHost.toSamples(dir); }});
       m.back().tip = "The sample library listens to every sound in it, so Find similar and Fits this song know them";
       m.push_back({"-"});
       m.push_back({"Look again", [this] { again(); }});
     } else if (n.kind == FilesPage::Audio) {
       m.push_back({"Listen", [this, p = n.path] { hear(p); }});
-      m.push_back({"Add it to the selected track", [this, p = n.path] { if (fHost.addAudio) fHost.addAudio(p); }});
+      m.push_back({"Add it to selected track", [this, p = n.path] { if (fHost.addAudio) fHost.addAudio(p); }});
       m.back().tip = "At the playhead. Or drag it onto any track";
       m.push_back({"-"});
       m.push_back({"Show its folder", [this, dir] { if (onShow) onShow(dir); }});
@@ -901,7 +901,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     const std::string up = fTree->root().empty() ? std::string() : parentOf(fTree->root());
     if (!up.empty()) showPlace(up);
   }, "Up");
-  fUp->tip = "The folder this one lies in";
+  fUp->tip = "Folder this one lies in";
   fCrumbs = bar->add<Crumbs>();
   fCrumbs->onPick = [this](const std::string& dir) { showPlace(dir); };
   fSearch = bar->add<TextField>("", "Search in this place", 220);
@@ -934,8 +934,8 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     if (!window() || p.path.empty()) return;
     std::vector<ui::MenuItem> m;
     const bool pinned = std::find(fPins.begin(), fPins.end(), p.path) != fPins.end();
-    if (p.group == 2) m.push_back({"Take it off the places", [this, d = p.path] { unpin(d); }});
-    else if (!pinned) m.push_back({"Pin it to the places", [this, d = p.path] { pin(d); }});
+    if (p.group == 2) m.push_back({"Take it off places", [this, d = p.path] { unpin(d); }});
+    else if (!pinned) m.push_back({"Pin it to places", [this, d = p.path] { pin(d); }});
     if (fHost.toSamples && p.group != 3) m.push_back({"Add it to my samples", [this, d = p.path] { fHost.toSamples(d); makePlaces(); }});
     if (!m.empty()) openMenu(*window(), std::move(m), at);
   };

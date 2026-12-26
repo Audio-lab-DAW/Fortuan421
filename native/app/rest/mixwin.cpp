@@ -191,7 +191,7 @@ class GainWin : public MixWin {
     View* t = topRow();
     t->add<ui::Label>("Levels into each device and out of each fader", 1, ui::Label::Lab);
     againAndStatus(t);
-    if (!fHad) return quiet(body, "Listening to the tracks…");
+    if (!fHad) return quiet(body, "Listening to tracks…");
     View* l = list(280);
     struct R { int track; GainNote n; };
     std::vector<R> rows;
@@ -298,7 +298,7 @@ class MonoWin : public MixWin {
     View* key = body->add<View>();
     key->row().gap(12);
     for (auto& [db, n] : std::vector<std::pair<float, const char*>>{{0, "■ holds"}, {3, "■ -3 dB, one side only"}, {6, "■ -6 dB"}, {12, "■ -12 dB, cancels"}}) key->add<ui::Label>(n, 1, ui::Label::Custom)->setColor(lossColor(db));
-    if (!fHad) return quiet(body, "Listening to the tracks…");
+    if (!fHad) return quiet(body, "Listening to tracks…");
     const auto ks = sounding();
     View* l = list(270);
     if (ks.empty()) return quiet(l, "No track plays in this range.");
@@ -433,14 +433,14 @@ class JourneyWin : public MixWin {
     const int t = S->trackIndex(fTrack);
     View* top = topRow();
     if (t >= 0) nameTag(top, S->tracks[t].name, S->tracks[t].color, 110);
-    ui::Button* f = top->add<ui::Button>("Follow the selection", [this] { fFollow = !fFollow; refill(); });
+    ui::Button* f = top->add<ui::Button>("Follow selection", [this] { fFollow = !fFollow; refill(); });
     f->setOn(fFollow);
     f->tip = "Pick another track and the journey shows that one";
     againAndStatus(top);
     if (t < 0) return quiet(body, "Select a track to see its level journey.");
     if (isBus(S->tracks[t])) return quiet(body, std::string(S->tracks[t].group ? "A group" : "A return") + " gets its sound from other tracks: select one of them.");
     if (S->tracks[t].clips.empty()) return quiet(body, "This track has no clips to measure.");
-    if (!fHad) return quiet(body, "Listening to the track…");
+    if (!fHad) return quiet(body, "Listening to track…");
     const int k = fHad->find(fTrack);
     if (k < 0) return quiet(body, "Not measured yet.");
     const auto st = stepsOf(fApp, fHad->r.tracks[k], S->tracks[t]);
@@ -673,7 +673,7 @@ class LabPic : public View {
       if (in) { c->drawRect(r, fillP(withAlpha(0xff4cc9f0, root ? .6f : .22f))); c->drawRect(SkRect::MakeLTRB(kx0, Y(m + 1), bx1, Y(m)), fillP(withAlpha(0xff4cc9f0, root ? .09f : .035f))); }
       if (!pc) { c->drawRect(SkRect::MakeXYWH(kx0, Y(m), bx1 - kx0, 1), fillP(grid)); drawText(c, x, noteName(m), 2, Y(m) + 3, 8, x.th.lab); }
     }
-    drawText(c, x, "Kick, ms after the hit", kx0, 11, 9, x.th.mut);
+    drawText(c, x, "Kick, ms after hit", kx0, 11, 9, x.th.mut);
     drawText(c, x, "Bar " + std::to_string(L.bar.bar + 1), bx0, 11, 9, x.th.mut);
     const double life = std::max(60.0, L.k.lifeMs), em = midiOf(L.k.endHz);
     auto X = [&](double ms) { return kx0 + (float)(ms / life) * (kx1 - kx0); };
@@ -737,10 +737,10 @@ class LabWin : public MixWin {
     Lab L = read(*S);
     picks(*S, L);
     View* nav = topRow();
-    nav->add<ui::Button>("‹", [this] { fBar = barsOf(fApp).barAt(std::max(0.0, fBar - 1e-3)); refill(); })->tip = "The bar before";
+    nav->add<ui::Button>("‹", [this] { fBar = barsOf(fApp).barAt(std::max(0.0, fBar - 1e-3)); refill(); })->tip = "Bar before";
     nav->add<ui::Label>("bar " + S->sigs.bar(fBar), 2, ui::Label::Ink, 600);
-    nav->add<ui::Button>("›", [this] { fBar += barsOf(fApp).at(fBar).barLen(); refill(); })->tip = "The next bar";
-    nav->add<ui::Button>("At the playhead", [this] { fBar = -1; refill(); })->tip = "The bar under the playhead";
+    nav->add<ui::Button>("›", [this] { fBar += barsOf(fApp).at(fBar).barLen(); refill(); })->tip = "Next bar";
+    nav->add<ui::Button>("At playhead", [this] { fBar = -1; refill(); })->tip = "Bar under playhead";
     fDrawnOf = seqNow();
     // the read-outs
     View* rd = body->add<View>();
@@ -768,7 +768,7 @@ class LabWin : public MixWin {
     View* fx = body->add<View>();
     fx->row().gap(6);
     if (double to = 0, v = 0; tuneTarget(L, to, v)) {
-      fx->add<ui::Button>("Tune the kick to " + noteText(to), [this, L, to, v] { tune(L, to, v); })->tip = "So the kick settles on the root of the key. One undo step";
+      fx->add<ui::Button>("Tune kick to " + noteText(to), [this, L, to, v] { tune(L, to, v); })->tip = "So the kick settles on the root of the key. One undo step";
     }
     if (const auto cs = octaveClips(*S, L); !cs.empty())
       fx->add<ui::Button>("Bass down an octave", [this, cs] { octave(cs); })->tip = "Moves every note of the bass clips in this bar down 12 semitones, so the bass sits under the kick. One undo step";
@@ -943,7 +943,7 @@ class LabWin : public MixWin {
           refill();
         });
       }
-      if (!fBarSnap || fBarSnap->from != fBar) { fWait = fFailed ? "The kick could not be measured." : fApp.arrangement()->playing() ? "Measures the kick when you stop." : "Measuring the kick…"; fFailed = false; return; }
+      if (!fBarSnap || fBarSnap->from != fBar) { fWait = fFailed ? "Kick could not be measured." : fApp.arrangement()->playing() ? "Measures kick when you stop." : "Measuring kick…"; fFailed = false; return; }
     }
     const int k = fBarSnap->find(id);
     if (k < 0) return;
@@ -952,7 +952,7 @@ class LabWin : public MixWin {
   }
   std::string words(const Lab& L) const {
     const double em = midiOf(L.k.endHz);
-    std::string w = "The kick settles on " + (L.k.exact ? noteText(em) : "about " + noteText(std::round(midiOf(L.k.lo))) + " to " + noteText(std::round(midiOf(L.k.hi)))) + " (" + fmt("%.1f Hz", L.k.endHz) + ", " + L.k.label + ")";
+    std::string w = "Kick settles on " + (L.k.exact ? noteText(em) : "about " + noteText(std::round(midiOf(L.k.lo))) + " to " + noteText(std::round(midiOf(L.k.hi)))) + " (" + fmt("%.1f Hz", L.k.endHz) + ", " + L.k.label + ")";
     if (L.mask && !L.inKey((int)std::lround(em))) w += ", outside the key";
     w += ".";
     std::vector<int> seen;
@@ -974,7 +974,7 @@ class LabWin : public MixWin {
   void tune(const Lab& L, double to, double v) {
     song::Song* S = songOf(fApp);
     const int pad = L.pad;
-    S->editTrack(L.kick, "Tune the kick", [&](Value& t) {
+    S->editTrack(L.kick, "Tune kick", [&](Value& t) {
       Value I = t.get("inst");
       if (pad < 0) I = fm::objWith(I, fm::key("tune"), Value::num(v));
       else {
@@ -987,7 +987,7 @@ class LabWin : public MixWin {
       return true;
     });
     fApp.arrangement()->edited(true);
-    fApp.ui().notify("The kick settles on " + noteText(to) + " now. Undo puts it back.", 1);
+    fApp.ui().notify("Kick settles on " + noteText(to) + " now. Undo puts it back.", 1);
     refill();
   }
   std::vector<std::string> octaveClips(const song::Song& S, const Lab& L) const {
@@ -1031,7 +1031,7 @@ class PeakBars : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const float w = bounds().width(), l = 150, bw = w - l - 50;
     auto X = [&](double v) { return l + (float)((v - fLo) / (fHi - fLo)) * bw; };
-    drawText(c, x, "Share of the peak", 4, 10, 9, x.th.mut);
+    drawText(c, x, "Share of peak", 4, 10, 9, x.th.mut);
     for (size_t i = 0; i < fR.size(); ++i) {
       const float y = 14 + 20 * (float)i;
       c->drawRect(SkRect::MakeXYWH(4, y + 6, 7, 7), fillP(fR[i].col));
@@ -1108,7 +1108,7 @@ class ClipWin : public MixWin {
       std::string names, big;
       int nn = 0;
       for (auto& p : w.parts) if (p.share >= .1 && nn < 4) { ++nn; names += (names.empty() ? "" : " + ") + tr(p.track).name; big += (big.empty() ? "" : ", ") + tr(p.track).name + fmt(" (%.0f %%)", p.share * 100); }
-      std::string s = !clip ? "No clip here: the peak is " + fmt("%+.1f dB", w.peakDb) : (nn > 1 ? names + " add up here: " : nn ? names + " goes over here: " : "The mix goes over here: ") + fmt("%+.1f dB over 0 dBFS", w.peakDb);
+      std::string s = !clip ? "No clip here: peak is " + fmt("%+.1f dB", w.peakDb) : (nn > 1 ? names + " add up here: " : nn ? names + " goes over here: " : "Mix goes over here: ") + fmt("%+.1f dB over 0 dBFS", w.peakDb);
       const double at = fSnap->beatAt(w.sec);
       s += " at " + fSnap->sigs.barBeat(at) + ".";
       if (!big.empty()) s += " Biggest share: " + big + ".";
@@ -1156,7 +1156,7 @@ class ClipWin : public MixWin {
     int lim = -1;
     for (size_t i = 0; i < S->masterFx.size(); ++i) if (S->masterFx[i].type == "limit") lim = (int)i;
     if (w.ok && (w.peakDb > 0 || w.truePeakDb > 0) && !(lim >= 0 && S->masterFx[lim].on))
-      fx->add<ui::Button>(lim >= 0 ? "Turn the master limiter on" : "Limiter on the master", [this, lim] {
+      fx->add<ui::Button>(lim >= 0 ? "Turn master limiter on" : "Limiter on master", [this, lim] {
         song::Song* S = songOf(fApp);
         if (lim >= 0) S->setFxOn(-1, lim, true);
         else S->addFx(-1, "limit", {{"gain", 0}, {"ceil", -1}, {"rel", 200}, {"look", 5}, {"out", 0}});
@@ -1164,7 +1164,7 @@ class ClipWin : public MixWin {
         fApp.ui().notify("A limiter (ceiling -1 dB) is on the master now. Undo takes it away.", 1);
         refill();
       })->tip = "Adds the Limiter at the end of the master's effects (no gain, ceiling -1 dB), or turns it on if it is there. One undo step";
-    fx->add<ui::Button>("Play the moment", [this] {
+    fx->add<ui::Button>("Play moment", [this] {
       ui::ArrangeScreen* A = fApp.arrangement();
       const song::SigMap G = barsOf(fApp);
       const int bar = std::max(0, G.pos(std::max(0.0, (double)fEv.firstBeat)).bar - 1);

@@ -1423,7 +1423,7 @@ int Push1::stepPages() {
 void Push1::turnPage(int d) {
   const int n = stepPages();
   const int p = std::clamp(fStepPage + d, 0, n - 1);
-  if (p == fStepPage) { sayLine(n == 1 ? "32 steps: Double makes the clip longer" : d > 0 ? "The last steps of the clip" : "The first steps of the clip"); return; }
+  if (p == fStepPage) { sayLine(n == 1 ? "32 steps: Double makes the clip longer" : d > 0 ? "Last steps of clip" : "First steps of clip"); return; }
   fStepPage = p;
   sayLine("Steps " + std::to_string(p * kSteps + 1) + "-" + std::to_string((p + 1) * kSteps) + ", page " + std::to_string(p + 1) + " of " + std::to_string(n));
 }

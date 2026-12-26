@@ -306,13 +306,13 @@ class AssistantView : public Panel {
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
     gear->tip = "Assistant settings";
     fUndo = head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); });
-    fUndo->tip = "Undo the last answer's changes";
+    fUndo->tip = "Undo last answer's changes";
     head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
     own = [this] {
       ui::MenuItem set{"Assistant settings", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); }};
       set.check = true;
       set.checked = !fSettings->hidden();
-      return std::vector<ui::MenuItem>{set, {"Undo the last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear the conversation", [this] { fAi.assistant.clear(); }},
+      return std::vector<ui::MenuItem>{set, {"Undo last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear conversation", [this] { fAi.assistant.clear(); }},
                                        {"Report an answer…", [this] { fAi.frame.cmds.run("help.report"); }}};
     };
     fAxo = add<AxoBehind>();  // first, so that everything else covers it
@@ -432,7 +432,7 @@ class AssistantView : public Panel {
     }
     auto* off = fVersions->add<Button>("Off", say("Compare off"));
     off->setOn(vs->cur < 0);
-    off->tip = "Hear the song without any of them";
+    off->tip = "Hear song without any of them";
     if (vs->cur >= 0) {
       const std::string l(1, (char)('A' + vs->cur));
       fVersions->add<Button>("Keep " + l, say("Keep " + l))->tip = "Keep this one and stop comparing";
@@ -688,8 +688,8 @@ class SplitView : public Panel {
           A->jobs.post([self, p, alive] {
             if (!alive()) return;
             self->fPhase->setText(p.phase == "runtime" ? "Getting ONNX Runtime… " + f1(p.mb) + " MB"
-                                  : p.phase == "download" ? "Downloading the model… " + f1(p.mb) + " MB"
-                                  : p.phase == "load" ? "Loading the model…" : p.phase == "run" ? "Splitting…" : "Done");
+                                  : p.phase == "download" ? "Downloading model… " + f1(p.mb) + " MB"
+                                  : p.phase == "load" ? "Loading model…" : p.phase == "run" ? "Splitting…" : "Done");
             self->fBar->set(p.frac);
             if (p.phase == "runtime" || p.phase == "download") self->fSign->work(ui::Sign::Dish, (float)p.frac);
             else if (p.phase == "done") self->fSign->rest();
@@ -757,7 +757,7 @@ class SplitView : public Panel {
       Row w;
       w.play = r->add<Button>("▶", [this, i] { if (fPlaying == (int)i) hush(); else play((int)i, place()); });
       w.play->width(34);
-      w.play->tip = i ? "Listen to " + h.part.name + ". While another one plays, it goes on from the same place" : std::string("Listen to the audio before the split");
+      w.play->tip = i ? "Listen to " + h.part.name + ". While another one plays, it goes on from the same place" : std::string("Listen to audio before split");
       Label* n = r->add<Label>(h.part.name, 2, Label::Ink);
       n->oneLine().width(104);
       w.lane = r->add<StemLane>(h, peak);
@@ -770,7 +770,7 @@ class SplitView : public Panel {
     }
     View* b = fListen->add<View>();
     b->row().gap(6).alignItems(1);
-    b->add<Label>(fDoneClip.empty() ? "" : "They take the place of the clip.", 1, Label::Mut)->grow().shrink(1);
+    b->add<Label>(fDoneClip.empty() ? "" : "They take place of clip.", 1, Label::Mut)->grow().shrink(1);
     fAdd = b->add<Button>("", [this] { addTracks(); });
     fAdd->setOn(true);
     choose();
@@ -931,7 +931,7 @@ class VoiceView : public Panel {
     if (fBusy) { window()->notify("Wait for the current AI job to finish.", 2); return; }
     fBusy = true;
     fCancel = false;
-    fPhase->setText("Listening to the voice…");
+    fPhase->setText("Listening to voice…");
     AiServices* A = &fAi;
     VoiceView* self = this;
     Window* w = &fAi.win;
@@ -942,7 +942,7 @@ class VoiceView : public Panel {
       Voice v;
       bool ok = readWav(wav, ex, err);
       if (ok && !A->voice.encRun) ok = A->voice.ready([A, self, alive](double f, double mb) {
-        A->jobs.post([self, f, mb, alive] { if (alive()) { self->fPhase->setText("Downloading the voice model… " + f1(mb) + " MB"); self->fBar->set(f); self->fSign->work(ui::Sign::Dish, (float)f); } });
+        A->jobs.post([self, f, mb, alive] { if (alive()) { self->fPhase->setText("Downloading voice model… " + f1(mb) + " MB"); self->fBar->set(f); self->fSign->work(ui::Sign::Dish, (float)f); } });
       }, c, err);
       const std::string name = U8(fs::u8path(wav).stem());
       if (ok) ok = A->voice.makeVoice(name, "made from " + U8(fs::u8path(wav).filename()), ex, v, err);
@@ -951,10 +951,10 @@ class VoiceView : public Panel {
         if (!alive()) return;
         self->fBusy = false;
         self->fSign->rest();
-        if (!ok) { self->fPhase->setText("Could not make the voice: " + err); return; }
+        if (!ok) { self->fPhase->setText("Could not make voice: " + err); return; }
         self->fSel = v.id;
         self->refresh();
-        self->fPhase->setText("Saved the voice " + v.name + ". Pick a recording and press Sing.");
+        self->fPhase->setText("Saved voice " + v.name + ". Pick a recording and press Sing.");
       };
     });
   }
@@ -986,7 +986,7 @@ class VoiceView : public Panel {
         });
       };
       bool ok = readWav(path, in, err);
-      if (ok && !A->voice.encRun) ok = A->voice.ready([&](double f, double mb) { say("Downloading the voice model… " + f1(mb) + " MB", f, true); }, fCancel, err);
+      if (ok && !A->voice.encRun) ok = A->voice.ready([&](double f, double mb) { say("Downloading voice model… " + f1(mb) + " MB", f, true); }, fCancel, err);
       if (ok) ok = A->voice.sing(in, v, out, [&](double f) { say("Singing with " + v.name + "…", f, false); }, fCancel, err);
       if (ok) {
         const std::string dir = A->dir + "/voice-ai/out";
@@ -1061,7 +1061,7 @@ class SamplesView : public Panel {
     if (fAi.samples.todo()) listen();  // what is new gets listened to while the song is stopped
   }
   void listen() {
-    if (fAi.bridge.playing && fAi.bridge.playing()) { fInfo->setText("Listening waits until the song stops."); return; }
+    if (fAi.bridge.playing && fAi.bridge.playing()) { fInfo->setText("Listening waits until song stops."); return; }
     if (fBusy || !fAi.samples.todo()) { fill(); return; }
     fBusy = true;
     fInfo->setText("Listening… " + std::to_string(fAi.samples.todo()) + " to go");
@@ -1133,7 +1133,7 @@ namespace {
 class CortexView : public Panel {
  public:
   explicit CortexView(AiServices& ai) : Panel(520, "Cortex models"), fAi(ai) {
-    fInfo = add<Label>("Asking the model store…", 1, Label::Mut);
+    fInfo = add<Label>("Asking model store…", 1, Label::Mut);
     fList = add<View>();
     fList->gap(4);
     AiServices* A = &fAi;
@@ -1145,8 +1145,8 @@ class CortexView : public Panel {
       const bool ok = A->cortex.refresh(err, &online);
       return [A, w, self, l, ok, err, online] {
         if (l.expired() || !w->hasLayer(self)) return;
-        self->fInfo->setText(ok ? (online ? "Real-instrument models for Cortex: download once, then they play offline." : "Offline: the last known list.")
-                                : "Could not read the model list: " + err);
+        self->fInfo->setText(ok ? (online ? "Real-instrument models for Cortex: download once, then they play offline." : "Offline: last known list.")
+                                : "Could not read model list: " + err);
         self->fill();
       };
     });

@@ -153,7 +153,7 @@ int warpToHits(AppCore& app, const std::string& id) {
   }
   if (!n) { app.ui().notify("No clear hits found in this audio", 1); return 0; }
   spread(N);
-  setWarpPts(*S, id, N, "Find the hits");
+  setWarpPts(*S, id, N, "Find hits");
   app.arrangement()->edited(true);
   app.ui().notify("Found " + std::to_string(n) + " hits and put a warp marker on each. Drag a marker to move a hit, or quantize the clip.", 1);
   return n;
@@ -267,7 +267,7 @@ bool cropAudio(AppCore& app, const std::string& id) {
   const clipfx::Buf a = b->slice(f0, n);
   std::string err;
   const std::string buf = S->addAudio(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err);
-  if (buf.empty()) { app.ui().notify("Could not crop the audio: " + err, 3); return false; }
+  if (buf.empty()) { app.ui().notify("Could not crop audio: " + err, 3); return false; }
   const bool warped = c->warpOn;
   S->editClip(id, "Crop to clip", [&](Value& v) {
     v = with(with(with(v, "buf", Value::str(buf)), "off", Value::num(0)), "dur", Value::num((double)n / a.sr));
@@ -476,7 +476,7 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
     const bool read = ok && files::readAudio(out, a, err);
     std::error_code ec;
     fs::remove(out, ec);
-    if (!read) { ap->ui().notify("The bounce failed: " + (ok ? err : res), 3); if (failed) failed(); return; }
+    if (!read) { ap->ui().notify("Bounce failed: " + (ok ? err : res), 3); if (failed) failed(); return; }
     size_t n = a.L.size();  // silence after the last sound goes, never the clip's own length
     while (n > (size_t)(keep * a.sr) && std::fabs(a.L[n - 1]) < 1e-4f && (a.R.empty() || std::fabs(a.R[n - 1]) < 1e-4f)) --n;
     a.L.resize(n);
@@ -496,7 +496,7 @@ bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* 
     for (auto* c : {&L, &R}) for (float& v : *c) v /= top;
     buf = S->addAudio(L, R, a.sr, err);
   } else buf = S->addAudio(a.L, a.R, a.sr, err);
-  if (buf.empty()) { app.ui().notify("Could not add the audio: " + err, 3); return false; }
+  if (buf.empty()) { app.ui().notify("Could not add audio: " + err, 3); return false; }
   const double secs = a.frames() / a.sr;
   fm::ObjBuilder c;
   const std::string cid = fm::edits::newId();
@@ -673,8 +673,8 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   const bool on = c.warpOn, au = on && w.get("au").isNum() && !w.get("mp").isStr();
   const std::string mode = c.warpMode == "smooth" ? "" : c.warpMode;
   Menu m;
-  m.add("Warp in the arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
-  m.add("Reset warp markers", [ap, id] { warpReset(*ap, id); }, "Only the first and last marker stay").disabled = !on;
+  m.add("Warp in arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
+  m.add("Reset warp markers", [ap, id] { warpReset(*ap, id); }, "Only first and last marker stay").disabled = !on;
   m.head("Warp mode");
   std::vector<MenuItem> modes{chip("Auto", au, [ap, id] { warpAuto(*ap, id); })};
   for (auto [k, l] : {std::pair{"beats", "Beats"}, {"cx", "Complex"}, {"pitch", "Re-Pitch"}, {"ton", "Tones"}, {"tex", "Texture"}, {"", "Smooth"}})
@@ -693,7 +693,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
       }));
     m.row(q);
   }
-  m.add("Find the hits (warp markers on transients)", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
+  m.add("Find hits (warp markers on transients)", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
   m.head("Quantize audio: pull the hits onto the grid");
   for (double str : {1.0, .5}) {
     std::vector<MenuItem> g;
@@ -759,7 +759,7 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   m.sep();
   m.add("Copy", [A] { A->copySelection(false); }, "", "=edit.copy");
-  if (liveParts) m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
+  if (liveParts) m.add("Copy to Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
   m.add("Cut", [A] { A->copySelection(true); }, "", "=edit.cut");
   m.add("Paste at playhead", [A] { A->paste(); }, "", "=edit.paste");
   m.add("Stash", [ap, A, id] { if (!A->sel.count(id)) A->select({id}, false); ap->frame().cmds.run("clip.stash"); }, "Out of the song, into the Browser's Stash. It is saved with the song", "=clip.stash");
@@ -773,7 +773,7 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
     A->openAutoEditor(t, lane(), id);
   }, "Zooms in on the clip's envelope, with shapes and controls under it");
   if (song::Song* S = songOf(*ap)) {
-    MenuItem& s = m.add("Lock automation to the song", [ap] { ap->frame().cmds.run("auto.stay"); }, "On: a track's automation stays in place when you move a clip. Off: it moves along", "=auto.stay");
+    MenuItem& s = m.add("Lock automation to song", [ap] { ap->frame().cmds.run("auto.stay"); }, "On: a track's automation stays in place when you move a clip. Off: it moves along", "=auto.stay");
     s.onOff = true;
     s.checked = S->autoStays();
   }
@@ -790,10 +790,10 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   m.head((c.name.empty() ? S->tracks[ti].name : c.name) + (c.midi ? " · MIDI clip" : " · audio clip"));
   {
     auto cell = [](I k, const char* l, const char* tip, std::function<void()> f) { MenuItem i; i.label = l; i.tip = tip; i.icon = icon(k); i.run = std::move(f); return i; };
-    MenuItem rn = cell(I::Rename, "Rename", ui::clipUnits(A).size() > 1 ? "Rename the selected clips" : "Rename the clip", [ap, A, id] { if (!A->sel.count(id)) A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
+    MenuItem rn = cell(I::Rename, "Rename", ui::clipUnits(A).size() > 1 ? "Rename selected clips" : "Rename clip", [ap, A, id] { if (!A->sel.count(id)) A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
     MenuItem du = cell(I::Duplicate, "Duplicate", "Duplicate", [A] { A->duplicateSelection(); });
     du.shortcut = "=clip.duplicate";
-    MenuItem sp = cell(I::Split, "Split", "Split at the playhead", [A] { A->splitAtPlayhead(); });
+    MenuItem sp = cell(I::Split, "Split", "Split at playhead", [A] { A->splitAtPlayhead(); });
     sp.shortcut = "=clip.split";
     sp.disabled = !(A->cursor() > c.start + 1e-6 && A->cursor() < c.start + c.len - 1e-6);
     MenuItem mu = cell(I::Mute, "Mute", c.mute ? "Unmute" : "Mute", [ap, A] { if (songOf(*ap)->muteClips(A->selected())) A->edited(); });
@@ -802,7 +802,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     de.danger = true;
     m.row({rn, du, sp, mu, de}, true);
   }
-  for (const char* k : {"Split at playhead", "Duplicate", "Mute", "Unmute", "Delete", "Delete clips", "Copy to the Clips view"}) drop(own, k);
+  for (const char* k : {"Split at playhead", "Duplicate", "Mute", "Unmute", "Delete", "Delete clips", "Copy to Clips view"}) drop(own, k);
   drop(own, "Join clips");
   const song::Song::JoinPlan join = S->joinPlan(sel);
   if (!join.ids.empty()) {
@@ -814,10 +814,10 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     if (!join.ids.empty()) return;
     bool any = false;
     for (const song::Clip& k : S->tracks[ti].clips) any |= k.midi == c.midi && k.id != id && k.start > c.start + 1e-6;
-    m.add("Join with the next clip", [A, id, ti] { A->glueNext(ti, id); }, "One clip instead of two; the space between them is filled").disabled = !any;
+    m.add("Join with next clip", [A, id, ti] { A->glueNext(ti, id); }, "One clip instead of two; the space between them is filled").disabled = !any;
   };
   m.sep();
-  if (c.tied || sel.size() > 1) m.add(c.tied ? "Untie from the other clips" : "Tie the clips together", [A, S = songOf(*ap), tied = c.tied, id] {
+  if (c.tied || sel.size() > 1) m.add(c.tied ? "Untie from the other clips" : "Tie clips together", [A, S = songOf(*ap), tied = c.tied, id] {
       if (tied) { if (S->untieClips({id})) A->edited(false); } else A->tieSelection();
     }, c.tied ? "Each clip is on its own again" : "A click on one selects all of them: they move, copy and delete together", "=clip.tie");
   m.add(c.held ? "Unlock" : "Lock", [ap, A, id, on = !c.held] { song::Song* S = songOf(*ap); if (S && S->lockClips(A->selected().empty() ? std::vector<std::string>{id} : A->selected(), on)) A->edited(false); },
@@ -826,15 +826,15 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     Menu r;
     r.add("Later by a step", [A] { A->rotateSelection(1); }, "What leaves at the end comes back at the start", "=clip.rotateLater");
     r.add("Earlier by a step", [A] { A->rotateSelection(-1); }, "What leaves at the start comes back at the end", "=clip.rotateEarlier");
-    m.sub("Rotate what is in it", std::move(r)).tip = kPrimary == kCmd ? "Or drag the clip with ⇧⌥⌘ held" : "Or drag the clip with Ctrl+Alt+Shift held";
+    m.sub("Rotate what is in it", std::move(r)).tip = kPrimary == kCmd ? "Or drag clip with ⇧⌥⌘ held" : "Or drag clip with Ctrl+Alt+Shift held";
   }
   m.sep();
   if (c.midi) {
     take(own, "Open in piano roll", m);
-    if (!take(own, "Make step sequencer clip", m)) take(own, "Make a normal clip (keep the notes)", m);
+    if (!take(own, "Make step sequencer clip", m)) take(own, "Make a normal clip (keep notes)", m);
   }
   m.add("Chords from this clip → chord lane", [ap, id] { chordsToLane(*ap, id); }, "Finds the chords and writes them on the chord lane");
-  if (c.midi) m.add("Make the tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in what was played freely and puts the song's bars onto them; it sounds as before", "=clip.tempoFollow");
+  if (c.midi) m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in what was played freely and puts the song's bars onto them; it sounds as before", "=clip.tempoFollow");
   copyEntries(m, ap, id, own);
 
   if (!c.midi) {
@@ -855,8 +855,8 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
-    m.add("Make the tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in a free recording and puts the song's bars onto them; the clip stays as it was played", "=clip.tempoFollow");
-    m.add("Line up with the lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves the words of this clip onto the words of another track; the lead is not changed", "=clip.lineUp");
+    m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in a free recording and puts the song's bars onto them; the clip stays as it was played", "=clip.tempoFollow");
+    m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves the words of this clip onto the words of another track; the lead is not changed", "=clip.lineUp");
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
@@ -906,7 +906,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
       cropAudio(*ap, id);
       S->squashSince(steps, "Crop to selection");
       A->edited();
-    }, "Keeps the part inside the loop range").disabled = !(b > a && a < c.start + c.len - 1e-6 && b > c.start + 1e-6 && (a > c.start + 1e-6 || b < c.start + c.len - 1e-6));
+    }, "Keeps part inside loop range").disabled = !(b > a && a < c.start + c.len - 1e-6 && b > c.start + 1e-6 && (a > c.start + 1e-6 || b < c.start + c.len - 1e-6));
     if (!edit.empty()) e.sep();
     for (auto& k : edit) e.items.push_back(k);
     m.sub("Edit audio", e);
@@ -914,7 +914,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     for (auto& s : sel) { int t; const song::Clip* k = clipOf(S, s, &t); same += k && !k->midi && t == ti; }
     m.add("Consolidate", [ap, sel] { consolidateClips(*ap, sel); }, "The selected clips of the track become one, without the track's devices").disabled = same < 2;
     m.add("Bounce in place", [ap, sel, id] { bounceInPlace(*ap, sel.empty() ? std::vector<std::string>{id} : sel); }, "New audio with the track's devices, on a track right below; the original is muted");
-    m.add("Pitch on the clip", [A, id] {
+    m.add("Pitch on clip", [A, id] {
       if (A->toolGesture && !A->editingIn(id)) A->toolGesture(0, id, {}, {}, 0, 1);
     }, "Shows the notes that were sung or played: drag one to retune it");
     Menu n;
@@ -923,7 +923,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.add("Reverse", [ap, sel] { reverseClips(*ap, sel); }, "Plays it backwards");
     if (!take(own, "Remove fades", m)) m.add("Remove fades", {}).disabled = true;
     {
-      MenuItem f = chip("Short fades at the edges", c.ef > 0, [ap, A, sel = sel.empty() ? std::vector<std::string>{id} : sel, on = c.ef == 0] { if (song::Song* S = songOf(*ap); S && S->setEdgeFades(sel, on)) A->edited(true); });
+      MenuItem f = chip("Short fades at edges", c.ef > 0, [ap, A, sel = sel.empty() ? std::vector<std::string>{id} : sel, on = c.ef == 0] { if (song::Song* S = songOf(*ap); S && S->setEdgeFades(sel, on)) A->edited(true); });
       f.tip = "A few milliseconds where the clip cuts into its recording, against clicks. New clips have them when Settings > Arrange says so";
       m.items.push_back(f);
     }
@@ -974,7 +974,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   // what the native app added, after the old entries
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
-  m.add(c.note.empty() ? "Add a note…" : "Edit the note…", [A, id, at = ap->ui().pointerPos()] { A->noteMarks->edit(false, id, at); }, "A yellow corner on the clip shows there is one; it is saved with the song and goes with every copy", "=clip.note");
+  m.add(c.note.empty() ? "Add a note…" : "Edit note…", [A, id, at = ap->ui().pointerPos()] { A->noteMarks->edit(false, id, at); }, "A yellow corner on the clip shows there is one; it is saved with the song and goes with every copy", "=clip.note");
   for (auto& k : own) m.items.push_back(k);
   if (const song::Clip* k = clipOf(songOf(*ap), id); k && k->midi)
     m.add("Split into tracks…", [ap] { ap->frame().cmds.run("clip.splitVoices"); }, "Chords by voice, or a drum clip by drum: each on a new track with the same instrument", "=clip.splitVoices");

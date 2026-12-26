@@ -817,7 +817,7 @@ static uint32_t uidToDevice(const std::string& uid) {
     int ok = 0, plugs = 0; for (auto& r : _scan) { if (r.ok) ok++; plugs += (int)r.plugins.size(); }
     _bundles = n; _bundlesOk = ok;
     std::string fl; for (auto& f : folders) fl += (fl.empty() ? "" : ", ") + f;
-    [self say:NSF("[scan] done: %d bundle(s) in %s; %d could be read, %d could not; %d plug-in(s). The app itself was never at risk: every bundle was opened in a separate process.", n, fl.c_str(), ok, n - ok, plugs)];
+    [self say:NSF("[scan] done: %d bundle(s) in %s; %d could be read, %d could not; %d plug-in(s). App itself was never at risk: every bundle was opened in a separate process.", n, fl.c_str(), ok, n - ok, plugs)];
     _status.stringValue = [NSString stringWithFormat:@"%d plug-in(s) found", plugs];
     _scanBtn.enabled = YES;
     int ni = 0, nb = 0; for (auto& r : _scan) if (!r.ok) { if (r.wrongArch) ni++; else nb++; }

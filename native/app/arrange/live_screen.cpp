@@ -178,12 +178,12 @@ double ArrangeScreen::liveFollow(double beat, float width) const {
 std::vector<MenuItem> ArrangeScreen::liveItems() {
   std::vector<MenuItem> v{headRow("A part takes over")};
   const std::string now = fPartPlay.when();
-  for (auto& [id, label] : {std::pair<const char*, const char*>{"bar", "On the next bar"}, {"beat", "On the next beat"}, {"end", "When the playing part ends"}, {"now", "At once"}})
+  for (auto& [id, label] : {std::pair<const char*, const char*>{"bar", "On next bar"}, {"beat", "On next beat"}, {"end", "When playing part ends"}, {"now", "At once"}})
     v.push_back(choice(label, now == id, [this, w = std::string(id)] { fPartPlay.setWhen(w); livePartsChanged(); }));
   v.push_back({"-"});
   if (prefItem) {
-    MenuItem z = prefItem("live.zoom", "Zoom to the playing part"), l = prefItem("live.lowLatency", "Low latency while Live is on");
-    z.sub = "off: the song stays as it stands";
+    MenuItem z = prefItem("live.zoom", "Zoom to playing part"), l = prefItem("live.lowLatency", "Low latency while Live is on");
+    z.sub = "Off: song stays as is";
     z.onOff = z.keep = l.onOff = l.keep = true;
     v.push_back(std::move(z));
     v.push_back(std::move(l));
@@ -215,7 +215,7 @@ void ArrangeScreen::newPartMenu(SkPoint at) {
   for (int n : {4, 8, 16}) v.push_back(entry(std::to_string(n) + " bars", [this, n] { if (runCmd) runCmd("live.new." + std::to_string(n)); }));
   v.push_back({"-"});
   const int i = fPartPlay.on() ? fSong->partById(fPartPlay.part()) : fSong->sectionAt(fCursor);
-  MenuItem c = entry(i >= 0 ? "Copy \"" + fSong->sections[(size_t)i].name + "\"" : "Copy the playing part", [this] { if (runCmd) runCmd("live.copy"); }, "with its clips, to change without touching the song");
+  MenuItem c = entry(i >= 0 ? "Copy \"" + fSong->sections[(size_t)i].name + "\"" : "Copy playing part", [this] { if (runCmd) runCmd("live.copy"); }, "with its clips, to change without touching the song");
   c.disabled = i < 0;
   v.push_back(std::move(c));
   openMenu(*window(), std::move(v), at);
@@ -240,7 +240,7 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
     v.push_back(headRow("Then"));
     MenuItem then = entry("Then", {});
     then.chips = true;
-    for (bool stop : {false, true}) then.kids.push_back(choice(stop ? "Stop" : "The next part", s.thenStop == stop, with([this, stop](int k) { if (fSong->setPartRule(k, fSong->sections[(size_t)k].times, stop)) edited(false); })));
+    for (bool stop : {false, true}) then.kids.push_back(choice(stop ? "Stop" : "Next part", s.thenStop == stop, with([this, stop](int k) { if (fSong->setPartRule(k, fSong->sections[(size_t)k].times, stop)) edited(false); })));
     v.push_back(std::move(then));
   }
   v.push_back({"-"});
@@ -261,9 +261,9 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
     len.kids.push_back(choice(std::to_string(n), std::fabs(s.len - n * bar) < 1e-6, with([this, n, bar](int k) { if (fSong->setPartLength(k, n * bar)) edited(true); })));
   v.push_back(std::move(len));
   v.push_back({"-"});
-  v.push_back(entry("Copy beside the song", with([this](int k) { if (fSong->copyBeside(k) >= 0) edited(true); }), "a version to change without touching the song"));
+  v.push_back(entry("Copy beside song", with([this](int k) { if (fSong->copyBeside(k) >= 0) edited(true); }), "a version to change without touching the song"));
   if (s.side) v.push_back(entry("Put it at the end of the song", with([this](int k) { if (fSong->sideIntoSong(k, fSong->sigs.barEnd(fSong->endBeat))) edited(true); }), "or drag it down to where it belongs"));
-  MenuItem rm = entry(s.side ? "Remove, with its clips" : "Remove the part's name", with([this, side = s.side](int k) { if (fSong->removePart(k)) edited(side); }), s.side ? "" : "the music stays where it is");
+  MenuItem rm = entry(s.side ? "Remove, with its clips" : "Remove part's name", with([this, side = s.side](int k) { if (fSong->removePart(k)) edited(side); }), s.side ? "" : "the music stays where it is");
   rm.danger = s.side;
   v.push_back(std::move(rm));
   openMenu(*window(), std::move(v), at);

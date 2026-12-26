@@ -185,7 +185,7 @@ bool Song::turnSound(const Turn& t, double by, const ReadSound& read, std::strin
     if (m.buf.empty()) {
       std::vector<float> L, R;
       double sr = 0;
-      if (!read(k.buf, L, R, sr) || L.empty() || sr <= 0) { if (err.empty()) err = "The recording could not be read."; return false; }
+      if (!read(k.buf, L, R, sr) || L.empty() || sr <= 0) { if (err.empty()) err = "Recording could not be read."; return false; }
       const double s0 = secOf(p.a), s1 = secOf(p.a + len), sq = secOf(p.a + len - d);
       const long i0 = std::lround(s0 * sr), i1 = std::max(i0 + 2, std::lround(s1 * sr)), iq = std::clamp(std::lround(sq * sr), i0 + 1, i1 - 1);
       auto turned = [&](const std::vector<float>& a) {  // silence where the clip reaches past its recording

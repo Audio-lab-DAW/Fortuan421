@@ -248,7 +248,7 @@ const std::vector<Pattern>& chordPatterns() {
 }
 const std::vector<Pattern>& bassPatterns() {
   static const std::vector<Pattern> p = {
-      {"hold", "Hold the root", true, {}},
+      {"hold", "Hold root", true, {}},
       {"r8", "Root eighths", true, {{0, .45, .9, 'r'}, {.5, .4, .7, 'r'}, {1, .45, .8, 'r'}, {1.5, .4, .7, 'r'}, {2, .45, .85, 'r'}, {2.5, .4, .7, 'r'}, {3, .45, .8, 'r'}, {3.5, .4, .7, 'r'}}},
       {"r5", "Root and fifth", true, {{0, 1.9, .9, 'r'}, {2, 1.9, .8, '5'}}},
       {"oct", "Octave bounce", true, {{0, .45, .9, 'r'}, {.5, .4, .75, 'o'}, {1, .45, .8, 'r'}, {1.5, .4, .75, 'o'}, {2, .45, .85, 'r'}, {2.5, .4, .75, 'o'}, {3, .45, .8, 'r'}, {3.5, .4, .75, 'o'}}},

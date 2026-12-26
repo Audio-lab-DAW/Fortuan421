@@ -578,7 +578,7 @@ void screen(const std::string& out, const std::string& theme) {
   a.settle(0.2);
   a.click(mid(W->mixButton()->winRect()));
   a.png("mix-menu.png");
-  ui::View* q = a.find("Store the mix in this part");
+  ui::View* q = a.find("Store mix in this part");
   check(q != nullptr, "Own mix: its menu");
   if (q) a.click(mid(q->winRect()));
   check(!S->partMix(B).snap.empty() && eq(S->partMix(B).snap.at("t:t1:vol"), song::gainPos(S->tracks[0].vol)), "the mix is stored (" + std::to_string(S->partMix(B).snap.size()) + " knobs)");

@@ -92,7 +92,7 @@ void ArrangeScreen::toSlot(const std::string& clipId) {
   if (scene.empty()) scene = fSong->addScene("");
   if (scene.empty() || !fSong->slotFromClip(clipId, scene, false)) return;
   hEdited(false);
-  if (window()) window()->notify("Copied to the Clips view", 0);
+  if (window()) window()->notify("Copied to Clips view", 0);
 }
 
 void ArrangeScreen::hShowInClips(const std::string& track, const std::string& scene) {

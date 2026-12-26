@@ -204,7 +204,7 @@ class ThemeChip : public View {
     item("Copy its code", [w, id] { w->host().setClipboardText(printThemeCode(themeCodeOf(id))); w->notify("Theme code copied", 1); });
     if (fOwn) {
       item("Rename…", [p, w, id, name] {
-        askText(*w, "Name of the theme", name, [p, id, name](const std::string& n) {
+        askText(*w, "Name of theme", name, [p, id, name](const std::string& n) {
           if (n.empty() || n == name) return;
           removeOwnTheme(*p, name);
           saveOwnTheme(*p, n, themeCodeOf(id));
@@ -322,7 +322,7 @@ class ThemePage : public View {
     // ---- the five sliders
     View* own = add<View>();
     own->gap(4);
-    lookHead(own, "Make it yours", [] { return std::string("The whole app follows while you drag"); }, true);
+    lookHead(own, "Make it yours", [] { return std::string("Whole app follows while you drag"); }, true);
     auto get = [this] { return themeCodeOf(fP.text("look.theme")); };
     auto set = [this](ThemeCode c) {
       fMine = true;  // the sliders keep the saved theme they started from: its places are where a double-click goes back to
@@ -358,7 +358,7 @@ class ThemePage : public View {
       b->tip = tip;
       return b;
     };
-    button("Apply", [this] { apply(); }, "Use the theme of this code");
+    button("Apply", [this] { apply(); }, "Use theme of this code");
     button("Copy", [this] {
       window()->host().setClipboardText(printThemeCode(themeCodeOf(fP.text("look.theme"))));
       window()->notify("Theme code copied", 1);
@@ -461,7 +461,7 @@ class ThemePage : public View {
     for (auto& o : ownThemes(fP)) if (o.code == fBase) name = o.name;  // changed from one of the own: its name is offered, to replace it
     Prefs* p = &fP;
     const ThemeCode c = themeCodeOf(fP.text("look.theme"));
-    askText(*window(), "Name of the theme", name, [p, c](const std::string& n) {
+    askText(*window(), "Name of theme", name, [p, c](const std::string& n) {
       if (n.empty()) return;
       saveOwnTheme(*p, n, c);
       p->set("look.theme", Json(printThemeCode(c)));

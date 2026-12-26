@@ -550,7 +550,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     const SkRect src = SkRect::MakeLTRB((float)((fB0 - fLo) / (fHi - fLo) * iw), 0, (float)((fB1 - fLo) / (fHi - fLo) * iw), (float)img->height());
     c->drawImageRect(img, src, P, SkSamplingOptions(SkFilterMode::kLinear), nullptr, SkCanvas::kFast_SrcRectConstraint);
   } else {
-    c->drawString("Drawing the frequencies\u2026", P.left() + 12, P.top() + 22, f, t);
+    c->drawString("Drawing frequencies\u2026", P.left() + 12, P.top() + 22, f, t);
   }
   t.setColor(withAlpha(x.th.ink, .65f));
   std::vector<double> marks = {50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000};
@@ -775,7 +775,7 @@ void EditorBox::build() {
   View* tools = add<View>();
   tools->row().alignItems(1).gap(6);
   tools->add<Label>("Select", 1, Label::Lab, 600);
-  for (auto [k, n, tp] : {std::tuple{"time", "Time", "Every frequency in a time range"}, {"freq", "Frequency", "A band over the whole clip"}, {"box", "Box", "Drag a box around a sound"},
+  for (auto [k, n, tp] : {std::tuple{"time", "Time", "Every frequency in a time range"}, {"freq", "Frequency", "A band over whole clip"}, {"box", "Box", "Drag a box around a sound"},
                           {"lasso", "Lasso", "Draw around a sound"}, {"harm", "Harmonics", "Drag along a tone: picks the tone and its overtones"}, {"brush", "Brush", "Paint over a sound"}}) {
     std::string key = k;
     Button* b = tools->add<Button>(n, [this, key] { setTool(key); });
@@ -792,11 +792,11 @@ void EditorBox::build() {
     f->onChange = std::move(set);
     return v2;
   };
-  fBrush = size("Size", "Radius of the brush", fBrushPt, 2, 80, "px", [this](double v) { fBrushPt = v; });
+  fBrush = size("Size", "Radius of brush", fBrushPt, 2, 80, "px", [this](double v) { fBrushPt = v; });
   fTones = size("Tones", "How many overtones Harmonics picks, the tone itself included", fHarm, 1, 64, "", [this](double v) { fHarm = (int)v; });
   tools->add<View>()->grow();
   auto sel = [&](View* to, const char* n, const char* tp, std::function<void()> run) { Button* b = to->add<Button>(n, std::move(run)); b->tip = tp; fSelBtns.push_back(b); };
-  sel(tools, "Hear", "Hear only the selection", [this] { hear(); });
+  sel(tools, "Hear", "Hear only selection", [this] { hear(); });
   sel(tools, "Delete", "Turn the selection down by Depth; at 60 dB take it out", [this] { apply(fDepth >= 60 ? "erase" : "att"); });
   sel(tools, "Extract", "Copy the selected sound to a new audio track", [this] { doExtract(); });
   sel(tools, "Heal", "Fill the selection from the sound around it", [this] { apply("heal"); });
@@ -814,8 +814,8 @@ void EditorBox::build() {
   more->row().alignItems(1).gap(6);
   auto btn = [&](const char* n, const char* tp, std::function<void()> run) { Button* b = more->add<Button>(n, std::move(run)); b->tip = tp; return b; };
   more->add<Label>("View", 1, Label::Lab, 600);
-  fWaveBtn = btn("Wave", "The clip’s waveform", [this] { setWave(true); });
-  Button* notes = btn("Notes", notesHook() ? "The clip’s notes in the Pitch Editor" : "Notes of audio clips are in the Pitch Editor", [this] {
+  fWaveBtn = btn("Wave", "Clip’s waveform", [this] { setWave(true); });
+  Button* notes = btn("Notes", notesHook() ? "Clip’s notes in Pitch Editor" : "Notes of audio clips are in the Pitch Editor", [this] {
     auto go = notesHook();
     const std::string id = fId;
     closeMe();
@@ -823,14 +823,14 @@ void EditorBox::build() {
   });
   notes->setEnabled((bool)notesHook());
   fSpecBtn = btn("Spectrum", "The clip’s frequencies: select and paint sounds out", [this] { setWave(false); });
-  btn("Axis ▾", "Frequency axis and the quietest level drawn", [this] { viewMenu(); });
+  btn("Axis ▾", "Frequency axis and quietest level drawn", [this] { viewMenu(); });
   more->add<View>()->width(8);
   more->add<Label>("Do", 1, Label::Lab, 600);
-  sel(more, "Attenuate", "Turn the selection down by Depth", [this] { apply("att"); });
-  sel(more, "Erase", "Take the selection out", [this] { apply("erase"); });
-  sel(more, "Hear without", "Hear the clip without the selection", [this] { hear(true); });
+  sel(more, "Attenuate", "Turn selection down by Depth", [this] { apply("att"); });
+  sel(more, "Erase", "Take selection out", [this] { apply("erase"); });
+  sel(more, "Hear without", "Hear clip without selection", [this] { hear(true); });
   btn("All", "Select all", [this] { selectAll(); });
-  btn("Clear", "Clear the selection (Esc)", [this] { select(-1); });
+  btn("Clear", "Clear selection (Esc)", [this] { select(-1); });
   more->add<View>()->grow();
   fDetail = btn("Detail 2048 ▾", "Higher detail: sharper tones, softer hits", [this] { detailMenu(); });
   fBefore = btn("Before", "See and hear the clip without the edits", [this] { setBefore(true); });
@@ -968,8 +968,8 @@ void EditorBox::pill() {
   const Edit e = cur();
   auto b = [&](const std::string& n, const char* tp, bool on, std::function<void()> run) { Button* k = fPill->add<Button>(n, std::move(run)); k->tip = tp; k->glows = false; k->setOn(on); };
   b("Heal", "Fill the selection from the sound around it", old && e.op == "heal", [this] { apply("heal"); });
-  b(fmt("Attenuate \u2212%.0f dB", old && e.op == "att" ? e.db : fDepth), "Turn the selection down", old && e.op == "att", [this] { apply("att"); });
-  b("Erase", "Take the selection out", old && e.op == "erase", [this] { apply("erase"); });
+  b(fmt("Attenuate \u2212%.0f dB", old && e.op == "att" ? e.db : fDepth), "Turn selection down", old && e.op == "att", [this] { apply("att"); });
+  b("Erase", "Take selection out", old && e.op == "erase", [this] { apply("erase"); });
   b("Listen ▶", "Hear only this part", false, [this] { hear(); });
   if (old) {
     b(e.on ? "Switch off" : "Switch on", "", false, [this, on = e.on] { switchEdit(fSelE, !on); });
@@ -1203,7 +1203,7 @@ void registerCommands(frame::Registry& r, Window& w, std::function<SpectralModel
   Window* win = &w;
   auto sel = [] { return gEditor && gEditor->window() && (gEditor->fOnClose || gEditor->window()->hasLayer(gEditor)) && gEditor->has(); };
   frame::CommandDef c;
-  c.id = "audio.spectral"; c.title = "Spectrum view of the clip"; c.group = "Audio"; c.keywords = "spectral editor spectrogram repair de-noise de-hum";
+  c.id = "audio.spectral"; c.title = "Spectrum view of clip"; c.group = "Audio"; c.keywords = "spectral editor spectrogram repair de-noise de-hum";
   c.run = [win, model] {
     SpectralModel* m = model ? model() : nullptr;
     std::string id = m ? m->selectedAudioClip() : "";
@@ -1213,7 +1213,7 @@ void registerCommands(frame::Registry& r, Window& w, std::function<SpectralModel
   c.enabled = [model] { SpectralModel* m = model ? model() : nullptr; return m && !m->selectedAudioClip().empty(); };
   r.add(c);
   frame::CommandDef d;
-  d.id = "audio.spectralDelete"; d.title = "Spectral: delete the selection"; d.group = "Audio"; d.keywords = "attenuate remove erase";
+  d.id = "audio.spectralDelete"; d.title = "Spectral: delete selection"; d.group = "Audio"; d.keywords = "attenuate remove erase";
   d.run = [] { if (gEditor) gEditor->apply(gEditor->fDepth >= 60 ? "erase" : "att"); };
   d.enabled = sel;
   r.add(d);
@@ -1223,7 +1223,7 @@ void registerCommands(frame::Registry& r, Window& w, std::function<SpectralModel
   x.enabled = sel;
   r.add(x);
   frame::CommandDef h;
-  h.id = "audio.spectralHeal"; h.title = "Spectral: heal the selection"; h.group = "Audio"; h.keywords = "fill repair cough";
+  h.id = "audio.spectralHeal"; h.title = "Spectral: heal selection"; h.group = "Audio"; h.keywords = "fill repair cough";
   h.run = [] { if (gEditor) gEditor->apply("heal"); };
   h.enabled = sel;
   r.add(h);

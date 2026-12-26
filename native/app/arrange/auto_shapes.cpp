@@ -22,7 +22,7 @@ Pt P(double b, double v, std::string s = "", double c = 0) { Pt p; p.b = b; p.v 
 
 const std::vector<AutoShape>& autoShapes() {
   using S = ShapeParam;
-  static const char *W = "Waves", *O = "Once over the range", *R = "Random", *B = "Rhythm";
+  static const char *W = "Waves", *O = "Once over range", *R = "Random", *B = "Rhythm";
   static const S curve{S::Curve, "Curve", "Bends the lines of the shape: slow at first, or fast at first", -1, 1, 0};
   static const S peak{S::Form, "Peak", "Where the highest point is: early or late in each cycle", 0.05, 0.95, 0.5};
   static const S ease{S::Form, "Strength", "How strongly it speeds up or slows down", 0, 1, 0.25};
@@ -42,7 +42,7 @@ const std::vector<AutoShape>& autoShapes() {
       {"pump", "Pump", B, "Cycles", 4, {{S::Form, "Recover", "How long it takes to come back up", 0.05, 0.99, 0.45}, curve}},
       {"pluck", "Pluck", B, "Cycles", 4, {{S::Form, "Decay", "How long it rings", 0.03, 0.95, 0.3}}},
       {"bounce", "Bounce", B, "Cycles", 1, {{S::Count, "Bounces", "How often it bounces", 1, 10, 4}, {S::Form, "Bounciness", "How high it comes back each time", 0.1, 0.92, 0.45}}},
-      {"heart", "Heartbeat", B, "Cycles", 4, {{S::Form, "2nd beat", "How strong the second beat is", 0, 1, 0.7}}},
+      {"heart", "Heartbeat", B, "Cycles", 4, {{S::Form, "2nd beat", "How strong second beat is", 0, 1, 0.7}}},
       {"easein", "Ease in", B, "Cycles", 1, {ease}},
       {"easeout", "Ease out", B, "Cycles", 1, {ease}},
       {"stairsu", "Stairs up", B, "Cycles", 1, {stairs}},

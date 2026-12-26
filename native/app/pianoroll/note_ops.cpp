@@ -681,7 +681,7 @@ const std::vector<ChordSet>& chordSets() {
       {"Blues: I IV V", {{0, "dom7"}, {5, "dom7"}, {7, "dom7"}}},
       {"Dark: i VI III VII", {{9, "min"}, {5, "maj"}, {0, "maj"}, {7, "maj"}}},
       {"Dreamy: Imaj7 IVmaj7", {{0, "maj7"}, {5, "maj7"}, {9, "min7"}, {4, "min7"}}},
-      {"Every chord of the key", {{0, "maj"}, {2, "min"}, {4, "min"}, {5, "maj"}, {7, "maj"}, {9, "min"}, {11, "dim"}, {0, "maj7"}}}};
+      {"Every chord of key", {{0, "maj"}, {2, "min"}, {4, "min"}, {5, "maj"}, {7, "maj"}, {9, "min"}, {11, "dim"}, {0, "maj7"}}}};
   return S;
 }
 

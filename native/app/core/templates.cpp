@@ -307,14 +307,14 @@ void save(AppCore& app, const std::string& typed, bool clips) {
     std::string err;
     const std::string tmp = str(folder(app) / "sounds");
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(u8(d), e); } } clean{tmp};
-    if (!clips && (setup.writeAudio(tmp, err), !copySounds(*s, setup, setup.value(), err))) { app.ui().notify("The template could not be saved: " + err, 3); return; }
-    if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err, false)) { app.ui().notify("The template could not be saved: " + err, 3); return; }
+    if (!clips && (setup.writeAudio(tmp, err), !copySounds(*s, setup, setup.value(), err))) { app.ui().notify("Template could not be saved: " + err, 3); return; }
+    if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err, false)) { app.ui().notify("Template could not be saved: " + err, 3); return; }
     offer(app);
-    app.ui().notify("Saved the template “" + name + "”. It is in New project and on the Start screen; right-click it there to use it for every new song", 1);
+    app.ui().notify("Saved template “" + name + "”. It is in New project and on the Start screen; right-click it there to use it for every new song", 1);
   };
   std::error_code ec;
   if (!fs::exists(folder(app) / u8(name + ".421"), ec)) { write(); return; }
-  ui::openDialog(app.ui(), "Replace the template “" + name + "”?", "You have one with this name already.", {"Cancel", "Replace"},
+  ui::openDialog(app.ui(), "Replace template “" + name + "”?", "You have one with this name already.", {"Cancel", "Replace"},
                  [write](int i) { if (i == 1) write(); });
 }
 }  // namespace
@@ -346,7 +346,7 @@ std::string startLoop(AppCore& app, LoopOpts o) {
   tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
   tx.set({fm::Seg::key(fm::key("loop"))}, Value::boolean(true));
   tx.set({fm::Seg::key(fm::key("loopRange"))}, loopRange(at, at + o.bars * 4));
-  if (!tx.commit()) return "The loop could not be written";
+  if (!tx.commit()) return "Loop could not be written";
   A->edited(true);
   A->selectTrack((int)ins);
   return g->name + " loop in " + o.key.name() + ": drums, bass and chords, " + std::to_string(o.bars) + (bar.len == 4 ? " bars" : " bars of four beats") + " from bar " +
@@ -361,7 +361,7 @@ void install(AppCore& app) {
   F.removeTemplate = [ap](const std::string& key) {
     if (key.rfind(kMine, 0) != 0) return;
     const std::string file = key.substr(3);
-    ui::openDialog(ap->ui(), "Delete the template “" + str(u8(file).stem()) + "”?", "Songs you made from it stay as they are.", {"Cancel", "Delete"}, [ap, file, key](int i) {
+    ui::openDialog(ap->ui(), "Delete template “" + str(u8(file).stem()) + "”?", "Songs you made from it stay as they are.", {"Cancel", "Delete"}, [ap, file, key](int i) {
       if (i != 1) return;
       std::error_code ec;
       fs::remove(folder(*ap) / u8(file), ec);
@@ -379,7 +379,7 @@ void install(AppCore& app) {
     if (!s || s->empty()) { ap->ui().notify("Open a song first", 0); return; }
     ui::askText(ap->ui(), "Save this song as a template", s->path.empty() ? "My template" : s->name, [ap](const std::string& n) {
       if (n.empty()) return;
-      ui::openDialog(ap->ui(), "What goes into the template?", "Most templates keep the tracks, instruments, effects, routing and mixer, and start without clips.",
+      ui::openDialog(ap->ui(), "What goes into template?", "Most templates keep the tracks, instruments, effects, routing and mixer, and start without clips.",
                      {"Cancel", "Everything, with clips", "Tracks, devices and mixer"}, [ap, n](int i) { if (i > 0) save(*ap, n, i == 1); });
     });
   });

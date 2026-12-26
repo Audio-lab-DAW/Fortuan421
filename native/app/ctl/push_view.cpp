@@ -258,7 +258,7 @@ class PushNow : public View {
       r->add<Label>(names[i], 2, Label::Ink)->grow();
       Button* s = r->add<Button>("Show", [this, i] { if (Push1* p = fV.hub().push()) p->showTab((Push1::Tab)i); });
       s->quiet = true;
-      s->tip = "Its page on the Push. Again: back";
+      s->tip = "Its page on Push. Again: back";
     }
     View* r = add<View>();
     r->row().alignItems(1).gap(8);
@@ -290,7 +290,7 @@ class PushNow : public View {
     if (const pic::Id at = p ? p->pageNow() : pic::None; at != fAt) {
       fAt = at;
       fHere->clearChildren();
-      if (!pageTips(at).empty()) fHere->add<Label>(std::string("On the page ") + pic::info(at).name, 1, Label::Mut, 600);
+      if (!pageTips(at).empty()) fHere->add<Label>(std::string("On page ") + pic::info(at).name, 1, Label::Mut, 600);
       for (const PageTip& t : pageTips(at)) {
         View* r = fHere->add<View>();
         r->row().gap(9).alignItems(1);
@@ -454,7 +454,7 @@ class PushLearnPage : public View {
     r->row().gap(6);
     if (s.act != LearnStep::Light) {
       Button* b = r->add<Button>(L.lights() ? "Show me" : "Where is it?", [this] { PushLearn& L = fV.lessons(); if (L.lights()) L.show(); else L.light(); });
-      b->tip = L.lights() ? "Fortuan does it once" : "Light the button";
+      b->tip = L.lights() ? "Fortuan does it once" : "Light button";
       b->setEnabled(!L.showing() && !L.right());
     }
     r->add<View>()->grow();
@@ -500,7 +500,7 @@ void PushView::build() {
     p.checked = hub().practising();
     p.disabled = hub().push() && !hub().practising();
     MenuItem light{"Light check", [this] { learn("light"); }};
-    return std::vector<MenuItem>{{"Push editor: what the buttons do", [this] { fC.openPushEditor(); }}, light, p, {"-"}, {"Controllers and MIDI", [this] { fC.openWindow(); }}};
+    return std::vector<MenuItem>{{"Push editor: what buttons do", [this] { fC.openPushEditor(); }}, light, p, {"-"}, {"Controllers and MIDI", [this] { fC.openWindow(); }}};
   });
   fWhere = add<PushWhere>(*this);
   View* body = add<View>();
@@ -520,7 +520,7 @@ void PushView::build() {
   fNone = left->add<View>();
   fNone->row().gap(10).alignItems(1).padding(8, 0);
   fNone->add<Label>("No Push is on. Switch it on, or learn and prepare on the picture.", 2, Label::Lab)->grow().shrink(1);
-  fNone->add<Button>("Practise on the picture", [this] { hub().practise(true); });
+  fNone->add<Button>("Practise on picture", [this] { hub().practise(true); });
   View* side = body->add<View>();
   side->width(kSide).height(k * kPushH).shrink(0);
   fTabs = side->add<ui::Tabs>();

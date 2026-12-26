@@ -545,7 +545,7 @@ bool Song::placed(int ti) const {
 bool Song::setPlace(int ti, const char* key, Value v, bool live) {
   if (ti < 0 || ti >= (int)tracks.size()) return false;
   const std::string w = key;
-  fm::Tx t = tx(named(w == "w" ? "Width in the room" : w == "amt" ? "Share of the room" : w == "x" || w == "y" || w == "z" ? "Move in the room" : "Stage").c_str(), live);
+  fm::Tx t = tx(named(w == "w" ? "Width in the room" : w == "amt" ? "Share of room" : w == "x" || w == "y" || w == "z" ? "Move in the room" : "Stage").c_str(), live);
   Value s = t.root().get("tracks").at((size_t)ti).get("sp");
   if (!s.isObj()) s = fm::emptyObj();
   if (v.isNum()) v = N(r4(v.num()));

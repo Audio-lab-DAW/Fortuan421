@@ -459,7 +459,7 @@ class Palette : public Box {
     if (!q.empty() && std::any_of(fHits.begin(), fHits.end(), [](const Hit& h) { return h.whole; }))
       fHits.erase(std::remove_if(fHits.begin(), fHits.end(), [](const Hit& h) { return !h.whole; }), fHits.end());
     if (!q.empty() && fReg.ask)
-      fHits.push_back({"Ask the Assistant: “" + q + "”", "Assistant", "", "", [ask = fReg.ask, q] { ask(q, true); }, true, 0, true});
+      fHits.push_back({"Ask Assistant: “" + q + "”", "Assistant", "", "", [ask = fReg.ask, q] { ask(q, true); }, true, 0, true});
     show();
   }
   void show() {

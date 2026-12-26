@@ -120,7 +120,7 @@ class DeckPage : public View {
     fP.unobserve(fObs);
     if (Decks* d = decks::decksOf()) d->onChanged = nullptr, d->capture = nullptr;
   }
-  std::string describe() const override { return "Macro devices…: the page"; }
+  std::string describe() const override { return "Macro devices…: page"; }
   void wake(double) override {
     if (std::exchange(fAgain, false)) build();
     else if (std::exchange(fMoved, false)) {
@@ -309,7 +309,7 @@ class DeckPage : public View {
         for (int i = 1; i <= 16; ++i) rows.push_back(choice(std::string("track:") + what + ":" + std::to_string(i), control, press));
         k.push_back(folder(name, std::move(rows)));
       }
-      v.push_back(folder("One of the tracks", std::move(k)));
+      v.push_back(folder("One of tracks", std::move(k)));
       k.clear();
       k.push_back(choice("page:+", control, press));
       k.push_back(choice("page:-", control, press));
@@ -605,7 +605,7 @@ void DeckPage::build() {
     }
     q->add<View>()->grow(1);
     if (D && D->changed(*fModel)) {
-      Button* back = q->add<Button>("Back to the starter set", [this] { decks::decksOf()->starterAgain(*fModel); again(); });
+      Button* back = q->add<Button>("Back to starter set", [this] { decks::decksOf()->starterAgain(*fModel); again(); });
       back->quiet = true;
       back->tip = "What was on it at the beginning. Your own choices for this device go";
     }
@@ -803,7 +803,7 @@ bool DeckTray::pointer(const PointerEvent& e, SkPoint p) {
 void DeckTray::paint(SkCanvas* c, const Ctx& x) {
   place(bounds().width());
   const Theme& th = x.th;
-  if (fDials) textAt(c, x, "For the dials", 1, fDials, 11, th.mut);
+  if (fDials) textAt(c, x, "For dials", 1, fDials, 11, th.mut);
   for (size_t i = 0; i < fChips.size(); ++i) {
     const SkRect& r = fChips[i].r;
     const bool hot = (int)i == fHot;

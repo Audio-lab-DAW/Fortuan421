@@ -166,7 +166,7 @@ class PresetsCard : public frame::Card {
  public:
   PresetsCard() {
     padding(9, 10).gap(7);
-    lookHead(this, "Presets in the browser");
+    lookHead(this, "Presets in browser");
     View* r = add<View>();
     r->row().alignItems(1).gap(8);
     fText = r->add<Label>("", 1, Label::Mut);

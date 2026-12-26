@@ -111,7 +111,7 @@ class PicMenu : public View {
     };
     View* left = half("Tells you something");
     for (int i = 0; i < 4; ++i) put(left, MixerOpts::kPicOrder[i]);
-    View* right = half("Shows the sound");
+    View* right = half("Shows sound");
     for (int i = 4; i < 9; ++i) put(right, MixerOpts::kPicOrder[i]);
     if (track == -2) {  // every channel: no picture at all
       PicRow* off = left->add<PicRow>("pic.0", "None", MixerPanel::picTip(-1));
@@ -119,7 +119,7 @@ class PicMenu : public View {
       off->click = [this] { choose(-1); };
       fRows.push_back(off);
     } else {  // one channel: what the Mixer shows everywhere
-      PicRow* like = left->add<PicRow>("pic.0", track < 0 ? "No picture" : "Like the Mixer", track < 0 ? "The Master shows no picture" : "Follows the picture chosen for every channel");
+      PicRow* like = left->add<PicRow>("pic.0", track < 0 ? "No picture" : "Like Mixer", track < 0 ? "Master shows no picture" : "Follows picture chosen for every channel");
       like->on = [own] { return !own; };
       like->click = [this] { choose(-1); };
       fRows.push_back(like);

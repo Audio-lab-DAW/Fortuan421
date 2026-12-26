@@ -71,7 +71,7 @@ class SongCard : public View {
     fThere = std::filesystem::exists(p, ec);
     fName = add<Label>(u8(p.stem()), 2, fThere ? Label::Ink : Label::Dis, 600);
     fName->lines(1);
-    fPlace = add<Label>(fThere ? u8(p.parent_path().filename()) : "The file is not there any more", 1, Label::Mut);
+    fPlace = add<Label>(fThere ? u8(p.parent_path().filename()) : "File is not there any more", 1, Label::Mut);
     fPlace->lines(1);
     tip = path;
   }
@@ -180,7 +180,7 @@ View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function
   if (dir > 0)
     for (size_t i = 0; i < redo.size(); ++i) entry(redo[i], (int)i + 1);
   for (size_t i = 0; i < undo.size(); ++i) entry(undo[i], -(int)(i + 1))->setCurrent(dir == 0 && i == 0);
-  if (older && dir <= 0) b->add<Button>("Older steps are in the Time Machine", [win, b, older] { win->closeLayer(b); older(); });
+  if (older && dir <= 0) b->add<Button>("Older steps are in Time Machine", [win, b, older] { win->closeLayer(b); older(); });
   return w.openLayer(std::move(box), at, false, true);
 }
 

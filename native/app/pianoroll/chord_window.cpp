@@ -98,12 +98,12 @@ void PianoRoll::chordPick(SkPoint at, int i) {
   auto change = [this, i, c](auto f) { return [this, i, c, f] { pr::LaneChord n = c; f(n); setLaneChord(i, n, "Change chord"); }; };
   std::vector<MenuItem> it, row;
   it.push_back(head(pr::chordName(c.r, c.q) + " · bar " + barNo(c.b) + " · " + pr::roman(k, c)));
-  it.push_back(head("Chords of the key (" + keyName() + ")"));
+  it.push_back(head("Chords of key (" + keyName() + ")"));
   for (int d = 1; d <= 7; ++d) {
     const pr::LaneChord x = pr::degree(k, d);
     row.push_back(lit(pr::chordName(x.r, x.q), x.r == c.r && x.q == c.q, change([x](pr::LaneChord& n) { n.r = x.r; n.q = x.q; })));
   }
-  it.push_back(chips("Chords of the key", std::move(row)));
+  it.push_back(chips("Chords of key", std::move(row)));
   row.clear();
   it.push_back(head("Root"));
   for (int r = 0; r < 12; ++r) row.push_back(lit(kNames[r], r == c.r, change([r](pr::LaneChord& n) { n.r = r; })));
@@ -123,7 +123,7 @@ void PianoRoll::chordPick(SkPoint at, int i) {
     std::string name;
     const pr::Lane set = chordSetNow(name);
     for (const auto& x : set) row.push_back(lit(pr::chordName(x.r, x.q), x.r == c.r && x.q == c.q, change([x](pr::LaneChord& n) { n.r = x.r; n.q = x.q; })));
-    if (!row.empty()) { it.push_back(head("From the chord set “" + name + "”")); it.push_back(chips("Chord set", std::move(row))); row.clear(); }
+    if (!row.empty()) { it.push_back(head("From chord set “" + name + "”")); it.push_back(chips("Chord set", std::move(row))); row.clear(); }
   }
   it.push_back(head("Length"));
   for (auto [l, n] : std::vector<std::pair<double, const char*>>{{1, "1 beat"}, {2, "2 beats"}, {4, "1 bar"}, {8, "2 bars"}, {16, "4 bars"}})
@@ -134,7 +134,7 @@ void PianoRoll::chordPick(SkPoint at, int i) {
   it.push_back(item("Split in half", [this, i] { splitChord(i); }));
   it.back().disabled = c.l < 0.5;
   it.push_back(item("Chord window…", [this] { openChords(); }));
-  it.back().sub = "All chords as a strip, progressions, write into a clip";
+  it.back().sub = "Chord strip, progressions";
   MenuItem more = item("Chord lane", nullptr);
   more.kids = laneItems(at, c.b);
   it.push_back(more);
@@ -154,7 +154,7 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
   const pr::Key7 k = laneKey7();
   it.push_back(item("Add a chord here", [this, at, sb] { const int i = addChord(sb); if (i >= 0) chordPick(at, i); }));
   MenuItem fill = item("Fill a progression", nullptr);
-  fill.sub = (S->loopOn && a == S->loopA ? std::string("Over the loop") : std::to_string((int)std::lround((e - a) / 4)) + " bars from bar " + barNo(a)) + ", in " + keyName();
+  fill.sub = (S->loopOn && a == S->loopA ? std::string("Over loop") : std::to_string((int)std::lround((e - a) / 4)) + " bars from bar " + barNo(a)) + ", in " + keyName();
   for (bool sev : {false, true}) {
     if (sev) fill.kids.push_back({"-"});
     for (const auto& p : pr::progressions()) {
@@ -170,19 +170,19 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
     pr::Lane set = chordSetNow(name);
     if (set.size() > 4) set.resize(4);
     for (const auto& c : set) list += pr::chordName(c.r, c.q) + " ";
-    if (!set.empty()) { it.push_back(item("Fill from the chord set “" + name + "”", [this, a, e, set, name] { fillProgression(a, e, set, name); })); it.back().sub = list + "one per bar"; }
+    if (!set.empty()) { it.push_back(item("Fill from chord set “" + name + "”", [this, a, e, set, name] { fillProgression(a, e, set, name); })); it.back().sub = list + "one per bar"; }
   }
   it.push_back(item("Chords from this clip", [this] { chordsFromClip(); }));
   it.back().disabled = clipId.empty();
-  it.push_back(item("Fit the notes to the chord lane", [this] { fitToLane(); }));
+  it.push_back(item("Fit notes to chord lane", [this] { fitToLane(); }));
   it.back().disabled = lane.empty() || clipId.empty();
   it.push_back({"-"});
   MenuItem nf = item("New track that follows", nullptr);
-  nf.sub = "Plays the chord lane by itself";
+  nf.sub = "Chord lane alone";
   nf.disabled = !newInstrument;
   struct F { const char *m, *inst, *name, *sub; };
-  for (const F& f : {F{"chords", "keys", "Chords", "Plays the chords with a rhythm"}, F{"bass", "sub", "Bass", "Plays the roots with a bass pattern"},
-                     F{"arp", "pluck", "Arpeggio", "Plays the chord notes one by one"}}) {
+  for (const F& f : {F{"chords", "keys", "Chords", "Plays chords with a rhythm"}, F{"bass", "sub", "Bass", "Plays roots with a bass pattern"},
+                     F{"arp", "pluck", "Arpeggio", "Plays chord notes one by one"}}) {
     nf.kids.push_back(item(f.name, [this, f] { newFollower(f.m, f.inst, f.name); }));
     nf.kids.back().sub = f.sub;
   }
@@ -191,10 +191,10 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
   it.push_back(item("Chord sets…", [this] { runCommand("browser.chords"); }));
   it.back().sub = "Your saved sets of chords";
   it.push_back({"-"});
-  it.push_back(item("Clear all chords", [this] { writeLane({}, "Clear the chord lane"); }));
+  it.push_back(item("Clear all chords", [this] { writeLane({}, "Clear chord lane"); }));
   it.back().danger = true;
   it.back().disabled = S->chords().empty();
-  it.push_back(item(fS->chordRow && !fS->chordRow->hidden() ? "Hide the chord lane" : "Show the chord lane", [this] { showChordRow(!fS->chordRow || fS->chordRow->hidden()); }));
+  it.push_back(item(fS->chordRow && !fS->chordRow->hidden() ? "Hide chord lane" : "Show chord lane", [this] { showChordRow(!fS->chordRow || fS->chordRow->hidden()); }));
   return it;
 }
 
@@ -346,21 +346,21 @@ class ChordsWindow : public LaneWindow {
         {"6", "6th"}, {"m6", "Minor 6"}, {"9", "9th"}, {"add9", "Add 9"}, {"7sus4", "7 sus4"}};
     for (auto& k : kKind) kinds.push_back(k.second);
     static const std::vector<double> kLen = {1, 2, 4, 8, 16};
-    fEdit.push_back(drop(c, notes, [this] { auto* k = cur(); return k ? k->r : -1; }, [this](int i) { edit([i](pr::LaneChord& x) { x.r = i; }); }, "Root note of the selected chord"));
+    fEdit.push_back(drop(c, notes, [this] { auto* k = cur(); return k ? k->r : -1; }, [this](int i) { edit([i](pr::LaneChord& x) { x.r = i; }); }, "Root note of selected chord"));
     fEdit.push_back(drop(c, kinds, [this] { auto* k = cur(); for (size_t i = 0; k && i < kKind.size(); ++i) if (k->q == kKind[i].first) return (int)i; return -1; },
-                         [this](int i) { edit([i](pr::LaneChord& x) { x.q = kKind[(size_t)i].first; }); }, "Quality of the selected chord"));
+                         [this](int i) { edit([i](pr::LaneChord& x) { x.q = kKind[(size_t)i].first; }); }, "Quality of selected chord"));
     fEdit.push_back(drop(c, {"1 beat", "2 beats", "4 beats", "8 beats", "16 beats"}, [this] { auto* k = cur(); for (size_t i = 0; k && i < kLen.size(); ++i) if (std::fabs(k->l - kLen[i]) < 1e-6) return (int)i; return -1; },
-                         [this](int i) { edit([i](pr::LaneChord& x) { x.l = kLen[(size_t)i]; }); }, "Length of the selected chord"));
+                         [this](int i) { edit([i](pr::LaneChord& x) { x.l = kLen[(size_t)i]; }); }, "Length of selected chord"));
     View* b = add<View>();
     b->row().gap(6);
-    b->add<Button>("Add chord", [this] { addAfterLast(); })->tip = "Add a chord after the last one";
+    b->add<Button>("Add chord", [this] { addAfterLast(); })->tip = "Add a chord after last one";
     fEdit.push_back(b->add<Button>("Split", [this] { fR->splitChord(fR->chordSel); }));
-    fEdit.back()->tip = "Cut the selected chord in half";
+    fEdit.back()->tip = "Cut selected chord in half";
     fEdit.push_back(b->add<Button>("Double", [this] { fR->duplicateChord(fR->chordSel); }));
-    fEdit.back()->tip = "The selected chord again, right after it";
+    fEdit.back()->tip = "Selected chord again, right after it";
     fEdit.push_back(b->add<Button>("Remove", [this] { fR->deleteChord(fR->chordSel); }));
-    fEdit.back()->tip = "Remove the selected chord";
-    fClear = b->add<Button>("Clear", [this] { fR->writeLane({}, "Clear the chord lane"); });
+    fEdit.back()->tip = "Remove selected chord";
+    fClear = b->add<Button>("Clear", [this] { fR->writeLane({}, "Clear chord lane"); });
     fClear->tip = "Remove every chord";
 
     add<Box>(Box::Line)->height(1);
@@ -372,16 +372,16 @@ class ChordsWindow : public LaneWindow {
     drop(p, {"4 bars", "8 bars", "16 bars", "32 bars"}, [this] { return (int)(std::find(kBars.begin(), kBars.end(), o().bars) - kBars.begin()); }, [this](int i) { o().bars = kBars[(size_t)i]; }, "How many bars to fill");
     View* s = line(this, "From bar");
     fStart = s->add<TextField>("1", "1", 60);
-    fStart->tip = "The bar where the chords start";
+    fStart->tip = "Bar where chords start";
     fSev = s->add<TickLine>("7ths", [this] { o().sevenths = !o().sevenths; refresh(); });
-    fSev->tip = "Use seventh chords where the key allows";
+    fSev->tip = "Use seventh chords where key allows";
     s->add<View>()->grow();
     s->add<Button>("Fill", [this] { fill(); })->tip = "Put this progression over those bars. One undo step.";
 
     add<Box>(Box::Line)->height(1);
     View* v = line(this, "Voicing");
-    drop(v, {"Block chords", "Strum", "Arpeggio", "Roots only (bass)"}, [this] { return o().voicing; }, [this](int i) { o().voicing = i; }, "How the chords are played");
-    drop(v, {"Octave 2", "Octave 3", "Octave 4", "Octave 5"}, [this] { return o().octave - 2; }, [this](int i) { o().octave = i + 2; }, "Octave of the chords");
+    drop(v, {"Block chords", "Strum", "Arpeggio", "Roots only (bass)"}, [this] { return o().voicing; }, [this](int i) { o().voicing = i; }, "How chords are played");
+    drop(v, {"Octave 2", "Octave 3", "Octave 4", "Octave 5"}, [this] { return o().octave - 2; }, [this](int i) { o().octave = i + 2; }, "Octave of chords");
     View* w = add<View>();
     w->row().gap(6);
     w->add<Button>("Into open clip", [this] { toClip(); })->tip = "Write the chords as notes into the clip open in the note editor. One undo step.";
@@ -446,7 +446,7 @@ class ChordsWindow : public LaneWindow {
     const size_t k = ns.size();
     fR->notes = std::move(ns);
     fR->sel.assign(k, 0);
-    fR->commit("Chords into the clip");
+    fR->commit("Chords into clip");
     window()->notify("Wrote " + std::to_string(k) + " notes of the chords into the clip.", 1);
   }
   void toTrack(int voicing) {
@@ -468,7 +468,7 @@ class ChordsWindow : public LaneWindow {
     if (t < 0) return;
     fR->screen()->selTrack = t;
     fR->screen()->edited(true);
-    window()->notify("Made the track " + std::string(name) + " with " + std::to_string(ns.size()) + " notes.", 1);
+    window()->notify("Made track " + std::string(name) + " with " + std::to_string(ns.size()) + " notes.", 1);
   }
 
   pr::Lane fLane;
@@ -499,7 +499,7 @@ class FollowWindow : public LaneWindow {
     fTrackName = h->add<Label>("", 2, Label::Ink, 600);
     fTrackName->oneLine();
     fTrackName->shrink(1);
-    addWinTab(this, h, "Follow the chord lane", [this] { shut(); });
+    addWinTab(this, h, "Follow chord lane", [this] { shut(); });
     View* m = add<View>();
     m->row().gap(4);
     static const std::pair<const char*, const char*> kMode[] = {{"", "Off"}, {"chords", "Chords"}, {"bass", "Bass"}, {"arp", "Arpeggio"}, {"fit", "Fit notes"}};
@@ -510,18 +510,18 @@ class FollowWindow : public LaneWindow {
     auto names = [](const std::vector<pr::Choice>& c) { std::vector<std::string> n; for (auto& x : c) n.push_back(x.name); return n; };
     auto idx = [](const std::vector<pr::Choice>& c, const std::string& id) { for (size_t i = 0; i < c.size(); ++i) if (id == c[i].id) return (int)i; return 0; };
     static const std::vector<pr::Choice> kDir = {{"up", "Up"}, {"down", "Down"}, {"ud", "Up and down"}, {"rnd", "Random"}};
-    static const std::vector<pr::Choice> kFit = {{"tones", "Onto chord notes"}, {"key", "Key, chord notes on the beats"}, {"shift", "Move with the root"}};
+    static const std::vector<pr::Choice> kFit = {{"tones", "Onto chord notes"}, {"key", "Key, chord notes on beats"}, {"shift", "Move with root"}};
     static const double kRate[] = {.25, .5, 1 / 3., 1};
-    row("chords", "Rhythm", names(pr::followRhythms()), [this, idx] { return idx(pr::followRhythms(), f().rh); }, [](pr::Follow& f, int i) { f.rh = pr::followRhythms()[(size_t)i].id; }, "The rhythm the chords are played in");
-    row("bass", "Pattern", names(pr::followPatterns()), [this, idx] { return idx(pr::followPatterns(), f().b); }, [](pr::Follow& f, int i) { f.b = pr::followPatterns()[(size_t)i].id; }, "What the bass plays on each chord");
-    row("arp", "Direction", names(kDir), [this, idx] { return idx(kDir, f().ad); }, [](pr::Follow& f, int i) { f.ad = kDir[(size_t)i].id; }, "The order of the notes");
-    row("arp", "Rate", {"1/16", "1/8", "1/8 triplets", "1/4"}, [this] { for (int i = 0; i < 4; ++i) if (std::fabs(f().ar - kRate[i]) < 1e-3) return i; return 0; }, [](pr::Follow& f, int i) { f.ar = kRate[i]; }, "How fast the notes come");
-    row("arp", "Range", {"One octave", "Two octaves"}, [this] { return f().ao > 1 ? 1 : 0; }, [](pr::Follow& f, int i) { f.ao = i + 1; }, "How far the notes reach");
-    row("chords arp", "Octave", {"Low (" + noteName(48) + ")", "Middle (" + noteName(60) + ")", "High (" + noteName(72) + ")"}, [this] { return f().o - 3; }, [](pr::Follow& f, int i) { f.o = i + 3; }, "Where the chords sit");
-    row("bass", "Octave", {"Deep (" + noteName(24) + ")", "Bass (" + noteName(36) + ")", "High (" + noteName(48) + ")"}, [this] { return f().o - 1; }, [](pr::Follow& f, int i) { f.o = i + 1; }, "Where the bass sits");
+    row("chords", "Rhythm", names(pr::followRhythms()), [this, idx] { return idx(pr::followRhythms(), f().rh); }, [](pr::Follow& f, int i) { f.rh = pr::followRhythms()[(size_t)i].id; }, "Rhythm chords are played in");
+    row("bass", "Pattern", names(pr::followPatterns()), [this, idx] { return idx(pr::followPatterns(), f().b); }, [](pr::Follow& f, int i) { f.b = pr::followPatterns()[(size_t)i].id; }, "What bass plays on each chord");
+    row("arp", "Direction", names(kDir), [this, idx] { return idx(kDir, f().ad); }, [](pr::Follow& f, int i) { f.ad = kDir[(size_t)i].id; }, "Order of notes");
+    row("arp", "Rate", {"1/16", "1/8", "1/8 triplets", "1/4"}, [this] { for (int i = 0; i < 4; ++i) if (std::fabs(f().ar - kRate[i]) < 1e-3) return i; return 0; }, [](pr::Follow& f, int i) { f.ar = kRate[i]; }, "How fast notes come");
+    row("arp", "Range", {"One octave", "Two octaves"}, [this] { return f().ao > 1 ? 1 : 0; }, [](pr::Follow& f, int i) { f.ao = i + 1; }, "How far notes reach");
+    row("chords arp", "Octave", {"Low (" + noteName(48) + ")", "Middle (" + noteName(60) + ")", "High (" + noteName(72) + ")"}, [this] { return f().o - 3; }, [](pr::Follow& f, int i) { f.o = i + 3; }, "Where chords sit");
+    row("bass", "Octave", {"Deep (" + noteName(24) + ")", "Bass (" + noteName(36) + ")", "High (" + noteName(48) + ")"}, [this] { return f().o - 1; }, [](pr::Follow& f, int i) { f.o = i + 1; }, "Where bass sits");
     row("chords", "Strum", {"None", "Light", "Slow"}, [this] { return f().st; }, [](pr::Follow& f, int i) { f.st = i; }, "The notes of a chord one after the other");
     row("chords arp", "Voice leading", {"Off", "Notes move as little as possible"}, [this] { return f().vl ? 1 : 0; }, [](pr::Follow& f, int i) { f.vl = i == 1; }, "Picks the inversion closest to the chord before");
-    row("fit", "Fit", names(kFit), [this, idx] { return idx(kFit, f().fs); }, [](pr::Follow& f, int i) { f.fs = kFit[(size_t)i].id; }, "How your notes move onto the chords");
+    row("fit", "Fit", names(kFit), [this, idx] { return idx(kFit, f().fs); }, [](pr::Follow& f, int i) { f.fs = kFit[(size_t)i].id; }, "How your notes move onto chords");
     fNote = add<Label>("", 1, Label::Mut);
     fNote->lines(3);
     fRebuild = add<Button>("Rebuild", [this] { change([](pr::Follow& f) { f.p = false; f.cid.clear(); }); });
@@ -567,7 +567,7 @@ class FollowWindow : public LaneWindow {
     pr::Follow n = fF;
     if (n.rh.empty()) { n.rh = "hold"; n.o = n.m == "bass" ? n.o - 1 : n.o + 1; }  // from the quick menu's plain rhythm
     g(n);
-    fR->setFollow(track(), n, "Follow the chord lane");
+    fR->setFollow(track(), n, "Follow chord lane");
     refresh();
   }
   std::string fTrack;
@@ -600,7 +600,7 @@ void PianoRoll::followMode(int ti, const std::string& m) {
   const Value was = S->trackValue(ti).get("chf");
   pr::Follow f = pr::followFrom(was);
   if (was.isObj() && f.m == m) return;
-  leaveFollow(ti, m.empty() ? "Stop following" : "Follow the chord lane");
+  leaveFollow(ti, m.empty() ? "Stop following" : "Follow chord lane");
   if (m.empty()) { fS->timeline()->dropPictures(); fS->edited(true); return; }
   if (f.rh.empty()) f.rh = "qtr";
   if (!was.isObj() || (f.m == "bass") != (m == "bass")) f.o = m == "bass" ? 2 : 4;
@@ -608,7 +608,7 @@ void PianoRoll::followMode(int ti, const std::string& m) {
   f.p = false;
   f.cid.clear();
   showChordRow(true);
-  setFollow(ti, f, "Follow the chord lane");
+  setFollow(ti, f, "Follow chord lane");
 }
 
 }  // namespace fn::ui

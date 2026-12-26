@@ -29,7 +29,7 @@ class VoiceSheet : public Sheet {
     fCount = line("Voices");
     for (int n = 2; n <= fMost; ++n) fN.push_back(fCount->add<ui::Button>(std::to_string(n), [this, n] { fHow.voices = n; show(); }));
     fHow.voices = std::max(2, fMost);
-    View* c = line("The first clip");
+    View* c = line("First clip");
     fMute = c->add<ui::Button>("Muted", [this] { first(false); });
     fRemove = c->add<ui::Button>("Removed", [this] { first(true); });
     fText = body->add<Label>("", 1, Label::Lab);
@@ -123,7 +123,7 @@ void installVoices(AppCore& app, Reg& C) {
       if (S->tracks[(size_t)t].frozen) frozen = true;
       else ids.push_back(id);
     }
-    if (ids.empty()) { ap->ui().notify(frozen ? "Unfreeze the track first" : "Select one or more MIDI clips first", 0); return; }
+    if (ids.empty()) { ap->ui().notify(frozen ? "Unfreeze first" : "Select one or more MIDI clips first", 0); return; }
     ids = S->freeOf(ids);  // a locked clip stays whole (its note says so)
     if (ids.empty()) return;
     VoiceHooks h;

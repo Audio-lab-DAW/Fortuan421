@@ -185,7 +185,7 @@ class AskButton : public WebButton {
   void stir();
   bool stirs() const { return fMoves; }
   bool hitSelf(SkPoint p) const override { return p.x() <= shown() + 2; }
-  std::string describe() const override { return "Ask the assistant"; }
+  std::string describe() const override { return "Ask assistant"; }
 
  private:
   void animal(SkCanvas* c, float cy, SkColor ink) const;

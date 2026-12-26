@@ -125,7 +125,7 @@ class SingWindow : public Box {
       fTk[k]->grow().padding(0, 4);
       fTk[k]->tip = std::string("Beatbox a ") + (k == 2 ? "hi-hat" : pr::singDrumName(k)) + " four times";
     }
-    t->add<Button>("Reset", [this] { for (bool& x : fSing.o.taught) x = false; fSing.teach(-1); changed(); })->tip = "Back to the standard sounds";
+    t->add<Button>("Reset", [this] { for (bool& x : fSing.o.taught) x = false; fSing.teach(-1); changed(); })->tip = "Back to standard sounds";
     follow();
     const bool d = drumTrack();
     if (d != (fSing.o.mode == 2)) fSing.o.mode = d ? 2 : 0;
@@ -275,10 +275,10 @@ class SingWindow : public Box {
          "Free: every semitone. Project key: notes snap to the key of the project. Choose key: pick root and scale below.");
     View* k = line("Key", 'k');
     static const std::vector<std::string> kRoot = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    drop(k, kRoot, [&o] { return o.root; }, [&o](int i) { o.root = i; }, "The key's root note");
+    drop(k, kRoot, [&o] { return o.root; }, [&o](int i) { o.root = i; }, "Key's root note");
     std::vector<std::string> sc;
     for (const auto& s : pr::scales()) if (s.mask != 0xFFF) sc.push_back(s.name);
-    drop(k, sc, [&o, sc] { return (int)(std::find(sc.begin(), sc.end(), o.scale) - sc.begin()); }, [&o, sc](int i) { o.scale = sc[(size_t)i]; }, "The key's scale");
+    drop(k, sc, [&o, sc] { return (int)(std::find(sc.begin(), sc.end(), o.scale) - sc.begin()); }, [&o, sc](int i) { o.scale = sc[(size_t)i]; }, "Key's scale");
     drop(line("Voice", 'n'), {"Low (bass, baritone)", "Middle", "High (soprano, whistle)"}, [&o] { return o.voice; }, [&o](int i) { o.voice = i; },
          "Where your voice lives. A narrower range avoids octave mistakes.");
     drop(line("Response", 'n'), {"Fast", "Balanced", "Steady"}, [&o] { return o.resp; }, [&o](int i) { o.resp = i; },
@@ -295,10 +295,10 @@ class SingWindow : public Box {
          "Play and write the notes higher or lower than you sing");
     slider("Min length", 'n', &o.minMs, 20, 250, 10, " ms", "Shorter blips are thrown away");
     slider("Release", 'n', &o.relMs, 30, 300, 10, " ms", "How long a pause must last before the note ends");
-    drop(line("Loudness", 0), {"Sets the velocity", "Fixed velocity"}, [&o] { return o.vel ? 0 : 1; }, [&o](int i) { o.vel = i == 0; }, "Louder singing writes harder notes");
-    drop(line("Takes", 0), {"Add to the clip", "Replace the clip's notes"}, [&o] { return o.replace ? 1 : 0; }, [&o](int i) { o.replace = i == 1; },
+    drop(line("Loudness", 0), {"Sets velocity", "Fixed velocity"}, [&o] { return o.vel ? 0 : 1; }, [&o](int i) { o.vel = i == 0; }, "Louder singing writes harder notes");
+    drop(line("Takes", 0), {"Add to clip", "Replace clip's notes"}, [&o] { return o.replace ? 1 : 0; }, [&o](int i) { o.replace = i == 1; },
          "Add: new notes go beside the old ones. Replace: the clip's notes are cleared when you start.");
-    drop(line("Chord bass", 'c'), {"Off", "Root an octave lower"}, [&o] { return o.bass ? 1 : 0; }, [&o](int i) { o.bass = i == 1; }, "Adds the root one octave lower");
+    drop(line("Chord bass", 'c'), {"Off", "Root an octave lower"}, [&o] { return o.bass ? 1 : 0; }, [&o](int i) { o.bass = i == 1; }, "Adds root one octave lower");
   }
   void changed() {
     fR->singOpts = fSing.o;

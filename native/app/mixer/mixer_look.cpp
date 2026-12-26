@@ -649,11 +649,11 @@ ChannelMap::ChannelMap(MixBind b, bool master, float w, float tight) : fB(std::m
               {"mixer.clashMarks", "Clash marks", "clashmark", "On every picture: the number of the channel that fights this one for the same part of the sound", 18},
               {"mixer.showFx", "Effects", "fx", "The list of the instrument and effects on each channel", 39},
               {"mixer.effectSigns", "Live effect signs", "signs", "A small bar on an effect while it works: orange turns the sound down, blue shapes or adds, yellow is drive, red is a clipper", 20},
-              {"mixer.showSends", "Sends", "sends", "The send amounts to return channels", 24},
+              {"mixer.showSends", "Sends", "sends", "Send amounts to return channels", 24},
               {"mixer.showOut", "Output", "out", "Where the channel goes: Master or a group", 20},
               {"mixer.showPan", "Pan and stereo picture", "pan", "The pan screen above the fader, with the stereo picture in it", 22},
               {"mixer.showPeak", "Highest peak", "peak", "A small number over each level. Click it to reset, Shift and click to reset all", 16},
-              {"mixer.showScale", "dB scale", "scale", "The numbers beside the fader", kMapZone},
+              {"mixer.showScale", "dB scale", "scale", "Numbers beside fader", kMapZone},
               {"mixer.showReduction", "Gain reduction", "reduction", "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", kMapZone},
               {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 17},
               {"mixer.showButtons", "Mute, solo, record", "buttons", "The buttons at the bottom of each channel", 21},
@@ -948,20 +948,20 @@ LookTile* addChoice(View* row, const MixBind& b, const std::string& id, const st
 namespace {
 constexpr struct { const char *value, *name, *tip; float fall; } kSpeeds[] = {
     {"fast", "At once", "The levels drop at once when the sound does", 0},
-    {"normal", "Normal", "The levels fall in half a second", 2.f},
+    {"normal", "Normal", "Levels fall in half a second", 2.f},
     {"slow", "Slow", "The levels fall in about a second and a half: easy to read", 0.7f}};
 // by the value of mixer.picture (MixerOpts::pic + 1); the values without a name are pictures that are gone
 constexpr struct { const char *name, *tip; } kPics[] = {
-    {"None", "No picture, more room for the faders"},
+    {"None", "No picture, more room for faders"},
     {"Stereoscope", "Large, in the kind picked as the stereo picture. The pan under it becomes a plain line"},
-    {"Wave", "The sound sliding by"},
+    {"Wave", "Sound sliding by"},
     {"", ""},
-    {"Spectrogram", "The spectrum over time"},
+    {"Spectrogram", "Spectrum over time"},
     {"", ""},
     {"Spectrum", "Every pitch, from low to high"},
     {"", ""},
-    {"EQ curve", "What the channel's EQ does to it"},
-    {"Tone", "Where the sound sits: low, middle, high"},
+    {"EQ curve", "What channel's EQ does to it"},
+    {"Tone", "Where sound sits: low, middle, high"},
     {"Clash", "Which channel fights it, and where"},
     {"Punch", "How hard it hits against how loud it is"},
     {"Ride", "Where the level drifts, so you know where to ride the fader"}};

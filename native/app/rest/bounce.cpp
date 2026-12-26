@@ -119,7 +119,7 @@ bool bounceInPlace(AppCore& app, const std::vector<std::string>& ids) {
     p.mute = s.ids;
     return placeAudio(*ap, s.pcm, p, "Bounce in place");
   }, [ap, to](int n) {
-    ap->ui().notify(n == 1 ? "Bounced with the track's devices onto \"" + to + "\". The original is muted." : "Bounced the clips of " + std::to_string(n) + " tracks, each onto a new track below. The originals are muted.", 1);
+    ap->ui().notify(n == 1 ? "Bounced with track's devices onto \"" + to + "\". The original is muted." : "Bounced clips of " + std::to_string(n) + " tracks, each onto a new track below. The originals are muted.", 1);
   });
 }
 
@@ -215,7 +215,7 @@ bool bounceSelected(AppCore& app) {
     return bounceInPlace(app, sel);
   }
   if (A->selTrack >= 0 && A->selTrack < (int)S->tracks.size()) {
-    if (S->tracks[A->selTrack].frozen) { app.ui().notify("Unfreeze the track first", 0); return false; }
+    if (S->tracks[A->selTrack].frozen) { app.ui().notify("Unfreeze first", 0); return false; }
     return cmds::bounceTrack(app, A->selTrack);
   }
   app.ui().notify("Select clips, a track or a group to bounce", 0);

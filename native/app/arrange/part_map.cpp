@@ -156,7 +156,7 @@ bool ArrangeScreen::mapKnob(const std::string& pid, bool only) {
     for (size_t i = 0; i < F.size() && !had; ++i) if (F[i].id == pid) { had = true; if (!only) F.erase(F.begin() + (long)i); }
     if (had && only) return false;
     if (!had) F.push_back({pid, now <= 0.5 ? 1.0 : 0.0});  // from where it stands to the end that is further away
-    editFill(F, had ? "Take a knob off the Fill" : "Put a knob on the Fill");
+    editFill(F, had ? "Take a knob off Fill" : "Put a knob on Fill");
   } else {
     const int part = fSong->partById(fMapping.part);
     song::PartMacro x = partHand(part, fMapping.m);

@@ -853,7 +853,7 @@ int main(int argc, char** argv) {
     press("8");
     const double bpm = A->song()->bpm;
     check(v && eq(v->length(), 8 * bpm / 60), "Seconds and 8: eight seconds at the song's tempo");
-    press("Start of the song");
+    press("Start of song");
     shot("16-silence-seconds");
     press("Insert");
     check(moved(0, 8 * bpm / 60) && !find("Insert silence"), "Insert at the start of the song");

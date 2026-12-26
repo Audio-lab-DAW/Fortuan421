@@ -180,7 +180,7 @@ class StashGrid : public View {
     if (!fShown.empty()) return;
     const bool any = fS->song() && !fS->song()->shelf.empty();
     const SkRect room = SkRect::MakeXYWH(0, 0, bounds().width(), std::max(pitch(), 40.f));
-    if (any) emptyLine(c, x, "Nothing with that name in the Stash", room, 40);
+    if (any) emptyLine(c, x, "Nothing with that name in Stash", room, 40);
     else if (!emptyLine(c, x, "Drag a clip here to keep it out of the song. It is saved with the song", room, 40)) emptyLine(c, x, "Drag a clip here to keep it", room, 40);
   }
 
@@ -246,7 +246,7 @@ class StashGrid : public View {
       h.head = true;
       m.push_back(h);
       m.push_back({hear.id == id ? "Stop" : "Listen", [P, id] { P->listen(id); }});
-      m.push_back({"Put at the playhead", [P, id] { P->toPlayhead(id); }});
+      m.push_back({"Put at playhead", [P, id] { P->toPlayhead(id); }});
       m.push_back({"Put back where it was", [P, id] { P->putBack(id); }});
       const bool home = fS->song()->stashHome(id);
       m.back().disabled = !home;
@@ -257,7 +257,7 @@ class StashGrid : public View {
       m.back().danger = true;
     } else {
       const size_t n = fS->song() ? fS->song()->shelf.size() : 0;
-      m.push_back({"Empty the Stash", [P] { P->remove(""); }});
+      m.push_back({"Empty Stash", [P] { P->remove(""); }});
       m.back().danger = true;
       m.back().disabled = !n;
     }
@@ -370,7 +370,7 @@ StashPage::StashPage(ArrangeScreen* s) : fS(s) {
   clips = true;
   View* bar = fBar = add<View>();
   bar->row().alignItems(1).gap(8).height(26);
-  fSearch = bar->add<TextField>("", "Search the Stash", 200);
+  fSearch = bar->add<TextField>("", "Search Stash", 200);
   YGNodeStyleSetFlexShrink(fSearch->node(), 1);
   YGNodeStyleSetMinWidth(fSearch->node(), 110);
   fSearch->tip = "Clips by their name or their track's name";
@@ -378,7 +378,7 @@ StashPage::StashPage(ArrangeScreen* s) : fS(s) {
   fStatus = bar->add<Label>("", 1, Label::Lab);
   fStatus->lines(1);
   fStatus->grow(1).shrink(1);
-  fEmpty = bar->add<Button>("Empty the Stash", [this] { remove(""); });
+  fEmpty = bar->add<Button>("Empty Stash", [this] { remove(""); });
   fEmpty->tip = "Deletes every clip in here. Undo brings them back";
   using dev::BrowseView;
   constexpr auto bit = dev::BrowseLook::bit;

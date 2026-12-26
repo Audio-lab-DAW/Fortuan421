@@ -27,7 +27,7 @@ void AppCore::wireUpdates() {
   // how the last one went, then its leftovers go
   const auto last = frame::takeUpdateResult(resultFile);
   if (last.found && last.ok) fFrame->notices.post("Updated to Fortuan " + last.label, 1, frame::Notices::Loud);
-  else if (last.found) fFrame->notices.post("The update to " + last.label + " did not work. " + last.error + " Your Fortuan was not changed.", 3, frame::Notices::Loud);
+  else if (last.found) fFrame->notices.post("Update to " + last.label + " did not work. " + last.error + " Your Fortuan was not changed.", 3, frame::Notices::Loud);
   // and only one Fortuan stays: older copies in the Applications folders go to the Trash
   fAi->work([this, dir, app](ai::Jobs::Cancel) -> std::function<void()> {
     std::error_code ec;
@@ -74,7 +74,7 @@ void AppCore::wireUpdates() {
     const std::string to = dir + "/unpacked";
     if (!frame::unpackUpdate(zip, to, err)) return false;
     *payload = frame::findPayload(to);
-    if (payload->empty()) { *err = "The download does not hold Fortuan."; return false; }
+    if (payload->empty()) { *err = "Download does not hold Fortuan."; return false; }
     return frame::probeUpdate(*payload, m.version, m.build, err);
   };
   io.appSize = [app] {
@@ -88,8 +88,8 @@ void AppCore::wireUpdates() {
   };
   io.whyNot = [app] { return frame::whyNotReplaceable(app); };
   io.notNow = [this]() -> std::string {
-    if (fFiles2->recording()) return "Stop the recording first.";
-    if (fB1->running()) return "Wait until the benchmark is done.";
+    if (fFiles2->recording()) return "Stop recording first.";
+    if (fB1->running()) return "Wait until benchmark is done.";
     return "";
   };
   io.beforeInstall = [this] {
@@ -110,7 +110,7 @@ void AppCore::trashOlderCopies(const std::vector<frame::AppCopy>& old) {
     std::string& s = fHost.moveToTrash(c.path) ? gone : stayed;
     s += (s.empty() ? "" : ", ") + name;
   }
-  if (!gone.empty()) fFrame->notices.post("Older Fortuan moved to the Trash: " + gone, 0, frame::Notices::Loud);
+  if (!gone.empty()) fFrame->notices.post("Older Fortuan moved to Trash: " + gone, 0, frame::Notices::Loud);
   auto& p = fFrame->prefs;
   if (!stayed.empty() && p.text("updates.olderStayed") != stayed) {  // said once
     p.set("updates.olderStayed", frame::Json(stayed));

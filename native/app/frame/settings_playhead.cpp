@@ -76,14 +76,14 @@ enum class Scene { Play, Rec, Loop, Count, Off, Read, Skim, Act, Streak };
 
 struct SceneDef { Scene s; const char* row; double period, still; const char* says; };
 const SceneDef kScenes[] = {
-    {Scene::Play, "", 6.4, 2.9, "Play, Stop, back to the start mark"},
+    {Scene::Play, "", 6.4, 2.9, "Play, Stop, back to start mark"},
     {Scene::Rec, "arrange.phRecLook", 6.0, 3.0, "Recording"},
-    {Scene::Loop, "arrange.phLoopLook", 4.0, 1.78, "In the loop"},
+    {Scene::Loop, "arrange.phLoopLook", 4.0, 1.78, "In loop"},
     {Scene::Count, "arrange.phCountIn", 5.0, 1.7, "Count-in"},
     {Scene::Off, "arrange.phOffscreen", 6.2, 3.7, "Out of sight"},
     {Scene::Read, "arrange.phReadout", 5.0, 1.2, "Dragging it"},
-    {Scene::Skim, "arrange.phSkim", 6.0, 1.5, "The pointer in the ruler"},
-    {Scene::Act, "arrange.phActions", 5.0, 2.6, "The pointer rests on the marker"},
+    {Scene::Skim, "arrange.phSkim", 6.0, 1.5, "Pointer in ruler"},
+    {Scene::Act, "arrange.phActions", 5.0, 2.6, "Pointer rests on marker"},
     {Scene::Streak, "arrange.phStreak", 3.2, 0.9, "Jumps"},
 };
 const SceneDef& sceneOf(const std::string& row) {
@@ -459,7 +459,7 @@ class HeadTile : public View {
     shrink(0);
     cursor = Cursor::Point;
   }
-  std::string describe() const override { return "Marker in the ruler: " + fName; }
+  std::string describe() const override { return "Marker in ruler: " + fName; }
   bool canFocus() const override { return false; }
   void hoverChanged() override { invalidate(); if (hovered() && fPointed) fPointed(); }
   bool pointer(const PointerEvent& e, SkPoint) override {
@@ -554,7 +554,7 @@ class PlayheadPage : public View {
     left->width(262);  // beside the switches, so that the picture stays in sight while a switch is pointed at
     Card* c = left->add<Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, "The playhead", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")) + ", " + optionName("arrange.phColor", p.text("arrange.phColor")); }, true);
+    lookHead(c, "Playhead", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")) + ", " + optionName("arrange.phColor", p.text("arrange.phColor")); }, true);
     fPrev = c->add<PlayheadPreview>(p);
     c->add<Label>("Point at a setting and the playhead shows it. A click on the picture plays it again", 1, Label::Mut)->lines(2);
 
@@ -584,8 +584,8 @@ class PlayheadPage : public View {
     addStripSection(col, "arrange", "Following", {"arrange.follow", "arrange.followResume", "arrange.followMode"}, p, addRow);
     addStripSection(col, "arrange", "Line", {"arrange.phStyle", "arrange.phWidth", "arrange.phClipColor", "arrange.phContrast", "arrange.phLevels", "arrange.phWash"}, p, addRow);
     addStripSection(col, "arrange", "It shows", {"arrange.phPlayLook", "arrange.phRecLook", "arrange.phLoopLook", "arrange.phStartMark", "arrange.phCountIn", "arrange.phOffscreen"}, p, addRow);
-    addStripSection(col, "arrange", "With the mouse", {"arrange.phReadout", "arrange.phSkim", "arrange.phActions", "arrange.phStreak"}, p, addRow);
-    addStripSection(col, "arrange", "The flag", {"arrange.phFlag"}, p, addRow);
+    addStripSection(col, "arrange", "With mouse", {"arrange.phReadout", "arrange.phSkim", "arrange.phActions", "arrange.phStreak"}, p, addRow);
+    addStripSection(col, "arrange", "Flag", {"arrange.phFlag"}, p, addRow);
 
     fObs = p.observe([this](const std::string& id) {
       if (id.rfind("arrange.ph", 0) != 0) return;

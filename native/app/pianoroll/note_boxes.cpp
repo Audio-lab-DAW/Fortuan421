@@ -179,7 +179,7 @@ NoteField::NoteField(NoteBoxes* b, What w) : TextField("", kFieldName[w], 80), w
       "The lowest selected note: type a name (C#5) or +2, -12; the others move with it",
       "Where the first selected note starts: bar.beat.sixteenth, or +1/8 to move them all",
       "How long the selected notes are: 1/8, 3/16, 1/8T, 2 bars, or +1/16 to make each longer",
-      "How hard the selected notes play, 1 to 127, or +10, -10 for each of them", "The clip's name"};
+      "How hard the selected notes play, 1 to 127, or +10, -10 for each of them", "Clip's name"};
   tip = kTips[w];
   onEnter = [this](const std::string&) { done(); fB->roll()->canvas()->focus(); };
 }
@@ -252,7 +252,7 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
     YGNodeStyleSetPadding(version->node(), YGEdgeLeft, 2);
     YGNodeStyleSetPadding(version->node(), YGEdgeRight, 2);
     loop = make(Ic::Loop, "Loop", false, false, [this] { fR->loopClip(); }, "Loop: the song's loop goes around this clip; again switches it off");
-    bars = make(Ic::None, "4 bars", true, false, [this] { openMenu(*window(), fR->lengthItems(), under(bars)); }, "How long the clip is");
+    bars = make(Ic::None, "4 bars", true, false, [this] { openMenu(*window(), fR->lengthItems(), under(bars)); }, "How long clip is");
   }
   if (h == Track) {
     key = make(Ic::Keys, "No key", true, false, [this] { fR->keyMenu(under(key)); }, "The song's key: rows outside it are darker, notes outside it get a mark");

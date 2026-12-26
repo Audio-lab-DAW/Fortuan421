@@ -754,7 +754,7 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
   }
   if (liveParts && sel.size() == 1) {
     std::string cid0 = id;
-    add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
+    add("Copy to Clips view", [this, cid0] { toSlot(cid0); });
   }
   if (sel.size() > 1) add("Join clips", [this] { glueSelection(); }, "=clip.glue");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
@@ -771,12 +771,12 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
       if (window()) window()->notify(std::to_string(n) + " separate clips now. They stay linked copies: right-click, Make unique to edit one on its own.", 1);
     });
   }
-  if (fSong->loopB > fSong->loopA) add("Crop to the loop range", [this] { if (fSong->cropClips(selected(), fSong->loopA, fSong->loopB)) edited(); });
+  if (fSong->loopB > fSong->loopA) add("Crop to loop range", [this] { if (fSong->cropClips(selected(), fSong->loopA, fSong->loopB)) edited(); });
   if (!c.midi) {
     items.push_back({"-"});
     std::string cid = id;
     MenuItem wm; wm.label = "Warp";
-    { MenuItem o; o.label = "Open the warp view (inside the clip)"; o.run = [this, cid] { if (warpRun(cid).size() < 2) select({cid}, false); openWarpView(cid); }; wm.kids.push_back(o); }
+    { MenuItem o; o.label = "Open warp view (inside clip)"; o.run = [this, cid] { if (warpRun(cid).size() < 2) select({cid}, false); openWarpView(cid); }; wm.kids.push_back(o); }
     { MenuItem o; o.label = "Warp on"; o.check = true; o.checked = c.warpOn; o.run = [this, cid, on = !c.warpOn] { if (fSong->setWarp(cid, on, nullptr, false)) edited(); }; wm.kids.push_back(o); }
     wm.kids.push_back({"-"});
     for (auto [m, l] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
@@ -880,7 +880,7 @@ std::vector<MenuItem> ArrangeScreen::laneMenuItems(int ti, int li) {
     openLaneList(this, ti, {wr.left() + r.right(), wr.top() + r.bottom() + 3});
   });
   { MenuItem m; m.label = "Add a lane"; m.kids = laneItems(ti); items.push_back(m); }
-  add("Hide lane (keeps the automation)", [this, ti, L] { if (fSong->showLane(ti, L.key, false)) edited(false); });
+  add("Hide lane (keeps automation)", [this, ti, L] { if (fSong->showLane(ti, L.key, false)) edited(false); });
   items.push_back({"-"});
   if (!L.liveOnly) add("Archive automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } });
   add("Remove automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, false)) { edited(false); autoChanged(); } }, true);
@@ -3716,8 +3716,8 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   b.run = [this, look] { look(master.view, !master.beats); };
   v.push_back(b);
   MenuItem a;
-  a.label = mapRendering ? "Analysing…" : "Re-analyse now";
-  a.sub = "Measures the whole song without playing it";
+  a.label = mapRendering ? "Analysing…" : "Re-analyse";
+  a.sub = "Whole song, without playing";
   a.disabled = mapRendering;
   a.run = [this] { drawMapNow(); };
   v.push_back(a);
@@ -3727,7 +3727,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   head("Reference song");
   MenuItem r;
   r.label = "Reference tracks…";
-  r.sub = "Several at once, loudness matched";
+  r.sub = "Several, loudness matched";
   r.run = cmd("ref.panel");
   v.push_back(r);
   v.push_back({"Load a reference song…", cmd("ref.add")});
@@ -3742,8 +3742,8 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   o.run = cmd("ref.flip");
   v.push_back(o);
   MenuItem l;
-  l.label = "Thin line in the Map";
-  l.sub = "its spectrum behind yours";
+  l.label = "Reference line in Map";
+  l.sub = "Its spectrum behind yours";
   l.check = true;
   l.checked = fMap && fMap->refLine;
   l.run = cmd("ref.line");

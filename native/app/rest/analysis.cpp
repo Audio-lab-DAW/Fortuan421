@@ -161,7 +161,7 @@ std::vector<PhraseCheck> phraseChecks(const song::Song& s, int len, int off) {
   char b[200];
   const int body = bars - off;
   std::snprintf(b, sizeof b, "%d bars after bar %d: %s", body, off + 1, body % len == 0 ? "whole phrases" : "the last phrase is short");
-  out.push_back({body % len == 0, "The song is whole phrases long", b});
+  out.push_back({body % len == 0, "Song is whole phrases long", b});
   int bad = 0;
   std::string first;
   for (auto& sec : s.sections) {

@@ -381,8 +381,8 @@ void whole(const std::string& out) {
     check(sim::padKey(a.pad(1, 2)) != sim::padKey(p2) && sim::padKey(a.pad(1, 2)) != sim::padKey(p2b) && third.find(txt(a.pad(1, 2).get("name"))) != std::string::npos,
           "the third row of the list puts that sound on the pad: " + txt(a.pad(1, 2).get("name")) + " <- " + third);
     a.click(a.padAt(2, 0), 1);
-    check(a.find("Back to the first sound: Snare") != nullptr, "the menu names the first sound");
-    a.pick("Back to the first sound: Snare");
+    check(a.find("Back to first sound: Snare") != nullptr, "the menu names the first sound");
+    a.pick("Back to first sound: Snare");
     a.settle(0.4);
     check(txt(a.pad(1, 2).get("name")) == "Snare", "and brings it back");
     a.click(a.padAt(5, 0), 1);
@@ -427,7 +427,7 @@ void whole(const std::string& out) {
     check(back, "Previous on the kit: every pad is at its first sound again");
     // the kit's own menu
     if (pill) a.click({pill->winRect().centerX(), pill->winRect().centerY()}, 1);
-    check(a.find("All pads back to their first sounds") && a.find("Keep this kit as the first sounds"), "a right click on the button: the kit's menu");
+    check(a.find("All pads back to their first sounds") && a.find("Keep this kit as first sounds"), "a right click on the button: the kit's menu");
     a.png("05-kit-menu.png");
     { KeyEvent k; k.key = Key::Escape; k.down = true; a.app->key(k); }
     a.settle(0.3);

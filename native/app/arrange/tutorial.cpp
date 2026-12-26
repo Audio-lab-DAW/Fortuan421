@@ -261,7 +261,7 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
   if (in(masterRect(9))) return "Lanes|Opens or closes the automation lanes of every track.";
   if (in(masterRect(1))) return "Master volume|Drag it. Double-click for 0 dB.";
   if (in(masterRect(2))) return "Master effects|Shows the effects of the whole mix in the devices area. Click again to go back to the track.";
-  if (in(masterRect(3))) return "Mixer|Opens the Mixer.";
+  if (in(masterRect(3))) return "Mixer|Opens Mixer.";
   if (in(masterRect(4))) return "Master loudness map|How loud the whole mix is over time.";
   if (in(masterRect(0))) return "Master|The whole mix goes through here.";
   static const char* what[7] = {
@@ -321,7 +321,7 @@ std::string ArrOverview::helpAt(SkPoint, SkRect*) const {
 
 std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
   switch (hit(p).part) {
-    case Name: return "Track name|Click it to pick the track.";
+    case Name: return "Track name|Click it to pick track.";
     case FxSlot: return "Effect|One of the effects of this track. Click it to open it.";
     case FxAdd: return "Add an effect|Puts an effect on this track.";
     case Send: return "Send|How much of this track goes to a return.";
@@ -333,7 +333,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
       if (fP->opts.meters) { *area = volumeRect(); return "Volume|Drag the number up or down. Double-click for 0 dB."; }
       *area = faderRect();
       if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
-      return "Volume|Drag the fader. Double-click for 0 dB.";
+      return "Volume|Drag fader. Double-click for 0 dB.";
     case Impact_: *area = impactRect(); return "Performance impact|How much of the processor this channel needs, and the device in it that needs the most. Click it for the whole list.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";

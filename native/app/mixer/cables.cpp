@@ -25,7 +25,7 @@ constexpr float kHandleH = 4;  // along the upper edge the handle has the pointe
 struct KindInfo { const char *name, *line, *tip; float w; float dash[2]; };
 const KindInfo kKinds[3] = {
     {"Send", "Send", "Send: a copy of the sound goes to a return channel", 1.5f, {0, 0}},
-    {"Output to group", "Output", "Output: the channel plays through a group", 1.9f, {8, 4}},
+    {"Output to group", "Output", "Output: channel plays through a group", 1.9f, {8, 4}},
     {"Sidechain", "Sidechain", "Sidechain: the level of one channel controls another", 1.7f, {1, 5}}};
 
 SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
@@ -518,7 +518,7 @@ std::vector<MenuItem> CableLane::connectItems(int a, int b) {
   if (B.kind == "return" && A.kind != "return") {
     Cable have{Cable::Send, a, b};
     for (auto& [r, lv] : A.sends) if (r == B.id) have.level = lv;
-    if (have.level > 0) it.push_back({"Change the send to " + B.name + "…", [this, have] { openCable(have, {-1, -1}); }});
+    if (have.level > 0) it.push_back({"Change send to " + B.name + "…", [this, have] { openCable(have, {-1, -1}); }});
     else it.push_back({"Send to " + B.name, [P, a, B] {
       song::Song* s = P->song();
       s->label("Send to " + B.name);
@@ -617,7 +617,7 @@ void CableLane::remove(const Cable& c) {
     fP->commit(true);
     return;
   }
-  S->editTrack(c.to, "Remove the sidechain", [c](Value& t) {
+  S->editTrack(c.to, "Remove sidechain", [c](Value& t) {
     const char* key = c.mod >= 0 ? "mods" : "fx";
     Value xs = t.get(key);
     const size_t i = (size_t)(c.mod >= 0 ? c.mod : c.fx);
@@ -676,13 +676,13 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
     P->add<Label>("A sidechain follower on " + B.name + " follows the level of " + A.name + (c.off ? " (switched off)." : "."), 2)->width(280);
     if (!S->trackValue(c.to).get("mods").at((size_t)c.mod).get("routes").size())
       P->add<Label>("It moves nothing yet: open it in the devices and pick a knob.", 1, Label::Lab)->width(280);
-    rm = "Remove the follower";
+    rm = "Remove follower";
   } else {
     const std::string ty = c.fx < (int)B.fx.size() ? B.fx[c.fx].type : "";
     const FxInfo* fi = fxInfo(ty);
-    P->add<Label>(ty == "side" ? "The Sidechain effect on " + B.name + " has " + A.name + " marked as its source. It pumps in time with the song."
+    P->add<Label>(ty == "side" ? "Sidechain effect on " + B.name + " has " + A.name + " marked as its source. It pumps in time with the song."
                                : std::string(fi ? fi->name : "An effect") + " on " + B.name + " listens to " + A.name + (c.off ? " (switched off)." : "."), 2)->width(280);
-    rm = "Remove the source";
+    rm = "Remove source";
   }
   View* row = P->add<View>();
   row->row().gap(6);

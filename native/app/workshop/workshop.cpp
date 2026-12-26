@@ -258,7 +258,7 @@ class WorkshopView : public ui::Box {
     auto* right = body->add<ui::View>();
     right->width(290).gap(6);
     right->add<ui::Label>("Macros", 3, ui::Label::Ink, 600);
-    right->add<ui::Button>("New macro…", [this] { later([this] { ask("Name of the new macro", "", "", [this](std::string n) { std::string k = newMacro(n); if (!k.empty()) { sel = k; msg("Add steps with + Step in the list."); } }); }); });
+    right->add<ui::Button>("New macro…", [this] { later([this] { ask("Name of new macro", "", "", [this](std::string n) { std::string k = newMacro(n); if (!k.empty()) { sel = k; msg("Add steps with + Step in the list."); } }); }); });
     auto* msv = right->add<ui::ScrollView>();
     msv->grow();
     mac = msv->content();
@@ -318,11 +318,11 @@ class WorkshopView : public ui::Box {
       std::string id = c.id;
       row->add<ui::Button>("Run", [this, id] { later([this, id] { msg(F().cmds.run(id) ? "Ran " + id + "." : "It did not run."); }); });
       row->add<ui::Button>("Key…", [this, id] { later([this, id] { askKey(id); }); })->tip = "Give it your own key";
-      auto* bb = row->add<ui::Button>("Bar", [this, id] { later([this, id] { const bool on = !toolbarHas(id); setToolbar(id, on); msg(on ? "On My toolbar, in the top bar." : "Taken off My toolbar."); }); });
+      auto* bb = row->add<ui::Button>("Bar", [this, id] { later([this, id] { const bool on = !toolbarHas(id); setToolbar(id, on); msg(on ? "On My toolbar, in top bar." : "Taken off My toolbar."); }); });
       bb->setOn(tb.count(id) > 0);
       bb->tip = "Put it on My toolbar in the top bar";
       if (!sel.empty() && id != "macro." + sel)
-        row->add<ui::Button>("+ Step", [this, id] { later([this, id] { addStep(id); }); })->tip = "Add it to the open macro";
+        row->add<ui::Button>("+ Step", [this, id] { later([this, id] { addStep(id); }); })->tip = "Add it to open macro";
     }
     if (!n) list->add<ui::Label>("No command matches.", 2, ui::Label::Mut);
     list->relayout();
@@ -354,7 +354,7 @@ class WorkshopView : public ui::Box {
       std::string k = m.key, name = m.name;
       const bool open = sel == k;
       bs->add<ui::Button>(open ? "Close steps" : "Steps", [this, k] { later([this, k] { sel = sel == k ? "" : k; drawList(); drawMacros(); }); });
-      bs->add<ui::Button>("Run", [this, k] { later([this, k] { msg(runMacro(k) ? "Macro ran (one undo step)." : "The macro stopped at a step."); }); });
+      bs->add<ui::Button>("Run", [this, k] { later([this, k] { msg(runMacro(k) ? "Macro ran (one undo step)." : "Macro stopped at a step."); }); });
       bs->add<ui::Button>("Rename…", [this, k, name] { later([this, k, name] { ask("New name", name, "", [k](std::string n) { renameMacro(k, n); }); }); });
       bs->add<ui::Button>("Delete", [this, k] { later([this, k] { deleteMacro(k); if (sel == k) sel.clear(); msg("Macro deleted."); }); });
       if (!open) continue;
@@ -387,7 +387,7 @@ class WorkshopView : public ui::Box {
       if (p.empty()) return;
       std::ofstream f(fs::u8path(p), std::ios::binary);
       f << fileText();
-      msg(f.good() ? "Saved your commands file." : "Could not save the file.");
+      msg(f.good() ? "Saved your commands file." : "Could not save file.");
     });
   }
   void openFile() {
@@ -396,7 +396,7 @@ class WorkshopView : public ui::Box {
       std::ifstream f(fs::u8path(ps[0]), std::ios::binary);
       std::string t((std::istreambuf_iterator<char>(f)), {});
       std::string why;
-      msg(applyFile(t, &why) ? "Applied the file." : why);
+      msg(applyFile(t, &why) ? "Applied file." : why);
     });
   }
 
@@ -601,7 +601,7 @@ bool runMacro(const std::string& key) {
   --S.running;
   if (song && A->song() == song && S.running == 0 && song->squashSince(steps0, mac.name)) A->edited(true);
   ui::Window& W = S.app->ui();
-  if (done < mac.steps.size()) W.notify("The macro \"" + mac.name + "\" stopped at step " + std::to_string(done + 1) + ". What it did is one undo step.", 2);
+  if (done < mac.steps.size()) W.notify("Macro \"" + mac.name + "\" stopped at step " + std::to_string(done + 1) + ". What it did is one undo step.", 2);
   else if (S.running == 0) W.notify("Macro \"" + mac.name + "\": " + std::to_string(done) + " step" + (done == 1 ? "" : "s") + ", one undo step.", 1);
   return done == mac.steps.size();
 }
@@ -612,7 +612,7 @@ bool applyFile(const std::string& text, std::string* why) {
   bool ok = false;
   Json j = Json::parse(text, &ok);
   if (!ok) { if (why) *why = "This is not valid JSON."; return false; }
-  if (j.get("audiolab") != "commands") { if (why) *why = "The file must start with \"audiolab\": \"commands\"."; return false; }
+  if (j.get("audiolab") != "commands") { if (why) *why = "File must start with \"audiolab\": \"commands\"."; return false; }
   if (j.getNum("version") != 1) { if (why) *why = "Only version 1 of the file is known."; return false; }
   Data d;
   std::vector<std::string> bad;

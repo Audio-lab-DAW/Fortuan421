@@ -246,12 +246,12 @@ void RangeBox::limit(RangeShape& s, bool left) const {
 }
 
 const char* RangeBox::label() const {
-  if (fShape.fill) return "Fill the marquee";
+  if (fShape.fill) return "Fill marquee";
   switch (fPart) {
     case Left: case Right: return fShape.slant != fShape0.slant ? "Slant" : curvesOnly() ? "Stretch automation" : "Stretch range";
-    case Top: case Bottom: return fShape.leanT != fShape0.leanT || fShape.leanB != fShape0.leanB ? "Slant sideways" : curvesOnly() ? "Scale automation" : "Change the strength";
+    case Top: case Bottom: return fShape.leanT != fShape0.leanT || fShape.leanB != fShape0.leanB ? "Slant sideways" : curvesOnly() ? "Scale automation" : "Change strength";
     case Mid: return fShape.mid != fShape0.mid ? "Rubber time" : "Bend";
-    case Inside: return "Move the curve";
+    case Inside: return "Move curve";
     default: return (fMods & kPrimary) ? "Squeeze one end" : curvesOnly() ? "Tilt automation" : "Tilt";
   }
 }
@@ -531,7 +531,7 @@ bool RangeBox::setLength(double k) {
   return change("Stretch range", [k](RangeShape& s) { s.b1 = s.a1 + (s.b - s.a) * k; });
 }
 bool RangeBox::setStrength(double k) {
-  return change("Change the strength", [k](RangeShape& s) {
+  return change("Change strength", [k](RangeShape& s) {
     const double was = s.strength();
     if (std::fabs(was) < 1e-3) { s.t0 = s.t1 = 0.5 + k / 2; s.b0 = s.b1y = 0.5 - k / 2; return; }
     for (auto [t, b] : {std::pair{&s.t0, &s.b0}, {&s.t1, &s.b1y}}) {
@@ -557,7 +557,7 @@ bool RangeBox::doOp(const std::string& op) {
   if (op == "stronger" || op == "weaker") {
     if (R.lane && song::flatPiece(R.lo, R.hi)) return say("This piece is flat: there is nothing to make stronger or weaker.");
     const double d = op == "stronger" ? 0.1 : -0.1;
-    return change(curve ? "Scale automation" : "Change the strength", [d](RangeShape& s) { s.t0 += d; s.t1 += d; s.b0 -= d; s.b1y -= d; });
+    return change(curve ? "Scale automation" : "Change strength", [d](RangeShape& s) { s.t0 += d; s.t1 += d; s.b0 -= d; s.b1y -= d; });
   }
   if (op == "tiltUp" || op == "tiltDown") {
     const double d = (op == "tiltUp" ? 0.05 : -0.05) / (R.lane && !song::flatPiece(R.lo, R.hi) ? R.hi - R.lo : 0.5);
@@ -623,7 +623,7 @@ bool RangeBox::dropPicked() {
     song::RangeHold h;
     h.pick = fPick;
     const bool notes = !fPick.notes.empty();
-    S->dropPick(h, "Delete what the lasso took");
+    S->dropPick(h, "Delete what lasso took");
     fPick = {};
     fHold.reset();
     fS->setRange({});
@@ -869,7 +869,7 @@ RangeTip::RangeTip(ArrangeScreen* s, RangeBox* b) : Box(Box::Panel2, 4, false), 
   over = button("Upside down", "Curves and melodies turn over", [this] { fB->turnOver(); });
   soft = button("Soft edges", "The change fades in and out at both ends", [this] { fB->setSoft(fB->shape().soft > 0 ? 0 : 0.25); });
   room = button("Make room", "What comes after moves along when the length changes: nothing is covered and no gap is left", [this] { fB->setRoom(!fB->makeRoom); });
-  handles = button("Handles", "Show the handles on this marquee", [this] { fB->toggle(); });
+  handles = button("Handles", "Show handles on this marquee", [this] { fB->toggle(); });
   handles->cmd = "range.transform";
 }
 

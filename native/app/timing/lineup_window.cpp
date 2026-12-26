@@ -28,7 +28,7 @@ bool reversed(const Value& c) { const Value v = c.get("cd").get("rev"); return v
 
 class Lineup : public rest::Sheet {
  public:
-  Lineup(ui::ArrangeScreen* a, std::vector<std::string> ids, const std::string& lead, Hooks h) : Sheet("Line up with the lead", kW + 28), fScreen(a), fHooks(std::move(h)), fIds(std::move(ids)), fLead(lead) {
+  Lineup(ui::ArrangeScreen* a, std::vector<std::string> ids, const std::string& lead, Hooks h) : Sheet("Line up with lead", kW + 28), fScreen(a), fHooks(std::move(h)), fIds(std::move(ids)), fLead(lead) {
     View* top = body->add<View>();
     top->row().alignItems(1).gap(10);
     fPick = top->add<Pick>("Lead", [this] { return leads(); }, fLead, [this](const std::string& k) { again(k); });
@@ -63,7 +63,7 @@ class Lineup : public rest::Sheet {
     fGo->setEnabled(false);
   }
   ~Lineup() override { if (fPlay > 0 && ui::View::alive(fScreen)) fScreen->engine().previewStop(); }
-  std::string describe() const override { return "Line up with the lead"; }
+  std::string describe() const override { return "Line up with lead"; }
 
   bool load() {
     song::Song* S = songIn(fScreen);
@@ -181,7 +181,7 @@ class Lineup : public rest::Sheet {
   // what this window wrote is the song's newest step and nobody changed it since
   bool applied() const {
     song::Song* S = songIn(fScreen);
-    return S && fSteps && S->history().undoSteps().size() == fSteps && S->undoLabel() == "Line up with the lead" && same();
+    return S && fSteps && S->history().undoSteps().size() == fSteps && S->undoLabel() == "Line up with lead" && same();
   }
   bool same() const {
     song::Song* S = songIn(fScreen);
@@ -391,8 +391,8 @@ void install(AppCore& app, rest::Reg& C) {
     if (best.empty()) ap->ui().notify(audio ? "Select an audio clip first." : "Select a clip first.", 2);
     return best;
   };
-  C("clip.tempoFollow", "Make the tempo follow this clip…", "Edit", "tempo map follow playing free time beat detect click recording rubato", [ap, one] { if (const std::string id = one(false); !id.empty()) openFollow(*ap, id); });
-  C("clip.lineUp", "Line up with the lead…", "Edit", "align vocals doubles backing vocalign lead warp tight words di amp", [ap, one] { if (const std::string id = one(true); !id.empty()) openLineUp(*ap, id); });
+  C("clip.tempoFollow", "Make tempo follow this clip…", "Edit", "tempo map follow playing free time beat detect click recording rubato", [ap, one] { if (const std::string id = one(false); !id.empty()) openFollow(*ap, id); });
+  C("clip.lineUp", "Line up with lead…", "Edit", "align vocals doubles backing vocalign lead warp tight words di amp", [ap, one] { if (const std::string id = one(true); !id.empty()) openLineUp(*ap, id); });
 }
 
 }  // namespace fn::timing

@@ -62,7 +62,7 @@ Then showing(Studio& S, const std::string& kind, std::vector<FixItem> items, con
 
 std::string fixOne(Studio& S, size_t n) {
   if (!S.fixes || !S.song()) return "There is no list yet. Say “Fix-it list for my mix” first.";
-  if (n < 1 || n > S.fixes->items.size()) return "The list has " + plural(S.fixes->items.size(), "item") + ".";
+  if (n < 1 || n > S.fixes->items.size()) return "List has " + plural(S.fixes->items.size(), "item") + ".";
   FixItem& it = S.fixes->items[n - 1];
   if (S.isDone(it)) return "Item " + std::to_string(n) + " is done already. “Undo " + std::to_string(n) + "” takes it back.";
   if (it.run) return it.run();
@@ -84,7 +84,7 @@ std::string fixNext(Studio& S) {
 }
 std::string undoOne(Studio& S, size_t n) {
   if (!S.fixes || !S.song()) return "There is no list yet.";
-  if (n < 1 || n > S.fixes->items.size()) return "The list has " + plural(S.fixes->items.size(), "item") + ".";
+  if (n < 1 || n > S.fixes->items.size()) return "List has " + plural(S.fixes->items.size(), "item") + ".";
   FixItem& it = S.fixes->items[n - 1];
   if (!S.isDone(it) || it.after.isNull()) return "Item " + std::to_string(n) + " is not done, so there is nothing to take back.";
   S.commit(mergeChange(it.after, it.before, S.song()->value()), "Take back item " + std::to_string(n));
@@ -112,7 +112,7 @@ std::function<void(Edit&)> limiterMove(const std::string& id, double d) {
 
 // ---------------------------------------------------------------------------------------------------- the mix
 std::string fixList(Studio& S) {
-  return S.listen("Listening to the mix…", [&S](Ear& ear) -> Then {
+  return S.listen("Listening to mix…", [&S](Ear& ear) -> Then {
     const auto m = ear.mix();
     if (ear.off()) return nullptr;
     if (m->tracks.empty()) return saying("Nothing is playing in the song yet, so there is nothing to list.");
@@ -120,14 +120,14 @@ std::string fixList(Studio& S) {
     double off = 0;
     if (m->bus.peak > -3) {
       off = r1(-6 - m->bus.peak);
-      I.add(m->bus.peak > -1 ? 0 : 1, "The mix peaks at " + fmtDb(m->bus.peak) + " dBFS before the master effects.", "Gain " + fmtDb(off) + " dB on every track; balance and faders stay.",
+      I.add(m->bus.peak > -1 ? 0 : 1, "Mix peaks at " + fmtDb(m->bus.peak) + " dBFS before the master effects.", "Gain " + fmtDb(off) + " dB on every track; balance and faders stay.",
             [off](Edit& e) { for (size_t i = 0; i < e.tracks.size(); ++i) if (e.kind((int)i) != "group" && e.kind((int)i) != "return") addGain(e, (int)i, off); },
             "A master chain needs 3 to 6 dB of room over the peaks, and the same move everywhere keeps the balance.");
     }
     if (m->out.peak >= -.05) {
       const double d = -half(std::max(1., m->out.peak + 1.5));
       const std::string lim = masterLimiter(ear.song);
-      I.add(0, "The master output clips at " + fmtDb(m->out.peak) + " dBFS.", lim.empty() ? "lower the level into the master by " + fmtNum(-d) + " dB, or say “Master it”." : "Limiter drive " + fmtDb(d) + " dB.",
+      I.add(0, "Master output clips at " + fmtDb(m->out.peak) + " dBFS.", lim.empty() ? "lower the level into the master by " + fmtNum(-d) + " dB, or say “Master it”." : "Limiter drive " + fmtDb(d) + " dB.",
             lim.empty() ? std::function<void(Edit&)>() : limiterMove(lim, d), "Anything at or over 0 dBFS distorts on every player.");
     }
     std::map<std::string, double> cut;
@@ -174,7 +174,7 @@ std::string fixList(Studio& S) {
     }
     if (const double plr = m->bus.peak - m->bus.lufs; plr < 8 && !m->bus.silent())
       I.add(1, "The whole mix is dense: peak to loudness is " + fmtNum(plr) + " dB before the master.", "back off bus compression or saturation until it is over 9 dB.", nullptr, "A limiter needs transients to work with.");
-    return showing(S, "fix", I.sorted(), "Fix-it list for " + m->where + ", most urgent first:", "Nothing to fix: the mix peaks at " + fmtDb(m->bus.peak) + " dBFS at " + fmtNum(m->bus.lufs) + " LUFS, and no two sounds hide each other.");
+    return showing(S, "fix", I.sorted(), "Fix-it list for " + m->where + ", most urgent first:", "Nothing to fix: mix peaks at " + fmtDb(m->bus.peak) + " dBFS at " + fmtNum(m->bus.lufs) + " LUFS, and no two sounds hide each other.");
   });
 }
 
@@ -220,12 +220,12 @@ std::string noRef(Studio& S) {
 std::string refMatch(Studio& S, const std::string& words) {
   const Ref ref = refOf(S, words);
   if (ref.path.empty()) return S.song() ? noRef(S) : "Open a song first, then I can listen to it.";
-  return S.listen("Listening to the mix…", [&S, ref](Ear& ear) -> Then {
+  return S.listen("Listening to mix…", [&S, ref](Ear& ear) -> Then {
     const auto m = ear.mix();
     if (ear.off()) return nullptr;
     const Tone mix = toneOf(ear.render(ear.song, {}, m->from, m->to, true));
     if (ear.off()) return nullptr;
-    if (!mix.ok || mix.lufs < -60) return saying("The mix is silent in " + m->where + ", so there is nothing to compare.");
+    if (!mix.ok || mix.lufs < -60) return saying("Mix is silent in " + m->where + ", so there is nothing to compare.");
     ear.say("Reading “" + ref.name + "”…");
     files::Pcm p;
     std::string err;
@@ -258,12 +258,12 @@ std::string refMatch(Studio& S, const std::string& words) {
     if (pair(0, 1)) {
       const double x = (d[0] + d[1]) / 2, g = step(x);
       const Heard *o = owner(0) && owner(0) == owner(1) && isLow(owner(0)->role) ? owner(0) : nullptr;
-      I.add(level(x), "The low end is " + fmtNum(std::fabs(x)) + " dB " + (x > 0 ? "over" : "under") + " the reference.", (o ? o->name + ": Gain " : std::string("Low shelf at 110 Hz on the master, ")) + fmtDb(g) + " dB.", o ? gainMove(o->id, g) : std::function<void(Edit&)>(shelf(1, 110, g)), why);
+      I.add(level(x), "Low end is " + fmtNum(std::fabs(x)) + " dB " + (x > 0 ? "over" : "under") + " the reference.", (o ? o->name + ": Gain " : std::string("Low shelf at 110 Hz on the master, ")) + fmtDb(g) + " dB.", o ? gainMove(o->id, g) : std::function<void(Edit&)>(shelf(1, 110, g)), why);
       used = {0, 1};
     }
     if (pair(7, 8)) {
       const double x = (d[7] + d[8]) / 2, g = step(x);
-      I.add(level(x), "The top is " + fmtNum(std::fabs(x)) + " dB " + (x > 0 ? "brighter" : "darker") + " than the reference.", "High shelf at 8 kHz on the master, " + fmtDb(g) + " dB.", shelf(5, 8000, g), why);
+      I.add(level(x), "Top is " + fmtNum(std::fabs(x)) + " dB " + (x > 0 ? "brighter" : "darker") + " than the reference.", "High shelf at 8 kHz on the master, " + fmtDb(g) + " dB.", shelf(5, 8000, g), why);
       used.insert({7, 8});
     }
     std::vector<int> order = {0, 1, 2, 3, 4, 5, 6, 7, 8};
@@ -284,17 +284,17 @@ std::string refMatch(Studio& S, const std::string& words) {
       I.add(2, "Nothing in the mix is wide over 2 kHz; the reference is.", "give the pads, hats or effects width: pan doubles apart, a chorus, a stereo delay.", nullptr, "An imager only widens what already differs between left and right.");
     else if (!mono && refHigh - highW >= 4) {
       const double w4 = std::round(std::clamp(100 + (refHigh - highW) * 4, 110., 125.) / 5) * 5, w3 = std::round((100 + w4) / 10) * 5;
-      I.add(2, "The highs are narrower than the reference by " + fmtNum(refHigh - highW) + " dB.", "Stereo Imager on the master: high width " + fmtNum(w4, 0) + " %.", imager({{"w4", vNum(w4)}, {"w3", vNum(w3)}}), "Width in the highs makes a mix feel open, and the lows stay in the middle.");
+      I.add(2, "The highs are narrower than the reference by " + fmtNum(refHigh - highW) + " dB.", "Stereo Imager on master: high width " + fmtNum(w4, 0) + " %.", imager({{"w4", vNum(w4)}, {"w3", vNum(w3)}}), "Width in the highs makes a mix feel open, and the lows stay in the middle.");
     } else if (!mono && highW - refHigh >= 5)
       I.add(2, "The highs are wider than the reference by " + fmtNum(highW - refHigh) + " dB.", "check the mix in mono and narrow the widest pad if it thins out.", nullptr, "Very wide highs can collapse in mono.");
     const double dl = mix.lufs - rf.lufs, dp = mix.plr() - rf.plr();
     const std::string lim = masterLimiter(ear.song);
     if (dl <= -1.5) {
       const double to = std::clamp(half(rf.lufs), -16., -6.);
-      I.add(2, "The mix is " + fmtNum(-dl) + " LU quieter than the reference.", "Master to " + fmtNum(to) + " LUFS with a -1 dBTP ceiling.", nullptr, "Loudness comes last, because tone and width change how hard the limiter works.", true);
+      I.add(2, "Mix is " + fmtNum(-dl) + " LU quieter than the reference.", "Master to " + fmtNum(to) + " LUFS with a -1 dBTP ceiling.", nullptr, "Loudness comes last, because tone and width change how hard the limiter works.", true);
       I.late.back().run = [&S, to] { return masterTo(S, to, -1); };
     } else if (dl >= 1.5)
-      I.add(2, "The mix is " + fmtNum(dl) + " LU louder than the reference.", lim.empty() ? "nothing to do unless it sounds strained." : "Limiter drive " + fmtDb(-half(dl)) + " dB.", lim.empty() ? std::function<void(Edit&)>() : limiterMove(lim, -half(dl)), "Louder than a finished master usually means more limiting than it uses.", true);
+      I.add(2, "Mix is " + fmtNum(dl) + " LU louder than the reference.", lim.empty() ? "nothing to do unless it sounds strained." : "Limiter drive " + fmtDb(-half(dl)) + " dB.", lim.empty() ? std::function<void(Edit&)>() : limiterMove(lim, -half(dl)), "Louder than a finished master usually means more limiting than it uses.", true);
     else if (!lim.empty() && dp <= -2.5)
       I.add(1, "The mix is denser than the reference: peak to loudness " + fmtNum(mix.plr()) + " against " + fmtNum(rf.plr()) + " dB.", "Limiter drive -2 dB.", limiterMove(lim, -2), "The limiter flattens transients that the reference keeps.", true);
     std::vector<std::string> tone;
@@ -354,15 +354,15 @@ std::string energy(Studio& S) {
     double end = 0;
     for (auto& t : S.song()->tracks) for (auto& c : t.clips) end = std::max(end, c.start + c.len);
     if (end <= 0) return "There is nothing to map yet: the song has no clips.";
-    if (end < 64 - 1e-6) return "The song is " + plural((size_t)std::ceil(end / 4 - 1e-6), "bar") + " long. That is a loop, not an arrangement yet. Say “Arrange my loop” first, then ask for the energy map.";
+    if (end < 64 - 1e-6) return "Song is " + plural((size_t)std::ceil(end / 4 - 1e-6), "bar") + " long. That is a loop, not an arrangement yet. Say “Arrange my loop” first, then ask for the energy map.";
   }
-  return S.listen("Listening to the whole song…", [&S](Ear& ear) -> Then {
+  return S.listen("Listening to whole song…", [&S](Ear& ear) -> Then {
     const Edit e(ear.song);
     const int N = (int)std::ceil(ear.end / 4 - 1e-6);
     // loudness bar by bar, rendered in stretches so a long song does not fill the memory
     std::vector<double> lu((size_t)N, -70);
     for (int b = 0; b < N && !ear.off(); b += 32) {
-      ear.say("Listening to the whole song… " + std::to_string(100 * b / N) + " %");
+      ear.say("Listening to whole song… " + std::to_string(100 * b / N) + " %");
       const int to = std::min(N, b + 32);
       const Audio a = ear.render(ear.song, {}, b * 4, to * 4, false);
       const double bar = beatSec(ear, 4) * a.sr;
@@ -465,7 +465,7 @@ std::string energy(Studio& S) {
     for (int b = 0; b < N; ++b) if (snd[(size_t)b]) { tmin = std::min(tmin, tr[(size_t)b]); tmax = std::max(tmax, tr[(size_t)b]); }
     const bool flat = N >= 32 && range < 3 && tmax - tmin <= 1;
     if (flat)
-      rest(std::clamp((int)std::lround(N * .55 / 8) * 8, 8, std::max(8, N - 16)), "The energy never changes: " + fmtNum(range) + " LU between the quietest and the loudest bar, and the same tracks from start to end.",
+      rest(std::clamp((int)std::lround(N * .55 / 8) * 8, 8, std::max(8, N - 16)), "Energy never changes: " + fmtNum(range) + " LU between the quietest and the loudest bar, and the same tracks from start to end.",
            "Energy is contrast: a section only feels big next to a smaller one.");
     else {
       int ba = 0, bl = 0, a = -1;  // the longest stretch at full level with the kick
@@ -515,7 +515,7 @@ std::string energy(Studio& S) {
         const auto ids = who(a, b, front);
         I.add(2, text, ids.empty() ? ear2 : names(ids) + " " + how, ids.empty() ? std::function<void(Edit&)>() : [ids, a, b](Edit& x) { silence(x, ids, a * 4, b * 4); }, why);
       };
-      if (f.level == 'h' && f.kick) hold(0, n, "The song starts at full energy with " + plural((size_t)tr[0], "track") + ".", "silent in " + bars(0, n) + ", so the song grows.", "start with fewer parts and bring one in every 4 or 8 bars.", "An intro gives the first full section something to be bigger than, and a DJ something to mix over.");
+      if (f.level == 'h' && f.kick) hold(0, n, "Song starts at full energy with " + plural((size_t)tr[0], "track") + ".", "silent in " + bars(0, n) + ", so the song grows.", "start with fewer parts and bring one in every 4 or 8 bars.", "An intro gives the first full section something to be bigger than, and a DJ something to mix over.");
       if (l.level == 'h' && l.kick) hold(N - n, N, "The song ends at full energy: it stops instead of ending.", "silent in " + bars(N - n, N) + "; the drums carry the ending.", "take parts out over the last 8 bars.", "An outro lets the energy leave in steps.");
     }
     if (!flat && !broke)  // a long stretch with no change at all
@@ -582,7 +582,7 @@ void addFixSkills(Studio& st) {
   Skill s;
   s.id = "fixit";
   s.title = "Fix-it list, reference, energy map";
-  s.menu = {{"Mix", "Lists", "Fix-it list for my mix"}, {"Mix", "Lists", "Fix next"}, {"Mix", "Lists", "Re-check"}, {"Mix", "Lists", "Match my mix to a reference"}, {"Mix", "Master", "Master it like the reference"},
+  s.menu = {{"Mix", "Lists", "Fix-it list for my mix"}, {"Mix", "Lists", "Fix next"}, {"Mix", "Lists", "Re-check"}, {"Mix", "Lists", "Match my mix to a reference"}, {"Mix", "Master", "Master it like reference"},
             {"Arrange", "Energy", "Energy map of my song"}};
   s.local = [S](const std::string& t) { return rule(*S, t); };
   s.sys = [] {
@@ -594,7 +594,7 @@ void addFixSkills(Studio& st) {
              {"energy_map", "Loudness and who plays, section by section, and numbered fixes for sagging or flat stretches.", toolSchema({}), [S](const Json&) { return energy(*S); }},
              {"fix_item", "Do an item of the newest list (one undo step), or take it back.", toolSchema({{"item", "integer", "its number"}, {"undo", "boolean", ""}}, {"item"}),
               [S](const Json& in) { const size_t n = (size_t)std::max(0., in.getNum("item")); return argOn(in, "undo") ? undoOne(*S, n) : fixOne(*S, n); }},
-             {"show_list", "The newest list, with what is done.", toolSchema({}), [S](const Json&) { return tellList(*S).dump(); }}};
+             {"show_list", "Newest list, with what is done.", toolSchema({}), [S](const Json&) { return tellList(*S).dump(); }}};
   st.ai.skills.add(std::move(s), true);
 }
 

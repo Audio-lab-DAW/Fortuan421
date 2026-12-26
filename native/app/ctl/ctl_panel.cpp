@@ -279,13 +279,13 @@ void CtlPanel::templates() {
           const Template* x = T.find(chosen);
           const int n = x ? T.apply(dev, *x) : 0;
           if (h.say) h.say(n ? std::to_string(n) + " controls of " + dev + " now work in Fortuan." : "Nothing new to link: those messages are linked already.");
-        })->tip = "Link this controller with the template now";
+        })->tip = "Link this controller with template now";
       row->add<Button>("Set up by moving", [&T, dev, chosen] { T.guide(dev, chosen); })->tip =
           "Move each knob, fader, pad and button of the template in turn, so Fortuan learns what your controller sends";
     }
-    if (!on.empty()) row->add<Button>("Remove", [&T, dev] { T.remove(dev); })->tip = "Delete the links this template made";
+    if (!on.empty()) row->add<Button>("Remove", [&T, dev] { T.remove(dev); })->tip = "Delete links this template made";
     if (fSaving == dev) {
-      auto* f = row->add<ui::TextField>("My " + dev, "Name of the template", 160.f);
+      auto* f = row->add<ui::TextField>("My " + dev, "Name of template", 160.f);
       auto save = [this, &T, dev, f] { const std::string n = f->value(); fSaving.clear(); T.save(dev, n); changed(); };
       f->onEnter = [save](const std::string&) { save(); };
       row->add<Button>("Save", save);
@@ -293,7 +293,7 @@ void CtlPanel::templates() {
     } else {
       row->add<Button>("Save as my template", [this, dev] { fSaving = dev; changed(); })->tip = "Keep every link of this device, to use again or on another controller";
     }
-    if (t && t->user) row->add<Button>("Delete template", [this, &T, chosen, dev] { fTpl.erase(dev); T.erase(chosen); })->tip = "The links it made stay";
+    if (t && t->user) row->add<Button>("Delete template", [this, &T, chosen, dev] { fTpl.erase(dev); T.erase(chosen); })->tip = "Links it made stay";
     fIn->add<Label>(t ? t->info + (on == t->id ? " In use." : "") : "No known template for this controller: try \"Any controller\" and set it up by moving.", 1, Label::Mut)->lines(2);
   }
 }

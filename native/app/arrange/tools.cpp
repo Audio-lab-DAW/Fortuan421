@@ -24,8 +24,8 @@ const std::vector<ToolInfo>& arrangeTools() {
       {Tool::Fade, "fade", "Fade", "Drag on an audio clip: fade in on its first half, fade out on its second"},
       {Tool::Marquee, "marquee", "Marquee", "Drag over tracks and time. Double-click: the whole phrase. Then pull its handles"},
       {Tool::Lasso, "lasso", "Lasso", "Draw a loose shape around notes or automation dots, then pull its handles"},
-      {Tool::Warp, "warp", "Warp", "Drag the hits of an audio clip"},
-      {Tool::Pitch, "pitch", "Pitch", "Retune the notes of an audio clip"},
+      {Tool::Warp, "warp", "Warp", "Drag hits of an audio clip"},
+      {Tool::Pitch, "pitch", "Pitch", "Retune notes of an audio clip"},
       {Tool::Listen, "listen", "Listen", "Press on a clip: hear only that one. Drag on the ruler: hear the song under the pointer"},
       {Tool::Menu, "menu", "Menu", "Right-click menu and right-drag select, as before"},
   };
@@ -94,7 +94,7 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
   items.push_back({"-"});
   MenuItem more;
   more.label = "More mouse tools…";
-  more.sub = "One on a key you hold, or on another mouse button";
+  more.sub = "On a held key or other button";
   more.run = [this] { runCmd("tool.more"); };
   items.push_back(more);
 }

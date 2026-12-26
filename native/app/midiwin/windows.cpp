@@ -220,7 +220,7 @@ class CmbBox : public Panel {
     fSet = bar->add<Button>("");
     fSet->onClick = [this] { openChordPicker(*window(), fH, {fSet->winRect().left(), fSet->winRect().bottom() + 4}); };
     fName = bar->add<TextField>("", "Preset name", 150);
-    fName->tip = "Rename the preset";
+    fName->tip = "Rename preset";
     fName->onChange = [this](const std::string& t) {
       size_t n = std::min<size_t>(t.size(), 24);
       while (n > 0 && n < t.size() && ((unsigned char)t[n] & 0xc0) == 0x80) --n;  // never half a letter
@@ -230,7 +230,7 @@ class CmbBox : public Panel {
     fName->onEnter = [this](const std::string&) { window()->focus(nullptr); refresh(); };
     fStar = bar->add<Button>("★", [this] { const int i = fH.cm.selected(); fH.cm.setPin(i, !fH.cm.pinned(i)); changed(); });
     fStar->toggles();
-    fStar->tip = "Favourite: first in the preset list";
+    fStar->tip = "Favourite: first in preset list";
     fRows = choice(bar, "", [this] {
       std::vector<ui::MenuItem> m;
       for (int r = 1; r <= 4; ++r) {
@@ -284,7 +284,7 @@ class CmbBox : public Panel {
     fBot->setText("Notes → " + (fH.cm.bottomTrack.empty() ? std::string("selected track") : trackLabel(fH, fH.cm.bottomTrack)) + " ▾");
     fHint->setOn(fH.cm.hintsOn);
     const Chord* c = fH.cm.harm();
-    std::string f = c ? "The notes follow " + chordName(*c, s.cfg) : "No chord yet";
+    std::string f = c ? "Notes follow " + chordName(*c, s.cfg) : "No chord yet";
     auto H = fH.cm.hintMap();
     if (!H.empty()) {
       std::vector<std::pair<int, int>> v;
@@ -461,14 +461,14 @@ class CmbBox : public Panel {
     }
   }
   static std::string scaleLabel(std::string n) {
-    if (n.empty()) return "Same as the Push";
+    if (n.empty()) return "Same as Push";
     n[0] = (char)std::toupper((unsigned char)n[0]);
     return n;
   }
   void refreshMore() {
     const SetCfg& g = fH.cm.current().cfg;
     fMore->setOn(fH.cmbMore);
-    fMore->setText(fH.cmbMore ? "Back to the pad" : "More settings");
+    fMore->setText(fH.cmbMore ? "Back to pad" : "More settings");
     fPadCard->setHidden(fH.cmbMore);
     fMoreCard->setHidden(!fH.cmbMore);
     for (int k = 0; k < 4; ++k) fVo[k]->setOn(g.vo == kSpread[k][0]);
@@ -695,7 +695,7 @@ View* openCaptureHistory(Window& w, Hub& h) {
   info = b->add<Label>("", 1, Label::Mut);
   View* foot = b->add<View>();
   foot->row().gap(8);
-  foot->add<Button>("Place at the playhead")->onClick = [hp, chosen, b, tid] { b->window()->notify(hp->place(chosen(), true, tid), 1); };
+  foot->add<Button>("Place at playhead")->onClick = [hp, chosen, b, tid] { b->window()->notify(hp->place(chosen(), true, tid), 1); };
   foot->add<Button>("Where I played it")->onClick = [hp, chosen, b, tid] { b->window()->notify(hp->place(chosen(), false, tid), 1); };
   foot->add<Button>("Close")->onClick = [b] { b->window()->closeLayer(b); };
   (void)info;
@@ -718,13 +718,13 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
   m.push_back(now);
   if (h.keepInput) {
     ui::MenuItem ki;
-    ki.label = "Keep what was just played or sung";
-    ki.sub = "The last seconds of the armed audio tracks become clips";
+    ki.label = "Capture audio";
+    ki.sub = "Last seconds of armed tracks";
     ki.run = [hp] { hp->keepInput(); };
     m.push_back(ki);
   }
   ui::MenuItem op;
-  op.label = "Open the capture panel";
+  op.label = "Open capture panel";
   op.run = [hp, win] { openCapture(*win, *hp); };
   m.push_back(op);
   ui::MenuItem hi;
@@ -742,14 +742,14 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
       setP("midi.capPhrases", frame::Json("gap"));
       hp->changed();
     }));
-  m.push_back(head("Played with the song stopped"));
+  m.push_back(head("Played with song stopped"));
   m.push_back(chk("Find my tempo", h.ring.set.findTempo, [hp, setP] { hp->ring.set.findTempo = true; setP("midi.capTempo", frame::Json("find")); hp->changed(); }));
-  m.push_back(chk("Keep the song's tempo", !h.ring.set.findTempo, [hp, setP] { hp->ring.set.findTempo = false; setP("midi.capTempo", frame::Json("song")); hp->changed(); }));
+  m.push_back(chk("Keep song's tempo", !h.ring.set.findTempo, [hp, setP] { hp->ring.set.findTempo = false; setP("midi.capTempo", frame::Json("song")); hp->changed(); }));
   m.push_back(head("Look back at most"));
   for (double v : {1.0, 5.0, 30.0})
     m.push_back(chk(v == 1 ? "1 minute" : std::to_string((int)v) + " minutes", std::fabs(h.ring.set.lookBackMin - v) < 0.01,
                     [hp, v, setP] { hp->ring.set.lookBackMin = v; setP("midi.capLookBack", frame::Json(v)); }));
-  m.push_back(head("Quantize the capture"));
+  m.push_back(head("Quantize capture"));
   const std::pair<double, const char*> qs[] = {{0, "Off: keep my timing"}, {0.25, "1/16 notes"}, {0.5, "1/8 notes"}, {1, "1/4 notes"}};
   const char* qid[] = {"off", "1/16", "1/8", "1/4"};
   for (int i = 0; i < 4; ++i) {
@@ -759,13 +759,13 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
   }
   m.push_back(head("Place it"));
   m.push_back(chk("Where I played it (when the song was running)", !h.ring.set.atPlayhead, [hp, setP] { hp->ring.set.atPlayhead = false; setP("midi.capPlace", frame::Json("played")); }));
-  m.push_back(chk("At the playhead", h.ring.set.atPlayhead, [hp, setP] { hp->ring.set.atPlayhead = true; setP("midi.capPlace", frame::Json("playhead")); }));
-  m.push_back(head("The capture window keeps"));
+  m.push_back(chk("At playhead", h.ring.set.atPlayhead, [hp, setP] { hp->ring.set.atPlayhead = true; setP("midi.capPlace", frame::Json("playhead")); }));
+  m.push_back(head("Capture window keeps"));
   for (double v : {30.0, 60.0, 120.0, 180.0, 300.0})
     m.push_back(chk(lenText(v), std::fabs(h.ring.set.lengthSec - v) < 0.5, [hp, v, setP] { hp->ring.set.lengthSec = v; setP("midi.capLength", frame::Json(v)); }));
   m.push_back({"-"});
   ui::MenuItem fg;
-  fg.label = "Forget the notes played so far";
+  fg.label = "Forget notes played so far";
   fg.danger = true;
   fg.disabled = h.ring.notes().empty();
   fg.run = [hp, win] { hp->ring.forget(); hp->changed(); win->notify("Captured notes cleared.", 0); };
@@ -853,7 +853,7 @@ std::vector<ui::MenuItem> chordMatchItems(Window& w, Hub& h) {
   auto done = [hp] { hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); };
   std::vector<ui::MenuItem> m;
   ui::MenuItem nw;
-  nw.label = "New preset (filled from the key)";
+  nw.label = "New preset (filled from key)";
   nw.run = [hp, done] {
     ChordSet s;
     s.name = "My preset " + std::to_string(hp->cm.own.size() + 1);
@@ -894,13 +894,13 @@ std::vector<ui::MenuItem> chordMatchItems(Window& w, Hub& h) {
   m.push_back(del);
   m.push_back({"-"});
   ui::MenuItem hn;
-  hn.label = "Hint the next chords";
+  hn.label = "Hint next chords";
   hn.check = true;
   hn.checked = h.cm.hintsOn;
   hn.run = [hp, done] { hp->cm.hintsOn = !hp->cm.hintsOn; done(); };
   m.push_back(hn);
   ui::MenuItem fill;
-  fill.label = "Fill empty pads from the key";
+  fill.label = "Fill empty pads from key";
   fill.run = [hp, done] { fillRows(hp->cm.editable(), 4); done(); };
   m.push_back(fill);
   for (int dir : {-1, 1}) {
@@ -928,14 +928,14 @@ std::vector<ui::MenuItem> chordMatchItems(Window& w, Hub& h) {
   m.push_back(on);
   if (h.prefs) {
     ui::MenuItem z;
-    z.label = "Push pads: chords, changes, melody";
-    z.sub = "off: as many rows of chords as the set has";
+    z.label = "Pads: chords, changes, melody";
+    z.sub = "Off: a row per chord";
     z.onOff = true;
     z.checked = h.cm.zones;
     z.run = [hp] { hp->prefs->set("cmb.zones", frame::Json(!hp->cm.zones)); };
     m.push_back(z);
     ui::MenuItem pg;
-    pg.label = "Holding Note on the Push shows";
+    pg.label = "Holding Note on Push shows";
     const std::string cur = h.prefs->text("cmb.padPage");
     for (auto& [id, name] : std::vector<std::pair<std::string, std::string>>{{"groups", "Groups on the top pads, then their presets"}, {"grid", "Everything at once"}}) {
       ui::MenuItem it;

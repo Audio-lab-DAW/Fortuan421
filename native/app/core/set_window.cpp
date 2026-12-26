@@ -83,7 +83,7 @@ class SetView : public ui::View {
       // right to left: what comes after the song, what the song does now; then the name has the rest
       const SkRect g = pass(i);
       c->drawRRect(SkRRect::MakeRectXY(g, r, r), fillP(s.onward ? withAlpha(th.accent, 0.22f) : withAlpha(th.ink, fHot.song == i && fHot.pass ? 0.12f : 0.06f)));
-      const std::string rule = s.onward ? "Goes on by itself" : "Waits for you";
+      const std::string rule = s.onward ? "Auto-advance" : "Waits for you";
       textAt(c, x, rule, std::round(g.centerX() - textW(x, rule, 11) / 2), g.top() + 14, 11, s.onward ? th.ink : th.lab);
       float right = g.left() - 10;
       const float left = q.left() + kSide + 22;
@@ -144,7 +144,7 @@ class SetView : public ui::View {
     if (h.pass) return s.onward ? "It plays through, then the next song follows. Click: its parts wait for you" : "Its parts go round until you choose. Click: it plays through and the next song follows";
     const bool again = fS.look(h.song) == SetList::Look::Waits;
     if (h.part >= 0) return "Click: play " + s.parts[(size_t)h.part].name + (h.song == fS.now() ? "" : " of " + s.name) + " · Right-click: start the song with it";
-    return (again ? "Click: don't change the song" : "Click: play " + s.name) + " · Drag: another place in the set · Right-click: more";
+    return (again ? "Click: don't change song" : "Click: play " + s.name) + " · Drag: another place in the set · Right-click: more";
   }
 
   bool pointer(const PointerEvent& e, SkPoint p) override {
@@ -207,19 +207,19 @@ class SetView : public ui::View {
     if (h.part >= 0) {
       const std::string id = s.parts[(size_t)h.part].id;
       v.push_back(entry("Play this part", with([this, id](int i) { fS.play(i, id); })));
-      ui::MenuItem f = entry("Start the song with this part", with([this, id](int i) { fS.startWith(i, id); }));
+      ui::MenuItem f = entry("Start song with this part", with([this, id](int i) { fS.startWith(i, id); }));
       f.check = true;
       f.checked = s.from == id || (s.from.empty() && h.part == 0);
       v.push_back(f);
     } else {
       v.push_back(entry("Play it", with([this](int i) { fS.play(i); })));
-      ui::MenuItem o = entry("Goes on by itself", with([this](int i) { fS.setOnward(i, !fS.songs()[(size_t)i].onward); }), "it plays through, then the next song follows");
+      ui::MenuItem o = entry("Auto-advance", with([this](int i) { fS.setOnward(i, !fS.songs()[(size_t)i].onward); }), "Next song follows by itself");
       o.onOff = true;
       o.checked = s.onward;
       v.push_back(o);
       v.push_back(entry("Open it in a tab", with([this, path = s.path](int) { fA.openSong(path); }), "to change something in it"));
       v.push_back({"-"});
-      v.push_back(entry("Take it out of the set", with([this](int i) { fS.remove(i); }), "the song's file stays"));
+      v.push_back(entry("Remove from set", with([this](int i) { fS.remove(i); }), "File stays"));
     }
     ui::openMenu(*window(), std::move(v), at);
   }
@@ -270,7 +270,7 @@ class SetSheet : public rest::Sheet {
     const int n = (int)S.songs().size();
     fNext->setEnabled(n > 0);
     fLast->setEnabled(n > 0 && S.now() > 0);
-    fSay->setText(!n ? "" : !live ? "Switch Live on: then the next song takes over without a gap" : S.now() < 0 ? "The song on screen is not in this set" : S.next() < 0 ? "This is the last song" : "");
+    fSay->setText(!n ? "" : !live ? "Switch Live on: then the next song takes over without a gap" : S.now() < 0 ? "The song on screen is not in this set" : S.next() < 0 ? "This is last song" : "");
   }
   SetView* view() const { return fView; }
 
@@ -288,7 +288,7 @@ class SetSheet : public rest::Sheet {
     }
     v.push_back({"-"});
     v.push_back({"New set…", [this, s] { ui::askText(fA.ui(), "New set", "Set " + std::to_string(s->names().size() + 1), [s](const std::string& n) { if (!n.empty()) s->newSet(n); }); }});
-    v.push_back({"Rename…", [this, s] { ui::askText(fA.ui(), "Rename the set", s->names()[(size_t)s->set()], [s](const std::string& n) { s->renameSet(n); }); }});
+    v.push_back({"Rename…", [this, s] { ui::askText(fA.ui(), "Rename set", s->names()[(size_t)s->set()], [s](const std::string& n) { s->renameSet(n); }); }});
     ui::MenuItem d{"Delete this set", [this, s] {
       ui::openDialog(fA.ui(), "Delete “" + s->names()[(size_t)s->set()] + "”?", "Only the list goes. The songs stay where they are.", {"Cancel", "Delete"}, [s](int i) { if (i == 1) s->removeSet(); });
     }};

@@ -38,7 +38,7 @@ class MixerPage : public View {
     b.menu = [this](const std::string& part, SkPoint at) {
       const std::string id = part == "pic.on" ? "mixer.picture" : part;
       ui::MenuItem m;
-      m.label = "Put back to the default";
+      m.label = "Put back to default";
       m.disabled = fP.isDefault(id);
       m.run = [&p = fP, id] { p.reset(id); };
       openMenu(*window(), {m}, at);
@@ -55,7 +55,7 @@ class MixerPage : public View {
     View* c = card("A channel shows", {}, left);
     c->tip = "Click a part to show or hide it";
     c->add<ChannelMap>(b, false, 262.f);
-    c = card("The Master shows", {}, left);
+    c = card("Master shows", {}, left);
     c->add<ChannelMap>(b, true, 262.f);
     View* col = two->add<View>();
     col->gap(14).grow(1).shrink(1);
@@ -65,7 +65,7 @@ class MixerPage : public View {
     addStripSection(col, "mixer", "Channels",
                     {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.panControl", "mixer.panGhost", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
     addStripSection(col, "mixer", "Sends", {"mixer.sendMode", "mixer.sendsOnOpen"}, p, addRow);
-    c = card("Picture above the fader", [text] { return pictureName(text("mixer.picture")); }, col);
+    c = card("Picture above fader", [text] { return pictureName(text("mixer.picture")); }, col);
     addPictureTiles(c, b, "mixer.picture", 58);
     c->add<Label>("Right-click a channel's picture in the Mixer to give it its own", 1, Label::Mut)->lines(2);
 

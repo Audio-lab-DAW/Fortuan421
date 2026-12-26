@@ -52,8 +52,8 @@ const std::vector<Column>& columns() {
           {"Cortex", "A neural instrument that learns sounds"},
           {"Synapse", "Any sound becomes drums or synths"}}},
       {"Shape", {
-          {"Audio warping", "Any recording locks to the grid"},
-          {"Pitch editor", "Reshape sung notes right on the clip"},
+          {"Audio warping", "Any recording locks to grid"},
+          {"Pitch editor", "Reshape sung notes right on clip"},
           {"Automation editor", "Draw, bend and simplify every move"},
           {"Modulators", "LFO, Random and Steps on any knob"},
           {"Groove", "Take the feel of one clip and give it to others"},

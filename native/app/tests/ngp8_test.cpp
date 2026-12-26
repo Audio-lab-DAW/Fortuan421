@@ -205,7 +205,7 @@ int main(int argc, char** argv) {
     Value w = rest::rackWrap(fx, "r1", &moved);
     check(moved == 2 && w.size() == 3 && std::string(w.at(1).get("type").str()) == "ftrack" &&
           w.at(1).get("p").get("ch").at(0).get("fx").size() == 2 && std::string(w.at(1).get("p").get("ch").at(0).get("n").str()) == "Chain 1",
-          "Put the effects in a rack: Compressor and Echo become chain 1, the Chord device and the Ducker stay");
+          "Put effects in a rack: Compressor and Echo become chain 1, the Chord device and the Ducker stay");
     Value p = parse("{\"m1\":50,\"ch\":[{\"id\":\"c\",\"fx\":[{\"id\":\"old\",\"type\":\"comp\",\"p\":{}}]}],\"mm\":[{\"d\":\"old\",\"k\":\"ratio\",\"m\":1}]}");
     Value q = rest::rackFresh(p);
     const std::string nid(q.get("ch").at(0).get("fx").at(0).get("id").str());

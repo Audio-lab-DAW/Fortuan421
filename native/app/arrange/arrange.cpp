@@ -1346,7 +1346,7 @@ std::vector<MenuItem> ArrangeScreen::followItems() {
   mode("Stay in place", "stay");
   mode("Look ahead", "lead");
   mode("Page by page", "page");
-  mode("Push at the edge", "edge");
+  mode("Push at edge", "edge");
   MenuItem off; off.label = "Don't follow"; off.check = true; off.checked = !follow; off.run = [this] { setFollow(false); }; items.push_back(off);
   MenuItem sep; sep.label = "-"; items.push_back(sep);
   MenuItem res; res.label = "Follow again after 3 s"; res.check = true; res.checked = followResume;
@@ -1357,7 +1357,7 @@ std::vector<MenuItem> ArrangeScreen::followItems() {
 void ArrangeScreen::followMenu(SkPoint at) {  // the Follow button's menu
   if (!window()) return;
   std::vector<MenuItem> items;
-  MenuItem head; head.label = "Follow the playhead"; head.disabled = true; items.push_back(head);
+  MenuItem head; head.label = "Follow playhead"; head.disabled = true; items.push_back(head);
   for (MenuItem& m : followItems()) items.push_back(std::move(m));
   MenuItem jump; jump.label = "Jump to playhead"; jump.run = [this] { jumpToPlayhead(); }; items.push_back(jump);
   if (onPlayheadLook) { MenuItem look; look.label = "Playhead settings…"; look.run = [this] { onPlayheadLook(); }; items.push_back(look); }
@@ -1728,7 +1728,7 @@ bool ArrangeScreen::tick(double now) {
   if (sliding || pl || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
     if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); fOverview->drop(); fOverview->invalidate(); }
-    else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
+    else if (window()) window()->notify("Song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
     fMapJob.reset();
     mapRendering = false;
     fTimeline->invalidate();

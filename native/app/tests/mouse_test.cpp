@@ -575,7 +575,7 @@ void testPage(Rig& R) {
   p.set("look.theme", frame::Json(std::string("light")));
   R.settle(2.5);
   R.shot("page-light");
-  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: page")) { R.app->ui().closeLayer(l); break; }
   R.settle();
 }
 }  // namespace

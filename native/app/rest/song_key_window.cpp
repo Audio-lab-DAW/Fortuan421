@@ -222,7 +222,7 @@ class KeySheet : public SongKeyWindow {
       if (low == id) scale = low;
     }
     const std::string is = std::string(noteClass(root)) + " " + scale, was = std::string(noteClass(root - v)) + " " + scale;
-    fKey->setText(scale.empty() ? (v ? "Every note " + steps(v) + (v > 0 ? " higher" : " lower") : "Drag the number") : v ? was + " to " + is : is);
+    fKey->setText(scale.empty() ? (v ? "Every note " + steps(v) + (v > 0 ? " higher" : " lower") : "Drag number") : v ? was + " to " + is : is);
     for (auto& id : fOrder) if (Row& q = fRows.at(id); q.line) q.line->setOn(q.on);
     note->setText(fWhy);
   }
@@ -303,7 +303,7 @@ std::unique_ptr<SongKeyWindow> songKeyWindow(ui::ArrangeScreen* a, std::function
 void installSongKey(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   auto f = std::make_shared<Follow>();
-  C("song.key", "Move the whole song to another key…", "Edit", "song key transpose pitch semitones half steps up down all tracks chords", [ap, f] {
+  C("song.key", "Move whole song to another key…", "Edit", "song key transpose pitch semitones half steps up down all tracks chords", [ap, f] {
     if (!songOf(*ap)) { needSong(*ap); return; }
     openSheet(*ap, "song-key", songKeyWindow(ap->arrangement(), [f](bool on) { f->hold = on; }));
   });

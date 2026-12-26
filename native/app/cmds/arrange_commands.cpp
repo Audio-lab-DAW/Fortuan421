@@ -62,10 +62,10 @@ void installArrangeCommands(AppCore& app) {
       ap->frame().prefs.set("arrange.sections", Json(on));
       ap->arrangement()->setSectionRow(on);
     }, [A] { return A->sectionRowOn; });
-  C("arr.secAdd", "Add a section at the playhead…", "Edit", "section part verse chorus label", S([](ui::ArrangeScreen* a, song::Song*) { a->addSectionAt(a->cursor()); }));
-  C("arr.secRename", "Rename the section at the playhead…", "Edit", "section name", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("arr.secAdd", "Add a section at playhead…", "Edit", "section part verse chorus label", S([](ui::ArrangeScreen* a, song::Song*) { a->addSectionAt(a->cursor()); }));
+  C("arr.secRename", "Rename section at playhead…", "Edit", "section name", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int i = s->sectionAt(a->cursor());
-      if (i < 0) a->window()->notify("No section at the playhead", 0); else a->renameSection(i);
+      if (i < 0) a->window()->notify("No section at playhead", 0); else a->renameSection(i);
     }));
   C("arr.secMix", "Mix of its own in the section at the playhead, as it is now", "Edit", "section mix snapshot own faders verse chorus drop volume different", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int i = s->sectionAt(a->cursor());
@@ -75,12 +75,12 @@ void installArrangeCommands(AppCore& app) {
       const int i = s->sectionAt(a->cursor());
       if (i < 0 || s->sectionMix(i).empty()) a->window()->notify("The section at the playhead has no mix of its own", 0); else a->tieMix(i, "");
     }));
-  C("arr.secLoop", "Loop the section at the playhead", "Transport", "section loop cycle", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("arr.secLoop", "Loop section at playhead", "Transport", "section loop cycle", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int i = s->sectionAt(a->cursor());
-      if (i < 0) a->window()->notify("No section at the playhead", 0);
+      if (i < 0) a->window()->notify("No section at playhead", 0);
       else a->loopSection(i);
     }));
-  C("arr.marker", "Add a marker at the playhead", "Edit", "marker flag cue locate", S([](ui::ArrangeScreen* a, song::Song*) { a->addMarkerAt(a->beatNow()); }));
+  C("arr.marker", "Add a marker at playhead", "Edit", "marker flag cue locate", S([](ui::ArrangeScreen* a, song::Song*) { a->addMarkerAt(a->beatNow()); }));
   auto jump = [S](int dir) {  // the next or last section start or marker
     return S([dir](ui::ArrangeScreen* a, song::Song* s) {
       const double b = a->beatNow();
@@ -96,10 +96,10 @@ void installArrangeCommands(AppCore& app) {
   };
   C("transport.nextMark", "Jump to next section or marker", "Transport", "jump marker section next", jump(1));
   C("transport.prevMark", "Jump to previous section or marker", "Transport", "jump marker section back previous", jump(-1));
-  C("arr.insertSeveral", "Insert several bars at the playhead…", "Edit", "insert bars gap time", S([](ui::ArrangeScreen* a, song::Song*) { a->askInsertBars(a->cursor()); }));
+  C("arr.insertSeveral", "Insert several bars at playhead…", "Edit", "insert bars gap time", S([](ui::ArrangeScreen* a, song::Song*) { a->askInsertBars(a->cursor()); }));
   C("time.silence", "Insert silence…", "Edit", "insert silence empty time gap space bars beats seconds create all tracks", S([](ui::ArrangeScreen* a, song::Song*) { a->askSilence(); }));
-  C("track.rename", "Rename the selected track", "Edit", "track name", S([](ui::ArrangeScreen* a, song::Song*) { if (!ui::renameSelection(a, false)) a->renameTrack(a->selTrack); }));
-  C("track.colour", "Colour of the selected track…", "Edit", "track color colour", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("track.rename", "Rename selected track", "Edit", "track name", S([](ui::ArrangeScreen* a, song::Song*) { if (!ui::renameSelection(a, false)) a->renameTrack(a->selTrack); }));
+  C("track.colour", "Colour of selected track…", "Edit", "track color colour", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (a->selTrack < 0 || a->selTrack >= (int)s->tracks.size()) return;
       const SkRect w = a->headers()->winRect(), n = a->headers()->nameRect(a->selTrack);
       a->trackColor(a->selTrack, {w.left() + n.left(), w.top() + n.bottom()});
@@ -117,29 +117,29 @@ void installArrangeCommands(AppCore& app) {
       f(a, s);
     });
   };
-  C("track.versionNew", "New empty version of the track", "Edit", "track version playlist alternative new", S([](ui::ArrangeScreen* a, song::Song*) { a->newVersion(a->selTrack, false); }));
+  C("track.versionNew", "New empty version of track", "Edit", "track version playlist alternative new", S([](ui::ArrangeScreen* a, song::Song*) { a->newVersion(a->selTrack, false); }));
   C("track.versionCopy", "New version of the track as a copy", "Edit", "track version playlist alternative duplicate", S([](ui::ArrangeScreen* a, song::Song*) { a->newVersion(a->selTrack, true); }));
-  C("track.versionNext", "Next version of the track", "Edit", "track version switch compare", S([](ui::ArrangeScreen* a, song::Song*) { a->stepVersion(a->selTrack, 1); }));
-  C("track.versionPrev", "Previous version of the track", "Edit", "track version switch compare back", S([](ui::ArrangeScreen* a, song::Song*) { a->stepVersion(a->selTrack, -1); }));
-  C("track.versionRename", "Rename this version of the track…", "Edit", "track version name", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("track.versionNext", "Next version of track", "Edit", "track version switch compare", S([](ui::ArrangeScreen* a, song::Song*) { a->stepVersion(a->selTrack, 1); }));
+  C("track.versionPrev", "Previous version of track", "Edit", "track version switch compare back", S([](ui::ArrangeScreen* a, song::Song*) { a->stepVersion(a->selTrack, -1); }));
+  C("track.versionRename", "Rename this version of track…", "Edit", "track version name", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (a->selTrack >= 0 && a->selTrack < (int)s->tracks.size()) a->askVersionName(a->selTrack, s->tracks[(size_t)a->selTrack].version);
     }));
-  C("track.versionDelete", "Delete this version of the track", "Edit", "track version remove", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("track.versionDelete", "Delete this version of track", "Edit", "track version remove", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (a->selTrack >= 0 && a->selTrack < (int)s->tracks.size()) a->deleteVersion(a->selTrack, s->tracks[(size_t)a->selTrack].version);
     }));
-  C("range.mute", "Mute or unmute inside the range", "Edit", "time range mute", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeMute(); }));
-  C("range.split", "Split clips at the range's edges", "Edit", "time range cut", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeSplit(); }));
+  C("range.mute", "Mute or unmute inside range", "Edit", "time range mute", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeMute(); }));
+  C("range.split", "Split clips at range's edges", "Edit", "time range cut", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeSplit(); }));
   C("range.addNext", "Another range after this one", "Edit", "time range several second add", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeNext(); }));
-  C("range.stretchHalf", "Stretch the range to half its length", "Edit", "time range stretch shorter faster", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(0.5); }));
-  C("range.stretchTwice", "Stretch the range to twice its length", "Edit", "time range stretch longer slower", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(2); }));
+  C("range.stretchHalf", "Stretch range to half its length", "Edit", "time range stretch shorter faster", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(0.5); }));
+  C("range.stretchTwice", "Stretch range to twice its length", "Edit", "time range stretch longer slower", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(2); }));
   C("range.transform", "Marquee transform: handles on / off", "Edit", "marquee time range transform free stretch slant bend tilt handles photoshop", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->toggle(); }), [A] { return A->box()->on(); });
   C("range.again", "Marquee: copy it and change it again", "Edit", "marquee transform again step repeat duplicate echo", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->again(); }));
   C("range.backwards", "Marquee backwards", "Edit", "marquee transform reverse flip horizontal", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnTime(); }));
   C("range.upsideDown", "Marquee upside down", "Edit", "marquee transform invert flip vertical mirror", rng([](ui::ArrangeScreen* a, song::Song*) { a->box()->turnOver(); }));
   C("range.play", "Marquee: play only what is in it", "Transport", "marquee time range play audition selection", [A] { A->playRange(); }, [A] { return A->playsRange(); });
-  C("range.stretch", "Stretch the range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
-  C("take.next", "Next take (the lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
-  C("take.prev", "Previous take (the lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));
+  C("range.stretch", "Stretch range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
+  C("take.next", "Next take (lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
+  C("take.prev", "Previous take (lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));
   if (liveParts) C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
 }
 

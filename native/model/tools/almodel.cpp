@@ -258,7 +258,7 @@ static int cmdRoundtrip(int argc, char** argv) {
         if (!pf::pack(a.song, a.view, is421 ? &a : nullptr, info, cache, out, err)) { printf("FAIL %s: save: %s\n", path.c_str(), err.c_str()); all = false; continue; }
         double tSave = msSince(t0);
         pf::Song b;
-        if (!pf::open421(out, b, err)) { printf("FAIL %s: open the saved file: %s\n", path.c_str(), err.c_str()); all = false; continue; }
+        if (!pf::open421(out, b, err)) { printf("FAIL %s: open saved file: %s\n", path.c_str(), err.c_str()); all = false; continue; }
         bool ok = true;
         auto bad = [&](const std::string& w) { if (ok) why = w; ok = false; };
         if (json::toText(a.song) != json::toText(b.song)) bad("song text differs");

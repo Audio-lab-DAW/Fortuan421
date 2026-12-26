@@ -84,7 +84,7 @@ class GlassSection : public View {
       fAll = big->add<TickLine>("Everything glass", [this] { all([](auto&, auto&) { return true; }); }, true);
       fSome = big->add<TickLine>("A reasonable amount", [this] { all([](auto&, const GlassWindow& w) { return w.some; }); }, true);
       fNone = big->add<TickLine>("All off", [this] { all([](auto&, auto&) { return false; }); }, true);
-      fAll->tip = "The song shows softly through every window";
+      fAll->tip = "Song shows softly through every window";
       fSome->tip = "Only the windows you often have open over the song";
       fNone->tip = "The standard: every window is solid. The note editor keeps glass in its frame";
       add<Label>("Glass costs speed. With many glass windows open at once, Fortuan can run less smoothly, most of all on older computers.", 1, Label::Unit);

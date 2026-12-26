@@ -71,7 +71,7 @@ KeyboardInfo table(const Lay& l) {
 
 const std::vector<std::pair<std::string, std::string>>& keyboardLayouts() {
   static const auto v = [] {
-    std::vector<std::pair<std::string, std::string>> o{{"", "The computer's own"}};
+    std::vector<std::pair<std::string, std::string>> o{{"", "Computer's own"}};
     for (const Lay& l : kLays) o.push_back({l.id, l.name});
     return o;
   }();

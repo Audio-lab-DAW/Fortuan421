@@ -60,7 +60,7 @@ class MapCorner : public WebButton {
   MapCorner(const Icon* icon, std::function<void()> click);
   void setClear(bool on) { if (on != fClear) { fClear = on; invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override;
-  std::string describe() const override { return "Spectrum in the Map"; }
+  std::string describe() const override { return "Spectrum in Map"; }
 
  private:
   bool fClear = false;
@@ -114,7 +114,7 @@ class ArrMapPanel : public View {
   bool hidesOnUp() const { return fResize && fWillHide; }
   std::function<void()> onHideDrag;     // let go far past the smallest height
   Cursor cursorAt(SkPoint p, uint32_t) const override { return onEdge(p) || fResize ? Cursor::SizeV : Cursor::None; }
-  std::string hintAt(SkPoint p) const override { return fWillHide ? "Let go: hide the Map" : onEdge(p) || fResize ? "Drag: make the Map taller or lower \u00b7 Far past the smallest: hide it \u00b7 Double-click: normal height" : ""; }
+  std::string hintAt(SkPoint p) const override { return fWillHide ? "Let go: hide Map" : onEdge(p) || fResize ? "Drag: make the Map taller or lower \u00b7 Far past the smallest: hide it \u00b7 Double-click: normal height" : ""; }
   bool pointer(const PointerEvent& e, SkPoint p) override;  // its edge towards the tracks
 
   // ---- the pictures

@@ -72,7 +72,7 @@ class ChannelMap : public View {
   bool canFocus() const override { return true; }
   void hoverChanged() override;
   std::string hintAt(SkPoint p) const override;
-  std::string describe() const override { return fMaster ? "Parts of the Master" : "Parts of a channel"; }
+  std::string describe() const override { return fMaster ? "Parts of Master" : "Parts of a channel"; }
 
  private:
   int at(SkPoint p) const;
