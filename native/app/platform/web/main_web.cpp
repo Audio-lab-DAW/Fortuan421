@@ -129,7 +129,8 @@ class WebHost : public fn::Host {
 
   // ---- fn::Host ----
   void setCursor(fn::Cursor c) override {
-    static const char* const css[] = {"default", "default", "pointer", "text", "ew-resize", "ns-resize", "grab", "grabbing", "crosshair", "copy", "move", "not-allowed", "crosshair", "crosshair", "crosshair"};
+    static const char* const css[] = {"default", "default", "pointer", "text", "ew-resize", "ns-resize", "grab", "grabbing", "crosshair", "copy", "move", "not-allowed", "crosshair", "crosshair", "crosshair", "ew-resize"};
+    static_assert(sizeof css / sizeof *css == fn::kCursors, "one name for every pointer shape");
     EM_ASM({ document.getElementById('canvas').style.cursor = UTF8ToString($0); }, css[(int)c]);
   }
   void requestFrame() override {

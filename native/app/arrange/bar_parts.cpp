@@ -207,6 +207,12 @@ bool BottomBar::hitSelf(SkPoint p) const {
   return false;  // between the islands the arrangement takes the pointer
 }
 
+bool BottomBar::pointer(const PointerEvent& e, SkPoint) {
+  if (e.button != 1 || !onEmptyRight) return false;
+  if (e.kind == PointerEvent::Down) onEmptyRight();
+  return true;
+}
+
 // ============================================================================================ Play and Stop in one
 
 void TransportButton::paint(SkCanvas* c, const Ctx& x) {

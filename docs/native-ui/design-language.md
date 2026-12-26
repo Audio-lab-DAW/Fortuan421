@@ -160,6 +160,40 @@ over the tail. How much: halfway between the two strengths he compared ("a mix b
 hardest hit 54 % white mixed into the wave's colour and an alpha of 0.89. Hit marks stand on warped clips only. The
 recipe is in the project files (design-language/wave-impact-recipe.md) and is built by its own thread.
 
+## Where a device's controls stand: less mouse travel (rules MT1 to MT11)
+
+Ilja, 26 Dec 2026: the Fractal's Draw button stood in the parameters' top row, a long way from the picture it draws on. "If
+there's things that have to do with the visual part, they should be closer to each other." The rules below come from that,
+from Fitts's law (the time to reach a control grows with its distance and shrinks with its size), from the law of proximity
+(what stands together is read as belonging together) and from how Bitwig and Ableton Live 12 lay out their devices (tools as
+signs on the display, values dragged in the display, one fixed place per kind of thing). "Picture" = the visual left part of
+a device, "panel" = the parameter side. The codes are stable.
+
+- **MT1** A switch that changes what a drag on the picture does, or what the picture shows, lives on the picture: Draw, Erase,
+  Snap, Grid, Zoom, which curve is shown, Reset of what was drawn. Never in the panel.
+- **MT2** Picture buttons stand in one fixed corner, the top left, in one row, 20 pt high and at least 24 pt wide. The top
+  right 26 pt stay free for the twin button. A picture keeps its own writing clear of the row (`PicUi::tools` is its width).
+- **MT3** A sign where a known one exists (pencil, eraser, magnet, grid, round arrow, magnifier), a word where none does. Every
+  sign has a tip that starts with its name. Lit = the mode is on, and the pointer changes while it is.
+- **MT4** What the picture shows can be grabbed in the picture. Its dial stays as the exact twin.
+- **MT5** A control that changes one part of the picture stands on the side nearest that part.
+- **MT6** The most used controls stand nearest the border between picture and panel; rare settings go to the far side or a
+  later tab.
+- **MT7** Controls used one after another stand next to each other in order of use. A time and its Sync choice are never in
+  two groups.
+- **MT8** A one-step action costs no trip: double-click resets in place, right-click opens the menu at the pointer.
+- **MT9** The same thing stands in the same place on every device: presets at the panel's top left beside the tabs, picture
+  buttons at the picture's top left, tabs on top.
+- **MT10** Grouping wins over travel. A control moves to the picture only when it acts on the picture; a sound setting stays in
+  its group. One home per control, no copies apart from MT4's twins.
+- **MT11** Nothing is removed or renamed and no sound changes: a moved control keeps its key, value and automation.
+
+When two rules pull apart: MT11, MT10, MT9, then the rest.
+
+In code: `PicSwitch` and `picSwitchRow` (devices/pic_switch.h) and `DevicePanel::buildPen` (devices/panel.cpp) are the model, the Kick designer's Pitch / Amp / Draw /
+Reset, the Fractal's Draw / Reset and the Sigil modulator's Draw / Draw second (devices/mods.cpp). A row of picture tools
+that stays in the panel (`c:@tools`) stands in the panel's first group, at the picture's border (MT6). A test finds such a button by its name (`describe()`), as it found the old text button.
+
 ## The main window in the flat theme (step 2)
 
 Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the other themes look as before.
@@ -198,10 +232,13 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
 - The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.
 - **Lane heads:** the panel grey, the track's bar runs on, the line's own colour beside it, a green dot for on and an empty
   ring for off, plus and cross without a box.
-- **The add-track row (25 Dec 2026, Ilja's pick):** plus Add track, Write and Lanes stand on one line of 34 points; under the pointer
-  plus Add track opens into plus Audio and plus Instrument (`ArrHeaders::addHover`). They are
-  words (Inter regular, never the thickened letters of `textAt(bold)`) and signs without a box; a flat box shows only under
-  the pointer. Write is a solid red button while it is on, Lanes takes the accent.
+- **The add-track row (Ilja, 25 and 26 Dec 2026):** a line of 46 points between the tracks and the Master, with room above
+  and below. Plus Add track stands in one faint box (`masterRect(10)`: between the song's ground and a control's grey, a
+  1 px line around it), so it does not float. Near the pointer (`ArrHeaders::addZone`, a little above and below the row) the
+  box stays and only what is in it changes: a line grows from its middle and parts it into plus Audio and plus Instrument,
+  the first plus never moves, the words fade into one another (`ArrHeaders::addHover`). The half under the pointer is a
+  control's grey. Words are Inter regular, never the thickened letters of `textAt(bold)`. Write and Lanes beside it are signs
+  without a box; Write is a solid red button while it is on, Lanes takes the accent.
 - **The row above the tracks and the Master row** are plain raised buttons. Letters (M, S) and signs
   are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
 - **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light
@@ -323,7 +360,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 | Settings | the logo (settings_mark.cpp) | the wave runs while the pointer is on it, and softly for 2.4 s about twice a minute |
 | Assistant | the axolotl | blinks, looks around, its gills wave: 2.8 s, three or four times a minute |
 | Keyboard window | hollow keys | a key fills while its note is held, from any keyboard or pad |
-| Mixer | three upright sliders, hollow rings (`drawSliders`; `look.mixerButton`) | once under the pointer and when the Mixer opens; when it closes they run together into one stream and come out of it again (1.7 s); while a fader is moved in the Mixer the slider of its third of the tracks goes with it, the master takes all three |
+| Mixer | three upright sliders, hollow rings (`drawSliders`; `look.mixerButton`) | they stand where the Mixer's faders stand and stay there (`ArrangeScreen::mixerFadersSync`): each is a third of the tracks and shows the fader moved last there, else its first track that is no group (`faderTrack`); the master takes all three with it; held still in a Blind test. Under the pointer the same three faders stand over the button, with levels, names and dB, and are moved there (`arrange/mini_mixer`), only while the Mixer is closed. Pressed, the button is down at once. A short move when the Mixer opens (0.26 s); when it goes back in, the button lights up shortly (0.3 s). The Mixer itself flows out and in within 0.09 s (Ilja's picks, 26 Dec 2026) |
 | Low latency | solid bolt | two faint streaks every three seconds, only while the mode acts |
 | Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
 | Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |

@@ -95,7 +95,7 @@ class AppCore {
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
-  void command(Command c);
+  void command(Command c, bool byKey = false);  // byKey: the Mac's menu bar took its key
   void resized() { fUi.invalidateAll(); }
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();

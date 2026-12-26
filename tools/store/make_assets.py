@@ -7,12 +7,12 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAND = os.path.join(HERE, '..', '..', 'docs', 'brand')
 OUT = os.path.join(HERE, 'assets')
-big = Image.open(os.path.join(BRAND, 'fortuan-app-icon-master.png')).convert('RGB')     # with 4:2:1
-small = Image.open(os.path.join(BRAND, 'fortuan-logo-master.png')).convert('RGB')       # the logo alone, for small sizes
+big = Image.open(os.path.join(BRAND, 'fortuan-app-icon-master.png')).convert('RGB')           # with the hieroglyphs
+small = Image.open(os.path.join(BRAND, 'fortuan-app-icon-small-master.png')).convert('RGB')   # a larger cartouche without them, for small sizes
 
 
 def save(name, px):
-    src = small if px <= 32 else big
+    src = small if px <= 64 else big
     src.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, name + '.png'), optimize=True)
 
 
