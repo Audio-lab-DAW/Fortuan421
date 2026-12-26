@@ -3353,9 +3353,10 @@ int main(int argc, char** argv) {
       };
       View* top = r.win.topLayer();
       check(top && top->describe() == "dice window" && find(top, "Roll"), "dice: their window opens");
+      r.settle(90);
       r.png(out + "/dice.png");
       if (View* roll = top ? find(top, "Roll") : nullptr) r.click(mid(roll));
-      check(reloads == w + 1 && fm::json::toText(tracks.at(0).get("inst")) != was && tracks.at(0).get("inst").get("buf").str() == "h1", "dice: one roll is one step for undo, the instrument's own sound stays");
+      check(reloads == w + 1 && fm::json::toText(tracks.at(0).get("inst")) != was && tracks.at(0).get("inst").get("buf").str() == "h1", "dice: one roll is one step for undo, the instrument's own sound stays (" + std::to_string(reloads - w) + ", " + was + " -> " + fm::json::toText(tracks.at(0).get("inst")) + ")");
       const auto groups = diceGroups(*cat.inst("saw"));
       for (auto& g : groups) if (View* b = top ? find(top, g.name) : nullptr) r.click(mid(b));
       const int w2 = reloads;

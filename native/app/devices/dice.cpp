@@ -72,6 +72,7 @@ fm::Value rollInst(const DeviceDef& d, const fm::Value& inst, double far01, cons
       const double now = q.toNorm(v.get(k).isNum() ? v.get(k).num() : q.def), way = f * (.5 + .5 * some);
       double x = q.fromNorm(now + (to - now) * way);
       if (q.count) x = std::round(x);
+      x = std::clamp(x, q.lo, q.hi);  // (a ratio is rounded to whole numbers, past its lowest value)
       if (std::fabs(x - q.fromNorm(now)) <= 1e-9) continue;
       v = fm::objWith(v, fm::key(k), fm::Value::num(x));
       if (v.get("noteLen").find(k)) v = fm::objWith(v, fm::key("noteLen"), fm::objWithout(v.get("noteLen"), fm::key(k)));  // no longer a note's length

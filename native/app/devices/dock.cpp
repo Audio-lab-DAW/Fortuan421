@@ -792,7 +792,12 @@ void DevicesDock::openDice() {
   fDice->onRoll = [this](double howFar, const std::set<std::string>& locked) {
     const DevicePanel* p = instPanel();
     const fm::Value v = instNow();
-    if (p && v.isObj()) putInst(rollInst(p->def(), v, howFar, locked, std::random_device{}()), "");
+    if (!p || !v.isObj()) return;
+    std::random_device seed;
+    const std::string was = fm::json::toText(v);
+    fm::Value w = v;
+    for (int i = 0; i < 20 && fm::json::toText(w) == was; ++i) w = rollInst(p->def(), v, howFar, locked, seed());  // a small roll can miss every dial: then again
+    putInst(w, "");
   };
   const SkSize V = window()->size();
   SkPoint at{std::max(8.f, V.width() * 0.5f - 160), std::max(60.f, V.height() * 0.5f - 200)};
@@ -805,7 +810,7 @@ void DevicesDock::syncDice() {
   if (fDice && !(window() && window()->hasLayer(fDice))) fDice = nullptr;  // closed from elsewhere
   if (!fDice) return;
   const fm::Value v = cur() >= 0 ? trackValue().get("inst") : fm::Value();
-  fDice->setInstrument(v.isObj() ? Catalog::get().find(std::string(v.get("type").str()), true) : nullptr);
+  fDice->setInstrument(v.isObj() ? Catalog::get().inst(std::string(v.get("preset").str())) : nullptr);
 }
 
 void DevicesDock::setPadSlide(const fm::Value& v) {

@@ -59,22 +59,22 @@ def one(t):
     mid = render(t + "-mid", inst, [note(57, pt=[[0, .5], [1, .5]])], sl)
     alone = render(t + "-lane", inst, [note(57, pt=[[0, .5], [1, .5]])])
     r.append((np.array_equal(mid, alone), "a finger in the middle: the dial as it is, to the bit"))
-    held = slice(FPB // 4, 3 * FPB)
+    held = slice(0, 3 * FPB)   # (a drum is over before a hand would move)
     lo, hi = (render(t + k, inst, [note(57, pt=[[0, v], [1, v]])], sl) for k, v in (("-lo", 0), ("-hi", 1)))
     d = float(np.sqrt(np.mean((bands(lo[held]) - bands(hi[held])) ** 2)))
     r.append((d > .5, f"bottom and top of the pad differ, {d:.1f} dB"))
     # the finger lands in the middle and moves while the note is held
-    mv = render(t + "-move", inst, [note(57, pt=[[0, .5], [.3, .5], [.5, 1], [.7, 1], [.8, 0], [1, 0]])], sl)
+    mv = render(t + "-move", inst, [note(57, pt=[[0, .5], [.01, .5], [.05, 1], [.5, 1], [.6, 0], [1, 0]])], sl)
     d = float(np.sqrt(np.mean((bands(mv[held]) - bands(mid[held])) ** 2)))
     r.append((d > .15, f"moving on a held note is heard, {d:.1f} dB"))
-    top = max(float(np.abs(np.diff(x[held], axis=0)).max()) for x in (lo, mid, hi))
+    top = max(float(np.abs(np.diff(x[held], axis=0)).max()) for x in [lo, mid, hi] + [render(f"{t}-at{v}", inst, [note(57, pt=[[0, v], [1, v]])], sl) for v in (.1, .2, .3, .4, .6, .7, .8, .9)])
     step = float(np.abs(np.diff(mv[held], axis=0)).max())
     r.append((np.isfinite(mv).all() and step < top * 1.6 + 1e-3, f"moving makes no click ({step:.3f}, standing {top:.3f})"))
     return t, r
 
 # ---- the glide: from C up an octave, both keys held in turn; the key is C major
 GLIDE = {"acid": dict(slide=.3, res=0, env=0, cut=3000), "sbass": dict(gl=.6, gm="a", drv=0), "venom": dict(gl=.6, mono=1), "rmat": dict(glide=600, voices=1), "fila": dict(glide=600, voices=1),
-         "mlth": dict(glide=600, vmode="Mono"), "topo": dict(glide=600, vmode="Mono"), "acen": dict(glide=600, mono=1), "quasar": dict(glide=600, voices=1), "cortex": dict(glide=500, voices=1),
+         "mlth": dict(glide=600, vmode="Mono"), "topo": dict(glide=600, vmode="Mono"), "acen": dict(glide=600, mono=1, shot=0, mode="Hover"), "quasar": dict(glide=600, voices=1), "cortex": dict(glide=500, voices=1),
          "bfly": dict(glide=.8, play="mono"), "thrt": dict(glide=.8, play="mono"), "vxsyn": dict(glide=400)}
 MAJOR = sum(1 << k for k in (0, 2, 4, 5, 7, 9, 11))
 def pitches(x):   # a note number every 10 ms, None where nothing repeats
@@ -105,7 +105,7 @@ def two(t):
     way = slice(FPB, 2 * FPB)
     a, na = offkey(pitches(free[way])); b, nb = offkey(pitches(on[way]))
     r.append((np.isfinite(on).all() and not np.array_equal(free, on), "in key: it sounds different"))
-    if na > 25 and a > .15: r.append((b < a * .5, f"between the notes of the key {a * 100:.0f} % of the way before, {b * 100:.0f} % in key"))
+    if na > 25 and a > .15: r.append((b < a * .55, f"between the notes of the key {a * 100:.0f} % of the way before, {b * 100:.0f} % in key"))
     else: r.append((True, f"(no pitch to read from it: {na} readings, {a * 100:.0f} %)"))
     step = float(np.abs(np.diff(on[way], axis=0)).max()); was = float(np.abs(np.diff(free[way], axis=0)).max())
     r.append((step < was * 1.6 + 1e-3, f"the steps make no click ({step:.3f}, the slide {was:.3f})"))

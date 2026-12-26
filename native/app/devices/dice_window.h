@@ -11,16 +11,14 @@
 
 namespace fn::dev {
 
-class DiceWindow : public ui::View {
+class DiceWindow : public ui::Box {
  public:
   DiceWindow();
   void setInstrument(const DeviceDef* d);  // null = none, or one without dice
   std::function<void()> onClose;
   std::function<void(double far01, const std::set<std::string>& locked)> onRoll;
-  void paint(SkCanvas* c, const ui::Ctx& x) override;
-  void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  bool key(const KeyEvent& e) override;
   std::string describe() const override { return "dice window"; }
-  float cornerRadius() const override { return 12; }
 
  private:
   void sync();
