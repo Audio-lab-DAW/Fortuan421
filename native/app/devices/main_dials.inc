@@ -45,6 +45,8 @@
     inst("quasar", "bstart", "btime", "ring");
     inst("cortex", "dyn", "body", "dyn");
     inst("carou", "turn", "miss", "bright");
+    inst("meldo", "melt", "into", "melt");
+    inst("etrum", "melt", "long", "melt");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");

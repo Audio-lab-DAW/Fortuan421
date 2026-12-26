@@ -210,6 +210,14 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   by its text. The brush itself (`hand()`) is no part of the song. A sound that was dropped in lies under it (`buf` in the song, `sfile` in the scene,
   `canvas_sound.h`); a photo becomes a sheet in `canvasPhoto` (`canvas_paper.h`). `drRead`: 8 places of lines, 48 loudnesses from low to high, voices,
   whether the sound is ready.
+- `inst_pics_etrum.cpp` and `melt_places.*`: **Electrum** (`etrum`, 26 Dec 2026, Ilja's pick O2 "Melt any two instruments, its own device"; the name is a suggestion: `NAME` in
+  `tools/native-lab/creative_etrum.py`, then the menu, the command, `fx_table.inc` and `make_emblems.py`). A container: `native/instruments/etrum.cpp` holds two instruments of the
+  app and melts their sounds (the four ways of Rosetta). In the song they are `a` and `b`, each as a track keeps its instrument; `model/scene.h` `etrumInst` prepares each as if it
+  had a track of its own and hands its numbers over flat (`a.cut`), so a dial inside a place is heard at once. Key `a:cut` in the app (`melts::liveNumber`). The two main dials
+  (`main_dials.inc`) of each place are Electrum's own `a1` to `b2` in percent, with lanes and modulators; `am` and `bm` say which dial that is and its range, and where they stand
+  is the truth when the two differ. `PlaceWindow` is the instrument of a place in a window (`DeviceHost::placed`: no power, bin or Map there); it stays on its track. Not in a place: plug-ins, Sing Synth, Electrum.
+  Its presets hold copies of other instruments' presets: run the script again when those change. `drRead`: loudness of A and B, Melt, keys that wait to pass over, openness, way.
+  Checks: `native/instruments/tests/etrum_check.cpp`, `fortuan_native_electrum_test`.
 - `inst_pics_meldo.cpp`: the **two-part synth** (`meldo`, 25 Dec 2026, Ilja's picks on the page "Two sounds in one"; shown name Rosetta, his choice "for now": to change it,
   `NAME` in `tools/native-lab/creative_meldo.py`, then the menu, the command, `fx_table.inc` and `make_emblems.py`). `native/instruments/meldo.cpp` is the voice, and three
   headers in `native/engine/core/` are for every device: `macro_osc.h` (sixteen engines, each with two dials; `MacroOsc::render` writes a piece of up to 64 samples at

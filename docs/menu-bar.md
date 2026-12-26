@@ -162,6 +162,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Canvas `inst.canvs.add`
   - Carousel `inst.carou.add`
   - Rosetta `inst.meldo.add`
+  - Electrum `inst.etrum.add`
   - Topograph `inst.topo.add`
 - Track Presets… `track.presets`
 

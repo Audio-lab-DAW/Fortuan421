@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): devices <-> the song value and the engine (song_link.h).
 #include "devices/song_link.h"
+#include "devices/melt_places.h"
 #include "devices/plug_face.h"
 
 #include "devices/grid_patch.h"
@@ -482,7 +483,7 @@ static bool gridNumber(const DeviceState& s, const std::string& key, std::string
 bool liveText(const DeviceState& s, const std::string& key) {
   std::string name;
   double v;
-  if (gridNumber(s, key, name, v)) return true;
+  if (gridNumber(s, key, name, v) || melts::liveNumber(s, key, name, v)) return true;
   if ((s.type == "ftrack" || s.type == "serp") && key == "ch" && s.nest.count(key)) return true;  // the knobs inside Serpent's loop, a Rack's levels, places, M and S (dev_rack.h takes the chains whole)
   if (s.inst && s.type == "etrum" && key == "way") return true;  // Melt's four ways fade over
   if (s.inst && s.type == "canvs" && key == "pic") return true;  // the sheet is heard while it is painted
@@ -514,7 +515,7 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     // a drum pad's dials and its Kick designer's: the kit's "p3.tune", "p3.k.start"
     std::string knob;
     double value;
-    if (gridNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
+    if (gridNumber(s, key, knob, value) || melts::liveNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
     if (key == "c:abd" && liveText(s, key)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{\"abd\":" + (s.s.count("abd") && s.s.at("abd") == "1" ? "1" : "0") + "}}";
     std::string to = mouth::padKey(s, key) ? mouth::liveKey(s, key) : s.type == "drums" && pads::own(key) ? "p" + std::to_string(pads::selected(s)) + "." + key.substr(4)
                      : s.id == "kd" ? "p" + std::to_string(s.pad) + ".k." + key : key;

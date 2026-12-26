@@ -149,6 +149,10 @@ const Line kLines[] = {
      " || Table > 1 to 4: c:ms0 c:mt0 ma0= / c:ms1 c:mt1 ma1= / c:ms2 c:mt2 ma2= / c:ms3 c:mt3 ma3= | 5 to 8: c:ms4 c:mt4 ma4= / c:ms5 c:mt5 ma5= / c:ms6 c:mt6 ma6= / c:ms7 c:mt7 ma7="
      " || Table 2 > 9 to 12: c:ms8 c:mt8 ma8= / c:ms9 c:mt9 ma9= / c:ms10 c:mt10 ma10= / c:ms11 c:mt11 ma11= | 13 to 16: c:ms12 c:mt12 ma12= / c:ms13 c:mt13 ma13= / c:ms14 c:mt14 ma14= / c:ms15 c:mt15 ma15="
      " || Play > Copies: c:stk / uni* det* / width | Glide: c:play c:gst / glide* | Pitch: c:pst / tune vsens | Notes: c:src / c:root c:scale c:srcT | Room: space!"},
+    // any two instruments melted into each other (tools/native-lab/creative_etrum.py)
+    {"etrum", true,
+     "Melt > Melt: c:way / melt! | By playing: hard* long* / after | A: c:apin / c:apre / c:aopen | B: c:bpin / c:bpre / c:bopen | ~Output: gain* / c:swap"
+     " || A and B > A: a1! a2! / aoct= / alev= / apan= | B: b1! b2! / boct= / blev= / bpan="},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="

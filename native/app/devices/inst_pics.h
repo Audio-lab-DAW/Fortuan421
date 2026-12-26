@@ -11,12 +11,15 @@
 #include "devices/heard.h"
 #include "devices/pictures.h"
 #include "devices/wave_stack.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkPoint.h"
 #include "include/core/SkSize.h"
 
 namespace fn::dev {
 // two and a half turns of one of Rosetta's sounds ("swarm"; engine/core/macro_osc.h), its two dials 0 to 1, as loud as 1
 std::vector<float> soundWave(const std::string& sound, double x, double y);
+// two pools at x0 and x1 on the height y that run into each other where they come close: one outline (Rosetta, Electrum)
+SkPath poolOutline(float x0, float r0, float x1, float r1, float y);
 
 
 // one thing you can grab. set() gets the pointer and the way it went since the press; the geometry stays as it was at the
@@ -122,6 +125,7 @@ bool sheetHeld();  // a stroke is under way: the song gets it as one step, howev
 sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 40 Hz to 16 kHz bottom to top (Emit's; inst_pics3.cpp); null: no such sound
 void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
 void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
+void addPicsEtrum(std::map<std::string, InstPic>& o);  // Electrum (inst_pics_etrum.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);

@@ -13,7 +13,7 @@ using fm::Value;
 const std::vector<Cat>& cats() {
   static const std::vector<Cat> c = {{"I/O", 0xfff5c84c}, {"Oscillators", 0xffff4d6d}, {"Filters", 0xff3ecf8e}, {"Shapers", 0xffff9a3c},
                                      {"Modulators", 0xff2dd4bf}, {"Math & routing", 0xffb583ff}, {"Effects", 0xff4cc9f0},
-                                     {"Rosetta's sounds", 0xffe879d2}};
+                                     {"Rosetta's sounds", 0xffe879d2}};  // colour: a kind of module has its colour in every theme
   return c;
 }
 

@@ -86,6 +86,8 @@ struct DeviceHost {
   std::function<bool(const std::string& what)> castCan;
   std::function<bool(int osc)> castBusy;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
+  bool placed = false;                      // an instrument inside another one: nothing to switch off, remove or map there
+  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) or B (1) (melt_places.h)
   std::function<void()> gridEditor;
   std::function<bool()> gridOpen;
   std::function<bool(SkRect&)> gridFrame;
@@ -411,6 +413,8 @@ class DevicePanel : public ui::View {
   View* remotesView() const { return fRc; }
   GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
   void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
+  void editPlace(int place, const DeviceState& in, const std::string& key);  // Electrum: the instrument in A or B, from its window ("cut", "preset")
+  void placeMenu(int place, bool presets, SkPoint at);           // Electrum: the instruments that can stand there, or their presets
   const View* tabsBar() const { return fTabsBar; }
   // the modulators inside the device, between the rail and the picture (null: nobody to keep them)
   void showMods(bool on);

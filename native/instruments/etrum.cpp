@@ -60,7 +60,7 @@ public:
         for (int i = 0; i < 2; i++) {
             Place& p = p_[i]; const std::string k(1, "ab"[i]); JValue v = o[k.c_str()];
             if (v.t != JValue::Object) { if (p.in) continue; v = JValue(); v.t = JValue::Object; }
-            std::string type = v["preset"].str(); if (type.empty()) type = i ? "plant" : "analog";
+            std::string type = v["preset"].str(); if (type.empty()) type = i ? "plant" : "saw";
             for (auto& kv : o.o) if (kv.first.size() > 2 && kv.first[0] == k[0] && kv.first[1] == '.') v.o.push_back({kv.first.substr(2), kv.second});   // its numbers
             p.in = holds(type) ? makeInstrument(type) : nullptr;
             if (p.in) { if (sr_ > 0) p.in->prepare(sr_); p.in->setTempo(bpm_); p.in->setJson(v); p.in->keyNotes(v); }
@@ -74,6 +74,7 @@ public:
             else if (kv.second.t == JValue::String) setText(kv.first, kv.second.s);
         }
         busy_ = false;
+        for (const char* k : {"a1", "a2", "b1", "b2"}) if (o[k].t == JValue::Number) changed(k);   // the main dials say where the dials they move stand
         lines(); settle();
     }
     void setText(const std::string& key, const std::string& v) override {

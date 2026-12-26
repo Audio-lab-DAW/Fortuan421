@@ -9,6 +9,7 @@
 #include "devices/choice_strip.h"
 #include "devices/corner.h"
 #include "devices/main_dials.h"
+#include "devices/melt_places.h"
 
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
@@ -1168,6 +1169,20 @@ void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
   emit(key);
 }
 
+void DevicePanel::editPlace(int place, const DeviceState& in, const std::string& key) {
+  melts::put(fS, place, in);
+  fS.preset.clear();
+  sync();
+  fPic->invalidate();
+  emit(std::string(place ? "b:" : "a:") + key);
+}
+
+void DevicePanel::placeMenu(int place, bool presets, SkPoint at) {
+  if (!window()) return;
+  auto pick = [this, place](DeviceState in) { editPlace(place, in, "preset"); };
+  openMenu(*window(), presets ? melts::presets(fS, place, pick) : melts::instruments(fS, place, pick), at);
+}
+
 void DevicePanel::buildGrid() {
   GridHost h;
   h.patch = [this] { auto it = fS.nest.find("g"); return it != fS.nest.end() ? it->second : fD.start.get("g"); };
@@ -1688,6 +1703,7 @@ void DevicePanel::build() {
   fPower->lit = fD.color;
   fPower->disc = true;
   fPower->width(22).height(22);
+  if (fHost && fHost->placed) fPower->setHidden(true);  // Electrum switches both places together
   if (!fD.inst && !fD.midi && fS.pad < 0 && fHost && fHost->difference) {
     fDiffBtn = rail->add<IconButton>(IconButton::Difference, [this] { fHost->difference(fS.id); },
                                      "Difference: hear only what this effect changes, what it adds and what it takes away. Click again for the song. It is never saved or exported");
@@ -1720,6 +1736,7 @@ void DevicePanel::build() {
     ch->width(22).height(20);
   }
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
+  if (fHost && fHost->placed) rm->setHidden(true);
   rm->width(22).height(20);
   if (!fD.inst && song::reducesGain(fD.type)) {  // on the rail's right edge, beside the name
     room->width(28);
@@ -1749,6 +1766,13 @@ void DevicePanel::build() {
       const SkRect r = fPic->winRect();
       if (const ChoiceDef* ch = fD.choice(k.substr(5))) choiceMenu(ch, {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       else if (fD.type == "venom") linkMenu(k.substr(5), {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
+      return;
+    }
+    if (k.rfind("place:", 0) == 0) {  // Electrum's picture: "place:a:inst", "place:a:preset", "place:a:open"
+      const SkRect r = fPic->winRect();
+      const int at = k[6] == 'b';
+      if (k.substr(8) != "open") placeMenu(at, k.substr(8) == "preset", {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
+      else if (fHost && fHost->openPlace) fHost->openPlace(at);
       return;
     }
     if (k == "open:rack") {
@@ -1853,7 +1877,7 @@ void DevicePanel::build() {
     pin->on = out;
     pin->lit = fD.color;
   }
-  if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Map: let an LFO, envelope or sidechain move this device's knobs");
+  if (fS.pad < 0 && !(fHost && fHost->placed)) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Map: let an LFO, envelope or sidechain move this device's knobs");
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
     fKeyBtn->shrink(0);
@@ -2428,6 +2452,18 @@ void DevicePanel::act(const ChoiceDef& ch) {
       sync();
       emit("c:" + k);
     });
+  } else if (what == "@pin" || what == "@ppre") {  // Electrum's places
+    const ui::Button* b = nullptr;
+    for (auto& [k, x] : fChoices) if (k == ch.k) b = x;
+    if (b) placeMenu(ch.k[0] == 'b', what == "@ppre", {b->winRect().left(), b->winRect().bottom() + 2});
+  } else if (what == "@popen") {
+    if (fHost && fHost->openPlace) fHost->openPlace(ch.k[0] == 'b');
+  } else if (what == "@pswap") {
+    melts::swap(fS);
+    fS.preset.clear();
+    sync();
+    fPic->invalidate();
+    emit("c:swap");
   } else if (what == "@zones") {
     if (fHost && fHost->zones) fHost->zones();
   } else if (what == "@tables") {
@@ -2854,6 +2890,7 @@ void DevicePanel::sync() {
     }
     const ParamDef* q = fD.param(k);
     if (k == glideDial(fD)) d->setName(fS.v.count("gkey") && fS.v.at("gkey") >= .5 ? q->k == "slide" ? "Key slide" : "Key glide" : q->label);
+    if (fD.inst && fD.type == "etrum") if (const std::string n = melts::dialName(fS, k); !n.empty()) d->setName(n);
     d->setValue((float)q->toNorm(fS.get(fD, k)));
     d->refresh();
   }
@@ -2895,6 +2932,14 @@ void DevicePanel::sync() {
       if (ch->action()) {
         shown = ch->label;
         if (!v.empty()) shown += ": " + v;
+        if (ch->opts[0].first == "@pin") {
+          const DeviceDef* in = melts::def(fS, ch->k[0] == 'b');
+          shown = (in ? in->name : ch->label) + " \xE2\x96\xBE";
+        }
+        if (ch->opts[0].first == "@ppre") {
+          const std::string name = melts::presetName(fS, ch->k[0] == 'b');
+          shown = (name.empty() ? "Presets" : name) + " \xE2\x96\xBE";
+        }
         if (ch->opts[0].first == "@ab") {
           const bool has = fS.nest.count("b");
           b->setEnabled(has);
@@ -3083,6 +3128,11 @@ void DevicePanel::setValue(const std::string& k, double v) {
 
 // ---- note lengths (note_lengths.h)
 std::string DevicePanel::valueText(const ParamDef& q, float t) const {
+  if (fD.inst && fD.type == "etrum" && !melts::dialName(fS, q.k).empty()) {
+    DeviceState s = fS;
+    s.v[q.k] = q.fromNorm(t);
+    return melts::dialValue(s, q.k);
+  }
   const std::string n = noteText(fS, q, t);
   return n.empty() ? q.format(q.fromNorm(t)) : n;
 }
