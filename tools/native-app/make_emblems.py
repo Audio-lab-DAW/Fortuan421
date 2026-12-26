@@ -190,6 +190,10 @@ emblem("starl", "Starlings", "#5a6fe0", "#ffb68c", glow(.4),
        ("F@.75", bird(12, 11, .72, 1) + bird(56, 21, .8, -1)),
        ("Fa", bird(43, 25, .95, .6)),
        ("S1.6h", "M6 34H62"))
+emblem("meldo", "Rosetta", "#b8532a", "#7fd0e8", glow(.4),   # two hands of writing that say one thing
+       ("S3.2", "M7 5C19 7 23 16 34 20H62"),
+       ("S3.2a", "M7 35C19 33 23 24 34 20"),
+       ("Fa", circ(34, 20, 4)))
 emblem("bfly", "Butterfly", "#b8407c", "#ffd3ea", glow(.4),   # the two wings of the weather model
        ("Fa@.35", "M34 27C27 10 9 4 7 14C5 23 20 30 34 27ZM34 27C41 10 59 4 61 14C63 23 48 30 34 27Z"),
        ("S1.7", "M34 27C27 10 9 4 7 14C5 23 20 30 34 27C46 24 57 21 55 14C53 8 41 12 34 27C29 34 18 35 17 30C16 25 27 25 34 27C41 29 50 33 52 28C53 24 42 23 34 27"),

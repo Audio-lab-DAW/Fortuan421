@@ -277,6 +277,30 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
   }
+  if (type == "meldo") {
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "after") return value(s, "long", 0) == 0;
+    if (key == "how") return value(s, "into", 0) <= 0;
+    if (key == "zkey" || key == "zsoft") return text(s, "zone", "off") != "on";
+    if (key == "det" || key == "stk") return value(s, "uni", 1) < 1.5;
+    if (key == "gst") return value(s, "glide", 0) < .002;
+    for (const char h : {'a', 'b'}) {
+      const std::string q(1, h), f = text(s, (q + "ft").c_str(), "clean");
+      if (key == q + "cut" || key == q + "res" || key == q + "m") return f == "none";
+    }
+    const std::string copy = text(s, "copy", "off");
+    for (const char n : {'1', '2'}) {
+      const std::string q = std::string("l") + n, w = text(s, (q + "w").c_str(), n == '1' ? "sine" : "tri");
+      if (key.rfind(q, 0) == 0 && n == '2' && copy != "off") return true;     // it follows LFO 1
+      if (key == q + "r") return text(s, (q + "s").c_str(), "off") != "off";
+      if (key == q + "a") return w == "sine" || w == "tri" || w == "saw" || w == "square";
+      if (key == q + "p") return text(s, (q + "f").c_str(), "none") == "none";
+      if (key == q + "q") return text(s, (q + "g").c_str(), "none") == "none";
+    }
+    if (key.rfind("ma", 0) == 0 && key.size() > 2 && key[2] >= '0' && key[2] <= '9') return text(s, ("ms" + key.substr(2)).c_str(), "none") == "none" || text(s, ("mt" + key.substr(2)).c_str(), "none") == "none";
+  }
   if (type == "carou") {
     const std::string src = text(s, "src", "off");
     if (key == "root" || key == "scale") return src != "scale";
