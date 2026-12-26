@@ -296,8 +296,14 @@ void Guide::stand() {
   const Spot* best = nullptr;
   for (auto& s : L)
     if (screen.contains(s.r) && !(s.r.makeOutset(4, 4)).intersects(keep.isEmpty() ? SkRect::MakeXYWH(-9, -9, 1, 1) : keep)) { best = &s; break; }
-  const size_t corners = L.size() - 4;
-  if (!best) best = &L[corners];  // it is everywhere: the corner
+  if (!best) {  // it is everywhere: the corner that hides least of it
+    float least = 1e9f;
+    for (size_t k = L.size() - 4; k < L.size(); ++k) {
+      SkRect over = L[k].r.makeOutset(4, 4), on = over;
+      const float a = (over.intersect(keep) ? over.width() * over.height() : 0) + (on.intersect(fPlace.r) ? 1e6f : 0);
+      if (a < least) { least = a; best = &L[k]; }
+    }
+  }
   const bool shown = fBox->alpha > 0;
   if (best->r == fStands && best->side == fSide && shown) return;
   invalidate(fStands.makeOutset(20, 20));

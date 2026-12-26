@@ -185,6 +185,7 @@ int main(int argc, char** argv) {
     app->frame().prefs.set("midi.countIn", frame::Json(false));
     app->frame().prefs.set("export.stems", frame::Json(false));
     app->frame().prefs.set("export.preset", frame::Json("custom"));
+    if (app->noSong()) app->frame().cmds.run("project.new");
     A->openSong(std::move(s));
     app->showArrangement(true);
     settle(.3);
@@ -467,18 +468,21 @@ int main(int argc, char** argv) {
     if (part("alone" + std::to_string(k))) { lessons::quick = true; alone(cases[k], false); lessons::quick = false; }
 
   auto mine = [&](const lessons::LessonDef& l) { return tut.empty() || tut.find("," + std::string(l.id).substr(3) + ",") != std::string::npos; };
-  if (part("mouse")) {  // what the marks promise: a press there does it
-    clean(lessonSong());
+  // what the marks promise: a press there does it. In the lesson song, in an empty one and in one with only a piano
+  for (const auto& [name, at] : {std::pair<const char*, int>{"mouse", 5}, {"mouseEmpty", 0}, {"mousePiano", 1}}) {
+    if (!part(name)) continue;
+    auto fresh = [&, at = at] { return cases[(size_t)at].json.empty() ? lessonSong() : songOf(cases[(size_t)at].json); };
+    clean(fresh());
     for (const auto& les : lessons::all()) {
       if (!mine(les)) continue;
-      clean(lessonSong());
+      clean(fresh());
       lessons::start(les.id);
       for (int i = 0; i < (int)les.steps.size(); ++i) {
         settle(.5);
-        const std::string what = std::string(les.id) + " step " + std::to_string(i + 1) + " (" + les.steps[i].check + ")";
+        const std::string what = std::string(name) + " " + les.id + " step " + std::to_string(i + 1) + " (" + les.steps[i].check + ")";
         lessons::Place p;
         std::string way;
-        for (int hop = 0; hop < 7 && !lessons::stepOk(); ++hop) {
+        for (int hop = 0; hop < 12 && !lessons::stepOk(); ++hop) {
           p = R->place();
           if (p.act == lessons::Place::Keys) {
             for (auto& id : p.keys) {
@@ -492,7 +496,7 @@ int main(int argc, char** argv) {
           if (p.r.isEmpty()) { way += " no place"; break; }
           const SkPoint at = p.hold.x() >= 0 ? p.hold : p.act != lessons::Place::Drag ? SkPoint{p.r.left() + std::min(p.r.width() / 2, 60.f), p.r.centerY()} : centre(p.r);
           way += p.first.empty() ? (p.act == lessons::Place::Draw ? " draw" : p.act == lessons::Place::Drag ? " drag" : p.act == lessons::Place::Twice ? " twice" : p.act == lessons::Place::Right ? " right" : p.act == lessons::Place::Sweep ? " sweep" : !p.type.empty() ? " type" : " click") : " (" + p.first + ")";
-          if (p.act == lessons::Place::Draw && p.first.empty()) for (auto& g : p.ghost) press({g.left() + std::min(3.f, g.width() / 2), g.centerY()}, p.way.empty() ? 2 : 1);
+          if (p.act == lessons::Place::Draw) for (auto& g : p.ghost) press({g.left() + std::min(3.f, g.width() / 2), g.centerY()}, p.way.empty() ? 2 : 1);
           else if (p.act == lessons::Place::Drag) drag(p.hold.x() < 0 && std::fabs(p.by.x()) > 1 ? SkPoint{at.x() - p.by.x() / 2, at.y()} : at, p.by);
           else if (p.act == lessons::Place::Sweep) drag({p.r.left() + 4, p.r.top() + 6}, {p.r.width() - 8, p.r.height() - 12}, 1);
           else if (p.way == "Shift-click") for (size_t k = 0; k < p.ghost.size(); ++k) press(centre(p.ghost[k]), 1, 0, k ? kShift : 0);
@@ -502,13 +506,16 @@ int main(int argc, char** argv) {
             settle(.3);
             app->key({true, false, Key::Enter});
           }
-          settle(.4);
+          settle(p.act == lessons::Place::Drag ? 1.5 : .4);
           for (int k = 0; k < 200 && app->fileServices().exporter() && app->fileServices().exporter()->busy(); ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); settle(.05); }
           hear();
           settle(.3);
         }
+        if (app->ui().dialogOpen() && lessons::stepOk()) { bool asks = false; for (ui::View* l : app->ui().layers()) asks = asks || (l->winId != "tutorial" && lessons::findView(l, [](ui::View* v) { return v->describe() == "OK"; })); if (asks) { app->key({true, false, Key::Enter}); settle(.3); } }
         if (!lessons::stepOk()) shot("mouse-" + std::string(les.id).substr(3) + "-" + std::to_string(i + 1));
-        std::printf("%s %s:%s | %s\n", lessons::stepOk() ? "ok  " : "hand", what.c_str(), way.c_str(), lessons::liveLine().c_str());
+        // a song that has nothing for this step says so, and what adds it
+        const bool says = lessons::liveLine().find("Do it for me adds") != std::string::npos && std::string(name) != "mouse";
+        check(lessons::stepOk() || says, what + " by hand:" + way + " | " + lessons::liveLine());
         while (A->window()->menuOpen(nullptr) || (app->ui().topLayer() && app->ui().topLayer()->winId != "tutorial" && !app->ui().dialogOpen())) app->ui().closeLayer(app->ui().topLayer());
         if (!lessons::stepOk()) { lessons::quick = true; lessons::doIt(); for (double t = 0; t < 14 && !lessons::stepOk(); t += 1 / 60.0) { frame(); hear(); } lessons::quick = false; }
         lessons::next();

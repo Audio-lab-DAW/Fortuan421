@@ -93,6 +93,11 @@ song::Song* songOf(AppCore& app) {
   ui::ArrangeScreen* a = app.arrangement();
   return a && a->song() && !a->song()->empty() ? a->song() : nullptr;
 }
+// for what makes a track: a song that has none (the last one was deleted) is a song, too
+song::Song* anySong(AppCore& app) {
+  ui::ArrangeScreen* a = app.arrangement();
+  return a && !app.noSong() ? a->song() : nullptr;
+}
 
 // the selected tracks: the selected track and the tracks of the selected clips
 std::vector<int> selTracks(ui::ArrangeScreen* A) {
@@ -124,7 +129,7 @@ Value trackShell(const std::string& kind, const std::string& name, const std::st
 // a new track value after track `after` (-1 = at the end) as one undo step; returns its index
 int insertTrack(AppCore& app, Value track, int after, const char* label, bool join = true) {
   ui::ArrangeScreen* A = app.arrangement();
-  song::Song* S = songOf(app);
+  song::Song* S = anySong(app);
   if (!S) return -1;
   fm::Tx tx = S->store().begin(label);
   Value T = tx.root().get("tracks");
@@ -156,7 +161,7 @@ void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 }  // namespace
 
 int addAudioTrackAtEnd(AppCore& app) {
-  song::Song* S = songOf(app);
+  song::Song* S = anySong(app);
   if (!S) return -1;
   int n = 1;
   for (auto& t : S->tracks) n += t.kind == "audio";
@@ -165,14 +170,14 @@ int addAudioTrackAtEnd(AppCore& app) {
 
 int addInstrumentTrackAtEnd(AppCore& app, const std::string& type, const Value* inst) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
-  if (!d || !songOf(app)) return -1;
+  if (!d || !anySong(app)) return -1;
   return insertTrack(app, fm::objWith(trackShell("inst", d->name, "#7a8bff"), fm::key("inst"), inst ? *inst : dev::newInst(*d)), -1, "Add an instrument track", false);
 }
 
 // a new track's colour: the usual one, or the next of the look's own colours (a look of another DAW)
 std::string newColor(AppCore& app, const char* usual) {
   const auto& pal = app.ui().theme().palette;
-  const song::Song* s = songOf(app);
+  const song::Song* s = anySong(app);
   if (pal.empty() || !s) return usual;
   char b[16];
   std::snprintf(b, sizeof b, "#%06x", (unsigned)(pal[s->tracks.size() % pal.size()] & 0xffffff));
@@ -181,7 +186,7 @@ std::string newColor(AppCore& app, const char* usual) {
 
 int addInstrumentTrack(AppCore& app, const std::string& type, const char* label, const std::function<void(Value&)>& more) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
-  if (!d || !songOf(app)) return -1;
+  if (!d || !anySong(app)) return -1;
   Value t = trackShell("inst", d->name, newColor(app, "#7a8bff"));
   t = fm::objWith(t, fm::key("inst"), dev::newInst(*d));
   if (more) more(t);
@@ -268,6 +273,14 @@ void installMoreCommands(AppCore& app) {
   auto S = [ap](std::function<void(ui::ArrangeScreen*, song::Song*)> f) {
     return [ap, f] {
       song::Song* s = songOf(*ap);
+      if (!s) { needSong(*ap); return; }
+      ap->showArrangement(true);
+      f(ap->arrangement(), s);
+    };
+  };
+  auto N = [ap](std::function<void(ui::ArrangeScreen*, song::Song*)> f) {  // the same for a new track: the song may have none
+    return [ap, f] {
+      song::Song* s = anySong(*ap);
       if (!s) { needSong(*ap); return; }
       ap->showArrangement(true);
       f(ap->arrangement(), s);
@@ -552,10 +565,10 @@ void installMoreCommands(AppCore& app) {
       tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
       if (tx.commit()) a->edited(true);
     }));
-  C("track.newAudio", "New audio track", "Insert", "new audio track", S([ap](ui::ArrangeScreen* a, song::Song* s) {
+  C("track.newAudio", "New audio track", "Insert", "new audio track", N([ap](ui::ArrangeScreen* a, song::Song* s) {
       insertTrack(*ap, trackShell("audio", "Audio " + std::to_string(s->tracks.size() + 1), newColor(*ap, "#4cc9f0")), a->selTrack, "Add an audio track");
     }));
-  C("track.newInstrument", "New instrument track", "Insert", "new instrument midi track", S([ap](ui::ArrangeScreen*, song::Song*) {
+  C("track.newInstrument", "New instrument track", "Insert", "new instrument midi track", N([ap](ui::ArrangeScreen*, song::Song*) {
       // the browser asks first (Ilja, 22 Dec 2026): the track comes with the chosen instrument, closing it adds nothing
       dev::DevicesDock* D = ap->devicesDock();
       if (D->choosing()) return;

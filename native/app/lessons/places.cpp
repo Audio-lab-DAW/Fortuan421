@@ -264,6 +264,7 @@ Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& wan
   }
   Place p;
   p.act = Place::Draw;
+  p.inNotes = true;
   if (P->tool == ui::PianoRoll::Tool::Draw) p.way = "Click";
   ui::PrCanvas* C = P->canvasOf(clip);
   if (!C) C = P->canvas();

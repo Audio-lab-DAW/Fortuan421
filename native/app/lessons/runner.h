@@ -52,6 +52,7 @@ struct Place {
   std::string type;                 // what is typed into it, then Enter
   std::string way;                  // how to press it, said beside the ring ("Double-click"); empty: as `act` says
   SkPoint hold{-1, -1};             // where to take hold of it, in window points; (-1, -1) = its middle
+  bool inNotes = false;             // it stands in the note editor (else the editor is closed first when it lies over it)
   SkRect around = SkRect::MakeEmpty();  // the menu it stands in: the box keeps off it and the marks go in front of it
   SkPoint by{0, 0};                 // Drag: the way of the hand
   std::vector<SkRect> ghost;        // the result in green: the notes to place, the bars to loop
@@ -799,6 +800,8 @@ Place knobPlace(Runner& R, const std::string& pid, double a, double b, double to
 Place devicePlace(Runner& R, int track, const std::string& fxId, bool power);   // an effect of the dock; "" = + Add effect
 Place clipPlace(Runner& R, int track, const std::string& clip);
 Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& want, const Notes* there = nullptr);  // the clip opened, then the empty places in it
+Place emptyPlace(Runner& R, int track, double len);                             // where a double-click makes a clip
+Place needNotes(Runner& R, int track, const std::string& say);                  // no notes there yet: an empty place, or the empty clip
 Place lanePlace(Runner& R, double a, double b, int row);                        // beats of the sections' row (0), the chord track (1), the ruler (2)
 bool needDevices(Runner& R, int track, Place& p);                               // true = p says what comes first
 Slide turnSlide(Runner& R, const std::string& pid, double real);                // a knob goes there, heard all the way

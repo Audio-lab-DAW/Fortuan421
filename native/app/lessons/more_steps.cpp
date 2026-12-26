@@ -68,7 +68,7 @@ void addMoreLessons(std::vector<LessonDef>& L) {
       {"ef.hear", "Hear only the difference", "Click Difference on the reverb: only what it adds is heard."}}},
     {"lm.loopToSong", "From loop to song", 5, "Arranging", {
       {"ls.repeat", "Repeat your loop", "Select all clips and press {clip.duplicate} a few times."},
-      {"ls.sections", "Mark Intro, Main and End", "Double-click the strip above the tracks to add a section."},
+      {"ls.sections", "Mark Intro, Main and End", "Drag along the strip above the tracks, once for each part."},
       {"ls.intro", "Fewer tracks in the first section", "Right-drag over the green clips, then right-click one of them and choose Mute."},
       {"ls.end", "Fewer tracks in the last one", "The same at the end: let parts leave one by one."},
       {"ls.play", "Play it through, loop off", "Turn Loop off and play from the start."}}},
@@ -170,7 +170,9 @@ bool makeClip(Runner& R, int t, double len) {
   bringClip(R, id);
   return true;
 }
-Place emptyPlace(Runner& R, int t, double len) {  // where a double-click makes a clip
+}  // namespace
+
+Place emptyPlace(Runner& R, int t, double len) {
   Place p;
   if (t < 0) return p;
   const double a = freePlace(R, t, len);
@@ -184,6 +186,21 @@ Place emptyPlace(Runner& R, int t, double len) {  // where a double-click makes 
   p.ghost = {p.r.makeInset(1, 3)};
   return p;
 }
+Place needNotes(Runner& R, int t, const std::string& say) {
+  for (auto& c : T(R, t).clips)
+    if (c.midi && R.S()->clipNotes(c.id).empty()) {
+      Notes L;
+      for (int k = 0; k < 4; ++k) L.push_back(note(kit(R, t) || has(T(R, t).name, {"kick"}) ? 36 : has(T(R, t).name, {"bass"}) || has(R.instOf(t), {"bass"}) ? 33 : 57 + (k == 1 ? 3 : k == 2 ? 7 : 0), k, .25));
+      Place p = notesPlace(R, t, c.id, L);
+      if (p.first.empty()) p.first = say;
+      return p;
+    }
+  Place p = emptyPlace(R, t, 4);
+  p.first = say;
+  return p;
+}
+
+namespace {
 bool wantNotes(Runner& R, const std::string& clip, const Notes& want) { return !clip.empty() && missing(R, clip, want).empty(); }
 bool putNotes(Runner& R, const std::string& clip, const Notes& want) {
   const Notes add = missing(R, clip, want);
@@ -311,6 +328,7 @@ bool addEffect(Runner& R, int t, const char* type) {
 }
 Place soundPlace(Runner& R) {
   Runner* r = &R;
+  for (int t = 0; t < (int)R.S()->tracks.size(); ++t) if (T(R, t).kind == "inst") return needNotes(R, t, "First give it some notes to play. Do it for me adds them");
   return addTrackPlace(R, false, "First a track with something to hear. Do it for me adds one", [r] { needSound(*r); });
 }
 Work fxStep(const char* type, const char* what) {
@@ -446,7 +464,22 @@ std::vector<int> soundingIn(Runner& R, double a, double b) {
   return L;
 }
 std::vector<song::Section> parts(Runner& R) { std::vector<song::Section> L; for (auto& s : R.S()->sections) if (!s.side) L.push_back(s); return L; }
-void needLoopSong(Runner& R) { if (songEnd(R) <= 0) R.addTrack(false); if ((int)soundingIn(R, 0, 1e9).size() < 2) { R.addTrack(true); if ((int)soundingIn(R, 0, 1e9).size() < 3) addSynth(R, "synth"); } }
+void needLoopSong(Runner& R) {  // three tracks with something in them, as long as the song
+  auto full = [&] { int n = 0; for (auto& t : R.S()->tracks) n += !t.clips.empty(); return n; };
+  if (songEnd(R) <= 0) R.addTrack(false);
+  if (full() >= 2) return;
+  const double end = songEnd(R);
+  std::vector<int> made{R.addTrack(true)};
+  if (full() < 3) made.push_back(addSynth(R, "synth"));
+  for (int t : made)
+    for (int k = 0; t >= 0 && k < 6; ++k) {
+      double e = 0;
+      std::vector<std::string> ids;
+      for (auto& c : T(R, t).clips) { e = std::max(e, c.start + c.len); ids.push_back(c.id); }
+      if (ids.empty() || e > end - 1e-6 || R.S()->duplicateClips(ids).empty()) break;
+    }
+  R.A()->edited(true);
+}
 bool repeatSong(Runner& R) {
   for (int k = 0; k < 6 && songEnd(R) < 48 - 1e-6; ++k) {
     std::vector<std::string> ids;
@@ -507,6 +540,7 @@ Work thinStep(bool first) {
     const song::Section& s = first ? L.front() : L.back();
     size_t most = 0;
     for (auto& x : L) most = std::max(most, soundingIn(R, x.start, x.start + x.len).size());
+    if (most < 2) return std::string("Only one track plays. Do it for me adds more.");
     return s.name + ": " + std::to_string(soundingIn(R, s.start, s.start + s.len).size()) + " tracks play · fullest section: " + std::to_string(most);
   };
   w.prepare = [](Runner& R) { needLoopSong(R); repeatSong(R); threeParts(R); };
@@ -634,6 +668,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     w.place = [clip](Runner& R) {
       int t, c;
       if (const std::string id = clip(R); !id.empty() && R.S()->findClip(id, t, c)) return R.A()->pianoRoll()->isOpen() ? headPlace(R, t, -1) : clipPlace(R, t, id);
+      for (int k = 0; k < (int)R.S()->tracks.size(); ++k) if (T(R, k).kind == "inst") return needNotes(R, k, "No clip with notes yet: double-click here to make one");
       Runner* r = &R;
       return addTrackPlace(R, false, "No clip with notes yet. Do it for me adds one", [r] { r->newTrack("synth", "keys", "Synth", "#4c8dff", .6, arpeggio(), 8); });
     };
@@ -824,7 +859,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     e.check = [](Runner& R) { files::Exporter* x = R.app.fileServices().exporter(); return x && !x->busy() && x->ok() && !x->written().empty(); };
     e.live = [](Runner& R) {
       files::Exporter* x = R.app.fileServices().exporter();
-      return !x ? std::string("Nothing exported yet") : x->busy() ? x->status() : x->ok() && !x->written().empty() ? std::to_string(x->written().size()) + (x->written().size() == 1 ? " file written ✓" : " files written ✓") : std::string("Nothing exported yet");
+      return songEnd(R) <= 0 ? std::string("The song is empty. Do it for me adds a kick.") : !x ? std::string("Nothing exported yet") : x->busy() ? x->status() : x->ok() && !x->written().empty() ? std::to_string(x->written().size()) + (x->written().size() == 1 ? " file written ✓" : " files written ✓") : std::string("Nothing exported yet");
     };
     e.place = [](Runner& R) { ui::View* go = nullptr; if (!exportWindow(R, &go)) return exportFirst(R); Place p; p.r = viewRect(R, go); return p; };
     e.prepare = [open](Runner& R) { if (songEnd(R) <= 0) R.addTrack(false); open(R); };  // an empty song has nothing to export
@@ -998,7 +1033,8 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     w.live = [notes](Runner& R) { const int t = synthTrk(R); return t < 0 ? std::string("No synth with Cutoff and an envelope yet. Do it for me adds one.") : !notes(R) ? T(R, t).name + " has no notes here. Do it for me adds some." : T(R, t).name + (R.playing() ? " plays ✓" : " is ready · press Play"); };
     w.place = [](Runner& R) {
       Runner* r = &R;
-      return synthTrk(R) < 0 ? addTrackPlace(R, false, "First add a synth: + Instrument, then Soft keys", [r] { addSynth(*r, "synth"); }) : barPlace(R, "transport.play");
+      return synthTrk(R) < 0 ? addTrackPlace(R, false, "First add a synth: + Instrument, then Soft keys", [r] { addSynth(*r, "synth"); })
+             : !R.soundsIn(synthTrk(R), {0, 1e9, ""}) ? needNotes(R, synthTrk(R), "First give it some notes to play. Do it for me adds them") : barPlace(R, "transport.play");
     };
     w.prepare = [notes](Runner& R) {
       if (synthTrk(R) < 0) { addSynth(R, "synth"); return; }
@@ -1103,7 +1139,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
   {
     Work w;
     w.check = [](Runner& R) { return songEnd(R) >= 48 - 1e-6; };
-    w.live = [](Runner& R) { return "The song is " + fmt("%.0f", std::ceil(songEnd(R) / 4)) + " bars long · at least 12"; };
+    w.live = [](Runner& R) { return songEnd(R) <= 0 ? std::string("The song is empty. Do it for me adds a loop.") : "The song is " + fmt("%.0f", std::ceil(songEnd(R) / 4)) + " bars long · at least 12"; };
     w.prepare = needLoopSong;
     w.place = [](Runner& R) {
       Place p;
@@ -1117,7 +1153,28 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     s.check = [](Runner& R) { return parts(R).size() >= 3; };
     s.live = [](Runner& R) { std::string n; for (auto& x : parts(R)) n += (n.empty() ? "" : ", ") + x.name; return std::to_string(parts(R).size()) + " of 3 sections" + (n.empty() || n.size() > 40 ? "" : ": " + n); };
     s.prepare = w.prepare;
-    s.place = [](Runner& R) { return lanePlace(R, 0, std::max(16.0, songEnd(R)), 0); };
+    s.place = [](Runner& R) {  // the next one goes where none is yet
+      for (ui::View* l : R.app.ui().layers())  // its name is asked
+        if (ui::View* ok = l->describe() == "tutorial" || l->winId == "tutorial" ? nullptr : findView(l, [](ui::View* v) { return v->describe() == "OK"; })) {
+          Place p;
+          p.r = viewRect(R, ok);
+          p.around = l->winRect();
+          p.first = "Give it a name, then press OK";
+          return p;
+        }
+      const auto L = parts(R);
+      double a = 0;
+      for (auto& x : L) a = std::max(a, x.start + x.len);
+      const double e = std::max(48.0, std::ceil(songEnd(R) / 4 - 1e-6) * 4);
+      const double b = L.size() >= 2 && e > a + 4 ? e : a + std::max(4.0, L.empty() ? std::floor(e / 16) * 4 : std::floor(e / 8) * 4);
+      Place p = lanePlace(R, a, b, 0);
+      p.act = Place::Drag;
+      p.hold = {p.r.left() + 3, p.r.centerY()};
+      p.by = {p.r.width() - 5, 0};
+      p.way = "Drag";
+      p.ghost = {p.r};
+      return p;
+    };
     s.fix = threeParts;
     s.enter = [](Runner& R) { if (!R.A()->sectionRowOn) R.A()->setSectionRow(true); if (!R.S()->tracks.empty()) bring(R, 0, 0, std::min(64.0, std::max(16.0, songEnd(R)))); };
     W["ls.sections"] = s;
@@ -1187,6 +1244,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
         p.go = [r] { if (mixerOn(*r)) r->A()->toggleMixer(); };
         return p;
       }
+      if (pair(R).size() < 2) { Runner* r = &R; return addTrackPlace(R, false, "First add another track", [r] { needTwo(*r); }); }
       for (int t : pair(R)) if (const SkRect r = headPlace(R, t, -1).r; !r.isEmpty()) { if (p.r.isEmpty()) p.r = r; else p.r.join(r); p.ghost.push_back(r); }
       const auto L = pair(R);
       if (L.size() == 2 && R.A()->trackSel.count(T(R, L[0]).id) && R.A()->trackSel.count(T(R, L[1]).id)) return keysPlace(R, p.r, {"track.group"});

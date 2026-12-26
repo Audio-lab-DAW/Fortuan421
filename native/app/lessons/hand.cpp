@@ -13,7 +13,21 @@ namespace fn::lessons {
 Place Runner::place() {
   if (!S() || !A()) return {};
   const Work* w = work();
-  return w && w->place ? w->place(*this) : Place{};
+  Place p = w && w->place ? w->place(*this) : Place{};
+  ui::PianoRoll* P = A()->pianoRoll();
+  if (p.r.isEmpty() || p.inNotes || ok || !p.around.isEmpty() || !P->isOpen()) return p;
+  // the note editor may lie over it
+  const ui::View* v = app.ui().viewUnder({p.r.centerX(), p.r.centerY()}, guide);
+  while (v && v != P) v = v->parent();
+  if (!v) return p;
+  Place q;
+  auto shut = [](ui::View* k) { return k->tip.rfind("Close the note editor", 0) == 0; };
+  q.r = viewRect(*this, findView(app.ui().root(), shut));
+  if (q.r.isEmpty()) for (ui::View* l : app.ui().layers()) if (q.r.isEmpty()) q.r = viewRect(*this, findView(l, shut));
+  q.first = "First close the note editor: it lies over the place";
+  q.inNotes = true;
+  q.go = [this] { A()->pianoRoll()->close(); };
+  return q.r.isEmpty() ? p : q;
 }
 
 Runner::Look Runner::look() const {

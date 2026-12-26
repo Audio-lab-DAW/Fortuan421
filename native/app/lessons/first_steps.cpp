@@ -58,7 +58,7 @@ Place loopPlace(Runner& R, bool drop) {
   Runner::Span r;
   if (R.span(drop, r) && R.loops(r)) return barPlace(R, "transport.play");
   if (R.named(drop, r))
-    if (Place p = lanePlace(R, r.a, r.b, 0); !p.r.isEmpty()) return menuPlace(R, p, {"Loop this section"});
+    if (Place p = lanePlace(R, r.a, r.b, 0); !p.r.isEmpty()) return p;  // a click on a section loops it
   if (!R.span(drop, r)) { r = R.here(); r.b = std::max(r.b, r.a + 4); }
   Place p = lanePlace(R, r.a, r.b, 2);
   p.first = std::string("No ") + (drop ? "Drop" : "Build") + " section here: drag over these bars in the ruler";
@@ -75,6 +75,7 @@ Place soloPlace(Runner& R) {
 Place volPlace(Runner& R, bool bass) {
   const int t = R.trk(bass ? "bass" : "kick");
   if (t < 0) return noTrack(R, bass);
+  if (!R.soundsIn(t, {0, 1e9, ""})) return needNotes(R, t, "First give it some notes to play. Do it for me adds them");
   Place p = knobPlace(R, "t:" + R.S()->tracks[(size_t)t].id + ":vol", -1, -1, -1);
   const double want = bass ? R.db(R.trk("kick")) - 3 : R.db(t) + (R.peak() > -89 ? std::clamp(-6 - R.peak(), -18.0, 18.0) : 0), now = R.db(t);
   const float d = (float)std::clamp((want - now) * 3, -60.0, 60.0);
@@ -112,7 +113,7 @@ void addFirstWorks(std::map<std::string, Work>& W) {
         const int b = R.trk("bass");
         if (b < 0) return noTrack(R, true);
         const song::Clip* c = R.stepClip();
-        if (!c) return headPlace(R, b, -1);
+        if (!c) return needNotes(R, b, "First make a clip: double-click the green place");
         // the notes on the kick first: they lie where the new ones begin
         ui::PianoRoll* P = R.A()->pianoRoll();
         Notes keep, on;
