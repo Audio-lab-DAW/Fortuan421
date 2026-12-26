@@ -729,7 +729,7 @@ Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo
   others are in its menu. A row that would lie under the Map's tab begins right of it, or stands lower (`rowsClearOfTab`).
 - **The song** (`ArrOverview`, map_song.cpp, map_box.cpp): from top to bottom (`Geo`) the switches with what comes next ("Drop in 8
   bars", made anew once a bar), the parts' names (click: show the part, double-click: play it), the clips, the loudness from the Master's
-  map, and the automation in its own strip when the song has some. The view is a thin frame with a line at its foot. Small arrows
+  map, and the automation in its own strip when the song has some. The view is a hairline frame (below). Small arrows
   mark the last three places worked on (`editedAt`; not kept with the song), red marks where the master was too loud, the loop has its line and
   the selected track stands out. The clips and the sound are two kept pictures; only the sound is made again while playing, once a second.
 - **Looks.** Wave (map_wave): Double heat, Half heat, Double, Three bands, Left and right, Heat line, Outline. Spectrum: Range (a
@@ -743,6 +743,30 @@ Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo
 - An open drop-down keeps its row, dragging past does not bring one up, and a window that lies over the Map keeps them away.
   `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
 - Test: `fortuan_native_map_test` (`--sound FILE` shows a recording in place of the made-up tone; song/sim_hooks.h).
+
+### The view box (Ilja, 26 Dec 2026)
+
+- The box in the song's picture shows what the arrangement shows (`ArrOverview`, map_box.cpp). All four sides are the same hairline on whole
+  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is a little darker.
+- Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
+  `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
+- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
+- The minutes' numbers are drawn over it, each on a small ground (`kNumberGround`, map_song.cpp), so no line goes through a number.
+- The playhead leaves the box's upper and lower line whole (a gap of `kPlayGap`), and on one of its sides it takes the accent colour.
+
+### Where two grab zones meet
+
+The rule for two things that can be dragged and lie over each other; here the box's right side and the line between the pictures, and
+the box's side and the playhead. It can be used anywhere in the app:
+
+1. Where only one of the two is, it has its whole zone (above and below the box: the other one).
+2. Where both are, they share the room at one border between them; a tie goes to the box's side.
+3. What has the pointer keeps it until the pointer is 2 points past the border (`kHoldOn`), so nothing flickers.
+4. Only one lights up; the pointer's shape and the hint line say the same, and a press takes what is lit.
+5. Alt (Option) takes the other one, and the hint says so only there.
+
+`ArrOverview` decides (`beside`, `pick`, `splitTakes`). `MapSplit` lies over the picture and asks it in `hitSelf`; where that says no, the
+press goes through to the picture. The line keeps at least its outer 4 points. Checks: `fortuan_native_map_test --only box`.
 
 ## Notes true to their place
 
