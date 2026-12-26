@@ -15,7 +15,7 @@ the look of seven other programs as colours, a code to share, five extras).
 | Accent | 0 to 360 | the hue of values and lit buttons |
 
 Each bar runs smoothly, in steps the eye sees as even, and its handle is a light frame with the picked colour inside.
-Contrast shows two halves, one grey at the left and white on black at the right. A small mark under Brightness shows where
+Contrast shows a line on its ground, one grey at the left and black on white at the right. A small mark under Brightness shows where
 the theme turns light, one under Warmth its middle.
 
 The theme code is those numbers in a row: `FT-22.50.0.100.262` is Dark. A sixth number is there for a ground the sliders
