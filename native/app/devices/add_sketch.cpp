@@ -211,8 +211,7 @@ void dressTracks(const fm::Value& tracks, const std::function<void(size_t, fm::V
       const std::string inst = instrumentOf(t);
       if (inst.empty() || inst == k.get("f").str()) continue;
     }
-    const Sounds what = soundsOf(t);  // an empty track without a telling name: it waits
-    if (std::any_of(what.begin(), what.end(), [](float v) { return v > 0; })) bare.push_back(i);
+    bare.push_back(i);
   }
   if (bare.empty()) return;
   // the whole song: which sounds it is made of, which drawings are taken, which group it has most of
@@ -228,18 +227,18 @@ void dressTracks(const fm::Value& tracks, const std::function<void(size_t, fm::V
   }
   float sum = 0;
   for (float v : song) sum += v;
-  if (sum <= 0) return;
-  for (float& v : song) v /= sum;
+  if (sum > 0) for (float& v : song) v /= sum;
   for (size_t i : bare) {
     const fm::Value t = tracks.at(i);
     const Sounds s = soundsOf(t);
+    const bool open = std::all_of(s.begin(), s.end(), [](float v) { return v <= 0; });  // an empty track, "Audio 7": any of them, the song decides
     char world = 0;
     for (auto& [g, n] : worlds) if (n > 1 && (!world || n > worlds[world])) world = g;
     std::vector<std::pair<const Sketch*, float>> fit;
     float best = 0;
     int least = 1 << 20;
     for (auto& k : allSketches())
-      if (const float m = hiddenSketches.count(k.id) ? 0 : match(k, s); m > 0) fit.push_back({&k, m}), best = std::max(best, m);
+      if (const float m = hiddenSketches.count(k.id) ? 0 : open ? 1 : match(k, s); m > 0) fit.push_back({&k, m}), best = std::max(best, m);
     std::erase_if(fit, [&](auto& f) { return f.second < best * 0.2f; });
     for (auto& f : fit) least = std::min(least, used[f.first->id]);
     std::erase_if(fit, [&](auto& f) { return used[f.first->id] > least; });
