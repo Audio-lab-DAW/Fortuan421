@@ -152,7 +152,9 @@ int main(int argc, char** argv) {
         const auto& h = hs[i];
         const Value before = inst();
         const float x = r.left() + h.x, y = r.top() + h.y;
-        const float dx = h.x > r.width() / 2 ? -14.f : 14.f, dy0 = h.y > r.height() / 2 ? -14.f : 14.f;
+        const dev::ParamDef* bar = h.look == dev::PicHandle::Thumb && h.keys.size() == 1 ? d.param(h.keys[0]) : nullptr;  // a slider: away from the end it stands at
+        const bool left = bar ? bar->toNorm(p->state().get(d, bar->k)) > 0.5 : h.x > r.width() / 2;
+        const float dx = left ? -14.f : 14.f, dy0 = h.y > r.height() / 2 ? -14.f : 14.f;
         const dev::ParamDef* q0 = h.look == dev::PicHandle::Box && h.keys.size() == 1 ? d.param(h.keys[0]) : nullptr;
         const float dy = !q0 ? dy0 : q0->toNorm(p->state().get(d, q0->k)) > 0.5 ? 14.f : -14.f;  // away from the end it stands at
         app->pointer({PointerEvent::Move, x, y});
@@ -654,8 +656,18 @@ int main(int argc, char** argv) {
         const float k = loud();
         check(k > 0.001f, n + "and is heard (" + std::to_string(k) + ")");
         if (groups) {
+          const int g1 = groupNow();
           tap(Key::Right);
-          check(now() == p1 && wheel()->highlighted() != p1, n + "Right changes the group and loads nothing");
+          check(groupNow() == (g1 + 1) % gn && now() == all[(size_t)groupNow()].at[0] && now() == wheel()->highlighted(), n + "Right goes to the next group and plays its first preset");
+          tap(Key::Left);
+          check(groupNow() == g1 && now() == all[(size_t)g1].at[0], n + "Left goes back and plays there");
+          {  // held down: only the group it rests on is loaded
+            const int g2 = now();
+            for (int i = 0; i < 2; ++i) key(Key::Right, true);
+            check(now() == g2 || gn == 2, n + "a held Right turns the groups first");
+            settle(0.3);
+            check(now() == wheel()->highlighted(), n + "and loads where it rests");
+          }
           png("wheel-" + id + "-group.png");
         }
         tap(Key::Up);
@@ -863,6 +875,18 @@ int main(int argc, char** argv) {
           settle(0.4);
         }
         if (dev::pickerSettings) {
+          {  // the gear: very faint, there when the pointer is near, plain under it (Ilja, 26 Dec 2026)
+            const SkPoint g = spot(dev::PresetWheel::Gear), tabAt = spot(dev::PresetWheel::Tab, 0);
+            auto to = [&](SkPoint q) { app->pointer({PointerEvent::Move, q.x(), q.y()}); settle(0.4); return wheel()->gear(); };
+            const float away = to(tabAt);
+            png("wheel-gear-away.png");
+            const float close = to({g.x() - 30, g.y()});
+            png("wheel-gear-near.png");
+            const float over = to(g);
+            png("wheel-gear-over.png");
+            check(away < 0.2f && close > away + 0.2f && close < 0.7f && over == 1, n + "the gear is very faint, comes out near the pointer and is plain under it (" + std::to_string(away) + " " + std::to_string(close) + " " + std::to_string(over) + ")");
+            check(to(tabAt) == away, n + "and fades again");
+          }
           click(spot(dev::PresetWheel::Gear));
           settle(0.4);
           check(!wheel() && app->ui().topLayer(), n + "the gear closes it and opens its settings");

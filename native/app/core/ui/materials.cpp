@@ -12,6 +12,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkShader.h"
 #include "include/core/SkSurface.h"
@@ -738,7 +739,8 @@ void MeterView::take(double t) {
       return at > t ? at : hz <= 60 && w ? w->nextBeat() : t + 1e-4;
     };
     if (!MixerRate::due(w, t, fLast)) {
-      if (!fWaking) { fWaking = true; wakeAt(later(fLast)); }
+      fWaking = true;
+      wakeAt(later(fLast));
       return;
     }
     per = 1 / std::clamp(t - fLast, 1 / 1000.0, hz > 0 ? 2 / hz : 1 / 30.0);
@@ -746,13 +748,15 @@ void MeterView::take(double t) {
     next = later(t);
   } else {
     if (w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
-      if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
+      fWaking = true;
+      wakeAt(w->nextBeat());
       return;
     }
     const double slot = std::floor(t * rate);
     next = (slot + 1) / rate + 1e-6;
     if (slot == fLast) {
-      if (!fWaking) { fWaking = true; wakeAt(next); }
+      fWaking = true;
+      wakeAt(next);
       return;
     }
     fLast = slot;
@@ -760,6 +764,7 @@ void MeterView::take(double t) {
   }
   fHasPend = false;
   bool changed = false, falling = false;
+  double again = -1;  // no new level needed, but something still moves later: when
   for (int ch = 0; ch < 2; ++ch) {
     float s = fPend[ch];
     if (fall > 0 && s < fShown[ch] && fKind != Scope) {  // falls back slowly, also after the last level came
@@ -768,8 +773,10 @@ void MeterView::take(double t) {
     }
     float pk = fPeak[ch];
     if (s >= pk) { pk = s; fPeakT[ch] = t; }
-    else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / per));
+    else if (t - fPeakT[ch] > kPeakHold) pk = std::max(s, pk - float(1.5 / per));
     if (fKind == Reduction || fKind == Sign || fKind == Cut) pk = s;  // no peak line
+    // the line comes down by itself: when the sound stops no more levels come, and it used to stay there for good
+    if (pk > s) again = again < 0 ? fPeakT[ch] + kPeakHold : std::min(again, fPeakT[ch] + kPeakHold);
     if (s != fShown[ch] || pk != fPeak[ch]) changed = true;
     fShown[ch] = s;
     fPeak[ch] = pk;
@@ -804,7 +811,8 @@ void MeterView::take(double t) {
       else falling = true;
     }
   }
-  if (falling) { fHasPend = true; if (!fWaking) { fWaking = true; wakeAt(next); } }
+  // (wakeAt keeps the earlier of two times, so a level that comes while a line stands is not kept waiting)
+  if (falling || again >= 0) { fHasPend = true; fWaking = true; wakeAt(falling ? next : std::max(next, again + 1e-3)); }
   if (changed) invalidate();
 }
 
@@ -825,6 +833,16 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
   } else if (fBar <= 0 && !bare) {  // a fader design draws its own wells around its groove
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.55f)));
   }
+  if (const float pk = std::max(fPeak[0], fPeak[1]); arrow && holdPeaks && pk > 0.01f) {
+    // its middle on a whole pixel, so both slopes are the same at every place
+    const float k = pixelScale(), y = std::round((b.bottom() - pk * b.height()) * k) / k, x1 = b.left() - kArrowGap;
+    SkPathBuilder p;
+    p.moveTo(x1, y);
+    p.lineTo(x1 - kArrowW, y - kArrowH / 2);
+    p.lineTo(x1 - kArrowW, y + kArrowH / 2);
+    p.close();
+    c->drawPath(p.detach(), solid(withAlpha(x.th.ink, 0.85f)));
+  }
   if (Window* w = window()) w->materials().meters.submit(this, c);
 }
 
@@ -837,7 +855,8 @@ void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
   invalidate();
 }
 
-void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs, std::vector<SkColor>& top, std::vector<SkColor>& bot) const {
+void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs, std::vector<SkColor>& top, std::vector<SkColor>& bot,
+                       std::vector<size_t>* lines) const {
   const float left = b.left() + fLead, H = b.height();
   const float bw = std::min(fBar > 0 ? fBar : (b.right() - left - 1) / 2, (b.right() - left) / 2), gap = b.right() - left - 2 * bw;
   const float zero = fZero;  // 0 dB: what stands above it is drawn white
@@ -872,6 +891,7 @@ void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs
     put(x0, x1, zero, av, over);
     if (holdPeaks && fPeak[ch] > 0.01f) {
       const float y = yAt(fPeak[ch]);
+      if (lines) lines->push_back(rs.size());
       rs.push_back(SkRect::MakeLTRB(x0, y, x1, std::min(b.bottom(), y + 1.5f)));
       top.push_back(fPeak[ch] > zero + 0.004f ? th.meter[3] : withAlpha(over, 0.85f));  // red once it went over 0 dB
       bot.push_back(top.back());
@@ -881,7 +901,7 @@ void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs
 }
 
 void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkColor>& top,
-                      std::vector<SkColor>& bot) const {
+                      std::vector<SkColor>& bot, std::vector<size_t>* lines) const {
   const SkRect b = bounds();
   if (fKind == Scope) {
     const float s = std::min(b.width(), b.height()) / 2 - 2, sx = fillBox ? b.width() / 2 - 2 : s, sy = fillBox ? b.height() / 2 - 2 : s, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
@@ -939,14 +959,14 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
   if (across && fTint == Column) {  // drawn standing, then laid down
     const size_t n = rs.size();
     const SkRect stand = SkRect::MakeXYWH(0, 0, b.height(), b.width());
-    column(th, stand, rs, top, bot);
+    column(th, stand, rs, top, bot, lines);
     for (size_t i = n; i < rs.size(); ++i) {
       const SkRect q = rs[i];
       rs[i] = SkRect::MakeLTRB(b.left() + stand.bottom() - q.bottom(), b.top() + q.left(), b.left() + stand.bottom() - q.top(), b.top() + q.right());
     }
     return;
   }
-  if (fTint == Column) { column(th, b, rs, top, bot); return; }
+  if (fTint == Column) { column(th, b, rs, top, bot, lines); return; }
   const SkColor g0 = th.meter[0], g1 = th.meter[1], y1 = th.meter[2], r1 = th.meter[3];
   const int chs = fKind == StereoBar ? 2 : 1;
   const float bw = fBar > 0 && chs == 2 ? std::min(fBar, b.width() / 2) : (b.width() - (chs == 2 ? 1 : 0)) / chs;
@@ -986,12 +1006,19 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       top.push_back(cz);
       bot.push_back(s.ca);
     }
-    if (holdPeaks && fPeak[ch] > 0.01f) {
+    if (holdPeaks && !arrow && fPeak[ch] > 0.01f) {
       float y = yAt(fPeak[ch]);
+      if (lines) lines->push_back(rs.size());
       SkColor pc = fPeak[ch] > 0.98f ? r1 : withAlpha(th.ink, 0.85f);
       rs.push_back(SkRect::MakeLTRB(x0, y, x1, std::min(b.bottom(), y + 1.25f)));
       top.push_back(pc);
       bot.push_back(pc);
+    }
+    if (fOver) {
+      if (lines) lines->push_back(rs.size());
+      rs.push_back(SkRect::MakeLTRB(ch ? x0 - gap : x0, b.top(), x1, b.top() + kOverH));  // over the gap too: one mark
+      top.push_back(r1);
+      bot.push_back(r1);
     }
   }
 }
@@ -1007,13 +1034,22 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
   int quads = 0;
   for (const Item& it : fQ) {
     rs.clear(); top.clear(); bot.clear();
-    it.m->quads(th, rs, top, bot);
+    fLines.clear();
+    it.m->quads(th, rs, top, bot, &fLines);
+    const bool even = it.m->evenSides();
     const SkMatrix m = it.mat.asM33();
     const SkRect clip = SkRect::Make(it.clip);
-    for (size_t i = 0; i < rs.size(); ++i) {
+    for (size_t i = 0, ln = 0; i < rs.size(); ++i) {
       SkRect d = m.mapRect(rs[i]);
+      const float dw = d.width(), dh = d.height();
       // whole device pixels: crisp bars without antialiasing
       d = SkRect::MakeLTRB(std::round(d.left()), std::round(d.top()), std::round(d.right()), std::round(d.bottom()));
+      // both edges rounded each for itself make equal things one pixel different, depending on where they stand: a line's
+      // thickness and the width of a pair's two bars are rounded as a size
+      const bool line = ln < fLines.size() && fLines[ln] == i;
+      if (line) ++ln;
+      if (it.m->across ? even : line) d.fBottom = d.fTop + std::max(1.f, std::floor(dh + 0.01f));
+      if (it.m->across ? line : even) d.fRight = d.fLeft + std::max(1.f, std::floor(dw + 0.01f));
       if (d.height() < 1 && rs[i].height() > 0) d.fBottom = d.fTop + 1;
       if (d.width() < 1) d.fRight = d.fLeft + 1;
       SkRect k = d;

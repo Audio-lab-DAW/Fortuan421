@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "clipfx/model.h"
+#include "devices/add_sketch.h"
 #include "song/song.h"
 
 namespace fn::clipfx {
@@ -58,6 +59,10 @@ class SongModel : public ClipModel {
     int t, c;
     if (!find(id, t, c)) return "";
     return text(S()->value().get("tracks").at(t).get("color"));
+  }
+  const dev::Sketch* sketch(const std::string& id) const override {
+    int t, c;
+    return find(id, t, c) ? dev::sketchOf(S()->value().get("tracks"), (size_t)t) : nullptr;
   }
   std::vector<std::string> selection() const override { return fH.selection ? fH.selection() : std::vector<std::string>{}; }
   bool setClip(const std::string& id, const KeyEdits& keys, const char* label, bool live) override {

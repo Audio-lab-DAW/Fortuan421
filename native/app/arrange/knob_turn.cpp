@@ -113,6 +113,7 @@ bool ArrangeScreen::stepTurns(double t) {
   }
   if (wrote) {
     fHeaders->invalidate();
+    mixerFadersSync();
     if (!fMixer->hidden()) fMixer->valuesChanged();
     if (onSongChanged) onSongChanged();  // the devices dock's dials
   }
