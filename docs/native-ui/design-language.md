@@ -419,11 +419,23 @@ everything can be moved. The first of a list is the one in the table above; the 
 ## The Browser (step 4, the flat theme)
 
 - **`ui::FaceButton`** (core/ui/face_button.h) is a button that says what kind of control it is, and draws that kind in
-  the flat theme; in every other theme it is the plain button. `Tab`: no face, a 2-point accent line under the open one.
+  the flat theme; in every other theme it is the plain button. `Tab`: no face, the open one stands in a box.
   `Choice` inside a `ChoiceBox`: one of a few, solid accent in a sunk row. `Tick`: a tick box. `Drop`: a face with an
   arrow, opens a menu. `Main`: the one thing to do, solid accent. `Key`: an ordinary button.
-- **Lists.** `drawBrowseRow` is a chosen row (accent tint, one accent line), `drawBrowsePlace` a chosen place in a side
-  list (solid accent). The Files and the Samples tab use the same two.
+- **Parts** (Ilja's picks on a page of drawings, 26 Dec 2026: `PA5 HD2 GR1 RW1 TR2 SE3 TB3 SR1 PV1 DN1 IC1 CL1 PT2 CT3 HV2`;
+  `devices/browse_part.*`). Every tab, in the panel and in the window, is made of parts that run from edge to edge:
+  - `PartHead`: a part's heading, bold, 26 high, on a band in the theme's `strip`, with an arrow that is always there. A click folds
+    the part. `ListHead` is the same with the names of a List's columns beside the arrow. The tabs and the search row have no band.
+  - `drawGroupHead`: a group inside a list, 22 high: arrow, its dot, a bold name; no band.
+  - `drawCount`: a number in a badge, beside headings and folders and at the right end of a filter's row.
+  - `PathLine`: where you are, 24 high, between the heading and the rows; a click on a step goes back to it.
+  - `BrowsePart`: a faint outline round the part under the pointer. It comes and goes with `hoverWithin`; only its four edges are drawn again.
+  - Between two parts one thin line, 7 points to take it by, blue under the pointer.
+- **Lists.** A row is 21 high (`kBrowseRow`), without lines or stripes. `drawBrowseRow` and `drawBrowsePlace`: the chosen one is solid
+  in the accent from edge to edge; its writing is `browseInk`, what is less important `browseQuiet`. A card (`drawBrowseCard`,
+  Pictures and Gallery) keeps a tint of the accent inside one accent line, so its picture shows. Trees have faint lines.
+- **The folder** (Ilja, 26 Dec 2026: "So only this part solid, not the flap behind it"): the Files tab's sign, `tab.files`, is every
+  folder in the Browser. Its front is filled, the flap behind it only drawn round. No other tab has a solid sign.
 - **Colour tags** are boxes with one line in their own colour, filled while open; Favourites and a tag show their colour
   as the line under the tabs.
 - More in devices.md, "Browser drawer". The tests run in both looks: `--theme flat` and `--theme orbit`.

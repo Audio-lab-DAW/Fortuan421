@@ -326,11 +326,15 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
     sizes for Pictures, the preview. A page's own switch is hidden there; `offerViews` asks it which views it has.
   - The panel keeps a view of its own, apart from the window's (`fNarrow`, `fWide`; both in pref `browser.look`, the panel's after a `|`).
   - All five views fit. List drops its last columns. Columns shows one column (two from 440 points on, `ColumnsView::setSlim`): a click
-    goes in, the line on top goes back; a click on a device tries it as everywhere, and its arrow goes in.
+    goes in, the line on top says where you are and goes back; a click on a device tries it as everywhere, and its arrow goes in.
     The Gallery has its words under the picture. The preview stands under the list (`PreviewPane::Under`), put away at first.
   - A window narrower than 720 points has the same: one button for the views, no filters, the preview under the list (`tight()`).
 - The tabs' pictures are their own (`tab.*` in `core/ui/menu_icons.cpp`, Ilja's picks of 26 Dec 2026): a shape filled softly
-  under its lines, the open folder of Files alone filled solid, and Splice's own mark, whose shape stays as it is.
+  under its lines, the open folder of Files with a solid front, and Splice's own mark, whose shape stays as it is.
+- The look of its parts (bands, bold headings that fold, badges, path, solid chosen row, 21-point rows, outline under the pointer):
+  design-language.md, "The Browser", and `devices/browse_part.*`. On the device tabs one part holds the list in every view
+  (`listPart`, `partHead`, `pathLine`); a group or a device chosen alone shows as `Effects > Space`, a click on the first step
+  shows all. In the overview a group's arrow folds it, its name shows it alone. Folded parts open with another tab or a search.
 - Out of the Browser onto a track of the song or a channel of the Mixer (`dragNew`, `trackAt`): an effect goes to the end of that
   track, a note effect after the last note effect, an instrument takes the place of the track's. The track shows afterwards.
 - Quick add (`quick_add.h`): a small search at the pointer. From "+ Add effect", a "+" between devices, a double-click on the free
@@ -397,7 +401,7 @@ DAWs ... and also like a real like the Apple Finder." Which views, their names a
   - Columns (`browser_columns.*`): a group, its devices, a device's presets (more than twelve: by their sound first), side by side.
   - Pictures: cards, 80 to 224 points wide (the slider; in the panel's menu Small, Medium, Large).
   - Gallery: one thing large, the others in a strip that runs sideways.
-- The preview (`browser_preview.*`): a large picture, what it is, maker, how many presets, tags, star, Listen and Add. On in List and
+- The preview (`browser_preview.*`): under a heading that folds it, a large picture, what it is, maker, how many presets, tags, star, Listen and Add. On in List and
   Columns until it is put away; every view remembers its own (`BrowseLook::panes`). In the Gallery it is the large part.
 - Headings fold on a click, Alt+click folds or opens all of them (Overview of the lists, List, Pictures).
 - Instruments and Effects draw a `DeviceCard` each only in Overview and Pictures (`cardsMode`); every other view, and every other
@@ -422,6 +426,7 @@ Ilja: "it should be actually a folder picker where you pick the folder and then 
 - After + Folder the filters are off, the new folder stands open at the top of the view (`SampleBrowser::showFolder`; also for
   `smp.addFolder`, which opens the tab, and for "Add it to my samples" of the Files tab, `SamplesFeature::onFolder`). When there is only one folder it stands open.
 - A search, a filter, a kind or Find similar shows the flat list of what fits, as before; without one the tree is back as it was.
+- In the Browser it is one part: the heading Samples with how many there are, the path of what is chosen (`FolderTree::where`), the tree.
 - The Sample browser window (`smp.panel`) has the same tree in place of its column of folder names.
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
@@ -441,10 +446,11 @@ drag them into the song that is open.
   arrow or a double-click; a song's rows are its tracks, a group's tracks under the group. The tree paints only the rows
   in view; song pictures are asked for when a song row is first drawn.
 - Two parts (Ilja, 26 Dec 2026: "You should be able to collapse the part below where it says name or resize it"): the places, and
-  what is in the open one. The line between them (`SplitGrip`) is dragged, a double-click gives the usual back; also in the wide
-  form, where the places stand at the left. Beside the song each part has a heading with an arrow (`FoldHead`): Places, and Name in front
-  of the column names. A folded part is only its heading, the other one gets the room; folding one opens the other. Choosing a
-  place, a search and a new folder open the list again. When the panel gets low the places give way first (52 points at least), the
+  what is in the open one. The line between them (`SplitGrip`) is dragged, a double-click gives the usual back; also in the
+  window, where the places stand at the left. Each part has a heading with an arrow (`PartHead`): Places, and Name in front
+  of the column names; under Name the path (`PathLine`), each folder a way back. The groups of the places fold too. A folder's badge
+  says how much is in it once it was read. A folded part is only its heading, the other one gets the room; folding one opens the other. Choosing a
+  place, a search and a new folder open the list again. When the panel gets low the places give way first (78 points at least), the
   size the user made is kept.
 - One click on a sound plays it (the Browser's Listen on click, pref `browser.listen`; 421Thalamus's preview voice, at
   most 60 s). A double-click adds it at the playhead on the selected track. A double-click on a track adds it under the
@@ -461,8 +467,8 @@ drag them into the song that is open.
   (`Song::writeAudio(dir, err, want)`), sends go to the return of the same name here, a sidechain to the track of the same
   name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
   when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
-- Kept: pref `browser.files` (the pinned folders, the place last shown, the places' height `tall` and width `wide`, and `fold`: 1 the
-  places, 2 the list).
+- Kept: pref `browser.files` (the pinned folders, the place last shown, the places' height `tall` and width `wide`, `fold`: 1 the
+  places, 2 the list, and `shut`: a bit for each folded group of places).
 - Search in the browser (Cmd/Ctrl+F) types into the search box in view: `BrowserDrawer::searchField()` asks the Files or
   the Samples page for its own (`filesSearch`, `samplesSearch`), the Browser's box is hidden there. A songs folder that
   is written in two ways (a link, `/tmp` and `/private/tmp` on a Mac) stands once in the places (`weakly_canonical`).
