@@ -515,6 +515,10 @@ class LinuxWindow : public fn::Host {
     fn::writePlace(settingsDir(), fn::placeText(place, d));
   }
   void minimize() override { SDL_MinimizeWindow(win); }
+  void toFront() override {
+    if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(win);
+    SDL_RaiseWindow(win);
+  }
   void quit() override { fn::platform::onMain([this] { if (core && core->closeAsked()) quitting = true; }); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
   std::string libraryDir() override {
@@ -679,7 +683,14 @@ class LinuxWindow : public fn::Host {
       if (!e.down && pressed != fn::WindowPart::None) { topRelease(x, y); return; }
     }
     const int b = e.button == SDL_BUTTON_LEFT ? 0 : e.button == SDL_BUTTON_RIGHT ? 1 : e.button == SDL_BUTTON_MIDDLE ? 2 : e.button - 1;
-    core->pointer({e.down ? fn::PointerEvent::Down : fn::PointerEvent::Up, x, y, b, std::max(1, (int)e.clicks), mods()});
+    fn::PointerEvent p{e.down ? fn::PointerEvent::Down : fn::PointerEvent::Up, x, y, b, std::max(1, (int)e.clicks), mods()};
+    if (e.down) {
+      const SDL_MouseButtonFlags f = SDL_GetMouseState(nullptr, nullptr);
+      p.held = 1 << b;
+      for (const auto& [mask, at] : {std::pair{SDL_BUTTON_LMASK, 0}, {SDL_BUTTON_RMASK, 1}, {SDL_BUTTON_MMASK, 2}, {SDL_BUTTON_X1MASK, 3}, {SDL_BUTTON_X2MASK, 4}})
+        if (f & mask) p.held |= 1 << at;
+    }
+    core->pointer(p);
   }
   void moved(const SDL_MouseMotionEvent& e) {
     const float x = toPoints(e.x), y = toPoints(e.y);
@@ -758,6 +769,7 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_WINDOW_FOCUS_LOST:
         altAlone = false;
         core->modifiers(0);
+        core->keysLost();
         if (!plugInHasKeys()) core->appShown(false);
         break;
       case SDL_EVENT_WINDOW_MOUSE_LEAVE:
