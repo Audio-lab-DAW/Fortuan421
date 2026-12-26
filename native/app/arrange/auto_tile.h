@@ -15,7 +15,7 @@ namespace fn::ui {
 
 class AutoTile : public View {
  public:
-  static constexpr float kW = 86, kH = 66, kSmall = 58, kLow = 53;  // kLow: under a group's name (setLow)
+  static constexpr float kW = 86, kSmall = 58, kPic = 44, kFoot = 36;  // the picture's height (setPic), what stands under it
   struct Way {                       // from the hand to the value
     double lo = 0, hi = 1, rest = 0;
     double power = 1;                // over 1: finer near the rest
@@ -38,8 +38,8 @@ class AutoTile : public View {
   Look look = Auto;
   bool turned = false;                                // the dial the other way round: to the right the value goes down
   Look shown() const { return look != Auto ? look : fWay.steps.empty() && fWay.rest > fWay.lo && fWay.rest < fWay.hi ? Turn : Bar; }
-  SkRect control() const;
-  void setLow() { fUp = kH - kLow; height(kLow); }     // a lower picture, so that a name fits over it in the same height                             // the handle's track, the dial or the bar, in its own points
+  void setPic(float h) { fPic = h; height(h + kFoot); refresh(); }  // a low window has less room for it, or none (0)
+  SkRect control() const;                             // the handle's track, the dial or the bar, in its own points
 
   // a span: two values, dragged up and down in the picture (the top, the bottom, or both by the middle)
   double* low = nullptr;                              // then `value` is the top one
@@ -63,7 +63,7 @@ class AutoTile : public View {
   bool key(const KeyEvent& e) override;
 
  private:
-  SkRect well() const { return SkRect::MakeWH(bounds().width(), low ? 40 : fClick ? 34 : 26 - fUp); }
+  SkRect well() const { return SkRect::MakeWH(bounds().width(), low ? std::max(20.f, fPic + 14) : fPic); }
   bool two() const { return fWay.steps.empty() && fWay.rest > fWay.lo && fWay.rest < fWay.hi; }
   float where() const;                                // 0..1 along the control, from its left or lowest end
   int spanPart(float y) const;                        // 1 the top, 2 the bottom, 3 both
@@ -77,13 +77,13 @@ class AutoTile : public View {
   std::function<void()> fClick;
   SkRect number() const;
   void type();                                        // a click on its value
+  float fPic = kPic;
   bool fHeld = false, fMoved = false, fOnNumber = false;
   double fP = 0, fHi0 = 0, fLo0 = 0;                  // the place of the hand, which goes on where the value holds
   int fPart = 0;
   SkPoint fAt{0, 0};
   std::vector<float> fWas, fNow;
   bool fDrawn = false;
-  float fUp = 0;                                      // how much lower its picture is
 };
 
 }  // namespace fn::ui
