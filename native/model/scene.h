@@ -132,6 +132,8 @@ inline bool songNotesFx(std::string_view t) {
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // the two-part synth
+        "meldo",
     };
     for (auto k : T) if (t == k) return true;
     return false;
@@ -435,6 +437,9 @@ public:
         if (lead) *lead = sh;
         return out;
     }
+
+    // the same notes for a modulator that goes in key (engine/core/mod_graph.h InKey): the song's key, or the chords of the chord lane
+    Value knobNotes(bool chords) const { return songNotes(chords ? objWith(emptyObj(), key("src"), Value::str("chords")) : emptyObj()); }
 
 private:
     const Value* track(const std::string& id) const { auto it = byId_.find(id); return it == byId_.end() ? nullptr : &it->second; }
@@ -880,7 +885,11 @@ private:
         }
         return track.empty() ? p : objWith(p, key("tn"), Value::str(track));
     }
-    Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
+    Value instOf(const Value& I) const {
+        const Value o = instOwn(I);
+        return truthy(I.get("gkey")) && !songNotesFx(I.get("preset").str()) ? songNotes(o) : o;   // its Glide lands on the song's notes (inst::KeyGlide)
+    }
+    Value instOwn(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());
         if (preset == "grid") return gridInst(I);
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);

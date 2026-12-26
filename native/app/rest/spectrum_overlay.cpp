@@ -1,4 +1,5 @@
 #include "rest/spectrum_overlay.h"
+#include "core/ui/materials.h"
 
 #include <algorithm>
 #include <chrono>
@@ -173,6 +174,10 @@ void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
   std::vector<float> w;
   for (auto& s : src) { const std::string n = nameOf(s); w.push_back(utf8::width(f, n)); }
   fNameW = w;
+  ui::Lit lit(this, c, x);
+  if (hold) lit.lamp(part(Peak), x.th.accent);
+  if (pinned) lit.lamp(part(Pin), x.th.accent);
+  lit.ready();
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(b, ui::winCorner(12), ui::winCorner(12)), true);
   c->drawRect(b, fillOf(x.th.flat ? ui::withAlpha(x.th.well, 0.72f) : 0x8c0a0b10));
@@ -227,6 +232,7 @@ void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
     const SkRect r = part(p);
     if (r.isEmpty()) return r;
     if (on) c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5)), fillOf(ui::accentBody(ui::withAlpha(x.th.accent, 0.35f))));
+    if (on) lit.edge(r, ui::ctlCorner(5), true);
     return r;
   };
   SkPaint ln = fillOf(0xffdfe2ec);

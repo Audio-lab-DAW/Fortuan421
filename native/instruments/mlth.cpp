@@ -61,7 +61,7 @@ struct Rng {
 };
 
 struct Voice {
-    bool on, held; int note; long long born; double vel, amp, fGo, fNow; int fade, fadeN;
+    bool on, held; int note; long long born; double vel, amp, fGo, fNow; KeyPath kp; int fade, fadeN;
     int iW, iK; double iNorm, iD; int nSt; double nEnv; long nDl; double nLp, ph;
     bool bOn[kB]; double c1[kB], c2[kB], cth[kB], sn[kB], gin[kB], gl[kB], gr[kB], y1[kB], y2[kB];
     bool lOn[kL]; double buf[kL * kLine]; int wp; double dr[kL], d0[kL], gL[kL], gM[kL], gH[kL], sl[kL], sh[kL], apx[kL * 4], apy[kL * 4], pl[kL], pr[kL], zs[kL];
@@ -288,11 +288,13 @@ private:
         update();
         pm_ = pitchMod(sr_ / kBlk);   // the pitch wheel and vibrato (the web engine has none: 1)
         const bool pmc = pm_ != pmU_;
+        const KeyGlide* kg = keyGlide();
         const double gk = glideMs_ > 0 ? 1 - std::exp(-kBlk / (glideMs_ * 1e-3 * sr_ / 3)) : 1;
         for (int i = 0; i < kV; i++) {
             Voice& v = v_[i]; if (!v.on) continue;
             bool rt = pmc;
-            if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
+            if (kg && v.fNow != v.fGo) { kg->goHz(v.kp, v.fNow, v.fGo, gk, keySoft(kBlk / sr_)); rt = true; }
+            else if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
             if (opmod_ > 0) { const double pm = 1 + .03 * opmod_ * std::min(1.0, v.env * 2); if (pm != v.pmf) { v.pmf = pm; if (!rt) lines(v, true, v.held ? 1 : 1 - .97 * rdamp_); } }
             if (rt) design(v, true);
         }

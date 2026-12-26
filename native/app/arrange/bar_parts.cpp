@@ -182,7 +182,7 @@ bool BottomBar::tick(double) {
 void BottomBar::paint(SkCanvas* c, const Ctx&) {
   // sizes change on the next frame, never while drawing
   if (wanted() != folded() || (gapL && leftOff()) || (stretchy && stretchLast && stretchIsLast() != fStretchLast)) animate();
-  if (FloatHolder::behind(this)) return;  // the holder paints the glass
+  if (!glassBody && FloatHolder::behind(this)) return;  // the holder paints the pane
   // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline; in the flat look the
   // same pane the holder paints, the theme's panel grey with one thin line
   const float rad = cardCorner(kRadius);
@@ -195,6 +195,12 @@ void BottomBar::paint(SkCanvas* c, const Ctx&) {
   }
 }
 
+void BottomBar::glassPanes(std::vector<SkRRect>& out) const {
+  const SkRect w = winRect();
+  const float s = winScale(), rad = cardCorner(kRadius) * s;
+  for (const SkRect& r : isles()) out.push_back(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.left() + r.left() * s, w.top() + r.top() * s, r.width() * s, r.height() * s), rad, rad));
+}
+
 bool BottomBar::hitSelf(SkPoint p) const {
   if (!islands) return true;
   for (const SkRect& r : isles()) if (r.contains(p.x(), p.y())) return true;
@@ -205,6 +211,63 @@ bool BottomBar::pointer(const PointerEvent& e, SkPoint) {
   if (e.button != 1 || !onEmptyRight) return false;
   if (e.kind == PointerEvent::Down) onEmptyRight();
   return true;
+}
+
+// ============================================================================================ the keyboard piano
+
+KeysPart::KeysPart(const Icon* window) : WebGroup(false) {
+  padding(0);
+  play = add<KeysButton>(nullptr);
+  play->first = true;
+  play->width(kMain);
+  fRoom = add<View>();
+  fRoom->row();
+  fRoom->width(kSecond + 1);
+  YGNodeRef n = fRoom->node();
+  YGNodeStyleSetPositionType(n, YGPositionTypeAbsolute);  // a point more than the button on the three sides its face reaches over
+  YGNodeStyleSetPosition(n, YGEdgeLeft, kMain);
+  YGNodeStyleSetPosition(n, YGEdgeTop, -1);
+  YGNodeStyleSetPosition(n, YGEdgeBottom, -1);
+  YGNodeStyleSetPadding(n, YGEdgeVertical, 1);
+  win = fRoom->add<WebButton>("", window);
+  win->width(kSecond);
+  win->outset = 1;
+  slideTo(0);
+}
+
+SkRect KeysPart::face() const { return SkRect::MakeLTRB(-1, -1, kMain + (kSecond + 1) * fE, bounds().height() + 1); }
+
+SkRect KeysPart::windowPlace() const {
+  const SkRect r = play->winRect();
+  return plays() ? SkRect::MakeXYWH(r.right(), r.top(), r.width() * kSecond / kMain, r.height()) : r;
+}
+
+void KeysPart::slideTo(float e) {
+  fE = e;
+  fRoom->setHidden(e <= 0);
+  fRoom->clips = e < 1;
+  fRoom->alpha = e;
+  fRoom->scrollOff = {(e - 1) * kSecond, 0};
+  invalidate();
+}
+
+void KeysPart::paint(SkCanvas* c, const Ctx& x) {
+  if (plays() != isOpen()) animate();  // told by nobody: every change of the state paints the bar
+  else fDrawn = true;
+  WebGroup::paint(c, x);
+}
+
+bool KeysPart::tick(double now) {
+  fOut.aim(plays() ? 1.f : 0.f, fDrawn ? kSlide : 0);
+  fDrawn = true;
+  const bool run = fOut.step(now);
+  slideTo(fOut.at(now));
+  return run;
+}
+
+void KeysPart::stilled() {
+  fOut.end();
+  slideTo(fOut.to);
 }
 
 // ============================================================================================ Play and Stop in one
@@ -585,7 +648,8 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr;
   const SkVector rad[4] = {{10, 10}, {10, 10}, {10, 10}, {3, 3}};
   rr.setRectRadii(SkRect::MakeLTRB(0, top, w, bottom), rad);
-  const SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
+  SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
+  if (onFn && onFn()) face = mix(x.th.accent, face, down ? 0.24f : 0.34f);  // its window is open: a press closes it
   c->drawRRect(rr, fillP(face));
   const SkPoint tail[3] = {{2.5f, bottom - 1}, {2.5f, bottom + 5}, {10, bottom - 1}};
   c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));
@@ -760,7 +824,12 @@ void MapHandle::setNear(bool on) {
 }
 
 void MapHandle::paint(SkCanvas* c, const Ctx&) {
-  const SkRect b = bounds();
+  SkAutoCanvasRestore back(c, true);
+  SkRect b = bounds();
+  if (upright(side)) {  // the same tab lying on its side: down is right
+    c->concat(SkMatrix::MakeAll(0, 1, 0, 1, 0, 0, 0, 0, 1));
+    b = SkRect::MakeWH(b.height(), b.width());
+  }
   const float s = strength();
   const bool hot = hovered() || keeps;  // on a Map that is only up it is a button: one click keeps the Map
   // it grows out of the edge it belongs to: square there, its free corners a little round
@@ -788,7 +857,7 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
     c->drawRRect(rr, e);
   }
   // the arrow says where the Map goes on a click; under the pointer it nods that way
-  const int dir = (open && !keeps ? 1 : -1) * (atTop ? -1 : 1);
+  const int dir = (open && !keeps ? 1 : -1) * (leading(side) ? -1 : 1);
   const float nod = hot && fT0 >= 0 ? (float)(0.5 - 0.5 * std::cos((fNow - fT0) * 2 * 3.14159265 * 1.4)) * 1.6f : 0;
   chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, withAlpha(pageC(0xffffffff), s), hot ? 1.4f : 1.2f);
 }

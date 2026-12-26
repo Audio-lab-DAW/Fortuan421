@@ -45,7 +45,8 @@ static SkPaint stroke(SkColor c, float w) {
   p.setStrokeWidth(w);
   return p;
 }
-static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs2 : s == 3 ? t.fs3 : t.fs4; }
+// (-1: the grey line of a menu entry, two points under the smallest size)
+static float fsOf(const Theme& t, int s) { return s < 0 ? t.fs1 - 2 : s <= 1 ? t.fs1 : s == 2 ? t.fs2 : s == 3 ? t.fs3 : t.fs4; }
 
 // the page's `button` face: vertical gradient, 1px dark border, a light line inside the top edge
 // task WLP (Ilja, 22 Dec 2026: "everything looks more alike, flat, the same type of design"): the one face of every button
@@ -220,6 +221,7 @@ SkColor quietFace(const Theme& t, bool hot) { return withAlpha(t.ink, hot ? 0.11
 
 void Button::paint(SkCanvas* c, const Ctx& x) {
   if (quiet && !fOn && !(fPressed && hovered())) {
+    Lit(this, c, x).ready();  // it may have been on: its lamp goes out with it
     const float rad = x.th.radius + 1;
     c->drawRRect(SkRRect::MakeRectXY(bounds(), rad, rad), fill(quietFace(x.th, hovered() && enabled())));
     return;
@@ -1676,18 +1678,29 @@ class MenuRow : public View {
     for (Label* l : fQuiet) l->refresh();
   }
   bool pictured() const { return fIt.icon || fGlyph; }
+  Label* subLabel = nullptr;  // its grey line and the box of its two lines: the menu lets the line wrap (MenuView::fitWidth)
+  View* subBox = nullptr;
 
  private:
   MenuView* fMenu;
   MenuItem fIt;
   Glyph fGlyph;            // task VMN: the picture found by the entry's words
-  // small writing in the row: grey, and readable on the blue highlight
+  // small writing in the row: grey, a step lighter on the row in use (its highlight is grey too)
   void quiet(Label* l) {
     fQuiet.push_back(l);
-    l->colorFn = [this](const Theme& t) { return active && !fIt.disabled ? withAlpha(t.onAccent, 0.85f) : t.mut; };
+    l->colorFn = [this](const Theme& t) { return active && !fIt.disabled ? t.lab : t.mut; };
   }
+  // the room of what the entry draws itself, before its shortcut
+  void sideRoom() {
+    if (!fIt.side || fIt.sideW <= 0) return;
+    fSide = add<View>();
+    fSide->width(fIt.sideW).height(18).shrink(0);
+  }
+  View* fSide = nullptr;
+  void keys(const std::string& shortcut);  // its shortcut: every key on a cap of its own
   std::vector<Label*> fQuiet;
-  Label* fKey = nullptr;   // its shortcut, drawn on a key cap
+  View* fKeyRow = nullptr;
+  std::vector<Label*> fKeys;
 };
 
 // one button of an icon row
@@ -1716,6 +1729,22 @@ class MenuView : public View {
       if (it.icon || (!it.check && !it.onOff && !it.head && !it.chips && !it.icons && it.swatches.empty() && menuGlyph(it.label))) { lead = 28; break; }
     for (size_t i = 0; i < items.size(); ++i) rows.push_back(add<MenuRow>(this, std::move(items[i]), (int)i));
   }
+  // Ilja's picks of 26 Dec 2026: a grey line never makes a menu wider than kWidest. The menu is as wide as its longest
+  // name (with its key, value and tick box); below kWidest the grey lines may widen it, past that they wrap.
+  static constexpr float kWidest = 220;
+  void fitWidth() {
+    std::vector<MenuRow*> subs;
+    for (MenuRow* r : rows) if (r->subLabel) subs.push_back(r);
+    if (subs.empty() || !window()) return;
+    for (MenuRow* r : subs) YGNodeStyleSetDisplay(r->subLabel->node(), YGDisplayNone);
+    YGNodeCalculateLayout(node(), YGUndefined, YGUndefined, YGDirectionLTR);
+    const float more = std::max(0.f, kWidest - YGNodeLayoutGetWidth(node()));  // how far the grey lines may widen it
+    for (MenuRow* r : subs) {
+      YGNodeStyleSetDisplay(r->subLabel->node(), YGDisplayFlex);
+      YGNodeStyleSetMaxWidth(r->subLabel->node(), std::floor(YGNodeLayoutGetWidth(r->subBox->node()) + more));
+    }
+    relayout();
+  }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     SkRect r = bounds();
@@ -1724,9 +1753,8 @@ class MenuView : public View {
     for (int i = 3; i >= 1; --i)
       c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 2.f + i).makeOutset(i * 1.5f, i * 1.5f), rad + i * 1.5f, rad + i * 1.5f),
                    fill(SkColorSetARGB(t.light ? 14 : 30, 0, 0, 0)));
+    // the controls' grey, a step lighter than the panels under it, and no line around it: the shadow sets it off
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(t.flat ? t.strip : mix(t.panel2, t.glass, 0.5f)));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad),
-                 stroke(t.flat ? t.tipEdge : t.light ? withAlpha(t.ink, 0.18f) : SkColorSetARGB(30, 255, 255, 255), 1));
     // the highlight of the row in use: one shape that glides from row to row
     if (active >= 0 && active < (int)rows.size() && !rows[active]->item().disabled && !rows[active]->passive() && !rows[active]->cells()) {
       const SkRect f = rows[active]->frame();
@@ -1734,11 +1762,12 @@ class MenuView : public View {
       const float y = hiY.running(n) ? hiY.at(n) : f.y(), h = hiH.running(n) ? hiH.at(n) : f.height();
       const float in = t.flat ? 4.f : 5.f, q = ctlCorner(5);
       c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(in, y, r.width() - 2 * in, h), q, q),
-                   fill(rows[active]->item().danger ? mix(0xffe5484d, t.panel2, 0.72f) : t.accentFill));
+                   fill(rows[active]->item().danger ? withAlpha(0xffe5484d, 0.24f) : withAlpha(t.light ? t.ink : SK_ColorWHITE, t.light ? 0.1f : 0.09f)));  // grey: the accent stays for what is on
     }
   }
   // task VMN: it fades in over a few frames; never from nothing, so it is there at once
   void appear() {
+    fitWidth();
     if (Tween::instant) return;
     fade.start(0.35f, 1, now(), 0.085);
     alpha = 0.35f;
@@ -1766,7 +1795,7 @@ class MenuView : public View {
     }
     return true;
   }
-  float lead = 14;  // where the words start after the row's padding: room for the check mark, or for the pictures
+  float lead = 1;  // where the words start after the row's padding: in line with the headings, or after the pictures (28)
   Tween hiY, hiH, fade;
   std::string typed;
   double typedAt = -9;
@@ -1922,9 +1951,18 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     return;
   }
   if (fIt.head) {
-    row().alignItems(1).height(index ? 26 : 22).padding(0, 11);
-    if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 4);
-    add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).grow().shrink(0);
+    if (fIt.sub.empty()) {
+      row().alignItems(1).height(index ? 26 : 22).padding(0, 11);
+      if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 4);
+      add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).grow().shrink(0);
+      return;
+    }
+    padding(3, 11).gap(1);  // with a line or two under it that say what it is about
+    if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 7);
+    add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).shrink(0);
+    Label* s = add<Label>(fIt.sub, 0, Label::Mut);
+    s->lines(4).shrink(0);
+    YGNodeStyleSetMaxWidth(s->node(), 300);
     return;
   }
   if (cells()) {  // drawn in paint(); the row is as wide as its cells
@@ -1934,25 +1972,29 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     return;
   }
   if (!fIt.sub.empty()) {
-    row().alignItems(1).height(36).padding(0, 10).gap(18);
+    row().alignItems(1).padding(4, 10).gap(18);
+    YGNodeStyleSetMinHeight(node(), 34);
     View* two = add<View>();
     two->grow();
+    two->shrink(0);
+    subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
+    auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled) l->setEnabled(false);
     l->lines(1).shrink(0);
-    two->shrink(0);
-    auto* s = two->add<Label>(fIt.sub, 0, Label::Mut);
-    s->lines(1).shrink(0);
+    auto* s = two->add<Label>(fIt.sub, -1, Label::Mut);
+    // short words; where they are longer than the menu is wide they go on over as many lines as they need (never cut)
     quiet(s);
-    if (!fIt.shortcut.empty()) quiet(fKey = add<Label>(fIt.shortcut, 1, Label::Mut));
-    if (fIt.onOff) add<View>()->width(24);  // the switch or tick box, drawn
+    subLabel = s;
+    sideRoom();
+    if (!fIt.shortcut.empty()) keys(fIt.shortcut);
+    if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
     if (!fIt.kids.empty()) add<View>()->width(8);  // the arrow, drawn
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
+  auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
@@ -1960,11 +2002,49 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   YGNodeStyleSetFlexShrink(l->node(), 1);
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, lead);  // room for the check mark or the picture
   if (fIt.disabled) l->setEnabled(false);
-  if (!fIt.shortcut.empty()) { (fKey = add<Label>(fIt.shortcut, 1, Label::Mut))->oneLine(); quiet(fKey); }
+  sideRoom();
+  if (!fIt.shortcut.empty()) keys(fIt.shortcut);
   if (!fIt.value.empty()) { Label* v = add<Label>(fIt.value, 2, Label::Lab); v->oneLine(); quiet(v); }
-  if (fIt.onOff) add<View>()->width(24);
-  if (pictured() && fIt.check) add<View>()->width(10);  // its tick stands at the right end
+  if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
   if (list()) add<View>()->width(8);  // the arrow, drawn
+}
+
+// "Ctrl+Shift+C" and "\u2318\u21E7C" as their keys: Ctrl, Shift, C
+static std::vector<std::string> keyParts(const std::string& s) {
+  std::vector<std::string> o;
+  if (s.size() > 1 && s.find('+') != std::string::npos) {
+    for (size_t a = 0; a < s.size();) {
+      size_t b = s.find('+', a + 1);
+      if (b == std::string::npos) b = s.size();
+      std::string k = s.substr(a, b - a);
+      while (!k.empty() && k.front() == ' ') k.erase(0, 1);
+      while (!k.empty() && k.back() == ' ') k.pop_back();
+      if (!k.empty()) o.push_back(k);
+      a = b + 1;
+    }
+    return o;
+  }
+  size_t a = 0;
+  auto mod = [&](size_t at) {
+    for (const char* m : {"\xE2\x8C\x98", "\xE2\x87\xA7", "\xE2\x8C\xA5", "\xE2\x8C\x83"})  // command, shift, option, control
+      if (s.compare(at, 3, m) == 0) return true;
+    return false;
+  };
+  while (a + 3 < s.size() && mod(a)) { o.push_back(s.substr(a, 3)); a += 3; }
+  if (a < s.size()) o.push_back(s.substr(a));
+  return o;
+}
+
+void MenuRow::keys(const std::string& shortcut) {
+  fKeyRow = add<View>();
+  fKeyRow->row().alignItems(1).gap(11).shrink(0);
+  YGNodeStyleSetMargin(fKeyRow->node(), YGEdgeHorizontal, 4);
+  for (const std::string& k : keyParts(shortcut)) {
+    Label* l = fKeyRow->add<Label>(k, 1, Label::Mut);
+    l->oneLine();
+    quiet(l);
+    fKeys.push_back(l);
+  }
 }
 
 SkRect MenuRow::cellRect(int i) const {
@@ -2010,34 +2090,40 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
       const SkFont f = x.text.inter(500, 11);
       const float w = utf8::width(f, k.label);
       utf8::draw(c, k.label, r.centerX() - w / 2, r.centerY() + 4, f,
-                        fill(k.disabled ? withAlpha(t.mut, 0.5f) : lit ? t.onAccent : k.danger ? 0xffff6b6b : t.ink));
+                        fill(k.disabled ? withAlpha(t.mut, 0.5f) : k.danger ? 0xffff6b6b : t.ink));
     }
     return;
   }
   if (fIt.icons) return;
   if (fIt.head) {  // a heading opens a group: a hairline over it, except at the very top
-    if (index) c->drawRect(SkRect::MakeXYWH(10, 3, bounds().width() - 20, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));
+    if (index && !fMenu->rows[(size_t)index - 1]->sep()) c->drawRect(SkRect::MakeXYWH(10, 3, bounds().width() - 20, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));  // (after a line it needs none of its own)
     return;
   }
   if (sep()) {
     c->drawRect(SkRect::MakeXYWH(10, 4, bounds().width() - 20, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));
     return;
   }
-  const bool lit = active && !fIt.disabled;  // the highlight itself is the menu's (it glides)
+  // (the highlight itself is the menu's: it glides, and it is grey, so the row keeps its own colours on it)
   const float cy = bounds().centerY(), px = fMenu->lead > 14 ? 19.f : 13.5f;
   const bool ticked = fIt.check && fIt.checked;
-  if (fIt.icon) fIt.icon(c, {px, cy}, fIt.disabled ? t.dis : lit ? t.onAccent : fIt.danger ? 0xffff6b6b : t.accent);
-  else if (fGlyph)
-    drawGlyph(c, fGlyph, {px, cy}, fIt.disabled ? t.dis : lit ? t.onAccent : fIt.danger ? 0xffff6b6b : familyColor(t, fGlyph.family));
-  if (fKey && !fIt.disabled) {  // the shortcut on a key cap
-    const SkRect k = fKey->frame().makeOutset(4, 1.5f);
-    const float q = markCorner(3.5f);
-    c->drawRRect(SkRRect::MakeRectXY(k, q, q), fill(withAlpha(lit ? t.onAccent : t.light ? t.ink : 0xffffffff, lit ? 0.18f : 0.07f)));
+  if (fIt.main && !active) {
+    const float in = t.flat ? 4.f : 5.f, q = ctlCorner(5);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(in, 0, bounds().width() - in, bounds().height()), q, q), fill(withAlpha(t.accent, 0.15f)));
   }
+  if (fSide) fIt.side(c, x, fSide->frame(), false);  // the highlight is grey: its own colours stay
+  if (fIt.icon) fIt.icon(c, {px, cy}, fIt.disabled ? t.dis : fIt.danger ? 0xffff6b6b : t.accent);
+  else if (fGlyph)
+    drawGlyph(c, fGlyph, {px, cy}, fIt.disabled ? t.dis : fIt.danger ? 0xffff6b6b : familyColor(t, fGlyph.family));
+  if (fKeyRow && !fIt.disabled)  // the shortcut: a cap under every key
+    for (Label* l : fKeys) {
+      const SkRect k = l->frame().makeOffset(fKeyRow->frame().x(), fKeyRow->frame().y()).makeOutset(4, 1.5f);
+      const float q = markCorner(3.5f);
+      c->drawRRect(SkRRect::MakeRectXY(k, q, q), fill(withAlpha(t.light ? t.ink : SK_ColorWHITE, 0.07f)));
+    }
   if (fIt.bar >= 0) {
     const float a = 10.f + fMenu->lead, b = bounds().right() - 10, y = bounds().bottom() - 3;
-    c->drawRect(SkRect::MakeLTRB(a, y, b, y + 2), fill(withAlpha(lit ? t.onAccent : t.ink, 0.1f)));
-    c->drawRect(SkRect::MakeLTRB(a, y, a + (b - a) * std::min(1.f, fIt.bar), y + 2), fill(lit ? t.onAccent : fIt.barCol ? fIt.barCol : t.accent));
+    c->drawRect(SkRect::MakeLTRB(a, y, b, y + 2), fill(withAlpha(t.ink, 0.1f)));
+    c->drawRect(SkRect::MakeLTRB(a, y, a + (b - a) * std::min(1.f, fIt.bar), y + 2), fill(fIt.barCol ? fIt.barCol : t.accent));
   }
   if (list()) {  // the arrow of a submenu
     const float ax = bounds().right() - 15;
@@ -2045,31 +2131,15 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     p.moveTo(ax, cy - 3.5f);
     p.lineTo(ax + 3.5f, cy);
     p.lineTo(ax, cy + 3.5f);
-    SkPaint s = stroke(fIt.disabled ? t.dis : lit ? t.onAccent : t.mut, 1.5f);
+    SkPaint s = stroke(fIt.disabled ? t.dis : t.mut, 1.5f);
     s.setStrokeCap(SkPaint::kRound_Cap);
     s.setStrokeJoin(SkPaint::kRound_Join);
     c->drawPath(p, s);
   }
-  if (fIt.onOff && t.flat) {  // a setting is a tick box here too; on the lit row it stands in a thin line of the row's writing
-    const SkRect r = SkRect::MakeXYWH(bounds().right() - 12 - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide);
-    drawTick(c, t, r, fIt.checked ? 1.f : 0.f, active);
-    if (lit) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius), stroke(withAlpha(t.onAccent, 0.7f), 1));
-  } else if (fIt.onOff) {
-    const float r = bounds().right() - 12;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r - 24, 5, r, 19), 7, 7),
-                 fill(fIt.checked ? (active ? withAlpha(t.onAccent, 0.35f) : t.accentFill) : withAlpha(t.ink, 0.25f)));
-    c->drawCircle(fIt.checked ? r - 7 : r - 17, 12, 5, fill(0xffffffff));
-  }
-  if (fIt.check && fIt.checked) {
-    SkPath p;
-    const float ox = pictured() ? bounds().right() - 30 : px - 14.f, oy = cy - 12;  // beside a picture: at the right end
-    p.moveTo(10 + ox, 12.5f + oy);
-    p.lineTo(13 + ox, 15.5f + oy);
-    p.lineTo(18.5f + ox, 8.5f + oy);
-    SkPaint s = stroke(active ? t.onAccent : t.accent, 1.6f);
-    s.setStrokeCap(SkPaint::kRound_Cap);
-    s.setStrokeJoin(SkPaint::kRound_Join);
-    c->drawPath(p, s);
+  // on or off, and the one in use of a list of choices: a tick box at the right end, in every menu (Ilja's pick, 26 Dec 2026)
+  if (fIt.onOff || fIt.check) {
+    const float right = bounds().right() - (list() ? 26.f : 12.f);
+    drawTick(c, t, SkRect::MakeXYWH(right - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide), fIt.checked ? 1.f : 0.f, active);
   }
 }
 

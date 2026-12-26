@@ -1057,7 +1057,7 @@ private:
         double cMul = 1;                           // Charge x 2^(the Abduction's and the Warp pull's octaves)
         Env env2;                                  // the second envelope
         int key = 0, fade = 0, fadeN = 1; uint32_t born = 0; double vel = 0;
-        double semi = 0, tgt = 0, cGl = 1, fPrev = 0;   // the pitch (semitones), glide's coefficient, the last sample's pitch (Hz)
+        KeyPath kp{}; double semi = 0, tgt = 0, cGl = 1, fPrev = 0;   // the pitch (semitones), glide's coefficient, the last sample's pitch (Hz)
         long ii = 0;   // inner samples since the note start (the readers' shared clock; not restarted by legato)
         double sw = 1, swMul = 1;   // the Charge sweep: e^(-3 t / Sweep time)
         Rd rd[3]; int src[3] = {0, 0, 0};   // Bend's, Lattice's and Beam's readers; src: the reader whose numbers it uses
@@ -1747,7 +1747,8 @@ private:
         }
         v.env2.tick();
         v.nOut++;
-        if (v.cGl < 1) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.tgt - v.semi) < 1e-9) v.semi = v.tgt; } else v.semi = v.tgt;
+        if (const KeyGlide* kg = keyGlide(); kg && v.semi != v.tgt) kg->go(v.kp, v.semi, v.tgt, v.cGl);
+        else if (v.cGl < 1) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.tgt - v.semi) < 1e-9) v.semi = v.tgt; } else v.semi = v.tgt;
         // the pitch's own paths (octaves): the Abduction, Beam's sweep, the Warp pull (dsp doc 2.8, 3.5, 3.6)
         double po = F.abP, co = F.abC;
         if (v.pE != 0) { po += k_.penv * v.pE; v.pE *= v.pEMul; if (v.pE < 1e-7) v.pE = 0; }   // R4e: Pitch snap (not restarted by legato)

@@ -592,6 +592,19 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
+      {"fx.fold", "Tracks", "Fold a device", "Double-click a device's side strip to fold it, and again to open it. With Alt held, all devices fold.",
+       {{0, Key::Unknown, "double-click the side strip"}}, kWide,
+       [](Screen& A) {
+         if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));
+         A.edited(false);
+         openDevices(A, kDrums);
+         if (dev::DevicesDock* D = devicesOf(A)) if (dev::DevicePanel* p = D->chain()->panel("tips-fx")) p->setFolded(false);  // the time before left it folded
+       },
+       [](Act& a) {
+         auto strip = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p ? inWin(p, 14, 130) : A.window()->pointerPos(); };
+         a.wait(0.4).to(strip).down(2).up().wait(1.2).down(2).up().wait(1).down(2).up().wait(0.6);
+       },
+       [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p && p->folded(); }, "view.foldDevice"},
       {"fx.quick", "Tracks", "Add an effect by typing", "Click + Add effect and type a few letters. Enter adds the marked one. A double-click beside the devices opens it too.",
        {{0, Key::Unknown, "click + Add effect, type"}, {0, Key::Enter}}, kDevices,
        [](Screen& A) {

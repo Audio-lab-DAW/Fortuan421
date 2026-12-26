@@ -56,8 +56,8 @@ namespace {
 struct Finger {
   int pitch = -1;           // the note it holds
   std::vector<int> tracks;  // where it plays
-  float bend = 0, press = 0, sentBend = 0, sentPress = -1;
-  bool presses = false;     // this channel sends pressure
+  float bend = 0, press = 0, sentBend = 0, sentPress = -1, slide = .5f, sentSlide = -1;
+  bool presses = false, slides = false;  // this channel sends pressure, its place on the pad
 };
 class Generic : public Surface {
  public:
@@ -159,8 +159,9 @@ class Generic : public Surface {
       fHub.model().mpeTracks(f.tracks);
       for (int t : f.tracks) fHub.model().mpe(t, "on", ch, d1, d2 / 127.f);
       f.sentBend = 0;
-      f.sentPress = -1;
+      f.sentPress = f.sentSlide = -1;
       sendBend(ch);  // a controller says where the finger is before the note starts
+      if (f.slides) sendSlide(ch);
       if (f.presses) sendPress(ch);
       return true;
     }
@@ -172,7 +173,13 @@ class Generic : public Surface {
       sendPress(ch);
       return true;
     }
-    return c == 0xB0 && (d1 == 74 || d1 == 38);  // the slide up and down a key: no instrument follows it for one note yet
+    if (c == 0xB0 && d1 == 74) {  // how high on the pad the finger is: 64 is the middle, exactly
+      f.slide = d2 <= 64 ? d2 / 128.f : .5f + (d2 - 64) / 126.f;
+      f.slides = true;
+      sendSlide(ch);
+      return true;
+    }
+    return c == 0xB0 && d1 == 38;
   }
   void sendBend(int ch) {
     Finger& f = fFingers[ch];
@@ -180,6 +187,12 @@ class Generic : public Surface {
     if (f.pitch < 0 || std::fabs(st - f.sentBend) < 0.004f) return;
     f.sentBend = st;
     for (int t : f.tracks) fHub.model().mpe(t, "bend", ch, f.pitch, st);
+  }
+  void sendSlide(int ch) {
+    Finger& f = fFingers[ch];
+    if (f.pitch < 0 || f.slide == f.sentSlide) return;
+    f.sentSlide = f.slide;
+    for (int t : f.tracks) fHub.model().mpe(t, "slide", ch, f.pitch, f.slide);
   }
   void sendPress(int ch) {
     Finger& f = fFingers[ch];

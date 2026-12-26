@@ -8,6 +8,7 @@
 #include "core/safe_text.h"
 #include "frame/keyboard_pic.h"
 #include "frame/settings_look.h"
+#include "frame/settings_mouse.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPathBuilder.h"
@@ -588,6 +589,13 @@ class KeysPage : public View {
   KeyMark markOf(Key k, uint32_t m) const {
     KeyMark q;
     const auto v = on(k, m);
+    if (const ui::ArrangeScreen* A = m ? nullptr : mouseToolsOf(); A && A->holdOn(k)) {  // a mouse tool that is held comes first (Mouse tools, the page beside this one)
+      const auto t = A->moreTools()[(size_t)A->holdAt(k)].tool;
+      q.icon = [t](SkCanvas* c, const SkRect& r, SkColor col) { ui::drawToolIcon(c, t, r, col); };
+      q.color = window()->theme().accent;
+      q.tip = ui::triggerName(ui::holdOf(k)) + ": " + ui::toolInfo(t).name + " while it is held, from Mouse tools" + (v.empty() ? "" : ". " + v[0]->title + " waits until the tool is off it");
+      return q;
+    }
     if (v.empty()) return q;
     q.text = onKeycap(v[0]->title);
     q.color = tabColor(chapterOf(*v[0]).tab, window()->theme());

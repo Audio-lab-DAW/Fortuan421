@@ -12,6 +12,7 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/mouse_tools.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
@@ -493,6 +494,15 @@ bool setKey(const std::string& id, const std::string& text, std::string* why, st
       mine.mods = m;
       if (c.id != id && frame::Registry::clash(mine, c)) { *lost = c.title; break; }
     }
+  if (ui::ArrangeScreen* A = st().app ? st().app->arrangement() : nullptr; A && !m && A->holdOn(k)) {  // a mouse tool sits on it: the newest one has the key
+    std::vector<ui::MouseTool> tools = A->moreTools();
+    for (size_t i = 0; i < tools.size(); ++i)
+      if (tools[i].on == ui::holdOf(k)) {
+        if (lost) *lost = "Hold: " + std::string(ui::toolInfo(tools[i].tool).name);
+        tools.erase(tools.begin() + (long)i--);
+      }
+    A->setMoreTools(std::move(tools));
+  }
   d.keys[id] = kt;
   save(d);
   return true;

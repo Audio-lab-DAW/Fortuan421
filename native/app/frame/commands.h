@@ -4,6 +4,7 @@
 // list (docs/native-ui/parity.md, `command:<id>`) maps one to one.
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,10 @@ struct CommandDef {
   std::function<void()> run;
   std::function<bool()> enabled;  // null = always
   std::function<bool()> checked;  // null = not a toggle
+  // a button, a key or a menu entry a second time: closes what this command opened when that is no window (the Browser).
+  // true = it was open and is closed. Windows need nothing: Registry::tap knows them.
+  std::function<bool()> shut;
+  bool acts = false;  // it does its work every time and only sometimes shows a window (the flip to the reference): never closes that
   bool palette = true;            // false = hidden from the palette (menu-only items, second names of another command)
   // where the key works: "" = everywhere; "arrange" / "notes" = only while that area has the keyboard (that area asks
   // Registry::keyed). A key does one job in each area, never two in one;
@@ -75,6 +80,11 @@ class Registry {
   const CommandDef* find(const std::string& id) const;
   bool remove(const std::string& id);  // task NGP5: a deleted macro
   bool run(const std::string& id);  // false = unknown or disabled
+  // the same from a button, a key or a menu: a second time closes the window that the first time opened (Ilja, 26 Dec 2026).
+  // run() never closes one: that is for the palette, the assistant and code that wants the window there.
+  bool tap(const std::string& id);
+  bool isOpen(const std::string& id) const;  // the window this command opened is there
+  std::function<std::string()> about;  // what is selected: a window of a clip or a track is another one for another clip
   std::function<void(const std::string& id, bool after)> onRun;  // before and after every command that runs ("do that again": ease/again.cpp)
   // a key ran into this command: onKey may take it (a key that is held means more than a tap, ease/holds.h), else it runs
   // `second`: it was not the command's first key (Shift+S for Split)
@@ -111,10 +121,16 @@ class Registry {
   // the shortcut of a command as shown ("" = none); a second name of a command shows the key of the first
   std::string keyText(const std::string& id) const;
   std::string keysText(const std::string& id) const;  // all its keys: "Ctrl+E / Shift+S"
+  // true: this key does something else first (a mouse tool is held with it), so no menu and no tooltip promises it
+  std::function<bool(Key key, uint32_t mods)> covered;
   // Two commands with the same shortcut: returned as "idA / idB" pairs (a test keeps this empty).
   std::vector<std::string> conflicts() const;
 
  private:
+  std::string mark(const std::string& id) const;  // under which name its window is remembered
+  ui::Window* fWin = nullptr;
+  bool fMarked = false;  // the command that runs now has its window
+  std::map<std::string, std::string> fRuns;  // a command that only runs another one, and the name its window has
   bool free(const SecondKey& s) const;  // no command has it as its own key there
   std::vector<CommandDef> fCmds;
   std::vector<std::string> fRecent;  // newest first

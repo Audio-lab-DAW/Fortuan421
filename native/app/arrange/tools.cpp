@@ -82,6 +82,7 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
       else if (t == Tool::Pitch && runCmd) { runCmd("cpt.tool"); frameStateChanged(); }
       else setTool(t);
     };
+    placeChips(m, i.tool, right ? 1 : 0);
     items.push_back(m);
   };
   if (right) add(toolInfo(Tool::Menu));
@@ -197,7 +198,11 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
       invalidate();
       return true;
     case Tool::Fade: {
-      if (c.midi) return true;
+      if (c.midi) {
+        if (window()) window()->notify("Fades are for audio clips. This one holds notes.", 0);
+        return true;
+      }
+      if (S->held(id)) { fS->heldNote(); return true; }
       const SkRect r = clipRect(h.track, h.clip);
       fClipId = id;
       fOrig = {{id, c.start, c.len, c.fi, c.fo, h.track}};

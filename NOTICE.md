@@ -15,6 +15,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
 | ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
 | VocalSet voice blends (tone colours of the three built-in AI voices, from the page's table); the OpenVoice V2 model itself (MyShell, MIT; ONNX export moonbox-dev, MIT) is downloaded on first use with pinned SHA-256s | `native/app/ai/voice.cpp` | CC BY 4.0 (VocalSet, Wilkins et al. 2018) |
+| LAION CLAP `clap-htsat-unfused` (LAION, exported to ONNX and quantized by Xenova), the model behind the sample library's search by sound; downloaded on first use with pinned SHA-256s, not in the repository | `native/app/samples/sound_model.cpp` | Apache-2.0 |
+| The RoBERTa word list (`roberta-base`: vocab.json, merges.txt; Meta), downloaded with that model; the few entries the test needs are in the repository | `native/app/samples/sound_model.cpp`, `native/app/tests/sound_words.h` | MIT |
 | dr_flac (David Reid, dr_libs) 0.13.x, FLAC decoding of `.421` audio in the native app | `native/third_party/dr_libs/dr_flac.h` | Public domain or MIT-0 (licence text at the end of the file) |
 | dr_mp3 (David Reid, dr_libs) 0.7.5, based on minimp3 (lieff, CC0): MP3 decoding in the native app | `native/third_party/dr_libs/dr_mp3.h` | Public domain or MIT-0 (licence text at the end of the file) |
 | stb_vorbis 1.25 (Sean Barrett): OGG decoding in the native app | `native/third_party/stb/stb_vorbis.c` | MIT or public domain (licence text at the end of the file) |
@@ -34,6 +36,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 | Inter (Rasmus Andersson) and JetBrains Mono (JetBrains) fonts | native app (`native/app/`), every build: compiled into the program at build time (`tools/native-app/fetch_fonts.sh`) | SIL Open Font License 1.1 (texts ship in the web zip) |
 | Yoga (Meta) | native app (`native/app/`), flexbox layout of the view tree, fetched at build time (pinned commit) | MIT |
+| Ubuntu 26.04 packages | the system image (`tools/own-system/`), fetched when it is built | each package's own, in the image under `/usr/share/doc/*/copyright` |
+| snd_hda_macbookpro (davidjo) and T1Bridge (Standard Agents) | the system image's drivers for the 2017 MacBook Pro, fetched when they are built (pinned commits, `tools/own-system/versions.env`) | GPL-2.0 (the kernel modules), MIT (T1Bridge's programs) |
 | Emscripten runtime (JS glue compiled into the browser build) | browser build of the native app | MIT / University of Illinois NCSA |
 
 Downloaded AI models (stem splitting, Cortex, Synapse, voices) carry the licences named where they are downloaded.

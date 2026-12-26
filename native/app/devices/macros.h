@@ -10,6 +10,7 @@
 #include "core/ui/widgets.h"
 #include "value.h"
 
+namespace fn::ui { class Lit; }
 namespace fn::dev {
 
 fm::Value macroNew();                                                 // four dials
@@ -60,7 +61,8 @@ class MacroPanel : public ui::View {
   void read();
   void resize();
   void turn(int i, SkPoint p, int phase, uint32_t mods);
-  void paintItem(SkCanvas* c, const ui::Ctx& x, int i);
+  static bool pad(const It& t) { return t.kind == "btn" || (t.tog && (t.kind == "hs" || t.kind == "vs")); }  // drawn as an On / Off button
+  void paintItem(SkCanvas* c, const ui::Ctx& x, int i, ui::Lit& light);
   void inspector();
   void later();
   void wake(double now) override;

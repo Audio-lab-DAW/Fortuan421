@@ -430,9 +430,9 @@ void ArrTimeline::rangeLine(double b) { invalidate(SkRect::MakeXYWH(xOf(b) - 2, 
 
 // a press while there is a range. false = the press is for the clips (the range goes)
 bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
-  int z = rangeZone(p);
-  if (const int g = fS->box()->part(p); g == RangeBox::FrameL || g == RangeBox::FrameR) z = g == RangeBox::FrameL ? 2 : 4;  // an end of the blue band
-  if (!z && !fS->more.empty()) z = rangeOthers(p);
+  int z = fOwnHand ? 0 : rangeZone(p);  // a tool by its own key or button does its work here too, the range goes as with a press beside it
+  if (const int g = fOwnHand ? 0 : fS->box()->part(p); g == RangeBox::FrameL || g == RangeBox::FrameR) z = g == RangeBox::FrameL ? 2 : 4;  // an end of the blue band
+  if (!z && !fOwnHand && !fS->more.empty()) z = rangeOthers(p);
   const bool next = (e.mods & kShift) && !(e.mods & kAlt);  // one more range is drawn beside the ones there are
   if (e.button == 1) {
     if (z != 1 || fS->rangeNarrow() || (e.mods & (kCtrl | kPrimary | kShift | kAlt))) return false;
