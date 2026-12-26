@@ -985,6 +985,12 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   else if (folded()) stretch();
   c->clipRect(bounds());
   const Theme& th = x.th;
+  // the lit buttons at the left edge: Fold, the waveform's and the chosen lane's name
+  Lit lit(this, c, x);
+  if (fR->foldOn()) lit.lamp(foldCorner(), th.accentFill);
+  if (fR->waveMode != 0) lit.lamp(waveBtn(), th.accentFill);
+  if (fR->velLane) lit.lamp(laneNameRect(fR->laneKey.empty() ? "vel" : fR->laneKey), th.accentFill);
+  lit.ready();
   const SkRect b = bounds();
   const float gb = gridBottom(), W = b.width();
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
@@ -1040,8 +1046,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   else drawOverview(c, x);
   drawRuler(c, x);
   if (fR->velLane) drawVel(c, x, bright);
-  drawKeys(c, x, gb);
-  drawLaneNames(c, x);
+  drawKeys(c, x, gb, lit);
+  drawLaneNames(c, x, lit);
 }
 
 // Every second bar a touch lighter, a hairline between all rows, then bars (counted in song beats), beats and snap steps, each

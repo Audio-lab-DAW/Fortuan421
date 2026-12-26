@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "scene.h"
+#include "core/ui/materials.h"
 #include "devices/pic_controls.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
@@ -91,6 +92,9 @@ IconButton::IconButton(Icon i, std::function<void()> click, std::string t) : onC
 
 void IconButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
+  Lit light(this, c, x);
+  if (fIcon == Difference && on) light.lamp(b, x.th.accentFill);
+  light.ready();
   SkColor ink = on && lit ? pageC(lit) : (hovered() ? x.th.ink : x.th.lab);
   if (hovered() || fDown) {
     SkPaint bg;
@@ -140,6 +144,7 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
         g.setAntiAlias(true);
         g.setColor(x.th.accentFill);
         c->drawRRect(cornered(b, 5), g);
+        light.edge(b, ctlCorner(5), true);
       }
       SkPaint q = line(on ? x.th.onAccent : ink, 1.5f);
       q.setStrokeJoin(SkPaint::kRound_Join);

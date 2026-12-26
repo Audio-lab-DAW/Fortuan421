@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 16): see files.h.
 #include "files/files.h"
+#include "core/ui/materials.h"
 #include "core/ui/notice_heard.h"
 #include "pianoroll/midi_file.h"
 
@@ -583,7 +584,10 @@ class BigChoice : public View {
     f.hot = hovered();
     f.down = fDown;
     if (f.on != fWas) { fWas = f.on; fHead->refresh(); fWhat->refresh(); }  // their writing is another one on the accent
-    ui::flatFace(c, x.th, bounds(), f);
+    ui::Lit lit(this, c, x);
+    if (f.on) lit.lamp(bounds(), x.th.onTop);
+    lit.ready();
+    lit.button(bounds(), f);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) { fDown = true; invalidate(); return true; }

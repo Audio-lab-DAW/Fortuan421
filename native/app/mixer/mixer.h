@@ -333,7 +333,7 @@ class MixerStrip : public View {
   float placeOpen(float y, int n);                  // lays the opened section's box out from y (n: effects with dials, or sends); its bottom
   void dialMove(const PointerEvent& e, SkPoint p);
   void dialUp();
-  void paintOpen(SkCanvas* c, const Ctx& x);
+  void paintOpen(SkCanvas* c, const Ctx& x, class Lit& lit);
   void paintOpenReads(SkCanvas* c, const Ctx& x);
   void openReads(const song::Meter& m);             // four times a second
   bool moreDown(const PointerEvent& e, SkPoint p);

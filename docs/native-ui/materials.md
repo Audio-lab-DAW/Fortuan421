@@ -56,6 +56,19 @@ is gone when the button goes off, partial frames equal a full redraw. Cost: 72 l
 window 109 ms with light and 107 ms without on the CPU raster (as before the change); light seen a second time is a
 small cached picture, as before.
 
+### Every button drawn on is a lamp (26 Dec 2026)
+Ilja, 26 Dec, about "=" beside Dry, A and B: "on, but blue, but not casting any light with the light engine. So make sure
+no buttons are missed." The rule: a view that draws a button on names it a lamp, from the same state as its face and on
+every paint (also before an early return), then calls `Lit::ready()`. Faces come from `Lit::button`; a face drawn by hand
+calls `Lit::edge(r, radius, on)` after its fill, so it catches light too. A sign without a face catches none, but shines
+while it is on. Not lamps: buttons that are always coloured (an action, not a state) and the bars (top, tools, bottom,
+transport). `Lit::dark` counts faces drawn on through `Lit::button` without a lamp, as `Lit::stale` counts the opposite;
+both must stay 0 (`light_test`, `Lit::darkLog` names the views). Hand-drawn faces are not counted: check those by eye.
+Done that day: "=" (track strip), P and Before / After of the Mixer's sends, signs in window titles (the Mixer's A and B),
+`FaceButton` (Choice, Drop, a narrow Tick), Fold, the waveform button and the lane's name (note editor), Difference, macros
+(Design, On / Off, link), `LitButton`, the Mixer's compare bar and Stage, Live Hold and Fill, the way back to the song (Clips),
+the spectrum's Peak and pin, track control layouts, the grid's Editor, Export presets, song templates, analyser modules.
+
 Not changed on 22 Dec: dial screens' value light (`DialRow`), the gallery's point lamps (`LightEngine::band/pool`).
 
 ## Tests (fortuan_native_headless, golden `materials.png`)
