@@ -238,10 +238,11 @@ class Picture : public ui::View {
     if (e.kind == PointerEvent::Up) { fDown = -1; return true; }
     return false;
   }
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override {
     if (std::fabs(e.dx) > std::fabs(e.dy)) { show(fX0 - e.dx / (bounds().width() - 2 * kSide) * fSpan, fSpan); return true; }
     const double f = std::clamp((p.x() - kSide) / (bounds().width() - 2 * kSide), 0.f, 1.f), at = fX0 + f * fSpan;
-    const double s = std::clamp(fSpan * std::exp(-e.dy * 0.004), 0.5, std::max(4.0, longest));
+    const double s = std::clamp(fSpan * (e.pinch ? 1 / e.pinchZoom() : std::exp(-e.dy * 0.004)), 0.5, std::max(4.0, longest));
     show(at - f * s, s);
     return true;
   }

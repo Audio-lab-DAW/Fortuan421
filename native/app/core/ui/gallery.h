@@ -27,6 +27,7 @@ class ShapesView : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
 
  private:

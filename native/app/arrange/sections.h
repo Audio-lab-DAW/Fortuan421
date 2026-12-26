@@ -19,6 +19,7 @@ class ArrSectionRow : public View {
   explicit ArrSectionRow(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; height(kSecH); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   std::string hintAt(SkPoint p) const override;  // ease/hints.cpp
   void sync();                       // the song changed: room for markers when there are some

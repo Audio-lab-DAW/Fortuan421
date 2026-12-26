@@ -55,6 +55,7 @@ class MapWave : public View {
   bool tick(double now) override;
   void stilled() override { fTicking = false; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   std::string describe() const override { return "song wave"; }
   // tests

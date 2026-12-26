@@ -3,6 +3,7 @@
 // raster for tests). The core never sees a platform type; the platform never draws. Each window owns ONE GPU surface and
 // ONE frame clock tied to the display refresh; a frame is drawn only when the core says something changed.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -42,7 +43,11 @@ struct ScrollEvent {
   Phase phase = Phase::None;
   bool momentum = false;
   uint32_t mods = 0;
-  bool pinch = false;    // made from a trackpad pinch (zooms whatever the zoom key is)
+  // made from a trackpad pinch (AppCore::pinch), zooms whatever the zoom key is. dy > 0 = the fingers spread = closer, as with
+  // the wheel turned up: one rule for every view. Only views that say so get it (ui::View::pinches)
+  bool pinch = false;
+  // how much closer a pinch comes (1.02 = 2 %): at speed 1 exactly what the fingers do
+  double pinchZoom(double speed = 1) const { return std::exp(dy * 0.01 * speed); }
 };
 
 struct PinchEvent {

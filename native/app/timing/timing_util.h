@@ -51,6 +51,7 @@ class Canvas : public ui::View {
   std::string hintAt(SkPoint) const override { return hint; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override { return press && press(e, p); }
+  bool pinches() const override { return (bool)wheel; }
   bool scroll(const ScrollEvent& e, SkPoint p) override { return wheel && wheel(e, p); }
   bool tick(double) override;
 

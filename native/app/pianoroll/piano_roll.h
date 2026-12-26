@@ -616,6 +616,7 @@ class PrCanvas : public View {
   bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { PianoRoll::Tool t; return !busy() && moreAt(p, mods, kKeyButton + (int)k, t) >= 0; }
   void keysChanged(SkPoint p, uint32_t mods) override { if (!busy()) moreHover(p, mods); }
   void hoverChanged() override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred

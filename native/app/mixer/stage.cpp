@@ -1231,7 +1231,7 @@ void StagePane::takeEnd(bool last) {
 
 bool StagePane::scroll(const ScrollEvent& e, SkPoint p) {
   if (!hits(fView, p) || e.dy == 0) return false;
-  zoom(std::exp(std::clamp(e.dy, -60.f, 60.f) * .004f));
+  zoom(e.pinch ? (float)e.pinchZoom() : std::exp(std::clamp(e.dy, -60.f, 60.f) * .004f));
   return true;
 }
 

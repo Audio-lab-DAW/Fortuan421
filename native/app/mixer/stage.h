@@ -82,6 +82,7 @@ class StagePane : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
   SkRect overlayArea() const override { return fLanes; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void stilled() override;

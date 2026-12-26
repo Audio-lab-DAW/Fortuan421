@@ -1872,7 +1872,7 @@ void Window::scroll(const ScrollEvent& in) {
     hit = fScrollTo;
   fScrollTo = nullptr;
   for (View* v = hit; v; v = v->fParent)
-    if (v->scroll(e, v->toLocal(p))) {
+    if ((!e.pinch || v->pinches()) && v->scroll(e, v->toLocal(p))) {
       fScrollTo = v;
       fScrollPt = p;
       fScrollAt = fNow;

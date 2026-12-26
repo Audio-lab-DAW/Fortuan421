@@ -212,6 +212,8 @@ class View {
   virtual SkRect overlayArea() const { return area(); }  // where it draws: only what covers this has to be cut out of it
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
+  // a trackpad pinch only goes to views that zoom (their scroll() gets it, ScrollEvent::pinch): it never turns a dial or moves a list
+  virtual bool pinches() const { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }

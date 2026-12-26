@@ -63,6 +63,7 @@ class ModMapper : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOverlay(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
   std::string snapped() const { return fOn; }

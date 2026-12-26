@@ -804,6 +804,11 @@ class WinWindow : public fn::Host {
     fn::ScrollEvent e;
     e.x = p.x / s;
     e.y = p.y / s;
+    // Windows tells of a pinch on a precision touchpad as a turned wheel with Ctrl, though nobody holds the key
+    if (!horizontal && (GET_KEYSTATE_WPARAM(wp) & MK_CONTROL) && !(GetKeyState(VK_CONTROL) & 0x8000)) {
+      core->pinch({e.x, e.y, std::exp(delta * 0.0034f), fn::Phase::Change, mods()});
+      return;
+    }
     e.precise = (delta % WHEEL_DELTA) != 0;  // precision touchpads send small steps
     const float pts = delta * (48.f / WHEEL_DELTA);  // one notch = three 16-point lines
     if (horizontal) e.dx = -pts; else e.dy = pts;

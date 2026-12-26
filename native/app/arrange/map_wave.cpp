@@ -467,7 +467,7 @@ bool MapWave::scroll(const ScrollEvent& e, SkPoint p) {
   const bool side = std::fabs(e.dx) > std::fabs(e.dy);
   if (!e.pinch && (side || (e.mods & kShift)) && !(fS->playing() && follow)) { pan(side ? e.dx : e.dy); return true; }
   const double d = std::clamp((double)(e.dy != 0 ? e.dy : e.dx), -80.0, 80.0);
-  if (d != 0) zoomBy(std::exp(d * (e.pinch ? 0.012 : 0.0035)), p.x());
+  if (d != 0) zoomBy(e.pinch ? e.pinchZoom() : std::exp(d * 0.0035), p.x());
   return true;
 }
 

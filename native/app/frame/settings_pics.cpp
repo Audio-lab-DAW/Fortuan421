@@ -617,6 +617,7 @@ const std::map<std::string, Entry>& table() {
       {"arrange.zoomAround=playhead", {"Playhead", [](const P& p) { p.playhead(0, -11, 11, p.hi, 1.8f); p.arrow(-5, 0, -16, 0, p.acc, 2.6f); p.arrow(5, 0, 16, 0, p.acc, 2.6f); }}},
       {"arrange.zoomInvert", {"Invert direction", [](const P& p) { p.frame(-7, -11, 14, 22, p.lo, 7, 1.5f); p.box(-1.2f, -7, 2.4f, 6, p.hi, 1.2f); p.arrow(13, 6, 13, -6, p.acc, 2.8f); p.line(-18, 0, -12, 0, p.acc, 1.8f); }}},
       {"arrange.pinch", {"Pinch zooms", [](const P& p) { p.dot(-5, 4, 3.5f, p.hi); p.dot(5, -4, 3.5f, p.hi); p.arrow(-9, 7, -15, 11, p.acc, 2.6f); p.arrow(9, -7, 15, -11, p.acc, 2.6f); }}},
+      {"arrange.pinchFlip", {"Reverse the pinch", [](const P& p) { p.dot(-13, 9, 3.5f, p.hi); p.dot(13, -9, 3.5f, p.hi); p.arrow(-9, 6, -3, 2, p.acc, 2.6f); p.arrow(9, -6, 3, -2, p.acc, 2.6f); }}},
       // ------------------------------------------------------------------------------------------------ Project
       {"project.saveAs", {"Save as…", [](const P& p) { p.sheet(-13, -10); p.arrow(9, -9, 9, 5, p.acc, 3.2f, 1.6f); p.line(4, 9, 14, 9, p.acc, 1.6f); }}},
       {"project.open", {"Open…", [](const P& p) { p.folder(-13, -8, 26, 18); p.poly({{-13, 10}, {-8, 0}, {17, 0}, {13, 10}}, p.hi, 1, true); }}},

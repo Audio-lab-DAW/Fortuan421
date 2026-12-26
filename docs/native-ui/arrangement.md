@@ -716,6 +716,12 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 - Keys (`ArrangeScreen::zoomBy` reads them for every place that zooms): on a Mac Control + wheel, on Windows Ctrl + Shift + wheel is the
   other style (only wider in `picture`, like a picture in `wide`; setting `arrange.zoomOtherKey`; Control is one key by Ilja's wish, 23 Dec), Alt + wheel is the height of tracks and lanes alone (`arrange.heightKey`,
   `tallerAt`). In a pinch Control or Shift, and Alt, do the same. In the note editor in a clip Alt is still its rows alone.
+- A pinch goes as on a touch screen, in every view that zooms (Ilja, 26 Dec 2026): fingers apart = closer, by exactly as much as the
+  fingers move (times Zoom speed in the arrangement). The direction is made in one place, `AppCore::pinch`: `ScrollEvent::pinch` with dy > 0 = closer, the
+  same sign as the wheel turned up, so a view never turns it round itself; the amount is `ScrollEvent::pinchZoom()`. A view that zooms
+  overrides `View::pinches()`; all others never see a pinch, so it cannot turn a dial or scroll a list. `arrange.pinchFlip` (Settings ›
+  Arrange › Zoom and scroll › Reverse the pinch) turns it round everywhere. A Windows touchpad's pinch comes as Ctrl + wheel without the
+  key held (`main_win.cpp`) and goes the same way.
 - One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
   tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
   Zooming out ends where the song overview begins (below).
