@@ -43,6 +43,7 @@ jobs:
           build/rest_check | tail -60   # a silent instrument is not rendered: not one bit changes (22 Dec)
           build/room_check               # the small reverbs built into instruments (24 Dec)
           build/cast_check               # Ballistic plays casts (24 Dec)
+          build/movement_check           # Spread, looping envelopes, LFO tools, unison in key: Ballistic and Wavetable (26 Dec)
           build/piano_check
           build/space_check > space.txt || { cat space.txt; exit 1; }; tail -1 space.txt   # the room built into Plant and FX (docs/space-room.md)
           build/inst_check

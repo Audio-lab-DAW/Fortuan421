@@ -1344,37 +1344,21 @@ int main(int argc, char** argv) {
       settle(0.6);
       check(S->masterDb < db0 - 0.5 && S->store().undoSteps().size() == undo1 + 1, "the wheel on the Mixer button turns the master, one undo step");
       A->undoRedo(false);
-      // Tutorial mode
-      click(A->helpButton());
-      check(A->tutorial() != nullptr, "the ? button starts Tutorial mode");
+      // Pointing: the app goes on working (lessons_test has the ? menu and the card's words)
+      A->toggleTutorial();
+      settle(0.1);
+      check(A->tutorial() != nullptr, "Point at things starts");
       const bool loop0 = S->loopOn;
       const SkRect lr = A->findControl("transport.loop")->view->winRect();
       app.pointer({PointerEvent::Move, lr.centerX(), lr.centerY()});
-      settle(1.2);
+      settle(0.4);
       shot("tutorial-loop");
       click(A->findControl("transport.loop")->view);
-      check(S->loopOn == loop0 && A->tutorial(), "in Tutorial mode a click changes nothing");
-      int seen = 0;  // a track whose header is on the screen
-      while (seen + 1 < (int)S->tracks.size() && A->headers()->buttonRect(seen, 0).top() < 40) ++seen;
-      const SkRect m0 = A->headers()->buttonRect(seen, 0), hw0 = A->headers()->winRect();
-      app.pointer({PointerEvent::Move, hw0.left() + m0.centerX(), hw0.top() + m0.centerY()});
-      settle(0.3);
-      shot("tutorial-mute");
-      std::function<bool(ui::View*, const std::string&)> says = [&](ui::View* v, const std::string& t) {
-        if (v->hidden()) return false;
-        if (v->describe() == t) return true;
-        for (auto& k : v->children()) if (says(k.get(), t)) return true;
-        return false;
-      };
-      check(A->tutorial() && says(A->tutorial(), "Mute"), "it explains a track's Mute button");
-      app.key({true, false, Key::Space});
-      check(!A->playing(), "in Tutorial mode the keys change nothing");
-      click(A->helpButton());
-      check(!A->tutorial(), "the ? button ends it");
-      click(A->helpButton());
+      check(S->loopOn != loop0 && A->tutorial(), "while pointing a click works as always");
+      click(A->findControl("transport.loop")->view);
       app.key({true, false, Key::Escape});
       settle(0.2);
-      check(!A->tutorial(), "Escape ends it");
+      check(!A->tutorial() && S->loopOn == loop0, "Escape ends it");
     }
     menuOf("transport.tempo");
     check(row("Customise transport bar") && choose("Hide the tempo box"), "the tempo box has its menu");

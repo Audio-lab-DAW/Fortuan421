@@ -7,6 +7,7 @@
 #include <yoga/Yoga.h>
 
 #include "clips/clips.h"
+#include "core/ui/materials.h"
 #include "core/safe_text.h"
 #include "core/app_core.h"
 #include "core/templates.h"
@@ -63,7 +64,10 @@ class Card : public View {
     ui::Face f;
     f.on = on;
     f.hot = hovered();
-    ui::flatFace(c, x.th, bounds(), f);
+    ui::Lit lit(this, c, x);
+    if (f.on) lit.lamp(bounds(), x.th.onTop);
+    lit.ready();
+    lit.button(bounds(), f);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({e.x, e.y}); return true; }

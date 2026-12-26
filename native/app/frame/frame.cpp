@@ -257,6 +257,7 @@ void AppFrame::showStartup() {
     return true;
   };
   auto after = [this, reopened] {
+    if (!openFirst.empty() && openProject && !fSafe) { openProject(std::exchange(openFirst, {})); *reopened = true; }
     if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();

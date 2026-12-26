@@ -7,11 +7,13 @@
 #include "frame/frame.h"
 #include "samples/cliplog.h"
 #include "samples/library.h"
+#include "samples/sound_search.h"
 #include "samples/views.h"
 
 namespace fn::smp {
 
 class SamplesFeature;
+constexpr const char* kSoundSearchPref = "samples.soundSearch";  // typed search by sound: off until the user asks for its download
 // Adds a hidden holder view to the window's root (it lives as long as the window) and registers the commands.
 SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr);
 
@@ -55,6 +57,7 @@ class SamplesFeature : public ui::View {
   SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr);
   ~SamplesFeature() override;
   Library lib;
+  SoundSearch sound;  // after lib, which it feeds
   ClipLog clipLog;
   const void* fBarsOf = nullptr;  // the song and version clipLog's bars are from
   uint64_t fBarsAt = 0;

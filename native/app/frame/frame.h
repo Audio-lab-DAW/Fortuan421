@@ -39,6 +39,7 @@ class AppFrame {
   void begin();
   // After the first frame is possible: crash offer, session restore or the start screen.
   void showStartup();
+  std::string openFirst;  // a song the app was started with: opened when the start is done
   // Clean quit: saves settings and session, tells the crash guard. Safe to call twice.
   void shutdown();
 

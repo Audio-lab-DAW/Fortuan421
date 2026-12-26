@@ -1,0 +1,36 @@
+[Unit]
+Description=Fortuan
+After=systemd-user-sessions.service systemd-logind.service fortuan-prepare.service fortuan-sound.service plymouth-start.service dbus.socket
+Wants=fortuan-prepare.service fortuan-sound.service dbus.socket
+Conflicts=getty@tty1.service fortuan-repair.service
+StartLimitIntervalSec=0
+
+[Service]
+User=fortuan
+PAMName=login
+WorkingDirectory=/home/fortuan
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=x11 XDG_SEAT=seat0 XDG_VTNR=1
+ExecStartPre=+-/usr/bin/plymouth quit --retain-splash
+ExecStart=/usr/bin/xinit /usr/lib/fortuan-system/session -- /usr/bin/Xorg :0 vt1 -keeptty -nolisten tcp -background none
+# Fortuan first, so that it can put the song away; the screen after it
+ExecStop=/usr/lib/fortuan-system/stop
+KillMode=mixed
+TimeoutStopSec=25
+Restart=always
+RestartSec=1
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+LimitNICE=-15
+LimitNOFILE=65536
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

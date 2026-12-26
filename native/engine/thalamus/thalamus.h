@@ -71,6 +71,12 @@ int hostMain(const std::function<int()>& body);
 // thread, after init(), instead of hostMain: plug-in windows then open in the app. Never call a typed call or command()
 // on that thread while another thread may be inside one: plug-in calls wait for the main thread (run them on a worker).
 void attachWindows();
+#ifdef AL_ALSA
+// Linux, before attachWindows(): the app's X11 window (0 = it has none), how many of its pixels a point is, and what wakes the
+// main thread (called from any thread), which then calls runWindows()
+void windowHost(unsigned long window, std::function<double()> scale, std::function<void()> wake);
+void runWindows();
+#endif
 // the main thread waits for an answer of the engine: runs the plug-in calls that wait for this thread, for at most ms
 void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).

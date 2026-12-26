@@ -129,16 +129,33 @@ struct BusNode {
     // Notes without nex stay on the track's instrument: a track without them plays bit for bit as before. The lanes follow the
     // track instrument's knobs (synced every 4th quantum), sum into the track's source before its devices; no Chord device.
     struct NxLane { std::unique_ptr<inst::Instrument> inst; std::vector<NoteEv> notes; size_t pos = 0;
-        std::vector<std::pair<long, float>> gp; size_t gk = 0; std::vector<float> L, R; bool stopped = false; };
+        std::vector<std::pair<long, float>> gp; size_t gk = 0; std::vector<float> L, R; bool stopped = false;
+        std::vector<std::pair<long, float>> sp; size_t sk = 0; };   // sp: the pad slide of its notes (frame -> 0..1), see Slide
     std::vector<NxLane> nx; int nxTick = 0;
-    static float nxGain(NxLane& x, long f) {
-        if (x.gp.empty()) return 1.f;
-        while (x.gk + 1 < x.gp.size() && x.gp[x.gk + 1].first <= f) x.gk++;
-        const auto& a = x.gp[x.gk];
-        if (f <= a.first || x.gk + 1 >= x.gp.size()) return a.second;
-        const auto& b = x.gp[x.gk + 1];
+    static float nxLine(const std::vector<std::pair<long, float>>& p, size_t& k, long f) {
+        while (k + 1 < p.size() && p[k + 1].first <= f) k++;
+        const auto& a = p[k];
+        if (f <= a.first || k + 1 >= p.size()) return a.second;
+        const auto& b = p[k + 1];
         return a.second + (b.second - a.second) * (float)(f - a.first) / (float)std::max(1L, b.first - a.first);
     }
+    static float nxGain(NxLane& x, long f) { return x.gp.empty() ? 1.f : nxLine(x.gp, x.gk, f); }
+    // ---- the pad slide (alengine 1.89): the finger's place on the pad, 0 low .. 1 high, moves one dial of the instrument for that
+    // note alone. The scene's node says which ("slide": {"k": dial, "a": how far -1..1, "lo", "hi", "log"}; without it nothing here
+    // runs). 0.5 is the dial as the track has it, to the bit; from there it moves along the dial's own scale. The lanes (NxLane,
+    // NpLv) set it for each quantum, all their other dials follow the track's instrument.
+    struct Slide {
+        std::string k; double a = 0, lo = 0, hi = 1; bool log = false;
+        double at(double base, float v) const {
+            if (v == .5f) return base;
+            const bool lg = log && lo > 0 && hi > 0;
+            const double b = std::max(lo, std::min(hi, base)), n = lg ? std::log(b / lo) / std::log(hi / lo) : (b - lo) / (hi - lo);
+            const double t = std::max(0.0, std::min(1.0, n + a * (v - .5) * 2));
+            return lg ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
+        }
+    } slide;
+    void slideTo(inst::Instrument& in, float v) const { const double w = slide.at(inst->get(slide.k), v); if (in.get(slide.k) != w) in.set(slide.k, w); }
+    void laneDials(inst::Instrument& in) const { for (const inst::ParamInfo& pi : inst->params()) { if (pi.key == slide.k) continue; const double a = inst->get(pi.key); if (in.get(pi.key) != a) in.set(pi.key, a); } }
     // ---- end task NP 3 (lanes) ----
     // ---- task NP 23 (lane V): live MPE (FT-F14b played live). An MPE controller plays each finger on its own channel with its
     // own pitch bend and pressure; with "npmpe": N in the scene the track has N live lanes (copies of its instrument, like the
@@ -146,9 +163,9 @@ struct BusNode {
     // pressure (gain = pressure squared, glided over about 5 ms) move that note alone. No free lane: the track's own instrument
     // plays it without bend. An idle lane (released and quiet for a second) is not rendered: a track nobody plays costs nothing.
     struct NpLv { std::unique_ptr<inst::Instrument> inst; int ch = -1, pitch = -1; bool held = false, sync = true; float g = 1.f, gT = 1.f;
-        long quiet = 1L << 30; uint64_t age = 0; std::vector<float> L, R; };
+        long quiet = 1L << 30; uint64_t age = 0; std::vector<float> L, R; float s = .5f, sT = .5f; bool fresh = false; };   // s: its pad slide, on its way to sT; fresh: nothing of the note is heard yet
     std::vector<NpLv> npLv; int npLvTick = 0; uint64_t npAge = 0; int8_t npMainP[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-    static void npLvSync(BusNode& n, NpLv& x) { for (const inst::ParamInfo& pi : n.inst->params()) { const double a = n.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); } x.inst->follow(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
+    static void npLvSync(BusNode& n, NpLv& x) { n.laneDials(*x.inst); x.inst->follow(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
     // true when a new key is held (the engine's held count goes up; not when the channel's key is replaced)
     bool npOn(int ch, int p, double v, int Q, double srr) {
         ch &= 15; bool was = npOff(ch, Q);
@@ -158,7 +175,7 @@ struct BusNode {
         NpLv& x = npLv[k];
         if (x.sync || x.quiet > 0) npLvSync(*this, x);
         x.inst->ctl(4, 0, 0); x.inst->noteOn(0, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
-        x.ch = ch; x.pitch = p; x.held = true; x.g = x.gT = 1.f; x.quiet = 0; x.age = ++npAge;
+        x.ch = ch; x.pitch = p; x.held = true; x.g = x.gT = 1.f; x.s = x.sT = .5f; x.fresh = true; x.quiet = 0; x.age = ++npAge;
         return !was;
     }
     // true when a held key ended
@@ -170,6 +187,7 @@ struct BusNode {
     }
     void npBend(int ch, double st) { ch &= 15; for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->ctl(4, 0, std::max(-48.0, std::min(48.0, st))); return; } }
     void npPress(int ch, double q) { ch &= 15; q = std::max(0.0, std::min(1.0, q)); for (auto& x : npLv) if (x.held && x.ch == ch) { x.gT = (float)(q * q); return; } }
+    void npSlide(int ch, double v) { ch &= 15; for (auto& x : npLv) if (x.held && x.ch == ch) { x.sT = (float)std::max(0.0, std::min(1.0, v)); if (x.fresh) x.s = x.sT; return; } }
     int npClear() {   // the held keys that ended
         int k = 0;
         for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.held = false; x.ch = -1; x.gT = 1.f; }
@@ -197,6 +215,7 @@ struct BusNode {
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
     float livePress = 0;                     // how hard the pads or keys are pressed now, 0..1 (a Pressure modulator)
+    uint8_t liveLast = 60;                   // the live key pressed last (a modulator that goes in key)
     uint32_t liveOns = 0;                    // task SLF: live keys pressed so far (a Note modulator restarts on a new one)
     int userDelay = -1;                      // the delay the scene asked for; prepare() adds the instruments' alignment
     int ownLat = 0;                          // task NB defaults (NP 5): the node's own latency (instrument + devices), set by planDelays()
@@ -577,7 +596,7 @@ struct BusGraph {
             std::stable_sort(n.notes.begin(), n.notes.end(), [&](const NoteEv& a, const NoteEv& b) { return a.frame != b.frame ? a.frame < b.frame : rk(a) < rk(b); });
             for (auto& x : n.nx) {   // task NP 3: the expression lanes, the same order
                 std::stable_sort(x.notes.begin(), x.notes.end(), [&](const NoteEv& a, const NoteEv& b) { return a.frame != b.frame ? a.frame < b.frame : rk(a) < rk(b); });
-                x.pos = 0; x.gk = 0; x.L.assign(quantum, 0.f); x.R.assign(quantum, 0.f); x.stopped = false;
+                x.pos = 0; x.gk = x.sk = 0; x.L.assign(quantum, 0.f); x.R.assign(quantum, 0.f); x.stopped = false;
             }
             for (auto& x : n.npLv) { x.L.assign(quantum, 0.f); x.R.assign(quantum, 0.f); }   // task NP 23
         }
@@ -842,7 +861,7 @@ struct BusGraph {
                     if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) x.inst->noteOn(off, e.pitch, e.vel, e.len); else x.inst->noteOff(off, e.pitch); }
                 for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && e.frame + e.len >= end) x.inst->noteOff(n, e.pitch); }
             }
-            x.pos = firstAt(x.notes, to); x.gk = 0;
+            x.pos = firstAt(x.notes, to); x.gk = x.sk = 0;
             if (chase || rolls) for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && e.frame + e.len > to) x.inst->noteOn(n, e.pitch, e.vel, e.frame + e.len - to); }
             controls(x.notes, x.pos, *x.inst, true);
         }
@@ -996,7 +1015,7 @@ struct BusGraph {
             n.notePos = k; n.inst->allNotesOff(0); n.chordClear();   // task NB FX run 48
             for (auto& x : n.nx) {   // task NP 3: the expression lanes jump too; their bend and controllers as they stand at the frame
                 size_t q = 0; while (q < x.notes.size() && x.notes[q].frame < (long)frame) q++;
-                x.pos = q; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 1, 0); x.gk = 0;
+                x.pos = q; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 1, 0); x.gk = x.sk = 0;
                 for (size_t j = 0; j < q; j++) { const NoteEv& e = x.notes[j];
                     if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel);
                     else if (e.on == 1 && e.len > 0 && e.frame + e.len > (long)frame && !n.instByp && n.inst->chases()) x.inst->noteOn(0, e.pitch, e.vel, e.frame + e.len - (long)frame); }
@@ -1257,7 +1276,7 @@ struct BusGraph {
         }
     }
     void songBeat(inst::Instrument& in, size_t pos) const {
-        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); in.songBeat((double)ctx.beat0 + (double)(long)pos * bpf, bpf, !liveOnly);
+        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); const double b = (double)ctx.beat0 + (double)(long)pos * bpf; in.keyBeat(b); in.songBeat(b, bpf, !liveOnly);
     }
     // a node's sound before the delay compensation: its source (instrument, clips or inputs), the monitored input and the devices
     void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD) {
@@ -1290,33 +1309,40 @@ struct BusGraph {
                 } else if (nd.instIn) { nd.inst->inputEnd(); nd.instIn = false; }
             }
             nd.inst->process(L, R, Q); }
+            const double keyNow = (double)ctx.beat0 + (double)std::max(0L, (long)pos) * std::max(1.0, (double)ctx.bpm) / (60.0 * sr);   // for the lanes' glides in key
             if (!nd.nx.empty() && !nd.instByp) {   // task NP 3: the expression lanes, added to the instrument's block
                 const bool sync = (nd.nxTick++ & 3) == 0;
                 for (auto& x : nd.nx) {
                     if (rest) { if (!x.stopped) { x.inst->allNotesOff(0); x.stopped = true; } }
                     else {
                         x.stopped = false;
+                        if (!x.sp.empty()) nd.slideTo(*x.inst, BusNode::nxLine(x.sp, x.sk, (long)pos + Q - 1));   // before the notes: one that starts here starts with its own
                         while (x.pos < x.notes.size() && x.notes[x.pos].frame < (long)(pos + Q)) {
                             const NoteEv& e = x.notes[x.pos++]; const int off = (int)std::max(0L, e.frame - (long)pos);
                             if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) { x.inst->noteOn(off, e.pitch, e.vel, e.len); NOTE_TAP.put(nd.tapId, e.pitch, e.vel, e.len > 0 ? e.len / sr : 0); } else { x.inst->noteOff(off, e.pitch); NOTE_TAP.put(nd.tapId, e.pitch, 0, 0); }
                         }
                     }
                     if (sync) x.inst->setOutDb(nd.inst->outDb());
-                    if (sync) for (const inst::ParamInfo& pi : nd.inst->params()) { const double a = nd.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); }
+                    if (sync) nd.laneDials(*x.inst);
                     if (sync) x.inst->follow(*nd.inst);
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);   // task NB tempo
-                    x.inst->songPos(std::max(0L, (long)pos), ctx.beat0);
+                    x.inst->songPos(std::max(0L, (long)pos), ctx.beat0); x.inst->keyBeat(keyNow);
                     x.inst->process(x.L.data(), x.R.data(), Q);
                     for (int i = 0; i < Q; i++) { const float gq = BusNode::nxGain(x, (long)pos + i); L[i] += x.L[i] * gq; R[i] += x.R[i] * gq; }
                 }
             }
             if (!nd.npLv.empty() && !nd.instByp) {   // task NP 23: live MPE lanes (only the ones playing or ringing)
-                const bool sync = (nd.npLvTick++ & 3) == 0; const float k = 1.f - std::exp(-1.f / (0.005f * (float)sr));
+                const bool sync = (nd.npLvTick++ & 3) == 0; const float k = 1.f - std::exp(-1.f / (0.005f * (float)sr)), sk = 1.f - std::exp(-(float)Q / (0.008f * (float)sr));
                 for (auto& x : nd.npLv) {
                     if (!x.held && x.quiet >= (long)sr) continue;
                     if (sync) BusNode::npLvSync(nd, x);
+                    if (!nd.slide.k.empty()) {   // the finger's steps are glided over about 8 ms
+                        x.s += (x.sT - x.s) * sk; if (std::fabs(x.sT - x.s) < 1e-4f) x.s = x.sT;
+                        nd.slideTo(*x.inst, x.s);
+                    }
+                    x.fresh = false;
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);
-                    x.inst->songPos(std::max(0L, (long)pos), ctx.beat0);
+                    x.inst->songPos(std::max(0L, (long)pos), ctx.beat0); x.inst->keyBeat(keyNow);
                     x.inst->process(x.L.data(), x.R.data(), Q);
                     float pk = 0.f, gg = x.g;
                     for (int i = 0; i < Q; i++) { gg += (x.gT - gg) * k; const float a = x.L[i] * gg, b = x.R[i] * gg; L[i] += a; R[i] += b; pk = std::max(pk, std::max(std::fabs(a), std::fabs(b))); }

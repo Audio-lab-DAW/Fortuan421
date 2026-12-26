@@ -239,9 +239,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "arrange.snap", T("arrange.snapDots", "Snap automation points", true, "Off: a point goes exactly where you drop it", "automation dots magnetic"));
     after(t, "arrange.snap", T("arrange.snapRelative", "Keep a clip's offset from the grid", false, "A moved clip goes by whole steps and stays as early or late as it was. Not with Snap on Smart", "relative snap"));
     after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
-    after(t, "layout.vizDock", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
-    after(t, "layout.vizDock", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
-    after(t, "layout.vizDock", H("Over the tracks"));
+    after(t, "layout.viz", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
+    after(t, "layout.viz", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
+    after(t, "layout.viz", H("Over the tracks"));
     after(t, "arrange.pinch", T("arrange.autozoom", "The selected track opens tall", false, "The others stay low", "auto track zoom height"));
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps the sound of", "mix", {"mix|The mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
     R s; s.kind = R::Action; s.id = "midi.sync"; s.label = "MIDI clock and time code…"; s.hint = "Send the tempo to other gear, or follow it"; s.keywords = "sync external mtc midi clock drum machine synchronise";
@@ -253,6 +253,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));
+#ifndef __EMSCRIPTEN__  // the browser preview cannot run its model
+    after(t, "browser.listen", T("samples.soundSearch", "Search samples by sound", false, "Finds samples that sound like what you type. Downloads its model once", "browser samples find audio ai listen clap"));
+#endif
     R a; a.kind = R::Action; a.id = "help.assistant"; a.label = "Assistant"; a.hint = "Which AI answers, its key and the most it may cost a month are behind the gear in its window"; a.keywords = "ai claude key model cost";
     after(t, "general.tourButton", a);
     front(t, "project", {H("New songs"), C("project.newTemplate", "A new song starts from", "", {"|Empty song"}, "File > New song. File > Save as template… adds your own to this list: its tracks, devices, tempo and mixer", "template default new project tempo")});  // the list: core/templates.cpp

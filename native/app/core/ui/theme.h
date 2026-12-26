@@ -105,8 +105,9 @@ SkColor flatRun(SkColor a, SkColor b);
 // The lit colours of Mute, Solo and Record: the part's own, or the ones that stay apart for colour-blind eyes.
 // A floating card of the window's foot (a device, the Macros, the track strip) in the flat look: the theme's panel grey with
 // one thin line and the corners of menus and panels. In every other theme what the part names itself.
+extern bool glassCard;  // true while a part of the main view that is glass is painted (the devices, the transport bar): its cards leave out their ground
 inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }
-inline SkColor cardBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
+inline SkColor cardBody(SkColor own) { const Theme& t = pageTheme(); return glassCard ? SK_ColorTRANSPARENT : t.flat ? t.panel : own; }
 inline SkColor cardEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.line : own; }
 // The flat look's one scale of corners for parts that draw themselves: 1 on a mark, 2 on a control, 3 on a box that holds
 // others (cardCorner), a window's own corner. In every other theme the corner the part always had.

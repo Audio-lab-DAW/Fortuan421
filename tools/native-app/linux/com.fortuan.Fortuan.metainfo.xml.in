@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.fortuan.Fortuan</id>
+  <name>Fortuan</name>
+  <summary>Record, make beats and melodies, mix and play live</summary>
+  <developer id="com.fortuan"><name>Fortuan-Audio</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Fortuan is an open source music studio, now in alpha: audio and MIDI tracks, 49 instruments, 100 effects and MIDI tools, your own VST3 and CLAP plug-ins, a Mixer you set up your own way, and clips you launch live.</p>
+    <p>No account, no ads, no tracking. Your songs stay on your computer.</p>
+  </description>
+  <launchable type="desktop-id">com.fortuan.Fortuan.desktop</launchable>
+  <url type="homepage">https://github.com/Fortuan-Audio/Fortuan</url>
+  <url type="bugtracker">https://github.com/Fortuan-Audio/Fortuan/issues</url>
+  <screenshots>
+    <screenshot type="default"><image>https://raw.githubusercontent.com/Fortuan-Audio/Fortuan/main/docs/store/1-transform-box.jpg</image></screenshot>
+    <screenshot><image>https://raw.githubusercontent.com/Fortuan-Audio/Fortuan/main/docs/store/6-mixer.jpg</image></screenshot>
+  </screenshots>
+  <provides><mediatype>application/x-fortuan-song</mediatype></provides>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

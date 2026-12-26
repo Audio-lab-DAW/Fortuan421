@@ -9,6 +9,7 @@
 #include <appmodel.h>
 #elif !defined(__EMSCRIPTEN__)
 #include <climits>
+#include <cstdlib>
 #include <filesystem>
 #include <spawn.h>
 extern char** environ;
@@ -56,6 +57,7 @@ bool relaunchApp() {
   std::error_code ec;
   exe = std::filesystem::read_symlink("/proc/self/exe", ec).string();
   if (ec) return false;
+  if (const char* image = std::getenv("APPIMAGE")) exe = image;  // the program itself is in a folder that goes when this run ends
 #endif
   char sh[] = "/bin/sh", c[] = "-c";
   char* args[] = {sh, c, script.data(), exe.data(), nullptr};

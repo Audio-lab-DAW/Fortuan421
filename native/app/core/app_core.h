@@ -91,6 +91,11 @@ class AppCore {
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
   std::function<void(uint32_t)> heldMods;
+  std::function<void()> heldLost;    // the keyboard went to another window or program: their releases will not come
+  std::function<bool()> heldText;    // true: the text that comes now is of a key they took
+  // The platform tells it when the window loses the keyboard or the app goes to the back (Mac: windowDidResignKey, Windows:
+  // WM_KILLFOCUS, web: blur). Everything that lasts as long as a key or a button is held ends here
+  void keysLost();
   void modifiers(uint32_t mods) { if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
@@ -109,7 +114,7 @@ class AppCore {
   void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
-  bool closeAsked() { return mayQuit(); }
+  bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -179,14 +184,17 @@ class AppCore {
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
   // a new, unsaved song from a start-screen template ("" = the plain one the app opens with); shows the arrangement
   bool newSong(const std::string& templateKey, double bpm = 120);
-  // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
+  // song tabs: the shown one is tab(); closing never loses work
   int tab() const { return fTab; }
   int tabCount() const { return (int)fTabs.size(); }
   std::string tabName(int i) const;
   bool noSong() const { return fNoSong; }  // the last tab was closed: a plain grey window until a song is made or opened
   bool openInNewTab(std::unique_ptr<song::Song> s);
   bool switchTab(int i);
-  bool closeTab(int i);
+  // unsaved work: Ask = the question first (false: nothing is closed yet), Keep = into File > Unsaved songs without one
+  enum class Close { Ask, Keep };
+  bool closeTab(int i, Close how = Close::Ask);
+  bool askToSave = true;  // false: a self-test, nobody is there to answer
   void moveTab(int from, int to);
   bool duplicateTab(int i);
   void openNewSong();   // the New project window (core/song_windows.cpp)
@@ -242,6 +250,7 @@ class AppCore {
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
   bool keepAll();               // the shown one and the ones in the other tabs
+  static int nextTab() { static int n = 0; return ++n; }
   // core/song_tabs.cpp: several songs open, one tab each
   struct SongTab {
     std::unique_ptr<song::Song> song;  // waiting; empty = the one on screen, or not read from its file yet
@@ -250,6 +259,8 @@ class AppCore {
     ui::ArrView view;
     double cursor = 0;
     int track = 0;
+    int uid = nextTab();               // the same tab wherever it stands (a question about it may wait)
+    bool gone = false;                 // the app ends and the user did not want it saved: the next start opens its file, if it has one
     bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
   std::vector<SongTab> fTabs;
@@ -294,8 +305,24 @@ class AppCore {
   void tabMenu(int i, float x, float y);
   void dropKept(const song::Song& s);           // the song was saved: its kept copy goes
   bool openKept(const std::string& file);       // a kept copy opens as the song it was (name, file, play position)
-  void openKeptMenu();
-  bool mayQuit();               // keeps the song and the view; false only when that is not possible yet
+  void openUnsaved();           // the window with the unsaved songs
+  bool mayQuit(bool system = false);  // keeps the song and the view; false = a question is open, or it is not possible yet
+  void leave(const std::vector<int>& gone);  // the question was answered: the app ends; gone = tabs that are not saved
+  // core/save_ask.cpp: the question before a song closes, and the songs that were not saved
+  bool asksToSave() const;
+  int tabAt(int uid) const;                  // -1 = closed meanwhile
+  std::vector<int> unsavedTabs();            // uids
+  void askSave(std::vector<int> uids, std::function<void(bool saved)> then);  // then: saved, or put away; not after Cancel
+  void saveTabs(std::vector<int> uids, int back, std::function<void(bool saved)> then);
+  void putAway(const std::vector<int>& uids, std::function<void(bool saved)> then);
+  void closeOthers(int i);
+  ui::View* fSaveAsk = nullptr;
+  bool fLetGo = false;                       // no copy could be written, and the user said to close all the same
+  struct Unsaved { std::string file, name, path, info, when; double at = 0; int days = 0; };
+  std::vector<Unsaved> unsavedSongs();       // newest first, without the ones in a tab
+  void stampKept(const std::string& id, bool closed = true);  // when it was closed: its 30 days begin
+  void forgetKept(const std::string& file);  // it is in the Trash: the line about it goes too
+  void sweepKept();                          // what is older goes to the Trash
   void noteSession();           // the open song, its kept copy and the view, for the next start
   double fFrameLimit = 0, fDrawnAt = -1;
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
@@ -339,6 +366,7 @@ class AppCore {
   ui::KeyPiano* fKeys = nullptr;
   bool fDevicesOn = true;
   void placeMap();  // shown or hidden as the user has it, or aside while the browser needs its place
+  void mapSideAndOrder(bool sideFirst);
   void applyLayout();  // Settings > Layout: the order of tracks, devices, transport and Map, headers left or right
   std::vector<std::string> fLayout;
   // the selected audio clip's own devices in the dock
@@ -357,6 +385,7 @@ class AppCore {
   void placeSide();
   float fSideW = 0, fSideIn = 0;   // the Browser beside the song: its width, and how far the devices stand in for it
   bool fSideRight = false;
+  ui::View* fSideOver = nullptr;   // where the Browser stands as glass: over the song
   ui::View* fOver = nullptr;       // the Mixer's place over the whole frame, the window's last view
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;

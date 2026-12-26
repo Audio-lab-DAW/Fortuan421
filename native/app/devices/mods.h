@@ -37,6 +37,7 @@ class ModPicture : public ui::View {
   double phase() const { return fPhase; }    // 0..1, or -1 = none is shown
 
  private:
+  void waves(SkCanvas* c, const SkRect& r, SkColor col) const;
   double fPhase = -1, fBpm = 120;
   bool fDrag = false;
 };
@@ -54,6 +55,9 @@ class ModulatorsView : public ui::View {
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
   void addMod(const std::string& type);  // it belongs to the focused device
   void removeSelected();
+  void copySelected(const char* how);      // a second one that follows it with one difference: later, up (upside down), fast
+  std::function<void(const std::string& id)> onCopy;  // the new one, before it is written
+  bool toPitch() const;                    // it moves a pitch: In key has something to do
   double noteHeld(const std::string& key) const;       // the note length a dial is held to, in beats; 0 = none
   void setNote(const ParamDef& q, double beats);  // a time to a note length (note_lengths.h); 0 = the number stays
   static fm::Value modNew(const std::string& type, const std::string& device);

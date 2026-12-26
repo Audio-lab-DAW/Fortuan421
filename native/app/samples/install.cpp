@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP samples): app wiring (see install.h).
 #include "samples/install.h"
 
+#include "frame/settings.h"
+
 #include "mixer/mixer.h"
 #include "timing/auto_warp.h"
 
@@ -16,6 +18,15 @@ namespace fn::smp {
 namespace {
 double wallNow() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+SoundSearch::Setup soundSetup(frame::AppFrame& f) {
+  SoundSearch::Setup s;
+  s.models = f.host().settingsDir() + "/models";
+  s.platform = f.info.platform;
+  s.http = ai::makePlatformHttp();
+  s.wake = [h = &f.host()] { h->wakeFromThread(); };
+  s.keep = [p = &f.prefs](bool on) { p->set(kSoundSearchPref, frame::Json(on)); };
+  return s;
 }
 }  // namespace
 
@@ -163,18 +174,32 @@ void ArrangeClipHost::why(const ClipPlace& p) {
 
 // ---- the feature
 SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr)
-    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sampleHost(f.host(), arr), clipHost(arr, clipLog), fWin(w), fArr(arr) {
+    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sound(lib, soundSetup(f)), sampleHost(f.host(), arr), clipHost(arr, clipLog), fWin(w), fArr(arr) {
   setHidden(true);
   lib.load();
   lib.startIdle([this] {
     // playing as the meter hook last saw it; a hook that went quiet for 1.5 s means the transport stopped
     return playing.load() && wallNow() - lastTick.load() < 1.5;
   });
+  f.prefs.define(kSoundSearchPref, frame::Json(false));
+  if (f.prefs.flag(kSoundSearchPref)) sound.start();
+  f.prefs.observe([this, p = &f.prefs](const std::string& id) {  // the switch in Settings, a reset, a restored backup
+    if (id == kSoundSearchPref && p->flag(id) != sound.on()) p->flag(id) ? sound.enable() : sound.disable();
+  });
+  frame::settingNotes()[kSoundSearchPref] = [this]() -> std::string {
+    const std::string what = "Finds samples that sound like what you type";
+    if (sound.state() == SoundSearch::State::Failed) return what + ". It failed: " + sound.error();
+    const int mb = (int)std::lround(sound.downloadMb());
+    return mb < 1 ? what : what + ". Downloads " + std::to_string(mb) + " MB once";
+  };
   clipLog.onClear = [this] { marks(); };
   if (arr) arr->onMeters = [this](double beat, bool pl, const std::vector<std::pair<std::string, song::Meter>>* m) { meters(beat, pl, m); };
 }
 
-SamplesFeature::~SamplesFeature() { lib.stopIdle(); }  // the arrangement (and its hook) may already be gone
+SamplesFeature::~SamplesFeature() {
+  frame::settingNotes().erase(kSoundSearchPref);
+  lib.stopIdle();
+}  // the arrangement (and its hook) may already be gone
 
 void SamplesFeature::meters(double beat, bool pl, const std::vector<std::pair<std::string, song::Meter>>* m) {
   playing = pl;
@@ -199,7 +224,7 @@ void SamplesFeature::marks() {
   fArr->setOvers(std::move(o));
 }
 
-ui::View* SamplesFeature::openBrowser(SampleBrowser** out) { return openSampleBrowser(fWin, lib, sampleHost, out); }
+ui::View* SamplesFeature::openBrowser(SampleBrowser** out) { return openSampleBrowser(fWin, lib, sampleHost, out, &sound); }
 ui::View* SamplesFeature::openClips() {  // one window: asked for again it comes to the front
   if (fClips && fWin.hasLayer(fClips)) fWin.raise(fClips);
   else fClips = openClipLog(fWin, clipLog, clipHost);

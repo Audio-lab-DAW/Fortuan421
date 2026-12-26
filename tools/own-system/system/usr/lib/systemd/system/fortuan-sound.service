@@ -1,0 +1,8 @@
+[Unit]
+Description=Fortuan: the default sound card, and its interrupts first
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 0.3
+ExecStart=/usr/lib/fortuan-system/sound

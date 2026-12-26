@@ -292,7 +292,7 @@ std::string ArrOverview::hintAt(SkPoint p) const {
 }
 
 void ArrOverview::playheadTo(double beat) {
-  if (fS->mapPanel()) fS->mapPanel()->playheadMoved();
+  if (map) map->playheadMoved();
   if (fPlay.moved(this, xOf(beat), 0, bounds().width())) {
     overlayMoved();
     if (hovered() && fGrab == Grab::None && !fPhDrag) {  // it comes to a pointer that rests, or leaves it

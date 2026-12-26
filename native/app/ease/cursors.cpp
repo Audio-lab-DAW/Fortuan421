@@ -82,8 +82,12 @@ namespace ui {
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
-  if (const int g = fS->box()->held() ? fS->box()->held() : fS->range.on() && fG == G::None && !fHand->active() ? fS->box()->part(p) : 0) {
-    const bool cmd = mods & kPrimary, side = g == RangeBox::Left || g == RangeBox::Right, edge = g == RangeBox::Top || g == RangeBox::Bottom;
+  const bool own = fS->ownHand() && fS->toolShown() != ArrangeScreen::Tool::Pointer;  // a tool by its own key or button: it comes before all else
+  if (int g = fS->box()->held() || (fS->range.on() && fG == G::None && !fHand->active() && !own) ? fS->box()->under(p) : 0) {
+    if (g == RangeBox::FrameL || g == RangeBox::FrameR) return Cursor::SizeH;
+    const bool dia = RangeBox::diamond(g), cmd = dia || (mods & kPrimary);
+    g = RangeBox::plain(g);
+    const bool side = g == RangeBox::Left || g == RangeBox::Right, edge = g == RangeBox::Top || g == RangeBox::Bottom;
     if (g == RangeBox::Mid) return Cursor::Move;
     return side ? (cmd ? Cursor::SizeV : Cursor::Stretch) : edge && cmd ? Cursor::SizeH : Cursor::SizeV;
   }
@@ -106,11 +110,10 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   }
   const ArrangeScreen::Tool tool = fS->toolShown();
   if (const int i = fS->moreLit(); i >= 0) mods &= ~fS->moreTools()[(size_t)i].on.mods;  // these keys only call the tool
-  if (fS->chopDrag) return Cursor::SizeV;
-  if (fS->zoomKey || fS->zoomOnce) return Cursor::Cross;
-  if (fRangeStr) return Cursor::Stretch;
-  if (fS->range.on() && !fS->rangeNarrow() && stretchKey(mods) && (rangeZone(p) & 6)) return Cursor::Stretch;  // the range's edge
+  if (!own && fS->chopDrag) return Cursor::SizeV;
+  if (!own && (fS->zoomKey || fS->zoomOnce)) return Cursor::Cross;
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && (tool == ArrangeScreen::Tool::Marquee || tool == ArrangeScreen::Tool::Lasso)) return Cursor::Cross;  // they draw over lanes too
   if (h.zone == ArrHit::Lane && fHand->trimHit(h.track, h.lane, p).what) return Cursor::SizeV;
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
@@ -189,8 +192,10 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
   if (braceAt(p) || loopHotAt(p)) return Cursor::SizeH;
   if (fR->velLane && p.x() >= KEYW && lineAt(p) >= 0) return Cursor::Move;
   if (p.x() < KEYW || p.y() < RUL || velBtn().contains(p.x(), p.y()) || (fR->velLane && p.y() >= gridBottom())) return Cursor::Point;
-  if (onCurveDot(p)) return Cursor::Move;
-  if (const int h = handleAt(p)) return h & (HLeft | HRight) ? (h & (HTop | HBottom) ? Cursor::Move : Cursor::SizeH) : Cursor::SizeV;
+  if (boxShown()) return Cursor::Cross;
+  const bool other = fR->addedHeld >= 0 && fR->toolShown() != PianoRoll::Tool::Select;  // a tool that is only held: the hands of the notes wait
+  if (!other && onCurveDot(p)) return Cursor::Move;
+  if (const int h = other ? 0 : handleAt(p)) return h & (HLeft | HRight) ? (h & (HTop | HBottom) ? Cursor::Move : Cursor::SizeH) : Cursor::SizeV;
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
   if (velocityAt(hit, mods)) return Cursor::SizeV;

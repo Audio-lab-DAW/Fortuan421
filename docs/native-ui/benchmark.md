@@ -143,3 +143,15 @@ Found in it, each checked on Linux as the Mac ran it (see the options above), an
 - Scroll and zoom is a whole-window redraw per frame: 9.1 ms of paint in Heavy, 4.5 in Normal, plus 2.3 to 4.4 ms for
   the present. Light's 34 long frames are the first zoom of the run (presents of 85 to 98 ms: the GPU's first use of
   its programs). Not changed in this round.
+
+## After Stop (26 Dec 2026)
+Ilja: "when you're playing and then you pause, a lot of the visuals lag". No frame was late; the pictures got too little to
+show. `fortuan_native_fluid_test` counts what each part of the window is given per quarter second, playing and after Stop.
+- 421Thalamus went to four meter lines a second as soon as nothing sounded, while the analyser, the EQ graphs and the
+  scrolling pictures went on for up to two seconds. It now keeps its 60 lines until two seconds of silence have passed
+  in a standing song. The analyser after Stop: 4 -> 30 pictures a second, as while playing.
+- What falls after Stop falls by the time that passed and moves 60 times a second (`MeterView::settling`, `gapNow()`).
+- In the Mixer a level that still rang was multiplied by 0.6 after every line from the engine. It shows what is heard now.
+- After the two seconds the empty lines push no more columns into the scrolling pictures: a standing window rests.
+- "Every 30th of a second" must be asked with a little less than 1/30 (`gapNow()`): with exactly that, two frames of a
+  60 Hz display often came a hair too early, and the levels moved 20 times a second while playing.

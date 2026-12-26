@@ -205,7 +205,6 @@ SkRect MixerStrip::sendDialRect(int i) const {
   const SkRect r = fOpenSends[i];
   return SkRect::MakeXYWH(r.left(), r.top(), 34, r.height());
 }
-static SkRect sendPreRect(const SkRect& row) { return SkRect::MakeLTRB(row.right() - 42, row.bottom() - 16, row.right(), row.bottom() - 2); }
 
 MixerStrip::MoreAt MixerStrip::moreAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
@@ -260,7 +259,7 @@ void MixerStrip::drawDial(SkCanvas* c, const Ctx& x, const SkRect& cell, float s
   if (!label.empty()) drawTxt(c, x, label, cell.centerX(), cell.top() + size + 10, 9, held ? inkC() : labC(), cell.width() - 2, true, held);
 }
 
-void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
+void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x, Lit& lit) {
   if (fMore.isEmpty()) return;
   const Theme& th = x.th;
   song::Song* S = fP->song();
@@ -321,6 +320,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
     drawTxt(c, x, lv > 0 ? std::to_string((int)std::lround(lv * 100)) + "%" : "off", r.left() + 38, r.top() + 26, 9.5f, lv > 0 ? ink : lab, 34, false, true);
     const SkRect pr = sendPreRect(r);
     c->drawRRect(SkRRect::MakeRectXY(pr, corner(4, kCtlR), corner(4, kCtlR)), fillP(pre ? th.accentFill : pageC(kRow)));
+    lit.edge(pr, corner(4, kCtlR), pre);
     drawTxt(c, x, pre ? "Before" : "After", pr.centerX(), pr.centerY() + 3.2f, 9, pre ? th.onAccent : lab, pr.width() - 4, true);
   }
   drawTxt(c, x, "+ send to a new return", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, lab, fOpenAdd.width() - 6);

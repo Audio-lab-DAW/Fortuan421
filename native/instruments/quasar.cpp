@@ -434,7 +434,7 @@ private:
     struct V {
         bool on = false, held = false, shot = true, binOn = false, ringOn = false, ringStarted = false;
         int pitch = 0, fate = Merge, fade = 0, fadeN = 0, dir = 1; unsigned long born = 0; long n = 0;
-        double vel = 1, semi = 60, tgt = 60, cGl = 1;
+        KeyPath kp{}; double vel = 1, semi = 60, tgt = 60, cGl = 1;
         // Binary
         double T = 0, tauE = 1, delta = 0, nu = 0.25, kap = 0.65, span = 2, s80 = 0.6, s8 = 0.6, fBin = 50, ph = 0, ampB = 0, ecc = 0, e0 = 0, L0 = 0, vpk = 0.6, fiN = 1;
         long mergeN = 0, xfN = 1; bool carOn = false, carRing = false; double rLv = 0;
@@ -905,7 +905,8 @@ private:
                 }
 
                 // ---- the note's frequency (glide, Tune and Fine, bend and vibrato, the Fate's pitch) ----
-                if (v.semi != v.tgt) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.semi - v.tgt) < 1e-6) v.semi = v.tgt; }
+                if (const KeyGlide* kg = keyGlide(); kg && v.semi != v.tgt) kg->go(v.kp, v.semi, v.tgt, v.cGl, keySoft(1 / sr_));
+                else if (v.semi != v.tgt) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.semi - v.tgt) < 1e-6) v.semi = v.tgt; }
                 if (grid || v.n == 0) {
                     const double f = freqOf(v.semi, fateSt, pm);
                     if (v.ringStarted && std::fabs(f - v.fN) > 1e-9 * f) retuneRing(v, f / v.fStrike);

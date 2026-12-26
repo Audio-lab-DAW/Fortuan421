@@ -257,6 +257,7 @@ class WebHost : public fn::Host {
     p.button = e->button == 2 ? 1 : e->button == 1 ? 2 : e->button;  // 3 and up: the side buttons
     p.clicks = 1;
     p.mods = modsOf(e->shiftKey, e->ctrlKey, e->altKey, e->metaKey);
+    if (p.kind == fn::PointerEvent::Down) p.held = e->buttons;  // the same bits: left, right, middle, back, forward
     h->core->pointer(p);
     return type == EMSCRIPTEN_EVENT_MOUSEDOWN ? EM_TRUE : EM_FALSE;
   }
@@ -272,6 +273,15 @@ class WebHost : public fn::Host {
     s.mods = modsOf(e->mouse.shiftKey, e->mouse.ctrlKey, e->mouse.altKey, e->mouse.metaKey);
     h->core->scroll(s);
     return EM_TRUE;  // never scroll or zoom the page itself
+  }
+  // the page or its tab lost the keyboard: no key-up comes from here on
+  static EM_BOOL blur(int, const EmscriptenFocusEvent*, void* me) {
+    static_cast<WebHost*>(me)->core->keysLost();
+    return EM_FALSE;
+  }
+  static EM_BOOL hidden(int, const EmscriptenVisibilityChangeEvent* e, void* me) {
+    if (e->hidden) static_cast<WebHost*>(me)->core->keysLost();
+    return EM_FALSE;
   }
   static EM_BOOL key(int type, const EmscriptenKeyboardEvent* e, void* me) {
     auto* h = static_cast<WebHost*>(me);
@@ -360,6 +370,8 @@ int main() {
   emscripten_set_wheel_callback(kCanvas, &host, false, &WebHost::wheel);
   emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, &host, true, &WebHost::key);
   emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, &host, true, &WebHost::key);
+  emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, &host, true, &WebHost::blur);
+  emscripten_set_visibilitychange_callback(&host, true, &WebHost::hidden);
   EM_ASM({
     const c = document.getElementById('canvas');
     window.addEventListener('resize', () => Module._fn_web_resized());

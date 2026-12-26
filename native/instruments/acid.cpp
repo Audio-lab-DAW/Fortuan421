@@ -106,7 +106,8 @@ protected:
                     fcNow_ = p_cut() + (fcNow_ - p_cut()) * fcC_;
                     if ((coef_++ & 7) == 0) {
                         const double fc = std::min(fcNow_ * trkM_, .45 * fs), gg = std::tan(M_PI * fc / fs);
-                        dG_ = gg / (1 + gg); osc_.setFreq(freq_ * pm, fs); subInc_ = freq_ * pm * .5 / fs;
+                        dG_ = gg / (1 + gg); const KeyGlide* kg = keyGlide(); const double f = kg ? kg->stepHz(freq_, target_) : freq_;
+                        osc_.setFreq(f * pm, fs); subInc_ = f * pm * .5 / fs;
                     }
                     double x = osc_.tick(wave_);
                     if (subG_ > 0) { x += subG_ * std::sin(2 * M_PI * subPh_); subPh_ += subInc_; subPh_ -= std::floor(subPh_); }

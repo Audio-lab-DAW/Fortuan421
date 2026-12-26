@@ -27,6 +27,7 @@ namespace fn::dev {
 class BrowserWindow;
 class BrowserSide;
 class QuickAdd;
+class DiceWindow;
 class SketchPicker;
 class DevicesDock : public ui::View {
  public:
@@ -94,6 +95,8 @@ class DevicesDock : public ui::View {
   bool browserRight() const { return fRight; }  // the panel's side, also while it is a window
   void browserMoved(ui::View* layer, SkPoint at, bool done);  // a window follows the hand (Window::onLayerMove): at an edge the Browser docks
   void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "left 312", "right 312"
+  std::function<SkRect()> sideArea;          // what it stands beside or over: the song with its Maps, window points
+  void sideMoved();                         // sideHost gives another place than before
   std::function<void(const std::string&)> saveBrowserPlace;
   // The quick add window (his pick BR7; devices/quick_add.h): a small search at the pointer. note, before, plug: as insertAt
   // the drawing of "+ Add effect": the window to choose one (sketch_picker.h), the hidden ones as the settings keep them
@@ -235,6 +238,8 @@ class DevicesDock : public ui::View {
   void ungroup(const std::string& group);
   const std::vector<ChainGroup>& groups() const { return fGroups; }  // of the shown track
   void foldGroup(const std::string& group);
+  void foldPicked();  // the picked devices to their side strips, or open again
+  void foldAll();     // the whole row
   void renameGroup(const std::string& group);
   std::vector<ui::MenuItem> groupMenu(const std::string& group);
   // the editing commands go to the picked devices while the keyboard is with them: true = done here
@@ -303,11 +308,14 @@ class DevicesDock : public ui::View {
   // the devices float over the arrangement, each by itself (Ilja, 23 Dec 2026): the strip, every device, Add effect, and an
   // open browser or drawer. f gets each one that shows, in own points
   void eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const;
+  void glassPanes(std::vector<SkRRect>& out) const override;
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
   bool hitSelf(SkPoint p) const override;  // between the devices: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
-  std::vector<ui::MenuItem> areaMenu();
+  std::vector<ui::MenuItem> areaMenu(const std::string& id = "");
+  void openDice();  // the shown instrument's dice (dice_window.h)
+  void setPadSlide(const fm::Value& v);  // the instrument's dial that a finger moves on its pad (song/pad_slide.h)
   void knobSpots(std::vector<KnobSpot>& out) const override;
   uint64_t paramsSent = 0, writes = 0;
 
@@ -344,6 +352,8 @@ class DevicesDock : public ui::View {
   void differenceLooks();
   struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
   std::vector<Duck> fDucks;
+  DiceWindow* fDice = nullptr;
+  void syncDice();
   void syncDucks();
   void swapDuck(const std::string& id);
   std::pair<std::string, SkColor> trackLook(const std::string& tid) const;
@@ -428,6 +438,9 @@ class DevicesDock : public ui::View {
   void duplicateDevices(const std::vector<std::string>& ids);
   void deleteDevices(const std::vector<std::string>& ids);
   void switchDevices(const std::vector<std::string>& ids, int on = -1);
+  void foldDevices(const std::vector<std::string>& ids, bool fold, const std::string& at = "");
+  bool anyOpen(const std::vector<std::string>& ids) const;
+  void foldItems(std::vector<ui::MenuItem>& items, const std::vector<std::string>& ids);
   std::vector<ui::MenuItem> pickedMenu();
   std::vector<ui::MenuItem> withGroup(std::vector<ui::MenuItem> items, const std::string& id);
   bool fLibOn = false, fLibIn = false;
@@ -526,6 +539,7 @@ class DevicesDock : public ui::View {
   ui::Label* fClipName = nullptr;
   bool fHasClip = false, fClipOn = false;
   void sideRoom();
+  bool browserCard(const SkRect& r) const;  // this card is the open Browser
   View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
   float fLastL = -1, fLastR = -1;
 };

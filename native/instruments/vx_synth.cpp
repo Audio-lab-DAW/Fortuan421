@@ -183,7 +183,7 @@ protected:
             if ((cnt_++ & 7) == 0) {
                 pc_ += (tp_ - pc_) * ga;
                 const double pm = pitchMod(sr / 8);
-                f_ = dsp::mtof(pc_) * pm; dt1_ = f_ / sr; dt2_ = dt1_ * std::pow(2, o2 / 12);
+                const KeyGlide* kg = keyGlide(); f_ = dsp::mtof(kg ? kg->step(pc_, tp_) : pc_) * pm; dt1_ = f_ / sr; dt2_ = dt1_ * std::pow(2, o2 / 12);
                 if (voice_) {
                     lm_ += (tl_ - lm_) * sm * 8; bm_ += (tb_ - bm_) * sm * 8; brm_ += (tbr_ - brm_) * sm * 8;
                     am_ = 1 - l2v + l2v * lm_; cm_ = l2f * (lm_ - .5) * 4 + b2f * (bm_ - .5) * 4; nm_ = br2n * brm_;

@@ -67,4 +67,10 @@ bool plugUiZoom(const std::string& key, double zoom, int& width, int& height, st
 double plugUiZoomOf(const std::string& key);
 // a plug-in resized its own view (main thread): the page makes the hole that size. Set it before plugUiMain.
 void plugUiSizeSink(std::function<void(const std::string& key, int width, int height)> sink);
+#ifdef AL_ALSA
+// Linux (plug_ui_x11.cpp): a panel is a child of the app's own X11 window, so its place (PlugFrame) is in that window's pixels.
+// wake: any thread, makes the main thread call plugUiRun() soon. Before plugUiAttach. Without a window (Wayland alone): 0.
+void plugUiHost(unsigned long window, std::function<double()> scale, std::function<void()> wake);
+void plugUiRun();
+#endif
 }  // namespace al

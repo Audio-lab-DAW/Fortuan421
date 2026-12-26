@@ -64,7 +64,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         same[i] = clips[i] = sceneEq(a, b) ? 1 : 0;
         const uint8_t dt = graph ? 0 : E.dirty[i];
         if (same[i] && !dt) continue;
-        if (!clips[i]) clips[i] = sceneEq(a["clips"], b["clips"]) && sceneEq(a["aclips"], b["aclips"]) ? 1 : 0;
+        if (!clips[i]) clips[i] = sceneEq(a["clips"], b["clips"]) && sceneEq(a["aclips"], b["aclips"]) && sceneEq(a["slide"], b["slide"]) ? 1 : 0;
         if (graph) continue;
         for (const JValue* x : {&a, &b}) for (auto& kv : x->o) {
             const std::string& k = kv.first;

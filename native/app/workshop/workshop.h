@@ -44,6 +44,7 @@ bool deleteMacro(const std::string& key);
 std::vector<Macro> macros();
 bool runMacro(const std::string& key);  // false = a step did not run (what ran stays, as one undo step)
 std::string ownKey(const std::string& id);  // the own key's text ("" = none)
+void resetKeys(const std::string& id);      // back to the first key ("" = every command)
 
 std::string fileText();
 bool applyFile(const std::string& text, std::string* why = nullptr);  // a broken file changes nothing

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Fortuan
+Description=The cartouche on the app's own dark ground
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/fortuan
+ScriptFile=/usr/share/plymouth/themes/fortuan/fortuan.script
