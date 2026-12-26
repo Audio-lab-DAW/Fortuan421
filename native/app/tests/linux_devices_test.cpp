@@ -227,8 +227,9 @@ void fn::platform::onMain(std::function<void()> f) { std::lock_guard g(callsM); 
 
 int main() {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
+  // the system's sound is one card, and it has no input
   const char* conf = "/tmp/fortuan-asound.conf";
-  std::ofstream(conf) << "</usr/share/alsa/alsa.conf>\npcm.!default { type plug slave.pcm \"hw:Loopback,0,0\" }\n";
+  std::ofstream(conf) << "</usr/share/alsa/alsa.conf>\npcm.!default { type asym playback.pcm { type plug slave.pcm \"hw:Loopback,0,0\" } }\n";
   setenv("ALSA_CONFIG_PATH", conf, 1);
   midi();
   sound();
