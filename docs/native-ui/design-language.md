@@ -198,10 +198,13 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
 - The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.
 - **Lane heads:** the panel grey, the track's bar runs on, the line's own colour beside it, a green dot for on and an empty
   ring for off, plus and cross without a box.
-- **The add-track row (25 Dec 2026, Ilja's pick):** plus Add track, Write and Lanes stand on one line of 34 points; under the pointer
-  plus Add track opens into plus Audio and plus Instrument (`ArrHeaders::addHover`). They are
-  words (Inter regular, never the thickened letters of `textAt(bold)`) and signs without a box; a flat box shows only under
-  the pointer. Write is a solid red button while it is on, Lanes takes the accent.
+- **The add-track row (Ilja, 25 and 26 Dec 2026):** a line of 46 points between the tracks and the Master, with room above
+  and below. Plus Add track stands in one faint box (`masterRect(10)`: between the song's ground and a control's grey, a
+  1 px line around it), so it does not float. Near the pointer (`ArrHeaders::addZone`, a little above and below the row) the
+  box stays and only what is in it changes: a line grows from its middle and parts it into plus Audio and plus Instrument,
+  the first plus never moves, the words fade into one another (`ArrHeaders::addHover`). The half under the pointer is a
+  control's grey. Words are Inter regular, never the thickened letters of `textAt(bold)`. Write and Lanes beside it are signs
+  without a box; Write is a solid red button while it is on, Lanes takes the accent.
 - **The row above the tracks and the Master row** are plain raised buttons. Letters (M, S) and signs
   are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
 - **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light

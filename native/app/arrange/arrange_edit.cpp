@@ -2440,7 +2440,7 @@ void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius
   };
   for (size_t i = 0; i < S->tracks.size(); ++i) if (fS->rowShown((int)i)) put(card((int)i), cardR());
   put(masterRect(0), masterR());
-  for (int b = 6; b <= 9; ++b) put(masterRect(b), 4);
+  for (int b = 8; b <= 10; ++b) put(masterRect(b), 4);
 }
 
 bool ArrHeaders::hitSelf(SkPoint p) const {
@@ -2448,7 +2448,7 @@ bool ArrHeaders::hitSelf(SkPoint p) const {
   if (!S) return false;
   const float y = p.y() + fS->fV.y0;
   if (fS->masterEdge(p.y()) || masterRect(0).contains(p.x(), p.y())) return true;
-  for (int b = 6; b <= 9; ++b) if (masterRect(b).makeOutset(1, 1).contains(p.x(), p.y())) return true;
+  if (masterRect(5).contains(p.x(), p.y())) return true;  // the whole add-track row: crossing its edges must not close "+ Add track"
   return !S->tracks.empty() && y >= fS->fRowY[0] - 3 && y < fS->fRowY[S->tracks.size()] + 3;
 }
 
@@ -2817,20 +2817,35 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect ar = masterRect(5);
     if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
-      // No boxes (Ilja, 25 Dec 2026): words and signs on the song's own ground; a flat box only under the pointer. The ground is
-      // drawn here because the arrangement leaves out what a card covers (eachCard).
+      // The ground is drawn here because the arrangement leaves out what a card covers (eachCard).
       auto ground = [&](int b, const SkRect& r) {
         SkPaint g = fillP(b == fAddHover ? th.strip : th.bg);
         g.setAntiAlias(true);
         c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), g);
       };
-      // One "+ Add track"; under the pointer it opens into "+ Audio" and "+ Instrument", the second coming out of the first
+      // One "+ Add track" in a faint box of its own (Ilja, 26 Dec 2026: without one it floated too much). Near the pointer the
+      // box stays where it is and only what is in it changes: a line grows from its middle and parts it into "+ Audio" and
+      // "+ Instrument", the first plus never moves, the words fade into one another. The half under the pointer is lighter.
       {
-        const float t = fAddOpen, one = std::clamp(1 - 2 * t, 0.f, 1.f), two = std::clamp(2 * t - 1, 0.f, 1.f);
-        const SkRect a = masterRect(6), i = masterRect(7);
-        const float cy = a.centerY(), slide = -14 * (1 - t);
-        ground(6, a);
-        ground(7, i);
+        const float t = fAddOpen, one = std::clamp(1 - t / 0.45f, 0.f, 1.f), two = std::clamp((t - 0.3f) / 0.7f, 0.f, 1.f);
+        const SkRect box = masterRect(10), a = masterRect(6), i = masterRect(7);
+        const float cy = box.centerY(), slide = -6 * (1 - two), rad = ctlCorner(4);
+        const SkRRect rr = SkRRect::MakeRectXY(box, rad, rad);
+        SkPaint body = fillP(mix(th.strip, th.bg, 0.42f + 0.14f * t));
+        body.setAntiAlias(true);
+        c->drawRRect(rr, body);
+        if (two > 0 && (fAddHover == 6 || fAddHover == 7)) {
+          SkAutoCanvasRestore keep(c, true);
+          c->clipRRect(rr, true);
+          c->drawRect(fAddHover == 6 ? a : i, fillP(withAlpha(th.strip, two)));
+        }
+        SkPaint edge = lineP(withAlpha(th.line, 0.75f + 0.25f * t), 1);
+        edge.setAntiAlias(true);
+        c->drawRRect(SkRRect::MakeRectXY(box.makeInset(0.5f, 0.5f), rad, rad), edge);
+        if (t > 0) {
+          const float half = (box.height() / 2 - 1) * std::min(1.f, t * 1.4f);
+          c->drawRect(SkRect::MakeLTRB(a.right() - 0.5f, cy - half, a.right() + 0.5f, cy + half), fillP(withAlpha(th.line, std::min(1.f, t * 1.4f))));
+        }
         const SkFont f = x.text.inter(400, 11.5f);
         auto plus = [&](int b, float px, float k) {
           SkPaint pl = lineP(withAlpha(b == fAddHover ? th.ink : th.lab, k), 1.3f);
@@ -2838,12 +2853,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
           c->drawLine(px - 4, cy, px + 4, cy, pl);
           c->drawLine(px, cy - 4, px, cy + 4, pl);
         };
-        auto word = [&](const char* w, float px, float k) { if (k > 0) utf8::draw(c, w, px, cy + 4.1f, f, fillP(withAlpha(th.ink, k))); };
-        plus(6, a.left() + 10, 1);
-        word("Add track", a.left() + 19, one);
-        word("Audio", a.left() + 19, two);
-        if (two > 0) plus(7, i.left() + 10 + slide, two);
-        word("Instrument", i.left() + 19 + slide, two);
+        auto word = [&](int b, const char* w, float px, float k) {
+          if (k > 0) utf8::draw(c, w, px, cy + 4.1f, f, fillP(withAlpha(!b || b == fAddHover ? th.ink : mix(th.ink, th.lab, 0.55f), k)));
+        };
+        plus(6, a.left() + 11, 1);
+        word(0, "Add track", a.left() + 20, one);
+        word(6, "Audio", a.left() + 20, two);
+        if (two > 0) plus(7, i.left() + 11 + slide, two);
+        word(7, "Instrument", i.left() + 20 + slide, two);
       }
       // the page's Write and Lanes buttons, for every track at once: as a track's own signs, Write is a solid button while it is on
       for (int b = 8; b <= 9; ++b) {
@@ -2979,7 +2996,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
 
 void ArrHeaders::addHover(int button, bool open) {
   if (button != fAddHover) { fAddHover = button; invalidate(masterRect(5)); }
-  if (fAddGlide.aim(open ? 1.f : 0.f, 0.14)) animate();
+  if (fAddGlide.aim(open ? 1.f : 0.f, open ? 0.24 : 0.3)) animate();
 }
 
 // "+ Add track" opens or closes (at once with Fewer animations)
@@ -3001,7 +3018,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
     int over = 0;
     for (int b = 6; b <= 9; ++b) if (masterRect(b).contains(p.x(), p.y())) over = b;
-    addHover(over, SkRect::MakeLTRB(masterRect(6).left(), masterRect(6).top(), masterRect(7).right(), masterRect(7).bottom()).contains(p.x(), p.y()));
+    addHover(over, addZone().contains(p.x(), p.y()));  // it opens a little before the pointer is on it
     const int n = noteAt(p);
     fS->noteMarks->move(this, true, n >= 0 ? S->tracks[n].id : "", n >= 0 ? card(n) : SkRect::MakeEmpty(), p);
     return false;
