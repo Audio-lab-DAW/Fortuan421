@@ -1,0 +1,9 @@
+[Unit]
+Description=The check in the virtual machine: says on the serial port what happens (only when the start line asks for it)
+ConditionKernelCommandLine=fortuan.check
+
+[Service]
+ExecStart=/usr/lib/fortuan-system/check
+
+[Install]
+WantedBy=multi-user.target

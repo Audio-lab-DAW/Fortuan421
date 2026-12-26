@@ -1,0 +1,10 @@
+[Unit]
+Description=Fortuan: writes down what works on this computer (data/report.json)
+After=fortuan-session.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/fortuan-system/report
+
+[Install]
+WantedBy=multi-user.target

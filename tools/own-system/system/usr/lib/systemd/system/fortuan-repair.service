@@ -1,0 +1,19 @@
+[Unit]
+Description=Repair: a terminal instead of Fortuan ("Repair" in the start menu, hold the space bar while starting)
+After=systemd-user-sessions.service plymouth-quit-wait.service
+Conflicts=getty@tty1.service
+
+[Service]
+ExecStartPre=-/usr/bin/plymouth quit
+ExecStart=-/sbin/agetty --autologin root --noclear tty1 linux
+Type=idle
+Restart=always
+RestartSec=0
+UtmpIdentifier=tty1
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty
+StandardOutput=tty
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
