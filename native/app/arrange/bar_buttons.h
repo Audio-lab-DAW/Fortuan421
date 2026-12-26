@@ -27,34 +27,32 @@ class MixerButton : public WebButton {
   float room(bool narrow) const;
   void levels(const std::vector<song::Meter>& tracks, float l, float r);  // 30 a second while something sounds
   int level(int side) const { return fLr[side]; }  // Line: 0..88, Sliders: 0..32
-  void paint(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint) override;
   void wake(double) override;
-  // Under the pointer the top edge of the Mixer window peeks out from behind the button (Ilja's pick MX3, 23 Dec 2026).
-  // It moves for a fifth of a second on the window's frame clock and paints the few points over the button only.
-  static constexpr float kPeek = 6.5f;
-  float peek() const { return fPeek.to; }
+  // Ilja's picks, 26 Dec 2026: under the pointer three small faders stand over it while the Mixer is closed (MiniMixer);
+  // pressed, it is down at once; when the Mixer goes back into it, it lights up shortly
+  static constexpr float kPress = 0.6f;
+  std::function<void(bool)> onHover;
   void hoverChanged() override;
   bool tick(double now) override;
   void stilled() override;
-  // Sliders (Ilja's pick M7, 25 Dec 2026): they move once under the pointer and when the Mixer opens. When it closes they run
-  // together into one stream and come out of it again. While a fader is moved, the slider of its third of the tracks goes with
-  // it, the master takes all three; a moment later they are back in their places.
+  void paint(SkCanvas* c, const Ctx& x) override;
+  // Sliders (Ilja's pick M7, 25 Dec 2026): they stand where the Mixer's faders stand, and stay there (Ilja, 26 Dec 2026).
+  // They move once when the Mixer opens.
   void windowMoved(bool open);
-  void faderMoved(int track, int tracks, float pos);  // track < 0 = the master; pos 0..1 on the fader's scale
+  void faders(const float (&pos)[3]);  // 0..1 on the fader's scale, one for each third of the tracks
   SlidersMove move() const { return fMove; }
   SlidersPose pose() const;
 
  private:
+  void face(SkCanvas* c, const Ctx& x);
+  void light(SkCanvas* c, const Ctx& x);  // the Mixer has just gone back in
   void begin(SlidersMove m);
   bool stepSliders(double now);  // true = goes on
   SkRect slidersBox() const;
   SlidersMove fMove = SlidersMove::None;
-  double fMoveAt = -1, fDrawn = -1, fLast = -1;  // fMoveAt < 0 = from its first frame
-  float fT = 0, fFollow[3] = {0, 0, 0}, fPos[3] = {0, 0, 0};  // how far each slider is with its fader, and where that is
-  double fHold[3] = {-1, -1, -1};  // it stays with it until then; 0 = from the next frame
-  Glide fPeek;
-  double fNow = 0;
+  double fMoveAt = -1;  // fMoveAt < 0 = from its first frame
+  float fT = 0, fRest[3] = {10.3f, 10.3f, 10.3f};
   ArrangeScreen* fS;
   int fPx[kGroups] = {0, 0, 0, 0}, fLr[2] = {0, 0};  // heights in points of 16, the master in half points of kLine
 };

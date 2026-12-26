@@ -10,6 +10,7 @@
 #include "devices/inst_pics.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
+#include "devices/pic_switch.h"
 #include "song/knobs.h"
 #include "song/mod_dials.h"
 #include "core/safe_text.h"
@@ -1384,11 +1385,14 @@ void ModulatorsView::buildSigil() {
         return o;
       });
     }
+    // Draw stands on the picture it draws on, as a pencil at its top left (rules MT1 to MT3, docs/native-ui/design-language.md)
+    View* pens = picSwitchRow(fSigil);
     for (char w : {'a', 'b'}) {
       if (w == 'b' && song::sgShapeName(P, 'b').empty()) continue;
-      auto* b = r->add<Button>(w == 'b' ? "Draw second" : "Draw", [this, w] { fDraw = fDraw == w ? 0 : w; later(); });
-      b->setOn(fDraw == w);
-      b->tip = "Draw your own shape in the picture, or move its points";
+      auto* b = pens->add<PicSwitch>(PicSwitch::Pencil, w == 'b' ? "Draw second" : "Draw",
+                                     w == 'b' ? "Draw second: draw the shape that Morph goes to in the picture, or move its points" : "Draw your own shape in the picture, or move its points");
+      b->on = fDraw == w;
+      b->onClick = [this, w] { fDraw = fDraw == w ? 0 : w; later(); };
     }
   } else {
     auto* sc = side->add<ScrollView>();

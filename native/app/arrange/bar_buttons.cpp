@@ -37,35 +37,19 @@ void round(SkCanvas* c, const SkRect& r, float rad, SkColor col) {
 
 MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebButton("Mixer", nullptr, std::move(click)), fS(s) {
   showText = false;
-  outset = kPeek + 3;  // the sheet that peeks out over it
 }
 
 void MixerButton::hoverChanged() {
   WebButton::hoverChanged();
-  if (hovered() && enabled() && fMove == SlidersMove::None) begin(SlidersMove::Hover);
-  const bool out = hovered() && enabled() && !(onFn ? onFn() : fOn);  // the open Mixer has nothing left to show
-  if (!fPeek.aim(out ? 1.f : 0.f, out ? 0.2 : 0.16)) return;
-  if (Tween::instant) { fPeek.end(); invalidate(); return; }
-  animate();
+  if (onHover) onHover(hovered());
 }
 
-bool MixerButton::tick(double now) {
-  fNow = now;
-  const bool peeked = fPeek.w.running(now) || fPeek.pend, run = fPeek.step(now), moves = stepSliders(now);
-  if (peeked || run) invalidate();
-  return run || moves;
-}
+bool MixerButton::tick(double now) { return stepSliders(now); }
 
-void MixerButton::stilled() {
-  fPeek.end();
-  fMove = SlidersMove::None;
-  for (int i = 0; i < 3; ++i) fFollow[i] = 0, fHold[i] = -1;
-  fLast = fDrawn = -1;
-}
+void MixerButton::stilled() { fMove = SlidersMove::None; }
 
 void MixerButton::begin(SlidersMove m) {
-  if (look != Look::Sliders || Tween::instant || !window()) return;
-  if (m == SlidersMove::Hover && MovingButton::calm) return;
+  if ((look != Look::Sliders && m == SlidersMove::Open) || Tween::instant || !window()) return;
   fMove = m;
   fMoveAt = -1;
   fT = 0;
@@ -74,51 +58,31 @@ void MixerButton::begin(SlidersMove m) {
 
 void MixerButton::windowMoved(bool open) { begin(open ? SlidersMove::Open : SlidersMove::Close); }
 
-void MixerButton::faderMoved(int track, int tracks, float pos) {
-  if (look != Look::Sliders || Tween::instant || !window()) return;
-  const int one = track < 0 ? -1 : std::clamp(track * 3 / std::max(tracks, 1), 0, 2);
-  for (int i = 0; i < 3; ++i)
-    if (one < 0 || one == i) fPos[i] = std::clamp(pos, 0.f, 1.f), fHold[i] = 0;
-  animate();
+void MixerButton::faders(const float (&pos)[3]) {
+  bool moved = false;
+  for (int i = 0; i < 3; ++i) {
+    const float y = SlidersPose::at(std::clamp(pos[i], 0.f, 1.f));
+    if (std::fabs(y - fRest[i]) >= 0.2f) fRest[i] = y, moved = true;
+  }
+  if (moved && look == Look::Sliders) invalidate(slidersBox());
 }
 
 bool MixerButton::stepSliders(double now) {
-  const float dt = fLast < 0 ? 0.f : (float)std::min(now - fLast, 0.1);
-  fLast = now;
-  const bool was = fMove != SlidersMove::None;
-  if (was) {
-    if (fMoveAt < 0) fMoveAt = now;
-    fT = (float)(now - fMoveAt);
-    if (fT >= slidersLength(fMove)) fMove = SlidersMove::None;
-  }
-  bool busy = fMove != SlidersMove::None, follows = false;
-  for (int i = 0; i < 3; ++i) {
-    if (fHold[i] == 0) fHold[i] = now + 0.7;
-    const bool with = fHold[i] > now;
-    if (!with) fHold[i] = -1;
-    follows = follows || with || fFollow[i] > 0;
-    fFollow[i] = std::clamp(fFollow[i] + (with ? dt / 0.09f : -dt / 0.3f), 0.f, 1.f);
-    busy = busy || with || fFollow[i] > 0;
-  }
-  if (!busy) { fLast = fDrawn = -1; if (was || follows) invalidate(slidersBox()); return false; }
-  if (fDrawn < 0 || now - fDrawn >= 0.03) { fDrawn = now; invalidate(slidersBox()); }
-  return true;
+  if (fMove == SlidersMove::None) return false;
+  if (fMoveAt < 0) fMoveAt = now;
+  fT = (float)(now - fMoveAt);
+  if (fMove == SlidersMove::Close) invalidate(); else invalidate(slidersBox());  // every frame: too short for thirty a second
+  if (fT < slidersLength(fMove)) return true;
+  fMove = SlidersMove::None;
+  return false;
 }
 
-SlidersPose MixerButton::pose() const {
-  SlidersPose p = slidersAt(fMove, fT);
-  for (int i = 0; i < 3; ++i) {
-    const float k = fFollow[i] * fFollow[i] * (3 - 2 * fFollow[i]);
-    p.y[i] += (SlidersPose::kDown + (SlidersPose::kUp - SlidersPose::kDown) * fPos[i] - p.y[i]) * k;
-    p.bend *= 1 - k;
-  }
-  return p;
-}
+SlidersPose MixerButton::pose() const { return slidersAt(fMove, fT, fRest); }
 
 // the picture's place; the level stands right of it
 SkRect MixerButton::slidersBox() const {
   const SkRect b = bounds();
-  return SkRect::MakeXYWH(std::round(b.centerX() - 15), std::round(b.centerY() - 9), 22, 18);
+  return SkRect::MakeXYWH(std::round(b.centerX() - 15), std::round(b.centerY() - 10), 22, 20);
 }
 
 MixerButton::Look MixerButton::lookOf(const std::string& id) {
@@ -159,7 +123,7 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
     for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
   }
   if (!moved) return;
-  if (look == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top(), 8, s.height())); return; }
+  if (look == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top(), 8, s.height() + kPress)); return; }
   if (look != Look::Line) { invalidate(); return; }
   // The two fine lines only. The whole button was asked for 30 times a second, and its area has the room over it for the
   // sheet that peeks out, which reaches out of the bar (benchmark B1, 24 Dec 2026).
@@ -169,23 +133,21 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
 }
 
 void MixerButton::paint(SkCanvas* c, const Ctx& x) {
+  SkAutoCanvasRestore ar(c, true);
+  if (fPressed && hovered()) c->translate(0, kPress);
+  face(c, x);
+}
+
+void MixerButton::light(SkCanvas* c, const Ctx& x) {
+  if (fMove != SlidersMove::Close) return;
+  const float k = std::sin(3.14159265f * std::clamp(fT / (float)slidersLength(fMove), 0.f, 1.f)), q = ctlCorner(4);
+  c->drawRRect(SkRRect::MakeRectXY(x.th.flat ? flatCell() : bounds().makeInset(0.5f, 0.5f), q, q), fillP(withAlpha(mix(x.th.accent, SK_ColorWHITE, 0.8f), 0.75f * k)));
+}
+
+void MixerButton::face(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  if (const float t = std::clamp(fPeek.at(fNow), 0.f, 1.f); t > 0.01f) {
-    // the Mixer window's top edge, with the caps of a few faders: it comes up from behind the button's group
-    const float e = t * t * (3 - 2 * t), h = kPeek * e, y0 = -1;
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(b.left(), y0 - kPeek - 1, b.right(), y0));
-    const SkRect sheet = SkRect::MakeLTRB(b.left() + 5, y0 - h, b.right() - 5, y0 + 4);
-    c->drawRRect(SkRRect::MakeRectXY(sheet, ctlCorner(4), ctlCorner(4)), fillP(pageC(0xff3b3d46)));
-    static const float kCaps[7] = {0.55f, 0.8f, 0.4f, 0.7f, 0.9f, 0.5f, 0.65f};
-    const float w = 3, step = 6, x0 = std::round(sheet.centerX() - (6 * step + w) / 2);
-    for (int i = 0; i < 7; ++i) {
-      const float ch = std::max(1.f, (h - 2) * kCaps[i]);
-      c->drawRect(SkRect::MakeXYWH(x0 + i * step, y0 - ch, w, ch), fillP(pageC(0xff8d919d)));
-    }
-    c->restore();
-  }
   WebButton::paint(c, x);
+  light(c, x);
   const bool on = onFn ? onFn() : fOn;
   const bool flat = x.th.flat;
   const SkColor text = flat ? (on ? x.th.onAccent : x.th.ink) : on ? pageC(onInk) : pageC(textInk);
