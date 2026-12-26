@@ -1043,7 +1043,8 @@ bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
   if (!p || p->def().type != "venom" || !p->picture()) return false;
   for (const View* v = p->picture(); v; v = v->parent()) if (v->hidden()) return false;
   if (!p->picture()->winRect().contains(win.x(), win.y())) return false;
-  castFile(trackId(), p->tab() == 1, path);
+  const SkRect r = p->picture()->winRect();
+  castFile(trackId(), p->tab() < 2 && picView(p->state().id).both ? win.x() >= r.centerX() : p->tab() == 1, path);  // both side by side: the one under the pointer
   return true;
 }
 

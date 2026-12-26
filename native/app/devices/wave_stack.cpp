@@ -82,6 +82,29 @@ SkPath StackRoom::curtain(const SkPath& line, float place) const {
 }
 std::pair<SkPoint, SkPoint> StackRoom::rail(float place) const { return {at(fSide * kRail0, 0, place), at(fSide * kRail1, 0, place)}; }
 
+double StackRoom::along(SkPoint p) const {
+  const SkPoint a = onRail(0), d = onRail(1) - a;
+  const float want = SkPoint::DotProduct(p - a, d);
+  float lo = 0, hi = 1;  // the back is drawn smaller, so the places are not even on the picture
+  for (int i = 0; i < 20; ++i) {
+    const float m = (lo + hi) / 2;
+    (SkPoint::DotProduct(onRail(m) - a, d) < want ? lo : hi) = m;
+  }
+  return (lo + hi) / 2;
+}
+bool StackRoom::byRail(SkPoint p) const {
+  const SkPoint a = onRail(0);
+  SkPoint d = onRail(1) - a;
+  const float len = d.length();
+  if (len < 30) return false;
+  d.scale(1 / len);
+  SkPoint out{-d.y(), d.x()};  // away from the waves
+  const auto edge = rail(.5f);
+  if (SkPoint::DotProduct(edge.second - edge.first, out) < 0) out.negate();
+  const float u = SkPoint::DotProduct(p - a, d), v = SkPoint::DotProduct(p - a, out);
+  return u > -10 && u < len + 10 && v > -7 && v < 20;
+}
+
 void drawStack(SkCanvas* c, const StackRoom& r, const StackCycles& s, const StackLook& k) {
   const int n = (int)s.size();
   if (!n) return;

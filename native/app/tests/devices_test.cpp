@@ -633,6 +633,9 @@ static void turnWaves(const std::string& out) {
     host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
     DeviceState s = DeviceState::fresh(d, cast ? "turn-cast" : "turn-table");
     if (cast) { s.s["acn"] = "1"; s.s["aco"] = "2"; s.v["acb"] = .05; s.v["ace"] = .9; }
+    StackView one;
+    one.both = false;  // the tab's own, large; both together are bothWaves() below
+    setPicView(s.id, one);
     auto* p = r.root->add<DevicePanel>(d, s, &host);
     r.settle();
     PictureView* pv = p->picture();
@@ -661,10 +664,10 @@ static void turnWaves(const std::string& out) {
     r.click(at(384 - 11, 10));
     check(picView(s.id).three, tag + ": and back in 3D");
     if (cast) {
-      r.click(at(384 - 68, 10));
+      r.click(at(384 - 110, 10));
       check(!picView(s.id).level, tag + ": Level evens the heights");
       shot("even");
-      r.click(at(384 - 68, 10));
+      r.click(at(384 - 110, 10));
     }
     check(told == 0 && p->state().same(s), tag + ": the switches belong to the picture alone");
     for (const std::string& k : cast ? std::vector<std::string>{"acb", "ace", "acj", "acz"} : std::vector<std::string>{"ap"}) {
@@ -694,6 +697,78 @@ static void turnWaves(const std::string& out) {
   };
   run(false);
   run(true);
+}
+
+// Ballistic's two wavetables beside each other: which is which, their sliders, and the rail with the numbers 1 to 16
+static void bothWaves(const std::string& out) {
+  giveTestCast();
+  const DeviceDef& d = *Catalog::get().inst("venom");
+  Rig r(1600, 240);
+  DeviceHost host;
+  int told = 0;
+  host.changed = [&](const DeviceState&, const std::string&) { ++told; };
+  host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
+  DeviceState s = DeviceState::fresh(d, "both-waves");
+  s.s["bw"] = "8";
+  s.v["bl"] = .6;
+  s.v["bp"] = .3;
+  auto* p = r.root->add<DevicePanel>(d, s, &host);
+  r.settle();
+  PictureView* pv = p->picture();
+  const SkRect b = pv->winRect();
+  auto at = [&](SkPoint q) { return SkPoint{b.left() + q.x(), b.top() + q.y()}; };
+  auto shot = [&](const std::string& n) { r.png(out + "/waves/both-" + n + ".png", SkIRect::MakeXYWH(0, 0, 1600, 240)); };
+  auto find = [&](const std::string& id) { for (auto& h : pv->handles()) if (h.id == id) return SkPoint{h.x, h.y}; return SkPoint{-1, -1}; };
+  auto val = [&](const char* k) { return p->state().get(d, k); };
+  check(d.tabs.size() == 10 && d.tabs[0].name == "Wavetable A" && d.tabs[1].name == "Wavetable B" && !d.tabs[0].tip.empty() && !d.tabs[1].tip.empty(), "two waves: the tabs say that they are two wavetables");
+  check(picView(s.id).both && find("ap").x() > 0 && find("bp").x() > b.width() / 2 && find("al").x() < b.width() / 2 && find("bl").x() > b.width() / 2, "two waves: both show from the start, each with its own two sliders");
+  shot("usual");
+  // the rail: 1 is the front, 16 the back; the stack stays as it is turned
+  const StackView usual = picView(s.id);
+  for (const char* k : {"ap", "bp"}) {
+    const bool B = k[0] == 'b';
+    const SkPoint from = find(std::string(k) + "rail");
+    r.drag(at(from), at(from + SkPoint{300, -200}));
+    check(val(k) > .99, std::string("rail of ") + k + ": pulled to the far end it is the last wave");
+    const SkPoint back = find(std::string(k) + "rail");
+    r.drag(at(back), at(back + SkPoint{-300, 200}));
+    check(val(k) < .01, std::string("rail of ") + k + ": pulled to the near end it is the first wave");
+    const SkPoint front = find(std::string(k) + "rail"), mid{(front.x() + back.x()) / 2, (front.y() + back.y()) / 2};
+    r.click(at(mid));
+    check(val(k) > .3 && val(k) < .7, std::string("rail of ") + k + ": a press on its middle goes there");
+    check(p->tab() == (B ? 1 : 0), std::string("rail of ") + k + ": the controls beside the picture are its own");
+    shot(std::string("rail-") + k);
+  }
+  check(picView(s.id) == usual, "two waves: sliding on the rail never turned them");
+  // the sliders: a press goes there, a double-click goes back
+  const SkPoint bar = find("al");
+  r.click(at({80, bar.y()}));
+  check(val("al") < .15 && p->tab() == 0, "two waves: a press on A's level bar sets it, and A's controls come");
+  r.click(at({80, bar.y()}), 2);
+  check(std::fabs(val("al") - .8) < 1e-6, "two waves: a double-click gives A's level back");
+  // the room between: turning, and a plain click for the other one's controls
+  const int before = told;
+  r.click(at({400, 60}));
+  check(p->tab() == 1 && picView(s.id) == usual && told == before, "two waves: a click on B's waves brings B's controls and changes nothing");
+  r.drag(at({400, 60}), at({460, 80}));
+  check(!(picView(s.id) == usual) && p->tab() == 1 && told == before, "two waves: a drag turns both");
+  shot("turned");
+  r.drag(at({100, 60}), at({160, 80}));
+  check(p->tab() == 1, "two waves: turning on A's side leaves the controls alone");
+  // one large, and both again
+  r.click(at({580 - 32 - 68, 10}));
+  check(!picView(s.id).both && find("ap").x() < 0 && find("bp").x() > 0, "two waves: A + B off shows the tab's own alone");
+  shot("alone");
+  r.click(at({384 - 68, 10}));
+  check(picView(s.id).both, "two waves: and both again");
+  // a recorded sound beside a table
+  DeviceState c = p->state();
+  c.s["acn"] = "1";
+  c.s["aco"] = "2";
+  p->setState(c);
+  r.settle();
+  check(find("ap").x() < 0 && find("acb").x() > 0 && find("ace").x() > find("acb").x() && find("bp").x() > 0, "two waves: a recorded sound beside a table");
+  shot("cast");
 }
 
 // the numbers in the corner of every device, with the mark for a big jump and a merged device's mode switch beside them,
@@ -853,6 +928,7 @@ int main(int argc, char** argv) {
     instSettings();
     touchPictures(out);
     turnWaves(out);
+    bothWaves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1196,6 +1272,7 @@ int main(int argc, char** argv) {
   instSettings();
   touchPictures(out);
   turnWaves(out);
+  bothWaves(out);
 
   // ---- interaction on the Compressor
   {

@@ -152,7 +152,9 @@ int main(int argc, char** argv) {
         const auto& h = hs[i];
         const Value before = inst();
         const float x = r.left() + h.x, y = r.top() + h.y;
-        const float dx = h.x > r.width() / 2 ? -14.f : 14.f, dy0 = h.y > r.height() / 2 ? -14.f : 14.f;
+        const dev::ParamDef* bar = h.look == dev::PicHandle::Thumb && h.keys.size() == 1 ? d.param(h.keys[0]) : nullptr;  // a slider: away from the end it stands at
+        const bool left = bar ? bar->toNorm(p->state().get(d, bar->k)) > 0.5 : h.x > r.width() / 2;
+        const float dx = left ? -14.f : 14.f, dy0 = h.y > r.height() / 2 ? -14.f : 14.f;
         const dev::ParamDef* q0 = h.look == dev::PicHandle::Box && h.keys.size() == 1 ? d.param(h.keys[0]) : nullptr;
         const float dy = !q0 ? dy0 : q0->toNorm(p->state().get(d, q0->k)) > 0.5 ? 14.f : -14.f;  // away from the end it stands at
         app->pointer({PointerEvent::Move, x, y});

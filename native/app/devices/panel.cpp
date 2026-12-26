@@ -489,12 +489,17 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (!keys.empty()) sent(keys);
 }
 
+const char* PictureView::slidesAt(SkPoint p) const {
+  return fInst && fInst->slides && !fDrag ? fInst->slides(fS, SkSize::Make(bounds().width(), bounds().height()), p) : nullptr;
+}
+
 const char* PictureView::turnsAt(SkPoint p) const {
   const SkSize z = SkSize::Make(bounds().width(), bounds().height());
   return fInst && fInst->turns && handleAt(handles(), p) < 0 ? fInst->turns(fS, z, p) : nullptr;
 }
 
 std::string PictureView::hintAt(SkPoint p) const {
+  if (const char* t = slidesAt(p)) return t;
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
   if (!fInst || !fInst->pads) return {};
   int part = 0;
@@ -624,7 +629,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     if (fHeld.letGo) { fHeld.letGo(fS); sent(fHeld.keys); }
     if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
     if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0 && k.rfind("n:", 0) != 0) onHold(k, 2);
-    if (fHeld.click && !fPart && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);
+    if (fHeld.click && !fPart && (!fHeld.view || SkPoint::Distance(p, fLast) < 3) && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);
     if (fPart) sent({fHeld.part});
     fPart = false;
     if (fInst->during && onHear) onHear(fHeardPitch, false);
@@ -1723,11 +1728,13 @@ void DevicePanel::build() {
       else if (fD.type == "venom") linkMenu(k.substr(5), {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       return;
     }
+    if (k.rfind("tab:", 0) == 0) { selectTab(std::atoi(k.c_str() + 4)); return; }
     if (k == "open:rack") {
       if (fHost && fHost->rackWindow) fHost->rackWindow(fS.id);
       return;
     }
     if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
+    if (const int osc = fD.type == "venom" ? wavetableOf(k) : -1; osc >= 0 && fTab < 2 && fTab != osc) selectTab(osc);  // the controls follow the hand
     if (fD.type == "kick" && (k == "pc" || k == "ac")) { sync(); return; }  // the pen is still down: the kick is made anew when it lifts
     sync();
     emit(k);
@@ -1839,6 +1846,7 @@ void DevicePanel::build() {
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;
+    if (fD.inst && fD.type == "venom" && i < 2) YGNodeStyleSetMargin(b->node(), YGEdgeRight, 6);  // two things, not the halves of one switch
     fTabBtns.push_back(b);
   }
   View* pagesIn = side;
