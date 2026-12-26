@@ -186,12 +186,7 @@ bool BarExtra::pointer(const PointerEvent& e, SkPoint p) {
     return false;
   }
   if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
-  if (e.button == 1) {
-    std::vector<MenuItem> m;
-    fS->addControlItems(m, fS->controlAt(this));
-    fS->openBarMenu(this, std::move(m));
-    return true;
-  }
+  if (e.button == 1) return false;  // the bar takes it: customise
   if (id == "tap") { if (fS->runCmd) fS->runCmd("transport.tapTempo"); }
   else if (id == "clip") { fS->extraState.clips = 0; step(window()->now()); }
   else if (id == "work" && e.clicks == 2) { fBig = !fBig; width(fBig ? 176.f : fKind.width); step(window()->now()); relayout(); }

@@ -70,6 +70,7 @@ struct SongBridge {
   // the Generate window (generate_window.cpp)
   std::function<std::pair<int, int>()> noteKey;                        // the note editor's key: root, index in pr::scales() (0 = none)
   std::function<std::vector<int>()> selectedNotes;                     // of the clip in the piano roll, indexes in Song::clipNotes()
+  std::function<SkRect()> notesRect;                                   // the note editor on the screen, window points (empty = closed)
   std::function<void(double beat)> play;                               // from this song beat
   std::function<void()> stop;
   std::function<std::vector<song::Song::LaneChord>()> chordSet;        // the Chord Match set in use

@@ -1053,8 +1053,8 @@ int main(int argc, char** argv) {
       check(K->active() && shows(), "M: the keys play, the second button is there");
       app.frame().cmds.run("view.keyboard"); settle(0.3);
       check(K->active() && !K->hidden(), "the menu's Keyboard Piano shows the window");
-      key(Key::M); keyUp(Key::M); settle(1);
-      check(!K->active() && K->hidden() && !shows(), "M again: all of it off");
+      key(Key::M, kShift); keyUp(Key::M); settle(1);  // M is a note while the keys play (1.862): with Shift it switches them off
+      check(!K->active() && K->hidden() && !shows(), "Shift+M: all of it off");
       app.frame().cmds.run("view.keyboard"); settle(0.3);
       check(K->active() && K->play && !K->hidden() && shows(), "Keyboard Piano while the keys do not play: both on");
       app.frame().cmds.run("keyboard.play"); settle(1);

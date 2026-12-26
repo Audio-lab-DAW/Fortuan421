@@ -277,6 +277,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
         "keyboard shortcuts keys hotkeys daw other program switch from ableton live bitwig cubase fl studio logic pro tools reaper reason studio one"),
       C("keys.layout", "Keyboard", "", boards, "What is printed on your keys. Choose it here when the picture shows other letters than your keyboard", "keyboard shortcuts layout qwerty azerty qwertz language letters"),
       m,
+      // both off: the piano has the keys to itself (Ilja, 26 Dec 2026); drawn with a few words over them, settings_keys.cpp
+      T("keyboard.shiftKeys", "Shift + key is a shortcut", false, "Keyboard piano on: A plays or does nothing, Shift + A does what A does without the piano", "keyboard piano shortcuts while playing notes advanced musical typing"),
+      X("keyboard.keepKeys", "Keys that stay shortcuts", "", "Keyboard piano on: type the keys one after another, such as AF. They do their shortcut and play no note"),
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
       H("Macro devices"),  // frame/settings_decks.cpp

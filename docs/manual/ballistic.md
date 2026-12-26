@@ -6,7 +6,13 @@ Everything is shown as something fired. The picture on the left follows the tab 
 
 ## The tabs and their pictures
 
-- **A** and **B**: the oscillator's wavetable as sixteen waves standing one behind the other, the first in front. **Drag anywhere in the stack to turn it** and look at it from the side, from above or along the waves (Shift turns finely, a double-click gives the usual view back). `2D` shows only the wave that sounds, large and flat; `3D` brings the stack back. How you look at it changes nothing in the sound or the song. The bright wave is the one that sounds, right where the position stands between two waves. Drag the dot on the ground line to move through the stack, the dot on the bar to set the level. The round sight on the right shows one cycle exactly as it sounds, with warp and FM. Click the table's name for the 24 built-in tables and your own, click the warp's name for the nine warp modes. A band on the ground line and on the rail beside the waves shows how far the matrix moves the position.
+- **Wavetable A** and **Wavetable B**: the two wavetables Ballistic plays together. The picture shows both beside each other, A in amber on the left and B in blue on the right, each as sixteen waves standing one behind the other, the first in front. The bright wave is the one that sounds.
+  - Under each stack are two sliders: **Position** moves through the wavetable ("wave 5 of 16"), **Level** sets how loud that wavetable is ("off" at 0). Press anywhere on a bar to go there; a double-click brings the start value back.
+  - **Slide along the numbers 1 to 16** beside the waves to move through the wavetable right in the 3D picture. **Drag anywhere else in the waves to turn them** (Shift turns finely, a double-click gives the usual view back). Turning changes nothing in the sound or the song.
+  - The lit half is the one whose controls stand beside the picture. Click the other one to get its controls.
+  - `A + B` shows both or only one. Alone, the wavetable is larger, and the round sight on the right shows one cycle exactly as it sounds, with warp and FM; click the warp's name for the nine warp modes. `2D` shows only the wave that sounds, flat; `3D` brings the stack back.
+  - Click the table's name for the 24 built-in tables and your own. A band on the Position slider and beside the waves shows how far the matrix moves the position.
+
   **Source** on these tabs chooses between a **Table** and a **Cast**, a recorded sound: see below.
 - **Mix**: the payload. Four bars for A, B, Sub and Noise; the chip under each sends it through the filter or past it. Click the sub's or the noise's picture to change its kind.
 - **Filter**: the target the sound passes through. Drag the sight for cutoff and resonance, the amber dot for how far Env 2 moves the cutoff, the dot on the right for the drive. Click the name for the nine filter types (Low-pass 24 and High-pass 24 are new).
@@ -20,10 +26,10 @@ Everything is shown as something fired. The picture on the left follows the tab 
 
 A cast is a recorded sound taken apart so that Ballistic can play it on every key: its waves one after another, its attack, how its pitch moves and how loud it is along the way. A cast keeps the slide, the vibrato and the fading of the original, and still goes through the filter, the envelopes and the matrix like a table.
 
-**Get one.** On tab A or B click `Cast` under **Source**, or the name under it, for the list:
+**Get one.** On tab Wavetable A or Wavetable B click `Cast` under **Source**, or the name under it, for the list:
 
 - `From Fortuan`: 64 sounds made with Fortuan's own instruments, sorted into Strings (Nylon string, Cello, Pizzicato …), Bells and keys (Marimba, Celesta, Kalimba …), Winds and voice (Flute, Horn, Voice …), Synths (Rave organ, Growl, Full-on saw …) and Blends, 25 sounds that are each made of two of the others (Plucked voice, Sung saw, Growling voice …).
-- `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture, or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
+- `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture (on the half of the wavetable it is for), or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
 
 `Table` brings the wavetable back; the cast is remembered.
 
@@ -61,4 +67,4 @@ The song keeps your own casts and their recordings, so it opens the same on anot
 - 153 more presets (225 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
 - The matrix, the flight plan and all pictures above.
 
-`Tables…` on tab A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).
+`Tables…` on tab Wavetable A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).

@@ -54,6 +54,8 @@ class BottomBar : public View {
   bool tick(double) override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
+  std::function<void()> onEmptyRight;     // a right-click that no part of the bar took
+  bool pointer(const PointerEvent& e, SkPoint p) override;
 
  private:
   struct Room { float left, after; };  // the left gap, and the room between the floating part and the centre

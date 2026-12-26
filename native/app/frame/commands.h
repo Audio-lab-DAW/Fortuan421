@@ -77,7 +77,11 @@ class Registry {
   bool run(const std::string& id);  // false = unknown or disabled
   std::function<void(const std::string& id, bool after)> onRun;  // before and after every command that runs ("do that again": ease/again.cpp)
   // a key ran into this command: onKey may take it (a key that is held means more than a tap, ease/holds.h), else it runs
-  bool runKey(const std::string& id);
+  // `second`: it was not the command's first key (Shift+S for Split)
+  bool runKey(const std::string& id, bool second = false);
+  // the first key of a command may mean something else right now (New audio track's: Transform while there is a marquee). true = done.
+  // The Mac's menu bar takes a Cmd key before the app does and asks here too (AppCore::command)
+  std::function<bool(const CommandDef&)> keyMeans;
   std::function<bool(const CommandDef&)> onKey;
   std::function<bool(const std::string& id)> taken;  // asked first: true = something else did it (the picked devices take Copy, Group, Delete)
   std::function<bool(const CommandDef&)> allowed;  // false = not now (no song is open): it does not run and the palette leaves it out; null = all
