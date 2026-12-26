@@ -26,7 +26,8 @@ class HistoryModel {
   virtual void jump(int steps) = 0;                        // < 0 undo that many, > 0 redo that many (one restore)
 };
 // dir < 0: "Undo history", > 0: "Redo history" (the web app's two lists), 0: both in one
-ui::View* openHistory(ui::Window& w, HistoryModel& m, SkPoint at = {40, 60}, int dir = 0, std::function<void()> older = {});
+ui::View* openHistory(ui::Window& w, HistoryModel& m, SkPoint at = {40, 60}, int dir = 0, std::function<void()> older = {},
+                      const std::string& customise = "", std::function<void()> onCustomise = {});  // customise: the last row, as in a button's menu
 std::string agoText(double seconds);  // "now", "3 min ago"
 
 // ---- start screen

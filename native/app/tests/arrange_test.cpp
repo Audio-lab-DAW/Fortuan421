@@ -1234,7 +1234,7 @@ int main(int argc, char** argv) {
     std::string gone;
     for (const char* e : {"Save", "Save as…", "Open project…", "Quick export: mixdown", "Quick export: stems", "Export settings…", "MIDI learn", "Controllers…",
                           "Kick and bass lab…", "Level journey…", "Mono loss…", "High-pass hints…", "Gain staging…", "Undo", "Stop all sound (panic)", "Restart",
-                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise the Fortuan menu button…"})
+                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise transport bar"})
       if (!row(e)) gone += std::string(e) + "; ";
     check(gone.empty(), "the logo's right-click menu has the old entries" + (gone.empty() ? "" : " (missing: " + gone + ")"));
     shot("menu-logo");
@@ -1375,12 +1375,11 @@ int main(int argc, char** argv) {
       check(!A->tutorial(), "Escape ends it");
     }
     menuOf("transport.tempo");
-    check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
+    check(row("Customise transport bar") && choose("Hide the tempo box"), "the tempo box has its menu");
     settle(0.2);
     check(A->tempoField()->hidden(), "Hide takes the tempo box off the bar");
-    menuOf("transport.loop");
     const float gw = A->findControl("transport.home")->group->bounds().width();
-    choose("Hide the Loop button");
+    A->hideControl("transport.loop", true);
     settle(0.2);
     check(A->findControl("transport.home")->group->bounds().width() < gw - 20, "a hidden button leaves no hole in its group");
     shot("bar-hidden");
