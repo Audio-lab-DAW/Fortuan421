@@ -481,6 +481,11 @@ void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vect
   eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : cardBody(pageC(0xff111217)), 1.f, false, true}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
+  if (!fMain || fMain->hidden() || fChain->hidden()) return;
+  fChain->between([&](const SkRect& r) {  // the playhead stops at "Add note effect" and the like, too (Ilja, 26 Dec 2026)
+    const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
+    extras.push_back(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()));
+  });
 }
 
 void DevicesDock::paint(SkCanvas* c, const Ctx& x) {

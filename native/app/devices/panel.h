@@ -630,6 +630,7 @@ class ChainPlus : public ui::View {
   bool joined = false;  // as ChainGap's
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
+  void shows(const std::function<void(const SkRect& r)>& f) const;  // what of it hides the song behind it, in own points: its card or cards, at rest the "+"
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   void wake(double now) override;
@@ -641,6 +642,7 @@ class ChainPlus : public ui::View {
   void slide(double t);
   void put(float extra);
   void kinds();
+  float tall() const;  // how high its card stands now
   // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: Effect, Plug-in
   int part(float y) const { return fBoth && fOpen && y > bounds().centerY() ? 1 : 0; }
   int fPart = 0, fHeldPart = 0;
@@ -777,6 +779,8 @@ class DeviceChain : public ui::View {
   void edge(int dir);  // held at the window's edge: the row scrolls on; onEdge after each step
   std::function<void()> onEdge;
   bool tick(double now) override;
+  // what stands in the gaps between the devices and hides the song behind it (window points): the places to add one, a group's band
+  void between(const std::function<void(const SkRect& win)>& f) const;
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
@@ -794,6 +798,7 @@ class DeviceChain : public ui::View {
   std::vector<ChainHead*> fHeads;
   std::vector<std::pair<std::string, View*>> fPlugCards;  // the slim cards of plug-ins that are not read yet
   std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
+  std::vector<ChainGap*> fSeams;  // the gaps where nothing can be added
   ChainPlus* fFirst = nullptr;
   AddSlot* fAdd = nullptr;
   const struct Sketch* fSketch = nullptr;

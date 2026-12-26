@@ -311,7 +311,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - A soft band (20 % of its colour) that fills (60 %) as far as the pass has come, a flag of 6 points and a line of 1 point
     at each end, no line along the top. Off: the same shapes in grey.
   - Beside it, to both ends of the ruler and only while looping is on: stripes of 5 and 5 points at 45 degrees, white at
-    1.25 %, and numbers and bar lines at 55 % (`kLoopAway`).
+    1.25 % with less blue in it (plain white looked purple on the cool grey, Ilja, 26 Dec 2026), and numbers and bar lines at
+    55 % (`kLoopAway`). The stripes go on through those numbers, very faintly (`loopNumber`).
   - Over the tracks no shade at all, only a hairline at each end, behind the clips.
   - An end under the pointer or in the hand turns white, folds out a second flag and draws its line over the clips through
     all tracks (`LoopGlow`, an eighth of a second). It moves only then; the line and the filled part are drawn in the overlays,
