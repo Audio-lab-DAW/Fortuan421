@@ -12,9 +12,9 @@ Free, all markets, no trial.
 
 ## Properties
 - Category: Music.
-- Privacy policy: https://github.com/Audio-lab-DAW/Fortuan421/blob/main/PRIVACY.md
-- Website: https://github.com/Audio-lab-DAW/Fortuan421
-- Support: https://github.com/Audio-lab-DAW/Fortuan421/issues
+- Privacy policy: https://github.com/Fortuan-Audio/Fortuan/blob/main/PRIVACY.md
+- Website: https://github.com/Fortuan-Audio/Fortuan
+- Support: https://github.com/Fortuan-Audio/Fortuan/issues
 - Product declarations: the app uses generative AI (the optional assistant and the AI tools).
 - System needs: Windows 10 version 2004 or later, 64-bit. Microphone and MIDI controller optional.
 
@@ -84,7 +84,7 @@ Product features (one per box): the points of the description.
 
 Search terms (7 at most): `music maker`, `beat maker`, `recording studio`, `DAW`, `music production`, `audio editor`, `synthesizer`
 
-Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Audio-lab-DAW/Fortuan421/blob/main/LICENSE
+Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Fortuan-Audio/Fortuan/blob/main/LICENSE
 
 ## Pictures
 The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10; `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art". `social-preview.jpg` (1280 x 640) is for GitHub: repository Settings > General > Social preview.
