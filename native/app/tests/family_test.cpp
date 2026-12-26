@@ -487,11 +487,14 @@ void marks(const std::string& out) {
     a.png("marks-2-favourites.png");
     check(button(a, "Effects") && a.dock()->browser()->visibleCards().size() == all, "Effects shows everything again");
     for (const char* n : {"Drive", "Hall", "Drive"}) {
+      if (!a.dock()->browserOpen()) { a.dock()->openBrowser(false); a.settle(.6); }  // a double-click closed it
       const SkRect r = card(a, n)->winRect();
       const SkPoint p{r.left() + 60, r.centerY()};
       for (int k = 1; k <= 2; ++k) { a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, k, 0}); a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, k, 0}); }
       a.settle(.4);
     }
+    a.dock()->openBrowser(false);
+    a.settle(.6);
     const bool recent = button(a, "Recent");
     check(T(a, 0).get("fx").size() == had + 3 && recent && names(a) == "Drive, Hall", "Recent shows what was added, the newest first: " + names(a));
   }

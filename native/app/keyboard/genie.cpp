@@ -19,7 +19,7 @@ constexpr SkColor kLight = 0xff8fe3ff;
 float smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
 }  // namespace
 
-Genie::Genie() {
+Genie::Genie(Times t) : fTimes(t) {
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
   YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
@@ -45,19 +45,25 @@ void Genie::start(View* win, sk_sp<SkPicture> pic, SkRect from, SkRect button, b
 
 bool Genie::stop() {
   if (!fPic) return false;
-  if (!fIn && View::alive(fWin2)) { fWin2->alpha = 1; fWin2->invalidate(); }
+  if (!fIn && View::alive(fWin2) && fWin2->alpha < 1) stands();
   fPic = nullptr;
   fImg = nullptr;
   overlayMoved();
   return true;
 }
 
+// it has arrived: the window itself again, and what lies round its edges with it
+void Genie::stands() {
+  fWin2->alpha = 1;
+  if (window()) window()->invalidateAll();
+}
+
 bool Genie::tick(double now) {
   if (!fPic) return false;
   if (fT0 < 0) fT0 = now;  // the first frame: the clock may have rested before it
   fSec = float(now - fT0);
-  if (!fIn && fSec >= kOut && fWin2 && fWin2->alpha < 1) { fWin2->alpha = 1; fWin2->invalidate(); }
-  if (fSec >= (fIn ? kIn + kSettle : kOut)) { stop(); return false; }
+  if (!fIn && fSec >= fTimes.out && fWin2 && fWin2->alpha < 1) stands();
+  if (fSec >= (fIn ? fTimes.in + fTimes.settle : fTimes.out)) { stop(); return false; }
   overlayMoved();
   return true;
 }
@@ -75,14 +81,14 @@ SkPoint Genie::at(const SkRect& f, const SkRect& b, float u, float v, float t) {
   return {l + (r - l) * u, dir * y};
 }
 
-float Genie::glow(float s, bool in) {
-  if (!in) return 1 - smooth(0, 0.4f, s);
-  return smooth(kIn * 0.45f, kIn * 0.92f, s) * (1 - smooth(kIn, kIn + kSettle, s));
+float Genie::glow(float s, bool in, float inLen, float settle) {
+  if (!in) return 1 - smooth(0, inLen * 0.72f, s);
+  return smooth(inLen * 0.45f, inLen * 0.92f, s) * (1 - smooth(inLen, inLen + settle, s));
 }
 
 void Genie::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fPic) return;
-  if (const float g = glow(fSec, fIn); g > 0.004f) {
+  if (const float g = glow(fSec, fIn, (float)fTimes.in, (float)fTimes.settle); g > 0.004f) {
     const SkRect b = fTo;
     const float R = b.width() * 1.1f;
     const SkColor cs[2] = {withAlpha(kLight, 0.26f * g), withAlpha(kLight, 0)};
@@ -95,7 +101,7 @@ void Genie::paintOverlay(SkCanvas* c, const Ctx& x) {
     p.setColor(withAlpha(kLight, 0.22f * g));
     c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
   }
-  const float t = fIn ? std::min(1.f, fSec / (float)kIn) : std::max(0.f, 1 - fSec / (float)kOut);
+  const float t = fIn ? std::min(1.f, fSec / (float)fTimes.in) : std::max(0.f, 1 - fSec / (float)fTimes.out);
   if (t >= 1) return;
   if (!fImg) {
     const SkISize s = fPic->cullRect().roundOut().size();

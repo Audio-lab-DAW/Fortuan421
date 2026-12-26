@@ -458,6 +458,7 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
 
 bool BrowseList::pointer(const PointerEvent& e, SkPoint p) {
   if (const int phase = fGrab.step(e)) { if (onDrag) onDrag(fHeld, phase, {e.x, e.y}); return true; }
+  if (std::exchange(fGrab.let, false) && onLet) onLet();
   const int i = hit(p);
   const int h = i < 0 ? head(p) : -1;
   if (e.kind == PointerEvent::Move) {
@@ -505,7 +506,7 @@ std::string BrowseList::helpAt(SkPoint p, SkRect* area) const {
   if (area) *area = row(i);
   if (star(i).contains(p.x(), p.y())) { if (area) *area = star(i); return "The star makes it a favourite: it is then in the Favourites tab too"; }
   if (dot(i).contains(p.x(), p.y())) { if (area) *area = dot(i); return "The dot gives it colour tags, as many as you like: it is then in their tabs too"; }
-  return !help.empty() ? help : "Click to select it (an instrument's preset is heard while the song stands), double-click to use it. Right-click: favourite, tags";
+  return !help.empty() ? help : "Click tries a device on the track, double-click keeps it. Right-click: favourite, tags";
 }
 
 // ------------------------------------------------------------------------------------------------- TableHead

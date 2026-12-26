@@ -355,10 +355,10 @@ class WinWindow : public fn::Host {
     cursor = own ? own : LoadCursorW(nullptr, id);
     SetCursor(cursor);
   }
-  HCURSOR pictures[3] = {};
+  HCURSOR pictures[fn::kOwnCursors] = {};
   HCURSOR picture(fn::Cursor c) {  // our own shapes, drawn once at the window's scale
-    const int i = (int)c - (int)fn::Cursor::Pen;
-    if (i < 0 || i > 2) return nullptr;
+    const int i = fn::ownCursor(c);
+    if (i < 0 || i >= fn::kOwnCursors) return nullptr;
     if (pictures[i]) return pictures[i];
     std::vector<uint32_t> px;
     int side = 0;

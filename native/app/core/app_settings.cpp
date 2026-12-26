@@ -445,6 +445,15 @@ void AppCore::wireSettings() {
     for (const char* k : {"arrange.stop", "arrange.soloOne", "arrange.armOne", "arrange.autoWarp", "arrange.edgeFades", "rec.bits", "look.middleC"}) if (id == k) { habits(); return; }
   });
 
+  // ---- shortcuts while the keyboard piano plays (Ilja, 26 Dec 2026): none, unless the user lets some through
+  auto pianoKeys = [this] {
+    if (!fKeys) return;
+    fKeys->shiftKeys = fFrame->prefs.flag("keyboard.shiftKeys");
+    fKeys->keepKeys = fFrame->prefs.text("keyboard.keepKeys");
+  };
+  pianoKeys();
+  p.observe([pianoKeys](const std::string& id) { if (id == "keyboard.shiftKeys" || id == "keyboard.keepKeys") pianoKeys(); });
+
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
     auto& p = fFrame->prefs;

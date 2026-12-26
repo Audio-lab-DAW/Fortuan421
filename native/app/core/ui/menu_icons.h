@@ -17,6 +17,10 @@ enum class Family : uint8_t { Plain, Danger, Add, Time, Sound, View, File };
 struct Glyph {
   const SkPath* path = nullptr;  // 16 x 16, stroked; nullptr = no picture for this entry
   Family family = Family::Plain;
+  bool solid = false;            // filled instead of stroked: another company's logo, whose shape is not ours to draw again
+  const SkPath* body = nullptr;   // the tabs' pictures ("tab.*"): a closed shape filled `bodyFill` strong under the lines
+  const SkPath* parts = nullptr;  // and solid pieces
+  float bodyFill = 0;
   explicit operator bool() const { return path != nullptr; }
 };
 

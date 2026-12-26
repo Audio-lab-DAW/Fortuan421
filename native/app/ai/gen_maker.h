@@ -50,7 +50,14 @@ struct Eu {
   std::string bmove = "root";           // root oct fifth
   bool on = true;                       // a kit's layer
   int pitch = 36;
+  bool hand = false;                    // steps set by hand: `own`, bit by bit; else spread evenly from hits and rot
+  uint32_t own = 0;
 };
+std::vector<bool> pattern(const Eu& e);  // one round of its steps
+void setStep(Eu& e, int i, bool on);     // by hand
+void setSteps(Eu& e, int n);             // these three keep a hand-made pattern where they can: more steps are empty ones,
+void setTurn(Eu& e, int rot);            // a turn moves it,
+void setHits(Eu& e, int n);              // another number of hits spreads them evenly again
 struct Me {
   uint32_t seed = 1;
   Key key;
@@ -58,6 +65,7 @@ struct Me {
   double res = .25, len = .9;
   std::string form = "AABA", role = "lead";  // form "free" = a random walk
   bool fol = true;
+  int hum = 0;                          // % loose timing
 };
 struct Ch {
   std::string prog = "g0";              // g0 g1 (the genre's), c:<id> (a classic), track, set
@@ -66,6 +74,7 @@ struct Ch {
   int oct = 60;
   double len = 2;                       // in sixteenths: stabs, strums, arpeggios
   bool song = true;                     // writes the song's chord lane too
+  int hum = 0;
 };
 struct Ma {
   std::string src;                      // clip id
@@ -73,6 +82,8 @@ struct Ma {
   bool q7 = false, song = true;
   std::string make = "pad";             // pad keys stab bass ctr
   uint32_t seed = 1;
+  int dens = -1;                        // % busy; -1 = as this part is usually played
+  int hum = 0;
 };
 
 enum Tab { Euclid, Melody, Chords, Match, Change };
@@ -101,6 +112,16 @@ struct State {
 State fresh(const Key& k);
 void preset(State& s, const Key& k);    // fills the settings from genre and role, and opens the role's tab
 void vary(State& s, uint32_t seed);     // another take
+// ---- what the window calls the kinds of things it makes. Each has its own part of the State
+enum Kind { Drums, Bass, Tune, Harmony, Follow, Edit, kKinds };  // shown: Drums, Bass, Melody, Chords, Follow, Edit
+Kind kindOf(const State& s);
+void copyKind(State& to, const State& from);  // takes over the kind of `from`: its own part, genre and instrument; the other kinds stay
+// Busy (0 calm .. 1) and loose (0 on the grid .. 1): one hand for the settings that belong together. Setting busy leaves the
+// drums whose steps were set by hand, and the beat of kick and snare, alone
+double busy(const State& s);
+void setBusy(State& s, double x);
+double loose(const State& s);
+void setLoose(State& s, double y);
 frame::Json toJson(const State& s);
 State fromJson(const frame::Json& j, const State& base);
 

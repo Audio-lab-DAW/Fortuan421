@@ -175,9 +175,9 @@ bool ColumnsView::step(int dx, int dy) {
 }
 
 // the arrow keys choose a row and stay in its column; only a click goes in at once
-bool ColumnsView::slimOpen(int level, int i) {
+bool ColumnsView::slimOpen(int level, int i, bool tell) {
   const int first = fFirst;
-  if (!open(level, i)) return false;
+  if (!open(level, i, tell)) return false;
   if (fSlim) {
     fFirst = first;
     reveal(false);
@@ -325,6 +325,7 @@ bool ColumnsView::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (const int phase = fGrab.step(e)) { fGoIn = false; if (onDrag) onDrag(fHeld, phase, {e.x, e.y}); return true; }
+  if (std::exchange(fGrab.let, false) && onLet) onLet();
   if (e.kind == PointerEvent::Up && std::exchange(fGoIn, false)) {
     const int first = fFirst;
     reveal(true);
@@ -359,9 +360,10 @@ bool ColumnsView::pointer(const PointerEvent& e, SkPoint p) {
   if (!in) return false;
   const ColNode n = nodes(l)[(size_t)i];  // (a click may ask for other columns)
   SkRect r = row(l, i);
-  if (n.stay && e.button == 0 && arrow(l, i).contains(p.x(), p.y())) {
-    slimOpen(l, i);
+  if (n.stay && e.button == 0 && arrow(l, i).contains(p.x(), p.y())) {  // only looked into: nothing is tried
+    slimOpen(l, i, false);
     fGoIn = true;
+    if (onBack) onBack();
     return true;
   }
   if (n.more) r.fRight -= 14;
@@ -409,7 +411,7 @@ std::string ColumnsView::helpAt(SkPoint p, SkRect* area) const {
   if (!hit(p, l, i)) return "";
   if (fCols[(size_t)l].nodes[(size_t)i].stay && arrow(l, i).contains(p.x(), p.y())) { if (area) *area = arrow(l, i); return "Show its presets"; }
   if (area) *area = row(l, i);
-  return !help.empty() ? help : "Click shows what is in it, or what it is. Double-click uses it. The arrow keys go up, down, in and out";
+  return !help.empty() ? help : "Click opens it and tries a device on the track, double-click keeps it. The arrow keys go up, down, in and out";
 }
 
 }  // namespace fn::dev

@@ -21,7 +21,7 @@ struct ColNode {
   bool more = false;         // it opens another column
   bool note = false;         // a line of text that is no thing ("Reading…")
   bool item = false;         // `it` is a thing that can be used, dragged, starred
-  bool stay = false;         // one column at a time: a click only chooses it (a double-click uses it), its arrow goes in
+  bool stay = false;         // one column at a time: a click uses it as elsewhere, its arrow goes in
   BrowseItem it;
 };
 
@@ -52,9 +52,11 @@ class ColumnsView : public ui::View {
   SkRect arrow(int level, int i) const;                // slim: what goes in, at the right end of a row
   bool marks = true;                                   // dots and stars on things
   std::function<void(const ColNode&, int clicks)> onPick;
+  std::function<void()> onLet;  // as in BrowseList
+  bool pressed() const { return fGrab.held; }
   std::function<void(const ColNode&, int phase, SkPoint win)> onDrag;
   std::function<void(const ColNode&)> onStar;
-  std::function<void()> onBack;                        // slim: the line went back a column
+  std::function<void()> onBack;                        // slim: the line went back a column, or an arrow went in
   std::function<void(const ColNode&, SkPoint at)> onDot, onMenu;
   std::function<void(float w, bool done)> onColumn;    // the line between two columns was dragged
   std::string help;
@@ -85,7 +87,7 @@ class ColumnsView : public ui::View {
   SkRect star(const SkRect& r) const { return SkRect::MakeXYWH(r.right() - 22, r.centerY() - 11, 22, 22); }
   SkRect dot(const SkRect& r, const ColNode& n) const;
   void fill(int level);                                // asks for the column after this one
-  bool slimOpen(int level, int i);
+  bool slimOpen(int level, int i, bool tell = true);
   void reveal(bool in = true);                         // in: the column after the chosen row too
   bool fSlim = false, fSlid = false, fGoIn = false, fHotBack = false;  // fSlid: the press moved the columns, so its double-click means nothing
   int fFirst = 0;

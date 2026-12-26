@@ -492,14 +492,17 @@ void whole(const std::string& out) {
     // ---- a double-click puts the preset on the track
     const dev::BrowseItem p = *a.B()->list()->at(1);
     a.click(a.at(a.B()->list()->row(1)), 0, 1);
-    check(dev::deviceType(a.track(0).get("inst")) == "saw" && a.B()->list()->selected() == 1, "one click only selects (and plays) it");
+    check(dev::deviceType(a.track(0).get("inst")) == p.def->type && a.B()->list()->selected() == 1 && a.dock()->browserOpen(), "one click puts it on the track (and plays it), the Browser stays");
     a.click(a.at(a.B()->list()->row(1)), 0, 2);
     a.settle(.4);
     dev::DevicePanel* ip = a.dock()->chain()->panel("inst");
     check(ip && ip->state().type == p.def->type && ip->state().preset == p.preset, "a double-click puts " + p.sub + " with " + p.name + " on the track");
+    check(!a.dock()->browserOpen(), "and closes the Browser");
     a.app->arrangement()->undoRedo(false);
     a.settle(.4);
     check(dev::deviceType(a.track(0).get("inst")) == "saw", "undone in one step");
+    a.dock()->toggleBrowser();
+    a.settle(.3);
     // an effect's preset
     a.B()->setKind(2);
     a.B()->setQuery("hall");
@@ -510,6 +513,10 @@ void whole(const std::string& out) {
     const Value F = a.track(0).get("fx");
     dev::DevicePanel* fp = F.size() ? a.dock()->chain()->panel(std::string(F.at(0).get("id").str())) : nullptr;
     check(F.size() == 1 && fp && fp->state().type == fxp.def->type && fp->state().preset == fxp.preset, "an effect's preset adds the effect, which shows its name");
+    a.dock()->toggleBrowser();
+    a.B()->setKind(2);
+    a.B()->setQuery("hall");
+    a.settle(.3);
     // ---- stars and tags on presets
     a.click(a.at(a.B()->list()->star(0)));
     favName = fxp.name;
@@ -771,6 +778,36 @@ void side(const std::string& out) {
   drag({p.right() - 1, p.centerY()}, {p.right() + 79, p.centerY()});
   check(std::fabs(B->winRect().width() - p.width() - 80) < 3 && std::fabs(head().left() - B->winRect().right()) < 12 + head0.left(), "its right edge makes it wider, the tracks follow: " + std::to_string((int)B->winRect().width()));
   a.png("42-side-wider.png");
+  {  // the tabs' names come with the room (Ilja, 26 Dec 2026)
+    auto names = [&] {
+      std::string v;
+      for (auto& k : B->children()[0]->children())  // the tabs' row: a picture alone is 23 points wide
+        for (const char* n : {"All", "Instruments", "Effects", "Presets", "Library", "Samples", "Files", "Splice", "Stash"})
+          if (!k->hidden() && k->describe() == n && k->winRect().width() / k->winScale() > 24) v += (v.empty() ? "" : " ") + std::string(n);
+      return v;
+    };
+    auto at = [&](float w) { const SkRect r = B->winRect(); drag({r.right() - 1, r.centerY()}, {r.left() + w - 1, r.centerY()}); inside = true;
+      for (auto& k : B->children()[0]->children())  // nothing of the tabs' row past the panel's edge
+        if (!k->hidden() && !k->winRect().isEmpty() && k->winRect().right() > B->winRect().right() + 1) inside = false, std::printf("     sticks out: %s %g\n", k->describe().c_str(), k->winRect().right());
+    };
+    B->showTab(BrowserDrawer::Samples);
+    at(dev::DevicesDock::kSideW);
+    check(names() == "Samples" && inside, "the narrowest panel names only the open tab: " + names());
+    at(420);
+    check(names() == "Instruments Effects Samples" && inside, "a little wider, Instruments and Effects have their names too: " + names());
+    a.png("42-side-names-two.png");
+    at(640);
+    check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash" && inside, "wide enough, every tab has its name: " + names() + ", " + std::to_string((int)B->winRect().width()) + " wide");
+    a.png("42-side-names-all.png");
+    D->setBrowserAt(dev::BrowserAt::Window);
+    a.settle();
+    check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash", "so has the window: " + names());
+    D->setBrowserAt(dev::BrowserAt::Left);
+    a.settle();
+    at(p.width() + 80);
+    B->showTab(BrowserDrawer::Effects);
+    a.settle();
+  }
   // ---- a device onto a track that is not the shown one
   D->setTrack(0);
   B->setQuery("limiter");
@@ -851,7 +888,7 @@ void right(const std::string& out) {
   check(std::fabs(B->winRect().width() - 412) < 3 && std::fabs(B->winRect().right() - 1280) < 2 && std::fabs(D->winRect().right() - B->winRect().left()) < 2, "its left edge makes it wider: " + std::to_string((int)B->winRect().width()));
   check(pref() == "right " + std::to_string((int)B->winRect().width()), "and the width is kept: " + pref());
   drag({B->winRect().left() + 1, p.centerY()}, {200, p.centerY()});
-  check(B->winRect().width() <= 620.5f && B->winRect().width() > 600, "at most 620 points or half the window: " + std::to_string((int)B->winRect().width()));
+  check(B->winRect().width() <= 640.5f && B->winRect().width() > 620, "at most 760 points or half the window: " + std::to_string((int)B->winRect().width()));
   a.png("72-right-widest.png");
   a.click({B->winRect().left() + 1, p.centerY()}, 0, 2);
   check(std::fabs(B->winRect().width() - 312) < 2, "a double-click on it: as wide as it was");
@@ -1003,17 +1040,30 @@ void slim(const std::string& out) {
     if (wide == 312) {
       check(C->first() == 1 && C->backTo() && C->levels() == 2 && C->nodes(1)[0].item, "one column: a click on " + group + " shows what is in it");
       const size_t had = a.song()->tracks.size();
+      auto plays = [&] { return std::string(dev::deviceType(a.track(0).get("inst"))); };
+      auto again = [&] {  // the Browser closed: open once more, in the same group
+        a.app->showBrowserTab(BrowserDrawer::Instruments);
+        a.settle();
+        if (C->first() == 0) a.click(at(C->row(0, 1)));
+      };
+      const std::string inst = plays(), first = C->nodes(1)[0].it.def->type, name = C->nodes(1)[0].name;
       a.click(at(C->row(1, 0)));
-      check(C->first() == 1 && C->picked(1) == 0, "a click on an instrument only chooses it");
-      const std::string inst = std::string(dev::deviceType(a.track(0).get("inst")));
+      a.settle(.4);
+      check(C->first() == 1 && C->picked(1) == 0 && plays() == first && D->browserOpen(), "a click on " + name + " tries it, the column and the Browser stay: " + plays());
+      key(a, Key::Escape);
+      a.settle(.4);
+      check(plays() == inst && !D->browserOpen(), "Escape brings back what was there");
+      again();
       a.click(at(C->row(1, 0)), 0, 2);
       a.settle(.4);
-      check(dev::deviceType(a.track(0).get("inst")) == C->nodes(1)[0].it.def->type && a.song()->tracks.size() == had, "a double-click puts it on the track: " + C->nodes(1)[0].name);
+      check(plays() == first && a.song()->tracks.size() == had && !D->browserOpen(), "a double-click keeps it on the track and closes the Browser: " + name);
       a.app->arrangement()->undo();
       a.settle(.4);
-      check(dev::deviceType(a.track(0).get("inst")) == inst, "undone");
+      check(plays() == inst, "undone");
+      again();
       a.click(at(C->arrow(1, 0)));
-      check(C->first() == 2 && !C->nodes(2).empty(), "its arrow shows its presets");
+      a.settle(.4);
+      check(C->first() == 2 && !C->nodes(2).empty() && plays() == inst, "its arrow shows its presets and tries nothing");
       a.png("83-" + n + "-columns-presets.png");
       a.click(at(SkRect::MakeXYWH(10, 4, 40, 16)));
       check(C->first() == 1 && C->picked(1) == 0, "the line on top goes back");
@@ -1213,7 +1263,7 @@ void quick(const std::string& out) {
   check(Q->list()->selected() == 1, "the arrows mark the next");
   key(a, Key::Up);
   key(a, Key::Enter);
-  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0));
+  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0) + " (before: " + was + ")");
   // ---- between two devices
   D->showDevice("");
   a.settle(.6);
@@ -1315,6 +1365,128 @@ void hear(const std::string& out) {
 }
 }  // namespace
 
+// one click tries a device, the next one takes its place, a double-click keeps it and closes the Browser; nobody's settings are lost
+void live(const std::string& out) {
+  App a(out, songFile(out), 1280, false);
+  dev::DevicesDock* D = a.dock();
+  BrowserDrawer* B = a.B();
+  D->setTrack(0);
+  auto card = [&](const std::string& t) -> dev::DeviceCard* { for (auto* c : B->visibleCards()) if (c->def().type == t) return c; return nullptr; };
+  auto tap = [&](const std::string& t, int times = 1) {
+    B->setQuery(dev::Catalog::get().find(t, B->instMode())->name);
+    a.settle();
+    dev::DeviceCard* c = card(t);
+    check(c != nullptr, "the list has " + t);
+    if (c) a.click({c->winRect().left() + 30, c->winRect().centerY()}, 0, times);
+    a.settle(.4);
+  };
+  auto inst = [&] { return dev::deviceType(a.track(0).get("inst")); };
+  auto steps = [&] { return a.song()->history().undoSteps().size(); };
+  auto turn = [&](const std::string& id, double v) {  // its first dial, as a hand does
+    std::string pid;
+    const std::string head = id == "inst" ? "i:" + D->trackId() + ":" : "f:" + D->trackId() + ":" + id + ":";
+    dev::DevicePanel* p = D->chain()->panel(id);
+    check(p != nullptr, "a panel for " + id);
+    if (!p) return pid;
+    for (auto& k : p->def().params) if (a.song()->setKnob(head + k.k, k.lo + (k.hi - k.lo) * v, false)) { pid = k.k; break; }
+    a.app->arrangement()->edited(true);
+    a.settle(.4);
+    return pid;
+  };
+  auto text = [&](const Value& v) { return fm::json::toText(v); };
+  // ---- instruments
+  const std::string saw0 = text(a.track(0).get("inst"));
+  const size_t s0 = steps();
+  a.app->showBrowserTab(BrowserDrawer::Instruments);
+  a.settle();
+  tap("square");
+  check(inst() == "square" && D->browserOpen(), "one click swaps the instrument, the Browser stays: " + inst());
+  a.png("70-live-instrument.png");
+  tap("pad");
+  check(inst() == "pad" && D->browserOpen() && steps() == s0 + 1, "the next click takes its place, still one undo step");
+  key(a, Key::Escape);
+  check(text(a.track(0).get("inst")) == saw0 && !D->browserOpen() && steps() == s0, "Escape brings back the one that was there, as it was");
+  a.app->showBrowserTab(BrowserDrawer::Instruments);
+  tap("square");
+  turn("inst", .8);
+  const std::string sq = text(a.track(0).get("inst"));
+  tap("pad");
+  check(inst() == "pad", "on to another one");
+  tap("square");
+  check(text(a.track(0).get("inst")) == sq, "back: the dial stands where it was left");
+  tap("saw");
+  check(text(a.track(0).get("inst")) == saw0, "so does the first one of all");
+  tap("square", 2);
+  check(text(a.track(0).get("inst")) == sq && !D->browserOpen(), "a double-click keeps it and closes the Browser");
+  a.app->showBrowserTab(BrowserDrawer::Instruments);
+  tap("saw");
+  check(text(a.track(0).get("inst")) == saw0, "also after the Browser was closed: the settings are still there");
+  D->closeBrowser();
+  a.settle();
+  check(inst() == "saw", "closing it with its button keeps what plays");
+  // ---- effects
+  const std::string was = types(a, 0);
+  const std::string more = was + (was.empty() ? "" : " ");
+  const size_t n = a.track(0).get("fx").size();
+  auto last = [&] { const Value F = a.track(0).get("fx"); return F.at(F.size() - 1); };
+  a.app->showBrowserTab(BrowserDrawer::Effects);
+  a.settle();
+  tap("limit");
+  check(types(a, 0) == more + "limit" && D->browserOpen(), "one click adds the effect");
+  const std::string k = turn(std::string(last().get("id").str()), .7);
+  const std::string lim = text(last());
+  tap("comp");
+  check(types(a, 0) == more + "comp", "the next click takes its place: " + types(a, 0));
+  tap("limit");
+  check(text(last()) == lim, "and back with its settings (" + k + ")");
+  key(a, Key::Escape);
+  a.settle();
+  check(!D->browserOpen() && a.track(0).get("fx").size() == n + 1, "Escape leaves an effect the user has turned");
+  // a press that becomes a drag tries nothing
+  a.app->showBrowserTab(BrowserDrawer::Effects);
+  B->setQuery("");
+  a.settle();
+  const std::string before = types(a, 0);
+  dev::DeviceCard* c = B->visibleCards()[1];
+  const SkPoint at = {c->winRect().left() + 30, c->winRect().centerY()};
+  a.app->pointer({PointerEvent::Down, at.x(), at.y(), 0, 1, 0});
+  a.settle(.2);
+  check(types(a, 0) == before, "nothing happens before the button is let go");
+  for (int i = 1; i < 5; ++i) a.app->pointer({PointerEvent::Move, at.x(), at.y() + 10 * i, 0, 1, 0});
+  a.app->pointer({PointerEvent::Up, at.x(), at.y() + 40, 0, 1, 0});
+  a.settle();
+  check(types(a, 0) == before && D->browserOpen(), "a drag back into the Browser adds nothing");
+  tap("limit", 2);
+  check(types(a, 0) == before + " limit" && !D->browserOpen(), "a double-click adds one, once: " + types(a, 0));
+  a.app->showBrowserTab(BrowserDrawer::Effects);
+  tap("delay");
+  check(types(a, 0) == before + " limit delay", "the next visit adds beside the kept one: " + types(a, 0));
+  a.song()->undo();
+  a.app->arrangement()->edited(true);
+  a.settle(.4);
+  tap("comp");
+  check(types(a, 0) == before + " limit comp", "after an Undo a click begins anew: " + types(a, 0));
+  key(a, Key::Escape);
+  check(types(a, 0) == before + " limit", "Escape takes only that one away: " + types(a, 0));
+  // ---- Change in a device's side rail: the settings stay there too
+  const std::string id(last().get("id").str());
+  turn(id, .3);
+  const std::string mine = text(last());
+  D->beginChange(id);
+  a.settle();
+  tap("comp");
+  check(types(a, 0) == before + " comp" && D->changing(), "Change: one click swaps this device");
+  turn(std::string(last().get("id").str()), .6);
+  const std::string comp = text(last());
+  tap("limit");
+  check(text(last()) == mine, "back to the first one, as it was");
+  tap("comp");
+  check(text(last()) == comp, "and to the second one, as it was turned");
+  D->closeBrowser();
+  a.settle();
+  check(text(last()) == comp && !D->changing(), "closing the Browser keeps it");
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "browser-out";
@@ -1324,7 +1496,7 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--theme" && i + 1 < argc) gTheme = argv[++i];
     else if (std::string(argv[i]) == "--engine") engine = true;
-    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side, right, slim, room or quick
+    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side, right, slim, room, quick or live
   }
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -1349,6 +1521,7 @@ int main(int argc, char** argv) {
     if (fresh("slim")) slim(out);
     if (fresh("room")) room(out);
     if (fresh("quick")) quick(out);
+    if (fresh("live")) live(out);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

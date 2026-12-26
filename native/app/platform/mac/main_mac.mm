@@ -330,9 +330,11 @@ class MacWindow : public fn::Host {
     [cursor set];
     [((NSView*)view).window invalidateCursorRectsForView:(NSView*)view];
   }
-  NSCursor* pictures[3] = {};
+  NSCursor* pictures[fn::kOwnCursors] = {};
   NSCursor* picture(fn::Cursor c) {  // our own shapes, drawn once at twice the size (sharp on Retina)
-    NSCursor* __strong& made = pictures[(int)c - (int)fn::Cursor::Pen];
+    const int i = fn::ownCursor(c);
+    if (i < 0 || i >= fn::kOwnCursors) return NSCursor.arrowCursor;
+    NSCursor* __strong& made = pictures[i];
     if (made) return made;
     std::vector<uint32_t> px;
     int side = 0;
@@ -905,11 +907,17 @@ void MacWindow::selftestStep(double now) {
   if (now - selftestStart < 2) core->ui().presentNext();
   if (now - selftestStart > 3 && topCheck.empty()) topCheck = checkTop();
   if (now - selftestStart <= 4) return;
+  int own = 0;  // every pointer shape, twice: the first time draws our own ones, the second takes the kept ones
+  for (int round = 0; round < 2; ++round)
+    for (int c = 0; c < fn::kCursors; ++c) {
+      setCursor((fn::Cursor)c);
+      if (round && fn::ownCursor((fn::Cursor)c) >= 0 && cursor == pictures[fn::ownCursor((fn::Cursor)c)]) ++own;
+    }
   const auto& st = core->stats();
   std::ofstream(selftestDir + "/window.json")
       << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
       << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"top\":" << topCheck << "}\n";
+      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"ownCursors\":" << own << ",\"top\":" << topCheck << "}\n";
   [NSApp terminate:nil];
 }
 
@@ -1008,7 +1016,7 @@ static SEL editInSheet(fn::Command c) {
     _main->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
     return;
   }
-  if (_main && _main->core) _main->core->command((fn::Command)item.tag);
+  if (_main && _main->core) _main->core->command((fn::Command)item.tag, e.type == NSEventTypeKeyDown);  // a key can mean something else (Cmd+T with a marquee)
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {

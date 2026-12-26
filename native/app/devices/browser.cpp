@@ -51,7 +51,7 @@ constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr const char* kSay = " \xC2\xB7 ";
 constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
-constexpr SkColor kSpliceCol = 0xff3d9bff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
+constexpr SkColor kLibCol = 0xffc9a2ff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 void dockIcon(SkCanvas* c, SkRect r, SkColor ink, bool right) {  // a window with a panel at one side
@@ -188,6 +188,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
 
 bool DeviceCard::pointer(const PointerEvent& e, SkPoint q) {
   if (const int phase = fGrab.step(e)) { if (onDrag) onDrag(this, phase, {e.x, e.y}); return true; }
+  if (std::exchange(fGrab.let, false) && onLet) onLet();
   if (e.kind != PointerEvent::Down) return false;
   const SkRect w = winRect();
   const float k = winScale();
@@ -217,26 +218,26 @@ BrowserDrawer::BrowserDrawer() {
     YGNodeStyleSetMargin(l->node(), YGEdgeHorizontal, 5);
     return l;
   };
-  fBAll = bar->add<FaceButton>(FaceButton::Tab, "all", "All", [this] { showTab(Everything); }, 0);
+  fBAll = bar->add<FaceButton>(FaceButton::Tab, "tab.all", "All", [this] { showTab(Everything); }, 0);
   fBAll->tip = "Instruments, effects, presets and samples together";
-  fBInst = bar->add<FaceButton>(FaceButton::Tab, "keys", "Instruments", [this] { showTab(Instruments); }, kInstCol);
-  fBFx = bar->add<FaceButton>(FaceButton::Tab, "knob", "Effects", [this] { showTab(Effects); }, kFxCol);
+  fBInst = bar->add<FaceButton>(FaceButton::Tab, "tab.instruments", "Instruments", [this] { showTab(Instruments); }, kInstCol);
+  fBFx = bar->add<FaceButton>(FaceButton::Tab, "tab.effects", "Effects", [this] { showTab(Effects); }, kFxCol);
   fGap = gap();
-  fBPresets = bar->add<FaceButton>(FaceButton::Tab, "presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
+  fBPresets = bar->add<FaceButton>(FaceButton::Tab, "tab.presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
   fBPresets->tip = "Every preset of every device in one list";
-  fBLib = bar->add<FaceButton>(FaceButton::Tab, "save", "Library", [this] { showTab(Library); }, kPresetCol);  // shown once the app gives it
+  fBLib = bar->add<FaceButton>(FaceButton::Tab, "tab.library", "Library", [this] { showTab(Library); }, kLibCol);  // shown once the app gives it
   fBLib->tip = "Your library: the device chains, presets, tracks and channels you saved";
   fBLib->setHidden(true);
-  fBSamples = bar->add<FaceButton>(FaceButton::Tab, "wave", "Samples", [this] { showTab(Samples); }, kSoundCol);  // shown once the app gives its page
+  fBSamples = bar->add<FaceButton>(FaceButton::Tab, "tab.samples", "Samples", [this] { showTab(Samples); }, kSoundCol);  // shown once the app gives its page
   fBSamples->tip = "Your own samples and loops";
   fBSamples->setHidden(true);
-  fBFiles = bar->add<FaceButton>(FaceButton::Tab, "folder", "Files", [this] { showTab(Files); }, kFileCol);  // shown once the app gives its page
+  fBFiles = bar->add<FaceButton>(FaceButton::Tab, "tab.files", "Files", [this] { showTab(Files); }, kFileCol);  // shown once the app gives its page
   fBFiles->tip = "The folders of this computer, and your songs: fold one open and drag its tracks into this song";
   fBFiles->setHidden(true);
-  fBSplice = bar->add<FaceButton>(FaceButton::Tab, "loop", "Splice", [this] { showTab(Splice); }, kSpliceCol);  // shown once the app gives its page
+  fBSplice = bar->add<FaceButton>(FaceButton::Tab, "splice", "Splice", [this] { showTab(Splice); });  // shown once the app gives its page
   fBSplice->tip = "Your Splice sounds, and a search over all of Splice: drag a sound onto a track";
   fBSplice->setHidden(true);
-  fBStash = bar->add<FaceButton>(FaceButton::Tab, "box", "Stash", [this] { showTab(Stash); }, kStashCol);  // shown once the app gives its page
+  fBStash = bar->add<FaceButton>(FaceButton::Tab, "tab.stash", "Stash", [this] { showTab(Stash); }, kStashCol);  // shown once the app gives its page
   fBStash->tip = "Clips you keep out of the song, saved with it: drag one in here, or drag it back onto a track";
   fBStash->setHidden(true);
   fLine = gap();
@@ -393,6 +394,7 @@ BrowserDrawer::BrowserDrawer() {
       if (!fHeld && fRebuild) later();
     } else if (it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
   };
+  fList->onLet = [this] { letGo(); };
   fList->onDrag = away;
   fList->onStar = [this](int i) { const BrowseItem it = *fList->at(i); favItem(it, !it.fav); };
   fList->onDot = [this](int i, SkPoint at) { tagAt(*fList->at(i), at); };
@@ -407,6 +409,7 @@ BrowserDrawer::BrowserDrawer() {
     if (n.item) useItem(BrowseItem(n.it), clicks > 1);
   };
   fColumns->onBack = [this] { info(); };
+  fColumns->onLet = [this] { letGo(); };
   fColumns->onDrag = [away](const ColNode& n, int phase, SkPoint win) { away(n.it, phase, win); };
   fColumns->onStar = [this](const ColNode& n) { favItem(n.it, !n.it.fav); };
   fColumns->onDot = [this](const ColNode& n, SkPoint at) { tagAt(n.it, at); };
@@ -486,7 +489,7 @@ void BrowserDrawer::setSlim(bool on) {
   fGap->setHidden(on);
   fBar->gap(on ? 0 : 6);
   fMarkRow->gap(on ? 1 : 5);
-  padding(on ? 6 : 8, 8);
+  padding(on ? kSlimPad : 8, 8);
   fInfo->lines(on ? 2 : 1);
   YGNodeStyleSetMinWidth(fSearch->node(), on ? 90 : 120);
   if (on) fSearch->grow(1); else fSearch->grow(0);
@@ -529,9 +532,38 @@ void BrowserDrawer::setSlim(bool on) {
   invalidate();
 }
 
-// the tabs' names: all of them, or the open one's
+void BrowserDrawer::setSlimWidth(float w) {
+  if (w == fSlimW) return;
+  fSlimW = w;
+  if (fSlim) slimTabs();
+}
+
+// the tabs' names. In the panel beside the song as many as it has room for (Ilja, 26 Dec 2026): the open tab's always,
+// then Instruments and Effects, then every tab's; what is left over goes between them. Everywhere else all of them
 void BrowserDrawer::slimTabs() {
-  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash}) b->setBrief(fBriefTabs && !b->on(), fSlim ? 23 : 26);
+  constexpr float kPic = 23, kMost = 12;  // a picture alone; the most room a name gets on top of its least
+  std::vector<FaceButton*> tabs;
+  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash}) {
+    if (!b->hidden()) tabs.push_back(b);
+    else { b->setTight(0); b->setBrief(fBriefTabs, kPic); }
+  }
+  if (!fSlim) {
+    for (auto* b : tabs) { b->setTight(0); b->setBrief(fBriefTabs && !b->on(), 26); }  // (a narrow window: the open one's)
+    return;
+  }
+  const float room = fSlimW - 2 * kSlimPad;
+  int names = 0;  // 0 the open one's, 1 Instruments and Effects too, 2 all
+  auto named = [&](FaceButton* b, int n) { return n == 2 || b->on() || (n == 1 && (b == fBInst || b == fBFx)); };
+  auto need = [&](int n) { float w = 0; for (auto* b : tabs) w += named(b, n) ? b->tightWidth() : kPic; return w; };
+  for (int n : {1, 2}) if (need(n) <= room) names = n;
+  int shown = 0;
+  for (auto* b : tabs) shown += named(b, names);
+  const float more = shown ? std::clamp(std::floor((room - need(names)) / shown), 0.f, kMost) : 0;
+  for (auto* b : tabs) {
+    const bool on = named(b, names);
+    b->setTight(on ? b->tightWidth() + more : 0);
+    b->setBrief(!on, kPic);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------- view, order, groups
@@ -985,9 +1017,10 @@ void BrowserDrawer::setChanging(const std::string& was) {
   fBLib->setHidden(!fLib.list || !was.empty());
   fBSplice->setHidden(!fSplice || !was.empty());
   fBStash->setHidden(!fStash || !was.empty());
+  slimTabs();
   fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
-    c->was = !was.empty() && c->def().type == was;
+    c->was = wasThere(c->def());
     c->invalidate();
     if (c->was) select(c);
   }
@@ -1033,6 +1066,7 @@ void BrowserDrawer::step(int dx, int dy) {
   const float top = r.top() - fScroll->content()->winRect().top();
   if (r.top() < s.top() || r.bottom() > s.bottom()) fScroll->scrollTo(std::max(0.f, top - 8));
   if (changing() && onPick) onPick(best->def());
+  else tryIt(best->def(), "", false);
 }
 
 void BrowserDrawer::setQuery(const std::string& q) {
@@ -1103,6 +1137,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   fBLib->setHidden(!fLib.list || newTrack);
   fBSplice->setHidden(!fSplice || newTrack);
   fBStash->setHidden(!fStash || newTrack);
+  slimTabs();
   fBAll->setHidden(newTrack);
   for (auto* t : fTagTabs) t->setHidden(newTrack);  // (the question needs its room in a small window)
   if (!newTrack) fKind = 0;
@@ -1141,6 +1176,7 @@ const BrowseItem* BrowserDrawer::current() const {
   return nullptr;
 }
 
+static constexpr const char* kTryIt = "Click tries it on the track, double-click keeps it";
 void BrowserDrawer::info() {
   if (!cardsMode()) {
     const BrowseItem* it = pageMode() ? nullptr : current();
@@ -1150,8 +1186,8 @@ void BrowserDrawer::info() {
                 (it->raw.empty() ? "" : "its own name: " + it->raw + kSay);
     if (changing()) t += "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.";
     else if (fAskOn) t += "Double-click to add a track with it. Esc closes this without adding one.";
+    else if (!it || it->def) t += kTryIt;
     else if (!fSlim) t += "Double-click to use it on the selected track. Right-click for favourite and colour tags.";
-    else if (!it) t = "Double-click to add it, or drag it onto a track";
     if (paneUnder() && !changing() && !fAskOn) t.clear();  // the preview says it
     if (fSlim && it && t.size() > 4 && t.compare(t.size() - 4, 4, kSay) == 0) t.resize(t.size() - 4);
     fInfo->setText(t);
@@ -1166,8 +1202,7 @@ void BrowserDrawer::info() {
   if (paneUnder() && !fAskOn) { fInfo->setText(""); return; }
   fInfo->setText(fSel ? fSel->name + " \xC2\xB7 " + fSel->group + (fSel->desc.empty() ? "" : " \xC2\xB7 " + fSel->desc)
                  : fAskOn ? "Double-click an instrument to add its track. Esc closes this without adding one."
-                 : fSlim  ? "Double-click to add it, or drag it onto a track"
-                          : "Double-click to add to the selected track");
+                          : kTryIt);
 }
 
 std::vector<DeviceCard*> BrowserDrawer::visibleCards() const {
@@ -1291,16 +1326,18 @@ void BrowserDrawer::rebuild() {
       card->onClick = [this](DeviceCard* c, int clicks) {
         select(c);
         const DeviceDef& d = c->def();
-        if (clicks >= 2) { used(d); if (onAdd) onAdd(d); }
+        if (clicks >= 2) { fTry = nullptr; used(d); if (onAdd) onAdd(d); }
         else if (changing() && onPick) { focus(); onPick(d); }
+        else if (!fAskOn) { focus(); tryIt(d, "", true); }
       };
+      card->onLet = [this] { letGo(); };
       card->onDrag = [this](DeviceCard* c, int phase, SkPoint win) { drag(c->def(), "", phase, win); };
       card->fav = favourite(card->def());
       card->tags = fTags.of(markOf(card->def()));
       card->onStar = [this](DeviceCard* c) { setFavourite(c->def(), !favourite(c->def())); };
       card->onDot = [this](DeviceCard* c, SkPoint at) { tagAt(itemOf(c->def()), at); };
       card->onMenu = [this](DeviceCard* c, SkPoint at) { select(c); itemMenu(itemOf(c->def()), at); };
-      card->was = !fWas.empty() && card->def().type == fWas;
+      card->was = wasThere(card->def());
       fCardsV.push_back(card);
     }
   };
@@ -1367,6 +1404,7 @@ void BrowserDrawer::rebuild() {
 
 void BrowserDrawer::drag(const DeviceDef& d, const std::string& preset, int phase, SkPoint win) {
   if (fAskOn || changing() || !onDrag) return;
+  fTry = nullptr;
   if (phase == 1 && !fHeld && onHush) onHush();
   fHeld = phase == 1;
   onDrag(d, preset, phase, win);
@@ -1402,7 +1440,7 @@ bool BrowserDrawer::key(const KeyEvent& e) {
     for (int v = 0; v < 5; ++v) if ((int)e.key == (int)Key::Num1 + v) { setView(kBrowseViews[v]); return true; }
   }
   if (e.key == Key::Enter && (cardsMode() ? fSel != nullptr : current() != nullptr)) { addSelected(); return true; }
-  if (e.key == Key::Escape) { if (onClose) onClose(); return true; }
+  if (e.key == Key::Escape) { if (onEscape) onEscape(); else if (onClose) onClose(); return true; }
   if (e.key == Key::Left) { step(-1, 0); return true; }
   if (e.key == Key::Right) { step(1, 0); return true; }
   if (e.key == Key::Up) { step(0, -1); return true; }
@@ -1951,6 +1989,7 @@ void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   }
   const DeviceDef& d = *it.def;
   if (sure) {
+    fTry = nullptr;
     if (onHush) onHush();
     used(d);
     if (it.kind == BrowseItem::Preset) { if (onAddPreset) onAddPreset(d, it.preset); }
@@ -1958,7 +1997,25 @@ void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   } else if (changing()) {
     if (it.kind == BrowseItem::Preset) { if (onPickPreset) onPickPreset(d, it.preset); }
     else if (onPick) onPick(d);
-  } else if (fListen) hearItem(it);
+  } else {
+    if (fListen) hearItem(it);
+    if (!fAskOn) tryIt(d, it.kind == BrowseItem::Preset ? it.preset : "", fList->pressed() || fColumns->pressed());
+  }
+}
+
+void BrowserDrawer::tryIt(const DeviceDef& d, const std::string& preset, bool pressed) {
+  if (!onTry) return;
+  fTry = [this, &d, preset] { onTry(d, preset); };
+  if (!pressed) letGo();
+}
+
+bool BrowserDrawer::wasThere(const DeviceDef& d) const { return changing() ? d.type == fWas : !fBefore.empty() && fBefore == (d.inst ? "inst:" : "fx:") + d.type; }
+
+void BrowserDrawer::setBefore(const std::string& mark) {
+  if (mark == fBefore) return;
+  fBefore = mark;
+  for (auto* c : fCardsV)
+    if (const bool w = wasThere(c->def()); w != c->was) { c->was = w; c->invalidate(); }
 }
 
 void BrowserDrawer::hearItem(const BrowseItem& it) {
@@ -2022,7 +2079,12 @@ void BrowserDrawer::tagAt(const BrowseItem& it, SkPoint at) {
 void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
-  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it] { useItem(it, true); }});
+  const bool also = !fAskOn && !changing() && it.def && it.kind != BrowseItem::Sound && it.kind != BrowseItem::Saved;
+  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it, also] {
+    if (!also || !onAlso) { useItem(it, true); return; }
+    used(*it.def);  // one more beside what was tried, the Browser stays
+    onAlso(*it.def, it.kind == BrowseItem::Preset ? it.preset : "");
+  }});
   if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.kind != BrowseItem::Saved && it.def->inst && onHear && (!it.def->plug() || !it.preset.empty()))
     items.push_back({"Listen", [this, it] { if (it.kind == BrowseItem::Sound) sounds.hear(it.path); else onHear(*it.def, it.preset); }});
   items.push_back({"-"});

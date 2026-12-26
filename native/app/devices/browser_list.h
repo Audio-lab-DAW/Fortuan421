@@ -67,13 +67,13 @@ inline SkColor browsePlaceInk(const ui::Theme& t, bool on, SkColor off) { return
 
 // something that is clicked but can also be dragged away: 1 it moves (after 6 points), 2 let go, 0 neither
 struct Grab {
-  bool held = false, moving = false;
+  bool held = false, moving = false, let = false;  // let: pressed and let go in its place, not dragged
   SkPoint at{0, 0};
   void down(const PointerEvent& e) { held = true; moving = false; at = {e.x, e.y}; }
   int step(const PointerEvent& e) {
     if (e.kind == PointerEvent::Down) held = moving = false;
     if (!held) return 0;
-    if (e.kind == PointerEvent::Up) { held = false; return std::exchange(moving, false) ? 2 : 0; }
+    if (e.kind == PointerEvent::Up) { held = false; let = !moving; return std::exchange(moving, false) ? 2 : 0; }
     if (e.kind == PointerEvent::Move) moving = moving || std::hypot(e.x - at.x(), e.y - at.y()) > 6;
     return moving ? 1 : 0;
   }
@@ -115,6 +115,8 @@ class BrowseList : public ui::View {
   SkRect star(int i) const;
   SkRect dot(int i) const;
   std::function<void(int i, int clicks)> onClick;
+  std::function<void()> onLet;             // the press of a click is over (it was no drag)
+  bool pressed() const { return fGrab.held; }
   std::function<void(const BrowseItem&, int phase, SkPoint win)> onDrag;  // held and moved: 1 it moves, 2 let go
   std::function<void(int i)> onStar;
   std::function<void(int i, SkPoint at)> onDot, onMenu;  // window points

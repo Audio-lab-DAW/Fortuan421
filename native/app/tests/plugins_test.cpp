@@ -1070,7 +1070,7 @@ int main(int argc, char** argv) {
       ui::ArrangeScreen* A = r.app->arrangement();
       const bool open = !A->mixer()->hidden();
       if (!open) A->toggleMixer();
-      r.settle(3);
+      r.settle(20);  // it flows out of its button first
       const SkRect mx = A->mixer()->winRect().makeInset(20, 40);
       r.win().placeLayer(ed, {mx.centerX(), mx.centerY()}, true);
       r.settle(3);

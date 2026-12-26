@@ -214,9 +214,10 @@ void View::invalidate(const SkRect& local) {
   const float s = winScale();
   SkRect l = local.makeOutset(outset, outset);
   l = SkRect::MakeXYWH(r.x() + l.x() * s, r.y() + l.y() * s, l.width() * s, l.height() * s);
-  // clip to every clipping ancestor (a scrolled-away child dirties nothing)
-  for (const View* p = fParent; p; p = p->fParent)
-    if (p->clips && !l.intersect(p->winArea())) return;
+  // clip to every clipping ancestor (a scrolled-away child dirties nothing), but not a window's title to its window: it
+  // stands across the window's edge and is painted outside the clip (paintTree)
+  for (const View *k = this, *p = fParent; p; k = p, p = p->fParent)
+    if (p->clips && p->ear != k && !l.intersect(p->winArea())) return;
   fWin->invalidateFrom(this, l);
 }
 void View::relayout() {
@@ -727,6 +728,10 @@ void Window::layoutAll() {
         const float h = YGNodeLayoutGetHeight(l.v->fNode);
         y -= h;
         if (noteAvoidBottom > noteAvoidTop && y < noteAvoidBottom + 4 && y + h > noteAvoidTop - 4) y = noteAvoidTop - 8 - h;  // over the band
+        for (auto& o : fLayers) {  // over a window that asks for it (its place as last laid out)
+          const SkRect f = o.v->fFrame;
+          if (o.v->noNotes && !f.isEmpty() && y < f.bottom() + 4 && y + h > f.top() - 4 && f.right() > fSize.width() - YGNodeLayoutGetWidth(l.v->fNode) - 16 && f.top() - 8 - h > 4) y = f.top() - 8 - h;
+        }
         l.at = {fSize.width() - YGNodeLayoutGetWidth(l.v->fNode) - 12, y};
         y -= 8;
       }
