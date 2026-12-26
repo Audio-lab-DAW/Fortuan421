@@ -196,6 +196,7 @@ std::string shortcutText(const fn::MenuItem& it) {
 // ONE OpenGL context and Skia context for the app.
 struct Gpu {
   SDL_GLContext gl = nullptr;
+  void* own = nullptr;  // the same as GLX knows it
   fn::ShaderCache shaders;  // ctx uses it: declared before it
   int warmed = 0;
   sk_sp<GrDirectContext> ctx;
@@ -221,6 +222,7 @@ struct Gpu {
     if (!gl) { ask(SDL_GL_CONTEXT_PROFILE_ES, 3, 0); gl = SDL_GL_CreateContext(w); }  // small boards
     if (!gl) { ask(SDL_GL_CONTEXT_PROFILE_COMPATIBILITY, 2, 1); gl = SDL_GL_CreateContext(w); }
     if (!gl) return false;
+    own = fn::platform::x11::glContext();
     SDL_GL_SetSwapInterval(1);
     sk_sp<const GrGLInterface> in = GrGLMakeAssembledInterface(nullptr, [](void*, const char n[]) {
       return std::string_view(n).starts_with("egl") ? nullptr : (GrGLFuncPtr)SDL_GL_GetProcAddress(n);  // GLX has an address for those too, a wrong one
@@ -234,6 +236,11 @@ struct Gpu {
     opts.fPersistentCache = &shaders;
     ctx = GrDirectContexts::MakeGL(in, opts);
     return ctx != nullptr;
+  }
+  void use(SDL_Window* w) {  // a plug-in may have drawn with its own context since
+    if (fn::platform::x11::glContext() == own) return;
+    SDL_GL_MakeCurrent(w, nullptr);  // SDL does nothing for the one it takes for the current one
+    SDL_GL_MakeCurrent(w, gl);
   }
   // the shaders kept from earlier runs, before the first frame (task ONE)
   void openShaders(const std::string& settingsDir) {
@@ -629,7 +636,9 @@ class LinuxWindow : public fn::Host {
   }
 
   void render() {
-    if (!core || !fit()) return;
+    if (!core) return;
+    gGpu.use(win);
+    if (!fit()) return;
     const double now = nowSec();
     const auto t0 = std::chrono::steady_clock::now();
     frameStart = now;
@@ -929,6 +938,7 @@ int main(int argc, char** argv) {
   w.keepPlace();
   w.core->frame().shutdown();
   w.core.reset();  // while everything it uses still exists, not in the order exit() picks
+  gGpu.use(w.win);
   w.surface.reset();
   gGpu.ctx->flushAndSubmit(GrSyncCpu::kYes);
   gGpu.ctx.reset();

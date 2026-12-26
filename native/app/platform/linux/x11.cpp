@@ -1,5 +1,6 @@
 #include "platform/linux/x11.h"
 
+#include <GL/glx.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
@@ -23,5 +24,7 @@ bool hasKeys(void* display, unsigned long window) {
   }
   return false;
 }
+
+void* glContext() { return glXGetCurrentContext(); }
 
 }  // namespace fn::platform::x11

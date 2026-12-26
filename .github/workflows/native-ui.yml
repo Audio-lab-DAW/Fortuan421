@@ -459,11 +459,11 @@ jobs:
           SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 "$RUNNER_TEMP/skia")
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DFN_LINUX_APP=ON -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk"
-          cmake --build build --target fortuan_native
+          cmake --build build --target fortuan_native fortuan_linux_devices_test
       - name: Packages (AppImage, deb, rpm)
         run: |
           tools/native-app/linux/package.sh build dist
-          tar -C dist -czf dist/tree.tgz tree
+          cp build/fortuan_linux_devices_test dist/ && tar -C dist -czf dist/tree.tgz tree fortuan_linux_devices_test
       - name: GPU and window check (Mesa's software driver)
         run: |
           mkdir -p nui-out/window
@@ -508,9 +508,17 @@ jobs:
           tar -C dist -xzf dist/tree.tgz
           sudo apt-get update -q > /dev/null && sudo apt-get install -y -q flatpak xvfb libgl1-mesa-dri > /dev/null
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Sound cards and controllers that come and go (the kernel's stand-ins for a card with several outputs and for a Push)
+        run: |
+          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" libasound2-plugins > /dev/null
+          sudo modprobe snd-seq && sudo modprobe snd-aloop && cat /proc/asound/cards
+          sudo timeout 120 dist/fortuan_linux_devices_test | tee devices.txt
+          { echo "### Linux sound cards and controllers"; echo; echo '```'; cat devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Flatpak
+        if: ${{ !cancelled() }}
         run: tools/native-app/linux/flatpak.sh dist/tree dist/Fortuan-Native-linux-x64.flatpak
       - name: Snap
+        if: ${{ !cancelled() }}
         run: |
           cp -r tools/native-app/linux/snap snap && cp -r dist/tree tree
           sudo snap install lxd > /dev/null 2>&1 || true
@@ -520,6 +528,7 @@ jobs:
           sudo snapcraft pack --output Fortuan-Native-linux-x64.snap
           sudo chown "$USER" Fortuan-Native-linux-x64.snap && mv Fortuan-Native-linux-x64.snap dist/
       - name: Every package, installed and started
+        if: ${{ !cancelled() }}
         run: |
           D="$PWD/dist"; mkdir -p out ~/fnout; bad=""
           try() { local n=$1; shift; mkdir -p ~/fnout/$n; xvfb-run -a -s "-screen 0 1600x1000x24" timeout 120 "$@" --selftest-window ~/fnout/$n || true

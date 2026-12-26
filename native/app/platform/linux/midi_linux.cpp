@@ -100,6 +100,7 @@ class AlsaMidi : public MidiSystem {
     }
     snd_seq_port_info_free(pi);
     snd_seq_client_info_free(ci);
+    forget();
     return out;
   }
 
@@ -179,6 +180,16 @@ class AlsaMidi : public MidiSystem {
     return e;
   }
 
+  void forget() {  // what was open and is not there any more
+    auto there = [&](const std::string& id, At at) { const auto i = fAt.find(id); return i != fAt.end() && i->second == at; };
+    {
+      std::lock_guard g(fM);
+      std::erase_if(fFrom, [&](const auto& f) { return !there(f.second, f.first); });
+    }
+    std::lock_guard g(fOutM);
+    std::erase_if(fTo, [&](const auto& t) { return !there(t.first, t.second); });
+  }
+
   void run() {
     snd_midi_event_t* text = nullptr;
     snd_midi_event_new(16, &text);
@@ -195,6 +206,7 @@ class AlsaMidi : public MidiSystem {
         continue;
       }
       std::vector<Msg> got;
+      bool gone = false;
       const int64_t now = midiNowNs();
       for (snd_seq_event_t* ev = nullptr;;) {
         const int e = snd_seq_event_input(fIn.h, &ev);
@@ -202,7 +214,8 @@ class AlsaMidi : public MidiSystem {
         if (e < 0 || !ev) break;
         const At from{ev->source.client, ev->source.port};
         if (ev->source.client == SND_SEQ_CLIENT_SYSTEM) {
-          if (ev->type == SND_SEQ_EVENT_PORT_START || ev->type == SND_SEQ_EVENT_PORT_EXIT || ev->type == SND_SEQ_EVENT_CLIENT_EXIT) changed = true;
+          if (ev->type == SND_SEQ_EVENT_PORT_START) changed = true;
+          else if (ev->type == SND_SEQ_EVENT_PORT_EXIT || ev->type == SND_SEQ_EVENT_CLIENT_EXIT) gone = true;
           continue;
         }
         if (ev->type == SND_SEQ_EVENT_SYSEX) {
@@ -218,6 +231,8 @@ class AlsaMidi : public MidiSystem {
         if (n <= 0 || b[0] == 0xFE || b[0] == 0xFF) continue;  // active sensing
         got.push_back({from, std::vector<uint8_t>(b, b + n), now});
       }
+      // said at once: a box that is back a moment later is a new one, and is greeted again
+      if (gone) platform::onMain([this, alive = fAlive] { if (*alive && onPortsChanged) onPortsChanged(); });
       if (got.empty()) continue;
       platform::onMain([this, alive = fAlive, got = std::move(got)] { if (*alive) deliver(got); });
     }
