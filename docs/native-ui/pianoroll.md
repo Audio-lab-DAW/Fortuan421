@@ -272,7 +272,8 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
   lane leaves its name at the foot of the notes, right of the keys.
 - `velView`: 4 Flags (standard), 5 Ribbon, 6 Dots, 0 Bars (the old tabs), 1 Lines, 2 Stems, 3 Heat. Settings key `velLook`;
   `velView` is still written for older versions, and an old 0 (their standard) reads as Flags.
-- `laneKey`: "vel", "ch" (chance), "ps" (slide, the middle is none, whole semitones to 12, Alt = quarters), "pp" (pressure), else a
+- `laneKey`: "vel", "ch" (chance), "ps" (slide, the middle is none, whole semitones to 12, Alt = quarters), "pp" (pressure), "pt" (pad slide: where the
+  finger stands on its pad, the middle is none; its menu starts with the dial it moves), else a
   controller. `laneVal` / `setLaneVal` read and write a note's value as 0..1.
 - Shift-drag (or a right-drag, not in controller lanes, where that erases) pulls a line across a lane; its three dots move
   its ends and bend it. Notes under it follow, with selected ones among them only those. Any other edit takes the line away.

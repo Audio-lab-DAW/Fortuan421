@@ -989,7 +989,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void played(const std::string& track, int p, float v, bool on, double age);
   std::function<void(const std::string& track, int p, float v, bool on, double age)> onPlayed;
   // a finger bent (semitones) or pressed (0..1) the note p it holds on an MPE controller
-  std::function<void(const std::string& track, int p, bool bend, float v, double age)> onPlayedExpr;
+  std::function<void(const std::string& track, int p, char kind, float v, double age)> onPlayedExpr;
   // each played note at the song beat it was heard (latency taken off; not finite while stopped), before Record gets it;
   // true = taken (a clip slot records it), then it stays out of the arrangement
   std::function<bool(const std::string& track, int p, float v, bool on, double beat, int pass)> noteTap;

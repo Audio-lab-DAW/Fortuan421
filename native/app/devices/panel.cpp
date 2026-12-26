@@ -9,6 +9,7 @@
 #include "devices/cast.h"
 #include "devices/choice_strip.h"
 #include "devices/corner.h"
+#include "devices/main_dials.h"
 
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
@@ -1205,7 +1206,7 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->format = [this, q](float t) { return valueText(*q, t); };
   if (fD.type == "vst3") d->slowText = true, d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { const std::string n = noteText(fS, *q, t); return !n.empty() ? n : delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
-  d->tip = q->says();
+  d->tip = q->says() + mainNote(fD, q->k);
   d->onChange = [this, q](float t) {
     if (fSyncing) return;
     fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
@@ -1236,7 +1237,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
   s->format = [this, q](float t) { return valueText(*q, t); };
-  s->tip = q->says();
+  s->tip = q->says() + mainNote(fD, q->k);
   s->onChange = [this, q](float t) {
     if (fSyncing) return;
     double v = q->fromNorm(t);
@@ -1966,8 +1967,13 @@ void DevicePanel::build() {
       for (auto& w : fWhen) if (w.when[0] != '!') for (const View* v = c; v && v != this; v = v->parent()) sometimes = sometimes || v == w.group;
       if (!sometimes) fRcFirst[0].s[at++] = k;
     };
-    for (auto& [k, d] : fDials) first(k, d);
-    for (auto& [k, sl] : fSliders) first(k, sl);
+    const MainDials& top = mainDials(fD);  // the two that change the sound the most stand in front
+    for (const std::string& m : {top.a, top.b}) {
+      for (auto& [k, d] : fDials) if (k == m) first(k, d);
+      for (auto& [k, sl] : fSliders) if (k == m) first(k, sl);
+    }
+    for (auto& [k, d] : fDials) if (k != top.a && k != top.b) first(k, d);
+    for (auto& [k, sl] : fSliders) if (k != top.a && k != top.b) first(k, sl);
     if (fDials.empty() && fSliders.empty()) fRcBtn->setHidden(true);
     else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
   }
@@ -2864,6 +2870,7 @@ void DevicePanel::sync() {
       continue;
     }
     const ParamDef* q = fD.param(k);
+    if (k == glideDial(fD)) d->setName(fS.v.count("gkey") && fS.v.at("gkey") >= .5 ? q->k == "slide" ? "Key slide" : "Key glide" : q->label);
     d->setValue((float)q->toNorm(fS.get(fD, k)));
     d->refresh();
   }

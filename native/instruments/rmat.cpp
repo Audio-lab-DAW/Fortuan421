@@ -89,7 +89,7 @@ double barShape(double b, double p) {
 
 struct Voice {
     bool on = false, held = false; int note = 60; long long born = 0;
-    double vel = 1, f0 = 261.6, fGo = 261.6, fNow = 261.6;   // fGo: glide target, fNow: the note frequency the modes are at
+    KeyPath kp{}; double vel = 1, f0 = 261.6, fGo = 261.6, fNow = 261.6;   // fGo: glide target, fNow: the note frequency the modes are at
     int fade = 0, fadeN = 1;
     int N = 0;                                // modes sounding (below 0.45 fs)
     double c1[kM], c2[kM], sn[kM], cth[kM], gs[kM], gin[kM], gl[kM], gr[kM], y1[kM], y2[kM], A2[kM];
@@ -339,10 +339,12 @@ private:
         // the effect's voice: at Key note while no note is played (Song key and MIDI track: NB needs)
         if (eff_ && !v_[0].on) { start(v_[0], knote_, 1, -1); v_[0].held = true; effOn_ = true; }
         pm_ = pitchMod(sr_ / kBlk);
+        const KeyGlide* kg = keyGlide();
         const double gk = glideMs_ > 0 ? 1 - std::exp(-kBlk / (glideMs_ * 1e-3 * sr_ / 3)) : 1;   // about 3 time constants per Glide
         for (Voice& v : v_) if (v.on) {
             bool rt = pm_ != pmUsed_;
-            if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
+            if (kg && v.fNow != v.fGo) { kg->goHz(v.kp, v.fNow, v.fGo, gk, keySoft(kBlk / sr_)); rt = true; }
+            else if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
             if (rt) retune(v);
         }
         pmUsed_ = pm_;

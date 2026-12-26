@@ -305,7 +305,8 @@ private:
     }
     double currentSt(const Voice& v, long long j) const {
         if (v.glideFrames <= 0 || j >= v.glideAt + v.glideFrames) return v.st;
-        const double t = (double)(j - v.glideAt) / v.glideFrames; return v.glideFrom + (v.st - v.glideFrom) * clampd(t, 0, 1);
+        const double t = (double)(j - v.glideAt) / v.glideFrames; const double s = v.glideFrom + (v.st - v.glideFrom) * clampd(t, 0, 1);
+        const KeyGlide* kg = keyGlide(); return kg ? kg->step(s, v.st) : s;
     }
 
     // ---- task CX-E2: audio in ----

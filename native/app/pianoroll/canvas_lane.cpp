@@ -37,11 +37,12 @@ double pressDepth(const pr::Note& n) {
 bool upward(const std::string& id) { return id == "up" || id == "lift" || id == "drop"; }
 }  // namespace
 
-bool PianoRoll::noteLane() const { return laneKey.empty() || laneKey == "vel" || laneKey == "ch" || laneKey == "ps" || laneKey == "pp"; }
+bool PianoRoll::noteLane() const { return laneKey.empty() || laneKey == "vel" || laneKey == "ch" || laneKey == "ps" || laneKey == "pp" || laneKey == "pt"; }
 
 double PianoRoll::laneVal(const pr::Note& n) const {
   if (laneKey == "ch") return pr::chanceOf(n);
   if (laneKey == "pp") return pressDepth(n);
+  if (laneKey == "pt") return pr::padAt(pr::padOf(n), 0);  // where the finger lands
   if (laneKey == "ps") {
     double a = 0;
     const std::string id = pr::slideShapeOf(n, &a);
@@ -50,12 +51,19 @@ double PianoRoll::laneVal(const pr::Note& n) const {
   return n.v;
 }
 
-double PianoRoll::laneRest() const { return laneKey == "ch" ? 1 : laneKey == "ps" ? 0.5 : laneKey == "pp" ? 0 : 0.8; }
+double PianoRoll::laneRest() const { return laneKey == "ch" ? 1 : laneKey == "ps" || laneKey == "pt" ? 0.5 : laneKey == "pp" ? 0 : 0.8; }
 
 void PianoRoll::setLaneVal(pr::Note& n, double v, bool fine) const {
   v = std::clamp(v, 0.0, 1.0);
   if (laneKey == "ch") pr::setChance(n, fine ? v : std::round(v * 20) / 20);
-  else if (laneKey == "pp") {
+  else if (laneKey == "pt") {  // the whole path moves with its start
+    if (!fine) v = std::fabs(v - 0.5) < 0.02 ? 0.5 : std::round(v * 100) / 100;
+    pr::Glide g = pr::padOf(n);
+    const double by = v - pr::padAt(g, 0);
+    if (g.empty()) g = {{0, 0.5, false}};
+    for (pr::GlidePt& p : g) p.v += by;
+    pr::setPad(n, g);
+  } else if (laneKey == "pp") {
     const std::string id = pr::pressShapeOf(n, nullptr);
     pr::setPressShape(n, v < 0.02 ? "" : id.empty() ? "in" : id, v);
   } else if (laneKey == "ps") {  // whole semitones; the shape stays, turned over when the slide changes sides
@@ -79,21 +87,21 @@ void PianoRoll::setLaneVal(pr::Note& n, double v, bool fine) const {
 
 std::string PianoRoll::laneText(double v) const {
   char t[24];
-  if (laneKey == "ch" || laneKey == "pp") std::snprintf(t, sizeof t, "%d%%", (int)std::lround(v * 100));
+  if (laneKey == "ch" || laneKey == "pp" || laneKey == "pt") std::snprintf(t, sizeof t, "%d%%", (int)std::lround(v * 100));
   else if (laneKey == "ps") std::snprintf(t, sizeof t, "%+g st", std::round((v - 0.5) * 2 * kSlide * 4) / 4 + 0.0);
   else std::snprintf(t, sizeof t, "%d", (int)std::lround(v * 127));
   return t;
 }
 
 // what the undo list calls it
-const char* PianoRoll::laneLabel() const { return laneKey == "ch" ? "Chance" : laneKey == "ps" ? "Note slide" : laneKey == "pp" ? "Note pressure" : "Velocity"; }
+const char* PianoRoll::laneLabel() const { return laneKey == "ch" ? "Chance" : laneKey == "ps" ? "Note slide" : laneKey == "pp" ? "Note pressure" : laneKey == "pt" ? "Pad slide" : "Velocity"; }
 
 // =====================================================================================================================
 // the names in the key column
 
 static std::string laneTitle(const std::string& k) {
   if (k.empty() || k == "vel") return "Velocity";
-  static const std::pair<const char*, const char*> N[] = {{"ch", "Chance"}, {"ps", "Slide"}, {"pp", "Pressure"}, {"pb", "Bend"}, {"1", "Mod"}, {"7", "Volume"}, {"10", "Pan"},
+  static const std::pair<const char*, const char*> N[] = {{"ch", "Chance"}, {"ps", "Slide"}, {"pp", "Pressure"}, {"pt", "Pad slide"}, {"pb", "Bend"}, {"1", "Mod"}, {"7", "Volume"}, {"10", "Pan"},
                                                           {"11", "Express."}, {"64", "Sustain"}, {"74", "Bright"}};
   for (auto [id, l] : N) if (k == id) return l;
   return "CC " + k;
@@ -102,7 +110,7 @@ static std::string laneTitle(const std::string& k) {
 std::vector<PrCanvas::LaneName> PrCanvas::laneNames() const {
   std::vector<LaneName> out;
   if (!fR->velLane) return out;
-  std::vector<std::string> all = {"vel", "ch", "ps", "pp"};
+  std::vector<std::string> all = {"vel", "ch", "ps", "pp", "pt"};
   const std::string now = fR->laneKey.empty() ? "vel" : fR->laneKey;
   if (!fR->noteLane()) all.push_back(now);
   constexpr float H = 15;
@@ -211,7 +219,7 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x, bool bright) {
   c->clipRect(SkRect::MakeLTRB(KEYW, top, W, H));
   c->drawRect(SkRect::MakeLTRB(KEYW, top, W, H), fillP(fR->inClip ? withAlpha(SK_ColorBLACK, light ? 0.06f : 0.15f) : light ? withAlpha(SK_ColorWHITE, 0.3f) : withAlpha(0xff0a0c12, 0.33f)));
   drawGrid(c, top, H, line, true);
-  if (fR->laneKey == "ps") c->drawRect(SkRect::MakeLTRB(KEYW, std::round(laneY(0.5)), W, std::round(laneY(0.5)) + 1), fillP(withAlpha(line, 0.16f)));
+  if (fR->laneRest() == 0.5) c->drawRect(SkRect::MakeLTRB(KEYW, std::round(laneY(0.5)), W, std::round(laneY(0.5)) + 1), fillP(withAlpha(line, 0.16f)));
   if (fR->noteLane()) drawVelBars(c, x, bright);
   else if (part <= 0) drawCc(c, x);
   drawLine(c, light);
@@ -223,7 +231,7 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x, bool bright) {
 }
 
 void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {
-  const float W = bounds().width(), base = fR->laneKey == "ps" ? laneY(0.5) : bounds().height() - 5;
+  const float W = bounds().width(), base = fR->laneRest() == 0.5 ? laneY(0.5) : bounds().height() - 5;
   const int look = fR->velView;
   const NoteInk K = noteInk(x.th, bright);
   const SkColor ink = K.flag;  // clearly the clip's colour beside the white of the selected ones
@@ -276,6 +284,16 @@ void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {
       default: col(b.x, b.y, b.x + 2, b.k); flat(b, 3); break;
     }
   m.draw(c);
+  if (fR->laneKey == "pt")  // the way the finger went on the pad, across the note
+    for (const Mark& b : M)
+      if (const pr::Glide g = pr::padOf(N[(size_t)b.i]); g.size() > 1) {
+        SkPath p;
+        const float w = float(N[(size_t)b.i].l * ppb);
+        p.moveTo(b.x, laneY(g.front().v));
+        for (const pr::GlidePt& q : g) p.lineTo(b.x + float(q.t) * w, laneY(q.v));
+        p.lineTo(b.x + w, laneY(g.back().v));
+        c->drawPath(p, picStroke(b.k, 1.4f));
+      }
   if (look == 2 || look == 5 || look == 6)
     for (const Mark& b : M) c->drawCircle(look == 2 ? b.x + 0.75f : b.x, b.y, look == 2 ? 3 : 3.8f, fillP(b.k));
   if (look == 0) {  // a bar says its value where there is room
@@ -381,7 +399,7 @@ void PrCanvas::laneTo(SkPoint p, bool fine) {
     const std::vector<int> h = velHits(px);
     const bool some = std::any_of(h.begin(), h.end(), [&](int i) { return R->sel[(size_t)i] != 0; });
     for (int i : h) if (!some || R->sel[(size_t)i]) {
-      if (R->laneKey == "ps" && fBase.size() == R->notes.size()) R->notes[(size_t)i].raw = fBase[(size_t)i].raw;  // the glide as it was, also after a move through 0
+      if ((R->laneKey == "ps" || R->laneKey == "pt") && fBase.size() == R->notes.size()) R->notes[(size_t)i].raw = fBase[(size_t)i].raw;  // the glide as it was, also after a move through 0
       R->setLaneVal(R->notes[(size_t)i], val, fine);
       fLaneAt = i;
     }

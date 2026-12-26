@@ -7,6 +7,7 @@
 #include "song/auto_colours.h"
 #include "song/fx_groups.h"
 #include "song/knobs.h"
+#include "song/pad_slide.h"
 #include "song/env_layers.h"
 #include "song/auto_random.h"
 #include "song/shape.h"
@@ -1320,7 +1321,8 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
   PlayClips over{{track, clips}};
   Value n = sceneFrom(fm::objWith(value(), fm::key("tracks"), fm::makeArr({one})), 48000, fAudioDir, &over).get("nodes").at(0);
   const char* k = n.get("clips").isArr() ? "clips" : n.get("aclips").isArr() ? "aclips" : nullptr;
-  return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + "}" : "";
+  const std::string slide = n.get("slide").isObj() ? ",\"slide\":" + fm::json::toText(n.get("slide")) : "";  // its notes slide on their pads
+  return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + slide + "}" : "";
 }
 
 std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
@@ -1340,7 +1342,7 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }
-  return fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  return withPadSlides(fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out))), now.get("tracks"));
 }
 
 std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
@@ -1743,7 +1745,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
-  return sc;
+  return withPadSlides(sc, song.get("tracks"));
 }
 
 std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std::string& outRaw, std::string& key) const {
