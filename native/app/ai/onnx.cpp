@@ -74,7 +74,7 @@ struct SessImpl final : OnnxSession {
         if (!gApi->CastTypeInfoToTensorInfo(ti, &tsi) && tsi) gApi->GetTensorElementType(tsi, &t);
         gApi->ReleaseTypeInfo(ti);
       }
-      fInHalf.push_back(t == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16);
+      fInType.push_back(t);
       if (nm) al->Free(al, nm);
     }
     gApi->SessionGetOutputCount(fS, &n);
@@ -102,13 +102,19 @@ struct SessImpl final : OnnxSession {
     if (!ok(gApi->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mi), err)) return false;
     std::vector<OrtValue*> vals;
     std::vector<std::vector<uint16_t>> halves;  // kept alive during Run
+    std::vector<std::vector<int64_t>> whole;
     std::vector<const char*> inNames;
     bool good = true;
     for (auto& [name, t] : in) {
-      bool half = false;
-      for (size_t i = 0; i < fIn.size(); ++i) if (fIn[i] == name) half = fInHalf[i];
+      ONNXTensorElementDataType ty = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+      for (size_t i = 0; i < fIn.size(); ++i) if (fIn[i] == name) ty = fInType[i];
       OrtValue* v = nullptr;
-      if (half) {
+      if (ty == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64) {
+        const std::vector<int64_t>* d = &t->ints;
+        if (d->empty()) { whole.emplace_back(t->data.begin(), t->data.end()); d = &whole.back(); }
+        if (d->size() != t->count()) { err = "input " + name + " does not have the size of its shape"; good = false; break; }
+        good = ok(gApi->CreateTensorWithDataAsOrtValue(mi, (void*)d->data(), d->size() * 8, t->shape.data(), t->shape.size(), ty, &v), err);
+      } else if (ty == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
         halves.emplace_back(t->data.size());
         for (size_t i = 0; i < t->data.size(); ++i) halves.back()[i] = floatToHalf(t->data[i]);
         good = ok(gApi->CreateTensorWithDataAsOrtValue(mi, halves.back().data(), halves.back().size() * 2, t->shape.data(),
@@ -164,7 +170,7 @@ struct SessImpl final : OnnxSession {
   OrtEnv* fEnv;
   ::OrtSession* fS;
   std::vector<std::string> fIn, fOut;
-  std::vector<bool> fInHalf;
+  std::vector<ONNXTensorElementDataType> fInType;
 };
 
 struct Runtime final : OnnxRuntime {

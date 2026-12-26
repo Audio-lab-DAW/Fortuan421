@@ -14,6 +14,7 @@ namespace fn::ai {
 struct Tensor {
   std::vector<int64_t> shape;
   std::vector<float> data;  // always float here; half-precision graphs are converted at the edge
+  std::vector<int64_t> ints;  // inputs a graph takes as whole numbers (token ids): these instead of data
   size_t count() const { size_t n = 1; for (auto d : shape) n *= (size_t)d; return n; }
 };
 
