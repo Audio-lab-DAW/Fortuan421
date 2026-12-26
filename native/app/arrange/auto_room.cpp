@@ -6,6 +6,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "arrange/auto_bend.h"
 #include "arrange/auto_editor.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
@@ -26,7 +27,11 @@ class LaneHolder : public View {
     for (auto& k : children()) if (!k->hidden()) k->covers(out);
   }
 };
-constexpr float kLeast = 90, kMost = 460;  // the lane's own height
+constexpr float kLeast = 90, kMost = 460, kLow = 36;  // the lane's own height; and in a very low window
+// where there is no room under the lane the box goes up over it, as far as it has to
+void liftBox(AutoEditor* e, float needs, float lane) {
+  if (e) e->lift = std::clamp(needs - e->space, 0.f, std::max(0.f, lane - kLow));
+}
 }  // namespace
 
 float ArrangeScreen::laneHeight(int t, int l) const {
@@ -75,12 +80,20 @@ void ArrangeScreen::autoFit() {
   fAutoRoom.w = W;
   fAutoRoom.h = L;
   fAutoRoom.over = AutoEditor::kStrip;
-  fAutoRoom.under = autoEd ? autoEd->panel(W) : fAutoRoom.under;
-  const float room = L - kBand - 8 - fAutoRoom.over - fAutoRoom.under;
+  // under the lane only its Bend band has a place of its own; the box with the controls lies over the tracks there
+  fAutoRoom.under = BendBand::kH;
+  float room = L - kBand - 8 - fAutoRoom.over - fAutoRoom.under;
+  if (autoEd) {
+    autoEd->fit(W, room - AutoEditor::kUnder, kLeast);
+    room = autoEd->space;
+  }
   // the clips of the track stay in sight over the lane, where the window is high enough
   const float row = fAutoT >= 0 ? rowHeight(fAutoT) + fAutoL * fV.laneH : 0;
   fAutoRoom.peek = room - row >= 200 ? row : room - 40 >= 160 ? std::min(row, 40.f) : 0;
-  fAutoRoom.curve = fAutoTall > 0 ? fAutoTall : std::clamp(room - fAutoRoom.peek, kLeast, kMost);
+  // a very low window: the box lies over the Bend band, and the lane is as low as it has to be
+  const float least = std::clamp(room + fAutoRoom.under, kLow, kLeast);
+  fAutoRoom.curve = fAutoTall > 0 ? fAutoTall : std::clamp(room - fAutoRoom.peek, least, kMost);
+  liftBox(autoEd, fAutoRoom.peek + fAutoRoom.curve, fAutoRoom.curve + fAutoRoom.under);
 }
 
 void ArrangeScreen::autoFollow(const std::string& track, const std::string& key, double a, double b) {
@@ -136,7 +149,7 @@ void ArrangeScreen::autoSeen(double a, double b) {
 // the timeline has another size: the lane and the controls take what there is
 void ArrangeScreen::autoPlace() {
   if (!autoEd || !fAutoSaved || fPicMove.on || fAutoT < 0) return;
-  if (timelineWidth() == fAutoRoom.w && fTimeline->frame().height() == fAutoRoom.h) return;
+  if (timelineWidth() == fAutoRoom.w && fTimeline->frame().height() == fAutoRoom.h && autoEd->fitted == autoEd->boxH(timelineWidth())) return;
   autoFit();
   updateRows();
   fV.y0 = laneTop(fAutoT, fAutoL) - fAutoRoom.over - fAutoRoom.peek - kBand;
@@ -146,6 +159,7 @@ void ArrangeScreen::autoPlace() {
 
 void ArrangeScreen::setAutoTall(float h) {
   fAutoTall = fAutoRoom.curve = std::clamp(h, kLeast, 700.f);
+  liftBox(autoEd, fAutoRoom.peek + fAutoRoom.curve, fAutoRoom.curve + fAutoRoom.under);
   updateRows();
   viewChanged();
 }
