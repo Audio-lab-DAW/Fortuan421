@@ -648,6 +648,7 @@ void Song::rebuild() {
   tracks.clear();
   sections.clear();
   markers.clear();
+  readKeptLoops();
   endBeat = allEnd = 16;
   sideFrom = kNoSide;
   if (const Value L = S.get("sections"); L.isArr()) for (size_t i = 0; i < L.size(); ++i) if (truthy(L.at(i).get("side"))) sideFrom = std::min(sideFrom, num(L.at(i).get("start")));

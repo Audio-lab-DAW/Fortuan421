@@ -2011,6 +2011,18 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
       m.push_back(std::move(k));
     }
   }
+  if (fSong && !fSong->loops.empty()) {
+    m.push_back({"Kept loops"});
+    m.back().head = true;
+    for (int i = 0; i < (int)fSong->loops.size(); ++i) {
+      const song::KeptLoop& l = fSong->loops[(size_t)i];
+      MenuItem k{l.name, [this, id = l.id] { loopKept(id); }, "bar " + std::to_string(fSong->sigs.pos(l.a + 1e-6).bar + 1)};
+      k.check = true;
+      k.checked = fSong->loopOn && keptIsLoop(this, i);
+      m.push_back(std::move(k));
+    }
+  }
+  m.push_back({"Keep loop…", [this] { nameLoop(); }, "=loop.keep"});
   MenuItem row;
   row.label = "Song parts over the tracks";
   row.sub = "name and colour the intro, the drop, the break";

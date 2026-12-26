@@ -310,6 +310,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Go to Bar… `transport.goToBar`
 - Next Section or Marker `transport.nextMark`
 - Previous Section or Marker `transport.prevMark`
+- List of Sections, Markers and Kept Loops… `arr.places`
 - Next Hit, Clip Edge or Marker (Alt+→ / Ctrl+→) `nav.hitNext`
 - Previous Hit, Clip Edge or Marker (Alt+← / Ctrl+←) `nav.hitPrev`
 
@@ -330,6 +331,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Cycle (Loop) (L) `transport.loop`
 - Loop the Selection (Ctrl+L) `loop.selection`
 - Loop the Section at the Playhead `arr.secLoop`
+- Keep Loop… `loop.keep`
 - Skip the Loop Range When Playing `arrange.skip`
 
 - Metronome (O) `transport.metronome`

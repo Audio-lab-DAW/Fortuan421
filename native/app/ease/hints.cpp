@@ -300,6 +300,7 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
   if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
+  if (in(button(3).makeOutset(2, 2))) return "List of sections, markers and kept loops · Click a row: go there";
   return {};
 }
 
@@ -329,8 +330,9 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (partArrow(p)) return "Click: Live from this part · Right-click: section menu";
   if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
   const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
+  if (const int k = keptAt(fS, p); k >= 0 && !keptIsLoop(fS, k)) return S->loops[(size_t)k].name + " · Click: loop it · Right-click: rename, make section, remove";
   if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";
-  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
+  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Mod + click: keep it by name · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move the playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }

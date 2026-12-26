@@ -81,6 +81,8 @@ void installArrangeCommands(AppCore& app) {
       else a->loopSection(i);
     }));
   C("arr.marker", "Add a marker at the playhead", "Edit", "marker flag cue locate", S([](ui::ArrangeScreen* a, song::Song*) { a->addMarkerAt(a->beatNow()); }));
+  C("loop.keep", "Keep loop…", "Transport", "loop name keep save rename locator cycle place", S([](ui::ArrangeScreen* a, song::Song*) { a->nameLoop(); }));
+  C("arr.places", "List of sections, markers and kept loops…", "Transport", "places list go to jump locate locators sections markers loops", S([](ui::ArrangeScreen* a, song::Song*) { a->openPlaces(); }));
   auto jump = [S](int dir) {  // the next or last section start or marker
     return S([dir](ui::ArrangeScreen* a, song::Song* s) {
       const double b = a->beatNow();

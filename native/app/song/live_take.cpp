@@ -454,6 +454,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
   // ---- the parts, the chords, the first markers
   const std::vector<Piece> byPart = joined(main, true);
   std::vector<Value> secs, chords, marks;
+  Value kept = fm::makeArr({});
   std::set<std::string> marked;
   // modulators that go by the part (a ramp over it, the pass count) are told which round of what is where (Song::partSpans)
   struct Lap { double to, off, len; int round; };
@@ -527,10 +528,13 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     }
     for (const Value& m : items(S.get("markers")))
       if (const double b = num(m.get("b")); b >= p.a - 1e-6 && b < p.b - 1e-6 && marked.insert(text(m.get("id"))).second) marks.push_back(with(m, "b", N(r6(p.to + b - p.a))));
+    for (const Value& l : keptIn(S.get("loops"), p.a, p.b))
+      if (marked.insert(text(l.get("id"))).second) kept = withKept(kept, {l}, p.to);
   }
   R = with(R, "sections", fm::makeArr(std::move(secs)));
   if (R.find("chords")) R = with(R, "chords", fm::makeArr(std::move(chords)));
   if (R.find("markers")) R = with(R, "markers", fm::makeArr(std::move(marks)));
+  if (R.find("loops")) R = with(R, "loops", kept);
 
   // ---- tempo and time signatures along the main line
   const std::vector<Piece> run = joined(main, false);

@@ -613,6 +613,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clip launcher: back to arrangement | F10 | `ses.back` |
 | Clip launcher: stop all clips |  | `ses.stopAll` |
 | Loop the section at the playhead |  | `arr.secLoop` |
+| Keep loop… |  | `loop.keep` |
+| List of sections, markers and kept loops… |  | `arr.places` |
 | Jump to next section or marker |  | `transport.nextMark` |
 | Jump to previous section or marker |  | `transport.prevMark` |
 | Marquee: play only what is in it | Alt+Space | `range.play` |
@@ -879,4 +881,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-795 commands.
+797 commands.
