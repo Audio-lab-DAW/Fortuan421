@@ -1,3 +1,26 @@
+v1.863 Closing a song or the app now asks whether to save. What you don't save stays 30 days in File > Unsaved songs.
+v1.863 Menus have a calmer look: a grey highlight, tick boxes, a cap for every key of a shortcut, and smaller grey explanations that wrap.
+v1.863 Press a button again to close what it opened: the assistant, Settings, Capture and nearly every other window, also by key and from the menu.
+v1.863 New synth Rosetta: two whole sounds in one note, sixteen kinds each, and one dial that melts one into the other.
+v1.863 LFO, Random, Steps and Envelope can do more: ten tools that change the wave, five new LFO shapes, envelopes that loop, pitches that move in the song's key, and copies that follow another modulator.
+v1.863 Ballistic's matrix is a table you drag in, its LFOs have a workshop and run as fast as a tone, its envelopes can loop, and each note can have a phaser or a crusher. In Ballistic and Wavetable the unison voices can spread apart or play notes of the song's key.
+v1.863 The Filter has four new models: one dial from low-pass to notch, Crunch, Switched, and a plate that rings in the key of the song. The Auto Filter and the Grid have the one dial too, and the Utility has a Tone dial.
+v1.863 Slide a finger up a pad and only that note changes its tone. Every instrument has its two most important dials first on a Push, a glide can run through the notes of the key, and dice roll a new sound for any instrument.
+v1.863 The ? button opens a small menu with a search, "Point at things" and 14 tutorials that show in your own song where to click.
+v1.863 Draw a marquee and its handles are there at once: pull a side to stretch, a green diamond to slant, an orange one to squeeze, or an end of the blue band to change only the marquee.
+v1.863 The Map can stand at the bottom, at the top, or left or right of the tracks: right-click it and choose Move the Map.
+v1.863 Double-click a device's side strip to fold it, and again to open it. With Alt held, all devices fold.
+v1.863 With "Everything glass" on, the tracks, the devices, the channel strip, the transport bar and the Browser are glass too, and the Browser slides over the song.
+v1.863 A clip's name strip shows a small mark for notes or sound and one block per repeat. Its length and marks for changes show on the selected clip and under the pointer.
+v1.863 The keyboard piano is one button: click it and your computer's keys play notes, and a small button slides out beside it for the piano window.
+v1.863 A key with a mouse tool is held like a modifier, the tools of the middle and side buttons work on automation too, and nothing stays stuck.
+v1.863 In Settings > Shortcuts > Mouse tools, press any button of your mouse over the picture: it lights up with its name, and a second press opens its tools.
+v1.863 Typed search in the Samples tab can also find samples that sound like the words, whatever their file names. It is off until you turn it on.
+v1.863 After you pause, the levels, the analyser and the other moving pictures finish as smoothly as while the song plays.
+v1.863 Buttons that are on light up the buttons beside them in many places where that was missing.
+v1.863 The hieroglyphs in the app's icon all look at the cartouche, and two dinosaurs hide among them.
+v1.863 Fortuan runs on Linux, too: one download for every Linux, or a .deb or .rpm to install.
+v1.863 Tape Stop's pattern buttons stand right beside its picture.
 v1.862 Pressing Shift while the pointer was over the edge of a clip could close the app. That is fixed.
 v1.862 The app has a new icon: the cartouche with its gold end line over faint hieroglyphs.
 v1.862 The Mixer button is live: its three sliders stand where your faders stand, three small faders come up over it under the pointer, and the Mixer flows out of the button and back into it in a blink.
