@@ -404,6 +404,7 @@ class Window {
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
   std::function<void()> onPlaced;
+  std::function<void(View* layer, SkPoint at, bool done)> onLayerMove;  // a window follows the hand; done: it was let go there (it may be closed now)
   bool movingLayer() const { return fMove != nullptr; }
   // A part of the main view that takes part in the order of the windows (the Mixer; Ilja, 24 Dec 2026: "the mixer goes over
   // everything" but Settings, and "a VST window, when you grab it, you can put it over the mixer"). It is the root's last

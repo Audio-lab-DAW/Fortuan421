@@ -310,7 +310,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // left of the song, from under the top bar down: the Browser stands there (devices/dock.h). The tracks move over for it.
   // w = how wide the room is, 0 = gone
   View* sideRoom() const { return fSideV; }
-  void setSideRoom(float w);
+  void setSideRoom(float w, bool right);  // right of the song in place of left
   // the see-through analyser (arrange/analyser.h): its button left of the Mixer button, floating or docked around the arrangement
   Analysers analysers{loud};
   Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
