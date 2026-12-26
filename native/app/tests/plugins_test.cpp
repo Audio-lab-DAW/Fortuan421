@@ -207,6 +207,7 @@ struct TestHost : Host {
   std::string clipboardText() override { return ""; }
   std::vector<std::string> picked;
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(picked); }
+  void openFolderDialog(std::function<void(std::string)> done) override { done(picked.empty() ? std::string() : picked[0]); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}

@@ -182,6 +182,7 @@ class TableHead : public ui::View {
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser columns"; }
   static constexpr float kH = 22;
+  float lead = 0;                  // room in front of the first name (the arrow that folds the list stands there)
 
  private:
   int edge(SkPoint p) const;       // the column whose right edge is there, -1
@@ -190,6 +191,12 @@ class TableHead : public ui::View {
   int fCol = -1, fHot = -1, fPull = -1;
   bool fBack = false;
   float fPullX = 0, fPullW = 0;
+};
+
+// a scroll view that never stands past its content's end, also after the content got shorter or the view higher
+class ListScroll : public ui::ScrollView {
+ public:
+  void laidOut() override;
 };
 
 // a narrow list to narrow the big one: names with how many there are, one of them (or "All") on

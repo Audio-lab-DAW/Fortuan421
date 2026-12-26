@@ -752,6 +752,10 @@ class PlaceList : public View {
   }
   void setOn(const std::string& on) { if (on != fOn) { fOn = on; invalidate(); } }
   SkRect lineBox(int i) const { return SkRect::MakeXYWH(0, fLines[(size_t)i].y, bounds().width(), fLines[(size_t)i].h); }
+  SkRect placeBox(const std::string& id) const {  // empty = it is not there
+    for (int i = 0; i < (int)fLines.size(); ++i) if (const int p = fLines[(size_t)i].place; p >= 0 && fP[(size_t)p].id == id) return lineBox(i);
+    return SkRect::MakeEmpty();
+  }
   int lineOf(const std::string& name) const {
     for (int i = 0; i < (int)fLines.size(); ++i) if (fLines[(size_t)i].text == name) return i;
     return -1;
@@ -804,6 +808,87 @@ class PlaceList : public View {
   std::vector<Line> fLines;
   std::string fOn;
   int fHot = -1;
+};
+
+// the line between the places and what is in them: dragged for more room, a double-click gives the usual
+class SplitGrip : public View {
+ public:
+  static constexpr float kThick = 9;
+  SplitGrip() { outset = 0; shrink(0); }
+  std::function<void(float by, bool done)> onMove;  // points from where it was taken
+  std::function<void()> onTake, onUsual;
+  void set(bool across, bool live) {  // across: it lies between two parts one over the other. live: it can be dragged
+    fAcross = across;
+    fLive = live;
+    if (across) { YGNodeStyleSetWidthAuto(node()); height(kThick); }
+    else { YGNodeStyleSetHeightAuto(node()); width(kThick); }
+    cursor = !live ? Cursor::None : across ? Cursor::SizeV : Cursor::SizeH;
+    tip = live ? "Drag for more room. Double-click: as it was" : "";
+    invalidate();
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const bool lit = fLive && (hovered() || fOn);
+    const float t = lit ? 2 : 1;
+    const SkRect b = bounds();
+    c->drawRect(fAcross ? SkRect::MakeXYWH(0, 4, b.width(), t) : SkRect::MakeXYWH(4, 0, t, b.height()),
+                fillP(lit ? x.th.accent : x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f)));
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (!fLive || e.button != 0) return false;
+    const float at = (fAcross ? e.y : e.x) / winScale();
+    if (e.kind == PointerEvent::Down) {
+      if (e.clicks >= 2) { if (onUsual) onUsual(); return true; }
+      fOn = true;
+      fFrom = at;
+      if (onTake) onTake();
+      return true;
+    }
+    if (!fOn) return false;
+    if (e.kind == PointerEvent::Up) { fOn = false; invalidate(); }
+    if (onMove) onMove(at - fFrom, e.kind == PointerEvent::Up);
+    return true;
+  }
+  std::string describe() const override { return "files split"; }
+
+ private:
+  bool fAcross = false, fLive = true, fOn = false;
+  float fFrom = 0;
+};
+
+// the heading of a part that folds: an arrow (down = open) and its name; the arrow alone where the column names stand beside it
+class FoldHead : public View {
+ public:
+  static constexpr float kH = 22, kArrow = 18;
+  explicit FoldHead(std::function<void()> click) : fClick(std::move(click)) { height(kH); shrink(0); cursor = Cursor::Point; }
+  void set(const std::string& name, bool open, bool alone) {
+    fName = name;
+    fOpen = open;
+    fAlone = alone;
+    YGNodeStyleSetPositionType(node(), alone ? YGPositionTypeAbsolute : YGPositionTypeRelative);  // alone it lies on the column names
+    if (alone) width(kArrow); else YGNodeStyleSetWidthAuto(node());
+    tip = open ? "Fold it shut" : "Fold it open";
+    invalidate();
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float cy = kH / 2 - 1, ax = 9, k = 3.6f;
+    SkPathBuilder a;
+    if (fOpen) { a.moveTo(ax - k, cy - 2); a.lineTo(ax + k, cy - 2); a.lineTo(ax, cy + k - 0.4f); }
+    else { a.moveTo(ax - 2, cy - k); a.lineTo(ax + k - 0.4f, cy); a.lineTo(ax - 2, cy + k); }
+    a.close();
+    c->drawPath(a.detach(), fillP(withAlpha(x.th.ink, hovered() ? 0.95f : 0.6f)));
+    if (!fAlone) words(c, x, fName, kArrow + 5, cy, bounds().width() - kArrow - 12, x.th.fs1, hovered() ? x.th.ink : x.th.lab, 600);
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind != PointerEvent::Down || e.button != 0) return false;
+    if (fClick) fClick();
+    return true;
+  }
+  std::string describe() const override { return "fold " + fName; }
+
+ private:
+  std::function<void()> fClick;
+  std::string fName;
+  bool fOpen = true, fAlone = false;
 };
 
 // where the tree is: the folders down to it, each one a way back
@@ -899,11 +984,11 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   bar->row().alignItems(1).gap(6).height(26);
   fUp = bar->add<GlyphButton>(FaceButton::Key, "up", "", [this] {
     const std::string up = fTree->root().empty() ? std::string() : parentOf(fTree->root());
-    if (!up.empty()) showPlace(up);
+    if (!up.empty()) { openList(); showPlace(up); }
   }, "Up");
   fUp->tip = "The folder this one lies in";
   fCrumbs = bar->add<Crumbs>();
-  fCrumbs->onPick = [this](const std::string& dir) { showPlace(dir); };
+  fCrumbs->onPick = [this](const std::string& dir) { openList(); showPlace(dir); };
   fSearch = bar->add<TextField>("", "Search in this place", 220);
   YGNodeStyleSetFlexShrink(fSearch->node(), 1);
   YGNodeStyleSetMinWidth(fSearch->node(), 110);
@@ -921,15 +1006,13 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   fSwitch = bar->add<dev::ViewSwitch>(bit(BrowseView::List) | bit(BrowseView::Columns) | bit(BrowseView::Pictures) | bit(BrowseView::Gallery));
 
   View* body = fBody = add<View>();
-  body->row().grow(1).gap(10).alignItems(3);
+  body->row().grow(1).alignItems(3);
   YGNodeStyleSetFlexBasis(body->node(), 0);
-  fPlaceScroll = body->add<ScrollView>();
-  fPlaceScroll->width(176).shrink(0);
+  fPlacesHead = body->add<FoldHead>([this] { setFold(fFold == NoPlaces ? Both : NoPlaces); });
+  fPlaceScroll = body->add<dev::ListScroll>();
   fList = fPlaceScroll->content()->add<PlaceList>();
-  fList->onPick = [this](const std::string& id) { showPlace(id); };
-  fList->onAdd = [this] {
-    if (fHost.pickFolder) fHost.pickFolder([this](const std::string& d) { if (!d.empty()) { pin(d); showPlace(d); } });
-  };
+  fList->onPick = [this](const std::string& id) { openList(); showPlace(id); };
+  fList->onAdd = [this] { addFolder(); };
   fList->onMenu = [this](const Place& p, SkPoint at) {
     if (!window() || p.path.empty()) return;
     std::vector<ui::MenuItem> m;
@@ -939,11 +1022,22 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     if (fHost.toSamples && p.group != 3) m.push_back({"Add it to my samples", [this, d = p.path] { fHost.toSamples(d); makePlaces(); }});
     if (!m.empty()) openMenu(*window(), std::move(m), at);
   };
+  fGrip = body->add<SplitGrip>();
+  fGrip->onTake = [this] { fPullFrom = placesSize(); };
+  fGrip->onMove = [this](float by, bool done) {
+    const float size = splitRoom(std::round(fPullFrom + by));
+    if (float& own = fSlim ? fTall : fWide; size != own) { own = size; split(); }
+    if (done) saveState();
+  };
+  fGrip->onUsual = [this] { (fSlim ? fTall : fWide) = 0; split(); saveState(); };
+  fListHead = body->add<View>();
+  fListHead->shrink(0).height(FoldHead::kH).alignItems(3);
+  fListArrow = fListHead->add<FoldHead>([this] { setFold(fFold == NoList ? Both : NoList); });
   auto fills = [](View* v) { v->grow(1); YGNodeStyleSetFlexBasis(v->node(), 0); };
   fMid = body->add<View>();
   fMid->alignItems(3);
   fills(fMid);
-  auto tree = std::make_unique<ScrollView>();
+  auto tree = std::make_unique<dev::ListScroll>();
   fTreeScroll = tree.get();
   fills(fTreeScroll);
   fTree = fTreeScroll->content()->add<FileTree>(fScan, fHost);
@@ -1034,6 +1128,12 @@ FilesPage::~FilesPage() {
   if (fHost.hush) fHost.hush();
 }
 
+namespace {
+constexpr float kPlacesTall = 150, kPlacesWide = 176;             // as they come
+constexpr float kLeastTall = 52, kLeastWide = 110;                // the places never get smaller,
+constexpr float kLeastListTall = 74, kLeastListWide = 220;        // nor what is in them
+}  // namespace
+
 // the narrow Browser: the places stand over what is in them
 void FilesPage::setSlim(bool on) {
   fSlim = on;
@@ -1042,19 +1142,86 @@ void FilesPage::setSlim(bool on) {
   fColumns->setSlim(on);
   setLook(fLook);
   fStatus->lines(on ? 2 : 1);
-  YGNodeStyleSetFlexDirection(fBody->node(), on ? YGFlexDirectionColumn : YGFlexDirectionRow);
-  if (on) { YGNodeStyleSetWidthAuto(fPlaceScroll->node()); fPlaceScroll->height(150); }
-  else { fPlaceScroll->width(176); YGNodeStyleSetHeightAuto(fPlaceScroll->node()); }
-  fBody->relayout();
+  split();
   invalidate();
 }
 
-void FilesPage::lightListen() { fListen->setOn(fHost.listen && fHost.listen()); }
-
-void FilesPage::paint(SkCanvas* c, const Ctx& x) {  // a line between the places and what is in them
-  const SkRect p = fPlaceScroll->frame(), body = fPlaceScroll->parent()->frame();
-  c->drawRect(fSlim ? SkRect::MakeXYWH(body.left(), body.top() + p.bottom() + 4.5f, body.width(), 1) : SkRect::MakeXYWH(body.left() + p.right() + 4.5f, body.top(), 1, body.height()), fillP(x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f)));
+// the size asked for, as far as both parts keep their least
+float FilesPage::splitRoom(float want) const {
+  const SkRect b = fBody->bounds();
+  if (fSlim) return std::clamp(want, kLeastTall, std::max(kLeastTall, b.height() - 2 * FoldHead::kH - SplitGrip::kThick - kLeastListTall));
+  return std::clamp(want, kLeastWide, std::max(kLeastWide, b.width() - SplitGrip::kThick - kLeastListWide - (fPane->hidden() || fPane->parent() != fBody ? 0 : fPane->bounds().width() + 10)));
 }
+float FilesPage::placesSize() const { const SkRect b = fPlaceScroll->bounds(); return fSlim ? b.height() : b.width(); }
+View* FilesPage::splitGrip() const { return fGrip; }
+View* FilesPage::foldHead(bool places) const { return places ? fPlacesHead : fListArrow; }
+
+void FilesPage::setFold(Fold f) {
+  if (f == fFold) return;
+  fFold = f;
+  split();
+  saveState();
+}
+
+void FilesPage::split() {
+  using dev::BrowseView;
+  const bool noPlaces = fSlim && fFold == NoPlaces, noList = fSlim && fFold == NoList, list = fLook.view == BrowseView::List;
+  YGNodeStyleSetFlexDirection(fBody->node(), fSlim ? YGFlexDirectionColumn : YGFlexDirectionRow);
+  fPlacesHead->setHidden(!fSlim);
+  fListHead->setHidden(!fSlim);
+  fPlacesHead->set("Places", !noPlaces, false);
+  // ---- the places: their size gives way when the window gets too small for both
+  fPlaceScroll->setHidden(noPlaces);
+  YGNodeRef p = fPlaceScroll->node();
+  YGNodeStyleSetMinHeight(p, fSlim ? kLeastTall : YGUndefined);
+  YGNodeStyleSetMinWidth(p, fSlim ? YGUndefined : kLeastWide);
+  if (fSlim) YGNodeStyleSetWidthAuto(p); else YGNodeStyleSetHeightAuto(p);
+  if (noList) { fPlaceScroll->grow(1); YGNodeStyleSetHeightAuto(p); }
+  else {
+    fPlaceScroll->grow(0);
+    YGNodeStyleSetFlexBasisAuto(p);
+    if (fSlim) fPlaceScroll->height(fTall > 0 ? fTall : kPlacesTall); else fPlaceScroll->width(fWide > 0 ? fWide : kPlacesWide);
+  }
+  fPlaceScroll->shrink(1);
+  fGrip->set(fSlim, !noPlaces && !noList);
+  // ---- what is in them. The names of the List's columns stand beside the arrow in the narrow panel, else over the tree
+  View* home = fSlim ? fListHead : fMid;
+  if (fHead->parent() != home) {
+    std::unique_ptr<View> h = fHead->parent()->takeChild(fHead);
+    home->addChild(std::move(h));
+    std::vector<View*> o{fHead};  // over the tree, and under the arrow
+    for (auto& k : home->children()) if (k.get() != fHead) o.push_back(k.get());
+    home->orderChildren(o);
+  }
+  fHead->lead = fSlim ? FoldHead::kArrow : 0;
+  fHead->setHidden(!list || noList);
+  fListArrow->set(list ? "Name" : fPlace == "recent" ? "Recent songs" : lastOf(fPlace), !noList, list && !noList);
+  const bool columns = fLook.view == BrowseView::Columns;
+  fMid->setHidden(columns || noList);
+  fColumns->setHidden(!columns || noList);
+  for (View* v : {fMid, (View*)fColumns}) {
+    YGNodeStyleSetMinHeight(v->node(), fSlim ? kLeastListTall : YGUndefined);
+    YGNodeStyleSetMinWidth(v->node(), fSlim ? YGUndefined : kLeastListWide);
+  }
+  const bool gallery = fLook.view == BrowseView::Gallery;
+  fPane->setHidden((!gallery && !fLook.pane()) || (noList && !gallery));
+  YGNodeStyleSetMargin(fPane->node(), YGEdgeLeft, gallery || fSlim ? 0 : 10);
+  fBody->relayout();
+}
+
+void FilesPage::addFolder() {
+  if (!fHost.pickFolder) return;
+  fHost.pickFolder([this](const std::string& d) {
+    if (d.empty()) return;
+    pin(d);
+    openList();
+    showPlace(d);
+    fShowPlace = true;  // its line among the places, once they are laid out
+    wakeAt(now());
+  });
+}
+
+void FilesPage::lightListen() { fListen->setOn(fHost.listen && fHost.listen()); }
 
 void FilesPage::makePlaces() {
   fPlaces.clear();
@@ -1086,6 +1253,11 @@ void FilesPage::shown() {
     if (ok) {
       if (const frame::Json* p = j.find("pins")) for (auto& d : p->a) if (!d.str().empty()) fPins.push_back(d.str());
       fPlace = j.get("place");
+      fTall = (float)j.getNum("tall");
+      fWide = (float)j.getNum("wide");
+      const int fold = (int)j.getNum("fold");
+      fFold = fold == 1 ? NoPlaces : fold == 2 ? NoList : Both;
+      split();
     }
     makePlaces();
     std::error_code ec;
@@ -1118,6 +1290,7 @@ void FilesPage::showPlace(const std::string& id) {
   }
   fUp->setEnabled(id != "recent" && !parentOf(id).empty());
   fList->setOn(id);
+  split();  // the heading may name the place
   fTreeScroll->scrollTo(0);
   fCardScroll->scrollTo(0);
   fColumns->clear();
@@ -1128,6 +1301,7 @@ void FilesPage::showPlace(const std::string& id) {
 
 void FilesPage::setQuery(const std::string& q) {
   if (fSearch->value() != q) fSearch->setValue(q);
+  if (!q.empty()) openList();
   fTree->setQuery(q);
 }
 
@@ -1151,6 +1325,9 @@ void FilesPage::saveState() {
   for (auto& p : fPins) pins.push(frame::Json(p));
   j.set("pins", pins);
   j.set("place", frame::Json(fPlace));
+  if (fTall > 0) j.set("tall", frame::Json((double)fTall));  // the places' height beside the song, their width elsewhere
+  if (fWide > 0) j.set("wide", frame::Json((double)fWide));
+  if (fFold != Both) j.set("fold", frame::Json((double)fFold));
   fHost.saveState(j.dump());
 }
 
@@ -1161,9 +1338,6 @@ void FilesPage::setLook(const dev::BrowseLook& look) {
   fLook = fSwitch->shown(look);
   const BrowseView v = fLook.view;
   const bool gallery = v == BrowseView::Gallery, cards = gallery || v == BrowseView::Pictures;
-  fMid->setHidden(v == BrowseView::Columns);
-  fColumns->setHidden(v != BrowseView::Columns);
-  fHead->setHidden(v != BrowseView::List);
   fTreeScroll->setHidden(v != BrowseView::List);
   fCardScroll->setHidden(!cards);
   fUpper->setHidden(!gallery);
@@ -1177,6 +1351,7 @@ void FilesPage::setLook(const dev::BrowseLook& look) {
   }
   fPane->setShape(dev::PreviewPane::shapeFor(gallery, fSlim));
   fPane->setHidden(!gallery && !fLook.pane());
+  split();
   fCards->setView(gallery ? BrowseView::Gallery : BrowseView::Pictures, fLook.size);
   fColumns->setColumn(fLook.column);
   if (v != was || (v == BrowseView::Columns && !fColumns->levels())) rowsChanged();
@@ -1245,6 +1420,10 @@ std::vector<dev::ColNode> FilesPage::nodes(int in) {
 }
 
 void FilesPage::wake(double) {
+  if (std::exchange(fShowPlace, false)) {
+    const float top = fPlaceScroll->offset(), h = fPlaceScroll->bounds().height();
+    if (const SkRect r = fList->placeBox(fPlace); !r.isEmpty() && (r.top() < top || r.bottom() > top + h)) fPlaceScroll->scrollTo(r.centerY() - h / 2);
+  }
   if (const int n = std::exchange(fToRead, -1); n >= 0) fTree->load(n);
   std::vector<std::string> want;
   want.swap(fWantSounds);
@@ -1431,6 +1610,13 @@ int FilesPage::rowOf(const std::string& name, int kind) const {
 SkRect FilesPage::rowRect(int row) const {
   const SkRect w = fTree->winRect(), b = fTree->rowBox(row);
   const float k = fTree->winScale();
+  return SkRect::MakeXYWH(w.left() + b.left() * k, w.top() + b.top() * k, b.width() * k, b.height() * k);
+}
+SkRect FilesPage::placeRect(const std::string& line) const {
+  const int i = fList->lineOf(line);
+  if (i < 0) return SkRect::MakeEmpty();
+  const SkRect w = fList->winRect(), b = fList->lineBox(i);
+  const float k = fList->winScale();
   return SkRect::MakeXYWH(w.left() + b.left() * k, w.top() + b.top() * k, b.width() * k, b.height() * k);
 }
 SkPoint FilesPage::foldAt(int row) const {

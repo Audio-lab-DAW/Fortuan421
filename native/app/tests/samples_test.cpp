@@ -22,6 +22,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
 #include "samples/cliplog.h"
+#include "samples/folder_tree.h"
 #include "samples/library.h"
 #include "samples/views.h"
 
@@ -95,6 +96,7 @@ struct Rig {
   }
 };
 SkPoint mid(View* v) { SkRect r = v->winRect(); return {r.centerX(), r.centerY()}; }
+SkPoint mid2(const SkRect& r) { return {r.centerX(), r.centerY()}; }
 View* findDesc(View* v, const std::string& prefix) {
   if (v->describe().rfind(prefix, 0) == 0) return v;
   for (auto& k : v->children()) if (View* f = findDesc(k.get(), prefix)) return f;
@@ -377,8 +379,14 @@ int main(int argc, char** argv) {
     r.png(out + "/sample-browser.png");
     double ms = r.msPerFrame();
     std::printf("     Sample browser window: %.2f ms per full frame (CPU raster, 940x620)\n", ms);
-    View* row = findDesc(layer, "sample beat three");
-    r.click(mid(row), 2);
+    FolderTree* tree = sb->tree();
+    check(tree->count() == 5 && tree->row(0).name == "lib" && tree->row(0).open && tree->row(1).name == "drums" && tree->row(2).name == "tones" && !tree->row(3).folder,
+          "the only folder there is stands open: its folders, then its sounds");
+    tree->show(S("beat three").path);
+    r.settle();
+    check(tree->rowOf("beat three") > 0, "a sound is shown where it lies");
+    r.png(out + "/sample-browser.png");
+    r.click(mid2(tree->rowRect(tree->rowOf("beat three"))), 2);
     check(h.previewed == "beat three" && isNear(h.rate, 120 / S("beat three").a.bpm, 1e-6), "double-click previews at song tempo (rate " + std::to_string(h.rate) + ")");
     sb->insertSelected();
     check(h.inserted == "beat three", "To a track goes through the host");
@@ -419,6 +427,46 @@ int main(int argc, char** argv) {
     b->setMode(false);
     r.settle();
     check(!b->samplesMode() && !b->visibleCards().empty(), "drawer: back to Effects");
+    // ---- + Folder: a folder inside one that is there, one with nothing in it, one with a stroke at its end
+    fs::create_directories(out + "/none");
+    b->showSamples();
+    r.settle();
+    FolderTree* tree = sb->tree();
+    const size_t had = lib.size();
+    sb->setFavOnly(true);
+    h.folder = "";
+    sb->addFolder();
+    check(lib.folders().size() == 1 && !sb->treeMode(), "+ Folder, cancelled: nothing changes");
+    h.folder = dir + "/drums/";
+    sb->addFolder();
+    r.settle();
+    check(lib.folders().size() == 2 && lib.size() == had && sb->treeMode() && tree->count() >= 6 && tree->row(0).name == "drums" && tree->row(0).open && tree->row(0).depth == 0 && tree->selected() == dir + "/drums",
+          "a folder inside another one stands at the top too, no sound is twice in the library");
+    h.folder = out + "/none";
+    sb->addFolder();
+    r.settle();
+    const int none = tree->rowOf("none");
+    check(none >= 0 && tree->row(none).open && none + 1 < tree->count() && tree->row(none + 1).note, "an empty folder says that no sounds are in it");
+    lib.addFolder(out + "/none/");
+    check(lib.folders().size() == 3, "the same folder twice is one");
+    check(lib.rescan() == 12 && lib.size() == had && lib.todo() == 0, "looked through again: every sound once, none listened to anew");
+    // ---- a large library: the tree is made once and only the rows in sight are painted
+    {
+      Library big;
+      const std::string root = out + "/big";
+      for (int d = 0; d < 40; ++d) {
+        fs::create_directories(root + "/pack " + std::to_string(d));
+        for (int i = 0; i < 100; ++i) std::fclose(std::fopen((root + "/pack " + std::to_string(d) + "/s" + std::to_string(i) + ".wav").c_str(), "w"));
+      }
+      auto t1 = std::chrono::steady_clock::now();
+      check(big.addFolder(root) == 4000, "a folder of 4000 sounds");
+      ui::HeardSound none2;
+      FolderTree tr(big, none2, true);
+      tr.refresh(SongInfo());
+      for (int d = 0; d < 40; ++d) tr.toggle(tr.rowOf("pack " + std::to_string(d)));
+      std::printf("     4000 sounds: added and all folded open in %.0f ms\n", secsSince(t1) * 1000);
+      check(tr.count() == 4041 && tr.rowOf("pack 2") < tr.rowOf("pack 10"), "every folder folds open, 2 before 10");
+    }
   }
   // ---- Where it clipped
   {

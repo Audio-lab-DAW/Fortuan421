@@ -140,12 +140,11 @@ void AppCore::wirePlugs(bool atStart) {
     fFrame->prefs.set("plugins.folders", frame::Json(s));
   };
   fPlug->pickFolder = [this](std::function<void(const std::string&)> done) {
-    fHost.openFileDialog([done](std::vector<std::string> p) {
-      if (p.empty()) return done("");
-      std::error_code ec;
-      std::filesystem::path path(std::u8string(p[0].begin(), p[0].end()));
-      const std::string ext = path.extension().string();
-      if (!std::filesystem::is_directory(path, ec) || ext == ".vst3" || ext == ".clap") path = path.parent_path();  // a plug-in picked: its folder
+    fHost.openFolderDialog([done](std::string dir) {
+      if (dir.empty()) return done("");
+      std::filesystem::path path(std::u8string(dir.begin(), dir.end()));
+      const std::u8string ext = path.extension().u8string();
+      if (ext == u8".vst3" || ext == u8".clap") path = path.parent_path();  // a plug-in that is itself a folder: the one it lies in
       const auto u = path.u8string();
       done(std::string(u.begin(), u.end()));
     });

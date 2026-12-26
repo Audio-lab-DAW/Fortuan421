@@ -547,7 +547,7 @@ void TableHead::paint(SkCanvas* c, const Ctx& x) {
     const auto& s = S[i];
     const auto& col = fT->all[(size_t)s.col];
     const bool on = s.col == fCol, hot = s.col == fHot && col.sorts;
-    const float room = s.w - (on ? 14 : 0), px = s.x + (s.col ? 0 : 5);
+    const float in = s.col ? 0 : lead + 5, room = s.w - (on ? 14 : 0) - (s.col ? 0 : lead), px = s.x + in;
     const float tw = browseWords(c, x, col.name, px, cy, room, x.th.fs1, on || hot ? x.th.ink : x.th.mut, on ? 600 : 500, col.right ? 2 : 0);
     if (on) arrow(col.right ? s.x + s.w - 6 : px + tw + 9);
     if (i + 1 < S.size() || s.w < w - 80) c->drawRect(SkRect::MakeXYWH(s.x + s.w + 5.5f, 4, 1, bounds().height() - 10), fillP(x.th.line));
@@ -588,6 +588,11 @@ std::string TableHead::helpAt(SkPoint p, SkRect* area) const {
   if (k < 0) return "";
   if (area) *area = name(k);
   return k == kStar ? "Click: your favourites first" : "Click sorts by this column, once more the other way round. Right-click: which columns there are";
+}
+
+void ListScroll::laidOut() {  // the content's new height is in Yoga, its frame comes after this
+  const float most = std::max(0.f, YGNodeLayoutGetHeight(content()->node()) - bounds().height());
+  if (-scrollOff.y() > most) scrollOff.fY = -most;
 }
 
 // ------------------------------------------------------------------------------------------------- FacetList

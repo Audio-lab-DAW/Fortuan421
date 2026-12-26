@@ -375,6 +375,19 @@ class MacWindow : public fn::Host {
                 (*cb)(out);
               }];
   }
+  void openFolderDialog(std::function<void(std::string)> done) override {
+    NSOpenPanel* p = [NSOpenPanel openPanel];
+    p.allowsMultipleSelection = NO;
+    p.canChooseDirectories = YES;
+    p.canChooseFiles = NO;
+    p.canCreateDirectories = NO;
+    p.prompt = @"Choose";
+    auto cb = std::make_shared<std::function<void(std::string)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     NSSavePanel* p = [NSSavePanel savePanel];
     NSString* s = nsText(suggested);

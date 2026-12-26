@@ -20,7 +20,9 @@
 #include "json.h"
 #include "places/files_page.h"
 #include "places/scan.h"
+#include "samples/folder_tree.h"
 #include "samples/install.h"
+#include "samples/views.h"
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/song.h"
@@ -40,6 +42,9 @@ void check(bool ok, const std::string& what) {
 }
 struct TestHost : Host {
   std::string dir;
+  std::string pick;  // what the window to choose a folder answers, "" = cancelled
+  int asked = 0;
+  void openFolderDialog(std::function<void(std::string)> done) override { ++asked; done(pick); }
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
   void setClipboardText(const std::string&) override {}
@@ -64,7 +69,7 @@ struct App {
   std::string out;
   double now = 0;
   const int W = 1500, H = 1240;
-  App(const std::string& o, const std::string& file) : out(o) {
+  App(const std::string& o, const std::string& file, bool wide = true) : out(o) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
     if (!gTheme.empty()) app->frame().prefs.set("look.theme", frame::Json(gTheme));
@@ -74,7 +79,7 @@ struct App {
     app->frame().session.addRecent(file);
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);  // the panel beside the song: panel(), browser_test
+    if (wide) app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);  // its own window, where the views have room; beside the song: panel(), narrow()
     settle(0.4);
   }
   void frame() {
@@ -135,6 +140,17 @@ struct App {
     if (!v) { std::printf("     no \"%s\" in the Browser\n", label.c_str()); return false; }
     click({v->winRect().centerX(), v->winRect().centerY()});
     return true;
+  }
+  smp::SampleBrowser* samples() { return static_cast<smp::SampleBrowser*>(in(B(), "samples")); }
+  SkPoint middle(const SkRect& r) const { return {r.centerX(), r.centerY()}; }
+  void pull(SkPoint from, float dx, float dy, const std::string& pic = "") {
+    app->pointer({PointerEvent::Move, from.x(), from.y()});
+    app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+    for (int i = 1; i <= 5; ++i) app->pointer({PointerEvent::Move, from.x() + dx * i / 5, from.y() + dy * i / 5});
+    settle(0.1);
+    if (!pic.empty()) png(pic);
+    app->pointer({PointerEvent::Up, from.x() + dx, from.y() + dy, 0, 1, 0});
+    settle(0.2);
   }
   int row(const std::string& name, int kind = -1) { return page()->rowOf(name, kind); }
   SkPoint at(int row) { const SkRect r = page()->rowRect(row); return {r.left() + 150, r.centerY()}; }
@@ -397,8 +413,8 @@ void whole(const std::string& out) {
   a.app->samples()->lib.addFolder((disk / "Vocals").string());
   a.press("Samples");
   a.settle(0.5);
-  if (ui::View* v = a.in(a.B(), "sample aah")) {
-    const SkRect r = v->winRect();
+  if (smp::FolderTree* t = a.samples() ? a.samples()->tree() : nullptr; t && t->rowOf("aah") >= 0) {
+    const SkRect r = t->rowRect(t->rowOf("aah"));
     const size_t was = a.song()->tracks.size();
     mark = a.dragFrom({r.left() + 120, r.centerY()}, a.spot(0, 0.5f, 12), "11-drag-sample.png");
     check(mark.find("under Lead") != std::string::npos && a.song()->tracks.size() == was + 1 && a.song()->tracks[1].name == "aah" && a.song()->tracks[1].clips.size() == 1,
@@ -546,6 +562,15 @@ void views(App& a) {
   B->setView(BrowseView::Overview);
   a.settle();
   check(!P->head()->hidden(), "the Overview is the List here");
+  {  // the places at the left: the line beside them is dragged too
+    check(P->pane()->winRect().width() > 200, "the preview is as wide as ever after the Gallery: " + std::to_string((int)P->pane()->winRect().width()));
+    const float was = P->placesSize();
+    a.pull(a.middle(P->splitGrip()->winRect()), 60, 0);
+    check(std::fabs(P->placesSize() - was - 60) < 2, "the places get wider: " + std::to_string((int)P->placesSize()));
+    a.png("24-places-wider.png");
+    a.click(a.middle(P->splitGrip()->winRect()), 0, 2);
+    check(std::fabs(P->placesSize() - was) < 1, "a double-click: as wide as they were");
+  }
   P->showPlace((fs::path(a.out) / "disk" / "Drums").string());  // where the next start finds it
   a.read();
 }
@@ -590,6 +615,169 @@ void panel(App& a) {
   show("Drums");  // where the next start finds it
 }
 
+// ---- the narrow panel beside the song: a folder is chosen, its tree shows, and the two parts of the Files tab are resized and folded
+void narrow(const std::string& out, const std::string& theirs) {
+  const fs::path disk = fs::absolute(fs::path(out) / "disk");
+  const std::string own = out + "/narrow";  // settings of its own: the other parts left the wide Browser open
+  fs::remove_all(own);
+  fs::create_directories(own + "/state");
+  for (const char* d : {"Pack/Drums/Kicks", "Pack/Drums/Snares", "Pack/Loops", "Pack/Empty", "Pack 2"}) fs::create_directories(disk / d);
+  for (int i = 1; i <= 12; ++i) wav(disk / "Pack" / "Drums" / "Kicks" / ("kick " + std::to_string(i) + ".wav"), 50 + i, 0.2);
+  for (int i = 1; i <= 3; ++i) wav(disk / "Pack" / "Drums" / "Snares" / ("snare " + std::to_string(i) + ".wav"), 180 + i, 0.2);
+  wav(disk / "Pack" / "Loops" / "groove.wav", 400, 1);
+  wav(disk / "Pack" / "one shot.wav", 700, 0.2);
+  wav(disk / "Pack 2" / "other.wav", 500, 0.2);
+  const std::string pack = (disk / "Pack").string();
+  auto shot = [&](App& a, const std::string& n) {  // the panel alone
+    const SkRect r = a.B()->winRect();
+    SkPixmap pm, part;
+    if (a.surf->peekPixels(&pm) && pm.extractSubset(&part, SkIRect::MakeLTRB((int)r.left() * 2, (int)r.top() * 2, (int)(r.right() + 60) * 2, (int)r.bottom() * 2))) {
+      SkFILEWStream f((out + "/" + n).c_str());
+      SkPngEncoder::Encode(&f, part, {});
+    }
+  };
+  {
+    App a(own, theirs, false);
+    a.app->devicesDock()->openBrowser(true);
+    a.settle();
+    // ---- Samples: + Folder
+    a.B()->showTab(dev::BrowserDrawer::Samples);
+    a.settle();
+    smp::SampleBrowser* S = a.samples();
+    check(S && a.B()->winRect().width() < 330, "the Browser is the narrow panel: " + std::to_string((int)a.B()->winRect().width()));
+    if (!S) return;
+    auto& lib = a.app->samples()->lib;
+    lib.addFolder((disk / "Vocals").string());
+    S->refresh();
+    a.settle();
+    const size_t had = lib.folders().size();
+    a.press("+ Folder");
+    check(a.host.asked == 1 && lib.folders().size() == had, "+ Folder asks for a folder; cancelled, nothing is added");
+    S->setQuery("aah");
+    a.settle();
+    check(!S->treeMode() && S->shownPaths().size() == 1, "a search shows what it found, as a list");
+    a.host.pick = pack;
+    a.press("+ Folder");
+    a.settle(0.5);
+    smp::FolderTree* T = S->tree();
+    auto names = [&] { std::string s; for (int i = 0; i < T->count(); ++i) { const auto r = T->row(i); s += std::string((size_t)r.depth, '>') + r.name + (r.folder ? (r.open ? "- " : "+ ") : " "); } return s; };
+    check(S->treeMode() && a.host.asked == 2 && lib.folders().size() == had + 1, "the picked folder is in the library, and the search is out of the way");
+    check(names().find("Pack- >Drums+ >Loops+ >one shot ") != std::string::npos, "it stands open: its folders, then its sounds: " + names());
+    const SkRect view = T->parent()->parent()->winRect();
+    int at = T->rowOf("Pack");
+    check(at >= 0 && view.contains(T->rowRect(at)) && T->selected() == pack, "and is in sight");
+    check(T->row(at).count == 17 && !T->hidden(), "it says how many sounds are in it: " + std::to_string(T->row(at).count));
+    shot(a, "31-samples-tree.png");
+    a.click(T->foldAt(T->rowOf("Drums")));
+    a.click(T->foldAt(T->rowOf("Kicks")));
+    {
+      std::string s;
+      for (int i = T->rowOf("Kicks"); i < T->count() && i < T->rowOf("Kicks") + 4; ++i) s += T->row(i).name + "/" + std::to_string(T->row(i).depth) + " ";
+      check(s == "Kicks/2 kick 1/3 kick 2/3 kick 3/3 ", "folders fold open down to the sounds: " + s);
+    }
+    lib.listenNow();
+    a.settle(1);
+    shot(a, "32-samples-tree-open.png");
+    const int played = a.arr()->engine().previewsPlayed;
+    a.click(a.middle(T->rowRect(T->rowOf("kick 2"))), 0, 2);
+    check(S->selection().find("kick 2") != std::string::npos && a.arr()->engine().previewsPlayed == played + 1, "a double-click on a sound plays it");
+    { const SkRect r = T->rowRect(T->rowOf("kick 3")); a.click({r.left() + 3 * 16 + 14, r.centerY()}); }
+    smp::Sample s3;
+    check(lib.get((disk / "Pack" / "Drums" / "Kicks" / "kick 3.wav").string(), &s3) && s3.fav, "its star makes it a favourite");
+    a.settle(1);
+    check(T->rowOf("kick 3") >= 0 && T->row(T->rowOf("Kicks")).open, "and the tree stays as it was");
+    { KeyEvent k; k.down = true; k.key = Key::Left; a.app->key(k); a.settle(); check(T->selected().size() > 5 && T->selected().substr(T->selected().size() - 5) == "Kicks", "the left arrow goes to the folder it lies in: " + T->selected()); a.app->key(k); a.settle(); }
+    check(!T->row(T->rowOf("Kicks")).open, "and folds it");
+    // a folder with a name that begins like another one
+    a.host.pick = (disk / "Pack 2").string();
+    a.app->frame().cmds.run("smp.addFolder");
+    a.settle(0.5);
+    check(T->rowOf("Pack 2") >= 0 && T->row(T->rowOf("Pack 2")).count == 1 && T->row(T->rowOf("Pack")).count == 17 && T->selected() == a.host.pick, "Add a sample folder in the menu shows it here too: " + names());
+    lib.removeFolder(a.host.pick);
+    a.settle(1);
+    S->refresh();
+    a.settle();
+    check(T->rowOf("Pack 2") < 0 && T->rowOf("Pack") >= 0, "a folder that leaves the library leaves the tree");
+    // ---- the same tree as Columns
+    dev::BrowseLook l;
+    l.view = dev::BrowseView::Columns;
+    S->setLook(l);
+    a.settle();
+    check(S->columns()->openPath({"Pack", "Drums", "Snares"}) && S->columns()->levels() == 4 && S->columns()->nodes(3).size() == 3, "Columns shows the same folders, one in the other");
+    S->setLook(dev::BrowseLook());
+    a.settle();
+
+    // ---- Files: the two parts
+    a.B()->showTab(dev::BrowserDrawer::Files);
+    a.settle();
+    a.read();
+    FilesPage* P = a.page();
+    P->showPlace("recent");
+    a.settle();
+    const float usual = P->placesSize();
+    shot(a, "33-files-usual.png");
+    a.host.pick = pack;
+    const int asked = a.host.asked;
+    const SkRect add = P->placeRect("Add a folder\xE2\x80\xA6");
+    ui::View* scroller = P->splitGrip()->parent()->children()[1].get();
+    static_cast<ui::ScrollView*>(scroller)->scrollTo(add.centerY() - scroller->winRect().top() - 60);
+    a.settle();
+    a.click(a.middle(P->placeRect("Add a folder\xE2\x80\xA6")));
+    a.read();
+    check(a.host.asked == asked + 1 && P->place() == pack && a.row("Drums", FilesPage::Folder) >= 0 && a.row("one shot") >= 0, "Add a folder in the places: chosen, pinned and open, with its folders");
+    check(scroller->winRect().contains(P->placeRect("Pack")), "and its line among the places is in sight");
+    a.fold("Drums");
+    shot(a, "34-files-added.png");
+    auto grip = [&] { return a.middle(P->splitGrip()->winRect()); };
+    a.pull(grip(), 0, 140);
+    check(std::fabs(P->placesSize() - usual - 140) < 2, "the line between them is dragged down: " + std::to_string((int)usual) + " to " + std::to_string((int)P->placesSize()));
+    check(P->placeRect("Pack").top() > scroller->winRect().top() && P->placeRect("Vocals").bottom() + 40 > scroller->winRect().bottom(), "and are never scrolled past their end");
+    shot(a, "35-files-taller.png");
+    a.pull(grip(), 0, -900);
+    const float least = P->placesSize();
+    check(least > 40 && least < 70, "the places keep a row or two: " + std::to_string((int)least));
+    a.pull(grip(), 0, 1500);
+    check(P->rowRect(0).top() + 60 < P->winRect().bottom(), "and so does the list");
+    a.click(grip(), 0, 2);
+    check(std::fabs(P->placesSize() - usual) < 1, "a double-click gives the usual back");
+    a.pull(grip(), 0, 60);
+    const float mine = P->placesSize();
+    // ---- folding
+    const SkRect all = P->winRect();
+    a.click(a.middle(P->foldHead(true)->winRect()));
+    check(P->folded() == FilesPage::NoPlaces && P->rowRect(0).top() < all.top() + 170, "Places folds to its heading, the list gets the room");
+    shot(a, "36-files-places-folded.png");
+    a.click(a.middle(P->foldHead(false)->winRect()));
+    check(P->folded() == FilesPage::NoList && P->placesSize() > usual + 200 && P->foldHead(false)->winRect().bottom() < all.bottom(), "Name folds the list, the places come back and get the room: " + std::to_string((int)P->placesSize()));
+    shot(a, "37-files-list-folded.png");
+    a.click(a.middle(P->foldHead(false)->winRect()));
+    check(P->folded() == FilesPage::Both && std::fabs(P->placesSize() - mine) < 1, "a click again opens it, as high as it was");
+    a.click(a.middle(P->foldHead(false)->winRect()));
+    static_cast<ui::ScrollView*>(scroller)->scrollTo(0);
+    a.settle();
+    a.click(a.middle(P->placeRect("Recent songs")));
+    check(P->folded() == FilesPage::Both && P->place() == "recent", "a click on a place opens the list again");
+    P->showPlace(pack);
+    a.click(a.middle(P->foldHead(true)->winRect()));
+    a.app->frame().prefs.save();
+    check(a.app->frame().prefs.text("browser.files").find("\"fold\"") != std::string::npos, "both are kept: " + a.app->frame().prefs.text("browser.files"));
+    a.settle(0.3);
+    const int painted = a.app->needsFrame(a.now + 0.001);
+    check(!painted, "nothing moves while nothing is done");
+  }
+  App b(own, theirs, false);  // the next start
+  b.app->devicesDock()->openBrowser(true);
+  b.settle();
+  b.B()->showTab(dev::BrowserDrawer::Files);
+  b.settle();
+  b.read();
+  FilesPage* P = b.page();
+  check(P->folded() == FilesPage::NoPlaces && P->place() == pack, "after a restart the places are still folded");
+  b.click(b.middle(P->foldHead(true)->winRect()));
+  check(std::fabs(P->placesSize() - 210) < 2, "and as high as they were made: " + std::to_string((int)P->placesSize()));
+  P->unpin(pack);
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "places-out";
@@ -617,6 +805,7 @@ int main(int argc, char** argv) {
     for (auto& p : b.page()->places()) pinned = pinned || (p.group == 2 && p.name == "Vocals");
     check(pinned && b.page()->place().find("Drums") != std::string::npos && b.row("kick") >= 0, "after a restart the Files tab is where it was, with its pin");
   }
+  narrow(out, out + "/here.421");
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }
