@@ -27,14 +27,14 @@ void addMoreLessons(std::vector<LessonDef>& L) {
     {"lm.firstBeat", "Your first beat", 4, "First steps", {
       {"fb.track", "Add a drum track", "Click + Instrument under the tracks and choose Drum kit."},
       {"fb.clip", "Make an empty clip", "Double-click an empty place in the drum track."},
-      {"fb.kick", "Put a kick on every beat", "Double-click the clip, then click the four green places."},
-      {"fb.snare", "Snare on beats 2 and 4", "Click the two green places in the Snare row."},
-      {"fb.hats", "Hats between the kicks", "Click the four green places in the Closed hat row."},
-      {"fb.loop", "Loop it and listen", "Drag over the clip in the ruler to loop it, then press Play."}}},
+      {"fb.kick", "Put a kick on every beat", "Double-click the clip, then double-click each green place."},
+      {"fb.snare", "Snare on beats 2 and 4", "Double-click both green places in the Snare row."},
+      {"fb.hats", "Hats between the kicks", "Double-click the green places in the Closed hat row."},
+      {"fb.loop", "Loop it and listen", "Click the clip, press {loop.selection} to loop it, then press Play."}}},
     {"lm.recordVoice", "Record your voice or a guitar", 4, "First steps", {
       {"rv.track", "Add an audio track", "Click + Audio under the tracks."},
       {"rv.arm", "Arm it for recording", "Click the round record button on the track. Right-click it to choose the input."},
-      {"rv.count", "Turn the count-in on", "Right-click the metronome: a bar of clicks before it starts."},
+      {"rv.count", "Turn the count-in on", "Right-click the metronome and set Count-in bars to 1."},
       {"rv.record", "Press Record and sing or play", "Use headphones, so the microphone does not hear the song."},
       {"rv.take", "Stop: there is your take", "Press Record or Space again. The take lies on the track."}}},
     {"lm.saveExport", "Save and export a song", 3, "First steps", {
@@ -44,13 +44,13 @@ void addMoreLessons(std::vector<LessonDef>& L) {
       {"se.stems", "One file per track, too", "Turn on Also export stems, for a mix or a remix elsewhere."},
       {"se.write", "Export it", "Click Export… and choose a folder."}}},
     {"lm.chords", "Chords that fit", 4, "Writing", {
-      {"ch.row", "Show the chord lane", "View > Chord Lane. It lies above the tracks."},
-      {"ch.four", "Put in four chords", "Double-click the lane to add one, right-click for whole progressions."},
+      {"ch.row", "Show the chord lane", "View > Chord Lane, or type chord lane into the ? menu."},
+      {"ch.four", "Put in four chords", "Right-click the lane and choose Fill from the chord set. A double-click adds single ones."},
       {"ch.track", "Let a track play them", "Right-click the lane: New track that follows > Chords."},
       {"playing", "Press Play and listen", "Change a chord while it plays: the track follows."}}},
     {"lm.melody", "A melody over chords", 4, "Writing", {
       {"me.clip", "Open an empty clip", "Double-click an empty place in an instrument track."},
-      {"me.notes", "Draw a short melody", "Click to place notes. The green ones fit the chords."},
+      {"me.notes", "Draw a short melody", "Double-click to place notes. The green ones fit the chords."},
       {"me.velocity", "Some notes softer", "Drag the marks under the notes up or down."},
       {"me.quantize", "Quantize the timing", "Some notes sit a little off, as if you had played them. Click Quantize."},
       {"playing", "Press Play and listen", "Drag a note up or down while it plays."}}},
@@ -64,12 +64,12 @@ void addMoreLessons(std::vector<LessonDef>& L) {
       {"ef.delay", "Add a delay", "Click + Add effect, type delay, press Enter."},
       {"ef.mix", "Turn its Mix up", "Mix is how much of the echo you hear."},
       {"ef.reverb", "Add a reverb behind it", "The same way: + Add effect, type reverb."},
-      {"ef.eq", "Cut the lows with an EQ", "Add Pro EQ, turn on its first point and drag it to 150 Hz."},
+      {"ef.eq", "Cut the lows with an EQ", "Double-click the first point to turn it on, then drag it to 150 Hz."},
       {"ef.hear", "Hear only the difference", "Click Difference on the reverb: only what it adds is heard."}}},
     {"lm.loopToSong", "From loop to song", 5, "Arranging", {
       {"ls.repeat", "Repeat your loop", "Select all clips and press {clip.duplicate} a few times."},
       {"ls.sections", "Mark Intro, Main and End", "Double-click the strip above the tracks to add a section."},
-      {"ls.intro", "Fewer tracks in the first section", "Mute or delete clips there. It leaves something to come."},
+      {"ls.intro", "Fewer tracks in the first section", "Right-drag over the green clips, then right-click one of them and choose Mute."},
       {"ls.end", "Fewer tracks in the last one", "The same at the end: let parts leave one by one."},
       {"ls.play", "Play it through, loop off", "Turn Loop off and play from the start."}}},
     {"lm.levels", "Levels, pan, sends and groups", 4, "Mixing", {
@@ -110,7 +110,11 @@ int synthTrk(Runner& R) {
   });
 }
 int soundTrk(Runner& R) { return pick(R, "sound", [&](int t) { return (T(R, t).kind == "inst" || T(R, t).kind == "audio") && !T(R, t).clips.empty(); }); }
-int mixTrk(Runner& R) { return pick(R, "mix", [&](int t) { return (T(R, t).kind == "inst" || T(R, t).kind == "audio") && !has(T(R, t).name, {"kick", "bass"}); }); }
+int mixTrk(Runner& R) {
+  auto sounds = [&](int t) { return T(R, t).kind == "inst" || T(R, t).kind == "audio"; };
+  const int t = pick(R, "mix", [&](int k) { return sounds(k) && !has(T(R, k).name, {"kick", "bass"}); });
+  return t >= 0 ? t : pick(R, "mix", sounds);  // kick and bass alone: then one of them
+}
 
 Notes arpeggio() {  // two bars of A minor and F
   Notes L;
@@ -320,13 +324,13 @@ Work fxStep(const char* type, const char* what) {
   w.prepare = [](Runner& R) { needSound(R); };
   w.place = [ty](Runner& R) {
     const int t = soundTrk(R), s = fxSlot(R, t, ty);
-    return t < 0 ? soundPlace(R) : devicePlace(R, t, s < 0 ? "" : T(R, t).fx[(size_t)s].id, true);
+    return t < 0 ? soundPlace(R) : s < 0 ? addFxPlace(R, t, ty.c_str()) : devicePlace(R, t, T(R, t).fx[(size_t)s].id, true);
   };
   w.fix = [ty](Runner& R) { return addEffect(R, needSound(R), ty.c_str()); };
   return w;
 }
 // the EQ's low cut: its first band that cuts lows. on: is it on, f: where
-bool lowCut(Runner& R, bool& on, double& f) {
+bool lowCut(Runner& R, bool& on, double& f, int* band = nullptr) {
   const int t = soundTrk(R), s = fxSlot(R, t, "eq");
   if (s < 0) return false;
   const Value B = R.S()->trackValue(t).get("fx").at((size_t)s).get("p").get("bands");
@@ -336,7 +340,7 @@ bool lowCut(Runner& R, bool& on, double& f) {
     const Value b = B.at(i);
     if (sv(b.get("t")) != "highpass") continue;
     const bool is = !b.get("on").isBool() || b.get("on").boolean();
-    if (f == 0 || (is && !on)) { f = b.get("f").num(); on = is; }
+    if (f == 0 || (is && !on)) { f = b.get("f").num(); on = is; if (band) *band = (int)i; }
   }
   return T(R, t).fx[(size_t)s].on;
 }
@@ -511,13 +515,21 @@ Work thinStep(bool first) {
     if (L.size() < 2) return lanePlace(R, 0, 16, 0);
     const song::Section& s = first ? L.front() : L.back();
     Place p = lanePlace(R, s.start, s.start + s.len, 0);
+    bool all = true;
     std::vector<int> in = soundingIn(R, s.start, s.start + s.len);
     for (size_t k = 1; k < in.size(); ++k)
       for (size_t c = 0; c < T(R, in[k]).clips.size(); ++c) {
         const song::Clip& x = T(R, in[k]).clips[c];
-        if (x.start < s.start + s.len - 1e-6 && x.start + x.len > s.start + 1e-6) if (const SkRect r = clipPlace(R, in[k], x.id).r; !r.isEmpty()) p.ghost.push_back(r);
+        if (x.start < s.start + s.len - 1e-6 && x.start + x.len > s.start + 1e-6) if (const SkRect r = clipPlace(R, in[k], x.id).r; !r.isEmpty()) {
+          p.ghost.push_back(r);
+          all = all && R.A()->sel.count(x.id);
+        }
       }
-    if (!p.ghost.empty()) { p.r = p.ghost[0]; for (auto& g : p.ghost) p.r.join(g); }
+    if (p.ghost.empty()) return p;
+    if (all) { Place one; one.r = p.ghost[0]; one = menuPlace(R, one, {"Mute"}); if (one.act == Place::Right) one.ghost = p.ghost; return one; }
+    p.r = p.ghost[0];
+    for (auto& g : p.ghost) p.r.join(g);
+    p.act = Place::Sweep;
     return p;
   };
   w.fix = [first](Runner& R) { return thin(R, first); };
@@ -551,7 +563,9 @@ Work mixStep(std::function<bool(Runner&)> check, std::function<std::string(Runne
     if (!mixerOn(R)) return mixerFirst(R);
     const std::string id = pid(R);
     const song::Knob k = id.empty() ? song::Knob() : song::findKnob(song::knobTracks(R.S()->shown(), id), id);
-    return k ? knobPlace(R, id, -1, -1, k.norm(to(R)), goal, true) : Place{};
+    if (!k) return Place{};
+    const Place p = knobPlace(R, id, -1, -1, k.norm(to(R)), goal, true);
+    return p.r.isEmpty() ? knobPlace(R, id, -1, -1, k.norm(to(R)), goal) : p;  // a low Mixer shows no sends: the channel beside the devices does
   };
   w.slide = [pid, to](Runner& R) { const std::string id = pid(R); return id.empty() ? Slide() : turnSlide(R, id, to(R)); };
   w.secs = 1.2;
@@ -573,7 +587,7 @@ std::string needReturn(Runner& R) {
 
 // ---- the Export window
 Place exportFirst(Runner& R) {
-  Place p = barPlace(R, "transport.logo");
+  Place p = keysPlace(R, SkRect::MakeEmpty(), {"file.export"});
   p.first = "First open Export: " + R.app.frame().cmds.keyText("file.export");
   Runner* r = &R;
   p.go = [r] { if (!exportWindow(*r)) r->app.fileServices().openExport(false); };
@@ -666,7 +680,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     Work w;
     w.check = [](Runner& R) { return drumTrk(R) >= 0; };
     w.live = [](Runner& R) { const int t = drumTrk(R); return t < 0 ? std::string("No drum track yet") : T(R, t).name + " is a drum kit ✓"; };
-    w.place = [](Runner& R) { const int t = drumTrk(R); return t >= 0 ? headPlace(R, t, -1) : addTrackPlace(R, false, "", nullptr); };
+    w.place = [](Runner& R) { const int t = drumTrk(R); return t >= 0 ? headPlace(R, t, -1) : addTrackPlace(R, false, "", nullptr, "drums"); };
     w.fix = [](Runner& R) { return needDrums(R) >= 0; };
     W["fb.track"] = w;
     Work c;
@@ -693,13 +707,16 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       Runner::Span r;
       if (!span(R, r)) return Place{};
       if (R.loops(r)) return barPlace(R, "transport.play");
-      Place p = lanePlace(R, r.a, r.b, 2);
-      p.act = Place::Drag;
-      p.by = {p.r.width() * .45f, 0};
-      p.ghost = {p.r};
-      return p;
+      int t, k;
+      const std::string id = drumClip(R);
+      if (!R.S()->findClip(id, t, k)) return Place{};
+      Place p = clipPlace(R, t, id);
+      p.act = Place::Click;
+      const auto sel = R.A()->selected();
+      return sel.size() == 1 && sel[0] == id ? keysPlace(R, p.r, {"loop.selection"}) : p;
     };
     l.fix = [span](Runner& R) { Runner::Span r; if (!span(R, r)) return false; R.loopTo(r, true); return R.loops(r) && R.playing(); };
+    l.enter = [](Runner& R) { R.A()->pianoRoll()->close(); bringClip(R, drumClip(R)); };  // the clip lies under it
     W["fb.loop"] = l;
   }
 
@@ -723,7 +740,18 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     Work c;
     c.check = [](Runner& R) { return R.app.frame().prefs.flag("midi.countIn"); };
     c.live = [](Runner& R) { return std::string(R.app.frame().prefs.flag("midi.countIn") ? "Count-in is on ✓" : "Count-in is off"); };
-    c.place = [](Runner& R) { return barPlace(R, "transport.metronome"); };
+    c.place = [](Runner& R) {
+      const Place base = barPlace(R, "transport.metronome");
+      for (ui::View* l : R.app.ui().layers())
+        if (ui::View* v = findView(l, [](ui::View* k) { return k->tip == "Bars of clicks before the song starts"; })) {
+          Place p;
+          p.r = viewRect(R, v);
+          p.around = l->winRect();
+          p.r.fLeft += p.r.width() * .62f;
+          return p;
+        }
+      return menuPlace(R, base, {});
+    };
     c.fix = [](Runner& R) { R.app.frame().prefs.set("midi.countIn", frame::Json(true)); return true; };
     W["rv.count"] = c;
     auto take = [](Runner& R) { for (auto& t : R.S()->tracks) for (auto& k : t.clips) if (!k.midi && !R.clips0.count(k.id)) return true; return false; };
@@ -753,21 +781,27 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     Work w;
     w.check = [](Runner& R) { return !R.S()->path.empty() && !R.S()->dirty(); };
     w.live = [](Runner& R) { return R.S()->path.empty() ? std::string("Not saved yet") : R.S()->dirty() ? std::string("Saved before, changed since") : "Saved as " + std::filesystem::path(R.S()->path).filename().string() + " ✓"; };
-    w.place = [](Runner& R) { Place p; p.r = R.A()->tabSignBox(); if (!p.r.isEmpty()) p.r.outset(6, 5); else p = barPlace(R, "transport.logo"); return p; };
+    w.place = [](Runner& R) { SkRect r = R.A()->tabSignBox(); if (!r.isEmpty()) r.outset(6, 5); return keysPlace(R, r, {"project.save"}); };
     w.fix = [](Runner& R) { R.app.frame().cmds.run("project.save"); return true; };
     w.points = true;
     W["se.save"] = w;
     Work o;
     o.check = [](Runner& R) { return exportWindow(R) != nullptr; };
     o.live = [](Runner& R) { return std::string(exportWindow(R) ? "Export is open ✓" : "Export is closed"); };
-    o.place = [](Runner& R) { return barPlace(R, "transport.logo"); };
+    o.place = [](Runner& R) { return keysPlace(R, SkRect::MakeEmpty(), {"file.export"}); };
     o.fix = [](Runner& R) { if (!exportWindow(R)) R.app.fileServices().openExport(false); return exportWindow(R) != nullptr; };
     W["se.open"] = o;
-    auto inWindow = [](Runner& R, const std::function<bool(ui::View*)>& is) {
+    auto inWindow = [](Runner& R, const std::function<bool(ui::View*)>& is, bool line = false) {
       ui::View* l = exportWindow(R);
       if (!l) return exportFirst(R);
       Place p;
-      p.r = viewRect(R, findView(l, is));
+      ui::View* v = findView(l, is);
+      intoView(R, v);
+      p.r = viewRect(R, v);
+      if (line && !p.r.isEmpty()) {  // the whole line of a setting: its switch is at the right end
+        for (ui::View* q = v; q && q->winRect().height() < 50; q = q->parent()) p.r = viewRect(R, q);
+        p.hold = {p.r.right() - 16, p.r.centerY()};
+      }
       if (p.r.isEmpty()) p.r = viewRect(R, l);
       return p;
     };
@@ -782,7 +816,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     Work s;
     s.check = [](Runner& R) { return R.app.frame().prefs.flag("export.stems"); };
     s.live = [](Runner& R) { return std::string(R.app.frame().prefs.flag("export.stems") ? "Mix and one file per track ✓" : "The mix alone"); };
-    s.place = [inWindow](Runner& R) { return inWindow(R, [](ui::View* v) { const ui::Label* l = v->asLabel(); return l && l->text().rfind("Also export stems", 0) == 0; }); };
+    s.place = [inWindow](Runner& R) { return inWindow(R, [](ui::View* v) { const ui::Label* l = v->asLabel(); return l && l->text().rfind("Also export stems", 0) == 0; }, true); };
     s.prepare = open;
     s.fix = [](Runner& R) { R.app.frame().prefs.set("export.stems", frame::Json(true)); return true; };
     W["se.stems"] = s;
@@ -804,7 +838,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     Work w;
     w.check = chordRowOn;
     w.live = [](Runner& R) { return std::string(chordRowOn(R) ? "The chord lane is shown ✓" : "The chord lane is hidden"); };
-    w.place = [](Runner& R) { return lanePlace(R, R.here().a, R.here().a + 16, chordRowOn(R) ? 1 : 2); };
+    w.place = [](Runner& R) { return chordRowOn(R) ? lanePlace(R, R.here().a, R.here().a + 16, 1) : keysPlace(R, SkRect::MakeEmpty(), {"view.chordLane"}); };
     w.fix = [](Runner& R) { if (!chordRowOn(R)) R.A()->pianoRoll()->showChordRow(true); return chordRowOn(R); };
     W["ch.row"] = w;
     auto row = w.fix;
@@ -818,13 +852,13 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       const double a = R.here().a;
       if (!chordRowOn(R)) { Place p = lanePlace(R, a, a + 16, 2); p.first = "First show the chord lane: View > Chord Lane"; Runner* r = &R; p.go = [r, row] { row(*r); }; return p; }
       Place p = lanePlace(R, a, a + 16, 1);
-      p.act = Place::Draw;
       for (int k = 0; k < 4; ++k) {
         bool there = false;
         for (auto& c : R.S()->chords()) there = there || (c.b < a + 4 * k + 4 - 1e-6 && c.b + c.l > a + 4 * k + 1e-6);
         if (const SkRect r = lanePlace(R, a + 4 * k, a + 4 * k + 4, 1).r; !there && !r.isEmpty()) p.ghost.push_back(r.makeInset(1.5f, 1.5f));
       }
-      return p;
+      p.act = Place::Click;
+      return menuPlace(R, p, {"Chord lane", "Fill from the chord set"});
     };
     f.slide = [](Runner& R) -> Slide {
       const auto all = fourChords(R);
@@ -849,7 +883,10 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     t.check = [](Runner& R) { return chordTrk(R) >= 0; };
     t.live = [](Runner& R) { const int k = chordTrk(R); return k < 0 ? std::string("No track follows the chords yet") : T(R, k).name + " plays the chords ✓"; };
     t.prepare = [row, four, put](Runner& R) { row(R); if (!four(R)) put(R); };
-    t.place = [](Runner& R) { const int k = chordTrk(R); return k >= 0 ? headPlace(R, k, -1) : lanePlace(R, R.here().a, R.here().a + 16, chordRowOn(R) ? 1 : 2); };
+    t.place = [](Runner& R) { const int k = chordTrk(R); if (k >= 0) return headPlace(R, k, -1);
+      double end = 0;  // beside the chords the lane has its own menu
+      for (auto& c : R.S()->chords()) end = std::max(end, c.b + c.l);
+      return chordRowOn(R) ? menuPlace(R, lanePlace(R, end + .5, end + 8, 1), {"Chord lane", "New track that follows", "Chords"}) : keysPlace(R, SkRect::MakeEmpty(), {"view.chordLane"}); };
     t.fix = [](Runner& R) {
       if (chordTrk(R) >= 0) return true;
       const int k = R.newTrack("chords", "keys", "Chords", "#c39bff", .6, {}, 0);
@@ -924,6 +961,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     q.prepare = needMelody;
     q.enter = [](Runner& R) {  // a tutorial's own clip: a few notes late, so that there is something to quantize
       const std::string c = leadClip(R);
+      if (ui::PianoRoll* P = R.A()->pianoRoll(); P->isOpen()) { std::fill(P->sel.begin(), P->sel.end(), 0); P->drawAll(); }  // else only the picked note is quantized
       if (c.empty() || R.clips0.count(c) || R.note["loose"] == c || offGrid(R, c) >= .02) return;
       Notes L = R.S()->clipNotes(c);
       for (size_t i = 1; i < L.size(); i += 2) L[i].s += i % 4 == 1 ? .07 : .05;
@@ -935,7 +973,8 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       if (c.empty()) return Place{};
       Place p = notesPlace(R, leadTrk(R), c, {});
       if (!p.first.empty()) return p;
-      if (const SkRect r = viewRect(R, findView(R.A()->pianoRoll(), [](ui::View* v) { return v->tip.rfind("Quantize the selected notes", 0) == 0; })); !r.isEmpty()) p.r = r;
+      if (const SkRect r = viewRect(R, findView(R.app.ui().root(), [](ui::View* v) { return v->tip.rfind("Quantize the selected notes, or all", 0) == 0; })); !r.isEmpty()) p.r = r;
+      else for (ui::View* l : R.app.ui().layers()) if (const SkRect q = viewRect(R, findView(l, [](ui::View* v) { return v->tip.rfind("Quantize the selected notes, or all", 0) == 0; })); !q.isEmpty()) p.r = q;
       p.act = Place::Click;
       return p;
     };
@@ -998,7 +1037,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     w.check = [mix, slot](Runner& R) { return slot(R) >= 0 && wantIs(R, soundTrk(R), slot(R), mix[0]); };
     w.live = [mix, slot](Runner& R) { return slot(R) < 0 ? std::string("No delay yet. Do it for me adds one.") : wantLive(R, soundTrk(R), slot(R), mix) + " · 35 to 70 %"; };
     w.prepare = [](Runner& R) { addEffect(R, needSound(R), "delay"); };
-    w.place = [mix, slot](Runner& R) { const int t = soundTrk(R); return t < 0 ? soundPlace(R) : slot(R) < 0 ? devicePlace(R, t, "", false) : wantPlace(R, t, slot(R), mix, ""); };
+    w.place = [mix, slot](Runner& R) { const int t = soundTrk(R); return t < 0 ? soundPlace(R) : slot(R) < 0 ? addFxPlace(R, t, "delay") : wantPlace(R, t, slot(R), mix, ""); };
     w.slide = [mix, slot](Runner& R) { return slot(R) < 0 ? Slide() : wantSlide(R, soundTrk(R), slot(R), mix); };
     w.secs = 1.4;
     w.fix = [mix, slot](Runner& R) { return slot(R) >= 0 && wantFix(R, soundTrk(R), slot(R), mix); };
@@ -1009,13 +1048,26 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     e.place = [](Runner& R) {
       const int t = soundTrk(R), s = fxSlot(R, t, "eq");
       if (t < 0) return soundPlace(R);
-      Place p = devicePlace(R, t, s < 0 ? "" : T(R, t).fx[(size_t)s].id, false);
-      if (s < 0 || !p.first.empty()) return p;
+      if (s < 0) return addFxPlace(R, t, "eq");
+      Place p = devicePlace(R, t, T(R, t).fx[(size_t)s].id, false);
+      if (!p.first.empty()) return p;
       for (dev::DevicePanel* d : R.app.devicesDock()->chain()->panels())
         if (d->state().id == T(R, t).fx[(size_t)s].id)
-          if (SkRect r = viewRect(R, findView(d, [](ui::View* v) { return v->describe() == "picture eq"; })); !r.isEmpty()) p.r = SkRect::MakeXYWH(r.left(), r.top(), r.width() * .35f, r.height());
-      p.act = Place::Drag;
-      p.by = {24, 0};
+          if (auto* v = static_cast<dev::PictureView*>(findView(d, [](ui::View* k) { return k->describe() == "picture eq"; })); v && v->eq()) {
+            bool on;
+            double f;
+            int band = -1;
+            if (!lowCut(R, on, f, &band) || band < 0) break;
+            const SkRect in = dev::eqmap::inner(v->bounds()), w = v->winRect();
+            const float k = v->winScale();
+            const SkPoint at = v->eq()->dot(in, d->state(), band);
+            p.r = SkRect::MakeXYWH(w.left() + at.x() * k - 9, w.top() + at.y() * k - 9, 18, 18);
+            if (!on) { p.act = Place::Twice; return p; }
+            p.act = Place::Drag;
+            p.hold = {p.r.centerX(), p.r.centerY()};
+            p.by = {(dev::eqmap::x(in, 150) - at.x()) * k, 0};
+            p.goal = "150 Hz";
+          }
       return p;
     };
     e.fix = [](Runner& R) { const int t = needSound(R); if (!addEffect(R, t, "eq")) return false; bool on; double f; return lowCut(R, on, f) && on && f >= 60 && f <= 400 ? true : setLowCut(R, 150); };
@@ -1057,7 +1109,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       Place p;
       for (int t = 0; t < (int)R.S()->tracks.size(); ++t)
         for (auto& c : T(R, t).clips) if (const SkRect r = clipPlace(R, t, c.id).r; !r.isEmpty()) { if (p.r.isEmpty()) p.r = r; else p.r.join(r); }
-      return p;
+      return keysPlace(R, p.r, {"edit.selectAll", "clip.duplicate"});
     };
     w.fix = repeatSong;
     W["ls.repeat"] = w;
@@ -1106,7 +1158,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     auto send = s.place;
     s.place = [send](Runner& R) {
       if (mixerOn(R) && firstReturn(R).empty()) {
-        Place q = headPlace(R, mixTrk(R), -1);
+        Place q = keysPlace(R, headPlace(R, mixTrk(R), -1).r, {"track.newReturn"});
         for (ui::MixerStrip* m : R.A()->mixer()->strips()) if (m->track() == mixTrk(R)) q.r = viewRect(R, m);
         q.first = "First add a return track: " + R.app.frame().cmds.keyText("track.newReturn");
         Runner* r = &R;
@@ -1136,6 +1188,9 @@ void addMoreWorks(std::map<std::string, Work>& W) {
         return p;
       }
       for (int t : pair(R)) if (const SkRect r = headPlace(R, t, -1).r; !r.isEmpty()) { if (p.r.isEmpty()) p.r = r; else p.r.join(r); p.ghost.push_back(r); }
+      const auto L = pair(R);
+      if (L.size() == 2 && R.A()->trackSel.count(T(R, L[0]).id) && R.A()->trackSel.count(T(R, L[1]).id)) return keysPlace(R, p.r, {"track.group"});
+      p.way = "Shift-click";
       return p;
     };
     g.fix = [grouped, pair](Runner& R) { if (grouped(R)) return true; const auto L = pair(R); if (L.size() < 2 || !R.S()->groupTracks(L)) return false; R.A()->edited(true); return grouped(R); };

@@ -184,6 +184,21 @@ std::string withKeys(AppCore& app, std::string s) {  // {file.export} = its key 
   }
   return s;
 }
+std::string wayOf(Runner& R, const Place& p) {
+  if (!p.way.empty()) return p.way;
+  if (!p.type.empty()) return "Type " + p.type;
+  switch (p.act) {
+    case Place::Twice: case Place::Draw: return "Double-click";
+    case Place::Right: return "Right-click";
+    case Place::Sweep: return "Right-drag";
+    case Place::Keys: {
+      std::string s;
+      for (auto& id : p.keys) if (const std::string k = R.app.frame().cmds.keyText(id); !k.empty()) s += (s.empty() ? "" : ", then ") + k;
+      return s;
+    }
+    default: return "";
+  }
+}
 }  // namespace
 
 void Guide::build() {
@@ -232,17 +247,19 @@ void Guide::words() {
 
 // ---- where everything stands
 SkRect Guide::chipRect() const {
-  if (fPlace.goal.empty() || fPlace.r.isEmpty() || R.ok) return SkRect::MakeEmpty();
-  const float w = 6.6f * (float)fPlace.goal.size() + 16;
+  if (fChip.empty() || fPlace.r.isEmpty() || R.ok) return SkRect::MakeEmpty();
+  const float w = 6.6f * (float)fChip.size() + 16;
   const SkSize s = window()->size();
   float x = fPlace.r.right() + 9, y = fPlace.r.centerY() - 10;
-  if (x + w > s.width() - 6) x = fPlace.r.left() - 9 - w;
+  if (!fPlace.around.isEmpty()) x = fPlace.around.right() + 6;  // beside the menu, not over it
+  if (x + w > s.width() - 6) x = std::min(fPlace.r.left(), fPlace.around.isEmpty() ? 1e9f : fPlace.around.left()) - 9 - w;
   return SkRect::MakeXYWH(std::max(4.f, x), std::clamp(y, 4.f, std::max(4.f, s.height() - 24)), w, 20);
 }
 SkRect Guide::reach() const {
   SkRect r = fPlace.r;
   for (auto& g : fPlace.ghost) r.join(g);
   r.join(chipRect());
+  r.join(fPlace.around);
   return r;
 }
 SkRect Guide::handRect() const { return R.hand.on ? SkRect::MakeXYWH(R.hand.at.x() - 24, R.hand.at.y() - 24, 56, 60) : SkRect::MakeEmpty(); }
@@ -302,6 +319,7 @@ void Guide::refresh() {
   if (!(p == fPlace)) {
     invalidate(reach().makeOutset(16, 16));
     fPlace = p;
+    fChip = p.goal.empty() ? wayOf(R, p) : p.goal;
     invalidate(reach().makeOutset(16, 16));
     fFresh = window()->now();
   }
@@ -363,7 +381,7 @@ void Guide::wake(double now) {
     if (past && !W->isNotice(l) && l != W->tooltip()) above = true;
     if (l == this) past = true;
   }
-  if (above && !W->menuOpen(this)) { open(r); return; }
+  if (above && (!W->menuOpen(this) || !fPlace.around.isEmpty())) { open(r); return; }  // the row of a menu it shows: in front of that
   wakeAt(now + .15);
 }
 
@@ -393,9 +411,10 @@ void Guide::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(ring, q, q), lineOf(withAlpha(col, .22f), 7));
     c->drawRRect(SkRRect::MakeRectXY(ring, q, q), lineOf(col, 2));
     if (const SkRect k = chipRect(); !k.isEmpty()) {
-      c->drawRRect(SkRRect::MakeRectXY(k, 5, 5), fillOf(t.ok));
+      const SkColor back = fPlace.goal.empty() ? t.accent : t.ok;  // how to press it, or the number it should reach
+      c->drawRRect(SkRRect::MakeRectXY(k, 5, 5), fillOf(back));
       const SkFont f = x.text.inter(600, 11.5f);
-      utf8::draw(c, fPlace.goal, k.centerX() - utf8::width(f, fPlace.goal) / 2, k.centerY() + 4, f, fillOf(inkOn(t.ok)));
+      utf8::draw(c, fChip, k.centerX() - utf8::width(f, fChip) / 2, k.centerY() + 4, f, fillOf(inkOn(back)));
     }
   }
   // the arrow from the box to it, half of it under the box

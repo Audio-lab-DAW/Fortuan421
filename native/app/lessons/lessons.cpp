@@ -11,9 +11,9 @@ const std::vector<LessonDef>& all() {
   static const std::vector<LessonDef> L = [] {
     std::vector<LessonDef> v = {
       {"lm.rollingBass", "A rolling bass", 3, "Sound", {
-        {"tempo", "Set the tempo to 145", "Drag the tempo, or click it and type 145."},
+        {"tempo", "Set the tempo to 145", "Drag the big digits, or double-click and type 145."},
         {"playing", "Press Play and keep it playing", "Space does it, too. Every step is heard at once."},
-        {"roll", "Fill the three 16ths after each kick", "Click the green places. The kick plays on the beat, the bass between."},
+        {"roll", "Fill the three 16ths after each kick", "Double-click each green place. The kick plays on the beat, the bass between."},
         {"decay", "Make each note shorter than a 16th", "Turn Decay down. Longer notes run into each other."},
         {"cutoff", "Shape the tone with Cutoff", "Lower is rounder, higher brings out the bite.", true, true}}},
       {"lm.sidechain", "Sidechain kick and bass", 2, "Sound", {
@@ -23,14 +23,14 @@ const std::vector<LessonDef>& all() {
         {"release", "Let it come back in time", "Turn Shape until the bass is back after one 16th."},
         {"compare", "Compare: off, then on", "Switch Sidechain off and on again.", true, true}}},
       {"lm.filterBuild", "A build with a filter sweep", 3, "Automation", {
-        {"loopBuild", "Loop the Build", "Drag over it in the ruler, or click its section."},
+        {"loopBuild", "Loop the Build", "Right-click the Build section and choose Loop this section."},
         {"dark", "Start dark", "Turn Cutoff of the Bass under 200 Hz."},
         {"writeOn", "Turn on Automation write", "Every knob you move while the song plays is written now."},
         {"playing", "Press Play", "It writes from the moment you move a knob."},
         {"sweep", "Sweep Cutoff up across the Build", "Turn it slowly from low to high while the Build plays."},
         {"writeOff", "Turn write off and listen", "Click Automation again. Cutoff now moves by itself."}}},
       {"lm.mixDrop", "Mixing a drop", 4, "Mixing", {
-        {"loopDrop", "Loop the Drop and play it", "Drag over it in the ruler, then press Play."},
+        {"loopDrop", "Loop the Drop and play it", "Right-click the Drop section, Loop this section. Then press Play."},
         {"soloKick", "Solo the kick", "Everything else is set against it."},
         {"kickLevel", "Kick peaks near -6 dBFS", "Drag its level until Master peaks between -8 and -4."},
         {"unsolo", "Unsolo the kick", "Click Solo again: the whole drop is back."},

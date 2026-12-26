@@ -150,6 +150,8 @@ SkPoint centre(const SkRect& r) { return {r.centerX(), r.centerY()}; }
 // where the hand takes hold of a thing
 SkPoint grip(const Place& p) {
   if (p.act == Place::Draw && !p.ghost.empty()) return centre(p.ghost[0]);
+  if (p.hold.x() >= 0) return p.hold;
+  if (p.act == Place::Sweep) return {p.r.left() + 4, p.r.top() + 6};
   const SkPoint c = centre(p.dial.isEmpty() ? p.r : p.dial);
   if (p.act != Place::Drag) return {p.r.left() + std::min(p.r.width() / 2, 60.f), c.y()};
   return std::fabs(p.by.x()) > 1 ? SkPoint{c.x() - p.by.x() / 2, c.y()} : c;
@@ -196,7 +198,7 @@ bool Runner::handStep(double t) {
         return true;
       }
       begin();
-      h.secs = h.slide || h.pl.act == Place::Drag || h.pl.act == Place::Draw ? (work() ? work()->secs : .9) : h.pl.act == Place::Twice ? .3 : .14;
+      h.secs = h.slide || h.pl.act == Place::Drag || h.pl.act == Place::Sweep || h.pl.act == Place::Draw ? (work() ? work()->secs : .9) : h.pl.act == Place::Twice ? .3 : .14;
       next(Hand::Act);
       return true;
     case Hand::Act: {
@@ -207,6 +209,8 @@ bool Runner::handStep(double t) {
         const size_t i = std::min(n - 1, (size_t)x);
         h.at = i ? between(centre(h.pl.ghost[i - 1]), centre(h.pl.ghost[i]), ease((x - (double)i) * 2)) : centre(h.pl.ghost[0]);
         if (x - (double)i >= .5 && h.downAt < h.t0 + (double)i / (double)n * h.secs) h.downAt = t;
+      } else if (h.pl.act == Place::Sweep) {
+        h.at = between(h.to, {h.pl.r.right() - 4, h.pl.r.bottom() - 6}, ease(k));
       } else if (h.pl.act == Place::Drag) {
         h.at = {h.to.x() + h.pl.by.x() * ease(k), h.to.y() + h.pl.by.y() * ease(k)};
       } else if (h.pl.act == Place::Twice && dt > .16 && h.downAt < h.t0 + .1) {

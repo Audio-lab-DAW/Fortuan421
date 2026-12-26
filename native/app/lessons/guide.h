@@ -50,6 +50,7 @@ class Guide : public ui::View {
   ui::Button *fSkip, *fShow, *fDoIt, *fNext, *fStop, *fKeep, *fTake, *fMore, *fList;
   const LessonDef* fFor = nullptr;
   Place fPlace;
+  std::string fChip;
   SkRect fStands = SkRect::MakeEmpty(), fHandWas = SkRect::MakeEmpty();
   SkSize fSized{0, 0};
   char fSide = 0;

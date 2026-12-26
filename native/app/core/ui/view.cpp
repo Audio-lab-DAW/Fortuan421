@@ -959,7 +959,10 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
       if (l.v.get() == top) { above = true; continue; }
       if (!above || (isOver && behindOver(l.v.get()))) continue;
       if (l.modal && !l.v->dimsUnder) continue;  // see-through: what is under it stays visible
-      if (!l.modal && l.v->fFrame.width() >= fSize.width() * 0.95f && !l.v->hitSelf({1, 1})) continue;  // marks over the whole window (MIDI learn, macro mapping)
+      if (!l.modal && l.v->fFrame.width() >= fSize.width() * 0.95f && !l.v->hitSelf({1, 1})) {  // marks over the whole window (MIDI learn, macro mapping): only the boxes in it
+        for (auto& k : l.v->fKids) if (!k->fHidden && k->alpha > 0.004f && k->fFrame.width() < fSize.width() * 0.95f) k->covers(hides);
+        continue;
+      }
       if (l.modal) ++dims;
       if (!l.v->fHidden) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
     }

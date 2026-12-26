@@ -46,14 +46,20 @@ struct Place {
   SkRect r = SkRect::MakeEmpty();   // window points; empty = nowhere on the screen
   std::string first;                // what has to be done before it ("Open Devices"); "" = this is the thing itself
   std::function<void()> go;         // what the hand's click does then
-  enum Act { Click, Twice, Drag, Draw } act = Click;
+  // Draw: a double-click on each green place. Right: the right button. Sweep: the right button held, over all of it. Keys: `keys`
+  enum Act { Click, Twice, Drag, Draw, Right, Sweep, Keys } act = Click;
+  std::vector<std::string> keys;    // Keys: the commands whose keys are pressed, one after the other
+  std::string type;                 // what is typed into it, then Enter
+  std::string way;                  // how to press it, said beside the ring ("Double-click"); empty: as `act` says
+  SkPoint hold{-1, -1};             // where to take hold of it, in window points; (-1, -1) = its middle
+  SkRect around = SkRect::MakeEmpty();  // the menu it stands in: the box keeps off it and the marks go in front of it
   SkPoint by{0, 0};                 // Drag: the way of the hand
   std::vector<SkRect> ghost;        // the result in green: the notes to place, the bars to loop
   float zoneA = -1, zoneB = -1;     // the green part of a knob's travel, 0..1
   SkRect dial = SkRect::MakeEmpty();  // a dial's round face, when it is one
   std::string goal;                 // a word or number beside it: "145"
   bool operator==(const Place& o) const {
-    return r == o.r && first == o.first && act == o.act && ghost == o.ghost && zoneA == o.zoneA && zoneB == o.zoneB && goal == o.goal;
+    return r == o.r && first == o.first && act == o.act && keys == o.keys && type == o.type && way == o.way && around == o.around && ghost == o.ghost && zoneA == o.zoneA && zoneB == o.zoneB && goal == o.goal;
   }
 };
 
@@ -178,7 +184,13 @@ class Runner {
     int t, c;
     return s && !id.empty() && s->findClip(id, t, c) ? &s->tracks[t].clips[c] : nullptr;
   }
-  const song::Clip* stepClip() const { auto* c = clipById(s0.clip); return c ? c : clipOf(trk("bass")); }
+  const song::Clip* stepClip() const {
+    auto* c = clipById(s0.clip);
+    if (!c) c = clipOf(trk("bass"));
+    int t, k;
+    if (ui::PianoRoll* P = A()->pianoRoll(); !c && P->isOpen() && S()->findClip(P->clipId, t, k) && t == trk("bass")) c = &S()->tracks[(size_t)t].clips[(size_t)k];  // open and empty just now
+    return c;
+  }
   struct Roll { int off = 0, on = 0, want = 0; };  // want: the 16ths between the beats in the clip's first bar (12, fewer in a short clip)
   Roll roll(const song::Clip* c) const {
     Roll r;
@@ -197,6 +209,7 @@ class Runner {
     return r;
   }
   // the 16ths between the beats in the clip's first bar, on the pitch most of its notes have
+  static bool onKick(double s) { return std::fabs(s - std::round(s)) < .06; }
   Notes offbeats(const song::Clip* c) const {
     Notes L;
     if (!c) return L;
@@ -773,16 +786,21 @@ class Runner {
 SkRect viewRect(Runner& R, const ui::View* v);                                  // a view, when it can be seen
 Place barPlace(Runner& R, const char* id);                                      // a control of the bars: "transport.play"
 Place headPlace(Runner& R, int track, int button);                              // a small button of a track (ArrHeaders::buttonRect); -1 its name
-Place addTrackPlace(Runner& R, bool audio, const std::string& say, std::function<void()> go);
+// + Instrument or + Audio under the tracks; with the Browser asking for an instrument: `inst` in its list
+Place addTrackPlace(Runner& R, bool audio, const std::string& say, std::function<void()> go, const char* inst = "keys");
+Place addFxPlace(Runner& R, int track, const char* type);                       // + Add effect, then this effect in its small list
+Place menuPlace(Runner& R, Place base, const std::vector<std::string>& rows);   // a right-click on it, then these rows of its menu
+Place keysPlace(Runner& R, const SkRect& r, std::vector<std::string> cmds);     // the keys of these commands, r = what they work on
+ui::View* findView(ui::View* top, const std::function<bool(ui::View*)>& is);
+void intoView(Runner& R, ui::View* v);                                          // scrolls the list it stands in, once for each step
 bool knobSpot(Runner& R, const std::string& pid, SkRect& r, bool inMixer = false);
 // a knob to go to n = to (0..1), its green part a..b: first Devices, then its track
 Place knobPlace(Runner& R, const std::string& pid, double a, double b, double to, const std::string& goal = "", bool inMixer = false);
 Place devicePlace(Runner& R, int track, const std::string& fxId, bool power);   // an effect of the dock; "" = + Add effect
 Place clipPlace(Runner& R, int track, const std::string& clip);
-Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& want);  // the clip opened, then the empty places in it
+Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& want, const Notes* there = nullptr);  // the clip opened, then the empty places in it
 Place lanePlace(Runner& R, double a, double b, int row);                        // beats of the sections' row (0), the chord track (1), the ruler (2)
 bool needDevices(Runner& R, int track, Place& p);                               // true = p says what comes first
-ui::View* findView(ui::View* top, const std::function<bool(ui::View*)>& is);
 Slide turnSlide(Runner& R, const std::string& pid, double real);                // a knob goes there, heard all the way
 Slide drawSlide(Runner& R, const std::string& clip, const Notes& add);          // notes come one after the other
 Notes missing(Runner& R, const std::string& clip, const Notes& want);

@@ -228,7 +228,7 @@ class ListWin : public Box {
     fList = add<ScrollView>();
     fList->width(400).height(H);
     View* L = fList->content();
-    L->padding(0, 10, 0, 0);  // the scroll bar's own room
+    YGNodeStyleSetPadding(L->node(), YGEdgeRight, 10);  // the scroll bar's own room
     auto head = [&](const std::string& t) { L->add<Label>(t, 1, Label::Mut, 600)->padding(8, 8); };
     for (auto* g : goals()) {
       head(g);

@@ -4,6 +4,8 @@
 #include "core/ui/win_tab.h"
 #include "devices/dock.h"
 #include "devices/panel.h"
+#include "devices/browser.h"
+#include "devices/quick_add.h"
 #include "lessons/guide.h"
 #include "lessons/runner.h"
 #include "mixer/mixer.h"
@@ -67,8 +69,67 @@ Place headPlace(Runner& R, int track, int button) {
   return p;
 }
 
-Place addTrackPlace(Runner& R, bool audio, const std::string& say, std::function<void()> go) {
+namespace {
+// the rows of a list in a window: this one when it is in sight, else its search field and what to type there
+void inList(Runner& R, Place& p, const dev::BrowseList* L, const ui::TextField* find, const std::string& name) {
+  for (int i = 0; L && i < (int)L->count(); ++i)
+    if (const dev::BrowseItem* it = L->at(i); it && it->name == name)
+      if (const SkRect r = seen(L, toWin(L, L->row(i))); r.height() > 20) { p.r = r; return; }
+  p.r = viewRect(R, find);
+  p.type = name;
+}
+}  // namespace
+
+Place addFxPlace(Runner& R, int track, const char* type) {
+  const dev::DeviceDef* d = dev::Catalog::get().fx(type);
+  if (d)
+    for (ui::View* l : R.app.ui().layers())
+      if (l->describe() == "quick add") {
+        const dev::QuickAdd* q = static_cast<const dev::QuickAdd*>(l);
+        Place p;
+        inList(R, p, q->list(), q->searchField(), d->name);
+        p.around = q->winRect();
+        return p;
+      }
+  return devicePlace(R, track, "", false);
+}
+
+Place menuPlace(Runner& R, Place base, const std::vector<std::string>& rows) {
   Place p;
+  for (auto& row : rows)  // the last one that shows: it stands in the submenu of the one before
+    for (ui::View* l : R.app.ui().layers()) {
+      if (l == R.guide || R.app.ui().isNotice(l)) continue;
+      const SkRect r = viewRect(R, findView(l, [&](ui::View* v) { return v != l && v->describe() == row || (row.size() > 9 && v->describe().rfind(row, 0) == 0); }));
+      if (r.isEmpty()) continue;
+      p.r = r;
+      if (p.around.isEmpty()) p.around = l->winRect(); else p.around.join(l->winRect());
+    }
+  if (!p.r.isEmpty()) return p;
+  base.act = Place::Right;
+  return base;
+}
+
+Place keysPlace(Runner&, const SkRect& r, std::vector<std::string> cmds) {
+  Place p;
+  p.r = r;
+  p.act = Place::Keys;
+  p.keys = std::move(cmds);
+  return p;
+}
+
+Place addTrackPlace(Runner& R, bool audio, const std::string& say, std::function<void()> go, const char* inst) {
+  Place p;
+  if (dev::DevicesDock* D = R.app.devicesDock(); !audio && D && D->browserShows() && D->browser() && D->browser()->asking()) {  // + Instrument was pressed
+    if (const dev::DeviceDef* d = dev::Catalog::get().inst(inst)) {
+      p.r = viewRect(R, findView(D->browser(), [&](ui::View* v) { return v->describe() == d->name; }));
+      p.act = Place::Twice;
+      if (p.r.height() < 14) { p.r = viewRect(R, D->browser()->searchField()); p.act = Place::Click; p.type = d->name; }
+      p.first = "Double-click " + d->name + ", or any other that fits";
+      p.go = std::move(go);
+      if (!p.r.isEmpty()) return p;
+      p = Place{};
+    }
+  }
   const ui::ArrHeaders* H = R.A()->headers();
   if (!H) return p;
   p.r = seen(H, toWin(H, H->masterRect(H->addOpen() ? (audio ? 6 : 7) : 10)));
@@ -137,16 +198,38 @@ Place devicePlace(Runner& R, int track, const std::string& fxId, bool power) {
   Place p;
   if (needDevices(R, track, p)) return p;
   dev::DevicesDock* D = R.app.devicesDock();
+  // the chain is scrolled to it once for each step; after that the view is the user's
+  auto bring = [&](const std::string& id) {
+    if (R.note["chain"] == std::to_string(R.i) + id) return false;
+    R.note["chain"] = std::to_string(R.i) + id;
+    if (id.empty()) D->chain()->toEnd(); else D->showDevice(id);
+    return true;
+  };
   if (fxId.empty()) {
+    ui::View* add = findView(D, [](ui::View* v) { return v->describe() == "\xEF\xBC\x8B Add effect"; });
+    if (add && viewRect(R, add).width() < add->winRect().width() - 1) bring("");
     p.r = viewRect(R, findView(D, [](ui::View* v) { return v->describe() == "\xEF\xBC\x8B Add effect"; }));
     return p;
   }
   for (dev::DevicePanel* d : D->chain()->panels())
     if (d->state().id == fxId) {
+      if (viewRect(R, d).width() < d->winRect().width() - 1) bring(fxId);
       if (power) p.r = viewRect(R, findView(d, [](ui::View* v) { return v->tip.rfind("On / off", 0) == 0; }));
       if (p.r.isEmpty()) p.r = viewRect(R, d);
     }
   return p;
+}
+
+void intoView(Runner& R, ui::View* v) {
+  if (!v || viewRect(R, v).height() >= v->winRect().height() - 1 || R.note["scrolled"] == std::to_string(R.i)) return;
+  for (ui::View* p = v->parent(); p; p = p->parent())
+    if (p->clips && p->scrolls == 2) {  // a ScrollView
+      ui::ScrollView* s = static_cast<ui::ScrollView*>(p);
+      R.note["scrolled"] = std::to_string(R.i);
+      const float k = std::max(.01f, s->winScale());
+      s->scrollTo(s->offset() + (v->winRect().centerY() - s->winRect().centerY()) / k);
+      return;
+    }
 }
 
 Place clipPlace(Runner& R, int track, const std::string& clip) {
@@ -170,7 +253,7 @@ Notes missing(Runner& R, const std::string& clip, const Notes& want) {
   return L;
 }
 
-Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& want) {
+Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& want, const Notes* there) {
   ui::PianoRoll* P = R.A()->pianoRoll();
   if (!P->isOpen() || !P->edits(clip)) {
     Place p = clipPlace(R, track, clip);
@@ -181,10 +264,11 @@ Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& wan
   }
   Place p;
   p.act = Place::Draw;
+  if (P->tool == ui::PianoRoll::Tool::Draw) p.way = "Click";
   ui::PrCanvas* C = P->canvasOf(clip);
   if (!C) C = P->canvas();
   if (!C || !shown(C)) return p;
-  const Notes add = missing(R, clip, want);
+  const Notes add = there ? *there : missing(R, clip, want);  // there: notes that are in it already
   // the rows of the notes to place are brought into view once; after that the view is the user's
   if (!add.empty() && R.note["aim"] != clip) {
     R.note["aim"] = clip;

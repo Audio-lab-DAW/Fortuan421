@@ -126,12 +126,13 @@ int main(int argc, char** argv) {
     SkFILEWStream f((out + "/" + name + ".png").c_str());
     SkPngEncoder::Encode(&f, pm, {});
   };
-  auto press = [&](SkPoint p, int clicks = 1, int button = 0) {
+  auto press = [&](SkPoint p, int clicks = 1, int button = 0, unsigned mods = 0) {
     app->pointer({PointerEvent::Move, p.x(), p.y()});
     for (int k = 1; k <= clicks; ++k) {
       PointerEvent e{PointerEvent::Down, p.x(), p.y()};
       e.button = button;
       e.clicks = k;
+      e.mods = mods;
       app->pointer(e);
       frame();
       e.kind = PointerEvent::Up;
@@ -139,10 +140,11 @@ int main(int argc, char** argv) {
       frame();
     }
   };
-  auto drag = [&](SkPoint a, SkPoint by) {
+  auto drag = [&](SkPoint a, SkPoint by, int button = 0) {
     app->pointer({PointerEvent::Move, a.x(), a.y()});
     PointerEvent e{PointerEvent::Down, a.x(), a.y()};
     e.clicks = 1;
+    e.button = button;
     app->pointer(e);
     frame();
     for (int k = 1; k <= 10; ++k) { app->pointer({PointerEvent::Move, a.x() + by.x() * k / 10, a.y() + by.y() * k / 10}); frame(); }
@@ -476,15 +478,32 @@ int main(int argc, char** argv) {
         const std::string what = std::string(les.id) + " step " + std::to_string(i + 1) + " (" + les.steps[i].check + ")";
         lessons::Place p;
         std::string way;
-        for (int hop = 0; hop < 5 && !lessons::stepOk(); ++hop) {
+        for (int hop = 0; hop < 7 && !lessons::stepOk(); ++hop) {
           p = R->place();
+          if (p.act == lessons::Place::Keys) {
+            for (auto& id : p.keys) {
+              way += " " + id;
+              if (id == "edit.delete") app->key({true, false, Key::Delete}); else app->frame().cmds.run(id);
+              settle(.2);
+            }
+            settle(.3);
+            continue;
+          }
           if (p.r.isEmpty()) { way += " no place"; break; }
-          const SkPoint at = p.act == lessons::Place::Click ? SkPoint{p.r.left() + std::min(p.r.width() / 2, 60.f), p.r.centerY()} : centre(p.r);
-          way += p.first.empty() ? (p.act == lessons::Place::Draw ? " draw" : p.act == lessons::Place::Drag ? " drag" : p.act == lessons::Place::Twice ? " twice" : " click") : " (" + p.first + ")";
-          if (p.act == lessons::Place::Draw && p.first.empty()) for (auto& g : p.ghost) press({g.left() + std::min(3.f, g.width() / 2), g.centerY()});
-          else if (p.act == lessons::Place::Drag) drag(std::fabs(p.by.x()) > 1 ? SkPoint{at.x() - p.by.x() / 2, at.y()} : at, p.by);
-          else press(at, p.act == lessons::Place::Twice ? 2 : 1);
+          const SkPoint at = p.hold.x() >= 0 ? p.hold : p.act != lessons::Place::Drag ? SkPoint{p.r.left() + std::min(p.r.width() / 2, 60.f), p.r.centerY()} : centre(p.r);
+          way += p.first.empty() ? (p.act == lessons::Place::Draw ? " draw" : p.act == lessons::Place::Drag ? " drag" : p.act == lessons::Place::Twice ? " twice" : p.act == lessons::Place::Right ? " right" : p.act == lessons::Place::Sweep ? " sweep" : !p.type.empty() ? " type" : " click") : " (" + p.first + ")";
+          if (p.act == lessons::Place::Draw && p.first.empty()) for (auto& g : p.ghost) press({g.left() + std::min(3.f, g.width() / 2), g.centerY()}, p.way.empty() ? 2 : 1);
+          else if (p.act == lessons::Place::Drag) drag(p.hold.x() < 0 && std::fabs(p.by.x()) > 1 ? SkPoint{at.x() - p.by.x() / 2, at.y()} : at, p.by);
+          else if (p.act == lessons::Place::Sweep) drag({p.r.left() + 4, p.r.top() + 6}, {p.r.width() - 8, p.r.height() - 12}, 1);
+          else if (p.way == "Shift-click") for (size_t k = 0; k < p.ghost.size(); ++k) press(centre(p.ghost[k]), 1, 0, k ? kShift : 0);
+          else press(at, p.act == lessons::Place::Twice ? 2 : 1, p.act == lessons::Place::Right ? 1 : 0);
+          if (!p.type.empty()) {
+            type(p.type);
+            settle(.3);
+            app->key({true, false, Key::Enter});
+          }
           settle(.4);
+          for (int k = 0; k < 200 && app->fileServices().exporter() && app->fileServices().exporter()->busy(); ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); settle(.05); }
           hear();
           settle(.3);
         }

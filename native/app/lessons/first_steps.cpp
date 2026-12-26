@@ -1,6 +1,8 @@
 // Fortuan Native: the first four tutorials (A rolling bass, Sidechain kick and bass, A build with a filter sweep, Mixing a drop):
 // where each step happens and how the hand does it. What they check, say and do stands in Runner (runner.h).
+#include "arrange/arrange.h"
 #include "lessons/runner.h"
+#include "pianoroll/piano_roll.h"
 
 namespace fn::lessons {
 
@@ -13,7 +15,7 @@ double at(Runner& R, const std::string& pid, double real) {
 Place noTrack(Runner& R, bool bass) {
   Runner* r = &R;
   return addTrackPlace(R, false, bass ? "No Bass track here yet. Add one first: + Instrument, then a bass" : "No Kick track here yet. Add one first: + Instrument, then a kick",
-                       [r, bass] { r->addTrack(bass); });
+                       [r, bass] { r->addTrack(bass); }, bass ? "bass" : "kick");
 }
 Place instKnob(Runner& R, const char* what, double lo, double hi, double to, const std::string& goal) {
   const int b = R.trk("bass");
@@ -32,7 +34,7 @@ Place pumpKnob(Runner& R, bool depth) {
   const int b = R.trk("bass");
   Runner::Pump P;
   if (b < 0) return noTrack(R, true);
-  if (!R.pump(b, P)) return devicePlace(R, b, "", false);
+  if (!R.pump(b, P)) return addFxPlace(R, b, "side");
   const std::string pid = fxPid(R, b, P.slot, P.side ? (depth ? "depth" : "shape") : (depth ? "amt" : "rl"));
   const double per = P.side ? 100 / std::max(1.0, P.per) : 1;  // milliseconds to what the knob shows
   if (depth) return knobPlace(R, pid, at(R, pid, 50), at(R, pid, 85), at(R, pid, 70), "50 to 80 %");
@@ -50,16 +52,19 @@ Place pumpPlace(Runner& R) {
   const int b = R.trk("bass");
   Runner::Pump P;
   if (b < 0) return noTrack(R, true);
-  return R.pump(b, P) ? devicePlace(R, b, R.S()->tracks[(size_t)b].fx[(size_t)P.slot].id, true) : devicePlace(R, b, "", false);
+  return R.pump(b, P) ? devicePlace(R, b, R.S()->tracks[(size_t)b].fx[(size_t)P.slot].id, true) : addFxPlace(R, b, "side");
 }
 Place loopPlace(Runner& R, bool drop) {
   Runner::Span r;
+  if (R.span(drop, r) && R.loops(r)) return barPlace(R, "transport.play");
   if (R.named(drop, r))
-    if (Place p = lanePlace(R, r.a, r.b, 0); !p.r.isEmpty()) return p;
+    if (Place p = lanePlace(R, r.a, r.b, 0); !p.r.isEmpty()) return menuPlace(R, p, {"Loop this section"});
   if (!R.span(drop, r)) { r = R.here(); r.b = std::max(r.b, r.a + 4); }
   Place p = lanePlace(R, r.a, r.b, 2);
+  p.first = std::string("No ") + (drop ? "Drop" : "Build") + " section here: drag over these bars in the ruler";
   p.act = Place::Drag;
-  p.by = {p.r.width() * .8f, 0};
+  p.hold = {p.r.right() - 1, p.r.top() + p.r.height() * .68f};  // from the end: the playhead or another loop's end stands at the start
+  p.by = {2 - p.r.width(), 0};
   p.ghost = {p.r};
   return p;
 }
@@ -71,7 +76,9 @@ Place volPlace(Runner& R, bool bass) {
   const int t = R.trk(bass ? "bass" : "kick");
   if (t < 0) return noTrack(R, bass);
   Place p = knobPlace(R, "t:" + R.S()->tracks[(size_t)t].id + ":vol", -1, -1, -1);
-  p.by = {bass ? -14.f : 14.f, 0};
+  const double want = bass ? R.db(R.trk("kick")) - 3 : R.db(t) + (R.peak() > -89 ? std::clamp(-6 - R.peak(), -18.0, 18.0) : 0), now = R.db(t);
+  const float d = (float)std::clamp((want - now) * 3, -60.0, 60.0);
+  p.by = p.r.width() > 2.2f * p.r.height() ? SkPoint{d, 0} : SkPoint{0, -d};
   return p;
 }
 void needBoth(Runner& R) { R.needKick(); R.needBass(); }
@@ -90,7 +97,8 @@ void addFirstWorks(std::map<std::string, Work>& W) {
   add("tempo", [](Runner& R) {
         Place p = barPlace(R, "transport.tempo");
         p.act = Place::Drag;
-        p.by = {0, R.S()->bpm > 145 ? 50.f : -50.f};
+        p.by = {0, (float)std::clamp((R.S()->bpm - 145) * 2, -120.0, 120.0)};  // two points a BPM
+        if (!p.r.isEmpty()) p.hold = {p.r.left() + p.r.width() * .3f, p.r.centerY()};
         p.goal = "145";
         return p;
       }, nullptr, [](Runner& R) -> Slide {
@@ -105,6 +113,22 @@ void addFirstWorks(std::map<std::string, Work>& W) {
         if (b < 0) return noTrack(R, true);
         const song::Clip* c = R.stepClip();
         if (!c) return headPlace(R, b, -1);
+        // the notes on the kick first: they lie where the new ones begin
+        ui::PianoRoll* P = R.A()->pianoRoll();
+        Notes keep, on;
+        for (auto& n : R.S()->clipNotes(c->id)) (R.onKick(n.s) ? on : keep).push_back(n);
+        if (!on.empty() && P->isOpen() && P->edits(c->id)) {
+          Place p = notesPlace(R, b, c->id, {}, &on);
+          bool all = !p.ghost.empty();
+          for (size_t i = 0; i < P->notes.size(); ++i) if (R.onKick(P->notes[i].s)) all = all && i < P->sel.size() && P->sel[i];
+          p.ghost.clear();
+          p.r.outset(6, 3);
+          p.first = "First take away the notes on the kick: right-drag over them, then press Delete";
+          Runner* r = &R;
+          p.go = [r, id = c->id, keep] { r->S()->setClipNotes(id, keep, false, "Tutorial: clear the kick"); r->A()->edited(true); };
+          if (all) { p.act = Place::Keys; p.keys = {"edit.delete"}; } else p.act = Place::Sweep;
+          return p;
+        }
         return notesPlace(R, b, c->id, R.offbeats(c));
       }, needBoth, [](Runner& R) -> Slide {
         const song::Clip* c = R.stepClip();
@@ -119,6 +143,10 @@ void addFirstWorks(std::map<std::string, Work>& W) {
   add("compare", pumpPlace, [](Runner& R) { int b; Runner::Pump P; R.needPump(b, P); });
   add("loopBuild", [](Runner& R) { return loopPlace(R, false); });
   add("loopDrop", [](Runner& R) { return loopPlace(R, true); });
+  W["loopBuild"].enter = W["loopDrop"].enter = [](Runner& R) {
+    Runner::Span r;
+    if (R.named(std::string(R.step().check) == "loopDrop", r) && !R.A()->sectionRowOn) R.A()->setSectionRow(true);
+  };
   add("writeOn", [](Runner& R) { return barPlace(R, "track.recordAutomation"); });
   add("writeOff", [](Runner& R) { return barPlace(R, "track.recordAutomation"); });
   add("sweep", [](Runner& R) { return instKnob(R, "cutoff", 0, 1e9, 8000, ""); }, bass, [](Runner& R) -> Slide {
