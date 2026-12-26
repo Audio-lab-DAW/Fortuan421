@@ -371,6 +371,7 @@ void SongOverview::end() {
 }
 
 void SongOverview::show(bool under) {
+  if (under) fS->wake();  // the track levels it covered catch up
   for (View* v : {fS->fLeftV, fS->fLineV, fS->fRightV, fS->fModeTools}) {
     v->alpha = under ? 1 : 0;
     v->stand = under ? nullptr : this;

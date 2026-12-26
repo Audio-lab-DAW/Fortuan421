@@ -71,6 +71,7 @@ const CommandDef* Registry::find(const std::string& id) const {
 }
 
 bool Registry::run(const std::string& id) {
+  fGot = nullptr;
   const CommandDef* c = find(id);
   if (!c || !c->run || (allowed && !allowed(*c)) || (c->enabled && !c->enabled())) return false;
   if (taken && taken(id)) return true;
@@ -89,6 +90,7 @@ bool Registry::run(const std::string& id) {
       fWin->setBy(fWin->asked, by);
       fMarked = true;
     }
+    fGot = fWin->asked;  // nullptr: this command has no window
     if (!fWin->asked) fWin->asked = const_cast<ui::View*>(before);
   }
   if (onRun) onRun(ran, true);
@@ -138,7 +140,7 @@ bool Registry::tap(const std::string& id) {
   for (View* v : fWin->layers()) if (v->movable && !v->question) was.push_back({v, fWin->byOf(v), Window::layerName(v), !fWin->behindOver(v)});
   const std::string ran = id;
   if (!run(ran)) return false;
-  View* v = fWin->asked;
+  View* v = fGot;  // not `asked`: that may be the window of an earlier command
   if (!v || !fWin->hasLayer(v)) return true;
   const std::string by = fWin->byOf(v);
   if (by.empty()) return true;
@@ -154,8 +156,9 @@ bool Registry::tap(const std::string& id) {
   return true;
 }
 
-bool Registry::runKey(const std::string& id) {
+bool Registry::runKey(const std::string& id, bool second) {
   const CommandDef* c = find(id);
+  if (c && !second && keyMeans && (!allowed || allowed(*c)) && keyMeans(*c)) return true;
   return (c && onKey && (!allowed || allowed(*c)) && onKey(*c)) || tap(id);
 }
 
@@ -295,7 +298,7 @@ void Registry::install(Window& w) {
     list.push_back({c.key, c.mods, [this, id] { runKey(id); }, c.title, "cmd"});
   }
   for (auto& s : second)
-    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { runKey(id); }, s.id, "cmd"});
+    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { runKey(id, true); }, s.id, "cmd"});
   for (auto& q : quiet)
     if (q.where.empty() && !keyed("", q.key, q.mods)) list.push_back({q.key, q.mods, [this, t = q.what] { if (onQuiet) onQuiet(t); }, "", "cmd"});
   w.replaceShortcuts("cmd", std::move(list));  // again after a change: no stale or doubled keys
@@ -335,7 +338,7 @@ bool Registry::press(const std::string& where, const KeyEvent& e) {
     if (k == Key::Unknown) continue;
     const CommandDef* c = keyed(where, k, mods);
     if (!c && k == e.pad) c = keyed("", k, mods);
-    if (c) return runKey(c->id);
+    if (c) return runKey(c->id, c->key != k || c->mods != mods);
     for (auto& q : quiet)
       if (q.key == k && q.mods == mods && (q.where == where || (k == e.pad && q.where.empty())) && !keyed("", k, mods)) {
         if (onQuiet) onQuiet(q.what);

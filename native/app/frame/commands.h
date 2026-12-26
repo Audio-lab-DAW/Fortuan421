@@ -87,7 +87,11 @@ class Registry {
   std::function<std::string()> about;  // what is selected: a window of a clip or a track is another one for another clip
   std::function<void(const std::string& id, bool after)> onRun;  // before and after every command that runs ("do that again": ease/again.cpp)
   // a key ran into this command: onKey may take it (a key that is held means more than a tap, ease/holds.h), else it runs
-  bool runKey(const std::string& id);
+  // `second`: it was not the command's first key (Shift+S for Split)
+  bool runKey(const std::string& id, bool second = false);
+  // the first key of a command may mean something else right now (New audio track's: Transform while there is a marquee). true = done.
+  // The Mac's menu bar takes a Cmd key before the app does and asks here too (AppCore::command)
+  std::function<bool(const CommandDef&)> keyMeans;
   std::function<bool(const CommandDef&)> onKey;
   std::function<bool(const std::string& id)> taken;  // asked first: true = something else did it (the picked devices take Copy, Group, Delete)
   std::function<bool(const CommandDef&)> allowed;  // false = not now (no song is open): it does not run and the palette leaves it out; null = all
@@ -124,6 +128,7 @@ class Registry {
   std::string mark(const std::string& id) const;  // under which name its window is remembered
   ui::Window* fWin = nullptr;
   bool fMarked = false;  // the command that runs now has its window
+  ui::View* fGot = nullptr;  // the window the last command that ran opened or brought forward
   std::map<std::string, std::string> fRuns;  // a command that only runs another one, and the name its window has
   bool free(const SecondKey& s) const;  // no command has it as its own key there
   std::vector<CommandDef> fCmds;

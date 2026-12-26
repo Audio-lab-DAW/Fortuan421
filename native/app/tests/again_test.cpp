@@ -147,6 +147,22 @@ int main(int argc, char** argv) {
     const bool open = count("Capture") == 1;
     r.click(mid(cap));
     check(open && !count("Capture"), "Capture: opens and closes");
+    if (View* tm = bar("Time Machine: ")) {
+      const size_t was = W.layers().size();
+      r.click(mid(tm));
+      const size_t one = W.layers().size();
+      r.click(mid(tm));
+      check(one == was + 1 && W.layers().size() == was, "Time Machine: opens and closes");
+    } else check(false, "there is a Time Machine button");
+  }
+  {  // a command without a window, pressed again and again: the window of an earlier command is not its own
+    R.tap("capture.window");
+    r.settle(0.2);
+    for (int k = 0; k < 3; ++k) { R.tap("view.zoomIn"); r.settle(0.1); }
+    check(count("Capture") == 1, "three times Zoom in leaves the Capture window open");
+    R.tap("capture.window");
+    r.settle(0.2);
+    check(!count("Capture"), "Capture itself still closes it");
   }
   {  // a key that is held
     const frame::CommandDef* c = R.find("app.settings");
