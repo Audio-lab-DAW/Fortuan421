@@ -1044,7 +1044,7 @@ int main(int argc, char** argv) {
       const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
       check(all.size() >= 60 && D->chain()->parent()->winRect().height() > 100, "browser: " + std::to_string(all.size()) + " effects in its window, the devices stay");
       shot("browser-effects");
-      {  // a longer list: about a hundred effects still fit, with rows as high as today's, with the Map's place
+      {  // a longer list: about a hundred effects still fit, with rows no lower than the Browser's lines, with the Map's place
         std::vector<int> sizes;
         for (auto& g : dev::Catalog::get().groups(false)) if (!g.items.empty() && !g.items[0]->plug()) sizes.push_back((int)g.items.size());
         int n = 0;
@@ -1055,7 +1055,7 @@ int main(int argc, char** argv) {
         std::vector<float> col((size_t)p.cols, dev::OverviewPlan::kChrome);
         for (auto& g : p.parts) for (auto& [k, cnt] : g) col[(size_t)k] += cnt * p.row + dev::OverviewPlan::kHeadH + dev::OverviewPlan::kGap;
         const float need = *std::max_element(col.begin(), col.end());
-        check(n >= 100 && need <= p.height + 0.5f && p.height <= room + (p.more ? mapH : 0) + 0.5f && p.row >= 26,
+        check(n >= 100 && need <= p.height + 0.5f && p.height <= room + (p.more ? mapH : 0) + 0.5f && p.row >= dev::OverviewPlan::kRowMin,
               "browser: " + std::to_string(n) + " effects would fit: " + std::to_string(p.cols) + " columns, rows " + std::to_string((int)p.row) + (p.more ? ", without the Map" : ""));
         check(A->mapShown(), "browser: the Map stays");
       }
