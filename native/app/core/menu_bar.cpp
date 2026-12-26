@@ -769,7 +769,7 @@ const char* AppCore::menuCommand(Command c) {
 bool AppCore::menuChecked(Command c) const {
   const char* id = menuCommand(c);
   const frame::CommandDef* d = id ? fFrame->cmds.find(id) : nullptr;
-  return d && d->checked && d->checked();
+  return d && (d->checked ? d->checked() : fFrame->cmds.isOpen(id));
 }
 
 std::vector<Menu> AppCore::menus() {

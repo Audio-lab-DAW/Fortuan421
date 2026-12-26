@@ -1618,6 +1618,7 @@ void Window::noteOver() {
 }
 
 bool Window::bringBack(View* v) {
+  asked = v;
   if (!behindOver(v)) return false;
   raiseLayer(v);
   return true;
@@ -1721,7 +1722,9 @@ void Window::route(const PointerEvent& in) {
   if (e.kind != PointerEvent::Move || SkPoint::Distance(p, fHoldPt) > 4) fHoldOn = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
+    fPressed = e.kind == PointerEvent::Up ? c : nullptr;
     c->pointer(eventFor(c, e), c->toLocal(p));
+    fPressed = nullptr;
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
       View* layer = nullptr;
@@ -1741,6 +1744,7 @@ void Window::route(const PointerEvent& in) {
     keyFocus = false;
     if (fTip) { closeLayer(fTip); fTip = nullptr; }
     fTipDue = -1;
+    if (e.button == 0 && againModal(p)) { fPressUsed = true; return; }
     // a press outside the open menus closes them and is used up (as the page's menus do)
     bool insideMenu = false;
     for (auto& l : fLayers)
@@ -1779,7 +1783,10 @@ void Window::route(const PointerEvent& in) {
     bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
-      if (v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p))) {
+      fPressed = v;
+      const bool took = v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p));
+      fPressed = nullptr;
+      if (took) {
         fCapture = View::alive(v) ? v : nullptr;
         if (fCapture && e.button == 0 && holds && holds(v)) {
           fHoldOn = v;
@@ -1923,6 +1930,13 @@ bool Window::keyButton(const KeyEvent& e) {
 }
 
 bool Window::key(const KeyEvent& e) {
+  repeating = e.down && e.repeat;
+  const bool used = keyNow(e);
+  repeating = false;
+  return used;
+}
+
+bool Window::keyNow(const KeyEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (!e.down) {
     for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
@@ -1992,6 +2006,11 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
   }
   v->attach(this);
   fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved, View::alive(fFocus) ? fFocus : nullptr});
+  if (p->movable || !asked) asked = p;  // a notice that comes with a window is not what was asked for
+  if (modal && fPressed && View::alive(fPressed)) {
+    const SkRect r = fPressed->winRect();
+    if (r.width() <= 170 && r.height() <= 60) fLayers.back().opener = fPressed;  // a button, not a whole panel that draws its own
+  }
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -2007,10 +2026,12 @@ void Window::closeLayer(View* v) {
       invalidateWin(v->fFrame.makeOutset(12, 12));
       for (auto& k : v->fKids) if (!k->fHidden) invalidateWin(k->fLastWin.makeOutset(k->outset, k->outset));  // its pill stands above it
       if (fLayers[i].modal) invalidateAll();
+      const bool told = !fLayers[i].by.empty();
       v->attach(nullptr);  // forgets hover, capture, focus, ticks and wakes of the whole layer
       fGrave.push_back(std::move(fLayers[i].v));  // freed at the next frame: the caller may be the layer itself
       fLayers.erase(fLayers.begin() + i);
       layoutDirty();
+      if (told && onBy) onBy();
       for (bool more = true; more;) {  // its open menus: their entries point into it
         more = false;
         for (auto& l : fLayers)

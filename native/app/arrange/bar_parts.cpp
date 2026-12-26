@@ -579,7 +579,8 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr;
   const SkVector rad[4] = {{10, 10}, {10, 10}, {10, 10}, {3, 3}};
   rr.setRectRadii(SkRect::MakeLTRB(0, top, w, bottom), rad);
-  const SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
+  SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
+  if (onFn && onFn()) face = mix(x.th.accent, face, down ? 0.24f : 0.34f);  // its window is open: a press closes it
   c->drawRRect(rr, fillP(face));
   const SkPoint tail[3] = {{2.5f, bottom - 1}, {2.5f, bottom + 5}, {10, bottom - 1}};
   c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));

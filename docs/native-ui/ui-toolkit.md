@@ -92,6 +92,32 @@ One design language for every window (Ilja, 22 Dec 2026); flat, without pills, s
   (`fortuan_native_wintab_test --scan 1` finds windows without one).
 - CPU: it animates only while it or the gear fades (`animate()`), wakes once to hide, and has no timer of its own.
 
+## Press again to close (Ilja, 26 Dec 2026)
+
+Ilja: "When you press the assistant button and the assistant shows up, you should be able to press it again and hide the
+assistant again. And let's have that with a lot of other function where it makes sense." One rule for the whole app: **the
+button, the key or the menu entry that opened something closes it the second time.** Other software does the same: in Bitwig
+the panel icons "toggle the visibility of each panel" and are orange while it is open, in Ableton Live every view has one
+Hide/Show key.
+
+- Nothing to do for a new window that a command opens. `frame::Registry::tap(id)` is what buttons (`runCmd`), keys and menus
+  call: it closes the window this command opened, by the window's own way out (its X). `Registry::run(id)` never closes
+  anything: that is for the palette, the assistant, tests and code that needs the window there.
+- Behind the Mixer, the first press brings the window to the front, the next one closes it.
+- Another clip, track or device selected meanwhile (commands `clip.` `audio.` `track.` `fx.` `inst.` `auto.`): the window
+  opens for that one instead.
+- A yes or no question ("Delete this track?") stays and does not open twice; a dialog that asks for a text does close.
+  A held key does not flicker. A name that is being written
+  in its place is left alone.
+- A dialog dims the bar, its button still closes it: the window knows the small button that was pressed for it
+  (`Window::againModal`).
+- Something that is no window (the Browser, the note editor): `CommandDef::shut`. A command that does its work every time
+  and only sometimes shows a window (the flip to the reference): `CommandDef::acts`. A command with a tick (`checked`)
+  switches by itself.
+- A button that opens a window without a command: `Window::again(window)` first, then open.
+- While its window is open, a button that reads `cmdOn(id)` is lit, and the menu entry has a tick (`Registry::isOpen`).
+- Test: `tests/again_test.cpp` presses the main buttons by hand, then runs every command twice.
+
 ## Glass windows (Ilja, 25 Dec 2026)
 
 Ilja: every window can be glass, each switched on by itself, all off as standard. Settings > Look > Theme, at the foot of
