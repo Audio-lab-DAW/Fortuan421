@@ -615,6 +615,11 @@ void realChecks(const fs::path& root, const char* ort, const char* clap, const c
   double off = 0;
   for (size_t i = 0; i < 8 && i < a.size(); ++i) off = std::max(off, (double)std::fabs(a[i] - kAudio8[i]));
   check(off < 0.02, "its numbers are the original's, off by at most " + num(off, 4));
+  t0 = std::chrono::steady_clock::now();
+  std::vector<float> qv;
+  const bool read = m.readQuery("dog", qv, err);
+  std::printf("     the first words after a start take %.0f ms (the word model is opened)\n", secs(t0) * 1000);
+  check(read, "words are read " + err);
   for (auto& t : kRealTexts) {
     std::vector<float> v;
     if (!m.readText(t.text, v, err)) { check(false, err); continue; }
@@ -623,7 +628,6 @@ void realChecks(const fs::path& root, const char* ort, const char* clap, const c
     for (size_t i = 0; i < v.size(); ++i) c += (double)v[i] * a[i];
     check(d < 0.02 && std::fabs(c - t.cos) < 0.02, std::string("\"") + t.text + "\": closeness " + num(c) + ", the original's " + num(t.cos));
   }
-  std::vector<float> qv;
   t0 = std::chrono::steady_clock::now();
   for (int i = 0; i < 10; ++i) m.readQuery("car alarm", qv, err);
   std::printf("     words are read in %.1f ms (four texts)\n", secs(t0) * 100);

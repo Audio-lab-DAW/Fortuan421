@@ -1,7 +1,7 @@
 // Fortuan Native: typed search that also finds samples by how they sound (docs/native-ui/sound-search.md). One per app,
 // made by SamplesFeature (samples/install.h, AppCore::samples()->sound). It ties together
 //   Library     lists the samples and hears them on its idle thread, never while the transport plays
-//   SoundModel  the downloaded model (161 MB, once, when the user switches the search on)
+//   SoundModel  the downloaded model (162 MB, once, when the user switches the search on)
 // A view calls search() instead of Library::search() and shows what comes back: names first, then sounds. Everything here is
 // called on the UI thread and returns at once; the slow part runs on one job thread and pump() brings its answers.
 #pragma once
