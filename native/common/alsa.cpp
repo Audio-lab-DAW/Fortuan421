@@ -80,10 +80,12 @@ std::string why(int e) {
 
 struct Params { snd_pcm_hw_params_t* p = nullptr; Params() { snd_pcm_hw_params_malloc(&p); } ~Params() { snd_pcm_hw_params_free(p); } Params(const Params&) = delete; };
 
-// asks a device what it can do. False = it could not be opened now
-bool look(Dev& d, snd_pcm_stream_t dir) {
+// asks a device what it can do. False = it could not be opened now; held = because somebody (also this app) has it, or the
+// rights on its file are being set
+bool look(Dev& d, snd_pcm_stream_t dir, bool& held) {
     snd_pcm_t* h = nullptr;
     int e = snd_pcm_open(&h, d.uid.c_str(), dir, SND_PCM_NONBLOCK);
+    if (e == -EBUSY || e == -EAGAIN || e == -EACCES || e == -EPERM) held = true;
     if (e < 0) return e == -ENOENT || e == -ENODEV || e == -ENXIO;   // it has no such side
     Params p; int& ch = dir == SND_PCM_STREAM_PLAYBACK ? d.outCh : d.inCh;
     if (snd_pcm_hw_params_any(h, p.p) >= 0) {
@@ -102,10 +104,12 @@ bool look(Dev& d, snd_pcm_stream_t dir) {
     return true;
 }
 void learn(Dev& d, bool out, bool in) {
+    const Dev was = d;
     d.outCh = d.inCh = 0; d.rates.clear(); d.fmts.clear();
-    bool ok = true;
-    if (out) ok = look(d, SND_PCM_STREAM_PLAYBACK) && ok;
-    if (in) ok = look(d, SND_PCM_STREAM_CAPTURE) && ok;
+    bool ok = true, held = false;
+    if (out) ok = look(d, SND_PCM_STREAM_PLAYBACK, held) && ok;
+    if (in) ok = look(d, SND_PCM_STREAM_CAPTURE, held) && ok;
+    if (held && was.there && was.known) { d = was; return; }   // "default" can be one card, opened directly: while it plays it is still there
     d.known = ok && !d.rates.empty();
     if (!d.known) {   // in use by somebody: it is shown, with what every card can do, and asked again next time
         if (out && !d.outCh) d.outCh = 2;
