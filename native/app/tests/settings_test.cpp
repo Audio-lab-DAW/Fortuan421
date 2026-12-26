@@ -1050,6 +1050,22 @@ void testLayout(const std::string& out, const std::string& song) {
     const SkRect mr = map->winRect();
     drag({mr.left() + mr.width() * 0.25f, mr.bottom() - 1.5f}, {mr.left() + mr.width() * 0.25f, mr.bottom() + 38.5f});   // beside the Map's tab, which only clicks
     check(std::fabs(map->winRect().height() - mr.height() - 40) < 1.5f && map->winRect().top() == mr.top(), "Layout: the Map above the tracks grows from its lower edge");
+    // the Map dragged to an end of the tracks stands there as a column, and back
+    if (View* small = open()) {
+      m = small->winRect();
+      drag({m.centerX(), m.top() + 45}, {m.right() - 30, m.centerY()});
+      check(r.fr().prefs.text("layout.mapSide") == "right" && map->winRect().left() >= heads->winRect().right() - 1, "Layout: the Map dragged to the right end of the tracks");
+      r.shot("layout_settings_map_right");
+      r.closeAll();
+      r.shot("layout_map_right");
+      if ((small = open())) {
+        drag({m.right() - 30, m.top() + 120}, {m.left() + 30, m.top() + 120});
+        check(r.fr().prefs.text("layout.mapSide") == "left" && map->winRect().right() <= body->winRect().left() + 1, "Layout: and to the left end");
+        drag({m.left() + 30, m.top() + 120}, {m.centerX(), m.bottom() - 12});
+        check(r.fr().prefs.text("layout.mapSide") == "bottom" && r.fr().prefs.text("layout.order") == "arr,fx,tr,map" && top(map) > top(tr), "Layout: and under the bars again (" + r.fr().prefs.text("layout.order") + ")");
+        r.closeAll();
+      }
+    }
     r.fr().prefs.set("layout.order", Json(std::string("tr,fx,arr,map")));
     r.settle();
     check(top(tr) < top(dock()) && top(dock()) < top(body) && top(body) < top(map), "Layout: transport and devices above the tracks");

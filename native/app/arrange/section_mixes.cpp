@@ -26,7 +26,7 @@ void ArrangeScreen::mixFollows() {
   }
   // what is in the hand stays: only the playhead itself may be dragged from one mix into the next
   const View* h = window() ? window()->captured() : nullptr;
-  const bool scrub = !h || h == fTimeline || h == fRuler || h == fOverview || h == fSongOv || h == sectionRow;
+  const bool scrub = !h || h == fTimeline || h == fRuler || std::find(fOverviews.begin(), fOverviews.end(), h) != fOverviews.end() || h == fSongOv || h == sectionRow;
   if (!scrub || !fTurns.empty() || (!fMixHeld.empty() && fMixHeld == fHeldKnob)) return;
   std::vector<char> was;
   for (const song::Track& t : fSong->tracks) was.push_back(t.mute);

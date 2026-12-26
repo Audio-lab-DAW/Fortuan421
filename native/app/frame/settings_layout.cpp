@@ -2,11 +2,13 @@
 // clear what you can move and what you can't"): each of the four blocks has a handle in its own colour, lights up under the
 // mouse, and has an up and a down arrow; the top bar wears a lock; the track headers have a two-way handle; the Map has an
 // eye. A block that moves glides to its place. Under it a legend and the presets as small pictures in the same colours.
-// It writes layout.order, layout.headersRight and layout.map; AppCore::applyLayout moves the real rows.
+// The Map can also be dragged to the left or the right end of the tracks, where it stands as a column (Ilja, 26 Dec 2026).
+// It writes layout.order, layout.mapSide, layout.headersRight and layout.map; AppCore::applyLayout moves the real rows.
 #include <algorithm>
 #include <cmath>
 #include <map>
 
+#include "arrange/map_side.h"
 #include "frame/settings.h"
 #include "frame/settings_look.h"
 #include "core/safe_text.h"
@@ -39,10 +41,14 @@ constexpr Preset kPresets[] = {{"Classic", "arr,fx,tr,map", false},      {"Map o
                                {"Ableton-style", "tr,map,arr,fx", false}, {"Cubase-style", "tr,arr,fx,map", false},
                                {"Focus", "arr,tr,map,fx", false},         {"Headers right", "arr,fx,tr,map", true}};
 const char* const kKeys[4] = {"arr", "fx", "tr", "map"};
+MapSide sideIn(const std::vector<std::string>& o) { return std::find(o.begin(), o.end(), "map") < std::find(o.begin(), o.end(), "arr") ? MapSide::Top : MapSide::Bottom; }
+void setSide(Prefs& p, MapSide s) { p.set("layout.mapSide", Json(std::string(mapSideId(s)))); }
 
 // each block has a colour of its own, in the picture and in the presets
 SkColor blockColor(const std::string& k) { return k == "arr" ? 0xff4fd1c5 : k == "fx" ? 0xff5b9dff : k == "tr" ? 0xfff2b84b : 0xffb79bff; }
 const char* blockName(const std::string& k) { return k == "arr" ? "Tracks" : k == "fx" ? "Devices" : k == "tr" ? "Transport" : "Map"; }
+
+const SkColor cols[5] = {0xffff6b6b, 0xff4c8dff, 0xffb583ff, 0xfff5c84c, 0xff3ecf8e};  // five tracks
 
 SkPaint fillOf(SkColor c) {
   SkPaint p;
@@ -107,15 +113,36 @@ class LayoutMini : public View {
   // ---- where things are
   SkRect inner() const { return bounds().makeInset(8, 8); }
   SkRect topBar() const { const SkRect in = inner(); return SkRect::MakeXYWH(in.left(), in.top(), in.width(), 16); }
-  std::vector<std::string> order() const { return layoutOrder(fP.text("layout.order")); }
+  MapSide mapAt() const { return mapSideOf(fP.text("layout.mapSide")); }
+  bool beside(const std::string& k) const { return k == "map" && upright(mapAt()); }  // the Map stands as a column
+  std::vector<std::string> order() const {  // the rows from top to bottom
+    std::vector<std::string> o = layoutOrder(fP.text("layout.order"));
+    if (upright(mapAt())) o.erase(std::find(o.begin(), o.end(), "map"));
+    return o;
+  }
+  void setOrder(std::vector<std::string> o) {
+    if (o.size() == 3) o.insert(sideIn(layoutOrder(fP.text("layout.order"))) == MapSide::Top ? o.begin() : o.end(), "map");  // a column: the row it had
+    fP.set("layout.order", Json(o[0] + "," + o[1] + "," + o[2] + "," + o[3]));
+  }
   float tall(const std::string& k) const {
     if (k == "fx") return 56;
     if (k == "tr") return 24;
     if (k == "map") return 34;
-    return std::max(60.f, inner().height() - 20 - 56 - 24 - 34 - 12);
+    return std::max(60.f, inner().height() - 20 - 56 - 24 - 34 - 12 + (upright(mapAt()) ? 38 : 0));
   }
   // where a block belongs; the Map block stays (dimmed) while the Map is hidden
+  static constexpr float kCol = 74;
   SkRect blockRect(const std::string& k) const {
+    const SkRect in = inner();
+    if (upright(mapAt()) && (k == "map" || k == "arr")) {
+      const SkRect r = rowRect("arr");
+      const bool left = mapAt() == MapSide::Left;
+      if (k == "map") return SkRect::MakeXYWH(left ? r.left() : r.right() - kCol, r.top(), kCol, r.height());
+      return SkRect::MakeLTRB(r.left() + (left ? kCol + 4 : 0), r.top(), r.right() - (left ? 0 : kCol + 4), r.bottom());
+    }
+    return rowRect(k);
+  }
+  SkRect rowRect(const std::string& k) const {
     const SkRect in = inner();
     float y = in.top() + 20;
     for (auto& o : order()) {
@@ -128,6 +155,7 @@ class LayoutMini : public View {
   static SkRect upOf(const SkRect& r) { const float h = std::min(13.f, r.height() / 2 - 1.5f); return SkRect::MakeXYWH(r.right() - 20, r.centerY() - h - 0.5f, 16, h); }
   static SkRect downOf(const SkRect& r) { const float h = std::min(13.f, r.height() / 2 - 1.5f); return SkRect::MakeXYWH(r.right() - 20, r.centerY() + 0.5f, 16, h); }
   static SkRect eyeOf(const SkRect& r) { return SkRect::MakeXYWH(r.right() - 44, r.centerY() - 9, 20, 18); }
+  static SkRect colEyeOf(const SkRect& r) { return SkRect::MakeXYWH(r.right() - 26, r.top() + 6, 20, 18); }
   static SkRect bodyOf(const SkRect& r) { return SkRect::MakeLTRB(r.left() + 18, r.top(), r.right() - 24, r.bottom()); }
   static SkRect headOf(const SkRect& arr, float side) {  // side: 0 = left, 1 = right
     const SkRect b = bodyOf(arr);
@@ -142,6 +170,7 @@ class LayoutMini : public View {
     for (const char* k : kKeys) {
       const SkRect r = blockRect(k);
       if (!r.contains(p.x(), p.y())) continue;
+      if (beside(k)) return {colEyeOf(r).contains(p.x(), p.y()) ? Eye : Block, k};
       if (upOf(r).makeOutset(2, 0.5f).contains(p.x(), p.y())) return {Up, k};
       if (downOf(r).makeOutset(2, 0.5f).contains(p.x(), p.y())) return {Down, k};
       if (std::string(k) == "map" && eyeOf(r).contains(p.x(), p.y())) return {Eye, k};
@@ -157,10 +186,11 @@ class LayoutMini : public View {
   }
   void step(const std::string& k, int dir) {
     auto o = order();
+    if (beside(k)) return;
     const int i = (int)(std::find(o.begin(), o.end(), k) - o.begin());
     if (i + dir < 0 || i + dir >= (int)o.size()) return;
     std::swap(o[i], o[i + dir]);
-    fP.set("layout.order", Json(o[0] + "," + o[1] + "," + o[2] + "," + o[3]));
+    setOrder(std::move(o));
   }
 
   // ---- the pointer
@@ -178,7 +208,7 @@ class LayoutMini : public View {
       fAt0 = p;
       fMoved = false;
       fDrag.clear();
-      if (h.what == Block) { fDrag = h.key; fOff = p.y() - blockRect(h.key).centerY(); fY = p.y(); fKey = h.key; }
+      if (h.what == Block) { fDrag = h.key; fOff = p.y() - blockRect(h.key).centerY(); fY = p.y(); fX = p.x(); fKey = h.key; }
       invalidate();
       return true;
     }
@@ -187,7 +217,7 @@ class LayoutMini : public View {
       if (std::hypot(p.x() - fAt0.x(), p.y() - fAt0.y()) > 3) fMoved = true;
       if (!fMoved) return true;
       if (fDown.what == Head) fP.set("layout.headersRight", Json(p.x() > bodyOf(blockRect("arr")).centerX()));
-      else { fY = p.y(); reorder(); }
+      else { fY = p.y(); fX = p.x(); reorder(); }
       invalidate();
       return true;
     }
@@ -222,7 +252,7 @@ class LayoutMini : public View {
     const std::string n = blockName(h.key);
     switch (h.what) {
       case Top: return "The top bar stays at the top";
-      case Block: return "Drag: move the " + n + " up or down";
+      case Block: return h.key == "map" ? "Drag: move the Map above or under the tracks, or to their left or right end" : "Drag: move the " + n + " up or down";
       case Up: return canStep(h.key, -1) ? "Move the " + n + " one place up" : "The " + n + " is at the top already";
       case Down: return canStep(h.key, 1) ? "Move the " + n + " one place down" : "The " + n + " is at the bottom already";
       case Eye: return fP.flag("layout.map") ? "Hide the Map" : "Show the Map";
@@ -243,7 +273,7 @@ class LayoutMini : public View {
     if (e.key == Key::Up || e.key == Key::Down) {
       const int d = e.key == Key::Up ? -1 : 1;
       if (e.mods & kShift) step(fKey, d);
-      else fKey = o[std::clamp(i + d, 0, 3)];
+      else fKey = o[(size_t)std::clamp(i + d, 0, (int)o.size() - 1)];
       invalidate();
       return true;
     }
@@ -301,6 +331,7 @@ class LayoutMini : public View {
  private:
   float side() const { return fAnim ? fHeadAt : fP.flag("layout.headersRight") ? 1.f : 0.f; }
   float dragTop() const {
+    if (beside(fDrag)) return blockRect(fDrag).top();
     const SkRect in = inner();
     const float h = tall(fDrag);
     return std::clamp(fY - fOff - h / 2, in.top() + 18, in.bottom() - h);
@@ -319,6 +350,11 @@ class LayoutMini : public View {
   }
   // the dragged block goes before the first other block whose middle lies under the mouse
   void reorder() {
+    if (fDrag == "map") {  // to an end of the tracks: a column there
+      const SkRect r = rowRect("arr");
+      const float zone = kCol * 0.8f;
+      if (fY >= r.top() && fY <= r.bottom() && (fX < r.left() + zone || fX > r.right() - zone)) return setSide(fP, fX < r.centerX() ? MapSide::Left : MapSide::Right);
+    }
     std::vector<std::string> now = order(), next;
     bool in = false;
     for (auto& k : now) {
@@ -327,7 +363,9 @@ class LayoutMini : public View {
       next.push_back(k);
     }
     if (!in) next.push_back(fDrag);
-    if (next != now) fP.set("layout.order", Json(next[0] + "," + next[1] + "," + next[2] + "," + next[3]));
+    if (next == now) return;
+    if (beside(fDrag)) setSide(fP, sideIn(next));  // a row again
+    setOrder(std::move(next));
   }
 
   void paintTop(SkCanvas* c, const Ctx& x) const {  // the top bar: it stays, and says so
@@ -345,7 +383,6 @@ class LayoutMini : public View {
     lock(c, r.right() - 8 - w - 10, r.centerY() - 0.5f, col);
   }
   void block(SkCanvas* c, const Ctx& x, const std::string& k, const SkRect& r, bool lifted) const {
-    static const SkColor cols[5] = {0xffff6b6b, 0xff4c8dff, 0xffb583ff, 0xfff5c84c, 0xff3ecf8e};
     const Theme& t = x.th;
     const SkColor col = blockColor(k), btn = mix(t.btnTop, t.btnBot, 0.6f), base = k == "arr" ? t.panel2 : k == "map" ? t.display : t.panel;
     const bool mine = fHot.key == k && fHot.what != Nothing, hot = lifted || (mine && fHot.what == Block);
@@ -357,6 +394,7 @@ class LayoutMini : public View {
     // the handle: a strip in the block's colour with six dots
     c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), 18, r.height()), fillOf(mix(col, base, hot ? 0.6f : 0.3f)));
     grip(c, r.left() + 9, r.centerY(), hot ? SK_ColorWHITE : mix(col, SK_ColorWHITE, 0.45f));
+    if (beside(k)) { column(c, x, r, col, off, mine && fHot.what == Eye); c->restore(); if (hot) outline(c, r, col); return; }
     const SkRect b = bodyOf(r);
     c->save();
     c->clipRect(b);
@@ -422,7 +460,26 @@ class LayoutMini : public View {
       eye(c, a.centerX(), a.centerY(), !off, on ? SK_ColorBLACK : off ? t.mut : t.lab);
     }
     c->restore();
-    if (hot) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), ui::ctlCorner(5), ui::ctlCorner(5)), penOf(col, 1.5f));
+    if (hot) outline(c, r, col);
+  }
+  static void outline(SkCanvas* c, const SkRect& r, SkColor col) { c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), ui::ctlCorner(5), ui::ctlCorner(5)), penOf(col, 1.5f)); }
+  // the Map beside the tracks: its pictures one under the other
+  void column(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor col, bool off, bool onEye) const {
+    const Theme& t = x.th;
+    const SkRect b = SkRect::MakeLTRB(r.left() + 22, r.top() + 30, r.right() - 5, r.bottom() - 20);
+    const float h = b.height() / 4;
+    for (int i = 0; i < 4; ++i) {
+      const SkRect q = SkRect::MakeXYWH(b.left(), b.top() + h * i, b.width(), h - 4);
+      box(c, q, withAlpha(t.ink, off ? 0.04f : 0.08f), 2);
+      box(c, SkRect::MakeXYWH(q.left() + 3, q.centerY() - 1.5f, q.width() * (0.35f + 0.12f * i), 3), withAlpha(cols[i], off ? 0.25f : 0.9f));
+    }
+    const SkRect a = colEyeOf(r);
+    box(c, a, onEye ? col : withAlpha(t.ink, 0.1f), 3);
+    eye(c, a.centerX(), a.centerY(), !off, onEye ? SK_ColorBLACK : off ? t.mut : t.lab);
+    SkFont f = x.text.ui();
+    f.setSize(10);
+    const std::string name = off ? "hidden" : "Map";
+    utf8::draw(c, name, b.centerX() - utf8::width(f, name) / 2, r.bottom() - 7, f, fillOf(t.ink));
   }
 
   Prefs& fP;
@@ -431,7 +488,7 @@ class LayoutMini : public View {
   std::string fDrag, fKey = "arr";
   bool fMoved = false, fAnim = false;
   SkPoint fAt0{0, 0};
-  float fOff = 0, fY = 0, fHeadAt = 0;
+  float fOff = 0, fX = 0, fY = 0, fHeadAt = 0;
   double fLast = -1;
   std::map<std::string, float> fAt;                   // where each block is drawn while it glides
   mutable std::map<std::string, float> fSeen;         // where each was drawn last
@@ -448,7 +505,7 @@ class LayoutLegend : public View {
     const SkColor teal = tabColor("layout", t), col = t.lab;
     SkFont f = x.text.ui();
     f.setSize(10.5f);
-    static const char* const say[4] = {"Drag a block up or down", "One place up or down", "Headers left or right", "Show or hide the Map"};
+    static const char* const say[4] = {"Drag a block to move it", "One place up or down", "Headers left or right", "Show or hide the Map"};
     float all = 0;
     for (const char* s : say) all += 22 + utf8::width(f, s);
     const float gap = std::clamp((bounds().width() - all - 4) / 3, 6.f, 22.f), k = std::min(1.f, (bounds().width() - 4 - 3 * gap) / all);
@@ -476,8 +533,9 @@ class PresetTile : public View {
   }
   std::string describe() const override { return fQ.name; }
   bool canFocus() const override { return true; }
-  bool on() const { return fP.text("layout.order") == fQ.order && fP.flag("layout.headersRight") == fQ.right; }
+  bool on() const { return !upright(mapSideOf(fP.text("layout.mapSide"))) && fP.text("layout.order") == fQ.order && fP.flag("layout.headersRight") == fQ.right; }
   void pick() {
+    setSide(fP, sideIn(layoutOrder(fQ.order)));
     fP.set("layout.order", Json(std::string(fQ.order)));
     fP.set("layout.headersRight", Json(fQ.right));
   }
@@ -546,7 +604,7 @@ class PresetRow : public View {
 
 std::string layoutPresetName(const Prefs& p) {
   for (auto& q : kPresets)
-    if (p.text("layout.order") == q.order && p.flag("layout.headersRight") == q.right) return q.name;
+    if (!upright(mapSideOf(p.text("layout.mapSide"))) && p.text("layout.order") == q.order && p.flag("layout.headersRight") == q.right) return q.name;
   return "Your own";
 }
 

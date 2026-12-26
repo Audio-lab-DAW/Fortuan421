@@ -754,7 +754,12 @@ void MapHandle::setNear(bool on) {
 }
 
 void MapHandle::paint(SkCanvas* c, const Ctx&) {
-  const SkRect b = bounds();
+  SkAutoCanvasRestore back(c, true);
+  SkRect b = bounds();
+  if (upright(side)) {  // the same tab lying on its side: down is right
+    c->concat(SkMatrix::MakeAll(0, 1, 0, 1, 0, 0, 0, 0, 1));
+    b = SkRect::MakeWH(b.height(), b.width());
+  }
   const float s = strength();
   const bool hot = hovered() || keeps;  // on a Map that is only up it is a button: one click keeps the Map
   // it grows out of the edge it belongs to: square there, its free corners a little round
@@ -782,7 +787,7 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
     c->drawRRect(rr, e);
   }
   // the arrow says where the Map goes on a click; under the pointer it nods that way
-  const int dir = (open && !keeps ? 1 : -1) * (atTop ? -1 : 1);
+  const int dir = (open && !keeps ? 1 : -1) * (leading(side) ? -1 : 1);
   const float nod = hot && fT0 >= 0 ? (float)(0.5 - 0.5 * std::cos((fNow - fT0) * 2 * 3.14159265 * 1.4)) * 1.6f : 0;
   chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, withAlpha(pageC(0xffffffff), s), hot ? 1.4f : 1.2f);
 }

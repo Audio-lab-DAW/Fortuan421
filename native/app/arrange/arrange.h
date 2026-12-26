@@ -29,6 +29,7 @@
 #include "arrange/song_edge.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
+#include "arrange/map_side.h"
 #include "arrange/visualizer.h"
 #include "arrange/tempo_orbit.h"
 #include "clips/clips.h"
@@ -325,7 +326,30 @@ class ArrangeScreen : public View, public ClipsHost {
   // the devices panel and the transport bar float over the foot of the tracks (float_glass.h); AppCore calls it after every layout
   FloatHolder* foot() const { return fFoot; }
   void placeFloats();
+  // The Maps (map_docks.cpp). There is one, mapPanel(); others only while the user wants several at once.
   ArrMapPanel* mapPanel() const { return fMap; }
+  const std::vector<ArrMapPanel*>& maps() const { return fMaps; }  // the first one is mapPanel()
+  const MapDock& mapDock(int i = 0) const { return *fDocks[(size_t)i]; }
+  MapDock* dockOf(const ArrMapPanel* m) const;
+  MapHandle* tabOf(const ArrMapPanel* m) const { const MapDock* d = dockOf(m); return d ? d->tab : nullptr; }
+  void placeMap(MapSide s);                       // mapPanel() stands there from now on, shown or not (its row among the bars: AppCore)
+  void moveMap(ArrMapPanel* m, MapSide s);        // by hand; one that stands there already takes the place this one leaves
+  bool severalMaps() const { return fSeveral; }
+  void setSeveralMaps(bool on);                   // off: the others go, and are kept for the next time
+  bool addMap(MapSide s);
+  void removeMap(ArrMapPanel* m);
+  void toggleMap(ArrMapPanel* m, bool slide);
+  bool mapShown(const ArrMapPanel* m) const;
+  ArrMapPanel* mapAt(MapSide s) const;            // the one that stands there, shown or not
+  std::string otherMaps() const;                  // the added ones as text, kept with the app's settings
+  void setOtherMaps(const std::string& text);
+  void placeOthers();                             // the added ones stand after the bars again (the bars were put in another order)
+  std::vector<View*> mapTabs() const;
+  void otherAside(bool on);                       // the Browser needs the foot of the window: an added Map there steps aside
+  void mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m);  // in every menu of a Map: where it sits, hide it
+  std::function<void(MapSide)> onMapSide;         // mapPanel() was moved by hand
+  std::function<void()> onOtherMaps;              // something about the added ones changed
+  std::function<void(bool)> onSeveralMaps;        // switched in a menu
   // slide: shown out of hiding by hand, the Map comes in with a short slide (the tab, the commands)
   void toggleMap(bool slide = false);
   void showMap(bool on);
@@ -333,8 +357,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // the hidden Map comes up at its edge (map_peek.cpp)
   bool mapPeeks = true;                  // Settings > Layout
   void mapPointer(const PointerEvent& e);  // every pointer event of the window
-  bool mapUp() const { return fPeek.home != nullptr; }
-  bool mapSliding() const { return fPeek.slide; }  // shown by hand a moment ago: it slides into its place
+  bool mapUp() const { return !fDocks.empty() && fDocks[0]->home; }
+  bool mapSliding() const { return !fDocks.empty() && fDocks[0]->slide; }  // shown by hand a moment ago: it slides into its place
   // the transport bar's parts that lie over it (bar_place.cpp): the second row with its grip, the Map's handle, the loop
   // dock's grip at the song start
   BarShelf* shelf() const { return fShelf; }
@@ -351,7 +375,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void playBeatTo(double beat, bool playing);        // the beat of the bar, for the blocks under Play
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
-  void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
+  void mapMenu(SkPoint at, ArrMapPanel* m);       // the right-click of a Map's tab and of the Spectrum's button in its corner
   std::vector<MenuItem> latencyItems();           // Low latency mode: on or off, and when
   std::vector<MenuItem> latencyMenu();            // the Low latency button's right-click: that, the buffer size and reduced latency when monitoring
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
@@ -1436,7 +1460,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string fMarkTrack;
   ArrHeaders* fHeaders = nullptr;
   ArrRuler* fRuler = nullptr;
-  ArrOverview* fOverview = nullptr;
+  ArrOverview* fOverview = nullptr;        // mapPanel()'s picture of the song
+  std::vector<ArrOverview*> fOverviews;    // and those of the other Maps
+  void redrawOverviews();
+  void overviewsTo(double beat);           // their playheads
   SongOverview* fSongOv = nullptr;
   ArrClock* fClock = nullptr;
   ArrTempoRow* fTempoRow = nullptr;
@@ -1717,11 +1744,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
-  std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
+  std::unique_ptr<View> fShelfOwn;                  // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
   MapHandle* fMapHandle = nullptr;
-  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
+  struct { SkRect grip = SkRect::MakeEmpty(); } fPlaced;  // the place last asked for
   MetroButton* fMetro = nullptr;
   LoopButton* fLoopSign = nullptr;
   PlayStop* fPlayStop = nullptr;     // fPlayBtn
@@ -1734,25 +1761,29 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fChipsFolded = false;    // a narrow window sent them there
   std::function<void()> fChips;  // puts them where they belong now
   ArrMapPanel* fMap = nullptr;
-  struct Peek {
-    View* home = nullptr;
-    int at = 0, layers = 0;
-    bool armed = true, down = false, wait = false, top = false;
-    double since = -1;
-    float y = 0;
-    bool slide = false;   // in its place and sliding in (a click on its tab while it was hidden)
-    double slideT0 = -1;
-    float cut = 0;        // how much of it is still behind the edge it comes out of, points
-  };
-  mutable Peek fPeek;  // home = the row holder the Map was lifted out of while it is up
-  bool atMapEdge(SkPoint p) const;
-  void stepMapPeek(double t);
-  void slideMap();
-  void stepMapSlide(double t);
-  void mapCut(float cut);
-  bool nearMapTab(SkPoint p) const;
-  void liftMap();
-  void dockMap(bool show);
+  std::vector<std::unique_ptr<MapDock>> fDocks;  // [0] = fMap; one that was taken away waits (used = false) for the next one
+  std::vector<ArrMapPanel*> fMaps;       // those in use
+  View* fMapSlot[2] = {};                // left and right of the tracks
+  bool fSeveral = false, fOthersAside = false, fPressed = false;  // fPressed: a mouse button is down somewhere in the window
+  float fFootH = 0;                      // how far the arrangement goes on under the floating bars
+  MapDock& newDock(ArrMapPanel* m);
+  void listMaps();
+  View* holderOf(MapSide s) const;
+  void putMap(MapDock& d, MapSide s);
+  void showDock(MapDock& d, bool on);
+  bool inUse(const MapDock& d) const { return &d == fDocks[0].get() || (d.used && fSeveral); }
+  bool dockShown(const MapDock& d) const;
+  bool atMapEdge(MapDock& d, SkPoint p) const;
+  bool nearMapTab(const MapDock& d, SkPoint p) const;
+  void mapPointer(MapDock& d, const PointerEvent& e, SkPoint p);
+  void stepMapPeek(MapDock& d, double t);
+  void slideMap(MapDock& d);
+  void stepMapSlide(MapDock& d, double t);
+  void mapCut(MapDock& d, float cut);
+  void mapUnder(MapDock& d);
+  void liftMap(MapDock& d);
+  void dockMap(MapDock& d, bool show);
+  void placeMapTab(MapDock& d, bool seen);
   CpuMeter* fCpu = nullptr;
   MidiLights* fMidiLights = nullptr;
   uint64_t fClockSent = 0;
@@ -2334,6 +2365,7 @@ void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const 
 
 class ArrOverview : public View {
  public:
+  ArrMapPanel* map = nullptr;  // the Map it stands in
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { screen = true; cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;

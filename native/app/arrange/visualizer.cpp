@@ -37,7 +37,6 @@ const std::vector<Mode>& modes() {
 }
 using Names = std::vector<std::pair<const char*, const char*>>;
 const Names kMaps = {{"viridis", "Viridis"}, {"magma", "Magma"}, {"inferno", "Inferno"}, {"today", "Today\u2019s heat"}};
-const Names kDocks = {{"top", "At the top"}, {"bottom", "At the bottom"}, {"left", "On the left"}, {"right", "On the right"}, {"float", "In its own window"}};
 const Names kSpeeds = {{"slow", "Slow"}, {"normal", "Normal"}, {"fast", "Fast"}};
 std::string nameOf(const Names& l, const std::string& k) { for (auto& [a, b] : l) if (k == a) return b; return l[0].second; }
 std::string known(const Names& l, const std::string& k, const char* otherwise) { for (auto& e : l) if (k == e.first) return k; return otherwise; }
@@ -123,18 +122,6 @@ void Visualizer::show(bool on) {
   if (wakeUp) wakeUp();
 }
 
-void Visualizer::setDock(const std::string& where) {
-  if (fS.on && fS.dock == where) return;
-  fS.dock = known(kDocks, where, "bottom");
-  if (!fS.on) forget();
-  fS.on = true;
-  fPlace = true;
-  if (onChange) onChange();
-  if (wakeUp) wakeUp();
-}
-
-void Visualizer::placeAt(const std::string& where) { if (!fS.on) fS.dock = known(kDocks, where, "bottom"); }
-
 void Visualizer::setMode(const std::string& m) {
   if (fS.mode == m) return;
   set([&](VizState& s) { s.mode = m; });
@@ -163,7 +150,7 @@ std::string Visualizer::save() const {
   using frame::Json;
   Json o = Json::object();
   o.set("mode", Json(fS.mode)).set("map", Json(fS.map)).set("speed", Json(fS.speed)).set("range", Json((double)fS.range)).set("tilt", Json((double)fS.tilt));
-  o.set("hold", Json(fS.hold)).set("h", Json((double)fS.h)).set("w", Json((double)fS.w)).set("fw", Json((double)fS.fw)).set("fh", Json((double)fS.fh));
+  o.set("hold", Json(fS.hold)).set("fw", Json((double)fS.fw)).set("fh", Json((double)fS.fh));
   return o.dump();
 }
 
@@ -182,22 +169,16 @@ void Visualizer::restore(const std::string& text) {
   fS.range = r == 60 ? 60 : r == 120 ? 120 : 90;
   fS.tilt = t == 0 ? 0 : t == 3 ? 3 : 4.5f;
   if (auto* j = o.find("hold")) fS.hold = j->boolean(true);
-  fS.h = size("h", 190, 80, 520);
-  fS.w = size("w", 300, 180, 800);
   fS.fw = size("fw", 560, 260, 4000);
   fS.fh = size("fh", 300, 140, 3000);
 }
 
 std::vector<MenuItem> Visualizer::menu() {
   std::vector<MenuItem> o{title("Panels")};
-  if (mapItem) o.push_back(mapItem());
-  MenuItem v = choice("Visualizer", fS.on, [this] { show(!fS.on); });
+  MenuItem v = choice("Visualizer window", fS.on, [this] { show(!fS.on); });
   v.sub = "spectrogram, spectrum, waveform, levels";
   o.push_back(std::move(v));
   if (panelItems) panelItems(o);
-  o.push_back(line());
-  o.push_back(title("Visualizer sits"));
-  for (auto& [k, l] : kDocks) o.push_back(choice(l, fS.on && fS.dock == k, [this, k = std::string(k)] { setDock(k); }));
   if (!fS.on) return o;
   o.push_back(line());
   o.push_back(title("Visualizer pictures"));
@@ -233,9 +214,7 @@ void Visualizer::place() {
   ana.onVisual = [this](const song::LiveSpectrum& s, double t) { take(s, t); };
   auto p = std::make_unique<VizPanel>(*this);
   fPanel = p.get();
-  View* to = fS.dock == "top" ? ana.top : fS.dock == "left" ? ana.left : fS.dock == "right" ? ana.right : fS.dock == "bottom" ? ana.bottom : nullptr;
-  if (to) to->addChild(std::move(p));
-  else w->openLayer(std::move(p), {200, 140}, false, false);
+  w->openLayer(std::move(p), {200, 140}, false, false);
 }
 
 // ============================================================================================ the sound
@@ -289,17 +268,14 @@ void Visualizer::step(double t) {
 
 VizPanel::VizPanel(Visualizer& v) : fV(v) {
   const VizState& s = v.fS;
-  const bool side = s.dock == "left" || s.dock == "right";
   clips = true;
   winId = "Visualizer";
-  if (floating()) { width(s.fw); height(s.fh); }
-  else if (side) { width(s.w); grow(); }
-  else height(s.h);
+  width(s.fw);
+  height(s.fh);
   shrink(0);
   fHead = add<View>();
   fHead->row().alignItems(1).gap(6).padding(4, 8);
   fHead->height(kHead);
-  if (!side && !floating()) fHead->add<Label>("Visualizer")->shrink(0);
   auto* g = fHead->add<WebGroup>(true);
   g->shrink(0);
   for (auto& m : modes()) {
@@ -314,31 +290,13 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
   }
   names();
   fHead->add<View>()->grow();
-  static const std::map<std::string, std::string> at = {{"top", "Top"}, {"bottom", "Bottom"}, {"left", "Left"}, {"right", "Right"}, {"float", "Window"}};
-  auto* where = fHead->add<Button>(at.at(s.dock) + " \u25be");
-  where->height(22);
-  where->shrink(0);
-  where->tip = "Where the visualizer sits";
-  where->onClick = [this, where] {
-    std::vector<MenuItem> o;
-    for (auto& [k, l] : at) o.push_back(choice(l, fV.fS.dock == k, [this, k = k] { fV.setDock(k); }));
-    const SkRect r = where->winRect();
-    openMenu(*window(), std::move(o), {r.left(), r.bottom() + 3});
-  };
-  if (floating()) {
-    addWinTab(this, fHead, "Visualizer", [this] { fV.show(false); }, [this] { return fV.menu(); });
-    return;
-  }
-  auto* x = fHead->add<Button>("\u2715", [this] { fV.show(false); });
-  x->height(22);
-  x->shrink(0);
-  x->tip = "Hide the visualizer";
+  addWinTab(this, fHead, "Visualizer", [this] { fV.show(false); }, [this] { return fV.menu(); });
 }
 VizPanel::~VizPanel() { if (!fGone && fV.fPanel == this) fV.fPanel = nullptr; }
 
 void VizPanel::names() {  // icons alone where the names would push the cross out
   const VizState& s = fV.fS;
-  const bool with = s.dock == "top" || s.dock == "bottom" || (floating() && s.fw >= 640);
+  const bool with = s.fw >= 640;
   for (auto* b : fModes) {
     b->showText = with;
     b->width(with ? 32 + 6.3f * (float)b->label()->text().size() : 26.f);
@@ -363,17 +321,11 @@ std::vector<std::pair<std::string, SkRect>> VizPanel::layout() const {
 
 SkRect VizPanel::sizer() const {
   const SkRect b = bounds();
-  const std::string& d = fV.fS.dock;
-  if (d == "float") return SkRect::MakeLTRB(b.right() - 14, b.bottom() - 14, b.right(), b.bottom());
-  if (d == "bottom") return SkRect::MakeLTRB(0, 0, b.right(), 5);
-  if (d == "top") return SkRect::MakeLTRB(0, b.bottom() - 5, b.right(), b.bottom());
-  if (d == "left") return SkRect::MakeLTRB(b.right() - 5, 0, b.right(), b.bottom());
-  return SkRect::MakeLTRB(0, 0, 5, b.bottom());
+  return SkRect::MakeLTRB(b.right() - 14, b.bottom() - 14, b.right(), b.bottom());
 }
 Cursor VizPanel::cursorAt(SkPoint p, uint32_t mods) const {
   if (!fSizing && !sizer().contains(p.x(), p.y())) return View::cursorAt(p, mods);
-  const std::string& d = fV.fS.dock;
-  return d == "left" || d == "right" ? Cursor::SizeH : Cursor::SizeV;
+  return Cursor::SizeV;
 }
 
 bool VizPanel::pointer(const PointerEvent& e, SkPoint p) {
@@ -381,7 +333,7 @@ bool VizPanel::pointer(const PointerEvent& e, SkPoint p) {
   const SkPoint at{r.left() + p.x(), r.top() + p.y()};
   if (e.kind == PointerEvent::Down && e.button == 1) { openMenu(*window(), fV.menu(), at); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
-    if (!sizer().contains(p.x(), p.y())) return !floating();  // the window is moved by its background
+    if (!sizer().contains(p.x(), p.y())) return false;  // the window is moved by its background
     fSizing = true;
     fGrab = at;
     fFrom = {r.width(), r.height()};
@@ -391,9 +343,11 @@ bool VizPanel::pointer(const PointerEvent& e, SkPoint p) {
   VizState& s = fV.fS;
   if (e.kind == PointerEvent::Move) {
     const float dx = at.x() - fGrab.x(), dy = at.y() - fGrab.y();
-    if (s.dock == "float") { s.fw = std::clamp(fFrom.width() + dx, 260.f, 4000.f); s.fh = std::clamp(fFrom.height() + dy, 140.f, 3000.f); width(s.fw); height(s.fh); names(); }
-    else if (s.dock == "bottom" || s.dock == "top") { s.h = std::clamp(fFrom.height() + (s.dock == "top" ? dy : -dy), 80.f, 520.f); height(s.h); }
-    else { s.w = std::clamp(fFrom.width() + (s.dock == "left" ? dx : -dx), 180.f, 800.f); width(s.w); }
+    s.fw = std::clamp(fFrom.width() + dx, 260.f, 4000.f);
+    s.fh = std::clamp(fFrom.height() + dy, 140.f, 3000.f);
+    width(s.fw);
+    height(s.fh);
+    names();
     relayout();
     invalidate();
   } else if (e.kind == PointerEvent::Up) {
@@ -405,7 +359,7 @@ bool VizPanel::pointer(const PointerEvent& e, SkPoint p) {
 
 void VizPanel::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  const float rad = floating() ? winCorner(12) : 0;
+  const float rad = winCorner(12);
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(winBody(0xff14151b)));
   const SkRect bd = body();
   if (c->quickReject(bd)) return;
@@ -430,12 +384,6 @@ void VizPanel::paint(SkCanvas* c, const Ctx& x) {
 
 void VizPanel::paintOver(SkCanvas* c, const Ctx&) {
   const SkRect b = bounds();
-  const std::string& d = fV.fS.dock;
-  if (d != "float") {
-    c->drawRect(d == "bottom" ? SkRect::MakeXYWH(0, 0, b.width(), 1) : d == "top" ? SkRect::MakeXYWH(0, b.bottom() - 1, b.width(), 1)
-                : d == "left" ? SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()) : SkRect::MakeXYWH(0, 0, 1, b.height()), fillP(white(.1f)));
-    return;
-  }
   SkPaint edge = lineP(winEdge(white(.12f)));
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), winCorner(12), winCorner(12)), edge);

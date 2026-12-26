@@ -161,7 +161,7 @@ void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
   ++phEpoch;
   syncLive();
-  if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) fOverview->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start);
+  if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) { for (ArrOverview* o : fOverviews) o->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start); }
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
@@ -3686,7 +3686,8 @@ bool ArrangeScreen::takesReference(SkPoint p) const {
     for (const View* q = v; q; q = q->parent()) if (q->hidden()) return false;
     return v->winRect().contains(p.x(), p.y());
   };
-  if (over(fMixer) || over(fMap)) return true;
+  if (over(fMixer)) return true;
+  for (const ArrMapPanel* m : fMaps) if (over(m)) return true;
   for (const View* v : {(const View*)fTimeline, (const View*)fHeaders})
     if (over(v)) return p.y() - v->winRect().top() >= masterTop() - fV.y0 + kAddH && p.y() - v->winRect().top() < masterTop() - fV.y0 + fV.masterH;
   return false;
@@ -3721,7 +3722,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   a.disabled = mapRendering;
   a.run = [this] { drawMapNow(); };
   v.push_back(a);
-  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fOverview->drop(); fOverview->invalidate(); fTimeline->invalidate(); }});
+  v.push_back({"Clear live loudness", [this] { master.clearHeard(); redrawOverviews(); fTimeline->invalidate(); }});
   v.push_back({"Reset height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
   v.push_back({"-"});
   head("Reference song");

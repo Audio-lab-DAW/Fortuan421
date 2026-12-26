@@ -281,7 +281,7 @@ void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
 }
 
 void ArrOverview::playheadTo(double beat) {
-  if (fS->mapPanel()) fS->mapPanel()->playheadMoved();
+  if (map) map->playheadMoved();
   if (fPlay.moved(this, xOf(beat), 0, bounds().width())) overlayMoved();
   if (!nextOn || !fS->fSong || hidden()) return;
   const int bar = fS->fSong->sigs.pos(std::max(0.0, beat)).bar;  // the words change once a bar
