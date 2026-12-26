@@ -24,6 +24,7 @@
 //   song's key (song_notes.h) that many notes apart, Direction around, above or below the one that is played.
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include "../dsp/al_dsp.h"
@@ -80,6 +81,7 @@ public:
     }
     void setText(const std::string& key, const std::string& v) override {
         if (key == "ftype") { ft_ = v == "highpass" ? dsp::Svf::HP : v == "bandpass" ? dsp::Svf::BP : dsp::Svf::LP; return; }
+        if (key == "usd") { set(key, std::atof(v.c_str())); return; }
         if (key != "wt") return;
         wt_ = v;
         pick();

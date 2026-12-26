@@ -877,8 +877,21 @@ Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned devic
 - The stack is drawn once per change; while notes play only the sounding line, the strips' hairline and the sight move, 30 times a second at most, none in the lightest look.
 - A recorded sound in place of a table: `sound::setOwnCasts` gives the picture its cycles, their places and curves by its song number (`CastShape`, keys `acn` / `bcn` ...), made from the song's record by `cast::shape` and set beside `setOwnTables` in `rest/inst_windows.cpp`. The playhead uses the engine's own `castPlace` (`native/dsp/cast_place.h`). Tests make one up in `tests/cast_sample.h`.
 - The matrix lives in the state as one number a link: `ms0..15` (source), `mt0..15` (target), `ma0..15` (amount). `DeviceState::read` makes them from the song's lists `ms` / `mt` / `ma`, `instValue` writes both, and the engine takes the numbers through `Instrument::setExtra`, so a dragged amount is sent live like a dial. A number wins over the list.
+- The matrix shows as a table (26 Dec 2026, `TableBox` in inst_pics6.cpp): sources above, targets at the side, two blocks beside each other. The sixteen links stay the storage: a cell is the first link with its source and target, an empty cell takes a free link (`linkAt`), an amount back at 0 frees it. `lists()` keeps by device id which panel shows the old list instead (not in the song). The six sources of a recorded sound have columns only while one is used.
 - Built-in tables 17 to 24 have the ids -1 to -8, because 16 and up are the song's own tables.
 - A preset first sets every setting back to its default (`DeviceState::apply`), so presets from before the echo and the reverb have them off.
+
+### Movement in Ballistic and Wavetable
+
+What came from the study of other synths on 25 Dec 2026 (picks V1 to V6, K2, F3). Everything is off in a new device, and old songs and presets sound bit for bit the same (346 presets compared).
+
+- Catalog entries: `tools/native-ui/ballistic_movement_catalog.py` (run it again after a change). Engine: `native/instruments/venom.cpp`, `wtab.cpp`; checks: `native/instruments/tests/movement_check.cpp`.
+- LFOs: five shapes more (`l1s` 8 to 12) with one Form dial (`l1d`), two tools with an amount each (`l1t` / `l1ta`, `l1u` / `l1ua`), all from `native/engine/core/lfo_shop.h`, which the modulators share. `l1h` Tone: 20 to 200 Hz (`l1q`), worked out for every sample. The picture runs the same code; the faint line is the wave before its tools.
+- Envelopes: `e1m` to `e4m` (0 once, 1 loop, 2 loop to nothing), `elp` when they start again (0 = after attack and decay, else a division).
+- Spread is matrix source 21: every unison voice has its own value from -1 to 1. While a link uses it, each voice (at most eight a note) has its own filter and movement ("stacks" in the engine); this is the dearest thing the synth can do. Targets 23 and 24 are the LFOs' speeds, 25 the filter's Colour.
+- Filter types 9 Phaser and 10 Crusher, per note. `fcl` Colour works on Comb, Formant, Phaser and Crusher.
+- Unison in steps of the key: `aks` / `akd`, `bks` / `bkd` in Ballistic, `ust` / `usd` in Wavetable (0 = off). The notes come from `native/engine/core/song_notes.h` through `songNotesInKey`.
+- Wavetable: `spos` and `scut` spread the unison voices over the table and round the cutoff; the rings in the picture are the voices.
 
 ### Casts
 

@@ -266,6 +266,17 @@ struct Os {
     double down(double a, double b) { return .5 * (da.tick(b) + db.tick(a)); }
     void fl() { ua.fl(); ub.fl(); da.fl(); db.fl(); }
 };
+// left and right of the 2x filter at once, for stacks (the same sums as Os, side by side)
+using D2 = double __attribute__((vector_size(16)));
+inline D2 two(double x) { return D2{x, x}; }
+inline D2 tick2(AP6& l, AP6& r, D2 v) {
+    for (int i = 0; i < 6; i++) { const D2 x{l.x[i], r.x[i]}, y{l.y[i], r.y[i]}, o = two(l.c[i]) * (v - y) + x; l.x[i] = v[0]; r.x[i] = v[1]; l.y[i] = o[0]; r.y[i] = o[1]; v = o; }
+    return v;
+}
+inline D2 soft2(D2 x) {   // Ballistic::soft
+    for (int c = 0; c < 2; c++) x[c] = std::max(-4.97, std::min(4.97, x[c]));
+    const D2 q = x * x; return x * (two(135135) + q * (two(17325) + q * (two(378) + q))) / (two(135135) + q * (two(62370) + q * (two(3150) + q * two(28))));
+}
 inline double UNC(double x) { const double a = std::fabs(x), y = a < .3333 ? a * .5326 : a < .6667 ? .1775 + (a - .3333) * 1.1823 : .5716 + (a - .6667) * 1.2852; return x < 0 ? -y : y; }
 const double SYN[12] = {.25, .5, 1, 2, 4, 8, .667, 1.333, 2.667, 1.5, 3, 6};
 const double VOWF[5][2] = {{700, 1100}, {500, 1800}, {300, 2300}, {450, 800}, {320, 900}};
@@ -1066,7 +1077,19 @@ private:
             if (v.stack) { v.loud += (std::sqrt((double)v.un) - v.loud) * gC_; xl *= v.loud; xr *= v.loud; }
             yl = aL * (1 - fa_) + bL * (1 - fb_) + sub * (1 - fs_) + nz * (1 - fn_); yr = aR * (1 - fa_) + bR * (1 - fb_) + sub * (1 - fs_) + nz * (1 - fn_);
             double* s = v.s; const double d = v.drv;
-            if (ft_ == 0) {
+            if (ft_ == 0 && v.stack) {
+                Os &p = v.os[0], &q = v.os[1]; const D2 x{xl, xr}, in[2] = {tick2(p.ua, q.ua, x), tick2(p.ub, q.ub, x)}; D2 z[4], y[2];
+                for (int i = 0; i < 4; i++) z[i] = D2{s[i], s[i + 4]};
+                const D2 G = two(v.H), g1 = two(1 / (1 + v.H)), k4 = two(v.k4), kg = two(1 / (1 + v.k4 * v.H4)), dr = two(d);
+                for (int o = 0; o < 2; o++) {
+                    D2 e = soft2((in[o] * dr - k4 * ((((G * z[0] + z[1]) * G + z[2]) * G + z[3]) * g1)) * kg);
+                    for (D2& t : z) { const D2 vv = (e - t) * G; e = vv + t; t = e + vv; }
+                    y[o] = e;
+                }
+                for (int i = 0; i < 4; i++) { s[i] = z[i][0]; s[i + 4] = z[i][1]; }
+                const D2 a = tick2(p.da, q.da, y[1]), b = tick2(p.db, q.db, y[0]); const double k = .5 * (1 + v.k4 * .25);
+                xl = (a[0] + b[0]) * k; xr = (a[1] + b[1]) * k;
+            } else if (ft_ == 0) {
                 for (int c = 0; c < 2; c++) {
                     Os& q = v.os[c]; q.up(c ? xr : xl);
                     const double ya = lad(s + c * 4, q.o0, v.H, v.H4, v.k4, d, v.stack), yb = lad(s + c * 4, q.o1, v.H, v.H4, v.k4, d, v.stack), y = q.down(ya, yb) * (1 + v.k4 * .25);

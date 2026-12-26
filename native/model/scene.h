@@ -132,6 +132,8 @@ inline bool songNotesFx(std::string_view t) {
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // the unison of the wavetable synths in steps of the key
+        "venom", "wtab",
     };
     for (auto k : T) if (t == k) return true;
     return false;
@@ -883,7 +885,7 @@ private:
     Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());
         if (preset == "grid") return gridInst(I);
-        if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
+        if (preset == "wtab" || preset == "venom") return wtuInst(songNotes(I), preset);
         if (preset == "vxsyn") return singInst(I);
         if (preset == "fila" || preset == "rmat" || preset == "latt") return bodyKey(I, preset, false);
         if (songNotesFx(preset)) return songNotes(I);

@@ -66,6 +66,27 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "x2") return bands(s) < 3;
     return false;
   }
+  if (type == "venom" || type == "wtab") {  // unison in steps of the key, tools without a tool, a rate that waits for its switch
+    const bool v = type == "venom", steps = v ? value(s, "aks", 0) >= .5 || value(s, "bks", 0) >= .5 : value(s, "ust", 0) >= .5 && value(s, "uni", 1) >= 1.5;
+    if (!steps && (key == "src" || key == "root" || key == "scale" || key == "srcT")) return true;
+    auto pick = [&](const std::string& k) { return std::atoi(text(s, k.c_str(), "0").c_str()); };
+    if (!v) {
+      if (key == "spos" || key == "scut" || key == "ust") return value(s, "uni", 1) < 1.5;
+      if (key == "usd") return !steps;
+    } else {
+      if (key == "aks" || key == "bks") return value(s, key == "aks" ? "aun" : "bun", 1) < 1.5;
+      if (key == "akd" || key == "bkd") return value(s, key == "akd" ? "aks" : "bks", 0) < .5 || value(s, key == "akd" ? "aun" : "bun", 1) < 1.5;
+      if (key == "elp") return !pick("e1m") && !pick("e2m") && !pick("e3m") && !pick("e4m");
+      if (key == "fcl") { const int f = pick("ft"); return f != 5 && f != 6 && f != 9 && f != 10; }
+      if (key.size() > 2 && key[0] == 'l' && (key[1] == '1' || key[1] == '2')) {
+        const std::string n = key.substr(0, 2), k = key.substr(2);
+        if (k == "ta" || k == "ua") return pick(n + k[0]) == 0;
+        if (k == "d") return pick(n + "s") < 8;
+        if (k == "q") return !ticked(s, (n + "h").c_str());
+        if (k == "r" || k == "i" || k == "y") { if (ticked(s, (n + "h").c_str())) return true; }
+      }
+    }
+  }
   if (fm::scene::songNotesFx(type)) {  // where its notes come from: only what belongs to it counts
     const std::string src = text(s, "src", "song");
     if (key == "root" || key == "scale") return src != "scale";
