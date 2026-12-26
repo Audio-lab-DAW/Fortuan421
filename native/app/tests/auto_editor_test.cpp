@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
     shot("2-open");
     const double part = (X(E->r1) - X(E->r0)) / A->timelineWidth();
     check(close(part, 0.84, 0.01), "the range takes the width (" + num(part) + ")");
-    check(A->laneHeight(pad, li) > h0 * 1.5 && A->laneSlot(pad, li) > A->laneHeight(pad, li) + 150, "the lane has grown and there is room for the controls under it");
+    check(A->laneHeight(pad, li) > h0 * 1.5 && E->box()->winRect().top() >= A->timeline()->winRect().top() + A->laneTop(pad, li) - A->view().y0 + A->laneHeight(pad, li) + ui::BendBand::kH && E->box()->winRect().height() > 100, "the lane has grown and the box with the controls stands under it");
     const SkRect t = A->timeline()->winRect(), e = E->winRect();
     check(e.top() >= t.top() - 1 && e.bottom() <= t.bottom() + 1 && close(e.width(), t.width(), 1.5), "all of it is in view");
     check(close(E->winRect().top() + ui::AutoEditor::kStrip, t.top() + A->laneTop(pad, li) - A->view().y0, 1.01), "the controls sit on the lane");
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
     E->apply();
     check(close(S->pauto.at(pv)[1].b, 4, 0.01), "and earlier (" + num(S->pauto.at(pv)[1].b) + ")");
     shut(true);
-    check(close(S->pauto.at(pv)[1].b, 4, 0.01) && S->undoLabel() == "Automation editor", "Done keeps it");
+    check(close(S->pauto.at(pv)[1].b, 4, 0.01) && S->undoLabel() == "Automation editor", "Apply keeps it");
     A->undo();
     check(close(S->pauto.at(pv)[1].b, 8, 0.01), "all of it is one undo step");
   }
@@ -408,18 +408,18 @@ int main(int argc, char** argv) {
       if (ti && lv) {
         for (ui::AutoTile* t : {ti, lv}) {
           const SkRect w = t->winRect();
-          down(w.left() + 12, w.top() + 40);
-          for (int i = 1; i <= 40; ++i) move(w.left() + 12 + i, w.top() + 40);
-          up(w.left() + 52, w.top() + 40);
+          down(w.left() + 12, w.top() + 65);
+          for (int i = 1; i <= 40; ++i) move(w.left() + 12 + i, w.top() + 65);
+          up(w.left() + 52, w.top() + 65);
         }
         check(E->ramp < -0.02 && E->offset > 0.02, "Tilt's dial is the other way round: to the right it goes down at the end (" + num(E->ramp) + "), Level goes up (" + num(E->offset) + ")");
         shot("tile-looks");
         const double r0 = E->ramp, o0 = E->offset;
         for (ui::AutoTile* t : {ti, lv}) {
           const SkRect w = t->winRect();
-          down(w.left() + 12, w.top() + 40);
-          for (int i = 1; i <= 30; ++i) move(w.left() + 12, w.top() + 40 + i);
-          up(w.left() + 12, w.top() + 70);
+          down(w.left() + 12, w.top() + 65);
+          for (int i = 1; i <= 30; ++i) move(w.left() + 12, w.top() + 65 + i);
+          up(w.left() + 12, w.top() + 95);
         }
         check(E->ramp > r0 + 0.02 && E->offset < o0 - 0.02, "a dial is turned by going up or down as well: " + num(E->ramp) + ", " + num(E->offset));
         for (ui::AutoTile* t : {ti, lv}) {
@@ -595,8 +595,11 @@ int main(int argc, char** argv) {
       app.draw(surf->getCanvas(), W, H, 1, now, true);
       settle(0.6);
       const SkRect t = A->timeline()->winRect(), e = E->winRect();
-      const bool one = close(E->tile("Size")->winRect().top() - (ui::AutoTile::kH - ui::AutoTile::kLow), E->tile("Cycles")->winRect().top(), 0.6);  // Size stands under its group's name
-      check(one == (w > 1700) && close(e.width(), t.width(), 1.5) && (e.bottom() <= t.bottom() + 1 || h < 800) && E->tile("Simplify")->winRect().right() <= e.right() && E->reverseButton()->winRect().right() <= e.right(),
+      const SkRect b = E->box()->winRect(), rs = E->resetButton()->winRect(), ap = E->applyButton()->winRect();
+      const bool one = close(E->tile("Size")->winRect().top(), E->tile("Cycles")->winRect().top(), 0.6);
+      bool in = true;
+      for (const char* k : {"Slide", "Timing", "Size", "Level", "Tilt", "Simplify", "Cycles", "Peak", "Speed", "Between"}) in = in && b.contains(E->tile(k)->winRect());
+      check(!one && in && b.contains(E->reverseButton()->winRect()) && b.contains(rs) && b.contains(ap) && close(b.right() - ap.right(), 12, 1) && b.bottom() - ap.bottom() < 16 && (ap.top() > rs.bottom() || ap.left() > rs.right()) && !SkRect::Intersects(rs, E->tile("Between")->winRect()) && !SkRect::Intersects(rs, E->tile("Simplify")->winRect()) && b.width() < 780 && b.bottom() <= t.bottom() + 1,
             std::to_string(w) + " wide: " + (one ? "one row" : "two rows") + "  (" + num(e.top()) + " to " + num(e.bottom()) + " of " + num(t.top()) + " to " + num(t.bottom()) + ")");
       shot("size-" + std::to_string(w));
     }

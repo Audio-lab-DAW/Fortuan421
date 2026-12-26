@@ -12,12 +12,12 @@
 namespace fn::ui {
 
 AutoTile::AutoTile(std::string name, std::string t, Way way, double* value) : fName(std::move(name)), fWay(std::move(way)), fV(value) {
-  width(kW).height(kH);
+  width(kW).height(kPic + kFoot);
   shrink(0);
   tip = std::move(t);
 }
 AutoTile::AutoTile(std::string name, std::string t, std::function<bool()> on, std::function<void()> click) : fName(std::move(name)), fOn(std::move(on)), fClick(std::move(click)) {
-  width(kSmall).height(kH);
+  width(kSmall).height(kPic + kFoot);
   shrink(0);
   tip = std::move(t);
 }
@@ -53,16 +53,16 @@ void AutoTile::refresh() { fDrawn = false; invalidate(); }
 SkRect AutoTile::control() const {
   const float w = bounds().width();
   switch (shown()) {
-    case Handle: return SkRect::MakeLTRB(0, 29 - fUp, w, 43 - fUp);
-    case Turn: return SkRect::MakeLTRB(0, 35 - fUp, 24, 59 - fUp);
-    default: return SkRect::MakeLTRB(0, 34 - fUp, w, 60 - fUp - (fUp > 0 ? 1 : 0));
+    case Handle: return SkRect::MakeLTRB(0, fPic + 3, w, fPic + 17);
+    case Turn: return SkRect::MakeLTRB(0, fPic + 9, 24, fPic + 33);
+    default: return SkRect::MakeLTRB(0, fPic + 8, w, fPic + 34);
   }
 }
 SkRect AutoTile::number() const {
   const float w = bounds().width();
   switch (shown()) {
-    case Handle: return SkRect::MakeLTRB(w - 40, 46 - fUp, w, bounds().height());
-    case Turn: return SkRect::MakeLTRB(28, 48 - fUp, w, bounds().height());
+    case Handle: return SkRect::MakeLTRB(w - 40, fPic + 20, w, bounds().height());
+    case Turn: return SkRect::MakeLTRB(28, fPic + 22, w, bounds().height());
     default: return SkRect::MakeLTRB(w * 0.55f, control().top(), w, control().bottom());
   }
 }
@@ -248,7 +248,7 @@ void AutoTile::paint(SkCanvas* c, const Ctx& x) {
   const std::string v = fClick ? "" : rest && !tells ? "off" : say ? say(*fV) : "";
   auto fitted = [&](const std::string& s, float room, float size) { while (size > 8 && textW(x, s, size) > room) size -= 0.5f; return size; };
   if (fClick) {  // a button: a raised face with its name, lit while it is on
-    const SkRect b = SkRect::MakeLTRB(0, w.bottom() + 6, W, bounds().height() - 2);
+    const SkRect b = SkRect::MakeLTRB(0, fPic + 8, W, fPic + 34);
     const SkColor body = fHeld ? mix(face0, SK_ColorBLACK, 0.85f) : rest ? face : mix(th.accentFill, face0, 0.6f);
     c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(body));
     SkPaint e = lineP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.09f));
@@ -276,7 +276,7 @@ void AutoTile::paint(SkCanvas* c, const Ctx& x) {
       SkPaint e = lineP(withAlpha(SK_ColorBLACK, 0.45f));
       e.setAntiAlias(true);
       c->drawCircle(hx, y, hot ? 6.5f : 6, e);
-      const float ty = fUp > 0 ? 58 - fUp - 1 : 58, vw = textW(x, v, 9.5f), room = W - vw - 4, size = fitted(fName, room, 10.5f);
+      const float ty = fPic + 32, vw = textW(x, v, 9.5f), room = W - vw - 4, size = fitted(fName, room, 10.5f);
       if (textW(x, fName, size) <= room) textAt(c, x, fName, 0, ty, size, rest ? th.lab : th.ink);
       textAt(c, x, v, W - vw, ty, 9.5f, rest ? th.mut : on);
       break;
@@ -296,8 +296,8 @@ void AutoTile::paint(SkCanvas* c, const Ctx& x) {
       const float a = av * 3.14159265f / 180;
       c->drawLine(cx + std::cos(a) * 3.6f * s, cy + std::sin(a) * 3.6f * s, cx + std::cos(a) * 8.2f * s, cy + std::sin(a) * 8.2f * s, hand);
       const float tx = k.right() + 5, room = W - tx, size = fitted(fName, room, 10.5f);
-      textAt(c, x, fName, tx, 45 - fUp, size, rest ? th.lab : th.ink);
-      textAt(c, x, v, tx, 58 - fUp - (fUp > 0 ? 0.5f : 0), fitted(v, room, 9.5f), rest ? th.mut : on);
+      textAt(c, x, fName, tx, fPic + 19, size, rest ? th.lab : th.ink);
+      textAt(c, x, v, tx, fPic + 32, fitted(v, room, 9.5f), rest ? th.mut : on);
       break;
     }
     default: {  // a bar that fills, the name and the value inside
