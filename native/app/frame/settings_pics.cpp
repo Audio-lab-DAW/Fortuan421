@@ -544,6 +544,7 @@ const std::map<std::string, Entry>& table() {
       {"arrange.tempoLane", {"Tempo lane", [](const P& p) { p.poly({{-16, 0}, {-4, 0}, {4, -7}, {16, -7}}, p.unit, 1.6f); p.dot(-4, 0, 2.2f, p.unit); p.dot(4, -7, 2.2f, p.unit); p.box(-16, 5, 32, 4, p.dim(p.trk, 0.6f), 1.5f); }}},
       {"arrange.sections", {"Sections and markers", [](const P& p) { p.box(-17, -8, 10, 6, p.acc, 1.5f); p.box(-6, -8, 13, 6, p.org, 1.5f); p.box(8, -8, 9, 6, p.ok, 1.5f); p.box(-17, 1, 34, 3.4f, p.dim(p.lo, 0.7f), 1); p.box(-17, 6, 34, 3.4f, p.dim(p.lo, 0.7f), 1); }}},
       {"browser.listen", {"Play clicked samples", [](const P& p) { p.wave(-17, 3, 0, 6, 3, p.trk, 1.6f); p.poly({{8, -6}, {17, 0}, {8, 6}}, p.ok, 1, true); }}},
+      {"samples.soundSearch", {"Search samples by sound", [](const P& p) { p.wave(-17, 0, 0, 6, 3, p.trk, 1.6f); p.ring(9, -2, 5.5f, p.hi, 1.7f); p.line(13, 2, 17, 7, p.hi, 2); }}},
       {"midi.mpe", {"MPE input", [](const P& p) { for (int i = 0; i < 3; ++i) { const float x = -11 + i * 11.f, y = i == 1 ? -4.f : i ? 3.f : 5.f; p.line(x, 11, x, y, p.lo, 1.4f); p.dot(x, y, 3.2f, i == 1 ? p.acc : p.hi); } p.arc(0, -4, 8, -150, 120, p.acc, 1.4f); }}},
       {"midi.pressure", {"Pressure", [](const P& p) { p.box(-13, 4, 26, 6, p.face, 2); p.arrow(0, -11, 0, 1, p.acc, 3.2f); }}},
       {"view.midiio", {"MIDI lights", [](const P& p) { p.line(-12, -5, 2, -5, p.hi, 1.8f); p.line(-12, 5, 2, 5, p.lo, 1.8f); p.dot(10, -5, 3.4f, p.ok); p.dot(10, 5, 3.4f, p.dim(p.lo, 0.6f)); }}},

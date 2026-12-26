@@ -6,18 +6,22 @@
 //     engine's port of the page's maths, used directly).
 //   - Find similar = z-scored, weighted fingerprint distance over the user's own library.
 //   - Fits this song = the sample's key against the song's key, its tempo within 3 % (or half / double).
+//   - Typed search by sound: a second pass of the same thread asks a SoundListener (sound_model.h) what each sample sounds
+//     like; soundMatches() ranks by it. The library itself knows no model. SoundSearch (sound_search.h) ties it together.
 //   - The index (folders, tags, colours, favourites, the listening results) is samples.json in the app's settings folder.
 #pragma once
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "frame/json.h"
+#include "samples/sound_math.h"
 
 namespace fn::smp {
 
@@ -60,6 +64,24 @@ struct Sample {
   void put(uint32_t c, bool on);
   bool fav = false;
   Info a;
+  std::shared_ptr<const SoundVec> snd;  // what it sounds like to the listening model; null = not heard yet
+};
+
+// a sample that a typed search found
+struct SoundMatch {
+  Sample s;
+  bool bySound = false;             // found by its sound, not by its name
+  double score = 0;                 // how much it sounds like the words (0 for one that was not heard yet)
+};
+
+// hears what a sample sounds like (sound_model.h; tests have their own). Called on the listening thread.
+class SoundListener {
+ public:
+  enum class Heard { Yes, Unreadable, Later, Broken };  // Later = stopped half-way; Broken = give up on all of them
+  virtual ~SoundListener() = default;
+  // stop() is asked between two pieces of a file: true = the transport plays or the app closes
+  virtual Heard hear(const std::string& path, const std::function<bool()>& stop, SoundVec& out) = 0;
+  virtual void rest() {}            // nothing is left to hear: what it holds in memory can go
 };
 
 // ---- the song as Fits this song needs it
@@ -105,6 +127,7 @@ class Library {
   std::vector<Sample> all() const;
   int todo() const;                       // not listened to yet
   uint64_t version() const { return fVersion.load(); }  // grows with every change (views compare it)
+  uint64_t soundVersion() const { return fSoundVersion.load(); }  // how many of those only said that more samples were heard
 
   // the user's marks
   void setFav(const std::string& path, bool on);
@@ -119,6 +142,19 @@ class Library {
   // Find similar: the closest samples to `path` by z-scored fingerprint distance (score 0..1, best first)
   std::vector<std::pair<Sample, double>> similar(const std::string& path, size_t n = 40, bool sameKind = false) const;
   std::vector<std::pair<Sample, double>> similarTo(const Info& a, size_t n = 40) const;  // to a sound that is not in the library
+
+  // Typed search by sound: every sample that passes q's filters and sounds like `ask`, the closest first. They end `cut`
+  // under the best one and at `most`. Samples whose name already matches q.text are left out.
+  std::vector<SoundMatch> soundMatches(const Query& q, const SoundAsk& ask, double cut = kSoundCut, size_t most = kSoundMost) const;
+  // What samples sound like. The listener is asked by the idle thread once every sample has its fingerprint; null = none.
+  // The vectors are in samples.sound next to samples.json, written every few hundred samples and when the pass ends.
+  void setSoundListener(std::shared_ptr<SoundListener> l, const std::string& model);  // reads the side file of that model
+  struct SoundCount { int done = 0, total = 0; };  // samples that can be read
+  SoundCount soundCount() const;
+  int soundTodo() const { const SoundCount c = soundCount(); return c.total - c.done; }
+  int hearNow(int max = 1 << 30);         // synchronously (tests); returns how many
+  std::string soundPath() const;          // "" = not saved
+  void touch() { changed(); }             // something a view shows about the samples changed elsewhere
 
   // listening: synchronously (tests, a command) or on the idle thread
   int listenNow(int max = 1 << 30);       // returns how many were listened to
@@ -138,14 +174,17 @@ class Library {
  private:
   int scanFolder(const std::string& dir, std::vector<Sample>& into) const;
   bool listenOne();
+  SoundListener::Heard hearOne();         // Later also when there is nothing to do
+  bool saveSounds();
   std::vector<std::pair<Sample, double>> closest(const Sample& to, size_t n, bool sameKind) const;  // fM is held
   void changed() { fVersion.fetch_add(1); }
+  void moreHeard() { fSoundVersion.fetch_add(1); changed(); }
   void idleLoop();
   std::string fPath;
   mutable std::mutex fM;
   std::vector<std::string> fFolders;
   std::vector<Sample> fS;
-  std::atomic<uint64_t> fVersion{1};
+  std::atomic<uint64_t> fVersion{1}, fSoundVersion{0};
   // idle listener
   std::thread fThread;
   std::condition_variable fCv;
@@ -153,6 +192,9 @@ class Library {
   std::atomic<uint64_t> fWaits{0};
   std::function<bool()> fBusy;
   bool fDirtySave = false;
+  // sounds
+  std::shared_ptr<SoundListener> fSound;
+  std::string fSoundModel;                // whose vectors fS holds; "" = the side file was not read yet
 };
 
 }  // namespace fn::smp

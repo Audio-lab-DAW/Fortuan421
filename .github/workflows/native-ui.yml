@@ -390,6 +390,10 @@ jobs:
           build/fortuan_native_similar_test --out nui-out/similar | tee similar.txt
           { echo "### Linux similar sounds"; echo; echo '```'; grep -v '^ok' similar.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q "prints are old" similar.txt && echo "::warning title=similar/prints.json is old::make it again: fortuan_native_similar_test --out DIR --prints native/app/similar/prints.json" || true
+      - name: Typed search by sound (mel levels, word pieces, side file, ranking, the search with a stand-in model)
+        run: |
+          build/fortuan_native_sound_search_test --out nui-out/sound-search | tee sound-search.txt
+          { echo "### Linux typed search by sound"; echo; echo '```'; grep -v '^ok' sound-search.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
           set -o pipefail
@@ -515,6 +519,7 @@ jobs:
           build/Release/fortuan_native_live_mix_test.exe --out nui-out/live-mix || bad="$bad live-mix"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
+          build/Release/fortuan_native_sound_search_test.exe --out nui-out/sound-search || bad="$bad sound-search"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           build/Release/fortuan_native_autoed_test.exe --out nui-out/autoed || bad="$bad autoed"
