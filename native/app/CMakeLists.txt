@@ -351,7 +351,7 @@ target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/cas
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # task NGP7: OSC over UDP
 endif()  # task NGP7: the last parity commands
-target_sources(fn_core PRIVATE lessons/lessons.cpp)  # task NGP4: Lessons
+target_sources(fn_core PRIVATE lessons/lessons.cpp lessons/guide.cpp lessons/hand.cpp lessons/places.cpp lessons/first_steps.cpp lessons/more_steps.cpp lessons/help_menu.cpp)  # Tutorials and the ? menu
 target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp tips/tips_window.cpp)  # Tips: every function on the real thing
 target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
@@ -799,7 +799,10 @@ if(NOT EMSCRIPTEN)
   add_test(NAME overview COMMAND fortuan_native_overview_test --out ${CMAKE_BINARY_DIR}/overview-out)
   add_test(NAME master COMMAND fortuan_native_master_test --out ${CMAKE_BINARY_DIR}/master-out)
   add_test(NAME tips COMMAND fortuan_native_tips_test --out ${CMAKE_BINARY_DIR}/tips-out)
-  add_test(NAME lessons COMMAND fortuan_native_lessons_test --out ${CMAKE_BINARY_DIR}/lessons-out)
+  foreach(PART words,course,mouse look alone0,alone1 alone2,alone3 alone4,alone5)
+    string(REPLACE "," "-" PART_NAME ${PART})
+    add_test(NAME lessons-${PART_NAME} COMMAND fortuan_native_lessons_test --only ${PART} --out ${CMAKE_BINARY_DIR}/lessons-out-${PART_NAME})
+  endforeach()
   add_test(NAME workshop COMMAND fortuan_native_workshop_test --out ${CMAKE_BINARY_DIR}/workshop-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)

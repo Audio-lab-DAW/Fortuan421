@@ -1,6 +1,6 @@
-// Fortuan Native: Tutorial mode, the ? button as in the old app. While it is on, a click changes nothing: every control
-// that has an explanation gets a dashed frame, and the one under the pointer is explained on a card with an arrow.
-// The words are the controls' own tooltips (View::helpAt); views that paint several controls answer for each of them.
+// Fortuan Native: Pointing (the ? menu, "Point at things"; F1). The app works as always, and a card at the pointer says what is
+// under it: its name and key, one line, and its value, which follows. Ilja's pick PT1, 26 Dec 2026 (before that Tutorial mode
+// froze the app). The words are the controls' own tooltips (View::helpAt); views that paint several controls answer for each.
 #include <algorithm>
 #include <cmath>
 
@@ -8,15 +8,13 @@
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "devices/dock.h"
-#include "include/effects/SkDashPathEffect.h"
 #include "mixer/mixer.h"
+#include "song/knobs.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
 
 namespace {
-
-constexpr SkColor kCyan = 0xff4cc9f0, kPale = 0xff8fe3ff;
 
 SkPaint line(SkColor c, float w) {
   SkPaint p;
@@ -26,8 +24,9 @@ SkPaint line(SkColor c, float w) {
   p.setColor(c);
   return p;
 }
+SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 
-// "Mute: silences the track" = a title and its text; a tooltip without one is all title
+// "Mute: silences the track" = a title and its text; a tooltip without one is all title. Of the text the first sentence
 void splitHelp(const std::string& t, std::string& title, std::string& body) {
   size_t cut = std::string::npos, skip = 0;
   for (const char* sep : {"|", ": ", ". ", " ("}) {
@@ -37,71 +36,74 @@ void splitHelp(const std::string& t, std::string& title, std::string& body) {
   title = t.substr(0, cut);
   body = cut == std::string::npos ? "" : t.substr(cut + skip);
   if (!body.empty() && body[0] >= 'a' && body[0] <= 'z') body[0] = char(body[0] - 32);
+  if (const size_t dot = body.find(". "); dot != std::string::npos && dot > 12) body.resize(dot + 1);
 }
 
-class HelpCard : public Box {
+// The card: one view without children, so that it follows the pointer without a layout of the window
+class HelpCard : public View {
  public:
-  HelpCard() : Box(Box::None) {
-    padding(11, 14).gap(4);
+  HelpCard() {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-    YGNodeStyleSetMaxWidth(node(), 340);
     outset = 2;
-    fTitle = add<Label>("", 3, Label::Custom, 600);
-    fTitle->colorFn = [](const Theme& th) { return th.flat ? th.ink : kPale; };
-    fTitle->lines(2);
-    fBody = add<Label>("", 2, Label::Custom);
-    fBody->colorFn = [](const Theme& th) { return th.flat ? th.lab : 0xffd6dae4; };
-    fBody->lines(7);
   }
-  void set(const std::string& text) {
-    std::string a, b;
-    splitHelp(text, a, b);
-    fTitle->setText(a);
-    fBody->setText(b);
-    fBody->setHidden(b.empty());
+  std::string title, cap, body, value;
+  bool set(const std::string& t, const std::string& k, const std::string& b, const std::string& v) {
+    if (t == title && k == cap && b == body && v == value) return false;
+    title = t; cap = k; body = b; value = v;
+    lay();
+    return true;
   }
-  void paint(SkCanvas* c, const Ctx&) override {
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(winBody(0xf50e1016));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), winCorner(13), winCorner(13)), p);
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), winCorner(13), winCorner(13)), line(winEdge(SkColorSetA(kCyan, 128)), 1));
-  }
+  SkSize size() const { return fSize; }
   bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return title; }
+  void themeChanged() override { fT.reset(); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (!fT) lay();
+    if (!fT) return;
+    const float r = winCorner(9);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), r, r), solid(x.th.tip | 0xff000000));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), r, r), line(x.th.tipEdge, 1));
+    float y = 9;
+    fT->paint(c, 12, y);
+    if (fK) {
+      const float kx = 12 + fT->getMaxIntrinsicWidth() + 9, kw = fK->getMaxIntrinsicWidth() + 10;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(kx, y, kw, 17), 4, 4), solid(withAlpha(x.th.tipInk, .14f)));
+      fK->paint(c, kx + 5, y + 1.5f);
+    }
+    y += fT->getHeight() + 3;
+    if (fB) { fB->paint(c, 12, y); y += fB->getHeight() + 3; }
+    if (fV) fV->paint(c, 12, y);
+  }
 
  private:
-  Label *fTitle, *fBody;
+  void lay() {
+    if (!window()) return;
+    const Theme& t = window()->theme();
+    auto text = [&](const std::string& s, float size, int weight, SkColor col, float w, int lines) {
+      TextStyle st;
+      st.size = size;
+      st.weight = weight;
+      st.color = col;
+      st.maxLines = lines;
+      return window()->text().layout(s, st, w);
+    };
+    fT = text(title, t.fs2, 600, t.tipInk, 250, 1);
+    fK = cap.empty() ? nullptr : text(cap, t.fs1, 500, t.tipInk, 120, 1);
+    fB = body.empty() ? nullptr : text(body, t.fs2, 400, withAlpha(t.tipInk, .82f), 270, 3);
+    fV = value.empty() ? nullptr : text(value, t.fs2, 600, t.tipInk, 270, 1);
+    float w = fT->getMaxIntrinsicWidth() + (fK ? fK->getMaxIntrinsicWidth() + 19 : 0), h = 18 + fT->getHeight();
+    if (fB) { w = std::max(w, std::min(270.f, fB->getMaxIntrinsicWidth())); h += fB->getHeight() + 3; }
+    if (fV) { w = std::max(w, fV->getMaxIntrinsicWidth()); h += fV->getHeight() + 3; }
+    fSize = {std::ceil(std::min(w, 380.f)) + 25, std::ceil(h)};
+  }
+  std::unique_ptr<skia::textlayout::Paragraph> fT, fK, fB, fV;
+  SkSize fSize{0, 0};
 };
 
-class HelpBar : public Box {
+// says at the top that it is on, and ends it
+class PointChip : public Button {
  public:
-  HelpBar(std::function<void()> tips, std::function<void()> learn, std::function<void()> done) : Box(Box::None) {
-    row().alignItems(1).gap(12);
-    padding(8, 12);
-    auto* t = add<Label>("Tutorial mode", 2, Label::Custom, 600);
-    t->colorFn = [](const Theme& th) { return th.flat ? th.ink : kPale; };
-    auto* s = add<Label>("Point at any button or area to see what it does. Nothing you click changes anything.", 2, Label::Custom);
-    s->colorFn = [](const Theme& th) { return th.flat ? th.lab : 0xffcfd6e6; };
-    t->shrink(0);
-    s->shrink(1);  // a narrow window: the text breaks over lines, the buttons stay whole
-    s->minWidth(0);
-    auto* q = add<Button>("Tips", std::move(tips));
-    q->tip = "";
-    q->shrink(0);
-    auto* l = add<Button>("Learn", std::move(learn));
-    l->tip = "";
-    l->shrink(0);
-    auto* d = add<Button>("Done", std::move(done));
-    d->setOn(true);
-    d->shrink(0);
-  }
-  void paint(SkCanvas* c, const Ctx&) override {
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(winBody(0xf50e1016));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), winCorner(12), winCorner(12)), p);
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), winCorner(12), winCorner(12)), line(winEdge(SkColorSetA(kCyan, 128)), 1));
-  }
+  explicit PointChip(std::function<void()> done) : Button("Pointing · Esc ends it", std::move(done)) { menuMark = false; glows = false; setOn(true); }
 };
 
 }  // namespace
@@ -109,132 +111,130 @@ class HelpBar : public Box {
 class TutorialLayer : public View {
  public:
   TutorialLayer(ArrangeScreen* s, std::shared_ptr<View*> cell) : fS(s), fCell(std::move(cell)) {
+    ownSize = wholeWindow = true;
+    movable = false;
+    onTop = true;
     dimsUnder = false;
     outset = 0;
     View* top = add<View>();
     top->row().justify(1);
     top->widthPct(100);
     top->padding(44, 0);
-    auto leave = [this](const char* cmd) { return [this, cmd] { auto run = fS->runCmd; window()->closeLayer(this); if (run) run(cmd); }; };
-    fBar = top->add<HelpBar>(leave("help.tips"), leave("help.lessons"),
-                             [this] { window()->closeLayer(this); });
-    fBar->shrink(1);
-    fBar->minWidth(0);
+    top->add<PointChip>([this] { window()->closeLayer(this); });
     fCard = add<HelpCard>();
     fCard->setHidden(true);
   }
-  ~TutorialLayer() override { *fCell = nullptr; }
+  ~TutorialLayer() override {
+    if (*fCell == this) *fCell = nullptr;
+    if (fWin) fWin->tipsOn = fTips;
+  }
+  void begin() {
+    fWin = window();
+    fTips = fWin->tipsOn;
+    fWin->tipsOn = false;  // the card says it
+    fWin->watchPointer(this);
+    pointerAt(fWin->pointerPos());
+    wakeAt(fWin->now());
+  }
   void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
-  std::string describe() const override { return "Tutorial mode"; }
-
-  bool pointer(const PointerEvent& e, SkPoint p) override {
-    if (e.kind == PointerEvent::Down) {
-      if (fS->helpButton() && fS->helpButton()->winRect().contains(p.x(), p.y())) window()->closeLayer(this);
-      return true;
-    }
-    if (e.kind == PointerEvent::Move) look(p);
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "Pointing"; }
+  void pointerAt(SkPoint p) override {
+    if (p == fAt) return;
+    fAt = p;
+    look();
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key != Key::Escape) return false;
+    window()->closeLayer(this);
     return true;
   }
-  bool scroll(const ScrollEvent&, SkPoint) override { return true; }
-  bool key(const KeyEvent& e) override {
-    if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
-    // keys that would change the song are swallowed; the app's own (F1, Cmd / Ctrl with a letter) still work
-    return !(e.mods & kPrimary) && e.key != Key::Unknown && e.key <= Key::Minus;
+  void wake(double now) override {  // a value that moves by itself, a window that opened
+    look();
+    wakeAt(now + .15);
   }
-  bool ownsSpace() const override { return true; }  // here everything explains itself and nothing acts, Play too
-  void wake(double) override { scan(); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (fArea.isEmpty()) return;
+    c->drawRRect(SkRRect::MakeRectXY(fArea.makeOutset(2, 2), ctlCorner(6), ctlCorner(6)), line(x.th.accent, 2));
+  }
 
-  // the explanation under a point of the window ("" = none) and the area it is about
-  std::string helpFor(SkPoint p, SkRect& area) {
-    View* v = window()->viewUnder(p, this);
-    if (v) {  // painted controls say what is under the pointer after a plain move
-      PointerEvent m;
-      m.x = p.x();
-      m.y = p.y();
-      for (View* q = v; q; q = q->parent()) if (q->enabled() && q->pointer(m, q->toLocal(p))) break;
-    }
+ private:
+  // what stands under the pointer: its words, its key, its value and the piece it is about
+  bool find(std::string& text, std::string& cap, std::string& value, SkRect& area) {
+    Window* w = window();
+    View* v = w->captured() && View::alive(w->captured()) ? w->captured() : w->viewUnder(fAt, this);  // held: it stays on what is dragged
+    for (View* q = v; q; q = q->parent()) if (q == this) return false;
+    const View* hit = v;
     for (; v; v = v->parent()) {
       SkRect a = v->bounds();
-      std::string t = v->helpAt(v->toLocal(p), &a);
+      const std::string t = v->helpAt(v->toLocal(fAt), &a);
       if (t.empty()) continue;
-      const SkRect w = v->winRect();
-      area = a.makeOffset(w.left(), w.top());
-      if (!area.intersect(w)) area = w;
-      return t;
+      const SkRect r = v->winRect();
+      const float k = v->winScale();
+      area = SkRect::MakeXYWH(r.left() + a.left() * k, r.top() + a.top() * k, a.width() * k, a.height() * k);
+      if (!area.intersect(v->winArea())) area = r;
+      text = t;
+      if (!v->cmd.empty() && w->keyOf) cap = w->keyOf(v->cmd);
+      break;
+    }
+    if (text.empty()) return false;
+    value = valueOf(hit);
+    return true;
+  }
+  std::string valueOf(const View* hit) const {
+    song::Song* S = fS->song();
+    if (!S) return {};
+    for (const View* v = hit; v; v = v->parent()) {
+      std::vector<View::KnobSpot> spots;
+      v->knobSpots(spots);
+      const SkPoint p = v->toLocal(fAt);
+      for (auto& s : spots)
+        if (s.r.contains(p.x(), p.y()))
+          if (const song::Knob k = song::findKnob(song::knobTracks(S->shown(), s.pid), s.pid)) return k.text(k.base());
+    }
+    const std::string id = fS->controlAt(hit);
+    if (id == "transport.tempo") { char b[32]; std::snprintf(b, sizeof b, "%.5g bpm", S->bpm); return b; }
+    if (id == "transport.play") return fS->playing() ? "Playing" : "Stopped";
+    if (id == "transport.loop") return S->loopOn ? "On" : "Off";
+    if (const BarControl* c = id.empty() ? nullptr : fS->findControl(id); c && c->button && c->button->on()) return "On";
+    if (const ArrHeaders* h = fS->headers(); hit == h) {
+      const SkPoint p = h->toLocal(fAt);
+      for (int t = 0; t < (int)S->tracks.size(); ++t)
+        for (int b = 0; b < 3; ++b)
+          if (h->buttonRect(t, b).contains(p.x(), p.y())) return (b == 0 ? S->tracks[t].mute : b == 1 ? S->tracks[t].solo : fS->armed(S->tracks[t].id)) ? "On" : "Off";
     }
     return {};
   }
-
-  void paint(SkCanvas* c, const Ctx&) override {
-    SkPaint d = line(SkColorSetA(kCyan, 110), 1);
-    const SkScalar gaps[2] = {4, 3};
-    d.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(gaps, 2), 0));
-    for (const SkRect& r : fBoxes) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5)), d);
-    if (fText.empty()) return;
-    c->drawRRect(SkRRect::MakeRectXY(fArea.makeOutset(2, 2), ctlCorner(6), ctlCorner(6)), line(accentInk(kCyan), 2));
-    const SkRect k = fCard->frame();
-    SkPoint a{std::clamp(fArea.centerX(), k.left() + 14, k.right() - 14), fBelow ? k.top() : k.bottom()};
-    SkPoint b{fArea.centerX(), fBelow ? fArea.bottom() + 5 : fArea.top() - 5};
-    if (std::fabs(a.y() - b.y()) < 8 || (fBelow ? a.y() < b.y() : a.y() > b.y())) return;
-    c->drawLine(a, b, line(kCyan, 2));
-    const SkPoint u = b - a;
-    const float n = std::max(1.f, u.length()), dx = u.x() / n, dy = u.y() / n;
-    c->drawLine(b, {b.x() - dx * 9 - dy * 5, b.y() - dy * 9 + dx * 5}, line(kCyan, 2));
-    c->drawLine(b, {b.x() - dx * 9 + dy * 5, b.y() - dy * 9 - dx * 5}, line(kCyan, 2));
-  }
-
-  void scan() {  // the frames follow what is on the screen: looked at again about once a second
-    std::vector<SkRect> now;
-    const SkRect all = bounds();
-    if (window()->root()) collect(window()->root(), all, now);
-    for (View* l : window()->layers()) if (l != this) collect(l, all, now);
-    if (now != fBoxes) { fBoxes = std::move(now); invalidate(); }
-    wakeAt(window()->now() + 0.9);
-  }
-  size_t boxes() const { return fBoxes.size(); }
-
- private:
-  void collect(View* v, const SkRect& clip, std::vector<SkRect>& out) {
-    if (v->hidden()) return;
-    SkRect r = v->winRect();
-    SkRect in = clip;
-    if (v->clips && !in.intersect(r)) return;
-    if (!v->tip.empty() && r.width() >= 10 && r.height() >= 9 && r.intersect(in) && r.width() < bounds().width() * 0.7f) out.push_back(r);
-    for (auto& k : v->children()) collect(k.get(), in, out);
-  }
-  void look(SkPoint p) {
+  void look() {
+    if (!window()) return;
+    std::string text, cap, value, title, body;
     SkRect area = SkRect::MakeEmpty();
-    const std::string t = helpFor(p, area);
-    if (t == fText && area == fArea) return;
-    fText = t;
-    fArea = area;
-    fCard->setHidden(t.empty());
-    if (!t.empty()) {
-      fCard->set(t);
-      // below the control when there is room for the card, else above it
-      const float W = bounds().width(), H = bounds().height(), cw = 340, ch = 150;
-      fBelow = H - area.bottom() >= ch + 50 || H - area.bottom() >= area.top();
-      YGNodeRef n = fCard->node();
-      YGNodeStyleSetPosition(n, YGEdgeLeft, std::clamp(area.centerX() - cw / 2, 8.f, std::max(8.f, W - cw - 8)));
-      if (fBelow) {
-        YGNodeStyleSetPosition(n, YGEdgeBottom, YGUndefined);
-        YGNodeStyleSetPosition(n, YGEdgeTop, std::clamp(area.bottom() + 44, 8.f, std::max(8.f, H - ch)));
-      } else {
-        YGNodeStyleSetPosition(n, YGEdgeTop, YGUndefined);
-        YGNodeStyleSetPosition(n, YGEdgeBottom, std::clamp(H - area.top() + 44, 8.f, std::max(8.f, H - ch)));
-      }
-      fCard->relayout();
+    const bool any = find(text, cap, value, area);
+    if (any) splitHelp(text, title, body);
+    if (area != fArea) {
+      if (!fArea.isEmpty()) invalidate(fArea.makeOutset(5, 5));
+      fArea = area;
+      if (!fArea.isEmpty()) invalidate(fArea.makeOutset(5, 5));
     }
-    invalidate();
+    if (!any) { fCard->setHidden(true); return; }
+    if (const size_t k = cap.empty() ? std::string::npos : title.find(" (" + cap + ")"); k != std::string::npos) title.resize(k);
+    const bool changed = fCard->set(title, cap, body, value);
+    const SkSize s = fCard->size(), W = window()->size();
+    float x = fAt.x() + 16, y = fAt.y() + 20;
+    if (x + s.width() > W.width() - 6) x = std::max(6.f, fAt.x() - 12 - s.width());
+    if (y + s.height() > W.height() - 6) y = std::max(6.f, fAt.y() - 12 - s.height());
+    const SkRect r = SkRect::MakeXYWH(std::round(x), std::round(y), s.width(), s.height());
+    if (fCard->hidden()) fCard->setHidden(false);
+    if (r != fCard->frame()) fCard->placeNow(r);
+    if (changed) fCard->invalidate();
   }
   ArrangeScreen* fS;
   std::shared_ptr<View*> fCell;
-  HelpBar* fBar;
+  Window* fWin = nullptr;
+  bool fTips = true;
   HelpCard* fCard;
-  std::vector<SkRect> fBoxes;
-  std::string fText;
+  SkPoint fAt{-1e6f, -1e6f};
   SkRect fArea = SkRect::MakeEmpty();
-  bool fBelow = true;
 };
 
 void ArrangeScreen::toggleTutorial() {
@@ -244,9 +244,8 @@ void ArrangeScreen::toggleTutorial() {
   auto v = std::make_unique<TutorialLayer>(this, fTutorial);
   TutorialLayer* t = v.get();
   *fTutorial = t;
-  w->openLayer(std::move(v), {0, 0}, true);
-  w->focus(nullptr);
-  t->wakeAt(w->now());
+  w->openLayer(std::move(v), {0, 0}, false, false);
+  t->begin();
 }
 
 // ---- the views that paint their controls themselves

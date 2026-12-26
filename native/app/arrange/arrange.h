@@ -261,7 +261,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void nudgeMaster(float dy);                   // the wheel on the Mixer button
   void settleMaster();
   float masterPeak = 0;                         // the highest master level since the last Reset (1 = 0 dB)
-  void toggleTutorial();                        // the ? button: point at a control to have it explained
+  void toggleTutorial();                        // Point at things: a card at the pointer explains what is under it
+  std::function<void()> onHelp;                 // the ? button: its menu (lessons/help_menu.cpp)
   View* tutorial() const { return *fTutorial; }
   Button* helpButton() const { return fHelpBtn; }
   bool playing() const { return fEngine->playing(); }

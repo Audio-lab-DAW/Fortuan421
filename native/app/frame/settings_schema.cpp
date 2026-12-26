@@ -66,7 +66,7 @@ std::vector<SettingTab> build() {
     H("Help on screen"),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
-    T("general.tourButton", "Tutorial button in the top bar", true, "The question mark. F1 works without it too", "guided tour help"),
+    T("general.tourButton", "Help button in the top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     H("Updates"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),
     A("help.checkUpdates", "Check for updates", "Download and install a new version of Fortuan"),

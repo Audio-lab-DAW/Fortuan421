@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
     check(r.at(t.centerX()) == WindowPart::None, "a tab does not move the window");
     check(r.at(30) == WindowPart::Drag && r.free() > 200, "the empty places do (" + std::to_string(r.free()) + " points)");
     check(r.app->windowPart(t.centerX(), 60) == WindowPart::None, "below the row nothing does");
-    for (const char* b : {"Browser", "Time Machine", "Tutorial mode", "Recent notifications", "New project"}) {
+    for (const char* b : {"Browser", "Time Machine", "Help", "Recent notifications", "New project"}) {
       std::function<ui::View*(ui::View*)> by = [&](ui::View* v) -> ui::View* {
         if (v->hidden()) return nullptr;
         if (v->describe().rfind(b, 0) == 0 || v->tip.rfind(b, 0) == 0) return v;

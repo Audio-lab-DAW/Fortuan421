@@ -634,10 +634,8 @@ int main(int argc, char** argv) {
   R.run("ni.harmonicRuler");
   check(!spectral::noteRuler(), "Harmonic ruler off");
   R.run("help.tour");
-  check(rest::findSheet("tour") != nullptr && findBtn(rest::findSheet("tour"), "Next"), "the tour opens");
-  findBtn(rest::findSheet("tour"), "Next")->onClick();
-  check(findBtn(rest::findSheet("tour"), "Back") != nullptr, "the tour goes to step 2");
-  rest::findSheet("tour")->close();
+  check(lessons::current() == "lm.lookAround", "the tour is the tutorial Look around");
+  lessons::end();
   {
     std::string list = "[{\"path\":\"" + songPath + "\",\"gap\":-1},{\"path\":\"" + songPath + "\",\"gap\":2}]";
     P.set("album.list", frame::Json(list));
