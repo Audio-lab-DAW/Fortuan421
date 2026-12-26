@@ -852,7 +852,7 @@ SoundListener::Heard Library::hearOne() {
   const Heard h = l->hear(path, [this] { return fStop.load() || (fBusy && fBusy()); }, *v);
   std::lock_guard<std::mutex> g(fM);
   if (h == Heard::Broken) { if (fSound == l) fSound.reset(); return h; }
-  if (h == Heard::Later) return h;
+  if (h == Heard::Later || fSound != l) return Heard::Later;  // switched off, or another model, while it was heard
   v->heard = h == Heard::Yes;
   for (auto& s : fS) if (s.path == path && s.size == size && s.mtime == mtime) s.snd = v;
   return h;
