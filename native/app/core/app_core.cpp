@@ -799,7 +799,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
-  fArr->onState = [this] { fDevices->invalidate(); trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
+  fArr->onHeard = [this] { fDevices->invalidate(); };
+  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);

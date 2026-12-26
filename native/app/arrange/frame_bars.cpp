@@ -2164,7 +2164,15 @@ void ArrangeScreen::frameStateChanged() {
     static_cast<WebButton*>(fAutoMode)->setIcon(autoMode == AutoRec::Touch ? &kModeTouch : autoMode == AutoRec::Latch ? &kModeLatch : &kModeWrite);
   }
   if (fAutoSync) fAutoSync(false);
-  if (fHeaders) fHeaders->invalidate();  // an Auto input monitor lights and goes out with play and stop
+  if (fSong && monitorHears) {  // an Auto input monitor lights and goes out with play and stop: drawn again only then
+    std::string heard;
+    for (size_t k = 0; k < fSong->tracks.size(); ++k) heard += monitorHears((int)k) ? '1' : '0';
+    if (heard != fHeard) {
+      fHeard = heard;
+      if (fHeaders) fHeaders->invalidate();
+      if (onHeard) onHeard();
+    }
+  }
   if (onState) onState();
 }
 
