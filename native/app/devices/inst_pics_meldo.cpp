@@ -94,10 +94,20 @@ void draw(SkCanvas* c, SkSize z, const PicArgs& a, const Now& n) {
   SkPoint q[2] = {{x0, 0}, {x1, 0}};
   SkColor cs[2] = {withAlpha(kBlue, .16f + .22f * n.loud), withAlpha(kClay, .16f + .22f * n.loud)}, ce[2] = {kBlue, kClay};
   SkPaint body = fill(SK_ColorWHITE), rim = stroke(SK_ColorWHITE, 1.4f);
-  body.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
-  rim.setShader(SkGradientShader::MakeLinear(q, ce, nullptr, 2, SkTileMode::kClamp));
-  c->drawPath(w, body);
-  c->drawPath(w, rim);
+  if (ui::flatLook()) {  // no run of colour: each side in its own
+    for (int h = 0; h < 2; ++h) {
+      c->save();
+      c->clipRect(h ? SkRect::MakeLTRB(z.width() / 2, 0, z.width(), z.height()) : SkRect::MakeLTRB(0, 0, z.width() / 2, z.height()));
+      c->drawPath(w, fill(cs[h]));
+      c->drawPath(w, stroke(ce[h], 1.4f));
+      c->restore();
+    }
+  } else {
+    body.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
+    rim.setShader(SkGradientShader::MakeLinear(q, ce, nullptr, 2, SkTileMode::kClamp));
+    c->drawPath(w, body);
+    c->drawPath(w, rim);
+  }
   for (int h = 0; h < 2; ++h) waveIn(c, v, h, n.x[h], n.y[h], {h ? x1 : x0, G.cy()}, G.size(h, n.melt), .3f + .7f * (float)std::sqrt(h ? n.melt : 1 - n.melt));
   if (n.into > .01) {  // what A does to B: drops that go over
     const int k = 1 + (int)(n.into * 6);

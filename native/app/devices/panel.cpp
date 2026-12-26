@@ -1338,6 +1338,17 @@ float dialWide(const ParamDef& q, int job) {
 }
 }  // namespace
 
+// a row that begins with a choice and holds one-line sliders is a line of a table: the sliders stand in it
+static bool lineRow(const std::vector<Cell>& cells) {
+  return !cells.empty() && cells[0].choice && std::any_of(cells.begin(), cells.end(), [](const Cell& c) { return !c.choice && c.job == 3; });
+}
+// the width of a choice's button with its longest answer
+static float choiceRoom(const ChoiceDef& ch) {
+  size_t longest = 0;
+  for (auto& o : ch.opts) longest = std::max(longest, o.second.size());
+  return 18 + 6.8f * (float)(ch.label.size() + (ch.opts.empty() ? 0 : 2 + longest));
+}
+
 View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* sec = page->add<View>();
   sec->gap(3).shrink(0);
@@ -1383,7 +1394,26 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
     for (auto& cells : col) {
       size_t n = 0;
       picks = nullptr;  // the choices of one row stand side by side, the next row's under them
-      for (auto& cell : cells) { if (cell.choice) choice(cell); else ++n; }
+      const bool lined = lineRow(cells);
+      auto place = [&](ptrdiff_t at) {  // as wide as the widest that stands there in any line
+        float most = 0;
+        for (auto& row : col) {
+          if (!lineRow(row) || at >= (ptrdiff_t)row.size()) continue;
+          const Cell& o = row[(size_t)at];
+          if (o.choice) { if (const ChoiceDef* ch = fD.choice(o.k)) most = std::max(most, choiceRoom(*ch)); }
+          else if (const ParamDef* q = fD.param(o.k)) most = std::max(most, Slider::nameRoom(q->label) + kSliderGap + sliderBar(*q));
+        }
+        return most;
+      };
+      for (auto& cell : cells) {
+        if (cell.choice) {
+          const size_t had = fChoices.size();
+          choice(cell);
+          if (lined && fChoices.size() > had) fChoices.back().second->minWidth(place(&cell - cells.data()));  // a table: the rows' places stand under each other
+        } else if (lined && cell.job == 3) {
+          if (const ParamDef* q = fD.param(cell.k)) wireSlider(picks->add<Slider>(place(&cell - cells.data())), q);
+        } else ++n;
+      }
       wide = std::max(wide, n);
     }
     // the dial a row has at place j (a pair's mark draws from its two dials)
@@ -1399,7 +1429,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
     // the column's one-line sliders stand under each other in one stack, after its dials
     std::vector<const ParamDef*> lines;
     for (auto& cells : col)
-      for (auto& cell : cells)
+      if (!lineRow(cells)) for (auto& cell : cells)
         if (!cell.choice && cell.job == 3) if (const ParamDef* q = fD.param(cell.k)) lines.push_back(q);
     for (size_t j = 0; j < wide; ++j) {
       View* stack = nullptr;
@@ -1491,7 +1521,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
 static float cornerRoom(const DeviceDef& d, int tab) {
   static const struct { const char* type; bool inst; int tab; float room; } k[] = {
       {"crush", false, 0, 34}, {"pshift", false, 0, 56}, {"prism", false, 0, 18}, {"tala", false, 0, 22}, {"sdly", false, 0, 44},
-      {"acen", true, 7, 50}};
+      {"acen", true, 7, 50}, {"meldo", true, 1, 12}, {"meldo", true, 2, 12}};
   for (auto& q : k) if (d.type == q.type && d.inst == q.inst && tab == q.tab) return q.room;
   return 0;
 }
@@ -1524,17 +1554,14 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
             const bool strip = !ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
             float cw = 18;
             if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
-            else {
-              size_t longest = 0;
-              for (auto& o : ch->opts) longest = std::max(longest, o.second.size());
-              cw += 6.8f * (ch->label.size() + (ch->opts.empty() ? 0 : 2 + longest));
-            }
+            else cw = choiceRoom(*ch);
             rowW += cw + (rowW > 0 ? 4 : 0);
             rowH = std::max(rowH, strip && ch->label != s.name ? 38.f : 26.f);  // a strip without its name is as high as a button
             continue;
           }
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
+          if (cell.job == 3 && rowW > 0) { rowW += 4 + Slider::nameRoom(q->label) + kSliderGap + sliderBar(*q); continue; }  // a line of a table
           if (cell.job == 3) {
             linesName = std::max(linesName, Slider::nameRoom(q->label));
             linesBar = std::max(linesBar, sliderBar(*q));
