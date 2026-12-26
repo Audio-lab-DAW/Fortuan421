@@ -19,7 +19,7 @@ constexpr int kSoundRate = 48000;         // the model's sample rate
 constexpr int kSoundWindow = 480000;      // samples it hears at a time (10 s)
 constexpr int kSoundFrames = 1001, kSoundMels = 64;
 constexpr int kSoundDim = 512;            // numbers per sound
-constexpr double kSoundCut = 0.10;        // sound matches end this far under the best one
+constexpr double kSoundCut = 0.15;        // sound matches end this far under the best one
 constexpr size_t kSoundMost = 150;        // and there are never more
 
 // ---- sound -> what the model reads
