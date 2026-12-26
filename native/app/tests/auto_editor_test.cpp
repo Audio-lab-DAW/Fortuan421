@@ -399,6 +399,51 @@ int main(int argc, char** argv) {
     E->pickShape("");
     frame();
     check(names().empty() && close(at(8), 0.4) && close(at(60), 0.6), "No shape: the line from before is back");
+    // Ilja's pick of 26 Dec 2026: Slide is a track with a handle, the two-way controls are dials, Simplify is a bar that fills,
+    // Flip and Reverse are buttons in the first row
+    {
+      ui::AutoTile *sl = E->tile("Slide"), *ti = E->tile("Tilt"), *lv = E->tile("Level"), *sm = E->tile("Simplify");
+      check(sl && ti && lv && sm && sl->shown() == ui::AutoTile::Handle && ti->shown() == ui::AutoTile::Turn && lv->shown() == ui::AutoTile::Turn && sm->shown() == ui::AutoTile::Bar && !E->tile("Flip") && !E->tile("Reverse"),
+            "a handle, dials and a bar; Flip and Reverse are no tiles");
+      if (ti && lv) {
+        for (ui::AutoTile* t : {ti, lv}) {
+          const SkRect w = t->winRect();
+          down(w.left() + 12, w.top() + 40);
+          for (int i = 1; i <= 40; ++i) move(w.left() + 12 + i, w.top() + 40);
+          up(w.left() + 52, w.top() + 40);
+        }
+        check(E->ramp < -0.02 && E->offset > 0.02, "Tilt's dial is the other way round: to the right it goes down at the end (" + num(E->ramp) + "), Level goes up (" + num(E->offset) + ")");
+        shot("tile-looks");
+        const double r0 = E->ramp, o0 = E->offset;
+        for (ui::AutoTile* t : {ti, lv}) {
+          const SkRect w = t->winRect();
+          down(w.left() + 12, w.top() + 40);
+          for (int i = 1; i <= 30; ++i) move(w.left() + 12, w.top() + 40 + i);
+          up(w.left() + 12, w.top() + 70);
+        }
+        check(E->ramp > r0 + 0.02 && E->offset < o0 - 0.02, "a dial is turned by going up or down as well: " + num(E->ramp) + ", " + num(E->offset));
+        for (ui::AutoTile* t : {ti, lv}) {
+          const SkRect w = t->winRect();
+          down(w.centerX(), w.top() + 20, 0, 0, 1);
+          up(w.centerX(), w.top() + 20);
+          down(w.centerX(), w.top() + 20, 0, 0, 2);
+          up(w.centerX(), w.top() + 20);
+        }
+        check(ti->off() && lv->off(), "a double-click puts each back");
+      }
+      if (ui::Button* fb = E->flipButton()) {
+        const SkRect b = fb->winRect();
+        down(b.centerX(), b.centerY());
+        up(b.centerX(), b.centerY());
+        frame();
+        const bool lit = E->flip && fb->on();
+        shot("flip-on");
+        down(b.centerX(), b.centerY());
+        up(b.centerX(), b.centerY());
+        frame();
+        check(lit && !E->flip && !fb->on(), "Flip is a button that stays lit while it is on");
+      }
+    }
     // a tile is dragged from where it is, holds at round values and goes back with a double-click
     ui::AutoTile* size = E->tile("Size");
     check(size && size->off(), "at rest a control is off");
@@ -550,8 +595,8 @@ int main(int argc, char** argv) {
       app.draw(surf->getCanvas(), W, H, 1, now, true);
       settle(0.6);
       const SkRect t = A->timeline()->winRect(), e = E->winRect();
-      const bool one = close(E->tile("Size")->winRect().top(), E->tile("Cycles")->winRect().top(), 0.6);
-      check(one == (w > 1700) && close(e.width(), t.width(), 1.5) && (e.bottom() <= t.bottom() + 1 || h < 800) && E->tile("Reverse")->winRect().right() <= e.right(),
+      const bool one = close(E->tile("Size")->winRect().top() - (ui::AutoTile::kH - ui::AutoTile::kLow), E->tile("Cycles")->winRect().top(), 0.6);  // Size stands under its group's name
+      check(one == (w > 1700) && close(e.width(), t.width(), 1.5) && (e.bottom() <= t.bottom() + 1 || h < 800) && E->tile("Simplify")->winRect().right() <= e.right() && E->reverseButton()->winRect().right() <= e.right(),
             std::to_string(w) + " wide: " + (one ? "one row" : "two rows") + "  (" + num(e.top()) + " to " + num(e.bottom()) + " of " + num(t.top()) + " to " + num(t.bottom()) + ")");
       shot("size-" + std::to_string(w));
     }

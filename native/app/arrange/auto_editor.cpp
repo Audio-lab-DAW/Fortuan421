@@ -210,7 +210,25 @@ class Air : public View {  // the lane shows through
   bool hitSelf(SkPoint) const override { return false; }
 };
 constexpr float kRateW = 78;
-constexpr float kMovesW = 6 * (AutoTile::kW + kGapT) + 2 * AutoTile::kSmall + kGapT;
+constexpr float kGroupH = AutoTile::kH - AutoTile::kLow, kGroupGap = 17;  // the name over a group of controls; between two groups (a line stands in it)
+constexpr float kMovesW = 6 * AutoTile::kW + 3 * kGapT + 2 * kGroupGap;
+class Group : public View {  // controls that belong together, their name over them and a line before all but the first
+ public:
+  Group(const char* name, bool first) : fName(name), fFirst(first) {
+    row().gap(kGapT).shrink(0);
+    YGNodeStyleSetPadding(node(), YGEdgeTop, kGroupH);
+    if (!first) YGNodeStyleSetMargin(node(), YGEdgeLeft, kGroupGap);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    textAt(c, x, fName, 0, 9, 9.5f, x.th.mut);
+    if (!fFirst) c->drawRect(SkRect::MakeLTRB(-kGroupGap / 2 - 0.5f, kGroupH, -kGroupGap / 2 + 0.5f, bounds().height()), fillP(x.th.line));
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+
+ private:
+  std::string fName;
+  bool fFirst;
+};
 constexpr float kShapesW = ShapeButton::kW + kGapT + (AutoTile::kW + kGapT) + kRateW + kGapT + 4 * (AutoTile::kW + kGapT);  // the widest a shape needs
 }  // namespace
 
@@ -251,6 +269,14 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fLen->onChange = [this](double v) { setBars(v); };
   fRow->add<Button>("\xC3\xB7" "2", [this] { setBars(bars() / 2); })->tip = "Half as long";
   fRow->add<Button>("\xC3\x97" "2", [this] { setBars(bars() * 2); })->tip = "Twice as long";
+  // Flip and Reverse are buttons, so they stand with the buttons and stay lit while they are on (Ilja, 26 Dec 2026)
+  auto flips = [&](const char* name, const char* tp, bool AutoControls::*f) {
+    Button* b = fRow->add<Button>(name, [this, f] { this->*f = !(this->*f); show(); run("", true); });
+    b->tip = tp;
+    return b;
+  };
+  fFlipBtn = flips("Flip", "Upside down", &AutoControls::flip);
+  fRevBtn = flips("Reverse", "Back to front", &AutoControls::reverse);
   fBackBtn = fRow->add<Button>("", [this] { goBack(); });
   fBackBtn->tip = "Back to the clip you left, with the changes you made there";
   fRow->add<View>()->grow();
@@ -271,11 +297,14 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fShape = fShapeBox->add<ShapeButton>(this);
   fSep = fTiles->add<Rule>();
   fMoveBox = fTiles->add<View>();
-  fMoveBox->row().gap(kGapT);
+  fMoveBox->row();
+  View* group = nullptr;
+  auto groupOf = [&](const char* name) { group = fMoveBox->add<Group>(name, group == nullptr); };
 
   // what changes the line: each picture is the example line, sent through this one control
   auto move = [&](const char* name, const char* tp, AutoTile::Way way, double AutoControls::*f, const char* tag, std::function<std::string(double)> say) {
-    AutoTile* t = fMoveBox->add<AutoTile>(name, tp, std::move(way), &(this->*f));
+    AutoTile* t = group->add<AutoTile>(name, tp, std::move(way), &(this->*f));
+    t->setLow();
     t->say = std::move(say);
     t->onChange = [this, tag] { run(tag, false); };
     t->onDone = [this] { settle(); };
@@ -289,16 +318,20 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
     fMoves.push_back(t);
     return t;
   };
+  groupOf("Time");
   move("Slide", "Slides the line along in time. What leaves the range comes back in on its other side", {-1, 1, 0, 2}, &AutoControls::slide, "slide", [this](double v) {
     const double bar = std::max(0.25, fS->song()->sigs.pos(r0).len);
     return std::fabs(v) >= bar - 1e-9 ? signedNum(v / bar) + " bar" : signedNum(v) + " beat";
-  });
+  })->look = AutoTile::Handle;
   move("Timing", "Everything in the range comes earlier or later. Its two ends stay", {-1, 1, 0, 1.4, {-0.5, -0.25, 0.25, 0.5}}, &AutoControls::shift, "shift",
        [](double v) { return num(std::fabs(v) * 100, 0) + (v < 0 ? "% early" : "% late"); });
+  groupOf("Value");
   move("Size", "Bigger or smaller moves, around their middle", {-1, 3, 0, 1.5, {-0.75, -0.5, -0.25, 0.25, 0.5, 1, 2}}, &AutoControls::scale, "scale",
        [](double v) { return "\xC3\x97" + num(1 + v); });
   move("Level", "All of it up or down", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::offset, "offset", pct);
-  move("Tilt", "Up at the end, or up at the start", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::ramp, "ramp", pct);
+  // its dial is the other way round: turned to the right, the line goes down to the right
+  move("Tilt", "To the right: down at the end. To the left: up at the end", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::ramp, "ramp", pct)->turned = true;
+  groupOf("Clean up");
   AutoTile* few = move("Simplify", "Fewer dots for the same line", {0, 1, 0, 1, {0.25, 0.5, 0.75}}, &AutoControls::simplify, "simplify", [](double v) { return num(v * 100, 0) + " %"; });
   few->dots = true;
   few->picture = [this](std::vector<float>&, std::vector<float>& now) {  // a wobbly line and the dots that are left of it
@@ -309,18 +342,6 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
     for (int i = 0; i <= 28; ++i)
       if (std::any_of(p.begin(), p.end(), [i](const Pt& q) { return std::lround(q.b) == i; })) now.push_back((float)song::ptsAt(p, i, 0.5));
   };
-  auto flips = [&](const char* name, const char* tp, bool AutoControls::*f) {
-    AutoTile* t = fMoveBox->add<AutoTile>(name, tp, [this, f] { return this->*f; }, [this, f] { this->*f = !(this->*f); show(); run("", true); });
-    t->picture = [f](std::vector<float>& was, std::vector<float>& now) {
-      AutoControls c;
-      c.*f = true;
-      was = drawn(example(), 0, 16);
-      now = drawn(autoWork(c, example(), 0, 16), 0, 16);
-    };
-    fMoves.push_back(t);
-  };
-  flips("Flip", "Upside down", &AutoControls::flip);
-  flips("Reverse", "Back to front", &AutoControls::reverse);
 
   // where to start: what is selected, else the clip, else the whole lane
   const LaneHand& h = s->timeline()->hand();
@@ -1156,6 +1177,8 @@ void AutoEditor::show() {
   }
   buildShape();
   fShape->refresh();
+  fFlipBtn->setOn(flip);
+  fRevBtn->setOn(reverse);
   for (const auto* v : {&fOwn, &fMoves}) for (AutoTile* t : *v) t->refresh();
   fBend->invalidate();
   fBackBtn->setHidden(fStash.empty());
