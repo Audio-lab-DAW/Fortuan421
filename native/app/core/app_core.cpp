@@ -180,7 +180,12 @@ class SongHistory : public frame::HistoryModel {
 };
 
 // a device of songNotesFx (model/scene.h) that asks for the song's key: every source but its own scale and "any note"
-bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off" && src != "semi"; }
+bool songNotesInKey(const fm::Value& p) {
+  const auto src = p.get("src").str(), type = p.get("preset").str();
+  auto on = [&](const char* k) { return p.get(k).isNum() && p.get(k).num() > 0; };
+  if (type == "venom" ? !on("aks") && !on("bks") : type == "wtab" && !on("ust")) return false;  // only their unison in steps of the key asks
+  return src != "scale" && src != "off" && src != "semi";
+}
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {

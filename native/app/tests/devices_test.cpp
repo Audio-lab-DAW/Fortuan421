@@ -699,6 +699,76 @@ static void turnWaves(const std::string& out) {
   run(true);
 }
 
+// Ballistic's matrix as a table, and the pictures of what came with it: tools, Tone, looping envelopes, the two new filters
+static void ballisticMoves(const std::string& out) {
+  const DeviceDef& d = *Catalog::get().inst("venom");
+  Rig r(1600, 240);
+  DeviceHost host;
+  DeviceState s = DeviceState::fresh(d, "moves");
+  for (int k = 0; k < 16; ++k) for (const char* q : {"ms", "mt", "ma"}) s.v[q + std::to_string(k)] = 0;
+  auto* p = r.root->add<DevicePanel>(d, s, &host);
+  r.settle();
+  PictureView* pv = p->picture();
+  auto shot = [&](const std::string& n) { r.settle(); r.png(out + "/waves/moves-" + n + ".png", SkIRect::MakeXYWH(0, 0, 1600, 240)); };
+  auto v = [&](const std::string& k) { const auto it = p->state().v.find(k); return it == p->state().v.end() ? 0. : it->second; };
+  auto tab = [&](const char* n) { for (int i = 0; i < (int)d.tabs.size(); ++i) if (d.tabs[i].name == n) p->selectTab(i); r.settle(); };
+  tab("Matrix");
+  const SkRect b = pv->winRect();
+  auto at = [&](SkPoint q) { return SkPoint{b.left() + q.x(), b.top() + q.y()}; };
+  // find the cell of LFO 1 and Cutoff by what the picture says about it
+  auto cell = [&](const std::string& name) {
+    for (float y = 20; y < b.height(); y += 3) for (float x = 4; x < b.width(); x += 3) if (pv->hintAt({x, y}).rfind(name, 0) == 0) return SkPoint{x + 3, y + 3};
+    return SkPoint{-1, -1};
+  };
+  const SkPoint lfoCut = cell("LFO 1 \xE2\x96\xB8 Cutoff"), sprCut = cell("Spread \xE2\x96\xB8 Cutoff"), last = cell("Spread \xE2\x96\xB8 LFO 2 speed");
+  check(lfoCut.x() > 0 && sprCut.x() > lfoCut.x() && last.y() > sprCut.y(), "matrix table: every source above, every target at the side");
+  r.drag(at(lfoCut), at(lfoCut + SkPoint{0, -27}));
+  check(v("ms0") == 1 && v("mt0") == 1 && std::fabs(v("ma0") - .3) < .01, "matrix table: a drag up in an empty cell makes the link");
+  r.drag(at(sprCut), at(sprCut + SkPoint{0, 27}));
+  check(v("ms1") == 21 && v("mt1") == 1 && std::fabs(v("ma1") + .3) < .01, "matrix table: a drag down moves the other way round");
+  shot("matrix");
+  r.drag(at(lfoCut), at(lfoCut + SkPoint{0, 27}));
+  check(v("ms0") == 0 && v("mt0") == 0 && v("ma0") == 0 && v("ms1") == 21, "matrix table: back at the middle the link is free again");
+  r.click(at(sprCut), 2);
+  check(v("ms1") == 0 && v("ma1") == 0, "matrix table: a double-click clears a cell");
+  const float right = b.width() - 32;
+  r.click(at({right - 15, 10}));
+  check(pv->hintAt(sprCut).rfind("Spread", 0) != 0, "matrix table: List shows the sixteen links");
+  shot("list");
+  r.click(at({right - 47, 10}));
+  check(pv->hintAt(sprCut).rfind("Spread", 0) == 0, "matrix table: and Table brings the table back");
+  // sixteen links and no more: the seventeenth cell takes none
+  for (int k = 0; k < 16; ++k) { p->state(); r.drag(at(lfoCut + SkPoint{(float)(k % 8) * 15.1f, k < 8 ? 0.f : 14.f}), at(lfoCut + SkPoint{(float)(k % 8) * 15.1f, k < 8 ? -30.f : -16.f})); }
+  int used = 0;
+  for (int k = 0; k < 16; ++k) used += v("ms" + std::to_string(k)) != 0;
+  const std::string full = pv->hintAt(last);
+  check(used == 16 && full.find("all 16") != std::string::npos, "matrix table: sixteen links, then the hint says that all are taken");
+  r.drag(at(last), at(last + SkPoint{0, -40}));
+  int after = 0;
+  for (int k = 0; k < 16; ++k) after += v("mt" + std::to_string(k)) == 24;
+  check(after == 0, "matrix table: a full matrix keeps its links");
+  shot("full");
+  // the pictures
+  auto look = [&](const std::string& name, const char* on, std::vector<std::pair<const char*, const char*>> set, std::vector<std::pair<const char*, double>> num) {
+    DeviceState q = DeviceState::fresh(d, "moves");
+    for (auto& [k, x] : set) q.s[k] = x;
+    for (auto& [k, x] : num) q.v[k] = x;
+    p->setState(q);
+    tab(on);
+    shot(name);
+    return pv->handles();
+  };
+  auto has = [](const std::vector<PicHandle>& hs, const std::string& id) { for (auto& h : hs) if (h.id == id) return true; return false; };
+  check(has(look("lfo-tools", "LFO", {{"l1s", "11"}, {"l1t", "3"}, {"l1u", "8"}, {"l2s", "9"}}, {{"l1d", .4}}), "l1r"), "pictures: an LFO with two tools still has its rate to drag");
+  check(has(look("lfo-tone", "LFO", {{"l1h", "1"}, {"l2h", "1"}, {"l2t", "1"}}, {{"l1q", 90}}), "l1q"), "pictures: in Tone the same point sets the tone rate");
+  look("env-loop", "Env", {{"e1m", "1"}, {"e2m", "2"}, {"e3m", "1"}, {"elp", "8"}}, {});
+  check(has(look("phaser", "Filter", {{"ft", "9"}}, {{"fcl", .3}, {"fr", .6}}), "fcl"), "pictures: the Phaser has its Colour to drag");
+  look("crusher", "Filter", {{"ft", "10"}}, {{"fcl", .4}});
+  check(!has(look("lowpass", "Filter", {{"ft", "0"}}, {}), "fcl"), "pictures: a low-pass has none");
+  look("mix", "Mix", {}, {{"aks", 2}});
+  look("stack", "Wavetable A", {}, {{"aks", 2}});
+}
+
 // Ballistic's two wavetables beside each other: which is which, their sliders, and the rail with the numbers 1 to 16
 static void bothWaves(const std::string& out) {
   giveTestCast();
@@ -931,6 +1001,7 @@ int main(int argc, char** argv) {
     touchPictures(out);
     turnWaves(out);
     bothWaves(out);
+    ballisticMoves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1281,6 +1352,7 @@ int main(int argc, char** argv) {
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);
+  ballisticMoves(out);
 
   // ---- interaction on the Compressor
   {

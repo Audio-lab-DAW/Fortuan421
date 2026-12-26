@@ -133,7 +133,7 @@ void setPicView(const std::string& deviceId, const StackView& v);
 bool psyRollPicked(DeviceState& s, const std::string& key);
 // Pitch Correction: Own notes was switched on ("c:cus") with nothing picked yet: it starts from the notes of Key and Scale. true: they changed
 bool ownNotesPicked(const DeviceDef& d, DeviceState& s, const std::string& key);
-constexpr int kBallisticSources = 21, kBallisticTargets = 23;  // with none at 0; the numbers are the engine's (instruments/venom.cpp)
+constexpr int kBallisticSources = 22, kBallisticTargets = 26;  // with none at 0; the numbers are the engine's (instruments/venom.cpp)
 const char* ballisticSource(int i);  // the names in Ballistic's matrix
 const char* ballisticTarget(int i);
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture
