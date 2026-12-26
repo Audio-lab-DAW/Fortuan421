@@ -727,6 +727,10 @@ void Window::layoutAll() {
         const float h = YGNodeLayoutGetHeight(l.v->fNode);
         y -= h;
         if (noteAvoidBottom > noteAvoidTop && y < noteAvoidBottom + 4 && y + h > noteAvoidTop - 4) y = noteAvoidTop - 8 - h;  // over the band
+        for (auto& o : fLayers) {  // over a window that asks for it (its place as last laid out)
+          const SkRect f = o.v->fFrame;
+          if (o.v->noNotes && !f.isEmpty() && y < f.bottom() + 4 && y + h > f.top() - 4 && f.right() > fSize.width() - YGNodeLayoutGetWidth(l.v->fNode) - 16 && f.top() - 8 - h > 4) y = f.top() - 8 - h;
+        }
         l.at = {fSize.width() - YGNodeLayoutGetWidth(l.v->fNode) - 12, y};
         y -= 8;
       }

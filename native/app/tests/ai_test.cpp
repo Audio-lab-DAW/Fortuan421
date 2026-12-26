@@ -497,6 +497,48 @@ static void generateTests(const fs::path& root, const std::string& out) {
   // settings survive a round trip as text
   s.kit[2].hits = 9; s.ch.voi = "drop2"; s.eu.res = 1 / 6.0;
   check(toJson(fromJson(Json::parse(toJson(s).dump()), State())).dump() == toJson(s).dump(), "a preset reads back as it was saved");
+  {  // steps set by hand, busy and loose
+    State b = fresh(t.key);
+    Eu& hat = b.kit[2];
+    const auto even = pattern(hat);
+    setStep(hat, 1, !even[1]);
+    auto by = pattern(hat);
+    check(hat.hand && by[1] != even[1] && hat.hits == (int)std::count(by.begin(), by.end(), true), "a step set by hand changes that step only");
+    setTurn(hat, hat.rot + 1);
+    const auto turned = pattern(hat);
+    bool moved = true;
+    for (size_t i = 0; i < 16; ++i) moved &= turned[(i + 1) % 16] == by[i];
+    check(moved, "a turn moves the steps set by hand");
+    setSteps(hat, 20);
+    check(pattern(hat).size() == 20 && !pattern(hat)[19] && pattern(hat)[5] == turned[5], "more steps keep them");
+    check(toJson(fromJson(Json::parse(toJson(b).dump()), State())).dump() == toJson(b).dump() && pattern(fromJson(Json::parse(toJson(b).dump()), State()).kit[2]) == pattern(hat), "a preset keeps steps set by hand");
+    const auto mine = pattern(hat);
+    const int kick = b.kit[0].hits, perc = b.kit[4].hits;
+    setBusy(b, 1);
+    check(pattern(hat) == mine && b.kit[0].hits == kick && b.kit[4].hits > perc, "busy adds percussion, the kick and the steps set by hand stay");
+    const auto pc = pattern(b.kit[4]);
+    int other = 0;
+    for (uint32_t i = 2; i < 6; ++i) { vary(b, i * 7919u); other += pattern(b.kit[4]) != pc; }
+    check(pattern(hat) == mine && b.kit[0].hits == kick && other > 1, "so they do in a new take");
+    setHits(hat, 5);
+    by = pattern(hat);
+    check(!hat.hand && std::count(by.begin(), by.end(), true) == 5, "Hits spreads them evenly again");
+    int off = 0;
+    for (const char* id : {"kit", "sub", "lead", "pad"}) {
+      State k2 = fresh(t.key);
+      k2.role = id;
+      preset(k2, t.key);
+      setLoose(k2, .6);
+      for (double x : {0., .5, 1.}) {
+        setBusy(k2, x);
+        if (std::fabs(busy(k2) - x) > .2 || std::fabs(loose(k2) - .6) > 1e-6) ++off;
+        const auto n = make(k2, t);
+        if (n.empty()) ++off;
+        for (auto& g : n) off += g.s < -1e-9 || g.s + g.l > t.len + .02;
+      }
+    }
+    check(!off, "busy and loose read back what was set and stay in the clip, for every kind (" + std::to_string(off) + ")");
+  }
   // Match: two bars of A minor / F, then the key moves to E major
   std::vector<pr::Note> src;
   auto chord = [&](double b, std::vector<int> ps) { for (int p : ps) { pr::Note n; n.s = b; n.l = 4; n.p = p; src.push_back(n); } };
@@ -581,18 +623,32 @@ static void generateTests(const fs::path& root, const std::string& out) {
   };
   auto notes = [&] { return S->clipNotes(clip); };
   auto steps = [&] { return S->history().undoSteps().size(); };
-  r.shot("generate-euclid");
+  r.shot("generate-drums");
   const size_t s0 = steps();
   // live: a change is in the clip and heard without Play, all of it one undo step, until Apply or closing
   check(notes().size() == 1 && !on && steps() == s0, "opening the window changes nothing");
-  press(g, "Snare");
-  r.settle(.2);
-  check(notes().size() == 1 && !on, "looking at another layer changes nothing");
-  press(g, "Variation");
+  std::function<ui::View*(ui::View*, const std::string&)> named = [&](ui::View* v, const std::string& w) -> ui::View* {  // also what takes no focus
+    if (v->hidden()) return nullptr;
+    if (v->describe() == w || (v->describe() == "Slider" && static_cast<ui::Slider*>(v)->name() == w)) return v;
+    for (auto& c : v->children()) if (ui::View* x = named(c.get(), w)) return x;
+    return nullptr;
+  };
+  auto clickAt = [&](ui::View* v, float fx, float fy, int clicks = 1) {
+    if (!v) { check(false, "there is something to click"); return; }
+    const SkRect b = v->winRect();
+    PointerEvent e{};
+    e.x = (b.left() + b.width() * fx) * r.win().theme().zoom; e.y = (b.top() + b.height() * fy) * r.win().theme().zoom; e.clicks = clicks;
+    for (auto kind : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = kind; r.win().pointer(e); }
+    r.settle(.2);
+  };
+  check(g->winRect().bottom() <= r.win().size().height() && g->winRect().width() > 990, "the window is wide and all of it is on the screen");
+  clickAt(named(g, "Snare"), .5f, .5f);
+  check(notes().size() == 1 && !on && named(g, "Snare length"), "looking at another drum changes nothing, and its own settings show");
+  press(g, "New take");
   check(from == 8 && on && notes().size() > 20 && S->loopOn && S->loopA == 8 && S->loopB == 16, "a change goes into the clip at once and plays in its loop");
   check(steps() == s0 + 1, "it is one undo step");
   const auto before = notes();
-  press(g, "Variation");
+  press(g, "New take");
   r.settle(.4);
   check(steps() == s0 + 1 && notes().size() && (notes().size() != before.size() || !std::equal(before.begin(), before.end(), notes().begin(), [](auto& x, auto& y) { return x.s == y.s && x.p == y.p; })), "the next change is heard too, still one undo step");
   r.shot("generate-playing");
@@ -621,10 +677,53 @@ static void generateTests(const fs::path& root, const std::string& out) {
       check(steps() == s0 + 1, "the whole drag is in the same undo step");
     }
   }
+  {  // takes: back and forth
+    const auto now = notes();
+    auto like = [](const std::vector<pr::Note>& a, const std::vector<pr::Note>& b) { return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](auto& x, auto& y) { return x.s == y.s && x.p == y.p && x.l == y.l; }); };
+    check(r.find(g, "Take 3 of 3") != nullptr, "every new take is counted");
+    press(g, "◀");
+    r.settle(.2);
+    check(r.find(g, "Take 2 of 3") && !like(notes(), now), "the take before is back in the clip");
+    press(g, "▶");
+    r.settle(.2);
+    check(r.find(g, "Take 3 of 3") && like(notes(), now), "and the next one, as it was left");
+    press(g, "Before");
+    check(notes().size() == 1 && notes()[0].p == 50 && on, "Before: the clip as it was, while it plays on");
+    r.shot("generate-before");
+    press(g, "After");
+    check(like(notes(), now) && steps() == s0 + 1, "After: the new notes again, still one undo step");
+    clickAt(named(g, "Keep my notes"), .5f, .5f);
+    check(notes().size() == now.size() + 1, "Keep my notes adds to the clip's own note");
+    clickAt(named(g, "Keep my notes"), .5f, .5f);
+    check(like(notes(), now), "and without it they are replaced");
+    // a step by hand: the kick's second one
+    auto kicks = [&] { std::vector<double> v; for (auto& n : notes()) if (n.p == 36) v.push_back(n.s); return v; };
+    const size_t k0 = kicks().size();
+    clickAt(named(g, "steps"), 1.5f / 16, .5f);
+    check(kicks().size() == k0 + 2, "a click on a step sets it, in both bars");
+    clickAt(named(g, "steps"), 1.5f / 16, .5f);
+    check(kicks().size() == k0, "another click takes it away");
+    // the pad: more to the right, looser at the top
+    const size_t n0 = notes().size();
+    clickAt(named(g, "Busy and loose"), .98f, .9f);
+    const size_t n1 = notes().size();
+    clickAt(named(g, "Busy and loose"), .02f, .9f);
+    check(n1 > n0 && notes().size() < n0, "the pad: busy has more notes than calm (" + std::to_string(notes().size()) + ", " + std::to_string(n0) + ", " + std::to_string(n1) + ")");
+    clickAt(named(g, "Busy and loose"), .5f, .05f);
+    int late = 0;
+    for (auto& n : notes()) late += std::fabs(n.s * 4 - std::round(n.s * 4)) > 1e-3;
+    check(late > 5 && steps() == s0 + 1, "at the top the notes are off the grid (" + std::to_string(late) + ")");
+    clickAt(named(g, "Busy and loose"), .5f, .5f, 2);
+    press(g, "▸ More");
+    check(named(g, "Turn") && g->winRect().bottom() <= r.win().size().height(), "More shows the rest, and the window stays on the screen");
+    r.shot("generate-more");
+    press(g, "▾ Less");
+    check(!named(g, "Turn"), "Less hides it");
+  }
   const auto kept = notes();
   press(g, "■ Stop");
   check(!on && notes().size() == kept.size() && steps() == s0 + 1, "Stop ends the sound, the notes stay");
-  press(g, "Variation");
+  press(g, "New take");
   check(!on && steps() == s0 + 1, "after Stop a change is written but stays silent");
   press(g, "▶ Play");
   check(on, "Play plays it again");
@@ -639,18 +738,22 @@ static void generateTests(const fs::path& root, const std::string& out) {
     g->key(k);
     r.settle(.3);
   };
+  ui::View* menu = nullptr;
+  auto open = [&](const std::string& b) { press(g, b); menu = r.win().topLayer() != g ? r.win().topLayer() : nullptr; return menu; };
+  auto choose = [&](const std::string& w) { item = w; press(menu, w); item.clear(); };
+  auto kind = [&](const std::string& w) { open("Make: "); choose(w); };
   auto reopen = [&] { g = ai->openGenerate(); r.settle(.3); };
   shut();
   check(!r.win().hasLayer(ai->generateView) && notes().size() == 1 && notes()[0].p == 50 && !S->loopOn && steps() == s0, "closing without Apply puts the clip and the loop back");
   reopen();
-  press(g, "Variation");
+  press(g, "New take");
   S->setBpm(99);  // another edit meanwhile
-  press(g, "Variation");
+  press(g, "New take");
   r.settle(.4);
   shut();
   check(!on && notes().size() == 1 && S->bpm == 99 && !S->loopOn, "an edit made meanwhile stays, the clip goes back");
   reopen();
-  press(g, "Variation");
+  press(g, "New take");
   check(on && notes().size() > 1, "live again");
   r.win().closeLayer(g);  // closed from outside, not by its own button
   r.settle(.2);
@@ -658,17 +761,17 @@ static void generateTests(const fs::path& root, const std::string& out) {
   check(!on && notes().size() == 1 && notes()[0].p == 50, "closed by something else, the clip goes back and the sound ends as well");
   reopen();
   const size_t s1 = steps();
-  press(g, "Chords");
+  kind("Chords");
   r.settle(.3);
   r.shot("generate-chords");
-  check(on && notes().size() > 4 && S->chords().empty(), "another tab is heard at once; the song's chords wait for Apply");
+  check(on && notes().size() > 4 && S->chords().empty(), "another kind is heard at once; the song's chords wait for Apply");
   press(g, "Apply");
   check(!r.win().hasLayer(ai->generateView), "Apply closes the window");
   check(!on && notes().size() > 4 && !S->loopOn && steps() == s1 + 1 && !S->chords().empty() && S->chords()[0].b == 8, "Apply keeps the notes, gives the loop back and writes the song's chords, one undo step");
   check(ai->bridge.undo() && notes().size() == 1 && S->chords().empty(), "one undo takes all of it back");
   reopen();
   // Change is live as well
-  press(g, "Change");
+  kind("Edit");
   const size_t s2 = steps();
   press(g, "Octave up");
   check(notes().size() == 1 && notes()[0].p == 62 && on && steps() == s2 + 1, "a button of Change is in the clip and heard at once");
@@ -682,7 +785,8 @@ static void generateTests(const fs::path& root, const std::string& out) {
   check(notes()[0].p == 62 && steps() == s2 + 1 && !r.win().hasLayer(ai->generateView), "Apply keeps what Change did");
   ai->bridge.undo();
   reopen();
-  press(g, "Chords");
+  kind("Chords");
+  press(g, "New take");
   press(g, "Apply");
   check(notes().size() > 4 && !r.win().hasLayer(ai->generateView), "Apply without a change writes what the picture shows");
   const auto stored = notes();
@@ -695,41 +799,41 @@ static void generateTests(const fs::path& root, const std::string& out) {
   r.app->arrangement()->edited(true);
   int asked = 0;
   ai->bridge.hearClip = [&](const std::string& id, std::function<void(Audio)> done) { asked += id == ac; done(a); };
-  press(g, "Match");
-  ui::View* menu = nullptr;
-  auto open = [&](const std::string& b) { press(g, b); menu = r.win().topLayer() != g ? r.win().topLayer() : nullptr; return menu; };
-  if (part(g, "Vocals")) check(true, "Match picks the clip that plays at the same time");
+  kind("Follow");
+  if (part(g, "Listen to: Vocals")) check(true, "Match picks the clip that plays at the same time");
   else check(false, "Match picks the clip that plays at the same time");
   r.waitJobs();
   check(asked == 1 && (r.find(g, "Bars 3–6: C major") || r.find(g, "Bars 3–6: A minor")) && !ai->generated.empty(), "Match listens once and says the key");
   r.shot("generate-match");
-  press(g, "Melody");
+  kind("Melody");
   r.shot("generate-melody");
   // own presets
-  press(g, "Save preset");
+  open("⋯");
+  choose("Save as my preset");
   auto* nf = static_cast<ui::TextField*>(part(g, "Name of your preset"));
   if (nf) nf->setValue("My hook");
   press(g, "Save");
-  check(nf && part(g, "Instrument: My hook"), "own preset saved and shown");
-  open("Instrument: My hook");
+  check(nf && part(g, "Sound: My hook"), "own preset saved and shown");
+  open("Sound: My hook");
   r.shot("generate-instruments");
-  auto choose = [&](const std::string& w) { item = w; press(menu, w); item.clear(); };
   choose("Pluck");
-  check(part(g, "Instrument: Pluck") != nullptr, "an instrument replaces it");
-  open("Instrument: Pluck");
+  check(part(g, "Sound: Pluck") != nullptr, "an instrument replaces it");
+  open("Sound: Pluck");
   choose("My hook");
-  check(part(g, "Instrument: My hook") != nullptr, "the own preset is in the menu and loads");
-  press(g, "Change");
-  r.shot("generate-change");
+  check(part(g, "Sound: My hook") != nullptr, "the own preset is in the menu and loads");
+  kind("Bass");
+  r.shot("generate-bass");
+  kind("Edit");
+  r.shot("generate-edit");
   const auto w0 = notes();
   press(g, "Octave up");
   check(notes().size() == w0.size() && notes()[0].p == w0[0].p + 12, "Change: Octave up writes into the clip");
-  press(g, "Euclid");
-  press(g, "Close");
-  check(!r.win().hasLayer(g) && notes().size() == stored.size() && notes()[0].p == stored[0].p && !on, "the Close button puts the clip back as well");
+  kind("Drums");
+  press(g, "Cancel");
+  check(!r.win().hasLayer(g) && notes().size() == stored.size() && notes()[0].p == stored[0].p && !on, "the Cancel button puts the clip back as well");
   g = ai->openGenerate();
   r.settle();
-  check(g == ai->openGenerate() && part(g, "Genre: House"), "Generate opens once and keeps its settings");
+  check(g == ai->openGenerate() && part(g, "Style: House"), "Generate opens once and keeps its settings");
   r.closeAll();
 }
 
@@ -1184,22 +1288,24 @@ int main(int argc, char** argv) {
         for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; w.pointer(e); r.settle(0.1); }
       };
       auto open = [&](const std::string& button) { click(part(g, button)); r.settle(); return w.hasLayer(g) && w.topLayer() != g ? w.topLayer() : nullptr; };
-      ui::View* m = open("Genre: House");
-      check(m && part(g, "Genre: House"), "Generate stays open while the Genre menu is open");
+      ui::View* m = open("Style: House");
+      check(m && part(g, "Style: House"), "Generate stays open while the Genre menu is open");
       r.shot("generate-genre-menu");
       click(m ? part(m, "Phonk") : nullptr);
-      check(m && w.topLayer() == g && part(g, "Genre: Phonk"), "picking Phonk closes only the menu, and Generate shows Phonk");
+      check(m && w.topLayer() == g && part(g, "Style: Phonk"), "picking Phonk closes only the menu, and Generate shows Phonk");
       r.shot("generate-phonk");
-      m = open("Genre: Phonk");
-      click(part(g, "Melody"));
+      m = open("Style: Phonk");
+      click(part(g, "Busy and loose"));  // beside the menu
       check(m && w.topLayer() == g, "a press in the window closes its open menu");
       const std::string key = ai->generated.empty() ? "" : "D major";
+      m = open("Make: Drums");
+      click(m ? part(m, "Melody") : nullptr);
       m = nullptr;
       for (const char* n : {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"})
-        for (const char* q : {" minor", " major"}) if (!m && part(g, std::string(n) + q)) m = open(std::string(n) + q);
+        for (const char* q : {" minor", " major"}) if (!m && part(g, "Key: " + std::string(n) + q)) m = open("Key: " + std::string(n) + q);
       click(m ? part(m, key) : nullptr);
-      check(m && w.topLayer() == g && part(g, key), "the key menu works the same way");
-      m = open("Genre: Phonk");
+      check(m && w.topLayer() == g && part(g, "Key: " + key), "the key menu works the same way");
+      m = open("Style: Phonk");
       w.closeLayer(g);
       check(m && !w.hasLayer(m), "closing the window closes its open menu");
       r.settle();
