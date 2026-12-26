@@ -306,6 +306,8 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
   while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
 - The Browser opens under it as a panel left of the song, down to the transport bar. The tracks, the devices and the Mixer move over
   by its width; nothing is covered. It stands on its own: the devices may be hidden.
+  As glass (`glass.browser`) it goes over the tracks and the devices instead, which stay where they are (Ilja, 26 Dec 2026;
+  ui-toolkit.md, "The main window as glass").
   - `DevicesDock` owns the one `BrowserDrawer` and moves it (`placeBrowser`): the panel (`Place::Side`), the wide drawer over the
     devices (`Place::Drawer`) or a window (`Place::Window`). `wanted()` says which; `sideHost` null = only the drawer (a dock alone).
   - Room: `ArrangeScreen::sideRoom()`; `AppCore::placeSide()` runs after each layout and gives the devices their left margin, the

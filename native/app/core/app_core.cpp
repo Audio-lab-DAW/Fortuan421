@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "fn_version.h"
 #include "arrange/live_icons.h"
+#include "core/ui/anim.h"
+#include "core/ui/glass_windows.h"
 #include "core/ui/notice_heard.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
@@ -92,6 +94,53 @@ class OverFrame : public ui::View {
   ui::View* keys = nullptr;
   bool key(const KeyEvent& e) override { return keys && !keys->hidden() && keys->key(e); }
   bool keyUp(const KeyEvent& e) override { return keys && !keys->hidden() && keys->keyUp(e); }
+};
+// Where a glass Browser stands: over the tracks and the devices instead of beside them (Ilja, 26 Dec 2026: "it goes over it
+// because it's glass"). It slides in from the left edge.
+class SideOver : public ui::View {
+ public:
+  SideOver() {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    clips = overGlass = coversMeters = true;
+    outset = 0;
+    setHidden(true);
+  }
+  std::string describe() const override { return "browser over the song"; }
+  bool hitSelf(SkPoint) const override { return false; }
+  void covers(std::vector<SkRRect>& out) const override {
+    for (auto& k : children()) if (!k->hidden()) k->covers(out);
+  }
+  void place(const SkRect& r) {
+    if (r == fAt) return;
+    fAt = r;
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, r.left());
+    YGNodeStyleSetPosition(node(), YGEdgeTop, r.top());
+    width(r.width()).height(r.height());
+    relayout();
+  }
+  void come(ui::View* glass) {  // from outside the window to its place
+    fGlass = glass;
+    fIn.w.jump(0); fIn.to = 0;
+    fIn.aim(1, 0.17);
+    move(0);
+    animate();
+  }
+  bool tick(double t) override {
+    const bool runs = fIn.step(t);
+    move(t);
+    return runs;
+  }
+
+ private:
+  void move(double t) {
+    const float v = fIn.at(t);
+    scrollOff.fX = -std::round((1 - v) * fAt.width());
+    if (fGlass && ui::View::alive(fGlass)) fGlass->slides = v < 1;
+    invalidate();
+  }
+  SkRect fAt = SkRect::MakeEmpty();
+  ui::Glide fIn;
+  ui::View* fGlass = nullptr;
 };
 // the undo history window (stage 14) over the open song's store (stage 2)
 class SongHistory : public frame::HistoryModel {
@@ -511,7 +560,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       if (cmds::addInstrumentTrackAtEnd(*this, d.type, &inst) >= 0) showDevices(true);
     });
   };
-  fDevices->sideHost = [this] { return fArr->sideRoom(); };
+  auto* sideOver = root->add<SideOver>();
+  fSideOver = sideOver;
+  fDevices->sideHost = [this]() -> ui::View* { return ui::glassPart("browser") ? fSideOver : fArr->sideRoom(); };
   fDevices->onSide = [this] { placeSide(); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
@@ -1744,14 +1795,15 @@ void AppCore::browserRoom() {
 void AppCore::placeSide() {
   if (!fArr || !fOver) return;
   const float w = !fArr->hidden() ? fDevices->sideWidth() : 0;
-  fArr->setSideRoom(w);
+  const bool over = ui::glassPart("browser");  // glass: over the song, which stays where it is
+  fArr->setSideRoom(over ? 0 : w);
   bool beside = w > 0 && fDevices->parent() == fArrBottom && !fDevices->hidden();
   if (beside)  // the first in the foot, or the panel would end above what stands over them
     for (auto& k : fArrBottom->children()) {
       if (k.get() == fDevices) break;
       if (!k->hidden() && k->frame().height() > 0) beside = false;
     }
-  const float in = beside ? w / fArrBottom->fitScale() : 0;
+  const float in = beside && !over ? w / fArrBottom->fitScale() : 0;
   if (in != fSideIn) {
     fSideIn = in;
     YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, in);
@@ -1763,7 +1815,17 @@ void AppCore::placeSide() {
     fOver->relayout();
     fUi.invalidateAll();
   }
-  if (w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
+  if (over && w > 0) {
+    const SkRect at = fArr->sideRoom()->parent()->winRect();
+    const float h = std::floor(at.height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0));
+    static_cast<SideOver*>(fSideOver)->place(SkRect::MakeXYWH(at.left(), at.top(), w, h));
+    fDevices->setSideHeight(h);
+  }
+  if (fSideOver->hidden() != !(over && w > 0)) {
+    fSideOver->setHidden(!(over && w > 0));
+    if (over && w > 0) static_cast<SideOver*>(fSideOver)->come(fDevices->browser());
+  }
+  if (!over && w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
 }
 
 void AppCore::showBrowserTab(int tab) {

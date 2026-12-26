@@ -153,6 +153,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fLiveSpacer->setHidden(true);
   fHeaders = layered(left)->add<ArrHeaders>(this);
   fHeaders->grow();
+  fHeaders->setGlass("tracks", true);
   analysers.left = docked->add<View>();
   fSideV = docked->add<SideRoom>();  // the Browser, left of all of it (sideRoom)
   fSideV->shrink(0).width(0).setHidden(true);
@@ -2161,7 +2162,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const ArrView& v = fS->fV;
   SkRect b = area();
-  if (const SkRect q = c->getLocalClipBounds(); q.left() < 0 || q.right() > bounds().width()) {  // a level or a button of a track changed: nothing to paint under it
+  if (const SkRect q = c->getLocalClipBounds(); !window()->paintingAside() && (q.left() < 0 || q.right() > bounds().width())) {  // a level or a button of a track changed: nothing to paint under it
     const SkRect w = winRect();
     const float s = winScale();
     if (fS->fHeaders->hides(SkRect::MakeXYWH(w.left() + q.left() * s, w.top() + q.top() * s, q.width() * s, q.height() * s))) return;

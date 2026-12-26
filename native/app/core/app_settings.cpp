@@ -420,11 +420,29 @@ void AppCore::wireSettings() {
   });
 
   // ---- Look > Theme > Glass windows
+  // The parts of the main view joined the list on 26 Dec 2026: who had everything glass before has them too, once.
+  static const char* const parts[] = {"glass.tracks", "glass.devices", "glass.bar"};
+  auto isPart = [](const std::string& id) { return std::any_of(std::begin(parts), std::end(parts), [&](const char* q) { return id == q; }); };
+  p.define("look.glassParts", frame::Json(false));  // that was done, or they were set by hand
+  if (!p.flag("look.glassParts")) {
+    bool all = true;
+    for (const ui::GlassGroup& g : ui::glassGroups())
+      for (const ui::GlassWindow& w : g.windows)
+        if (const std::string id = std::string("glass.") + w.id; !isPart(id)) all &= p.flag(id);
+    if (all) {
+      for (const char* id : parts) p.set(id, frame::Json(true));
+      p.set("look.glassParts", frame::Json(true));
+    }
+  }
   for (const ui::GlassGroup& g : ui::glassGroups())
     for (const ui::GlassWindow& w : g.windows) ui::setFullGlass(w.id, p.flag(std::string("glass.") + w.id));
-  p.observe([this](const std::string& id) {
+  p.observe([this, isPart](const std::string& id) {
+    if (id == "performance.lightest") { fDevices->sideMoved(); fUi.layoutDirty(); }  // no glass in it
     if (id.rfind("glass.", 0) != 0) return;
     ui::setFullGlass(id.substr(6), fFrame->prefs.flag(id));
+    if (isPart(id)) fFrame->prefs.set("look.glassParts", frame::Json(true));
+    if (id == "glass.browser") fDevices->sideMoved();
+    fUi.layoutDirty();
     fUi.invalidateAll();
   });
 

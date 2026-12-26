@@ -87,6 +87,7 @@ class DevicesDock : public ui::View {
   bool browserShows() const;                 // it is open and on the screen, wherever it stands
   float sideWidth() const { return fBrowserSide && browserOpen() ? fSideW : 0; }
   void setSideHeight(float h);
+  void sideMoved();                         // sideHost gives another place than before
   void setBrowserWide(bool wide);            // the drawer over the devices, or the panel
   bool browserWide() const { return !fSide; }
   void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "side 312"
@@ -304,6 +305,7 @@ class DevicesDock : public ui::View {
   // the devices float over the arrangement, each by itself (Ilja, 23 Dec 2026): the strip, every device, Add effect, and an
   // open browser or drawer. f gets each one that shows, in own points
   void eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const;
+  void glassPanes(std::vector<SkRRect>& out) const override;
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
   bool hitSelf(SkPoint p) const override;  // between the devices: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
@@ -510,6 +512,7 @@ class DevicesDock : public ui::View {
   ui::Label* fClipName = nullptr;
   bool fHasClip = false, fClipOn = false;
   void sideRoom();
+  bool browserCard(const SkRect& r) const;  // this card is the open Browser
   View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
   float fLastL = -1, fLastR = -1;
 };
