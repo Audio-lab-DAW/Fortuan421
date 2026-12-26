@@ -468,6 +468,7 @@ void marks(const std::string& out) {
   {
     App a(out, out + "/merge.421");
     if (!a.song()) return;
+    a.dock()->setBrowserFloat("1 1400 760");  // every card in view at once
     a.dock()->openBrowser(false);
     a.settle(.6);
     const size_t all = a.dock()->browser()->visibleCards().size();

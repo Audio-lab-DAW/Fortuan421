@@ -749,7 +749,7 @@ int main(int argc, char** argv) {
       frame::openSettings(r.win(), r.app->frame().prefs, nullptr, "plugins");
       r.settle();
       r.shot("plugins-presets-card");
-      for (View* l : r.win().layers()) r.win().closeLayer(l);
+      for (View* l : r.win().layers()) if (l != dock->browserWindow()) r.win().closeLayer(l);
       {  // very many
         std::vector<dev::PlugPreset> many;
         const char* g[] = {"Bass", "Leads", "Pads", "Other"};

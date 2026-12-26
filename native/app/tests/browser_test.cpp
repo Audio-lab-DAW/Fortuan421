@@ -917,6 +917,19 @@ void right(const std::string& out) {
     D->closeBrowser();
     a.settle();
   }
+  // ---- the last song closes while the Browser is a window: the window goes, the Browser is there again after it
+  D->setBrowserAt(dev::BrowserAt::Window);
+  D->openBrowser(false);
+  a.settle();
+  while (a.app->tabCount() > 0 && !a.app->noSong()) if (!a.app->closeTab(0)) break;
+  a.settle();
+  check(a.app->noSong() && !D->browserWindow(), "the last song goes and the window with it");
+  a.app->newSong("");
+  a.settle();
+  D->openBrowser(false);
+  a.settle();
+  check(D->browserWindow() && D->browser()->visibleCards().size() > 20, "with the next song it opens again: " + std::to_string(D->browserWindow() != nullptr) + ", " + std::to_string(D->browser()->visibleCards().size()) + " devices");
+  a.png("77-next-song.png");
 }
 
 // every view in the panel, narrow and at its widest, and the one button that changes them
@@ -1324,12 +1337,18 @@ int main(int argc, char** argv) {
 #endif
   }
   else {
+    auto fresh = [&](const char* p) {  // each part begins without the settings of the one before
+      if (only && part != p) return false;
+      fs::remove_all(out + "/state");
+      fs::create_directories(out + "/state");
+      return true;
+    };
     if (!only || part == "whole") { pure(); whole(out); }
-    if (!only || part == "side") side(out);
-    if (!only || part == "right") right(out);
-    if (!only || part == "slim") slim(out);
-    if (!only || part == "room") room(out);
-    if (!only || part == "quick") quick(out);
+    if (fresh("side")) side(out);
+    if (fresh("right")) right(out);
+    if (fresh("slim")) slim(out);
+    if (fresh("room")) room(out);
+    if (fresh("quick")) quick(out);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

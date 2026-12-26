@@ -90,8 +90,8 @@ struct App {
     const SkPoint p{w.left() + 24, w.top() + 14};
     app->pointer({PointerEvent::Move, p.x(), p.y()});
     app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
-    for (int i = 1; i <= 4; ++i) app->pointer({PointerEvent::Move, p.x(), p.y() + 85 * i});
-    app->pointer({PointerEvent::Up, p.x(), p.y() + 340, 0, 1, 0});
+    for (int i = 1; i <= 4; ++i) app->pointer({PointerEvent::Move, p.x(), p.y() + 140 * i});
+    app->pointer({PointerEvent::Up, p.x(), p.y() + 560, 0, 1, 0});
     settle();
   }
   // what the reader in the background found is in the page
@@ -246,7 +246,7 @@ void whole(const std::string& out) {
   a.app->devicesDock()->openBrowser(true);
   a.settle();
   a.windowDown();
-  check(a.B()->winRect().top() > a.spot(4, 0, 0).y(), "the window stands under the tracks");
+  check(a.B()->winRect().top() > a.spot(3, 1, 0).y(), "the window stands under the tracks: " + std::to_string((int)a.B()->winRect().top()) + ", " + std::to_string((int)a.spot(3, 1, 0).y()));
   check(a.press("Files") && a.B()->tab() == dev::BrowserDrawer::Files && !P->hidden(), "the Browser has a Files tab");
   a.read();
   check(P->place() == "recent" && a.row("here", FilesPage::Song) >= 0, "it opens on the recent songs: " + std::to_string(P->rows().size()) + " row(s)");
