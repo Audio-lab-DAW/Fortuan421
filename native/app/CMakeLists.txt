@@ -895,6 +895,7 @@ elseif(FN_LINUX_APP)
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "fortuan")
   target_include_directories(fortuan_native PRIVATE ${CURL_INCLUDE_DIRS})   # libcurl itself is opened when it is needed
   target_link_libraries(fortuan_native PRIVATE fn_core SDL3::SDL3-static ALSA::ALSA X11 dl pthread)
+  target_link_libraries(fn_skia INTERFACE GL)   # after Skia's own libraries, which name it
   if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
     add_custom_command(TARGET fortuan_native POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fontdir}/Inter-OFL.txt" "${_fontdir}/JetBrainsMono-OFL.txt"
