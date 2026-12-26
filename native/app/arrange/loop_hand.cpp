@@ -10,6 +10,8 @@
 #include "core/ui/anim.h"
 #include "core/ui/view.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkShader.h"
+#include "include/effects/SkGradientShader.h"
 #include "include/effects/SkRuntimeEffect.h"
 
 namespace fn::ui {
@@ -31,6 +33,7 @@ constexpr LoopColour kColours[] = {
 };
 const LoopColour* gColour = &kColours[0];
 
+constexpr float kInLight = 1.18f, kInDark = 0.84f;  // a number beside the loop, on a light stripe and between two
 constexpr float kFlag = 6, kBand = 0.20f, kFilled = 0.60f, kLines = 0.80f, kStripe = 5, kStripeA = 0.0125f, kOff = 0.45f;
 
 // an upright line that stands inside the loop, sharp: at its start right of x, at its end left of it
@@ -103,10 +106,28 @@ void drawLoopHatch(SkCanvas* c, const Theme& th, float left, float right, float 
     path.close();
   }
   SkPaint p;
-  p.setColor4f(th.light ? SkColor4f{0, 0, 0, kStripeA} : SkColor4f{1, 1, 1, kStripeA});
+  p.setColor4f(th.light ? SkColor4f{0, 0, 0, kStripeA} : SkColor4f{1, 1, 0.7f, kStripeA});  // on the cool grey of the bars, beside yellow, plain white
+  // looked purple (Ilja, 26 Dec 2026): with less blue the stripe comes out as an even grey
   p.setAntiAlias(true);
   c->drawPath(path, p);
   c->restore();
+}
+
+SkPaint loopNumber(const LoopSpan& L, double beat, SkColor col, float top, float height, double beat0, double ppb) {
+  SkPaint p = fillP(col);
+  if (loopShare(L, beat) == 1) return p;
+  const double step = kStripe * 1.41421356 * 2;  // the stripes of drawLoopHatch: x + y is the same along one of them
+  const float x = float(std::fmod(-beat0 * ppb, step)) + height, d = float(step / 2);
+  const SkPoint at[2] = {{x, top}, {x + d, top + d}};
+  const float a = SkColorGetA(col) / 255.f;
+  SkColor4f in = SkColor4f::FromColor(col), out = in;
+  in.fA = std::min(1.f, a * kInLight);
+  out.fA = a * kInDark;
+  const SkColor4f ink[6] = {out, in, in, out, out, out};
+  const float stop[6] = {0, 0.05f, 0.45f, 0.5f, 0.95f, 1};
+  p.setColor(SK_ColorBLACK);
+  p.setShader(SkGradientShader::MakeLinear(at, ink, SkColorSpace::MakeSRGB(), stop, 6, SkTileMode::kRepeat));
+  return p;
 }
 
 void drawLoopBand(SkCanvas* c, const Theme& th, const View* v, const LoopSpan& L, float top, float bottom, const LoopGlow& g) {

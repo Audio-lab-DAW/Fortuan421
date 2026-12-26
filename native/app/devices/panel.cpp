@@ -35,6 +35,7 @@
 #include "core/text.h"
 #include "devices/track_pick.h"
 #include "devices/design.h"
+#include "devices/pic_switch.h"
 #include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
 #include "mixer/mixer.h"
@@ -489,12 +490,17 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (!keys.empty()) sent(keys);
 }
 
+const char* PictureView::slidesAt(SkPoint p) const {
+  return fInst && fInst->slides && !fDrag ? fInst->slides(fS, SkSize::Make(bounds().width(), bounds().height()), p) : nullptr;
+}
+
 const char* PictureView::turnsAt(SkPoint p) const {
   const SkSize z = SkSize::Make(bounds().width(), bounds().height());
   return fInst && fInst->turns && handleAt(handles(), p) < 0 ? fInst->turns(fS, z, p) : nullptr;
 }
 
 std::string PictureView::hintAt(SkPoint p) const {
+  if (const char* t = slidesAt(p)) return t;
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
   if (!fInst || !fInst->pads) return {};
   int part = 0;
@@ -624,7 +630,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     if (fHeld.letGo) { fHeld.letGo(fS); sent(fHeld.keys); }
     if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
     if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0 && k.rfind("n:", 0) != 0) onHold(k, 2);
-    if (fHeld.click && !fPart && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);
+    if (fHeld.click && !fPart && (!fHeld.view || SkPoint::Distance(p, fLast) < 3) && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);
     if (fPart) sent({fHeld.part});
     fPart = false;
     if (fInst->during && onHear) onHear(fHeardPitch, false);
@@ -1192,7 +1198,7 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->dryWet = balanceParam(*q) == 1;
   if (balanceParam(*q) == 2) d->setSides("L", "R");
   d->format = [this, q](float t) { return valueText(*q, t); };
-  if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
+  if (fD.type == "vst3") d->slowText = true, d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { const std::string n = noteText(fS, *q, t); return !n.empty() ? n : delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
   d->tip = q->says();
   d->onChange = [this, q](float t) {
@@ -1723,11 +1729,13 @@ void DevicePanel::build() {
       else if (fD.type == "venom") linkMenu(k.substr(5), {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       return;
     }
+    if (k.rfind("tab:", 0) == 0) { selectTab(std::atoi(k.c_str() + 4)); return; }
     if (k == "open:rack") {
       if (fHost && fHost->rackWindow) fHost->rackWindow(fS.id);
       return;
     }
     if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
+    if (const int osc = fD.type == "venom" ? wavetableOf(k) : -1; osc >= 0 && fTab < 2 && fTab != osc) selectTab(osc);  // the controls follow the hand
     if (fD.type == "kick" && (k == "pc" || k == "ac")) { sync(); return; }  // the pen is still down: the kick is made anew when it lifts
     sync();
     emit(k);
@@ -1805,7 +1813,7 @@ void DevicePanel::build() {
   }
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
-  if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
+  if (fPic->inst() && fPic->inst()->pen) buildPen();
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
   if (fD.type == "vxsyn" || fD.type == "sing") buildVoice(topRow);
   if (fD.inst && fD.type == "vxkit") {
@@ -1839,6 +1847,7 @@ void DevicePanel::build() {
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;
+    if (fD.inst && fD.type == "venom" && i < 2) YGNodeStyleSetMargin(b->node(), YGEdgeRight, 6);  // two things, not the halves of one switch
     fTabBtns.push_back(b);
   }
   View* pagesIn = side;
@@ -2571,39 +2580,46 @@ void DevicePanel::padsChanged(const std::string& key) {
   emit(key);
 }
 
-void DevicePanel::buildPen(View* top) {
-  View* row = top->add<View>();
-  row->row().gap(2).shrink(0);
+void DevicePanel::buildPen() {
+  View* row = picSwitchRow(fPic);
+  float w = 3;
+  auto add = [&](PicSwitch::Sign sign, const char* name, std::string tip) {
+    auto* b = row->add<PicSwitch>(sign, name, std::move(tip));
+    w += b->wide() + 2;
+    return b;
+  };
   if (fPic->inst()->modes) {
-    Button* m[2];
-    for (int i = 0; i < 2; ++i) {
-      m[i] = row->add<Button>(i ? "Amp" : "Pitch");
-      m[i]->tip = i ? "The picture shows and shapes the kick's level" : "The picture shows and shapes the kick's pitch";
-    }
-    m[0]->setOn(true);
+    PicSwitch* m[2];
+    for (int i = 0; i < 2; ++i) m[i] = add(PicSwitch::Word, i ? "Amp" : "Pitch", i ? "The picture shows and shapes the kick's level" : "The picture shows and shapes the kick's pitch");
+    m[0]->on = true;
     auto pick = [this, a = m[0], b = m[1]](bool amp) {
       fPic->ui().amp = amp;
-      a->setOn(!amp);
-      b->setOn(amp);
+      a->on = !amp;
+      b->on = amp;
+      a->invalidate();
+      b->invalidate();
       sync();
     };
     m[0]->onClick = [pick] { pick(false); };
     m[1]->onClick = [pick] { pick(true); };
   }
-  auto* draw = row->add<Button>("Draw");
-  draw->toggles();
-  draw->tip = fD.type == "kick" ? "Draw the curve on the picture. Without it, drag the dots"
-                                : "Draw anything from left to right on the picture and it is played as you draw. Without it, drag the dots and lines";
-  draw->onClick = [this, draw] { fPic->ui().draw = draw->on(); fPic->invalidate(); };
-  fPenReset = row->add<Button>("Reset", [this] {
+  auto* draw = add(PicSwitch::Pencil, "Draw", fD.type == "kick" ? "Draw: draw the curve on the picture. Without it, drag the dots"
+                                                                   : "Draw: draw anything from left to right on the picture and it is played as you draw. Without it, drag the dots and lines");
+  draw->onClick = [this, draw] {
+    draw->on = !draw->on;
+    fPic->ui().draw = draw->on;
+    draw->invalidate();
+    fPic->invalidate();
+  };
+  fPenReset = add(PicSwitch::Undo, "Reset", "Reset: forget what was drawn, the dials set the curve again");
+  static_cast<PicSwitch*>(fPenReset)->onClick = [this] {
     std::vector<std::string> keys;
     if (!penReset(fD, fS, fPic->ui(), keys)) return;
     fS.preset.clear();
     sync();
     emit("drawn");
-  });
-  fPenReset->tip = "Forget what was drawn: the dials set the curve again";
-  if (fPic->inst()->modes) fHeadMore = 200;  // the kick's four buttons: its groups use the room under them
+  };
+  fPic->ui().tools = w;
 }
 
 std::vector<ui::MenuItem> DevicePanel::pictureMenu() {
@@ -3284,10 +3300,11 @@ class PluginCard : public View {
 
 // between two devices of a group: a band that joins them, in the colour of the group's rail
 constexpr float kBand = 0.2f;
+SkRect jointAt(const SkRect& b) { return SkRect::MakeLTRB(b.left() - 1, b.top() + 12, b.right() + 1, b.bottom() - 12); }
 void joint(SkCanvas* c, const Ctx& x, const SkRect& b) {
   SkPaint p;
   p.setColor(cardBody(pageC(0xff17181d)));
-  const SkRect r = SkRect::MakeLTRB(b.left() - 1, b.top() + 12, b.right() + 1, b.bottom() - 12);
+  const SkRect r = jointAt(b);
   c->drawRect(r, p);
   p.setColor(withAlpha(x.th.ink, kBand));
   c->drawRect(r, p);
@@ -3433,6 +3450,21 @@ void ChainPlus::set(bool note, std::string before, bool on) {
 
 bool ChainPlus::hitSelf(SkPoint p) const { return fOn && area().contains(p.x(), p.y()); }
 
+float ChainPlus::tall() const { return bounds().height() * (0.62f + 0.38f * std::min(1.f, fExtra / (kOpen - ChainGap::kGap))); }
+
+// the playhead stops at these (Ilja, 26 Dec 2026: "It should not go over these types of UI elements")
+void ChainPlus::shows(const std::function<void(const SkRect& r)>& f) const {
+  const SkRect b = bounds();
+  if (joined) f(jointAt(b));
+  if (fExtra < 0.5f) {
+    if (fOn) f(SkRect::MakeLTRB(b.left(), b.centerY() - 6, b.right(), b.centerY() + 6));
+    return;
+  }
+  const float w = b.width() - 6, h = tall(), top = b.centerY() - h / 2;
+  if (fCol || !fBoth) { f(SkRect::MakeXYWH(b.centerX() - w / 2, top, w, h)); return; }
+  for (int i = 0; i < 2; ++i) f(SkRect::MakeXYWH(b.centerX() - w / 2, top + i * ((h - 4) / 2 + 4), w, (h - 4) / 2));
+}
+
 void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   if (joined) joint(c, x, b);
@@ -3452,7 +3484,7 @@ void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   // the card grows out of the seam, to the height of the devices, 3 points of air to them; two kinds = two cards
-  const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e);
+  const float w = b.width() - 6, h = tall();
   if (fCol) {  // a device in the hand: the slot it lands in, in the device's colour
     const float r = std::min(cardCorner(10), w / 2);
     const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, cy - h / 2, w, h), r, r);
@@ -3470,7 +3502,7 @@ void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   const int n = fBoth ? 2 : 1;
-  for (int i = 0; i < n; ++i) {
+  for (int i = 0; i < n; ++i) {  // (shows() names the same places)
     const bool lit = (hovered() && (n == 1 || fPart == i)) || (fHeld && i == std::min(fHeldPart, n - 1));
     const float ph = n == 2 ? (h - 4) / 2 : h, top = cy - h / 2 + (float)i * (ph + 4);
     addCard(c, x, SkRect::MakeXYWH(cx - w / 2, top, w, ph), lit, fDown && lit, e);
@@ -3781,6 +3813,18 @@ void DeviceChain::setFirst(ChainPlus* p) {
   fGaps = {p};
 }
 
+void DeviceChain::between(const std::function<void(const SkRect& win)>& f) const {
+  const SkRect room = fScroll->winRect();
+  auto out = [&](const View* v, const SkRect& r) {
+    const SkRect w = v->winRect();
+    const float k = v->winScale();
+    SkRect at = SkRect::MakeXYWH(w.left() + r.left() * k, w.top() + r.top() * k, r.width() * k, r.height() * k);
+    if (at.intersect(room)) f(at);
+  };
+  for (const ChainPlus* g : fGaps) if (g && !g->hidden()) g->shows([&](const SkRect& r) { out(g, r); });
+  for (const ChainGap* g : fSeams) if (g->joined) out(g, jointAt(g->bounds()));
+}
+
 // a gap opens to both sides, so that the seam stays under the pointer: the whole row goes a little to the left
 void DeviceChain::slid() {
   float l = 0;
@@ -3914,6 +3958,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   }
   fKinds.clear();
   for (auto& s : list) fKinds.push_back(s.id + "/" + s.type);
+  fSeams.clear();
   fRow->clearChildren();
   fPanels.clear();
   fSpots.clear();
@@ -3921,6 +3966,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   fHeads.clear();
   fPlugCards.clear();
   if (fFirst) fFirst->close();
+  auto seam = [&](bool joined) { fSeams.push_back(fRow->add<ChainGap>(kPanelH)); fSeams.back()->joined = joined; };
   std::string in;  // the group of the device before
   for (auto& s : list) {
     ChainPlus* g = fRow->children().empty() ? fFirst : nullptr;
@@ -3933,7 +3979,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     auto spotOf = [&](const View* v) { fGaps.push_back(g); fSpots.push_back({s.id, s.inst, v, !s.inst && own && own->midi}); };
     if (!fRow->children().empty()) {  // between two devices: a place to add one (a drum kit's own kick stays with its kit)
       const bool pad = s.inst && s.pad >= 0, note = s.inst || (own && own->midi);
-      if (pad) fRow->add<ChainGap>(kPanelH)->joined = inside;
+      if (pad) seam(inside);
       else {
         (g = fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id))->onSlide = [this] { slid(); };
         g->joined = inside;
@@ -3946,7 +3992,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
         fSpots.push_back({s.id, G->inst, fHeads.back(), G->note});
         continue;
       }
-      fRow->add<ChainGap>(kPanelH)->joined = true;
+      seam(true);
     }
     const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
     if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);

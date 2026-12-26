@@ -201,7 +201,7 @@ class PictureView : public ui::View {
   PicUi& ui() { return fUi; }
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -247,6 +247,7 @@ class PictureView : public ui::View {
   void sent(const std::vector<std::string>& keys);
   const InstPic* fInst = nullptr;
   double tail() const;
+  const char* slidesAt(SkPoint p) const;  // a drag there slides a value
   const char* turnsAt(SkPoint p) const;  // a drag there turns the picture itself
   Moving fMove;
   StillCopy fStill;
@@ -456,7 +457,7 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
   std::vector<std::function<void()>> fPairChecks;  // the small pictures between two dials look whether their dials moved
   void buildGrid();
-  void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
+  void buildPen();  // Kick designer, Fractal: Pitch / Amp, Draw, Reset as small buttons on the picture's top left (rules MT1 to MT3)
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
   void padsChanged(const std::string& key);
   const VoiceLive* voiceNow() const { return fHost && fHost->voice ? fHost->voice(fS) : nullptr; }
@@ -558,7 +559,8 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Slider*>> fSliders;  // parameters a designed layout shows as one-line sliders
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
-  ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
+  ui::Button *fKeyBtn = nullptr, *fModeBtn = nullptr;
+  View* fPenReset = nullptr;
   class DeviceRail* fRail = nullptr;
   RailGrab fRailGrab;
   void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
@@ -630,6 +632,7 @@ class ChainPlus : public ui::View {
   bool joined = false;  // as ChainGap's
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
+  void shows(const std::function<void(const SkRect& r)>& f) const;  // what of it hides the song behind it, in own points: its card or cards, at rest the "+"
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   void wake(double now) override;
@@ -641,6 +644,7 @@ class ChainPlus : public ui::View {
   void slide(double t);
   void put(float extra);
   void kinds();
+  float tall() const;  // how high its card stands now
   // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: Effect, Plug-in
   int part(float y) const { return fBoth && fOpen && y > bounds().centerY() ? 1 : 0; }
   int fPart = 0, fHeldPart = 0;
@@ -777,6 +781,8 @@ class DeviceChain : public ui::View {
   void edge(int dir);  // held at the window's edge: the row scrolls on; onEdge after each step
   std::function<void()> onEdge;
   bool tick(double now) override;
+  // what stands in the gaps between the devices and hides the song behind it (window points): the places to add one, a group's band
+  void between(const std::function<void(const SkRect& win)>& f) const;
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
@@ -794,6 +800,7 @@ class DeviceChain : public ui::View {
   std::vector<ChainHead*> fHeads;
   std::vector<std::pair<std::string, View*>> fPlugCards;  // the slim cards of plug-ins that are not read yet
   std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
+  std::vector<ChainGap*> fSeams;  // the gaps where nothing can be added
   ChainPlus* fFirst = nullptr;
   AddSlot* fAdd = nullptr;
   const struct Sketch* fSketch = nullptr;

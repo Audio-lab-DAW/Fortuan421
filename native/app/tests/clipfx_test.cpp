@@ -553,6 +553,7 @@ void testApp() {
   if (ui::View* b = R.findAny("Clear")) R.click(b);
   R.settle();
   check(fxOf().size() == 0, "Clip FX: Clear takes every effect off");
+  if (auto* add = static_cast<dev::AddSlot*>(R.findAny("\xEF\xBC\x8B Add effect"))) check(add->sketch() != nullptr, "Clip FX: + Add effect has the drawing of its track");
   if (ui::View* add = R.findAny("\xEF\xBC\x8B Add effect")) R.click(add);
   R.settle();
   check(R.win().layers().size() >= 2, "Clip FX: + Add effect opens the devices menu");

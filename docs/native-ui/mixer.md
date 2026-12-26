@@ -209,6 +209,10 @@ you can pick 120 or 60 or 30 ... and it should be more hidden."
 - The sound engine measures 60 times a second (meters.inc, 16.667 ms), so there are at most 60 new levels a second. Between two of
   them a level falls and a peak line sinks by the time that passed (`fall / per` in `MeterView::take`), scrolling pictures scroll and
   the moving pictures move on, in every frame. With "Fast" level speed a level has nothing to fall by: it then changes 60 times a second.
+- The peak line (26 Dec 2026): it stands `kPeakHold` seconds, then comes down by itself; `take` books its own wake for that, because no
+  more levels come once the sound has stopped (it used to stay for good). The pass rounds a line's thickness, and the width of a
+  pair's two bars, as a size and not by its two edges, so equal things are equal at every screen size (`MeterView::quads`, `lines`).
+  A track level the Mixer or the song overview covers catches up when it shows again (`ArrHeaders::metersBehind`).
 - The Mixer's meters use an interval (that long after they last moved), not the 30/s grid: a grid as fast as the screen misses a
   frame whenever a frame's time falls just short of a grid line. Up to 60 a second they still wait for the window's beat.
 - Tests: mixer_test "how often the levels move" (frames in which a falling level moved on a 120 Hz screen, at each rate, and the
