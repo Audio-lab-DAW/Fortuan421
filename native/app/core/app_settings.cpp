@@ -230,8 +230,10 @@ void AppCore::wireSettings() {
     o.tileLook = ui::tileLookOf(p.text("mixer.tileLook"));
     o.notes = p.flag("mixer.notes");
     o.clashMarks = p.flag("mixer.clashMarks");
-    const std::string pk = p.text("mixer.panControl");
-    o.panKind = pk == "auto" ? 0 : pk == "half" ? 2 : pk == "full" ? 3 : 1;
+    o.panKind = ui::MixerOpts::panOf(p.text("mixer.panControl"));
+    o.shows = ui::MixerOpts::showsOf(p.text("mixer.levelShows"));
+    o.numbers = ui::MixerOpts::numbersOf(p.text("mixer.scaleNumbers"));
+    o.ghost = ui::MixerOpts::ghostOf(p.text("mixer.panGhost"));
     o.faderH = (float)p.number("mixer.faderPx");
     o.pinMaster = p.flag("mixer.pinMaster");
     o.sendsOnOpen = p.flag("mixer.sendsOnOpen");
@@ -279,6 +281,11 @@ void AppCore::wireSettings() {
     o.peakHold = p.flag("mixer.peakHold");
     levels(o);
   };
+  if (auto& p = fFrame->prefs; p.get("window.mixerCalm").type != frame::Json::Bool) {
+    // the Mixer of 1.861 (Ilja's picks of 25 Dec 2026) begins once with its own fader, pan and channels, whatever was kept before
+    for (const char* id : {"mixer.fader", "mixer.panControl", "mixer.picture", "mixer.stripPx", "mixer.showScale", "mixer.tileLook"}) p.reset(id);
+    p.set("window.mixerCalm", frame::Json(true));
+  }
   toMixer();
   // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
   {
@@ -309,6 +316,10 @@ void AppCore::wireSettings() {
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? ui::MixerOpts::picLive(o.pic) + 1 : 0)));
     p.set("mixer.stereoPicture", frame::Json(std::string(ui::PicView::scopeId(o.scope))));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
+    p.set("mixer.panControl", frame::Json(std::string(ui::MixerOpts::panId(o.panKind))));
+    p.set("mixer.levelShows", frame::Json(std::string(ui::MixerOpts::showsId(o.shows))));
+    p.set("mixer.scaleNumbers", frame::Json(std::string(ui::MixerOpts::numbersId(o.numbers))));
+    p.set("mixer.panGhost", frame::Json(std::string(ui::MixerOpts::ghostId(o.ghost))));
     p.set("mixer.showPeak", frame::Json(o.peak));
     p.set("mixer.notes", frame::Json(o.notes));
     p.set("mixer.effectSigns", frame::Json(o.signs));
@@ -438,6 +449,15 @@ void AppCore::wireSettings() {
   p.observe([habits](const std::string& id) {
     for (const char* k : {"arrange.stop", "arrange.soloOne", "arrange.armOne", "arrange.autoWarp", "arrange.edgeFades", "rec.bits", "look.middleC"}) if (id == k) { habits(); return; }
   });
+
+  // ---- shortcuts while the keyboard piano plays (Ilja, 26 Dec 2026): none, unless the user lets some through
+  auto pianoKeys = [this] {
+    if (!fKeys) return;
+    fKeys->shiftKeys = fFrame->prefs.flag("keyboard.shiftKeys");
+    fKeys->keepKeys = fFrame->prefs.text("keyboard.keepKeys");
+  };
+  pianoKeys();
+  p.observe([pianoKeys](const std::string& id) { if (id == "keyboard.shiftKeys" || id == "keyboard.keepKeys") pianoKeys(); });
 
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {

@@ -479,7 +479,16 @@ float Dial::room(Style face, float size, size_t sideChars) {
 
 // The layout that belongs to its face. Every dial of a size is equally high, whatever its face: a dial that gets a
 // modulator, or a count beside a smooth value, moves nothing around it.
+void Dial::bareFace() {
+  fOwnFace = true;
+  fName->setHidden(true);
+  fValue->setHidden(true);
+  YGNodeStyleSetPadding(node(), YGEdgeTop, 0);
+  minWidth(0);
+}
+
 void Dial::settle() {
+  if (fOwnFace) return;
   const Style f = face();
   const float S = f == Needle ? std::max(fAsked, kStd) : fAsked;  // a balance is never a trim: its two names need the room
   const bool count = f == Count;
@@ -607,10 +616,10 @@ void Dial::valueChanged() {
   if (!fTurning) {
     fTurning = true;
     fTurnT = now();
+    if (!endless) fRuler = rulerMarks(format, steps, rulerPoints(), fSize >= kLead, slowText ? 40 : 400);
   }
   fTurned = change(fFrom, fValue->text());
-  // the ticks go by 240 points over the whole travel; a dial with states moves one tick (4 points) for each state
-  fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * (steps > 1 ? 4.f * (steps - 1) : 240.f), -36.f, 36.f);
+  fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * rulerPoints(), -36.f, 36.f);  // the ruler follows, and ends exactly at the value
   fTickV = fV;
   animate();
 }
@@ -638,7 +647,6 @@ bool Dial::tick(double t) {
   else fTurn = to > fTurn ? std::min(to, fTurn + dt / 0.22f) : std::max(to, fTurn - dt / 0.16f);
   const float step = std::fabs(fTickLeft) < 0.05f || Tween::instant ? fTickLeft : std::clamp(fTickLeft * (1 - std::pow(0.78f, frames)), -3 * frames, 3 * frames);
   fTickLeft -= step;
-  fTickAt = std::fmod(fTickAt + step, 16.f);
   const bool stepping = fStep.step(t), fading = fOn.step(t);
   invalidate();
   return fTurn != to || fTickLeft != 0 || stepping || fading;
@@ -826,7 +834,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     else c->drawCircle(q, 2.2f, stroke(t.mut, 1.2f));
   }
 
-  // ---- while the hand turns it: how far it has been turned, inside the cap, and ticks that go by under the dial
+  // ---- while the hand turns it: how far it has been turned, inside the cap, and the ruler under the dial
   if (fTurn <= 0) return;
   if (chg) {  // it pops up, a little too far and back
     const float kk = fTurn - 1, pop = fTurning ? 1 + 2.7f * kk * kk * kk + 1.7f * kk * kk : fTurn;
@@ -842,12 +850,17 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
   }
   if (f != Scale && f != Count && !endless && !(mv && f != Lead)) {  // a scale shows its steps itself; a bar stands where the ticks would
-    const float y = cy + 12.3f * k, hw = 7.6f * k;  // in the gap of the ring
-    for (float px = -hw + std::fmod(std::fmod(-fTickAt, 4.f) + 4.f, 4.f); px <= hw; px += 4) {
-      const bool tall = std::fabs(std::remainder(px + fTickAt, 16.f)) < 0.5f;
-      const float edge = std::clamp((hw - std::fabs(px)) / (hw * 0.44f), 0.f, 1.f);
-      c->drawRect(SkRect::MakeXYWH(cx + px - 0.6f, y, 1.2f, tall ? 2.6f : 1.4f), fill(withAlpha(t.ink, (tall ? 0.5f : 0.28f) * edge * fTurn)));
+    // the value stands at the needle, the marks at the round values around it (50, 55, 60): what the number says can be read off
+    const float y = cy + S / 2 - 2.6f, hw = std::min(rulerHalf(), bounds().width() / 2 - 1), pts = rulerPoints();
+    const float at = fTickV - fTickLeft / pts, big = lead ? 1.25f : 1.f;
+    for (const RulerMark& m : fRuler) {
+      const float px = (m.t - at) * pts;
+      if (std::fabs(px) > hw) continue;
+      const float edge = std::clamp((hw - std::fabs(px)) / (hw * 0.3f), 0.f, 1.f);
+      const float h = (m.size == 2 ? 3.6f : m.size == 1 ? 2.2f : 1.4f) * big, al = m.size == 2 ? 0.85f : m.size == 1 ? 0.55f : 0.36f;
+      c->drawRect(SkRect::MakeXYWH(cx + px - 0.5f, y, 1, h), fill(withAlpha(t.ink, al * edge * fTurn)));
     }
+    c->drawRect(SkRect::MakeXYWH(cx - 0.75f, y - (S < kStd ? 1.7f : 2.4f), 1.5f, S < kStd ? 1.4f : 2), fill(withAlpha(acc, fTurn)));
   }
 }
 

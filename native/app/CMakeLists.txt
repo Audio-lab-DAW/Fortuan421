@@ -102,7 +102,7 @@ add_library(fn_core STATIC
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
-  core/ui/view.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/wall.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
@@ -116,7 +116,7 @@ add_library(fn_core STATIC
   song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/impact.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
-  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp
+  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp mixer/pan_screen.cpp mixer/row.cpp
   mixer/stage.cpp mixer/stage_panel.cpp mixer/stage_song.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
   arrange/throw.cpp
@@ -124,12 +124,12 @@ add_library(fn_core STATIC
   arrange/controls.cpp
   arrange/bar_plan.cpp
   arrange/bar_move.cpp arrange/bar_pics.cpp
-  arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
+  arrange/mini_mixer.cpp arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/corner.cpp devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/overview_plan.cpp devices/tags.cpp
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
-  devices/family.cpp devices/drag.cpp devices/quick_add.cpp  # task W2-A
+  devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
   devices/fx_pics_play.cpp devices/fx_pics_own.cpp  # creative devices, the notes
@@ -604,6 +604,9 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_tips_test PRIVATE fn_core)
   add_executable(fortuan_native_lessons_test tests/lessons_test.cpp)
   target_link_libraries(fortuan_native_lessons_test PRIVATE fn_core)
+  if(FN_ENGINE)  # --engine: "Do it for me" with the levels 421Thalamus measures
+    target_link_libraries(fortuan_native_lessons_test PRIVATE fn_engine_check)
+  endif()
   add_executable(fortuan_native_ease_test tests/ease_test.cpp)  # task EASE: keys, palette, commands.md
   target_link_libraries(fortuan_native_ease_test PRIVATE fn_core)
   add_executable(fortuan_native_keysets_test tests/keysets_test.cpp)  # the shortcuts of other DAWs

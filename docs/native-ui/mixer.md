@@ -209,6 +209,10 @@ you can pick 120 or 60 or 30 ... and it should be more hidden."
 - The sound engine measures 60 times a second (meters.inc, 16.667 ms), so there are at most 60 new levels a second. Between two of
   them a level falls and a peak line sinks by the time that passed (`fall / per` in `MeterView::take`), scrolling pictures scroll and
   the moving pictures move on, in every frame. With "Fast" level speed a level has nothing to fall by: it then changes 60 times a second.
+- The peak line (26 Dec 2026): it stands `kPeakHold` seconds, then comes down by itself; `take` books its own wake for that, because no
+  more levels come once the sound has stopped (it used to stay for good). The pass rounds a line's thickness, and the width of a
+  pair's two bars, as a size and not by its two edges, so equal things are equal at every screen size (`MeterView::quads`, `lines`).
+  A track level the Mixer or the song overview covers catches up when it shows again (`ArrHeaders::metersBehind`).
 - The Mixer's meters use an interval (that long after they last moved), not the 30/s grid: a grid as fast as the screen misses a
   frame whenever a frame's time falls just short of a grid line. Up to 60 a second they still wait for the window's beat.
 - Tests: mixer_test "how often the levels move" (frames in which a falling level moved on a 120 Hz screen, at each rate, and the
@@ -564,11 +568,35 @@ Nothing that could be set in the old menu is gone.
 - Tests: mixer_test (every part, every drop-down, names and tile looks both ways, where it stands), settings_test (the page,
   channel presets with sends, ids, modulators and undo).
 
+## The calmer Mixer (25 Dec 2026)
+
+Ilja: "make it less busy ... keep all the functionality". The picks came from a page with a working drawing; where this section
+and an older one differ, this one counts.
+
+- **Channels**: the instrument is a tile like the effects with a small square of the channel's colour. Faint lines between
+  channels, and two faint greys behind the effects and behind the level (`fxBlock`, `levelBlock`, `channelLine`). Groups are thin
+  outlines without a name on them. New channels are 88 points wide. The names of the parts stand sideways once, at the left
+  (`PartNames`), not on every channel.
+- **M, S, record, Mono, Dim, L/R** (`calmBtn`): plain grey without an outline, lighter on a selected channel. Rule (Ilja): their
+  shape must always show, whatever stands behind them.
+- **Fader**: Column with an arrow at its left. In the settings and the ⚙ menu first: Cap, Block, Lamps, Zones, Number cap, Dots
+  and seven more versions of the Column (`kFirstLooks`); the older designs follow in Settings.
+- **Stereo and pan are one part** (`mixer/pan_screen.cpp`): the pan is a line inside the stereo picture with a small foot.
+  Sideways = pan, up and down = width, double-click = the middle. The value stands small in the free corner while it is dragged,
+  nothing for the middle. While automation or a modulator moves the pan, a flat, very faint ghost over the full height runs to
+  where it was a moment ago, longer when it moves faster (`paintGhost`; white at 4.2 %).
+- **The Master** stands on a lighter panel with a bright line where it begins; channels that go on under it lie in a light
+  shadow (`StripsArea::paintOver`: black, 20 % over 12 points), only while there are more.
+- **The top row**: one **Show** button holds Picture, Level meters, Cables, Output volume and History (`MixerPanel::showItems`).
+- **Settings > Mixer**: what the level shows (peak and average, peak, average, VU, PPM, K-14), the dB numbers (faint, small, with
+  marks, only three), the pan control, the ghost. LUFS and true peak on every channel need the engine to measure them there.
+- Settings from before this look are set to it once (`window.mixerCalm`).
+
 ## The Focus view (24 Dec 2026, Mixer redesign part 6)
 
 The Mixer has views, chosen on its pill beside the name: **Console** (everything above), **Focus** and **Stage** (part 7,
-"The Stage view"). The Focus view keeps the channels as thin columns and shows the selected one large. Ilja picked the view in
-the design's first round; what is listed as a choice below was made while building it.
+"The Stage view"). The Focus view shows every channel as a row and the selected one large in a panel under them (Ilja's pick of
+25 Dec 2026, "The calmer Mixer").
 
 **The switch.** `MixerOpts::view` (`kConsole`, `kFocus`, `kStage`), one `TabTool` for each of `MixerOpts::kViews` views
 (`MixerPanel::viewButton`), `MixerPanel::setView`; `view()` is -1 while Level meters is on. Level meters stays the switch it
@@ -577,33 +605,32 @@ back. The view is saved (`window.mixerView`: `view`, and `picture` for a Mixer w
 `mix.view.console`, `mix.view.focus`, `mix.view.stage`. A view that shows channels scrolls to the selected one when it is
 chosen (`MixerPanel::fShowTrack`, `StripsArea::laidOut`).
 
-**The thin channels** (`MixerPanel::kSlimW`, 42 points): the name key in two lines (number, name), the level with the fader,
-the volume, M and S, and the peak and turn-down bar as the settings have them. They are the same `MixerStrip`s with
-`MixerPanel::fSlim` for their options (`MixerStrip::opt`), so everything that moves a fader works as before. A click on a
-name or on a level selects the channel; a drag on the level moves the volume from where it is, without a jump. Record,
-pan, effects and sends are not on a thin channel. Widths set by hand and Compact are ignored here and come back with
-Console. No channel opens in this view. The Master keeps its place and its look.
+**The rows** (`mixer/row.cpp`, since 25 Dec 2026; thin columns before that). Every channel is one row, `MixerPanel::kRowH`
+(24 points) high, the Master the last one, and they scroll up and down (the wheel scrolls here, it changes no value). From the
+left: a group's arrow and its colour, the name, M, S and record, a bar as wide as the sound with the pan on it, the level with
+the fader lying down (`MeterView::across`, `MixerStrip::along`), the volume, the highest peak, the performance impact when it
+is on, the instrument and the effects with their live signs ("+3" lists those that do not fit), and where it goes. A narrow
+Mixer leaves out parts from the right end (`Cols`). The rows are the same `MixerStrip`s with `MixerPanel::fSlim` for their
+options, so everything that moves a fader works as before. A click selects, a drag on the level moves the volume from where it
+is. A click on an effect opens its dials in the panel, on its dot it goes on or off. No channel opens in this view.
 
-**The panel** (`FocusPane`, `mixer/focus.h`, `mixer/focus.cpp`) stands between the channels and the Master and takes the
-rest of the window, at least 580 points while there is room (`MixerPanel::focusWidth`); with many channels they scroll.
-It shows the selected channel, the Master and groups too; with nothing selected it keeps the last one.
+**The panel** (`FocusPane`, `mixer/focus.h`, `mixer/focus.cpp`) stands under the rows over the whole width and takes the height
+they leave (`MixerPanel::focusHeight`). It shows the selected channel, the Master and groups too; with nothing selected it keeps
+the last one.
 
-- Head: the number, the name, and where the channel goes ("to Drums"; a click opens the outputs). A group says how many
-  channels it has.
-- The picture, large, and the nine pictures as buttons under it. A button changes the picture of the whole Mixer, so the
-  picture stays while one goes from channel to channel; a channel with a picture of its own changes that one. A right-click
-  opens the picture menu. The Clash mark says "fights 5" here.
-- Effects: each with its dot, its whole name, its small picture (a Pro EQ with a reacting band: its live curve) and its live
-  sign; up to six dials, as many as fit in one row, for as many effects as the height holds, the one clicked last first.
-  Drag a name to move the effect, double-click it for the device, right-click for its menu, "+ effect" adds one.
-- Sends as dials in their return's colour (right-click: before or after the fader, remove), "+ return" makes a new one.
-- Place: Pan and Width (0 to 200 %, the track's `width`; it goes into the song when the turn is over, because the engine
-  reads it with the scene).
-- Note: a click writes it.
+- Head: the number, the name, where the channel goes ("to Drums"; a click opens the outputs), and at the right end its note.
+- The picture, and one button under it: its name opens the list, the arrows go through all nine. It changes the picture of the
+  whole Mixer; a channel with a picture of its own changes that one. The Clash mark says "fights 5" here.
+- Effects: each with its dot, its whole name, its small picture and its live sign. Drag a name to move the effect, double-click
+  it for the device, right-click for its menu, "+ effect" adds one.
+- The dials of one effect, the one that was clicked last (`openFx`).
+- Stereo and pan: the stereo picture with the line of the pan (drag it sideways, up and down for the width: the row's own pan
+  does the work), under it Pan and Width as dials.
+- Sends as bars in their return's colour (`SendBar`, a `Dial` that is drawn as a bar; right-click: before or after the fader,
+  remove), "+ return" makes a new one.
 
-What a small window leaves out: three columns from 470 points of room, two from 300 (the sends and the rest under the
-effects), below that the picture alone. A low window drops the picker, then the note, the sends' dials and Pan and Width.
-Nothing scrolls inside the panel, since the wheel over a dial turns it.
+What a small window leaves out: the sends go under the pan below 900 points of room, the dials go under the list of effects
+where there is no room beside it, then the pan and the sends go (below 480), then all but the picture (below 300).
 
 How it runs: the panel paints itself; dials are `ui::Dial`, turned through `ArrangeScreen::turnKnob` (lanes, modulators
 and recording as everywhere, one undo step for a turn). `sync()` follows every change of the selection and the values; the
@@ -741,7 +768,7 @@ What a channel shows at its foot (`MixerStrip::paintImpact`, mixer/impact.cpp):
 - A frozen track (also one that is frozen in the background) has the snowflake and says Frozen. A folded group stands for
   everything in it and names its heaviest track. The Master shows the CPU number and, for ten seconds, "3 gaps" in red when
   the sound came too late.
-- The thin channels of the Focus view show the number and the bar; the Level meters view has it over the buttons. A Mixer
+- The rows of the Focus view show the number and the bar; the Level meters view has it over the buttons. A Mixer
   too low for it grows when it is switched on.
 - **A click** lists what is in the channel from heavy to light, each with a bar; a row goes to that device. Under it Freeze
   or Unfreeze this track. On the Master: the heaviest tracks and the Master's own effects.

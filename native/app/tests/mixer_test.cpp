@@ -14,6 +14,7 @@
 #include "core/app_core.h"
 #include "mixer/cables.h"
 #include "core/ui/win_tab.h"
+#include "mixer/fader_looks.h"
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "mixer/strip_draw.h"
@@ -99,6 +100,7 @@ int main(int argc, char** argv) {
   const int W = 1440, H = 900;
   AppCore app(host, 0, false);
   if (!theme.empty()) app.frame().prefs.set("look.theme", frame::Json(theme));
+  app.frame().prefs.set("mixer.picture", frame::Json(std::string("2")));  // a new Mixer shows none; these checks look at them
   if (!tiles.empty()) app.frame().prefs.set("mixer.tileLook", frame::Json(tiles));
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   double now = 0;
@@ -210,6 +212,11 @@ int main(int argc, char** argv) {
   if (only == "signs") {
     mixerSignChecks(rig);
     mixerOpenChecks(rig);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+    return gFails ? 1 : 0;
+  }
+  if (only == "focus") {
+    mixerFocusChecks(rig);
     std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
     return gFails ? 1 : 0;
   }
@@ -460,7 +467,7 @@ int main(int argc, char** argv) {
     }
   }
   {  // the speaker button: the output's volume floats above the Mixer
-    const SkRect b = M->volumeButton()->winRect();
+    const SkRect b = M->showButton()->winRect();
     float got = -1;
     auto out0 = M->output;
     auto set0 = M->setOutput;
@@ -469,8 +476,11 @@ int main(int argc, char** argv) {
     M->setOutput = [&](float v) { got = vol = v; };
     click(b.centerX(), b.centerY());
     settle(0.2);
+    for (const auto& row : app.ui().topLayer()->children())
+      if (row->describe() == "Output volume\xE2\x80\xA6") { const SkRect q = row->winRect(); click(q.centerX(), q.centerY()); break; }
+    settle(0.2);
     ui::View* sl = M->volumeSlider();
-    check(sl != nullptr, "the speaker button opens the output volume");
+    check(sl != nullptr, "Output volume in the Show menu opens it");
     if (sl) {
       const SkRect r = sl->winRect();
       // above the Mixer when its 64 points, 6 of air and 4 from the window's top fit there (MixerPanel::openVolume), else on it
@@ -865,6 +875,7 @@ int main(int argc, char** argv) {
       settle(1);
       check(pan->clouds() == 0, nm + ": after the sound the afterglow fades out");
     }
+    settle(2.2);  // the peak lines come down by themselves
     int n = 0;
     for (int i = 0; i < 30; ++i) n += frame();
     check(n == 0, "and the Mixer rests (" + std::to_string(n) + " frames)");
@@ -1233,22 +1244,24 @@ int main(int argc, char** argv) {
 
   // Level meters view and Compact
   {
-    ui::View* lm = nullptr;
-    std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->tip.rfind("Level meters view", 0) == 0) lm = k.get(); find(k.get()); } };
-    find(M);
-    check(lm != nullptr, "the Mixer has its Level meters button");
-    check(lm && lm->frame().width() <= 28, "the Level meters button is a small icon");
-    if (lm) click(lm->winRect().centerX(), lm->winRect().centerY());
-    check(M->opts.meters && app.ui().focused() == lm, "a click shows the level meters");
+    auto show = [&](const char* what) {  // the title's Show menu
+      const SkRect b = M->showButton()->winRect();
+      click(b.centerX(), b.centerY());
+      settle(0.1);
+      bool there = false;
+      for (const auto& row : app.ui().topLayer()->children()) if (row->describe() == what) { const SkRect q = row->winRect(); click(q.centerX(), q.centerY()); there = true; break; }
+      settle(0.1);
+      return there;
+    };
+    check(show("Level meters") && M->opts.meters, "Level meters in the Show menu shows them");
+    app.key({true, false, Key::Space, 0});
+    check(A->playing() && M->opts.meters, "Space right after that click plays the song");
+    for (int i = 0; i < 30; ++i) frame();
+    shot("mixer-level-meters");
+    app.key({true, false, Key::Space, 0});
+    check(!A->playing() && M->opts.meters, "Space again stops the song");
+    check(show("Level meters") && !M->opts.meters, "the same entry again: back to the faders");
   }
-  app.key({true, false, Key::Space, 0});
-  check(A->playing() && M->opts.meters, "Space right after that click plays the song and leaves the button alone");
-  for (int i = 0; i < 30; ++i) frame();
-  shot("mixer-level-meters");
-  app.key({true, false, Key::Space, 0});
-  check(!A->playing() && M->opts.meters, "Space again stops the song");
-  app.key({true, false, Key::Enter, 0});
-  check(!M->opts.meters, "Enter presses the clicked button");
   settle(0.5);
   M->opts.meters = true;
   M->optsChanged();
@@ -1422,8 +1435,8 @@ int main(int argc, char** argv) {
     check(S->masterMxv.empty(), "Mixer menu: none on the Master");
     tap("On the channels");
     tap("Fader and level drop-down");
-    tap("Console");
-    check(M->opts.fader == 2, "Mixer menu: a fader design");
+    tap("Number cap");
+    check(M->opts.fader == ui::kNumberCap, "Mixer menu: a fader design");
     shot("mixer-menu-changed");
     tap("Tools drop-down");
     shot("mixer-menu-tools");
@@ -1525,12 +1538,12 @@ int main(int argc, char** argv) {
         settle(0.2);
       };
       const SkRect r0 = menu->winRect();
-      check(!in(menu, "LED ladder") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
+      check(!in(menu, "Number cap") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
       tap("Fader and level drop-down");
-      check(in(menu, "LED ladder") && in(menu, "Neon") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
+      check(in(menu, "Number cap") && in(menu, "Two arrows") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
       shot("mixer-menu-faders");
       tap("Stereo picture in the pan drop-down");
-      check(!in(menu, "LED ladder") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
+      check(!in(menu, "Number cap") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
       shot("mixer-menu-scopes");
       tap("Picture over the effects drop-down");
       shot("mixer-menu-pictures");
@@ -1554,6 +1567,7 @@ int main(int argc, char** argv) {
       M->presets.names = names0;
       M->presets.apply = apply0;
       tap("Channel presets drop-down");
+      if (menu->winRect() != r0) { const SkRect q = menu->winRect(); std::printf("  menu %.1f %.1f %.1f %.1f, was %.1f %.1f %.1f %.1f\n", q.left(), q.top(), q.right(), q.bottom(), r0.left(), r0.top(), r0.right(), r0.bottom()); }
       check(menu->winRect() == r0, "Mixer menu: a second click closes it, and the menu stands as before");
     }
     shut();
@@ -1738,7 +1752,8 @@ int main(int argc, char** argv) {
     M->setPanelHeight(300);  // room to grow
     settle(0.1);
     const float h0 = M->panelHeight(), strip0 = M->strips()[0]->frame().height();
-    press(findBtn(M, "Cables"));
+    auto toggleCables = [&] { for (const auto& m : M->showItems()) if (m.label == "Cables") { m.run(); break; } };  // under Show
+    toggleCables();
     settle(0.3);
     ui::CableLane* L = M->cableLane();
     const size_t outs = L->cables().size();
@@ -1836,13 +1851,13 @@ int main(int argc, char** argv) {
     M->opts.cableHide = 0;
     M->optsChanged();
     settle(0.1);
-    press(findBtn(M, "Cables"));
+    toggleCables();
     settle(0.3);
     check(!M->opts.cables && L->hidden() && std::fabs(M->panelHeight() - h0) < 1.5f, "the button closes the lane and the Mixer is as tall as before (" + std::to_string(M->panelHeight()) + ", " + std::to_string(h0) + ")");
     M->setPanelHeight(hBefore);
-    press(findBtn(M, "Cables"));  // no room under the window: the channels give way, and get it back
+    toggleCables();  // no room under the window: the channels give way, and get it back
     settle(0.2);
-    press(findBtn(M, "Cables"));
+    toggleCables();
     settle(0.2);
     check(std::fabs(M->panelHeight() - hBefore) < 1.5f, "with no room to grow the Mixer keeps its height");
     while (S->history().undoSteps().size() > 0 && made && S->tracks.size() > 0 && S->trackIndex(rid) >= 0) { app.key({true, false, Key::Z, kPrimary}); frame(); }
@@ -2617,19 +2632,21 @@ int main(int argc, char** argv) {
       const SkRect f0 = st(1)->faderRect();
       const double g0 = S->tracks[1].vol;
       auto items = M->faderItems();
-      check(items.size() == 24 && items[6].checked && items[0].label == "Classic" && items[6].label == "Column" && items[21].label == "Flat bars" && items[22].label == "Twin column" &&
-            items[23].label == "Colour bars", "24 fader designs: the old ones in their order, then Twin column and Colour bars; Column in use");
+      check(items.size() == 37 && items[0].checked && items[0].label == "Column" && items[1].label == "Cap" && items[14].label == "Classic" && items[36].label == "Colour bars",
+            "37 fader designs: Column and its flat versions first, then the older ones; Column in use");
       bool inside = true;
       for (int n = 1; n <= (int)items.size(); ++n) {
         M->faderItems()[n - 1].run();
         for (int k : {4, 5}) st(k)->meterView()->setLevel(0.93f, 0.6f);
         settle(0.05);
         const SkRect cap = st(1)->capRect(), lv = st(1)->meterView()->frame();
-        inside = inside && M->opts.fader == n && cap.left() >= 0 && lv.right() <= st(1)->stripW() && lv.width() > 5;
+        const bool ok = M->opts.fader == ui::faderAt(n - 1) && cap.left() >= 0 && lv.right() <= st(1)->stripW() && lv.width() > 5;
+        if (!ok) std::printf("  design %d %s: cap %.1f to %.1f, level %.1f to %.1f\n", n, items[(size_t)n - 1].label.c_str(), cap.left(), cap.right(), lv.left(), lv.right());
+        inside = inside && ok;
         shot("fader-" + std::to_string(n));
       }
       check(inside, "every design fits the channel");
-      M->faderItems()[6].run();
+      M->faderItems()[0].run();
       settle(0.05);
       check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Column again: as before");
       SkPoint q = at(st(1), st(1)->faderRect());
@@ -2805,7 +2822,7 @@ int main(int argc, char** argv) {
     settle(0.2);
     check(snug(), "the Master not kept in view" + say());
     M->opts.pinMaster = true;
-    M->opts.stripW = 84;
+    M->opts.stripW = ui::MixerOpts{}.stripW;
     M->optsChanged();
     settle(0.2);
     check(std::fabs(M->winRect().width() - w9) < 0.5f, "back to the width of nine channels" + say());

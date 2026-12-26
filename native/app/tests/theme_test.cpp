@@ -92,6 +92,12 @@ void makerChecks() {
   check(apartOf(d.bg, 0xff161618) <= 2 && apartOf(d.panel, 0xff1e1f20) <= 2 && apartOf(d.strip, 0xff292a2c) <= 2 && apartOf(d.line, 0xff2d2e2f) <= 2 && apartOf(d.display, 0xff0e0f10) <= 2 &&
         apartOf(d.ink, 0xffe4e4e6) <= 2 && d.accent == 0xff4c8dff && d.accentFill == 0xff2f6fe6 && d.flat && d.radius == 1 && d.radiusL == 3 && d.radiusW == 4,
         "Dark is the flat look: its greys, its blue, its sharp corners");
+  // Bright dark: lighter panels, and clips that stand out more from the lane than in Dark
+  const Theme v = Theme::load("bright-dark");
+  const SkColor clip = 0xff4c8dff;
+  check(contrastOf(v.panel, SK_ColorBLACK) > contrastOf(d.panel, SK_ColorBLACK) && !v.light && contrastOf(mix(clip, v.lkLane, v.lkClipA), v.lkLane) > 1.4f * contrastOf(mix(clip, d.lkLane, d.lkClipA), d.lkLane),
+        "Bright dark: lighter panels, and its clips stand out more than in Dark");
+  check(contrastOf(v.ink, v.panel) >= 7 && contrastOf(v.ink, v.strip) >= 7 && contrastOf(v.ink, v.bg) >= 7 && contrastOf(v.lab, v.panel) >= 4.5f && contrastOf(v.onAccent, v.accentFill) >= 4.5f, "and its writing reads as well as in every other theme");
   // every place of the sliders can be read
   float ink = 99, lab = 99, on = 99, steps = 99;
   std::string worst;
@@ -115,7 +121,7 @@ void makerChecks() {
   ThemeFlags safe;
   safe.safe = true;
   float least = 99, usual = 99;
-  for (const char* id : {"dark", "light", "contrast", "stage"}) for (int kind = 0; kind < 3; ++kind) {
+  for (const char* id : {"dark", "bright-dark", "light", "contrast", "stage"}) for (int kind = 0; kind < 3; ++kind) {
     const Theme t = makeTheme(themeCodeOf(id), safe), u = makeTheme(themeCodeOf(id));
     const SkColor lit[] = {litColor(t, 0xffe0a03b), litColor(t, kSoloBlue), litColor(t, 0xffd8404a)};
     const SkColor was[] = {litColor(u, 0xffe0a03b), litColor(u, kSoloBlue), litColor(u, 0xffd8404a)};

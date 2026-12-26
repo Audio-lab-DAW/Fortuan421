@@ -1,3 +1,30 @@
+v1.862 Pressing Shift while the pointer was over the edge of a clip could close the app. That is fixed.
+v1.862 The app has a new icon: the cartouche with its gold end line over faint hieroglyphs.
+v1.862 The Mixer button is live: its three sliders stand where your faders stand, three small faders come up over it under the pointer, and the Mixer flows out of the button and back into it in a blink.
+v1.862 The Generate window is new. It sits under the notes, you hear every change at once, and it has drum steps you can click, a pad for busy and loose, takes you can go back to, and Before / After. Apply keeps it; closing without Apply puts the clip back.
+v1.862 The input monitor of a track is three tabs, Off, Auto and In, and lights up whenever you are hearing the input.
+v1.862 Right-click an empty place on the transport bar to customise it.
+v1.862 The Browser's tabs have new pictures, with Splice's own logo, and as you make the Browser wider the tabs get their names: Instruments and Effects first, then all of them.
+v1.862 The selected track is easier to see: a lighter header, a wider colour bar and a light band behind its clips.
+v1.862 While the keyboard piano is on, letters and numbers only play notes. Shift+M turns it off, and an advanced setting lets chosen shortcuts through.
+v1.862 + Add effect has a drawing on empty tracks, too, and in the row of a clip's effects.
+v1.862 Command+T on a marquee brings its handles on the Mac again.
+v1.862 In the Browser one click puts a device on the track at once and the next click swaps it. A double-click keeps it and closes the Browser, and going back to an earlier device brings its settings back.
+v1.862 Ballistic shows Wavetable A and Wavetable B beside each other, each with a Position and a Level slider. Slide along the numbers 1 to 16 to move through the waves.
+v1.862 While you turn a dial, the ticks under it are a real ruler: long ticks at round values such as 50 and 60, a shorter one at 55.
+v1.862 You can scroll the tracks down into empty space above them.
+v1.862 Lessons: "Do it for me" works on every step and in any song.
+v1.862 The Map's view box is a fine line on all four sides, the minutes stay readable under it, and you can grab its sides more easily.
+v1.862 + Add track stands in a faint box and opens into Audio and Instrument a little before the pointer reaches it, without anything jumping.
+v1.862 The theme sliders are easier to read, with calmer bars and a clearer handle.
+v1.862 Left and Right play the first preset of the next group at once, and the preset list has a real gear.
+v1.862 The Analyser's name, gear and X are no longer cut in half, and the playhead no longer runs over "Add note effect".
+v1.862 The level of a track shows its last peak with one small arrow, a red mark stays if it went over 0 dB until you click it or press Play, and the peak shows as a number under the pointer.
+v1.862 Draw and Reset of the Fractal, the Kick designer and Sigil are small buttons on the picture itself, right where you draw.
+v1.861 The Mixer is calmer: a column with an arrow as fader, the pan inside the stereo picture, flat Mute, Solo and Record buttons, a clear Master, and one Show button for the rest.
+v1.861 Focus in the Mixer now shows every channel as a row, with the panel of the selected channel underneath.
+v1.861 A new theme, Bright dark: lighter panels on a dark song area, and clips that stand out much more.
+v1.861 + Add effect shows a drawing that fits the sound of the track, one of 80, and it stays on that track; right-click it to choose your own or hide the ones you don't like.
 v1.860 The Map is new. The song comes first and its picture grows with the song; the wave, the spectrum, the stereo picture and the levels each have several looks in colour, and you can move and size them.
 v1.860 Right-click any button of the transport bar, or hold it for half a second, and drag everything where you want it, with flexible gaps, extra parts, saved bars and other moving icons for nine buttons.
 v1.860 The Browser button stands left of the song tabs and opens the Browser as a panel beside the song, and + Add effect opens a small search: type a few letters, Enter adds it.

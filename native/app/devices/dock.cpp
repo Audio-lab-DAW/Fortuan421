@@ -5,6 +5,7 @@
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
 #include "devices/quick_add.h"
+#include "devices/sketch_picker.h"
 #include "devices/plug_pics.h"
 
 #include "devices/canvas_paper.h"
@@ -302,6 +303,7 @@ DevicesDock::DevicesDock() {
     const std::string d = delay(trackId(), at);
     return s.on ? d : "Off: no delay";
   };
+  fHost.sketchMenu = [this](SkPoint at) { pickSketch(at); };
   fHost.insertAt = [this](bool note, const std::string& before, bool plug) { quickAdd(window()->pointerPos(), note, before, plug); };
   fHost.plugEffects = [] { return Catalog::plugins(false) > 0; };
   fHost.browse = [this](bool inst) {
@@ -339,6 +341,9 @@ DevicesDock::DevicesDock() {
   fBrowser->onAdd = [this](const DeviceDef& d) { pickDevice(d, ""); };
   fBrowser->onDrag = [this](const DeviceDef& d, const std::string& p, int phase, SkPoint win) { dragNew(d, p, phase, win); };
   fBrowser->onAddPreset = [this](const DeviceDef& d, const std::string& p) { pickDevice(d, p); };
+  fBrowser->onTry = [this](const DeviceDef& d, const std::string& p) { tryDevice(d, p); };
+  fBrowser->onAlso = [this](const DeviceDef& d, const std::string& p) { endTry(); addDevice(d, p); };
+  fBrowser->onEscape = [this] { closeBrowser(true); };
   fBrowser->onPick = [this](const DeviceDef& d) { swapDevice(d); };
   fBrowser->onPickPreset = [this](const DeviceDef& d, const std::string& p) { swapDevice(d, p); };
   fBrowser->ownNames = [this](const DeviceDef& d) { return d.plug() ? std::vector<std::string>() : fOwn.names(d.type, d.inst); };
@@ -479,6 +484,11 @@ void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vect
   eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : cardBody(pageC(0xff111217)), 1.f, false, true}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
+  if (!fMain || fMain->hidden() || fChain->hidden()) return;
+  fChain->between([&](const SkRect& r) {  // the playhead stops at "Add note effect" and the like, too (Ilja, 26 Dec 2026)
+    const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
+    extras.push_back(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()));
+  });
 }
 
 void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
@@ -895,6 +905,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncMacros();
   syncDifference();
   if (shape() != fShape) { later(); return; }
+  syncSketch();
   if (fTrack >= 0) stripTrack();
   if (fTrack < 0) return;
   fGroups = groupsNow();
@@ -1035,7 +1046,8 @@ bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
   if (!p || p->def().type != "venom" || !p->picture()) return false;
   for (const View* v = p->picture(); v; v = v->parent()) if (v->hidden()) return false;
   if (!p->picture()->winRect().contains(win.x(), win.y())) return false;
-  castFile(trackId(), p->tab() == 1, path);
+  const SkRect r = p->picture()->winRect();
+  castFile(trackId(), p->tab() < 2 && picView(p->state().id).both ? win.x() >= r.centerX() : p->tab() == 1, path);  // both side by side: the one under the pointer
   return true;
 }
 
@@ -1331,7 +1343,9 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
 void DevicesDock::setTrack(int i) {
   if (i < 0 || (size_t)i >= fTracks.size()) return;
   if (i != fTrack && fChg.on) endChange(true);
+  if (i != fTrack) endTry();
   if (QuickAdd* q = quickWindow(); q && i != fTrack) q->close();  // it was for the other track
+  if (SketchPicker* p = sketchWindow(); p && i != fTrack) p->close();
   Scope here(this, -1);
   flush();
   if (i != fTrack && !fMods->hidden()) closeModulators();
@@ -1501,6 +1515,7 @@ void DevicesDock::rebuild() {
     fArrow->set(inst, list.empty() || list[0].inst ? "" : list[0].id, !list.empty());
   }
   fGroups = groupsNow();
+  syncSketch();
   fChain->setDevices(list, trackId(), fGroups);
   showPicks();
   looks();
@@ -1527,7 +1542,11 @@ void DevicesDock::pickDevice(const DeviceDef& d, const std::string& preset) {
     made(d, v);
     return;
   }
-  if (!fChg.on) { addDevice(d, preset); return; }
+  if (!fChg.on) {  // the click before it has it on the track already
+    if (tryDevice(d, preset)) closeBrowser();
+    else addDevice(d, preset);
+    return;
+  }
   swapDevice(d, preset);
   endChange(true);
 }
@@ -1590,59 +1609,168 @@ void DevicesDock::swapDevice(const DeviceDef& d, const std::string& preset) {
   Scope there(this, at);  // (it may be a device in a window of its own, on another track)
   // the next preset of a plug-in that this visit brought in: it stays loaded and only gets the preset. The one that was there
   // before is never touched: Escape brings it back as it was
-  if (d.plug() && plugPreset && !preset.empty() && !fChg.preset.empty() && d.type == fChg.now) {
-    fm::Value there_ = trackValue().get("inst");
-    if (!fChg.inst) {
-      const fm::Value F = trackValue().get("fx");
-      there_ = fm::Value();
-      for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == fChg.id) there_ = F.at(i);
-    }
-    if (const std::string key(songPlug(there_).get("key").str()); !key.empty()) {
-      fChg.preset = preset;
-      plugPreset(key, preset);
-      return;
-    }
-  }
-  const bool back = d.type == fChg.type && preset.empty();  // the old one again: as it was, with its settings
-  const fm::Value made = back ? fChg.was : freshDevice(d, preset);
-  if (!made.isObj()) return;
-  fChg.preset = preset;
-  if (fChg.inst) {
-    fChg.now = d.type;
-    ++fChg.swaps;
-    put("inst", made, true);
-    showPreset("inst", preset);
-    return;
-  }
-  const fm::Value F = trackValue().get("fx");
-  std::vector<fm::Value> xs;
-  bool found = false;
+  if (d.type == fChg.now && !fChg.preset.empty() && plugTakes(fChg.id, d, preset)) { fChg.preset = preset; return; }
   std::string id;
-  for (size_t i = 0; i < F.size(); ++i) {
-    fm::Value f = F.at(i);
-    if (f.get("id").str() == fChg.id) {
-      found = true;
-      const fm::Value on = f.get("on");
-      f = song::fxTagged(back ? made : fm::objWith(made, fm::key("on"), on), song::fxTag(f));
-      id = std::string(f.get("id").str());
-    }
-    xs.push_back(f);
-  }
-  if (!found) return;
+  if (!exchange(fChg.id, d, preset, id)) return;
   fChg.id = id;
+  fChg.preset = preset;
   fChg.now = d.type;
   ++fChg.swaps;
-  put("fx", fm::makeArr(std::move(xs)), true);
-  showPreset(id, preset);
+}
+
+bool DevicesDock::plugTakes(const std::string& id, const DeviceDef& d, const std::string& preset) {
+  if (!d.plug() || !plugPreset || preset.empty()) return false;
+  const std::string key(songPlug(deviceValue(id)).get("key").str());
+  if (key.empty()) return false;
+  plugPreset(key, preset);
+  return true;
+}
+
+std::string DevicesDock::placeOf(const std::string& id) const {
+  const std::string at = trackId() + "/";
+  if (id == "inst") return at + id;
+  const auto it = fPlaces.find(id);
+  return at + (it == fPlaces.end() ? id : it->second);
+}
+
+static bool sameValue(const fm::Value& a, const fm::Value& b) { return a.sameNode(b) || fm::json::toText(a) == fm::json::toText(b); }
+
+bool DevicesDock::untouched(const std::string& id) const { return fGave.at == trackId() + "/" + id && sameValue(fGave.v, deviceValue(id)); }
+
+// before `next` comes into its place. A preset nobody turned anything on never takes the place of the user's own settings
+void DevicesDock::keepSettings(const std::string& id, const std::string& next) {
+  flush();  // a dial that still moves belongs to it
+  const fm::Value v = deviceValue(id);
+  const std::string type = v.isObj() ? deviceType(v) : "";
+  if (type.empty()) return;
+  const bool plug = songPlug(v).isObj();
+  if (plug && plugLeaves) plugLeaves(v);  // its settings are read now; the song keeps them by its key, also while it is away
+  Seen s{v, "", true};
+  if (untouched(id)) { s.preset = fGave.preset; s.own = fGave.own || plug; }
+  else if (DevicePanel* p = panelOf(id); p && deviceType(v) == p->def().type) s.preset = p->state().preset;
+  auto& had = fSeen[placeOf(id)];
+  if (!s.own) if (auto it = had.find(type); type == next || (it != had.end() && it->second.own)) return;
+  had[type] = s;
+}
+
+bool DevicesDock::exchange(const std::string& id, const DeviceDef& d, const std::string& preset, std::string& now) {
+  const std::string place = placeOf(id);
+  Seen come;
+  if (preset.empty())
+    if (auto p = fSeen.find(place); p != fSeen.end())
+      if (auto it = p->second.find(d.type); it != p->second.end()) come = it->second;
+  keepSettings(id, d.type);
+  if (!come.v.isObj()) come = {freshDevice(d, preset), preset, false};
+  if (!come.v.isObj()) return false;
+  now = id;
+  if (id == "inst") {
+    put("inst", come.v, true);
+  } else {
+    const fm::Value F = trackValue().get("fx");
+    std::vector<fm::Value> xs;
+    bool found = false;
+    for (size_t i = 0; i < F.size(); ++i) {
+      fm::Value f = F.at(i);
+      if (f.get("id").str() == id) {
+        found = true;
+        now = std::string(come.v.get("id").str());
+        for (size_t t = 0; t < fTracks.size() && now != id; ++t)  // (Undo may have brought it back somewhere)
+          for (size_t k = 0, n = fTracks.at(t).get("fx").size(); k < n; ++k)
+            if (fTracks.at(t).get("fx").at(k).get("id").str() == now) { now = newId("fx"); t = fTracks.size() - 1; break; }
+        come.v = song::fxTagged(fm::objWith(fm::objWith(come.v, fm::key("id"), fm::Value::str(now)), fm::key("on"), f.get("on")), song::fxTag(f));
+        f = come.v;
+      }
+      xs.push_back(f);
+    }
+    if (!found) return false;
+    fPlaces[now] = place.substr(place.find('/') + 1);
+    put("fx", fm::makeArr(std::move(xs)), true);
+  }
+  fGave = {trackId() + "/" + now, come.v, come.preset, come.own};
+  showPreset(now, come.preset);
+  return true;
+}
+
+bool DevicesDock::tryDevice(const DeviceDef& d, const std::string& preset) {
+  if (fChosen || fChg.on || cur() < 0) return false;
+  const fm::Value t = trackValue();
+  if ((d.inst || d.midi) && (onMaster() || t.get("kind").str() != "inst")) return false;
+  flush();
+  if (fTry.on && (fTry.track != trackId() || (fTry.id == "inst") != d.inst || !deviceValue(fTry.id).isObj())) endTry();
+  if (fTry.on && d.type == fTry.type && preset == fTry.preset) return true;
+  if (fTry.on && d.type == fTry.type && !fTry.preset.empty() && plugTakes(fTry.id, d, preset)) { fTry.preset = preset; return true; }
+  auto begin = [&](const std::string& id) {
+    fTry = {true, trackId(), id, d.type, preset};
+    if (tryStep) tryStep(0);
+  };
+  auto step = [&](const std::function<void()>& f) {
+    if (tryStep) tryStep(1);
+    f();
+    if (tryStep) tryStep(2);
+  };
+  if (d.inst) {
+    const fm::Value was = t.get("inst");
+    const std::string type = was.isObj() ? deviceType(was) : "";
+    if (!fTry.on) {
+      if (type == d.type && preset.empty()) return true;  // it is there already
+      begin("inst");
+      fBrowser->setBefore(type.empty() ? "" : "inst:" + type);
+    } else if (!untouched("inst") && tryStep) tryStep(0);  // something was turned since: that is a step of its own
+    step([&] {
+      std::string now;
+      if (type.empty()) addDevice(d, preset); else exchange("inst", d, preset, now);
+    });
+  } else {
+    const DeviceDef* old = fTry.on ? Catalog::get().fx(fTry.type) : nullptr;
+    if (fTry.on && !untouched(fTry.id) && tryStep) tryStep(0);
+    if (fTry.on && old && old->midi == d.midi) {
+      std::string now = fTry.id;
+      step([&] { exchange(fTry.id, d, preset, now); });
+      fTry.id = now;
+    } else {
+      const std::string gone = fTry.on ? fTry.id : "";
+      if (!gone.empty()) keepSettings(gone, d.type), step([&] { remove(gone); });  // a note effect stands elsewhere
+      else begin("");
+      step([&] { addDevice(d, preset); });
+      fTry.id = fAdded;
+    }
+  }
+  fTry.type = d.type;
+  fTry.preset = preset;
+  return true;
+}
+
+void DevicesDock::endTry() {
+  fTry = {};
+  fBrowser->setBefore("");
+}
+
+void DevicesDock::songOpened(long no) {
+  if (no == fSongNo) return;
+  fSongNo = no;
+  endTry();
+  fSeen.clear();
+  fPlaces.clear();
+  fGave = {};
 }
 
 void DevicesDock::endChange(bool keep) {
   if (!fChg.on) return;
   const Chg c = fChg;
-  if (!keep || (c.now == c.type && c.preset.empty())) {
+  bool same = c.now == c.type && c.preset.empty();
+  if (same) {  // the first one again: nothing happened, or something was turned on it
+    Scope there(this, trackIndex(c.track));
+    flush();
+    same = sameValue(deviceValue(c.id), c.was);
+  }
+  if (!keep && c.swaps) {  // what was turned on it is there again when it is chosen again
+    Scope there(this, trackIndex(c.track));
+    if (cur() >= 0) keepSettings(c.id, c.now);
+  }
+  if (!keep || same) {
     if (changeStep) { if (c.swaps) changeStep(2); }
     else if (const DeviceDef* d = Catalog::get().find(c.type, c.inst)) swapDevice(*d);
-  } else if (changeStep) changeStep(1);
+  } else if (changeStep && c.swaps) changeStep(1);
   fChg = Chg();
   if (fBrowser->onHush) fBrowser->onHush();
   fBrowser->setChanging("");
@@ -1668,6 +1796,53 @@ std::string DevicesDock::beforeAt(float x) const {
   for (auto& s : fChain->spots())
     if (!s.inst && !s.note && s.v && s.v->winRect().left() >= x) return s.id;
   return "";
+}
+
+void DevicesDock::syncSketch() {
+  fChain->setSketch(cur() < 0 ? nullptr : sketchOf(fTracks, (size_t)cur()));
+  if (SketchPicker* p = sketchWindow()) p->show(fChain->sketch());
+}
+
+void DevicesDock::setSketch(const std::string& id) {
+  if (cur() < 0) return;
+  if (onMaster()) {
+    if (setMasterSketch) setMasterSketch(id.empty() ? fm::Value() : withSketch(fm::emptyObj(), id).get("sk"));
+  } else if (editTrack) {
+    editTrack(fTrack, "Choose a drawing", [id](const fm::Value& T, int t) { return withSketch(T.at((size_t)t), id); });
+  }
+}
+
+void DevicesDock::setHiddenSketches(const std::string& ids) {
+  hiddenSketches.clear();
+  std::istringstream in(ids);
+  for (std::string s; in >> s;) if (findSketch(s)) hiddenSketches.insert(s);
+}
+
+SketchPicker* DevicesDock::sketchWindow() const { return View::alive(fSketchPick) && fSketchPick->window() ? static_cast<SketchPicker*>(fSketchPick) : nullptr; }
+
+void DevicesDock::pickSketch(SkPoint at) {
+  if (cur() < 0 || !window()) return;
+  if (SketchPicker* old = sketchWindow()) old->close();
+  if (QuickAdd* q = quickWindow()) q->close();
+  auto p = std::make_unique<SketchPicker>(trackValue(), fChain->sketch());
+  SketchPicker* P = p.get();
+  p->onPick = [this](const std::string& id) { setSketch(id); };
+  p->onHide = [this] {
+    std::string ids;
+    for (auto& s : hiddenSketches) ids += (ids.empty() ? "" : " ") + s;
+    if (saveHiddenSketches) saveHiddenSketches(ids);
+    syncSketch();
+  };
+  // the dock lets go when the window does: View::alive() alone says only that some view lives at that address
+  p->onGone = [this, a = std::weak_ptr<int>(fAlive)] {
+    if (a.lock()) fSketchPick = nullptr;
+  };
+  fSketchPick = P;
+  // over the strip, or beside it where there is no room: the drawing on the track stays in sight
+  const SkRect s = fChain->addSlot() ? fChain->addSlot()->winRect() : SkRect::MakeXYWH(at.x(), at.y(), 1, 1);
+  const float over = s.top() - 10 - SketchPicker::kH;
+  window()->openLayer(std::move(p), over >= 4 ? SkPoint{s.centerX() - SketchPicker::kW / 2, over} : SkPoint{s.left() - 10 - SketchPicker::kW, s.bottom() - SketchPicker::kH}, false, true);
+  window()->focus(P->searchField());
 }
 
 void DevicesDock::openQuick(std::unique_ptr<QuickAdd> q, SkPoint at) {
@@ -1727,6 +1902,7 @@ void DevicesDock::quickInstrument(SkPoint at, std::function<void(const DeviceDef
 
 void DevicesDock::openBrowser(bool inst) {
   fInsert = {};
+  endTry();
   fChain->hold(false);
   if (fChg.on) endChange(true);
   const bool aside = wanted() == Place::Side;  // beside the song it takes nothing from the devices
@@ -1770,8 +1946,13 @@ void DevicesDock::closeModulators() {
   relayout();
 }
 
-void DevicesDock::closeBrowser() {
-  if (fChg.on) { endChange(false); return; }
+void DevicesDock::closeBrowser(bool back) {
+  if (fChg.on) { endChange(!back); return; }
+  if (fTry.on && back) {
+    flush();
+    if (untouched(fTry.id) && tryStep) tryStep(3);  // (once something was turned on it, it is the user's: it stays)
+  }
+  endTry();
   fChosen = nullptr;
   if (fBrowser->onHush) fBrowser->onHush();
   fInsert = {};
@@ -1964,6 +2145,7 @@ void DevicesDock::placeBrowser(Place to) {
     YGNodeStyleSetHeightAuto(fBrowser->node());
     if (to == Place::Side) {
       View* host = sideHost();
+      fSideW = std::min(fSideW, std::max(kSideW, std::floor(w->size().width() * 0.5f)));  // kept from a larger window
       auto s = std::make_unique<BrowserSide>(fSideW, fSideH);
       BrowserSide* p = fBrowserSide = s.get();
       p->addChild(std::move(v));
@@ -1973,6 +2155,7 @@ void DevicesDock::placeBrowser(Place to) {
         if (wide != fSideW) {
           fSideW = wide;
           p->width(wide);
+          fBrowser->setSlimWidth(wide);
           fBrowser->invalidate();
           if (onSide) onSide();
         }
@@ -2005,6 +2188,7 @@ void DevicesDock::placeBrowser(Place to) {
   if (oldWin) w->closeLayer(oldWin);
   if (oldSide) oldSide->parent()->removeChild(oldSide);
   sideRoom();
+  fBrowser->setSlimWidth(fSideW);
   fBrowser->setSlim(fBrowserSide != nullptr);
   fBrowser->setFloating(fBrowserWin != nullptr);
   relayout();
@@ -2290,7 +2474,9 @@ void DevicesDock::addDevice(const DeviceDef& d, const std::string& preset) {
   const fm::Value v = freshDevice(d, preset);
   if (!v.isObj()) return;
   if (d.inst) {
+    keepSettings("inst", d.type);
     put("inst", v, true);
+    fGave = {trackId() + "/inst", v, preset, false};
     showPreset("inst", preset);
   } else {
     fm::Value F = t.get("fx");
@@ -2310,6 +2496,8 @@ void DevicesDock::addDevice(const DeviceDef& d, const std::string& preset) {
     fInsert.used = true;
     xs.insert(xs.begin() + (std::ptrdiff_t)at, v);
     song::fxSettle(xs, at, 1);  // between two devices of a group: it joins them
+    fAdded = std::string(v.get("id").str());
+    fGave = {trackId() + "/" + fAdded, xs[at], preset, false};
     put("fx", fm::makeArr(std::move(xs)), true);
     showPreset(std::string(v.get("id").str()), preset);
   }

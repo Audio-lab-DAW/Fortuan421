@@ -41,7 +41,7 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
 }
 std::vector<std::string> faderDesigns() {
   std::vector<std::string> o;
-  for (int n = 1; n <= ui::kFaderLooks; ++n) o.push_back(std::to_string(n) + "|" + ui::faderLook(n).name);
+  for (int i = 0; i < ui::kFaderLooks; ++i) if (const int n = ui::faderAt(i); n > 0) o.push_back(std::to_string(n) + "|" + ui::faderLook(n).name);
   return o;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -137,12 +137,14 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   append(t, "mixer", {
     H("Channels"),
     T("mixer.channelNumber", "Channel number", true, "The number in front of each channel name"),
-    S("mixer.stripPx", "Strip width", 84, 64, 170, 2, " px", "How wide each channel is"),
+    S("mixer.stripPx", "Strip width", 88, 64, 170, 2, " px", "How wide each channel is"),
     S("mixer.masterPx", "Master strip width", 108, 96, 240, 2, " px"),
     T("mixer.compact", "Compact", false, "Narrow strips, all the same width"),
     N("mixer.faderPx", "Fader height", 0, 0, 320, 4, " px", "0 = automatic: the faders use the room there is. Else the picture takes the rest"),
     C("mixer.names", "Names", "top", {"top|On top", "bottom|At the bottom"}, "Where the name of each channel stands", "label key foot"),
-    C("mixer.panControl", "Pan control", "slider", {"auto|Automatic", "slider|Slider", "half|Half dial", "full|Full dial"}, "Automatic: a slider, a half dial on thin channels"),
+    C("mixer.panControl", "Pan control", "slider", {"slider|Line inside", "under|Slider under", "arc|Arc", "bar|Width bar", "half|Half dial", "full|Full dial", "auto|Automatic"},
+      "Sideways: pan. Up and down: how wide the sound is. Automatic: the line, a half dial on thin channels", "width stereo slider dial"),
+    C("mixer.panGhost", "Ghost of a moving pan", "flat", {"flat|Flat", "fading|Fading", "colour|Channel colour", "path|Whole path", "off|Off"}, "A faint trace behind the pan while automation or a modulator moves it", "automation lfo trail"),
     T("mixer.pinMaster", "Keep the Master in view", true, "It lets go by itself in a narrow Mixer", "pin master"),
     T("mixer.sendsOnOpen", "Show sends when the Mixer opens", false),
     T("mixer.clipFlash", "Flash a channel red when it clips", true, "", "over clip peak"),
@@ -153,11 +155,14 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
     T("mixer.cables", "Cables", false, "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", "routing patch"),
     T("mixer.showOut", "Output", true, "Where the channel goes: Master or a group"),
-    C("mixer.picture", "Picture", "2", {"0|None", "9|Tone", "10|Clash", "11|Punch", "12|Ride", "2|Wave", "6|Spectrum", "4|Spectrogram", "8|EQ curve", "1|Stereoscope"},
+    C("mixer.picture", "Picture", "0", {"0|None", "9|Tone", "10|Clash", "11|Punch", "12|Ride", "2|Wave", "6|Spectrum", "4|Spectrogram", "8|EQ curve", "1|Stereoscope"},
       "Over the effects of each channel. Tone, Clash, Punch and Ride tell you something about the sound; the others show it. Right-click a channel's picture to give it its own", "stereoscope spectrum waveform spectrogram tone clash punch ride"),
     C("mixer.stereoPicture", "Stereo picture", "cross", {"dots|Dots", "outline|Outline", "rays|Rays", "cross|Cross", "bar|Bar", "curve|Curve", "time|Over time", "pitch|By pitch"},
       "How the stereoscope draws the sound: small in every pan screen, large as the Stereoscope picture", "stereoscope goniometer vectorscope phase width correlation"),
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in the Mixer", "look cap groove led zones vintage neon"),
+    C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14"},
+      "Peak: where it clips. Average: how loud it feels. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits", "rms meter level vu ppm k14 loudness"),
+    C("mixer.scaleNumbers", "dB numbers", "faint", {"faint|Faint", "small|Small", "marks|With marks", "three|Only three"}, "The numbers beside each level", "scale"),
     T("mixer.showPan", "Pan", true, "The pan screen above the fader"),
     T("mixer.showValue", "Volume number", true, "The fader setting in dB under the fader"),
     T("mixer.groupBand", "Group colour band", false, "A second colour band on channels that belong to a group"),
@@ -272,6 +277,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
         "keyboard shortcuts keys hotkeys daw other program switch from ableton live bitwig cubase fl studio logic pro tools reaper reason studio one"),
       C("keys.layout", "Keyboard", "", boards, "What is printed on your keys. Choose it here when the picture shows other letters than your keyboard", "keyboard shortcuts layout qwerty azerty qwertz language letters"),
       m,
+      // both off: the piano has the keys to itself (Ilja, 26 Dec 2026); drawn with a few words over them, settings_keys.cpp
+      T("keyboard.shiftKeys", "Shift + key is a shortcut", false, "Keyboard piano on: A plays or does nothing, Shift + A does what A does without the piano", "keyboard piano shortcuts while playing notes advanced musical typing"),
+      X("keyboard.keepKeys", "Keys that stay shortcuts", "", "Keyboard piano on: type the keys one after another, such as AF. They do their shortcut and play no note"),
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
       H("Macro devices"),  // frame/settings_decks.cpp

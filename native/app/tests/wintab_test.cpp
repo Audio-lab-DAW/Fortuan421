@@ -23,6 +23,7 @@
 #include "core/ui/win_tab.h"
 #include "frame/frame.h"
 #include "mixer/mixer.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -105,6 +106,27 @@ struct Rig {
     SkFILEWStream f((out + "/" + name + ".png").c_str());
     SkPngEncoder::Encode(&f, part, {});
     if (k > 1) app->draw(surf->getCanvas(), W, H, 1, now, true);  // the app goes on at its own size
+  }
+  // Only changed areas are painted again. Counts the pixels in r that differ from the same frame painted as a whole; `name`:
+  // a picture of what was on the screen.
+  int stale(SkRect r, const std::string& name) {
+    const SkIRect ir = r.roundOut();
+    SkBitmap was, is;
+    was.allocN32Pixels(ir.width(), ir.height());
+    is.allocN32Pixels(ir.width(), ir.height());
+    if (!surf->readPixels(was.pixmap(), ir.left(), ir.top())) return -1;
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, was.pixmap(), {});
+    win().invalidateAll();
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    if (!surf->readPixels(is.pixmap(), ir.left(), ir.top())) return -1;
+    int n = 0;
+    for (int y = 0; y < ir.height(); ++y)
+      for (int x = 0; x < ir.width(); ++x) {
+        const SkColor a = was.getColor(x, y), b = is.getColor(x, y);
+        n += std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) > 12;
+      }
+    return n;
   }
   void ptr(PointerEvent::Kind k, SkPoint p, int button = 0) {
     PointerEvent e;
@@ -231,7 +253,7 @@ int main(int argc, char** argv) {
       const SkRect T = t->winRect(), W = M->winRect();
       std::string bad;
       if (T.right() > W.right() + .5f || T.left() < W.left() - .5f || T.top() < W.top() - .5f) bad += " outside the Mixer;";
-      for (const char* n : {"Level meters", "Cables", "Window menu", "Close"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
+      for (const char* n : {"Show", "Window menu", "Close"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
       const size_t was = r.win().layers().size();
       r.click(mid(t->gear));
       if (r.win().layers().size() <= was) bad += " the gear opens nothing;";
@@ -295,12 +317,20 @@ int main(int argc, char** argv) {
           for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
         return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
       };
+      // both halves of it, the one above the window's line and the one inside, go and come
+      const auto left = [&](const char* when) {
+        const SkRect q = t->winRect();
+        const int px = r.stale(SkRect::MakeLTRB(q.left(), l->winRect().top() - ui::WinTab::kH, q.right(), l->winRect().top() + ui::WinTab::kHang), std::string("fade-") + when + "-" + file);
+        if (px) bad += " " + std::to_string(px) + " pixels of its place are wrong once it is " + when + ";";
+      };
       if (again()) away();
       t = again();
       if (t && t->shown01() > 0) bad += " it does not hide;";
+      else if (t) left("gone");
       if (t) comeNear();
       t = again();
       if (t && t->shown01() < 1) bad += " it does not come back;";
+      else if (t) left("back");
     }
     if (!r.win().hasLayer(l)) { check(false, who + "went away by itself"); continue; }
     t = ui::winTabOf(l);  // a window that built itself anew has a new pill

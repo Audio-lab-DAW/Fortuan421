@@ -31,6 +31,7 @@ class SplitPan {
   // the hand. down() is for a track whose pan is split; the others need held()
   void down(ArrangeScreen* A, int track, const SkRect& box, SkPoint p, const PointerEvent& e);
   bool drag(const PointerEvent& e, SkPoint p);  // Move and Up; false: nothing is held
+  void drop() { if (!fMoving) fPart = None; }  // the press turned out to mean something else
   Part held(int track) const { return track >= 0 && track == fTrack ? fPart : None; }
   bool held() const { return fPart != None; }
 

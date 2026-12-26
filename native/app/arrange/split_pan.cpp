@@ -165,6 +165,23 @@ bool ArrangeScreen::setSplit(const std::vector<song::Song::SplitAt>& to, const c
   return true;
 }
 
+void ArrangeScreen::moveWidth(int ti, double mid, double w, int phase) {
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size() || fSong->tracks[(size_t)ti].bus) return;
+  const song::Track& t = fSong->tracks[(size_t)ti];
+  const bool ruled = fSong->panRuled(ti), was = t.split;
+  if (ruled) mid = 0;  // the pan goes on moving, and carries both sides
+  const double most = 1 - std::fabs(mid);
+  w = std::clamp(w, 0.0, most);
+  const bool plain = phase == 2 && w > most - .005;
+  song::Song::SplitAt a{ti, !plain, mid - w, mid + w, ruled ? t.pan : plain ? mid : 0};
+  if (plain) { a.l = -1; a.r = 1; }
+  if (!fSong->setSplit({a}, "Stereo width", true)) return;
+  if (phase == 2) fSong->endLive();
+  if (was == a.on && phase != 2) sendPan(ti);
+  else edited(true);
+  if (phase == 2) { autoChanged(); if (onMix) onMix(); }
+}
+
 std::vector<int> ArrangeScreen::panTracks(int ti) const {
   std::vector<int> v = severalTracks(ti);
   if (v.empty() && fSong && ti >= 0 && ti < (int)fSong->tracks.size()) v = {ti};
