@@ -687,12 +687,15 @@ std::string BarMover::hintAt(SkPoint p) const {
 
 // ---- the drawing
 
-void BarMover::field(SkCanvas* c, const Ctx& x, const SkRect& r, float strength) const {  // a flexible gap (G3)
+// A flexible gap (G3, much quieter: Ilja, 26 Dec 2026, "it should look like it is a gap"): the bar's own ground with a
+// breath of black or white stripes, no colour.
+void BarMover::field(SkCanvas* c, const Ctx& x, const SkRect& r, float strength) const {
   const float rad = ctlCorner(4);
+  const SkColor ink = x.th.light ? SK_ColorBLACK : SK_ColorWHITE;
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), edgeP(withAlpha(ink, 0.05f * strength), 1));
   SkAutoCanvasRestore ar(c, true);
   c->clipRRect(SkRRect::MakeRectXY(r, rad, rad), true);
-  c->drawRect(r, fillP(withAlpha(x.th.accent, 0.13f * strength)));
-  SkPaint p = edgeP(withAlpha(x.th.accent, 0.38f * strength), 3);
+  SkPaint p = edgeP(withAlpha(ink, 0.045f * strength), 1.5f);
   for (float a = r.left() - r.height(); a < r.right(); a += 9) c->drawLine(a, r.bottom(), a + r.height(), r.top(), p);
 }
 
@@ -702,7 +705,7 @@ void BarMover::part(SkCanvas* c, const Ctx& x, const Part& q, const SkRect& r, f
   if (strength < 1) c->saveLayerAlphaf(&r, strength);
   const bool chosen = in(fSel, q.id);
   if (q.room) {
-    field(c, x, r, lifted ? 1.4f : 1);
+    field(c, x, r, lifted ? 2.f : 1);
     if (chosen || lifted) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), edgeP(th.accent, 1));
   } else if (q.space) {
     box(c, r, rad, withAlpha(th.accent, 0.07f), withAlpha(th.accent, chosen || lifted ? 1.f : 0.5f));
@@ -741,7 +744,7 @@ void BarMover::tile(SkCanvas* c, const Ctx& x, const Tile& t, const SkRect& r, b
   const float rad = ctlCorner(4);
   box(c, r, rad, hot ? mix(faceBody(th.strip), th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.92f) : th.well, hot ? th.accent : th.line);
   const float cx = r.centerX(), cy = r.top() + 19;
-  if (t.id == "gap") field(c, x, SkRect::MakeXYWH(r.left() + 10, cy - 10, r.width() - 20, 20), 1.2f);
+  if (t.id == "gap") field(c, x, SkRect::MakeXYWH(r.left() + 10, cy - 10, r.width() - 20, 20), 3);
   else if (t.id == "space") c->drawRect(SkRect::MakeXYWH(cx - 9, cy - 10, 18, 20), edgeP(th.lab));
   else if (t.id == "line") c->drawLine(cx, cy - 10, cx, cy + 10, edgeP(th.lab));
   else if (t.id == "nav") {

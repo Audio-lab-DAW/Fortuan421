@@ -89,6 +89,7 @@ void ArrangeScreen::setTool(Tool t) {
   if (fWarpBar) fWarpBar->sync();
   if (fClipBar) fClipBar->sync();
   if (fTimeline) fTimeline->invalidate();
+  mixerFadersSync();
   frameStateChanged();
 }
 
@@ -2308,7 +2309,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpVol: s.vol = volNow(t); break;
     case HpPan: s.pan = panNow(t); s.split = t.split; if (t.split) s.sides = sidesNow(t); s.held = fHeaders->fSplit.held(ti); break;
     case HpArm: s.na = bus; s.on = armed(t.id); break;
-    case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2; s.half = m == 1; break; }
+    case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2 || (m == 1 && monitorHears && monitorHears(ti)); s.half = m == 1; break; }
     case HpRead: s.on = t.read; break;
     case HpWrite: s.on = t.autoArm; break;
     case HpLanes: s.on = !t.lanes.empty(); s.arrow = fHeaders->laneArrow(ti); break;
@@ -2345,6 +2346,8 @@ std::string ArrHeaders::dragNumber(int t, bool volumeShown) const {
   if (fPanTrack == t) return panNumber(fS->hdrState(t, HpPan).pan);
   return "";
 }
+
+static constexpr float kSelLift = 0.13f;  // how much lighter the selected track's header is (it was 0.05: too subtle to see)
 
 SkColor ArrHeaders::rowGround(const Theme& th, SkColor tc, bool group) {
   if (th.flat) return mix(tc, shaded(th.panel), 0.28f);  // every row carries its track's colour, so a track is found by it at a glance
@@ -2437,7 +2440,7 @@ void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius
   };
   for (size_t i = 0; i < S->tracks.size(); ++i) if (fS->rowShown((int)i)) put(card((int)i), cardR());
   put(masterRect(0), masterR());
-  for (int b = 6; b <= 9; ++b) put(masterRect(b), 4);
+  for (int b = 8; b <= 10; ++b) put(masterRect(b), 4);
 }
 
 bool ArrHeaders::hitSelf(SkPoint p) const {
@@ -2445,7 +2448,7 @@ bool ArrHeaders::hitSelf(SkPoint p) const {
   if (!S) return false;
   const float y = p.y() + fS->fV.y0;
   if (fS->masterEdge(p.y()) || masterRect(0).contains(p.x(), p.y())) return true;
-  for (int b = 6; b <= 9; ++b) if (masterRect(b).makeOutset(1, 1).contains(p.x(), p.y())) return true;
+  if (masterRect(5).contains(p.x(), p.y())) return true;  // the whole add-track row: crossing its edges must not close "+ Add track"
   return !S->tracks.empty() && y >= fS->fRowY[0] - 3 && y < fS->fRowY[S->tracks.size()] + 3;
 }
 
@@ -2512,7 +2515,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     const int k = (int)i;
     if (t.mute) lit.lamp(buttonRect(k, 0), kMuteLit);
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
-    if (fS->monitorOf && fS->monitorOf(k) == 2) lit.lamp(buttonRect(k, 7), 0xfff0962f);
+    if (fS->monitorHears && fS->monitorHears(k)) lit.lamp(buttonRect(k, 7), 0xfff0962f);
     if (!t.group && !t.bus && fS->armed(t.id)) lit.lamp(buttonRect(k, 2), kArmLit);
     for (size_t l = 0; l < fS->lanesShown(k); ++l) {
       const song::Lane& L = t.lanes[l];
@@ -2566,7 +2569,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       c->drawRect(row, g);
     }
-    if (fS->trackShown((int)i)) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
+    const bool shown = fS->trackShown((int)i);
+    if (shown) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), kSelLift)));  // the selected track: seen at a glance (Ilja, 26 Dec 2026)
     lit.halo(SkRect::MakeLTRB(ind + 18, y, w, y + h));
     if (fS->trackSel.count(t.id)) c->drawRect(row, fillP(withAlpha(th.accent, 0.22f)));  // one of several selected tracks
     const HdrLayout* grid = fS->hdrGrid((int)i);
@@ -2579,7 +2583,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
     // OLED care: a thin edge in the track's colour and the number in it, instead of a bright block that never moves
     const bool calm = th.flat || (staticBright < 1 && !t.mute);
-    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, 3, h) : col, fillP(t.mute ? th.dis : calmC(tc)));
+    // the selected track's thin bar is a little wider and lighter
+    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, shown ? 4 : 3, h) : col, fillP(t.mute ? th.dis : calmC(shown && calm ? mix(tc, SK_ColorWHITE, 0.3f) : tc)));
     const SkColor colInk = th.flat ? th.lab : calm ? calmC(mix(tc, SK_ColorWHITE, 0.5f)) : pageC(0xff15161a);
     if (th.flat) col.offset(1.5f, 0);
     if (grp) {
@@ -2812,20 +2817,35 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect ar = masterRect(5);
     if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
-      // No boxes (Ilja, 25 Dec 2026): words and signs on the song's own ground; a flat box only under the pointer. The ground is
-      // drawn here because the arrangement leaves out what a card covers (eachCard).
+      // The ground is drawn here because the arrangement leaves out what a card covers (eachCard).
       auto ground = [&](int b, const SkRect& r) {
         SkPaint g = fillP(b == fAddHover ? th.strip : th.bg);
         g.setAntiAlias(true);
         c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), g);
       };
-      // One "+ Add track"; under the pointer it opens into "+ Audio" and "+ Instrument", the second coming out of the first
+      // One "+ Add track" in a faint box of its own (Ilja, 26 Dec 2026: without one it floated too much). Near the pointer the
+      // box stays where it is and only what is in it changes: a line grows from its middle and parts it into "+ Audio" and
+      // "+ Instrument", the first plus never moves, the words fade into one another. The half under the pointer is lighter.
       {
-        const float t = fAddOpen, one = std::clamp(1 - 2 * t, 0.f, 1.f), two = std::clamp(2 * t - 1, 0.f, 1.f);
-        const SkRect a = masterRect(6), i = masterRect(7);
-        const float cy = a.centerY(), slide = -14 * (1 - t);
-        ground(6, a);
-        ground(7, i);
+        const float t = fAddOpen, one = std::clamp(1 - t / 0.45f, 0.f, 1.f), two = std::clamp((t - 0.3f) / 0.7f, 0.f, 1.f);
+        const SkRect box = masterRect(10), a = masterRect(6), i = masterRect(7);
+        const float cy = box.centerY(), slide = -6 * (1 - two), rad = ctlCorner(4);
+        const SkRRect rr = SkRRect::MakeRectXY(box, rad, rad);
+        SkPaint body = fillP(mix(th.strip, th.bg, 0.42f + 0.14f * t));
+        body.setAntiAlias(true);
+        c->drawRRect(rr, body);
+        if (two > 0 && (fAddHover == 6 || fAddHover == 7)) {
+          SkAutoCanvasRestore keep(c, true);
+          c->clipRRect(rr, true);
+          c->drawRect(fAddHover == 6 ? a : i, fillP(withAlpha(th.strip, two)));
+        }
+        SkPaint edge = lineP(withAlpha(th.line, 0.75f + 0.25f * t), 1);
+        edge.setAntiAlias(true);
+        c->drawRRect(SkRRect::MakeRectXY(box.makeInset(0.5f, 0.5f), rad, rad), edge);
+        if (t > 0) {
+          const float half = (box.height() / 2 - 1) * std::min(1.f, t * 1.4f);
+          c->drawRect(SkRect::MakeLTRB(a.right() - 0.5f, cy - half, a.right() + 0.5f, cy + half), fillP(withAlpha(th.line, std::min(1.f, t * 1.4f))));
+        }
         const SkFont f = x.text.inter(400, 11.5f);
         auto plus = [&](int b, float px, float k) {
           SkPaint pl = lineP(withAlpha(b == fAddHover ? th.ink : th.lab, k), 1.3f);
@@ -2833,12 +2853,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
           c->drawLine(px - 4, cy, px + 4, cy, pl);
           c->drawLine(px, cy - 4, px, cy + 4, pl);
         };
-        auto word = [&](const char* w, float px, float k) { if (k > 0) utf8::draw(c, w, px, cy + 4.1f, f, fillP(withAlpha(th.ink, k))); };
-        plus(6, a.left() + 10, 1);
-        word("Add track", a.left() + 19, one);
-        word("Audio", a.left() + 19, two);
-        if (two > 0) plus(7, i.left() + 10 + slide, two);
-        word("Instrument", i.left() + 19 + slide, two);
+        auto word = [&](int b, const char* w, float px, float k) {
+          if (k > 0) utf8::draw(c, w, px, cy + 4.1f, f, fillP(withAlpha(!b || b == fAddHover ? th.ink : mix(th.ink, th.lab, 0.55f), k)));
+        };
+        plus(6, a.left() + 11, 1);
+        word(0, "Add track", a.left() + 20, one);
+        word(6, "Audio", a.left() + 20, two);
+        if (two > 0) plus(7, i.left() + 11 + slide, two);
+        word(7, "Instrument", i.left() + 20 + slide, two);
       }
       // the page's Write and Lanes buttons, for every track at once: as a track's own signs, Write is a solid button while it is on
       for (int b = 8; b <= 9; ++b) {
@@ -2965,6 +2987,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (const SkRect r = card((int)i); (int)i != fS->fAutoT && fS->rowShown((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), p);
     c->drawRRect(SkRRect::MakeRectXY(masterRect(0), masterR(), masterR()), p);
   }
+  paintPeak(c, x);
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
   if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
     const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
@@ -2974,7 +2997,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
 
 void ArrHeaders::addHover(int button, bool open) {
   if (button != fAddHover) { fAddHover = button; invalidate(masterRect(5)); }
-  if (fAddGlide.aim(open ? 1.f : 0.f, 0.14)) animate();
+  if (fAddGlide.aim(open ? 1.f : 0.f, open ? 0.24 : 0.3)) animate();
 }
 
 // "+ Add track" opens or closes (at once with Fewer animations)
@@ -2994,9 +3017,10 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const int g = edgeAt(p, &ti, &l);
     const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->laneHeight(ti, l) : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
+    hoverLevel(g ? -1 : levelAt(p));
     int over = 0;
     for (int b = 6; b <= 9; ++b) if (masterRect(b).contains(p.x(), p.y())) over = b;
-    addHover(over, SkRect::MakeLTRB(masterRect(6).left(), masterRect(6).top(), masterRect(7).right(), masterRect(7).bottom()).contains(p.x(), p.y()));
+    addHover(over, addZone().contains(p.x(), p.y()));  // it opens a little before the pointer is on it
     const int n = noteAt(p);
     fS->noteMarks->move(this, true, n >= 0 ? S->tracks[n].id : "", n >= 0 ? card(n) : SkRect::MakeEmpty(), p);
     return false;
@@ -3051,6 +3075,10 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
       if (e.button == 0) fS->selectMaster();
       if (e.clicks >= 2) fS->showInMixer(-1);
+      return true;
+    }
+    if (const int n = e.button == 0 ? levelAt(p) : -1; n >= 0 && n < (int)fMeters.size() && fMeters[(size_t)n]->over()) {  // the red mark: away with it
+      clearOver(e.mods & kAlt ? -1 : n);
       return true;
     }
     if (const int n = e.button == 0 && !e.mods ? noteAt(p) : -1; n >= 0) {  // the note's corner: a click opens it

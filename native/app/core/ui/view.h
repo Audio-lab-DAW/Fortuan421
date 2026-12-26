@@ -168,6 +168,7 @@ class View {
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movesWindow = false;  // pressing it moves the app's own window (empty places of the song tabs' row, see AppCore::windowPart)
   bool movable = true;       // false = stays put (menus, notifications, the splash)
+  bool noNotes = false;      // a window low on the screen with its buttons at the foot: notifications stand above it, not over it
   bool onTop = false;        // a layer that never goes behind Window::over (Settings, what guides one through the app)
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
