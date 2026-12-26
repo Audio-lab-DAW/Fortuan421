@@ -1811,7 +1811,7 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(width(0) > 29 && width(2) < 9, "another \"+\" takes over");
     a.png("plus-held-note.png");
-    D->browser()->onAdd(*dev::Catalog::get().fx("nrep"));
+    D->browser()->onAlso(*dev::Catalog::get().fx("nrep"), "");
     a.settle(0.6);
     find();
     check(C->spots().size() == 5 && plus.size() == 5 && width(1) > 29 && width(0) < 9, "after a note effect was added the place behind it stands open for the next one");
