@@ -26,7 +26,9 @@ app=/usr/bin/fortuan; [ -x $app ] || app=$L/fortuan-standin
 # A sound card on USB that is plugged in must be the default before Fortuan opens the sound, not a moment after it
 usb_sound() { local i; for i in /sys/bus/usb/devices/*/bInterfaceClass; do [ "$(cat "$i" 2>/dev/null)" = 01 ] && [ "$(cat "${i%Class}SubClass" 2>/dev/null)" = 02 ] && return 0; done; return 1; }
 usb_default() { local c; c=$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null); [ -n "$c" ] && [ -e "/proc/asound/$c/usbid" ]; }
-for _ in $(seq 40); do usb_sound || break; usb_default && break; sleep 0.2; done
+udevadm settle --timeout=3 2>/dev/null
+waited=0; for _ in $(seq 40); do usb_sound || break; usb_default && break; sleep 0.2; waited=$((waited + 1)); done
+echo "sound when Fortuan starts: default $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null), cards $(cat /proc/asound/card*/id 2>/dev/null | paste -sd' ' -), waited $waited, $(cut -d' ' -f1 /proc/uptime) s after the start"
 note() { echo "$(date '+%F %T') $*" >> "$HOME/session.log"; }   # what happened when, to read after a concert
 note "started: system $(cat /etc/fortuan-system/version 2>/dev/null), sound $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)"
 quick=0

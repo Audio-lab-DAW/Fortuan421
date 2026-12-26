@@ -162,6 +162,14 @@ if {'start', 'unplug', 'power'} & set(do):
             ended = [l for l in log if l.startswith('Fortuan ended')]
             check(not ended and r.get('program', '') != '', f"Fortuan {r.get('program')} ran all the time", '; '.join(ended))
             print('      what the program said:'); [print('        ' + l.strip()[:200]) for l in log[-40:]]
+            print('      who held which sound card, report by report (card:state:process; Fortuan is process ' + str(r.get('program_pid')) + '):')
+            last = None
+            for l in open(m.serial, errors='replace').read().split('\n'):
+                if 'REPORT {' not in l: continue
+                try: j = json.loads(l[l.index('{'):])
+                except ValueError: continue
+                now = (j.get('sound_held'), j.get('default_card'))
+                if now != last: print(f"        {j.get('up')} s: held {now[0] or 'by nobody'}; default {now[1]}"); last = now
     finally:
         m.end()
     if not a.deb: check(loud(m.wav['usb']) > 300, 'the tone came out of the USB sound card', loud(m.wav['usb']))
