@@ -381,9 +381,25 @@ DAWs ... and also like a real like the Apple Finder." Which views, their names a
   tab, is a `BrowseList` or the `ColumnsView`: one view that paints the rows in sight. Pictures come from one `ItemPics`.
 - A page of the app's joins with `BrowserDrawer::join(tab, switch, look)` and shows the closest view it has (`BrowseLook::in`).
   Files: List (the tree, with Kind, Size, Changed), Columns, Pictures, Gallery; the preview shows a sound's wave, length and format
-  (`Scanner::sound`, on its thread) and a song's tracks. Samples: List, Columns (by folder), Pictures. Stash: tiles, larger tiles,
+  (`Scanner::sound`, on its thread) and a song's tracks. Samples: List (the tree of its folders, below), Columns (the same
+  folders side by side), Pictures. Stash: tiles, larger tiles,
   List. Splice keeps its own list.
 - Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
+
+### The Samples tab: the folders as a tree (`samples/folder_tree.*`, 26 Dec 2026)
+Ilja: "it should be actually a folder picker where you pick the folder and then the whole map tree will appear on the browser."
+
+- Choosing a folder is `Host::openFolderDialog` everywhere (+ Folder, `smp.addFolder`, the Files tab's Add a folder, the Splice
+  folder, the plug-ins' folders, Listen): the Mac's and Windows' own window in which only a folder can be picked. "" = cancelled;
+  the browser build and a test host without one choose nothing. `openFileDialog` is for files.
+- `FolderTree` shows the library: every folder the user added is a row at the top (by name), in it the folders with sounds, then the
+  sounds. It reads nothing from the disk: `Library::files()` gives the paths, `filesVersion()` says when to make the tree again.
+  One view, only the rows in sight are painted, and only for those the library is asked what the sound is (`drawSampleLine`, the
+  line of the flat list too).
+- After + Folder the filters are off, the new folder stands open at the top of the view (`SampleBrowser::showFolder`; also for
+  `smp.addFolder`, which opens the tab, and for "Add it to my samples" of the Files tab, `SamplesFeature::onFolder`). When there is only one folder it stands open.
+- A search, a filter, a kind or Find similar shows the flat list of what fits, as before; without one the tree is back as it was.
+- The Sample browser window (`smp.panel`) has the same tree in place of its column of folder names.
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
@@ -401,6 +417,12 @@ drag them into the song that is open.
   computer, pinned folders, the sample library's folders), the tree at the right. Folders and songs fold open with the
   arrow or a double-click; a song's rows are its tracks, a group's tracks under the group. The tree paints only the rows
   in view; song pictures are asked for when a song row is first drawn.
+- Two parts (Ilja, 26 Dec 2026: "You should be able to collapse the part below where it says name or resize it"): the places, and
+  what is in the open one. The line between them (`SplitGrip`) is dragged, a double-click gives the usual back; also in the wide
+  form, where the places stand at the left. Beside the song each part has a heading with an arrow (`FoldHead`): Places, and Name in front
+  of the column names. A folded part is only its heading, the other one gets the room; folding one opens the other. Choosing a
+  place, a search and a new folder open the list again. When the panel gets low the places give way first (52 points at least), the
+  size the user made is kept.
 - One click on a sound plays it (the Browser's Listen on click, pref `browser.listen`; 421Thalamus's preview voice, at
   most 60 s). A double-click adds it at the playhead on the selected track. A double-click on a track adds it under the
   selected track. Right-click: pin a folder, add it to the samples (`Library::addFolder`, the one place that analyses
@@ -416,7 +438,8 @@ drag them into the song that is open.
   (`Song::writeAudio(dir, err, want)`), sends go to the return of the same name here, a sidechain to the track of the same
   name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
   when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
-- Kept: pref `browser.files` (the pinned folders and the place last shown).
+- Kept: pref `browser.files` (the pinned folders, the place last shown, the places' height `tall` and width `wide`, and `fold`: 1 the
+  places, 2 the list).
 - Search in the browser (Cmd/Ctrl+F) types into the search box in view: `BrowserDrawer::searchField()` asks the Files or
   the Samples page for its own (`filesSearch`, `samplesSearch`), the Browser's box is hidden there. A songs folder that
   is written in two ways (a link, `/tmp` and `/private/tmp` on a Mac) stands once in the places (`weakly_canonical`).
