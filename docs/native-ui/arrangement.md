@@ -486,17 +486,20 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
   there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
 - **The Marquee's handles** (Ilja's picks, 25 Dec 2026; `arrange/range_box.{h,cpp}` = the hand, the looks and the tooltip,
-  `song/range_shape.{h,cpp}` = the sum). A double-click inside, Cmd / Ctrl+T while there is a marquee (without one it is New
-  audio track) or `range.transform`; one curve alone always has them. One shape (`RangeShape`) for sound, notes and curves:
+  `song/range_shape.{h,cpp}` = the sum). They come as soon as a marquee is drawn (second round of picks, 26 Dec 2026) and stand
+  around the tracks that have something in them, first to last. A double-click inside, Cmd / Ctrl+T while there is a marquee (on selected clips it puts a marquee
+  around them first; with neither it is New audio track) or `range.transform`; one curve alone always has them. One shape (`RangeShape`) for sound, notes and curves:
   sides = time, top and bottom = strength (loudness, velocity, height of a curve), corner = tilt, the middle dot = bend (up,
-  down) or rubber time (sideways). Cmd / Ctrl: a side slants up and down, the top or bottom slants sideways (what lies high
-  comes later than what lies low), a corner squeezes its end. Alt = both sides, Shift = finer or off the grid, Shift+Alt on a
-  side = the contents repeat. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
+  down) or rubber time (sideways). Green diamonds slant: on a side up and down, on the top or bottom sideways (what lies high
+  comes later than what lies low); orange ones squeeze their end. Cmd / Ctrl on the square handles does the same. Every key
+  means one thing, also on the marquee's own sides while the handles are off: Shift = finer and off the grid, Alt = both
+  sides. A side can repeat the contents instead of stretching them (right-click, A pulled side). The light ends of the blue
+  band change the marquee alone. While one pulls, a dotted outline shows where it was. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
   lanes of the tracks only follow in time. A marquee over curves alone, dragged up or down inside, moves them as they are.
   - Everything is worked out from the song as it was at the first handle (`RangeHold`), so going back and forth wears nothing
     out; it starts anew when the song or the range changed otherwise. One undo step a drag.
-  - The tooltip under it (`RangeTip`) says length and strength; under the pointer it opens: type, or ½, ×2, Backwards, Upside
-    down, Soft edges, Make room (what comes after moves along), Handles.
+  - The strip under it (`RangeTip`) has length and strength (pull them sideways, or click and type; the pointer alone never takes
+    the keyboard) and picture buttons: ½, ×2, Backwards, Upside down, Soft edges. A right-click has the menu, with Make room.
   - Alt+D (`range.again`): a copy behind it that gets the last change once more.
 - **Drawing a marquee** (`arrange/marquee_draw.cpp`): Space held moves it; an edge takes a hit in the recordings under it when that is
   nearer than the grid line (30 ms or less apart: the line); a double-click with the tool takes the phrase (0.3 s of silence,

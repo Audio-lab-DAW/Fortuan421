@@ -1962,16 +1962,14 @@ class ArrTimeline : public View {
   SkRect ghostRect(const ArrangeScreen::Range& r) const;
   void ghostRedraw();
   int rangeOthers(SkPoint p);                // the pointer is on another range: that one is the active one now
-  bool rangeStretchDrag(const PointerEvent& e, SkPoint p);
   void paintRange(SkCanvas* c, const Ctx& x);
-  void paintRangeStretch(SkCanvas* c, const Ctx& x, const SkRect& r);  // how long it is now
   int fRangeG = 0, fRangeDt = 0;
   double fRangeAt = 0;
   bool fRangeCopy = false, fRangeRip = false;
   std::string rowKey(float y, bool top) const;
   void rangeLine(double b);  // redraws one upright line
   std::vector<song::RangeData> fRangeData;
-  std::unique_ptr<song::RangeStretch> fRangeStr;  // Shift on its left or right edge (range_stretch.cpp)
+  ArrangeScreen::Range fRange0;               // as it was when its edge was taken
   bool fRangeAdd = false;                         // Shift: this one is drawn beside the others
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
