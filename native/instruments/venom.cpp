@@ -604,6 +604,7 @@ private:
             v.pb[k] = Pi(brn) ? rnd() : fr1(P(bph) / 360 + (k ? rnd() : 0));
         }
         for (int k = 0; k < 32; k++) v.ga[k] = v.gb[k] = v.gaT[k] = v.gbT[k] = 0;
+        for (int k = 0; k < 16; k++) v.ia[k] = v.ib[k] = 0;
         v.aun = v.bun = 1; v.sa.n = v.sb.n = 0;
         v.id = idn_; v.xf = v.xfT = 1; v.run[0].reset(); v.run[1].reset(); v.x1 = v.x2 = 1; for (double& c : v.lc) c = 0;
         v.lvD = false; v.kaN = v.kbN = -1; std::memset(v.dA, 0, sizeof v.dA); std::memset(v.dB, 0, sizeof v.dB);
@@ -980,8 +981,8 @@ private:
                 if (wB == 2 && (top = reach(1u << 7, quick, sv, now)) > 0) exB *= (1 + 6 * std::min(1.0, P(bwa) + top)) / (1 + v.wb * 6);
             }
             v.mipA = mip(fA * (1 + dA / 600) * exA); v.mipB = mip(fB * (1 + dB / 600) * exB);
-            if (keyA > 0 || v.kaN >= 0) { inKey(v, 0, aunN, v.note + Pi(aoc) * 12 + Pi(ase), fA, (1 + dA / 600) * exA); if (keyA > 0) for (int k = v.a0; k < v.aun; k++) v.ia[k] *= std::exp2(v.ksA[k] / 12); }
-            if (keyB > 0 || v.kbN >= 0) { inKey(v, 1, bunN, v.note + Pi(boc) * 12 + Pi(bse), fB, (1 + dB / 600) * exB); if (keyB > 0) for (int k = v.b0; k < v.bun; k++) v.ib[k] *= std::exp2(v.ksB[k] / 12); }
+            if (keyA > 0 || v.kaN >= 0) { inKey(v, 0, aunN, v.note + Pi(aoc) * 12 + Pi(ase), fA, (1 + dA / 600) * exA); if (keyA > 0) for (int k = oa0; k < oa1; k++) v.ia[k] *= std::exp2(v.ksA[k] / 12); }
+            if (keyB > 0 || v.kbN >= 0) { inKey(v, 1, bunN, v.note + Pi(boc) * 12 + Pi(bse), fB, (1 + dB / 600) * exB); if (keyB > 0) for (int k = ob0; k < ob1; k++) v.ib[k] *= std::exp2(v.ksB[k] / 12); }
             for (int c = 0; c < 2; c++) if (v.cv[c].of) { CV& s = v.cv[c]; const size_t mp = (size_t)(c ? v.mipB : v.mipA); s.o0 = (s.o0 / TW / NM * NM + mp) * TW; s.o1 = (s.o1 / TW / NM * NM + mp) * TW; }
             filter(v, mo, ft_);
             amps(v, mo);
