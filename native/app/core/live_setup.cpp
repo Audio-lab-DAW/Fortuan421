@@ -249,7 +249,7 @@ LiveSetup::LiveSetup(AppCore& a) : fA(a), fArr(a.arrangement()) {
   r = title("Parts of this song");
   r->padding(8, 0);
   r->add<View>()->grow();
-  fAddPart = r->add<Button>("Add part", [this] { fA.arrangement()->newPartMenu(under(fAddPart)); });
+  fAddPart = r->add<Button>("Add part", [this] { fA.arrangement()->newPartMenu(under(fAddPart)); })->drop();
   fAddPart->tip = "An empty one, or a copy with its clips";
   Button* plan = r->add<ui::FaceButton>(ui::FaceButton::Drop, "", "Build ahead", [] {});
   plan->tip = "A whole song of empty parts, to fill as you like";
