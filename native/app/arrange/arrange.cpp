@@ -1664,7 +1664,7 @@ bool ArrangeScreen::tick(double now) {
   // (After Stop 60 times a second: the fall of the levels is then all that moves. Everything that falls here goes by the
   // time that passed, not by the number of looks. gapNow is a little under the 30th or 60th of a second: with exactly that,
   // the second frame of a 60 Hz display often came a hair too early and the levels moved 20 times a second, not 30.)
-  MeterView::settling = !pl;
+  MeterView::settling = !pl && now >= fHeardT && now - fHeardT < 2.5;  // only while a sound ends: what stands keeps its own rate
   if (fSong && now - fLastMeterT >= MeterView::gapNow() && onBeat) {
     const float k = (float)std::pow(0.6, 30 * std::clamp(now - fLastMeterT, 0.0, 0.1));
     fLastMeterT = now;
