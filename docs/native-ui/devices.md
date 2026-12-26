@@ -337,14 +337,22 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
   layer and back (pref `browser.float`); dragging the pill or an empty place pulls it out. Closed, the view is always in the dock.
 - Pictures of plug-ins: every view draws through `drawPicture` with `thumb`; `BrowserDrawer::setPicsVersion` gets a number that
   grows when a picture changed, then the list draws its kept ones again.
-- Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
+- One click tries (Ilja, 26 Dec 2026: switch devices without the Browser closing, a double-click is the commitment, going back
+  keeps the settings). `BrowserDrawer::onTry` runs when the button is let go (a press may become a drag) and on the arrow keys;
+  `DevicesDock::tryDevice`: an instrument takes the place of the track's, an effect is added and the next click takes its place.
+  All clicks of a visit are one undo step (`tryStep`) until something is turned. Double-click, Enter and Add keep it and close
+  the Browser; closing it any other way keeps it too; Escape takes it back unless the user turned something on it. The menu's
+  "Add to the selected track" (`onAlso`) adds one more and leaves the Browser open. The card of what stood there says so (`setBefore`).
+  - `fSeen` holds, for each place in a track and each type of device, how it was left, as long as the song is open: a click on
+    a device that was there before brings its settings back, in Change too. A click on a preset always gives the preset.
+- Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click tries it, double-click / Add /
   Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
 - Presets: every preset of every offered device (`makePresets`, about 2,200), those of the plug-ins (plugins.md, "Presets in the Browser") and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
   (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
-  `browser.listen`), a double-click uses it. In Change (a device's rail) one click swaps it in. A preset travels as its id, one of the
+  `browser.listen`), and puts it on the track (see above), a double-click keeps it. A preset travels as its id, one of the
   user's own as `my:` + name (`kOwnPreset`); `DevicesDock::freshDevice` makes the device's song value.
 - Marks (`tags.h`): a star = favourite, dots = any of eight colours, each colour a tag with a name; tags are bits (`tagBit`). Devices: `devices.favourites` as
   before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
