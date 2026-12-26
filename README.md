@@ -81,9 +81,8 @@ It is free.
   - Without the Store: unzip `Fortuan-Native-windows-x64.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and run `Fortuan Native.exe`. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
 - **Mac (Apple Silicon and Intel):** unzip `Fortuan-Native-mac-universal.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and move `Fortuan Native.app` to Applications. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
 - **Linux (64-bit PC, 2022 or newer):** get one of these from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest).
-  - `Fortuan-Native-linux-x64.AppImage` runs on every distribution: allow it in its Properties to run as a program, then double-click it.
-  - `.deb` for Ubuntu, Debian and Mint, `.rpm` for Fedora and openSUSE: open it to install.
-  - `.flatpak` and `.snap`: for those who prefer them. They are kept apart from the rest of the computer, so they find fewer plug-ins.
+  - `Fortuan-Linux.AppImage` runs on every distribution: allow it in its Properties to run as a program, then double-click it.
+  - `Fortuan-Linux.deb` for Ubuntu, Debian and Mint, `Fortuan-Linux.rpm` for Fedora and openSUSE: open it to install.
   - Fortuan does not update itself on Linux yet. Download the new file and open it the same way.
 
 **To remove it,** uninstall it like any Store app, or delete the folder `Fortuan Native` (Windows, without the Store) or the app (Mac).
