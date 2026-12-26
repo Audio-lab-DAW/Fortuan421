@@ -33,6 +33,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | CLAP 1.2 plug-in interface headers (Alexandre Bique) | `native/third_party/clap/` | MIT ([LICENSE](native/third_party/clap/LICENSE)) |
 | Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 | Inter (Rasmus Andersson) and JetBrains Mono (JetBrains) fonts | native app (`native/app/`), every build: compiled into the program at build time (`tools/native-app/fetch_fonts.sh`) | SIL Open Font License 1.1 (texts ship in the web zip) |
+| SDL 3.4 (Sam Lantinga and contributors): window, input, clipboard and file dialogs of the Linux app | native app (`native/app/platform/linux/`), fetched at build time (pinned commit) | zlib |
+| AppImage type2-runtime (the AppImage project; with squashfuse, libfuse and zstd), the starter at the front of the Linux AppImage | fetched when the package is made (`tools/native-app/linux/package.sh`, pinned SHA-256) | MIT; BSD-2-Clause (squashfuse); LGPL-2.1 (libfuse); BSD-3-Clause (zstd) |
 | Yoga (Meta) | native app (`native/app/`), flexbox layout of the view tree, fetched at build time (pinned commit) | MIT |
 | Emscripten runtime (JS glue compiled into the browser build) | browser build of the native app | MIT / University of Illinois NCSA |
 
