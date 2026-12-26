@@ -25,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -221,7 +222,9 @@ struct Gpu {
     if (!gl) { ask(SDL_GL_CONTEXT_PROFILE_COMPATIBILITY, 2, 1); gl = SDL_GL_CreateContext(w); }
     if (!gl) return false;
     SDL_GL_SetSwapInterval(1);
-    sk_sp<const GrGLInterface> in = GrGLMakeAssembledInterface(nullptr, [](void*, const char n[]) { return (GrGLFuncPtr)SDL_GL_GetProcAddress(n); });
+    sk_sp<const GrGLInterface> in = GrGLMakeAssembledInterface(nullptr, [](void*, const char n[]) {
+      return std::string_view(n).starts_with("egl") ? nullptr : (GrGLFuncPtr)SDL_GL_GetProcAddress(n);  // GLX has an address for those too, a wrong one
+    });
     if (!in) return false;
     auto text = [&](GrGLenum what) { const GrGLubyte* s = in->fFunctions.fGetString(what); return std::string(s ? (const char*)s : "?"); };
     const std::string card = text(0x1F01);  // GL_RENDERER, GL_VERSION
@@ -639,7 +642,7 @@ class LinuxWindow : public fn::Host {
     skipped = false;
     core->draw(surface->getCanvas(), width, height, scale(), now);
     GrFlushInfo fi;
-    if ((int)gGpu.ctx->supportedGpuStats() & (int)skgpu::GpuStatsFlags::kElapsedTime) {
+    if (gGpu.name == "OpenGL" && (int)gGpu.ctx->supportedGpuStats() & (int)skgpu::GpuStatsFlags::kElapsedTime) {
       fi.fGpuStatsFlags = skgpu::GpuStatsFlags::kElapsedTime;
       fi.fFinishedWithStatsProc = onGpuDone;
       fi.fFinishedContext = &gpuMs;
