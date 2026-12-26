@@ -109,7 +109,8 @@ void ViewSwitch::light() {
     fB[i]->setHidden(!(fViews & BrowseLook::bit(kBrowseViews[i])) || (fBrief && !on));
     fB[i]->setEnabled(!fBrief || n > 1);
     fB[i]->tip = !fBrief ? fTips[i] : n > 1 ? std::string("View: ") + browseViewName(kBrowseViews[i]) + ". Click for another one" : "This tab has only a list";
-    fB[i]->width(fBrief ? 24 : 28);
+    fB[i]->lists = fBrief && n > 1;
+    fB[i]->width(fB[i]->lists ? 34 : fBrief ? 24 : 28);
   }
   fPane->setOn(fLook.pane());
   fPane->setHidden(fBrief || !fHasPane || fLook.view == BrowseView::Gallery);

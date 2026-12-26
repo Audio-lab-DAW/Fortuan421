@@ -62,7 +62,8 @@ class ViewSwitch : public ui::View {
   std::vector<ui::MenuItem> items() const;  // the views as menu entries, the pictures' size, the preview
 
  private:
-  ui::Button *fB[5] = {}, *fPane = nullptr;
+  ui::FaceButton* fB[5] = {};
+  ui::Button* fPane = nullptr;
   std::string fTips[5];
   ui::Slider* fSize = nullptr;
   void light();

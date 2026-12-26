@@ -27,6 +27,7 @@ class FaceButton : public Button {
   // where there is little room: its picture alone, `w` points wide; describe() and the tip still say its name
   void setBrief(bool on, float w = 26);
   bool brief() const { return fBrief; }
+  bool lists = false;  // a picture alone that opens a list: the list arrow (ui-toolkit.md) stands after it, 10 points
   // with its name in a row where every point counts: less room around it, `w` points wide (0 = its own room again)
   void setTight(float w);
   float tightWidth();  // the least it takes with its name
