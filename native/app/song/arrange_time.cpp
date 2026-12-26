@@ -2,7 +2,7 @@
 // [{id,name,b,color}]), and every edit that moves time on all tracks at once: insert, delete, duplicate time, a section
 // dragged or copied as a block, all scenes laid out as a song. Such an edit is a list of pieces (TimeSeg): each piece of
 // the old time line and the beat it starts at now. Clips are cut only where their two sides part; the chord lane, the
-// automation lanes, bar notes, the energy line, loop takes, sections and markers all go through the same list.
+// automation lanes, bar notes, the energy line, loop takes, sections, markers and kept loops all go through the same list.
 #include "song/arrange_time.h"
 
 #include <algorithm>
@@ -364,6 +364,7 @@ bool Song::relayTime(const std::vector<TimeSeg>& in, const char* label) {
     t.set(rootKey("markers"), fm::makeArr(std::move(out)));
     any = true;
   }
+  if (const Value L = relayKept(R.get("loops"), segs); L.isArr()) { t.set(rootKey("loops"), L); any = true; }
   if (tempo.on()) {
     const std::vector<TempoPt> L = relayTempo(tempo, segs);
     std::vector<Value> out;
@@ -479,12 +480,13 @@ TimeMarks Song::copyMarks(double a, double b) const {
   spans("sections", "start", "len", m.sections);
   spans("chords", "b", "l", m.chords);
   for (const Value& v : items(R.get("markers"))) if (const double x = num(v.get("b")); x >= a - 1e-6 && x < b - 1e-6) m.markers.push_back(with(v, "b", N(r6(x - a))));
+  m.loops = keptIn(R.get("loops"), a, b);
   return m;
 }
 
 // into empty time at..at + len that was made for it: a section that runs over that time ends there and goes on behind it
 bool Song::pasteMarks(const TimeMarks& m, double at) {
-  if (m.sections.empty() && m.chords.empty() && m.markers.empty()) return false;
+  if (m.sections.empty() && m.chords.empty() && m.markers.empty() && m.loops.empty()) return false;
   fm::Tx t = tx("Paste time", false);
   const Value R = t.root();
   auto put = [&](const char* list, const char* sk, const char* lk, const std::vector<Value>& in) {
@@ -510,6 +512,7 @@ bool Song::pasteMarks(const TimeMarks& m, double at) {
   put("sections", "start", "len", m.sections);
   put("chords", "b", "l", m.chords);
   put("markers", "b", nullptr, m.markers);
+  if (!m.loops.empty()) t.set(rootKey("loops"), withKept(R.get("loops"), m.loops, at));
   return t.commit();
 }
 

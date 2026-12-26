@@ -133,10 +133,23 @@ static void battery(Display* d) {
   }
 }
 
-int main(void) {
+// "fortuan-awake wm": waits, 5 s at most, until a window manager has taken the screen. Fortuan's window must not open before it.
+static int waitForWm(Display* d) {
+  Atom check = XInternAtom(d, "_NET_SUPPORTING_WM_CHECK", False);
+  for (int i = 0; i < 100; i++) {
+    Atom type; int format; unsigned long n = 0, left; unsigned char* v = NULL;
+    if (XGetWindowProperty(d, DefaultRootWindow(d), check, 0, 1, False, AnyPropertyType, &type, &format, &n, &left, &v) == Success && v) XFree(v);
+    if (n) return 0;
+    usleep(50000);
+  }
+  return 1;
+}
+
+int main(int argc, char** argv) {
   signal(SIGCHLD, SIG_IGN);
   Display* d = XOpenDisplay(NULL);
   if (!d) return 1;
+  if (argc > 1 && !strcmp(argv[1], "wm")) return waitForWm(d);
   openControllers();
   struct pollfd p[24];
   int keys = openKeys(p, 16), found = seq != NULL;

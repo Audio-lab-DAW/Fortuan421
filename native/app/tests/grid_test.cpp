@@ -344,6 +344,11 @@ int main(int argc, char** argv) {
     const SkRect r = V->winRect();
     app->scroll({r.centerX(), r.centerY(), 0, 20, true, Phase::None, false, kPrimary});
     check(V->look().z > z, "the zoom key and the wheel zoom");
+    const float zp = V->look().z;
+    app->pinch({r.centerX(), r.centerY(), 0.8f});
+    check(V->look().z < zp, "fingers together zoom out, as on a touch screen");
+    app->pinch({r.centerX(), r.centerY(), 1.25f});
+    check(std::fabs(V->look().z - zp) < 0.01f, "fingers apart zoom in");
     settle(0.1);
     png("grid-editor-zoomed.png");
     clickOn("+ Module");

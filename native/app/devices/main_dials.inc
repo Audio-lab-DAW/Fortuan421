@@ -45,11 +45,12 @@
     inst("quasar", "bstart", "btime", "ring");
     inst("cortex", "dyn", "body", "dyn");
     inst("carou", "turn", "miss", "bright");
+    inst("meldo", "melt", "into", "melt");
+    inst("etrum", "melt", "long", "melt");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
     inst("canvs", "pace", "tilt", "cut");
-    inst("meldo", "melt", "into", "melt");
     fx("comp", "threshold", "ratio");
     fx("snps", "s1", "s2");
     fx("delay", "time", "feedback");

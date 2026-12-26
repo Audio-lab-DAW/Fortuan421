@@ -30,7 +30,7 @@ bool ShapesView::tick(double now) {
 
 bool ShapesView::scroll(const ScrollEvent& e, SkPoint p) {
   if (e.mods & kCtrl) {
-    float nz = std::clamp(zoom * std::exp(-e.dy * 0.01f), 0.25f, 8.f), k = nz / zoom;
+    float nz = std::clamp(zoom * std::exp(e.dy * 0.01f), 0.25f, 8.f), k = nz / zoom;
     panX = p.x() - (p.x() - panX) * k;
     panY = p.y() - (p.y() - panY) * k;
     zoom = nz;

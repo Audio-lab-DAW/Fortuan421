@@ -1,16 +1,19 @@
 // Fortuan Native (task W1-C): sections and markers on screen (see sections.h) and their menus. The song's side is
-// song/arrange_time.cpp. A block drag only moves a line and a tint; the song changes once, on release.
+// song/arrange_time.cpp. A block drag only moves a line; the song changes once, on release.
 #include "arrange/sections.h"
 #include "arrange/tempo_row.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/loop_hand.h"
 #include "arrange/swatches.h"
 #include "core/parts_live.h"
+#include "core/ui/theme_maker.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -28,22 +31,58 @@ float labelW(const std::string& s) {  // a flag's width without a font at hand: 
 
 // ---------------------------------------------------------------------------------------------------- the row
 
-float ArrSectionRow::markH() const { return fS->song() && !fS->song()->markers.empty() ? kMarkH : 0; }
+namespace {
+constexpr float kLineH = 2, kTickH = 7, kTabL = 5, kTabR = 6, kTabFont = 9.5f, kPlayW = 10;  // the closed strip
+constexpr SkColor kTabInk = 0xff141415;  // colour: a name on the section's own colour, which no theme changes
+SkColor tabInk(SkColor face) { return contrastOf(kTabInk, face) >= 3 ? kTabInk : SK_ColorWHITE; }
+SkColor brighter(SkColor c, float k) {
+  auto up = [k](U8CPU v) { return (U8CPU)std::min(255.f, v * k + 0.5f); };
+  return SkColorSetARGB(SkColorGetA(c), up(SkColorGetR(c)), up(SkColorGetG(c)), up(SkColorGetB(c)));
+}
+}  // namespace
+
+float ArrSectionRow::markH() const { return !fS->song() || fS->song()->markers.empty() ? 0 : slim() ? kMarkSlim : kMarkH; }
+bool ArrSectionRow::slim() const { return !fS->sectionRowOn; }
+bool ArrSectionRow::strip() const { return slim() && fS->song() && !fS->song()->sections.empty(); }
+float ArrSectionRow::room() const { return slim() ? strip() ? kSlimH : 0 : kSecH + markH(); }
 
 void ArrSectionRow::sync() {
-  const float h = kSecH + markH();
-  if (std::fabs(h - bounds().height()) > 0.5f) { height(h); relayout(); }
+  // closed, the markers hang over the foot of the ruler: the row begins there and takes no room for them
+  const float h = room() + (slim() ? markH() : 0);
+  if (h != YGNodeStyleGetHeight(node()).value || hidden() != (h <= 0)) {
+    height(h);
+    YGNodeStyleSetMargin(node(), YGEdgeTop, slim() ? -markH() : 0);
+    setHidden(h <= 0);
+    relayout();
+    fS->ruler()->invalidate();  // its lower edge line is there only without the strip
+  }
+  if (window() && window()->captured() != this) {  // what is under the pointer now
+    const SkPoint p = toLocal(window()->pointerPos());
+    const bool in = hovered() && fS->song();
+    setHot(in ? sectionHit(p, nullptr) : -1);
+    setHotMark(in && slim() ? markerHit(p) : -1);
+  }
   invalidate();
+  if (lit() >= 0) linesMoved();
 }
+
+bool ArrSectionRow::hitSelf(SkPoint p) const { return !slim() || p.y() >= markH() || (fS->song() && markerHit(p) >= 0); }
+void ArrSectionRow::covers(std::vector<SkRRect>& out) const {  // the markers' part shows the ruler
+  SkRect w = winRect();
+  if (slim()) w.fTop += markH() * winScale();
+  out.push_back(SkRRect::MakeRect(w));
+}
+
+float ArrSectionRow::xOf(double b) const { return float((b - fS->view().x0) * fS->view().ppb); }
 
 SkRect ArrSectionRow::sectionRect(int i) const {
   const song::Section& s = fS->song()->sections[i];
-  const ArrView& v = fS->view();
-  return SkRect::MakeLTRB(float((s.start - v.x0) * v.ppb), markH() + 1, float((s.start + s.len - v.x0) * v.ppb), markH() + kSecH - 2);
+  const float a = xOf(s.start), z = xOf(s.start + s.len);
+  return slim() ? SkRect::MakeLTRB(a, markH(), z, markH() + kSlimH) : SkRect::MakeLTRB(a, markH() + 1, z, markH() + kSecH - 2);
 }
 // where the mark of a section with its own mix stands, at the end of the part in sight (empty: none, or no room)
 SkRect ArrSectionRow::mixMark(int i) const {
-  if (fS->song()->sectionMix(i).empty()) return SkRect::MakeEmpty();
+  if (slim() || fS->song()->sectionMix(i).empty()) return SkRect::MakeEmpty();
   const SkRect r = sectionRect(i);
   const float z = std::min(r.right() - 1, bounds().width());
   if (z - std::max(r.left(), 0.f) < 34) return SkRect::MakeEmpty();
@@ -52,22 +91,85 @@ SkRect ArrSectionRow::mixMark(int i) const {
 SkRect ArrSectionRow::playMark(int i) const {
   if (!partsLive || i != fHot || i < 0 || i >= (int)fS->song()->sections.size()) return SkRect::MakeEmpty();
   const SkRect r = sectionRect(i);
+  if (slim()) {
+    const float a = std::max(r.left(), 0.f) + 1;
+    return a + 36 > r.right() ? SkRect::MakeEmpty() : SkRect::MakeLTRB(a, r.top(), a + kPlayW + 5, r.bottom());
+  }
   const float a = std::max(r.left(), 0.f) + 5;
   return a + 40 > std::min(r.right(), bounds().width()) ? SkRect::MakeEmpty() : SkRect::MakeLTRB(a, r.top(), a + 17, r.bottom());
 }
 void ArrSectionRow::setHot(int i) {
   if (i == fHot) return;
   fHot = i;
-  if (partsLive) invalidate();
+  if (!slim() || partsLive) invalidate();
+  linesMoved();
+}
+void ArrSectionRow::setHotMark(int i) {
+  if (i == fHotMark) return;
+  fHotMark = i;
+  invalidate();
 }
 void ArrSectionRow::hoverChanged() {
   View::hoverChanged();
-  if (!hovered()) setHot(-1);
+  if (!hovered()) { setHot(-1); setHotMark(-1); }
 }
 SkRect ArrSectionRow::markerRect(int i) const {
   const song::Marker& m = fS->song()->markers[i];
-  const ArrView& v = fS->view();
-  return SkRect::MakeXYWH(float((m.b - v.x0) * v.ppb), 1, labelW(m.name), kMarkH - 2);
+  const float x = xOf(m.b);
+  return slim() ? SkRect::MakeLTRB(x - 5, markH() - 8, x + 5, markH()) : SkRect::MakeXYWH(x, 1, labelW(m.name), kMarkH - 2);
+}
+
+int ArrSectionRow::lit() const {
+  const bool hand = fMoved && (fG == G::Block || fG == G::Label || fG == G::EdgeL || fG == G::EdgeR);
+  const int i = hand ? fIdx : fG == G::Marker || fG == G::Draw ? -1 : fHot;
+  return fS->song() && i < (int)fS->song()->sections.size() ? i : -1;
+}
+void ArrSectionRow::linesMoved() {
+  overlayMoved();
+  fS->timeline()->overlayMoved();
+}
+
+SkRect ArrTimeline::sectionLine(int end) const {
+  const int i = fS->fSong && !fS->fSong->liveOn ? fS->sectionRow->lit() : -1;
+  if (i < 0) return SkRect::MakeEmpty();
+  const song::Section& s = fS->fSong->sections[(size_t)i];
+  const float x = xOf(end == 1 ? s.start : s.start + s.len);
+  return x < area().left() - 1 || x > area().right() ? SkRect::MakeEmpty() : LinePos::line(this, x, 1, 0, area().height());
+}
+SkRect dropLine(const View* v, ArrangeScreen* A, float top, float bottom) {
+  if (A->dropBeat < 0) return SkRect::MakeEmpty();
+  const float x = LinePos::snap(v, float((A->dropBeat - A->view().x0) * A->view().ppb));
+  return SkRect::MakeLTRB(x - 1, top, x + 1, bottom);
+}
+SkColor dropInk(const Theme& th) { return th.light ? th.ink : SK_ColorWHITE; }
+
+void ArrSectionRow::playheadTo(double beat) {
+  if (fPlay.moved(this, (beat - fS->view().x0) * fS->view().ppb, area().left() - 4, area().right() + 4)) overlayMoved();
+}
+
+SkRect ArrSectionRow::playedRect() const {
+  const song::Song* S = fS->song();
+  const int i = S && fS->playing() ? S->sectionAt(fS->beatNow()) : -1;
+  if (i < 0) return SkRect::MakeEmpty();
+  SkRect r = sectionRect(i);
+  if (slim()) r.fBottom = r.top() + kLineH;
+  r.fRight = std::min({r.right() - 1, area().right(), LinePos::snap(this, xOf(fS->beatNow()))});
+  r.fLeft = std::max(r.left(), area().left());
+  return r.right() > r.left() ? r : SkRect::MakeEmpty();
+}
+
+// what moves while the song plays, and where a dragged block lands: over the finished picture, nothing is painted again
+void ArrSectionRow::paintOverlay(SkCanvas* c, const Ctx& x) {
+  const song::Song* S = fS->song();
+  if (!S || S->liveOn) return;
+  if (const SkRect r = playedRect(); !r.isEmpty()) {
+    if (slim()) c->drawRect(r, fillP(withAlpha(SK_ColorWHITE, 0.5f)));
+    else drawPlayed(c, x.th, this, r, S->sections[(size_t)S->sectionAt(fS->beatNow())].color, 0.30f);
+  }
+  const float top = slim() ? markH() : 0, foot = bounds().height();
+  if (const SkRect r = dropLine(this, fS, top, foot); !r.isEmpty()) c->drawRect(r, fillP(dropInk(x.th)));
+  const float px = LinePos::snap(this, xOf(fS->beatNow()));
+  if (px >= area().left() - 4 && px <= area().right() + 4 && foot > top) drawPlayheadLine(c, this, fS, x.th, px, top, foot);
 }
 
 // a name shortened with … to the room it has (nothing when not even a letter fits)
@@ -82,23 +184,98 @@ static std::string fitName(const Ctx& x, std::string s, float size, float room) 
   return s;
 }
 
+// closed: a tab with the name, a line along the top to the section's end, a tick there
+void ArrSectionRow::paintTab(SkCanvas* c, const Ctx& x, int i, SkRect r, bool held) const {
+  const song::Section& s = fS->song()->sections[(size_t)i];
+  const SkColor col = held ? brighter(s.color, 1.45f) : s.color;
+  if (s.side) {  // beside the song: dashed, as its button in Live
+    SkPaint e = lineP(col, kLineH);
+    static const SkScalar on[2] = {4, 3};
+    e.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(on, 2), 0));
+    c->drawLine(r.left(), r.top() + kLineH / 2, r.right(), r.top() + kLineH / 2, e);
+  } else c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + kLineH), fillP(col));
+  c->drawRect(SkRect::MakeLTRB(std::max(r.left(), r.right() - 2), r.top(), r.right(), r.top() + kTickH), fillP(col));
+  const float a = std::max(r.left(), 0.f);  // the name stays in sight
+  const SkRect go = playMark(i);
+  const float pad = kTabL + (go.isEmpty() ? 0 : kPlayW), most = r.right() - 8 - a;  // 8: a piece of the line and the tick
+  const std::string name = most > pad + kTabR ? fitName(x, s.name, kTabFont, most - pad - kTabR) : "";
+  const float w = name.empty() ? std::min(4.f, r.right() - a) : pad + textW(x, name, kTabFont) + kTabR;
+  if (w <= 0) return;
+  SkRRect tab;
+  const SkVector corner[4] = {{0, 0}, {0, 0}, {2, 2}, {0, 0}};
+  tab.setRectRadii(SkRect::MakeXYWH(a, r.top(), w, r.height()), corner);
+  c->drawRRect(tab, fillP(col));
+  if (!go.isEmpty()) playArrow(c, {a + kTabL + 3, r.centerY()}, 3.5f, tabInk(col));
+  if (!name.empty()) textAt(c, x, name, a + pad, r.top() + 9.9f, kTabFont, tabInk(col));
+}
+
+// closed: a small triangle over the strip, its name while the pointer is on it
+void ArrSectionRow::paintPins(SkCanvas* c, const Ctx& x) const {
+  const auto& L = fS->song()->markers;
+  const float foot = markH();
+  int named = -1;
+  for (size_t i = 0; i < L.size(); ++i) {
+    const SkRect r = markerRect((int)i);
+    if (r.right() < area().left() || r.left() > area().right()) continue;
+    const bool hand = fG == G::Marker && L[i].id == fId;
+    if (hand || (fG == G::None && (int)i == fHotMark)) named = (int)i;
+    SkPath p;
+    p.moveTo(r.centerX() - 4, foot - 7);
+    p.lineTo(r.centerX() + 4, foot - 7);
+    p.lineTo(r.centerX(), foot);
+    p.close();
+    c->drawPath(p, fillP(named == (int)i ? brighter(L[i].color, 1.3f) : L[i].color));
+  }
+  if (named < 0) return;
+  const float at = markerRect(named).centerX(), w = textW(x, L[(size_t)named].name, 10.5f) + 12;
+  const SkRect chip = SkRect::MakeXYWH(at + 6 + w > bounds().width() ? at - 6 - w : at + 6, foot - 17, w, 16);
+  c->drawRRect(SkRRect::MakeRectXY(chip, markCorner(1), markCorner(1)), fillP(x.th.tip));
+  textAt(c, x, L[(size_t)named].name, chip.left() + 6, chip.bottom() - 4.5f, 10.5f, x.th.tipInk);
+}
+
 void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
+  useOverlay();
   const Theme& th = x.th;
   const SkRect b = area();
-  c->clipRect(b);
-  c->drawRect(b, fillP(shaded(pageC(ArrRuler::kBarLow))));
   song::Song* S = fS->song();
   const float mh = markH();
+  c->clipRect(b);
+  const bool blockHeld = fMoved && fG == G::Block;
+  if (slim()) {
+    if (!S) return;
+    if (strip()) {
+      const SkRect ground = SkRect::MakeLTRB(b.left(), mh, b.right(), b.bottom());
+      c->drawRect(ground, fillP(ArrRuler::lowGround(th)));
+      for (size_t i = 0; i < S->sections.size(); ++i) {
+        SkRect r = sectionRect((int)i);
+        r.fRight -= 1;
+        if (r.right() >= b.left() && r.left() <= b.right()) paintTab(c, x, (int)i, r, blockHeld && (int)i == fIdx);
+      }
+      if (fG == G::Draw && fLen != 0) {
+        const float xa = xOf(std::min(fA, fA + fLen));
+        const SkColor col = song::sectionColors()[S->sections.size() % song::sectionColors().size()];
+        c->drawRect(SkRect::MakeXYWH(xa, mh, float(std::fabs(fLen) * fS->view().ppb) - 1, kSlimH), fillP(withAlpha(col, 0.4f)));
+      }
+      if (xOf(0) > b.left() + 4) c->drawRect(SkRect::MakeLTRB(b.left(), mh, xOf(0), b.bottom()), fillP(veilC(87)));  // before bar 1, as the ruler
+      c->drawLine(b.left(), b.bottom() - 0.5f, b.right(), b.bottom() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
+    }
+    paintPins(c, x);
+    return;
+  }
+  c->drawRect(b, fillP(shaded(pageC(ArrRuler::kBarLow))));
   if (S) {
     if (S->sections.empty()) textAt(c, x, "Drag here to mark a section", 8, mh + 14, 10.5f, th.mut);
+    const float corner = markCorner(3);
+    const int sel = fS->selectedSection();
     for (size_t i = 0; i < S->sections.size(); ++i) {
       SkRect r = sectionRect((int)i);
       if (r.right() < b.left() || r.left() > b.right()) continue;
       r.fRight -= 1;
-      const bool held = fMoved && fG == G::Block && (int)i == fIdx;
-      const SkColor col = S->sections[i].color;
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(col, held ? 0.55f : 0.26f)));
-      c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), std::min(r.right(), r.left() + 3), r.bottom()), fillP(col));
+      const bool held = blockHeld && (int)i == fIdx;
+      const SkColor panel = th.flat ? th.panel : pageC(ArrRuler::kBarLow);
+      auto face = [&](float share, float k) { return th.light ? mix(S->sections[i].color, panel, share) : brighter(mix(S->sections[i].color, panel, 0.44f), k); };  // on paper more colour stands out, not more light
+      c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? face(0.75f, 1.45f) : (int)i == fHot ? face(0.6f, 1.22f) : face(0.44f, 1)));
+      if ((int)i == sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), lineP(withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f)));
       if (r.width() < 14) continue;
       c->save();
       c->clipRect(r.makeInset(2, 0));
@@ -122,11 +299,9 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       c->restore();
     }
     if (fG == G::Draw && fLen != 0) {
-      const float xa = float((std::min(fA, fA + fLen) - fS->view().x0) * fS->view().ppb);
-      const SkRect r = SkRect::MakeXYWH(xa, mh + 1, float(std::fabs(fLen) * fS->view().ppb) - 1, kSecH - 3);
+      const SkRect r = SkRect::MakeXYWH(xOf(std::min(fA, fA + fLen)), mh + 1, float(std::fabs(fLen) * fS->view().ppb) - 1, kSecH - 3);
       const SkColor col = song::sectionColors()[S->sections.size() % song::sectionColors().size()];
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(col, 0.4f)));
-      c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), 3, r.height()), fillP(col));
+      c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(withAlpha(col, 0.4f)));
     }
     for (size_t i = 0; i < S->markers.size(); ++i) {
       const SkRect r = markerRect((int)i);
@@ -144,16 +319,22 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       textAt(c, x, fitName(x, S->markers[i].name, 10, std::min(me, b.right()) - r.left() - 10), r.left() + 10, r.bottom() - 2, 10, th.lab);
       c->restore();
     }
-    if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(float((fS->dropBeat - fS->view().x0) * fS->view().ppb) - 1, mh, 2, kSecH), fillP(th.accent));
   }
   c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(pageC(0xff0f1113)));
 }
 
 bool ArrSectionRow::scroll(const ScrollEvent& e, SkPoint p) { return fS->ruler()->scroll(e, p); }
 
+Cursor ArrSectionRow::cursorAt(SkPoint p, uint32_t) const {
+  G zone = G::None;
+  if (fG == G::EdgeL || fG == G::EdgeR) return Cursor::SizeH;
+  if (fG != G::None || !fS->song()) return Cursor::None;
+  return sectionHit(p, &zone) >= 0 && zone != G::Block ? Cursor::SizeH : Cursor::None;
+}
+
 int ArrSectionRow::sectionHit(SkPoint p, G* zone) const {
   const auto& L = fS->song()->sections;
-  if (p.y() < markH()) return -1;
+  if (p.y() < markH() || p.y() > bounds().height()) return -1;
   for (int i = (int)L.size() - 1; i >= 0; --i) {
     const SkRect r = sectionRect(i);
     if (p.x() < r.left() || p.x() >= r.right()) continue;
@@ -168,7 +349,7 @@ int ArrSectionRow::markerHit(SkPoint p) const {
   const auto& L = fS->song()->markers;
   for (int i = (int)L.size() - 1; i >= 0; --i) {
     const SkRect r = markerRect(i);
-    if (p.x() >= r.left() - 3 && p.x() < r.right()) return i;
+    if (slim() ? r.makeOutset(1, 1).contains(p.x(), p.y()) : p.x() >= r.left() - 3 && p.x() < r.right()) return i;
   }
   return -1;
 }
@@ -197,13 +378,9 @@ double ArrSectionRow::edgeSnap(double b, bool free) const { return free ? b : fS
 
 void ArrSectionRow::preview(double drop, bool copy) {
   if (drop == fS->dropBeat && copy == fS->dropCopy) return;
-  ArrTimeline* t = fS->timeline();
-  auto line = [&](double b) { if (b >= 0) t->invalidate(SkRect::MakeXYWH(t->xOf(b) - 3, 0, 6, t->area().height())); };
-  line(fS->dropBeat);
-  line(drop);
   fS->dropBeat = drop;
   fS->dropCopy = copy;
-  invalidate();
+  linesMoved();
 }
 
 bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
@@ -215,6 +392,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {
     const int i = sectionHit(p, nullptr);
     setHot(i);
+    setHotMark(slim() ? markerHit(p) : -1);
     if (playMark(i).contains(p.x(), p.y())) tip = "Live from this part: it goes round until you choose another";
     else tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with the mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
   }
@@ -233,15 +411,17 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     }
     G zone = G::None;
     const int i = sectionHit(p, &zone);
+    if (e.button == 1 && i >= 0) fS->selectSection(i);
     if (e.button == 1 || (i >= 0 && mixMark(i).contains(p.x(), p.y()))) { fS->sectionMenu(i, b, at); return true; }
     if (e.button != 0) return true;
     if (playMark(i).contains(p.x(), p.y())) { fS->playPart(i); return true; }
     if (i < 0) {
-      if (e.clicks == 2) { if (p.y() < markH()) fS->addMarkerAt(fS->snapBeat(b, e.mods & (kShift | kAlt))); else fS->addSectionAt(b); return true; }
+      fS->selectSection(-1);
+      if (e.clicks == 2) { if (p.y() < markH()) fS->addMarkerAt(fS->snapBeat(b, e.mods & (kShift | kAlt))); else fS->addSectionAt(b, false); return true; }
       if (p.y() >= markH()) { fG = G::Draw; fA = std::max(0.0, edgeSnap(b, false)); fLen = 0; }  // a drag draws a new one
       return true;
     }
-    if (e.clicks == 2) { fS->loopSection(i); fS->renameSection(i); return true; }  // the first click's loop goes back
+    if (e.clicks == 2) { fS->loopSection(i); return true; }  // again: the loop ends
     fIdx = i;
     fA = S->sections[i].start;
     fLen = S->sections[i].len;
@@ -266,7 +446,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     const bool first = !fMoved, free = e.mods & (kShift | kAlt);
     fMoved = true;
     if (fG == G::Block) {
-      if (first) { fS->dropA = fA; fS->dropB = fA + fLen; fS->timeline()->invalidate(); invalidate(); }
+      if (first) { invalidate(); linesMoved(); }
       const bool copy = e.mods & (kAlt | kShift);
       preview(dropAt(p.x(), copy), copy);
       return true;
@@ -302,16 +482,20 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
       S->setSections(ed, "Section length", true);
     }
     invalidate();
-    fS->ruler()->invalidate();
+    linesMoved();
     return true;
   }
   if (e.kind == PointerEvent::Up) {
     const G g = fG;
     fG = G::None;
     if (g == G::None) return true;
+    linesMoved();
     if (!fMoved) {
       if (g == G::Marker) fS->locate(fA);
-      if (g == G::Block || g == G::Label) fS->loopSection(fIdx);  // a click loops it, the next click ends that
+      if (g != G::Marker && g != G::Draw) {  // a click goes there at once, as on a locator
+        fS->selectSection(fIdx);
+        fS->locate(fA);
+      }
       return true;
     }
     fMoved = false;
@@ -328,8 +512,8 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     if (g == G::Block) {
       const double to = fS->dropBeat;
       const bool copy = fS->dropCopy;
-      fS->dropBeat = fS->dropA = fS->dropB = -1;
-      fS->timeline()->invalidate();
+      fS->dropBeat = -1;
+      linesMoved();
       invalidate();
       if (to >= 0 && S->moveBlock(fA, fA + fLen, to, copy)) fS->edited(true);
       return true;
@@ -345,25 +529,51 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
 
 float ArrangeScreen::rowsAbove() const {
   float h = 0;  // as they are set, also before they are laid out and while the Clips view hides them
-  for (View* r : {(View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow}) if (r && !r->hidden()) h += YGNodeStyleGetHeight(r->node()).value;
+  for (View* r : {(View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow}) if (r && !r->hidden()) h += r == sectionRow ? sectionRow->room() : YGNodeStyleGetHeight(r->node()).value;
   return h;
 }
 
 void ArrangeScreen::setSectionRow(bool on) {
-  sectionRowOn = on;
-  if (sectionRow->hidden() != on) { sectionRow->sync(); return; }
-  sectionRow->setHidden(!on);
-  fSectionSpacer->setHidden(!on);
+  const bool was = std::exchange(sectionRowOn, on);
   syncSectionRow();
-  relayout();
-  if (fCorner) fCorner->invalidate();
-  fTimeline->invalidate();
+  if (was != on && fCorner) fCorner->invalidate();
 }
 
 void ArrangeScreen::syncSectionRow() {
   if (!sectionRow) return;
   sectionRow->sync();
-  fSectionSpacer->height(ArrSectionRow::kSecH + (fSong && !fSong->markers.empty() ? ArrSectionRow::kMarkH : 0));
+  const float h = sectionRow->room();
+  if (h == YGNodeStyleGetHeight(fSectionSpacer->node()).value && fSectionSpacer->hidden() == (h <= 0)) return;
+  fSectionSpacer->height(h).setHidden(h <= 0);
+  relayout();
+}
+
+int ArrangeScreen::selectedSection() const { return fSong && !fSelSection.empty() ? fSong->partById(fSelSection) : -1; }
+
+void ArrangeScreen::selectSection(int i) {
+  std::string id;
+  if (fSong && i >= 0 && i < (int)fSong->sections.size()) {
+    if (fSong->sections[(size_t)i].id.empty()) fSong->nameParts();
+    id = fSong->sections[(size_t)i].id;
+  }
+  if (id == fSelSection) return;
+  fSelSection = id;
+  if (sectionRow) sectionRow->invalidate();
+}
+
+void ArrangeScreen::goToSection(int dir) {
+  if (!fSong) return;
+  int best = -1;
+  const auto& L = fSong->sections;
+  for (int i = 0; i < (int)L.size(); ++i) {
+    const double a = L[(size_t)i].start;
+    // while it plays, a step back from just behind a start goes to the one before
+    if (L[(size_t)i].side || !(dir > 0 ? a > fBeat + 1e-6 : a < fBeat - (playing() ? 1 : 1e-6))) continue;
+    if (best < 0 || (dir > 0 ? a < L[(size_t)best].start : a > L[(size_t)best].start)) best = i;
+  }
+  if (best < 0 && dir > 0) { if (window()) window()->notify("No section after this", 0); return; }
+  selectSection(best);
+  locate(best < 0 ? 0 : fSong->sections[(size_t)best].start);
 }
 
 // something was added to a row that is off: it comes on (and stays, as if the button was pressed)
@@ -373,7 +583,7 @@ void ArrangeScreen::needSectionRow() {
   if (!sectionRowOn) setSectionRow(true);
 }
 
-void ArrangeScreen::addSectionAt(double beat) {
+void ArrangeScreen::addSectionAt(double beat, bool open) {
   if (!fSong || !window()) return;
   const song::SigMap::Pos bar = fSong->sigs.pos(std::max(0.0, beat) + 1e-6);
   const double a = bar.start;
@@ -382,13 +592,13 @@ void ArrangeScreen::addSectionAt(double beat) {
   double z = fSong->sigs.barStart(bar.bar + 8);  // 8 bars, or up to the next section; inside a section: its rest
   if (in >= 0) z = fSong->sections[in].start + fSong->sections[in].len;
   else for (const song::Section& s : fSong->sections) if (s.start > a + 1e-6) z = std::min(z, s.start);
-  askText(*window(), "New section", "Section " + std::to_string(fSong->sections.size() + 1), [this, a, z, in](const std::string& n) {
+  askText(*window(), "New section", "Section " + std::to_string(fSong->sections.size() + 1), [this, a, z, in, open](const std::string& n) {
     if (!fSong || n.empty()) return;
     if (in >= 0 && in < (int)fSong->sections.size()) {  // the one it was cut from ends here; one undo step
       if (fSong->setSections({{in, -1, a - fSong->sections[in].start}}, "Add section")) fSong->amendNext();
     }
     if (fSong->addSection(n, a, z - a) < 0) return;
-    needSectionRow();
+    if (open) needSectionRow();
     edited(false);
   });
 }
@@ -407,7 +617,7 @@ void ArrangeScreen::loopSection(int i) {
   loopRange(s.start, s.start + s.len);
   fLoopBtn->setOn(true);
   locate(s.start);
-  if (window()) window()->notify("Looping \"" + s.name + "\". Click it again to stop", 0);
+  if (window()) window()->notify("Looping \"" + s.name + "\". Double-click it again to stop", 0);
 }
 
 bool ArrangeScreen::sectionLooped(int i) const {
@@ -484,9 +694,10 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
     const song::Section s = fSong->sections[i];
     const double a = s.start, z = s.start + s.len;
     add(s.name, {}).head = true;
-    add(sectionLooped(i) ? "Stop looping this section" : "Loop this section", [this, i] { loopSection(i); });
+    add("Go to start", [this, a] { locate(a); });
+    add(sectionLooped(i) ? "Stop looping this section" : "Loop this section", [this, i] { loopSection(i); }).shortcut = "=arr.secLoopSel";
     add("Play from here", [this, a] { play(a); });
-    add("Rename…", [this, i] { renameSection(i); });
+    add("Rename…", [this, i] { renameSection(i); }).shortcut = "=arr.secRenameSel";
     MenuItem& col = add("Colour", {});
     col.swatches = song::sectionColors();
     col.swatch = s.color;
@@ -528,7 +739,7 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
   }
   items.push_back({"-"});
   add("Add a marker here", [this, beat] { addMarkerAt(snapBeat(beat, false)); });
-  MenuItem& sh = add("Show sections and markers", [this] { if (onCommand) onCommand("view.sections"); });
+  MenuItem& sh = add("Sections and markers in a row of their own", [this] { if (onCommand) onCommand("view.sections"); });
   sh.check = true;
   sh.checked = sectionRowOn;
   openMenu(*window(), std::move(items), at);

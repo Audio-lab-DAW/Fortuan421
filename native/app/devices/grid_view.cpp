@@ -238,6 +238,10 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
       const float q = std::sin(i * 12.9898f + std::floor(tm * 20) * 7.82f) * 43758.5f;
       c->drawRect(SkRect::MakeXYWH(r.left() + i, r.centerY() + (std::fmod(q, 1.f)) * .5f * h * .9f, .9f, .9f), p);
     }
+  } else if (k.cat == kSounds) {
+    const std::vector<float> v = soundWave(t, P("x") / 100, P("y") / 100);  // two and a half turns of what it really makes
+    const float turn = v.size() / 2.5f, at = run - std::floor(run);
+    plot([&](float u) { return v[std::min(v.size() - 1, (size_t)((u * 1.4f + at) * turn))]; });
   } else if (t == "filt" || t == "ladder") {
     const float cu = std::log(P("cut") / 40) / std::log(400.f), q = P("res") / (t == "ladder" ? 14 : 20);
     const std::string ty = t == "ladder" ? "lowpass" : W("type");
@@ -299,7 +303,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
 }
 
 SkColor socketColor(const std::string& n) {
-  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" ? 0xffb583ff : flatPage(0xffd6d8e0);
+  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" || n == "1st" || n == "2nd" ? 0xffb583ff : flatPage(0xffd6d8e0);
 }
 std::string shortWord(const std::string& w) {
   static const std::map<std::string, std::string> m = {{"lowpass", "LP"}, {"highpass", "HP"}, {"bandpass", "BP"}, {"notch", "Nt"}, {"peaking", "Pk"}};
@@ -315,7 +319,7 @@ GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(hos
   clips = true;
   if (big) return;
   auto below = [this](ui::View* v) { const SkRect r = v->winRect(); return SkPoint{r.left(), r.bottom() + 2}; };
-  auto* add = this->add<IconWord>(kAdd, "Add", "Add module: 31 modules, grouped by colour. You can also right-click empty space.", nullptr);
+  auto* add = this->add<IconWord>(kAdd, "Add", "Add module: 42 modules, grouped by colour. You can also right-click empty space.", nullptr);
   add->tint = 0xff3ecf8e;
   add->onClick = [this, add, below] { addMenu(below(add), false, {0, 0}); };
   put(add, -1, 8, 74, -1);
@@ -571,7 +575,7 @@ bool GridView::scroll(const ScrollEvent& e, SkPoint p) {
   if (fLook.z <= 0) return false;
   const float unit = e.precise ? 1 : 40;
   if (e.pinch || (e.mods & kPrimary)) {
-    zoom(std::exp(std::clamp(e.dy * unit * .005f, -.5f, .5f)), p);
+    zoom(e.pinch ? (float)e.pinchZoom() : std::exp(std::clamp(e.dy * unit * .005f, -.5f, .5f)), p);
     return true;
   }
   float dx = e.dx * unit, dy = e.dy * unit;

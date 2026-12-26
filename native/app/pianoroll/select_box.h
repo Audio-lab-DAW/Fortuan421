@@ -17,6 +17,7 @@ class SelectBar : public View {
   bool shown() const { return !place().isEmpty(); }
   SkRect barRect() const;  // window points, empty while it is away
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;  // the notes scroll under it
   bool hitSelf(SkPoint) const override { return false; }
   void covers(std::vector<SkRRect>& out) const override;

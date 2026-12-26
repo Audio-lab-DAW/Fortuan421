@@ -53,6 +53,7 @@ struct Dev {   // what is known of one device
     int card = -1;                 // -1: "default"
     bool there = false, known = false;
     int outCh = 0, inCh = 0;
+    int plays = -1;                // "default": the card its output goes to, -1 = a sound server has it
     std::vector<double> rates;     // of the output, or of the input when it has no output
     std::vector<int> fmts;         // indexes into kFmts, what the output takes
     uint32_t bufMin = 32, bufMax = 8192;
@@ -63,6 +64,7 @@ struct Dev {   // what is known of one device
 std::mutex gLock;
 std::vector<Dev> gDevs;   // index + 1 = the engine's number; never taken away, so a number stays what it was
 bool gScanned = false;
+std::atomic<bool> gMoved{false};  // "default" is there again, or goes to another card now: what plays through it has to be opened again
 std::atomic<int> gAgain{0};       // the system's sound broke off (its server starts again): looks that are left, one a second
 std::atomic<uint32_t> gGone{0};   // counts what went away (workgroupCancelled looks at it without a system call)
 
@@ -80,10 +82,12 @@ std::string why(int e) {
 
 struct Params { snd_pcm_hw_params_t* p = nullptr; Params() { snd_pcm_hw_params_malloc(&p); } ~Params() { snd_pcm_hw_params_free(p); } Params(const Params&) = delete; };
 
-// asks a device what it can do. False = it could not be opened now
-bool look(Dev& d, snd_pcm_stream_t dir) {
+// asks a device what it can do. False = it could not be opened now; held = because somebody (also this app) has it, or the
+// rights on its file are being set
+bool look(Dev& d, snd_pcm_stream_t dir, bool& held) {
     snd_pcm_t* h = nullptr;
     int e = snd_pcm_open(&h, d.uid.c_str(), dir, SND_PCM_NONBLOCK);
+    if (e == -EBUSY || e == -EAGAIN || e == -EACCES || e == -EPERM) held = true;
     if (e < 0) return e == -ENOENT || e == -ENODEV || e == -ENXIO;   // it has no such side
     Params p; int& ch = dir == SND_PCM_STREAM_PLAYBACK ? d.outCh : d.inCh;
     if (snd_pcm_hw_params_any(h, p.p) >= 0) {
@@ -98,15 +102,22 @@ bool look(Dev& d, snd_pcm_stream_t dir) {
         if (dir == SND_PCM_STREAM_PLAYBACK)
             for (int i = 0; i < (int)(sizeof kFmts / sizeof *kFmts); i++) if (snd_pcm_hw_params_test_format(h, p.p, kFmts[i].f) == 0) d.fmts.push_back(i);
     }
+    if (d.shared() && dir == SND_PCM_STREAM_PLAYBACK) {
+        snd_pcm_info_t* i = nullptr; snd_pcm_info_malloc(&i);
+        d.plays = i && snd_pcm_info(h, i) >= 0 ? snd_pcm_info_get_card(i) : -1;
+        snd_pcm_info_free(i);
+    }
     snd_pcm_close(h);
     return true;
 }
 void learn(Dev& d, bool out, bool in) {
+    const Dev was = d;
     d.outCh = d.inCh = 0; d.rates.clear(); d.fmts.clear();
-    bool ok = true;
-    if (out) ok = look(d, SND_PCM_STREAM_PLAYBACK) && ok;
-    if (in) ok = look(d, SND_PCM_STREAM_CAPTURE) && ok;
-    d.known = ok && !d.rates.empty();
+    bool ok = true, held = false;
+    if (out) ok = look(d, SND_PCM_STREAM_PLAYBACK, held) && ok;
+    if (in) ok = look(d, SND_PCM_STREAM_CAPTURE, held) && ok;
+    if (held && was.there && was.known) { d = was; return; }   // "default" can be one card, opened directly: while it plays it is still there
+    d.known = (ok || (d.shared() && (d.outCh || !held))) && !d.rates.empty();   // "default" is whatever its settings say: an output alone is enough
     if (!d.known) {   // in use by somebody: it is shown, with what every card can do, and asked again next time
         if (out && !d.outCh) d.outCh = 2;
         if (in && !d.inCh) d.inCh = 2;
@@ -129,8 +140,10 @@ void scan(bool again) {
     snd_config_update();
     {
         Dev& d = devOf("default"); d.name = "System sound"; d.card = -1;
+        const bool there = d.there; const int plays = d.plays;
         if (!d.known || again) learn(d, true, true);
         d.there = d.known && (d.outCh || d.inCh);   // no sound server and no card: there is none
+        if (gScanned && d.there && d.outCh && (!there || (plays >= 0 && d.plays >= 0 && plays != d.plays))) gMoved = true;
         seen.push_back(d.uid);
     }
     snd_ctl_card_info_t* ci; snd_ctl_card_info_malloc(&ci);
@@ -358,6 +371,7 @@ void watchLoop() {
     };
     follow();
     std::unique_ptr<Mix> mix; uint32_t mixDev = 0; double vol = -1; bool mute = false; bool changed = false;
+    int later = 0;   // a card came or went: the system may set its default a moment after that, so two more looks, one a second
     for (;;) {
         uint32_t wd;
         { std::lock_guard<std::mutex> g(gEv.m); if (!gEv.run) break; wd = gEv.w ? gEv.w->dev : 0; }
@@ -367,15 +381,17 @@ void watchLoop() {
         }
         std::vector<pollfd> f = {{gEv.wake, POLLIN, 0}, {ino, POLLIN, 0}};
         if (mix) { const int n = snd_mixer_poll_descriptors_count(mix->m); if (n > 0) { f.resize(2 + (size_t)n); snd_mixer_poll_descriptors(mix->m, f.data() + 2, (unsigned)n); } }
-        const bool again = gAgain.load() > 0;
+        const bool again = gAgain.load() > 0 || later > 0;
         const int r = poll(f.data(), f.size(), changed ? 400 : again ? 1000 : -1);   // a card brings several files: look once they are all there
         if (r == 0 && (changed || again)) {
+            if (changed) later = 2; else if (later > 0) later--;
             changed = false; follow();
-            if (again) gAgain--;
+            if (gAgain.load() > 0) gAgain--;
             const uint32_t gone = gGone.load();
             { std::lock_guard<std::mutex> g(gLock); scan(true); if (gDevs.front().there) gAgain = 0; }
             if (gone != gGone.load() && wd && !deviceThere(wd)) post("alive", wd);
             mixDev = 0; mix.reset(); post("devices", 0);
+            if (gMoved.exchange(false)) post("default-output", 0);
         }
         if (f[0].revents) { uint64_t x; const ssize_t n = read(gEv.wake, &x, sizeof x); (void)n; }
         if (f[1].revents & POLLIN) {

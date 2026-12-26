@@ -93,9 +93,10 @@ class QuantView : public View {
     }
     return false;
   }
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override {
     if (std::fabs(e.dx) > std::fabs(e.dy)) { show(x0 - e.dx / (bounds().width() - 16) * span, span); return true; }
-    const double at = beatAt(p.x()), s = span * std::exp(-e.dy * 0.004), f = (at - x0) / span;
+    const double at = beatAt(p.x()), s = span * (e.pinch ? 1 / e.pinchZoom() : std::exp(-e.dy * 0.004)), f = (at - x0) / span;
     show(at - f * std::clamp(s, 0.5, std::max(1.0, fR->clipLen)), s);
     return true;
   }
@@ -305,7 +306,7 @@ class QuantizeWindow : public Box {
         items.push_back(m);
       }
       menu(fSrc[1], items);
-    });
+    })->drop();
     fSrc[1]->tip = "Starts go to a groove of the pool (swing, MPC, feel), lined up with the song's bars";
     fSrc[2] = top->add<Button>("Track", [this] {
       std::vector<MenuItem> items;
@@ -316,7 +317,7 @@ class QuantizeWindow : public Box {
       }
       if (items.empty()) { MenuItem m; m.label = "No other track with notes"; m.disabled = true; items.push_back(m); }
       menu(fSrc[2], items);
-    });
+    })->drop();
     fSrc[2]->tip = "Starts go to the hits of another track's notes (a start with no hit within half a grid step uses the grid)";
     addWinTab(this, top, "Quantize", [this] { closeMe(); })->shut->tip = "Close. The notes stay as they are now";
     // ---- the picture

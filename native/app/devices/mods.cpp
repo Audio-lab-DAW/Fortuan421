@@ -208,7 +208,7 @@ void ModPicture::waves(SkCanvas* c, const SkRect& r, SkColor col) const {
   const int sh = (int)num(P, "sh", 0);
   const al::shop::Par S = song::modShop(mod);
   const bool lfo = ty == "lfo", steps = ty == "steps";
-  const double turns = steps ? std::clamp((int)num(P, "n", 16), 2, 16) : !lfo || sh == 5 || sh == 6 || sh == kShapeN + al::shop::WANDER ? 8 : sh == kShapeN + al::shop::ALTERNATE ? 4 : 2;
+  const double turns = steps ? std::clamp((int)num(P, "n", 16), 2, 16) : !lfo || sh == 5 || sh == 6 || sh == kShapeN + al::shop::WANDER ? 8 : sh == kShapeN + al::shop::ALTERNATING ? 4 : 2;
   const bool one = steps ? !flag(P, "bi", false) : flag(P, "uni", false), wide = S.f[0] == al::shop::SPRING || S.f[1] == al::shop::SPRING;
   const double most = wide ? al::shop::kMost : 1;
   SkPaint s;

@@ -154,19 +154,22 @@ void drawLoopBand(SkCanvas* c, const Theme& th, const View* v, const LoopSpan& L
   }
 }
 
-void drawLoopFill(SkCanvas* c, const Theme& th, View* v, const LoopSpan& L, double beat, float top, float bottom) {
-  if (!L.on || beat < L.a || beat >= L.b) return;
-  const float a = LinePos::snap(v, L.x1), x = LinePos::snap(v, float(L.x1 + (beat - L.a) / (L.b - L.a) * (double(L.x2) - L.x1)));
-  if (x <= a) return;
-  const SkRect r = SkRect::MakeLTRB(a, top, x, bottom);
-  const SkColor4f k = SkColor4f::FromColor(loopCol());
+void drawPlayed(SkCanvas* c, const Theme& th, View* v, const SkRect& r, SkColor col, float share) {
+  const SkColor4f k = SkColor4f::FromColor(col);
   if (SkRuntimeEffect* fx = fillEffect(); fx && v->window()) {
-    const float u[5] = {k.fR, k.fG, k.fB, kFilled, th.light ? 1.f : 0.f};
+    const float u[5] = {k.fR, k.fG, k.fB, share, th.light ? 1.f : 0.f};
     SkPaint p;
     p.setColorFilter(fx->makeColorFilter(SkData::MakeWithCopy(u, sizeof u)));
     if (v->window()->drawUnder(c, r, 0, p)) return;
   }
-  c->drawRect(r, fillP(withAlpha(loopCol(), kFilled)));
+  c->drawRect(r, fillP(withAlpha(col, share)));
+}
+
+void drawLoopFill(SkCanvas* c, const Theme& th, View* v, const LoopSpan& L, double beat, float top, float bottom) {
+  if (!L.on || beat < L.a || beat >= L.b) return;
+  const float a = LinePos::snap(v, L.x1), x = LinePos::snap(v, float(L.x1 + (beat - L.a) / (L.b - L.a) * (double(L.x2) - L.x1)));
+  if (x <= a) return;
+  drawPlayed(c, th, v, SkRect::MakeLTRB(a, top, x, bottom), loopCol(), kFilled);
 }
 
 void drawLoopLines(SkCanvas* c, const View* v, const LoopSpan& L, float top, float bottom) {

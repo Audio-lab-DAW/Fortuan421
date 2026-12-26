@@ -1150,22 +1150,22 @@ bool PrCanvas::scrollView(const ScrollEvent& e, SkPoint p) {
   fScrolledAt = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   if (p.x() < KEYW && (e.pinch || (e.mods & (kPrimary | kCtrl)))) {  // over the keys only the rows zoom, also in a clip (Ilja, 23 Dec 2026)
     const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;
-    zoomBy(e.pinch ? std::exp(-d * 0.01f) : (float)fR->screen()->wheelZoom(d), p, false, true);
+    zoomBy(e.pinch ? (float)e.pinchZoom() : (float)fR->screen()->wheelZoom(d), p, false, true);
     return true;
   }
   if (fR->inClip && (e.pinch || (e.mods & (kPrimary | kCtrl))) && !(e.mods & kAlt)) {  // in a clip the arrangement zooms, in its own style or (its key) the other
     ArrangeScreen* A = fR->screen();
     const SkRect a = winRect(), t = A->timeline()->winRect();
     const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
-    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-d * 0.01) : A->wheelZoom(d), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top(), A->zoomTall(A->zoomBy(e)));
+    A->timeline()->wheelZoomBy(e.pinch ? e.pinchZoom() : A->wheelZoom(d), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top(), A->zoomTall(A->zoomBy(e)));
     return true;
   }
   if (e.pinch && (e.mods & kAlt)) {  // Alt: only the rows
-    zoomBy(std::exp(-e.dy * 0.01f), p, false, true);
+    zoomBy((float)e.pinchZoom(), p, false, true);
     return true;
   }
   if (e.pinch || (e.mods & (kPrimary | kCtrl))) {  // wheel up = closer, around the pointer, time and rows together (Shift = rows only)
-    zoomBy(std::exp((e.pinch ? -e.dy : e.dy) * 0.01f), p, !(e.mods & kShift), true);
+    zoomBy(std::exp(e.dy * 0.01f), p, !(e.mods & kShift), true);
     return true;
   }
   if (e.mods & kAlt) {  // Alt: only the rows get taller or shorter

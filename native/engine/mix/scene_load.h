@@ -171,6 +171,7 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
 // a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
 inline bool instTextLive(const std::string& preset, const std::string& key) { 
     return (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
+           (preset == "etrum" && key == "way") ||
            (preset == "canvs" && (key == "pic" || key == "len" || key == "way" || key == "rep" || key == "play" || key == "keys"));
 }
 // an instrument's entry without what reaches the playing one as live values
@@ -383,7 +384,6 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         }
         if (n["inst"].t == JValue::Object) {     // made and set here, off the audio thread (setJson renders the Kick's hits)
             const std::string preset = n["inst"]["preset"].str();
-            SceneOpts::Buf npS; std::vector<std::pair<size_t, SceneOpts::Buf>> npZ;   // task NP 3: the samples, for the expression lanes
             // task SM: what a playing graph needs to hand this track's instrument over (see BusNode::instSig)
             if (ko && opt.keep->same[nodeAt] && ko->inst) b.instSig = ko->instSig;
             else if (preset == "vst3") b.instSig = "V";   // the plug-in itself says whether it is the same one (Instrument::shared)
@@ -402,26 +402,30 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             else if (!b.inst) { err = "no native instrument for the preset '" + preset + "' (track " + b.id + ")"; return false; }
             b.instByp = n["inst"]["byp"].t == JValue::Bool && n["inst"]["byp"].b;   // task NB, item 5
             if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
+            // the files an instrument plays; what was read stays in B, for the expression lanes. An instrument that holds others: each place its own
+            struct InstBufs { SceneOpts::Buf S; std::vector<std::pair<size_t, SceneOpts::Buf>> Z, P; };
+            InstBufs bufs[3];
+            auto giveFiles = [&](inst::Instrument& I, const JValue& J, InstBufs& B) {
             // ---- task NI: the sample an instrument plays (the Sampler's own file, "sfile": written by the shell next to the
             // scene like an audio clip's, read at the engine's rate and kept in `cache`); a missing file: the track is silent
-            if (n["inst"]["sfile"].t == JValue::String) {
-                SceneOpts::Buf sb; std::string se; const std::string sf = n["inst"]["sfile"].s;
-                if (loadAudioFile(sceneRel(dir, sf), g.sr, opt, sb, se)) { b.inst->setSample(sb.L, sb.R); npS = sb; }
+            if (J["sfile"].t == JValue::String) {
+                SceneOpts::Buf sb; std::string se; const std::string sf = J["sfile"].s;
+                if (loadAudioFile(sceneRel(dir, sf), g.sr, opt, sb, se)) { I.setSample(sb.L, sb.R); B.S = sb; }
                 else if (opt.skipped) opt.skipped->push_back("sample " + sf + " (track " + b.id + "): " + se);
             }
             // ---- end task NI ----
             // ---- task CX-E1: Cortex's own models of a project ("mafile"/"mbfile": a .cortex the shell writes next to the scene,
             // named relative to it like an audio clip): handed over as absolute paths; the instrument loads and keeps them
-            if (preset == "cortex") for (const char* k : {"ma", "mb", "mc", "md"}) {   // mc, md: task CX-E3 (the map)
-                const JValue& f = n["inst"][std::string(k) + "file"];
-                if (f.t == JValue::String && !f.s.empty()) b.inst->setText(std::string(k) + "path", sceneRel(dir, f.s));
+            if (J["preset"].str() == "cortex") for (const char* k : {"ma", "mb", "mc", "md"}) {   // mc, md: task CX-E3 (the map)
+                const JValue& f = J[std::string(k) + "file"];
+                if (f.t == JValue::String && !f.s.empty()) I.setText(std::string(k) + "path", sceneRel(dir, f.s));
             }
             // ---- end task CX-E1 ----
             // ---- task NP 2: the Sampler's zones ("npz": [{f|b, lo, hi, root, vlo, vhi}]); a zone's own file "f" is the
             // page's buffer key, written by the shell next to the scene as <safe key>.wav (the shell's safeKey, the same
             // rule as here), so the shell needs no change. A missing file: that zone is silent.
-            if (n["inst"]["npz"].t == JValue::Array) {
-                const auto& Z = n["inst"]["npz"].a;
+            if (J["npz"].t == JValue::Array) {
+                const auto& Z = J["npz"].a;
                 for (size_t zi = 0; zi < Z.size(); zi++) {
                     const bool whole = Z[zi]["file"].t == JValue::String;   // the native app names the file itself, as for a pad
                     if (!whole && Z[zi]["f"].t != JValue::String) continue;
@@ -429,15 +433,14 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf zb; std::string ze;
-                    if (loadAudioFile(sceneRel(dir, whole ? Z[zi]["file"].s : k + ".wav"), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
+                    if (loadAudioFile(sceneRel(dir, whole ? Z[zi]["file"].s : k + ".wav"), g.sr, opt, zb, ze)) { I.setZoneSample(zi, zb.L, zb.R); B.Z.push_back({zi, zb}); }
                     else if (opt.skipped) opt.skipped->push_back("zone sample " + k + " (track " + b.id + "): " + ze);
                 }
             }
             // ---- end task NP 2 ----
             // ---- task NB slice pads: the Drum kit's 'smp' pads (pads[i].f, the page's buffer key, written as <safe key>.wav like a zone's)
-            std::vector<std::pair<size_t, SceneOpts::Buf>> nbP;
-            if (n["inst"]["pads"].t == JValue::Array) {
-                const auto& P = n["inst"]["pads"].a;
+            if (J["pads"].t == JValue::Array) {
+                const auto& P = J["pads"].a;
                 for (size_t pi = 0; pi < P.size() && pi < 16; pi++) {
                     const bool whole = P[pi]["file"].t == JValue::String;   // the native app names the file itself, as for an audio clip
                     if (!whole && P[pi]["f"].t != JValue::String) continue;
@@ -446,11 +449,24 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf pb; std::string pe;
                     const std::string kf = P[pi]["file"].t == JValue::String ? P[pi]["file"].s : k + ".wav";   // "file": where the app keeps it
-                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
+                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, pb, pe)) { I.setPadSample(pi, pb.L, pb.R); B.P.push_back({pi, pb}); }
                     else if (opt.skipped) opt.skipped->push_back("pad sample " + k + " (track " + b.id + "): " + pe);
                 }
             }
             // ---- end task NB slice pads ----
+            };
+            giveFiles(*b.inst, n["inst"], bufs[0]);
+            if (preset == "etrum") for (int pl = 0; pl < 2; pl++) {   // a stand-in has no places: its files are read for the lanes all the same
+                KeptInstrument none(0, false); inst::Instrument* in = b.inst->place(pl);
+                giveFiles(in ? *in : none, n["inst"][pl ? "b" : "a"], bufs[1 + pl]);
+            }
+            auto sameFiles = [&](inst::Instrument& lane) {
+                for (int q = 0; q < 3; q++) if (inst::Instrument* in = q ? lane.place(q - 1) : &lane) {
+                    if (bufs[q].S.L) in->setSample(bufs[q].S.L, bufs[q].S.R);
+                    for (auto& z : bufs[q].Z) in->setZoneSample(z.first, z.second.L, z.second.R);
+                    for (auto& z : bufs[q].P) in->setPadSample(z.first, z.second.L, z.second.R);
+                }
+            };
             const double fpb = g.sr * 60.0 / g.ctx.lineBpm();   // frames per beat
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
@@ -486,9 +502,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     if (li < 0 && ends.size() < (pads ? 8u : 4u)) {
                         BusNode::NxLane L; L.inst = makeInst(b.lanesKept);
                         if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
-                            if (npS.L) L.inst->setSample(npS.L, npS.R);
-                            for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
-                            for (auto& z : nbP) L.inst->setPadSample(z.first, z.second.L, z.second.R);   // task NB slice pads
+                            sameFiles(*L.inst);
                             b.nx.push_back(std::move(L)); ends.push_back(0); li = (int)ends.size() - 1; }
                     }
                     if (li < 0) { size_t m = 0; for (size_t k = 1; k < ends.size(); k++) if (ends[k] < ends[m]) m = k; if (ends.empty()) { NoteEv a; a.frame = x.on; a.on = 1; a.pitch = x.pitch; a.vel = x.vel; a.len = x.len; NoteEv z = a; z.on = 0; z.frame = x.off; b.notes.push_back(a); b.notes.push_back(z); continue; } li = (int)m; }
@@ -529,9 +543,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     BusNode::NpLv L; L.inst = makeInst(b.instKept);
                     if (!L.inst) break;
                     L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
-                    if (npS.L) L.inst->setSample(npS.L, npS.R);
-                    for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
-                    for (auto& z : nbP) L.inst->setPadSample(z.first, z.second.L, z.second.R);
+                    sameFiles(*L.inst);
                     b.npLv.push_back(std::move(L));
                 }
             }

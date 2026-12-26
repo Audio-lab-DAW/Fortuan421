@@ -2,7 +2,7 @@
 // picture grows with the song up to its limit, the switches inside the pictures, every look in colour and in black and
 // white, the pictures' order and widths by hand, a part by a click, the places last worked on, what comes next, the
 // reference song's line, and that everything comes back after a start.
-//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|box|song]      (exit 0 = every check passed)
+//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|box|song|pinch]      (exit 0 = every check passed)
 // --sound: a recording of the song; the pictures then show it in place of the made-up tone.
 #include <algorithm>
 #include <chrono>
@@ -919,6 +919,38 @@ int main(int argc, char** argv) {
     const float w2 = M->pane('O')->winRect().width();
     check(w0 < w2 - 60 && w1 > w0 && w1 < w2, "the picture grows while the song gets longer, smoothly (" + std::to_string(w0) + " " + std::to_string(w1) + " " + std::to_string(w2) + ")");
     check(!O->recent().empty(), "and the place is marked as worked on");
+  }
+
+  if (part("pinch")) {  // as on a touch screen: fingers apart = closer (Ilja, 26 Dec 2026)
+    auto pinch = [&](ui::View* v, float by) {
+      const SkRect r = v->winRect();
+      const float z = app.ui().zoom();
+      app.pinch({r.centerX() * z, r.centerY() * z, by});
+      settle(0.4);
+    };
+    ui::MapWave* V = M->wave();
+    V->zoom = 2;
+    pinch(V, 1.25f);
+    check(std::fabs(V->zoom - 2.5) < 0.01, "the wave in the Map: fingers apart zoom in, as far as the fingers go (" + std::to_string(V->zoom) + ")");
+    pinch(V, 0.8f);
+    check(std::fabs(V->zoom - 2) < 0.01, "fingers together zoom out (" + std::to_string(V->zoom) + ")");
+    const double p0 = A->view().ppb;
+    pinch(O, 1.25f);
+    const double p1 = A->view().ppb;
+    check(p1 > p0 * 1.1, "the song in the Map zooms the same way");
+    pinch(O, 0.8f);
+    app.frame().prefs.set("arrange.pinchFlip", frame::Json(true));
+    pinch(V, 1.25f);
+    check(V->zoom < 1.7, "the setting turns the wave round (" + std::to_string(V->zoom) + ")");
+    const double p2 = A->view().ppb;
+    pinch(O, 1.25f);
+    check(A->view().ppb < p2 / 1.1, "and the song");
+    app.frame().prefs.reset("arrange.pinchFlip");
+    const double db = A->song()->masterDb;
+    const auto* k = A->findControl("transport.mixer");
+    ui::View* b = k ? k->view : nullptr;
+    check(b != nullptr, "the Mixer button is there");
+    if (b) { pinch(b, 1.3f); check(A->song()->masterDb == db, "a pinch over a level does not turn it"); }
   }
 
   std::printf("%d checks, %d failed\n", gChecks, gFails);

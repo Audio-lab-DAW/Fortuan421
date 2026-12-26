@@ -271,8 +271,12 @@ Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& wan
   if (!C || !shown(C)) return p;
   const Notes add = there ? *there : missing(R, clip, want);  // there: notes that are in it already
   // the rows of the notes to place are brought into view once; after that the view is the user's
-  if (!add.empty() && R.note["aim"] != clip) {
-    R.note["aim"] = clip;
+  // (for a moment: an editor that has just opened still finds its own view)
+  if (const std::string aim = std::to_string(R.i) + clip; R.note["aim"] != aim) { R.note["aim"] = aim; R.num["aim"] = R.now() + 1.5; }
+  if (!add.empty() && !C->needFit && R.now() < R.num["aim"]) {
+    double from = 1e9, to = -1e9;
+    for (auto& n : add) { from = std::min(from, n.s); to = std::max(to, n.s + n.l); }
+    if (P->partAt(0).clipId == clip && (C->xOf(from) < C->KEYW - 1 || C->xOf(std::min(to, from + 4)) > C->bounds().width() + 1)) C->fit();
     float top = 1e9f, foot = -1e9f;
     for (auto& n : add) { const float y = C->yOf(n.p); top = std::min(top, y); foot = std::max(foot, y + C->rowH); }
     if (top < ui::PrCanvas::RUL || foot > C->gridBottom()) {

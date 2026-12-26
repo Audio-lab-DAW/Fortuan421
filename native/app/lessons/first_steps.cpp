@@ -58,7 +58,7 @@ Place loopPlace(Runner& R, bool drop) {
   Runner::Span r;
   if (R.span(drop, r) && R.loops(r)) return barPlace(R, "transport.play");
   if (R.named(drop, r))
-    if (Place p = lanePlace(R, r.a, r.b, 0); !p.r.isEmpty()) return p;  // a click on a section loops it
+    if (Place p = lanePlace(R, r.a, r.b, 0); !p.r.isEmpty()) { p.act = Place::Twice; return p; }  // a double-click on a section loops it, a click goes there
   if (!R.span(drop, r)) { r = R.here(); r.b = std::max(r.b, r.a + 4); }
   Place p = lanePlace(R, r.a, r.b, 2);
   p.first = std::string("No ") + (drop ? "Drop" : "Build") + " section here: drag over these bars in the ruler";

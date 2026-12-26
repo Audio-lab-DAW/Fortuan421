@@ -155,17 +155,28 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Automation editor (`arrange/auto_editor.{h,cpp}`, from the lane, shape and clip menus). Ilja, 25 Dec 2026: no window with a
   picture of its own, but zoomed in on the lane like the note editor on a clip, the controls attached, "as much as one thing".
   - Room (`arrange/auto_room.cpp`): `autoFollow` zooms the arrangement so that the range fills 84 % of the width and the lane grows;
-    the lane's slot (`laneSlot`) holds the range strip over it and the controls under it. `laneHeight(t, l)`, never `fV.laneH`, is
-    the height of one lane. Closing (Done, Escape, another editor) goes back to the view from before. `PicMove` does the way.
+    the lane's slot (`laneSlot`) holds the range strip over it and the Bend band under it. `laneHeight(t, l)`, never `fV.laneH`, is
+    the height of one lane. Closing (Apply, Escape, another editor) goes back to the view from before. `PicMove` does the way.
     The editor is one absolute child over the timeline that scrolls with `scrollOff`, so scrolling needs no layout.
+  - The controls stand in a box under the lane (Ilja, 26 Dec 2026: only as wide as they are, `boxW` / `boxH`). It lies over the tracks
+    there, which stay in sight and in reach beside it. With a shape, the shape's own controls have a row of their own. Reset
+    and Apply (closes, keeps everything) stand at the bottom right. In a low window the tiles' pictures get lower, then go
+    (`fit`), and last the box goes up over the Bend band (`lift`). Below about
+    700 points of window height with the devices open the arrangement has to be scrolled to reach Apply; Escape closes as well.
   - Range: the strip over the lane is dragged, pulled at its ends, or drawn anew beside itself; its ends can be pulled on the lane as well.
     Alt = off the grid. The playhead holds it: then it is "From the playhead" and goes along when the playhead is placed, not
     while the song plays. Start and Length in bars, half and twice as long; the button lists clip, loop, whole lane, selected dots.
   - Shapes (`arrange/auto_shapes.{h,cpp}`): the button shows the shape and opens the list of pictures (`shapes_window`); one's own are
     saved there too (at most 12, setting `auto.shapes`). `AutoShape::params` says which controls a shape has (Width, Peak, Bounces,
     Curve ...); how many there are in the range, per bar or per second. Add a shape to `autoShapes()` and `autoGenerate()`.
-  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a picture of what it does. At rest it is grey and says off. Dragged from
-    where it is, fine near its rest and faster further out, holds at round values, Shift = finer, double-click = off, right-click = values.
+  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a small picture of what it does and, under it, a control that shows how
+    it is moved (Ilja's pick of 26 Dec 2026, `AutoTile::Look`): Slide a track with a handle, Timing, Size, Level and Tilt a small
+    dial (a control whose rest lies between its ends), Simplify a bar that fills with the name and value inside (a control that
+    starts at one end). Tilt's dial is `turned`: to the right the line goes down at the end. At rest it is grey and says off.
+    Dragged from where it is (a dial also up and down), fine near its rest and faster further out, holds at round values,
+    Shift = finer, double-click = off, right-click = values. The controls stand in named groups: Shape, Time, Value, Clean up.
+  - Flip and Reverse are buttons with their sign in the first row, beside the two that halve and double the length, and stay lit while on.
+    A tile that does one thing at a click (New) is drawn as a button.
   - Bend (`arrange/auto_bend.{h,cpp}`): a band under the lane on the same time, worked like an equalizer. Press = a dot, up or down =
     how much, wheel or its marks = how wide, right-click = Hill, Spike, All before, All after, Swing. At most 8.
   - One pipeline (`run`): the shape, then `autoWork` (Slide, Timing, Size, Level, Tilt and Bend, Flip, Reverse, Simplify), from the dots as they
@@ -330,6 +341,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
     hairlines, the loop button, the song overview's line and the playhead inside the loop.
   - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
+  - A click on it is on / off, a double-click plays from there, Cmd / Ctrl + click keeps it by name (see "Kept loops").
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
@@ -456,18 +468,47 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 
 - **One way to move time** (`song/arrange_time.{h,cpp}`): `Song::relayTime(segs, label)` takes a list of `TimeSeg` (old beats
   [a, b) go to `to`, `copy` = a second copy) and sends everything through it in one undo step: clips (cut only where their
-  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, bar
+  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, kept loops, bar
   notes, every automation lane in `S.pauto`, the drawn energy line and loop takes. Insert / delete / duplicate time
   (`editTime`) and section moves (`moveBlock`) are such lists; a new time edit should be one too. `relayPoints` cuts bent and
   shaped lines without changing their form and adds no dots where the line runs on.
-- **Sections row** (`arrange/sections.{h,cpp}`, `ArrSectionRow`): under the ruler, off by default as in the web app; the flag
-  button over the track headers, `view.sections`, or the first section or marker added shows it (pref `arrange.sections`).
-  Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
-  after the section under the pointer, on whole bars in empty places. A click loops a section, the next one ends that. Edges resize (a longer one pushes its neighbour). A drag in the empty strip draws one. Double
-  click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
-  tint are drawn; the song changes and the engine loads once, on release.
-  Three small faders at its end = the section has a mix of its own (mixer.md); a click on them opens the section's menu.
-- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
+- **Sections** (`arrange/sections.{h,cpp}`, `ArrSectionRow`; Ilja's picks, 26 Dec 2026): right under the ruler, always in sight when the
+  song has some. The flag button over the track headers, `view.sections`, or the first section or marker added opens a row of
+  their own (pref `arrange.sections`, off by default); closed they are a slim strip that belongs to the ruler.
+  - Closed ("Tab and line"): 13 points. A tab in the section's colour with its name in dark ink, a 2 point line along the top to its end, a
+    tick there. The tab stands at the left edge while the start is scrolled off. `strip()`, `room()` (what it takes; `rowsAbove()` counts it).
+  - Open ("Flat"): 20 points, the colour mixed 44 % into the panel's, brighter under the pointer, a thin white outline on the selected one.
+    Three small faders at its end = the section has a mix of its own (mixer.md); a click on them opens the section's menu.
+  - Both take the same gestures. **A click works like a locator**: the playhead goes to its start at once, also while the song plays, and the
+    section is selected. Double-click loops it, once more ends that. Enter renames the selected one (`arr.secRenameSel`), Alt+L loops it
+    (`arr.secLoopSel`), Alt+. and Alt+, go to the next and previous section (`arr.secNext`, `arr.secPrev`).
+  - Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
+    after the section under the pointer, on whole bars in empty places. Edges resize (a longer one pushes its neighbour). A drag in an empty
+    place draws one, a double-click there adds 8 bars. Right-click (also on the ruler's foot) has the rest. The song changes and the
+    engine loads once, on release.
+  - **Overlays, nothing is painted again** (`paintOverlay`): the part played so far (`playedRect()`: the whole height at 30 % in the open row,
+    the line brighter in the strip), a hairline at both ends of the section under the pointer or in the hand through all tracks
+    (`lit()`, `ArrTimeline::sectionLine`), a white line 2 points wide where a dragged block lands (`dropLine`), the playhead. No shade over the tracks.
+- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the open row grows only when there are some. Closed: small
+  triangles over the strip, the name under the pointer. They hang over the ruler's foot (a negative margin) and take no room; between them
+  the ruler is pressed (`hitSelf`). Click = go there, drag = move, double-click = rename, open or closed.
+- **Kept loops** (Ilja's picks LN3 and LS2, 26 Dec 2026): `S.loops` = [{id, name, a, b}] in beats, by their start (`song/kept_loops.cpp`;
+  `addLoop`, `setKeptLoop`, `removeLoop`, `sectionFromLoop`, each one undo step). They lie across the sections as they like, and the
+  loop that plays (`S.loopRange`) knows nothing of them. Every time edit takes them along (`relayKept`): time opened inside one makes
+  it longer, one that is cut in two stays round its longest piece, a copy of time copies the whole ones in it.
+  - Naming (`ArrangeScreen::nameLoop`, `loop.keep`, "Keep loop…"): Cmd / Ctrl + click on the loop. A field (`arrange/name_field.h`, shared with the track
+    names) opens at its start with "Loop 1", "Loop 2", ... selected; Enter or a click elsewhere keeps it, Escape does not. A loop with exactly this range is
+    renamed, never kept twice. The double-click was taken: it plays from there, as everywhere on the ruler.
+  - In the ruler (`arrange/kept_loops.{h,cpp}`): a bracket along the top edge, a line of 1 point and an end of 7 points at each side, 62 % of the
+    loop's colour, behind the loop's own band and the numbers. Under the pointer: full colour, and its name in a chip at its start, never while something is
+    dragged. Click = it is the loop, looping on; right-click = Loop it, Rename, Make section, Remove. It answers in the top 9 points, over the
+    loop's band only in the top 6; the loop's ends go first, and a kept loop that is the loop now is the loop's own there. Of several under the pointer the shortest answers.
+    They belong to the ruler's picture: playing repaints nothing of them. In Live they are away.
+  - Make section: a section of that range and name; the ones under it are cut back, cut in two or go. The kept loop stays.
+- **The list of places** (`arrange/places.{h,cpp}`, `PlacesList`): the list button over the track headers (`ArrCorner::button(3)`), `arr.places`. Sections (bars,
+  how many, length), markers (bar, "marker", time) and kept loops (bars, "loop", length) by their start. A click = the playhead goes there, while playing too; a
+  kept loop is the loop then. Arrow keys and Enter do it as well, a right-click has the row's own menu. A view of its own with the face of the menus, because a menu row
+  has no columns and a menu does not scroll (from 18 rows on it does).
 - **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
   end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
 - **Insert silence** (`arrange/silence.{h,cpp}`, as Live's Create > Insert Silence): `time.silence` (menu Create), "Insert silence
@@ -716,6 +757,12 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 - Keys (`ArrangeScreen::zoomBy` reads them for every place that zooms): on a Mac Control + wheel, on Windows Ctrl + Shift + wheel is the
   other style (only wider in `picture`, like a picture in `wide`; setting `arrange.zoomOtherKey`; Control is one key by Ilja's wish, 23 Dec), Alt + wheel is the height of tracks and lanes alone (`arrange.heightKey`,
   `tallerAt`). In a pinch Control or Shift, and Alt, do the same. In the note editor in a clip Alt is still its rows alone.
+- A pinch goes as on a touch screen, in every view that zooms (Ilja, 26 Dec 2026): fingers apart = closer, by exactly as much as the
+  fingers move (times Zoom speed in the arrangement). The direction is made in one place, `AppCore::pinch`: `ScrollEvent::pinch` with dy > 0 = closer, the
+  same sign as the wheel turned up, so a view never turns it round itself; the amount is `ScrollEvent::pinchZoom()`. A view that zooms
+  overrides `View::pinches()`; all others never see a pinch, so it cannot turn a dial or scroll a list. `arrange.pinchFlip` (Settings ›
+  Arrange › Zoom and scroll › Reverse the pinch) turns it round everywhere. A Windows touchpad's pinch comes as Ctrl + wheel without the
+  key held (`main_win.cpp`) and goes the same way.
 - One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
   tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
   Zooming out ends where the song overview begins (below).

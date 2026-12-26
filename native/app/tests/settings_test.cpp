@@ -324,6 +324,9 @@ void testApplied(const std::string& out) {
   check(A->engine().outputUid == "card-1" && A->engine().outputBuffer == 128 && A->engine().outputRate == 96000, "Audio: card, buffer and rate reach the engine");
   P.set("arrange.zoomKey", Json("alt")); P.set("arrange.heightKey", Json("ctrl")); P.set("arrange.zoomInvert", Json(true));
   check(A->wheel.zoom == kAlt && A->wheel.height == kCtrl && A->wheelZoom(10) < 1, "Arrange: zoom keys");
+  check(!A->wheel.pinchFlip, "Arrange: the pinch goes as on a touch screen");
+  P.set("arrange.pinchFlip", Json(true)); check(A->wheel.pinchFlip, "Arrange: the pinch turned round");
+  P.reset("arrange.pinchFlip"); check(!A->wheel.pinchFlip, "Arrange: and back");
 
   // a song on disk: backups, versions, autosave, the question before quitting
   const std::string song = dir + "/Test.421";

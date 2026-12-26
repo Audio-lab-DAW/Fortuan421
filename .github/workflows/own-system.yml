@@ -1,5 +1,8 @@
-# Fortuan as its own system (tools/own-system): builds the image with the stand-in program and starts it in a virtual machine.
-# Nothing is published. The MacBook's drivers are not built here (drivers/make.sh); a virtual machine has none of those parts.
+# Fortuan as its own system (tools/own-system): builds the image and checks it in virtual machines: with a stand-in program
+# (start, sound card pulled, power button, a forgotten computer, the installer on a disk laid out as a Mac's) and with
+# Fortuan itself. The image with Fortuan in it is kept with the run as Fortuan-OS-MacBook.
+# The MacBook's drivers are not compiled here: the pack that drivers/make.sh made is taken from the branch
+# own-system-drivers and must have the checksum in versions.env.
 name: Own system
 
 on:
@@ -8,6 +11,10 @@ on:
       - 'tools/own-system/**'
       - '.github/workflows/own-system.yml'
   workflow_dispatch:
+    inputs:
+      app_branch:
+        description: "Take Fortuan's Linux package from the newest build of this branch (empty: the newest of all)"
+        default: ''
 
 permissions:
   contents: read
@@ -20,7 +27,7 @@ concurrency:
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -37,18 +44,27 @@ jobs:
           sudo chmod a+rw /dev/kvm
       - name: The newest Linux package of Fortuan
         if: matrix.program == 'Fortuan'
+        env:
+          APP_BRANCH: ${{ inputs.app_branch }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fortuan-native-linux-app&per_page=1" --jq '.artifacts[0]|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' | tee app.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fortuan-native-linux-app&per_page=50" --jq '[.artifacts[]|select(.expired|not)|select(env.APP_BRANCH == "" or .workflow_run.head_branch == env.APP_BRANCH)][0]|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' | tee app.txt
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cut -d' ' -f1 app.txt)/zip" > app.zip
           mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
-      - name: Build the image
+      - name: The MacBook's drivers
         run: |
-          sudo tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          . tools/own-system/versions.env
+          git fetch -q --depth 1 origin own-system-drivers
+          git show FETCH_HEAD:drivers.tar.zst > drivers.tar.zst
+          echo "$DRIVERS_SHA  drivers.tar.zst" | sha256sum -c -
+      - name: Build the image
+        id: build
+        run: |
+          sudo DRIVERS=$PWD/drivers.tar.zst tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
           tail -8 build.txt
       - name: Start it
         run: |
           set -o pipefail   # a failed check must fail the run, also through tee
-          code=0; python3 tools/own-system/test/start_test.py out/fortuan-system.img shots ${DEB:+--deb} | tee check.txt || code=$?
+          code=0; python3 tools/own-system/test/start_test.py out/fortuan-system.img shots --drivers ${DEB:+--deb} | tee check.txt || code=$?
           { echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -60,3 +76,20 @@ jobs:
             shots/*.txt
             shots/result.json
           retention-days: 7
+      - name: Pack the image
+        id: pack   # also when a check failed: the summary says which, and the image is still what is tried on the MacBook
+        if: ${{ !cancelled() && matrix.program == 'Fortuan' && steps.build.outcome == 'success' }}
+        run: |
+          sudo mv out/fortuan-system.img Fortuan-OS-MacBook.img; sudo chown "$(id -u):$(id -g)" Fortuan-OS-MacBook.img
+          xz -T0 -2 Fortuan-OS-MacBook.img
+          sha256sum Fortuan-OS-MacBook.img.xz | tee Fortuan-OS-MacBook.img.xz.sha256; ls -la Fortuan-OS-MacBook.img.xz
+          cat app.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: ${{ !cancelled() && matrix.program == 'Fortuan' && steps.pack.outcome == 'success' }}
+        with:
+          name: Fortuan-OS-MacBook
+          path: |
+            Fortuan-OS-MacBook.img.xz
+            Fortuan-OS-MacBook.img.xz.sha256
+          compression-level: 0
+          retention-days: 30

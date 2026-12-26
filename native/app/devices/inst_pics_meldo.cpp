@@ -53,6 +53,9 @@ std::vector<float> madeBy(int engine, double x, double y) {
     return out;
   });
 }
+}  // namespace
+std::vector<float> soundWave(const std::string& sound, double x, double y) { return madeBy(Osc::byKey(sound), x, y); }
+namespace {
 void waveIn(SkCanvas* c, const V& v, int half, double x, double y, SkPoint at, float r, float alpha) {
   const std::vector<float> d = madeBy(engineOf(v, half), x, y);
   SkPathBuilder b;
@@ -63,9 +66,9 @@ void waveIn(SkCanvas* c, const V& v, int half, double x, double y, SkPoint at, f
   }
   glowLine(c, b.detach(), withAlpha(ui::mix(colourOf(half), SK_ColorWHITE, .45f), alpha), 1.5f);
 }
+}  // namespace
 // one outline round both: the neck between them opens as they come together
-SkPath water(const Waters& G, double melt) {
-  const float x0 = G.cx(0, melt), x1 = G.cx(1, melt), r0 = G.size(0, melt), r1 = G.size(1, melt), y = G.cy();
+SkPath poolOutline(float x0, float r0, float x1, float r1, float y) {
   SkPathBuilder p;
   constexpr int kN = 120;
   const float mid = (x0 + x1) / 2, reach = r0 + r1 + 30;
@@ -83,6 +86,8 @@ SkPath water(const Waters& G, double melt) {
   p.close();
   return p.detach();
 }
+namespace {
+SkPath water(const Waters& G, double melt) { return poolOutline(G.cx(0, melt), G.size(0, melt), G.cx(1, melt), G.size(1, melt), G.cy()); }
 struct Now { double melt, x[2], y[2], into; float loud; };
 Now setBy(const V& v) { return {v("melt", 50) / 100, {v("ax", 60) / 100, v("bx", 25) / 100}, {v("ay", 30) / 100, v("by", 12) / 100}, v("into") / 100, .6f}; }
 

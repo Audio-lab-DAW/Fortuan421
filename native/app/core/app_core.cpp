@@ -506,6 +506,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
   fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
   fArr->onAutoChanged = [this] { fDevices->lanesChanged(); };  // a dial's first lane: the song's frames only ask dials that have one
+  fArr->instName = [](const std::string& type) {
+    const dev::DeviceDef* d = dev::Catalog::get().inst(type);
+    return d ? d->name : type;
+  };
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
@@ -2077,7 +2081,8 @@ void AppCore::pinch(const PinchEvent& e) {
   ScrollEvent s;
   s.x = e.x;
   s.y = e.y;
-  s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
+  // like a touch screen: fingers apart = closer. The one place that says so; Settings > Arrange > Reverse the pinch turns it round
+  s.dy = std::log(std::max(0.01f, e.scale)) / 0.01f * (fArr && fArr->wheel.pinchFlip ? -1 : 1);
   s.mods = kCtrl | (e.mods & (kShift | kAlt)) | (e.mods & kCtrl ? kCmd : 0);  // kCmd here = Control is held (ArrangeScreen::zoomBy)
   s.pinch = true;
   s.precise = true;

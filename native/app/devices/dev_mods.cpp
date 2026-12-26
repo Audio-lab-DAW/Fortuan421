@@ -392,7 +392,7 @@ bool ModMapper::pointer(const PointerEvent& e, SkPoint p) {
 
 bool ModMapper::scroll(const ScrollEvent& e, SkPoint p) {  // the devices still scroll under the line
   for (View* v = window()->viewUnder(p, this); v; v = v->parent())
-    if (v->scroll(e, v->toLocal(p))) break;
+    if ((!e.pinch || v->pinches()) && v->scroll(e, v->toLocal(p))) break;
   invalidate();
   aim(p);
   return true;

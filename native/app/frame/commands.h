@@ -130,6 +130,7 @@ class Registry {
   std::string mark(const std::string& id) const;  // under which name its window is remembered
   ui::Window* fWin = nullptr;
   bool fMarked = false;  // the command that runs now has its window
+  ui::View* fGot = nullptr;  // the window the last command that ran opened or brought forward
   std::map<std::string, std::string> fRuns;  // a command that only runs another one, and the name its window has
   bool free(const SecondKey& s) const;  // no command has it as its own key there
   std::vector<CommandDef> fCmds;

@@ -91,10 +91,7 @@ void AppCore::browserFiles() {
     fUi.notify(n ? std::to_string(n) + " sound" + (n == 1 ? "" : "s") + " of this folder are in your samples now" : "There is no sound in this folder", n ? 1 : 0);
   };
   h.pickFolder = [F](std::function<void(const std::string&)> done) { F->sampleHost.pickFolder(std::move(done)); };
-  h.instName = [](const std::string& type) {
-    const dev::DeviceDef* d = dev::Catalog::get().inst(type);
-    return d ? d->name : type;
-  };
+  h.instName = fArr->instName;
   h.state = [this] { return fFrame->prefs.text("browser.files"); };
   h.saveState = [this](const std::string& s) { fFrame->prefs.set("browser.files", frame::Json(s)); };
   auto page = std::make_unique<places::FilesPage>(fPlaces->scan, std::move(h));

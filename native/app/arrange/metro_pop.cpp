@@ -314,7 +314,7 @@ class MetroPop : public Box {
         fS->addControlItems(m, "transport.metronome");
         const SkRect at = fBarBtn->winRect();
         openMenu(*window(), std::move(m), {at.left(), at.bottom() + 2});
-      });
+      })->drop();
       fBarBtn->tip = "Hide the metronome button, move it on the bar, or customise it";
     }
     fMoreH = std::max(M.h, N.h);
