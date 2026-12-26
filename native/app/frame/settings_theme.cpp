@@ -17,6 +17,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkData.h"
 #include "include/core/SkRRect.h"
+#include "include/effects/SkGradientShader.h"
 #include "mixer/mixer_look.h"
 #include "yoga/Yoga.h"
 
@@ -221,7 +222,8 @@ class ThemeChip : public View {
   SkColor fPanel, fGround, fAccent;
 };
 
-// one of the five sliders: its bar shows what it does, from end to end
+// One of the five sliders. Its bar runs smoothly from one end of what it does to the other, and its handle is a window onto
+// the bar: a light frame with a dark line around it, seen on every colour in every theme, with the picked place inside.
 class ThemeSlider : public View {
  public:
   enum Kind { Bright, Contrast, Warm, Colour, Accent };
@@ -246,29 +248,40 @@ class ThemeSlider : public View {
   std::string describe() const override { return "Theme slider " + fName; }
   std::string hintAt(SkPoint) const override { return fName + " · " + fHint + ". Double-click puts it back"; }
   void hoverChanged() override { invalidate(); }
-  SkRect bar() const { const SkRect b = bounds(); return SkRect::MakeLTRB(84, b.centerY() - 8, b.right() - 46, b.centerY() + 8); }
+  SkRect bar() const { const SkRect b = bounds(); return SkRect::MakeLTRB(84, b.centerY() - 6, b.right() - 46, b.centerY() + 6); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     const SkRect b = bounds(), r = bar();
     lookText(c, x, fName, 0, b.centerY() + 4, 12, t.ink, 80);
-    ThemeCode now = fGet();
-    const int n = (int)std::max(8.f, r.width() / 5);
-    for (int i = 0; i < n; ++i) {
-      const float k = ((float)i + 0.5f) / (float)n;
-      c->drawRect(SkRect::MakeLTRB(r.left() + r.width() * (float)i / (float)n, r.top(), r.left() + r.width() * (float)(i + 1) / (float)n + (i + 1 < n ? 0.6f : 0), r.bottom()), fillOf(shown(k, now)));
+    const ThemeCode now = fGet();
+    const float rad = ctlCorner(3);
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(r, rad, rad), true);
+    ramp(c, r, r, now, 1);
+    if (fKind == Contrast) ramp(c, middle(r), r, now, -1);  // a line that is one grey with its ground at the left and black on white at the right
+    c->restore();
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), penOf(withAlpha(t.ink, hovered() || fDrag ? 0.5f : 0.22f)));
+    // a mark under the bar: the middle of Warmth, and where Brightness turns from a dark theme to a light one
+    if (fKind == Warm || fKind == Bright) {
+      const float mx = placeOf(fKind == Warm ? 0.f : 54.5f);
+      c->drawRect(SkRect::MakeLTRB(mx - 0.75f, r.bottom() + 2, mx + 0.75f, r.bottom() + 6), fillOf(t.lab));
     }
-    c->drawRect(r.makeInset(0.5f, 0.5f), penOf(hovered() || fDrag ? t.tipEdge : t.line));
-    const float v = (float)(part(now, fKind) - lo(fKind)) / (float)(hi(fKind) - lo(fKind)), px = r.left() + 2 + (r.width() - 4) * v;
-    const SkRect knob = SkRect::MakeLTRB(px - 2, r.top() - 3, px + 2, r.bottom() + 3);
-    c->drawRect(knob.makeOutset(1, 1), fillOf(t.display));
-    c->drawRect(knob, fillOf(t.ink));
-    const int num = part(now, fKind);
+
+    ThemeCode at = now;
+    const float px = placeOf((float)part(at, fKind)), k = (px - r.left()) / r.width();
+    const SkRect knob = SkRect::MakeLTRB(px - kHalf, r.centerY() - 9, px + kHalf, r.centerY() + 9), in = knob.makeInset(2, 2);
+    const float kr = ctlCorner(4);
+    c->drawRRect(SkRRect::MakeRectXY(knob.makeOutset(1, 1), kr + 1, kr + 1), fillOf(SkColorSetRGB(16, 16, 18)));  // colour: with the white frame it stands out from every colour of the bars
+    c->drawRRect(SkRRect::MakeRectXY(knob, kr, kr), fillOf(SK_ColorWHITE));
+    c->drawRect(in, fillOf(fKind == Accent && now.x == kGroundInk ? fromOklch(0.6f, 0, 0) : shown(k, now, 1)));
+    if (fKind == Contrast) c->drawRect(middle(in), fillOf(shown(k, now, -1)));
+    const int num = part(at, fKind);
     const std::string s = fKind == Accent ? (now.x == kGroundInk ? std::string("none") : std::to_string(num) + "°") : (fKind == Warm && num > 0 ? "+" : "") + std::to_string(num);
-    lookText(c, x, s, b.right() - 38, b.centerY() + 4, 12, t.lab, 38);
+    lookText(c, x, s, b.right() - 38, b.centerY() + 4, 12, hovered() || fDrag ? t.ink : t.lab, 38);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     const SkRect r = bar();
-    auto at = [&] { setValue(lo(fKind) + (int)std::lround(std::clamp((p.x() - r.left() - 2) / (r.width() - 4), 0.f, 1.f) * (float)(hi(fKind) - lo(fKind)))); };
+    auto at = [&] { setValue(lo(fKind) + (int)std::lround(std::clamp((p.x() - r.left() - kHalf) / (r.width() - 2 * kHalf), 0.f, 1.f) * (float)(hi(fKind) - lo(fKind)))); };
     if (e.kind == PointerEvent::Down) {
       if (e.button != 0 || p.x() < r.left() - 6 || p.x() > r.right() + 6) return false;
       if (e.clicks == 2) { ThemeCode c = fBack(); setValue(part(c, fKind)); return true; }
@@ -288,14 +301,30 @@ class ThemeSlider : public View {
   }
 
  private:
-  SkColor shown(float k, const ThemeCode& now) const {
+  static constexpr float kHalf = 6;  // half a handle: it stays inside the bar at both ends
+  float placeOf(float v) const {
+    const SkRect r = bar();
+    return r.left() + kHalf + (r.width() - 2 * kHalf) * (v - (float)lo(fKind)) / (float)(hi(fKind) - lo(fKind));
+  }
+  static SkRect middle(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + r.height() / 3, r.right(), r.bottom() - r.height() / 3); }
+  // what the bar shows at k (0..1): steps the eye sees as even. side: the lighter (1) or darker (-1) tone of Contrast
+  SkColor shown(float k, const ThemeCode& now, int side) const {
     switch (fKind) {
-      case Bright: return fromOklch(k <= 0.54f ? 0.05f + 0.6f * k : 0.66f + 0.3f * (k - 0.54f) / 0.46f, 0, 0);
-      case Contrast: return fromOklch(0.42f + (std::fmod(k * 12, 1.f) < 0.5f ? 0.03f + 0.3f * k : -0.02f - 0.24f * k), 0, 0);
-      case Warm: return fromOklch(0.55f, std::fabs(k - 0.5f) * 0.16f, k < 0.5f ? 255.f : 70.f);
-      case Colour: return fromOklch(0.66f, 0.02f + 0.17f * k, (float)now.a);
-      default: return fromOklch(0.69f, 0.17f, 360 * k);
+      case Bright: return fromOklch(0.1f + 0.87f * k, 0, 0);
+      case Contrast: return fromOklch(side > 0 ? 0.5f + 0.46f * k : 0.5f - 0.38f * k, 0, 0);
+      case Warm: return fromOklch(0.68f, std::fabs(k - 0.5f) * 0.18f, k < 0.5f ? 255.f : 70.f);
+      case Colour: return fromOklch(0.68f, 0.14f * k, (float)now.a);
+      default: return fromOklch(0.72f, 0.115f, 360 * std::clamp((k * bar().width() - kHalf) / (bar().width() - 2 * kHalf), 0.f, 1.f));
     }
+  }
+  void ramp(SkCanvas* c, const SkRect& on, const SkRect& r, const ThemeCode& now, int side) const {
+    constexpr int n = 25;
+    SkColor cs[n];
+    for (int i = 0; i < n; ++i) cs[i] = shown((float)i / (n - 1), now, side);
+    const SkPoint ends[2] = {{r.left(), 0}, {r.right(), 0}};
+    SkPaint p;
+    p.setShader(SkGradientShader::MakeLinear(ends, cs, nullptr, n, SkTileMode::kClamp));
+    c->drawRect(on, p);
   }
   Kind fKind;
   std::string fName, fHint;

@@ -150,7 +150,7 @@ std::string agoText(double s) {
   return std::to_string((int)(s / 86400)) + " d ago";
 }
 
-View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function<void()> older) {
+View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function<void()> older, const std::string& customise, std::function<void()> onCustomise) {
   auto box = std::make_unique<PanelBox>(380);
   PanelBox* b = box.get();
   std::vector<HistoryEntry> redo, undo;
@@ -181,6 +181,7 @@ View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function
     for (size_t i = 0; i < redo.size(); ++i) entry(redo[i], (int)i + 1);
   for (size_t i = 0; i < undo.size(); ++i) entry(undo[i], -(int)(i + 1))->setCurrent(dir == 0 && i == 0);
   if (older && dir <= 0) b->add<Button>("Older steps are in Time Machine", [win, b, older] { win->closeLayer(b); older(); });
+  if (onCustomise) b->add<Button>(customise, [win, b, onCustomise] { win->closeLayer(b); onCustomise(); });
   return w.openLayer(std::move(box), at, false, true);
 }
 

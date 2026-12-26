@@ -1,6 +1,6 @@
 // Fortuan Native: moving everything on the transport bar and the top row by hand (Ilja's picks, 25 Dec 2026, page "Movable
 // transport bar": E1 E2 S1 S5 T1 D1 with a soft ghost, G3 R1 R3, X1 X2 X3 X4 X7, D4, I1 I2).
-//   It starts with a right-click on a button > Move the buttons, or by holding a button for half a second (Window::onHold).
+//   It starts with a right-click on an empty place of a bar, a right-click on a button (one with a menu of its own: > Customise transport bar), or by holding a button for half a second (Window::onHold).
 //   The parts come loose, the rest goes dark, and a shelf with more parts opens on the bar. A dragged part leaves room where
 //   it lands, with a faint copy of itself in it. Dragged off the bar it goes back to the shelf.
 // It is one layer over the whole window. It draws the two bars itself, from pictures of the real buttons, which stand still
@@ -22,7 +22,7 @@ class BarMover : public View {
  public:
   explicit BarMover(ArrangeScreen* s);
   void fitTo(SkSize s) override;
-  std::string describe() const override { return "Move buttons"; }
+  std::string describe() const override { return "Customise transport bar"; }
   void grabNow(const std::string& id, SkPoint p);  // the press that opened it goes on as a drag
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent&, SkPoint) override { return true; }

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/safe_text.h"
+#include "core/ui/gear_sign.h"
 #include "core/ui/label_text.h"
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
@@ -96,19 +97,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
       c->drawLine(mx + r, my - r, mx - r, my + r, p);
       return;
     }
-    SkPathBuilder g;  // eight teeth
-    const float turn = hovered() ? 22.5f : 0;
-    for (int i = 0; i < 8; ++i)
-      for (int k = 0; k < 4; ++k) {
-        static const float da[4] = {-14, -9, 9, 14}, rr[4] = {4.9f, 6.6f, 6.6f, 4.9f};
-        const float a = (i * 45 + da[k] + turn) * SK_FloatPI / 180;
-        const SkPoint q{mx + s * rr[k] * std::cos(a), my + s * rr[k] * std::sin(a)};
-        if (i == 0 && k == 0) g.moveTo(q); else g.lineTo(q);
-      }
-    g.close();
-    g.addCircle(mx, my, 2.1f * s);
-    g.setFillType(SkPathFillType::kEvenOdd);
-    c->drawPath(g.detach(), solid(ink));
+    c->drawPath(gearSign(mx, my, 6.6f * s, hovered() ? 22.5f : 0), solid(ink));
   }
 
  private:

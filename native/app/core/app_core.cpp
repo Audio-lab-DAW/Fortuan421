@@ -365,7 +365,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
   };
   // the preset wheel: all presets heard in one visit are one undo step, and Esc takes that step back
-  fDevices->presetStep = [this, mine = std::make_shared<size_t>(0), had = std::make_shared<size_t>(0)](int phase) {
+  auto oneStep = [this] { return [this, mine = std::make_shared<size_t>(0), had = std::make_shared<size_t>(0)](int phase) {
     song::Song* s = fArr->song();
     if (!s) return false;
     const size_t n = s->history().undoSteps().size();
@@ -375,7 +375,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     else if (phase == 2) { s->amendNext(false); if (!ours) *mine = n == *had + 1 ? n : 0; }
     else if (phase == 3) { *mine = 0; return ours && fArr->undoRedo(false); }
     return true;
-  };
+  }; };
+  fDevices->presetStep = oneStep();
+  fDevices->tryStep = oneStep();  // the same for devices tried in the Browser
   dev::setPicSample([this](const std::string& id) -> const std::vector<int16_t>* {  // the Sampler draws the song's own audio
     song::Song* s = fArr ? fArr->song() : nullptr;
     if (!s) return nullptr;
@@ -455,6 +457,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fSet) fSet->screenChanged();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
+    fDevices->songOpened(s->plugsOpened());
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
     dev::setPicTempo(s->bpm, s->tempo.on());  // Psy Bass and Fractal draw note lengths, dials are held to them
@@ -661,6 +664,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->onSilent = [this](const KeyEvent& e) {
+    const frame::CommandDef* c = fFrame->cmds.hit("arrange", e);
+    if (!c) c = fFrame->cmds.hit("", e);
+    if (!c) return false;
+    fUi.notify(frame::Registry::shortcutText(e.key, 0) + " has no note. While the keyboard piano is on, its keys are no shortcuts.", 0);
+    return true;
+  };
   fKeys->buttonRect = [this] { return fArr->keysButton(); };
   fKeys->apply(fFrame->prefs.text("keyboard.state"));
   fArr->pianoRoll()->newInstrument = [this](const char* type, const char* name, const char* label, const std::function<void(fm::Value&)>& more) {
@@ -789,6 +799,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
@@ -819,14 +830,15 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onHistory = [this](SkPoint at, int dir) {
-    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); });
+    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); },
+                                   at.y() < fUi.size().height() / 2 ? "Customise top row" : "Customise transport bar", [this] { fArr->moveButtons(); });
   };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
   {
     frame::CommandDef d;
-    d.id = "view.moveButtons"; d.title = "Move buttons"; d.group = "View"; d.keywords = "customise transport bar top row rearrange drag gap shelf";
+    d.id = "view.moveButtons"; d.title = "Customise transport bar"; d.group = "View"; d.keywords = "move the buttons transport bar top row rearrange drag gap shelf";
     d.run = [this] { fArr->moveButtons(); };
     fFrame->cmds.add(std::move(d));
   }
@@ -1085,6 +1097,7 @@ ai::SongBridge AppCore::songBridge() {
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
   b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
   b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
+  b.notesRect = [this] { auto* r = fArr->pianoRoll(); return !r || !r->isOpen() ? SkRect::MakeEmpty() : r->inClip && r->canvas() ? r->canvas()->winRect() : r->winRect(); };
   b.play = [this](double beat) { fArr->play(beat); };
   b.stop = [this] { fArr->stop(); };
   b.chordSet = [this] { std::string n; auto* r = fArr->pianoRoll(); return r && r->chordSetNow ? r->chordSetNow(n) : std::vector<song::Song::LaneChord>(); };
@@ -1300,7 +1313,8 @@ void AppCore::wireStrip() {
   p->input = [this, at] { return fArr->inputOf ? fArr->inputOf(at()) : std::string("1+2"); };
   p->onInput = [this, at](SkPoint q) { if (fArr->onInputMenu) fArr->onInputMenu(at(), q); };
   p->listens = [this, at] { return fArr->monitorOf ? fArr->monitorOf(at()) : -1; };
-  p->onListen = [this, at] { if (fArr->onMonitor) fArr->onMonitor(at()); };
+  p->onListen = [this, at](int m) { if (fArr->onMonitorPick) fArr->onMonitorPick(at(), m); };
+  p->hears = [this, at] { return fArr->monitorHears && fArr->monitorHears(at()); };
   p->onListenMenu = [this, at](SkPoint q) { if (fArr->onMonitorMenu) fArr->onMonitorMenu(at(), q); };
   p->onArmMenu = [this, at](SkPoint q) { if (fArr->onArmMenu) fArr->onArmMenu(at(), q); };
   static constexpr ui::MixerStrip::Part kChecks[] = {ui::MixerStrip::Mono, ui::MixerStrip::Dim, ui::MixerStrip::Swap};
@@ -2022,17 +2036,30 @@ bool AppCore::partKey(const KeyEvent& e) {
   return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
 }
 
-void AppCore::key(const KeyEvent& e) {
+void AppCore::key(const KeyEvent& ev) {
+  KeyEvent e = ev;
   fComfort->input();
   if (fFillKey && !e.down && partKey(e)) return;
-  if (fUi.keyButton(e)) { syncClipDock(); return; }
-  if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
-  // the key that switches the keyboard piano on switches it off again (M, as in Ableton Live): the piano never plays it
-  if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
-    if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
-  if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  bool toPiano = fKeys && !fUi.keyCapture && (!e.down || !typing);
+  if (toPiano && e.down) {
+    if (fKeys->shiftRuns(e)) { e.mods &= ~kShift; toPiano = false; }  // the user lets Shift + a key be that key's shortcut
+    else if (fKeys->owns(e)) {  // before the tools on a held key, too
+      // the letter that switches the piano on (M, as in Ableton Live) is a note now: with Shift it switches it off
+      if ((e.mods & kShift) && !e.repeat) {
+        KeyEvent plain = e;
+        plain.mods &= ~kShift;
+        for (const KeyEvent& k : {e, plain})
+          if (const frame::CommandDef* c = fFrame->cmds.hit("", k); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
+      }
+      fKeys->keyEvent(e);
+      return;
+    }
+  }
+  if (fUi.keyButton(e)) { syncClipDock(); return; }
+  if (heldKey && heldKey(e)) return;
+  if (toPiano && fKeys->keyEvent(e)) return;
   if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
@@ -2114,7 +2141,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fUi.notify(s, 1);
 }
 
-void AppCore::command(Command c) {
+void AppCore::command(Command c, bool byKey) {
   if (!menuEnabled(c)) return;
   if (fUi.keyCapture)  // the shortcuts window waits for a key: the menu bar's key goes there, it runs nothing
     for (const MenuItem& it : menuItems(menusNow()))
@@ -2135,7 +2162,11 @@ void AppCore::command(Command c) {
     return fUi.key({true, false, k, kPrimary | mods});
   };
   if (c >= Command::FirstById) {
-    if (const char* id = menuCommand(c)) fFrame->cmds.run(id);
+    if (const char* id = menuCommand(c)) {
+      const frame::Registry& R = fFrame->cmds;
+      const frame::CommandDef* d = byKey ? R.find(id) : nullptr;
+      if (!d || !R.keyMeans || !R.keyMeans(*d)) fFrame->cmds.run(id);
+    }
     return;
   }
   switch (c) {

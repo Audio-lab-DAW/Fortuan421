@@ -1432,7 +1432,8 @@ void testFloating(const std::string& out) {
     const SkRect M = A->headers()->masterRect(0).makeOffset(H.left(), H.top());
     check(in({H.centerX(), M.bottom() + 14}, A->timeline()), "nor is there anything behind the headers under the last one");
     const SkRect add = A->headers()->masterRect(6).makeOffset(H.left(), H.top());
-    check(in({add.left() - 12, add.centerY()}, A->timeline()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, the space beside it is the arrangement");
+    // the whole row takes the pointer, so that crossing its edges does not close "+ Add track"
+    check(in({add.left() - 12, add.centerY()}, A->headers()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, and the row around it belongs to it");
     // a wheel turn over a device stays with the devices when a gap comes under the pointer
     a.png("float-gaps.png");
     A->scrollBy(-1e5f, -1e5f);
@@ -1754,6 +1755,42 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(cards() == R, "it closes again when the pointer leaves");
   }
+  {  // the playhead never goes over "Add note effect" or the small "+" (Ilja, 26 Dec 2026), and still shows in the rest of the gap
+    auto shot = [&](SkBitmap& b) { b.allocPixels(a.surf->imageInfo()); a.surf->readPixels(b, 0, 0); };
+    auto over = [&](SkRect r, const std::string& png) {  // the points in r that change when the playhead stands in its middle; .second: those over the tracks
+      const float x = r.centerX() - A->timeline()->winRect().left();
+      A->locate(A->view().x0 + x / A->view().ppb);
+      a.settle(0.4);
+      SkBitmap on, off;
+      shot(on);
+      a.png(png);
+      A->locate(A->view().x0 + (x + 260) / A->view().ppb);
+      a.settle(0.4);
+      shot(off);
+      auto count = [&](const SkRect& q) { int n = 0; for (int y = (int)std::ceil(q.top()); y < (int)q.bottom(); ++y) for (int px = (int)std::ceil(q.left()); px < (int)q.right(); ++px) n += on.getColor(px, y) != off.getColor(px, y); return n; };
+      const float foot = D->winRect().top();
+      return std::pair(count(r), count(SkRect::MakeLTRB(r.left(), foot - 60, r.right(), foot - 20)));
+    };
+    for (size_t i : {size_t(0), size_t(2)}) {
+      const std::string n = "gap " + std::to_string(i) + ": ";
+      move(700, 200);
+      a.settle(0.8);
+      const SkRect g = plus[i]->winRect();
+      if (i) {  // (the first gap stands left of the song's start here: no playhead gets there while it is closed)
+        const auto sign = over(SkRect::MakeLTRB(g.left(), g.centerY() - 6, g.right(), g.centerY() + 6), "plus-playhead-rest-" + std::to_string(i) + ".png");
+        check(sign.first == 0 && sign.second > 20, n + "the playhead stops at the small \"+\" (" + std::to_string(sign.first) + ", " + std::to_string(sign.second) + " over the tracks)");
+        const auto gap = over(SkRect::MakeLTRB(g.left(), g.top() + 10, g.right(), g.centerY() - 20), "plus-playhead-gap.png");
+        check(gap.first > 20, n + "beside it the song shows between the devices, with the playhead (" + std::to_string(gap.first) + ")");
+      }
+      move(g.centerX(), g.centerY() + 70);
+      a.settle(0.6);
+      const auto card = over(plus[i]->winRect(), "plus-playhead-open-" + std::to_string(i) + ".png");
+      check(card.first == 0 && card.second > 20, n + "the playhead stops at the open card (" + std::to_string(card.first) + ", " + std::to_string(card.second) + " over the tracks)");
+    }
+    A->locate(0);
+    move(700, 200);
+    a.settle(1);
+  }
   {  // found a little beyond the gap, over its whole height
     const SkRect g = plus[2]->winRect();
     check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) == plus[2], "the pointer finds the seam on the edge of the device before it");
@@ -1773,7 +1810,7 @@ void testCloseRow(const std::string& out) {
     check(!plus[0]->both(), "before the instrument there is one button");
     a.png("plus-note.png");
     move(g.centerX(), g.centerY() + 50);
-    a.settle(0.5);
+    a.settle(1);
     check(plus[2]->both(), "between effects there are two");
     a.png("plus-two.png");
     a.click({g.centerX(), g.centerY() + 50});
@@ -1811,7 +1848,7 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(width(0) > 29 && width(2) < 9, "another \"+\" takes over");
     a.png("plus-held-note.png");
-    D->browser()->onAdd(*dev::Catalog::get().fx("nrep"));
+    D->browser()->onAlso(*dev::Catalog::get().fx("nrep"), "");
     a.settle(0.6);
     find();
     check(C->spots().size() == 5 && plus.size() == 5 && width(1) > 29 && width(0) < 9, "after a note effect was added the place behind it stands open for the next one");

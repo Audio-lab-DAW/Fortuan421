@@ -289,6 +289,7 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
     for (int b = 0; b < 7; ++b) if (in(buttonRect(t, b))) return what[b];
     if (in(volRect(t))) return "Track volume|Drag sideways, or click and type. Double-click for 0 dB.";
     if (in(panRect(t))) return "Pan|Drag to move the track left or right. Double-click for the centre.";
+    if (in(meterRect(t))) return "Level|How loud the track is. The small arrow shows the last peak. A red mark at the top: it went over 0 dB. Click it away, with Alt on every track.";
     if (in(iconRect(t))) return "Instrument|The track's instrument. Click it to see its devices.";
     *area = row;
     return S->tracks[t].name + "|The track's header. Click it to pick the track, double-click the name to change it, drag it to another place. Right-click for more.";

@@ -237,7 +237,7 @@ class RowView : public View {
         fNumber->quiet = true;
         break;
       case SettingRow::Text:
-        fText = ctl->add<TextField>("", "default", 150.f);
+        fText = ctl->add<TextField>("", r.id == "keyboard.keepKeys" ? "None. Type AF" : "default", 150.f);
         fText->quiet = true;
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
@@ -320,7 +320,7 @@ class RowView : public View {
         fNumber->minWidth(84);
         break;
       case SettingRow::Text:
-        fText = ctl->add<TextField>("", "default", 190.f);
+        fText = ctl->add<TextField>("", r.id == "keyboard.keepKeys" ? "None. Type AF" : "default", 190.f);
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:

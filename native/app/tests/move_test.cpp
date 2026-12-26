@@ -267,6 +267,67 @@ int main(int argc, char** argv) {
   A->setBarState("");
   r.frames(10);
 
+  // ---- a right-click on an empty place starts it at once, with no menu in between
+  {
+    auto empty = [&](ui::View* bar) {  // the empty places along the middle of a bar: nothing but the bar itself is there
+      std::vector<SkPoint> at;
+      const SkRect b = bar->winRect();
+      for (float x = b.left() + 2; x < b.right() - 2; x += 3)
+        if (const ui::View* v = r.app->ui().viewAt({x, b.centerY()}); v == bar || v == bar->parent()) at.push_back({x, b.centerY()});
+      return at;
+    };
+    auto opens = [&](SkPoint p) {
+      r.press(p, 1);
+      const bool ok = mover() && r.app->ui().layers().size() == 1;
+      stop();
+      return ok;
+    };
+    for (ui::View* bar : {A->transportBar(), A->topBar()}) {
+      const std::string name = bar == A->topBar() ? "the top row" : "the transport bar";
+      const auto at = empty(bar);
+      check(at.size() > 10, name + " has empty places (" + std::to_string(at.size()) + ")");
+      if (at.empty()) continue;
+      check(opens(at.front()) && opens(at[at.size() / 2]) && opens(at.back()), "a right-click on an empty place of " + name + " starts it, without a menu");
+      r.press(at[at.size() / 2]);
+      check(!A->movingButtons(), "a plain click there does not");
+    }
+    const std::string was = A->barState();
+    m = start();
+    r.drag(mid(m->tileRect("gap")), mid(m->partRect("transport.mixer")));
+    stop();
+    ui::View* gap = nullptr;
+    for (auto& k : A->barControls()) if (k.id.rfind("transport.extra.", 0) == 0 && k.view->winRect().width() > 0) gap = k.view;
+    check(gap && opens(mid(gap)), "on a flexible gap too");
+    start();
+    r.png(out + "/gap.png");
+    stop();
+    A->setBarState(was);
+    away();
+    // anywhere on a button: at once, or by the one entry of the menu it has of its own
+    int straight = 0, menus = 0;
+    for (auto& k : A->barControls()) {
+      if (A->homeBar(k.id) == 2 || k.view->hidden() || k.view->winRect().isEmpty()) continue;
+      const std::string id = k.id;
+      r.press(mid(k.view), 1);
+      if (mover()) { ++straight; stop(); continue; }
+      std::vector<std::string> odd;
+      bool entry = false;
+      std::function<void(const ui::View*)> walk = [&](const ui::View* v) {
+        const std::string t = v->describe();
+        entry |= t == "Customise transport bar" || t == "Customise top row" || t == "Button on the bar";
+        if (t.rfind("Customise the ", 0) == 0 && t != "Customise transport bar" && t != "Customise top row" && t != "Customise the buttons…") odd.push_back(t);
+        for (auto& c : v->children()) walk(c.get());
+      };
+      for (ui::View* l : r.app->ui().layers()) walk(l);
+      ++menus;
+      check(entry && odd.empty(), id + ": its menu customises the bar" + (odd.empty() ? "" : ", not: " + odd[0]));
+      stop();
+    }
+    std::printf("     %d parts go straight there, %d have a menu of their own\n", straight, menus);
+    r.press(mid(view("transport.keyboard")), 1);
+    check(mover(), "the keyboard piano's button goes straight there");
+    stop();
+  }
   // ---- the pictures
   int pics = 0;
   for (auto& k : A->barControls()) {

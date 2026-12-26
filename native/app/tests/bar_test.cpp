@@ -12,6 +12,7 @@
 
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
+#include "arrange/mini_mixer.h"
 #include "arrange/frame_bars.h"
 #include "arrange/settings_mark.h"
 #include "frame/controls.h"
@@ -303,36 +304,100 @@ int main(int argc, char** argv) {
   check(seen.size() > 5, "Line: it moves with the song (" + std::to_string(seen.size()) + " lengths in 90 frames)");
   r.app->frame().prefs.set("look.mixerButton", frame::Json("sliders"));
   r.frames(5);
-  {  // the three sliders (Ilja's pick M7, closing = M8)
+  {  // the three sliders stand where the faders stand (Ilja, 26 Dec 2026); the Mixer flows out of the button
     auto y = [&](int i) { return M->pose().y[i]; };
-    auto rests = [&] { bool ok = M->move() == ui::SlidersMove::None && M->pose().bend == 0; for (int i = 0; i < 3; ++i) ok = ok && std::fabs(y(i) - ui::SlidersPose::kRest[i]) < 0.01f; return ok; };
+    auto still = [&] { return M->move() == ui::SlidersMove::None; };
+    r.away();
     r.frames(120);
-    check(rests(), "three sliders: they stand still by themselves");
+    const float was[3] = {y(0), y(1), y(2)};
+    auto back = [&] { bool ok = still(); for (int i = 0; i < 3; ++i) ok = ok && std::fabs(y(i) - was[i]) < 0.3f; return ok; };
+    check(still(), "three sliders: they stand still by themselves");
     r.press(mid(M));
-    check(!A->mixer()->hidden(), "it opens the Mixer");
+    check(!A->mixer()->hidden() && A->mixer()->alpha == 0, "it opens the Mixer, which comes out of the button");
     check(M->move() == ui::SlidersMove::Open, "the sliders move when it opens");
-    r.frames(15);
-    check(!rests(), "they are on their way");
+    r.frames(4);
     bar("bar-mixer-open");
-    r.frames(120);
-    check(rests(), "and stand still again");
+    r.png(out + "/mixer-coming.png", r.app->ui().root()->winRect());
+    r.frames(14);
+    check(A->mixer()->alpha == 1 && back(), "a moment later it stands and the sliders are where they were");
     A->mixerFader(0, 1.f);
-    r.frames(30);
-    check(std::fabs(y(0) - ui::SlidersPose::kUp) < 0.3f && std::fabs(y(2) - ui::SlidersPose::kRest[2]) < 0.01f, "the first track's fader takes the first slider with it");
+    r.frames(60);
+    const float top = ui::SlidersPose::at(ui::faderPos(2 * std::pow(10, S->masterDb / 20)));  // all the way up, as far as the master lets it
+    check(std::fabs(y(0) - top) < 0.3f && y(0) < was[0] - 1 && std::fabs(y(2) - was[2]) < 0.3f, "the first track's fader takes the first slider with it, and it stays");
     A->mixerFader(-1, 0.f);
-    r.frames(30);
-    check(std::fabs(y(0) - ui::SlidersPose::kDown) < 0.3f && std::fabs(y(1) - ui::SlidersPose::kDown) < 0.3f && std::fabs(y(2) - ui::SlidersPose::kDown) < 0.3f, "the master takes all three");
+    r.frames(60);
+    check(std::fabs(y(0) - ui::SlidersPose::kDown) < 0.3f && std::fabs(y(1) - ui::SlidersPose::kDown) < 0.3f && std::fabs(y(2) - ui::SlidersPose::kDown) < 0.3f, "the master takes all three down, and they stay down");
     bar("bar-mixer-fader");
-    r.frames(150);
-    check(rests(), "let go: back in their places");
+    A->mixerFaderDone();
+    r.frames(5);
+    check(back(), "nothing written: as the song has it");
+    const double v0 = S->tracks[0].vol;
+    S->setTrackNum(0, "vol", 0.1);
+    A->edited(false);
+    r.frames(5);
+    check(y(0) > was[0] + 2, "a track turned down in the song: its slider stands down");
+    bar("bar-mixer-down");
+    S->setTrackNum(0, "vol", v0);
+    A->edited(false);
+    r.frames(5);
+    check(back(), "and up again");
     r.press(mid(M));
     check(A->mixer()->hidden(), "and closes it");
-    check(M->move() == ui::SlidersMove::Close, "closing plays the streams");
-    float most = 0;
-    for (int i = 0; i < 60; ++i) { r.frames(1); most = std::max(most, M->pose().bend); if (i == 40) bar("bar-mixer-closing"); }
-    check(most > 0.95f, "they run together into one");
-    r.frames(120);
-    check(rests(), "and are three sliders again");
+    check(M->move() == ui::SlidersMove::Close, "the button lights up as it goes in");
+    r.frames(3);
+    r.png(out + "/bar-mixer-closing.png", A->transportRow()->winRect());
+    r.frames(20);
+    check(back(), "and is as before within half a second, the sliders in their places");
+
+    // ---- the small mixer over the button: only while the Mixer is closed
+    ui::MiniMixer* Q = A->miniMixer();
+    auto at = [&](SkPoint p, PointerEvent::Kind k, int clicks = 1) { PointerEvent e; e.kind = k; e.x = p.x(); e.y = p.y(); e.clicks = clicks; r.app->pointer(e); };
+    auto cap = [&](int i) { const SkRect w = Q->winRect(); const SkPoint p = Q->cap(i); return SkPoint{w.left() + p.x(), w.top() + p.y()}; };
+    r.away();
+    r.frames(30);
+    check(!Q || Q->hidden(), "nothing over the button at rest");
+    r.rest(mid(M), 8);
+    Q = A->miniMixer();
+    if (!Q) return check(false, "the small mixer is there"), 1;
+    check(r.app->ui().viewAt(cap(0)) == Q, "nothing lies over it");
+    check(Q->shown() && Q->alpha == 1 && Q->winRect().bottom() <= M->winRect().top(), "the pointer comes: three faders stand over it");
+    r.frames(60);
+    r.png(out + "/mini-mixer.png", SkRect::MakeLTRB(Q->winRect().left() - 60, Q->winRect().top() - 12, Q->winRect().right() + 60, M->winRect().bottom() + 8));
+    check(!r.app->ui().tooltipOpen(), "no tooltip lies over them");
+    const int t2 = A->faderTrack(2);
+    const double g0 = S->tracks[(size_t)t2].vol;
+    const float s0 = y(2);
+    const SkPoint c2 = cap(2);
+    at(c2, PointerEvent::Move);
+    r.frames(20);
+    check(Q->shown(), "it stays on the way from the button to a fader");
+    at(c2, PointerEvent::Down);
+    at({c2.x(), c2.y() + 20}, PointerEvent::Move);
+    r.frames(3);
+    check(y(2) > s0 + 1, "the button's slider goes with the hand");
+    at({c2.x(), c2.y() + 20}, PointerEvent::Up);
+    r.frames(5);
+    const double want = ui::faderGain(ui::faderPos(g0) - 20 / ui::MiniMixer::kFaderH);
+    check(std::fabs(S->tracks[(size_t)t2].vol - want) < 0.01 && A->mixer()->hidden(), "the real fader moved, and the Mixer is still closed (" + std::to_string(S->tracks[(size_t)t2].vol) + " / " + std::to_string(want) + ")");
+    r.png(out + "/mini-mixer-moved.png", SkRect::MakeLTRB(Q->winRect().left() - 60, Q->winRect().top() - 12, Q->winRect().right() + 60, M->winRect().bottom() + 8));
+    r.frames(60);
+    check(std::fabs(Q->cap(2).y() - (c2.y() + 20 - Q->winRect().top())) < 1 && y(2) > s0 + 1, "it stays down, on the icon too");
+    S->undo();
+    A->edited(false);
+    r.frames(3);
+    check(std::fabs(S->tracks[(size_t)t2].vol - g0) < 1e-6, "one undo takes it back");
+    r.away();
+    r.frames(20);
+    check(Q->hidden() && !M->tip.empty(), "the pointer leaves: gone");
+    r.rest(mid(M), 8);
+    r.press(mid(M));
+    check(Q->hidden() && !A->mixer()->hidden(), "a click opens the Mixer and the small one goes");
+    r.away();
+    r.rest(mid(M), 20);
+    check(Q->hidden(), "it does not come while the Mixer is open");
+    r.press(mid(M));
+    r.away();
+    r.frames(30);
   }
   A->cpuMeter()->read = [] { return 37.0; };
   A->cpuMeter()->set(37);
@@ -1166,13 +1231,11 @@ int main(int argc, char** argv) {
     r.frames(10);
     check(A->autoRec == ui::ArrangeScreen::AutoRec::Off && mode->hidden() && std::fabs(arm->parent()->winRect().width() - w0) < 0.5f, "off again: the one button");
   }
-  {  // the Mixer peeks out
+  {  // the Mixer's key stands up under the pointer
     r.rest(mid(M), 40);
-    check(M->peek() == 1, "under the pointer the Mixer peeks out over its button");
-    r.png(out + "/mixer-peek.png", around(M, 12));
+    r.png(out + "/mixer-hover.png", around(M, 12));
     r.away();
     r.frames(30);
-    check(M->peek() == 0, "and goes back");
   }
   {  // Low latency mode: off by default, in the pill's menu, a blue dot on the pill
     ui::SettingsMark* K = A->settingsMark();

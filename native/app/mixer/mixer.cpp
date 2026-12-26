@@ -732,6 +732,8 @@ void MixerStrip::setGain(double g, bool commit) {
   if (!S) return;
   g = std::clamp(g, 0.0, 2.0);
   fP->screen()->mixerFader(master() ? -1 : fTrack, faderPos(g));  // the sliders on the transport bar's Mixer button go with it
+  // after every way out below: the button reads the song once the move is written
+  struct Done { ArrangeScreen* a; ~Done() { if (a) a->mixerFaderDone(); } } done{commit ? fP->screen() : nullptr};
   if (master()) {
     double db = g < 0.001 ? -60 : std::clamp(20 * std::log10(g), -60.0, 6.0);
     double gdb = db + (fP->guardOn() ? fP->guardDb() : 0);

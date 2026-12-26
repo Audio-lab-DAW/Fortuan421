@@ -597,7 +597,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
     case HpSends: face(hdrOnColor(HpSends), s.on); poly({{5, -5}, {5, -0.5f}, {2, 2.5f}, {-5, 2.5f}}); poly({{-2, -0.5f}, {-5, 2.5f}, {-2, 5.5f}}); break;
     case HpColor: face(0, false); c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 5 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u), 2, 2), fillP(s.color)); break;
     case HpPhase: face(hdrOnColor(HpPhase), s.on); lp.setColor(s.on ? 0xff101114 : ink); c->drawCircle(cx, cy, 4 * u, lp); poly({{-4.5f, 4.5f}, {4.5f, -4.5f}}); break;
-    case HpMon: {  // headphones: orange = always heard (In), an orange outline and an A = Auto
+    case HpMon: {  // headphones: lit orange = heard now (In, or Auto while it listens), an orange outline and an A = Auto that waits
       const SkColor orange = 0xfff0962f;
       face(orange, s.on);
       const SkColor col = s.on ? 0xff1b1004 : s.half ? orange : ink;

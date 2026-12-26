@@ -187,7 +187,7 @@ const Line kLines[] = {
     {"nfilt", false,
      "Keys: lo* [] hi* | Velocity: vlo [] vhi | Keep: c:mode"},
     {"nstrum", false,
-     "Order: c:dir / c:sync | Strum: ms! + tilt* | Detail: grace="},
+     "Order: c:dir | Strum: c:sync / ms! + tilt* | Detail: grace="},
     {"nlen", false,
      "Length: c:sync / ms! | Starts: c:trig / vel="},
     {"nquant", false,
@@ -201,7 +201,7 @@ const Line kLines[] = {
     {"nharm", false,
      "Fit: c:snap / c:follow | More notes: c:add / vel!"},
     {"nseq", false,
-     "Play > Steps: c:rate / gate! + swing* | Order: c:dir / c:@tools / steps= | Key: c:scale / c:root"
+     "Play > Steps: c:rate / c:@tools / gate! + swing* | Order: c:dir / steps= | Key: c:scale / c:root"
      " || Steps 1-8 > Pitch 1 to 8: n1= / n2= / n3= / n4= + n5= / n6= / n7= / n8= | Level 1 to 8: v1= / v2= / v3= / v4= + v5= / v6= / v7= / v8="
      " || Steps 9-16 > Pitch 9 to 16: n9= / n10= / n11= / n12= + n13= / n14= / n15= / n16= | Level 9 to 16: v9= / v10= / v11= / v12= + v13= / v14= / v15= / v16="},
     {"ntide", false,
@@ -269,7 +269,7 @@ const Line kLines[] = {
     {"phaser", false,
      "Sweep: rate! + depth* | Colour: fb | ~Output: mix*"},
     {"chorus", false,
-     "Motion: rate! + depth* / delay | Mode: c:mode / c:shape / c:sync | Colour: fb width | Wet tone: lowcut [] highcut | ~Output: mix*"},
+     "Motion: c:sync / rate! + depth* / delay | Mode: c:mode / c:shape | Colour: fb width | Wet tone: lowcut [] highcut | ~Output: mix*"},
     {"fshift", false,
      "Mode: c:mode / c:dir | Shift: shift! + fb | LFO: lfoRate lfoDepth | ~Output: mix* / out"},
     {"pshift", false,
@@ -302,7 +302,7 @@ const Line kLines[] = {
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
-     "Bounce: c:shape / c:sync / c:fit | Ball: bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
+     "Bounce: c:shape / c:fit | Ball: c:sync / bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: c:side / strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- G3 spectrum (25 Dec 2026)
@@ -396,8 +396,8 @@ const Line kLines[] = {
      " || Output > Filter: c:ft / cut! + q* | Pitch: c:snap / c:kf c:pn | Each one: gpan= ggn="},
     // ---- Ballistic: a table or a cast (a recorded sound) on each oscillator, then the tabs its picture follows
     {"venom", true,
-     "A> Source: c:acn | & {acn} Curves: acp= / acl= | {!acn} Table: c:aw c:tables / ap! | {acn} Attack: c:aca / c:ack c:acr / acv= | {acn} Body: c:acm c:aci / acs! ap* | {acn} Loop: c:aco / acb= / ace= / acj= / acz= | Oscillator: c:awm / al* awa fma / c:arn | Stack: aun aud abl | & Tune: aoc ase afi aph"
-     " || B> Source: c:bcn | & {bcn} Curves: bcp= / bcl= | {!bcn} Table: c:bw / bp! | {bcn} Attack: c:bca / c:bck c:bcr / bcv= | {bcn} Body: c:bcm c:bci / bcs! bp* | {bcn} Loop: c:bco / bcb= / bce= / bcj= / bcz= | Oscillator: c:bwm / bl* bwa fmb / c:brn | Stack: bun bud bbl | & Tune: boc bse bfi bph"
+     "Wavetable A> Source: c:acn | & {acn} Curves: acp= / acl= | {!acn} Table: c:aw c:tables / ap! | {acn} Attack: c:aca / c:ack c:acr / acv= | {acn} Body: c:acm c:aci / acs! ap* | {acn} Loop: c:aco / acb= / ace= / acj= / acz= | Oscillator: c:awm / al* awa fma / c:arn | Stack: aun aud abl | & Tune: aoc ase afi aph"
+     " || Wavetable B> Source: c:bcn | & {bcn} Curves: bcp= / bcl= | {!bcn} Table: c:bw / bp! | {bcn} Attack: c:bca / c:bck c:bcr / bcv= | {bcn} Body: c:bcm c:bci / bcs! bp* | {bcn} Loop: c:bco / bcb= / bce= / bcj= / bcz= | Oscillator: c:bwm / bl* bwa fmb / c:brn | Stack: bun bud bbl | & Tune: boc bse bfi bph"
      " || Mix> Sub: c:sw / sl* soc | Noise: c:nt / nl* | Voice: c:mono / vol! gl maxv | Through the filter: c:fa c:fb / c:fs c:fn"
      " || Filter> Filter: c:fo c:ft / fc! fr* fd | Movement: fe* fk"
      " || Env> Env 1 (level) over Env 2 (filter): a1* d1* s1* r1* / a2* d2* s2* r2* | Env 3 over Env 4: a3* d3* s3* r3* / a4* d4* s4* r4*"
@@ -408,7 +408,7 @@ const Line kLines[] = {
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
     // ---- creative devices, group Time
     {"pcard", false,
-     "Card: c:step c:roll / tears! slack! | Card tools: c:@tools | ~Output: mix*"
+     "Card tools: c:@tools | Card: c:step c:roll / tears! slack! | ~Output: mix*"
      " || More > Holes: c:row c:mode / skip seed | Reverse: c:curve / hit"},
     {"bsig", false,
      "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"

@@ -682,6 +682,7 @@ void MixerPanel::setBlind(bool on) {
   mixHiddenFlag() = fBlind;  // the track headers, the strip beside the devices and the clips of muted tracks (mixer/blind.h)
   if (fS->headers()) fS->headers()->placeMeters();
   if (onBlind) onBlind(fBlind);
+  if (!fBlind) fS->mixerFadersSync();
   if (fBody) fBody->setHidden(fBlind);
   if (fBlindView) fBlindView->setHidden(!fBlind);
   placeAll();

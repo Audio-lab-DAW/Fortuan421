@@ -1936,6 +1936,7 @@ void testPages(const std::string& out) {
       r.click(r.findAny("Theme Light"));
       r.settle(0.3);
       check(P.text("look.theme") == "light" && r.win().theme().light, "Theme page: a click on Light wears it");
+      r.shot("page-theme-light");
       check(!r.findAny("Theme Chalkboard"), "Theme page: the old themes are folded away");
       r.click(r.findAny("More themes…"));
       r.settle(0.3);

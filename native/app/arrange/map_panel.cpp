@@ -133,17 +133,26 @@ class MapGrip : public View {
 // the line between two pictures: drag it to size them, a double-click brings the normal widths back
 class MapSplit : public View {
  public:
-  MapSplit(ArrMapPanel* m, MapPane* p) : fM(m), fPane(p) {
+  // song: the song's picture when the line lies over its end. The view box's right side can be under the line there; the
+  // picture says which of the two the pointer means (ArrOverview::splitTakes)
+  MapSplit(ArrMapPanel* m, MapPane* p, ArrOverview* song) : fM(m), fPane(p), fSong(song) {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(node(), YGEdgeRight, 0);
     YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
     YGNodeStyleSetPosition(node(), YGEdgeBottom, 0);
-    width(kW);
+    width(kW + (fSong ? ArrOverview::kAltReach : 0));  // the inner points are the picture's, unless Alt is held
     cursor = Cursor::SizeH;
     outset = 0;
     coversMeters = false;
   }
-  static constexpr float kW = 6;
+  static constexpr float kW = ArrOverview::kLineZone;
+  bool hitSelf(SkPoint p) const override { return !fSong || fDrag || !window() || fSong->splitTakes(inSong(p), window()->mods()); }
+  void covers(std::vector<SkRRect>&) const override {}  // see-through: the song's playhead goes on under it
+  void hoverChanged() override {
+    if (fSong && !hovered() && window() && window()->hovered() != fSong) fSong->holdNone();
+    invalidate();
+  }
+  void keysChanged(SkPoint, uint32_t) override { if (fSong && !fDrag) window()->hoverAgain(); }  // Alt: the other one
   void paint(SkCanvas* c, const Ctx& x) override {
     if (hovered() || fDrag) c->drawRect(SkRect::MakeXYWH(bounds().width() - 2, 0, 2, bounds().height()), fillP(x.th.accent));
   }
@@ -156,7 +165,7 @@ class MapSplit : public View {
       fX0 = wx;
       fM->splitFrom(fPane);
     } else if (e.kind == PointerEvent::Move) {
-      if (!fDrag) return true;
+      if (!fDrag) { if (fSong) fSong->holdAt(inSong(p)); return true; }
       fM->splitBy((wx - fX0) / winScale());
     } else if (e.kind == PointerEvent::Up && fDrag) {
       fDrag = false;
@@ -165,12 +174,18 @@ class MapSplit : public View {
     invalidate();
     return true;
   }
-  std::string hintAt(SkPoint) const override { return "Drag: size the two pictures \u00b7 Double-click: normal widths"; }
+  std::string hintAt(SkPoint p) const override {
+    bool shared = false;
+    if (fSong && window()) fSong->splitTakes(inSong(p), window()->mods(), &shared);
+    return std::string("Drag: size two pictures") + (!shared ? "" : window()->mods() & kAlt ? " \u00b7 Alt: this line" : " \u00b7 Alt: the view box's side") + " \u00b7 Double-click: normal widths";
+  }
   std::string describe() const override { return std::string("line after ") + fPane->name(); }
 
  private:
+  SkPoint inSong(SkPoint p) const { return {p.x() + frame().left() - fSong->frame().left(), p.y() + frame().top() - fSong->frame().top()}; }
   ArrMapPanel* fM;
   MapPane* fPane;
+  ArrOverview* fSong;
   bool fDrag = false;
   float fX0 = 0;
 };
@@ -408,7 +423,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     for (auto& k : p->children()) if (k.get() != p->chips) o.push_back(k.get());
     o.push_back(p->chips);
     p->orderChildren(o);
-    p->split = p->add<MapSplit>(this, p);
+    p->split = p->add<MapSplit>(this, p, p->id == 'O' ? fSong : nullptr);
   }
   fGrow.w.jump(songWidth());
   fGrow.to = songWidth();

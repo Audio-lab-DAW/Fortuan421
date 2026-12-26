@@ -97,11 +97,7 @@ void ArrangeScreen::barControl(const std::string& id, const std::string& name, V
     k.text = b->label()->text();
     if (!b->onRightClick) {
       b->menuMark = false;
-      b->onRightClick = [this, id, b] {
-        std::vector<MenuItem> items;
-        addControlItems(items, id);
-        openBarMenu(b, std::move(items));
-      };
+      b->onRightClick = [this, id, b] { barRightClick(b, id); };
     }
   }
   fBarControls.push_back(std::move(k));
@@ -193,7 +189,7 @@ void ArrangeScreen::customiseControl(const std::string& id) {
   std::vector<std::string> buttons{"Cancel"};
   if (hidden != k->off || !name.empty()) buttons.push_back("Put it back as it came");
   if (!k->keep) buttons.push_back(hidden ? "Show it again" : "Hide it");
-  buttons.push_back("Move buttons");
+  buttons.push_back("Customise transport bar");
   if (k->rename) buttons.push_back("Rename…");
   std::string body = "The " + k->name + (name.empty() ? " is as it came." : " is named “" + name + "” now.") +
                      " You can give it another name" + (k->keep ? " (Fortuan always shows it, so it cannot be hidden)." : " or hide it.") +
@@ -205,7 +201,7 @@ void ArrangeScreen::customiseControl(const std::string& id) {
       askControlName(id);
     } else if (buttons[i] == "Put it back as it came") {
       resetControl(id);
-    } else if (buttons[i] == "Move buttons") {
+    } else if (buttons[i] == "Customise transport bar") {
       moveButtons();
     } else {
       hideControl(id, !hidden);
@@ -224,39 +220,23 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
     items.push_back(line());
   }
   if (!barPictures(id).empty()) items.push_back(entry("Change picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
-  if (homeBar(id) != 2) items.push_back(entry("Move buttons", [this] { moveButtons(); }));
-  if (const auto saved = savedBars(); !saved.empty() && homeBar(id) != 2) {
-    MenuItem b = entry("Saved bars", {});
-    const std::string now = barState();
-    auto add = [&](const std::string& name, const std::string& state) {
-      MenuItem m = entry(name, [this, state] { setBarState(state); });
-      m.check = true;
-      m.checked = state == now;
-      b.kids.push_back(std::move(m));
-    };
-    add("As it came", "");
-    for (auto& [name, state] : saved) add(name, state == "-" ? "" : state);
-    items.push_back(std::move(b));
-  }
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
-  // a part of the transport bar: the island it stands on
-  std::string part = id;
-  if (k->group) part = orderKey(k->group);
-  if (const int at = islandOf(part); at >= 0) {
-    MenuItem to;
-    to.label = "Put it";
-    static const char* const names[3] = {"On left of bar", "In centre", "On right of bar"};
-    for (int i = 0; i < 3; ++i) {
-      MenuItem m = entry(names[i], [this, part, i] { setIsland(part, i); });
-      m.check = true;
-      m.checked = i == at;
-      to.kids.push_back(std::move(m));
-    }
-    items.push_back(std::move(to));
-  }
-  items.push_back(entry("Customise the " + k->name + "…", [this, id] { customiseControl(id); }));
+  bool onTop = false;
+  for (const View* v = k->view; v; v = v->parent()) onTop |= v == fTopBar;
+  if (homeBar(id) == 2) items.push_back(entry("Customise the " + k->name + "…", [this, id] { customiseControl(id); }));
+  // one entry for the whole bar (Ilja, 26 Dec 2026): another name, another place and the saved bars are in there
+  else items.push_back(entry(onTop ? "Customise top row" : "Customise transport bar", [this] { moveButtons(); }));
+}
+
+// A right-click on a part without a menu of its own goes straight to customising the whole bar (Ilja, 26 Dec 2026). The row
+// over the tracks is no such bar: its buttons keep the small menu.
+void ArrangeScreen::barRightClick(View* at, const std::string& id) {
+  if (homeBar(id) != 2) return moveButtons();
+  std::vector<MenuItem> items;
+  addControlItems(items, id);
+  openBarMenu(at, std::move(items));
 }
 
 // below its button in the top bar, above it in the bottom bar (moved up by the menu's own height once that is known)
@@ -316,6 +296,7 @@ void ArrangeScreen::cpuMenu() {
   addCmd(v, "CPU and frame box", "view.cpu");
   addCmd(v, "CPU per track and device", "view.cpuPer");
   addCmd(v, "Performance settings…", "settings.performance");
+  addControlItems(v, "transport.performance");
   openBarMenu(fCpu, std::move(v));
 }
 
@@ -473,6 +454,7 @@ void ArrangeScreen::bellMenu(View* at) {
   pick("Off", "no cards at all", "off");
   pick("Important only", "warnings and errors", "important");
   pick("All", "every notice, also small confirmations", "all");
+  addControlItems(v, "top.notifications");
   openBarMenu(at, std::move(v));
 }
 

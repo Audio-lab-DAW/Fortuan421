@@ -62,7 +62,7 @@ std::vector<GNote> hits(const State& st, const Target& t, const Eu& P, bool bass
   std::vector<GNote> out;
   const double d = P.res, len = t.len;
   if (!(d > 0) || P.steps < 1) return out;
-  const auto pat = euclid(P.steps, P.hits, P.rot);
+  const auto pat = pattern(P);
   std::vector<int> at;
   for (int j = 0; j * d < len - 1e-9; ++j) if (pat[(size_t)(j % P.steps)]) at.push_back(j);
   const int first = int(std::find(pat.begin(), pat.end(), true) - pat.begin());
@@ -191,6 +191,19 @@ std::vector<GNote> melody(const State& st, const Target& t, const Me& P) {
   return tidy(out);
 }
 
+// small random shifts in timing and loudness, inside the clip
+std::vector<GNote> loosen(std::vector<GNote> n, const Target& t, int hum, uint32_t seed) {
+  if (hum <= 0) return n;
+  Rand R(seed * 31 + 7);
+  const double k = hum / 100.0, end = t.off + t.len;
+  for (auto& x : n) {
+    x.s = std::clamp(x.s + (R() * 2 - 1) * .03 * k, t.off, std::max(t.off, end - kShort));
+    x.l = std::max(kShort, std::min(x.l, end - x.s));
+    x.v = std::clamp(x.v + (R() * 2 - 1) * .2 * k, .05, 1.0);
+  }
+  return tidy(std::move(n));
+}
+
 struct Coloured { std::vector<int> iv; std::string q; };
 Coloured colour(const LaneChord& c, const std::string& ext, const Key& k) {
   const auto base = pr::chordQ(c.q).iv;
@@ -271,8 +284,8 @@ std::vector<GNote> chordNotes(const State& st, const Target& t, const Ch& C, con
       for (int p : ps) if (p + 12 <= 127) seq.push_back(p + 12);
       for (int k = 0; k * .25 < h.l - 1e-9; ++k) out.push_back({hs + k * .25, std::max(kShort, std::min(nl, h.l - k * .25)), seq[(size_t)k % seq.size()], k % 4 ? .62 : .86});
     } else if (C.rh == "euclid") {
-      const Eu& E = st.cur();
-      const auto pat = euclid(E.steps, E.hits, E.rot);
+      const Eu& E = st.eu;
+      const auto pat = pattern(E);
       for (int j = (int)std::ceil((hs - t.off) / E.res - 1e-9); t.off + j * E.res < he - 1e-9; ++j)
         if (pat[(size_t)(j % E.steps)]) add(t.off + j * E.res, E.res * std::max(.25, E.len), .85, 0);
     }
@@ -328,8 +341,10 @@ std::vector<GNote> matched(const State& s, const Target& t0, const Heard& h) {
   if (m == "pad" || m == "keys" || m == "stab") {
     State x = s;
     x.ch.prog = "track";
-    x.ch.rh = m == "pad" ? "whole" : m == "keys" ? "push" : "stab";
-    x.ch.voi = m == "pad" ? "spread" : "lead";
+    const int D = s.ma.dens;
+    x.ch.rh = D < 0 ? (m == "pad" ? "whole" : m == "keys" ? "push" : "stab") : D < 35 ? (m == "keys" ? "push" : "whole") : D < 55 ? "strum" : D < 75 ? "stab" : "arp";
+    static const char* V[] = {"lead", "drop2", "spread"};
+    x.ch.voi = s.ma.seed > 1 ? V[s.ma.seed % 3] : m == "pad" ? "spread" : "lead";  // another take: the chords laid out another way
     x.ch.ext = s.ma.q7 || m == "pad" ? "7" : "tri";
     x.ch.oct = m == "stab" ? 64 : 60;
     x.ch.len = 2;
@@ -342,13 +357,15 @@ std::vector<GNote> matched(const State& s, const Target& t0, const Heard& h) {
     x.role = "sub";
     preset(x, t.key);
     x.eu.seed = s.ma.seed;
+    if (s.ma.dens >= 0) setBusy(x, s.ma.dens / 100.0);
+    if (s.ma.seed > 1) x.eu.rot = (int)(s.ma.seed % 4) % std::max(1, x.eu.steps);
     x.eu.pitch = nearPitch(tonicOf(f.keys[0]), 40);
     return tidy(hits(x, t, x.eu, true, Rand(s.ma.seed)));
   }
   // a counter melody: away from the source's register, only where the source rests, on the notes of the key of that bar
   const int mid = h.mid < 0 ? 64 : h.mid;
   Me M;
-  M.form = "ABAB"; M.role = "lead"; M.seed = s.ma.seed; M.dens = 55; M.leap = 2; M.len = .9; M.swing = G.swing;
+  M.form = "ABAB"; M.role = "lead"; M.seed = s.ma.seed; M.dens = s.ma.dens < 0 ? 55 : 10 + s.ma.dens * 9 / 10; M.leap = 2; M.len = .9; M.swing = G.swing;
   M.lo = mid < 67 ? mid + 5 : mid - 19;
   M.hi = mid < 67 ? mid + 19 : mid - 5;
   if (M.lo < 36) { M.lo = 36; M.hi = 50; }
@@ -367,6 +384,50 @@ std::vector<GNote> matched(const State& s, const Target& t0, const Heard& h) {
   return tidy(out);
 }
 }  // namespace
+
+std::vector<bool> pattern(const Eu& e) {
+  if (!e.hand) return euclid(e.steps, e.hits, e.rot);
+  std::vector<bool> v((size_t)std::max(0, e.steps));
+  for (size_t i = 0; i < v.size() && i < 32; ++i) v[i] = e.own >> i & 1;
+  return v;
+}
+namespace {
+void byHand(Eu& e, const std::vector<bool>& v) {
+  e.own = 0;
+  e.hits = 0;
+  for (size_t i = 0; i < v.size() && i < 32; ++i) if (v[i]) { e.own |= 1u << i; ++e.hits; }
+  e.hand = true;
+}
+}  // namespace
+void setStep(Eu& e, int i, bool on) {
+  auto v = pattern(e);
+  if (i < 0 || i >= (int)v.size()) return;
+  v[(size_t)i] = on;
+  byHand(e, v);
+}
+void setSteps(Eu& e, int n) {
+  n = std::clamp(n, 2, 32);
+  auto v = pattern(e);
+  e.steps = n;
+  e.rot = std::min(e.rot, n - 1);
+  if (e.hand) { v.resize((size_t)n, false); byHand(e, v); }
+  else e.hits = std::min(e.hits, n);
+}
+void setTurn(Eu& e, int rot) {
+  if (e.hand && e.steps > 0) {
+    const auto v = pattern(e);
+    auto w = v;
+    for (int i = 0; i < e.steps; ++i) w[(size_t)(((i + rot - e.rot) % e.steps + e.steps) % e.steps)] = v[(size_t)i];
+    byHand(e, w);
+  }
+  e.rot = rot;
+}
+void setHits(Eu& e, int n) {
+  n = std::clamp(n, 0, e.steps);
+  if (e.hand && n == e.hits) return;
+  e.hand = false;
+  e.hits = n;
+}
 
 unsigned Key::mask() const { return pr::scales()[scale > 0 && scale < (int)pr::scales().size() ? (size_t)scale : 2].mask; }
 bool Key::minor() const { return (mask() >> 3 & 1) && !(mask() >> 4 & 1); }
@@ -434,7 +495,11 @@ void preset(State& s, const Key& k) {
   }
   const uint32_t seed = s.eu.seed;
   if (s.isKit()) {
-    for (int i = 0; i < 5; ++i) s.kit[(size_t)i] = fromRole(layerRole(G, i), G.swing, seed * 7 + (uint32_t)i, layerPitch(G, i));
+    for (int i = 0; i < 5; ++i) {
+      const bool on = s.kit[(size_t)i].on;  // a drum that is off stays off in another genre
+      s.kit[(size_t)i] = fromRole(layerRole(G, i), G.swing, seed * 7 + (uint32_t)i, layerPitch(G, i));
+      s.kit[(size_t)i].on = on;
+    }
     s.kit[0].hum = 4;
     return;
   }
@@ -467,11 +532,112 @@ void vary(State& s, uint32_t seed) {
   auto turn = [&](Eu& e, bool free) {
     e.seed = seed;
     if (!free) return;
+    e.hand = false;
     e.hits = std::clamp(e.hits + (int)std::lround((R() * 2 - 1) * 2), 1, e.steps);
     e.rot = (int)(R() * e.steps) % e.steps;
   };
   if (!s.isKit()) { turn(s.eu, s.role != "kick" && s.role != "snare"); return; }
-  for (int i = 0; i < 5; ++i) { turn(s.kit[(size_t)i], i == 4); s.kit[(size_t)i].seed = seed * 7 + (uint32_t)i; }
+  int free = 0;
+  for (int i = 2; i < 5; ++i) free += s.kit[(size_t)i].on;
+  for (int i = 0; i < 5; ++i) {  // kick and snare hold the beat, the hats move a little, the percussion is new; what was set by hand stays
+    Eu& e = s.kit[(size_t)i];
+    if (!e.hand) {
+      if (i == 4 || !free) turn(e, true);
+      else if (i >= 2) e.hits = std::clamp(e.hits + (int)std::lround((R() * 2 - 1) * (i == 2 ? 2 : 1)), 1, e.steps);
+    }
+    e.seed = seed * 7 + (uint32_t)i;
+  }
+}
+
+// ---------------------------------------------------------------- kinds, busy and loose
+Kind kindOf(const State& s) { return s.tab == Melody ? Tune : s.tab == Chords ? Harmony : s.tab == Match ? Follow : s.tab == Change ? Edit : s.isBass() ? Bass : Drums; }
+
+void copyKind(State& to, const State& from) {
+  to.tab = from.tab;
+  to.genre = from.genre;
+  to.role = from.role;
+  to.mine = from.mine;
+  switch (kindOf(from)) {
+    case Drums: to.kit = from.kit; if (!from.isKit()) to.eu = from.eu; break;
+    case Bass: to.eu = from.eu; break;
+    case Tune: to.me = from.me; break;
+    case Harmony: to.ch = from.ch; break;
+    case Follow: to.ma = from.ma; break;
+    default: break;
+  }
+}
+
+namespace {
+// the hits a layer has in its genre, on as many steps as it has now
+double usual(const State& s, int i) {
+  const EuRole& r = layerRole(genreOf(s), i);
+  return r.steps > 0 ? (double)r.hits * s.kit[(size_t)i].steps / r.steps : 0;
+}
+// the layers busy moves: hats and percussion; kick and snare when they are all there is
+std::vector<int> movers(const State& s) {
+  std::vector<int> a, b;
+  for (int i = 0; i < 5; ++i) if (s.kit[(size_t)i].on && !s.kit[(size_t)i].hand && usual(s, i) > 0) (i < 2 ? a : b).push_back(i);
+  return b.empty() ? a : b;
+}
+int bassRoom(const Eu& e) { return std::max(1, e.steps - 3); }
+}  // namespace
+
+double busy(const State& s) {
+  double x = .5;
+  switch (kindOf(s)) {
+    case Drums: {
+      double is = 0, was = 0;
+      for (int i : movers(s)) { is += s.kit[(size_t)i].hits; was += usual(s, i); }
+      if (was > 0) x = (is / was - .35) / 1.3;
+      break;
+    }
+    case Bass: x = (s.eu.hits - 1.0) / bassRoom(s.eu); break;
+    case Tune: x = (s.me.dens - 10) / 90.0; break;
+    case Harmony: x = s.ch.rh == "whole" ? .15 : s.ch.rh == "push" ? .28 : s.ch.rh == "strum" ? .45 : s.ch.rh == "stab" ? .65 : s.ch.rh == "arp" ? .88 : .5; break;
+    case Follow: x = s.ma.dens >= 0 ? s.ma.dens / 100.0 : s.ma.make == "pad" ? .15 : s.ma.make == "keys" ? .28 : s.ma.make == "stab" ? .65 : .5; break;
+    default: break;
+  }
+  return std::clamp(x, 0.0, 1.0);
+}
+
+void setBusy(State& s, double x) {
+  x = std::clamp(x, 0.0, 1.0);
+  switch (kindOf(s)) {
+    case Drums:
+      for (int i : movers(s)) {
+        Eu& e = s.kit[(size_t)i];
+        e.hits = std::clamp((int)std::lround(usual(s, i) * (.35 + x * 1.3)), 1, e.steps);
+      }
+      break;
+    case Bass: setHits(s.eu, 1 + (int)std::lround(x * bassRoom(s.eu))); break;
+    case Tune: s.me.dens = (int)std::lround(10 + x * 90); break;
+    case Harmony: s.ch.rh = x < .35 ? (s.ch.rh == "push" ? "push" : "whole") : x < .55 ? "strum" : x < .75 ? "stab" : "arp"; break;
+    case Follow: s.ma.dens = (int)std::lround(x * 100); break;
+    default: break;
+  }
+}
+
+double loose(const State& s) {
+  switch (kindOf(s)) {
+    case Drums: return s.kit[1].hum / 100.0;
+    case Bass: return s.eu.hum / 100.0;
+    case Tune: return s.me.hum / 100.0;
+    case Harmony: return s.ch.hum / 100.0;
+    case Follow: return s.ma.hum / 100.0;
+    default: return 0;
+  }
+}
+
+void setLoose(State& s, double y) {
+  const int h = (int)std::lround(std::clamp(y, 0.0, 1.0) * 100);
+  switch (kindOf(s)) {
+    case Drums: for (int i = 0; i < 5; ++i) s.kit[(size_t)i].hum = i ? h : (int)std::lround(h * .4); break;  // the kick stays closer to the grid
+    case Bass: s.eu.hum = h; break;
+    case Tune: s.me.hum = h; break;
+    case Harmony: s.ch.hum = h; break;
+    case Follow: s.ma.hum = h; break;
+    default: break;
+  }
 }
 
 std::vector<LaneChord> laneWith(const std::vector<LaneChord>& lane, double a, double b, const std::vector<LaneChord>& put) {
@@ -524,9 +690,9 @@ std::vector<LaneChord> laneFor(const State& s, const Target& t, const Heard* h) 
 }
 
 std::vector<GNote> make(const State& s, const Target& t, const Heard* h) {
-  if (s.tab == Melody) return melody(s, t, s.me);
-  if (s.tab == Chords) return chordNotes(s, t, s.ch, chordsOf(s, t));
-  if (s.tab == Match) return h ? matched(s, t, *h) : std::vector<GNote>();
+  if (s.tab == Melody) return loosen(melody(s, t, s.me), t, s.me.hum, s.me.seed);
+  if (s.tab == Chords) return loosen(chordNotes(s, t, s.ch, chordsOf(s, t)), t, s.ch.hum, 5);
+  if (s.tab == Match) return h ? loosen(matched(s, t, *h), t, s.ma.hum, s.ma.seed) : std::vector<GNote>();
   if (!s.isKit()) return tidy(hits(s, t, s.eu, s.isBass() || s.eu.fol, Rand(s.eu.seed)));
   std::vector<GNote> out;
   for (auto& L : s.kit) {
@@ -696,7 +862,7 @@ std::string keyText(const Found& f) {
 // ---------------------------------------------------------------- the Change tab
 const std::vector<ChangeKind>& changes() {
   static const std::vector<ChangeKind> C = {{"rev", "Reverse", "Play notes backwards in time"}, {"dbl", "Double time", "Twice as fast"}, {"half", "Half time", "Half as fast"},
-      {"left", "◀ Shift", "One snap step earlier, around clip"}, {"right", "Shift ▶", "One snap step later, around clip"},
+      {"left", "Earlier", "One snap step earlier, around clip"}, {"right", "Later", "One snap step later, around clip"},
       {"swing", "Swing", "Delay every second sixteenth by the amount beside it"}, {"thin", "Thin out", "Remove every second note"}, {"inv", "Invert", "Mirror pitches around their middle"},
       {"legato", "Legato", "Each note lasts until next one"}, {"stac", "Staccato", "Shorter notes"}, {"hum", "Humanize", "Small random shifts in timing and loudness"},
       {"ramp", "Velocity ramp", "From soft to loud"}, {"fit", "Fit to scale", "Move every note to the nearest one of the key"}, {"up", "Octave up", "Twelve semitones higher"}, {"down", "Octave down", "Twelve semitones lower"}};
@@ -763,6 +929,7 @@ Json ofEu(const Eu& e) {
   Json j;
   j.set("steps", e.steps).set("hits", e.hits).set("rot", e.rot).set("res", e.res).set("len", e.len).set("vel", e.vel).set("prob", e.prob).set("rat", e.rat)
       .set("tie", e.tie).set("swing", e.swing).set("hum", e.hum).set("acc", e.acc).set("seed", (double)e.seed).set("fol", e.fol).set("bmove", e.bmove).set("on", e.on).set("pitch", e.pitch);
+  if (e.hand) j.set("own", (double)e.own);
   return j;
 }
 bool flag(const Json& j, const char* k, bool d) { const Json* x = j.find(k); return x ? x->boolean(d) : d; }
@@ -776,6 +943,8 @@ Eu toEu(const Json* p, Eu e) {
   e.prob = whole(j, "prob", e.prob, 0, 100); e.rat = whole(j, "rat", e.rat, 0, 100); e.tie = flag(j, "tie", e.tie); e.swing = whole(j, "swing", e.swing, 50, 75);
   e.hum = whole(j, "hum", e.hum, 0, 100); e.acc = whole(j, "acc", e.acc, 0, 100); e.seed = seedOf(j, e.seed); e.fol = flag(j, "fol", e.fol);
   e.bmove = j.get("bmove", e.bmove); e.on = flag(j, "on", e.on); e.pitch = whole(j, "pitch", e.pitch, 0, 127);
+  e.hand = j.find("own") != nullptr;
+  if (e.hand) e.own = (uint32_t)std::clamp(j.getNum("own", 0), 0.0, 4294967295.0);
   return e;
 }
 }  // namespace
@@ -785,9 +954,9 @@ Json toJson(const State& s) {
   for (auto& e : s.kit) k.push(ofEu(e));
   Json m, c, a, j;
   m.set("seed", (double)s.me.seed).set("root", s.me.key.root).set("scale", s.me.key.scale).set("lo", s.me.lo).set("hi", s.me.hi).set("dens", s.me.dens).set("leap", s.me.leap)
-      .set("swing", s.me.swing).set("res", s.me.res).set("len", s.me.len).set("form", s.me.form).set("role", s.me.role).set("fol", s.me.fol);
-  c.set("prog", s.ch.prog).set("bars", s.ch.bars).set("ext", s.ch.ext).set("voi", s.ch.voi).set("rh", s.ch.rh).set("oct", s.ch.oct).set("len", s.ch.len).set("song", s.ch.song);
-  a.set("bars", s.ma.bars).set("q7", s.ma.q7).set("song", s.ma.song).set("make", s.ma.make).set("seed", (double)s.ma.seed);
+      .set("swing", s.me.swing).set("res", s.me.res).set("len", s.me.len).set("form", s.me.form).set("role", s.me.role).set("fol", s.me.fol).set("hum", s.me.hum);
+  c.set("prog", s.ch.prog).set("bars", s.ch.bars).set("ext", s.ch.ext).set("voi", s.ch.voi).set("rh", s.ch.rh).set("oct", s.ch.oct).set("len", s.ch.len).set("song", s.ch.song).set("hum", s.ch.hum);
+  a.set("bars", s.ma.bars).set("q7", s.ma.q7).set("song", s.ma.song).set("make", s.ma.make).set("seed", (double)s.ma.seed).set("dens", s.ma.dens).set("hum", s.ma.hum);
   j.set("tab", (int)s.tab).set("genre", s.genre).set("role", s.role).set("layer", s.layer).set("add", s.add).set("eu", ofEu(s.eu)).set("kit", k).set("me", m).set("ch", c).set("ma", a);
   return j;
 }
@@ -806,16 +975,17 @@ State fromJson(const Json& j, const State& base) {
     m.seed = seedOf(*p, m.seed); m.key.root = whole(*p, "root", m.key.root, 0, 11); m.key.scale = whole(*p, "scale", m.key.scale, 1, (int)pr::scales().size() - 1);
     m.lo = whole(*p, "lo", m.lo, 0, 127); m.hi = whole(*p, "hi", m.hi, m.lo, 127); m.dens = whole(*p, "dens", m.dens, 0, 100); m.leap = whole(*p, "leap", m.leap, 1, 12);
     m.swing = whole(*p, "swing", m.swing, 50, 75); m.res = std::clamp(p->getNum("res", m.res), .125, 1.0); m.len = std::clamp(p->getNum("len", m.len), .05, 128.0);
-    m.form = p->get("form", m.form); m.role = p->get("role", m.role); m.fol = flag(*p, "fol", m.fol);
+    m.form = p->get("form", m.form); m.role = p->get("role", m.role); m.fol = flag(*p, "fol", m.fol); m.hum = whole(*p, "hum", 0, 0, 100);
   }
   if (const Json* p = j.find("ch")) {
     Ch& c = s.ch;
     c.prog = p->get("prog", c.prog); c.bars = std::clamp(p->getNum("bars", c.bars), .5, 2.0); c.ext = p->get("ext", c.ext); c.voi = p->get("voi", c.voi); c.rh = p->get("rh", c.rh);
-    c.oct = whole(*p, "oct", c.oct, 24, 96); c.len = std::clamp(p->getNum("len", c.len), .05, 64.0); c.song = flag(*p, "song", c.song);
+    c.oct = whole(*p, "oct", c.oct, 24, 96); c.len = std::clamp(p->getNum("len", c.len), .05, 64.0); c.song = flag(*p, "song", c.song); c.hum = whole(*p, "hum", 0, 0, 100);
   }
   if (const Json* p = j.find("ma")) {
     Ma& m = s.ma;
     m.bars = std::clamp(p->getNum("bars", m.bars), .5, 2.0); m.q7 = flag(*p, "q7", m.q7); m.song = flag(*p, "song", m.song); m.make = p->get("make", m.make); m.seed = seedOf(*p, m.seed);
+    m.dens = whole(*p, "dens", -1, -1, 100); m.hum = whole(*p, "hum", 0, 0, 100);
   }
   return s;
 }

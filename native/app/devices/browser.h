@@ -4,8 +4,9 @@
 // user marked: Favourites, and one for each of the eight colour tags (tags.h). Those hold devices, presets and samples together,
 // as does the first tab, All.
 // Instruments and Effects: a search field and an overview of every device: columns of groups, each device a small picture
-// with its name (Ilja 22 Dec: everything in view, smaller pictures). Click selects and shows what it is; double-click or
-// Add puts it on the selected track at once, also while playing (live add). Every tab has the same five views (browse_look.h:
+// with its name (Ilja 22 Dec: everything in view, smaller pictures). One click puts it on the selected track at once, also
+// while playing, the next click puts another in its place; a double-click, Enter or Add keeps it and closes the Browser (Ilja,
+// 26 Dec 2026). Every tab has the same five views (browse_look.h:
 // Overview, List, Columns, Pictures, Gallery) and a preview, in the order the user picks, with or without groups. The window pill at the top right closes it or makes it a window of its own.
 // setAsk(true) = "+ Instrument" asks for the new track's instrument first.
 #pragma once
@@ -35,6 +36,7 @@ class DeviceCard : public ui::View {
   bool fav = false;
   unsigned tags = 0;  // its colours (tags.h)
   std::function<void(DeviceCard*, int clicks)> onClick;
+  std::function<void()> onLet;  // as in BrowseList
   std::function<void(DeviceCard*, int phase, SkPoint win)> onDrag;  // held and moved: 1 it moves, 2 let go
   std::function<void(DeviceCard*)> onStar;  // the star at its right end: a favourite or not
   std::function<void(DeviceCard*, SkPoint at)> onDot, onMenu;  // the dots beside it: its tags; a right-click (window points)
@@ -174,6 +176,8 @@ class BrowserDrawer : public ui::View {
   // user's tabs their star and dots; always the plain list, without a preview (the other places keep the view the user picked)
   void setSlim(bool on);
   bool slim() const { return fSlim; }
+  void setSlimWidth(float w);                      // how wide that panel is: as it grows, Instruments and Effects get their names, then every tab
+  static constexpr float kSlimPad = 6;             // left and right of it
   std::function<void(bool wide)> onWide;           // the arrows: the wide drawer over the devices, or the panel
   std::function<bool()> canSide;                   // there is such a panel here
   void onSlim(Tab t, std::function<void(bool)> f) { f(fSlim); fSlimPages[t] = std::move(f); }  // a page of the app's arranges itself too
@@ -195,11 +199,14 @@ class BrowserDrawer : public ui::View {
   Only only() const { return fOnly; }
   const DeviceDef* selection() const { return fSel; }
   std::vector<DeviceCard*> visibleCards() const;  // none in the tabs that are lists
-  std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
+  std::function<void(const DeviceDef&)> onAdd;   // it is chosen: on the selected track, the Browser closes
+  // one click or an arrow key: tried on the selected track, the Browser stays; and "Add to the selected track" in the menu
+  std::function<void(const DeviceDef&, const std::string& preset)> onTry, onAlso;
+  void setBefore(const std::string& mark);  // "inst:saw": what stood there before anything was tried, its card says so; "" = nothing
   std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures; -1 = the tracks keep room: Files, Splice, Stash)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<float(bool take)> onMapRoom;       // what the Map's place would add; take = the Map steps aside until the browser closes
-  std::function<void()> onClose;
+  std::function<void()> onClose, onEscape;         // Escape: closes too, and takes back what was only tried
   std::function<void()> onScan;                    // looks for plug-ins (nothing found yet)
   std::function<std::string()> scanText;           // what the running look is at; empty = none runs
   void scanMoved();
@@ -228,6 +235,11 @@ class BrowserDrawer : public ui::View {
   std::vector<ColNode> columnNodes(const std::vector<const ColNode*>& path);
   PreviewInfo previewOf(const BrowseItem* it) const;
   void drag(const DeviceDef& d, const std::string& preset, int phase, SkPoint win);
+  void tryIt(const DeviceDef& d, const std::string& preset, bool pressed);
+  void letGo() { if (auto f = std::exchange(fTry, nullptr)) f(); }
+  std::function<void()> fTry;  // waits until the button is let go: the press may become a drag
+  std::string fBefore;
+  bool wasThere(const DeviceDef& d) const;
   bool fHeld = false;  // while something is dragged out of it the cards stay
   void later() { fRebuild = true; wakeAt(now()); }  // after this click: what was clicked is about to go
   void rebuildList();
@@ -322,6 +334,7 @@ class BrowserDrawer : public ui::View {
   bool fTwoRows = false;                 // the tags in a row of their own: with their names they don't fit beside the other tabs
   void placeTags();
   bool fSlim = false;
+  float fSlimW = 0;
   BrowseLook fWide;                      // while slim: the look of the other places
   View *fSideBtns = nullptr, *fFoot = nullptr, *fGap = nullptr, *fToolGap = nullptr, *fBSide = nullptr;
   ui::FaceButton *fBWide = nullptr, *fBGear = nullptr, *fBShut = nullptr;
