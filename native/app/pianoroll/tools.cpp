@@ -225,6 +225,8 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     std::vector<MenuItem> k;
     for (auto [l, d] : std::vector<std::pair<const char*, double>>{{"Slide up a semitone", 1}, {"Slide up a whole tone", 2}, {"Slide down a semitone", -1}, {"Slide down a whole tone", -2}})
       k.push_back(act(l, [this, d = d] { setSlide(selected(), d); commit("Note slide"); }));
+    for (auto [l, a, z] : std::vector<std::tuple<const char*, double, double>>{{"Pad slide that rises", .5, 1}, {"Pad slide that falls", .5, 0}, {"Pad slide back to the middle", .5, .5}})
+      k.push_back(act(l, [this, a = a, z = z] { for (int i : selected()) pr::setPad(notes[(size_t)i], {{0, a}, {1, z}}); commit("Pad slide"); }));
     k.push_back(act("Clear slide and pressure", [this] { clearExpr(selected()); commit("Clear slide and pressure"); }));
     k.push_back(act("Join the notes with slides", [this] { if (!joinSel() && window()) window()->notify("Select notes of different pitches, one after the other.", 0); }, "", ns < 2));
     k.push_back(head("Double-click a note to add a point to its slide"));

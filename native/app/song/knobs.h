@@ -51,7 +51,7 @@ struct Knob {
 fm::Value knobTracks(const fm::Value& song, const std::string& pid);
 Knob findKnob(const fm::Value& tracks, const std::string& pid);  // kind None: no such knob (a removed device)
 std::string pressureKnob(const fm::Value& tracks, int track);    // the instrument's knob a pad's pressure moves by itself; empty: none
-std::vector<Knob> knobsOf(const fm::Value& tracks, int track);   // volume, pan, sends, instrument, effects in chain order, modulators
+std::vector<Knob> knobsOf(const fm::Value& tracks, int track, bool mainFirst = false);   // volume, pan, sends, instrument, effects in chain order, modulators (mainFirst: a device begins with its two main dials, as controllers show it)
 bool playsAsKit(const std::string& preset, const std::string& name);  // an instrument with 16 pads: a kit of Fortuan's, or a plug-in named like one
 std::string splitLabel(const std::string& pid);  // the name of a lane whose split pan is switched off (else the id itself)
 std::string pidTrack(const std::string& pid);                    // the track's id in a knob id

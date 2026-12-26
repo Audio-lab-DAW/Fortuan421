@@ -22,7 +22,7 @@ bool Song::setTrackDevices(int track, const char* key, fm::Value v, bool live) {
     t.set({fm::Seg::key(fm::key("mfx"))}, std::move(v));
     return done(t, live);
   }
-  const char* label = k == "inst" ? "Change instrument" : k == "mods" ? "Change modulators" : k == "macro" ? "Macro" : "Change effects";
+  const char* label = k == "inst" ? "Change instrument" : k == "mods" ? "Change modulators" : k == "macro" ? "Macro" : k == "slide" ? "Slide on the pads" : "Change effects";
   fm::Tx t = tx(label, live);
   const fm::Path at{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track)};
   if (v.isNull()) t.erase(at, fm::key(key));  // (the macro device removed)

@@ -189,6 +189,10 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.89 (25 Dec): the slide on the pads: "mpe" takes "t":"slide" ("v" 0..1, .5 = the middle), a note's "nex" has "pt", and the node's
+//   "slide" {k, a, lo, hi, log} says which dial of the instrument it moves (BusNode::Slide in mix/bus_graph.h). An instrument's "gkey":1
+//   lets its Glide land only on notes of the song's key (inst::KeyGlide). Without them every sound is the same to the bit.
+//   Check tools/native-lab/np_padslide_check.py.
 // alengine 1.88 (25 Dec): a device at rest keeps no copy of its input (core/graph.h, core/device.h); the same sound to the bit.
 // alengine 1.87 (25 Dec): buffer sizes from 32 to 8192 samples; status says what the card takes (thal::Position has "block"). Gain, Mix, cuts
 //   and Mid/Side/Left/Right at the corner of every device (core/graph.h, parts/levels.inc).

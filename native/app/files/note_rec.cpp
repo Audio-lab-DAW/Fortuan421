@@ -52,12 +52,12 @@ void NoteRec::noteOff(const std::string& track, int p, double beat, int pass) {
     }
 }
 
-void NoteRec::expr(const std::string& track, int p, bool bend, double v, double beat, int pass) {
+void NoteRec::expr(const std::string& track, int p, char kind, double v, double beat, int pass) {
   if (!std::isfinite(beat)) return;
   for (auto it = fNotes.rbegin(); it != fNotes.rend(); ++it) {
     if (!it->open || it->p != p || it->track != track) continue;
     if (fLoop && pass > it->pass) return;  // held over the loop's end: the note ends there
-    auto& L = bend ? it->bend : it->press;
+    auto& L = kind == 'b' ? it->bend : kind == 's' ? it->slide : it->press;
     beat = std::max(beat, it->s);
     if (!L.empty() && beat - L.back().first < 0.01) L.back().second = (float)v;  // finer than anyone hears or sees
     else L.emplace_back(beat, (float)v);
@@ -65,7 +65,7 @@ void NoteRec::expr(const std::string& track, int p, bool bend, double v, double 
   }
 }
 
-// What a finger did over its note as the note's own slide and pressure (nex: ps semitones, pp 0..1, each [part of the note,
+// What a finger did over its note as the note's own slide and pressure (nex: ps semitones, pp 0..1, pt its place on the pad 0..1, each [part of the note,
 // value]), with only the points that matter: a straight stretch keeps its two ends (Douglas-Peucker).
 static fm::Value exprOf(const RecNote& r) {
   auto list = [&](const std::vector<std::pair<double, float>>& in, float tolerance, double still) {
@@ -105,6 +105,7 @@ static fm::Value exprOf(const RecNote& r) {
   bool any = false;
   if (std::any_of(r.bend.begin(), r.bend.end(), [](auto& q) { return std::fabs(q.second) > 0.02f; })) { x = fm::objWith(x, fm::key("ps"), list(r.bend, 0.03f, 0)); any = true; }
   if (!r.press.empty()) { x = fm::objWith(x, fm::key("pp"), list(r.press, 0.02f, -1)); any = true; }
+  if (std::any_of(r.slide.begin(), r.slide.end(), [](auto& q) { return std::fabs(q.second - .5f) > 0.01f; })) { x = fm::objWith(x, fm::key("pt"), list(r.slide, 0.015f, -1)); any = true; }
   return any ? fm::objWith(fm::emptyObj(), fm::key("nex"), x) : fm::Value();
 }
 

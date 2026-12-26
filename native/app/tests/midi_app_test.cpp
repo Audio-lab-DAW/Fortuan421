@@ -151,7 +151,7 @@ int midiAppChecks(const std::string& out) {
   frames(10);
   check(voices() == 8, "MPE Input on: the selected instrument track has a voice for each finger, no other track");
   std::vector<std::string> heard;
-  A->onPlayedExpr = [&](const std::string& t, int p, bool bend, float v, double) { heard.push_back(t + (bend ? " bend " : " press ") + std::to_string(p) + " " + std::to_string((int)std::lround(v * 100))); };
+  A->onPlayedExpr = [&](const std::string& t, int p, char kind, float v, double) { heard.push_back(t + (kind == 'b' ? " bend " : kind == 's' ? " slide " : " press ") + std::to_string(p) + " " + std::to_string((int)std::lround(v * 100))); };
   m.inject("in:roli", {0x91, 60, 100});
   m.inject("in:roli", {0xE1, 0, 80});
   m.inject("in:roli", {0xD1, 127});
@@ -167,8 +167,8 @@ int midiAppChecks(const std::string& out) {
     files::NoteRec N;
     N.begin(100, false, 0, 0);
     N.noteOn(id, 64, 0.8, 100, 0);
-    for (int i = 0; i <= 100; ++i) N.expr(id, 64, true, i / 100.0 * 2, 101 + i / 100.0, 0);  // from the second beat: two semitones up in a straight line
-    for (int i = 0; i <= 100; ++i) N.expr(id, 64, false, 0.5, 100 + i / 50.0, 0);
+    for (int i = 0; i <= 100; ++i) N.expr(id, 64, 'b', i / 100.0 * 2, 101 + i / 100.0, 0);  // from the second beat: two semitones up in a straight line
+    for (int i = 0; i <= 100; ++i) N.expr(id, 64, 'p', 0.5, 100 + i / 50.0, 0);
     N.noteOn(id, 67, 0.8, 100, 0);
     N.noteOff(id, 67, 104, 0);
     N.noteOff(id, 64, 104, 0);

@@ -87,6 +87,22 @@ inline void glideOps(const std::function<void(bool, const std::string&)>& check)
   check(v.size() == 1 && near2(pitch(v[0], 0.9), 60) && near2(pitch(v[0], 1.4), 60) && std::fabs(pitch(v[0], 1.9999) - 63) < 0.01, "Glue keeps the glide of its second half");
   pr::noteFx(v, sel, pr::Fx::Chop, 0.5);
   check(v.size() == 4 && std::fabs(pitch(v[3], 1.9999) - 63) < 0.01 && !pr::hasGlide(v[0]), "Chop leaves the glide in its last piece");
+  // the slide on the pad is cut, joined and turned with its note
+  auto pad = [](const pr::Note& x, double beat) { return pr::padAt(pr::padOf(x), (beat - x.s) / x.l); };
+  pr::Note d = mk(0, 2, 60);
+  pr::setPad(d, {{0, 0}, {1, 1}});
+  pr::Note d1 = d;
+  const pr::Note d2 = pr::splitNote(d1, 0.5);
+  check(near2(pad(d1, 0.4999), 0.24995) && near2(pad(d2, 0.5), 0.25) && near2(pad(d2, 1.9999), 0.99995), "a cut note keeps its pad slide on both sides");
+  pr::Note e = mk(0, 1, 60);
+  check(pr::joinNotes(e, [&] { pr::Note q = mk(1, 1, 64); pr::setPad(q, {{0, 1}, {1, 0}}); return q; }(), 0.25) && near2(pad(e, 0.5), 0.5) && near2(pad(e, 1.5), 0.5) && near2(pad(e, 1.01), 0.99),
+        "joined: the first half stands in the middle, the second slides as it did");
+  v = {d};
+  sel = {1};
+  pr::noteFx(v, sel, pr::Fx::Reverse, 0.25);
+  check(near2(pad(v[0], 0.0001), 0.99995) && near2(pad(v[0], 1.9999), 0.00005), "Reverse turns the pad slide around");
+  pr::setPad(d, {{0, .5}, {1, .5}});
+  check(pr::padOf(d).empty() && !d.raw.get("nex").isObj(), "a finger that never leaves the middle writes nothing");
 }
 
 template <class T>

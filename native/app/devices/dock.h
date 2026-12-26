@@ -27,6 +27,7 @@ namespace fn::dev {
 class BrowserWindow;
 class BrowserSide;
 class QuickAdd;
+class DiceWindow;
 class SketchPicker;
 class DevicesDock : public ui::View {
  public:
@@ -309,6 +310,8 @@ class DevicesDock : public ui::View {
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
   std::vector<ui::MenuItem> areaMenu();
+  void openDice();  // the shown instrument's dice (dice_window.h)
+  void setPadSlide(const fm::Value& v);  // the instrument's dial that a finger moves on its pad (song/pad_slide.h)
   void knobSpots(std::vector<KnobSpot>& out) const override;
   uint64_t paramsSent = 0, writes = 0;
 
@@ -345,6 +348,8 @@ class DevicesDock : public ui::View {
   void differenceLooks();
   struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
   std::vector<Duck> fDucks;
+  DiceWindow* fDice = nullptr;
+  void syncDice();
   void syncDucks();
   void swapDuck(const std::string& id);
   std::pair<std::string, SkColor> trackLook(const std::string& tid) const;

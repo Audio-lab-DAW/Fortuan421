@@ -38,7 +38,7 @@ using al::dsp::V2; using al::dsp::v2;
 
 enum K { CHAOS, PLACE, HEAT, SEAM, VIEW, WIDTH, UNI, DET, SPREAD, DRIVE, CUT, RES, KEY, FENV, FDEC, PENV, FLYR, FLYA, ATT, DEC, SUS, REL, SUB, GLIDE, SPACE, VSENS, TUNE, FINE, GAIN, kN };
 struct Glide { double v = 0, t = 0; void go(double c) { v = t + (v - t) * c; if (std::fabs(v - t) < 1e-9) v = t; } };
-struct Now { double v[kN]; int path = 0, turns = 1, ft = 0, subo = 1; double pmSt = 0, sr = 48000, bpm = 120; };
+struct Now { double v[kN]; int path = 0, turns = 1, ft = 0, subo = 1; double pmSt = 0, sr = 48000, bpm = 120; const KeyGlide* kg = nullptr; };
 
 template <class F> inline void byPath(int p, F&& f) {
     if (p == 0) f(std::integral_constant<int, 0>()); else if (p == 1) f(std::integral_constant<int, 1>()); else f(std::integral_constant<int, 2>());
@@ -47,7 +47,7 @@ inline float smooth5(float u) { return u <= 0.f ? 0.f : u >= 1.f ? 1.f : u * u *
 
 struct Voice {
     bool on = false, rel = false, kill = false; int key = 60; double vel = .8; unsigned long born = 0;
-    double t = 0, L = 0, killG = 1, note = 60, noteT = 60;
+    KeyPath kp{}; double t = 0, L = 0, killG = 1, note = 60, noteT = 60;
     int os = 2, path = 0, turns = 1, want = 1, lanes = 1; bool fresh = true, change = false; double chG = 1;
     // the flights: A flies now, B is the one before, which goes on until the seam is over
     alignas(16) float A[4][LN] = {}, B[4][LN] = {};
@@ -186,7 +186,8 @@ struct Voice {
 
     void tick(const Now& N) {
         pos = 0; const double dt = CT / N.sr; const int n = CT * os;
-        note += (noteT - note) * (1 - std::exp(-dt * 5 / std::max(.0005, N.v[GLIDE]))); if (std::fabs(noteT - note) < 1e-4) note = noteT;
+        if (N.kg) N.kg->go(kp, note, noteT, 1 - std::exp(-dt * 5 / std::max(.0005, N.v[GLIDE])));
+        else note += (noteT - note) * (1 - std::exp(-dt * 5 / std::max(.0005, N.v[GLIDE]))); if (std::fabs(noteT - note) < 1e-4) note = noteT;
         // another path or number of turns while a note sounds: the flights start anew at a quiet moment, 5 ms down and 5 ms up
         if (N.path != path || N.turns != want) change = true;
         if (change && chG <= 0) { flights(N); change = false; }
@@ -351,7 +352,7 @@ private:
     void fill() {
         for (int i = 0; i < kN; i++) now_.v[i] = g_[i].v;
         now_.v[UNI] = g_[UNI].t; if (flyB_ > 0) now_.v[FLYR] = bpm_ / 60 / flyB_;
-        now_.path = path_; now_.turns = turns_; now_.ft = ft_; now_.subo = subo_; now_.pmSt = pmSt_; now_.sr = sr_; now_.bpm = bpm_;
+        now_.kg = keyGlide(); now_.path = path_; now_.turns = turns_; now_.ft = ft_; now_.subo = subo_; now_.pmSt = pmSt_; now_.sr = sr_; now_.bpm = bpm_;
     }
     // for the picture, which flies the same path from there (chaos.h): the newest note's loudness, path, turns, heat, place and where its cycle began
     void tell(int m) {

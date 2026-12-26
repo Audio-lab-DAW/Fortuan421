@@ -882,7 +882,11 @@ private:
         }
         return track.empty() ? p : objWith(p, key("tn"), Value::str(track));
     }
-    Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
+    Value instOf(const Value& I) const {
+        const Value o = instOwn(I);
+        return truthy(I.get("gkey")) && !songNotesFx(I.get("preset").str()) ? songNotes(o) : o;   // its Glide lands on the song's notes (inst::KeyGlide)
+    }
+    Value instOwn(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());
         if (preset == "grid") return gridInst(I);
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);

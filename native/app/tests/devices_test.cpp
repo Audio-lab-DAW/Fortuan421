@@ -836,6 +836,8 @@ void sketchChecks(const std::string&) {
   check(sketchOf(M, M.size() - 1) != nullptr, "the Master has its own");
 }
 
+#include "sound_dials_checks.h"
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1189,6 +1191,12 @@ int main(int argc, char** argv) {
 
   instPresets();
   instSettings();
+  {
+    auto say = [](bool ok, const std::string& what) { check(ok, what); };
+    mainDialChecks(say);
+    diceChecks(say);
+    padSlideChecks(say);
+  }
   touchPictures(out);
   turnWaves(out);
 
@@ -3308,7 +3316,7 @@ int main(int argc, char** argv) {
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
     check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
-    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on the pads;Dice\xE2\x80\xA6;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
     rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;
@@ -3332,6 +3340,37 @@ int main(int argc, char** argv) {
     pick(dock->areaMenu(), "Add effect");
     check(dock->quickWindow() && !dock->quickWindow()->list()->at(0)->def->inst, "area menu: Add effect opens the small search for effects");
     if (dock->quickWindow()) dock->quickWindow()->close();
+    // ---- the dice, the slide on the pads and the glide in key, from the menus
+    {
+      const std::string was = fm::json::toText(tracks.at(0).get("inst"));
+      const int w = reloads;
+      dock->openDice();
+      r.settle();
+      std::function<View*(View*, const std::string&)> find = [&](View* v, const std::string& text) -> View* {
+        if (v->describe() == text && !v->hidden()) return v;
+        for (auto& k : v->children()) if (View* f = find(k.get(), text)) return f;
+        return nullptr;
+      };
+      View* top = r.win.topLayer();
+      check(top && top->describe() == "dice window" && find(top, "Roll"), "dice: their window opens");
+      r.settle(90);
+      r.png(out + "/dice.png");
+      if (View* roll = top ? find(top, "Roll") : nullptr) r.click(mid(roll));
+      check(reloads == w + 1 && fm::json::toText(tracks.at(0).get("inst")) != was && tracks.at(0).get("inst").get("buf").str() == "h1", "dice: one roll is one step for undo, the instrument's own sound stays (" + std::to_string(reloads - w) + ", " + was + " -> " + fm::json::toText(tracks.at(0).get("inst")) + ")");
+      const auto groups = diceGroups(*cat.inst("saw"));
+      for (auto& g : groups) if (View* b = top ? find(top, g.name) : nullptr) r.click(mid(b));
+      const int w2 = reloads;
+      if (View* roll = top ? find(top, "Roll") : nullptr) r.click(mid(roll));
+      check(!groups.empty() && reloads == w2, "dice: with every group locked there is nothing to roll");
+      r.png(out + "/dice-locked.png");
+      r.win.closeLayersAbove(nullptr);
+      r.settle();
+      auto slide = [&](const std::string& starts) { for (auto& m : dock->areaMenu()) if (m.label == "Slide on the pads") for (auto& k : m.kids) if (k.run && k.label.rfind(starts, 0) == 0) { auto f = k.run; f(); break; } r.settle(); };
+      slide("Resonance");
+      check(tracks.at(0).get("slide").get("k").str() == "res", "pad slide: another dial is chosen in the menu");
+      slide("Nothing");
+      check(tracks.at(0).get("slide").get("k").str() == "-", "pad slide: and switched off");
+    }
   }
 
   // ---- Utility, the Arpeggiator's steps, the sidechain picker

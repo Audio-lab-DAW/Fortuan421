@@ -54,6 +54,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"plugins", "Plug-ins", "Plug-ins", false},
           {"plugin", "Plug-in windows", "", false},
           {"device", "Device in its own window", "", false},
+          {"dice", "Dice", "Dice", false},
           {"samples", "Samples", "Samples", false},
           {"stems", "Split into stems", "Split into stems", false},
           {"voices", "AI voices", "AI voices", false},

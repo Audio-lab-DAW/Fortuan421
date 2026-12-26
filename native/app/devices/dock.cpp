@@ -2,6 +2,8 @@
 #include "core/ui/win_tab.h"
 #include "core/ui/flat.h"
 #include "devices/pic_controls.h"
+#include "devices/dice_window.h"
+#include "devices/main_dials.h"
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
 #include "devices/quick_add.h"
@@ -16,6 +18,7 @@
 
 #include "devices/track_pick.h"
 
+#include <random>
 #include <chrono>
 #include <sstream>
 
@@ -26,6 +29,7 @@
 #include "scene.h"
 #include "song/fx_groups.h"
 #include "song/knobs.h"
+#include "song/pad_slide.h"
 #include "song/song.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
@@ -765,7 +769,53 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu() {
   paste.disabled = clip.empty();
   paste.sub = clip.empty() ? "Copy a device first" : clip.size() == 1 ? fxTitle(clip[0]) : "";
   items.push_back(std::move(paste));
+  if (ui::MenuItem slide = song::padSlideItem(trackValue(), [this](const fm::Value& v) { setPadSlide(v); }); !slide.label.empty()) items.push_back(std::move(slide));
+  if (const DevicePanel* p = panelOf("inst"); p && !diceGroups(p->def()).empty()) {
+    ui::MenuItem m{"Dice\xE2\x80\xA6", [this] { openDice(); }};
+    m.tip = "Roll the dials of this instrument for a new sound, a close one or a strange one. What you like can be locked";
+    items.push_back(std::move(m));
+  }
   return items;
+}
+
+void DevicesDock::openDice() {
+  if (!window()) return;
+  if (fDice && window()->hasLayer(fDice)) { window()->raise(fDice); return; }
+  auto w = std::make_unique<DiceWindow>();
+  fDice = w.get();
+  fDice->winId = "Dice";
+  fDice->onClose = [this] {
+    DiceWindow* d = fDice;
+    fDice = nullptr;
+    if (d && window() && window()->hasLayer(d)) window()->closeLayer(d);
+  };
+  fDice->onRoll = [this](double howFar, const std::set<std::string>& locked) {
+    const DevicePanel* p = instPanel();
+    const fm::Value v = instNow();
+    if (!p || !v.isObj()) return;
+    std::random_device seed;
+    const std::string was = fm::json::toText(v);
+    fm::Value w = v;
+    for (int i = 0; i < 20 && fm::json::toText(w) == was; ++i) w = rollInst(p->def(), v, howFar, locked, seed());  // a small roll can miss every dial: then again
+    putInst(w, "");
+  };
+  const SkSize V = window()->size();
+  SkPoint at{std::max(8.f, V.width() * 0.5f - 160), std::max(60.f, V.height() * 0.5f - 200)};
+  if (auto it = window()->places.find(fDice->winId); it != window()->places.end()) at = it->second;
+  window()->openLayer(std::move(w), at, false, false);
+  syncDice();
+}
+
+void DevicesDock::syncDice() {
+  if (fDice && !(window() && window()->hasLayer(fDice))) fDice = nullptr;  // closed from elsewhere
+  if (!fDice) return;
+  const fm::Value v = cur() >= 0 ? trackValue().get("inst") : fm::Value();
+  fDice->setInstrument(v.isObj() ? Catalog::get().inst(std::string(v.get("preset").str())) : nullptr);
+}
+
+void DevicesDock::setPadSlide(const fm::Value& v) {
+  flush();
+  put("slide", v, true);
 }
 
 // ---- the user's own presets (own_presets.h)
@@ -894,6 +944,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   }
   syncFloats();
   syncDucks();
+  syncDice();
   syncMacros();
   syncDifference();
   if (shape() != fShape) { later(); return; }
@@ -1241,6 +1292,27 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
     if (!band) stop = [this, id = s.id, key] { if (DevicePanel* p = panelOf(id)) p->freeNote(key); };
     ui::MenuItem note = noteMenu(*q, band ? 0 : dp->noteHeld(key), [this, id = s.id, key](double beats) { if (DevicePanel* p = panelOf(id)) p->setNote(key, beats); }, stop);
     if (!note.label.empty()) items.push_back(std::move(note));
+  }
+  if (dp && s.id == "inst" && s.pad < 0 && key == glideDial(dp->def())) {
+    const bool on = deviceValue("inst").get("gkey").num() >= .5;
+    ui::MenuItem m{"Glide in steps of the key", [this, on] {
+      const fm::Value v = instNow();
+      if (v.isObj()) putDevice("inst", on ? fm::objWithout(v, fm::key("gkey")) : fm::objWith(v, fm::key("gkey"), fm::Value::num(1)), "");
+    }};
+    m.check = true;
+    m.checked = on;
+    m.tip = "On its way to the next note the glide lands only on notes of the song's key: a quick run instead of a slide";
+    items.push_back(std::move(m));
+  }
+  if (const auto slides = s.id == "inst" ? song::padSlideDials(trackValue()) : std::vector<const ParamDef*>();
+      std::any_of(slides.begin(), slides.end(), [&](const ParamDef* q) { return q->k == key; })) {
+    const song::PadSlide now = song::padSlide(trackValue());
+    const bool on = now.dial && now.dial->k == key;
+    ui::MenuItem m{"Slide on the pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
+    m.check = true;
+    m.checked = on;
+    m.tip = "A finger that slides up or down its pad (Push 3, Seaboard, LinnStrument) moves this dial, for its own note only";
+    items.push_back(std::move(m));
   }
   items.push_back({"Back to the default", [this, id = s.id, key, band] {
     DevicePanel* p = panelOf(id);

@@ -321,7 +321,7 @@ private:
         for (int i = 0; i < kV; i++) {
             Voice& v = v_[i]; if (!v.on) continue; any = 1;
             if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; }
-            v.inc = v.fNow * pm_ / R_;
+            const KeyGlide* kg = keyGlide(); v.inc = (kg ? kg->stepHz(v.fNow, v.fGo) : v.fNow) * pm_ / R_;
             // drift: the orbit's centre wanders to a new random place about twice a second
             if (drift_ > 0) { if (--v.dN <= 0) { v.dN = lroundJs(sr_ * .5 / kBlk); v.tx = rng_.white() * drift_; v.ty = rng_.white() * drift_; } v.dx += .05 * (v.tx - v.dx); v.dy += .05 * (v.ty - v.dy); }
             // Press: a held note keeps pushing the surface where its orbit is

@@ -14,6 +14,7 @@
 #include <cstdio>
 
 #include "devices/catalog.h"
+#include "devices/main_dials.h"
 #include "devices/plug_face.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -329,7 +330,7 @@ Value knobTracks(const Value& song, const std::string& pid) {
   return pidTrack(pid) == dev::kMasterId ? dev::tracksAndMaster(song) : song.get("tracks");
 }
 
-std::vector<Knob> knobsOf(const Value& T, int ti) {
+std::vector<Knob> knobsOf(const Value& T, int ti, bool mainFirst) {
   std::vector<Knob> o;
   if (ti < 0 || (size_t)ti >= T.size()) return o;
   Value t = T.at((size_t)ti);
@@ -346,6 +347,12 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     for (const char* key : {"sx", "sy", "sz"})
       if (Knob k = stageKnob(T, t, ti, id, key)) o.push_back(std::move(k));
   const dev::Catalog& cat = dev::Catalog::get();
+  auto dials = [&](const dev::DeviceDef& d) {
+    if (mainFirst) return dev::dialOrder(d);
+    std::vector<const dev::ParamDef*> r;
+    for (const dev::ParamDef& q : d.params) r.push_back(&q);
+    return r;
+  };
   auto plugKnobs = [&](const Value& d, bool inst, const std::string& fxId, int fx) {
     if (!dev::songPlug(d).isObj()) return false;
     if (const dev::DeviceDef* def = dev::defOf(d, inst)) {
@@ -356,9 +363,9 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   };
   if (t.get("inst").isObj() && !plugKnobs(t.get("inst"), true, "", -1))
     if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates()) {
-      for (const dev::ParamDef& q : d->params)
-        if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
-          o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+      for (const dev::ParamDef* q : dials(*d))
+        if (q->k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
+          o.push_back(deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")));
       for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")));
     }
   Value F = t.get("fx");
@@ -366,7 +373,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
     else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates()) {
       const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+      for (const dev::ParamDef* q : dials(*d)) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
       for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
     }
   const Value M = t.get("mods");
