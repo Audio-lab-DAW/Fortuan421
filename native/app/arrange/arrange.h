@@ -2144,7 +2144,8 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
-  void metersChanged(const std::vector<song::Meter>& old);
+  void metersChanged();
+  bool metersBehind = false;  // some row's level was not shown (the Mixer or the song overview covers it): it catches up
   void hoverChanged() override { fEdgeHover = 0; addHover(0, false); invalidate(); }
   bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;

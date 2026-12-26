@@ -1056,6 +1056,70 @@ int main(int argc, char** argv) {
     drop(in(A->timeline(), {500, A->rowTop((int)n) - A->view().y0 + 30}), 0);
     check(refs() == 2 && S->tracks.size() == n + 1 && S->tracks[n].clips.size() == clips + 1, "on an audio track: a clip there, as before");
   }
+  {  // the peak lines (Ilja, 26 Dec 2026: "2 white lines stuck on this track level, even though nothing is playing")
+    ArrangeScreen* A = app->arrangement();
+    A->view().y0 = 0;
+    A->viewChanged();
+    settle(0.5);
+    ArrHeaders* hd = A->headers();
+    check(hd->meterViews().size() > 1, "every track has a level");
+    MeterView* m = hd->meterViews()[0];
+    m->setLevel(0.6f, 0.62f);
+    settle(0.2);
+    m->setLevel(0, 0);  // the sound ends at once, and no more levels come
+    settle(0.5);
+    check(m->shownLevel(0) == 0 && m->peak(0) > 0.55f && m->peak(1) > 0.55f, "the peak lines stand for a moment");
+    settle(2.5);
+    check(m->peak(0) == 0 && m->peak(1) == 0, "then they come down by themselves, with no more sound");
+    m->setLevel(0.7f, 0.7f);
+    settle(0.1);
+    m->setLevel(0.3f, 0.3f);
+    settle(0.1);
+    m->setLevel(0.5f, 0.5f);  // while the lines stand a new level shows at once
+    settle(0.1);
+    check(std::fabs(m->shownLevel(0) - 0.5f) < 1e-3f && m->peak(0) > 0.65f, "a line that stands keeps no level waiting");
+    m->setLevel(0, 0);
+    settle(3);
+
+    // every line as thick as the other and both sides as wide, wherever they stand and at every size of the screen
+    for (float k : {1.f, 1.25f, 1.5f, 1.75f, 2.f, 3.f}) {
+      int bad = 0, thick = -1, wide = -1;
+      for (int i = 0; i < 40; ++i) {
+        m->setPeaksForTest(0.31f + 0.0137f * i, 0.52f + 0.0091f * i);
+        auto sf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(64, 1000));
+        SkCanvas* c = sf->getCanvas();
+        c->clear(SK_ColorBLACK);
+        c->scale(k, k);
+        c->translate(3 + 0.13f * i, 2 + 0.17f * i);
+        MeterPass pass;
+        pass.submit(m, c);
+        pass.flush(c, app->ui().theme());
+        SkBitmap b;
+        b.allocPixels(sf->imageInfo());
+        sf->readPixels(b, 0, 0);
+        std::vector<SkIRect> boxes;  // each run of lit rows in a column of its own
+        for (int y = 0; y < b.height(); ++y) {
+          int x0 = -1;
+          for (int x = 0; x <= b.width(); ++x) {
+            const bool lit = x < b.width() && b.getColor(x, y) != SK_ColorBLACK;
+            if (lit && x0 < 0) x0 = x;
+            if (!lit && x0 >= 0) {
+              bool grown = false;
+              for (SkIRect& q : boxes) if (q.left() == x0 && q.right() == x && q.bottom() == y) { q.fBottom = y + 1; grown = true; }
+              if (!grown) boxes.push_back(SkIRect::MakeLTRB(x0, y, x, y + 1));
+              x0 = -1;
+            }
+          }
+        }
+        if (boxes.size() != 2) { ++bad; continue; }
+        for (const SkIRect& q : boxes) {
+          if (thick < 0) { thick = q.height(); wide = q.width(); }
+          bad += q.height() != thick || q.width() != wide;
+        }
+      }
+      check(!bad, "peak lines at " + std::to_string(k).substr(0, 4) + "x: all " + std::to_string(thick) + " pixels thick, " + std::to_string(wide) + " wide");
+    }
+  }
   app.reset();
   std::printf(gFails ? "%d checks failed\n" : "all checks passed\n", gFails);
   return gFails ? 1 : 0;

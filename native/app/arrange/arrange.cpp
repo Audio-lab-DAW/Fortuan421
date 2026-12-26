@@ -181,6 +181,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
 
 void ArrangeScreen::toggleMixer() {
   fMixer->open(fMixer->hidden());
+  if (fHeaders->metersBehind) wake();  // the levels it covered
   fMixerBtn->setOn(!fMixer->hidden());
   static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
   if (onState) onState();
@@ -1665,7 +1666,6 @@ bool ArrangeScreen::tick(double now) {
     fLastMeterT = now;
     syncLiveTracks();
     std::vector<std::pair<std::string, song::Meter>> m;
-    std::vector<song::Meter> old = fMeters;
     bool changed = false;
     if (fEngine->meters(m)) {
       for (auto& e : fMeters) e = {};
@@ -1715,7 +1715,9 @@ bool ArrangeScreen::tick(double now) {
       viz.step(now);
     }
     if (redTail && !pl) fMixerTail = true;
-    if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
+    if (changed) ++stats.meterUpdates;
+    if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
+    else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   const bool hands = (!fPartTurns.empty() || !fKnobTurns.empty()) && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
@@ -2556,17 +2558,21 @@ SkRect ArrHeaders::meterRect(int t) const {
   return SkRect::MakeXYWH(bounds().width() - 17, y + 5, 12, std::max(0.f, h - 12));
 }
 
-void ArrHeaders::metersChanged(const std::vector<song::Meter>& old) {
+void ArrHeaders::metersChanged() {
   const auto& now = fS->fMeters;
   if (fMeters.size() != now.size()) placeMeters();
   auto k = [](float v) { float db = v > 1e-5f ? 20 * std::log10(v) : -90; return std::clamp((db + 54) / 54, 0.f, 1.f); };
   // task NPF: meters the open Mixer covers are not touched (they would only redraw the Mixer over them)
   const bool mixerUp = fS->fMixer && !fS->fMixer->hidden();
   const SkRect mr = mixerUp ? fS->fMixer->winRect() : SkRect::MakeEmpty();
+  metersBehind = false;
   for (size_t i = 0; i < now.size() && i < fMeters.size(); ++i) {
-    if (mixerUp && mr.contains(fMeters[i]->winRect())) continue;
-    song::Meter o = i < old.size() ? old[i] : song::Meter{};
-    if (std::fabs(o.l - now[i].l) > 1e-4f || std::fabs(o.r - now[i].r) > 1e-4f) fMeters[i]->setLevel(k(now[i].l), k(now[i].r));
+    // against what the meter was last given, not against the levels before: one that was left out here catches up later
+    // (else it would keep an old level for good once the sound has stopped)
+    const float l = k(now[i].l), r = k(now[i].r), a = fMeters[i]->given(0), b = fMeters[i]->given(1);
+    if (std::fabs(l - a) <= 1e-4f && std::fabs(r - b) <= 1e-4f && (l > 0 || a <= 0) && (r > 0 || b <= 0)) continue;
+    if (mixerUp && mr.contains(fMeters[i]->winRect())) { metersBehind = true; continue; }
+    fMeters[i]->setLevel(l, r);
   }
 }
 
