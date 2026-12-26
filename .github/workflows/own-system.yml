@@ -34,8 +34,10 @@ jobs:
           tail -8 build.txt
       - name: Start it
         run: |
-          python3 tools/own-system/test/start_test.py out/fortuan-system.img shots | tee check.txt
+          set -o pipefail   # a failed check must fail the run, also through tee
+          code=0; python3 tools/own-system/test/start_test.py out/fortuan-system.img shots | tee check.txt || code=$?
           { echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
