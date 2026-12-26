@@ -2123,6 +2123,7 @@ void ArrangeScreen::frameStateChanged() {
     static_cast<WebButton*>(fAutoMode)->setIcon(autoMode == AutoRec::Touch ? &kModeTouch : autoMode == AutoRec::Latch ? &kModeLatch : &kModeWrite);
   }
   if (fAutoSync) fAutoSync(false);
+  if (fHeaders) fHeaders->invalidate();  // an Auto input monitor lights and goes out with play and stop
   if (onState) onState();
 }
 

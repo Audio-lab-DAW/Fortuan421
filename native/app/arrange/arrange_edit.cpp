@@ -2308,7 +2308,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpVol: s.vol = volNow(t); break;
     case HpPan: s.pan = panNow(t); s.split = t.split; if (t.split) s.sides = sidesNow(t); s.held = fHeaders->fSplit.held(ti); break;
     case HpArm: s.na = bus; s.on = armed(t.id); break;
-    case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2; s.half = m == 1; break; }
+    case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2 || (m == 1 && monitorHears && monitorHears(ti)); s.half = m == 1; break; }
     case HpRead: s.on = t.read; break;
     case HpWrite: s.on = t.autoArm; break;
     case HpLanes: s.on = !t.lanes.empty(); s.arrow = fHeaders->laneArrow(ti); break;
@@ -2512,7 +2512,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     const int k = (int)i;
     if (t.mute) lit.lamp(buttonRect(k, 0), kMuteLit);
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
-    if (fS->monitorOf && fS->monitorOf(k) == 2) lit.lamp(buttonRect(k, 7), 0xfff0962f);
+    if (fS->monitorHears && fS->monitorHears(k)) lit.lamp(buttonRect(k, 7), 0xfff0962f);
     if (!t.group && !t.bus && fS->armed(t.id)) lit.lamp(buttonRect(k, 2), kArmLit);
     for (size_t l = 0; l < fS->lanesShown(k); ++l) {
       const song::Lane& L = t.lanes[l];

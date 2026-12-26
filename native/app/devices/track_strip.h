@@ -2,7 +2,7 @@
 // LY1 ST5 LV3 CM1 HD2 LT2 F1 F2 F4 F5 F6 F8 F12; docs/native-ui/devices.md "The channel panel").
 //   left    the level: two bars in the track's colour, the fader as a white line across them, its number, the orange bar
 //           that shows what the compressors take away
-//   right   M S record listen, the stereo picture (the Fan), input, Gain, two sends, one switch Dry | A | B
+//   right   M S record input, the stereo picture (the Fan), the input monitor Off | Auto | In, Gain, two sends, one switch Dry | A | B
 // One view draws it and takes the mouse. The parts that move with the sound are views of their own, so only they are drawn
 // again: the two bars and the orange bar are MeterViews (the window's one meter pass), the Fan steps on the window's beat.
 #pragma once
@@ -35,7 +35,7 @@ class TrackStrip : public ui::View {
   StereoFan* fan() const { return fFan; }
 
   // the parts (local rects; tests click them)
-  enum Part { None = -1, Name, Slim, Out, Fader, Readout, Mute, Solo, Rec, Listen, Pan, Width, BassMono, Input, Gain, AutoGain, Phase,
+  enum Part { None = -1, Name, Slim, Out, Fader, Readout, Mute, Solo, Rec, MonOff, MonAuto, MonIn, Pan, Width, BassMono, Input, Gain, AutoGain, Phase,
               Send0, Send1, Pre0, Pre1, NewSend, Dry, A, B, Even, Loud, CheckMono, CheckDim, CheckSwap, kParts };
 
   // out (the dock wires them to the app)
@@ -53,7 +53,7 @@ class TrackStrip : public ui::View {
   std::function<void(const std::string& ret, bool pre)> onSendPre;
   std::function<void(const std::string& ret)> onSendOff;
   std::function<void(SkPoint at)> onOut, onInput, onNewSend, onArmMenu, onListenMenu;  // their menus, window points
-  std::function<void()> onListen;
+  std::function<void(int mode)> onListen;                             // a tab of the input monitor: 0 off, 1 auto, 2 in
   std::function<void(bool)> onSlim;
   std::function<void(int which)> onCheck;                             // the Master's Mono, Dim, L/R: 0, 1, 2
   // a value's right-click menu: `own` are the entries of the value itself, the dock puts the lane and the modulators before them
@@ -65,6 +65,7 @@ class TrackStrip : public ui::View {
   std::function<bool()> even;                                         // "=" is lit
   std::function<bool()> armed;                                        // the record button is lit
   std::function<int()> listens;                                       // the input monitor: -1 none, 0 off, 1 auto, 2 in
+  std::function<bool()> hears;                                        // the input is heard right now: its tab is lit
   std::function<std::string()> input;                                 // "1", "1+2": what an audio track records
   std::function<bool(int which)> checkOn;
   std::function<int(const std::string& pid)> moves;                   // what moves a value: 0 nothing, 1 its lane, 2 a lane that is switched off, 3 a modulator
