@@ -647,7 +647,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return false;
   };
   fDevices->dropSounds = [soundDir](const std::string& f) { presetsounds::drop(soundDir, f); };
-  fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
+  fArr->onCommand = [this](const std::string& id) { fFrame->cmds.tap(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; fArr->snapChanged(); }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
@@ -887,7 +887,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
-  fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
+  fArr->runCmd = [this](const std::string& id) { fFrame->cmds.tap(id); };  // a second press closes what the first opened
+  fUi.onBy = [this] { fArr->frameStateChanged(); };
+  fFrame->cmds.about = [this] {
+    std::string s = std::to_string(fArr->selTrack);
+    for (const std::string& c : fArr->sel) s += " " + c;
+    return s;
+  };
   {
     frame::CommandDef d;
     d.id = "view.moveButtons"; d.title = "Customise transport bar"; d.group = "View"; d.keywords = "move the buttons transport bar top row rearrange drag gap shelf";
@@ -904,7 +910,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->cmdOn = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
-    return d && d->checked && d->checked();
+    return d && (d->checked ? d->checked() : fFrame->cmds.isOpen(id));
   };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
@@ -954,7 +960,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->mixer()->impact.read = [this](std::map<std::string, song::Engine::TrackLoad>& out) { return fArr->engine().trackLoads(out); };
   fArr->mixer()->impact.gaps = [this] { return fArr->engine().dropouts(); };
   fArr->mixer()->freeze = [this](int t, bool on) { on ? cmds::freezeAsk(*this, {t}) : cmds::unfreezeTracks(*this, {t}); };
-  fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
+  fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.tap(id); };  // task WLP4: the Master's Fit to headroom
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
   fArr->mixer()->modeItems = [this](int track, const std::string& fx) { return fDevices->modeItemsOn(track, fx); };
@@ -2239,23 +2245,23 @@ void AppCore::command(Command c, bool byKey) {
     if (const char* id = menuCommand(c)) {
       const frame::Registry& R = fFrame->cmds;
       const frame::CommandDef* d = byKey ? R.find(id) : nullptr;
-      if (!d || !R.keyMeans || !R.keyMeans(*d)) fFrame->cmds.run(id);
+      if (!d || !R.keyMeans || !R.keyMeans(*d)) fFrame->cmds.tap(id);
     }
     return;
   }
   switch (c) {
     case Command::OpenFile: fFrame->cmds.run("file.open"); break;
-    case Command::Settings: fFrame->cmds.run("app.settings"); break;
-    case Command::Palette: fFrame->cmds.run("app.palette"); break;
-    case Command::StartScreen: fFrame->cmds.run("file.start"); break;
-    case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
+    case Command::Settings: fFrame->cmds.tap("app.settings"); break;
+    case Command::Palette: fFrame->cmds.tap("app.palette"); break;
+    case Command::StartScreen: fFrame->cmds.tap("file.start"); break;
+    case Command::TimeMachine: fFrame->cmds.tap("project.timeMachine"); break;
     case Command::BringBack: fFrame->cmds.run("project.openAutosave"); break;
     case Command::SaveTemplate: fFrame->cmds.run("project.saveTemplate"); break;
-    case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::Performance: fFrame->cmds.tap("view.performance"); break;
     case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
     case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;
-    case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
-    case Command::About: fFrame->cmds.run("app.about"); break;
+    case Command::CheckUpdates: fFrame->cmds.tap("help.checkUpdates"); break;
+    case Command::About: fFrame->cmds.tap("app.about"); break;
     case Command::Cut: edit(Key::X); break;
     case Command::Copy: edit(Key::C); break;
     case Command::Paste: edit(Key::V); break;
@@ -2277,7 +2283,7 @@ void AppCore::command(Command c, bool byKey) {
       else fArr->save();
       break;
     case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
-    case Command::Export: fFrame->cmds.run("file.export"); break;
+    case Command::Export: fFrame->cmds.tap("file.export"); break;
     case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
     case Command::Duplicate:
       if (ease::keySetOn(*this) && ease::noteEditorHasKeys(*this)) fFrame->cmds.run("note.duplicate");

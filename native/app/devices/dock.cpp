@@ -258,7 +258,10 @@ DevicesDock::DevicesDock() {
     return presetStep && presetStep(phase);
   };
   fHost.floatDevice = [this](const std::string& id) { floatDevice(id); };
-  fHost.openDuck = [this](const std::string& id) { openDuck(trackId(), id); };
+  fHost.openDuck = [this](const std::string& id) {  // the device's Window button: a second press closes it
+    if (DuckWindow* w = duckWindow(id); w && window() && !window()->behindOver(w)) closeDuck(id);
+    else openDuck(trackId(), id);
+  };
   fHost.trackLook = [this](const std::string& tid) { return trackLook(tid.empty() ? trackId() : tid); };
   fHost.unfloat = [this](const std::string& id) { unfloat(trackId(), id); };
   fHost.raiseFloat = [this](const std::string& id) { raise(trackId(), id); };
