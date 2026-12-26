@@ -1,7 +1,7 @@
 v1.862 Pressing Shift while the pointer was over the edge of a clip could close the app. That is fixed.
 v1.862 The app has a new icon: the cartouche with its gold end line over faint hieroglyphs.
 v1.862 The Mixer button is live: its three sliders stand where your faders stand, and the Mixer flows out of the button and back into it.
-v1.862 In the Generate window you hear every change at once in the note editor. Apply keeps it; closing without Apply puts the clip back.
+v1.862 The Generate window is new. It sits under the notes, you hear every change at once, and it has drum steps you can click, a pad for busy and loose, takes you can go back to, and Before / After. Apply keeps it; closing without Apply puts the clip back.
 v1.862 The input monitor of a track is three tabs, Off, Auto and In, and lights up whenever you are hearing the input.
 v1.862 Right-click an empty place on the transport bar to customise it.
 v1.862 The Browser's tabs have new pictures, with Splice's own logo, and as you make the Browser wider the tabs get their names: Instruments and Effects first, then all of them.
@@ -19,6 +19,8 @@ v1.862 + Add track stands in a faint box and opens into Audio and Instrument a l
 v1.862 The theme sliders are easier to read, with calmer bars and a clearer handle.
 v1.862 Left and Right play the first preset of the next group at once, and the preset list has a real gear.
 v1.862 The Analyser's name, gear and X are no longer cut in half, and the playhead no longer runs over "Add note effect".
+v1.862 The level of a track shows its last peak with one small arrow, a red mark stays if it went over 0 dB until you click it or press Play, and the peak shows as a number under the pointer.
+v1.862 Draw and Reset of the Fractal, the Kick designer and Sigil are small buttons on the picture itself, right where you draw.
 v1.861 The Mixer is calmer: a column with an arrow as fader, the pan inside the stereo picture, flat Mute, Solo and Record buttons, a clear Master, and one Show button for the rest.
 v1.861 Focus in the Mixer now shows every channel as a row, with the panel of the selected channel underneath.
 v1.861 A new theme, Bright dark: lighter panels on a dark song area, and clips that stand out much more.
