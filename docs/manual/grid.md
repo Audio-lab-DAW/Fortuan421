@@ -1,6 +1,6 @@
 # Grid: a plain-language guide
 
-Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wire together any combination of **30 colour-coded modules** — oscillators, filters, wavefolders, ring modulators, envelopes, LFOs, math utilities, and stereo effects — to build custom leads, 303 acid lines, Karplus-Strong plucked strings, classic string machines, drum voices, and generative sci-fi FX from scratch. It includes **66 ready-to-play patches** across 8 categories, runs with **16-voice polyphony** in both **421Thalamus** and the **web engine**, and lives under **Modular** in the **Instruments** browser.
+Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wire together any combination of **41 colour-coded modules** — oscillators, filters, wavefolders, ring modulators, envelopes, LFOs, math utilities, and stereo effects — to build custom leads, 303 acid lines, Karplus-Strong plucked strings, classic string machines, drum voices, and generative sci-fi FX from scratch. It includes **66 ready-to-play patches** across 8 categories, runs with **16-voice polyphony** in both **421Thalamus** and the **web engine**, and lives under **Modular** in the **Instruments** browser.
 
 *(For a fast fixed-layout synth, see [Plant](plant.md), [Wavetable](wavetable.md), [FM6](fm6.md), [Acid](acid.md), or [Sub](sub.md); for dedicated physical strings and bells, see [Filament](filament.md), [Resonant Matter](resonant-matter.md), and [Percussion](percussion.md).)*
 
@@ -16,7 +16,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 ## Navigating and patching the canvas
 
 ### Toolbar buttons
-- **`Add` (`+`):** opens the multi-column picker showing all **30 modules**, grouped by category and colour. You can also **right-click empty space** anywhere on the canvas to drop a new module right at the cursor.
+- **`Add` (`+`):** opens the multi-column picker showing all **42 modules**, grouped by category and colour. You can also **right-click empty space** anywhere on the canvas to drop a new module right at the cursor.
 - **`Editor`:** opens or closes the large floating **Grid** window. While open, the small inline view becomes a live map showing the big window's viewport box.
 - **`Fit`:** zooms and centres the view so every module in your patch fits comfortably on screen.
 - **`+` / `−`:** smooth zoom in and zoom out (bottom-right on the inline canvas; top bar in the big window).
@@ -32,7 +32,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Pan & zoom:** drag **empty space** (or scroll with two fingers / wheel; **`Shift`+scroll** pans sideways) to move around; hold **`⌘` / `Ctrl` and scroll** (or pinch on a trackpad) to zoom.
 - **Test note:** **single-click empty space** (without dragging) to play a `C3` preview note.
 
-## All 30 modules, grouped by colour
+## All 42 modules, grouped by colour
 
 ### I/O (gold) — 4 modules
 - **`Note in`** (`out: gate`): outputs `1` while a MIDI key is held and `0` when released (smoothed over `2 ms` in 421Thalamus). Useful for gating an **`Amp`**, triggering through a **`Slew`** limiter for simple attack/release, or driving **`Filter`**/`Pan` directly.
@@ -61,7 +61,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
   - **`Pitch`** (`−24` to `+24 st`, default `0 st`).
 - **`Noise`** (`out: out`): continuous full-spectrum white noise for snares, claps, hats, wind, risers, breathy flutes, and exciting **`Comb`** plucked strings.
 
-### Filters (green) — 4 modules
+### Filters (green) — 5 modules
 - **`Filter`** (`ins: in, cut`, `out: out`): smooth 12 dB/oct multimode filter.
   - **`Type`** (`LP` low-pass, `HP` high-pass, `BP` band-pass, `Nt` notch, `Pk` peaking; default `LP`; *note: `Pk` currently sits at 0 dB gain and passes sound flat*).
   - **`Cutoff`** (`40 Hz` to `16000 Hz`, default `1200 Hz`): centre or corner frequency.
@@ -69,6 +69,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
   - **`Env`** (`0%` to `100%`, default `50%`): how strongly any modulator patched into **`cut`** (envelope, LFO, S&H, velocity, or keytrack) sweeps the cutoff (up to `±6× Cutoff`).
 - **`Ladder 24`** (`ins: in, cut`, `out: out`): steep 24 dB/oct dual-stage low-pass filter for fat analog basses, squelchy acid lines, and warm dark pads.
   - **`Cutoff`** (`40 Hz` to `16000 Hz`, default `900 Hz`), **`Reso`** (`0.1` to `14`, default `3`), and **`Env`** (`0%` to `100%`, default `60%`).
+- **`Type filter`** (`ins: in, cv`, `out: out`): one **`Type`** dial from low-pass over band and high-pass to notch, so the kind of filter itself can move. The control input moves the type and the cutoff, each by its own amount.
 - **`Comb`** (`in: in`, `out: out`): pitch-tracked resonant feedback delay — feed a short burst of **`Noise`** (gated by an **`AD env`** and **`Amp`**) into **`Comb`** for instant Karplus-Strong acoustic guitars, harps, steel strings, and kotos.
   - **`Ratio`** (`0.5×` to `4×`, default `1×`): tunes the comb relative to the played note (`1×` = concert pitch, `0.5×` = octave down, `2×` = octave up).
   - **`Feedback`** (`0%` to `98%`, default `80%`): decay length of the ring (`94–98%` for sustained plucked strings).
@@ -115,9 +116,23 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **`Reverb`** (`in: in`, `out: out`): lush stereo space (8-line feedback delay network in 421Thalamus; impulse reverb in the web engine).
   - **`Size`** (`0.3` to `6 s`, default `1.8 s`), **`Mix`** (`0%` to `100%`, default `35%`).
 
+### Rosetta's sounds (pink) — 11 modules
+The sound engines of [Rosetta](rosetta.md) as modules of their own. Each has one output, two dials, **`Pitch`** (`−24` to `+24 st`) and two inputs, **`1st`** and **`2nd`**: what you patch in there moves the first or the second dial, so an **`LFO`** or an **`Envelope`** can play them. Swarm, Arcade, Rain and Chord key take their notes from the song's key.
+- **`Swarm`**: seven saws, close together or spread over the key. **`Wander`**: wander. **`Spread`**: from detuned to notes of the key.
+- **`Bend`**: a sine that bends a sine, folded at the top. **`Bend`**: how much it bends. **`Tones`**: which overtones.
+- **`Arcade`**: one pulse that runs through a chord, like an old game. **`Chord`**: chord and width. **`Speed`**: speed.
+- **`Endless`**: rises or falls for ever and never arrives. **`Drift`**: falls, stands or rises. **`Octaves`**: how many octaves.
+- **`Kick storm`**: every cycle of the note is a small kick drum. **`Land`**: where it lands. **`Fall`**: how far it falls.
+- **`Dust loop`**: a tiny loop of noise that slowly becomes another. **`Bright`**: dull to bright. **`Change`**: how fast it changes.
+- **`Modem`**: ones and zeros in a loop. **`Speed`**: speed of the bits. **`Bits`**: which row of bits.
+- **`Rain`**: drops that fall on notes of the key. **`Dense`**: how dense. **`Drops`**: crackle, drops, bubbles.
+- **`Chord key`**: four notes of the song's key from one. **`Wave`**: sine to square. **`Top`**: which note is on top.
+- **`Reed`**: puffs of air through a small pipe. **`Mouth`**: mouth. **`Ring`**: how long each puff rings.
+- **`Papel picado`**: a wave cut like the paper flags of a feast. **`Holes`**: how many holes. **`Turn`**: turning.
+
 *(Engine note: in **421Thalamus**, Grid runs with **16-voice polyphony**, click-free `5 ms` knob glides on sounding notes, band-limited oscillators with through-zero FM, pitch-accurate **`Comb`** at all octaves, anti-aliased **`Wavefolder`** and **`Drive`**, every voice at twice the song's rate (four times with *High quality everywhere in this song*, once with *High quality off everywhere in this song*), spread-phase **`Supersaw`** starts, pitch-bend & mod-wheel support, and automatic **shared tail effects** — any **`Delay`**, **`Chorus`**, or **`Reverb`** placed at the end of a patch runs once for the whole instrument so echo and reverb tails ring smoothly past note-off at much lower CPU. Moving tiles on screen never interrupts audio.)*
 
-## Built-in presets (66)
+## Built-in presets (80)
 
 ### Basics (2)
 - **Basic subtractive** *(default)* — Classic saw → low-pass **`Filter`** → **`Amp`** with an **`Envelope`** and an unpatched **`LFO`** ready to explore (`C3–C5`).
@@ -201,6 +216,12 @@ In the preset list these sit in three groups: **Bell** (FM bell, Tubular bell, G
 - **Noise riser** — `3 s` slow-attack **`Envelope`** sweeping a resonant band-pass **`Filter`** on **`Noise`** into **`Reverb`** (hold a long note).
 - **Sci-fi computer** — `14 Hz` **`Sample & hold`** driving **`Oscillator → fm`** directly for stepped random melodies into short **`Delay`** (hold a note).
 - **Underwater** — Resonant low-pass **`Filter`** bubbled by a `3 Hz` **`LFO`** into deep **`Chorus`** and **`Reverb`** (`C3–C5`).
+
+### With the Type filter (3)
+**Bark through the band** (Lead), **From thin to full** (Pluck) and **It turns inside out** (Pad): the kind of filter moves with the envelope or an LFO.
+
+### With Rosetta's sounds (11)
+One for each of the eleven modules, in the groups of the preset list: **Coin run** (Lead), **Tiny reed** (Lead), **Storm in the cellar** (Bass), **Dial-up pluck** (Pluck), **Paper flags** (Pluck), **Bent glass keys** (Keys), **One finger chords** (Keys), **Bees over the key** (Pad), **Old film dust** (Pad), **Stairs without a top** (FX), **Rain on a tin roof** (FX).
 
 ## Three quick recipes (starting points)
 
