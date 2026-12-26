@@ -889,6 +889,7 @@ private:
     Value instOwn(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());
         if (preset == "grid") return gridInst(I);
+        if (preset == "etrum") return etrumInst(I);
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
         if (preset == "vxsyn") return singInst(I);
         if (preset == "fila" || preset == "rmat" || preset == "latt") return bodyKey(I, preset, false);
@@ -952,6 +953,21 @@ private:
         }
         return o;
     }
+    // Electrum: the instruments in its two places, each as it would be on a track of its own; its numbers go flat, "a.cut", so that a
+    // dial in a place reaches the engine while the song plays (native/instruments/etrum.cpp)
+    Value etrumInst(const Value& I) const {
+        Value o = I;
+        for (const char* k : {"a", "b"}) {
+            if (!I.get(k).isObj() || I.get(k).get("preset").str() == "etrum") continue;
+            const Value J = instOf(I.get(k)); ObjBuilder rest;
+            for (uint32_t i = 0; J.isObj() && i < J.obj()->size(); i++) {
+                const Value v = J.obj()->valAt(i);
+                if (v.isNum()) o = objWith(o, key(std::string(k) + "." + keyText(J.obj()->keyAt(i))), v); else rest.set(J.obj()->keyAt(i), v);
+            }
+            o = objWith(o, key(k), rest.build());
+        }
+        return o;
+    }
     Value gridInst(const Value& I) const {
         Value G = I.get("g"); Value M = G.get("mods");
         if (!M.isArr()) return I;
@@ -971,6 +987,7 @@ private:
             for (const char* k : {"a", "ao", "b", "bi"}) cb.set(key(k), c.get(k));
             cables.push_back(cb.build());
         }
+        for (size_t i = 0; i < M.size(); i++) for (const char* k : {"swarm", "arcade", "rain", "chord"}) if (M.at(i).get("type").str() == k) o = objWith(o, key("kp"), Value::num(songKeyBits()));   // sounds that stand on notes of the key
         ObjBuilder g; g.set(key("mods"), makeArr(std::move(mods))); g.set(key("cables"), makeArr(std::move(cables)));
         return objWith(o, key("g"), g.build());
     }

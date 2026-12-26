@@ -15,6 +15,9 @@
 #include "include/core/SkSize.h"
 
 namespace fn::dev {
+// two and a half turns of one of Rosetta's sounds ("swarm"; engine/core/macro_osc.h), its two dials 0 to 1, as loud as 1
+std::vector<float> soundWave(const std::string& sound, double x, double y);
+
 
 // one thing you can grab. set() gets the pointer and the way it went since the press; the geometry stays as it was at the
 // press, so a picture that rescales while it changes does not run away from the hand.

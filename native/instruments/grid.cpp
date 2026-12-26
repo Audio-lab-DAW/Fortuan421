@@ -5,9 +5,9 @@
 // Output, and take no control input) run ONCE for the whole instrument instead, fed by every voice: the same sound
 // (they are linear), a tail that rings on after the voice that fed it ends, and far less CPU.
 //
-// The 30 modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
+// The 41 modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
 // Ladder 24, Comb, Formant, Wavefolder, Drive, Bitcrush, Ring mod, Envelope (ADSR), AD env, LFO, Sample & hold, Amp,
-// Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output. Cables that close a loop read the previous sample.
+// Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output, and eleven of Rosetta's sound engines (26 Dec 2026). Cables that close a loop read the previous sample.
 // Improvements over the web version (N6): the Comb plays in tune at any pitch (Web Audio's 128-frame minimum delay
 // in a loop made high notes flat), a Morph osc's FM moves both of its shapes, the Supersaw's five saws start at
 // spread phases, the Reverb is a feedback delay network (RT60 about half the Size) in place of a noise convolution.
@@ -31,6 +31,7 @@
 #include <memory>
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_halfband.h"
+#include "../engine/core/macro_osc.h"
 #include "grid_verb.h"
 #include "instrument.h"
 
@@ -39,7 +40,11 @@ namespace inst {
 
 namespace {
 enum MT { NOTE, VEL, KEY, OSC, SUB, WT, PULSE, SUPER, NOISE, FILT, LADDER, COMB, FMT, FOLD, DRIVE, CRUSH, RING, ADSR, AD, LFO, SH,
-          VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT, NTYPES };
+          VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT,
+          SOUND, SOUND_LAST = SOUND + 10, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
+const int kSound[] = {MacroOsc::Swarm, MacroOsc::Bend, MacroOsc::Arcade, MacroOsc::Endless, MacroOsc::KickStorm, MacroOsc::DustLoop, MacroOsc::Modem, MacroOsc::Rain, MacroOsc::ChordKey, MacroOsc::Reed, MacroOsc::Papel};
+const float kSoundGain[] = {2.0f, 1.6f, 1.9f, 1.9f, 1.9f, 1.3f, 1.9f, 4.0f, 2.0f, 2.7f, 2.2f};   // beside a saw of the Oscillator (tools/native-lab/grid_sounds_check.cpp)
+inline bool isSound(int t) { return t >= SOUND && t <= SOUND_LAST; }
 struct PDef { const char* k; double lo, hi, def; };
 struct TDef { const char* name; const char* label; int nIn; bool cvIn[2]; PDef p[4]; };
 // the app's GM table: inputs (true: a control input, read as a number; false: a signal input) and number knobs
@@ -73,7 +78,12 @@ const TDef kT[NTYPES] = {
     {"chorus", "Chorus", 1, {0, 0}, {{"rate", .05, 5, .6}, {"depth", 0, 100, 40}, {"mix", 0, 100, 50}, {nullptr, 0, 0, 0}}},
     {"pan", "Pan", 2, {0, 1}, {{"pan", -1, 1, 0}, {"mod", 0, 100, 50}, {nullptr, 0, 0, 0}}},
     {"verb", "Reverb", 1, {0, 0}, {{"size", .3, 6, 1.8}, {"mix", 0, 100, 35}, {nullptr, 0, 0, 0}}},
-    {"out", "Output", 1, {0, 0}, {{"lvl", 0, 1, .6}, {nullptr, 0, 0, 0}}}};
+    {"out", "Output", 1, {0, 0}, {{"lvl", 0, 1, .6}, {nullptr, 0, 0, 0}}},
+#define AL_SOUND(name, label, x, y) {name, label, 2, {1, 1}, {{"x", 0, 100, x}, {"y", 0, 100, y}, {"semi", -24, 24, 0}, {nullptr, 0, 0, 0}}}
+    AL_SOUND("swarm", "Swarm", 30, 20), AL_SOUND("bend", "Bend", 40, 40), AL_SOUND("arcade", "Arcade", 55, 45), AL_SOUND("endless", "Endless", 70, 40),
+    AL_SOUND("kick", "Kick storm", 20, 50), AL_SOUND("dust", "Dust loop", 60, 40), AL_SOUND("modem", "Modem", 40, 30), AL_SOUND("rain", "Rain", 40, 50),
+    AL_SOUND("chord", "Chord key", 60, 0), AL_SOUND("reed", "Reed", 45, 40), AL_SOUND("papel", "Papel picado", 45, 30)};
+#undef AL_SOUND
 int typeOf(const std::string& s) { for (int t = 0; t < NTYPES; t++) if (s == kT[t].name) return t; return -1; }
 int nParams(int t) { int n = 0; while (n < 4 && kT[t].p[n].k) n++; return n; }
 const double kVowel[5][3] = {{800, 1150, 2900}, {400, 1600, 2700}, {350, 2300, 3000}, {450, 800, 2830}, {325, 700, 2530}};
@@ -147,6 +157,7 @@ protected:
         for (int j = 0; j < nParams(t); j++) if (!std::strcmp(kT[t].p[j].k, k)) M_[i].sm[j].set(p(key));
     }
     void setExtra(const std::string& key, double v) override {
+        if (key == "kp") { key_ = ((int)v & 0xFFF) ? (uint16_t)((int)v & 0xFFF) : 0xFFF; return; }   // the song's key, for the sounds that stand on its notes
         int i; char k[32];   // a choice sent as a number (Sub osc's octave)
         if (std::sscanf(key.c_str(), "g%d_%31s", &i, k) == 2 && i >= 0 && i < (int)M_.size() && !std::strcmp(k, "oct")) M_[i].oct = v <= -1.5 ? -2 : -1;
     }
@@ -203,6 +214,13 @@ private:
         void reset(int at) { for (dsp::Os24& x : o) x.reset(); for (int c = 0; c < 2; c++) for (int q = 0; q < 4; q++) in[c][q] = out[c][q] = 0; n = at; since = 0; }
         void tidy() { if (++since == kFlush) { since = 0; for (dsp::Os24& x : o) x.flushAll(); } }
     };
+    // one of Rosetta's sound engines: it makes a piece of kPiece samples at a time, from the dials and the cables as they are where the
+    // piece begins. The pieces count from the voice's start, so the block size changes no bit
+    struct Sound {
+        static constexpr int kPiece = 32;
+        MacroOsc osc; float b[kPiece] = {}; int at = kPiece;
+        void start(double rate, uint32_t seed) { osc.start(rate, seed); at = kPiece; }
+    };
     // where the voices' sound comes down to the song's rate: one per Output or shared module they feed
     struct Bus {
         int to = 0; bool wide = false;
@@ -217,6 +235,7 @@ private:
         dsp::Svf f[6];
         dsp::DelayLine dl[2];
         std::unique_ptr<Fdn> verb;
+        std::unique_ptr<Sound> sound;
         std::unique_ptr<Cross> cross;     // Noise and Reverb in a voice that runs above the song's rate
         dsp::Noise rng;
     };
@@ -416,6 +435,7 @@ private:
         const double line = m.t == DELAY ? 1.05 : m.t == CHORUS ? .025 : m.t == COMB ? .26 : 0;   // seconds of delay line, at the module's rate
         if (line > 0) for (int c = 0; c < (m.wide ? 2 : 1); c++) s.dl[c].allocate((size_t)(line * rateOf(m)) + 8);
         if ((m.t == NOISE || m.t == VERB) && !m.shared && os_ > 1) s.cross.reset(new Cross()); else s.cross.reset();
+        if (isSound(m.t)) s.sound.reset(new Sound()); else s.sound.reset();
         if (m.t == VERB) { s.verb.reset(new Fdn()); s.verb->prepare(sr_, !m.shared); }
     }
     void clearState(MS& s) {
@@ -457,6 +477,7 @@ private:
             MS& s = v.st[j]; clearState(s);
             s.rng.seed(0x51A7u + 2654435761u * (uint32_t)age_ + 40503u * (uint32_t)j);
             if (M_[j].t == SUPER) for (int k = 0; k < 5; k++) s.ph5[k] = wrap1(.137 + .618034 * k + .31 * (s.rng.next() + 1));
+            if (s.sound) s.sound->start(vr_, s.rng.s);
             if (M_[j].t == SH) { s.seed = pitch * 7.13; s.sph = 1; }   // the app's own random sequence, a new value at once
         }
         for (size_t j = 0; j < v.oL.size(); j++) v.oL[j] = v.oR[j] = 0;
@@ -493,6 +514,7 @@ private:
             case PULSE: case WT: case SUPER: c[0] = std::exp2(P[1] / 12); if (m.t == SUPER) for (int k = 0; k < 5; k++) c[k + 1] = std::exp2((k - 2) / 2.0 * P[0] / 1200); break;
             // Web Audio's low and high pass take their Q in dB (the resonance peak); band pass, notch and peak a plain Q
             case FILT: case LADDER: c[0] = 1 / dsp::clampd(m.t == LADDER || m.ftype <= 1 ? std::pow(10.0, P[1] / 20) : P[1], .025, 100); c[1] = 1 / std::pow(10.0, .6 / 20); break;
+            case SOUND: case SOUND + 1: case SOUND + 2: case SOUND + 3: case SOUND + 4: case SOUND + 5: case SOUND + 6: case SOUND + 7: case SOUND + 8: case SOUND + 9: case SOUND + 10: c[0] = std::exp2(P[2] / 12); break;
             case FOLD: c[0] = 1 + P[0] / 100 * 6; c[1] = c[0] * dsp::kPi / 2; break;
             case DRIVE: c[0] = 1 + P[0] / 100 * 20; c[1] = std::tanh(c[0]); break;
             case CRUSH: c[0] = std::exp2(P[0]); break;
@@ -715,7 +737,16 @@ private:
                 const double w = P[1] / 100;
                 yl = a[0][0] + w * wl; yr = a[0][1] + w * wr; return;
             }
-            default: return;
+            default: {
+                if (!s.sound) return;
+                Sound& q = *s.sound;
+                if (q.at >= Sound::kPiece) {
+                    MacroOsc::In in; in.engine = kSound[m.t - SOUND]; in.x = (float)(P[0] / 100 + a[0][0]); in.y = (float)(P[1] / 100 + a[1][0]);
+                    in.hz = std::min(.42 * sr_, f * c[0]); in.note = v->pitch + P[2]; in.mask = key_;
+                    q.osc.render(in, q.b, Sound::kPiece); q.at = 0;
+                }
+                yl = yr = q.b[q.at++] * kSoundGain[m.t - SOUND]; return;
+            }
         }
     }
 
@@ -731,6 +762,7 @@ private:
     V v_[kSlots];
     dsp::Smoother gain_;
     double relS_ = .5, adS_ = 0;
+    uint16_t key_ = 0xFFF;
     int hq_ = 0, os_ = 2, since_ = 0;   // the song's quality; steps a voice takes per sample; samples since the last flush
     double vr_ = 96000;                 // the voices' own rate
     long long relN_ = 0, adN_ = 0, quiet_ = 0, quietMax_ = 0;

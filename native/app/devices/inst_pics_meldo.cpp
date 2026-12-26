@@ -53,6 +53,9 @@ std::vector<float> madeBy(int engine, double x, double y) {
     return out;
   });
 }
+}  // namespace
+std::vector<float> soundWave(const std::string& sound, double x, double y) { return madeBy(Osc::byKey(sound), x, y); }
+namespace {
 void waveIn(SkCanvas* c, const V& v, int half, double x, double y, SkPoint at, float r, float alpha) {
   const std::vector<float> d = madeBy(engineOf(v, half), x, y);
   SkPathBuilder b;

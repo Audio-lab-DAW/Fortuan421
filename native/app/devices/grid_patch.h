@@ -1,5 +1,5 @@
 // Fortuan Native: the Grid's patch (the instrument's part "g": modules and cables), as the old web app kept and laid it out.
-// The 30 modules with their knobs, where every knob, socket and small screen of a module sits, and the edits of a patch.
+// The 41 modules with their knobs, where every knob, socket and small screen of a module sits, and the edits of a patch.
 // Nothing here draws or keeps a window: grid_view.h does.
 #pragma once
 #include <map>
@@ -29,6 +29,7 @@ struct Kind {
 };
 struct Cat { const char* name; SkColor color; };
 const std::vector<Cat>& cats();
+constexpr int kSounds = 7;                    // the category of Rosetta's sounds
 const std::vector<Kind>& kinds();             // in the order of the "+ Module" list
 const Kind* kind(const std::string& type);    // null: unknown (kept in the song, not shown)
 

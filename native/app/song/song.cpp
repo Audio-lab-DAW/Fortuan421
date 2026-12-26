@@ -1674,14 +1674,20 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;
     };
-    for (size_t i = 0; i < nodes.size(); ++i) {
-      Value n = nodes.at(i), inst = n.get("inst");
-      if (inst.isObj()) {
+    auto instFiles = [&](Value inst) {
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
+        return inst;
+    };
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i), inst = n.get("inst");
+      if (inst.isObj()) {
+        inst = instFiles(inst);
+        if (text(inst.get("preset")) == "etrum")  // the instruments in its places have sounds of their own
+          for (const char* k : {"a", "b"}) if (inst.get(k).isObj()) inst = fm::objWith(inst, fm::key(k), instFiles(inst.get(k)));
         n = fm::objWith(n, fm::key("inst"), inst);
       }
       n = ownSounds(n, "fx");
