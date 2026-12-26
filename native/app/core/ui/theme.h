@@ -34,12 +34,19 @@ struct Theme {
   // the Colour slider below 100: every track colour is shown at one lightness and strength (OKLCH), so no track shouts.
   // 0 = colours as they are. lkBandMix = how far they have moved there.
   float lkBandL = 0, lkBandC = 0, lkBandMix = 1;
+  // The one lightness and strength (OKLCH) every track colour has where the track itself is drawn: its header, its clips and
+  // lanes, its notes (Ilja, 26 Dec 2026: tracks in full colour). Same step for every hue, so white writing reads on all of
+  // them. 0 = the colour as it is (Classic). The Colour slider lowers the strength.
+  float toneL = 0, toneC = 0;
+  bool onTrack = false;          // this theme is one row of the track list, dressed in its track's colour (arrange/track_look.h)
+  SkColor plate = 0, plateInk = 0;  // onTrack: the number strip and the number on it (white while the track is selected)
   bool flat = false;             // the flat design language: true in every theme but Classic
   bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
-  SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on clips
-  SkColor trackCol(SkColor c) const;  // a track's colour as this look shows it everywhere else (header mark, group outline): inside the band, or as it is
+  SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on its header, clips and notes: the tone
+  SkColor tone(SkColor c, float lighter = 0, float strength = 1) const;  // a step of it: lightness added, strength times
+  SkColor trackCol(SkColor c) const;  // a track's colour as this look shows it everywhere else (the Mixer, a device's strip): inside the band, or as it is
   // type sizes (points) and weights: the page's --fs1..--fs4 and --fw4/5/6
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)

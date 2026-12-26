@@ -120,9 +120,11 @@ struct HdrState {
   float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
   float indent = 0;               // room left of the name (a group's fold arrow)
   std::function<void(SkCanvas*, SkRect)> icon;
+  TrackSign picSign;              // the sign that stands in the picture box now
 };
-void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g);  // a track's sign in its picture box
-float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g);  // the same before its name; the room it takes
+void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g, SkColor ink = 0);  // a track's sign in its picture box; ink 0 = the sign's own colour
+float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g, SkColor ink = 0);  // the same before its name; the room it takes
+void dressIcon(HdrState& s, const song::Track& t, const Theme& th);  // on a track's own colour the picture is drawn in the row's light ink
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line);  // a small open arrow; down: 0 = right, 1 = down
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);
 // the extra buttons of a grid layout that shine while on (freeze, FX off, output, sends, phase, mono), and their colour; 0 = not one

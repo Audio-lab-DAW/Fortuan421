@@ -226,7 +226,11 @@ int main(int argc, char** argv) {
     if (id == "dark") {
       const ui::Theme o = ui::Theme::load("classic");
       check(t.accent == o.accent && t.radius == 1 && t.radiusL == 3 && o.radiusW == ui::kWindowCorner && !o.flat, "dark: the accent the app always had and the sharp corner scale");
-      check(t.trackCol(0xffff0000) == 0xffff0000 && t.clipCol(0xffff0000) == 0xffff0000, "dark: a track's colour is shown as it is");
+      check(t.trackCol(0xffff0000) == 0xffff0000 && o.clipCol(0xffff0000) == 0xffff0000, "dark: the Mixer shows a track's colour as it is, Classic its clips too");
+      for (SkColor k : {0xffff0000, 0xffffff00, 0xff000080, 0xff40ff40}) {  // tracks in full colour: whatever was picked, white reads on it
+        const SkColor q = t.clipCol(k);
+        check(ui::contrastOf(SK_ColorWHITE, q) > 2.5f && ui::contrastOf(SK_ColorWHITE, q) < 4.6f && ui::contrastOf(SK_ColorWHITE, t.tone(k, -0.2025f, 0.9f)) > 5.5f, "tracks and clips: one lightness for every colour, white writing reads on it");
+      }
       // less Colour puts the track colours in one band: every colour at one lightness, its hue kept, greys stay grey
       const ui::Theme b = ui::Theme::load("FT-22.50.0.60.262");
       auto light = [](SkColor k) { return 0.2126f * SkColorGetR(k) + 0.7152f * SkColorGetG(k) + 0.0722f * SkColorGetB(k); };
@@ -234,7 +238,7 @@ int main(int argc, char** argv) {
       check(std::abs(light(red) - light(navy)) < 34 && SkColorGetR(red) > SkColorGetB(red) + 40 && SkColorGetB(navy) > SkColorGetR(navy) + 40,
             "Colour at 60: a loud red and a dark blue come out equally light, each in its hue");
       check(std::abs((int)SkColorGetR(grey) - (int)SkColorGetB(grey)) < 3, "Colour at 60: a grey track stays grey");
-      check(b.clipCol(0xffff0000) == red && b.trackCol(0x80ff0000) >> 24 == 0x80, "Colour at 60: clips and headers share the colour, and it keeps its alpha");
+      check(b.clipCol(0x80ff0000) >> 24 == 0x80 && b.trackCol(0x80ff0000) >> 24 == 0x80, "Colour at 60: a colour keeps its alpha");
     }
     mixer(true);
     shot("theme-" + id + "-mixer");

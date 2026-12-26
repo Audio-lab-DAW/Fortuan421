@@ -506,6 +506,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
   fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
   fArr->onAutoChanged = [this] { fDevices->lanesChanged(); };  // a dial's first lane: the song's frames only ask dials that have one
+  fArr->instName = [](const std::string& type) {
+    const dev::DeviceDef* d = dev::Catalog::get().inst(type);
+    return d ? d->name : type;
+  };
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;

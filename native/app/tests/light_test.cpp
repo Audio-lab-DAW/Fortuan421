@@ -148,12 +148,12 @@ int main(int argc, char** argv) {
   int m = change(off, on, onTrack(1, 1)), s = change(off, on, onTrack(2, 0)), rec = change(off, on, onTrack(2, 2));
   check(m >= 40, "a lit Mute lights the Solo button next to it (" + std::to_string(m) + " of 255)");
   check(s >= 40 && rec >= 40, "a lit Solo lights Mute and record next to it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
-  SkRect lamp = onTrack(1, 0);
+  SkRect lamp = onTrack(2, 1);  // the Solo: a muted track's header is grey as a whole
   int glow = change(off, on, SkRect::MakeXYWH(lamp.left() + 3, lamp.top() - 3, lamp.width() - 6, 2.5f));
   // no glow at all (Ilja, 24 Dec 2026): a lit button lights the buttons beside it and nothing of the header around it
   check(glow <= 2, "it does not glow on the header around it (" + std::to_string(glow) + ")");
-  {  // light that lands on a button stays inside it: nothing changes on the header just outside the Solo button's far side
-    SkRect nb = onTrack(1, 1);
+  {  // light that lands on a button stays inside it: nothing changes on the header just outside the Mute button beside the lit Solo
+    SkRect nb = onTrack(2, 0);
     const int spill = change(off, on, SkRect::MakeXYWH(nb.left() + 3, nb.bottom() + 0.5f, nb.width() - 6, 2));
     check(spill <= 6, "the light a button catches has no glow of its own (" + std::to_string(spill) + ")");
   }

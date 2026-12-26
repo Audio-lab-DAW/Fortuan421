@@ -302,7 +302,7 @@ int main(int argc, char** argv) {
         const std::vector<uint8_t> part = grab();
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
         const int d = worst(part, grab());
-        check(d <= 16 && many <= 96, "before: the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
+        check(d <= 32 && many <= 96, "before: the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
       }
       int plain = 0;  // a track with clips that is in no group
       while (S->tracks[plain].bus || S->tracks[plain].clips.empty() || !S->tracks[plain].grp.empty()) ++plain;
@@ -322,7 +322,7 @@ int main(int argc, char** argv) {
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
         const int d = worst(part, grab());
         const std::string k = std::string(key) + " of track " + std::to_string(q.t + 1);
-        if (d > 16 || many > 96) {  // both pictures, to look at
+        if (d > 32 || many > 96) {  // both pictures, to look at
           static int nth = 0;
           const SkImageInfo ii = SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB());
           SkFILEWStream fa((out + "/row-part-" + std::to_string(nth) + ".png").c_str()), fb((out + "/row-full-" + std::to_string(nth++) + ".png").c_str());
@@ -335,8 +335,8 @@ int main(int argc, char** argv) {
         check((S->liveVols()[q.heard] == 0) != (vol0 == 0), k + ": a track turns silent or comes back");
         check(share < 0.35, k + ": only the track's row is redrawn, not the arrangement (" + std::to_string(share) + " of the window)");
         // an area that ends inside a shape (here a small arrow of a button that floats over the rows) draws a few of its
-        // edge pixels a shade differently, as every partly redrawn frame does; a row left stale would be thousands of pixels
-        check(d <= 16 && many <= 96, k + ": the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
+        // edge pixels a shade differently, as every partly redrawn frame does (up to 25 on tracks in full colour); a row left stale would be thousands of pixels
+        check(d <= 32 && many <= 96, k + ": the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
       }
       {  // the flags set in the tracks as they are = the tracks read again from the song; undo and redo as well
         auto flags = [&] { std::string f; for (const song::Track& t : S->tracks) f += t.mute ? (t.solo ? 'B' : 'M') : (t.solo ? 'S' : '.'); return f; };

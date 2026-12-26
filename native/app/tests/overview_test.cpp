@@ -270,7 +270,15 @@ int main(int argc, char** argv) {
     settle(0.7);
     const double top = steps.empty() ? 0 : *std::max_element(steps.begin(), steps.end());
     check((int)steps.size() > 10 && back <= 1e-4 && jump < 0.1, std::string(name) + ": gradual, never back (" + std::to_string(steps.size()) + " steps, largest " + std::to_string(jump) + ")");
-    check(top < std::max(mid(usual) * 2.5, mid(steps) * 3), std::string(name) + ": no step changes the picture more than an ordinary zoom does");
+    // a step stands out when it is bigger than an ordinary zoom's and than the steps around it. (Tracks and clips in full colour count
+    // for more in every step, so one number for the whole way would call an even fade a jump)
+    double out = 0;
+    for (size_t i = 0; i < steps.size(); ++i) {
+      std::vector<double> by;
+      for (size_t j = i > 4 ? i - 4 : 0; j < std::min(steps.size(), i + 5); ++j) if (j != i) by.push_back(steps[j]);
+      if (!by.empty() && steps[i] > mid(usual) * 2.5) out = std::max(out, steps[i] / std::max(0.01, mid(by)));
+    }
+    check(out < 1.5 && top < mid(usual) * 4, std::string(name) + ": no step changes the picture more than an ordinary zoom or the steps around it do");
     std::printf("     picture change a step: usual %.2f, median %.2f, largest %.2f, first %.2f, last %.2f\n", mid(usual), mid(steps), top, steps.empty() ? 0 : steps.front(), steps.empty() ? 0 : steps.back());
   };
   way(-1.5f, "2-way-in", true);

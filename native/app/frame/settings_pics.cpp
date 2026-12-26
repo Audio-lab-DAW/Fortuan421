@@ -726,6 +726,8 @@ const std::map<std::string, Entry>& table() {
       {"help.checkUpdates", {"", [](const P& p) { p.arrow(0, -10, 0, 3, p.acc, 4, 1.8f); p.poly({{-10, 3}, {-10, 9}, {10, 9}, {10, 3}}, p.hi, 1.6f); }}},
       {"look.zoom", {"", [](const P& p) { p.text("A", -7, 7, 12, p.lo, true); p.text("A", 6, 7, 20, p.hi, true); }}},
       {"look.clipAlpha", {"", [](const P& p) { p.box(-16, -7, 11, 14, p.trk, 2); p.box(-5, -7, 11, 14, p.dim(p.trk, 0.55f), 2); p.box(6, -7, 10, 14, p.dim(p.trk, 0.22f), 2); }}},
+      {"look.clipFill=head", {"Strong header", [](const P& p) { p.box(-15, -9, 30, 18, p.dim(p.trk, 0.35f), 2); p.box(-15, -9, 30, 6, p.trk, 2); }}},
+      {"look.clipFill=full", {"Full colour", [](const P& p) { p.box(-15, -9, 30, 18, p.trk, 2); }}},
       {"look.gridBright", {"", [](const P& p) { for (int i = 0; i < 5; ++i) p.line(-14 + i * 7, -10, -14 + i * 7, 10, i % 2 ? p.lo : p.hi, 1.3f); }}},
       {"comfort.brightness", {"", [](const P& p) { p.sun(0, 0, 11, p.hi); }}},
       {"comfort.warmth", {"", [](const P& p) { p.sun(0, 0, 11, p.org); }}},

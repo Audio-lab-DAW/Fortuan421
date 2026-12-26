@@ -103,6 +103,7 @@ class Lit {
  public:
   Lit(View* v, SkCanvas* c, const Ctx& x) : fV(v), fC(c), fX(x) {}
   void lamp(const SkRect& r, SkColor color) { if (!r.isEmpty()) fOwn.push_back({r, color}); }
+  void dress(const Theme* t) { fDress = t; }  // the buttons from here on stand on a row in its track's colour (null: on the panel)
   void ready();
   void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
   void button(const SkRect& r, Face f);
@@ -125,6 +126,7 @@ class Lit {
   static std::vector<std::string> darkLog;
 
  private:
+  const Theme* fDress = nullptr;
   void draw(const SkRect& r, float radius, int mode, float reflects);
   View* fV;
   SkCanvas* fC;
@@ -211,7 +213,11 @@ class MeterView : public View {
   float given(int ch = 0) const { return fPend[ch]; }                   // the level last set
   // the Mixer's fader designs: one bar's width (0 = both fill the view), segments (lit / gap height, 0 = a plain bar),
   // and how the level colours the bar: a gradient, stepped zones, or all of it in the colour of the level now
-  enum Tint { Gradient, Steps, Whole, Column };
+  enum Tint { Gradient, Steps, Whole, Column, Own };
+  // Own (the tracks' levels, Ilja 26 Dec 2026: LV6 PK3): the track's colour, yellow from -9 dB and red from -3 dB up. One line over
+  // both bars at the highest level; what it stands on draws the ground.
+  void setOwn(SkColor colour);
+  bool own() const { return fTint == Own; }
   void setLook(float bar, float segOn, float segGap, int tint);
   // Column (the Mixer's standard level, Ilja 23 Dec 2026): one colour, the channel's. The peak is drawn light, the average
   // solid over it, what is over 0 dB white, the highest level of the last moment as a tick, and left of the bars a thin
