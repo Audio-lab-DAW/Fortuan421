@@ -1056,7 +1056,7 @@ int main(int argc, char** argv) {
         if (!ok || !ai::readWav(j.out, au, er)) std::printf("  (%s %s)\n", answer.c_str(), er.c_str());
         return au.ch.empty() ? std::vector<float>() : au.ch[0];
       };
-      const std::string noise = R"({"bpm":120,"master":0,"prKey":{"root":0,"scale":"major"},"tracks":[{"id":"ts","name":"Saw","kind":"inst","vol":0.4,"pan":0,"inst":{"preset":"saw"},"fx":[],"sends":{},"lanes":[],"clips":[{"id":"cs","name":"S","start":0,"len":8,"off":0,"notes":[)";
+      std::string noise = R"({"bpm":120,"master":0,"prKey":{"root":0,"scale":"major"},"tracks":[{"id":"ts","name":"Saw","kind":"inst","vol":0.4,"pan":0,"inst":{"preset":"saw"},"fx":[],"sends":{},"lanes":[],"clips":[{"id":"cs","name":"S","start":0,"len":8,"off":0,"notes":[)";
       std::string notes;
       for (int b = 0; b < 8; ++b) notes += std::string(b ? "," : "") + "{\"s\":" + std::to_string(b) + ",\"l\":0.98,\"p\":60,\"v\":0.8}";
       auto song = [&](song::Song& s, const std::string& mods) { return s.openValue(parse(noise + notes + "]}],\"mods\":[" + mods + "]}]}"), "Movement"); };
@@ -1067,6 +1067,8 @@ int main(int argc, char** argv) {
       for (double b = 4.5; b < 7.8; b += .125) { const double x = rms(A, b, b + .1), y = rms(B, b - 4, b - 3.9); apart = std::max(apart, std::fabs(x - y)); loud = std::max(loud, x); }
       check(loud > .01 && apart < loud * .06, "exported from the middle it moves as from the start (" + std::to_string(apart) + " of " + std::to_string(loud) + ")");
       std::string tune;
+      const size_t saw = noise.find("\"saw\"");
+      noise.replace(saw, 5, "\"fm6\"");  // it has a transpose knob
       song(s, "");
       for (const song::Knob& k : song::knobsOf(s.value().get("tracks"), 0)) if (tune.empty() && k.pid.rfind("i:", 0) == 0 && song::keySpan(k) >= 24 && k.def->lo < 0) tune = k.pid;
       check(!tune.empty(), "the instrument has a transpose knob: " + tune);
@@ -1075,14 +1077,14 @@ int main(int argc, char** argv) {
       const song::Knob tk = song::findKnob(s.value().get("tracks"), tune);
       std::string heard; bool inKey = !Q.empty();
       const double raw[] = {0, .1, .22, .27, .35, .41, .55, .8};
-      for (int b = 0; b < 8 && inKey; ++b) {  // the pitch: the lag at which the wave repeats
-        const size_t i0 = (size_t)((b + .45) * 24000); double best = -1; int lag = 0;
-        for (int L = 40; L < 400; ++L) { double c = 0, e1 = 1e-12, e2 = 1e-12; for (int i = 0; i < 2400; ++i) { const double x = Q[i0 + i], y = Q[i0 + i + L]; c += x * y; e1 += x * x; e2 += y * y; } c /= std::sqrt(e1 * e2); if (c > best + .02) { best = c; lag = L; } }
-        const double note = 69 + 12 * std::log2(48000.0 / lag / 440);
+      for (int b = 0; b < 8 && inKey; ++b) {  // the pitch: a sine's ways up through zero
+        const size_t i0 = (size_t)((b + .45) * 24000); double first = -1, last = -1; int n2 = -1;
+        for (size_t i = i0; i < i0 + 6000 && i + 1 < Q.size(); ++i) if (Q[i] <= 0 && Q[i + 1] > 0) { last = (double)i - Q[i] / (Q[i + 1] - Q[i]); if (first < 0) first = last; ++n2; }
+        const double note = n2 > 0 ? 69 + 12 * std::log2(48000.0 * n2 / (last - first) / 440) : 0;
         int want = 60; double off = 99;
         for (int k = 40; k < 90; ++k) if (al::SongNotes::in(0xAB5, k) && std::fabs(k - (60 + raw[b] * .25 * song::keySpan(tk))) < off - 1e-9) { off = std::fabs(k - (60 + raw[b] * .25 * song::keySpan(tk))); want = k; }
         char t[40]; std::snprintf(t, sizeof t, " %.2f(%d)", note, want); heard += t;
-        inKey = inKey && std::fabs(note - want) < .25;
+        inKey = inKey && std::fabs(note - want) < .02;
       }
       check(inKey, "Steps on the pitch, in key: C major notes only:" + heard);
     }
