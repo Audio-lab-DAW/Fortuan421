@@ -2346,6 +2346,8 @@ std::string ArrHeaders::dragNumber(int t, bool volumeShown) const {
   return "";
 }
 
+static constexpr float kSelLift = 0.13f;  // how much lighter the selected track's header is (it was 0.05: too subtle to see)
+
 SkColor ArrHeaders::rowGround(const Theme& th, SkColor tc, bool group) {
   if (th.flat) return mix(tc, shaded(th.panel), 0.28f);  // every row carries its track's colour, so a track is found by it at a glance
   return group ? mix(tc, shaded(pageC(0xff17191c)), 0.20f) : shaded(pageC(0xff1b1d20));
@@ -2566,7 +2568,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       c->drawRect(row, g);
     }
-    if (fS->trackShown((int)i)) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
+    const bool shown = fS->trackShown((int)i);
+    if (shown) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), kSelLift)));  // the selected track: seen at a glance (Ilja, 26 Dec 2026)
     lit.halo(SkRect::MakeLTRB(ind + 18, y, w, y + h));
     if (fS->trackSel.count(t.id)) c->drawRect(row, fillP(withAlpha(th.accent, 0.22f)));  // one of several selected tracks
     const HdrLayout* grid = fS->hdrGrid((int)i);
@@ -2579,7 +2582,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
     // OLED care: a thin edge in the track's colour and the number in it, instead of a bright block that never moves
     const bool calm = th.flat || (staticBright < 1 && !t.mute);
-    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, 3, h) : col, fillP(t.mute ? th.dis : calmC(tc)));
+    // the selected track's thin bar is a little wider and lighter
+    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, shown ? 4 : 3, h) : col, fillP(t.mute ? th.dis : calmC(shown && calm ? mix(tc, SK_ColorWHITE, 0.3f) : tc)));
     const SkColor colInk = th.flat ? th.lab : calm ? calmC(mix(tc, SK_ColorWHITE, 0.5f)) : pageC(0xff15161a);
     if (th.flat) col.offset(1.5f, 0);
     if (grp) {
