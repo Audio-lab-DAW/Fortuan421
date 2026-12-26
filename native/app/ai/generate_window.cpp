@@ -1,7 +1,7 @@
 // Fortuan Native: the Generate window (old app: tasks GNX, GNC, GNM). Tabs Euclid, Melody, Chords, Match and Change; genre and
 // instrument set everything up, own presets keep a setting. It works on the clip in the note editor, or on a new clip of the
-// selected track. Play puts the notes into the clip as one undo step and loops it; every change is heard in place, Generate
-// keeps the notes and Stop (or closing the window) puts the clip back. What is made: gen_maker.h.
+// selected track. It is live: every change goes into the clip at once and is heard in its loop. Apply keeps it and closes the
+// window; closing without Apply puts the clip back. All of it is one undo step. What is made: gen_maker.h.
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -110,7 +110,7 @@ class GenerateWindow : public ui::Box {
     fInto = head->add<Label>("", 1, Label::Mut);
     fInto->oneLine().grow();
     ui::WinTab* tab = ui::addWinTab(this, head, "Generate", [this] { closeMe(); });  // the pill every window has
-    tab->shut->tip = "Close. What Play put into the clip goes again; Generate keeps it";
+    tab->shut->tip = "Close without keeping: the clip goes back as it was. Apply keeps";
 
     View* tabs = add<View>();
     tabs->row().gap(4);
@@ -131,7 +131,10 @@ class GenerateWindow : public ui::Box {
     fBarsLab = pick->add<Label>("Bars", 2, Label::Lab);
     fBars = pick->add<ui::NumberField>(4, 1, 64, "", 0);
     fBars->step = 1;
-    fBars->onChange = [this](double) { changed(); };
+    fBars->onChange = [this](double) {
+      if (fLive && fMade) cancel();  // the new clip is made again in the new length
+      changed();
+    };
 
     fPic = add<Picture>();
     fInfo = add<Label>("", 1, Label::Mut);
@@ -152,17 +155,20 @@ class GenerateWindow : public ui::Box {
 
     fBottom = add<View>();
     fBottom->row().gap(6).alignItems(1);
-    fPlay = fBottom->add<Button>("▶ Play", [this] { fPreview ? cancel() : preview(); });
-    fPlay->tip = "Hear it in the song before you keep it. Every change is heard at once; Stop puts the clip back";
-    fBottom->add<Button>("Variation", [this] { gen::vary(S, ++fSeed * 7919u + 13u); changed(); })->tip = "A new take with the same settings";
-    fBottom->add<Button>("Save preset", [this] {
+    fPlay = fBottom->add<Button>("▶ Play", [this] { fSound ? halt() : listen(); });
+    fPlay->tip = "Start or stop the sound. Your changes stay in the clip until you apply or close";
+    Button* var = fBottom->add<Button>("Variation", [this] { gen::vary(S, ++fSeed * 7919u + 13u); changed(); });
+    var->tip = "A new take with the same settings";
+    Button* keepAs = fBottom->add<Button>("Save preset", [this] {
       fName->setValue(S.mine);
       fNameRow->setHidden(false);
       window()->focus(fName);
       fName->selectAll();
-    })->tip = "Keep these settings under a name of your own, in the instrument menu";
+    });
+    keepAs->tip = "Keep these settings under a name of your own, in the instrument menu";
     fBottom->add<View>()->grow();
-    fBottom->add<Button>("Save MIDI file", [this] { saveMidi(); });
+    Button* midi = fBottom->add<Button>("Save MIDI file", [this] { saveMidi(); });
+    fMakeOnly = {var, keepAs, midi};
     if (fAi.bridge.startLoop) {
       Button* b = fBottom->add<Button>("Start me a loop", [this] {
         cancel();
@@ -170,13 +176,13 @@ class GenerateWindow : public ui::Box {
         k.root = fT.key.root;
         k.minor = fT.key.minor();
         window()->notify(fAi.bridge.startLoop(S.genre, k, (int)fBars->value(), fSeed), 1);
-        changed();
+        repaint();
       });
       b->tip = "Drums, bass and chords in this genre and key as new tracks, looped at the playhead. One undo";
+      fMakeOnly.push_back(b);
     }
-    fKeep = fBottom->add<Button>("Generate", [this] { keep(); });
-    fKeep->tip = "Write the notes into the clip. One undo takes them back";
-    refresh();
+    fBottom->add<Button>("Apply", [this] { keep(); })->tip = "Keep the notes and close the window. One undo takes them back";
+    repaint();
   }
   std::string describe() const override { return "generate"; }
   bool key(const KeyEvent& e) override {
@@ -184,30 +190,32 @@ class GenerateWindow : public ui::Box {
     closeMe();
     return true;
   }
-  void wake(double now) override {
-    if (fApplyAt > 0 && now >= fApplyAt - 1e-4) {
-      fApplyAt = 0;
-      if (fPreview) apply("Generate");
+  void wake(double at) override {
+    if (fDirty && at >= fApplyAt - 1e-4) push();
+    if (fSound) {  // stopped with the song's own Stop: it stays stopped until Play
+      if (fAi.bridge.playing && fAi.bridge.playing()) fHeard = true;
+      else if (fHeard) { fSound = false; fMuted = true; controls(); }
     }
-    if (!fPreview) return;
-    // stopped with the song's own Stop: the clip goes back too
-    const bool on = fAi.bridge.playing && fAi.bridge.playing();
-    if (on) fHeard = true;
-    else if (fHeard) { cancel(); return; }
-    wakeAt(fApplyAt > 0 ? std::min(fApplyAt, now + .25) : now + .25);
+    if (fDirty) wakeAt(fApplyAt);
+    else if (fSound) wakeAt(at + .25);
   }
   void hoverWithin(bool in) override {  // another clip was opened meanwhile
-    if (in && !fPreview && fAi.bridge.openClip && fAi.bridge.openClip() != fClip) changed();
+    if (!in) return;
+    follow();
+    if (!fLive && fAi.bridge.openClip && fAi.bridge.openClip() != fClip) repaint();
   }
-  ~GenerateWindow() override { if (fAi.generateView == this) fAi.generateView = nullptr; }  // the next window may get this address
+  ~GenerateWindow() override {
+    if (fAlive.expired()) return;  // the app is closing, its services went first
+    if (fAi.generateView == this) fAi.generateView = nullptr;  // the next window may get this address
+    // closed by somebody else, without closeMe(): the clip still goes back, once the frame that frees this window is over
+    if (fLive) fAi.work([back = putBack()](Jobs::Cancel) -> std::function<void()> { return back; });
+  }
   void closeMe() {
     cancel();
     if (window()) window()->closeLayer(this);
   }
-  // the clip in the note editor changed or the window was asked for again
-  void refresh() {
-    changed();
-  }
+  // the clip in the note editor changed or the window was asked for again: looking writes nothing
+  void repaint() { changed(false); }
 
  private:
   using Options = std::vector<std::pair<std::string, std::string>>;
@@ -313,7 +321,7 @@ class GenerateWindow : public ui::Box {
     fLayers = p->add<View>();
     fLayers->row().gap(4);
     for (int i = 0; i < 5; ++i) {
-      fLayer[i] = fLayers->add<Button>(gen::layerName(i), [this, i] { S.layer = i; changed(); });
+      fLayer[i] = fLayers->add<Button>(gen::layerName(i), [this, i] { S.layer = i; repaint(); });
       fLayer[i]->tip = "The settings below are this layer's";
       fLayer[i]->grow();
     }
@@ -479,7 +487,7 @@ class GenerateWindow : public ui::Box {
     S.mine = n;
     fNameRow->setHidden(true);
     window()->notify("Saved as " + n + ", in the instrument menu.", 1);
-    changed();
+    repaint();
   }
   void loadPreset(const std::string& n) {
     for (auto& p : presets().a)
@@ -496,7 +504,7 @@ class GenerateWindow : public ui::Box {
     for (auto& p : presets().a) if (p.get("name") != n) all.push(p);
     fAi.frame.prefs.set(kPresets, all);
     if (S.mine == n) S.mine.clear();
-    changed();
+    repaint();
   }
 
   // ---------------------------------------------------------------- what it works on
@@ -529,7 +537,7 @@ class GenerateWindow : public ui::Box {
   }
   void target() {
     song::Song* s = song();
-    if (!fPreview) {
+    if (!fLive) {
       fClip = s && fAi.bridge.openClip ? fAi.bridge.openClip() : "";
       if (s && !fClip.empty() && !s->anyClip(fClip)) fClip.clear();
     }
@@ -567,7 +575,7 @@ class GenerateWindow : public ui::Box {
       fGuessed = true;
       t.key = fGuess;
     }
-    if (s) t.lane = fPreview ? fLane : s->chords();
+    if (s) t.lane = fLive ? fLane : s->chords();
     if (fAi.bridge.chordSet) t.set = fAi.bridge.chordSet();
     fT = std::move(t);
     S.me.key = fT.key;
@@ -601,7 +609,7 @@ class GenerateWindow : public ui::Box {
           if (m->heard.size() > 20) m->heard.clear();
           m->heard[k] = std::move(*h);
           if (m->hearing == k) m->hearing.clear();
-          if (ai->generateView && ai->win.hasLayer(ai->generateView)) static_cast<GenerateWindow*>(ai->generateView)->changed();
+          if (ai->generateView && ai->win.hasLayer(ai->generateView)) static_cast<GenerateWindow*>(ai->generateView)->heardNow();
         };
       });
     });
@@ -609,7 +617,13 @@ class GenerateWindow : public ui::Box {
   }
 
   // ---------------------------------------------------------------- after every change: notes, picture, controls
-  void changed() {
+  // write = a setting was changed: it goes into the clip now
+  void changed(bool write = true) {
+    if (write) follow();
+    if (fLive && (!song() || !song()->anyClip(fClip))) {  // the clip is gone (deleted, undone)
+      fLive = fOurStep = false;
+      silence();
+    }
     if (S.tab == gen::Match && S.ma.src.empty()) if (const auto o = sources(); !o.empty()) S.ma.src = o[0].first;
     gen::Eu& e = S.cur();
     e.hits = std::min(e.hits, e.steps);
@@ -641,10 +655,28 @@ class GenerateWindow : public ui::Box {
     if (S.tab == gen::Match && !fNote.empty()) fFound->setText(fNote);
     fInfo->setText(!fNote.empty() && S.tab != gen::Match ? fNote : S.tab == gen::Change ? "The selected notes, or the whole clip when none is selected" : count(fAi.generated.size(), "note") + (chords.empty() ? "" : "   " + chords));
     controls();
-    if (fPreview) {
-      fApplyAt = now() + .09;
-      wakeAt(fApplyAt);
+    if (!write || S.tab == gen::Change || !song()) return;
+    if (S.tab == gen::Match && !hearing()) {  // written once the clip has been listened to
+      fAwait = true;
+      fDirty = false;
+      return;
     }
+    fAwait = false;
+    if (!fDirty) fApplyAt = std::max(now(), fLast + .06);  // not pushed back by the next change: a drag is heard as it moves
+    fDirty = true;
+    wakeAt(fApplyAt);
+  }
+  bool hearing() {
+    double shift = 0;
+    const song::Clip* c = source(&shift);
+    return c && (c->midi || fMem.heard.count(std::to_string(shift) + fm::json::toText(song()->clipValue(c->id))));
+  }
+  void heardNow() { changed(fAwait); }
+  // another clip was opened in the note editor: what wasn't applied to the old one goes again
+  void follow() {
+    if (!fLive || !fAi.bridge.openClip) return;
+    const std::string open = fAi.bridge.openClip();
+    if (!open.empty() && open != fClip && open != fOpenAt) cancel();
   }
   void controls() {
     for (auto& f : fSync) f();
@@ -663,12 +695,13 @@ class GenerateWindow : public ui::Box {
     fKey->setText(keyName(fT.key));
     fGenre->setHidden(S.tab == gen::Change);
     fRole->setHidden(S.tab == gen::Change || S.tab == gen::Match);
-    fBottom->setHidden(S.tab == gen::Change);
+    for (View* v : fMakeOnly) v->setHidden(S.tab == gen::Change);
     const bool fixed = !fClip.empty();
-    fBars->setHidden(fixed || S.tab == gen::Change);
-    fBarsLab->setHidden(fixed || S.tab == gen::Change);
-    fPlay->setText(fPreview ? "■ Stop" : "▶ Play");
-    fPlay->setOn(fPreview);
+    const bool noBars = (fixed && !(fLive && fMade)) || S.tab == gen::Change;
+    fBars->setHidden(noBars);
+    fBarsLab->setHidden(noBars);
+    fPlay->setText(fSound ? "■ Stop" : "▶ Play");
+    fPlay->setOn(fSound);
     fPlay->setHidden(fSlot || !song() || !fAi.bridge.play);
     song::Song* s = song();
     int t = -1;
@@ -679,38 +712,56 @@ class GenerateWindow : public ui::Box {
   }
   void setTab(int i) {
     if (S.tab == i) return;
-    if (i == gen::Change) cancel();  // Change works on what is in the clip
+    if (i == gen::Change && fDirty) push();  // Change works on what is in the clip
+    const bool fromChange = S.tab == gen::Change;
+    bool other = false;
     S.tab = (gen::Tab)i;
     static const char* first[] = {"kit", "lead", "pad"};
     if (i < 3) {  // the instrument belongs to its tab
       gen::Tab has = gen::Euclid;
       for (auto& r : gen::roles()) if (S.role == r.id) has = r.tab;
-      if (has != i) { S.role = first[i]; S.mine.clear(); gen::preset(S, fT.key); }
+      if (has != i) { S.role = first[i]; S.mine.clear(); gen::preset(S, fT.key); other = true; }
     }
-    changed();
+    changed(!fromChange || other);  // back from Change to the same instrument keeps what Change did
   }
 
   // ---------------------------------------------------------------- into the song
-  // the clip gets the notes (and the loop, while it plays): one undo step, however often it is called
-  bool apply(const char* label, bool loop = true, bool lane = false) {
+  // before the first write: what closing has to put back
+  void begin(song::Song& s) {
+    fMixed = fOurStep = fLooped = fMade = false;
+    fLane = s.chords();
+    fLanePend.clear();
+    fLoopOn = s.loopOn;
+    fLoopA = s.loopA;
+    fLoopB = s.loopB;
+    fWas = fAi.bridge.playing && fAi.bridge.playing();
+    fOpenAt = fAi.bridge.openClip ? fAi.bridge.openClip() : "";
+    fOld = fClip.empty() ? std::vector<pr::Note>() : s.clipNotes(fClip);
+  }
+  // our undo step is still the newest: the next write joins it
+  bool ours(song::Song& s) const { return fOurStep && s.store().seq() == fSeq; }
+  // after our writes, `before` = the song's state ahead of them
+  void wrote(song::Song& s, uint64_t before) {
+    s.amendNext(false);  // a write that changed nothing leaves no flag for somebody else's edit
+    if (s.store().seq() != before) { fOurStep = true; fSeq = s.store().seq(); }
+    fApplied = s.clipNotes(fClip);
+    fLive = true;
+    if (fAi.bridge.edited) fAi.bridge.edited();
+  }
+  // the clip gets the notes and the loop: one undo step, however often it is called
+  bool apply() {
     song::Song* s = song();
-    if (!s || fAi.generated.empty() || (!fClip.empty() && !s->anyClip(fClip))) return false;
-    const bool ours = fSeq && s->store().seq() == fSeq;
-    bool made = false;
-    if (fPreview && !ours) fMixed = true;  // edited while it played: undo alone can't take our part back any more
-    if (!fPreview) {
-      fMixed = false;
-      fLane = s->chords();
-      fLoopOn = s->loopOn;
-      fLoopA = s->loopA;
-      fLoopB = s->loopB;
-      fLooped = false;
-      if (fClip.empty()) {
-        fClip = s->addMidiClip(newTrack(*s), fT.start, fT.len, label);
-        if (fClip.empty()) return false;
-        made = true;
-      }
-      fOld = s->clipNotes(fClip);
+    if (!s || (!fLive && fAi.generated.empty()) || (!fClip.empty() && !s->anyClip(fClip))) return false;
+    if (!fLive) begin(*s);
+    const uint64_t before = s->store().seq();
+    bool join = ours(*s);
+    if (fLive && !join) fMixed = true;  // edited meanwhile: undo alone can't take our part back any more
+    if (fClip.empty()) {
+      const int k = newTrack(*s);
+      if (k < 0) return false;
+      fClip = s->addMidiClip(k, fT.start, fT.len, "Generate");
+      if (fClip.empty()) return false;
+      fMade = join = true;
     }
     std::vector<pr::Note> ns;
     for (auto& n : fOld) if (n.s < fT.off - 1e-9 || n.s >= fT.off + fT.len - 1e-9) ns.push_back(n);
@@ -722,83 +773,139 @@ class GenerateWindow : public ui::Box {
       n.v = g.v;
       ns.push_back(n);
     }
-    if (ours || made) s->amendNext();
-    s->setClipNotes(fClip, std::move(ns), false, label);
-    if (!s->liveOn) {
-      if (loop && !fLooped) { s->amendNext(); s->setLoop(true, fT.start, fT.start + fT.len); fLooped = true; }
-      else if (!loop && fLooped) { s->amendNext(); s->setLoop(fLoopOn, fLoopA, fLoopB); fLooped = false; }
+    if (join) s->amendNext();
+    s->setClipNotes(fClip, std::move(ns), false, "Generate");
+    if (!s->liveOn && !fSlot && !fLooped) {
+      if (join || s->store().seq() != before) s->amendNext();
+      s->setLoop(true, fT.start, fT.start + fT.len);
+      fLooped = true;
     }
-    const bool put = lane && !fPut.empty();
-    if (put) { s->amendNext(); s->setChords(gen::laneWith(fLane, fT.start, fT.start + fT.len, fPut), label); }
-    fSeq = s->store().seq();
-    fApplied = s->clipNotes(fClip);
-    if (fAi.bridge.edited) fAi.bridge.edited();
-    if (put && fAi.bridge.chordsChanged) fAi.bridge.chordsChanged();
+    fLanePend = fPut;
+    wrote(*s, before);
     return true;
   }
   static bool same(const std::vector<pr::Note>& a, const std::vector<pr::Note>& b) {
     return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](auto& x, auto& y) { return x.s == y.s && x.l == y.l && x.p == y.p && x.v == y.v && x.m == y.m; });
   }
-  void preview() {
-    changed();  // the open clip may be another one by now
-    fSeq = 0;
-    if (fAi.generated.empty()) { window()->notify(fNote.empty() ? "There are no notes with these settings." : fNote, 2); return; }
-    fWas = fAi.bridge.playing && fAi.bridge.playing();
-    if (!apply("Generate")) { window()->notify("Open a song with an instrument track first.", 2); return; }
-    fPreview = true;
-    fHeard = false;
-    fAi.bridge.play(fT.start);
+  // the change that is waiting goes in, and is heard
+  void push() {
+    fDirty = false;
+    if (S.tab == gen::Change || !apply()) return;
+    fLast = now();
+    if (!fSound && !fMuted) start();
     controls();
+  }
+  void start() {
+    song::Song* s = song();
+    if (!s || fSlot || s->liveOn || !fAi.bridge.play) return;  // a live show's transport is left alone
+    fAi.bridge.play(fT.start);
+    fSound = true;
+    fHeard = false;
     wakeAt(now() + .25);
+  }
+  // our own sound ends, a song that played before stays playing
+  void silence() {
+    if (fSound && !fWas && fAi.bridge.stop && fAi.bridge.playing && fAi.bridge.playing()) fAi.bridge.stop();
+    fSound = false;
+  }
+  void halt() {  // the Stop button
+    if (fAi.bridge.stop) fAi.bridge.stop();
+    fSound = false;
+    fMuted = true;
+    controls();
+  }
+  void listen() {  // the Play button
+    fMuted = false;
+    if (fDirty) push();
+    if (!fLive) {
+      repaint();  // the open clip may be another one by now
+      if (fAi.generated.empty()) { window()->notify(fNote.empty() ? "There are no notes with these settings." : fNote, 2); return; }
+      if (!apply()) { window()->notify("Open a song with an instrument track first.", 2); return; }
+    }
+    if (!fSound) start();
+    controls();
+  }
+  // ends our sound and puts the clip and the loop back, without this window
+  std::function<void()> putBack() const {
+    return [ai = &fAi, clip = fClip, old = fOld, put = fApplied, seq = fSeq, start = fT.start, step = fOurStep, mixed = fMixed, quiet = fSound && !fWas,
+            looped = fLooped, on = fLoopOn, a = fLoopA, b = fLoopB] {
+      SongBridge& br = ai->bridge;
+      if (quiet && br.stop && br.playing && br.playing()) br.stop();
+      song::Song* s = br.song ? br.song() : nullptr;
+      if (!step || !s || !s->anyClip(clip)) return;
+      if (!mixed && s->store().seq() == seq && br.undo) br.undo();
+      else if (same(s->clipNotes(clip), put)) {  // edited elsewhere meanwhile: the old notes as a step of their own
+        s->setClipNotes(clip, old, false, "Generate closed");
+        if (looped && !s->liveOn && s->loopA == start) { s->amendNext(); s->setLoop(on, a, b); s->amendNext(false); }
+        if (br.edited) br.edited();
+      }  // else these notes were edited or undone by hand: they stay as they are
+    };
   }
   // the clip as it was
   void cancel() {
-    if (!fPreview) return;
-    fPreview = false;
-    fApplyAt = 0;
-    if (!fWas && fAi.bridge.stop && fAi.bridge.playing && fAi.bridge.playing()) fAi.bridge.stop();
-    if (song::Song* s = song(); s && s->anyClip(fClip)) {
-      if (!fMixed && s->store().seq() == fSeq && fAi.bridge.undo) fAi.bridge.undo();
-      else if (same(s->clipNotes(fClip), fApplied)) {  // edited elsewhere meanwhile: the old notes as a step of their own
-        s->setClipNotes(fClip, fOld, false, "Generate stopped");
-        if (fLooped && !s->liveOn && s->loopA == fT.start) { s->amendNext(); s->setLoop(fLoopOn, fLoopA, fLoopB); }
-        if (fAi.bridge.edited) fAi.bridge.edited();
-      }  // else these notes were edited or undone by hand: they stay as they are
-    }
-    fSeq = 0;
-    changed();
+    fDirty = fAwait = false;
+    if (!fLive) return;
+    const auto back = putBack();
+    fLive = fSound = false;
+    back();
+    fOurStep = false;
+    repaint();
   }
+  // Apply: what is in the clip stays, the loop goes back, the song's chords are written, the window closes
   void keep() {
-    if (!fPreview) changed();
-    if (fAi.generated.empty()) { window()->notify(fNote.empty() ? "There are no notes with these settings." : fNote, 2); return; }
+    if (fDirty) push();
+    if (S.tab == gen::Change && !fLive) { closeMe(); return; }
+    if (fAwait && S.tab == gen::Match) { window()->notify(fNote.empty() ? "Still listening to the clip." : fNote, 2); return; }
     song::Song* s = song();
-    const std::string what = S.genre + " " + (S.mine.empty() ? S.role : S.mine);
-    if (!s || (fClip.empty() && newTrack(*s) < 0)) {  // nothing to write into: a MIDI file
-      window()->notify(count(fAi.generated.size(), "note") + ". " + (fAi.bridge.writeNotes ? fAi.bridge.writeNotes(fAi.generated, what) : ""), 1);
-      return;
+    if (!fLive) {
+      repaint();
+      if (fAi.generated.empty()) { window()->notify(fNote.empty() ? "There are no notes with these settings." : fNote, 2); return; }
+      if (!s || (fClip.empty() && newTrack(*s) < 0)) {  // nothing to write into: a MIDI file
+        const std::string what = S.genre + " " + (S.mine.empty() ? S.role : S.mine);
+        window()->notify(count(fAi.generated.size(), "note") + ". " + (fAi.bridge.writeNotes ? fAi.bridge.writeNotes(fAi.generated, what) : ""), 1);
+        closeMe();
+        return;
+      }
+      if (!apply()) return;
     }
-    const bool was = fPreview;
-    if (!was) fSeq = 0;
-    const bool lane = !fPut.empty();
-    if (!apply("Generate", false, true)) return;
-    if (was && !fWas && fAi.bridge.stop && fAi.bridge.playing && fAi.bridge.playing()) fAi.bridge.stop();
-    fPreview = false;
-    fApplyAt = 0;
-    fSeq = 0;
-    window()->notify(count(fAi.generated.size(), "note") + " written" + (lane ? ", and the chords onto the song's chord lane" : "") + ". Undo takes them back.", 1);
-    changed();
+    const uint64_t before = s->store().seq();
+    const bool join = ours(*s), lane = !fLanePend.empty();
+    if (fLooped && !s->liveOn && (join || s->loopA == fT.start)) {
+      if (join) s->amendNext();
+      s->setLoop(fLoopOn, fLoopA, fLoopB);
+    }
+    if (lane) {
+      if (join || s->store().seq() != before) s->amendNext();
+      s->setChords(gen::laneWith(s->chords(), fT.start, fT.start + fT.len, fLanePend), "Generate");
+    }
+    s->amendNext(false);
+    silence();
+    fLive = fOurStep = false;
+    if (fAi.bridge.edited) fAi.bridge.edited();
+    if (lane && fAi.bridge.chordsChanged) fAi.bridge.chordsChanged();
+    window()->notify(std::string(lane ? "Applied, with the chords on the song's chord lane" : "Applied") + ". Undo takes it back.", 1);
+    closeMe();
   }
   void change(const std::string& id, const std::string& name) {
+    if (fDirty) push();
+    follow();
+    if (!fLive) target();
     song::Song* s = song();
-    if (!s || fClip.empty()) { window()->notify("Open a clip in the note editor first.", 2); return; }
+    if (!s || fClip.empty() || !s->anyClip(fClip)) { window()->notify("Open a clip in the note editor first.", 2); return; }
     auto ns = s->clipNotes(fClip);
     std::vector<int> which;
     if (fAi.bridge.selectedNotes && fAi.bridge.openClip && fAi.bridge.openClip() == fClip) which = fAi.bridge.selectedNotes();
     const int n = gen::change(ns, which, id, fT.off, fT.len, .25, fSwing, fT.key, ++fSeed * 31u);
     if (!n) { window()->notify("There are no notes to change.", 2); return; }
+    if (!fLive) begin(*s);
+    const uint64_t before = s->store().seq();
+    const bool join = ours(*s);
+    if (fLive && !join) fMixed = true;
+    if (join) s->amendNext();
     s->setClipNotes(fClip, std::move(ns), false, name.c_str());
-    if (fAi.bridge.edited) fAi.bridge.edited();
-    changed();
+    wrote(*s, before);
+    if (!fSound && !fMuted) start();
+    repaint();
   }
   void saveMidi() {
     std::error_code ec;
@@ -813,6 +920,7 @@ class GenerateWindow : public ui::Box {
 
   AiServices& fAi;
   GenMemory& fMem;
+  std::weak_ptr<GenMemory> fAlive = fAi.genMemory;
   gen::State& S;
   gen::Target fT;
   std::string fClip, fNote;                   // the clip it works on ("" = a new one)
@@ -823,16 +931,19 @@ class GenerateWindow : public ui::Box {
   bool fGuessed = false;
   int fSwing = 58;
   uint32_t fSeed = 1;
-  // Play before writing
-  bool fPreview = false, fHeard = false, fWas = false, fLooped = false, fLoopOn = false;
-  double fLoopA = 0, fLoopB = 0, fApplyAt = 0;
+  // live until Apply: fLive = the clip holds what isn't applied yet, fDirty = a change waits to be written
+  bool fLive = false, fDirty = false, fAwait = false, fOurStep = false, fMade = false;
+  bool fSound = false, fMuted = false, fHeard = false, fWas = false, fLooped = false, fLoopOn = false;
+  double fLoopA = 0, fLoopB = 0, fApplyAt = 0, fLast = 0;
+  std::string fOpenAt;                        // the clip that was open when it began
   uint64_t fSeq = 0;                          // the song right after our last write
   bool fMixed = false;
   std::vector<pr::Note> fOld, fApplied;
-  std::vector<pr::LaneChord> fLane;
+  std::vector<pr::LaneChord> fLane, fLanePend;
 
   std::vector<std::function<void()>> fSync;
-  Button *fTabs[5]{}, *fLayer[5]{}, *fGenre = nullptr, *fRole = nullptr, *fKey = nullptr, *fPlay = nullptr, *fKeep = nullptr;
+  Button *fTabs[5]{}, *fLayer[5]{}, *fGenre = nullptr, *fRole = nullptr, *fKey = nullptr, *fPlay = nullptr;
+  std::vector<View*> fMakeOnly;
   View *fPages[5]{}, *fLayers = nullptr, *fKitOnly = nullptr, *fBassOnly[2]{}, *fChordLen = nullptr, *fNameRow = nullptr, *fBottom = nullptr;
   Label *fInto = nullptr, *fInfo = nullptr, *fFound = nullptr, *fBarsLab = nullptr;
   ui::NumberField* fBars = nullptr;
@@ -845,7 +956,7 @@ class GenerateWindow : public ui::Box {
 View* AiServices::openGenerate() {
   if (generateView && win.hasLayer(generateView)) {
     win.raise(generateView);
-    static_cast<GenerateWindow*>(generateView)->refresh();
+    static_cast<GenerateWindow*>(generateView)->repaint();
     return generateView;
   }
   frame.prefs.define(kPresets, Json::array());

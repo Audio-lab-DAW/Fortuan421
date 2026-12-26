@@ -583,34 +583,110 @@ static void generateTests(const fs::path& root, const std::string& out) {
   auto steps = [&] { return S->history().undoSteps().size(); };
   r.shot("generate-euclid");
   const size_t s0 = steps();
-  press(g, "▶ Play");
-  check(from == 8 && on && notes().size() > 20 && S->loopOn && S->loopA == 8 && S->loopB == 16, "Play puts the notes into the clip and loops it");
-  check(steps() == s0 + 1, "Play is one undo step");
+  // live: a change is in the clip and heard without Play, all of it one undo step, until Apply or closing
+  check(notes().size() == 1 && !on && steps() == s0, "opening the window changes nothing");
+  press(g, "Snare");
+  r.settle(.2);
+  check(notes().size() == 1 && !on, "looking at another layer changes nothing");
+  press(g, "Variation");
+  check(from == 8 && on && notes().size() > 20 && S->loopOn && S->loopA == 8 && S->loopB == 16, "a change goes into the clip at once and plays in its loop");
+  check(steps() == s0 + 1, "it is one undo step");
   const auto before = notes();
   press(g, "Variation");
   r.settle(.4);
-  check(steps() == s0 + 1 && notes().size() && (notes().size() != before.size() || !std::equal(before.begin(), before.end(), notes().begin(), [](auto& x, auto& y) { return x.s == y.s && x.p == y.p; })), "a change while it plays is heard, still one undo step");
+  check(steps() == s0 + 1 && notes().size() && (notes().size() != before.size() || !std::equal(before.begin(), before.end(), notes().begin(), [](auto& x, auto& y) { return x.s == y.s && x.p == y.p; })), "the next change is heard too, still one undo step");
   r.shot("generate-playing");
+  {  // a slider that is still held: the clip follows it
+    std::function<ui::View*(ui::View*)> hits = [&](ui::View* w) -> ui::View* {
+      if (w->hidden()) return nullptr;
+      if (w->describe() == "Slider" && static_cast<ui::Slider*>(w)->name() == "Hits") return w;
+      for (auto& k : w->children()) if (ui::View* f = hits(k.get())) return f;
+      return nullptr;
+    };
+    ui::View* v = hits(g);
+    check(v != nullptr, "there is a Hits slider");
+    if (v) {
+      const SkRect b = v->winRect();
+      const float z = r.win().theme().zoom;
+      const auto was = notes();
+      PointerEvent e{};
+      e.x = b.left() + 4; e.y = b.centerY(); e.x *= z; e.y *= z; e.clicks = 1;
+      for (auto kind : {PointerEvent::Move, PointerEvent::Down}) { e.kind = kind; r.win().pointer(e); }
+      e.kind = PointerEvent::Move;
+      for (int i = 1; i <= 6; ++i) { e.x = (b.left() + 4 + b.width() * .12f * (float)i) * z; r.win().pointer(e); r.settle(.05); }
+      check(notes().size() != was.size(), "the clip follows a slider while it is held");
+      e.kind = PointerEvent::Up;
+      r.win().pointer(e);
+      r.settle(.2);
+      check(steps() == s0 + 1, "the whole drag is in the same undo step");
+    }
+  }
+  const auto kept = notes();
   press(g, "■ Stop");
-  check(!on && notes().size() == 1 && notes()[0].p == 50 && !S->loopOn && steps() == s0, "Stop puts the clip and the loop back");
+  check(!on && notes().size() == kept.size() && steps() == s0 + 1, "Stop ends the sound, the notes stay");
+  press(g, "Variation");
+  check(!on && steps() == s0 + 1, "after Stop a change is written but stays silent");
   press(g, "▶ Play");
+  check(on, "Play plays it again");
+  r.settle(.4);
   on = false;  // the song's own Stop
   r.settle(.6);
-  check(notes().size() == 1 && part(g, "▶ Play"), "the song's Stop puts the clip back too");
-  press(g, "▶ Play");
+  check(part(g, "▶ Play") && notes().size() > 1, "the song's Stop leaves the notes");
+  r.win().focus(g);
+  auto shut = [&] {
+    KeyEvent k{};
+    k.key = fn::Key::Escape;
+    g->key(k);
+    r.settle(.3);
+  };
+  auto reopen = [&] { g = ai->openGenerate(); r.settle(.3); };
+  shut();
+  check(!r.win().hasLayer(ai->generateView) && notes().size() == 1 && notes()[0].p == 50 && !S->loopOn && steps() == s0, "closing without Apply puts the clip and the loop back");
+  reopen();
+  press(g, "Variation");
   S->setBpm(99);  // another edit meanwhile
   press(g, "Variation");
   r.settle(.4);
-  press(g, "■ Stop");
-  check(notes().size() == 1 && S->bpm == 99 && !S->loopOn, "an edit made while it played stays, the clip goes back");
-  press(g, "Chords");
-  r.shot("generate-chords");
+  shut();
+  check(!on && notes().size() == 1 && S->bpm == 99 && !S->loopOn, "an edit made meanwhile stays, the clip goes back");
+  reopen();
+  press(g, "Variation");
+  check(on && notes().size() > 1, "live again");
+  r.win().closeLayer(g);  // closed from outside, not by its own button
+  r.settle(.2);
+  r.waitJobs(5);
+  check(!on && notes().size() == 1 && notes()[0].p == 50, "closed by something else, the clip goes back and the sound ends as well");
+  reopen();
   const size_t s1 = steps();
-  press(g, "▶ Play");
-  press(g, "Generate");
-  check(!on && notes().size() > 4 && !S->loopOn && steps() == s1 + 1 && !S->chords().empty() && S->chords()[0].b == 8, "Generate keeps the notes, gives the loop back and writes the song's chords, one undo step");
+  press(g, "Chords");
+  r.settle(.3);
+  r.shot("generate-chords");
+  check(on && notes().size() > 4 && S->chords().empty(), "another tab is heard at once; the song's chords wait for Apply");
+  press(g, "Apply");
+  check(!r.win().hasLayer(ai->generateView), "Apply closes the window");
+  check(!on && notes().size() > 4 && !S->loopOn && steps() == s1 + 1 && !S->chords().empty() && S->chords()[0].b == 8, "Apply keeps the notes, gives the loop back and writes the song's chords, one undo step");
   check(ai->bridge.undo() && notes().size() == 1 && S->chords().empty(), "one undo takes all of it back");
-  press(g, "Generate");
+  reopen();
+  // Change is live as well
+  press(g, "Change");
+  const size_t s2 = steps();
+  press(g, "Octave up");
+  check(notes().size() == 1 && notes()[0].p == 62 && on && steps() == s2 + 1, "a button of Change is in the clip and heard at once");
+  press(g, "Octave up");
+  check(notes()[0].p == 74 && steps() == s2 + 1, "the next one joins it");
+  shut();
+  check(notes()[0].p == 50 && steps() == s2 && !on, "closing takes both back");
+  reopen();
+  press(g, "Octave up");
+  press(g, "Apply");
+  check(notes()[0].p == 62 && steps() == s2 + 1 && !r.win().hasLayer(ai->generateView), "Apply keeps what Change did");
+  ai->bridge.undo();
+  reopen();
+  press(g, "Chords");
+  press(g, "Apply");
+  check(notes().size() > 4 && !r.win().hasLayer(ai->generateView), "Apply without a change writes what the picture shows");
+  const auto stored = notes();
+  reopen();
   // Match, with audio
   S->setBpm(120);
   const std::string wav = S->addAudio(a.ch[0], {}, a.sr, names);
@@ -649,9 +725,8 @@ static void generateTests(const fs::path& root, const std::string& out) {
   press(g, "Octave up");
   check(notes().size() == w0.size() && notes()[0].p == w0[0].p + 12, "Change: Octave up writes into the clip");
   press(g, "Euclid");
-  press(g, "▶ Play");
   press(g, "Close");
-  check(!r.win().hasLayer(g) && notes().size() == w0.size() && !on, "closing while it plays puts the clip back");
+  check(!r.win().hasLayer(g) && notes().size() == stored.size() && notes()[0].p == stored[0].p && !on, "the Close button puts the clip back as well");
   g = ai->openGenerate();
   r.settle();
   check(g == ai->openGenerate() && part(g, "Genre: House"), "Generate opens once and keeps its settings");
