@@ -30,7 +30,7 @@
 #include <dlfcn.h>
 #endif
 #ifdef __linux__
-#include <clap/ext/posix-fd-support.h>
+#include "../third_party/clap/clap/ext/posix-fd-support.h"
 #include <poll.h>
 #include "run_loop.h"
 #endif
