@@ -12,6 +12,7 @@
 
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/clip_info.h"
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
@@ -2780,6 +2781,63 @@ void testVersions(Rig& R) {
   check(R.S->noVersions(-1) != nullptr && !R.S->addVersion(-1, false), "no track, no version");
 }
 
+// the facts at the right end of a clip's name strip (arrange/clip_info.h)
+void testClipInfo(Rig& R) {
+  check(ui::clipBarsText(1) == "1 bar" && ui::clipBarsText(4) == "4 bars" && ui::clipBarsText(4.625) == "4.6 bars", "a clip's length: 1 bar, 4 bars, 4.6 bars");
+  check(ui::clipGainText(-3) == "\xE2\x88\x92" "3 dB" && ui::clipGainText(2.25) == "+2.3 dB" && ui::clipGainText(0).empty() && ui::clipGainText(-0.02).empty(), "its gain only when it is changed, with a real minus sign");
+  check(ui::clipTimesText(12) == "\xC3\x97" "12" && ui::clipTimesText(9.5) == "\xC3\x97" "9.5", "many repeats are a number");
+  ui::ClipInfo f;
+  f.pass(1, 0.25); f.pass(0, 1); f.pass(2, 0.01); f.times = 1.25;
+  check(f.passes == 2 && f.played[0] == 1 && f.played[1] == 0.25f && !f.asNumber(), "a block for each pass, a sliver is none");
+  f.times = 8.6;
+  check(f.asNumber(), "more than 8.5 passes are a number");
+  R.fresh();
+  R.A->select({"c1"}, false);
+  R.A->view().x0 = 0;
+  R.A->view().ppb = 26;
+  R.A->edited(false);
+  const SkRect tw = R.A->timeline()->winRect();
+  auto away = [&] { R.at(PointerEvent::Move, tw.right() - 40, tw.bottom() - 6); };
+  auto strip = [&](const std::string& id, bool all) {  // the right part of its name strip, clear of the lit corner
+    int t, i;
+    R.S->findClip(id, t, i);
+    const SkRect r = R.A->timeline()->clipRect(t, i).makeOffset(tw.left(), tw.top());
+    if (all) R.app->ui().invalidateAll();
+    R.now += 1 / 60.0;
+    R.app->draw(R.surf->getCanvas(), R.W, R.H, 1, R.now);
+    SkPixmap pm;
+    R.surf->peekPixels(&pm);
+    std::vector<SkColor> o;
+    for (int y = int(r.top()) + 3; y < int(r.top()) + 14; ++y) for (int x = int(r.right() - 130); x < int(r.right() - 17); ++x) o.push_back(pm.getColor(x, y));
+    return o;
+  };
+  for (const std::string id : {"c1", "c2"}) {
+    R.A->select({}, false);
+    away();
+    R.settle();
+    const auto rest = strip(id, true);
+    int t, i;
+    R.S->findClip(id, t, i);
+    const SkRect r = R.A->timeline()->clipRect(t, i).makeOffset(tw.left(), tw.top());
+    int marks = 0;
+    for (const SkColor q : rest) marks += q != rest.front();
+    check(marks > 20, id + ": its mark is always there");
+    R.at(PointerEvent::Move, r.left() + 50, r.centerY());
+    const auto over = strip(id, false);
+    check(over != rest && over == strip(id, true), id + ": the length shows in the first frame with the pointer on it");
+    away();
+    check(strip(id, false) == rest, id + ": and is gone in the first frame after it left");
+    R.A->select({id}, false);
+    R.settle();
+    const auto lit = strip(id, true);
+    int dark = 0;
+    for (const SkColor q : lit) dark += q != lit.front();
+    check(dark > marks + 20, id + ": a selected clip shows it too");
+  }
+  R.A->select({}, false);
+  R.shot("clip-info");
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -2826,9 +2884,10 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "key") testKey(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);
+    if (only.empty() || only == "info") testClipInfo(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

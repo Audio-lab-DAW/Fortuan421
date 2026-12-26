@@ -62,6 +62,12 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   `hoverBox`. The fade dots stand under the name strip, 20 points in (`kFadeDot`), clear of the corners.
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
+- The right end of the name strip (Ilja, 26 Dec 2026: TX3 RC2 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
+  parts. A small mark says notes or sound. A repeated clip has one small block per pass; a pass that is cut short is an outline,
+  filled as far as it plays; more than 8.5 passes are a number (×12). These two always show. On the selected clip and the one under
+  the pointer also: what was changed on a sound clip (gain, warped, backwards, pitch edit) and the length of one pass in bars.
+  The name is never cut for it. When room is short the length goes first, then the changes, the mark, the blocks. Low clips and
+  clips with their notes open have only the name.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
 - Low clips (Ilja, 25 Dec 2026, `clip_name.cpp`): from 54 points of height down to 30 the name strip goes (`headShare`), gradually.
   Below that the wave, the notes and the folded automation have the whole clip (`clipBody`, `noteBox`), and the name floats over

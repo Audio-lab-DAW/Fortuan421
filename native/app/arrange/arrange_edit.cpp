@@ -28,6 +28,7 @@
 #include "arrange/lane_list.h"
 #include "arrange/audio_bar.h"
 #include "arrange/warp_bar.h"
+#include "arrange/clip_info.h"
 #include "arrange/draw_util.h"
 #include "arrange/measure.h"
 #include "arrange/quick.h"
@@ -978,11 +979,15 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   SkRect whole = r;
   const song::Clip* head = &k;
   double from = k.start, to = k.start + k.len;
+  ClipInfo info;  // the facts at the end of the name strip; a repeated clip is one clip, so all its pieces draw the same line
+  info.open = seld || fHover.clipId == k.id;
   if (chained) {
     for (const song::Clip& q : t.clips) {
       if (q.chain != k.chain) continue;
+      info.open |= fHover.clipId == q.id;
       if (q.repI == 0) { head = &q; from = q.start; }
       if (q.repI + 1 == q.repN) to = q.start + q.len;
+      info.pass(q.repI, q.len / std::max(1e-6, q.rgL));
     }
     whole.fLeft = xOf(from) + 0.5f;
     whole.fRight = xOf(to) - 0.5f;
@@ -991,7 +996,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
   // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour (500 weight),
-  // "N notes · B bars" and a small piano mark on the right when there is room, a chain mark on linked copies, a thin darker edge
+  // the clip's facts on the right when there is room (clip_info.h), a chain mark on linked copies, a thin darker edge
   const SkColor base = clipBase(th, t, k);
   const float CR = th.lk ? th.lkRadius : 3;
   SkPath piece;  // a repeat: round at the clip's own ends, half a notch at each seam
@@ -1044,21 +1049,12 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     std::string nm = (k.mute ? "muted · " : "") + fS->shownName(head->id, head->name);
     float end = whole.right() - 13;  // clear of the corner at the other end
     if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;
-    if (chained && whole.width() > 56) {
-      const double n = k.rgL > 0 ? (to - from) / k.rgL : k.repN;
-      char q[24];
-      if (std::fabs(n - std::round(n)) < 0.03) std::snprintf(q, sizeof q, "\xC3\x97%d", (int)std::lround(n));
-      else std::snprintf(q, sizeof q, "\xC3\x97%.1f", n);
-      end -= textW(x, q, 9.5f);
-      textAt(c, x, q, end, ty - 0.5f, 9.5f, nameInk, false, true);
-      end -= 6;
-    }
-    const float NS = nameSize(r), MS = 7.8f;  // the page's 11 px / 9 px under its 0.87 interface zoom
+    const float NS = nameSize(r);  // the page's 11 px under its 0.87 interface zoom
     const float nw = utf8::width(x.text.inter(500, NS), nm);
     c->save();
-    c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), chained ? std::max(end, whole.left() + 3) : whole.right() - 3, top.bottom()));
+    c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), whole.right() - 3, top.bottom()));
     const SkColor ground = th.lk ? mix(base, th.lkLane, clipFill(th, dim, seld)) : mix(base, pageC(0xff1e2023), 0.62f);
-    drawClipName(c, x, r, nm, lx, chained ? end : whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
+    drawClipName(c, x, r, nm, lx, whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
     float after = lx + nw + 6;
     if (k.linked && after + 18 < end && r.height() >= 14) {  // linked copy: a small chain on a dark chip
       SkRect chip = SkRect::MakeXYWH(after, r.top() + 2.5f, 14, 11);
@@ -1073,20 +1069,15 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       after += 20;
     }
     if (k.groove && after + 14 < end && strip > 0.5f) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
-    char meta[64];
-    const double nb = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
-    const int bars = (int)std::lround(nb);
-    if (k.midi && !chained) std::snprintf(meta, sizeof meta, "%zu notes \xC2\xB7 %d bars", k.notes.size(), bars);
-    else std::snprintf(meta, sizeof meta, "%g bars", std::round(nb * 10) / 10);
-    const float mw = textW(x, meta, MS);
-    const float vw = end + 13 - lx;
-    if (vw > std::max(nw * 1.15f, k.groove ? after - lx : 0) + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
-      const SkColor metaInk = withAlpha(seld ? nameInk : SkColor(0xffffffff), (seld ? 0.75f : 0.62f) * strip);
-      textAt(c, x, meta, end - mw, ty - 0.5f, MS, metaInk);
-      if (k.midi) {  // the page's three-key piano mark before it
-        const float ix = end - mw - 13;
-        for (int q = 0; q < 3; ++q) c->drawRect(SkRect::MakeXYWH(ix + q * 3, r.top() + 7.5f - 3 + (q % 2) * 2, 2, 5 - (q % 2) * 3), fillP(metaInk));
-      }
+    if (!fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
+      const bool cut = chained && head->len < head->rgL - 1e-6;  // the first pass is cut short: a whole one begins behind it
+      const double one = info.passes > 1 ? (cut ? head->start + head->len : from) : from, till = info.passes > 1 ? one + k.rgL : to;
+      info.bars = fS->song() ? fS->song()->sigs.barsIn(one, till) : (till - one) / 4;
+      info.times = chained && k.rgL > 0 ? (to - from) / k.rgL : 1;
+      info.midi = head->midi;
+      if (!head->midi) { info.gain = head->gain; info.warp = head->warpOn; info.rev = head->rev; info.pitch = head->pitchEdit; }
+      const bool dark = 0.299f * SkColorGetR(nameInk) + 0.587f * SkColorGetG(nameInk) + 0.114f * SkColorGetB(nameInk) < 110;  // a light strip: selected, or a light colour
+      drawClipInfo(c, x, info, end, r.top() + 5.5f + 3 * tall, end - lx - std::max(nw * 1.15f, after - lx) - 4, withAlpha(seld || dark ? nameInk : SkColor(0xffffffff), (seld ? 0.78f : 0.68f) * strip));
     }
     c->restore();
   };
