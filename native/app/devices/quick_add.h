@@ -4,6 +4,7 @@
 // the window is gone; Escape or a press beside it drops it. The whole Browser stays one click away, with the words typed so far.
 #pragma once
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,7 @@ class QuickAdd : public ui::View {
   ~QuickAdd() override;
   std::function<void(const DeviceDef& d, const std::string& preset)> onPick;  // the window is closing already
   std::function<void(const std::string& words)> onWhole;                     // "Open the whole Browser"
+  const std::shared_ptr<int> here = std::make_shared<int>(0);  // lives as long as this window
   std::function<void()> onGone;                                              // closed, whatever the way
   ui::TextField* searchField() const { return fSearch; }
   BrowseList* list() const { return fList; }
