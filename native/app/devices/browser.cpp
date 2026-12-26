@@ -51,7 +51,7 @@ constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr const char* kSay = " \xC2\xB7 ";
 constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
-constexpr SkColor kSpliceCol = 0xff3d9bff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
+constexpr SkColor kLibCol = 0xffc9a2ff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 void sideIcon(SkCanvas* c, SkRect r, SkColor ink) {  // a window with a panel at its left
@@ -215,26 +215,26 @@ BrowserDrawer::BrowserDrawer() {
     YGNodeStyleSetMargin(l->node(), YGEdgeHorizontal, 5);
     return l;
   };
-  fBAll = bar->add<FaceButton>(FaceButton::Tab, "all", "All", [this] { showTab(Everything); }, 0);
+  fBAll = bar->add<FaceButton>(FaceButton::Tab, "tab.all", "All", [this] { showTab(Everything); }, 0);
   fBAll->tip = "Instruments, effects, presets and samples together";
-  fBInst = bar->add<FaceButton>(FaceButton::Tab, "keys", "Instruments", [this] { showTab(Instruments); }, kInstCol);
-  fBFx = bar->add<FaceButton>(FaceButton::Tab, "knob", "Effects", [this] { showTab(Effects); }, kFxCol);
+  fBInst = bar->add<FaceButton>(FaceButton::Tab, "tab.instruments", "Instruments", [this] { showTab(Instruments); }, kInstCol);
+  fBFx = bar->add<FaceButton>(FaceButton::Tab, "tab.effects", "Effects", [this] { showTab(Effects); }, kFxCol);
   fGap = gap();
-  fBPresets = bar->add<FaceButton>(FaceButton::Tab, "presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
+  fBPresets = bar->add<FaceButton>(FaceButton::Tab, "tab.presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
   fBPresets->tip = "Every preset of every device in one list";
-  fBLib = bar->add<FaceButton>(FaceButton::Tab, "save", "Library", [this] { showTab(Library); }, kPresetCol);  // shown once the app gives it
+  fBLib = bar->add<FaceButton>(FaceButton::Tab, "tab.library", "Library", [this] { showTab(Library); }, kLibCol);  // shown once the app gives it
   fBLib->tip = "Your library: the device chains, presets, tracks and channels you saved";
   fBLib->setHidden(true);
-  fBSamples = bar->add<FaceButton>(FaceButton::Tab, "wave", "Samples", [this] { showTab(Samples); }, kSoundCol);  // shown once the app gives its page
+  fBSamples = bar->add<FaceButton>(FaceButton::Tab, "tab.samples", "Samples", [this] { showTab(Samples); }, kSoundCol);  // shown once the app gives its page
   fBSamples->tip = "Your own samples and loops";
   fBSamples->setHidden(true);
-  fBFiles = bar->add<FaceButton>(FaceButton::Tab, "folder", "Files", [this] { showTab(Files); }, kFileCol);  // shown once the app gives its page
+  fBFiles = bar->add<FaceButton>(FaceButton::Tab, "tab.files", "Files", [this] { showTab(Files); }, kFileCol);  // shown once the app gives its page
   fBFiles->tip = "The folders of this computer, and your songs: fold one open and drag its tracks into this song";
   fBFiles->setHidden(true);
-  fBSplice = bar->add<FaceButton>(FaceButton::Tab, "loop", "Splice", [this] { showTab(Splice); }, kSpliceCol);  // shown once the app gives its page
+  fBSplice = bar->add<FaceButton>(FaceButton::Tab, "splice", "Splice", [this] { showTab(Splice); });  // shown once the app gives its page
   fBSplice->tip = "Your Splice sounds, and a search over all of Splice: drag a sound onto a track";
   fBSplice->setHidden(true);
-  fBStash = bar->add<FaceButton>(FaceButton::Tab, "box", "Stash", [this] { showTab(Stash); }, kStashCol);  // shown once the app gives its page
+  fBStash = bar->add<FaceButton>(FaceButton::Tab, "tab.stash", "Stash", [this] { showTab(Stash); }, kStashCol);  // shown once the app gives its page
   fBStash->tip = "Clips you keep out of the song, saved with it: drag one in here, or drag it back onto a track";
   fBStash->setHidden(true);
   fLine = gap();
@@ -479,7 +479,7 @@ void BrowserDrawer::setSlim(bool on) {
   fGap->setHidden(on);
   fBar->gap(on ? 0 : 6);
   fMarkRow->gap(on ? 1 : 5);
-  padding(on ? 6 : 8, 8);
+  padding(on ? kSlimPad : 8, 8);
   fInfo->lines(on ? 2 : 1);
   YGNodeStyleSetMinWidth(fSearch->node(), on ? 90 : 120);
   if (on) fSearch->grow(1); else fSearch->grow(0);
@@ -522,9 +522,38 @@ void BrowserDrawer::setSlim(bool on) {
   invalidate();
 }
 
-// the tabs' names: all of them, or the open one's
+void BrowserDrawer::setSlimWidth(float w) {
+  if (w == fSlimW) return;
+  fSlimW = w;
+  if (fSlim) slimTabs();
+}
+
+// the tabs' names. In the panel beside the song as many as it has room for (Ilja, 26 Dec 2026): the open tab's always,
+// then Instruments and Effects, then every tab's; what is left over goes between them. Everywhere else all of them
 void BrowserDrawer::slimTabs() {
-  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash}) b->setBrief(fSlim && !b->on(), 23);
+  constexpr float kPic = 23, kMost = 12;  // a picture alone; the most room a name gets on top of its least
+  std::vector<FaceButton*> tabs;
+  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash}) {
+    if (!b->hidden()) tabs.push_back(b);
+    else { b->setTight(0); b->setBrief(fSlim, kPic); }
+  }
+  if (!fSlim) {
+    for (auto* b : tabs) { b->setTight(0); b->setBrief(false); }
+    return;
+  }
+  const float room = fSlimW - 2 * kSlimPad;
+  int names = 0;  // 0 the open one's, 1 Instruments and Effects too, 2 all
+  auto named = [&](FaceButton* b, int n) { return n == 2 || b->on() || (n == 1 && (b == fBInst || b == fBFx)); };
+  auto need = [&](int n) { float w = 0; for (auto* b : tabs) w += named(b, n) ? b->tightWidth() : kPic; return w; };
+  for (int n : {1, 2}) if (need(n) <= room) names = n;
+  int shown = 0;
+  for (auto* b : tabs) shown += named(b, names);
+  const float more = shown ? std::clamp(std::floor((room - need(names)) / shown), 0.f, kMost) : 0;
+  for (auto* b : tabs) {
+    const bool on = named(b, names);
+    b->setTight(on ? b->tightWidth() + more : 0);
+    b->setBrief(!on, kPic);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------- view, order, groups
@@ -954,6 +983,7 @@ void BrowserDrawer::setChanging(const std::string& was) {
   fBLib->setHidden(!fLib.list || !was.empty());
   fBSplice->setHidden(!fSplice || !was.empty());
   fBStash->setHidden(!fStash || !was.empty());
+  slimTabs();
   fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
     c->was = !was.empty() && c->def().type == was;
@@ -1072,6 +1102,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   fBLib->setHidden(!fLib.list || newTrack);
   fBSplice->setHidden(!fSplice || newTrack);
   fBStash->setHidden(!fStash || newTrack);
+  slimTabs();
   fBAll->setHidden(newTrack);
   for (auto* t : fTagTabs) t->setHidden(newTrack);  // (the question needs its room in a small window)
   if (!newTrack) fKind = 0;

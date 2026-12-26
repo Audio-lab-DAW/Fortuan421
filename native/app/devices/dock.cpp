@@ -2016,6 +2016,7 @@ void DevicesDock::placeBrowser(Place to) {
     YGNodeStyleSetHeightAuto(fBrowser->node());
     if (to == Place::Side) {
       View* host = sideHost();
+      fSideW = std::min(fSideW, std::max(kSideW, std::floor(w->size().width() * 0.5f)));  // kept from a larger window
       auto s = std::make_unique<BrowserSide>(fSideW, fSideH);
       BrowserSide* p = fBrowserSide = s.get();
       p->addChild(std::move(v));
@@ -2025,6 +2026,7 @@ void DevicesDock::placeBrowser(Place to) {
         if (wide != fSideW) {
           fSideW = wide;
           p->width(wide);
+          fBrowser->setSlimWidth(wide);
           fBrowser->invalidate();
           if (onSide) onSide();
         }
@@ -2057,6 +2059,7 @@ void DevicesDock::placeBrowser(Place to) {
   if (oldWin) w->closeLayer(oldWin);
   if (oldSide) oldSide->parent()->removeChild(oldSide);
   sideRoom();
+  fBrowser->setSlimWidth(fSideW);
   fBrowser->setSlim(fBrowserSide != nullptr);
   fBrowser->setFloating(fBrowserWin != nullptr);
   relayout();

@@ -174,6 +174,8 @@ class BrowserDrawer : public ui::View {
   // user's tabs their star and dots; always the plain list, without a preview (the other places keep the view the user picked)
   void setSlim(bool on);
   bool slim() const { return fSlim; }
+  void setSlimWidth(float w);                      // how wide that panel is: as it grows, Instruments and Effects get their names, then every tab
+  static constexpr float kSlimPad = 6;             // left and right of it
   std::function<void(bool wide)> onWide;           // the arrows: the wide drawer over the devices, or the panel
   std::function<bool()> canSide;                   // there is such a panel here
   void onSlim(Tab t, std::function<void(bool)> f) { f(fSlim); fSlimPages[t] = std::move(f); }  // a page of the app's arranges itself too
@@ -322,6 +324,7 @@ class BrowserDrawer : public ui::View {
   bool fTwoRows = false;                 // the tags in a row of their own: with their names they don't fit beside the other tabs
   void placeTags();
   bool fSlim = false;
+  float fSlimW = 0;
   BrowseLook fWide;                      // while slim: the look of the other places
   View *fSideBtns = nullptr, *fFoot = nullptr, *fGap = nullptr, *fToolGap = nullptr, *fBSide = nullptr;
   ui::FaceButton *fBWide = nullptr, *fBGear = nullptr, *fBShut = nullptr;

@@ -1,3 +1,4 @@
+v1.862 The Browser's tabs have new pictures, with Splice's own logo, and as you make the Browser wider the tabs get their names: Instruments and Effects first, then all of them.
 v1.861 The Mixer is calmer: a column with an arrow as fader, the pan inside the stereo picture, flat Mute, Solo and Record buttons, a clear Master, and one Show button for the rest.
 v1.861 Focus in the Mixer now shows every channel as a row, with the panel of the selected channel underneath.
 v1.861 A new theme, Bright dark: lighter panels on a dark song area, and clips that stand out much more.

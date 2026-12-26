@@ -79,7 +79,7 @@ class DevicesDock : public ui::View {
   // The Browser's usual place since 25 Dec 2026 (Ilja's pick BR2): a tall panel at the left, under its button. The song and the
   // devices move over for it (AppCore::placeSide), nothing is covered. The panel's arrows make it the wide drawer over the
   // devices, and back. Without sideHost (the devices alone, as in the tests of them) there is only the drawer.
-  static constexpr float kSideW = 312, kSideMost = 620;
+  static constexpr float kSideW = 312, kSideMost = 760;
   std::function<ui::View*()> sideHost;       // where the panel stands
   std::function<void()> onSide;              // it came, went or has another width
   bool browserAside() const { return fBrowserSide != nullptr; }

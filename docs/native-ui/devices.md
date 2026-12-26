@@ -310,12 +310,15 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
     devices (`Place::Drawer`) or a window (`Place::Window`). `wanted()` says which; `sideHost` null = only the drawer (a dock alone).
   - Room: `ArrangeScreen::sideRoom()`; `AppCore::placeSide()` runs after each layout and gives the devices their left margin, the
     Mixer's frame its left edge and the panel its height. `AppCore::browserRoom()` before something opens the Browser.
-  - Pref `browser.place`: `side 312` or `wide 312`. The right edge drags the width (312 to 620, at most half the window), a
+  - Pref `browser.place`: `side 312` or `wide 312`. The right edge drags the width (312 to 760, at most half the window), a
     double-click on it gives the usual width.
   - The arrows make it wide (the views, the preview, the facets), "Beside the song" in the pill brings it back.
-- The narrow form (`BrowserDrawer::setSlim`): tabs are pictures and the open one has its name; Overview or Pictures only; Presets is
-  a folded list of devices; what the user chose for the wide form is kept aside (`fWide`) and comes back. A page of the app's joins
-  with `onSlim(tab, f)`; `slimBar` (browse_look.h) wraps its row of buttons.
+- The narrow form (`BrowserDrawer::setSlim`): tabs are pictures and the open one has its name. With more width Instruments and
+  Effects get their names, then every tab (`slimTabs`, `setSlimWidth`; Ilja, 26 Dec 2026). Overview or Pictures only; Presets is
+  a folded list of devices; what the user chose for the wide form is kept aside (`fWide`) and comes back. A page of the app's
+  joins with `onSlim(tab, f)`; `slimBar` (browse_look.h) wraps its row of buttons.
+- The tabs' pictures are their own (`tab.*` in `core/ui/menu_icons.cpp`, Ilja's picks of 26 Dec 2026): a shape filled softly
+  under its lines, the open folder of Files alone filled solid, and Splice's own mark, whose shape stays as it is.
 - Out of the Browser onto a track of the song or a channel of the Mixer (`dragNew`, `trackAt`): an effect goes to the end of that
   track, a note effect after the last note effect, an instrument takes the place of the track's. The track shows afterwards.
 - Quick add (`quick_add.h`): a small search at the pointer. From "+ Add effect", a "+" between devices, a double-click on the free
