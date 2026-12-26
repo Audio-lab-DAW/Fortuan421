@@ -725,12 +725,16 @@ int main(int argc, char** argv) {
     const Theme& rt = trackTheme(th, S->tracks[t].color, false);
     check(like(px(hd, {ind + 2, y + 30}), rt.strip) && like(px(hd, {ind + 21, y + 40}), rt.panel) && like(px(hd, {ind + 21, y + 60}), rt.panel2) && rt.panel == th.clipCol(S->tracks[t].color),
           "flat: the header has the track's full colour, its number strip and the row of small signs are darker steps of it");
-    auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2, r.top() + 2}); };
+    auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2.5f, r.top() + 2.5f}); };
     check(like(corner1(0), rt.strip, 6) && like(corner1(1), rt.strip, 6) && like(corner1(3), rt.panel2) && like(corner1(4), rt.panel2) && like(corner1(6), rt.panel2), "flat: M and S have a box, e, R and the lanes button have none");
     click(in(hd, mid(hd->buttonRect(t, 1))));
     ev(PointerEvent::Move, {W - 5.f, H - 5.f});
     settle(0.3);
     check(like(corner1(1), th.accentFill, 14), "flat: a lit Solo has the theme's one blue");
+    {
+      const SkRect r = hd->buttonRect(t, 1);
+      check(like(px(hd, {r.centerX(), r.top() + 0.75f}), rt.ink, 24), "... and a white edge, so that it is seen on a blue track, too");
+    }
     click(in(hd, mid(hd->buttonRect(t, 1))));
     const Theme orbit = Theme::load("classic");
     check(litColor(th, 0xff3b6fd8) == th.accentFill && litColor(th, 0xff4c6fd8) == th.accentFill && litColor(th, 0xff4c7fe0) == th.accentFill && litColor(th, 0) == th.accentFill, "flat: the old blues are the one blue");

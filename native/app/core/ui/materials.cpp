@@ -626,12 +626,15 @@ void Lit::button(const SkRect& r, Face f) {
   }
   f.lamp = f.on && LightEngine::power > 0;
   flatFace(fC, fDress ? *fDress : fX.th, r, f);
-  if (fDress && f.on) {  // a lit button on a track of nearly its own colour: a thin dark line keeps it apart
-    SkPaint e = solid(SkColorSetARGB(77, 0, 0, 0));
-    e.setStyle(SkPaint::kStroke_Style);
-    fC->drawRect(r.makeInset(0.5f, 0.5f), e);
-  }
   draw(r, f.radius < 0 ? fX.th.radius + 1 : f.radius, 0, f.on ? kOnFace : 1);
+  if (fDress && f.on) {  // a lit button on a track of nearly its own colour: a white line shows that it is on (a blue Solo on a blue track)
+    SkPaint e = solid(fDress->ink);
+    e.setStyle(SkPaint::kStroke_Style);
+    e.setStrokeWidth(1.5f);
+    e.setAntiAlias(true);
+    const float q = f.radius < 0 ? fX.th.radius + 1 : f.radius;
+    fC->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), q, q), e);
+  }
 }
 
 // ================================================================================================== textures, wells
