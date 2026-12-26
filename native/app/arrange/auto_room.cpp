@@ -27,7 +27,7 @@ class LaneHolder : public View {
     for (auto& k : children()) if (!k->hidden()) k->covers(out);
   }
 };
-constexpr float kLeast = 90, kMost = 460, kLow = 36;  // the lane's own height; and in a very low window
+constexpr float kLeast = 90, kMost = 460, kLow = 32;  // the lane's own height; and in a very low window (with the strip of the sections over it)
 // where there is no room under the lane the box goes up over it, as far as it has to
 void liftBox(AutoEditor* e, float needs, float lane) {
   if (e) e->lift = std::clamp(needs - e->space, 0.f, std::max(0.f, lane - kLow));
