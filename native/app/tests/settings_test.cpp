@@ -622,8 +622,8 @@ void testTabs(const std::string& out) {
     check(a.openSong(one) && !a.noSong() && a.tabCount() == 1 && !A->hidden() && A->song()->bpm == 103, "A song opens from there, in the only tab");
     r.settle(0.2);
     check(!r.find(r.win().root(), "No song") && a.keyPiano()->active() && !a.keyPiano()->hidden(), "The grey is gone, the keyboard piano is back");
-    a.keyPiano()->setPlay(false);
-    a.keyPiano()->toggleWindow();
+    a.keyPiano()->setPlay(false);  // and its window with it
+    check(a.keyPiano()->hidden(), "The keyboard piano off: its window goes too");
     a.closeTab(0, Keep);
     r.closeAll();
     check(!a.openSong(std::string("/nowhere/x.421")) && a.noSong() && a.tabCount() == 0, "A file that cannot be read: still no song");
