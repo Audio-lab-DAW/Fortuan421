@@ -201,7 +201,7 @@ std::vector<MenuItem> Visualizer::menu() {
   if (!fS.on) return o;
   o.push_back(line());
   o.push_back(title("Visualizer pictures"));
-  auto more = [&](const char* label, std::string sub) -> MenuItem& { MenuItem m; m.label = label; m.sub = std::move(sub); o.push_back(std::move(m)); return o.back(); };
+  auto more = [&](const char* label, std::string sub) -> MenuItem& { MenuItem m; m.label = label; m.value = std::move(sub); o.push_back(std::move(m)); return o.back(); };
   MenuItem& maps = more("Colour map", nameOf(kMaps, fS.map));
   for (auto& [k, l] : kMaps) maps.kids.push_back(choice(l, fS.map == k, [this, k = std::string(k)] { set([&](VizState& s) { s.map = k; }); }));
   MenuItem& range = more("Range", std::to_string(fS.range) + " dB");
