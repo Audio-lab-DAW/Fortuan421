@@ -14,6 +14,10 @@ the look of seven other programs as colours, a code to share, five extras).
 | Colour | 0 to 100 | how vivid the track colours are. 100 shows them as they are in the song, less brings them into one band |
 | Accent | 0 to 360 | the hue of values and lit buttons |
 
+Each bar runs smoothly, in steps the eye sees as even, and its handle is a light frame with the picked colour inside.
+Contrast shows two halves, one grey at the left and white on black at the right. A small mark under Brightness shows where
+the theme turns light, one under Warmth its middle.
+
 The theme code is those numbers in a row: `FT-22.50.0.100.262` is Dark. A sixth number is there for a ground the sliders
 cannot say (1 the blue of a blueprint, 2 the green of a blackboard, 3 an accent without colour, 4 strong clips: nearly their
 full colour on the same greys); the saved themes use it.
