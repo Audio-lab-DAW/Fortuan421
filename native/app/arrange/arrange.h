@@ -2368,9 +2368,21 @@ class ArrOverview : public View {
   Geo geo() const;
   SkRect viewBox() const;  // what the arrangement shows
   bool holding() const { return fGrab != Grab::None; }
+  static constexpr float kFootPad = 4;   // the song begins and ends this far from the picture's sides
+  // Where two grab zones meet (docs/native-ui/arrangement.md): which one takes the pointer, the box's right side or the line
+  // between the pictures (MapSplit, which lies over this picture's right end and asks here), the box's side or the playhead
+  static constexpr float kLineZone = 6;  // the outer points that belong to the line between the pictures
+  static constexpr float kAltReach = 4;  // Alt gets that line this much further in
+  enum class Held : uint8_t { None, Side, Split, Play };
+  bool splitTakes(SkPoint p, uint32_t mods, bool* shared = nullptr) const;  // shared: both are within reach, Alt takes the other
+  void holdAt(SkPoint p);                // the pointer is there: what has it keeps it for kHoldOn points past the border
+  void holdNone() { fHeld = Held::None; }
+  void keysChanged(SkPoint p, uint32_t mods) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  char lit() const;                      // what is lit: l r t b = a side, p = the playhead, m = the box, o = beside it, 0 = nothing
 
  private:
-  enum class Grab { None, Out, Move, Left, Right, Top, Bottom };
+  enum class Grab { None, Out, Move, Left, Right, Top, Bottom, Play };
   int partAt(SkPoint p) const;           // the part whose name is there, -1 = none
   int recentAt(SkPoint p) const;
   std::string nextText(double beat) const;
@@ -2379,7 +2391,13 @@ class ArrOverview : public View {
   float rowStep() const;                 // the height of one track's row
   float mapY(float yContent) const;
   float contentY(float mapY) const;
-  Grab grabAt(SkPoint p) const;
+  Grab grabAt(SkPoint p) const;          // the box alone
+  Grab pick(SkPoint p, uint32_t mods, bool* shared = nullptr) const;  // what a press there takes: the box or the playhead
+  Held beside(SkPoint p) const;          // the box's right side or the line between the pictures; None = they do not meet there
+  void hoverAt(SkPoint p, uint32_t mods);
+  SkRect boxLines() const;               // viewBox() on whole device pixels, as it is drawn
+  void drawMinutes(SkCanvas* c, const Ctx& x, const Geo& g, bool numbers) const;  // the faint lines, or their numbers
+  Held fHeld = Held::None;
   void drawBox(SkCanvas* c, const Ctx& x) const;
   Grab fGrab = Grab::None, fHoverG = Grab::None;
   ArrangeScreen::ViewState fStart, fBefore;
