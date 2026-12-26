@@ -17,6 +17,15 @@ namespace {
 double wallNow() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+SoundSearch::Setup soundSetup(frame::AppFrame& f) {
+  SoundSearch::Setup s;
+  s.models = f.host().settingsDir() + "/models";
+  s.platform = f.info.platform;
+  s.http = ai::makePlatformHttp();
+  s.wake = [h = &f.host()] { h->wakeFromThread(); };
+  s.keep = [p = &f.prefs](bool on) { p->set(kSoundSearchPref, frame::Json(on)); };
+  return s;
+}
 }  // namespace
 
 // ---- the song as the sample screens see it
@@ -170,12 +179,17 @@ void ArrangeClipHost::why(const ClipPlace& p) {
 
 // ---- the feature
 SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr)
-    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sampleHost(f.host(), arr), clipHost(arr, clipLog), fWin(w), fArr(arr) {
+    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sound(lib, soundSetup(f)), sampleHost(f.host(), arr), clipHost(arr, clipLog), fWin(w), fArr(arr) {
   setHidden(true);
   lib.load();
   lib.startIdle([this] {
     // playing as the meter hook last saw it; a hook that went quiet for 1.5 s means the transport stopped
     return playing.load() && wallNow() - lastTick.load() < 1.5;
+  });
+  f.prefs.define(kSoundSearchPref, frame::Json(false));
+  if (f.prefs.flag(kSoundSearchPref)) sound.start();
+  f.prefs.observe([this, p = &f.prefs](const std::string& id) {  // the switch in Settings, a reset, a restored backup
+    if (id == kSoundSearchPref && p->flag(id) != sound.on()) p->flag(id) ? sound.enable() : sound.disable();
   });
   clipLog.onClear = [this] { marks(); };
   if (arr) arr->onMeters = [this](double beat, bool pl, const std::vector<std::pair<std::string, song::Meter>>* m) { meters(beat, pl, m); };

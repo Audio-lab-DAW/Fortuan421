@@ -1853,6 +1853,7 @@ void AppCore::engineReady() {
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
   if (fPresets) fPresets->pump();
+  if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }
