@@ -86,7 +86,8 @@ static std::string nthId(const std::string& list, int n) {
 // with each new project and every 2 s) peak and RMS per channel and correlation, after the fader and pan; on the master
 // the same plus the true peak (4x), momentary and short-term LUFS, and the samples played since the last line (16-bit,
 // base64, at most 4096 frames) for the page's spectrum, stereo field and scopes. Off the device's thread: it only hands
-// over sums. While nothing sounds, one line every 250 ms.
+// over sums. Once the song stands and nothing has sounded for two seconds, one line every 250 ms: until then the pictures
+// that still fall or scroll after Stop get every line, as while the song plays (Ilja, 26 Dec 2026).
 // task W2-C: with a typed sink (thal::setMeters, the app) every number goes over as it is (thal::MeterFrame) and no text is made;
 // without one (alengine, the tests) the line is written from the same numbers.
 static std::function<void(thal::MeterFrame&)> gMeterSink;   // set before the thread starts
@@ -174,7 +175,7 @@ static void meterLoop() {
         if (pkL > 1e-6f || pkR > 1e-6f) any = true;
         quietN = any ? 0 : quietN + 1;
         const std::string pvs = (pvTick++ & 1) ? std::string() : pvReport(pvRep);   // task VE8: 30 a second, what moved
-        if (!any && quietN > 2 && quietN % 15 && pvs.empty()) continue;   // silence: a line every 250 ms (task VE8: unless a value moved)
+        if (!any && !E.playing.load(std::memory_order_relaxed) && quietN > 120 && quietN % 15 && pvs.empty()) continue;   // at rest: a line every 250 ms (task VE8: unless a value moved)
         tpL = std::max(tpL, pkL); tpR = std::max(tpR, pkR); tpMax = std::max(tpMax, std::max(tpL, tpR));
         const double k = n ? 1.0 / (double)n : 0, el = sl * k, er = sr2 * k;
         const double corr = el * er > 1e-14 ? slr * k / std::sqrt(el * er) : 0;

@@ -1161,7 +1161,7 @@ void DevicesDock::lanesChanged() {
 }
 
 // Modulated dials go on moving while the song stands (Ilja, 22 Dec 2026). While it plays, every frame brings a new
-// beat (updateLooks below); standing, the dock asks for frames itself, 30 times a second, and only while a shown dial
+// beat (updateLooks below); standing, the dock asks for frames itself, 60 times a second, and only while a shown dial
 // has such a modulator. Only those dials are drawn again.
 void DevicesDock::modsMoving() {
   fModsMove = !fMods->hidden() && fMods->dialsMove();
@@ -1174,7 +1174,7 @@ bool DevicesDock::tick(double t) {
   if ((hidden() && !floats()) || !look || !fModsMove) return false;
   if (t - fBeatT < 0.2 && t >= fBeatT) return true;                 // the song plays: its frames do it
   // its own clock: sharing updateLooks' gate would starve the playing song's looks whenever this ran first in a frame
-  if (t - fIdleT < 1 / 30.0 && t >= fIdleT) return true;
+  if (t - fIdleT < ui::MeterView::gapNow() && t >= fIdleT) return true;
   fIdleT = t;
   if (!hidden()) for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
   eachFloat([](int, DevicePanel& p) { p.updateLooks(true); });
@@ -1186,7 +1186,7 @@ void DevicesDock::updateLooks(double beat) {
   syncDifference();  // the devices may have gone out of sight with their page
   if ((hidden() && !floats()) || !look || beat == fLookBeat) return;
   if (fLookBeat >= 0) fBeatT = now();  // the beat moves: the song's frames feed the dials, tick() stands back
-  if (now() - fLookT < 1 / 30.0 && now() >= fLookT) return;
+  if (now() - fLookT < ui::MeterView::gapNow() && now() >= fLookT) return;
   if (window() && !window()->beat(now())) return;  // with the levels and waves, in the same frames
   fLookBeat = beat;
   fLookT = now();

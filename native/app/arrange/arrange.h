@@ -1400,10 +1400,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void signWatch();  // the watch list for the song as it is now
   std::unordered_map<std::string, double> fRedAt;
   fm::Value fRedOf;  // the song the watch list was made for
-  bool takeReductions(double now, bool playing);
+  bool takeReductions(double now, bool playing, float k);  // k = what is left of a bar that falls
   std::unordered_map<std::string, int> fTrackIndex;
   std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
-  double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  double fBeat = 0, fCursor = 0, fLastMeterT = -1, fHeardT = -10, fLinesT = -10;  // looked at the levels; something sounded; the engine sent levels
   double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play

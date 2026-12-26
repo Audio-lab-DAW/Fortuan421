@@ -193,6 +193,10 @@ jobs:
         run: |
           build/fortuan_native_bench_test --out nui-out/bench --size all --scale 0.05 | tee bench.txt
           { echo "### Linux benchmark B1 (test clock)"; echo; echo '```'; grep -E '^(ok|FAIL|PASS)' bench.txt | tail -12; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: After Stop - what still falls and scrolls moves as smoothly as while the song plays (421Thalamus, wall clock)
+        run: |
+          build/fortuan_native_fluid_test --out nui-out/fluid --hz 60 | tee fluid.txt
+          { echo "### Linux after Stop"; echo; echo '```'; grep -E '^(ok|FAIL|PASS)' fluid.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Spectrum view and repair devices of audio clips (task NGP spectral)
         run: |
           build/fortuan_native_spectral_test --out nui-out/spectral | tee spectral.txt

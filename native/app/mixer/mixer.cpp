@@ -2742,7 +2742,7 @@ void MixerPanel::reductionsIn() {
   if (focusView()) fPane->signsIn();
 }
 
-bool MixerPanel::metersIdle() {
+bool MixerPanel::metersIdle(float k) {
   guardStopped();
   if (focusView() && !fS->playing()) fPane->stopped();
   if (stageView() && !fS->playing()) fStage->stopped();
@@ -2752,12 +2752,13 @@ bool MixerPanel::metersIdle() {
   bool any = false;
   auto fall = [&](MixerStrip* s) {
     if (!s || (s->fL <= 0 && s->fR <= 0 && s->fFlashT <= 0)) return;
+    any = true;
+    if (k >= 1) return;  // the sound still rings: its levels are what the engine says
     song::Meter m;
     m.rms = -1;
-    m.l = s->fL * 0.6f < 0.002f ? 0 : s->fL * 0.6f;
-    m.r = s->fR * 0.6f < 0.002f ? 0 : s->fR * 0.6f;
+    m.l = s->fL * k < 0.002f ? 0 : s->fL * k;
+    m.r = s->fR * k < 0.002f ? 0 : s->fR * k;
     s->meter(m);
-    any = true;
   };
   for (MixerStrip* s : fStrips) fall(s);
   fall(fMaster);

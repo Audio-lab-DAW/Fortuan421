@@ -515,7 +515,7 @@ class MixerPanel : public View {
   void metersIn(const std::vector<std::pair<std::string, song::Meter>>& m);
   void clashStep();           // four times a second while a Clash picture shows: who fights whom
   int rivalOf(int track) const;  // tests: the channel that fights this one (-1 = none)
-  bool metersIdle();          // true while something is still falling
+  bool metersIdle(float k = 0.6f);  // true while something still falls; k = what is left of a level (1 = the engine told it just now)
 
   // live values to the engine while a control moves (no new scene)
   void live(const std::string& node, const char* k, double v, const std::string& from = {});

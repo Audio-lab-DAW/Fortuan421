@@ -1600,7 +1600,7 @@ bool ArrangeScreen::tick(double now) {
     fPiano->playheadTo(b);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
     // only move the playhead
-    const bool numbers = !pl || (now - fLastMeterT >= 1 / 30.0 && onBeat);
+    const bool numbers = !pl || (now - fLastMeterT >= MeterView::gapNow() && onBeat);
     if (numbers) {
       fClock->playing(pl);
       fClock->set(b, fSong.get());
@@ -1661,13 +1661,35 @@ bool ArrangeScreen::tick(double now) {
   if (fTone && fTone->done) takeTones();
   if (fWarpDone->exchange(0) > 0) reloadEngine();  // a warp render finished: the clip plays from it
   // meters: what the engine measured (30 a second is enough for the eye)
-  if (fSong && now - fLastMeterT >= 1 / 30.0 && onBeat) {
+  // (After Stop 60 times a second: the fall of the levels is then all that moves. Everything that falls here goes by the
+  // time that passed, not by the number of looks. gapNow is a little under the 30th or 60th of a second: with exactly that,
+  // the second frame of a 60 Hz display often came a hair too early and the levels moved 20 times a second, not 30.)
+  MeterView::settling = !pl;
+  if (fSong && now - fLastMeterT >= MeterView::gapNow() && onBeat) {
+    const float k = (float)std::pow(0.6, 30 * std::clamp(now - fLastMeterT, 0.0, 0.1));
     fLastMeterT = now;
     syncLiveTracks();
     std::vector<std::pair<std::string, song::Meter>> m;
     std::vector<song::Meter> old = fMeters;
     bool changed = false;
-    if (fEngine->meters(m)) {
+    const bool lines = fEngine->meters(m);
+    if (pl) fHeardT = now;
+    for (auto& [id, v] : m) if (v.l > 1e-4f || v.r > 1e-4f) fHeardT = now;
+    // A standing song that has been silent for two seconds: its lines come four times a second and say nothing. They used
+    // to push the scrolling pictures on by a column each time, a crawl that never ended.
+    const bool rests = !pl && (now - fHeardT > 2 || now < fHeardT);
+    if (lines) fLinesT = now;
+    if (lines && !rests) {
+      if (!pl) {  // the sound was cut or rings out: a level sinks to what is heard, it does not drop there
+        auto sink = [k](song::Meter& v, const song::Meter& was) {
+          v.l = std::max(v.l, was.l * k < 0.002f ? 0 : was.l * k);
+          v.r = std::max(v.r, was.r * k < 0.002f ? 0 : was.r * k);
+        };
+        for (auto& [id, v] : m) {
+          if (id == "@master") sink(v, fMasterNow);
+          else if (auto it = fTrackIndex.find(id); it != fTrackIndex.end() && it->second < fMeters.size()) sink(v, fMeters[it->second]);
+        }
+      }
       for (auto& e : fMeters) e = {};
       for (auto& [id, v] : m) { auto it = fTrackIndex.find(id); if (it != fTrackIndex.end()) fMeters[it->second] = v; }
       for (auto& [id, v] : m)
@@ -1691,23 +1713,23 @@ bool ArrangeScreen::tick(double now) {
         }
       if (!fMixer->hidden()) fMixer->metersIn(m);
       changed = true;
-    } else if (!pl) {  // fall to zero after a stop
+    } else if (!pl && (rests || now - fLinesT > 0.1)) {  // no lines (a frame between two of them is no silence): fall to zero
       masterMeter(0, 0);
-      fMasterNow.l = fMasterNow.l < 0.003f ? 0 : fMasterNow.l * 0.6f;
-      fMasterNow.r = fMasterNow.r < 0.003f ? 0 : fMasterNow.r * 0.6f;
-      for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
+      fMasterNow.l = fMasterNow.l < 0.003f ? 0 : fMasterNow.l * k;
+      fMasterNow.r = fMasterNow.r < 0.003f ? 0 : fMasterNow.r * k;
+      for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= k; e.r *= k; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
-    const bool redTail = takeReductions(now, pl);
+    const bool redTail = takeReductions(now, pl, k);
     // task WLP: the meter lines carry frames (scopes) while the Mixer or the Map's pictures show them
     // (task MWV: also while keys, a device or a preview sound in a standing song: the Map draws that too; never when silent)
     bool sounds = pl || fSoundAsked || now < fListenUntil;
     for (auto& e : fMeters) if (e.l > 0.001f || e.r > 0.001f) sounds = true;
     const bool wantScopes = !fMixer->hidden() || (sounds && fMap && fMap->wantsScopes());
     if (fEngine->scopesOn != wantScopes) fEngine->scopes(wantScopes);
-    if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
+    if (!pl && !fMixer->hidden() && fMixer->metersIdle(changed && lines && !rests ? 1 : k)) fMixerTail = true; else if (!pl) fMixerTail = false;
     {
       const song::Meter* mm = nullptr;
-      if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
+      if (lines) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
       // a frame that brings no levels leaves them where they are; only a stop lets them end
       if (changed || !pl) static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l, fMasterNow.r);
@@ -1716,7 +1738,7 @@ bool ArrangeScreen::tick(double now) {
     }
     if (redTail && !pl) fMixerTail = true;
     if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
-    if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
+    if (onMeters) onMeters(fBeat, pl, lines && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   const bool hands = (!fPartTurns.empty() || !fKnobTurns.empty()) && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
@@ -1725,7 +1747,9 @@ bool ArrangeScreen::tick(double now) {
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
-  if (sliding || pl || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
+  // the scrolling pictures get every line until the engine has been silent for two seconds, not a handful at each wake
+  const bool endsNow = !pl && now - fHeardT < 2 && now - fLinesT < 0.1;
+  if (sliding || pl || endsNow || now < fListenUntil || fStarting || quick || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
     if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); fOverview->drop(); fOverview->invalidate(); }
     else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
@@ -1769,7 +1793,7 @@ void ArrangeScreen::signWatch() {
   fEngine->watchReductions(std::move(w));
 }
 
-bool ArrangeScreen::takeReductions(double now, bool pl) {
+bool ArrangeScreen::takeReductions(double now, bool pl, float k) {
   signWatch();
   std::unordered_map<std::string, float> in;
   fEngine->reductions(in);
@@ -1777,7 +1801,7 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
   bool tail = false;
   for (auto& [id, d] : fRed) {
     if (d <= 0 || (pl && now - fRedAt[id] < 0.25)) continue;  // no report for a while (stopped, asleep): it falls back
-    d = d * 0.6f < 0.1f ? 0 : d * 0.6f;
+    d = d * k < 0.1f ? 0 : d * k;
     tail = true;
   }
   std::unordered_map<std::string, song::Engine::Live> live;
@@ -1789,10 +1813,10 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
   }
   for (auto& [id, a] : fSign) {
     if (a <= 0 || (pl && now - fSignAt[id] < 0.25)) continue;  // the same fall as the bars beside the levels
-    a = a * 0.6f < 0.02f ? 0 : a * 0.6f;
+    a = a * k < 0.02f ? 0 : a * k;
     if (auto m = fEqMoves.find(id); m != fEqMoves.end()) {  // a Pro EQ's bands go back to where they stand
       bool any = false;
-      for (float& v : m->second) { v = std::fabs(v * 0.6f) < 0.1f ? 0 : v * 0.6f; any |= v != 0; }
+      for (float& v : m->second) { v = std::fabs(v * k) < 0.1f ? 0 : v * k; any |= v != 0; }
       if (!any) fEqMoves.erase(m);
     }
     tail = true;
