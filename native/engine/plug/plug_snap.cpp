@@ -163,7 +163,7 @@ bool plugPresets(const std::string& self, const std::string& path, const std::st
 #ifndef __APPLE__
 bool plugSnapWindow(const PlugSnapSpot&, const std::string&, std::string& err) { err = "only on the Mac"; return false; }
 #endif
-#if !defined(__APPLE__) && !defined(_WIN32)
+#if !defined(__APPLE__) && !defined(_WIN32) && !defined(AL_ALSA)   // Linux with windows: plug_ui_x11.cpp
 bool plugSnapView(void*, int, int, const std::string&, std::string& err) { err = "no plug-in windows here"; return false; }
 void plugShotStart() {}
 void plugShotRun(double) {}

@@ -14,7 +14,8 @@ Fortuan goes online only for the things below. As with any download, the service
 | Searching and getting sounds in the Browser's Splice tab, once you signed in there | Splice (`mcp.splice.com`, and the file store it names for a sound you get; the sign-in happens on Splice's own page in your web browser) | What you search for, the sound you ask for, and the key of your sign-in, which stays in your Mac's Keychain or the Windows Credential Manager. Never your password, your songs or your own sounds. Splice's own [privacy policy](https://splice.com/privacy) applies there | Don't sign in, or Splice tab > Options > "Sign out of Splice". The Splice sounds already on your computer are listed without a sign-in |
 | Talking to the assistant, if you set it up with an online AI service | The service you chose: Anthropic, Google Gemini, Groq, OpenRouter, OpenAI, or an address you typed in | Your messages, what the assistant needs to know about the open song to answer, and your API key for that service | Don't set up a service, or choose Ollama, which runs on your computer |
 
-API keys are kept in the Windows Credential Manager or the Mac's Keychain.
+API keys are kept in the Windows Credential Manager or the Mac's Keychain; on Linux in the file `~/.config/Fortuan Native/keys.json`, which only you can read.
+On Linux the app does not look for new versions by itself.
 
 Plug-ins you install yourself (VST3, CLAP) are other companies' programs and follow their own policies.
 

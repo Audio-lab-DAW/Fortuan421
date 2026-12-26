@@ -21,14 +21,14 @@ static void lowMargin(uint32_t outBuf) {
     const int most = 128 + (int)std::max<uint32_t>({256, outBuf, inBuf});
     E.monMargin = gLowB.set ? std::min(most, 128 + (int)std::max(outBuf, inBuf) + gLowB.extra) : most;
 }
-// the size a device gets; the running streams follow (WASAPI takes a size only at a start; the input reads its delay at its start)
+// the size a device gets; the running streams follow (WASAPI and ALSA take a size only at a start; the input reads its delay at its start)
 static bool lowPut(uint32_t dev, uint32_t frames) {
     uint32_t now = 0; std::string e; setDeviceBuffer(dev, frames, now, e);
     return now == frames;
 }
 static void lowStreams(bool outToo) {
     std::string e;
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(AL_ALSA)
     if (outToo && E.isOpen) { const bool d16 = E.stream.dither16; E.stream.stop(); E.stream.dither16 = d16; E.isOpen = E.stream.start(E.dev, render, nullptr, e); }
 #else
     (void)outToo;

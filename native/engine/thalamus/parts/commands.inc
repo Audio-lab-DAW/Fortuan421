@@ -68,6 +68,8 @@ static void startEngine() {
     const char* backend = "coreaudio";
 #elif defined(AL_WASAPI)
     const char* backend = "wasapi";   // task NB N3 W2: Windows' shared mode (common/wasapi.cpp)
+#elif defined(AL_ALSA)
+    const char* backend = "alsa";   // Linux (common/alsa.cpp)
 #else
     const char* backend = "null";
 #endif
