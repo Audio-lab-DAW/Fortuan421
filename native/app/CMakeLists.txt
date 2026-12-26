@@ -604,6 +604,9 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_tips_test PRIVATE fn_core)
   add_executable(fortuan_native_lessons_test tests/lessons_test.cpp)
   target_link_libraries(fortuan_native_lessons_test PRIVATE fn_core)
+  if(FN_ENGINE)  # --engine: "Do it for me" with the levels 421Thalamus measures
+    target_link_libraries(fortuan_native_lessons_test PRIVATE fn_engine_check)
+  endif()
   add_executable(fortuan_native_ease_test tests/ease_test.cpp)  # task EASE: keys, palette, commands.md
   target_link_libraries(fortuan_native_ease_test PRIVATE fn_core)
   add_executable(fortuan_native_keysets_test tests/keysets_test.cpp)  # the shortcuts of other DAWs
