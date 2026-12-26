@@ -467,7 +467,6 @@ class DevicesDock : public ui::View {
   float fSideW = kSideW, fSideH = 600;
   void sideSaved();
   ui::View* fQuick = nullptr;
-  std::weak_ptr<int> fQuickHere;  // that very window still exists: another view may get the address of a freed one, so View::alive is not enough
   ui::View* fSketchPick = nullptr;
   void syncSketch();
   void setSketch(const std::string& id);  // on the shown track; "" = one that fits is chosen for it

@@ -1868,14 +1868,13 @@ void DevicesDock::openQuick(std::unique_ptr<QuickAdd> q, SkPoint at) {
     if (before) before();
   };
   fQuick = Q;
-  fQuickHere = Q->here;
   // under the pointer; over it where there is no room, so what was pressed stays in sight
   const float under = at.y() + 14, over = at.y() - 24 - QuickAdd::kH;
   window()->openLayer(std::move(q), {at.x() - 24, under + QuickAdd::kH > window()->size().height() - 4 && over > 0 ? over : under}, false, true);
   window()->focus(Q->searchField());
 }
 
-QuickAdd* DevicesDock::quickWindow() const { return !fQuickHere.expired() && fQuick->window() ? static_cast<QuickAdd*>(fQuick) : nullptr; }
+QuickAdd* DevicesDock::quickWindow() const { return View::alive(fQuick) && fQuick->window() ? static_cast<QuickAdd*>(fQuick) : nullptr; }
 
 void DevicesDock::quickAdd(SkPoint at, bool note, const std::string& before, bool plug) {
   if (fTrack < 0 || !window()) return;
