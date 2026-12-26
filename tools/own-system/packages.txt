@@ -1,0 +1,65 @@
+# The kernel and what this computer's parts need
+linux-image-@KVER@
+linux-modules-@KVER@
+linux-firmware-amd-graphics
+linux-firmware-broadcom-wireless
+linux-firmware-intel-graphics
+intel-microcode
+wireless-regdb
+kmod
+# The base
+login
+passwd
+procps
+iproute2
+netbase
+less
+nano sudo
+# Starting
+systemd
+systemd-sysv
+systemd-boot-efi
+libpam-systemd
+dbus
+dbus-user-session
+polkitd
+udev
+dracut
+plymouth
+plymouth-themes
+zstd
+e2fsprogs
+fdisk
+dosfstools
+# The screen: a bare X server and a window manager without any desktop
+xserver-xorg-core
+xserver-xorg-input-libinput
+xinit
+x11-xserver-utils
+x11-xkb-utils
+xkb-data
+openbox
+libgl1
+libgl1-mesa-dri
+libglx-mesa0
+libegl1
+fontconfig
+fonts-dejavu-core
+zenity libcairo2
+# Sound and MIDI, straight to ALSA
+libasound2t64
+libasound2-data
+alsa-utils
+# Network
+network-manager
+wpasupplicant
+systemd-timesyncd
+libcurl4t64
+ca-certificates
+# What Fortuan opens when it is there
+libxcursor1
+libxi6
+libxrandr2
+libxss1
+libxfixes3
+libdbus-1-3

@@ -1,0 +1,54 @@
+#!/bin/bash
+# The power button, and what stands there when Fortuan was closed: switch off, restart, restart Fortuan, and under More:
+# Wi-Fi, the installer (from a stick), the stage check, what this system is.
+exec 9> "$XDG_RUNTIME_DIR/fortuan-menu.lock"; flock -n 9 || exit 0
+why=${1:-button}
+export GSK_RENDERER=cairo   # drawn without the graphics card: quick to come up, and it works when graphics are the trouble
+back="Go on"; text="What would you like to do?"
+[ "$why" = ended ] && { back="Open Fortuan"; text="Fortuan is closed."; }
+[ "$why" = broken ] && { back="Try again"; text="Fortuan closed by itself three times in a row.\nYour songs are safe. Restarting may help."; }
+wifi() {
+  local list ssid pass out
+  nmcli radio wifi on 2>/dev/null; sleep 4
+  list=$(nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null | sed 's/\\:/:/g' | awk 'length && !seen[$0]++')
+  [ -n "$list" ] || { zenity --info --title=Wi-Fi --text="No network found."; return; }
+  ssid=$(echo "$list" | zenity --list --title=Wi-Fi --text="Choose your network" --column=Network --height=500 --width=500) || return
+  [ -n "$ssid" ] || return
+  if out=$(nmcli connection up id "$ssid" 2>&1); then zenity --info --title=Wi-Fi --text="Connected."; return; fi
+  pass=$(zenity --password --title="Password of $ssid") || return
+  if out=$(nmcli device wifi connect "$ssid" ${pass:+password "$pass"} 2>&1); then zenity --info --no-markup --title=Wi-Fi --text="Connected."
+  else zenity --error --no-markup --title=Wi-Fi --text="No connection. $out"; fi
+}
+again() {   # Fortuan saves and ends (it gets 10 s, then it is ended), and the session starts it again
+  local p; p=$(cat "$XDG_RUNTIME_DIR/fortuan.pid" 2>/dev/null) || return
+  touch "$XDG_RUNTIME_DIR/fortuan.again"; kill -TERM "$p" 2>/dev/null
+  for _ in $(seq 100); do kill -0 "$p" 2>/dev/null || return; sleep 0.1; done
+  kill -KILL "$p" 2>/dev/null
+}
+more() {
+  local list pick
+  list="Wi-Fi"
+  [ "$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)" = usb ] && list="$list
+Install on this MacBook"
+  list="$list
+Stage check (2 minutes)
+About this system"
+  pick=$(echo "$list" | zenity --list --title=Fortuan --text="More" --column=" " --hide-header --height=420 --width=520) || return
+  case "$pick" in
+    Wi-Fi) wifi ;;
+    Install*) "$L/install-ask" ;;
+    Stage*) "$L/stage-check" ask ;;
+    About*) zenity --info --no-markup --width=640 --title="About this system" --text="$("$L/report" about)" ;;
+  esac
+}
+L=/usr/lib/fortuan-system
+while :; do
+  pick=$(zenity --question --switch --no-markup --title=Fortuan --text="$(printf '%b\n\n%s' "$text" "$("$L/report" health)")" --extra-button="Switch off" --extra-button="Restart" --extra-button="Restart Fortuan" --extra-button="More" --extra-button="$back")
+  case "$pick" in
+    "Switch off") systemctl poweroff; exit 0 ;;
+    Restart) systemctl reboot; exit 0 ;;
+    "Restart Fortuan") [ "$why" = button ] && again; exit 0 ;;
+    More) more ;;
+    *) exit 0 ;;
+  esac
+done

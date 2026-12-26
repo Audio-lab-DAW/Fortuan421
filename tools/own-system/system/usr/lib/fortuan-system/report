@@ -1,0 +1,70 @@
+#!/usr/bin/bash
+# What works on this computer, in one file on Fortuan's part of the disk: data/report.json. Nothing leaves the computer.
+# "report now" says it at once, in one line (the check in the virtual machine).
+set -u
+D=/run/fortuan/disk/data
+q() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+one() {
+  local s cards="" c x drv
+  for c in /proc/asound/card[0-9]*; do
+    [ -d "$c" ] && cards="$cards${cards:+,}{\"id\":\"$(q "$(cat "$c/id")")\",\"usb\":$([ -e "$c/usbid" ] && echo "\"$(cat "$c/usbid")\"" || echo null)}"
+  done
+  s=$(cat /run/user/1000/standin.json 2>/dev/null)
+  local pid up open= held=
+  pid=$(cat /run/user/1000/fortuan.pid 2>/dev/null); up=$(ps -o etimes= -p "${pid:-0}" 2>/dev/null | tr -d ' ')
+  for c in /proc/asound/card[0-9]*/pcm*p/sub0/status; do
+    grep -q '^state: RUNNING' "$c" 2>/dev/null && open="$open${open:+,}$(cat "${c%/pcm*}/id")"
+    grep -q '^state:' "$c" 2>/dev/null && held="$held${held:+,}$(cat "${c%/pcm*}/id"):$(sed -n 's/^state: //p' "$c"):$(sed -n 's/^owner_pid *: //p' "$c")"
+  done
+  x=$(runuser -u fortuan -- env DISPLAY=:0 XAUTHORITY="$(ls -t /home/fortuan/.serverauth.* /home/fortuan/.Xauthority 2>/dev/null | head -1)" xset q 2>/dev/null)
+  drv=$(for i in /sys/class/drm/card[0-9]*/device/driver; do [ -e "$i" ] && basename "$(readlink -f "$i")"; done | sort -u | paste -sd, -)
+  cat <<J
+{"model":"$(q "$(cat /sys/class/dmi/id/product_name 2>/dev/null)")","kernel":"$(uname -r)","realtime_kernel":$([ "$(cat /sys/kernel/realtime 2>/dev/null)" = 1 ] && echo true || echo false),
+"slot":"$(sed -n 's/.*fortuan.system=\([ab]\).*/\1/p' /proc/cmdline)","up":$(cut -d. -f1 /proc/uptime),"root":"$(findmnt -no FSTYPE /)","system_locked":$(findmnt -no OPTIONS /run/fortuan/system | grep -qw ro && echo true || echo false),
+"session":"$(systemctl is-active fortuan-session)","failed":"$(systemctl --failed --no-legend --plain | awk '{print $1}' | paste -sd, -)","xorg":$(pgrep -x Xorg >/dev/null && echo true || echo false),"awake":$(pgrep -x fortuan-awake >/dev/null && echo true || echo false),
+"program":"$(q "$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null)")","program_from":"$(q "$(cat /etc/fortuan-system/app 2>/dev/null)")","program_up":${up:--1},"program_pid":${pid:-0},"playing_on":"$(q "$open")","sound_held":"$(q "$held")",
+"windows":"$(q "$(pgrep -x zenity >/dev/null && echo menu)")","notice":"$(q "$(cat /run/user/1000/fortuan.notice 2>/dev/null)")","graphics":"$drv","screen_power":"$(printf '%s' "$x" | sed -n 's/.*Monitor is \(.*\)/\1/p')",
+"cards":[$cards],"default_card":"$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)","controllers":"$(q "$(sed -n 's/^Client *[0-9]* : "\(.*\)" \[Kernel.*/\1/p' /proc/asound/seq/clients 2>/dev/null | grep -vE '^(System|Midi Through)$' | paste -sd, -)")",
+"wifi":"$(q "$(ls /sys/class/net 2>/dev/null | grep '^wl' | paste -sd, -)")","touchbar":$([ -e /dev/dri/touchbar ] && echo true || echo false),"wifi_file":$([ -s $D/firmware/brcm/brcmfmac43602-pcie.txt ] && echo true || echo false),"session_type":"$(loginctl show-session "$(loginctl list-sessions --no-legend | awk '$3=="fortuan" && $4=="seat0"{print $1; exit}')" -p Type -p Active -p Remote --value 2>/dev/null | paste -sd, -)","battery":"$(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -1)",
+"can_suspend":"$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend 2>/dev/null | cut -d'"' -f2)","can_hibernate":"$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate 2>/dev/null | cut -d'"' -f2)",
+"irq_first":"$(for p in $(pgrep '^irq/'); do n=$(cat /proc/$p/comm 2>/dev/null); case "$n" in *xhci*|*snd*) echo "$n:$(awk '{print $40}' /proc/$p/stat)";; esac; done | paste -sd, -)",
+"standin":${s:-null}}
+J
+}
+about() {
+  local b t n=0 hot=0 own
+  own=$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)
+  echo "Fortuan system $(cat /etc/fortuan-system/version 2>/dev/null)"
+  echo "Fortuan $(dpkg-query -W -f='${Version}' fortuan 2>/dev/null || echo 'is not in this build (a stand-in runs)')$(sed -n 's/..*/ (built from &)/p' /etc/fortuan-system/app 2>/dev/null)"
+  echo "Kernel $(uname -r)$([ "$(cat /sys/kernel/realtime 2>/dev/null)" = 1 ] && echo ', real-time')"
+  echo "Started from $([ "$own" = usb ] && echo 'the USB stick' || echo 'the inside disk')"
+  echo "Sound goes to: $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)   (cards: $(cat /proc/asound/card*/id 2>/dev/null | paste -sd' ' -))"
+  echo "Controllers: $(sed -n 's/^Client *[0-9]* : "\(.*\)" \[Kernel.*/\1/p' /proc/asound/seq/clients 2>/dev/null | grep -vE '^(System|Midi Through)$' | paste -sd, - | sed 's/^$/none/')"
+  for b in /sys/class/power_supply/*; do
+    [ "$(cat "$b/type" 2>/dev/null)" = Battery ] || continue
+    echo "Battery: $(cat "$b/capacity" 2>/dev/null) %, $(cat "$b/status" 2>/dev/null | tr 'A-Z' 'a-z')$(awk 'NR == FNR { f = $1; next } $1 > 0 { printf ", holds %d %% of what it held when new", f * 100 / $1 }' "$b/charge_full" "$b/charge_full_design" 2>/dev/null)"
+  done
+  for t in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp*_input; do [ -r "$t" ] && { n=$(cat "$t" 2>/dev/null || echo 0); [ "$n" -gt "$hot" ] && [ "$n" -lt 150000 ] && hot=$n; }; done
+  [ "$hot" -gt 0 ] && echo "Hottest part: $((hot / 1000)) °C; slowed down by heat $(cat /sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count 2>/dev/null | sort -n | tail -1 | sed 's/^$/0/') times since the start"
+  echo "Wi-Fi: $(nmcli radio wifi 2>/dev/null | sed 's/enabled/on/; s/disabled/off/')"
+  echo "On for $(($(cut -d. -f1 /proc/uptime) / 60)) minutes"
+}
+health() {   # one line for the power button's menu
+  local b t n hot=0 s card
+  card=$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)
+  if [ -z "$card" ]; then s="No sound card"
+  elif [ -e "/proc/asound/$card/usbid" ]; then s="Sound goes to the USB sound card ($(sed -n "s/^ *[0-9]* \[$card *\]: [^ ]* - //p" /proc/asound/cards))"
+  else s="Sound goes to the computer's own speakers"; fi
+  for b in /sys/class/power_supply/*; do
+    [ "$(cat "$b/type" 2>/dev/null)" = Battery ] && [ ! -e "$b/scope" ] || continue
+    s="$s   ·   Battery $(cat "$b/capacity" 2>/dev/null) %$(grep -q Discharging "$b/status" 2>/dev/null && echo ', charger out')"; break
+  done
+  for t in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp*_input; do [ -r "$t" ] && { n=$(cat "$t" 2>/dev/null || echo 0); [ "$n" -gt "$hot" ] && [ "$n" -lt 150000 ] && hot=$n; }; done
+  [ "$hot" -gt 0 ] && s="$s   ·   $((hot / 1000)) °C"
+  echo "$s"
+}
+[ "${1:-}" = about ] && { about; exit; }
+[ "${1:-}" = health ] && { health; exit; }
+[ "${1:-}" = now ] && { one | tr -d '\n'; echo; exit; }
+sleep 20
+one > $D/report.new && mv $D/report.new $D/report.json

@@ -1,0 +1,33 @@
+#!/bin/bash
+# "default" is the sound card plugged in over USB; without one, the computer's own. Runs again whenever a card comes or goes.
+set -u
+best= ; bestn=-1; mic= ; micn=-1   # mic: where recording comes from, a card with inputs (the USB one first)
+for c in /proc/asound/card[0-9]*; do
+  [ -d "$c" ] || continue
+  out= ; for p in "$c"/pcm*p; do [ -d "$p" ] && ! grep -qiE '^(id|name):.*(hdmi|displayport)' "$p/info" && { out=${p##*/pcm}; out=${out%p}; break; }; done
+  [ -n "$out" ] || continue
+  id=$(cat "$c/id"); n=1; [ -e "$c/usbid" ] && n=2
+  # the inside speakers have no volume of their own in front of them: start quiet, not at full power
+  if [ $n = 1 ] && [ ! -e "/run/fortuan/seen-$id" ]; then
+    for m in Master PCM Speaker Headphone; do amixer -q -c "$id" sset "$m" 50% unmute 2>/dev/null; done
+    touch "/run/fortuan/seen-$id"
+  fi
+  if [ $n -gt $bestn ]; then bestn=$n; best=$id; bestout=$out; fi
+  for p in "$c"/pcm*c; do [ -d "$p" ] && [ $n -gt $micn ] && { micn=$n; in=${p##*/pcm}; mic="plughw:CARD=$id,DEV=${in%c}"; break; }; done
+done
+T=$(mktemp /run/fortuan/asound.XXXX)
+if [ -n "$best" ]; then
+  { echo "# made by fortuan-system/sound"
+    # Both sides always: a default without a recording side cannot be opened for recording at all, and Fortuan then takes
+    # the system's sound for broken and goes to the first card it finds. No card with inputs: silence.
+    echo "pcm.!default { type asym playback.pcm \"plughw:CARD=$best,DEV=$bestout\" capture.pcm \"${mic:-null}\" }"
+    echo "ctl.!default { type hw card \"$best\" }"; } > "$T"
+fi
+chmod 644 "$T"; mv "$T" /run/fortuan/asound.conf   # a new file: ALSA sees that it changed
+
+# Real-time kernel: every interrupt has a thread. USB and sound cards before everything else, Fortuan's own sound thread (60) after them.
+for p in /proc/[0-9]*; do
+  read -r name < "$p/comm" 2>/dev/null || continue
+  case "$name" in irq/*xhci*|irq/*snd*) chrt -f -p 80 "${p#/proc/}" ;; esac
+done
+exit 0

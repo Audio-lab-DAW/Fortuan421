@@ -1,0 +1,107 @@
+# Fortuan as its own system (tools/own-system): builds the image and checks it in virtual machines: with a stand-in program
+# (start, sound card pulled, power button, a forgotten computer, the installer on a disk laid out as a Mac's) and with
+# Fortuan itself. The image with Fortuan in it is kept with the run as Fortuan-OS-MacBook.
+# The MacBook's drivers are not compiled here: the pack that drivers/make.sh made is taken from the branch
+# own-system-drivers and must have the checksum in versions.env.
+name: Own system
+
+on:
+  push:
+    paths:
+      - 'tools/own-system/**'
+      - '.github/workflows/own-system.yml'
+  workflow_dispatch:
+    inputs:
+      app_branch:
+        description: "Take Fortuan's Linux package from the newest build of this branch (empty: main, and linux-app while main has none)"
+        default: ''
+
+permissions:
+  contents: read
+  actions: read   # the newest Linux package of Fortuan
+
+concurrency:
+  group: own-system-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [stand-in, Fortuan]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs \
+            librsvg2-bin libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev qemu-system-x86 qemu-utils ovmf imagemagick > /dev/null
+          sudo chmod a+rw /dev/kvm
+      - name: The Linux package of Fortuan
+        if: matrix.program == 'Fortuan'
+        env:
+          APP_BRANCH: ${{ inputs.app_branch }}
+        run: |
+          # Never "the newest of all branches": every thread's trial builds make this package too. The published one (main),
+          # and the Linux app's own branch while main has none.
+          for B in ${APP_BRANCH:-main linux-app}; do
+            export B
+            for page in 1 2 3 4 5; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fortuan-native-linux-app&per_page=100&page=$page" --jq '[.artifacts[]|select(.expired|not)|select(.workflow_run.head_branch == env.B)][0]|select(. != null)|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' > app.txt
+              [ -s app.txt ] && break 2
+            done
+          done
+          [ -s app.txt ] || { echo "No Linux package of Fortuan from ${APP_BRANCH:-main or linux-app}"; exit 1; }
+          cat app.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cut -d' ' -f1 app.txt)/zip" > app.zip
+          mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
+          echo "APP_FROM=$(cut -d' ' -f3 app.txt) $(cut -d' ' -f4 app.txt | cut -c1-8)" >> "$GITHUB_ENV"
+          echo "Fortuan's package: branch $(cut -d' ' -f3 app.txt), commit $(cut -d' ' -f4 app.txt | cut -c1-8), built $(cut -d' ' -f2 app.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - name: The MacBook's drivers
+        run: |
+          . tools/own-system/versions.env
+          git fetch -q --depth 1 origin own-system-drivers
+          git show FETCH_HEAD:drivers.tar.zst > drivers.tar.zst
+          echo "$DRIVERS_SHA  drivers.tar.zst" | sha256sum -c -
+      - name: Build the image
+        id: build
+        run: |
+          sudo DRIVERS=$PWD/drivers.tar.zst APP_FROM="$APP_FROM" tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          tail -8 build.txt
+      - name: Start it
+        run: |
+          set -o pipefail   # a failed check must fail the run, also through tee
+          code=0; python3 tools/own-system/test/start_test.py out/fortuan-system.img shots --drivers ${DEB:+--deb} | tee check.txt || code=$?
+          { echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: own-system-pictures-${{ matrix.program }}
+          path: |
+            shots/*.png
+            shots/*.txt
+            shots/result.json
+          retention-days: 7
+      - name: Pack the image
+        id: pack   # also when a check failed: the summary says which, and the image is still what is tried on the MacBook
+        if: ${{ !cancelled() && matrix.program == 'Fortuan' && steps.build.outcome == 'success' }}
+        run: |
+          sudo mv out/fortuan-system.img Fortuan-OS-MacBook.img; sudo chown "$(id -u):$(id -g)" Fortuan-OS-MacBook.img
+          xz -T0 -2 Fortuan-OS-MacBook.img
+          sha256sum Fortuan-OS-MacBook.img.xz | tee Fortuan-OS-MacBook.img.xz.sha256; ls -la Fortuan-OS-MacBook.img.xz
+          cat app.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: ${{ !cancelled() && matrix.program == 'Fortuan' && steps.pack.outcome == 'success' }}
+        with:
+          name: Fortuan-OS-MacBook
+          path: |
+            Fortuan-OS-MacBook.img.xz
+            Fortuan-OS-MacBook.img.xz.sha256
+          compression-level: 0
+          retention-days: 30

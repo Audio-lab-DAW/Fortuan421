@@ -1,0 +1,20 @@
+#!/bin/bash
+# Once at every start.
+set -u
+D=/run/fortuan/disk/data
+[ -e $D/settings.env ] || cp /etc/fortuan-system/settings.env $D/settings.env
+# Nothing on this system changes the Mac's own start settings: they are read (the Wi-Fi card's address), never written
+mount -o remount,ro /sys/firmware/efi/efivars 2>/dev/null
+for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g" 2>/dev/null; done
+
+# On a stick or a disk of its own (never on a computer's inside disk) the last part grows to the end once.
+if [ -e $D/grow ]; then
+  dev=$(findmnt -no SOURCE /run/fortuan/disk); part=$(basename "$(readlink -f "$dev")")
+  disk=$(basename "$(dirname "$(readlink -f "/sys/class/block/$part")")"); n=$(cat "/sys/class/block/$part/partition")
+  last=$(cat /sys/class/block/"$disk"/"$disk"*/partition | sort -n | tail -1)
+  if [ "$n" = "$last" ]; then
+    sfdisk -q --relocate gpt-bak-std "/dev/$disk"
+    echo ', +' | sfdisk -q --no-reread --force -N "$n" "/dev/$disk" && partx -u -n "$n" "/dev/$disk" && resize2fs "$dev" && rm $D/grow
+  fi
+fi
+exit 0
