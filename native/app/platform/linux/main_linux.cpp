@@ -8,6 +8,7 @@
 //   fortuan --selftest <dir>          offscreen OpenGL check (CI; Mesa's software driver without a GPU)
 //   fortuan --selftest-window <dir>   opens the window, runs 4 s, writes window.json
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_system.h>
 #include <spawn.h>
 #include <sys/wait.h>
 
@@ -904,6 +905,11 @@ int main(int argc, char** argv) {
   if (std::string(SDL_GetCurrentVideoDriver()) == "x11") s = std::max(1.f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
   w.win = Gpu::makeWindow(title.c_str(), (int)(1280 * s), (int)(800 * s), SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY);
   if (!w.win || !gGpu.make(w.win)) { failed(selftestWindow, w.win ? "Fortuan needs OpenGL" : "no window"); return 1; }
+  if (const SDL_PropertiesID p = SDL_GetWindowProperties(w.win); void* d = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)) {
+    static const unsigned long xwin = (unsigned long)SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    fn::platform::x11::ownKeys(d, xwin);
+    SDL_SetX11EventHook([](void*, XEvent* e) { fn::platform::x11::plugTyping(e, xwin); return true; }, nullptr);
+  }
 #ifdef FN_ENGINE
   std::error_code ec;
   const std::string exe = utf8(fs::read_symlink("/proc/self/exe", ec));
@@ -944,5 +950,6 @@ int main(int argc, char** argv) {
   gGpu.ctx.reset();
   SDL_DestroyWindow(w.win);
   SDL_Quit();
-  return 0;
+  std::fflush(nullptr);
+  _exit(0);  // without the plug-ins' unload code, which may run after their own statics are gone (as on the Mac)
 }
