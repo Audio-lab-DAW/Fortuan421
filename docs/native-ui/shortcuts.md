@@ -70,7 +70,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Option+Shift+F on the Mac, Ctrl+Shift+F on Windows | Follow the playhead | Live |
 | Ctrl+Cmd+F on the Mac, F11 on Windows | Full screen | Live |
 | Cmd+K (also Cmd+Enter) | Command palette | Fortuan (Bitwig: Ctrl+Enter) |
-| Cmd+/, Shift+/, F1, F6 | Shortcuts window, key sheet, Tutorial mode, next area | Fortuan |
+| Cmd+/, Shift+/, F1, F6 | Shortcuts window, key sheet, Point at things, next area | Fortuan |
 
 ## In the arrangement
 
@@ -181,7 +181,7 @@ Every key can still be changed in Help > Keyboard Shortcuts.
 
 ## Left out
 
-- F1 to F8 as track activators (Live): F1 is Tutorial mode and F6 the next area.
+- F1 to F8 as track activators (Live): F1 is Point at things and F6 the next area.
 - Cmd+Alt+P, plug-in windows (Live): no command for it yet.
 - Cmd+E and Cmd+J on notes (chop, join), K (highlight scale): the note editor has no such commands yet.
 - Copy time has no key: Cmd+Shift+C is Capture, as in Live 12.

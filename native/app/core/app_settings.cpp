@@ -662,7 +662,7 @@ void AppCore::wireSettings() {
   C("settings.export", "Export settings…", "File", "format stems loudness", [page] { page("export"); });
   C("settings.performance", "Performance settings…", "File", "frame limit meters speed cpu", [page] { page("performance"); });
   C("transport.goToBar", "Go to bar…", "Transport", "locate position jump playhead bar beat", [this] { fArr->askBar(); });
-  C("help.tutorial", "Tutorial mode", "Help", "explain what does this button do help", [this] { fArr->toggleTutorial(); });
+  C("help.tutorial", "Point at things", "Help", "tutorial mode explain what does this button do help pointing", [this] { fArr->toggleTutorial(); });
   if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("help.tutorial"))) d->checked = [this] { return fArr->tutorial() != nullptr; };
   C("settings.audio", "Interface and DAC…", "File", "audio settings sound card output buffer", [page] { page("audio"); });
   C("rec.computerSong", "Song plays while recording computer audio", "Transport", "record computer audio song", [this] {

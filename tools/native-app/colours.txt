@@ -33,7 +33,6 @@
 6 arrange/tempo_orbit.cpp
 2 arrange/tempo_row.cpp
 18 arrange/track_name.cpp
-2 arrange/tutorial.cpp
 10 arrange/visualizer.cpp
 2 clipfx/dock.cpp
 1 clipfx/dock.h

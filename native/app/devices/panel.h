@@ -773,6 +773,7 @@ class DeviceChain : public ui::View {
   void showPicked(const std::vector<std::string>& ids);  // these devices are picked
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
+  void toEnd() { scrollTo(-1e6f); }    // + Add effect in sight
   void reveal(const std::string& id);  // scrolls until the device is in the middle; "" = the start of the chain
   void showPanel(const std::string& id);  // scrolls until this device is in view, once per device
   void follow(const std::string& id) { fFollow = id; }  // it is about to open: the row scrolls along, so that it opens as a whole

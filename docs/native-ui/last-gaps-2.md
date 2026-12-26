@@ -73,7 +73,7 @@ Every measurement renders through 421Thalamus's offline bounce (`renderAll`: one
   reference track (prefs view.energyArc, view.energyArcCompare, view.energyArcParts). The drawn target is S.eArc (64
   values), the beats that fall short of it get a red mark.
 - **Harmonic ruler** (`ni.harmonicRuler`, view.harmonicRuler): note names (each C and A) along the Spectrum view.
-- **Guided tour** (`help.tour`): eight steps, each with Show me (the command that opens that part).
+- **Guided tour** (`help.tour`): the tutorial Look around since 26 Dec 2026 ([tutorials.md](tutorials.md)).
 
 ## Part C: files, remote control, Sampler zones, warp tool (rest/files_c.cpp, rest/dawproject.*)
 - **DAWproject** (`file.exportDawproject`, `file.importDawproject`): DAWproject 1.0 ZIP (project.xml, metadata.xml,

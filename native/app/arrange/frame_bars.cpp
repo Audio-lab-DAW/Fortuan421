@@ -1293,12 +1293,12 @@ void ArrangeScreen::buildTopBar() {
   hp->grow();
   fHelpBtn = hp;
   hp->onFn = [this] { return tutorial() != nullptr; };
-  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: tips, lessons, tour, shortcuts, what is new";
-  hp->onClick = [this] { toggleTutorial(); };
+  hp->tip = "Help: search, point at things, tutorials. Right-click: shortcuts, what is new, report a problem";
+  hp->onClick = [this] { if (tutorial()) toggleTutorial(); else if (onHelp) onHelp(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    std::vector<MenuItem> m = menuOf({{"Tips…", R("help.tips")}, {"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
+    std::vector<MenuItem> m = menuOf({{"Point at things", R("help.tutorial")}, {"Tutorials…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
                                 {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}});
     addControlItems(m, "top.help");
     openMenu(*window(), std::move(m), {r.right() - 180, r.bottom() + 2});
@@ -1316,7 +1316,7 @@ void ArrangeScreen::buildTopBar() {
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
-  barControl("top.help", "Tutorial mode button", hp, 34, false, hp, true);
+  barControl("top.help", "Help button", hp, 34, false, hp, true);
   barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
 }
 

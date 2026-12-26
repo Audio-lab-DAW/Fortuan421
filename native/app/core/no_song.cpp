@@ -34,10 +34,10 @@ bool worksWithout(const std::string& id) {
       "view.hud", "view.performance", "view.settings", "view.notifications", "view.workshop", "view.whatIsChanged", "view.commandsTab",
       "view.controls", "view.moveButtons", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "mixer.customise",
       "export.savePreset", "export.deletePreset", "hdr.window", "hdr.reset", "smp.addFolder", "smp.rescan", "edit.settingsSearch"};
-  static const std::set<std::string> no = {"help.tour", "help.tutorial", "help.lessons", "help.assistant", "audio.splitStems", "audio.voiceAi", "plugins.add"};
+  static const std::set<std::string> no = {"help.tutorial", "help.assistant", "audio.splitStems", "audio.voiceAi", "plugins.add"};
   if (yes.count(id)) return true;
   if (no.count(id)) return false;
-  for (const char* p : {"app.", "help.", "settings.", "audio.", "customise.", "theme.", "comfort.", "look.", "general.", "performance.",
+  for (const char* p : {"app.", "help.", "lm.", "settings.", "audio.", "customise.", "theme.", "comfort.", "look.", "general.", "performance.",
                         "plugins.", "ctl.", "osc.", "workshop.", "bma.", "xlt."})
     if (id.rfind(p, 0) == 0) return true;
   return false;

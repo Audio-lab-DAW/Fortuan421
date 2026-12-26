@@ -385,7 +385,7 @@ const std::map<std::string, Entry>& table() {
       {"general.startScreen", {"Start screen", [](const P& p) { p.win(); for (int i = 0; i < 3; ++i) p.box(-15.5f + i * 11, -4, 9, 12, i == 0 ? p.acc : p.dim(p.hi, 0.55f), 2); }}},
       {"general.tooltips", {"Tooltips", [](const P& p) { p.pointer(-15, -2, p.hi); p.box(-5, -11, 24, 13, p.unit, 3); p.line(-1, -7, 14, -7, p.t.bg, 1.4f); p.line(-1, -3, 9, -3, p.t.bg, 1.4f); }}},
       {"general.hints", {"Hints on top", [](const P& p) { p.box(-20, -12, 40, 24, p.face, 3); p.box(-20, -12, 40, 7, p.dim(p.lo, 0.6f), 2); p.line(-16, -8.5f, 6, -8.5f, p.unit, 1.6f); p.pointer(-2, 0, p.hi); }}},
-      {"general.tourButton", {"Tutorial button", [](const P& p) { p.ring(0, 0, 10, p.acc, 1.6f); p.text("?", 0, 5, 14, p.hi, true); }}},
+      {"general.tourButton", {"Help button", [](const P& p) { p.ring(0, 0, 10, p.acc, 1.6f); p.text("?", 0, 5, 14, p.hi, true); }}},
       {"general.restoreSession", {"Reopen last song", [](const P& p) { p.sheet(-14, -10); p.turn(9, 1, 7, p.acc); }}},
       {"general.checkUpdates", {"Look for updates", [](const P& p) { p.arrow(0, -11, 0, 2, p.hi, 4, 1.7f); p.poly({{-10, 3}, {-10, 9}, {10, 9}, {10, 3}}, p.lo, 1.6f); p.dot(11, -8, 3, p.ok); }}},
       {"general.notifications=all", {"All", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); for (int i = 0; i < 3; ++i) p.box(1, -9 + i * 6.7f, 15, 5, i == 0 ? p.acc : i == 1 ? p.org : p.hi, 1.5f); }}},

@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
   for (auto& c : R.all()) ids.push_back(c.id);
   int windows = 0;
   for (const std::string& id : ids) {
-    if (id == "app.quit" || id.rfind("song.close", 0) == 0 || id.rfind("file.quick", 0) == 0 || id == "ctl.learn" || id == "help.tutorial" || id.rfind("lm.", 0) == 0) continue;
+    if (id == "app.quit" || id.rfind("song.close", 0) == 0 || id.rfind("file.quick", 0) == 0 || id == "ctl.learn" || id == "help.tutorial" || id.rfind("lm.", 0) == 0 || id.rfind("help.benchmark", 0) == 0) continue;  // (a benchmark opens its songs, and Save would write over them)
     r.closeAll();
     const std::vector<View*> before = W.layers();
     R.tap(id);

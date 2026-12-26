@@ -253,14 +253,25 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Assistant |  | `help.assistant` |
 | Command palette (every command, and the Assistant) |  | `help.palette` |
 | Key sheet (every shortcut at a glance) | Shift+/ | `help.keySheet` |
-| Guided tour |  | `help.tour` |
-| Lessons… |  | `help.lessons` |
-| Lesson: A rolling bass |  | `lm.rollingBass` |
-| Lesson: Sidechain kick and bass |  | `lm.sidechain` |
-| Lesson: A build with a filter sweep |  | `lm.filterBuild` |
-| Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tutorials… |  | `help.lessons` |
+| Look around |  | `help.tour` |
+| Help menu |  | `help.menu` |
+| Tutorial: Look around |  | `lm.lookAround` |
+| Tutorial: Your first beat |  | `lm.firstBeat` |
+| Tutorial: Record your voice or a guitar |  | `lm.recordVoice` |
+| Tutorial: Save and export a song |  | `lm.saveExport` |
+| Tutorial: Chords that fit |  | `lm.chords` |
+| Tutorial: A melody over chords |  | `lm.melody` |
+| Tutorial: Synth basics |  | `lm.synthBasics` |
+| Tutorial: Effects: delay, reverb, EQ |  | `lm.effects` |
+| Tutorial: From loop to song |  | `lm.loopToSong` |
+| Tutorial: Levels, pan, sends and groups |  | `lm.levels` |
+| Tutorial: A rolling bass |  | `lm.rollingBass` |
+| Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
+| Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
+| Tutorial: Mixing a drop |  | `lm.mixDrop` |
 | Tips… |  | `help.tips` |
-| Tutorial mode | F1 | `help.tutorial` |
+| Point at things | F1 | `help.tutorial` |
 
 ## Edit
 
@@ -882,4 +893,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-797 commands.
+806 commands.

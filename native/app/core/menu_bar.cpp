@@ -635,11 +635,11 @@ const BarLine kBar[] = {
 
     // ---------------------------------------------------------------- Help: learning, the performance test, repairs
     menu("Help"),
+    item("Tutorials…", "help.lessons"),
+    item("Look Around", "help.tour"),
+    item("Point at Things", "help.tutorial"),
     item("Tips…", "help.tips"),
-    item("Lessons…", "help.lessons"),
     item("Learn the Push…", "push.learn"),
-    item("Guided Tour", "help.tour"),
-    item("Tutorial Mode", "help.tutorial"),
     item("Assistant", "help.assistant"),
     line(),
     item("Key Sheet (Every Shortcut at a Glance)", "help.keySheet"),
