@@ -289,9 +289,9 @@ class MapHandle : public View {
   std::function<void()> onClick;
   std::function<void(SkPoint)> onMenu;
   bool open = false;      // the Map shows
-  bool atTop = false;     // the Map is above the tracks
+  MapSide side = MapSide::Bottom;  // where the Map is: beside the tracks the tab stands upright
   bool keeps = false;     // the Map is only up under the pointer: a click keeps it
-  bool lowRound = false;  // it hangs down from what it belongs to: its lower corners are the free ones
+  bool lowRound = false;  // it hangs down from what it belongs to: its lower corners are the free ones (upright: its right ones)
   bool inBar = false;     // it stands inside the bar's free edge
   // Faint until the pointer comes near it (Ilja, 25 Dec 2026). Mixed into its colours, so it needs no layer of its own.
   static constexpr float kRest = 0.38f, kNear = 24;

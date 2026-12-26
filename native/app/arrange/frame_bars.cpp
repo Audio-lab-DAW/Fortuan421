@@ -1850,12 +1850,8 @@ void ArrangeScreen::buildBottom() {
     }
     placeBarParts();
   };
-  // ---- the Map's tab (picks MP1, then MT1 of 24 Dec): grown out of the bar's edge; its menu holds the Map's other pictures
-  fHandleOwn = std::make_unique<MapHandle>();
-  auto* mh = fMapHandle = static_cast<MapHandle*>(fHandleOwn.get());
-  mh->onClick = [this] { toggleMap(true); };
-  mh->onMenu = [this](SkPoint at) { mapMenu(at); };
-  mh->tip = "Show or hide the Map: stereo picture, spectrum, the song's wave, levels and the song overview. While the Map is only up under the pointer, a click keeps it. Its height: drag the Map's edge. Right-click: Spectrum, Visualizer";
+  // ---- the Map's tab (picks MP1, then MT1 of 24 Dec): grown out of the bar's edge; its menu says where the Map sits
+  auto* mh = fMapHandle = newDock(nullptr).tab;
   mh->cmd = "view.map";
   // ---- a narrow window: these take their small form or go to the second row, one after the other, until the bar fits
   const size_t mixFold = bar->folds.size();
@@ -1953,9 +1949,12 @@ void ArrangeScreen::buildBottom() {
   ga->sync(true);
   // the Map
   fMap = h->add<ArrMapPanel>(this);
-  // its edge, dragged far past its smallest height and let go there: it hides (pick MR1)
+  fDocks[0]->map = fMap;
+  fOverview = fMap->song();
+  listMaps();
+  // its edge, dragged far past its smallest size and let go there: it hides (pick MR1)
   fMap->onHideDrag = [this] { if (mapShown()) toggleMap(); };
-  analysers.opened = [this] { fSpecBtn->invalidate(); fMap->specButton()->invalidate(); };
+  analysers.opened = [this] { fSpecBtn->invalidate(); for (ArrMapPanel* m : fMaps) m->specButton()->invalidate(); };
   fBottom = h;
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
@@ -1971,15 +1970,6 @@ void ArrangeScreen::buildBottom() {
     m.checked = analysers.isOpen();
     m.run = [this] { toggleSpectrum(); };
     o.push_back(std::move(m));
-  };
-  viz.mapItem = [this] {
-    MenuItem m;
-    m.label = "Map";
-    m.sub = "the small picture of the whole song";
-    m.check = true;
-    m.checked = mapShown();
-    m.run = [this] { toggleMap(true); };
-    return m;
   };
   auto track = [this](const std::string& id) -> const song::Track* {
     if (fSong) for (auto& t : fSong->tracks) if (t.id == id) return &t;
@@ -2150,7 +2140,9 @@ void ArrangeScreen::setSideRoom(float w) {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
+  fFootH = h;
+  for (auto& d : fDocks) mapUnder(*d);
+  for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, fMapSlot[0], fMapSlot[1], (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
   // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
   const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
   for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
@@ -2158,20 +2150,6 @@ void ArrangeScreen::setFoot(float h) {
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
   for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
-}
-
-void ArrangeScreen::toggleMap(bool slide) {
-  if (!fMap) return;
-  // up under the pointer already: it only stays, nothing moves. Out of hiding: it slides in
-  if (slide && !mapShown() && !fPeek.home) slideMap(); else showMap(!mapShown());
-  if (onMapShown) onMapShown(mapShown());
-}
-
-void ArrangeScreen::showMap(bool on) {
-  if (!fMap || (on == mapShown() && (!fPeek.home || fPeek.slide))) return;  // on its way in already: it goes on
-  if (!on) fPeek.armed = false;
-  dockMap(on);
-  frameStateChanged();
 }
 
 void ArrangeScreen::setHeadersRight(bool on) {

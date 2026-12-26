@@ -730,7 +730,8 @@ Every pointer event costs one comparison, and nothing runs while the pointer is 
 
 ## The Map: Song first (Ilja's picks, 25 Dec 2026)
 
-Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo, levels (`ArrMapPanel::kOrder` "OWFSL").
+Five pictures (`MapPane`) in one strip, as standard song, spectrum, wave, stereo, levels (`ArrMapPanel::kNormal` "OFWSL", Ilja, 26 Dec 2026).
+On which side of the tracks it stands: "The Map on any side".
 
 - **Widths.** The song's picture asks for 150 points and 12 more for every 4 bars (`songWidth`), at least 170 and at most 46 % of the
   Map; made wider by hand it may take 75 %. It glides (0.25 s) when the song gets longer or shorter and jumps for another song.
@@ -907,7 +908,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   the Map and is a button that keeps the Map at once (`MapHandle::keeps`). This replaces the earlier rule that the tab
   stands at the far edge of a Map that is up. With no bar beside the Map (the Map above the tracks, or another row
   between them) it stands on the Map's own edge as before. Click: show or hide. It only clicks: the Map's height is the
-  Map's edge (below). Right-click: the panels' menu, which has "Spectrum over everything" (SP3; also in the menu of the
+  Map's edge (below). Right-click: where the Map sits, and the panels' menu, which has "Spectrum over everything" (SP3; also in the menu of the
   Map's spectrum). Easy to click: on the tab and 30 points to each side of it the edge brings the hidden Map up no more
   (`nearMapTab`), so nothing moves under a click. Shown out of hiding by hand (the tab, the commands) the Map slides in
   during a sixth of a second (`slideMap`, `stepMapSlide`): it stands in its own row at once, at its full height, with a
@@ -936,6 +937,22 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.
+
+## The Map on any side (Ilja, 26 Dec 2026)
+
+- One Map, with the same pictures, switches and menus on every side: bottom, top, left or right of the tracks (`MapSide`, `arrange/map_side.h`,
+  `map_docks.cpp`; `layout.mapSide`). Moved, it leaves its old side: nothing stays there and nothing peeks up. The docked
+  Visualizer and its title bar are gone; the Visualizer is a window only (an older setting with it docked puts the Map there).
+- Left and right it is a column (`ArrMapPanel::column`): the pictures one under the other in the same order, 300 points wide (180 to 640, `layout.mapWidth`,
+  at most 60 % of the window). Song 96, stereo 110, levels 104, less in a low window (`stacked`); wave and spectrum share the rest. Heights and widths are kept apart (`tall:` and `size:` in `map.state`).
+  The columns stand in `fMapSlot`: right of the Browser and left of the track headers, or outermost on the right.
+- It hides the same way everywhere: the tab (half way down the Map's edge, upright), the edge dragged past the smallest size, a rest at the window's edge brings it up (`map_peek.cpp` works on one `MapDock` at a time).
+- "Move the Map" is in every right-click menu of the Map, of its tab and its edge (`mapPlaceItems`): the four sides, and "Several Maps at once".
+- Several at once (`layout.mapSeveral`, off): at most one on a side, each with its own pictures, sizes and hidden state (`map.others`).
+  A Map moved onto another one changes places with it. `mapPanel()` is the first one, which `layout.map` and `view.map` mean; `maps()` are all. The engine is
+  asked once for the tracks all their spectra draw (at most three).
+- Settings > Layout: "Place of the Map"; in the small window the Map's block can be dragged to the ends of the tracks. `layout.order` and `layout.mapSide` say the same for top and bottom (`AppCore::mapSideAndOrder`).
+- Test: `fortuan_native_map_test --only sides`.
 
 ## Versions of a track (24 Dec 2026, number 15 of Ilja's picks)
 

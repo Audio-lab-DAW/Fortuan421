@@ -1,7 +1,7 @@
 // Fortuan Native (Ilja, 23 Dec 2026): the parts of the transport bar that lie over it or beside it, and when they come.
 //   - the second row (BarShelf): a child of the window's root, as the Map while it peeks, so it lies over everything and moves
 //     nothing. It comes while the pointer rests on its grip and goes when the pointer has left it; a click on the grip keeps it.
-//   - the Map's tab (MapHandle): also a child of the root, on the bar's edge that faces the Map.
+//   - a Map's tab (MapHandle): also a child of the root, on the bar's edge that faces the Map, or on the Map's own edge.
 // Cost: nothing here runs by itself. Places are worked out after a layout and after a scroll; the waiting for the second row
 // is one wakeAt(), as the Map's.
 #include <algorithm>
@@ -12,6 +12,7 @@
 #include "arrange/bar_parts.h"
 #include "arrange/float_glass.h"
 #include "arrange/frame_bars.h"
+#include "arrange/map_panel.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -31,10 +32,17 @@ bool covered(Window* w, SkPoint p) {
 
 void ArrangeScreen::placeBarParts() {
   Window* w = window();
-  if (!w || !w->root() || !fTransport || !fShelf || !fMapHandle) return;
+  if (!w || !w->root() || !fTransport || !fShelf || fDocks.empty()) return;
   View* root = w->root();
   if (fShelfOwn) root->addChild(std::move(fShelfOwn));
-  if (fHandleOwn) root->addChild(std::move(fHandleOwn));
+  for (auto& d : fDocks) {
+    if (!d->tabOwn) continue;
+    std::vector<View*> order;  // an added Map's tab lies as deep as the first one: under what floats over the bars
+    for (auto& k : root->children()) { order.push_back(k.get()); if (k.get() == fMapHandle) order.push_back(d->tab); }
+    const bool other = d->tab != fMapHandle;
+    root->addChild(std::move(d->tabOwn));
+    if (other && std::find(order.begin(), order.end(), (View*)d->tab) != order.end()) root->orderChildren(order);
+  }
   auto* bar = static_cast<BottomBar*>(fTransport);
   const SkRect rw = root->winRect();
   const float rs = std::max(0.01f, root->winScale());
@@ -75,70 +83,79 @@ void ArrangeScreen::placeBarParts() {
     }
   }
 
-  // The Map's tab (Ilja's pick MT1, 24 Dec 2026) belongs to the bar: it grows out of the bar's edge that faces the Map and
-  // stays there in every state, so it is always in the same place to click. Shown, it lies on the Map; hidden with the
-  // window's edge behind the bar, it stands in the bar's free edge; while the Map is only up under the pointer it does
-  // not move either, and a click there keeps the Map. With no bar beside the Map it stands on the Map's own edge.
-  const View* home = fPeek.home ? fPeek.home : fMap ? fMap->parent() : nullptr;
-  const bool can = seen && fMap && home && inTree(home);
-  if (fMapHandle->hidden() == can) fMapHandle->setHidden(!can);
+  for (auto& d : fDocks) placeMapTab(*d, seen);
+}
+
+// A Map's tab (Ilja's pick MT1, 24 Dec 2026) belongs to the bar: it grows out of the bar's edge that faces the Map and
+// stays there in every state, so it is always in the same place to click. Shown, it lies on the Map; hidden with the
+// window's edge behind the bar, it stands in the bar's free edge; while the Map is only up under the pointer it does
+// not move either, and a click there keeps the Map. With no bar beside the Map it stands on the Map's own edge: so it does
+// left and right of the tracks, half way down.
+void ArrangeScreen::placeMapTab(MapDock& d, bool seen) {
+  if (!d.tab) return;
+  View* root = window()->root();
+  const SkRect rw = root->winRect();
+  const float rs = std::max(0.01f, root->winScale());
+  const View* home = d.home ? d.home : d.map ? d.map->parent() : nullptr;
+  const bool can = seen && d.map && inUse(d) && home && inTree(home);
+  if (d.tab->hidden() == can) d.tab->setHidden(!can);
   if (!can) return;
-  const bool up = fPeek.home != nullptr;  // not in its place (yet)
-  const bool open = mapShown() || up;
-  const bool mapTop = home == fTopSlot;
+  const bool up = d.home != nullptr;  // not in its place (yet)
+  const bool open = dockShown(d) || up;
+  const bool lead = leading(d.side), beside = upright(d.side);
   // the bar's row next to the Map in the same holder: -1 = the bar is above the Map, 1 = below it, 0 = not beside it
   int side = 0;
   if (fTransportRow->parent() == home) {
     const auto& kids = home->children();
     const int n = (int)kids.size();
     int bi = -1, mi = -1;
-    for (int i = 0; i < n; ++i) { if (kids[(size_t)i].get() == fTransportRow) bi = i; if (kids[(size_t)i].get() == fMap) mi = i; }
-    // lifted out of its holder while it is up: fPeek.at is the place it has there, between kids[at - 1] and kids[at]
-    const bool before = up ? bi < fPeek.at : bi < mi;
+    for (int i = 0; i < n; ++i) { if (kids[(size_t)i].get() == fTransportRow) bi = i; if (kids[(size_t)i].get() == d.map) mi = i; }
+    // lifted out of its holder while it is up: d.at is the place it has there, between kids[at - 1] and kids[at]
+    const bool before = up ? bi < d.at : bi < mi;
     if (bi >= 0 && (up || mi >= 0)) {
       side = before ? -1 : 1;
-      const int lo = before ? bi + 1 : (up ? fPeek.at : mi + 1), hi = before ? (up ? fPeek.at : mi) : bi;
+      const int lo = before ? bi + 1 : (up ? d.at : mi + 1), hi = before ? (up ? d.at : mi) : bi;
       for (int i = lo; i < hi; ++i) {
         const View* k = kids[(size_t)i].get();
-        if (k != fMap && !k->hidden() && k->frame().height() > 0) side = 0;  // something stands between them
+        if (k != d.map && !k->hidden() && k->frame().height() > 0) side = 0;  // something stands between them
       }
     }
   }
-  float y, tall = MapHandle::kTall;
+  float at, tall = MapHandle::kTall;  // where it begins along the Map's axis, and how far it stands out
   bool lowRound, inBar = false;
   if (side) {
     const SkRect br = fTransportRow->winRect();
     const float edge = side < 0 ? br.bottom() : br.top();
     // hidden, or only up, with nothing but the window's edge beyond the bar: there is no room to grow into
-    const bool noRoom = (!open || up) && (side < 0 ? !mapTop : mapTop);
+    const bool noRoom = (!open || up) && (side < 0 ? !lead : lead);
     lowRound = side < 0;
-    if (noRoom) { tall = MapHandle::kHid; inBar = true; lowRound = !lowRound; y = side < 0 ? edge - tall : edge; }
-    else y = side < 0 ? edge : edge - tall;
+    if (noRoom) { tall = MapHandle::kHid; inBar = true; lowRound = !lowRound; at = side < 0 ? edge - tall : edge; }
+    else at = side < 0 ? edge : edge - tall;
   } else {
     float edge;
-    if (open) {
-      const SkRect mr = fMap->winRect();
-      edge = mr.isEmpty() ? fPeek.y : mapTop ? mr.bottom() : mr.top();  // not laid out yet: it is still behind its edge
-    } else { atMapEdge({-1e6f, -1e6f}); edge = fPeek.y; }
+    const SkRect mr = d.map->winRect();
+    if (!open || mr.isEmpty()) { atMapEdge(d, {-1e6f, -1e6f}); edge = d.edge; }  // hidden, or not laid out yet: still behind its edge
+    else edge = beside ? (lead ? mr.right() : mr.left()) : lead ? mr.bottom() : mr.top();
     if (!open) tall = MapHandle::kHid;
-    y = mapTop ? (open ? edge - (tall - MapHandle::kOnEdge) : edge) : (open ? edge - MapHandle::kOnEdge : edge - tall);
-    lowRound = open != mapTop;
+    at = lead ? (open ? edge - (tall - MapHandle::kOnEdge) : edge) : (open ? edge - MapHandle::kOnEdge : edge - tall);
+    lowRound = open != lead;
   }
   const SkRect hw = home->winRect();
-  const SkRect hr = SkRect::MakeXYWH(std::round((hw.centerX() - MapHandle::kW / 2 - rw.left()) / rs), std::round((y - rw.top()) / rs), MapHandle::kW, tall);
-  const bool keep = up && !fPeek.slide;
-  // Shown, it hangs down over the Map: the Map's switches stand below it (Ilja, 25 Dec 2026: "make sure ... it doesn't
+  const SkRect hr = beside ? SkRect::MakeXYWH(std::round((at - rw.left()) / rs), std::round((hw.centerY() - MapHandle::kW / 2 - rw.top()) / rs), tall, MapHandle::kW)
+                           : SkRect::MakeXYWH(std::round((hw.centerX() - MapHandle::kW / 2 - rw.left()) / rs), std::round((at - rw.top()) / rs), MapHandle::kW, tall);
+  const bool keep = up && !d.slide;
+  // Shown, it hangs over the Map: the Map's switches stand clear of it (Ilja, 25 Dec 2026: "make sure ... it doesn't
   // overlap"). The same while the Map is hidden or only up, so nothing in it moves when it slides in or is kept.
-  fMap->clearOfTab(mapTop || side > 0 ? 0 : side < 0 ? MapHandle::kTall : MapHandle::kTall - MapHandle::kOnEdge);
-  if (fMapHandle->open != open || fMapHandle->atTop != mapTop || fMapHandle->keeps != keep || fMapHandle->lowRound != lowRound || fMapHandle->inBar != inBar) {
-    fMapHandle->open = open;
-    fMapHandle->atTop = mapTop;
-    fMapHandle->keeps = keep;
-    fMapHandle->lowRound = lowRound;
-    fMapHandle->inBar = inBar;
-    fMapHandle->invalidate();
+  d.map->clearOfTab(lead || side > 0 ? 0 : side < 0 ? MapHandle::kTall : MapHandle::kTall - MapHandle::kOnEdge);
+  if (d.tab->open != open || d.tab->side != d.side || d.tab->keeps != keep || d.tab->lowRound != lowRound || d.tab->inBar != inBar) {
+    d.tab->open = open;
+    d.tab->side = d.side;
+    d.tab->keeps = keep;
+    d.tab->lowRound = lowRound;
+    d.tab->inBar = inBar;
+    d.tab->invalidate();
   }
-  if (hr != fPlaced.handle) { fPlaced.handle = hr; fMapHandle->placeNow(hr); }
+  if (hr != d.tabAt) { d.tabAt = hr; d.tab->placeNow(hr); }
 }
 
 void ArrangeScreen::openShelf(bool on) {
@@ -194,18 +211,21 @@ void ArrangeScreen::stepShelf(double t) {
   if (fShelfAt.since < 0) fShelfAt.since = t;
   const bool open = fShelf->isOpen();
   // a press that began on it, or a menu of one of its buttons, keeps it
-  if (open && (fPeek.down || (int)window()->layers().size() - window()->tooltipOpen() > fShelfAt.layers)) fShelfAt.since = t;
+  if (open && (fPressed || (int)window()->layers().size() - window()->tooltipOpen() > fShelfAt.layers)) fShelfAt.since = t;
   const double due = fShelfAt.since + (open ? kGo : kCome);
   if (t < due - 1e-6) { wakeAt(due); return; }
   fShelfAt.wait = false;
   if (fShelfAt.want != open) openShelf(fShelfAt.want);
 }
 
-void ArrangeScreen::mapMenu(SkPoint at) {
+void ArrangeScreen::mapMenu(SkPoint at, ArrMapPanel* m) {
   if (!window()) return;
-  std::vector<MenuItem> m = viz.menu();  // the Map, the Visualizer, Spectrum over everything
-  addControlItems(m, "transport.map");
-  openMenu(*window(), std::move(m), at);
+  std::vector<MenuItem> v;
+  mapPlaceItems(v, m);
+  v.push_back({"-"});
+  for (MenuItem& k : viz.menu()) v.push_back(std::move(k));  // the Visualizer, Spectrum over everything
+  if (m == fMap) addControlItems(v, "transport.map");
+  openMenu(*window(), std::move(v), at);
 }
 
 void ArrangeScreen::shelfTab(bool on) {

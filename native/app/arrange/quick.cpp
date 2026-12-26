@@ -92,7 +92,7 @@ void ArrangeScreen::placeHead(double b) {
   fBeat = b;
   fTimeline->playheadTo(b);
   fRuler->playheadTo(b);
-  fOverview->playheadTo(b);
+  overviewsTo(b);
   fSongOv->playheadTo(b);
   fPiano->playheadTo(b);
   fClock->set(b, fSong.get());

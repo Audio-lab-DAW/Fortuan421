@@ -1077,23 +1077,17 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("analyser.open", frame::Json(std::string("[]")));
   fArr->analysers.restore(fFrame->prefs.text("analyser.open"));
   fArr->analysers.onSave = [this](const std::string& s) { fFrame->prefs.set("analyser.open", frame::Json(s)); };
-  // the Visualizer: shown or not and where it sits are settings, its pictures and sizes are kept beside them
+  // the Visualizer's window: shown or not is a setting, its pictures and size are kept beside it
   {
     frame::Prefs& P = fFrame->prefs;
     P.define("visualizer", frame::Json(std::string("{}")));
     fArr->viz.restore(P.text("visualizer"));
-    auto apply = [this] {
-      if (fVizSet) return;  // our own change
-      frame::Prefs& P = fFrame->prefs;
-      if (P.flag("layout.viz")) fArr->viz.setDock(P.text("layout.vizDock"));
-      else { const std::string at = P.text("layout.vizDock"); fArr->viz.show(false); fArr->viz.placeAt(at); }
-    };
+    auto apply = [this] { if (!fVizSet) fArr->viz.show(fFrame->prefs.flag("layout.viz")); };  // fVizSet: our own change
     apply();
-    P.observe([apply](const std::string& id) { if (id == "layout.viz" || id == "layout.vizDock") apply(); });
+    P.observe([apply](const std::string& id) { if (id == "layout.viz") apply(); });
     fArr->viz.onChange = [this] {
       fVizSet = true;
       frame::Prefs& P = fFrame->prefs;
-      P.set("layout.vizDock", frame::Json(fArr->viz.state().dock));
       P.set("layout.viz", frame::Json(fArr->viz.state().on));
       P.set("visualizer", frame::Json(fArr->viz.save()));
       fVizSet = false;
