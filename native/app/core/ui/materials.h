@@ -222,6 +222,11 @@ class MeterView : public View {
   static double rate;  // meter frames per second (30)
   bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
   bool across = false;  // Column lying down: silence at the left, loud at the right
+  // The tracks' levels (Ilja, 26 Dec 2026): in place of the two peak lines one small arrow left of the level, at the louder side
+  bool arrow = false;
+  bool over() const { return fOver; }  // it went over 0 dB: a red mark at the top, until it is taken away
+  void setOver(bool on) { if (on != fOver) { fOver = on; invalidate(); } }
+  static constexpr float kArrowW = 3.25f, kArrowH = 5, kArrowGap = 1.5f, kOverH = 3;
   bool bare = false;   // no ground of its own behind the level: what it stands on draws it
 
  private:
@@ -242,7 +247,7 @@ class MeterView : public View {
   double fPeakT[2] = {0, 0};
   std::vector<SkPoint> fPendScope;
   std::deque<std::vector<SkPoint>> fClouds;  // the newest first
-  bool fHasPend = false, fWaking = false;
+  bool fHasPend = false, fWaking = false, fOver = false;
   double fLast = -1;  // the slot it last moved in; for one of the Mixer's, the time
 };
 

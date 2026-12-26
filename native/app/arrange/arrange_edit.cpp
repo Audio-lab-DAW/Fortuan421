@@ -2965,6 +2965,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (const SkRect r = card((int)i); (int)i != fS->fAutoT && fS->rowShown((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), p);
     c->drawRRect(SkRRect::MakeRectXY(masterRect(0), masterR(), masterR()), p);
   }
+  paintPeak(c, x);
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
   if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
     const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
@@ -2994,6 +2995,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const int g = edgeAt(p, &ti, &l);
     const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->laneHeight(ti, l) : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
+    hoverLevel(g ? -1 : levelAt(p));
     int over = 0;
     for (int b = 6; b <= 9; ++b) if (masterRect(b).contains(p.x(), p.y())) over = b;
     addHover(over, SkRect::MakeLTRB(masterRect(6).left(), masterRect(6).top(), masterRect(7).right(), masterRect(7).bottom()).contains(p.x(), p.y()));
@@ -3051,6 +3053,10 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
       if (e.button == 0) fS->selectMaster();
       if (e.clicks >= 2) fS->showInMixer(-1);
+      return true;
+    }
+    if (const int n = e.button == 0 ? levelAt(p) : -1; n >= 0 && n < (int)fMeters.size() && fMeters[(size_t)n]->over()) {  // the red mark: away with it
+      clearOver(e.mods & kAlt ? -1 : n);
       return true;
     }
     if (const int n = e.button == 0 && !e.mods ? noteAt(p) : -1; n >= 0) {  // the note's corner: a click opens it

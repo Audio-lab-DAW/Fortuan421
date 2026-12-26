@@ -1081,6 +1081,35 @@ int main(int argc, char** argv) {
     m->setLevel(0, 0);
     settle(3);
 
+    // the arrow, the red mark and the number of the tracks (Ilja's line of 26 Dec 2026: LK5 ST3 HT2 CL2 NR2)
+    check(m->arrow && !m->over(), "a track's level has the arrow, no mark yet");
+    auto put = [&](float l, float r) { for (auto& q : A->metersForTest()) q = {}; A->metersForTest()[0].l = l; A->metersForTest()[0].r = r; hd->peaksIn(); hd->metersChanged(); };
+    const SkRect mr = hd->meterRect(0), hw = hd->winRect();
+    const SkPoint on{hw.left() + mr.centerX(), hw.top() + mr.centerY()};
+    put(0.5f, 0.4f);
+    settle(0.2);
+    check(hd->peakText(0) == "-6.0 dB" && hd->peakText(1).empty(), "the peak number: " + hd->peakText(0));
+    check(hd->levelAt({mr.centerX(), mr.centerY()}) == 0, "the pointer finds the level");
+    app->pointer({PointerEvent::Move, on.x(), on.y()});
+    shot("10-level-number");
+    put(1.2f, 0.4f);
+    settle(0.2);
+    check(m->over() && hd->peakText(0) == "+1.6 dB" && !hd->meterViews()[1]->over(), "over 0 dB: a red mark on that track only");
+    shot("11-level-over");
+    put(0, 0);
+    settle(3);
+    check(m->over() && m->peak(0) == 0, "the sound is gone: the arrow leaves, the mark stays");
+    shot("12-level-after");
+    app->pointer({PointerEvent::Down, on.x(), on.y(), 0, 1});
+    app->pointer({PointerEvent::Up, on.x(), on.y(), 0, 1});
+    check(!m->over() && hd->peakText(0) == "+1.6 dB", "a click takes the mark away, the number stays until Play");
+    put(1.3f, 1.3f);
+    hd->peaksAnew();
+    check(!m->over() && hd->peakText(0).empty(), "Play begins anew");
+    put(0, 0);
+    settle(3);
+    m->arrow = false;  // two lines from here on
+
     // every line as thick as the other and both sides as wide, wherever they stand and at every size of the screen
     for (float k : {1.f, 1.25f, 1.5f, 1.75f, 2.f, 3.f}) {
       int bad = 0, thick = -1, wide = -1;

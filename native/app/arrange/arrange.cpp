@@ -1656,6 +1656,7 @@ bool ArrangeScreen::tick(double now) {
       }
     }
     if (const bool rests = pl && followRests(); rests != fFollowRests) { fFollowRests = rests; fFollowBtn->invalidate(); }
+    if (pl && !fWasPlaying) fHeaders->peaksAnew();
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); frameStateChanged(); }
   }
   if (fEngine->takeReload()) { fLaunch.refresh(false); reloadEngine(); }  // a launch the engine cannot swap in while it plays
@@ -1715,7 +1716,7 @@ bool ArrangeScreen::tick(double now) {
       viz.step(now);
     }
     if (redTail && !pl) fMixerTail = true;
-    if (changed) ++stats.meterUpdates;
+    if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
     if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
     else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
@@ -2587,6 +2588,8 @@ void ArrHeaders::placeMeters() {
     YGNodeStyleSetPosition(fMeterBox->node(), YGEdgeTop, 0);
     for (size_t i = 0; i < n; ++i) {
       MeterView* m = fMeterBox->add<MeterView>(MeterView::StereoBar, 12, 30);
+      m->arrow = true;
+      m->outset = MeterView::kArrowW + MeterView::kArrowGap + 1;
       YGNodeStyleSetPositionType(m->node(), YGPositionTypeAbsolute);
       fMeters.push_back(m);
     }
@@ -2606,6 +2609,82 @@ void ArrHeaders::placeMeters() {
     fMeters[i]->placeNow(r);
     fMeterAt[i] = r;
   }
+  showOver();
+}
+
+// ---- the peak since Play, and the red mark (Ilja's picks of 26 Dec 2026: LK5 ST3 HT2 CL2 NR2)
+
+void ArrHeaders::showOver() {
+  if (!fS->fSong) return;
+  for (size_t i = 0; i < fMeters.size() && i < fS->fSong->tracks.size(); ++i) fMeters[i]->setOver(!fOver.empty() && fOver.count(fS->fSong->tracks[i].id));
+}
+
+void ArrHeaders::peaksIn() {
+  if (!fS->fSong) return;
+  const auto& T = fS->fSong->tracks;
+  bool more = false;
+  for (size_t i = 0; i < fS->fMeters.size() && i < T.size(); ++i) {
+    const float v = std::max(fS->fMeters[i].l, fS->fMeters[i].r);
+    if (v <= 0) continue;
+    float& top = fTop[T[i].id];
+    if (v <= top) continue;
+    top = v;
+    if (v > 1.001f) more |= fOver.insert(T[i].id).second;
+  }
+  if (more) showOver();
+  if (fPeakAt >= 0 && peakText(fPeakAt) != fPeakShown) invalidate(peakBox(fPeakAt).makeOutset(1, 1));
+}
+
+void ArrHeaders::peaksAnew() {
+  fTop.clear();
+  fOver.clear();
+  showOver();
+  if (fPeakAt >= 0) invalidate(peakBox(fPeakAt).makeOutset(1, 1));
+}
+
+void ArrHeaders::clearOver(int t) {
+  if (t < 0) fOver.clear();
+  else if (fS->fSong && t < (int)fS->fSong->tracks.size()) fOver.erase(fS->fSong->tracks[(size_t)t].id);
+  showOver();
+}
+
+int ArrHeaders::levelAt(SkPoint p) const {
+  if (!fS->fSong) return -1;
+  for (size_t i = 0; i < fS->fSong->tracks.size(); ++i)
+    if (fS->rowShown((int)i)) if (const SkRect r = meterRect((int)i); r.height() > 4 && r.makeOutset(3, 1.5f).contains(p.x(), p.y())) return (int)i;
+  return -1;
+}
+
+std::string ArrHeaders::peakText(int t) const {
+  if (!fS->fSong || t < 0 || t >= (int)fS->fSong->tracks.size()) return {};
+  const auto it = fTop.find(fS->fSong->tracks[(size_t)t].id);
+  if (it == fTop.end() || it->second < 0.001f) return {};
+  char b[24];
+  const double db = std::round(200 * std::log10(it->second)) / 10;
+  std::snprintf(b, sizeof b, "%s%.1f dB", db > 0 ? "+" : "", db == 0 ? 0.0 : db);
+  return b;
+}
+
+SkRect ArrHeaders::peakBox(int t) const {
+  const SkRect r = meterRect(t);
+  return SkRect::MakeXYWH(r.left() - MeterView::kArrowGap - MeterView::kArrowW - 62, std::round(r.centerY() - 9), 60, 18);
+}
+
+void ArrHeaders::hoverLevel(int t) {
+  if (t == fPeakAt) return;
+  for (int k : {fPeakAt, t}) if (k >= 0) invalidate(peakBox(k).makeOutset(1, 1));
+  fPeakAt = t;
+}
+
+void ArrHeaders::hoverWithin(bool in) { if (!in) hoverLevel(-1); }
+
+void ArrHeaders::paintPeak(SkCanvas* c, const Ctx& x) {
+  fPeakShown = peakText(fPeakAt);
+  if (fPeakShown.empty() || !fS->rowShown(fPeakAt)) return;
+  const SkRect r = peakBox(fPeakAt);
+  c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.well : pageC(0xff0b0c0e)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.25f, 0.25f), markCorner(3), markCorner(3)), lineP(withAlpha(x.th.ink, 0.35f), 0.5f));  // apart from the box it stands over
+  textAt(c, x, fPeakShown, r.centerX() - textW(x, fPeakShown, 11.5f) / 2, r.centerY() + 4, 11.5f, fPeakShown[0] == '+' ? x.th.meter[3] : x.th.ink);
 }
 
 bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan(0, e.dy, e.precise); return true; }

@@ -12,6 +12,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkShader.h"
 #include "include/core/SkSurface.h"
@@ -832,6 +833,16 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
   } else if (fBar <= 0 && !bare) {  // a fader design draws its own wells around its groove
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.55f)));
   }
+  if (const float pk = std::max(fPeak[0], fPeak[1]); arrow && holdPeaks && pk > 0.01f) {
+    // its middle on a whole pixel, so both slopes are the same at every place
+    const float k = pixelScale(), y = std::round((b.bottom() - pk * b.height()) * k) / k, x1 = b.left() - kArrowGap;
+    SkPathBuilder p;
+    p.moveTo(x1, y);
+    p.lineTo(x1 - kArrowW, y - kArrowH / 2);
+    p.lineTo(x1 - kArrowW, y + kArrowH / 2);
+    p.close();
+    c->drawPath(p.detach(), solid(withAlpha(x.th.ink, 0.85f)));
+  }
   if (Window* w = window()) w->materials().meters.submit(this, c);
 }
 
@@ -995,13 +1006,19 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       top.push_back(cz);
       bot.push_back(s.ca);
     }
-    if (holdPeaks && fPeak[ch] > 0.01f) {
+    if (holdPeaks && !arrow && fPeak[ch] > 0.01f) {
       float y = yAt(fPeak[ch]);
       if (lines) lines->push_back(rs.size());
       SkColor pc = fPeak[ch] > 0.98f ? r1 : withAlpha(th.ink, 0.85f);
       rs.push_back(SkRect::MakeLTRB(x0, y, x1, std::min(b.bottom(), y + 1.25f)));
       top.push_back(pc);
       bot.push_back(pc);
+    }
+    if (fOver) {
+      if (lines) lines->push_back(rs.size());
+      rs.push_back(SkRect::MakeLTRB(ch ? x0 - gap : x0, b.top(), x1, b.top() + kOverH));  // over the gap too: one mark
+      top.push_back(r1);
+      bot.push_back(r1);
     }
   }
 }
