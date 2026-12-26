@@ -209,8 +209,8 @@ std::vector<MenuItem> Visualizer::menu() {
   MenuItem& tilt = more("Spectrum tilt", fS.tilt ? num(fS.tilt, fS.tilt == 3 ? 0 : 1) + " dB per octave" : "Off");
   for (auto& [t, l] : std::vector<std::pair<float, const char*>>{{0.f, "Off (flat)"}, {3.f, "3 dB per octave"}, {4.5f, "4.5 dB per octave"}})
     tilt.kids.push_back(choice(l, fS.tilt == t, [this, t = t] { set([&](VizState& s) { s.tilt = t; }); }));
-  MenuItem hd = choice("Max hold", fS.hold, [this] { set([](VizState& s) { s.hold = !s.hold; }); });
-  hd.sub = "a faint line at the highest level, falling 3 dB a second";
+  MenuItem hd = choice("Peak hold", fS.hold, [this] { set([](VizState& s) { s.hold = !s.hold; }); });
+  hd.sub = "Peak line, falls 3 dB/s";
   o.push_back(std::move(hd));
   MenuItem& speed = more("Speed", nameOf(kSpeeds, fS.speed));
   for (auto& [k, l] : kSpeeds) speed.kids.push_back(choice(l, fS.speed == k, [this, k = std::string(k)] { set([&](VizState& s) { s.speed = k; }); }));
