@@ -855,7 +855,7 @@ device goes to another track.
   `morph` (Type filter), the Utility `tone` (-100 dark, 100 thin, at 0 the same bits come out).
 - The models before them give the same bits. The new ones run at 2x, at 4x with High quality everywhere, at half of that in a song at
   88.2 kHz or more, and with Mix at 0 (Output 0) they hand on the sound untouched.
-- `design.cpp`: a group can wait for a word of a choice, `{model=crunch,switched}Dirt: dirt!`; `!` in front turns it round. Only the
+- `design.cpp`: a group can wait for a word of a choice, groups that wait for the same choice share one place in the card: `{model=crunch,switched}Dirt: dirt!`; `!` in front turns it round. Only the
   dials of the chosen model are there. What a model does not use of the shared ones (Shape, Vowel, Drive in Ring) is pale (`vshape::idle`).
 - Pictures: `pass_mix.h` draws the one dial for the devices and the Grid, its ring handle along the top is the Type. Crunch tears its curve
   above the cutoff, Switched holds it in steps. Ring in key shows its tones (`engine/core/plate_tones.h`); while it rings the engine tells

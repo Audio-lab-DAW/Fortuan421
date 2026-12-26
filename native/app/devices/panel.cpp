@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 #include <tuple>
 #include <unordered_map>
@@ -1559,9 +1560,26 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   };
   // Every way to cut the row of groups into columns and shelves (a shelf = groups side by side) keeps the order of the
   // sound; the narrowest one that fits the card's height wins. At most nine groups: a few thousand ways, once per build.
-  const size_t n = t.sections.size();
+  // Groups that wait for a word of the same choice ("model=dial") take turns: they share one place, as big as the biggest needs.
+  auto turnOf = [&](size_t i) { const std::string& w = t.sections[i].when; const size_t e = w.find('='); return e == std::string::npos ? std::string() : w.substr(0, e); };
+  std::vector<std::vector<size_t>> place;
   std::vector<SkSize> z;
-  for (auto& s : t.sections) z.push_back(size(s));
+  for (size_t i = 0; i < t.sections.size(); ++i) {
+    if (i && !turnOf(i).empty() && turnOf(i) == turnOf(i - 1)) place.back().push_back(i);
+    else place.push_back({i});
+  }
+  for (auto& p : place) {
+    std::map<std::string, SkSize> sum;
+    for (size_t i : p) {
+      const SkSize q = size(t.sections[i]);
+      SkSize& a = sum[t.sections[i].when];
+      a = SkSize::Make(a.width() + (a.width() > 0 ? 6 : 0) + q.width(), std::max(a.height(), q.height()));
+    }
+    SkSize most = SkSize::Make(0, 0);
+    for (auto& [w, a] : sum) most = SkSize::Make(std::max(most.width(), a.width()), std::max(most.height(), a.height()));
+    z.push_back(most);
+  }
+  const size_t n = place.size();
   // the presets row with what a device adds to it, and a second line of buttons under it
   const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore + (similarButton(fD, fS) ? 41 : 0), fHeadExtra ? 430.f : 0.f);
   const float headH = header ? 32 + (fHeadExtra ? 30 : 0) : 0;
@@ -1624,7 +1642,16 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   for (size_t k = 0; k < n; ++k) {
     if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
     if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
-    buildGroup(shelf, t.sections[k], true);
+    View* into = shelf;
+    if (!t.sections[place[k][0]].when.empty()) {
+      into = shelf->add<View>();
+      into->row().gap(6).alignItems(0).shrink(0);
+      fStacks.push_back(into);  // nobody's turn: it takes no room
+    }
+    for (size_t i : place[k]) {
+      View* g = buildGroup(into, t.sections[i], true);
+      if (!t.sections[i].when.empty()) fWhen.push_back({g, t.sections[i].when});
+    }
   }
 }
 

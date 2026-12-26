@@ -119,7 +119,7 @@ std::string ParamDef::format(double v) const {
     const int i = (int)std::round(x);
     return std::fabs(x - i) < 0.06 ? n[i] : std::string(n[(int)x]) + "/" + (x > 2 ? "Not" : n[(int)x + 1]);
   }
-  if (u == "plate") return v < 1 ? "Plate" : v > 99 ? "Skin" : number(v, 0) + "% skin";
+  if (u == "plate") return v < 1 ? "Plate" : v > 99 ? "Skin" : number(v, 0) + " % skin";
   if (u == "tone") return a < 0.5 ? "Flat" : (v < 0 ? "Darker " : "Thinner ") + number(a, 0);
   if (u == "Cubic") {  // the lattice's shape, between four forms
     static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};

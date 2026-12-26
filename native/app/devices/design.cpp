@@ -255,7 +255,7 @@ const Line kLines[] = {
     {"afilt", false,
      "Cutoff: freq! + res* / drive | Type: c:type / c:q / vowel= | {type=dial}Dial: ty! | LFO: c:lshape / c:lsync / lamt* lrate | Follow: env* erel | ~Output: mix* / out"},
     {"filter2", false,
-     "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | {model=dial}Dial: ty! | {model=crunch,switched}Dirt: dirt! | {model=ring}Plate: mat! + c:src / c:root / c:scale / c:srcT | Quality: c:os | ~Output: mix* / out"},
+     "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | {model=dial}Dial: ty! | {model=crunch,switched}Dirt: dirt! | {model=ring}Plate: mat! | {model=ring}Key: c:src / c:root / c:scale / c:srcT | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
      "Drive: c:mode / drive! + bias | ~Output: tone out / mix*"},
