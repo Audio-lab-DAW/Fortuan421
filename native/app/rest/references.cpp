@@ -860,6 +860,15 @@ void installRefs(AppCore& app, Reg& C) {
     static_cast<RefWin*>(openSheet(*ap, "refs", std::make_unique<RefWin>(*ap)))->begin();
   });
   C("ref.flip", "Flip between mix and reference", "Transport", "reference flip a/b compare", [ap] { refFlip(*ap); });
+  if (const frame::CommandDef* f = ap->frame().cmds.find("ref.flip")) {
+    frame::CommandDef d = *f;
+    d.acts = true;
+    d.shut = [ap] {  // without a reference it only shows their window: a second press closes that
+      song::Song* S = songOf(*ap);
+      return S && refList(*S).empty() && ap->ui().again(ap->ui().openedBy("ref.panel"));
+    };
+    ap->frame().cmds.add(std::move(d));
+  }
   C("ref.mode", "Next listening mode (stereo, mono, side, sub, small speaker)", "Transport", "mono side sub small speaker listen", [ap] {
     Run& r = run();
     r.mode = (r.mode + 1) % 5;

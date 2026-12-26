@@ -716,12 +716,34 @@ void installMoreCommands(AppCore& app) {
     [ap] { return ap->devicesDock()->shows(); });
   C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(false); });
   C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(true); });
+  for (const bool inst : {false, true})  // a second time closes the Browser again
+    if (const frame::CommandDef* c = ap->frame().cmds.find(inst ? "view.instrumentBrowser" : "view.effectsBrowser")) {
+      frame::CommandDef d = *c;
+      d.shut = [ap, inst] {
+        dev::DevicesDock* D = ap->devicesDock();
+        if (!D || !D->browserOpen() || D->browser()->instMode() != inst) return false;
+        D->closeBrowser();
+        return true;
+      };
+      ap->frame().cmds.add(std::move(d));
+    }
 
   // ---- piano roll, chords (stage 10)
   C("view.pianoRoll", "Open the selected clip in the piano roll", "View", "piano roll notes editor", S([](ui::ArrangeScreen* a, song::Song*) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a MIDI clip", 0);
     }));
+  if (const frame::CommandDef* c = ap->frame().cmds.find("view.pianoRoll")) {
+    frame::CommandDef d = *c;
+    d.shut = [ap] {  // a second time closes the editor, unless another clip is selected: then it shows that one
+      ui::ArrangeScreen* a = ap->arrangement();
+      ui::PianoRoll* p = a->pianoRoll();
+      if (!p || !p->isOpen() || (!a->sel.empty() && !a->sel.count(p->clipId))) return false;
+      p->close();
+      return true;
+    };
+    ap->frame().cmds.add(std::move(d));
+  }
   C("view.keyboard", "Keyboard piano window (show / hide)", "View", "keyboard piano window qwerty keys pads", [ap] { ap->keyPiano()->toggleWindow(); }, [ap] { return ap->keyPiano()->visible(); });
   C("keyboard.play", "Play notes with the computer keyboard (on / off)", "View", "keyboard piano qwerty keys play musical typing", [ap] { ap->keyPiano()->togglePlay(); }, [ap] { return ap->keyPiano()->active(); });
   C("view.chordLane", "Chord lane on the timeline (show / hide)", "View", "chord lane", [A] { A->pianoRoll()->showChordRow(A->chordRow->hidden()); }, [A] { return !A->chordRow->hidden(); });

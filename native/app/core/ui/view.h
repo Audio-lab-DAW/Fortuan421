@@ -397,7 +397,7 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
+  void raise(View* v);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
   void standLayer(View* v, SkPoint at, bool closeOutside);  // its own place, also for "Back to its first place"; and whether a press outside closes it
@@ -413,6 +413,17 @@ class Window {
   View* over = nullptr;
   bool behindOver(const View* v) const;  // this layer stands behind it now
   bool bringBack(View* v);               // a window asked for again: true = it stood behind and is in front now
+  // ---- the same button, key or menu entry a second time closes the window it opened (Ilja, 26 Dec 2026); again.cpp,
+  // docs/native-ui/ui-toolkit.md "Press again to close"
+  View* asked = nullptr;       // the layer opened or brought forward last (only compare it: it may be gone)
+  bool repeating = false;      // the key being handled repeats because it is held
+  static std::string layerName(const View* v);        // the name a window goes by
+  void setBy(View* v, const std::string& by);         // what opened this layer: a command
+  std::string byOf(const View* v) const;
+  View* openedBy(const std::string& by) const;        // the newest layer that `by` opened
+  bool shut(View* v);          // closed by its own way out (its X, else Escape); false = it stayed
+  bool again(View* v);         // its button once more: true = it was open in front and is closed; behind the Mixer it stays
+  std::function<void()> onBy;  // a window with a button came or went: the button's look follows
   void raiseOver();                      // `over` in front of the floating windows
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
@@ -508,6 +519,8 @@ class Window {
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
+    std::string by;        // the command that opened it
+    View* opener = nullptr;  // a dialog: the small button that was pressed for it
     bool behind = false;   // behind `over` while that is on the screen; these are always the first ones in fLayers
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr, const View* skip = nullptr) const;  // skip = as if this layer were not there
@@ -516,6 +529,9 @@ class Window {
   bool split() const;       // and at least one window is behind it
   void noteOver();          // it appeared or went
   bool inOver(const View* v) const;
+  bool keyNow(const KeyEvent& e);
+  bool againModal(SkPoint p);   // a press on the dimmed button that opened the dialog on top: it closes
+  View* fPressed = nullptr;     // the view that handles a press or its release right now
   View* keyLayer() const;   // topLayer() without what is behind `over`
   void invalidateLayer(const View* v);
   void paintAll(SkCanvas* c, const Ctx& x, const SkRect& r);  // the tree and the layers in their order
@@ -528,7 +544,6 @@ class Window {
   void layoutAll();
   void layoutLayer(Layer& l);
   Layer* layerOf(const View* v);
-  static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
   SkRect pixelFrame(const View* v, double ax, double ay) const;  // its place in its parent, on whole device pixels

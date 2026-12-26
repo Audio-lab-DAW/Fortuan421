@@ -1541,7 +1541,8 @@ void ArrangeScreen::buildBottom() {
   auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
   ai->height(30);
-  ai->tip = "Ask Axolotl, the assistant";
+  ai->tip = "Ask Axolotl, the assistant. A second press closes it";
+  ai->onFn = [this] { return cmdOn && cmdOn("help.assistant"); };
   ai->moved = [ai] { FloatHolder::moved(ai); };  // the island grows with it: no layout, its neighbours never move
   bar->stretchy = ai;
   bar->stretchW = [ai] { return ai->shown(); };
@@ -1558,6 +1559,8 @@ void ArrangeScreen::buildBottom() {
   fCapture = cap;
   cap->first = true;
   cap->grow();
+  cap->tinted = true;
+  cap->onFn = [this] { return cmdOn && cmdOn("capture.window"); };
   cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: what you played before, and the button's picture and place";
   cap->onRightClick = [this, cap] {
     MenuItem h;
