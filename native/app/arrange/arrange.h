@@ -441,6 +441,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // to ask again. may = the app is in front and somebody is there
   double nowAndThen(double clock, bool may);
   std::function<void()> onNowAndThen;                      // ask again now: Low latency mode went on
+  void mixerFaderDone();   // the move is written into the song
+  void mixerFadersSync();  // the Mixer button's sliders read the faders again
   void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
@@ -1662,6 +1664,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::shared_ptr<View*> fMetroPop = std::make_shared<View*>(nullptr);
   std::shared_ptr<View*> fTutorial = std::make_shared<View*>(nullptr);
   Button *fHelpBtn = nullptr;
+  std::map<int, float> fFaderLive;  // faders being moved (track, -1 = the master): not in the song yet
+  std::string fFaderLast[3];        // the track last moved in each third
+  class Genie* fMixerGenie = nullptr;  // the Mixer flowing out of its button and back
   double fMasterFrom = 0, fMasterAt = 0;
   bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);

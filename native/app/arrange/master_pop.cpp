@@ -190,6 +190,7 @@ void ArrangeScreen::setMaster(double db, bool commit) {
       if (fMixer) fMixer->commit(false);
       edited(false);
     }
+    mixerFaderDone();
   }
   fHeaders->invalidate();
   if (*fMasterPop) (*fMasterPop)->refresh();

@@ -330,22 +330,24 @@ void CurveButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor in
 
 // ============================================================================================ the Mixer's sliders
 
-double slidersLength(SlidersMove m) { return m == SlidersMove::Close ? 1.7 : m == SlidersMove::Open ? 1.0 : 0.9; }
+// Short on purpose (Ilja, 26 Dec 2026): seen, and over before anyone waits for it
+double slidersLength(SlidersMove m) { return m == SlidersMove::Close ? 0.36 : m == SlidersMove::Open ? 0.26 : 0; }
 
-SlidersPose slidersAt(SlidersMove m, float t) {
+SlidersPose slidersAt(SlidersMove m, float t, const float (&at)[3]) {
   SlidersPose p;
+  for (int i = 0; i < 3; ++i) p.y[i] = at[i];
   if (m == SlidersMove::None) return p;
   const float u = std::clamp(t / (float)slidersLength(m), 0.f, 1.f);
   static constexpr float kWay[3] = {-1, 1, -1};  // the outer two go up while the middle one goes down
   for (int i = 0; i < 3; ++i) {
-    const float rest = SlidersPose::kRest[i], late = i * 0.08f;
+    const float rest = at[i], late = i * 0.08f;
     if (m == SlidersMove::Close) {
       // up to the spring of its stream, down with it into the one, and out of that again to its place
       const float up = soft(u / 0.2f), in = std::clamp((u - 0.2f - late) / 0.34f, 0.f, 1.f), out = soft((u - 0.68f - late * 0.7f) / 0.2f);
       p.y[i] = way(way(way(rest, 3, up), 21, in * in * (1.6f - 0.6f * in)), rest, out);
     } else {
-      const float s = std::clamp((u - late) / (1 - 2 * 0.08f), 0.f, 1.f), size = m == SlidersMove::Open ? 6.5f : 3.6f;
-      p.y[i] = std::clamp(rest + kWay[i] * size * std::sin(s * 2 * kPi) * (1 - 0.45f * s), SlidersPose::kUp, SlidersPose::kDown);
+      const float s = std::clamp((u - late) / (1 - 2 * 0.08f), 0.f, 1.f);
+      p.y[i] = std::clamp(rest + kWay[i] * 4.5f * std::sin(s * 2 * kPi) * (1 - 0.45f * s), SlidersPose::kUp, SlidersPose::kDown);
     }
   }
   if (m == SlidersMove::Close) p.bend = soft(u / 0.22f) - soft((u - 0.64f) / 0.26f);
@@ -382,9 +384,17 @@ void drawSliders(SkCanvas* c, const SkRect& r, const SlidersPose& p, SkColor ink
     for (const SkPath& l : line) c->drawPath(l, round(ink, 1.8f));
     if (b > 0.02f) c->drawLine(kMid, kJoin, kMid, kEnd, round(withAlpha(ink, soft(b * 3 - 2)), 3));  // the one is thicker
   }
+  const float g = std::clamp(p.grip, 0.f, 1.f) * (1 - b);
+  if (g > 0.02f) {  // where 0 dB is
+    const float zero = SlidersPose::at(std::sqrt(0.5f));
+    for (int i = 0; i < 3; ++i) c->drawLine(4.5f + 9.5f * i - 4.5f, zero, 4.5f + 9.5f * i + 4.5f, zero, round(withAlpha(ink, 0.45f * g), 1));
+  }
   for (const SkPoint& a : at) {
-    if (b > 0.02f) c->drawCircle(a.x(), a.y(), ring, fillP(withAlpha(ink, b)));
-    c->drawCircle(a.x(), a.y(), ring, round(ink, 1.8f));
+    // a ring at rest; under the pointer it widens into a fader's cap, solid
+    const float w = way(ring, 3.7f, g), h = way(ring, 2.4f, g), q = way(ring, 1.2f, g);
+    const SkRRect cap = SkRRect::MakeRectXY(SkRect::MakeLTRB(a.x() - w, a.y() - h, a.x() + w, a.y() + h), q, q);
+    if (const float solid = std::max(b, g); solid > 0.02f) c->drawRRect(cap, fillP(withAlpha(ink, solid)));
+    c->drawRRect(cap, round(ink, 1.8f * (1 - 0.5f * g)));
   }
 }
 
