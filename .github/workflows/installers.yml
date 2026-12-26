@@ -1,0 +1,46 @@
+# The installers of the downloads, made from the newest published build and tried on a real machine.
+# Runs when the installer's own files change; the app itself is not built here.
+name: Installers
+on:
+  pull_request:
+    paths: ['tools/native-app/windows/**', '.github/workflows/installers.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: |
+            tools/native-app/windows
+            native/app/res/icon
+      - name: The newest published Windows build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Native-windows-x64.zip --dir dist
+      - name: Make Fortuan-Windows.exe
+        shell: pwsh
+        run: tools/native-app/windows/make_installer.ps1 -Zip dist/Fortuan-Native-windows-x64.zip -Out dist | Tee-Object -FilePath made.txt
+      - name: Install it, look at the PC, run Fortuan, install over it, remove it
+        shell: pwsh
+        run: |
+          tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows.exe -Out installer-test -Shots | Tee-Object -FilePath test.txt
+          $code = $LASTEXITCODE
+          "### Windows installer", "", '```', (Get-Content made.txt), (Get-Content test.txt), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: Fortuan-Windows
+          path: |
+            dist/Fortuan-Windows.exe
+            installer-test/
+            test.txt
+          retention-days: 14
