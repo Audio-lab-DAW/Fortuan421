@@ -136,6 +136,8 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 ## Keyboard piano window (restore part G3, 22 Dec 2026)
 - `keyboard/key_piano.*`: the old app's keyboard piano (its tasks KBR, KBS, KQP). The transport's keyboard button has two halves (Ilja, 23 Dec 2026): left, the computer's keys play notes (`keyboard.play`, `KeyPiano::play`), right, the window shows (`view.keyboard`, `shown`). Each works without the other; with playing off the letters on the keys fade and the mouse still plays them. It plays the armed track, or the selected one, with no clip open. Piano (1 to 5 rows), QWERTY, Pads, scale lock, chords, octave, compact, hide, the switch for playing (the same state as the left half). State in Prefs `keyboard.state`.
 - `AppCore::key` gives it every key before the shortcuts, except while a view is `typing()` or a dialog is open. Keys count by place (`KeyEvent::pos`, filled by the Mac, Windows and web layers), so AZERTY plays the same shape.
+- On, the keyboard is the piano's alone (Ilja, 26 Dec 2026: "it should be dedicated to playing the keyboard and not have multiple shortcuts through each other"): every key with a place (letters, numbers, signs), also one without a note, with or without Shift. `KeyPiano::owns` says so and `AppCore::key` asks it before the tools on a held key (`Window::keyButton`, `heldKey`). Cmd, Ctrl and Alt shortcuts, Space, Enter, F keys and the number pad work as always. M switches it on; then M is a note and Shift+M switches it off. The first key without a note that is pressed says why nothing happens.
+- Two settings let shortcuts through, both off (Settings > Shortcuts > Keys, "Advanced: shortcuts while you play"): `keyboard.shiftKeys` (Shift + a key runs the shortcut of the key alone) and `keyboard.keepKeys` (keys typed one after another, "AF", that stay shortcuts and play no note).
 - With the piano off the letters stay shortcuts, also when a track is armed (the old app played notes then; here R and L must work after arming). Every note also goes to `midiwin::hub()` (Capture).
 - The note editor's own Keys button (A W S E D ...) is unchanged; while the window is on, the window gets the keys first.
 - Look (Ilja, 6 and 7 Dec 2026): Piano, QWERTY, Pads, Compact and Hide have icons; with small keys the words go and the icons stay.
@@ -462,7 +464,7 @@ Ilja's picks 11, 20, 21, 22 and 27. Checks: `--only moves` (tests/note_moves_che
   bends it, double-click = as they were; the window's slider does the same. The first start and the last end stay.
 - Flam and grace notes (`note.flam`): 1 to 4 small notes, 5 to 80 ms apart, 10 to 100 % of the velocity, up to 12 semitones
   beside the note. What has no room before the clip's start is left out.
-- They are in the note menu under Shape, the Shape key's menu, the palette, and Generate > Change. None selected = all notes.
+- They are in the note menu under Shape, the Shape key's menu, the palette, and Generate > Edit. None selected = all notes.
 
 ## Held keys (24 Dec 2026)
 A tool's key held lends the tool until it is let go, and Cmd / Ctrl+E held with Up / Down chops the selected notes into equal pieces

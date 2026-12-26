@@ -935,7 +935,7 @@ void installMoreCommands(AppCore& app) {
     for (const std::string& id : p.changedIds())
       if ((id.rfind("midi.click", 0) == 0 && id != "midi.clickAdvanced") || id == "midi.countWhen" || id == "midi.tapWhole") p.reset(id);
   };
-  ap->fileServices().onRecording = [sendClick, ap] { ap->arrangement()->recordingAudio = ap->fileServices().recording(); sendClick(true); };
+  ap->fileServices().onRecording = [sendClick, ap] { ap->arrangement()->recordingAudio = ap->fileServices().recording(); ap->arrangement()->frameStateChanged(); sendClick(true); };
   auto prevSong = A->onSongChanged;
   A->onSongChanged = [prevSong, sendClick] { if (prevSong) prevSong(); sendClick(false); };
   if (F.prefs.flag("midi.metronome")) sendClick(true);

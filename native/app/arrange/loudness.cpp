@@ -239,10 +239,6 @@ LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nu
   m.button = this;
   onFn = [this] { return fM.window != nullptr; };
   tip = "Master loudness: how loud the last 3 seconds were (LUFS). The dot is level with the mark on target, above it when louder, below it when quieter. Click: details and history. Right-click: the target";
-  onRightClick = [this] {
-    SkRect r = winRect();
-    openMenu(*window(), fM.targetMenu(), {r.left(), r.top() - 220});
-  };
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
