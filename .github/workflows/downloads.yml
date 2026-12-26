@@ -43,7 +43,7 @@ jobs:
       - name: Short names, title and text
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ github.event.inputs.tag }}   # not `inputs`: that name only exists when started by hand
         run: |
           python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} | tee out.txt
           { echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

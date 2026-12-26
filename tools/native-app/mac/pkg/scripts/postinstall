@@ -1,0 +1,13 @@
+#!/bin/sh
+# Apple's installer writes as root. The app must belong to the person who installed it, because its own updater
+# replaces its files; and what an installer puts in place carries no download mark, so macOS opens it without a question.
+APP="$2/Fortuan Native.app"
+[ -d "$APP" ] || APP="/Applications/Fortuan Native.app"
+WHO="$USER"
+[ -n "$WHO" ] && [ "$WHO" != root ] || WHO="$SUDO_USER"
+[ -n "$WHO" ] && [ "$WHO" != root ] || WHO=$(stat -f %Su /dev/console)
+if [ -n "$WHO" ] && [ "$WHO" != root ]; then chown -R "$WHO" "$APP"; fi
+xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+# opened by a person in the Installer app: Fortuan opens when it is done. Not for `installer -pkg` on a command line.
+if [ -z "$COMMAND_LINE_INSTALL" ] && [ -n "$WHO" ] && [ "$WHO" != root ]; then sudo -u "$WHO" open "$APP" || true; fi
+exit 0
