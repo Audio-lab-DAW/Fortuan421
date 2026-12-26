@@ -210,6 +210,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
+  std::vector<song::Meter>& metersForTest() { return fMeters; }  // tests: the levels of the tracks
   song::Engine& engine() { return *fEngine; }
 
   // transport
@@ -2156,7 +2157,16 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
-  void metersChanged(const std::vector<song::Meter>& old);
+  void metersChanged();
+  // the highest level of every track since Play, and the red mark of those that went over 0 dB
+  void peaksIn();          // from the screen's levels
+  void peaksAnew();        // Play was pressed
+  void clearOver(int track);  // -1 = all
+  int levelAt(SkPoint p) const;  // the track whose level is at that place, -1 = none
+  std::string peakText(int track) const;  // "-3.2 dB", "" = nothing sounded yet
+  SkRect peakBox(int track) const;        // where it stands while the pointer is over the level
+  void hoverWithin(bool in) override;
+  bool metersBehind = false;  // some row's level was not shown (the Mixer or the song overview covers it): it catches up
   void hoverChanged() override { fEdgeHover = 0; addHover(0, false); invalidate(); }
   bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;
@@ -2214,6 +2224,13 @@ class ArrHeaders : public View {
   std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
+  void showOver();
+  void hoverLevel(int track);
+  void paintPeak(SkCanvas* c, const Ctx& x);
+  std::unordered_map<std::string, float> fTop;  // by track id
+  std::set<std::string> fOver;
+  int fPeakAt = -1;         // the pointer is over this track's level
+  std::string fPeakShown;
   void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between
   float laneTopV(int track, int lane) const;
   float laneLine2(int track, int lane) const;  // where a lane's buttons sit, from its top

@@ -20,6 +20,10 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 
 ## Drawing rules kept
 - No timer: the screen ticks on the window clock only while playing, loading or meters fall.
+- A track's level (Ilja's picks of 26 Dec 2026, LK5 ST3 HT2 CL2 NR2): one small arrow left of it at the louder side's peak in place of two
+  lines (`MeterView::arrow`; it stands a second, then sinks), a red mark at the top once the track went over 0 dB, until a click (Alt: all
+  tracks) or the next Play, and the peak since Play as a number while the pointer is over the level (`ArrHeaders::peaksIn`, `paintPeak`).
+  The Mixer keeps its peak lines: it has a peak number of its own.
 - Playhead: two 4-point strips per frame on the timeline, ruler and overview. Follow pages (one redraw per page).
 - Each clip's waveform recorded once into an SkPicture in beat units, replayed with a matrix (zoom reuses it). Notes: see "Notes true to their place".
 

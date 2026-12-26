@@ -875,6 +875,7 @@ int main(int argc, char** argv) {
       settle(1);
       check(pan->clouds() == 0, nm + ": after the sound the afterglow fades out");
     }
+    settle(2.2);  // the peak lines come down by themselves
     int n = 0;
     for (int i = 0; i < 30; ++i) n += frame();
     check(n == 0, "and the Mixer rests (" + std::to_string(n) + " frames)");
