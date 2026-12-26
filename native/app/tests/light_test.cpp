@@ -271,7 +271,8 @@ int main(int argc, char** argv) {
   on = grab(true);
   m = change(off, on, strip(1, true));
   s = change(off, on, strip(2, false));
-  check(m >= 40 && s >= 40, "Mute and Solo in the Mixer light each other (" + std::to_string(m) + ", " + std::to_string(s) + ")");
+  // (Ilja, 25 Dec 2026: the Mixer's buttons are flat, their shape always shows; a lit one does not shine on the next)
+  check(m == 0 && s == 0, "a lit Mute or Solo in the Mixer leaves the button beside it as it is (" + std::to_string(m) + ", " + std::to_string(s) + ")");
   samePicture("Mixer");
   idle("Mixer");
   // the Master's listening buttons and the two mixes

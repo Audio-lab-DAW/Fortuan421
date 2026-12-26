@@ -21,6 +21,15 @@ namespace fn::ui::strip {
 inline constexpr SkColor kWellBlack = 0xff0a0b0e;
 // the Console (Ilja's pick of 23 Dec 2026): slate ground, rows a step lighter, wells nearly black with a thin line
 inline constexpr SkColor kSlate = 0xff15171b, kSlateLine = 0xff292d36, kRow = 0xff22252d, kWell = 0xff0b0c10, kWellLine = 0xff262a32;
+// the calm Console (Ilja, 25 Dec 2026): faint blocks behind the effects and the level, a faint line between the channels,
+// and the Master on a lighter panel of its own
+inline SkColor fxBlock() { return pageC(0xff1f222a); }
+inline SkColor levelBlock() { return pageC(0xff23262f); }
+inline SkColor channelLine() { return pageC(0xff2b2e37); }
+inline SkColor tileFace(bool sel) { return pageC(sel ? 0xff383d49 : 0xff2d313a); }
+inline SkColor selectedGround() { return mix(pageC(kRow), pageC(kSlate), 0.65f); }
+inline SkColor masterGround() { return pageC(0xff24272f); }
+inline SkColor masterLine() { return pageC(0xff515765); }
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
 inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18, kImpactH = 21;  // a name key; an effect tile and the step from one to the next
 
@@ -106,6 +115,14 @@ inline void flatBtn(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const 
   drawTxt(c, x, label, r.centerX(), r.centerY() + 3.6f, 10, on ? onInk : th.btnInk, r.width() - 2, true, false, true);
 }
 
+// M, S, record and the Master's buttons in the flat look: a plain grey without an outline, a lighter one on a selected
+// channel, so that their shape always shows (Ilja, 25 Dec 2026: "they are all very important buttons")
+inline void calmBtn(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, SkColor onCol, SkColor onInk, bool sel) {
+  if (!x.th.flat || on) { flatBtn(lit, c, x, r, label, on, onCol, onInk); return; }
+  c->drawRRect(SkRRect::MakeRectXY(r, kCtlR, kCtlR), fillP(pageC(sel ? 0xff454b59 : 0xff353943)));
+  drawTxt(c, x, label, r.centerX(), r.centerY() + 3.6f, 10, x.th.ink, r.width() - 2, true, false, true);
+}
+
 inline const LoudTarget& targetOf(const MixerOpts& o) {
   for (const LoudTarget& t : loudTargets()) if (o.loudTarget == t.id) return t;
   return loudTargets()[0];
@@ -159,9 +176,9 @@ inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left()
 // effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
 // picture false = the caller draws the small picture itself, into tilePicture(r) (a Pro EQ whose bands react).
 // col = the channel's colour, which some of the looks use (0 = a neutral one).
-void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0);
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0, bool sel = false);
 // the instrument's tile, the first of a channel
-void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col);
+void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel = false);
 // what the rows stand on in two of the looks: one well around all of them, or the line they hang on (n = rows with something in them)
 void tileGround(SkCanvas* c, const SkRect& area, int rows, int n, SkColor col);
 // How the tiles look, one choice for every channel (Settings > Mixer > Effect tiles, MixerOpts::tileLook): a tile each,

@@ -260,6 +260,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     const fm::Value T = s->value().get("tracks");
     if (s->editTrack(t, label, [&](fm::Value& v) { fm::Value w = f(T, t); if (!w.isObj()) return false; v = std::move(w); return true; })) fArr->edited(true);
   };
+  fDevices->setMasterSketch = [this](fm::Value sk) { if (song::Song* s = fArr->song()) { s->setTop("msk", std::move(sk), "Choose a drawing"); fArr->edited(true); } };
   fDevices->pullKnobs = [this](const std::vector<std::string>& pids) { return fArr->pullKnobs(pids); };
   fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
   fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
@@ -545,6 +546,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("devices.slimChannel", frame::Json(false));  // the channel panel beside the devices is folded
   fDevices->strip()->setSlim(fFrame->prefs.flag("devices.slimChannel"));
   fDevices->strip()->onSlim = [this](bool on) { fFrame->prefs.set("devices.slimChannel", frame::Json(on)); };
+  fFrame->prefs.define("devices.hiddenSketches", frame::Json(std::string()));  // drawings of + Add effect that are never used (add_sketch.h)
+  fDevices->setHiddenSketches(fFrame->prefs.text("devices.hiddenSketches"));
+  fDevices->saveHiddenSketches = [this](const std::string& ids) { fFrame->prefs.set("devices.hiddenSketches", frame::Json(ids)); };
   fDevices->browser()->setMarks(fFrame->prefs.text("devices.favourites"), fFrame->prefs.text("devices.recent"));
   fDevices->browser()->saveMarks = [this](const std::string& f, const std::string& r) {
     fFrame->prefs.set("devices.favourites", frame::Json(f));

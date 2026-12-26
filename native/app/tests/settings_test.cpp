@@ -258,7 +258,7 @@ void testApplied(const std::string& out) {
     for (auto& w : t.rows)
       if (w.kind == SettingRow::Action && !r.fr().cmds.find(w.id)) { ++noCmd; std::printf("     no command %s\n", w.id.c_str()); }
   check(noCmd == 0, "Every button row has a command behind it");
-  check(o.fx && !o.sends && o.pic == 1 && o.stripW == 84 && o.masterW == 108, "Mixer: the defaults look as before");
+  check(o.fx && !o.sends && o.pic == 1 && o.stripW == 88 && o.masterW == 108, "Mixer: the defaults look as before");
   P.set("mixer.showFx", Json(false)); P.set("mixer.picture", Json("0")); P.set("mixer.stripPx", Json(120.0)); P.set("mixer.sendMode", Json("pre"));
   check(!o.fx && !o.picture && o.stripW == 120 && o.sendPre, "Mixer: rows change the strips");
   o.sends = true; A->mixer()->optsChanged();
@@ -1367,9 +1367,10 @@ void testWindows(const std::string& out) {
     }
     {  // a longer choice is a drop-down in its line
       View* row = r.findAny("Pan control");
-      View* drop = row ? r.find(row, "Slider  ▾") : nullptr;
+      View* drop = row ? r.find(row, "Line inside  ▾") : nullptr;
       check(drop != nullptr, "Mixer page: Pan control is a drop-down that says what is chosen");
       if (drop) {
+        bring(drop);
         r.click(drop);
         r.settle(0.3);
         if (View* it = r.findAny("Half dial")) r.click(it);
@@ -1430,7 +1431,7 @@ void testWindows(const std::string& out) {
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.scaleNumbers", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);

@@ -2,7 +2,8 @@
 // theme code that people share:
 //   FT-b.c.w.k.a    brightness 0..100 (over 54 a light theme), contrast 0..100, warmth -100 cool .. 100 warm,
 //                   colour 0..100 (how vivid the track colours are; 100 = the song's own), accent hue 0..360
-//   FT-b.c.w.k.a.x  the same on a special ground (GroundOf): blueprint blue, chalkboard green, or an accent without colour
+//   FT-b.c.w.k.a.x  the same on a special ground (GroundOf): blueprint blue, chalkboard green, an accent without
+//                   colour, or strong clips
 // Pure functions without files or state, fast enough for every mouse move on a slider.
 #pragma once
 #include <string>
@@ -12,7 +13,7 @@
 
 namespace fn::ui {
 
-enum GroundOf { kGroundPlain = 0, kGroundBlueprint = 1, kGroundChalk = 2, kGroundInk = 3 };
+enum GroundOf { kGroundPlain = 0, kGroundBlueprint = 1, kGroundChalk = 2, kGroundInk = 3, kGroundVivid = 4 };
 
 struct ThemeCode {
   int b = 22, c = 50, w = 0, k = 100, a = 262;  // the default theme, Dark

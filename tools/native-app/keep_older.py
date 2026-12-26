@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Task IAU: keeps the builds that a new one replaces, so "Revert to older version" in the app has something to go back to.
 
-  keep_older.py --repo Audio-lab-DAW/Fortuan421 --new fortuan-1.832-build500 [--keep 30]
+  keep_older.py --repo Fortuan-Audio/Fortuan --new fortuan-1.832-build500 [--keep 30]
 
 Run by native-ui.yml after a new release is out. Every older app release (fortuan-<version>-build<n>) moves into ONE release,
 "Older versions" (tag older-versions, a pre-release, so it is never the Latest one), and is deleted from the page. The app
@@ -79,7 +79,7 @@ def merged(kept, new, keep):
     return sorted(best.values(), key=lambda e: num(e['version']), reverse=True)[:keep]
 
 
-def keep_older(gh, repo, new_tag, target, keep):
+def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download addresses carry
     rel = gh.releases()
     old = [r for r in rel if r['tag'] != new_tag and re.fullmatch(r'fortuan-\d+(\.\d+)+-build\d+', r['tag'])]
     have = any(r['tag'] == TAG for r in rel)
@@ -142,8 +142,9 @@ def keep_older(gh, repo, new_tag, target, keep):
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('--repo', required=True)
+    a.add_argument('--link-repo', help='the name in the download addresses, when it is not --repo')
     a.add_argument('--new', required=True)
     a.add_argument('--target', default=os.environ.get('GITHUB_SHA', 'main'))
     a.add_argument('--keep', type=int, default=30)
     a = a.parse_args()
-    keep_older(Gh(a.repo), a.repo, a.new, a.target, a.keep)
+    keep_older(Gh(a.repo), a.link_repo or a.repo, a.new, a.target, a.keep)

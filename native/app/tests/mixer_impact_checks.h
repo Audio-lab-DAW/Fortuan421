@@ -204,7 +204,7 @@ inline void mixerImpactChecks(MixRig& R) {
   M->opts.meters = false;
   M->setView(ui::MixerOpts::kFocus);
   R.settle(1);
-  check(!st(a)->impactRect().isEmpty(), "and the thin channels of the Focus view");
+  check(!st(a)->impactRect().isEmpty(), "and the rows of the Focus view");
   pic("impact-focus", M);
   M->setView(ui::MixerOpts::kConsole);
   M->opts.nameLow = true;

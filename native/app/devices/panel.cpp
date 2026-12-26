@@ -3585,18 +3585,25 @@ const char* const kAddEffect = "Add effect";
 AddSlot::AddSlot(DeviceHost* host) : fHost(host) {
   width(kWide).height(kPanelH).shrink(0);
   card = 10;
-  tip = "Add an effect after the last device";
+  tip = "Add an effect after the last device. Right click: choose the drawing";
+}
+
+void AddSlot::setSketch(const Sketch* k) {
+  if (k == fSketch) return;
+  fSketch = k;
+  fLine = k ? k->stroked() : SkPath();
+  fFill = k ? k->filled() : SkPath();
+  invalidate();
 }
 
 SkRect AddSlot::drawing() const {
-  if (!sketches || !window()) return SkRect::MakeEmpty();
+  if (!sketches || !fSketch || !window()) return SkRect::MakeEmpty();
   const SkRect b = bounds();
   const float bottom = b.fBottom - kAddPad - addWordsLen(window()->text(), kAddEffect) - 10, top = b.fTop + kAddPad;
   if (bottom - top < 16) return SkRect::MakeEmpty();
-  if (fRoom != bottom - top) fPath = addSketch(bottom - top), fRoom = bottom - top;
-  SkRect at = fPath.getBounds();
-  at.offset(b.centerX(), std::round((bottom + top + at.height()) / 2));  // centred in its room
-  return at;
+  fScaleTo = std::min(1.f, (bottom - top) / kSketchHigh);  // smaller as a whole, never pulled
+  const float w = kSketchHalf * fScaleTo, h = kSketchHigh * fScaleTo;
+  return SkRect::MakeXYWH(b.centerX() - w, std::round((bottom + top - h) / 2), 2 * w, h);  // centred in its room
 }
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
@@ -3605,16 +3612,13 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   addWordsUp(c, x, b.centerX(), b.fBottom - kAddPad, kAddEffect, hovered(), 1);
   const SkRect at = drawing();
   if (at.isEmpty()) return;
-  SkPaint q = line(withAlpha(x.th.ink, 0.26f), 1);
-  q.setStrokeJoin(SkPaint::kRound_Join);
-  q.setStrokeCap(SkPaint::kRound_Cap);
   c->save();
-  c->translate(b.centerX(), at.fBottom);
-  c->drawPath(fPath, q);
+  c->translate(b.centerX(), at.fTop);
+  c->scale(fScaleTo, fScaleTo);
+  drawSketch(c, fLine, fFill, x.th.ink, 0.26f);
   if (fGlow > 0) {  // lit from the words up to where the light has come
-    c->clipRect(SkRect::MakeLTRB(-b.width() / 2, -(at.height() + 2) * fGlow, b.width() / 2, 2));
-    q.setColor(withAlpha(x.th.ink, 0.4f));
-    c->drawPath(fPath, q);
+    c->clipRect(SkRect::MakeLTRB(-b.width() / 2, kSketchHigh + 2 - (kSketchHigh + 4) * fGlow, b.width() / 2, kSketchHigh + 2));
+    drawSketch(c, fLine, fFill, x.th.ink, 0.4f);
   }
   c->restore();
 }
@@ -3644,6 +3648,7 @@ void AddSlot::stilled() {
 }
 
 bool AddSlot::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 1 && fHost && fHost->sketchMenu) { fHost->sketchMenu({e.x, e.y}); return true; }
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
@@ -3979,8 +3984,14 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   }
   holdOn(true);  // the gaps are new: the one the browser is open for stands open
   slid();
-  fRow->add<AddSlot>(fHost);
+  fAdd = fRow->add<AddSlot>(fHost);
+  fAdd->setSketch(fSketch);
   relayout();
+}
+
+void DeviceChain::setSketch(const Sketch* s) {
+  fSketch = s;
+  if (fAdd) fAdd->setSketch(s);
 }
 
 void DevicePanel::setLive(float l, float r) {

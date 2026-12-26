@@ -244,6 +244,10 @@ class Dial : public ValueView {
   void valueChanged() override;
   void turnStart();
   void settle();  // the layout that belongs to its face
+ protected:
+  void bareFace();  // drawn by a class of its own: no labels, no room for a ring
+ private:
+  bool fOwnFace = false;
   Style fStyle = Auto;
   float fScrollAcc = 0;                                // wheel travel not yet turned into a click
   std::string fFrom, fTurned;                          // the read-out at the press; the change since then
