@@ -122,6 +122,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Show the automation of the last knob touched | Shift+A | `auto.lastKnob` |
 | Show automation lanes |  | `view.automation` |
 | Show / hide devices | Shift+Tab / F12 / Cmd/Ctrl+Alt+4 / D / Shift+D / Shift+Tab (arrangement) | `view.devices` |
+| Fold / unfold device |  | `view.foldDevice` |
+| Fold / unfold all devices |  | `view.foldDevices` |
 | Effects browser (selected track) |  | `view.effectsBrowser` |
 | Instrument browser |  | `view.instrumentBrowser` |
 | Open the selected clip in the piano roll |  | `view.pianoRoll` |
@@ -879,4 +881,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-795 commands.
+797 commands.

@@ -3412,8 +3412,8 @@ int main(int argc, char** argv) {
     auto labels = [](const std::vector<ui::MenuItem>& L) { std::string o; for (auto& m : L) o += m.label + (m.disabled || m.head ? "#;" : ";"); return o; };
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
-    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
-    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Fold;Fold all;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
     rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;

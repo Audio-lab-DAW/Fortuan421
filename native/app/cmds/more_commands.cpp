@@ -232,7 +232,7 @@ const std::vector<std::string>& moreCommandIds() {
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
     "inst.carou.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
-    "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
+    "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
     "customise.save", "customise.open", "theme.saveFile", "theme.openFile", "view.settings", "help.palette",
@@ -714,6 +714,8 @@ void installMoreCommands(AppCore& app) {
       if (D->hidden()) ap->showDevices(true); else D->setFolded(!D->folded());
     },
     [ap] { return ap->devicesDock()->shows(); });
+  C("view.foldDevice", "Fold / unfold device", "View", "fold collapse device strip picked", [ap] { ap->devicesDock()->foldPicked(); });
+  C("view.foldDevices", "Fold / unfold all devices", "View", "fold collapse devices chain all", [ap] { ap->devicesDock()->foldAll(); });
   C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(false); });
   C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(true); });
 

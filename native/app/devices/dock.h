@@ -238,6 +238,8 @@ class DevicesDock : public ui::View {
   void ungroup(const std::string& group);
   const std::vector<ChainGroup>& groups() const { return fGroups; }  // of the shown track
   void foldGroup(const std::string& group);
+  void foldPicked();  // the picked devices to their side strips, or open again
+  void foldAll();     // the whole row
   void renameGroup(const std::string& group);
   std::vector<ui::MenuItem> groupMenu(const std::string& group);
   // the editing commands go to the picked devices while the keyboard is with them: true = done here
@@ -310,7 +312,7 @@ class DevicesDock : public ui::View {
   bool hitSelf(SkPoint p) const override;  // between the devices: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
-  std::vector<ui::MenuItem> areaMenu();
+  std::vector<ui::MenuItem> areaMenu(const std::string& id = "");
   void knobSpots(std::vector<KnobSpot>& out) const override;
   uint64_t paramsSent = 0, writes = 0;
 
@@ -431,6 +433,9 @@ class DevicesDock : public ui::View {
   void duplicateDevices(const std::vector<std::string>& ids);
   void deleteDevices(const std::vector<std::string>& ids);
   void switchDevices(const std::vector<std::string>& ids, int on = -1);
+  void foldDevices(const std::vector<std::string>& ids, bool fold, const std::string& at = "");
+  bool anyOpen(const std::vector<std::string>& ids) const;
+  void foldItems(std::vector<ui::MenuItem>& items, const std::vector<std::string>& ids);
   std::vector<ui::MenuItem> pickedMenu();
   std::vector<ui::MenuItem> withGroup(std::vector<ui::MenuItem> items, const std::string& id);
   bool fLibOn = false, fLibIn = false;

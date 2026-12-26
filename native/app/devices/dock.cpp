@@ -194,7 +194,7 @@ DevicesDock::DevicesDock() {
   };
   fHost.deviceMenu = [this](const std::string& id, SkPoint at) {
     if (fTrack == cur() && fHost.pick && !fHost.picked(id)) pick({id});
-    auto items = scoped(fPicks.size() > 1 && fTrack == cur() ? pickedMenu() : id == "inst" ? areaMenu() : effectMenu(id));
+    auto items = scoped(fPicks.size() > 1 && fTrack == cur() ? pickedMenu() : id == "inst" ? areaMenu(id) : effectMenu(id));
     if (window() && !items.empty()) openMenu(*window(), std::move(items), at);
   };
   fHost.remotesView = [this](const std::string& id) {
@@ -227,6 +227,16 @@ DevicesDock::DevicesDock() {
     const fm::Value v = viewValue("picControls");
     setViewValue("picControls", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), fm::Value::str(mode)));
   };
+  fHost.shownView = [this](const std::string& id) {
+    if (!viewValue || !setViewValue) return -1;
+    return (int)viewValue("devShown").get(trackId() + "/" + id).num();
+  };
+  fHost.setShownView = [this](const std::string& id, int bits) {
+    if (!viewValue || !setViewValue) return;
+    const fm::Value v = viewValue("devShown");
+    setViewValue("devShown", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), fm::Value::num(bits)));
+  };
+  fHost.foldDevice = [this](const std::string& id, bool fold, bool all) { foldDevices(all ? std::vector<std::string>() : std::vector<std::string>{id}, fold, id); };
   fHost.modsTrack = [this] { return cur() >= 0 && (size_t)cur() < fTracks.size() ? trackValue() : fm::Value(); };
   fHost.seconds = [this](double b) { return seconds ? seconds(b) : b / 2; };
   fHost.modsTracks = [this] { return fTracks; };
@@ -711,6 +721,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     z.sub = "Plays a recording up to this effect; later ones stay live";
     items.push_back(std::move(z));
   }
+  if (cur() == fTrack) foldItems(items, {id});
   items.push_back({"-"});
   ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};
   del.danger = true;
@@ -762,7 +773,7 @@ void DevicesDock::switchMode(const std::string& id, int mode) {
   else editFx([&](std::vector<fm::Value>& xs) { for (auto& x : xs) if (x.get("id").str() == id) x = v; });
 }
 
-std::vector<ui::MenuItem> DevicesDock::areaMenu() {
+std::vector<ui::MenuItem> DevicesDock::areaMenu(const std::string& id) {
   std::vector<ui::MenuItem> items;
   ui::MenuItem head{"Devices \xC2\xB7 " + std::string(trackValue().get("name").str())};
   head.head = true;
@@ -773,6 +784,7 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu() {
   paste.disabled = clip.empty();
   paste.sub = clip.empty() ? "Copy a device first" : clip.size() == 1 ? fxTitle(clip[0]) : "";
   items.push_back(std::move(paste));
+  foldItems(items, id.empty() ? std::vector<std::string>() : std::vector<std::string>{id});
   return items;
 }
 
@@ -2712,6 +2724,9 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->trackLook = within(tid, fHost.trackLook);
   h->raiseFloat = within(tid, fHost.raiseFloat);
   h->floating = [](const std::string&) { return true; };
+  h->shownView = nullptr;  // folding is the row's; a window keeps its own until the app closes
+  h->setShownView = nullptr;
+  h->foldDevice = nullptr;
   // these open in the dock, so the dock shows the track first
   auto show = [this, tid] {
     const int t = trackIndex(tid);
