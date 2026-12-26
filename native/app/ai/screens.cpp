@@ -475,7 +475,7 @@ class AssistantView : public Panel {
                            refreshSettings();
                          }});
       ui::openMenu(*window(), items, {fProvBtn->winRect().left(), fProvBtn->winRect().bottom()});
-    });
+    })->drop();
     fModelBtn = r1->add<Button>("", [this] {
       std::vector<ui::MenuItem> items;
       const Provider* p = provider(fAi.assistant.settings.provider);
@@ -483,7 +483,7 @@ class AssistantView : public Panel {
         for (auto& m : p->models)
           items.push_back({m, [this, m] { fAi.assistant.settings.model = m; fAi.frame.prefs.set("assistant.model", Json(m)); refreshSettings(); }});
       if (!items.empty()) ui::openMenu(*window(), items, {fModelBtn->winRect().left(), fModelBtn->winRect().bottom()});
-    });
+    })->drop();
     View* r2 = fSettings->add<View>();
     r2->row().gap(6).alignItems(1);
     fKey = r2->add<ui::TextField>("", "API key (kept in " + fAi.assistant.keyWhere() + ")", 240);

@@ -371,7 +371,7 @@ public:
         tables(); keyIndex(); dsp::SoftEdge::get();
         static_assert(NK == 164, "the knob list and enum K must match");
         comb_.reset((float*)std::calloc((size_t)kAll * 4096, sizeof(float)));   // untouched until a note plays there
-        if (!comb_) throw std::bad_alloc();
+        if (!comb_) std::abort();   // (no exceptions in the web build)
         pool_.reset(new V[kAll]);
         for (int i = 0; i < kAll; i++) { pool_[i].cbL = comb_.get() + (size_t)i * 4096; pool_[i].cbR = pool_[i].cbL + 2048; }
         for (int i = 0; i < NK; i++) { tgt_[i] = cur_[i] = vnParams()[i].def; isSm_[i] = false; }

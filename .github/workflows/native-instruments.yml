@@ -41,6 +41,7 @@ jobs:
           cmake -S native/instruments -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j4
           build/rest_check | tail -60   # a silent instrument is not rendered: not one bit changes (22 Dec)
+          build/etrum_check              # Electrum: two instruments in one (26 Dec)
           build/room_check               # the small reverbs built into instruments (24 Dec)
           build/cast_check               # Ballistic plays casts (24 Dec)
           build/movement_check           # Spread, looping envelopes, LFO tools, unison in key: Ballistic and Wavetable (26 Dec)

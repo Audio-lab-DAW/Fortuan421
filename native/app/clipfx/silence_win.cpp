@@ -359,7 +359,7 @@ SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src)
     for (int k = 0; k < kKinds; ++k) { ui::MenuItem i; i.label = kKindName[k]; i.check = true; i.checked = (int)lead().kind == k; i.run = [this, k] { setKind((Kind)k); }; m.push_back(i); }
     const SkRect r = fKind->winRect();
     openMenu(*window(), m, {r.left(), r.bottom() + 2}, this);
-  });
+  })->drop();
   fKind->tip = "What the recording is. Fortuan hears it by itself and sets everything up for it; choose another one here if it is wrong.";
   fSameRow = top->add<View>();
   fSameRow->row().alignItems(1).gap(6);

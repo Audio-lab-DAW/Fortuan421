@@ -285,7 +285,7 @@ class ChanceWindow : public NoteWindow {
       for (const auto& c : pr::conditions())
         it.push_back(choice(c.label, cur == c.id, [this, id = std::string(c.id)] { each([id](pr::Note& n) { pr::setCond(n, id); }, "Note condition", true); }));
       openMenu(*window(), it, below(fCd));
-    });
+    })->drop();
     fCd->grow();
     fCd->tip = "Which passes of the loop play the note. Without a loop, only the first pass plays.";
     View* f = fBody->add<View>();

@@ -4,6 +4,7 @@
 #include "core/ui/flat.h"
 #include "devices/pic_controls.h"
 #include "devices/dice_window.h"
+#include "devices/melt_places.h"
 #include "devices/main_dials.h"
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
@@ -136,6 +137,7 @@ DevicesDock::DevicesDock() {
   fHost.castCan = [this](const std::string& what) { return castCan && castCan(what); };
   fHost.castBusy = [this](int osc) { return castBusy && fTrack >= 0 && castBusy(trackId(), osc); };
   fHost.gridEditor = [this] { gridEditor(); };
+  fHost.openPlace = [this](int place) { openPlace(place); };
   fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
   fHost.gridFrame = [this](SkRect& r) {
     if (!fGridWin || trackId() != fGridOn) return false;
@@ -969,6 +971,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   if (master && n < (int)fTracks.size()) fTrack = n;
   else if (fTrack >= n) fTrack = n - 1;
   if (fGridWin) fGridWin->refresh();
+  syncPlaces();
   if (fTrack < 0 && n) {
     // the first track that has an instrument or effects, else the first
     fTrack = 0;
@@ -1137,6 +1140,59 @@ int DevicesDock::gridTrack() const {
 GridView* DevicesDock::gridView() const {
   DevicePanel* p = fChain->panel("inst");
   return p ? p->grid() : nullptr;
+}
+
+// ---- Electrum's places
+void DevicesDock::openPlace(int place) {
+  if (!window() || cur() < 0) return;
+  place &= 1;
+  const std::string id = trackId();
+  if (PlaceWindow* w = fMeltWins[place]) {
+    if (fPlaceOn[place] == id) { w->close(); return; }
+    w->close();
+  }
+  fPlaceOn[place] = id;
+  auto at = [this, id] {
+    const int i = trackIndex(id);
+    return i >= 0 && fTracks.at((size_t)i).get("inst").get("preset").str() == "etrum" ? i : -1;
+  };
+  auto shown = [this](int i) { DevicePanel* p = i == fTrack ? fChain->panel("inst") : nullptr; return p && p->def().type == "etrum" ? p : nullptr; };
+  auto get = [this, at, shown, w = std::weak_ptr<int>(fAlive)] {
+    const int i = w.expired() ? -1 : at();
+    if (i < 0) return DeviceState();
+    if (const DevicePanel* p = shown(i)) return p->state();
+    return stateOf(fTracks.at((size_t)i).get("inst"), true);
+  };
+  auto edit = [this, at, shown, place, w = std::weak_ptr<int>(fAlive)](const DeviceState& in, const std::string& key) {
+    const int i = w.expired() ? -1 : at();
+    if (i < 0) return;
+    if (DevicePanel* p = shown(i)) { p->editPlace(place, in, key); return; }
+    DeviceState s = stateOf(fTracks.at((size_t)i).get("inst"), true);  // another track shows in the dock
+    melts::put(s, place, in);
+    const int was = fTrack;
+    fTrack = i;
+    fAside = true;
+    changed(s, std::string(place ? "b:" : "a:") + key);
+    fAside = false;
+    fTrack = was;
+  };
+  auto win = std::make_unique<PlaceWindow>(place, get, edit, fHost);
+  PlaceWindow* pw = fMeltWins[place] = win.get();
+  pw->onGone = [this, place, w = std::weak_ptr<int>(fAlive)] { if (!w.expired()) fMeltWins[place] = nullptr; };
+  pw->setTrack(std::string(trackValue().get("name").str()));
+  const SkRect r = winRect();
+  SkPoint p{60.f + 40 * place, std::max(46.f, r.top() - 330 - 40 * place)};
+  if (auto it = window()->places.find(pw->winId); it != window()->places.end()) p = it->second;
+  window()->openLayer(std::move(win), p, false, false)->focus();
+}
+
+void DevicesDock::closePlaces() { for (int i = 0; i < 2; ++i) if (fMeltWins[i]) fMeltWins[i]->close(); }
+void DevicesDock::syncPlaces() {
+  for (int i = 0; i < 2; ++i)
+    if (PlaceWindow* w = fMeltWins[i]) {
+      if (const int t = trackIndex(fPlaceOn[i]); t >= 0) w->setTrack(std::string(fTracks.at((size_t)t).get("name").str()));
+      w->refresh();
+    }
 }
 
 void DevicesDock::closeGrid() { if (fGridWin) fGridWin->close(); }
@@ -1583,6 +1639,7 @@ void DevicesDock::rebuild() {
   if (fDrag) dragEnd();  // the device in the hand is about to go
   Scope here(this, -1);
   if (fGridWin) fGridWin->refresh();
+  syncPlaces();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
     fStrip->setTrack(fm::Value(), -1);
     fShape.clear();
@@ -2694,6 +2751,7 @@ void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
   if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
+  for (int i = 0; i < 2; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
 }
 
 bool DevicesDock::wantsLive() const {

@@ -6,7 +6,7 @@
 47 arrange/analyser.cpp
 4 arrange/arrange.cpp
 2 arrange/arrange.h
-15 arrange/arrange_edit.cpp
+14 arrange/arrange_edit.cpp
 1 arrange/audio_bar.cpp
 3 arrange/bar_buttons.cpp
 3 arrange/bar_extras.cpp

@@ -750,7 +750,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       const auto sel = R.A()->selected();
       return sel.size() == 1 && sel[0] == id ? keysPlace(R, p.r, {"loop.selection"}) : p;
     };
-    l.fix = [span](Runner& R) { Runner::Span r; if (!span(R, r)) return false; R.loopTo(r, true); return R.loops(r) && R.playing(); };
+    l.fix = [span](Runner& R) { Runner::Span r; if (!span(R, r)) return false; R.loopTo(r, true); return R.loops(r); };  // the engine starts a moment later
     l.enter = [](Runner& R) { R.A()->pianoRoll()->close(); bringClip(R, drumClip(R)); };  // the clip lies under it
     W["fb.loop"] = l;
   }
@@ -1048,7 +1048,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       if (!notes(R)) for (auto& c : T(R, t).clips) if (c.id == id) R.A()->locate(c.start);
       (void)h;
     };
-    w.fix = [notes](Runner& R) { if (!R.playing()) R.A()->play(R.here().a); return R.playing() && synthTrk(R) >= 0; };
+    w.fix = [notes](Runner& R) { if (!R.playing()) R.A()->play(R.here().a); return synthTrk(R) >= 0; };
     W["sy.play"] = w;
     // away from where it stood when the step began
     auto enter = [](Runner& R) { const int t = synthTrk(R); R.num["cut0"] = t < 0 ? 3000 : knobReal(R, instPid(R, t, "cutoff")); };
@@ -1185,7 +1185,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     l.live = [](Runner& R) { return std::string(R.S()->loopOn ? "Loop is on" : "Loop is off ✓") + (R.playing() ? " · playing" : " · press Play"); };
     l.prepare = w.prepare;
     l.place = [](Runner& R) { return barPlace(R, R.S()->loopOn ? "transport.loop" : "transport.play"); };
-    l.fix = [](Runner& R) { if (R.S()->loopOn) R.A()->toggleLoop(); R.A()->play(0); return R.playing() && !R.S()->loopOn; };
+    l.fix = [](Runner& R) { if (R.S()->loopOn) R.A()->toggleLoop(); R.A()->play(0); return !R.S()->loopOn; };
     W["ls.play"] = l;
   }
 

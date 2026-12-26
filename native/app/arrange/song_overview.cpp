@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "arrange/arrange.h"
+#include "arrange/sections.h"
 #include "arrange/audio_bar.h"
 #include "arrange/draw_util.h"
 #include "mixer/blind.h"
@@ -1015,8 +1016,10 @@ void ArrangeScreen::overviewOpened() { endNameEdit(); wake(); }
 void ArrangeScreen::playheadShown() {
   fTimeline->playheadTo(fBeat);
   fRuler->playheadTo(fBeat);
+  sectionRow->playheadTo(fBeat);
   fTimeline->overlayMoved();
   fRuler->overlayMoved();
+  sectionRow->overlayMoved();
 }
 
 void ArrangeScreen::overviewBack(const ArrView& v) {

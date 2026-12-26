@@ -336,6 +336,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the section at the playhead… |  | `arr.secRename` |
 | Mix of its own in the section at the playhead, as it is now |  | `arr.secMix` |
 | Mix of the song again in the section at the playhead |  | `arr.secMixOff` |
+| Rename selected section… | Enter (arrangement) | `arr.secRenameSel` |
 | Add a marker at the playhead |  | `arr.marker` |
 | Insert several bars at the playhead… |  | `arr.insertSeveral` |
 | Insert silence… |  | `time.silence` |
@@ -545,6 +546,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Starlings track (a flock of tones) |  | `inst.starl.add` |
 | Add a Butterfly track (a synth that runs on chaos) |  | `inst.bfly.add` |
 | Add a Rosetta track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
+| Add an Electrum track (melts any two instruments into one) |  | `inst.etrum.add` |
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
 | Add a Throat track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint the sound) |  | `inst.canvs.add` |
@@ -627,6 +629,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clip launcher: back to arrangement | F10 | `ses.back` |
 | Clip launcher: stop all clips |  | `ses.stopAll` |
 | Loop the section at the playhead |  | `arr.secLoop` |
+| Go to next section | Alt+. | `arr.secNext` |
+| Go to previous section | Alt+, | `arr.secPrev` |
+| Loop selected section | Alt+L (arrangement) | `arr.secLoopSel` |
+| Keep loop… |  | `loop.keep` |
+| List of sections, markers and kept loops… |  | `arr.places` |
 | Jump to next section or marker |  | `transport.nextMark` |
 | Jump to previous section or marker |  | `transport.prevMark` |
 | Marquee: play only what is in it | Alt+Space | `range.play` |
@@ -893,4 +900,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-806 commands.
+815 commands.

@@ -1,0 +1,220 @@
+#!/bin/bash
+# Fortuan onto the inside disk of this Mac, beside macOS. Started from the stick, as root (install-ask asks first).
+#
+# It writes to ONE part of the disk only: the part the user made for it in macOS's Disk Utility and named FORTUAN, and
+# only while that part is empty. That part becomes two, a small start part and Fortuan's own part. For that, two lines of
+# the list of parts at the start and the end of the disk change: the line of FORTUAN and one empty line.
+# Never written: any other line of that list, the Mac's own start part (it holds the Touch Bar chip's software,
+# EFI/APPLE/EMBEDDEDOS), macOS, the Mac's start settings (NVRAM). All of that is checked afterwards; if the list came out
+# different anywhere else, the saved one is put back before anything is formatted.
+#
+#   install look             what there is and what would happen, as NAME=value lines; writes nothing
+#   install go <PLAN>        installs; <PLAN> is the PLAN= of a look, so nothing happens that was not shown
+#   install again <PLAN>     a Fortuan that is on the inside disk already is made new, its songs are erased
+#   install update <PLAN>    a Fortuan that is on the inside disk already gets this stick's system; songs and settings stay
+# Exit: 0 fine. 10 not possible, WHY= says why, nothing was written. 20 it went wrong and the list of parts was put back.
+#       30 it went wrong after the split: macOS is untouched, "install again" finishes it.
+set -u
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+APFS=7c3457ef-0000-11aa-aa11-00306543ecac; HFS=48465300-0000-11aa-aa11-00306543ecac
+DATA=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7; ESP=c12a7328-f81f-11d2-ba4b-00a0c93ec93b; LINUX=0fc63daf-8483-4772-8e79-3d69d8477de4
+START_MB=1024   # the start part: room for two systems' kernels
+MIN_GB=12       # the least that makes sense: two systems and some songs
+W=/run/fortuan/install; mkdir -p $W; chmod 700 $W
+do=${1:-look}; given=${2:-}
+[ -r $W/only ] && FORTUAN_INSTALL_ONLY=$(cat $W/only)   # the check in the virtual machine: one disk of several
+
+no() { echo "WHY=$1"; exit 10; }
+f() { lsblk -dnbo "$1" "$2" 2>/dev/null | head -1 | sed 's/[[:space:]]*$//'; }    # one field of one device; never eval'd
+node() { case "$1" in *[0-9]) echo "${1}p$2" ;; *) echo "$1$2" ;; esac; }
+gb() { awk -v b="$1" 'BEGIN { g = b / 1e9; printf (g < 10 ? "%.1f" : "%.0f"), g }'; }
+low() { echo "$1" | tr 'A-Z' 'a-z'; }
+
+ownpart=$(findmnt -no SOURCE /run/fortuan/disk) || no "Fortuan's own disk was not found."
+owndisk=/dev/$(f PKNAME "$ownpart")
+
+# ---- what is there -------------------------------------------------------------------------------------------------
+disk= ; target= ; mode= ; have_start= ; have_own= ; found=0; maconly=
+for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
+  [ "$d" = "$owndisk" ] && continue
+  [ "$(f TRAN "$d")" = usb ] && continue                                   # the inside disk only, never another stick
+  [ -n "${FORTUAN_INSTALL_ONLY:-}" ] && [ "$d" != "$FORTUAN_INSTALL_ONLY" ] && continue   # the check in the virtual machine
+  [ "$(f PTTYPE "$d")" = gpt ] || continue
+  mac= ; t= ; nt=0; s= ; o=
+  for p in $(lsblk -lnpo NAME,TYPE "$d" | awk '$2 == "part" { print $1 }'); do
+    ty=$(low "$(f PARTTYPE "$p")"); pl=$(f PARTLABEL "$p"); la=$(f LABEL "$p"); fs=$(f FSTYPE "$p")
+    case "$ty" in "$APFS"|"$HFS") mac=1 ;; esac
+    if [ "$ty" = "$DATA" ] && { [ "$(low "$la")" = fortuan ] || [ "$(low "$pl")" = fortuan ]; }; then t=$p; nt=$((nt + 1)); fi
+    [ "$ty" = "$ESP" ] && [ "$pl" = FORTUAN-START ] && s=$p
+    [ "$ty" = "$LINUX" ] && [ "$pl" = Fortuan ] && o=$p
+  done
+  [ -n "$mac" ] || continue
+  maconly=$d
+  if [ $nt -gt 0 ] || { [ -n "$s" ] && [ -n "$o" ]; }; then
+    found=$((found + nt)); [ $nt = 0 ] && found=$((found + 1))
+    disk=$d; target=$t; have_start=$s; have_own=$o
+    [ $nt -gt 0 ] && [ -n "$s$o" ] && found=9     # a FORTUAN part beside a Fortuan that is installed: which one is meant?
+  fi
+done
+[ -n "$maconly" ] || no "No inside disk with macOS on it was found. This installer is for a Mac that keeps macOS."
+[ $found = 0 ] && no "There is no part of the disk named FORTUAN yet. Make it in macOS first: Disk Utility, the inside disk, Partition, +, Add Partition, name FORTUAN, format MS-DOS (FAT)."
+[ $found = 1 ] || no "More than one part of the disk is named FORTUAN, so it is not clear which one is meant. Rename or remove one in macOS's Disk Utility."
+
+ss=$(blockdev --getss "$disk"); total=$(( $(blockdev --getsz "$disk") * 512 / ss ))
+table=$(sfdisk -d "$disk" 2>/dev/null) || no "The list of parts of the inside disk can't be read."
+first=$(echo "$table" | sed -n 's/^first-lba: //p'); last=$(echo "$table" | sed -n 's/^last-lba: //p')
+[ -n "$first" ] && [ -n "$last" ] || no "The list of parts of the inside disk is not as expected."
+# a Boot Camp disk has a second, older list of parts that would not survive: leave such a disk alone
+mbr=$(dd if="$disk" bs=1 skip=446 count=64 status=none | od -An -v -tx1 -w16 | awk '$5 != "00" { n++; if ($5 != "ee") bad = 1 } END { print (n == 1 && !bad) ? "plain" : "mixed" }')
+[ "$mbr" = plain ] || no "This disk was set up for Boot Camp (Windows). This installer leaves such a disk alone."
+
+if [ -n "$target" ]; then
+  mode=install
+  fs=$(f FSTYPE "$target"); size=$(f SIZE "$target")
+  case "$fs" in vfat|exfat) ;; *) no "The part named FORTUAN is not formatted as MS-DOS (FAT) or ExFAT. Erase it in Disk Utility with the format MS-DOS (FAT)." ;; esac
+  grep -q "^$target " /proc/mounts && no "The part named FORTUAN is in use."
+  # it must be empty: a part with somebody's files in it is never touched
+  mkdir -p $W/look; modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
+  mount -t "$fs" -o ro "$target" $W/look 2>/dev/null || no "The part named FORTUAN can't be opened. Erase it in Disk Utility with the format MS-DOS (FAT)."
+  files=$(find $W/look -mindepth 1 \( -name .fseventsd -o -name '.Spotlight-V100' -o -name .Trashes -o -name .TemporaryItems -o -name .DS_Store -o -name '._*' -o -name 'System Volume Information' \) -prune -o -print 2>/dev/null | head -3 | sed "s,^$W/look/,," | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+  umount $W/look
+  [ -z "$files" ] || no "The part named FORTUAN holds files ($files). Fortuan only goes into an empty part: move the files away in macOS first."
+  [ "$size" -ge $((MIN_GB * 1000000000)) ] || no "The part named FORTUAN is $(gb "$size") GB. Make it at least $MIN_GB GB; 40 GB or more is better for songs."
+else
+  mode=there; target=$have_own; size=$(f SIZE "$have_own")
+fi
+n=$(cat "/sys/class/block/${target##*/}/partition" 2>/dev/null)
+plan=$( { echo "$table"; echo "$mode $target $ss $total"; } | sha256sum | cut -c1-16)
+
+if [ "$do" = look ]; then
+  echo "MODE=$mode"; echo "DISK=$disk"; echo "DISK_NAME=$(f MODEL "$disk")"; echo "DISK_GB=$(gb "$(f SIZE "$disk")")"
+  echo "TARGET=$target"; echo "TARGET_GB=$(gb "$size")"
+  for p in $(lsblk -lnpo NAME,TYPE "$disk" | awk '$2 == "part" { print $1 }'); do
+    [ "$p" = "$target" ] || [ "$p" = "$have_start" ] && continue
+    ty=$(low "$(f PARTTYPE "$p")"); name=$(f PARTLABEL "$p"); [ -n "$name" ] || name=$(f LABEL "$p")
+    case "$ty" in "$APFS"|"$HFS") name="macOS${name:+ ($name)}" ;; "$ESP") name="the Mac's own start part" ;; esac
+    echo "KEEP=${name:-a part without a name}, $(gb "$(f SIZE "$p")") GB"
+  done
+  echo "PLAN=$plan"
+  exit 0
+fi
+
+# ---- from here on things are written ---------------------------------------------------------------------------------
+[ "$given" = "$plan" ] || no "The disk is not as it was shown. Look again."
+case "$do" in
+  go) [ $mode = install ] || no "Fortuan is on this disk already." ;;
+  again|update) [ $mode = there ] || no "There is no Fortuan on this disk yet." ;;
+  *) no "Unknown: $do" ;;
+esac
+for b in /sys/class/power_supply/*; do
+  [ "$(cat "$b/type" 2>/dev/null)" = Battery ] || continue
+  [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -lt 30 ] && no "The battery is low. Plug in the charger first."
+done
+LOG=$W/log; : > $LOG
+say() { echo "# $1"; echo "$(date +%T) $1" >> $LOG; }       # "# text" and a number are what zenity's progress bar reads
+pct() { echo "$1"; }
+entries() { dd if="$disk" bs="$ss" skip=2 count=$((first - 2)) status=none | od -An -v -tx1 -w128; }
+kept=$(lsblk -lnpo NAME,TYPE "$disk" | awk '$2 == "part" { print $1 }' | grep -vx -e "$target" -e "${have_start:-none}")
+marks() {   # a mark of every part that stays: all of a small one, the first and last 8 MB of a big one
+  for p in $kept; do
+    z=$(blockdev --getsize64 "$p")
+    if [ "$z" -le 1100000000 ]; then echo "$p $(sha256sum < "$p" | cut -c1-32)"
+    else echo "$p $( { dd if="$p" bs=1M count=8 status=none; dd if="$p" bs=1M skip=$((z / 1048576 - 8)) status=none; } | sha256sum | cut -c1-32)"; fi
+  done
+}
+fail() { say "$2"; cp $LOG /run/fortuan/disk/data/install-log.txt 2>/dev/null; echo "WHY=$2"; exit "$1"; }
+
+say "Looking at what stays as it is"; pct 2
+marks > $W/marks.before
+ps=$(node "$disk" "$n")   # the start part keeps the number of FORTUAN
+if [ $mode = install ]; then
+  # ---- one part becomes two ----
+  [ "$ps" = "$target" ] || fail 10 "The parts are numbered in a way this installer does not know."
+  m=$(( $(echo "$table" | sed -n 's/^[^ ]*[^0-9]\([0-9][0-9]*\) : start=.*/\1/p' | sort -n | tail -1) + 1 ))
+  po=$(node "$disk" "$m")
+  [ -e "$po" ] && fail 10 "The parts are numbered in a way this installer does not know."
+  line=$(echo "$table" | grep "^$target : ")
+  s=$(echo "$line" | sed -n 's/.*start= *\([0-9]*\).*/\1/p'); z=$(echo "$line" | sed -n 's/.*size= *\([0-9]*\).*/\1/p')
+  a=$((START_MB * 1048576 / ss))
+  [ -n "$s" ] && [ -n "$z" ] && [ "$z" -gt $((a * 4)) ] || fail 10 "The part named FORTUAN could not be measured."
+  # the list as it is, byte for byte, before anything: the sectors in front of the first part and behind the last
+  dd if="$disk" of=$W/head.bin bs="$ss" count="$first" status=none
+  dd if="$disk" of=$W/tail.bin bs="$ss" skip=$((last + 1)) status=none
+  mkdir -p /run/fortuan/disk/data/install-before; cp $W/head.bin $W/tail.bin /run/fortuan/disk/data/install-before/ 2>/dev/null; echo "$table" > /run/fortuan/disk/data/install-before/parts.txt; sync
+  entries > $W/entries.before
+  back() {
+    dd if=$W/head.bin of="$disk" bs="$ss" count="$first" conv=notrunc,fsync status=none
+    dd if=$W/tail.bin of="$disk" bs="$ss" seek=$((last + 1)) conv=notrunc,fsync status=none
+    partx -u "$disk" 2>/dev/null; partx -d --nr "$m" "$disk" 2>/dev/null; udevadm settle
+  }
+  say "Making two parts out of FORTUAN"; pct 5
+  ok=1
+  echo "start=$s, size=$a, type=$ESP, name=FORTUAN-START, uuid=$(cat /proc/sys/kernel/random/uuid)" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$n" "$disk" >> $LOG 2>&1 || ok=
+  [ -n "$ok" ] && { echo "start=$((s + a)), size=$((z - a)), type=$LINUX, name=Fortuan" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$m" "$disk" >> $LOG 2>&1 || ok=; }
+  sync
+  entries > $W/entries.after
+  # only the line of FORTUAN and one line that was empty may differ
+  changed=$(diff $W/entries.before $W/entries.after | sed -n 's/^\([0-9]*\)c.*/\1/p; s/^\([0-9]*\),\([0-9]*\)c.*/\1-\2/p' | tr '\n' ' ')
+  empty=$(sed -n "${m}p" $W/entries.before | tr -d ' 0')
+  want="$n $m "; [ $((n + 1)) = "$m" ] && want="$n-$m "
+  if [ -z "$ok" ] || [ "$changed" != "$want" ] || [ -n "$empty" ] || [ "$(wc -l < $W/entries.before)" != "$(wc -l < $W/entries.after)" ]; then
+    back; fail 20 "The list of parts did not come out as planned (lines $changed). It was put back as it was. Nothing is changed."
+  fi
+  partx -u "$disk" >> $LOG 2>&1; [ -e "$po" ] || partx -a --nr "$m" "$disk" >> $LOG 2>&1; udevadm settle
+  u=$((ss / 512))
+  if [ "$(cat "/sys/class/block/${ps##*/}/start" 2>/dev/null)" != $((s * u)) ] || [ "$(cat "/sys/class/block/${ps##*/}/size" 2>/dev/null)" != $((a * u)) ] ||
+     [ "$(cat "/sys/class/block/${po##*/}/start" 2>/dev/null)" != $(((s + a) * u)) ] || [ "$(cat "/sys/class/block/${po##*/}/size" 2>/dev/null)" != $(((z - a) * u)) ]; then
+    back; fail 20 "The computer did not see the two new parts where they belong. The list of parts was put back as it was. Nothing is changed."
+  fi
+else
+  ps=$have_start; po=$have_own
+fi
+
+# ---- the two parts get their contents: only $ps and $po are written from here on ----
+T=$W/to; S=$W/start; F=$W/from; mkdir -p $T $S $F
+done_() { umount $T $S $F 2>/dev/null; }
+trap done_ EXIT
+modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
+mount -t vfat -o ro "$(node "$owndisk" 1)" $F || fail 30 "The stick's start part does not open."
+if [ "$do" != update ]; then
+  say "Preparing Fortuan's two parts"; pct 8
+  wipefs -q -a "$ps" "$po" >> $LOG 2>&1
+  mkfs.vfat -F 32 -n FORTUANMAC "$ps" >> $LOG 2>&1 || fail 30 "The start part could not be prepared."
+  mkfs.ext4 -q -F -L Fortuan -m 0 -E root_owner=0:0 "$po" >> $LOG 2>&1 || fail 30 "Fortuan's part could not be prepared."
+fi
+mount -t ext4 -o noatime "$po" $T || fail 30 "Fortuan's part does not open."
+mount -t vfat "$ps" $S || fail 30 "The start part does not open."
+mkdir -p $T/system $T/data
+src=/run/fortuan/disk/system/a.squashfs; big=$(stat -c %s $src)
+say "Copying the system"
+cp $src $T/system/a.new & c=$!
+while kill -0 $c 2>/dev/null; do pct $((10 + $(stat -c %s $T/system/a.new 2>/dev/null || echo 0) * 55 / big)); sleep 1; done
+wait $c || fail 30 "The system could not be copied."
+sync; say "Comparing the copy with the stick"; pct 68
+cmp -s $src $T/system/a.new || fail 30 "The copy of the system is not the same as on the stick."
+mv $T/system/a.new $T/system/a.squashfs
+say "Copying the start files"; pct 80
+id=$(f PARTUUID "$po")
+[ -n "$id" ] || fail 30 "Fortuan's part has no name to start from."
+rm -rf $S/EFI.new $S/fortuan.new $S/loader.new
+( cd $F && for x in EFI fortuan loader; do cp -r "$x" "$S/$x.new" || exit 1; done ) || fail 30 "The start files could not be copied."
+for e in $S/loader.new/entries/*.conf; do sed -i "s/fortuan\.disk=[0-9A-Fa-f-]*/fortuan.disk=$id/" "$e"; done
+grep -q "fortuan.disk=$id" $S/loader.new/entries/fortuan-a.conf || fail 30 "The start line could not be written."
+for x in EFI fortuan loader; do rm -rf "$S/$x"; mv "$S/$x.new" "$S/$x"; done
+[ -e $F/.VolumeIcon.icns ] && cp $F/.VolumeIcon.icns $S/
+if [ "$do" != update ]; then
+  say "Taking the songs and settings of the stick along"; pct 88
+  for x in home wifi firmware settings.env; do [ -e "/run/fortuan/disk/data/$x" ] && cp -a "/run/fortuan/disk/data/$x" $T/data/; done
+fi
+sync
+say "Checking that everything else is as it was"; pct 94
+marks > $W/marks.after
+same=yes; cmp -s $W/marks.before $W/marks.after || same=no
+if [ $mode = install ]; then entries > $W/entries.now; cmp -s $W/entries.after $W/entries.now || same=no; fi
+{ echo "Fortuan system, $do, $(date -u +%FT%TZ)"; echo "start part $ps, Fortuan's part $po ($id)"; echo "every other part as before: $same"; cat $W/marks.after; } >> $LOG
+cp $LOG $T/data/install-log.txt; cp $LOG /run/fortuan/disk/data/install-log.txt 2>/dev/null
+done_; trap - EXIT; sync
+[ $same = yes ] || { echo "WHY=Fortuan is installed, but a part of the disk that should have stayed as it was reads differently now. Start macOS and look at it before you go on."; exit 31; }
+pct 100
+echo "DONE=$do"
+exit 0

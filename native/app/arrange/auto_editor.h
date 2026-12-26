@@ -87,6 +87,8 @@ class AutoEditor : public View, public AutoControls {
   void settle();                                   // a drag ended
   std::vector<song::Pt> preview(double* n = nullptr) const;  // the shape as it is set, over 0..1 (n: how many cycles of it)
   AutoTile* tile(const std::string& name) const;   // by the name under it (tests)
+  Button* flipButton() const { return fFlipBtn; }  // Flip and Reverse, in the first row (tests)
+  Button* reverseButton() const { return fRevBtn; }
   BendBand* band() const { return fBend; }
 
   bool hitSelf(SkPoint p) const override;
@@ -149,6 +151,7 @@ class AutoEditor : public View, public AutoControls {
   View *fGap = nullptr, *fRow = nullptr, *fTiles = nullptr, *fShapeBox = nullptr, *fSep = nullptr, *fMoveBox = nullptr;
   BendBand* fBend = nullptr;
   ShapeButton* fShape = nullptr;
+  Button *fFlipBtn = nullptr, *fRevBtn = nullptr;  // in the first row, lit while on
   std::vector<AutoTile*> fOwn, fMoves;           // the shape's tiles, and the ones that change the line
   Button *fRangeBtn = nullptr, *fBackBtn = nullptr, *fResetBtn = nullptr, *fUnit = nullptr;
   NumberField *fStart = nullptr, *fLen = nullptr, *fCycles = nullptr, *fRate = nullptr;

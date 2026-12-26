@@ -28,6 +28,7 @@ class BrowserWindow;
 class BrowserSide;
 class QuickAdd;
 class DiceWindow;
+class PlaceWindow;
 class SketchPicker;
 class DevicesDock : public ui::View {
  public:
@@ -134,6 +135,7 @@ class DevicesDock : public ui::View {
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
+  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 1]; }
   void gridEditor();  // opens the Grid's big editor for this track, or closes it
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
@@ -354,6 +356,12 @@ class DevicesDock : public ui::View {
   std::vector<Duck> fDucks;
   DiceWindow* fDice = nullptr;
   void syncDice();
+  // Electrum: the windows of the instruments in its two places; each stays on its track while the dock shows another one
+  PlaceWindow* fMeltWins[2] = {nullptr, nullptr};
+  std::string fPlaceOn[2];
+  void openPlace(int place);
+  void closePlaces();
+  void syncPlaces();
   void syncDucks();
   void swapDuck(const std::string& id);
   std::pair<std::string, SkColor> trackLook(const std::string& tid) const;

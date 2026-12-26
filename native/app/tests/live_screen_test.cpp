@@ -302,20 +302,15 @@ int main(int argc, char** argv) {
   check(L.on() && A->playing() && L.part() == id(1), "a click on it: Live from that part");
   A->setSectionRow(false);
   a.settle(0.3);
-  const SkRect rw = A->ruler()->winRect();
-  const float lx = rw.left() + (float)((36 - A->view().x0) * A->view().ppb);
-  a.ev(PointerEvent::Move, {lx, rw.bottom() - 2});
-  a.settle(0.05);
-  a.click({lx + 40, rw.top() + 24});
-  check(L.waiting().empty(), "passing a part's line on the way to the ruler: a click there is the playhead's");
-  a.settle(0.3);
-  const float ox = rw.left() + (float)((52 - A->view().x0) * A->view().ppb);
-  a.ev(PointerEvent::Move, {ox, rw.bottom() - 2});
-  a.settle(0.3);
-  const SkRect tag = A->ruler()->partTag(S->sectionAt(52));
+  const int other = S->sectionAt(52);
+  const SkRect tw = SR->winRect(), t = SR->sectionRect(other);
+  check(SR->strip(), "the row closed: the parts are a strip under the ruler");
+  a.ev(PointerEvent::Move, {tw.left() + t.centerX(), tw.top() + t.centerY()});
+  a.settle(0.1);
+  const SkRect tag = SR->playMark(other);
   a.png("ruler-name.png");
-  a.click({rw.left() + tag.left() + 10, rw.top() + tag.centerY()});
-  check(L.waiting() == S->sections[(size_t)S->sectionAt(52)].id, "the same in the ruler: the part waits");
+  a.click({tw.left() + tag.centerX(), tw.top() + tag.centerY()});
+  check(!tag.isEmpty() && L.waiting() == S->sections[(size_t)other].id, "the arrow on its tab: the part waits");
 
   // ---- many parts in a narrow window: the row scrolls, the playing one is in sight
   for (int k = 0; k < 14; ++k) a.app->frame().cmds.run("live.new.4");

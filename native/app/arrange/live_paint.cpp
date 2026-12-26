@@ -1,5 +1,5 @@
 // Fortuan Native: what Live changes in the tracks and in the ruler (docs/native-ui/live-screen.md): the parts that do not play
-// are a little darker, a held track shows its own thin playhead, a part's name in the ruler has an arrow that plays it.
+// are a little darker, a held track shows its own thin playhead.
 #include <algorithm>
 #include <cmath>
 
@@ -78,46 +78,6 @@ void ArrTimeline::heldTo() {
     if (heldAt(t, px)) moved |= fHeldPos[fS->fSong->tracks[(size_t)t].id].moved(this, px, area().left(), area().right());
   }
   if (moved) overlayMoved();
-}
-
-// ============================================================================================ the ruler
-
-SkRect ArrRuler::partTag(int i) const {
-  const song::Song* S = fS->fSong.get();
-  if (!partsLive || !S || i < 0 || i >= (int)S->sections.size()) return SkRect::MakeEmpty();
-  const song::Section& s = S->sections[(size_t)i];
-  size_t n = 0;
-  for (unsigned char ch : s.name) n += (ch & 0xC0) != 0x80;
-  const float a = std::max(0.f, float((s.start - fS->fV.x0) * fS->fV.ppb)), w = 30 + std::min<size_t>(n, 24) * 6.6f;
-  return SkRect::MakeXYWH(std::min(a, std::max(0.f, bounds().width() - w)), kRowA, w, kH - kRowA - 1);
-}
-
-// the name comes when the pointer rests on the part's line: on the way up to the ruler it passes the lines, and a click there is
-// for the playhead
-void ArrRuler::partAt(SkPoint p, int line) {
-  if (fPart >= 0 && (line == fPart || partTag(fPart).contains(p.x(), p.y()))) { fPartNext = -1; return; }
-  setPart(-1);
-  if (line == fPartNext) return;
-  fPartNext = partsLive ? line : -1;
-  if (fPartNext >= 0 && window()) wakeAt(fPartT = window()->now() + 0.2);
-}
-
-void ArrRuler::setPart(int i) {
-  if (i == fPart) return;
-  fPart = i;
-  tip = i < 0 || !partsLive ? "" : "Live from this part: it goes round until you choose another";
-  if (partsLive) invalidate();
-}
-
-void drawPartTag(SkCanvas* c, const Ctx& x, const SkRect& q, const song::Section& s) {
-  const float r = ctlCorner(4);
-  const SkColor f = mix(s.color, x.th.strip, 0.35f);
-  c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(f));
-  playArrow(c, {q.left() + 11, q.centerY()}, 4.5f, x.th.ink);
-  c->save();
-  c->clipRect(q.makeInset(4, 0));
-  textAt(c, x, s.name, q.left() + 21, q.centerY() + 4, 11, x.th.ink);
-  c->restore();
 }
 
 }  // namespace fn::ui

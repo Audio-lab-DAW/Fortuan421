@@ -33,6 +33,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | O | Metronome | Live |
 | L | Loop on / off | Fortuan |
 | Shift+L | Live on / off | Fortuan |
+| Alt+. and Alt+, | Next, previous section of the song: the playhead goes to its start and it is selected | Fortuan |
 | 1 to 9 while Live is on | The parts of the song (in the note editor they stay its tools) | Fortuan |
 | Cmd+L | Loop the selection (nothing selected: loop on / off) | Live, Bitwig |
 | Cmd+Shift+L | Select what is in the loop | Live |
@@ -111,6 +112,8 @@ the Bitwig Studio user guide and its shortcut lists.
 | U, Alt+U | Fold or unfold the track, every group | Live |
 | Up, Down | Select the track above, below | Live |
 | Cmd+Down, Cmd+Up | The next, previous take in the time range (without one: at the cursor) | Live |
+| Enter | Rename the selected section (click one under the ruler) | Fortuan |
+| Alt+L | Loop the selected section; again: the loop ends | Fortuan |
 | Alt+Up, Alt+Down | Move the selected clips a track up, down | Fortuan |
 | Left, Right | Move the selected clips by a grid step (Shift: 4; snap off: 1/64 note) | Live, Bitwig |
 | Alt+Left, Alt+Right (Windows also Ctrl+Left, Right) | Playhead to the previous or next hit (transient), clip edge or marker | Live |

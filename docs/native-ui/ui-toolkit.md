@@ -178,6 +178,18 @@ the page title (`addPageHead`) and section marks (`addSectionHead`). A page fade
 can draw its own things under the rows of a tab with `settingsExtra()[tabId]` (Settings > Chord sets: midiwin/chord_sets_page.cpp).
 A new tab needs its lines in `iconOf`, `tabColor` and `tabAbout`.
 
+## A button that opens a list (Ilja's pick DD2, 26 Dec 2026)
+
+A `Button` whose press opens a list shows one small arrow after its words. The button draws it (`drawListArrow`,
+6 by 3 points, in the words' colour a little fainter); nobody types a sign for it.
+
+- New code says `add<Button>("Quantise: 1 bar", ...)->drop()`.
+- A text that ends in " ▾" switches the arrow on by itself and the sign is taken out of the shown words, so the
+  older places and their `setText` calls keep working. `describe()` still gives the text as it was set, sign and all:
+  a test that looks for "Pluck ▾" finds the button as before.
+- A button with three dots, and one that asks before it does something, takes no arrow.
+- A view that draws itself and opens a list calls `drawListArrow`, so that there is one arrow in the app.
+
 ## Settings pages in the shape of a channel (23 Dec 2026)
 
 Ilja, 23 Dec 2026: the picture tiles of the round before (task SVT) were "too many squares", took too much room and did
