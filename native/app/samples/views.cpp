@@ -283,6 +283,7 @@ void SampleBrowser::setSlim(bool on) {
   dev::slimBar(fBar, fSearch, 200, 0, on);
   fRoom->setHidden(on);
   if (fSwitch) fSwitch->setHidden(on);
+  if (fColumns) fColumns->setSlim(on);
 }
 
 void SampleBrowser::setLook(const dev::BrowseLook& look) {

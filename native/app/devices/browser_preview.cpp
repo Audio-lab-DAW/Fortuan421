@@ -25,12 +25,16 @@ PreviewPane::PreviewPane(ItemPics* pics) : fPics(pics) {
   show({});
 }
 
-void PreviewPane::setWide(bool on) {
-  if (on == fWide) return;
-  fWide = on;
-  if (on) YGNodeStyleSetWidthAuto(node()); else width(kWidth);
-  grow(on ? 1 : 0);
-  shrink(on ? 1 : 0);
+void PreviewPane::setShape(Shape s) {
+  if (s == fShape) return;
+  fShape = s;
+  if (s == Beside) width(kWidth); else YGNodeStyleSetWidthAuto(node());
+  if (s == Under) height(kUnder); else YGNodeStyleSetHeightAuto(node());
+  const bool fills = s == Wide || s == Tall;
+  grow(fills ? 1 : 0);
+  if (!fills) YGNodeStyleSetFlexBasisAuto(node());  // (grow() sets it to nothing: its own size counts)
+  shrink(fills ? 1 : 0);
+  invalidate();
   relayout();
 }
 
@@ -50,6 +54,7 @@ void PreviewPane::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(x.th.flat ? x.th.strip : withAlpha(x.th.ink, 0.045f));
   c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(6), ctlCorner(6)), p);
   fStar.setEmpty();
+  if (const SkRect r = cross(); !r.isEmpty()) drawGlyph(c, glyphNamed("cross"), r.center(), x.th.mut, 11);
   if (!fP.has) {
     TextStyle st;
     st.size = x.th.fs1;
@@ -59,10 +64,11 @@ void PreviewPane::paint(SkCanvas* c, const Ctx& x) {
     t->paint(c, 20, b.centerY() - t->getHeight() / 2);
     return;
   }
+  const bool wide = fShape == Wide, under = fShape == Under;
   const float foot = b.bottom() - (fUse->hidden() && fHear->hidden() ? 8 : 38);
   constexpr float kShape = 0.577f;  // a device's picture is this high for its width
   float px = 8, w, h, tx, y, tw;
-  if (fWide) {  // the picture as large as the height gives, the words at its right
+  if (wide) {  // the picture as large as the height gives, the words at its right
     h = std::max(30.f, b.height() - 16);
     w = std::min({h / kShape, b.width() * 0.62f, 440.f});  // (larger, and a device's drawing is only thick lines)
     h = std::min(h, w * kShape);
@@ -70,6 +76,12 @@ void PreviewPane::paint(SkCanvas* c, const Ctx& x) {
     tx = px + w + 24;
     tw = std::min(360.f, b.width() - tx - 8);
     y = (b.height() - h) / 2 + 4;
+  } else if (under) {  // the picture small, its name beside it, what it does below both
+    w = std::min(b.width() * 0.4f, 170.f);
+    h = std::round(w * kShape);
+    tx = px + w + 10;
+    tw = b.width() - tx - 24;  // the cross stands at the right end
+    y = 8;
   } else {
     w = b.width() - 16;
     h = std::min(w * kShape, b.height() * 0.44f);
@@ -77,7 +89,7 @@ void PreviewPane::paint(SkCanvas* c, const Ctx& x) {
     tw = b.width() - 20;
     y = 8 + h + 8;
   }
-  fPics->draw(c, x, fP.it, SkRect::MakeXYWH(std::round(px), std::round(fWide ? (b.height() - h) / 2 : 8), std::round(w), std::round(h)), false);
+  fPics->draw(c, x, fP.it, SkRect::MakeXYWH(std::round(px), std::round(wide ? (b.height() - h) / 2 : 8), std::round(w), std::round(h)), false);
   if (tw < 40) return;
   auto text = [&](const std::string& s, float size, SkColor col, int weight, int lines, float room, float at) {
     if (s.empty() || y > foot - 8) return 0.f;
@@ -92,13 +104,14 @@ void PreviewPane::paint(SkCanvas* c, const Ctx& x) {
     t->paint(c, at, y);
     return (float)t->getHeight();
   };
-  const float th = text(fP.it.name, fWide ? x.th.fs4 : x.th.fs3, x.th.ink, 600, 2, tw - (fP.marks ? 26 : 0), tx);
+  const float th = text(fP.it.name, wide ? x.th.fs4 : under ? x.th.fs2 : x.th.fs3, x.th.ink, 600, 2, tw - (fP.marks ? 26 : 0), tx);
   if (fP.marks) {
     fStar = SkRect::MakeXYWH(tx + tw - 22, y - 1, 22, 22);
     drawBrowserStar(c, fStar.center(), 6.5f, fP.it.fav ? kStarCol : x.th.mut, fP.it.fav);
   }
   y += th + 2;
   y += text(fP.kind, x.th.fs1, x.th.lab, 500, 1, tw, tx) + 6;
+  if (under) { tx = 10; tw = b.width() - 20; y = std::max(y, 8 + h + 6); }
   if (const float a = text(fP.about, x.th.fs1, x.th.ink, 400, 5, tw, tx)) y += a + 8;
   for (auto& [k, v] : fP.facts) {
     if (v.empty()) continue;
@@ -119,6 +132,7 @@ void PreviewPane::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool PreviewPane::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && cross().contains(p.x(), p.y())) { onHide(); return true; }
   if (e.kind != PointerEvent::Down || e.button != 0 || !fP.has || !fP.marks || !fStar.contains(p.x(), p.y())) return false;
   if (onStar) onStar();
   return true;
@@ -126,7 +140,8 @@ bool PreviewPane::pointer(const PointerEvent& e, SkPoint p) {
 
 std::string PreviewPane::helpAt(SkPoint p, SkRect* area) const {
   if (fP.has && fP.marks && fStar.contains(p.x(), p.y())) { if (area) *area = fStar; return "The star makes it a favourite"; }
-  return "What you clicked, large, and what it is. The button at the right end of the search row puts this away";
+  if (cross().contains(p.x(), p.y())) { if (area) *area = cross(); return "Put the preview away. The view button brings it back"; }
+  return "What you clicked, large, and what it is";
 }
 
 }  // namespace fn::dev

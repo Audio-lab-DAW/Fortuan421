@@ -513,6 +513,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->sideHost = [this] { return fArr->sideRoom(); };
   fDevices->onSide = [this] { placeSide(); };
+  fUi.onLayerMove = [this](ui::View* v, SkPoint at, bool done) { fDevices->browserMoved(v, at, done); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
     browserRoom();
@@ -570,7 +571,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
   fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
-  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // beside the song or wide, and its width
+  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // left or right of the song, and its width
   fDevices->setBrowserPlace(fFrame->prefs.text("browser.place"));
   fDevices->saveBrowserPlace = [this](const std::string& t) { fFrame->prefs.set("browser.place", frame::Json(t)); };
   br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
@@ -1663,7 +1664,6 @@ void AppCore::showDevices(bool on) {
   fDevicesOn = on;
   if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
-  if (fDevices->mapIsAside()) placeMap();
   fUi.invalidateAll();
 }
 
@@ -1673,7 +1673,6 @@ void AppCore::showArrangement(bool on) {
   if (fArrBottom) fArrBottom->setHidden(!on);
   if (fOver) fOver->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
-  if (fDevices->mapIsAside()) placeMap();
   if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }
@@ -1730,7 +1729,7 @@ bool AppCore::newDefault() {
   return true;
 }
 
-// the Browser needs the devices only when it opens over them: beside the song it stands on its own
+// the Browser needs the devices only when it opens over them: beside the song and as a window it stands on its own
 void AppCore::browserRoom() {
   const bool aside = fDevices->browserStandsAside();
   if (aside ? !fArr->hidden() : !fDevices->hidden()) return;
@@ -1739,12 +1738,13 @@ void AppCore::browserRoom() {
   showArrangement(true);
 }
 
-// The Browser beside the song (Ilja, 25 Dec 2026, BR2): the tracks, the devices and the Mixer move over by its width.
-// It reaches down to the transport bar, so the devices stand right of it.
+// The Browser beside the song (Ilja, 25 Dec 2026, BR2; left or right, 26 Dec): the tracks, the devices and the Mixer move over by its width.
+// It reaches down to the transport bar, so the devices stand beside it.
 void AppCore::placeSide() {
   if (!fArr || !fOver) return;
   const float w = !fArr->hidden() ? fDevices->sideWidth() : 0;
-  fArr->setSideRoom(w);
+  const bool right = fDevices->browserRight();
+  fArr->setSideRoom(w, right);
   bool beside = w > 0 && fDevices->parent() == fArrBottom && !fDevices->hidden();
   if (beside)  // the first in the foot, or the panel would end above what stands over them
     for (auto& k : fArrBottom->children()) {
@@ -1752,14 +1752,18 @@ void AppCore::placeSide() {
       if (!k->hidden() && k->frame().height() > 0) beside = false;
     }
   const float in = beside ? w / fArrBottom->fitScale() : 0;
-  if (in != fSideIn) {
+  const bool turned = right != fSideRight;
+  fSideRight = right;
+  if (in != fSideIn || turned) {
     fSideIn = in;
-    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, in);
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, right ? 0 : in);
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeRight, right ? in : 0);
     fDevices->relayout();
   }
-  if (w != fSideW) {
+  if (w != fSideW || turned) {
     fSideW = w;
-    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, w);
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, right ? 0 : w);
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeRight, right ? w : 0);
     fOver->relayout();
     fUi.invalidateAll();
   }

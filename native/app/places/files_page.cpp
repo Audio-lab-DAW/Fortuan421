@@ -1004,6 +1004,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   fColumns->onDrag = [drag](const dev::ColNode& k, int phase, SkPoint win) { drag(k.it, phase, win); };
   fColumns->onMenu = [this](const dev::ColNode& k, SkPoint at) { fTree->selectNode(k.it.id, false); fTree->menuOf(k.it.id, at, false); };
   fPane = body->add<dev::PreviewPane>(&fPics);
+  fPane->onHide = [this] { fSwitch->onPane(fLook.view); };
   fPane->onHear = [this] { if (const Node* n = fTree->node(fTree->selNode())) fTree->hear(std::string(n->path)); };
   fPane->onUse = [this] {
     const Node* n = fTree->node(fTree->selNode());
@@ -1038,6 +1039,8 @@ void FilesPage::setSlim(bool on) {
   fSlim = on;
   dev::slimBar(fBar, fSearch, 220, 26, on);
   fSwitch->setHidden(on);
+  fColumns->setSlim(on);
+  setLook(fLook);
   fStatus->lines(on ? 2 : 1);
   YGNodeStyleSetFlexDirection(fBody->node(), on ? YGFlexDirectionColumn : YGFlexDirectionRow);
   if (on) { YGNodeStyleSetWidthAuto(fPlaceScroll->node()); fPlaceScroll->height(150); }
@@ -1172,7 +1175,7 @@ void FilesPage::setLook(const dev::BrowseLook& look) {
     std::unique_ptr<View> p = fPane->parent()->takeChild(fPane);
     home->addChild(std::move(p));
   }
-  fPane->setWide(gallery);
+  fPane->setShape(dev::PreviewPane::shapeFor(gallery, fSlim));
   fPane->setHidden(!gallery && !fLook.pane());
   fCards->setView(gallery ? BrowseView::Gallery : BrowseView::Pictures, fLook.size);
   fColumns->setColumn(fLook.column);
