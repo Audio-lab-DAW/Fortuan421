@@ -30,6 +30,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "keyboard/key_piano.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
@@ -583,12 +584,65 @@ void testDawKeys(Rig& r) {
   const bool playing = A->playing();
   r.key(Key::Space, kShift);
   check(playing && !A->playing(), "DAW keys: Shift+Space plays on and stops");
-  // M: the computer keyboard plays notes, and M switches it off again
-  const bool kp0 = r.app->keyPiano()->active();
-  r.key(Key::M);
-  const bool kp1 = r.app->keyPiano()->active();
-  r.key(Key::M);
-  check(!kp0 && kp1 && !r.app->keyPiano()->active(), "DAW keys: M switches the computer keyboard's notes on and off again");
+  // M: the computer keyboard plays notes. From then on every letter, number and sign is the piano's alone (Ilja, 26 Dec 2026)
+  {
+    ui::KeyPiano* K = r.app->keyPiano();
+    auto& prefs = r.app->frame().prefs;
+    auto tap = [&](Key k, uint32_t m = 0) {
+      r.key(k, m);
+      r.app->key({false, false, k, m});
+      r.frame();
+    };
+    const bool was = K->active();
+    tap(Key::M);
+    check(!was && K->active(), "DAW keys: M switches the computer keyboard's notes on");
+    auto& eng = A->engine();
+    std::vector<std::string> ran;
+    auto onKey = r.app->frame().cmds.onKey;
+    r.app->frame().cmds.onKey = [&](const frame::CommandDef& c) { ran.push_back(c.id); return true; };  // which command a key runs
+    auto all = [&] { for (int p = 1; p <= ui::kp::kKeys; ++p) for (uint32_t m : {0u, (uint32_t)kShift}) if (const Key k = keyAtPos((uint8_t)p); !(m && k == Key::M)) {
+      r.app->key({true, false, k, m, (uint8_t)p}); r.app->key({false, false, k, m, (uint8_t)p}); } r.frame(); };
+    for (int mode = 0; mode < 3; ++mode) { K->mode = mode; all(); }
+    K->mode = 0;
+    check(ran.empty() && K->active() && K->lit().empty(), "Keyboard piano on: no letter, number or sign runs a shortcut, also those without a note" + (ran.empty() ? "" : ": " + ran[0]));
+    int n = eng.notesOn;
+    tap(Key::M);
+    check(K->active() && eng.notesOn == n + 1, "M is a note then");
+    r.key(Key::S, kPrimary); r.key(Key::Space); r.app->key({true, false, Key::Num1, 0, 0, Key::Pad1}); r.app->key({false, false, Key::Num1, 0, 0, Key::Pad1});
+    check(ran.size() >= 2 && eng.notesOn == n + 1, "Cmd/Ctrl + a letter and Space are shortcuts as ever, the number pad plays nothing");
+    // the advanced settings let some through
+    ran.clear();
+    prefs.set("keyboard.keepKeys", frame::Json(std::string("a s")));
+    n = eng.notesOn;
+    tap(Key::A); tap(Key::S);
+    const size_t kept = ran.size();
+    tap(Key::F);
+    check(kept == 2 && ran.size() == 2 && eng.notesOn == n, "Keys that stay shortcuts: A and S are, F is not (" + std::to_string(kept) + ")");
+    prefs.reset("keyboard.keepKeys");
+    prefs.set("keyboard.shiftKeys", frame::Json(true));
+    ran.clear();
+    tap(Key::A, kShift); tap(Key::S, kShift);
+    const std::vector<std::string> shifted = ran;
+    const auto& R = r.app->frame().cmds;
+    auto plain = [&](Key k) { const frame::CommandDef* c = R.keyed("arrange", k, 0); return c ? c->id : R.keyed("", k, 0) ? R.keyed("", k, 0)->id : std::string("none"); };
+    check(shifted == std::vector<std::string>({plain(Key::A), plain(Key::S)}) && eng.notesOn == n, "Shift + key is a shortcut: Shift+A does what A does, no note");
+    tap(Key::A); tap(Key::S);
+    check(ran.size() == 2 && eng.notesOn == n + 1, "and without Shift they are the piano's");
+    prefs.reset("keyboard.shiftKeys");
+    r.app->frame().cmds.onKey = onKey;
+    // a tool on a held key: the piano wins, and a tool held when the piano comes on is let go
+    const auto tool = A->tool;
+    for (int i = 0; i < 9; ++i) tap((Key)((int)Key::Num1 + i));
+    check(A->tool == tool, "a tool's key is the piano's too");
+    tap(Key::M, kShift);
+    check(!K->active(), "Shift+M switches it off");
+    r.app->frame().cmds.run("keyboard.play"); r.app->frame().cmds.run("keyboard.play");
+    ran.clear();
+    r.app->frame().cmds.onKey = [&](const frame::CommandDef& c) { ran.push_back(c.id); return true; };
+    tap(Key::A);
+    check(ran.size() == 1, "off: A is a shortcut again");
+    r.app->frame().cmds.onKey = onKey;
+  }
 
   // ---- the note editor
   A->selectTrack(0);
