@@ -29,31 +29,30 @@ class MixerButton : public WebButton {
   int level(int side) const { return fLr[side]; }  // Line: 0..88, Sliders: 0..32
   bool scroll(const ScrollEvent& e, SkPoint) override;
   void wake(double) override;
-  // A key under the finger (Ilja, 26 Dec 2026): under the pointer it stands up from its place and the rings turn into fader
-  // caps; pressed, it is down at once.
-  static constexpr float kLift = 1.5f;
-  float grip() const { return fGrip.to; }
+  // Ilja's picks, 26 Dec 2026: under the pointer three small faders stand over it while the Mixer is closed (MiniMixer);
+  // pressed, it is down at once; when the Mixer goes back into it, it lights up shortly
+  static constexpr float kPress = 0.6f;
+  std::function<void(bool)> onHover;
   void hoverChanged() override;
   bool tick(double now) override;
   void stilled() override;
   void paint(SkCanvas* c, const Ctx& x) override;
   // Sliders (Ilja's pick M7, 25 Dec 2026): they stand where the Mixer's faders stand, and stay there (Ilja, 26 Dec 2026).
-  // They move once when the Mixer opens; when it closes they run together into one stream and come out of it again.
+  // They move once when the Mixer opens.
   void windowMoved(bool open);
   void faders(const float (&pos)[3]);  // 0..1 on the fader's scale, one for each third of the tracks
   SlidersMove move() const { return fMove; }
   SlidersPose pose() const;
 
  private:
-  void face(SkCanvas* c, const Ctx& x);  // the key's face and what is on it
+  void face(SkCanvas* c, const Ctx& x);
+  void light(SkCanvas* c, const Ctx& x);  // the Mixer has just gone back in
   void begin(SlidersMove m);
   bool stepSliders(double now);  // true = goes on
   SkRect slidersBox() const;
   SlidersMove fMove = SlidersMove::None;
-  double fMoveAt = -1, fDrawn = -1;  // fMoveAt < 0 = from its first frame
+  double fMoveAt = -1;  // fMoveAt < 0 = from its first frame
   float fT = 0, fRest[3] = {10.3f, 10.3f, 10.3f};
-  Glide fGrip;
-  double fNow = 0;
   ArrangeScreen* fS;
   int fPx[kGroups] = {0, 0, 0, 0}, fLr[2] = {0, 0};  // heights in points of 16, the master in half points of kLine
 };

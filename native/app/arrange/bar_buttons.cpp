@@ -37,31 +37,19 @@ void round(SkCanvas* c, const SkRect& r, float rad, SkColor col) {
 
 MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebButton("Mixer", nullptr, std::move(click)), fS(s) {
   showText = false;
-  outset = 3;  // it stands up from its place
 }
 
 void MixerButton::hoverChanged() {
   WebButton::hoverChanged();
-  if (!fGrip.aim(hovered() && enabled() ? 1.f : 0.f, hovered() ? 0.07 : 0.09)) return;
-  if (Tween::instant || !window()) { fGrip.end(); invalidate(); return; }
-  animate();
+  if (onHover) onHover(hovered());
 }
 
-bool MixerButton::tick(double now) {
-  fNow = now;
-  const bool gripping = fGrip.w.running(now) || fGrip.pend, run = fGrip.step(now), moves = stepSliders(now);
-  if (gripping || run) invalidate();
-  return run || moves;
-}
+bool MixerButton::tick(double now) { return stepSliders(now); }
 
-void MixerButton::stilled() {
-  fGrip.end();
-  fMove = SlidersMove::None;
-  fDrawn = -1;
-}
+void MixerButton::stilled() { fMove = SlidersMove::None; }
 
 void MixerButton::begin(SlidersMove m) {
-  if (look != Look::Sliders || Tween::instant || !window()) return;
+  if ((look != Look::Sliders && m == SlidersMove::Open) || Tween::instant || !window()) return;
   fMove = m;
   fMoveAt = -1;
   fT = 0;
@@ -83,22 +71,13 @@ bool MixerButton::stepSliders(double now) {
   if (fMove == SlidersMove::None) return false;
   if (fMoveAt < 0) fMoveAt = now;
   fT = (float)(now - fMoveAt);
-  if (fT >= slidersLength(fMove)) {
-    fMove = SlidersMove::None;
-    fDrawn = -1;
-    invalidate(slidersBox());
-    return false;
-  }
-  invalidate(slidersBox());  // every frame: the move is too short to be shown at thirty a second
-  fDrawn = now;
-  return true;
+  if (fMove == SlidersMove::Close) invalidate(); else invalidate(slidersBox());  // every frame: too short for thirty a second
+  if (fT < slidersLength(fMove)) return true;
+  fMove = SlidersMove::None;
+  return false;
 }
 
-SlidersPose MixerButton::pose() const {
-  SlidersPose p = slidersAt(fMove, fT, fRest);
-  p.grip = std::clamp(fGrip.at(fNow), 0.f, 1.f);
-  return p;
-}
+SlidersPose MixerButton::pose() const { return slidersAt(fMove, fT, fRest); }
 
 // the picture's place; the level stands right of it
 SkRect MixerButton::slidersBox() const {
@@ -144,7 +123,7 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
     for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
   }
   if (!moved) return;
-  if (look == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top() - kLift, 8, s.height() + kLift)); return; }
+  if (look == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top(), 8, s.height() + kPress)); return; }
   if (look != Look::Line) { invalidate(); return; }
   // The two fine lines only. The whole button was asked for 30 times a second, and its area has the room over it for the
   // sheet that peeks out, which reaches out of the bar (benchmark B1, 24 Dec 2026).
@@ -154,20 +133,21 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
 }
 
 void MixerButton::paint(SkCanvas* c, const Ctx& x) {
-  const bool down = fPressed && hovered();
-  const float up = down ? 0.f : kLift * std::clamp(fGrip.at(fNow), 0.f, 1.f);
-  if (up < 0.05f) return face(c, x);
-  // the side of the key that shows under it while it stands up
-  const float q = ctlCorner(4);
-  c->drawRRect(SkRRect::MakeRectXY(flatCell(), q, q), fillP(SkColorSetARGB(x.th.light ? 80 : 170, 0, 0, 0)));
   SkAutoCanvasRestore ar(c, true);
-  c->translate(0, -up);
+  if (fPressed && hovered()) c->translate(0, kPress);
   face(c, x);
+}
+
+void MixerButton::light(SkCanvas* c, const Ctx& x) {
+  if (fMove != SlidersMove::Close) return;
+  const float k = std::sin(3.14159265f * std::clamp(fT / (float)slidersLength(fMove), 0.f, 1.f)), q = ctlCorner(4);
+  c->drawRRect(SkRRect::MakeRectXY(x.th.flat ? flatCell() : bounds().makeInset(0.5f, 0.5f), q, q), fillP(withAlpha(mix(x.th.accent, SK_ColorWHITE, 0.8f), 0.75f * k)));
 }
 
 void MixerButton::face(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   WebButton::paint(c, x);
+  light(c, x);
   const bool on = onFn ? onFn() : fOn;
   const bool flat = x.th.flat;
   const SkColor text = flat ? (on ? x.th.onAccent : x.th.ink) : on ? pageC(onInk) : pageC(textInk);

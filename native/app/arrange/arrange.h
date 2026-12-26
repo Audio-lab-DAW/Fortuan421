@@ -441,6 +441,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // to ask again. may = the app is in front and somebody is there
   double nowAndThen(double clock, bool may);
   std::function<void()> onNowAndThen;                      // ask again now: Low latency mode went on
+  int faderTrack(int slider) const;  // the track whose fader slider 0..2 of the Mixer button stands for, -1 = none
+  class MiniMixer* miniMixer() const { return fMini; }
   void mixerFaderDone();   // the move is written into the song
   void mixerFadersSync();  // the Mixer button's sliders read the faders again
   void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
@@ -1664,6 +1666,8 @@ class ArrangeScreen : public View, public ClipsHost {
   Button *fHelpBtn = nullptr;
   std::map<int, float> fFaderLive;  // faders being moved (track, -1 = the master): not in the song yet
   std::string fFaderLast[3];        // the track last moved in each third
+  std::vector<std::pair<std::string, double>> fFaderSeen;  // every track's volume at the last look: the one that changed was moved
+  class MiniMixer* fMini = nullptr;    // the three faders over the Mixer button
   class Genie* fMixerGenie = nullptr;  // the Mixer flowing out of its button and back
   double fMasterFrom = 0, fMasterAt = 0;
   bool fMasterMoving = false;

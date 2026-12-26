@@ -172,15 +172,13 @@ inline constexpr double kAxolotlMove = 2.8;
 void drawAxolotl(SkCanvas* c, const SkRect& r, SkColor ink, float t);
 
 // The Mixer's three sliders on a field 28 wide and 24 high: y = where each cap stands (6 = up, 18 = down), as the Mixer's
-// faders do. bend 0 = three rails; 1 = the three run together into one stream, and the caps are drops in it. grip 0 = rings;
-// 1 = solid fader caps over a mark at 0 dB (under the pointer).
+// faders do.
 struct SlidersPose {
   static constexpr float kUp = 5.5f, kDown = 18.5f, kWide = 28;
   float y[3] = {10.3f, 10.3f, 10.3f};
-  float bend = 0, grip = 0;
   static float at(float pos) { return kDown + (kUp - kDown) * pos; }  // pos 0..1 on the fader's scale
 };
-enum class SlidersMove { None, Open, Close };
+enum class SlidersMove { None, Open, Close };  // Close: the button lights up shortly, the sliders stand still
 double slidersLength(SlidersMove m);
 SlidersPose slidersAt(SlidersMove m, float t, const float (&rest)[3]);  // t = seconds into the move; rest = the y they stand at
 void drawSliders(SkCanvas* c, const SkRect& r, const SlidersPose& p, SkColor ink);

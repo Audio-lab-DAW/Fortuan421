@@ -16,6 +16,7 @@
 #include "arrange/sections.h"
 #include "arrange/audio_bar.h"
 #include "arrange/bar_buttons.h"
+#include "arrange/mini_mixer.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -182,6 +183,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
 
 void ArrangeScreen::toggleMixer() {
   // out of its button and back into it, as the keyboard window does, only much faster (Ilja, 26 Dec 2026)
+  if (fMini) fMini->drop();
   Window* w = window();
   const bool was = !fMixer->hidden(), flows = w && !Tween::instant;
   if (fMixerGenie) fMixerGenie->stop();
@@ -190,7 +192,7 @@ void ArrangeScreen::toggleMixer() {
   fMixer->open(!was);
   fMixerBtn->setOn(!fMixer->hidden());
   if (flows) {
-    if (!fMixerGenie) fMixerGenie = add<Genie>(Genie::Times{0.16, 0.17, 0.12});
+    if (!fMixerGenie) fMixerGenie = add<Genie>(Genie::Times{0.085, 0.09, 0.06});
     if (!was) pic = w->picture(fMixer);
     fMixerGenie->start(fMixer, pic, was ? from : fMixer->winRect(), fMixerBtn->winRect(), was);
   }
@@ -1724,6 +1726,7 @@ bool ArrangeScreen::tick(double now) {
       loud.step(now, mm, pl);
       // a frame that brings no levels leaves them where they are; only a stop lets them end
       if (changed || !pl) static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l, fMasterNow.r);
+      if (fMini && (changed || !pl)) fMini->levels();
       if (pl) mixerFadersSync();  // automation moves the faders while the song plays
       fSpecTail = analysers.step(now, fBeat, pl);
       viz.step(now);
