@@ -551,6 +551,7 @@ void views(App& a) {
   a.settle();
   check(!P->head()->hidden(), "the Overview is the List here");
   {  // the places at the left: the line beside them is dragged too
+    check(P->pane()->winRect().width() > 200, "the preview is as wide as ever after the Gallery: " + std::to_string((int)P->pane()->winRect().width()));
     const float was = P->placesSize();
     a.pull(a.middle(P->splitGrip()->winRect()), 60, 0);
     check(std::fabs(P->placesSize() - was - 60) < 2, "the places get wider: " + std::to_string((int)P->placesSize()));

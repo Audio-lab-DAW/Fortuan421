@@ -30,6 +30,7 @@ void PreviewPane::setWide(bool on) {
   fWide = on;
   if (on) YGNodeStyleSetWidthAuto(node()); else width(kWidth);
   grow(on ? 1 : 0);
+  if (!on) YGNodeStyleSetFlexBasisAuto(node());  // its own width again, not what grow() left
   shrink(on ? 1 : 0);
   relayout();
 }

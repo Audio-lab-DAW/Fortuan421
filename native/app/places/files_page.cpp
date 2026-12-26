@@ -1147,7 +1147,7 @@ void FilesPage::setSlim(bool on) {
 float FilesPage::splitRoom(float want) const {
   const SkRect b = fBody->bounds();
   if (fSlim) return std::clamp(want, kLeastTall, std::max(kLeastTall, b.height() - 2 * FoldHead::kH - SplitGrip::kThick - kLeastListTall));
-  return std::clamp(want, kLeastWide, std::max(kLeastWide, b.width() - SplitGrip::kThick - kLeastListWide));
+  return std::clamp(want, kLeastWide, std::max(kLeastWide, b.width() - SplitGrip::kThick - kLeastListWide - (fPane->hidden() || fPane->parent() != fBody ? 0 : fPane->bounds().width() + 10)));
 }
 float FilesPage::placesSize() const { const SkRect b = fPlaceScroll->bounds(); return fSlim ? b.height() : b.width(); }
 View* FilesPage::splitGrip() const { return fGrip; }
