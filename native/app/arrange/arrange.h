@@ -381,6 +381,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hideControl(const std::string& id, bool hide);
   void renameControl(const std::string& id, const std::string& name);
   void customiseControl(const std::string& id);
+  void barRightClick(View* at, const std::string& id);  // on a part without a menu of its own
   void askControlName(const std::string& id);
   // moving them and the Workshop's Controls page (controls.cpp); a key = a control's id, or "+" and the first id of a button group
   const std::vector<BarControl>& barControls() const { return fBarControls; }

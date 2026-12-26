@@ -819,14 +819,15 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onHistory = [this](SkPoint at, int dir) {
-    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); });
+    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); },
+                                   at.y() < fUi.size().height() / 2 ? "Customise top row" : "Customise transport bar", [this] { fArr->moveButtons(); });
   };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
   {
     frame::CommandDef d;
-    d.id = "view.moveButtons"; d.title = "Move the buttons"; d.group = "View"; d.keywords = "customise transport bar top row rearrange drag gap shelf";
+    d.id = "view.moveButtons"; d.title = "Customise transport bar"; d.group = "View"; d.keywords = "move the buttons transport bar top row rearrange drag gap shelf";
     d.run = [this] { fArr->moveButtons(); };
     fFrame->cmds.add(std::move(d));
   }

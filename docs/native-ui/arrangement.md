@@ -779,8 +779,12 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
   reader of that setting asks `controlHidden()`.
 - **Everything on the bar and the top row can be moved by hand** (Ilja's picks, 25 Dec 2026: E1 E2 S1 S5 T1 D1 D4 G3 R1 R3
-  X1 X2 X3 X4 X7). Right-click > Move the buttons, the command `view.moveButtons`, or a button held for half a second
-  (`Window::holds` / `onHold`). `BarMover` (`arrange/bar_move.{h,cpp}`) is one layer over the window: the parts come loose, the rest
+  X1 X2 X3 X4 X7). A right-click starts it at once, without a menu, on an empty place of
+  the bar or the top row and on every part without a menu of its own (`barRightClick`; Ilja, 26 Dec 2026). A part with its own menu or window
+  has one entry in it, Customise transport bar (or the top row); there is no "Customise the <part>" any more, another name is in a
+  part's right-click menu while customising. On Windows the top row's empty places keep the system's window menu. The command
+  `view.moveButtons` and a button held for half a second (`Window::holds` / `onHold`) start it too. A flexible gap is only faint black or
+  white stripes on the bar's own ground. `BarMover` (`arrange/bar_move.{h,cpp}`) is one layer over the window: the parts come loose, the rest
   goes dark, a shelf with more parts, flexible gaps and saved bars opens on the bar. The others make room for a dragged part
   and a faint copy of it stands where it will land; off the bar it goes back to the shelf. Shift-click takes several, the end
   of a fixed space pulls it wider (`ui.space.<id>`), Cmd/Ctrl+Z goes back, Esc ends it. The song plays on.

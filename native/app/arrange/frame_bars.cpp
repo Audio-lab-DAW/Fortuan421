@@ -1148,6 +1148,12 @@ class TopBar : public View {
 class TopRow : public View {
  public:
   TopRow() { movesWindow = true; row(); alignItems(2); outset = 0; }
+  std::function<void()> onEmptyRight;  // a right-click that no part of the row took
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.button != 1 || !onEmptyRight) return false;
+    if (e.kind == PointerEvent::Down) onEmptyRight();
+    return true;
+  }
   void paint(SkCanvas* c, const Ctx& x) override { topGround(c, x.th, bounds()); }
 };
 
@@ -1180,7 +1186,9 @@ SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStr
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
 
 void ArrangeScreen::buildTopBar() {
-  fTopRow = add<TopRow>();
+  auto* whole = add<TopRow>();
+  fTopRow = whole;
+  whole->onEmptyRight = [this] { if (runCmd) runCmd("view.moveButtons"); };
   auto end = [this] { View* v = fTopRow->add<View>(); v->movesWindow = true; v->width(0); v->shrink(0); v->height(1); return v; };
   fTopLeft = end();
   View* bar = fTopRow->add<TopBar>();
@@ -1262,7 +1270,6 @@ void ArrangeScreen::buildTopBar() {
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
   re->cmd = "edit.redo";
-  un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
   // right-click: the list of steps (the web app's Undo, Redo and Time Machine buttons)
@@ -1274,9 +1281,8 @@ void ArrangeScreen::buildTopBar() {
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = fHistB = gm->add<HistoryButton>([this] { if (onTimeMachine) onTimeMachine(); });
-  tm->onRightClick = steps(tm, -1);
   tm->first = true;
-  tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
+  tm->onRightClick = steps(tm, 0);
   tm->grow();
   tm->tip = "Time Machine: every saved version of this song on a timeline. Go back to any point, or fork from it";
   // help and notices
@@ -1291,9 +1297,10 @@ void ArrangeScreen::buildTopBar() {
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Tips…", R("help.tips")}, {"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
-                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}}),
-             {r.right() - 180, r.bottom() + 2});
+    std::vector<MenuItem> m = menuOf({{"Tips…", R("help.tips")}, {"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
+                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}});
+    addControlItems(m, "top.help");
+    openMenu(*window(), std::move(m), {r.right() - 180, r.bottom() + 2});
   };
   WebGroup* gb = group(32);
   auto* bell = fBell = gb->add<BellButton>([this] { if (runCmd) runCmd("view.notifications"); });
@@ -1503,6 +1510,8 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 50 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
+  // an empty place: straight to moving the parts, without a menu (Ilja, 26 Dec 2026)
+  bar->onEmptyRight = [this] { if (runCmd) runCmd("view.moveButtons"); };
   // smoked glass: a black tint one sees through; no rim of light, a dark edge and a soft shadow instead. One pane from
   // edge to edge, or one for each island (Settings > Look > Bar as three islands)
   h->floats(outer, [bar](auto& panels, auto&) {
@@ -1743,6 +1752,11 @@ void ArrangeScreen::buildBottom() {
   gl->card = 0;  // quiet: a small number on the bar, like the CPU
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
+  lb->onRightClick = [this, lb] {
+    std::vector<MenuItem> m = loud.targetMenu();
+    addControlItems(m, "transport.loudness");
+    openBarMenu(lb, std::move(m));
+  };
   lb->first = true;
   lb->ground = WebButton::Well;
   lb->grow();
@@ -1901,11 +1915,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.keyboard", "Keyboard piano button", kb, 56, false, nullptr, true);
   for (auto* b : {kbPlay, kbWin}) {
     b->menuMark = false;
-    b->onRightClick = [this, b] {
-      std::vector<MenuItem> items;
-      addControlItems(items, "transport.keyboard");
-      openBarMenu(b, std::move(items));
-    };
+    b->onRightClick = [this, b] { barRightClick(b, "transport.keyboard"); };
   }
   // The Spectrum has its own button in the Map's corner (Ilja, 24 Dec 2026: "too
   // much out in the open" on the bar). Customise the buttons can put the Spectrum on the bar.
