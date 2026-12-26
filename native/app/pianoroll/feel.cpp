@@ -166,7 +166,7 @@ std::vector<int> keyChordPitches(int root, unsigned mask, int degree, int kind, 
 const std::vector<Cond>& conditions() {
   static const std::vector<Cond> c = {{"", "Always"}, {"1:2", "1st of every 2"}, {"2:2", "2nd of every 2"}, {"1:3", "1st of every 3"}, {"2:3", "2nd of every 3"},
                                       {"3:3", "3rd of every 3"}, {"1:4", "1st of every 4"}, {"2:4", "2nd of every 4"}, {"3:4", "3rd of every 4"},
-                                      {"4:4", "4th of every 4"}, {"first", "Only the first pass"}, {"!first", "Every pass but the first"}};
+                                      {"4:4", "4th of every 4"}, {"first", "Only first pass"}, {"!first", "Every pass but first"}};
   return c;
 }
 double chanceOf(const Note& n) { return n.raw.isObj() ? std::clamp(num(n.raw.get("ch"), 1), 0.0, 1.0) : 1; }
@@ -178,8 +178,8 @@ void setCond(Note& n, const std::string& id) { put(n, "cd", id.empty() ? Value()
 
 // ---- slide and pressure
 const std::vector<Shape>& slideShapes() {
-  static const std::vector<Shape> s = {{"", "No slide"}, {"up", "Slide up"}, {"down", "Slide down"}, {"scoop", "Scoop up into the note"},
-                                       {"drop", "Drop into the note"}, {"fall", "Fall off at the end"}, {"lift", "Lift at the end"}};
+  static const std::vector<Shape> s = {{"", "No slide"}, {"up", "Slide up"}, {"down", "Slide down"}, {"scoop", "Scoop up into note"},
+                                       {"drop", "Drop into note"}, {"fall", "Fall off at end"}, {"lift", "Lift at end"}};
   return s;
 }
 const std::vector<Shape>& pressShapes() {

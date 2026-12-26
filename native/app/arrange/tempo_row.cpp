@@ -35,7 +35,7 @@ void applyTempo(ArrangeScreen* s, const std::vector<song::TempoPt>& L, const cha
 
 void askBpm(ArrangeScreen* s, int i) {
   if (!s->window() || i < 0 || i >= (int)pointsOf(s).size()) return;
-  askText(*s->window(), i ? "Tempo from here (BPM)" : "Tempo at the start (BPM)", bpmText(pointsOf(s)[(size_t)i].bpm), [s, i](const std::string& t) {
+  askText(*s->window(), i ? "Tempo from here (BPM)" : "Tempo at start (BPM)", bpmText(pointsOf(s)[(size_t)i].bpm), [s, i](const std::string& t) {
     std::string u = t;
     std::replace(u.begin(), u.end(), ',', '.');
     const double v = std::atof(u.c_str());
@@ -183,9 +183,9 @@ bool ArrTempoRow::pointer(const PointerEvent& e, SkPoint p) {
         const song::TempoPt q = S->tempo.pts[(size_t)dot];
         const bool next = dot + 1 < (int)S->tempo.pts.size();
         m.push_back(head("Tempo change · " + bpmText(q.bpm) + " BPM"));
-        m.push_back(item("Set the tempo…", [this, dot] { askBpm(fS, dot); }));
+        m.push_back(item("Set tempo…", [this, dot] { askBpm(fS, dot); }));
         for (bool ramp : {false, true}) {
-          MenuItem r = item(ramp ? "Glide to the next tempo" : "Jump to the next tempo", [this, dot, ramp] {
+          MenuItem r = item(ramp ? "Glide to next tempo" : "Jump to next tempo", [this, dot, ramp] {
             auto L = pointsOf(fS);
             if (dot >= (int)L.size()) return;
             L[(size_t)dot].ramp = ramp;
@@ -228,7 +228,7 @@ bool ArrTempoRow::pointer(const PointerEvent& e, SkPoint p) {
           d.danger = true;
           m.push_back(std::move(d));
         }
-        if (tag < 0) m.push_back(item("Hide the tempo lane", [this] { fS->showTempoLane(false); }));
+        if (tag < 0) m.push_back(item("Hide tempo lane", [this] { fS->showTempoLane(false); }));
       }
       openMenu(*window(), std::move(m), at);
       return true;
@@ -357,8 +357,8 @@ std::vector<MenuItem> ArrangeScreen::tempoItems(double beat) {
   std::vector<MenuItem> v;
   if (!fSong) return v;
   const bool on = !fTempoRow->hidden();
-  v.push_back(item(on ? "Hide the tempo and time signature lane" : "Show the tempo and time signature lane", [this, on] { showTempoLane(!on); }));
-  v.push_back(item("Add a tempo change at the playhead", [this, beat] { addTempoChange(snapBeat(beat, false)); }));
+  v.push_back(item(on ? "Hide tempo and time signature lane" : "Show tempo and time signature lane", [this, on] { showTempoLane(!on); }));
+  v.push_back(item("Add a tempo change at playhead", [this, beat] { addTempoChange(snapBeat(beat, false)); }));
   MenuItem s = item("Time signature", nullptr);
   s.kids = signatureItems(this, beat);
   v.push_back(std::move(s));

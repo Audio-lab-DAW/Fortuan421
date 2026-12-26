@@ -1077,7 +1077,7 @@ bool Song::archiveTrack(int track) {
 }
 
 bool Song::restoreArchive(const std::string& id) {
-  fm::Tx t = fStore.begin("Bring back from the archive");
+  fm::Tx t = fStore.begin("Bring back from archive");
   const Value& R = t.root();
   std::vector<Value> A = items(R.get("arch"));
   auto it = std::find_if(A.begin(), A.end(), [&](const Value& e) { return text(e.get("id")) == id; });
@@ -1145,7 +1145,7 @@ bool Song::restoreArchive(const std::string& id) {
 }
 
 bool Song::dropArchive(const std::string& id) {
-  fm::Tx t = fStore.begin("Delete from the archive");
+  fm::Tx t = fStore.begin("Delete from archive");
   std::vector<Value> A = items(t.root().get("arch"));
   size_t n = A.size();
   A.erase(std::remove_if(A.begin(), A.end(), [&](const Value& e) { return text(e.get("id")) == id; }), A.end());
@@ -1806,7 +1806,7 @@ Value audioClip(const std::string& id, const std::string& name, double beat, dou
 }  // namespace
 
 bool Song::setEdgeFades(const std::vector<std::string>& clips, bool on) {
-  fm::Tx t = tx(on ? "Short fades at the edges" : "No short fades at the edges", false);
+  fm::Tx t = tx(on ? "Short fades at edges" : "No short fades at edges", false);
   bool some = false;
   for (const std::string& id : clips) {
     int ti, ci;

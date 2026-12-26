@@ -453,7 +453,7 @@ void songChecks() {
   check(writeChordLane(*S, {{4, 4, 7, "maj"}, {0, 4, 0, "maj"}, {8, 4, 9, "min"}}), "chord lane written");
   auto L = readChordLane(*S);
   check(L.size() == 3 && L[0].r == 0 && L[1].r == 7 && L[2].q == "min" && chordAt(L, 9)->r == 9 && !chordAt(L, 13), "chord lane reads back sorted; chordAt(9) = Am");
-  check(S->undoLabel() == "Edit the chord lane", "the chord lane edit is one undo step");
+  check(S->undoLabel() == "Edit chord lane", "the chord lane edit is one undo step");
 }
 
 // ---------------------------------------------------------------- chord match logic
@@ -732,7 +732,7 @@ void windowChecks(const std::string& out) {
     rig.shot("capture-phrase-placed");
     S->undo();
     // a click chooses, Shift chooses up to there, a double-click keeps
-    check(findText(cw, "Keep the latest") && findText(cw, "Keep the latest")->enabled(), "nothing chosen: Keep the latest");
+    check(findText(cw, "Keep latest") && findText(cw, "Keep latest")->enabled(), "nothing chosen: Keep the latest");
     clickAt(body(keysClip(1)));
     check(findText(cw, "Keep this") && findText(cw, "Keep this")->enabled(), "a click on a clip chooses it (Keep this)");
     rig.shot("capture-clip-chosen");
@@ -747,7 +747,7 @@ void windowChecks(const std::string& out) {
     rig.shot("capture-phrases-chosen");
     clickAt(body(keysClip(1)));
     clickAt(body(keysClip(1)));
-    check(findText(cw, "Keep the latest") != nullptr, "a click on the only chosen clip lets go of it");
+    check(findText(cw, "Keep latest") != nullptr, "a click on the only chosen clip lets go of it");
     const size_t keys0 = S->tracks[0].clips.size();
     clickAt(body(keysClip(1)));
     mouseAt(PointerEvent::Down, body(keysClip(1)), 2);
@@ -768,7 +768,7 @@ void windowChecks(const std::string& out) {
     const size_t ring0 = h.ring.notes().size();
     clickAt(playOf(keysClip(1)));
     check(h.listening() && heard.size() == 1 && heard[0] == "keys+64", "the play button of the second Keys clip starts it with its first note");
-    check(findText(cw, "Keep the latest") != nullptr, "and chooses nothing");
+    check(findText(cw, "Keep latest") != nullptr, "and chooses nothing");
     for (int i = 0; i < 30; ++i) { clk += 0.1; rig.frame(0.1); }
     rig.shot("capture-listen");
     check(heard.size() >= 10 && heard.size() < 16 && h.listening(), "after 3 s it is in the middle (" + std::to_string(heard.size()) + " note messages)");
@@ -794,8 +794,8 @@ void windowChecks(const std::string& out) {
     rig.settle();
     ui::View* menu = rig.win().topLayer();
     ui::View* split = menu ? findText(menu, "Split here") : nullptr;
-    check(split && findText(menu, "Listen") && findText(menu, "Join with the phrase before") && findText(menu, "Forget this phrase"), "right-click on a clip: Listen, Keep, Join, Split here, Forget");
-    check(menu && findText(menu, "About 120 bpm") && findText(menu, "Not used: as played, at the song's 120 bpm"), "and the tempo found in it: About 120 bpm, or not used");
+    check(split && findText(menu, "Listen") && findText(menu, "Join with phrase before") && findText(menu, "Forget this phrase"), "right-click on a clip: Listen, Keep, Join, Split here, Forget");
+    check(menu && findText(menu, "About 120 bpm") && findText(menu, "Not used: as played, at song's 120 bpm"), "and the tempo found in it: About 120 bpm, or not used");
     rig.shot("capture-phrase-menu");
     if (split) rig.click({split->winRect().centerX(), split->winRect().centerY()});
     for (int i = 0; i < 4; ++i) rig.settle();

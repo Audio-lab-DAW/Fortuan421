@@ -340,7 +340,7 @@ DevicesDock::DevicesDock() {
   fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
   fClipBtns->row().alignItems(1).gap(2);
   fClipB = fClipBtns->add<Button>("Clip", [this] { setFolded(false); showClip(true); });
-  fClipB->tip = "The selected clip's own devices";
+  fClipB->tip = "Selected clip's own devices";
   fTrackB = fClipBtns->add<Button>("Track", [this] { setFolded(false); showClip(false); });
   fTrackB->tip = "The devices of the track the clip is on";
   fClipB->height(20);
@@ -375,7 +375,7 @@ DevicesDock::DevicesDock() {
     }});
     ui::MenuItem del{"Delete", [this, s, name] {
       if (!window()) return;
-      ui::openDialog(*window(), "Delete the preset \xE2\x80\x9C" + name + "\xE2\x80\x9D?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [this, s, name](int i) { if (i == 1) fHost.ownRemove(s, name); });
+      ui::openDialog(*window(), "Delete preset \xE2\x80\x9C" + name + "\xE2\x80\x9D?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [this, s, name](int i) { if (i == 1) fHost.ownRemove(s, name); });
     }};
     del.danger = true;
     v.push_back(std::move(del));
@@ -459,7 +459,7 @@ DevicesDock::DevicesDock() {
   };
   fMacros->onRemove = [this] {
     if (!window()) return;
-    ui::openDialog(*window(), "Remove the macro device?", "Its controls and links go. The knobs keep where they are.", {"Keep", "Remove"}, [this, tid = trackId()](int i) {
+    ui::openDialog(*window(), "Remove macro device?", "Its controls and links go. The knobs keep where they are.", {"Keep", "Remove"}, [this, tid = trackId()](int i) {
       const int t = trackIndex(tid);
       if (i != 1 || t < 0) return;
       flush();
@@ -614,10 +614,10 @@ void DevicesDock::devicesMenu() {
   }
   if (fTrack >= 0 && !onMaster() && !trackValue().get("macro").isObj()) {
     ui::MenuItem m{"Add macros", [this] { addMacros(); }};
-    m.sub = "Dials, sliders, XY pads and buttons that move many knobs";
+    m.sub = "One control moves many knobs";
     items.push_back(m);
   }
-  ui::MenuItem tr{"Show the devices of"};
+  ui::MenuItem tr{"Show devices of"};
   for (size_t i = 0; i < fTracks.size(); ++i) {
     std::string n(fTracks.at(i).get("name").str());
     ui::MenuItem m{n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { showClip(false); setTrack((int)i); }};
@@ -718,7 +718,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     m.kids = std::move(modes);
     items.push_back(std::move(m));
   }
-  if (f.get("type").str() == "duck") items.push_back({"Open the sidechain window", [this, id] { openDuck(trackId(), id); }});
+  if (f.get("type").str() == "duck") items.push_back({"Open sidechain window", [this, id] { openDuck(trackId(), id); }});
   ui::MenuItem copy{"Copy device", [this, id] {
     flush();
     const fm::Value v = deviceValue(id);
@@ -738,8 +738,8 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   }});
   const std::string kind(trackValue().get("kind").str());
   if (freezeUpTo && kind != "group" && kind != "return" && !trackValue().get("frz").isObj() && cur() >= 0) {
-    ui::MenuItem z{"Freeze up to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
-    z.sub = "Plays a recording up to this effect; later ones stay live";
+    ui::MenuItem z{"Freeze to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
+    z.sub = "Later effects stay live";
     items.push_back(std::move(z));
   }
   if (cur() == fTrack) foldItems(items, {id});
@@ -871,7 +871,7 @@ void DevicesDock::ownSave(const DeviceState& s, const std::string& name) {
     if (!plugSettings || !s.s.count("key")) return;
     plugSettings(s.s.at("key"), [this, kind = plugKind(s), name](const std::string& st) {
       // (kept in the app's settings: a sampler that packs its sounds into its state would make them huge)
-      const char* why = st.empty() ? "The plug-in gave no settings to keep" : st.size() > 4u << 20 ? "This plug-in's settings are too large for a preset" : nullptr;
+      const char* why = st.empty() ? "Plug-in gave no settings to keep" : st.size() > 4u << 20 ? "This plug-in's settings are too large for a preset" : nullptr;
       if (why) { if (window()) window()->notify(why, 2); return; }
       fm::Value v = fm::objWith(fm::objWith(fm::emptyObj(), fm::key("type"), fm::Value::str("vst3")), fm::key("p"),
                                 fm::objWith(fm::emptyObj(), fm::key("state"), fm::Value::str(st)));
@@ -1333,7 +1333,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   }
   if (dp && s.id == "inst" && s.pad < 0 && key == glideDial(dp->def())) {
     const bool on = deviceValue("inst").get("gkey").num() >= .5;
-    ui::MenuItem m{"Glide in steps of the key", [this, on] {
+    ui::MenuItem m{"Glide in steps of key", [this, on] {
       const fm::Value v = instNow();
       if (v.isObj()) putDevice("inst", on ? fm::objWithout(v, fm::key("gkey")) : fm::objWith(v, fm::key("gkey"), fm::Value::num(1)), "");
     }};
@@ -1346,13 +1346,13 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
       std::any_of(slides.begin(), slides.end(), [&](const ParamDef* q) { return q->k == key; })) {
     const song::PadSlide now = song::padSlide(trackValue());
     const bool on = now.dial && now.dial->k == key;
-    ui::MenuItem m{"Slide on the pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
+    ui::MenuItem m{"Slide on pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
     m.check = true;
     m.checked = on;
     m.tip = "A finger that slides up or down its pad (Push 3, Seaboard, LinnStrument) moves this dial, for its own note only";
     items.push_back(std::move(m));
   }
-  items.push_back({"Back to the default", [this, id = s.id, key, band] {
+  items.push_back({"Back to default", [this, id = s.id, key, band] {
     DevicePanel* p = panelOf(id);
     const ParamDef* q = !p ? nullptr : band ? &eqBandParam(key) : p->def().param(key);
     if (q) p->setValue(key, q->def);
@@ -1410,7 +1410,7 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::Me
   if (knobItems) knobItems(pid, items);
   for (ui::MenuItem& m : more) items.push_back(std::move(m));  // a note length for a dial that counts time
   items.push_back({"-"});
-  items.push_back({"Back to the default", [this, mid, key] {
+  items.push_back({"Back to default", [this, mid, key] {
     const fm::Value M = trackValue().get("mods");
     const int i = song::modIndex(M, mid);
     const song::ModDial* q = i < 0 ? nullptr : song::modDial(std::string(M.at((size_t)i).get("type").str()), key);
@@ -1548,7 +1548,7 @@ void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int pha
   }
   if (d.inst) {  // it takes the place of the instrument, no gap opens
     lands = over && !onMaster();
-    if (over && onMaster()) text = "The Master takes effects only";
+    if (over && onMaster()) text = "Master takes effects only";
     for (auto& s : fChain->spots()) if (lands && s.inst && mark.isEmpty()) mark = s.v->winRect();
     if (lands) text = (mark.isEmpty() ? "Use " : "Change to ") + d.name;
     if (!mark.intersect(fChain->winRect())) mark = SkRect::MakeEmpty();
@@ -1991,7 +1991,7 @@ void DevicesDock::quickAdd(SkPoint at, bool note, const std::string& before, boo
 
 void DevicesDock::quickInstrument(SkPoint at, std::function<void(const DeviceDef&, const fm::Value&)> made) {
   if (!window() || (!made && (fTrack < 0 || onMaster()))) return;
-  auto q = std::make_unique<QuickAdd>(made ? "New track with the instrument" : "An instrument for " + std::string(trackValue().get("name").str()),
+  auto q = std::make_unique<QuickAdd>(made ? "New track with instrument" : "An instrument for " + std::string(trackValue().get("name").str()),
                                       [this](const std::string& w) { return fBrowser->quickFind(w, true, false, false, false); }, plugPicVersion);
   q->onPick = [this, made](const DeviceDef& d, const std::string& preset) {
     fBrowser->used(d);
@@ -3116,7 +3116,7 @@ void DevicesDock::swapDuck(const std::string& id) {
   for (size_t i = 0; i < G.size(); ++i) to.push_back(G.at(i));
   to.push_back(withSidechain(moved, tid));
   const std::string says = trackName(fTracks, src) + " now ducks when " + trackName(fTracks, tid) + " plays.";
-  writeEffects({{b, fm::makeArr(std::move(xs))}, {a, fm::makeArr(std::move(to))}}, "Swap the sidechain");
+  writeEffects({{b, fm::makeArr(std::move(xs))}, {a, fm::makeArr(std::move(to))}}, "Swap sidechain");
   window()->notify(says);
 }
 

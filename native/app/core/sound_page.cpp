@@ -67,24 +67,24 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
   fArr.engine().onDevice = [this](const std::string& l) { event(l); };
   command("audio.refresh", "Look for sound cards again", "device output input refresh", [this] { findDevices(true); });
   command("audio.panic", "Stop all sound", "panic hanging note silence tail", [this] { panic(); });
-  command("audio.restartEngine", "Restart the audio engine", "sound reset crackle", [this] { restart(); });
+  command("audio.restartEngine", "Restart audio engine", "sound reset crackle", [this] { restart(); });
   command("audio.tone", "Test tone on or off", "sine noise sweep speaker check", [this] { toneOn(!fTone); });
-  command("audio.measure", "Measure the recording delay", "latency round trip loopback", [this] { measure(); });
+  command("audio.measure", "Measure recording delay", "latency round trip loopback", [this] { measure(); });
   command("audio.useMeasured", "Set the recording delay to what was measured", "latency offset", [this] {
-    if (!fHeard) { fUi.notify("Measure the delay first", 0); return; }
+    if (!fHeard) { fUi.notify("Measure delay first", 0); return; }
     fFrame.prefs.set("audio.recOffset", frame::Json(std::round(fExtra * 10) / 10));
     fUi.notify("Recordings now land " + num(std::fabs(fExtra)) + (fExtra < 0 ? " ms later" : " ms earlier"), 1);
   });
-  command("audio.testInput", "Test the input", "microphone level", [this] { testInput(!fTesting); });
+  command("audio.testInput", "Test input", "microphone level", [this] { testInput(!fTesting); });
   command("audio.normalLevel", "Output: normal level", "safe volume quiet", [this] { normalLevel(); });
-  command("audio.setupListen", "Use the Listening setup", "output device", [this] { fFrame.prefs.set("audio.setup", frame::Json("listen")); });
-  command("audio.setupRecord", "Use the Recording setup", "input interface", [this] { fFrame.prefs.set("audio.setup", frame::Json("rec")); });
-  command("audio.setupAuto", "Fill the Recording setup by itself", "interface", [this] {
+  command("audio.setupListen", "Use Listening setup", "output device", [this] { fFrame.prefs.set("audio.setup", frame::Json("listen")); });
+  command("audio.setupRecord", "Use Recording setup", "input interface", [this] { fFrame.prefs.set("audio.setup", frame::Json("rec")); });
+  command("audio.setupAuto", "Fill Recording setup by itself", "interface", [this] {
     store("rec", {kAuto, kAuto});
     if (fSetup == "rec") setup("rec");
-    fUi.notify("The Recording setup: " + nameOf(recording().in, false) + " in, " + nameOf(recording().out, true) + " out", 1);
+    fUi.notify("Recording setup: " + nameOf(recording().in, false) + " in, " + nameOf(recording().out, true) + " out", 1);
   });
-  command("audio.recommended", "Use the recommended sound card settings", "dac interface buffer", [this] { recommended(); });
+  command("audio.recommended", "Use recommended sound card settings", "dac interface buffer", [this] { recommended(); });
   command("audio.volumeFull", "Sound card's own volume at 100 %", "dac loud", [this] { setDeviceVolume(100); });
   fSetup = fFrame.prefs.text("audio.setup");
   setLive();
@@ -132,7 +132,7 @@ void SoundPage::setLive() {
     // the sound was ready, but the device left time out (a late block of Fortuan's own makes it do so too: those are the drops)
     const long long skips = fNow.skips - fNow.drops;
     const std::string own = skips > 0 ? ". The sound device itself skipped " + std::to_string(skips) + (skips == 1 ? " time" : " times") : "";
-    return !fNow.open ? std::string("–") : (fNow.drops == 0 ? std::string("None since the output opened") : std::to_string(fNow.drops) + " since the output opened" + (fDropWho.empty() ? "" : ", the last one with " + fDropWho)) + own;
+    return !fNow.open ? std::string("–") : (fNow.drops == 0 ? std::string("None since output opened") : std::to_string(fNow.drops) + " since the output opened" + (fDropWho.empty() ? "" : ", the last one with " + fDropWho)) + own;
   };
   live("audio.restartEngine").button = [] { return std::string("Restart"); };
   live("audio.panic").button = [] { return std::string("Stop"); };
@@ -292,7 +292,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       if (w > 0) r.push_back(w);
       std::sort(r.begin(), r.end());
       r.erase(std::unique(r.begin(), r.end()), r.end());
-      std::vector<std::string> c = {"auto|Follow the device"};
+      std::vector<std::string> c = {"auto|Follow device"};
       for (double x : r) {
         const bool can = !o || o->rates.empty() || std::find(o->rates.begin(), o->rates.end(), x) != o->rates.end();
         c.push_back(num(x, 0) + "|" + num(x / 1000) + " kHz" + (can ? "" : " (not offered by this sound card)"));
@@ -408,7 +408,7 @@ void SoundPage::testInput(bool on) {
   }
   fTestT = fUi.now(); fTestPeak = fTestNow = 0;
   fTested.clear();
-  auto fail = [this](const std::string& why) { fTesting = false; fTested = "The input did not open: " + why; };
+  auto fail = [this](const std::string& why) { fTesting = false; fTested = "Input did not open: " + why; };
   if (fArr.engine().microphone(true) < 0) { fail("this computer does not let Fortuan use the microphone"); return; }
   if (used) return;
   const std::string uid = fFrame.prefs.text("audio.input");
@@ -496,7 +496,7 @@ void SoundPage::cameBack() {
 std::string SoundPage::trouble(const Device& d, bool brief) {
   if (d.rate > 0 && d.rate <= 16000) return brief ? "Headset in call mode: music loses its highs" : "runs at " + num(d.rate / 1000) + " kHz, the call mode of a headset while a program uses its microphone: music loses its highs";
   if (bluetooth(d.transport, d.name)) return brief ? "Bluetooth output: about 150 ms delay" : "is Bluetooth, which adds about 150 ms or more";
-  if (!d.pretend && passesOn(d.transport, d.name)) return brief ? "The sound goes through other software first" : "passes the sound through other software before it reaches a speaker";
+  if (!d.pretend && passesOn(d.transport, d.name)) return brief ? "Sound goes through other software first" : "passes the sound through other software before it reaches a speaker";
   if (d.delayMs > 40) return brief ? "This output has " + num(d.delayMs, 0) + " ms of delay" : "reports " + num(d.delayMs, 0) + " ms of delay";
   return "";
 }
@@ -570,7 +570,7 @@ void SoundPage::restart() {
   fArr.soundChanged(true);  // the song goes in fresh
   if (was) fArr.play(at);
   askNow([this] {
-    if (fNow.open) fUi.notify("The audio engine started again at " + num(fNow.rate / 1000) + " kHz", 1);
+    if (fNow.open) fUi.notify("Audio engine started again at " + num(fNow.rate / 1000) + " kHz", 1);
     else fUi.notify("The audio engine did not find an output to play on", 2);
   });
 }
@@ -667,7 +667,7 @@ void SoundPage::rateChanged() {
       const bool insists = fUi.now() - fKeepT < 30;
       fLoose = !fFrame.prefs.flag("audio.keepRate") || insists;
       fKeepT = fUi.now();
-      fUi.notify("Another program set the sound card to " + num(fNow.rate / 1000) + " kHz. " +
+      fUi.notify("Another program set sound card to " + num(fNow.rate / 1000) + " kHz. " +
                      (fLoose ? "Fortuan follows it" : "Fortuan set it back to " + num(chosen / 1000) + " kHz"), 0);
     }
     fOpen(false);
@@ -856,15 +856,15 @@ void SoundPage::offerKeys() {
   if (fKeysOffered || !keysWanted() || fUi.now() - fHandT < 3 || !askKeys || !keysAllowed || keysAllowed()) return;
   fKeysOffered = true;
   fUi.notify("keys", "Volume keys without gaps on Bluetooth: allow Fortuan under Accessibility", 0,
-             {{"Allow", [this] { askKeys(); }}, {"Don't use the keys", [this] { fFrame.prefs.set("audio.volumeKeys", frame::Json(false)); }}}, 20);
+             {{"Allow", [this] { askKeys(); }}, {"Don't use keys", [this] { fFrame.prefs.set("audio.volumeKeys", frame::Json(false)); }}}, 20);
 }
 
 std::string SoundPage::volumeText() const {
   const Device* d = device(outputNow(), true);
   if (!d) return "No output found";
   if (!d->volumeSettable) return d->name + " has a fixed level: the computer can't change it. Use the knob on the device";
-  if (bluetooth(d->transport, d->name)) return "Moves the volume of " + d->name + " itself. Each change can drop a bit of sound on Bluetooth; the speaker button on the Mixer moves Fortuan's own level without that";
-  return "Moves the volume of " + d->name + " itself, not the mix";
+  if (bluetooth(d->transport, d->name)) return "Moves volume of " + d->name + " itself. Each change can drop a bit of sound on Bluetooth; the speaker button on the Mixer moves Fortuan's own level without that";
+  return "Moves volume of " + d->name + " itself, not the mix";
 }
 
 std::string SoundPage::bitCheck(std::string* why) const {
@@ -872,12 +872,12 @@ std::string SoundPage::bitCheck(std::string* why) const {
   std::string no, fine;
   auto row = [&](bool ok, const std::string& t) { std::string& s = ok ? fine : no; s += (s.empty() ? "" : " ") + t; };
   const bool on = fFrame.prefs.flag("audio.bitPerfect");
-  row(on, on ? "Nothing is changed after the master." : "Bit-perfect is off, so headroom and the limiter are on the way out (switch it on under Listening).");
+  row(on, on ? "Nothing is changed after master." : "Bit-perfect is off, so headroom and the limiter are on the way out (switch it on under Listening).");
   const double m = fArr.song() ? fArr.song()->masterDb : 0;
-  row(std::fabs(m) < 0.005, std::fabs(m) < 0.005 ? "The master fader is at 0 dB." : "The master fader is at " + num(m) + " dB, set it to 0.");
+  row(std::fabs(m) < 0.005, std::fabs(m) < 0.005 ? "Master fader is at 0 dB." : "Master fader is at " + num(m) + " dB, set it to 0.");
   if (fNow.open && fNow.rate > 0) {
     const bool same = fNow.songRate <= 0 || std::fabs(fNow.rate - fNow.songRate) < 0.5;
-    row(same, same ? "Song and sound card both run at " + num(fNow.rate / 1000) + " kHz" + (d && !d->wire.empty() ? " (" + d->wire + ")." : ".") : "The sound card runs at " + num(fNow.rate / 1000) + " kHz, the song at " + num(fNow.songRate / 1000) + ".");
+    row(same, same ? "Song and sound card both run at " + num(fNow.rate / 1000) + " kHz" + (d && !d->wire.empty() ? " (" + d->wire + ")." : ".") : "Sound card runs at " + num(fNow.rate / 1000) + " kHz, the song at " + num(fNow.songRate / 1000) + ".");
   }
   if (d && d->volume >= 0) row(d->volume >= 0.995, d->volume >= 0.995 ? "Its volume is at 100 %." : "Its volume is at " + num(d->volume * 100, 0) + " %, which many converters apply before they convert.");
   else if (d) row(true, "Its level is fixed.");

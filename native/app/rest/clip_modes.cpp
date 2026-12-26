@@ -138,7 +138,7 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
   fBy = pill("Cut at: Hits", true, "Where the clip is cut. Click a slice to hear it; double-click adds a cut, drag moves one, a double-click or Alt-click on one removes it", nullptr);
   fBy->onClick = [this, list, item] {
     std::vector<MenuItem> m;
-    for (auto [k, l] : {std::pair{"hits", "Hits"}, {"grid", "The beat grid"}, {"equal", "Equal parts"}}) m.push_back(item(l, fK.mode == k, [this, k = std::string(k)] { fK.mode = k; find(); }));
+    for (auto [k, l] : {std::pair{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}}) m.push_back(item(l, fK.mode == k, [this, k = std::string(k)] { fK.mode = k; find(); }));
     list(fBy, m);
   };
   fEvery = pill("Every 1/8", true, "How long a slice is", nullptr);
@@ -158,7 +158,7 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
   fPlay->setOn(true);
   auto make = [this](bool pads) { if (fBusy) return; const std::string t = fK.make(fApp, pads, fClipToo); if (!t.empty()) fApp.ui().notify(t, 1); };
   pill("To pads", false, "A new Drum kit, one pad per slice (first 16)", [make] { make(true); });
-  const std::string keys = "A new Sampler: the keys from " + noteName(36) + " up play slice 1, 2, 3...";
+  const std::string keys = "A new Sampler: keys from " + noteName(36) + " up play slice 1, 2, 3...";
   pill("To Sampler", false, keys.c_str(), [make] { make(false); });
   sep();
   pill("Done ✓", false, "Close (Esc)", [this] { close(); });
@@ -285,12 +285,12 @@ bool SliceBar::press(int phase, SkPoint p, uint32_t mods, int clicks) {
 // ---------------------------------------------------------------------------------------------- Spectral
 
 SpectralBar::SpectralBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
-  for (auto [k, n, tp] : {std::tuple{"time", "Time", "Every frequency in a time range (T)"}, {"freq", "Frequency", "A band over the whole clip (F)"}, {"box", "Box", "Drag a box around a sound (R)"},
+  for (auto [k, n, tp] : {std::tuple{"time", "Time", "Every frequency in a time range (T)"}, {"freq", "Frequency", "A band over whole clip (F)"}, {"box", "Box", "Drag a box around a sound (R)"},
                           {"lasso", "Lasso", "Draw around a sound (L)"}, {"harm", "Harmonics", "Drag along a tone: picks the tone and its overtones (H)"}, {"brush", "Brush", "Paint over a sound (B)"}})
     fTools.push_back({k, pill(n, false, tp, [this, k = std::string(k)] { spectral::editorSetTool(fE, k); })});
   sep();
-  pill("Hear", false, "Hear only the selection", [this] { spectral::editorHear(fE); });
-  pill("Delete", false, "Take the selected sound out", [this] { spectral::editorApply(fE, "erase"); });
+  pill("Hear", false, "Hear only selection", [this] { spectral::editorHear(fE); });
+  pill("Delete", false, "Take selected sound out", [this] { spectral::editorApply(fE, "erase"); });
   pill("Heal", false, "Fill the selection from the sound around it", [this] { spectral::editorApply(fE, "heal"); });
   pill("Extract", false, "Copy the selected sound to a new audio track", [this] { spectral::editorExtract(fE); });
   sep();
@@ -351,7 +351,7 @@ void SpectralBar::placed(const SkRect& b) {
 ModeBar::ModeBar(ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral) : fS(s), fPitch(pitch), fSlices(slices), fSpectral(spectral) {
   floating(this);
   int i = 0;
-  for (auto [n, tp] : {std::pair{"Clip", "The clip: stems, MIDI, bounce, normalize, reverse"}, {"Warp", "Move the clip's beats"}, {"Pitch", "Retune the notes that were sung or played"},
+  for (auto [n, tp] : {std::pair{"Clip", "Clip: stems, MIDI, bounce, normalize, reverse"}, {"Warp", "Move clip's beats"}, {"Pitch", "Retune the notes that were sung or played"},
                        {"Slices", "Cut the clip into slices for drum pads or the Sampler"}, {"Spectral", "The clip's frequencies: take sounds out, repair, extract"}}) {
     PicPill* b = add<PicPill>(Ic::None, n, false, nullptr);
     b->tip = tp;

@@ -50,7 +50,7 @@ void FileServices::syncEarly() {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
     if (ok && j.get("why") == "bluetooth") fEarlyWhy = "A Bluetooth microphone is only opened while you record, so nothing from before is kept.";
-    else if (const Json* o = j.find("ok"); !ok || !o || !o->boolean()) fEarlyWhy = "The input did not open. " + recordProblem("\"error\":" + quoted(j.get("error")));
+    else if (const Json* o = j.find("ok"); !ok || !o || !o->boolean()) fEarlyWhy = "Input did not open. " + recordProblem("\"error\":" + quoted(j.get("error")));
   });
 }
 
@@ -92,7 +92,7 @@ void FileServices::keepPlayed() {
     bool ok = false;
     const Json j = Json::parse(song::unlineTakes(a, map), &ok);
     const Json* T = j.find("takes");
-    if (!ok || !T) { fWin.notify("The sound could not be kept. " + recordProblem("\"error\":" + quoted(j.get("error"))), 3); return; }
+    if (!ok || !T) { fWin.notify("Sound could not be kept. " + recordProblem("\"error\":" + quoted(j.get("error"))), 3); return; }
     int n = 0, first = -1;
     double secs = 0;
     std::string err, clip;
@@ -121,10 +121,10 @@ void FileServices::keepPlayed() {
       secs = std::max(secs, len);
       if (first < 0) first = track;
     }
-    if (!n) { fWin.notify(err.empty() ? "The armed tracks heard nothing in the last " + std::to_string(earlySeconds()) + " seconds." : "The sound could not be kept: " + err, err.empty() ? 0 : 3); return; }
+    if (!n) { fWin.notify(err.empty() ? "The armed tracks heard nothing in the last " + std::to_string(earlySeconds()) + " seconds." : "Sound could not be kept: " + err, err.empty() ? 0 : 3); return; }
     one.finish(*s, "Keep what was just played");
     fArr->edited(true);
-    fWin.notify("Kept the last " + midiwin::clockText(secs) + " on " + (n == 1 ? s->tracks[(size_t)first].name : std::to_string(n) + " tracks") + ".", 1);
+    fWin.notify("Kept last " + midiwin::clockText(secs) + " on " + (n == 1 ? s->tracks[(size_t)first].name : std::to_string(n) + " tracks") + ".", 1);
   });
 }
 

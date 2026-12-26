@@ -383,9 +383,9 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 130 && st->listening(); ++i) { st->source(-30, .0631f); st->heard(.9f, .9f, .5f, 1); R.settle(1 / 30.0); }
       check(like(val(kLead, "trim").num(), 12, .2), "Auto: what goes into the devices counts, not what comes out (" + num(val(kLead, "trim").num()) + ")");
       R.click(q, 1);
-      check(R.menu("After the devices") && !val(kLead, "trimIn").boolean() && !st->gainFront() && val(kLead, "trim").num() > 11, "its menu moves it behind the devices");
+      check(R.menu("After devices") && !val(kLead, "trimIn").boolean() && !st->gainFront() && val(kLead, "trim").num() > 11, "its menu moves it behind the devices");
       R.click(q, 1);
-      check(R.menu("Before the devices") && st->gainFront(), "and back");
+      check(R.menu("Before devices") && st->gainFront(), "and back");
       R.click(q, 0, 2);
       R.settle(.1);
       check(val(kLead, "trim").num() == 0 && st->gainFront(), "at 0 dB");
@@ -409,7 +409,7 @@ int main(int argc, char** argv) {
     R.click(R.mid(P::Pre0));
     check(T(kLead).sendPre == std::vector<std::string>{"rv"}, "P: before the fader");
     R.click(R.mid(P::Send0), 1);
-    check(R.menu("After the fader (post)") && T(kLead).sendPre.empty(), "and its menu puts it back");
+    check(R.menu("After fader (post)") && T(kLead).sendPre.empty(), "and its menu puts it back");
     R.click(R.mid(P::Send1), 1);
     check(R.menu("Remove send") && sendOf(kLead, "dl") == 0, "Remove send");
     R.click(R.mid(P::Out));
@@ -482,12 +482,12 @@ int main(int argc, char** argv) {
     check(lane, "a click on it shows the lane");
     S->undo(); A->edited(true); A->onAutoChanged(); R.settle(.3);
     R.click(R.mid(P::Pan), 1);
-    check(R.menu("Copy the value") && host.clip == "C", "a value is copied");
+    check(R.menu("Copy value") && host.clip == "C", "a value is copied");
     host.clip = "R 35";
     R.click(R.mid(P::Pan), 1);
     check(R.menu("Paste a value") && like(T(kLead).pan, .35), "and pasted (" + num(T(kLead).pan) + ")");
     R.click(R.mid(P::Pan), 1);
-    check(R.menu("Back to the default") && T(kLead).pan == 0, "and put back");
+    check(R.menu("Back to default") && T(kLead).pan == 0, "and put back");
   }
 
   // ---- the Master, the Blind test

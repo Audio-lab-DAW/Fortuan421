@@ -28,7 +28,7 @@ bool isOn(const Value& v) { return !(v.get("on").isBool() && !v.get("on").boolea
 
 class SerpentSheet : public TrackSheet {
  public:
-  SerpentSheet(AppCore& app, const std::string& track, std::string fx) : TrackSheet(app, "Inside the Serpent", 720, track), fFx(std::move(fx)) {
+  SerpentSheet(AppCore& app, const std::string& track, std::string fx) : TrackSheet(app, "Inside Serpent", 720, track), fFx(std::move(fx)) {
     body->gap(8);
     fHost.changed = [this](const dev::DeviceState& s, const std::string& key) { changed(s, key); };
     fHost.remove = [this](const std::string& id) {

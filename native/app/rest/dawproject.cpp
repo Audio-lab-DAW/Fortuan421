@@ -400,7 +400,7 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
   size_t launch = 0;
   for (auto& [tid, row] : s.ses.slots) launch += row.size();
   if (missing) left->push_back(count((size_t)missing, "audio clip has", "audio clips have") + " no audio file");
-  if (!instruments.empty()) left->push_back("The sound of the instruments (" + some(instruments) + "): the notes are there, pick an instrument in the other app");
+  if (!instruments.empty()) left->push_back("Sound of instruments (" + some(instruments) + "): the notes are there, pick an instrument in the other app");
   if (!devices.empty()) left->push_back("Effects: " + some(devices));
   if (autoOther) left->push_back("Automation of " + count(autoOther, "instrument or effect knob", "instrument and effect knobs"));
   if (autoOff) left->push_back(count(autoOff, "automation lane that is", "automation lanes that are") + " switched off");

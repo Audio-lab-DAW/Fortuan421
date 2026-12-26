@@ -275,7 +275,7 @@ bool Song::moveOnLivePage(const std::string& id, const std::string& to, double s
     const Value c = takeOff(rows, id);
     if ((found = c.isObj())) putOn(rows, to, with(c, "start", Value::num(std::max(0.0, start))));
   });
-  if (found) commitRoot(R, "Move on the Live page");
+  if (found) commitRoot(R, "Move on Live page");
   return found;
 }
 bool Song::copyOntoLivePage(const Value& clip, const std::string& to, double start) {

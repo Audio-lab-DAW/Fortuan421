@@ -360,13 +360,13 @@ void skillsTest(const std::string& dir, const std::string& out) {
   for (auto& t : s->tracks) all1 += clipNotes(t.name);
   check(all1 > all0 + 60, "techno drums: " + std::to_string(all1 - all0) + " notes");
   ask("Chords in A minor for 8 bars");
-  ask("Melody over the chords");
+  ask("Melody over chords");
   check(!overlaps(root()), "drums, chords and a melody one after the other: nothing is written over");
   const std::string one = text(root());
   ask("Another one");
   check(text(root()) != one, "another one: a new melody (" + a.messages().back().text.substr(0, 90) + ")");
   reset();
-  ask("Lock the bass to the kick");
+  ask("Lock bass to kick");
   check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");
   reset();
   const double end0 = s->endBeat;

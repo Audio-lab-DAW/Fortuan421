@@ -54,7 +54,7 @@ BrowseLook BrowseLook::in(unsigned views) const {
 ViewSwitch::ViewSwitch(unsigned views, bool pane) : fViews(views), fHasPane(pane) {
   row().alignItems(1).gap(6).shrink(0);
   fSize = add<Slider>(76);
-  fSize->tip = "How large the pictures are";
+  fSize->tip = "How large pictures are";
   fSize->defaultValue = (100 - BrowseLook::kMin) / (BrowseLook::kMax - BrowseLook::kMin);
   auto px = [](float v) { return std::round((BrowseLook::kMin + v * (BrowseLook::kMax - BrowseLook::kMin)) / 8) * 8; };
   fSize->onChange = [this, px](float v) { if (const float z = px(v); z != fNow) { fNow = z; if (onSize) onSize(z, !fSize->dragging()); } };

@@ -63,7 +63,7 @@ class MapCorner : public WebButton {
   MapCorner(const Icon* icon, std::function<void()> click);
   void setClear(bool on) { if (on != fClear) { fClear = on; invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override;
-  std::string describe() const override { return "Spectrum in the Map"; }
+  std::string describe() const override { return "Spectrum in Map"; }
 
  private:
   bool fClear = false;

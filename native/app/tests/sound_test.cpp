@@ -191,7 +191,7 @@ void bluetoothChecks(Rig& r, const std::string& out) {
   check(r.host.keys && r.host.asked == 1, "Volume keys on: the computer asks for its permission");
   // without the permission the keys move the speaker: one note offers it
   r.ask("{\"cmd\":\"null\",\"change\":\"volume\",\"value\":0.5,\"id\":1}");
-  check(r.until(3, [&] { return r.named("Don't use the keys") != nullptr; }), "Without the permission: a note offers it");
+  check(r.until(3, [&] { return r.named("Don't use keys") != nullptr; }), "Without the permission: a note offers it");
   r.shot(out + "/volume-keys-note.png");
   r.click(r.named("Allow"));
   check(r.host.asked == 2, "Its button asks the computer");
@@ -276,7 +276,7 @@ int main(int argc, char** argv) {
 
   // the measured delay
   r.page();
-  check(r.click(r.rowButton("Measure the delay")) && r.app->sound()->measuring(), "Measure the delay: it starts");
+  check(r.click(r.rowButton("Measure delay")) && r.app->sound()->measuring(), "Measure the delay: it starts");
   const bool ended = r.until(8, [&] { return !r.app->sound()->measuring(); });
   check(ended, "Measure the delay: it ends. " + live["audio.measure"].hint());
   r.run(0.8);
@@ -302,7 +302,7 @@ int main(int argc, char** argv) {
   r.run(0.5);
   const int loads = A->stats.loads;
   r.app->frame().cmds.run("audio.restartEngine");
-  check(r.until(10, [&] { return A->stats.loads > loads && A->playing() && A->beatNow() > 1.2; }), "Restart the audio engine: the song plays on");
+  check(r.until(10, [&] { return A->stats.loads > loads && A->playing() && A->beatNow() > 1.2; }), "Restart audio engine: the song plays on");
   s = r.ask("{\"cmd\":\"running\"}");
   check(s.find("open") && s.find("open")->boolean() && s.getNum("rate") == s.getNum("songRate"), "Restart the audio engine: the output is open, the song has its rate");
 
@@ -368,7 +368,7 @@ int main(int argc, char** argv) {
   P.set("audio.setup", Json("listen"));
   r.run(0.5);
   r.page();
-  View* testIn = r.rowButton("Test the input");
+  View* testIn = r.rowButton("Test input");
   check(r.click(testIn), "Test the input, on a card nothing plays through");
   r.run(1);
   check(live["audio.testInput"].hint().find("silence") != std::string::npos, "It shows silence");
@@ -376,9 +376,9 @@ int main(int argc, char** argv) {
   P.set("audio.input", Json("al-null-1"));  // another input: the test starts again there
   check(live["audio.testInput"].button() == "Test", "Another input ends the test");
   r.run(0.3);
-  testIn = r.rowButton("Test the input");
+  testIn = r.rowButton("Test input");
   r.app->sound()->toneOn(true);  // the pretend card's output is its input
-  check(r.click(testIn), "Test the input");
+  check(r.click(testIn), "Test input");
   r.run(2);
   const std::string lv = live["audio.testInput"].hint();
   check(lv.find("▮") != std::string::npos && lv.find("dB") != std::string::npos, "It shows the level: " + lv);
@@ -438,7 +438,7 @@ int main(int argc, char** argv) {
   r.run(0.3);
   P.set("audio.output", Json("al-null-1"));
   const std::string call = "Headset in call mode: music loses its highs";
-  check(r.until(3, [&] { return r.named(call) != nullptr; }) && r.named("Use AudioLab null output 2"), "Check the output device: 16 kHz is said, with a better output");
+  check(r.until(3, [&] { return r.named(call) != nullptr; }) && r.named("Use AudioLab null output 2"), "Check output device: 16 kHz is said, with a better output");
   if (View* l = r.named(call)) {
     const SkRect n = l->parent()->winRect();
     check(n.height() <= 40 && n.right() > 1260 && n.bottom() > 880, "It is one low line in the corner (" + std::to_string((int)n.width()) + " x " + std::to_string((int)n.height()) + ")");
@@ -510,7 +510,7 @@ int main(int argc, char** argv) {
   check(rate() == 48000 && songRate() == 48000, "Keep the rate: another program's 96 kHz is set back to 48");
   r.ask(to96);
   r.run(1.5);
-  check(r.until(5, [&] { return rate() == 96000 && songRate() == 96000; }), "Keep the rate: a program that insists is followed");
+  check(r.until(5, [&] { return rate() == 96000 && songRate() == 96000; }), "Keep rate: a program that insists is followed");
   P.set("audio.sampleRate", Json("44100"));
   check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }), "Sample rate: a new choice counts again");
   P.set("audio.keepRate", Json(false));
@@ -519,7 +519,7 @@ int main(int argc, char** argv) {
   r.run(1.5);
   check(rate() == 96000 && songRate() == 96000, "Keep the rate, off: the song follows the other program");
   P.set("audio.keepRate", Json(true));
-  check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }), "Keep the rate, on again: the chosen rate is back");
+  check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }), "Keep rate, on again: the chosen rate is back");
   // the card's own volume
   auto volume = [&] { const Json j = r.ask("{\"cmd\":\"devices\"}"); return j.find("devices")->a[0].getNum("volume"); };
   const double v0 = volume();
@@ -628,7 +628,7 @@ int main(int argc, char** argv) {
     const int asleep = r.frames;
     r.run(2);
     check(r.frames - asleep <= still + 20, "nothing left to do: no frames for it (" + std::to_string(r.frames - asleep) + ", switched off " + std::to_string(still) + ")");
-    r.rowButton("Freeze heavy tracks in the background");
+    r.rowButton("Freeze heavy tracks in background");
     r.shot(out + "/freeze-setting.png");
     r.app->ui().closeLayer(r.app->ui().layers().back());
     A->play(0); r.run(0.7);
@@ -778,7 +778,7 @@ int main(int argc, char** argv) {
     const std::string id = S.tracks[t].id;
     const int usual = buffer();
     A->arm(id, true);
-    check(usual == 512 && r.until(3, [&] { return buffer() == 128; }), "The track is armed: the sound card takes 128 samples");
+    check(usual == 512 && r.until(3, [&] { return buffer() == 128; }), "Track is armed: the sound card takes 128 samples");
     A->arm(id, false);
     check(r.until(4, [&] { return buffer() == 512; }), "No longer armed: its usual 512");
     P.set("audio.lowMonitor", Json(false));

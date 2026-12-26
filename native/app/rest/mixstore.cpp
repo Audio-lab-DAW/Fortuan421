@@ -115,7 +115,7 @@ std::string MixStore::status() const {
     return "Measuring" + (pct > 0 && pct < 100 ? " " + std::to_string(pct) + " %" : std::string()) + "…";
   }
   if (fWant) return A->playing() ? "Measures when you stop" : "Measuring…";
-  if (fFailed) return "The engine could not measure this song";
+  if (fFailed) return "Engine could not measure this song";
   if (fLatest && !fresh()) return "Changed since it was measured";
   return "";
 }

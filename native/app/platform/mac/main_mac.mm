@@ -548,7 +548,7 @@ class MacWindow : public fn::Host {
   void keepAwake(bool on) override {
     if (on == (awake != nil)) return;
     if (on) awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical | NSActivityIdleDisplaySleepDisabled
-                                                                reason:@"The song plays or records"];
+                                                                reason:@"Song plays or records"];
     else { [NSProcessInfo.processInfo endActivity:awake]; awake = nil; }
   }
   VolumeKeys keys;

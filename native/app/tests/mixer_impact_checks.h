@@ -107,11 +107,11 @@ inline void mixerImpactChecks(MixRig& R) {
   ui::View* menu = arrow();
   check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest tracks") && find(menu, S->tracks[(size_t)a].name), "the arrow beside CPU opens a menu with the load and the heaviest tracks");
   bool every = menu != nullptr;
-  for (const char* n : {"Performance impact in the Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
+  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
     if (!find(menu, n)) { every = false; std::printf("     missing: %s\n", n); }
   check(every, "and every setting that matters for it");
   pic("impact-cpu-menu", nullptr);
-  if (ui::View* m = find(menu, "Performance impact in the Mixer")) { const SkRect r = m->winRect(); R.click(r.centerX(), r.centerY(), 1, 0); }
+  if (ui::View* m = find(menu, "Performance impact in Mixer")) { const SkRect r = m->winRect(); R.click(r.centerX(), r.centerY(), 1, 0); }
   R.settle(0.3);
   check(M->opts.impact && app.frame().prefs.flag("mixer.impact"), "its switch turns the performance impact on, and Settings knows");
   closeAll();
@@ -193,7 +193,7 @@ inline void mixerImpactChecks(MixRig& R) {
   if (!folded) { M->foldLater(grp); R.settle(1); }
   check(S->tracks[(size_t)grp].fold && std::fabs(M->impactPct(grp) - sum) < 0.5, "a folded group stands for everything in it");
   menu = open(st(grp));
-  check(menu && find(menu, "The group itself"), "and its list names its channels");
+  check(menu && find(menu, "Group itself"), "and its list names its channels");
   closeAll();
   if (!folded) { M->foldLater(S->trackIndex(gid)); R.settle(1); }
   M->opts.meters = true;

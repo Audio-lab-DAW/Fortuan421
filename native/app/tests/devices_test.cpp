@@ -2775,7 +2775,7 @@ int main(int argc, char** argv) {
     std::function<void(View*)> walk = [&](View* v) {
       for (auto& k : v->children()) {
         std::string d = k->describe();
-        if (d == "On / off" || d.rfind("Map: ", 0) == 0 || d == "Show / hide the visual part" || d == "Show / hide the parameters" || d == "Remove this device")
+        if (d == "On / off" || d.rfind("Map: ", 0) == 0 || d == "Show / hide visual part" || d == "Show / hide parameters" || d == "Remove this device")
           ib[d.rfind("Map: ", 0) == 0 ? "Map" : d] = static_cast<IconButton*>(k.get());
         walk(k.get());
       }
@@ -2783,7 +2783,7 @@ int main(int argc, char** argv) {
     walk(p->children()[1].get());  // the body first; the rail's own twin button shows only while folded
     { auto body = ib; walk(p->children()[0].get()); for (auto& [k, v] : body) ib[k] = v; }
     std::vector<IconButton*> icons;
-    for (const char* n : {"On / off", "Map", "Show / hide the visual part", "Remove this device", "Show / hide the parameters"})
+    for (const char* n : {"On / off", "Map", "Show / hide visual part", "Remove this device", "Show / hide parameters"})
       if (ib.count(n)) icons.push_back(ib[n]);
     check(icons.size() == 5, "comp: rail has power and remove, the twin button has show/hide visual and parameters; Map on the card");
     if (icons.size() == 5) {
@@ -3522,7 +3522,7 @@ int main(int argc, char** argv) {
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
     check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Fold;Fold all;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
-    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on the pads;Dice\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on pads;Dice\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
     rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;
@@ -3571,7 +3571,7 @@ int main(int argc, char** argv) {
       r.png(out + "/dice-locked.png");
       r.win.closeLayersAbove(nullptr);
       r.settle();
-      auto slide = [&](const std::string& starts) { for (auto& m : dock->areaMenu()) if (m.label == "Slide on the pads") for (auto& k : m.kids) if (k.run && k.label.rfind(starts, 0) == 0) { auto f = k.run; f(); break; } r.settle(); };
+      auto slide = [&](const std::string& starts) { for (auto& m : dock->areaMenu()) if (m.label == "Slide on pads") for (auto& k : m.kids) if (k.run && k.label.rfind(starts, 0) == 0) { auto f = k.run; f(); break; } r.settle(); };
       slide("Resonance");
       check(tracks.at(0).get("slide").get("k").str() == "res", "pad slide: another dial is chosen in the menu");
       slide("Nothing");

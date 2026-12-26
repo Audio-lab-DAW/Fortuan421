@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
   int ti, ci;
   S->findClip(midi, ti, ci);
   const double ms = S->tracks[ti].clips[ci].start, ml = S->tracks[ti].clips[ci].len;
-  check(S->loopOn && std::fabs(S->loopA - ms) < 1e-9 && std::fabs(S->loopB - (ms + ml)) < 1e-9, "Loop the selected clips");
+  check(S->loopOn && std::fabs(S->loopA - ms) < 1e-9 && std::fabs(S->loopB - (ms + ml)) < 1e-9, "Loop selected clips");
   // a later clip on any track, to watch it move
   std::string later;
   double laterStart = 0;
@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
   S = A->song();
   bool shifted = true;
   for (auto& t : S->tracks) for (auto& c : t.clips) if (c.id == later) shifted = std::fabs(c.start - (laterStart + 4)) < 1e-6 || laterStart < 8;
-  check(shifted && clipCount(*S) >= n1, "Insert an empty bar at the playhead");
+  check(shifted && clipCount(*S) >= n1, "Insert an empty bar at playhead");
   S->undo();
   A->edited(true);
 
@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
   R.run("clip.mute");
   S = A->song();
   S->findClip(midi, ti, ci);
-  check(S->tracks[ti].clips[ci].mute != mu, "Mute the selected clip");
+  check(S->tracks[ti].clips[ci].mute != mu, "Mute selected clip");
   R.run("clip.mute");
   {
     auto ns = S->clipNotes(midi);
@@ -271,7 +271,7 @@ int main(int argc, char** argv) {
   const size_t fx0 = S->tracks[A->selTrack].fx.size();
   R.run("fx.prism.add");
   S = A->song();
-  check(S->tracks[A->selTrack].fx.size() == fx0 + 1 && S->tracks[A->selTrack].fx.back().type == "prism", "Add Prism to the selected track");
+  check(S->tracks[A->selTrack].fx.size() == fx0 + 1 && S->tracks[A->selTrack].fx.back().type == "prism", "Add Prism to selected track");
   R.run("fx.fila.add");
   S = A->song();
   {
@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
   R.run("inst.cortex.add");  // the analysis stage's command, now with the devices bridge
   check(A->song()->tracks.size() == nt + 3, "Add a Cortex track (the older command now adds the track)");
   R.run("track.solo");
-  check(A->song()->tracks[A->selTrack].solo, "Solo the selected track");
+  check(A->song()->tracks[A->selTrack].solo, "Solo selected track");
   R.run("track.solo");
 
   // launcher

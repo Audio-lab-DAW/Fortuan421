@@ -150,7 +150,7 @@ bool needDevices(Runner& R, int track, Place& p) {
   if (!D || track < 0) return false;
   if (!shown(D) || D->folded()) {
     p = headPlace(R, track, 3);
-    p.first = "First open Devices: the button on the " + R.S()->tracks[(size_t)track].name + " track";
+    p.first = "First open Devices: button on the " + R.S()->tracks[(size_t)track].name + " track";
     Runner* r = &R;
     p.go = [r, track] {
       r->A()->selectTrack(track);
@@ -257,7 +257,7 @@ Place notesPlace(Runner& R, int track, const std::string& clip, const Notes& wan
   ui::PianoRoll* P = R.A()->pianoRoll();
   if (!P->isOpen() || !P->edits(clip)) {
     Place p = clipPlace(R, track, clip);
-    p.first = "First open the clip: double-click it";
+    p.first = "First open clip: double-click it";
     Runner* r = &R;
     p.go = [r, clip] { r->A()->openPianoRoll(clip); };
     return p;

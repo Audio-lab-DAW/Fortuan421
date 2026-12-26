@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
   if (!file.empty()) {  // any song: what the skills say about it, and how long they take
     check(r.app->openSong(file), "opens " + file);
     r.settle();
-    for (const char* q : {"Check my mix", "Check my mix in mono", "Check the kick and bass phase", "Stereo width check", "Fix-it list for my mix", "Energy map of my song", "Make room with EQ", "Balance the mix", "Master it", "Export check"}) {
+    for (const char* q : {"Check my mix", "Check my mix in mono", "Check the kick and bass phase", "Stereo width check", "Fix-it list for my mix", "Energy map of my song", "Make room with EQ", "Balance mix", "Master it", "Export check"}) {
       if (!only.empty() && only != q) continue;
       const std::string was = r.text(), said = r.ask(q);
       check(!a.waiting() && said.size() > 40, q);
@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
   double pk = hear(r.hearSong({}, false)).peak;
   check(std::fabs(pk + 6) < .6, "the mix peaks near -6 dBFS now: " + fmtDb(pk));
   back("gain staging");
-  s = r.ask("Balance the mix");
+  s = r.ask("Balance mix");
   pk = hear(r.hearSong({}, false)).peak;
   check(has(s, "around Vocal") && std::fabs(pk + 6) < 1, "a balance around the voice, peak " + fmtDb(pk));
   back("balance");
@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
   back("EQ");
 
   // ---- mastering, to three targets
-  for (auto [q, to] : {std::pair<const char*, double>{"Master it for streaming", -14}, {"Master it for the club", -8}}) {
+  for (auto [q, to] : {std::pair<const char*, double>{"Master it for streaming", -14}, {"Master it for club", -8}}) {
     s = r.ask(q);
     files::Pcm p;
     Audio x = r.hearSong({}, true);
@@ -230,7 +230,7 @@ int main(int argc, char** argv) {
     check(std::fabs(L.integrated - to) < 1 && L.truePeak < (to == -14 ? -.9 : -.2), std::string(q) + ": " + fmtNum(L.integrated) + " LUFS, true peak " + fmtDb(L.truePeak));
     if (to == -14) {
       const double dry = hear(r.hearSong({}, false)).lufs;
-      s = r.ask("Level match the master");
+      s = r.ask("Level match master");
       const double m = hear(r.hearSong({}, true)).lufs;
       check(std::fabs(m - dry) < 1.2, "level-matched: " + fmtNum(m) + " against " + fmtNum(dry) + " LUFS");
       r.ask("Master at full loudness");

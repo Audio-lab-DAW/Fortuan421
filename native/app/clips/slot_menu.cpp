@@ -66,7 +66,7 @@ std::vector<MenuItem> slotRules(ClipsHost* H, const std::string& tid, const std:
   const int n = c->loops;
   const double chance = c->chance;
   auto follow = [=](const std::string& a, const std::string& b, double p, int times) { if (H->hSong()->setSlotFollow(tid, sid, a, b, p, times)) changed(); };
-  static const std::pair<const char*, const char*> kThen[] = {{"", "Keeps looping"}, {"next", "The next loop of this track"}, {"prev", "The previous loop of this track"},
+  static const std::pair<const char*, const char*> kThen[] = {{"", "Keeps looping"}, {"next", "Next loop of this track"}, {"prev", "Previous loop of this track"},
                                                               {"rand", "Any loop of this track"}, {"other", "Another loop of this track"}, {"again", "Starts again"}, {"stop", "Stops"}};
   MenuItem after;
   after.label = "After it has played";
@@ -87,7 +87,7 @@ std::vector<MenuItem> slotRules(ClipsHost* H, const std::string& tid, const std:
     other.kids.push_back(pick(name, orThen == id, [=, b = std::string(id)] { follow(then, b, chance >= 100 && !b.empty() ? 50 : chance, n); }));
   other.kids.push_back({"-"});
   for (int p : {25, 50, 75, 100})
-    other.kids.push_back(pick("The first one in " + std::to_string(p) + " %", chance == p, [=] { follow(then, orThen, p, n); }));
+    other.kids.push_back(pick("First one in " + std::to_string(p) + " %", chance == p, [=] { follow(then, orThen, p, n); }));
   out.push_back(other);
 
   MenuItem len;
@@ -106,7 +106,7 @@ void slotToLive(ClipsHost* H, const std::string& track, const std::string& scene
   const int n = S->slotsToLive(track, scene);
   const std::string page = "Live, page " + S->livePages[S->liveCur].title();
   if (n) H->hEdited(false);
-  H->hNotify(!n ? "There is no room left on " + page + " for this. Make the page longer first." : track.empty() ? "Copied the scene to " + page : "Copied to " + page, 0);
+  H->hNotify(!n ? "There is no room left on " + page + " for this. Make the page longer first." : track.empty() ? "Copied scene to " + page : "Copied to " + page, 0);
 }
 
 }  // namespace fn::ui

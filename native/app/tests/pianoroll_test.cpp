@@ -2634,7 +2634,7 @@ int main(int argc, char** argv) {
       shot("arrangement-chord-row");
       std::vector<ui::MenuItem> items;
       R->trackMenuMore(pad, items);
-      check(runItem(items, "Follow the chord lane", "Chords"), "track menu: Follow the chord lane > Chords");
+      check(runItem(items, "Follow chord lane", "Chords"), "track menu: Follow the chord lane > Chords");
       settle(0.1);
       std::string fid = std::string(S->trackValue(pad).get("chf").get("cid").str());
       check(!fid.empty() && S->clipNotes(fid).size() == 12 && S->clipValue(fid).get("clnG").boolean(), "the follow track gets a clip with the lane's chords (12 notes)");
@@ -2654,10 +2654,10 @@ int main(int argc, char** argv) {
       check(S->trackValue(pad).get("chf").get("p").boolean() && S->clipNotes(fid).size() == 11, "a hand-edited follow clip pauses following");
       items.clear();
       R->trackMenuMore(pad, items);
-      check(runItem(items, "Follow the chord lane", "Rebuild") && S->clipNotes(fid).size() == 12, "Rebuild writes it again");
+      check(runItem(items, "Follow chord lane", "Rebuild") && S->clipNotes(fid).size() == 12, "Rebuild writes it again");
       items.clear();
       R->trackMenuMore(pad, items);
-      check(runItem(items, "Follow the chord lane", "Off") && !S->trackValue(pad).get("chf").isObj(), "Follow off");
+      check(runItem(items, "Follow chord lane", "Off") && !S->trackValue(pad).get("chf").isObj(), "Follow off");
       // right-click on the chord row opens the chord menu
       size_t layers = app.ui().layers().size();
       SkRect rw = row->winRect();
@@ -2820,7 +2820,7 @@ int main(int argc, char** argv) {
         });
         std::vector<ui::MenuItem> cm;
         R->clipMenuMore(ac.id, cm);
-        check(runItem(cm, "Cut the loop recording into takes"), "clip menu: Cut the loop recording into takes");
+        check(runItem(cm, "Cut loop recording into takes"), "clip menu: Cut the loop recording into takes");
         pr::Takes T = pr::takesFrom(S->trackValue(ati).get("tk"));
         int comp = 0;
         for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) ++comp;
@@ -2834,7 +2834,7 @@ int main(int argc, char** argv) {
         check(T.comp.size() == 1 && T.comp[0].k == T.P[1].k && off, "the comp clip now plays take 2's audio");
         tm.clear();
         R->trackMenuMore(ati, tm);
-        check(runItem(tm, "Takes", "Keep the comp") && !S->trackValue(ati).get("tk").isObj(), "Keep the comp, drop the takes");
+        check(runItem(tm, "Takes", "Keep comp") && !S->trackValue(ati).get("tk").isObj(), "Keep comp, drop takes");
         settle(0.2);
       }
     }

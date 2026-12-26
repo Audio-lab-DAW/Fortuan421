@@ -176,7 +176,7 @@ void Updater::tryFeed(size_t i) {
     Json j = ok ? Json::parse(body, &parsed) : Json();
     if (!ok || !parsed) { tryFeed(i + 1); return; }  // the next of the repo's names
     fMan = Manifest::parse(j, fPlat);
-    if (!fMan.valid || !fromOrigin(fMan.url)) { fError = "The new version is still being published"; set(UpToDate); return; }
+    if (!fMan.valid || !fromOrigin(fMan.url)) { fError = "New version is still being published"; set(UpToDate); return; }
     fTop = fMan;
     lastCheck = (double)std::time(nullptr);
     if (onChecked) onChecked();
@@ -260,7 +260,7 @@ void Updater::start() {
                  if (onChange) onChange();
                },
                [this](bool ok, std::string err) {
-                 if (!ok) { fail("The download did not finish" + (err.empty() ? "." : ": " + err)); return; }
+                 if (!ok) { fail("Download did not finish" + (err.empty() ? "." : ": " + err)); return; }
                  set(Preparing);
                  verify();
                });
@@ -274,7 +274,7 @@ void Updater::verify() {
     std::string hex, why, payload;
     if ((double)std::filesystem::file_size(p, ec) != man.size || ec) why = "The downloaded file has the wrong size, so it was not used.";
     else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file did not pass the check, so it was not used.";
-    else if (prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "The update could not be unpacked.";
+    else if (prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "Update could not be unpacked.";
     if (!why.empty() || prepare) std::filesystem::remove(p, ec);  // refused, or unpacked: the zip is not needed any more
     return [this, why, payload] {
       if (!why.empty()) { fail(why); return; }
@@ -574,7 +574,7 @@ class UpdateView : public Box {
         if (fU.whyNot().empty()) fU.download();
         else {
           window()->host().setClipboardText(kDownloadPage);
-          window()->notify("Address of the download page copied", 1);
+          window()->notify("Address of download page copied", 1);
         }
         break;
       case Updater::Ready: fU.installNow(); break;
@@ -669,7 +669,7 @@ class UpdateView : public Box {
     if (fU.appSize() > 0) s = "Fortuan is " + megabytes(fU.appSize()) + " on this computer";
     const auto st = fU.state();
     if ((st == Updater::Available || st == Updater::Downloading) && fU.manifest().size > 5e5)
-      s += (s.empty() ? "The download is " : ", the download ") + megabytes(fU.manifest().size);
+      s += (s.empty() ? "Download is " : ", the download ") + megabytes(fU.manifest().size);
     if (s != fSizes->text()) { fSizes->setText(s); relayout(); }
     fSizes->setHidden(s.empty());
   }
@@ -690,21 +690,21 @@ class UpdateView : public Box {
       case Updater::Checking: t = "Looking for a new version…"; g = "Checking"; l = "Close"; break;
       case Updater::UpToDate:
         t = "Fortuan is up to date";
-        b = fU.error().empty() ? "You have the newest version." : fU.error();
+        b = fU.error().empty() ? "You have newest version." : fU.error();
         g = "Check again"; l = "Close";
         break;
       case Updater::Available: {
         t = "New update available";
         b = "Fortuan " + fU.manifest().version + " is out.";
         const std::string why = fU.whyNot();
-        if (!why.empty()) { b = why; g = "Copy the download address"; }
+        if (!why.empty()) { b = why; g = "Copy download address"; }
         break;
       }
       case Updater::Downloading:
         t = "Downloading " + fU.manifest().version + "… " + std::to_string((int)(fU.progress() * 100)) + " %";
         b = "You can keep working."; g = "Downloading"; l = "Hide";
         break;
-      case Updater::Preparing: t = "Checking the download…"; b = "You can keep working."; g = "Checking"; l = "Hide"; break;
+      case Updater::Preparing: t = "Checking download…"; b = "You can keep working."; g = "Checking"; l = "Hide"; break;
       case Updater::Ready:
         t = (back ? "Ready to go back to " : "Ready to install ") + fU.manifest().version;
         b = !fU.error().empty() ? fU.error()
@@ -713,7 +713,7 @@ class UpdateView : public Box {
         g = back ? "Restart and go back" : "Restart and update";
         if (back) l = "Cancel";
         break;
-      case Updater::Failed: t = back ? "Going back did not work" : "The update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
+      case Updater::Failed: t = back ? "Going back did not work" : "Update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
     }
     fillPoints(!back && (st == Updater::Available || st == Updater::Downloading || st == Updater::Preparing || st == Updater::Ready));
     fTitle->setText(t);

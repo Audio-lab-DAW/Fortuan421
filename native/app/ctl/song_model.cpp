@@ -529,7 +529,7 @@ std::string SongModel::livePart(int part, bool copy) {
   if (!s || part < 0) return "";
   const std::vector<int> o = s->partOrder();
   if (part < (int)o.size()) { fArr.playPart(o[(size_t)part]); return ""; }
-  if (copy && !(fArr.livePlay().on() && s->partById(fArr.livePlay().part()) >= 0)) return "Play the part to copy first";
+  if (copy && !(fArr.livePlay().on() && s->partById(fArr.livePlay().part()) >= 0)) return "Play part to copy first";
   run(copy ? "live.copy" : "live.new.8");
   const std::vector<int> now = s->partOrder();
   if (now.size() <= o.size()) return "";

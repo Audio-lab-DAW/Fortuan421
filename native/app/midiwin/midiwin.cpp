@@ -212,7 +212,7 @@ std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const 
   int t = sink->targetFor(C.track.empty() ? playedOn : C.track);
   if (t < 0) return "Add an instrument track first.";
   double start = C.timed ? C.at : barsOf(sink).barAt(sink->playhead());
-  if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
+  if (sink->place(t, start, C).empty()) return "Captured notes could not be placed.";
   ring.markUsed(C.from);
   changed();
   int n = (int)C.notes.size();
@@ -227,7 +227,7 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
   int t = track >= 0 && track < sink->trackCount() && sink->canHoldNotes(track) ? track : sink->targetFor(C.track.empty() ? playedOn : C.track);
   if (t < 0) return "Add an instrument track first.";
   double start = std::max(0.0, beat);
-  if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
+  if (sink->place(t, start, C).empty()) return "Captured notes could not be placed.";
   ring.markUsed(C.from);
   changed();
   int n = (int)C.notes.size();
@@ -421,20 +421,20 @@ void registerCommands(frame::Registry& r, ui::Window& w, Hub& h) {
   auto mid = [win] { return SkPoint{std::max(20.f, win->size().width() / 2 - 300), 70}; };
   r.add({"transport.capture", "Capture what you just played", "Transport", "capture midi retro phrase take record",
          Key::C, kPrimary | kShift, [win, hp] { win->notify(hp->captureNow(), 1); }, nullptr, nullptr});
-  r.add({"capture.window", "Open the capture panel", "Transport", "capture window lanes timeline keep", Key::Unknown, 0,
+  r.add({"capture.window", "Open capture panel", "Transport", "capture window lanes timeline keep", Key::Unknown, 0,
          [win, hp] { openCapture(*win, *hp); }, nullptr, nullptr});
   r.add({"capture.history", "Capture history", "Transport", "capture takes history", Key::Unknown, 0,
          [win, hp] { openCaptureHistory(*win, *hp); }, nullptr, nullptr});
   r.add({"capture.menu", "Capture settings", "Transport", "capture quantize phrase silence look back place", Key::Unknown, 0,
          [win, hp, mid] { captureMenu(*win, *hp, mid()); }, nullptr, nullptr});
-  r.add({"capture.forget", "Forget the notes played so far", "Transport", "capture clear", Key::Unknown, 0,
+  r.add({"capture.forget", "Forget notes played so far", "Transport", "capture clear", Key::Unknown, 0,
          [win, hp] { hp->ring.forget(); hp->changed(); win->notify("Captured notes cleared.", 0); },
          [hp] { return !hp->ring.notes().empty(); }, nullptr});
   r.add({"view.chordMemory", "Chord Match (chords on top, matching notes below, on the Push pads)", "View",
          "chord memory match pads push progression", Key::Unknown, 0, [win, hp] { openChordMatch(*win, *hp); }, nullptr, nullptr});
   r.add({"browser.chords", "Chord Match presets", "View", "chord sets presets library styles moods progressions", Key::Unknown, 0,
          [win, hp, mid] { openChordPicker(*win, *hp, mid()); }, nullptr, nullptr});
-  r.add({"chordMatch.hints", "Hint the next chords", "View", "chord match next hints", Key::Unknown, 0,
+  r.add({"chordMatch.hints", "Hint next chords", "View", "chord match next hints", Key::Unknown, 0,
          [hp] { hp->cm.hintsOn = !hp->cm.hintsOn; hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); }, nullptr,
          [hp] { return hp->cm.hintsOn; }});
 }

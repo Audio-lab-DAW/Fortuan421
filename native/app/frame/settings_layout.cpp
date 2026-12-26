@@ -251,11 +251,11 @@ class LayoutMini : public View {
     const Hit h = hit(p);
     const std::string n = blockName(h.key);
     switch (h.what) {
-      case Top: return "The top bar stays at the top";
+      case Top: return "Top bar stays at top";
       case Block: return h.key == "map" ? "Drag: move the Map above or under the tracks, or to their left or right end" : "Drag: move the " + n + " up or down";
       case Up: return canStep(h.key, -1) ? "Move the " + n + " one place up" : "The " + n + " is at the top already";
       case Down: return canStep(h.key, 1) ? "Move the " + n + " one place down" : "The " + n + " is at the bottom already";
-      case Eye: return fP.flag("layout.map") ? "Hide the Map" : "Show the Map";
+      case Eye: return fP.flag("layout.map") ? "Hide Map" : "Show Map";
       case Head: return "Click or drag: track headers on the other side";
       default: return "Drag a block by its handle, or use its arrows";
     }
@@ -505,7 +505,7 @@ class LayoutLegend : public View {
     const SkColor teal = tabColor("layout", t), col = t.lab;
     SkFont f = x.text.ui();
     f.setSize(10.5f);
-    static const char* const say[4] = {"Drag a block to move it", "One place up or down", "Headers left or right", "Show or hide the Map"};
+    static const char* const say[4] = {"Drag a block to move it", "One place up or down", "Headers left or right", "Show or hide Map"};
     float all = 0;
     for (const char* s : say) all += 22 + utf8::width(f, s);
     const float gap = std::clamp((bounds().width() - all - 4) / 3, 6.f, 22.f), k = std::min(1.f, (bounds().width() - 4 - 3 * gap) / all);

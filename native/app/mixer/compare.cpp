@@ -386,8 +386,8 @@ class CompareBar : public View {
   static constexpr int kLevels = 3;  // the texts get shorter in this many steps
   const char* words(int p, int level) const {
     const bool cur = fP->mixAB();
-    const char* const longs[kParts] = {"", "", "", "", cur ? "Copy B to A" : "Copy A to B", "Match loudness", "Blind test", "Switch on the bar", "Keep as a version\xE2\x80\xA6"};
-    const char* const shorts[kParts] = {"", "", "", "", "Copy", "Match", "Blind", "On the bar", "Keep\xE2\x80\xA6"};
+    const char* const longs[kParts] = {"", "", "", "", cur ? "Copy B to A" : "Copy A to B", "Match loudness", "Blind test", "Switch on bar", "Keep as a version\xE2\x80\xA6"};
+    const char* const shorts[kParts] = {"", "", "", "", "Copy", "Match", "Blind", "On bar", "Keep\xE2\x80\xA6"};
     return level < 2 ? longs[p] : shorts[p];
   }
   float nameWide(int k) const {
@@ -518,7 +518,7 @@ void MixerPanel::setMixName(int k, const std::string& name) {
   n[k] = utf8::cut(name, 40);
   if (n[0] == "Mix A") n[0].clear();
   if (n[1] == "Mix B") n[1].clear();
-  S->label("Name of the mix");
+  S->label("Name of mix");
   S->setSongKey("mxab", abWith(abOf(S), "names", fm::makeArr({Value::str(n[0]), Value::str(n[1])})));
   commit(false);
   compareChanged();
@@ -740,16 +740,16 @@ void MixerPanel::keepVersion(const std::string& name) {
   b.set(fm::key("at"), Value::num(std::round(std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count() * 1000)));
   b.set(fm::key("d"), mixCapture(S));
   xs.push_back(b.build());
-  S->label("Keep the mix as a version");
+  S->label("Keep mix as a version");
   S->setSongKey("snaps", fm::makeArr(std::move(xs)));
   commit(false);
-  if (window()) window()->notify("Kept as the version \xE2\x80\x9C" + n + "\xE2\x80\x9D (Mixer menu, Snapshots)", 1);
+  if (window()) window()->notify("Kept as version \xE2\x80\x9C" + n + "\xE2\x80\x9D (Mixer menu, Snapshots)", 1);
 }
 
 void MixerPanel::askVersion() {
   if (!window() || !song()) return;
   const SkRect r = compareRect("keep");
-  lastLayer = askLine(*window(), "Keep as a version", mixName(mixAB()), "Name of the version", {std::max(8.f, r.right() - 276), r.bottom() + 6},
+  lastLayer = askLine(*window(), "Keep as a version", mixName(mixAB()), "Name of version", {std::max(8.f, r.right() - 276), r.bottom() + 6},
                       [this](const std::string& n) { keepVersion(n); });
 }
 
@@ -800,7 +800,7 @@ void MixerPanel::noteStep(const char* what, bool outside) {
   const double at = window() ? this->now() : 0;
   if (fresh) {
     fHist.clear();
-    fHist.push_back({"The mixer as it was", now, "", at});
+    fHist.push_back({"Mixer as it was", now, "", at});
     fHistAt = 0;
     fHistSong = S;
   } else {

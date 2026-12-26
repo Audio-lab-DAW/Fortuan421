@@ -394,7 +394,7 @@ View* MixerPanel::openVca() {
     body->clearChildren();
     View* r = body->add<View>();
     r->row().gap(6).alignItems(1);
-    TextField* name = r->add<TextField>("", "Name of the VCA", 240);
+    TextField* name = r->add<TextField>("", "Name of VCA", 240);
     r->add<Button>("New VCA", [this, name, refill] {
       song::Song* S = song();
       Value L = S->value().get("vca");
@@ -460,7 +460,7 @@ View* MixerPanel::openSnapshots() {
     body->clearChildren();
     View* r = body->add<View>();
     r->row().gap(6).alignItems(1);
-    TextField* name = r->add<TextField>("", "Name of the snapshot", 260);
+    TextField* name = r->add<TextField>("", "Name of snapshot", 260);
     r->add<Button>("Save", [this, name, refill, snaps, setSnaps] {
       Value L = snaps();
       std::vector<Value> xs;
@@ -473,7 +473,7 @@ View* MixerPanel::openSnapshots() {
       xs.push_back(b.build());
       setSnaps(std::move(xs), "Save snapshot");
       (*refill)();
-    })->tip = "Keep the mixer as it is now";
+    })->tip = "Keep mixer as it is now";
     // what a recall brings back
     View* ticks = body->add<View>();
     ticks->row().wrap().gap(14);
@@ -483,7 +483,7 @@ View* MixerPanel::openSnapshots() {
       b->tip = tip;
       b->onClick = [b, v] { *v = !*v; b->setOn(*v); };
     };
-    tick("Levels", &gSnap.lv, "Fader of each track and the master");
+    tick("Levels", &gSnap.lv, "Fader of each track and master");
     tick("Pan", &gSnap.pn, "Pan of each track");
     tick("Mute and solo", &gSnap.ms, "Mute and solo buttons");
     tick("Sends", &gSnap.sd, "Send amounts and before or after the fader");

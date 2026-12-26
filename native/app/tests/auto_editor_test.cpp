@@ -184,7 +184,7 @@ int main(int argc, char** argv) {
     drag(X(40), stripY(), X(20), stripY());
     check(close(E->r0, 12) && close(E->r1, 28), "it is dragged along, as long as it was (" + num(E->r0) + ", " + num(E->r1) + ")");
     drag(X(20), stripY(), X(16) + 4, stripY());
-    check(close(E->r0, 8) && close(E->r1, 24) && E->range() == R::Bars && E->rangeName() == "From the playhead", "put on the playhead: From the playhead, by itself");
+    check(close(E->r0, 8) && close(E->r1, 24) && E->range() == R::Bars && E->rangeName() == "From playhead", "put on the playhead: From the playhead, by itself");
     A->locate(40);
     check(close(E->r0, 40) && close(E->r1, 56), "and from then on it stays with it");
     drag(X(4), stripY(), X(20), stripY());

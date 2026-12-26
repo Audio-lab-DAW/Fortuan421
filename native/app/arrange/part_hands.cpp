@@ -268,7 +268,7 @@ bool ArrangeScreen::storePartMix(int part) {
   if (!fSong || part < 0 || part >= (int)fSong->sections.size()) return false;
   endPartTurns(true);
   const auto M = fSong->mixNow([this](const std::string& pid, double& v) { const KnobLook l = knobLook(pid); if (l.lane && l.on) v = l.v; return l.lane && l.on; });
-  return editPartMix(part, M, {}, "Store the mix in a part");
+  return editPartMix(part, M, {}, "Store mix in a part");
 }
 bool ArrangeScreen::storePartKnob(int part, const std::string& pid) {
   if (!fSong || part < 0 || part >= (int)fSong->sections.size()) return false;
@@ -286,12 +286,12 @@ std::vector<MenuItem> ArrangeScreen::partMixItems(int part) {
   const song::PartMix& P = fSong->partMix(part);
   const size_t n = P.snap.size() + P.mutes.size();
   auto with = [this, id = fSong->sections[(size_t)part].id](std::function<void(int)> f) { return [this, id, f] { if (const int k = fSong ? fSong->partById(id) : -1; k >= 0) f(k); }; };
-  MenuItem all{n ? "Store the mix again" : "Store the mix in this part", with([this](int k) { storePartMix(k); })};
-  all.sub = "levels, pans, sends and Mutes as they stand now";
+  MenuItem all{n ? "Store mix again" : "Store mix in this part", with([this](int k) { storePartMix(k); })};
+  all.sub = "Levels, pans, sends, mutes";
   v.push_back(std::move(all));
-  MenuItem some{"Choose what it holds…", with([this](int k) { mapPartHand(k, kMixKey); })};
+  MenuItem some{"Choose what to store…", with([this](int k) { mapPartHand(k, kMixKey); })};
   if (n) some.value = std::to_string(n);
-  some.sub = "click any knob or fader";
+  some.sub = "Click a knob or fader";
   v.push_back(std::move(some));
   if (n) v.push_back({"Forget its mix", with([this](int k) {
     const song::PartMix& P = fSong->partMix(k);
@@ -313,12 +313,12 @@ void ArrangeScreen::partKnobItems(const std::string& pid, std::vector<MenuItem>&
     MenuItem q{"Store in “" + s.name + "”", [this, pid, id = s.id] { if (const int k = fSong->partById(id); k >= 0) storePartKnob(k, pid); }};
     q.check = true;
     q.checked = fSong->partMix(part).snap.count(pid) > 0;
-    q.sub = "it comes back whenever this part plays in Live";
+    q.sub = "Returns when this part plays";
     m.kids.push_back(std::move(q));
   }
   if (fSong->trackIndex(song::pidTrack(pid)) >= 0) {
-    MenuItem q{"Show Live automation", [this, pid] { showKnobLane(pid, true); }};
-    q.sub = "a line per part, played only in Live";
+    MenuItem q{"Live automation", [this, pid] { showKnobLane(pid, true); }};
+    q.sub = "One line per part, Live only";
     m.kids.push_back(std::move(q));
   }
   if (!m.kids.empty()) out.push_back(std::move(m));

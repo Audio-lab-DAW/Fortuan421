@@ -329,8 +329,8 @@ std::string touchText(const DeviceState& s, const DeviceDef& d) {
   const double lo = stateOf(s, "olc"), hi = stateOf(s, "ohc");
   const ParamDef *L = d.param("olc"), *H = d.param("ohc");
   if (!L || !H) return "";
-  if (!part && !lowOn(lo) && !highOn(hi)) return "The effect works on the whole sound.";
-  std::string t = "The effect works only";
+  if (!part && !lowOn(lo) && !highOn(hi)) return "Effect works on whole sound.";
+  std::string t = "Effect works only";
   if (part) t += std::string(" on ") + kPart[part];
   if (lowOn(lo) && highOn(hi)) t += " between " + L->format(lo) + " and " + H->format(hi);
   else if (lowOn(lo)) t += " above " + L->format(lo);
@@ -400,7 +400,7 @@ CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, tr
   }
   fBars = mid->add<Bars>(fx);
   if (d.parts()) {
-    add<Label>("What the effect touches", 1, Label::Lab)->oneLine();
+    add<Label>("What effect touches", 1, Label::Lab)->oneLine();
     fPic = add<TouchPicture>(d.color);
     fPic->onCut = [this](bool high, double hz, int phase) {
       const char* k = high ? "ohc" : "olc";

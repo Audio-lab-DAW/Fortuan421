@@ -901,7 +901,7 @@ class Song {
   // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
   struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
   std::vector<LaneChord> chords() const;
-  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit the chord lane");
+  bool setChords(std::vector<LaneChord> cs, const char* label = "Edit chord lane");
   // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);

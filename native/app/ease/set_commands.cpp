@@ -164,7 +164,7 @@ void setLoop(Screen* a, Song* s, bool on, double lo, double hi) {
 }
 
 void shiftLoop(AppCore* ap, Screen* a, Song* s, double d) {
-  if (s->loopB <= s->loopA) { say(ap, "Set the loop first"); return; }
+  if (s->loopB <= s->loopA) { say(ap, "Set loop first"); return; }
   d = std::max(d, -s->loopA);
   setLoop(a, s, s->loopOn, s->loopA + d, s->loopB + d);
 }
@@ -240,7 +240,7 @@ void trimHere(AppCore* ap, Screen* a, Song* s, bool start) {
       }
     return any;
   });
-  if (!any) say(ap, "Put the playhead inside the clip first");
+  if (!any) say(ap, "Put playhead inside clip first");
 }
 
 void fadeHere(AppCore* ap, Screen* a, Song* s, bool in) {
@@ -409,7 +409,7 @@ void snapTo(AppCore* ap, Screen* a, bool on) { if ((a->snapStep() > 0) != on) ap
 int modeNow(Screen* a) { return a->dragMode == 3 ? 0 : a->snapStep() > 0 ? 2 : 1; }  // Shuffle, Slip, Grid
 
 void setMode(AppCore* ap, Screen* a, int m) {
-  static const char* const kSay[] = {"Shuffle: clips close up without gaps", "Slip: clips move freely, the grid is off", "Grid: clips move on the grid"};
+  static const char* const kSay[] = {"Shuffle: clips close up without gaps", "Slip: clips move freely, the grid is off", "Grid: clips move on grid"};
   a->setDragMode(m == 0 ? 3 : 0);
   if (m) snapTo(ap, a, m == 2);
   say(ap, kSay[m]);
@@ -434,8 +434,8 @@ void toolLetters(AppCore* ap, SetState& st) {
     tool(Key::T, "Pointer", NT::Select); tool(Key::P, "Pencil", NT::Draw); tool(Key::B, "Brush", NT::Paint); tool(Key::E, "Eraser", NT::Erase);
     tool(Key::I, "Scissors", NT::Slice); tool(Key::M, "Mute", NT::Mute); tool(Key::V, "Velocity", NT::Velocity); tool(Key::Y, "Zoom", NT::Zoom);
     tool(Key::S, "Listen", NT::Listen);
-    rows.push_back({Key::J, "Join the selected notes", [p] { p->noteFx(pr::Fx::Glue); }});
-    rows.push_back({Key::Q, "Quantize the notes", [p] { p->quantize(); }});
+    rows.push_back({Key::J, "Join selected notes", [p] { p->noteFx(pr::Fx::Glue); }});
+    rows.push_back({Key::Q, "Quantize notes", [p] { p->quantize(); }});
   } else {
     auto tool = [&](Key k, const char* n, T t) { rows.push_back({k, n, [a, t] { a->setTool(t); }}); };
     tool(Key::T, "Pointer", T::Pointer); tool(Key::P, "Pencil", T::Pencil); tool(Key::E, "Eraser", T::Eraser); tool(Key::I, "Scissors", T::Scissors);
@@ -509,8 +509,8 @@ void installSetCommands(AppCore& app) {
   C("transport.playPause", "Play / pause (goes on from where it stopped)", "Transport", "play pause start continue", S([pause](Screen* a, Song*) {
       if (a->playing()) pause(a); else a->play(a->cursor());
     }));
-  C("transport.stopHome", "Stop; stopped already: back to the start", "Transport", "stop return zero start twice", S([](Screen* a, Song*) { if (a->playing()) a->stop(); else a->home(); }));
-  C("transport.toEnd", "Go to the end of the song", "Transport", "end last clip jump", S([](Screen* a, Song* s) { go(a, songEnd(*s)); }));
+  C("transport.stopHome", "Stop; stopped already: back to start", "Transport", "stop return zero start twice", S([](Screen* a, Song*) { if (a->playing()) a->stop(); else a->home(); }));
+  C("transport.toEnd", "Go to end of song", "Transport", "end last clip jump", S([](Screen* a, Song* s) { go(a, songEnd(*s)); }));
   C("transport.barBack", "Back a bar", "Transport", "rewind bar previous back", S([](Screen* a, Song* s) { go(a, barStep(*s, playPos(a), -1, a->playing())); }));
   C("transport.barForward", "Forward a bar", "Transport", "fast forward bar next", S([](Screen* a, Song* s) { go(a, barStep(*s, playPos(a), 1, false)); }));
   C("transport.barsBack", "Back four bars", "Transport", "rewind fast bars", S([](Screen* a, Song* s) { go(a, barStep(*s, playPos(a), -4, a->playing())); }));
@@ -518,7 +518,7 @@ void installSetCommands(AppCore& app) {
   C("transport.stepBack", "Back a grid step", "Transport", "playhead cursor left step grid", S([](Screen* a, Song*) { go(a, playPos(a) - gridOf(a)); }));
   C("transport.stepForward", "Forward a grid step", "Transport", "playhead cursor right step grid", S([](Screen* a, Song*) { go(a, playPos(a) + gridOf(a)); }));
   auto loopAt = [ap, S](bool end) {
-    return S([ap, end](Screen* a, Song* s) { if (s->loopB > s->loopA) go(a, end ? s->loopB : s->loopA); else say(ap, "Set the loop first"); });
+    return S([ap, end](Screen* a, Song* s) { if (s->loopB > s->loopA) go(a, end ? s->loopB : s->loopA); else say(ap, "Set loop first"); });
   };
   C("transport.loopStart", "Go to the start of the loop (left locator)", "Transport", "loop locator left start jump", loopAt(false));
   C("transport.loopEnd", "Go to the end of the loop (right locator)", "Transport", "loop locator right end jump", loopAt(true));
@@ -530,12 +530,12 @@ void installSetCommands(AppCore& app) {
       if (play && !a->playing()) a->play(a->cursor());
     });
   };
-  C("transport.playSel", "Play from the start of the selection", "Transport", "play selection range clip start", selAt(false, true));
-  C("transport.playSelEnd", "Play from the end of the selection", "Transport", "play selection range clip end", selAt(true, true));
-  C("transport.toSel", "Go to the start of the selection", "Transport", "locate selection start", selAt(false, false));
-  C("transport.toSelEnd", "Go to the end of the selection", "Transport", "locate selection end", selAt(true, false));
-  C("transport.playLoop", "Play the loop from its start", "Transport", "play loop locators cycle", S([ap](Screen* a, Song* s) {
-      if (s->loopB <= s->loopA) { say(ap, "Set the loop first"); return; }
+  C("transport.playSel", "Play from start of selection", "Transport", "play selection range clip start", selAt(false, true));
+  C("transport.playSelEnd", "Play from end of selection", "Transport", "play selection range clip end", selAt(true, true));
+  C("transport.toSel", "Go to start of selection", "Transport", "locate selection start", selAt(false, false));
+  C("transport.toSelEnd", "Go to end of selection", "Transport", "locate selection end", selAt(true, false));
+  C("transport.playLoop", "Play loop from its start", "Transport", "play loop locators cycle", S([ap](Screen* a, Song* s) {
+      if (s->loopB <= s->loopA) { say(ap, "Set loop first"); return; }
       if (!s->loopOn) a->toggleLoop();
       a->play(s->loopA);
     }));
@@ -546,32 +546,32 @@ void installSetCommands(AppCore& app) {
       double lo, hi;
       if (selSpan(a, *s, lo, hi)) setLoop(a, s, s->loopOn, lo, hi); else say(ap, "Select clips or draw a time range first");
     }));
-  C("loop.selBars", "Loop the bars of the selection", "Transport", "loop cycle rounded bars selection", S([ap](Screen* a, Song* s) {
+  C("loop.selBars", "Loop bars of selection", "Transport", "loop cycle rounded bars selection", S([ap](Screen* a, Song* s) {
       double lo, hi;
       if (selSpan(a, *s, lo, hi)) setLoop(a, s, true, s->sigs.barAt(lo + 1e-6), s->sigs.barEnd(hi - 1e-6)); else say(ap, "Select clips or draw a time range first");
     }));
-  C("loop.selPlay", "Loop the selection and play it", "Transport", "loop selection play", S([ap](Screen* a, Song* s) {
+  C("loop.selPlay", "Loop selection and play it", "Transport", "loop selection play", S([ap](Screen* a, Song* s) {
       double lo, hi;
       if (selSpan(a, *s, lo, hi)) setLoop(a, s, true, lo, hi);
       if (s->loopB <= s->loopA) { say(ap, "Select clips or draw a time range first"); return; }
       a->play(s->loopA);
     }));
-  C("loop.setStart", "The loop starts at the playhead", "Transport", "loop start locator left set", S([](Screen* a, Song* s) {
+  C("loop.setStart", "Loop starts at playhead", "Transport", "loop start locator left set", S([](Screen* a, Song* s) {
       const double b = playPos(a);
       setLoop(a, s, s->loopOn, b, s->loopB > b + kEps ? s->loopB : b + 16);
     }));
-  C("loop.setEnd", "The loop ends at the playhead", "Transport", "loop end locator right set", S([ap](Screen* a, Song* s) {
+  C("loop.setEnd", "Loop ends at playhead", "Transport", "loop end locator right set", S([ap](Screen* a, Song* s) {
       const double b = playPos(a);
-      if (b <= kEps) { say(ap, "Move the playhead on first"); return; }
+      if (b <= kEps) { say(ap, "Move playhead on first"); return; }
       setLoop(a, s, s->loopOn, s->loopB > s->loopA && s->loopA < b - kEps ? s->loopA : std::max(0.0, b - 16), b);
     }));
-  C("loop.earlier", "Move the loop back by its length", "Transport", "loop cycle move left earlier", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, s->loopA - s->loopB); }));
-  C("loop.later", "Move the loop on by its length", "Transport", "loop cycle move right later", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, s->loopB - s->loopA); }));
-  C("loop.earlierBar", "Move the loop back a bar", "Transport", "loop move bar left", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, barStep(*s, s->loopA, -1, false) - s->loopA); }));
-  C("loop.laterBar", "Move the loop on a bar", "Transport", "loop move bar right", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, barStep(*s, s->loopA, 1, false) - s->loopA); }));
+  C("loop.earlier", "Move loop back by its length", "Transport", "loop cycle move left earlier", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, s->loopA - s->loopB); }));
+  C("loop.later", "Move loop on by its length", "Transport", "loop cycle move right later", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, s->loopB - s->loopA); }));
+  C("loop.earlierBar", "Move loop back a bar", "Transport", "loop move bar left", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, barStep(*s, s->loopA, -1, false) - s->loopA); }));
+  C("loop.laterBar", "Move loop on a bar", "Transport", "loop move bar right", S([ap](Screen* a, Song* s) { shiftLoop(ap, a, s, barStep(*s, s->loopA, 1, false) - s->loopA); }));
   auto loopLen = [ap, S](double f) {
     return S([ap, f](Screen* a, Song* s) {
-      if (s->loopB <= s->loopA) { say(ap, "Set the loop first"); return; }
+      if (s->loopB <= s->loopA) { say(ap, "Set loop first"); return; }
       setLoop(a, s, s->loopOn, s->loopA, s->loopA + std::max(1 / 8.0, (s->loopB - s->loopA) * f));
     });
   };
@@ -600,11 +600,11 @@ void installSetCommands(AppCore& app) {
       a->renameMarker(id);
     }));
   C("marker.rename", "Rename marker (the last one up to the playhead)", "Transport", "marker name", S([ap](Screen* a, Song* s) {
-      if (const song::Marker* m = markerHere(*s, playPos(a))) a->renameMarker(std::string(m->id)); else say(ap, "There is no marker before the playhead");
+      if (const song::Marker* m = markerHere(*s, playPos(a))) a->renameMarker(std::string(m->id)); else say(ap, "There is no marker before playhead");
     }));
   C("marker.delete", "Delete marker (the last one up to the playhead)", "Transport", "marker remove", S([ap](Screen* a, Song* s) {
       const song::Marker* m = markerHere(*s, playPos(a));
-      if (!m) { say(ap, "There is no marker before the playhead"); return; }
+      if (!m) { say(ap, "There is no marker before playhead"); return; }
       if (s->removeMarker(std::string(m->id))) a->edited(false);
     }));
   auto tempo = [S](double d) { return S([d](Screen* a, Song* s) { a->setBpm(std::clamp(s->tempo.bpmAt(0) + d, 20.0, 999.0)); }); };
@@ -614,17 +614,17 @@ void installSetCommands(AppCore& app) {
   // ---- the selection
   C("edit.undoToggle", "Undo, and again: redo", "Edit", "undo redo toggle last fl studio", S([](Screen* a, Song* s) { if (s->canRedo()) a->redo(); else a->undo(); }));
   C("edit.selectNone", "Select nothing", "Edit", "deselect all none clear selection", [A] { A->setRange({}); A->select({}, false); });
-  C("edit.invertSel", "Invert the selection of clips", "Edit", "invert select others", S([ap](Screen* a, Song* s) {
+  C("edit.invertSel", "Invert selection of clips", "Edit", "invert select others", S([ap](Screen* a, Song* s) {
       const std::set<std::string> was = a->sel;
       selectWhere(ap, a, *s, [&](int, const Clip& c) { return !was.count(c.id); }, nullptr);
     }));
   C("edit.pasteOrigin", "Paste at the same place it was copied from", "Edit", "paste original position origin time", S([ap](Screen* a, Song*) {
       if (!a->pasteOrigin()) say(ap, "Copy clips or a time range first");
     }));
-  C("clip.selPrev", "Select the previous clip on the track", "Edit", "select clip region left previous", S([](Screen* a, Song* s) { clipStep(a, s, -1, false); }));
-  C("clip.selNext", "Select the next clip on the track", "Edit", "select clip region right next", S([](Screen* a, Song* s) { clipStep(a, s, 1, false); }));
-  C("clip.selPrevAdd", "Add the previous clip to the selection", "Edit", "select clip extend left", S([](Screen* a, Song* s) { clipStep(a, s, -1, true); }));
-  C("clip.selNextAdd", "Add the next clip to the selection", "Edit", "select clip extend right", S([](Screen* a, Song* s) { clipStep(a, s, 1, true); }));
+  C("clip.selPrev", "Select previous clip on track", "Edit", "select clip region left previous", S([](Screen* a, Song* s) { clipStep(a, s, -1, false); }));
+  C("clip.selNext", "Select next clip on track", "Edit", "select clip region right next", S([](Screen* a, Song* s) { clipStep(a, s, 1, false); }));
+  C("clip.selPrevAdd", "Add previous clip to selection", "Edit", "select clip extend left", S([](Screen* a, Song* s) { clipStep(a, s, -1, true); }));
+  C("clip.selNextAdd", "Add next clip to selection", "Edit", "select clip extend right", S([](Screen* a, Song* s) { clipStep(a, s, 1, true); }));
   C("clip.selFollowing", "Select all clips that follow", "Edit", "select following later rest right", S([ap](Screen* a, Song* s) {
       double lo, hi;
       if (!selSpan(a, *s, lo, hi)) lo = a->cursor();
@@ -632,18 +632,18 @@ void installSetCommands(AppCore& app) {
       for (const std::string& id : a->selected()) { int t; if (clipOf(*s, id, &t)) ts.insert(t); }
       selectWhere(ap, a, *s, [&](int t, const Clip& c) { return c.start >= lo - kEps && (ts.empty() || ts.count(t)); }, "Nothing follows");
     }));
-  C("clip.selLoop", "Select the clips inside the loop", "Edit", "select loop locators inside", S([ap](Screen* a, Song* s) {
-      selectWhere(ap, a, *s, [s](int, const Clip& c) { return c.start < s->loopB - kEps && c.start + c.len > s->loopA + kEps; }, "There is no clip in the loop");
+  C("clip.selLoop", "Select clips inside loop", "Edit", "select loop locators inside", S([ap](Screen* a, Song* s) {
+      selectWhere(ap, a, *s, [s](int, const Clip& c) { return c.start < s->loopB - kEps && c.start + c.len > s->loopA + kEps; }, "There is no clip in loop");
     }));
-  C("clip.selMuted", "Select the muted clips", "Edit", "select muted silent", S([ap](Screen* a, Song* s) { selectWhere(ap, a, *s, [](int, const Clip& c) { return c.mute; }, "No clip is muted"); }));
-  C("clip.selTrack", "Select every clip on the track", "Edit", "select all track clips", S([ap](Screen* a, Song* s) {
+  C("clip.selMuted", "Select muted clips", "Edit", "select muted silent", S([ap](Screen* a, Song* s) { selectWhere(ap, a, *s, [](int, const Clip& c) { return c.mute; }, "No clip is muted"); }));
+  C("clip.selTrack", "Select every clip on track", "Edit", "select all track clips", S([ap](Screen* a, Song* s) {
       const int t0 = a->selTrack;
       selectWhere(ap, a, *s, [t0](int t, const Clip&) { return t == t0; }, "This track has no clips");
     }));
 
   // ---- the time range
-  C("range.markIn", "The time range starts at the playhead", "Edit", "selection start in mark left side", S([ap, st](Screen* a, Song* s) { markEnd(ap, *st, a, *s, true); }));
-  C("range.markOut", "The time range ends at the playhead", "Edit", "selection end out mark right side", S([ap, st](Screen* a, Song* s) { markEnd(ap, *st, a, *s, false); }));
+  C("range.markIn", "Time range starts at playhead", "Edit", "selection start in mark left side", S([ap, st](Screen* a, Song* s) { markEnd(ap, *st, a, *s, true); }));
+  C("range.markOut", "Time range ends at playhead", "Edit", "selection end out mark right side", S([ap, st](Screen* a, Song* s) { markEnd(ap, *st, a, *s, false); }));
   C("range.toStart", "Select back to the start of the song", "Edit", "range extend start", S([](Screen* a, Song* s) { extendTo(a, *s, 0); }));
   C("range.toEnd", "Select on to the end of the song", "Edit", "range extend end", S([](Screen* a, Song* s) { extendTo(a, *s, songEnd(*s)); }));
   C("range.stepBack", "Select back a grid step", "Edit", "range extend left step", S([](Screen* a, Song* s) { extendTo(a, *s, std::max(0.0, a->cursor() - gridOf(a))); }));
@@ -652,7 +652,7 @@ void installSetCommands(AppCore& app) {
   C("range.right", "Move the time range on a grid step (its content stays)", "Edit", "range selection shift right", S([ap](Screen* a, Song*) { shiftRange(ap, a, 1, false); }));
   C("range.prevLen", "The time range before this one, as long", "Edit", "range selection previous length before", S([ap](Screen* a, Song*) { shiftRange(ap, a, -1, true); }));
   C("range.nextLen", "The time range after this one, as long", "Edit", "range selection next length after", S([ap](Screen* a, Song*) { shiftRange(ap, a, 1, true); }));
-  C("range.fromClips", "A time range around the selected clips", "Edit", "range selection time clips around", S([ap](Screen* a, Song* s) {
+  C("range.fromClips", "A time range around selected clips", "Edit", "range selection time clips around", S([ap](Screen* a, Song* s) {
       double lo = 0, hi = 0;
       int top = 1 << 30, bottom = -1;
       for (const std::string& id : a->selected()) { int t; if (clipOf(*s, id, &t)) { top = std::min(top, t); bottom = std::max(bottom, t); } }
@@ -669,10 +669,10 @@ void installSetCommands(AppCore& app) {
   auto fine = [](Screen*, Song*) { return 1 / 16.0; };
   C("clip.left", "Move the selected clips back a grid step", "Edit", "nudge move left earlier", move(-1, grid));
   C("clip.right", "Move the selected clips on a grid step", "Edit", "nudge move right later", move(1, grid));
-  C("clip.leftBeat", "Move the selected clips back a beat", "Edit", "nudge beat left", move(-1, beat));
-  C("clip.rightBeat", "Move the selected clips on a beat", "Edit", "nudge beat right", move(1, beat));
-  C("clip.leftBig", "Move the selected clips back a bar", "Edit", "nudge bar left", move(-1, bar));
-  C("clip.rightBig", "Move the selected clips on a bar", "Edit", "nudge bar right", move(1, bar));
+  C("clip.leftBeat", "Move selected clips back a beat", "Edit", "nudge beat left", move(-1, beat));
+  C("clip.rightBeat", "Move selected clips on a beat", "Edit", "nudge beat right", move(1, beat));
+  C("clip.leftBig", "Move selected clips back a bar", "Edit", "nudge bar left", move(-1, bar));
+  C("clip.rightBig", "Move selected clips on a bar", "Edit", "nudge bar right", move(1, bar));
   C("clip.leftFine", "Move the selected clips back by 1/64 note", "Edit", "nudge fine left tick", move(-1, fine));
   C("clip.rightFine", "Move the selected clips on by 1/64 note", "Edit", "nudge fine right tick", move(1, fine));
   auto toHead = [ap, S](bool end) {
@@ -681,18 +681,18 @@ void installSetCommands(AppCore& app) {
       if (selSpan(a, *s, lo, hi)) moveBy(a, s, a->cursor() - (end ? hi : lo)); else say(ap, "Select clips first");
     });
   };
-  C("clip.toPlayhead", "Move the selected clips to the playhead", "Edit", "move cursor snap start spot", toHead(false));
+  C("clip.toPlayhead", "Move selected clips to playhead", "Edit", "move cursor snap start spot", toHead(false));
   C("clip.endToPlayhead", "Move the selected clips so that they end at the playhead", "Edit", "move cursor snap end", toHead(true));
   C("clip.trimStart", "The clip starts at the playhead (what is before is cut off)", "Edit", "trim start left cursor resize", S([ap](Screen* a, Song* s) { trimHere(ap, a, s, true); }));
   C("clip.trimEnd", "The clip ends at the playhead (what is after is cut off)", "Edit", "trim end right cursor resize", S([ap](Screen* a, Song* s) { trimHere(ap, a, s, false); }));
-  C("clip.fadeInHere", "Fade in up to the playhead", "Edit", "fade in start cursor", S([ap](Screen* a, Song* s) { fadeHere(ap, a, s, true); }));
-  C("clip.fadeOutHere", "Fade out from the playhead", "Edit", "fade out end cursor", S([ap](Screen* a, Song* s) { fadeHere(ap, a, s, false); }));
-  C("clip.startLeft", "The clip starts a grid step earlier", "Edit", "resize start left longer", S([](Screen* a, Song* s) { edgeBy(a, s, true, -gridOf(a)); }));
-  C("clip.startRight", "The clip starts a grid step later", "Edit", "resize start right shorter", S([](Screen* a, Song* s) { edgeBy(a, s, true, gridOf(a)); }));
-  C("clip.shorter", "The clip ends a grid step earlier", "Edit", "resize end length shorter", S([](Screen* a, Song* s) { edgeBy(a, s, false, -gridOf(a)); }));
-  C("clip.longer", "The clip ends a grid step later", "Edit", "resize end length longer", S([](Screen* a, Song* s) { edgeBy(a, s, false, gridOf(a)); }));
-  C("clip.muteOn", "Mute the selected clips", "Edit", "mute silence clip", S([ap](Screen* a, Song* s) { muteTo(ap, a, s, true); }));
-  C("clip.muteOff", "Unmute the selected clips", "Edit", "unmute hear clip", S([ap](Screen* a, Song* s) { muteTo(ap, a, s, false); }));
+  C("clip.fadeInHere", "Fade in up to playhead", "Edit", "fade in start cursor", S([ap](Screen* a, Song* s) { fadeHere(ap, a, s, true); }));
+  C("clip.fadeOutHere", "Fade out from playhead", "Edit", "fade out end cursor", S([ap](Screen* a, Song* s) { fadeHere(ap, a, s, false); }));
+  C("clip.startLeft", "Clip starts a grid step earlier", "Edit", "resize start left longer", S([](Screen* a, Song* s) { edgeBy(a, s, true, -gridOf(a)); }));
+  C("clip.startRight", "Clip starts a grid step later", "Edit", "resize start right shorter", S([](Screen* a, Song* s) { edgeBy(a, s, true, gridOf(a)); }));
+  C("clip.shorter", "Clip ends a grid step earlier", "Edit", "resize end length shorter", S([](Screen* a, Song* s) { edgeBy(a, s, false, -gridOf(a)); }));
+  C("clip.longer", "Clip ends a grid step later", "Edit", "resize end length longer", S([](Screen* a, Song* s) { edgeBy(a, s, false, gridOf(a)); }));
+  C("clip.muteOn", "Mute selected clips", "Edit", "mute silence clip", S([ap](Screen* a, Song* s) { muteTo(ap, a, s, true); }));
+  C("clip.muteOff", "Unmute selected clips", "Edit", "unmute hear clip", S([ap](Screen* a, Song* s) { muteTo(ap, a, s, false); }));
   C("clip.gainUp", "Clip gain 1 dB louder", "Edit", "gain volume louder clip event", S([ap](Screen* a, Song* s) { gainBy(ap, a, s, 1); }));
   C("clip.gainDown", "Clip gain 1 dB softer", "Edit", "gain volume softer clip event", S([ap](Screen* a, Song* s) { gainBy(ap, a, s, -1); }));
   C("clip.semiUp", "Transpose the selected MIDI clips up a semitone", "Edit", "transpose pitch up semitone", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, 1); }));
@@ -709,7 +709,7 @@ void installSetCommands(AppCore& app) {
       for (const std::string& id : a->selected()) { int t; if (clipOf(*s, id, &t)) ts.insert(t); }
       if (ts.empty() && a->selTrack >= 0 && a->selTrack < (int)s->tracks.size()) ts.insert(a->selTrack);
       const std::vector<int> v(ts.begin(), ts.end());
-      oneStep(a, s, "Split at the loop", [&] { const bool x = s->cutAcross(v, lo), y = s->cutAcross(v, hi); return x || y; });
+      oneStep(a, s, "Split at loop", [&] { const bool x = s->cutAcross(v, lo), y = s->cutAcross(v, hi); return x || y; });
     }));
   C("clip.splitHits", "Split the audio clips at their hits (transients)", "Edit", "dynamic split transients hits slice", S([ap](Screen* a, Song* s) {
       bool any = false;
@@ -721,7 +721,7 @@ void installSetCommands(AppCore& app) {
     }));
 
   // ---- tracks
-  C("track.delete", "Delete the selected track", "Edit", "remove track", S([](Screen* a, Song* s) {
+  C("track.delete", "Delete selected track", "Edit", "remove track", S([](Screen* a, Song* s) {
       if (a->selTrack < 0 || a->selTrack >= (int)s->tracks.size()) return;
       std::vector<std::string> ids;
       for (int i : a->severalTracks(a->selTrack)) ids.push_back(s->tracks[i].id);
@@ -732,16 +732,16 @@ void installSetCommands(AppCore& app) {
   C("track.monitor", "Input monitoring of the selected track: off, auto, in", "Edit", "monitor input hear", S([ap](Screen* a, Song*) {
       if (a->monitorOf && a->onMonitor && a->monitorOf(a->selTrack) >= 0) a->onMonitor(a->selTrack); else say(ap, "This track has no input to monitor");
     }));
-  C("track.selPrevAdd", "Add the track above to the selection", "Edit", "select tracks extend up", S([](Screen* a, Song* s) { trackAdd(a, *s, -1); }));
-  C("track.selNextAdd", "Add the track below to the selection", "Edit", "select tracks extend down", S([](Screen* a, Song* s) { trackAdd(a, *s, 1); }));
+  C("track.selPrevAdd", "Add track above to selection", "Edit", "select tracks extend up", S([](Screen* a, Song* s) { trackAdd(a, *s, -1); }));
+  C("track.selNextAdd", "Add track below to selection", "Edit", "select tracks extend down", S([](Screen* a, Song* s) { trackAdd(a, *s, 1); }));
   auto edge = [S](bool last) {
     return S([last](Screen* a, Song* s) {
       const int t = visibleFrom(*s, last ? (int)s->tracks.size() - 1 : 0, last ? -1 : 1);
       if (t >= 0) { a->selectTrack(t); showTrack(a, t); }
     });
   };
-  C("track.first", "Select the first track", "Edit", "track top home", edge(false));
-  C("track.last", "Select the last track", "Edit", "track bottom end", edge(true));
+  C("track.first", "Select first track", "Edit", "track top home", edge(false));
+  C("track.last", "Select last track", "Edit", "track bottom end", edge(true));
   for (int n = 1; n <= 8; ++n)
     C("track.mute" + std::to_string(n), "Track " + std::to_string(n) + " on / off", "Edit", "track activator mute number", S([n](Screen* a, Song* s) {
         int k = 0;
@@ -752,8 +752,8 @@ void installSetCommands(AppCore& app) {
       for (int t = 0; t < (int)s->tracks.size(); ++t) if (s->tracks[t].mute) a->toggleTrack(t, "mute");
       if (s->history().undoSteps().size() > steps + 1) s->squashSince(steps, "Unmute every track");
     }));
-  C("track.louder", "The selected track 1 dB louder", "Edit", "track volume up fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, 1); }));
-  C("track.softer", "The selected track 1 dB softer", "Edit", "track volume down fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, -1); }));
+  C("track.louder", "Selected track 1 dB louder", "Edit", "track volume up fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, 1); }));
+  C("track.softer", "Selected track 1 dB softer", "Edit", "track volume down fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, -1); }));
   C("auto.write", "Record automation on / off", "Edit", "automation write touch latch record", [A] { A->setAutoRec(A->autoRec == Screen::AutoRec::Off ? A->autoMode : Screen::AutoRec::Off); },
     [A] { return A->autoRec != Screen::AutoRec::Off; });
 
@@ -761,8 +761,8 @@ void installSetCommands(AppCore& app) {
   auto drag = [ap, A](int m) { return [ap, A, m] { A->setDragMode(A->dragMode == m && keySetNow(*ap) != "protools" ? 0 : m); }; };
   C("mode.shuffle", "Shuffle: clips close up without gaps (ripple)", "Edit", "shuffle ripple edit mode", drag(3), [A] { return A->dragMode == 3; });
   C("mode.xfade", "Clips that overlap crossfade by themselves", "Edit", "auto crossfade mode", drag(2), [A] { return A->dragMode == 2; });
-  C("mode.slip", "Slip: clips move freely, off the grid", "Edit", "slip edit mode free", S([ap](Screen* a, Song*) { setMode(ap, a, 1); }));
-  C("mode.grid", "Grid: clips move on the grid", "Edit", "grid edit mode snap", S([ap](Screen* a, Song*) { setMode(ap, a, 2); }));
+  C("mode.slip", "Slip: clips move freely, off grid", "Edit", "slip edit mode free", S([ap](Screen* a, Song*) { setMode(ap, a, 1); }));
+  C("mode.grid", "Grid: clips move on grid", "Edit", "grid edit mode snap", S([ap](Screen* a, Song*) { setMode(ap, a, 2); }));
   C("mode.next", "Next edit mode: Shuffle, Slip, Grid", "Edit", "edit mode cycle", S([ap](Screen* a, Song*) { setMode(ap, a, (modeNow(a) + 1) % 3); }));
   auto tool = [ap, A](T t) { return [ap, A, t] { A->setTool(A->tool == t && !keySetOn(*ap) ? T::Pointer : t); }; };
   C("tool.glue", "Glue tool on / off", "Edit", "tool glue join", tool(T::Glue), [A] { return A->tool == T::Glue; });
@@ -797,9 +797,9 @@ void installSetCommands(AppCore& app) {
     a->view().x0 = std::max(0.0, b - a->timelineWidth() / a->view().ppb / 2);
     a->viewChanged();
   };
-  C("view.playheadCentre", "Playhead in the centre of the view", "View", "centre center playhead scroll", S([centre](Screen* a, Song*) { centre(a, playPos(a)); }));
-  C("view.toSelStart", "Show the start of the selection", "View", "scroll selection start centre", S([centre](Screen* a, Song* s) { double lo, hi; if (selSpan(a, *s, lo, hi)) centre(a, lo); }));
-  C("view.toSelEnd", "Show the end of the selection", "View", "scroll selection end centre", S([centre](Screen* a, Song* s) { double lo, hi; if (selSpan(a, *s, lo, hi)) centre(a, hi); }));
+  C("view.playheadCentre", "Playhead in centre of view", "View", "centre center playhead scroll", S([centre](Screen* a, Song*) { centre(a, playPos(a)); }));
+  C("view.toSelStart", "Show start of selection", "View", "scroll selection start centre", S([centre](Screen* a, Song* s) { double lo, hi; if (selSpan(a, *s, lo, hi)) centre(a, lo); }));
+  C("view.toSelEnd", "Show end of selection", "View", "scroll selection end centre", S([centre](Screen* a, Song* s) { double lo, hi; if (selSpan(a, *s, lo, hi)) centre(a, hi); }));
   auto scroll = [S](double pages) { return S([pages](Screen* a, Song*) { a->scrollBy(std::max(pages * a->timelineWidth() / a->view().ppb, -a->view().x0), 0); }); };
   C("view.scrollLeft", "Scroll back", "View", "scroll left earlier", scroll(-0.25));
   C("view.scrollRight", "Scroll on", "View", "scroll right later", scroll(0.25));
@@ -820,7 +820,7 @@ void installSetCommands(AppCore& app) {
   auto N = [ap](std::function<void(ui::PianoRoll*)> f) {
     return [ap, f] {
       ui::PianoRoll* p = ap->arrangement()->pianoRoll();
-      if (p->isOpen()) f(p); else say(ap, "Open the note editor first");
+      if (p->isOpen()) f(p); else say(ap, "Open note editor first");
     };
   };
   auto up = [N](int semis) { return N([semis](ui::PianoRoll* p) { if (p->selCount()) p->transposeSel(semis); }); };
@@ -844,35 +844,35 @@ void installSetCommands(AppCore& app) {
   C("note.rightBig", "Selected notes on a bar", "Notes", "nudge bar right", by(1, true));
   C("note.shorter", "Selected notes a grid step shorter", "Notes", "length shorter", N([](ui::PianoRoll* p) { p->arrowSel(-1, true, false, false); }));
   C("note.longer", "Selected notes a grid step longer", "Notes", "length longer", N([](ui::PianoRoll* p) { p->arrowSel(1, true, false, false); }));
-  C("note.copy", "Copy the selected notes", "Notes", "copy notes", N([](ui::PianoRoll* p) { p->copySel(false); }));
-  C("note.cut", "Cut the selected notes", "Notes", "cut notes", N([](ui::PianoRoll* p) { p->copySel(true); }));
+  C("note.copy", "Copy selected notes", "Notes", "copy notes", N([](ui::PianoRoll* p) { p->copySel(false); }));
+  C("note.cut", "Cut selected notes", "Notes", "cut notes", N([](ui::PianoRoll* p) { p->copySel(true); }));
   C("note.paste", "Paste notes", "Notes", "paste notes", N([](ui::PianoRoll* p) { p->paste(); }));
   C("note.selectNone", "Select no note", "Notes", "deselect notes none", N([](ui::PianoRoll* p) { p->selectAll(false); }));
-  C("note.selTop", "Select the highest notes", "Notes", "select top highest melody", N([](ui::PianoRoll* p) { p->pickNotes(pr::PickBy::Top); }));
-  C("note.selLow", "Select the lowest notes", "Notes", "select lowest bass", N([](ui::PianoRoll* p) { p->pickNotes(pr::PickBy::Low); }));
+  C("note.selTop", "Select highest notes", "Notes", "select top highest melody", N([](ui::PianoRoll* p) { p->pickNotes(pr::PickBy::Top); }));
+  C("note.selLow", "Select lowest notes", "Notes", "select lowest bass", N([](ui::PianoRoll* p) { p->pickNotes(pr::PickBy::Low); }));
   auto fx = [N](pr::Fx how) { return N([how](ui::PianoRoll* p) { p->noteFx(how); }); };
-  C("note.glue", "Join the notes of one key", "Notes", "glue join merge notes", fx(pr::Fx::Glue));
-  C("note.chop", "Chop the notes on the grid", "Notes", "chop slice grid steps", fx(pr::Fx::Chop));
-  C("note.legato", "Legato: every note reaches the next one", "Notes", "legato connect length", fx(pr::Fx::Legato));
-  C("note.strum", "Strum the chords", "Notes", "strum guitar chords", fx(pr::Fx::Strum));
+  C("note.glue", "Join notes of one key", "Notes", "glue join merge notes", fx(pr::Fx::Glue));
+  C("note.chop", "Chop notes on grid", "Notes", "chop slice grid steps", fx(pr::Fx::Chop));
+  C("note.legato", "Legato: every note reaches next one", "Notes", "legato connect length", fx(pr::Fx::Legato));
+  C("note.strum", "Strum chords", "Notes", "strum guitar chords", fx(pr::Fx::Strum));
   auto moves = [N](ui::MoveEdit::Kind k, int what = 0) { return N([k, what](ui::PianoRoll* p) { p->openMoves(k, what); }); };
   using ME = ui::MoveEdit;
-  C("note.arpeggiate", "Arpeggiate the chords", "Notes", "arpeggiate arpeggio arp chords broken", moves(ME::Arpeggio));
-  C("note.shufflePitch", "Shuffle the pitches of the notes", "Notes", "shuffle random pitches swap", moves(ME::Shuffle, ME::Pitches));
-  C("note.shuffleVel", "Shuffle the velocities of the notes", "Notes", "shuffle random velocity loudness swap", moves(ME::Shuffle, ME::Loudness));
-  C("note.shuffleLen", "Shuffle the lengths of the notes", "Notes", "shuffle random lengths swap", moves(ME::Shuffle, ME::Lengths));
-  C("note.speed", "Speed up or slow down the notes", "Notes", "speed up slow down curve accelerando ritardando warp time", moves(ME::Speed));
+  C("note.arpeggiate", "Arpeggiate chords", "Notes", "arpeggiate arpeggio arp chords broken", moves(ME::Arpeggio));
+  C("note.shufflePitch", "Shuffle pitches of notes", "Notes", "shuffle random pitches swap", moves(ME::Shuffle, ME::Pitches));
+  C("note.shuffleVel", "Shuffle velocities of notes", "Notes", "shuffle random velocity loudness swap", moves(ME::Shuffle, ME::Loudness));
+  C("note.shuffleLen", "Shuffle lengths of notes", "Notes", "shuffle random lengths swap", moves(ME::Shuffle, ME::Lengths));
+  C("note.speed", "Speed up or slow down notes", "Notes", "speed up slow down curve accelerando ritardando warp time", moves(ME::Speed));
   C("note.flam", "Flam and grace notes", "Notes", "flam drag grace notes ruff", moves(ME::Flam));
-  C("note.typeVelocity", "Type the velocity of the selected notes", "Notes", "velocity number type loudness", N([](ui::PianoRoll* p) { p->openTypeVelocity(); }));
-  C("note.humanize", "Humanize the notes", "Notes", "humanize random timing", fx(pr::Fx::Humanize));
-  C("note.flip", "Flip the notes upside down", "Notes", "flip mirror invert pitch", fx(pr::Fx::Flip));
-  C("note.quantHalf", "Quantize the notes halfway", "Notes", "quantize 50 percent iterative", fx(pr::Fx::Half50));
-  C("note.unquantize", "Back to the timing as played", "Notes", "undo quantize dequantize original", N([](ui::PianoRoll* p) { p->backToPlayed(); }));
-  C("note.split", "Split the notes at the playhead", "Notes", "split cut notes playhead", N([ap](ui::PianoRoll* p) { splitNotes(ap, p); }));
+  C("note.typeVelocity", "Type velocity of selected notes", "Notes", "velocity number type loudness", N([](ui::PianoRoll* p) { p->openTypeVelocity(); }));
+  C("note.humanize", "Humanize notes", "Notes", "humanize random timing", fx(pr::Fx::Humanize));
+  C("note.flip", "Flip notes upside down", "Notes", "flip mirror invert pitch", fx(pr::Fx::Flip));
+  C("note.quantHalf", "Quantize notes halfway", "Notes", "quantize 50 percent iterative", fx(pr::Fx::Half50));
+  C("note.unquantize", "Back to timing as played", "Notes", "undo quantize dequantize original", N([](ui::PianoRoll* p) { p->backToPlayed(); }));
+  C("note.split", "Split notes at playhead", "Notes", "split cut notes playhead", N([ap](ui::PianoRoll* p) { splitNotes(ap, p); }));
   C("note.snap", "Note editor: grid on / off", "Notes", "snap grid notes", N([ap, st](ui::PianoRoll* p) {
       if (p->snap > 0) { st->noteSnap = p->snap; st->noteSmart = p->smart; p->setSnap(0); }
       else { p->setSnap(st->noteSnap); p->setSmart(st->noteSmart); }
-      say(ap, p->snap > 0 ? "The note grid is on" : "The note grid is off");
+      say(ap, p->snap > 0 ? "Note grid is on" : "Note grid is off");
     }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->snap > 0; });
   C("note.stepIn", "Step input on / off", "Notes", "step input record keyboard", N([](ui::PianoRoll* p) { p->setStepIn(!p->stepIn()); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->stepIn(); });
   C("note.chords", "Chords window", "Notes", "chord progression stamp", N([](ui::PianoRoll* p) { p->openChords(); }));

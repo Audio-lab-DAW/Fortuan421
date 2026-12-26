@@ -300,7 +300,7 @@ std::string vocal(Studio& S, std::string id, bool sends) {
     const int sel = S.selectedTrack();
     if (id.empty() || (now.track(id) != sel && roleOf(now.tracks[(size_t)now.track(id)]) != "vocal")) return "I need a vocal track: name it Vocal, or select the track with the voice and ask again.";
   }
-  return S.listen("Listening to the voice…", [&S, id, sends](Ear& ear) -> Then {
+  return S.listen("Listening to voice…", [&S, id, sends](Ear& ear) -> Then {
     Edit e(ear.song);
     const int t = e.track(id);
     const std::string name = e.name(t);

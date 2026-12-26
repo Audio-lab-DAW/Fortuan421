@@ -1153,10 +1153,10 @@ void LaneHand::shapeMenu(const Line& l, const Place& P, int seg, SkPoint at) {
   items.push_back({"-"});
   if (l == fSelLine && !dots().empty()) {
     MenuItem rnd;
-    rnd.label = "Random range of the selected dots";
+    rnd.label = "Random range of selected dots";
     rnd.kids = randomItems();
     items.push_back(std::move(rnd));
-    if (dots().size() > 1) { MenuItem b; b.label = "Box around the selected dots"; b.run = [this] { boxSelected(); }; items.push_back(std::move(b)); }
+    if (dots().size() > 1) { MenuItem b; b.label = "Box around selected dots"; b.run = [this] { boxSelected(); }; items.push_back(std::move(b)); }
   }
   MenuItem ed;
   ed.label = "Automation editor\xE2\x80\xA6";

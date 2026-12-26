@@ -99,7 +99,7 @@ void fillAlbum(AppCore& app, Sheet* sh) {
   auto* one = bot->add<ui::Toggle>(P.flag("album.oneFile"), [ap](bool on) { ap->frame().prefs.set("album.oneFile", Json(on)); });
   (void)one;
   bot->add<ui::Label>("One WAV with a cue sheet (CD); off = one WAV per song, gapless", 1, ui::Label::Lab)->grow();
-  bot->add<ui::Button>("Export the album…", [ap] { ap->frame().cmds.run("album.export"); });
+  bot->add<ui::Button>("Export album…", [ap] { ap->frame().cmds.run("album.export"); });
   sh->note->setText("Gap: seconds of silence after the song; a negative gap crossfades into the next one.");
 }
 
@@ -153,7 +153,7 @@ bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(boo
     wo.bits = 24;
     for (size_t i = 0; i < got.size(); ++i) {
       files::Pcm p;
-      if (got[i].empty() || !files::readAudio(got[i], p, err)) return {false, "The render of " + (*names)[i] + " failed"};
+      if (got[i].empty() || !files::readAudio(got[i], p, err)) return {false, "Render of " + (*names)[i] + " failed"};
       if (p.R.empty()) p.R = p.L;
       files::PostOpts po;
       po.lufsTarget = lufs;
@@ -214,13 +214,13 @@ void installB(AppCore& app, Reg& C) {
   C("album.page", "Mastering page (album sequence)…", "File", "album mastering sequence gap crossfade loudness cd", [ap] {
     fillAlbum(*ap, openSheet(*ap, "album", std::make_unique<Sheet>("Mastering page", 560)));
   });
-  C("album.export", "Export the album…", "File", "album export cue sheet cd wav gapless", [ap] {
-    if (!albumList(ap->frame().prefs).size()) { ap->frame().cmds.run("album.page"); ap->ui().notify("Add the album's songs first.", 2); return; }
+  C("album.export", "Export album…", "File", "album export cue sheet cd wav gapless", [ap] {
+    if (!albumList(ap->frame().prefs).size()) { ap->frame().cmds.run("album.page"); ap->ui().notify("Add album's songs first.", 2); return; }
     ap->host().saveFileDialog("Album.wav", [ap](std::string path) {
       if (path.empty()) return;
       if (fs::path(path).extension() != ".wav") path += ".wav";
-      ap->ui().notify("Rendering the album…", 0);
-      if (Sheet* s = findSheet("album")) s->note->setText("Rendering the album…");
+      ap->ui().notify("Rendering album…", 0);
+      if (Sheet* s = findSheet("album")) s->note->setText("Rendering album…");
       exportAlbum(*ap, path, [ap](bool ok, std::string what) {
         ap->ui().notify(ok ? "Album exported: " + what : what, ok ? 1 : 3);
         if (Sheet* s = findSheet("album")) s->note->setText(ok ? "Exported: " + what : what);

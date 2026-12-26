@@ -26,7 +26,7 @@ inline const Item* shapes() {
     static const Item s[SHAPES] = {
         {"ramp", "Ramp", "Rises once and stays up. With \"On every note\" each note starts it again", "Bend: slow at first or fast at first"},
         {"wander", "Wander", "Drifts to a new place on every turn", "Rest: how long it stays there"},
-        {"alternate", "Alternate", "One big swing, one small swing", "How big the small one is"},
+        {"alternate", "Alternate", "One big swing, one small swing", "How big small one is"},
         {"euclid", "Euclid", "Hits spread as evenly as they go over 16 steps", "How many hits"},
         {"pulses", "Pulses", "A burst of hits, then a rest", "How many hits"}};
     return s;
@@ -55,17 +55,17 @@ inline double shapeAt(int kind, double x, double a, unsigned seed) { const doubl
 enum { NONE, FOLD, STEPS, SMOOTH, PUSH, GATE, HOLD, RIPPLE, SPRING, DICE, MIRROR, TOOLS };
 inline const Item* tools() {
     static const Item t[TOOLS] = {
-        {"none", "None", "The wave goes through as it is", ""},
+        {"none", "None", "Wave goes through as it is", ""},
         {"fold", "Fold", "Makes the wave too big and folds it back at the edges", "How often it folds"},
         {"steps", "Steps", "Only a few heights are left", "Fewer heights"},
         {"smooth", "Smooth", "Rounds every corner and jump", "How round"},
         {"push", "Push", "Pushes the wave to the middle or to the edges", "Left: to the middle. Right: to the edges"},
-        {"gate", "On or off", "Only up or down is left", "How high the wave has to be"},
+        {"gate", "On or off", "Only up or down is left", "How high wave has to be"},
         {"hold", "Hold", "Looks at the wave now and then and keeps what it saw", "Longer holds"},
         {"ripple", "Ripple", "A small quick wave on top", "How much"},
         {"spring", "Spring", "The wave pulls a weight on a spring: it swings past and settles", "How long it swings"},
         {"dice", "Dice", "Throws dice on every turn: some turns get smaller or stand on their head", "How many turns"},
-        {"mirror", "Mirror", "The lower half is folded up", "How much"}};
+        {"mirror", "Mirror", "Lower half is folded up", "How much"}};
     return t;
 }
 inline int toolOf(const char* id) { for (int i = 0; i < TOOLS; i++) { const char *a = tools()[i].id, *b = id; while (*a && *a == *b) { a++; b++; } if (*a == *b) return i; } return NONE; }

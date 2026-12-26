@@ -313,9 +313,9 @@ bool MacroPanel::pointer(const PointerEvent& e, SkPoint p) {
     if (!(h == fHot)) {
       fHot = h;
       tip = fClosed ? "Macros: click to open"
-            : h.part == Close ? "Collapse the macros"
+            : h.part == Close ? "Collapse macros"
             : h.part == Design ? "Design: add, move, resize and link controls"
-            : h.part == Remove ? "Remove the macro device"
+            : h.part == Remove ? "Remove macro device"
             : h.part == Add ? std::string("Add: ") + kKinds[h.i].name
             : h.part == Link ? "Link: turn on, then move any control anywhere in Fortuan (other tracks, the Mixer, effects) to put it under this macro. Click again to stop"
                              : "";
@@ -644,7 +644,7 @@ void MacroPanel::inspector() {
     line->row().gap(4).alignItems(1);
     auto* l = line->add<Label>(knobName(std::string(r.get("pid").str())), 1, Label::Ink);
     l->lines(1).grow(1).shrink(1);
-    if (xy) line->add<Button>(r.get("ax").str() == "y" ? "Y" : "X", [this, ri, y = r.get("ax").str() == "y"] { editRoute(ri, "ax", Value::str(y ? "x" : "y"), false); })->tip = "Which direction of the pad moves it";
+    if (xy) line->add<Button>(r.get("ax").str() == "y" ? "Y" : "X", [this, ri, y = r.get("ax").str() == "y"] { editRoute(ri, "ax", Value::str(y ? "x" : "y"), false); })->tip = "Which direction of pad moves it";
     auto* inv = line->add<Button>("Invert", [this, ri, on = flag(r, "inv")] { editRoute(ri, "inv", Value::boolean(!on), false); });
     inv->setOn(flag(r, "inv"));
     line->add<IconButton>(IconButton::Close, [this, ri, id] {

@@ -259,7 +259,7 @@ void testSettings(const std::string& out) {
     check(!r.fr().prefs.flag("general.tooltips"), "Settings: clicking a switch writes the setting");
     if (tg) r.click(tg, 1, 1);
     for (int i = 0; i < 20; ++i) r.frame();
-    View* back = r.findAny("Put back to the default");
+    View* back = r.findAny("Put back to default");
     check(back != nullptr, "Settings: a right-click on a changed switch offers its default");
     if (back) r.click(back);
     for (int i = 0; i < 20; ++i) r.frame();
@@ -270,7 +270,7 @@ void testSettings(const std::string& out) {
     // search across tabs
     r.click(r.findAny("Search settings"));
     r.type("mono");
-    check(r.findAny("Mono check: hear the mix in mono") != nullptr, "Settings: search finds a row of another tab");
+    check(r.findAny("Mono check: hear mix in mono") != nullptr, "Settings: search finds a row of another tab");
     r.shot("settings-search");
     r.closeAll();
     // zoom and theme through the setting
@@ -861,7 +861,7 @@ void testPanels(const std::string& out) {
   r.settle(0.3);
   r.shot("start");
   check(asked == 2, "Start screen: each recent song is asked for its picture once, a missing file is not (" + std::to_string(asked) + ")");
-  check(r.findAny("Old The file is not there any more") != nullptr, "Start screen: a song whose file is gone says so");
+  check(r.findAny("Old File is not there any more") != nullptr, "Start screen: a song whose file is gone says so");
   {
     View* k = r.findAny("Fractals Music");
     check(k && k->winRect().width() > 280 && k->winRect().height() > 160, "Start screen: the song's picture is large");
@@ -902,7 +902,7 @@ void testPanels(const std::string& out) {
   check(!n.post("Tip: try Capture 7", 0, Notices::Once), "Notices: the same tip (other digits) does not show again");
   check(!n.post("Autosaved", 0, Notices::Quiet) && n.unread() == 2, "Notices: quiet ones only go to the bell list");
   r.fr().prefs.set("general.notifications", Json("important"));
-  check(!n.post("Done", 1) && n.post("Check the output", 2), "Notices: 'only warnings and errors'");
+  check(!n.post("Done", 1) && n.post("Check output", 2), "Notices: 'only warnings and errors'");
   r.fr().prefs.set("general.notifications", Json("off"));
   check(!n.post("Info", 2) && n.post("Disk full", 3), "Notices: off hides everything except errors");
   r.fr().prefs.reset("general.notifications");

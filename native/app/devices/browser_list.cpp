@@ -638,7 +638,7 @@ class NameField : public TextField {  // a click elsewhere keeps the name
 void MarkTab::rename() {
   if (!onName) return;
   if (!fEdit) {
-    auto* e = add<NameField>("", "Name of the tag", 96);
+    auto* e = add<NameField>("", "Name of tag", 96);
     e->height(20);
     YGNodeStyleSetMinHeight(e->node(), 0);
     e->onEnter = [this](const std::string&) { named(true); };

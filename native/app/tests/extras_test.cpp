@@ -580,7 +580,7 @@ void testPictureControls(const std::string& out) {
     a.click(twin("comp", true), 1);
     a.png("pic-menu.png");
     const size_t undo = a.song()->history().undoSteps().size();
-    check(a.pick("On the picture"), "right click on the button, On the picture");
+    check(a.pick("On picture"), "right click on the button, On the picture");
     to({5, 5});
     a.settle(0.8);
     a.png("pic-on.png");
@@ -606,9 +606,9 @@ void testPictureControls(const std::string& out) {
     // a click between the chips goes to the picture
     // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Meter only shows what it hears)
     a.click(twin("measure", true), 1);
-    check(a.pick("On the picture") && !C("measure")->onPicture(), "a device without places shows Hover reveal until then");
+    check(a.pick("On picture") && !C("measure")->onPicture(), "a device without places shows Hover reveal until then");
     a.click(twin("gate", true), 1);
-    check(a.pick("On the picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
+    check(a.pick("On picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
     {  // the dot itself is taken with the mouse, through the chips' layer; a press beside it takes the nearest dot along
       auto* G = P("gate")->picture();
       const SkRect w = G->winRect();
@@ -2129,10 +2129,10 @@ void testSigil(const std::string& out, const std::string& file) {
   check(mod().get("routes").at(0).get("c").num() > .15, "its centre moves up (" + std::to_string(mod().get("routes").at(0).get("c").num()) + ")");
   a.png("sigil-outputs.png");
   // ---- how the dot moves
-  hit(E(), "How the dot travels");
+  hit(E(), "How dot travels");
   a.settle(2);
   a.png("sigil-movement.png");
-  hit(E(), "Which way the dot travels");
+  hit(E(), "Which way dot travels");
   a.pick("Back and forth");
   check(mod().get("p").get("dir").str() == "p", "the dot goes back and forth");
   hit(E(), "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz");
@@ -2159,7 +2159,7 @@ void testSigil(const std::string& out, const std::string& file) {
   // ---- a dial of the Sigil is a knob: its menu, its lane, another modulator on it
   a.click(E()->dial("turn")->winRect().center(), 1);
   a.png("sigil-dial-menu.png");
-  check(a.find("Show automation") && a.find("Back to the default"), "right click on one of its dials opens a knob's menu");
+  check(a.find("Show automation") && a.find("Back to default"), "right click on one of its dials opens a knob's menu");
   a.pick("Show automation");
   const std::string sid(mod().get("id").str()), lane = "p:m:ta:" + sid + ":turn";
   bool shown = false;
@@ -2177,8 +2177,8 @@ void testSigil(const std::string& out, const std::string& file) {
   // the Sigil moves the LFO? That LFO moves the Sigil: refused
   { const size_t n = mod().get("routes").size(); D->openModulators("f1"); a.settle(); D->modulatorsView()->select(0); a.settle(); D->modulatorsView()->addPid("m:ta:" + std::string(mods().at(1).get("id").str()) + ":amt"); a.settle(); check(mod().get("routes").size() == n, "a circle of modulators is refused"); a.png("sigil-tab.png"); D->openModulators("f1"); a.settle(); }
   // ---- the shape, and drawing one
-  hit(E(), "The shape, and drawing your own");
-  hit(E(), "The shape the dot travels on");
+  hit(E(), "Shape, and drawing your own");
+  hit(E(), "Shape dot travels on");
   a.png("sigil-shapes.png");
   a.pick("Star");
   check(mod().get("p").get("sa").str() == "star", "a star");
@@ -2190,7 +2190,7 @@ void testSigil(const std::string& out, const std::string& file) {
   auto at = [&](double x, double y) { const SkPoint p = E()->sigil()->toView(x, y); const SkRect r = E()->sigil()->winRect(); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
   drag({at(0, 1), at(.1, .8), at(.3, .6)});
   check(mod().get("p").get("sa").str() == "own" && mod().get("p").get("da").size() == 20 && std::fabs(mod().get("p").get("da").at(0).num() - .3) < .03, "a dragged corner makes it an own shape");
-  check(in(E(), "The shape the dot travels on") && song::sgShapeName(mod().get("p"), 'a') == "Own drawing", "and its name says so");
+  check(in(E(), "Shape dot travels on") && song::sgShapeName(mod().get("p"), 'a') == "Own drawing", "and its name says so");
   { std::vector<SkPoint> l; for (int i = 0; i <= 60; ++i) { const double t = i / 60.0 * 2 * 3.14159265; l.push_back(at(.5 * std::sin(t) * (1 + .5 * std::cos(3 * t)) - .02, .5 * std::cos(t) * (1 + .5 * std::cos(3 * t)) - .13)); } drag(l); }
   const size_t pts = E()->sigil()->points().size() / 2;
   check(pts > 8 && pts <= 64 && mod().get("p").get("da").size() == pts * 2, "a line drawn on the ground is the new shape (" + std::to_string(pts) + " points)");
@@ -2204,7 +2204,7 @@ void testSigil(const std::string& out, const std::string& file) {
   a.song()->undo(); A->edited(true); a.settle();
   check(E()->sigil()->points().size() / 2 == pts - 1, "Undo works on a drawing");
   hit(E(), "Draw your own shape in the picture, or move its points");
-  hit(E(), "The shape that Morph goes to");
+  hit(E(), "Shape that Morph goes to");
   a.pick("Heart");
   turn("mo", 75);
   check(mod().get("p").get("sb").str() == "heart" && num("mo") > .2, "a second shape, and Morph on the way to it");
@@ -2214,7 +2214,7 @@ void testSigil(const std::string& out, const std::string& file) {
   a.png("sigil-presets.png");
   a.pick("Pyramid steps");
   check(mod().get("p").get("sa").str() == "pyramid" && mod().get("p").get("da").size() == (pts - 1) * 2 && mod().get("routes").size() == 2, "a ready-made movement keeps the outputs and the drawing");
-  hit(E(), "The knobs it moves");
+  hit(E(), "Knobs it moves");
   D->openModulators("f1");
   a.settle();
   D->modulatorsView()->select(0);
@@ -2355,14 +2355,14 @@ void testWeather(const std::string& out, const std::string& file) {
   const double s0 = num("sync");
   turn("sync", 40);
   check(num("sync") < s0, "Pace turned up: a low passes faster");
-  hit(E(), "The next sky");
+  hit(E(), "Next sky");
   check(num("sky") == 31, "the next sky");
   hit(E(), "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz");
   check(E()->dial("hz") && !E()->dial("sync"), "Free has a speed in Hz");
   hit(E(), "Where it is listened to, and the single drops");
   a.settle(1);
   check(E()->dial("px") && E()->dial("py") && E()->dial("dlen"), "the place and the drops have dials");
-  hit(E(), "The grid that single drops fall on");
+  hit(E(), "Grid that single drops fall on");
   a.pick("1/8");
   check(num("dg") == .5, "drops on eighths");
   hit(E(), "Drops fall a little after the grid, never twice the same way, but the same each time the song plays");
@@ -2394,7 +2394,7 @@ void testWeather(const std::string& out, const std::string& file) {
   a.png("weather-presets.png");
   a.pick("Hurricane");
   check(num("storm") == 1 && mod().get("routes").size() == 2, "a ready-made weather keeps the outputs");
-  hit(E(), "The knobs it moves");
+  hit(E(), "Knobs it moves");
   D->openModulators("f1");
   a.settle();
   D->modulatorsView()->select(0);
@@ -2485,12 +2485,12 @@ void testTide(const std::string& out, const std::string& file) {
   drag({free, {free.x() + 10, free.y() - 5}, {free.x() + 30, free.y() - 15}});
   check(num("ph") != ph0 && num("lv") > .1, "the dragged water has another start and level (" + std::to_string(num("ph")) + ", " + std::to_string(num("lv")) + ")");
   hit(E(), song::kTmValues[0].tip);
-  a.pick("Over the line");
+  a.pick("Over line");
   check(mod().get("routes").at(0).get("at").str() == "o", "an output only follows what is over the line");
   hit(E(), "Pitch and frequency knobs move in steps of the song's scale, counted from where the knob stands. The song needs a key");
   check(mod().get("p").get("key").boolean(), "In key");
   a.png("tide-outputs.png");
-  hit(E(), "How the waves run");
+  hit(E(), "How waves run");
   a.settle(1);
   a.png("tide-water.png");
   auto turn = [&](const char* key, float by) { const SkPoint c = E()->dial(key)->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
@@ -2498,15 +2498,15 @@ void testTide(const std::string& out, const std::string& file) {
   const double wa0 = num("wa");
   turn("wa", 40);
   check(num("wa") > wa0, "more waves");
-  hit(E(), "Which way the waves run");
-  a.pick("To the left");
+  hit(E(), "Which way waves run");
+  a.pick("To left");
   check(mod().get("p").get("dir").str() == "l", "they run to the left");
   hit(E(), "Notes or a sound throw stones in, and their rings move the knobs");
   turn("st", 80);
   check(num("st") > .2, "stones");
-  hit(E(), "What throws the stones");
+  hit(E(), "What throws stones");
   a.pick("Every hit in a sound");
-  check(mod().get("p").get("by").str() == "s" && in(E(), "The track whose hits throw the stones"), "a sound throws them");
+  check(mod().get("p").get("by").str() == "s" && in(E(), "Track whose hits throw stones"), "a sound throws them");
   a.settle(1);
   a.png("tide-stones.png");
   hit(E(), "Ready-made waters. Your outputs stay as they are");
@@ -2557,7 +2557,7 @@ void testMovement(const std::string& out, const std::string& file) {
   };
   auto E = [&] { return P()->modsColumn()->controls(); };
   auto p = [&](size_t i) { return mods().at(i).get("p"); };
-  const std::string kTool = "Changes the wave before it moves the knobs. The faint line is the wave without it", kTool2 = "A second tool, after the first one", kKey = "The pitch it moves goes from note to note of the song and never stands between them",
+  const std::string kTool = "Changes the wave before it moves the knobs. The faint line is the wave without it", kTool2 = "A second tool, after first one", kKey = "The pitch it moves goes from note to note of the song and never stands between them",
                     kCopy = "Makes a second modulator that follows this one, with one difference. Change this one and the copy changes too";
   auto fits = [&](const char* what) {  // nothing of the controls sticks out
     bool ok = true;
@@ -2586,7 +2586,7 @@ void testMovement(const std::string& out, const std::string& file) {
   a.pick("Alternate");
   check(p(0).get("sh").num() == 9 && E()->dial("sa"), "a new shape has a Shape dial");
   hit(E(), kKey);
-  a.pick("The song's key");
+  a.pick("Song's key");
   check(p(0).get("key").num() == 1, "In key is there for the filter's frequency");
   a.settle(1);
   a.png("move-lfo.png");
@@ -2832,19 +2832,19 @@ void testWeb(const std::string& out, const std::string& file) {
   A->stop();
   a.settle(1);
   // the outputs, the net, who plucks
-  hit(E(), "The knot this knob hangs on");
+  hit(E(), "Knot this knob hangs on");
   a.pick("Knot 6");
   check(mod().get("routes").at(0).get("kn").num() == 5, "an output hangs on knot 6");
   hit(E(), song::kWbValues[0].tip);
   a.pick("Up and down");
   check(mod().get("routes").at(0).get("at").str() == "y", "and follows it up and down");
-  hit(E(), "The net, and how it swings");
+  hit(E(), "Net, and how it swings");
   a.settle(1);
   a.png("web-net.png");
-  hit(E(), "What the net is tied like");
+  hit(E(), "What net is tied like");
   a.png("web-nets.png");
   a.pick("Net");
-  hit(E(), "How many knots the net has");
+  hit(E(), "How many knots net has");
   a.pick("16 knots");
   check(mod().get("p").get("net").str() == "mesh" && num("num") == 16, "a net of sixteen knots");
   check(E()->dial("sync") && E()->dial("sw") && E()->dial("ho") && E()->dial("wi"), "the net has its dials");
@@ -2852,13 +2852,13 @@ void testWeb(const std::string& out, const std::string& file) {
   a.settle();
   check(mod().get("p").get("syn").boolean() && num("sync") == .5, "a note length from the right-click menu is the net's own");
   hit(E(), "Who plucks it");
-  hit(E(), "Who plucks the net besides your hand");
+  hit(E(), "Who plucks net besides your hand");
   a.png("web-who.png");
   a.pick("A sound plucks");
-  check(mod().get("p").get("by").str() == "s" && in(E(), "The track whose hits pluck the net"), "a sound plucks it, its track can be chosen");
+  check(mod().get("p").get("by").str() == "s" && in(E(), "Track whose hits pluck net"), "a sound plucks it, its track can be chosen");
   a.settle(1);
   a.png("web-plucks.png");
-  hit(E(), "The knobs it moves");
+  hit(E(), "Knobs it moves");
   D->openModulators("f1");
   a.settle();
   D->modulatorsView()->select(0);
@@ -3086,15 +3086,15 @@ int main(int argc, char** argv) {
         dev::CornerCard* C = D->cornerCard();
         check(C && C->deviceId() == "f1" && std::fabs(C->slider("omx")->value() - 0.5f) < 0.01f && C->winRect().bottom() <= r.top() + 1, "a right click opens the card over the numbers");
         if (C) {
-          check(C->says() == "The effect works on the whole sound.", "the card says what the effect touches: " + C->says());
+          check(C->says() == "Effect works on whole sound.", "the card says what the effect touches: " + C->says());
           D->setLevel(tid, "f1", {0.5f, 8.f, -20, -12});
           a.png("device-corner-card.png");
           C->slider("olc")->setValue((float)P->def().param("olc")->toNorm(200), true);
           a.settle(0.1);
-          check(C->says() == "The effect works only above 200 Hz. The rest of the sound stays untouched.", C->says());
+          check(C->says() == "Effect works only above 200 Hz. The rest of the sound stays untouched.", C->says());
           P->setCommon("oms", 2);
           a.settle(0.1);
-          check(C->says() == "The effect works only on the sides above 200 Hz. The rest of the sound stays untouched.", C->says());
+          check(C->says() == "Effect works only on the sides above 200 Hz. The rest of the sound stays untouched.", C->says());
           a.png("device-corner-card-sides.png");
           SkRect q = C->picture()->winRect();
           a.app->pointer({PointerEvent::Move, q.right() - 2, q.centerY()});
@@ -4019,7 +4019,7 @@ int main(int argc, char** argv) {
     hit(E(), "The knobs for the movement of the particles");
     a.settle(2);
     a.png("vmap-particles.png");
-    hit(E(), "A slowly changing stream carries the particles");
+    hit(E(), "A slowly changing stream carries particles");
     check(mod().get("p").get("mot").str() == "w" && in(E(), std::string("Drift: ") + song::vmKey("dri").tip) && !in(E(), std::string("Gravity: ") + song::vmKey("grav").tip), "Flow has its own knobs");
     a.settle(2);
     a.png("vmap-flow.png");
@@ -4028,7 +4028,7 @@ int main(int argc, char** argv) {
     a.pick("Swarm");
     check(mod().get("p").get("num").num() == 8 && mod().get("p").get("mot").str() == "f" && mod().get("p").get("tab").str() == "p" && mod().get("routes").size() == 2, "a ready-made movement keeps the outputs");
     // never more than eight
-    hit(E(), "The knobs it moves");
+    hit(E(), "Knobs it moves");
     D->openModulators("f1");
     a.settle();
     for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);

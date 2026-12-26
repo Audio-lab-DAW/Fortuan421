@@ -321,7 +321,7 @@ void DeviceMods::addMenu(View* from) {
   if (fHost->addMacros && !fHost->modsTrack().get("macro").isObj()) {
     items.push_back({"-"});
     ui::MenuItem m{"Macros", [h = fHost] { h->addMacros(); }};
-    m.sub = "A macro device: your own dials, sliders, XY pads and buttons";
+    m.sub = "Your own dials, sliders, pads";
     items.push_back(std::move(m));
   }
   const SkRect r = from->winRect();

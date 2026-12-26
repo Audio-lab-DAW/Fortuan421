@@ -169,7 +169,7 @@ void testSettings(Rig& r) {
   r.settle(0.3);
   check(r.findAny("Everything glass") && r.findAny("A reasonable amount") && r.findAny("All off"), "unfolded: the three big ticks");
   r.away();
-  show("The app itself");
+  show("App itself");
   r.shot("settings-groups");
   r.click(show("Everything glass"));
   check(r.on() == all, "Everything glass turns on all " + std::to_string(all) + " (" + std::to_string(r.on()) + ")");

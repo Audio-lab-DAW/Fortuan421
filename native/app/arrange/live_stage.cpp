@@ -210,7 +210,7 @@ void StageParts::hoverChanged() { if (!hovered() && fHot >= 0) { fHot = -1; inva
 std::string StageParts::hintAt(SkPoint p) const {
   const int n = at(p);
   if (n < 0) return {};
-  if (n == count()) return "A new part beside the song";
+  if (n == count()) return "A new part beside song";
   const std::string key = n < 9 ? " (key " + std::to_string(n + 1) + ")" : "";
   return "Click: play this part" + key + " · Right-click: how often it plays, name, colour, length";
 }
@@ -354,7 +354,7 @@ bool StageFill::pointer(const PointerEvent& e, SkPoint) {
   if (e.button != 0) return e.kind == PointerEvent::Down;
   if (e.kind == PointerEvent::Down) {
     if (fS->song() && fS->song()->liveFill().empty()) { if (window()) window()->notify("Put knobs on the Fill first: press Map under it, then click them"); }
-    else if (!fS->livePlay().on()) { if (window()) window()->notify("The Fill works while Live is on"); }
+    else if (!fS->livePlay().on()) { if (window()) window()->notify("Fill works while Live is on"); }
     else fS->setFill(true);
     invalidate();
     return true;
@@ -512,7 +512,7 @@ void LiveStage::partItems(SkPoint at) {
   song::Song* S = fS->song();
   if (!S || !window()) return;
   S->nameParts();
-  std::vector<MenuItem> v{choice("The part that plays", fPin.empty(), [this] { setPart(""); }), {"-"}};
+  std::vector<MenuItem> v{choice("Part that plays", fPin.empty(), [this] { setPart(""); }), {"-"}};
   for (int i : S->partOrder()) {
     const song::Section& s = S->sections[(size_t)i];
     const auto M = S->partMacros(i);
@@ -666,7 +666,7 @@ MapSheet::MapSheet(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s) {
   View* top = add<View>();
   top->row().alignItems(1).height(WinTab::kH);
   fTab = addWinTab(this, top, "Mapping", [this] { fS->mapPartHand(-1, -1); });
-  fName = add<TextField>("", "Name of the macro", 296);
+  fName = add<TextField>("", "Name of macro", 296);
   fName->onChange = [this](const std::string& t) {
     const int part = fS->song() ? fS->song()->partById(fS->mappingPart()) : -1;
     song::PartMacro x = fS->partHand(part, fM);
@@ -680,7 +680,7 @@ MapSheet::MapSheet(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s) {
   fSay->width(296);
   fTools = add<View>();
   fTools->row().gap(6);
-  fTools->add<Button>("Store the mix now", [this] { fS->storePartMix(fS->song()->partById(fS->mappingPart())); fKey.clear(); sync(); })->tip = "Takes every level, pan, send and Mute as they stand now";
+  fTools->add<Button>("Store mix now", [this] { fS->storePartMix(fS->song()->partById(fS->mappingPart())); fKey.clear(); sync(); })->tip = "Takes every level, pan, send and Mute as they stand now";
   fTools->setHidden(true);
   fScroll = add<ScrollView>();
   fRows = fScroll->content();
@@ -733,7 +733,7 @@ void MapSheet::sync() {
       if (fM == ArrangeScreen::kFillKey) {
         std::vector<song::FillTo> F = fS->song()->liveFill();
         for (song::FillTo& f : F) if (f.id == id) f.v = q;
-        fS->editFill(F, "Where the Fill puts a knob", true);
+        fS->editFill(F, "Where Fill puts a knob", true);
         return;
       }
       const int part = fS->song()->partById(fS->mappingPart());

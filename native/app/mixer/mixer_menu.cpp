@@ -74,7 +74,7 @@ class PresetRow : public View {
   }
   bool canFocus() const override { return true; }
   void hoverChanged() override { invalidate(); }
-  std::string hintAt(SkPoint p) const override { return p.x() > bounds().right() - 22 ? "Delete this preset" : "Put it on the selected channel"; }
+  std::string hintAt(SkPoint p) const override { return p.x() > bounds().right() - 22 ? "Delete this preset" : "Put it on selected channel"; }
   std::string describe() const override { return fName; }
 
  private:
@@ -174,16 +174,16 @@ class MixerMenu : public View {
       addFaderTiles(p, fB, tileW(shape == Tall ? 5 : 6, 4), true, true);
       addSegments(section(p, "Levels show"), fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}, {"k14", "K-14"}},
                   "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits");
-      addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "The numbers beside each level");
+      addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "Numbers beside each level");
     }
     View* two = a;
     if (!low) { two = a->add<View>(); two->row().gap(10); }
     auto half = [&](const char* title) { View* v = section(two, title); if (!low) v->grow(1).shrink(1).width(0); return v; };
-    LookDrop* st = drop(half("Stereo picture"), Scope, "Stereo picture in the pan");
+    LookDrop* st = drop(half("Stereo picture"), Scope, "Stereo picture in pan");
     st->look = [this] { return "scope." + std::to_string(fP->opts.scope); };
     st->name = [this] { return std::string(PicView::scopeName(fP->opts.scope)); };
     st->tip = "Small in every pan screen, and large as the Stereoscope picture";
-    LookDrop* pd = drop(half("Picture over the effects"), Pics, "Picture over the effects");
+    LookDrop* pd = drop(half("Picture over effects"), Pics, "Picture over effects");
     auto shows = [p = fP] { return std::to_string(p->opts.picture ? MixerOpts::picLive(p->opts.pic) + 1 : 0); };  // of the channels
     pd->look = [shows] { return "pic." + shows(); };
     pd->name = [shows] { return pictureName(shows()); };
@@ -197,9 +197,9 @@ class MixerMenu : public View {
     if (View* p = panel(Pics, a)) pictures(p);
 
     // ---- words
-    addSegments(section(b, "Names"), fB, "mixer.names", {{"top", "On top"}, {"bottom", "At the bottom"}}, "Where the name of each channel stands");
+    addSegments(section(b, "Names"), fB, "mixer.names", {{"top", "On top"}, {"bottom", "At bottom"}}, "Where name of each channel stands");
     addSegments(section(b, "Effect tiles"), fB, "mixer.tileLook", {{"tiles", "Tiles"}, {"well", "Well"}, {"edge", "Edge"}, {"picture", "Picture"}, {"line", "Line"}},
-                "How the effects look in every channel");
+                "How effects look in every channel");
 
     // ---- the rest
     View* more = tileRow(section(b, "More"));
@@ -237,7 +237,7 @@ class MixerMenu : public View {
     View* p = (fSide ? fSide : to)->add<View>();
     p->gap(6);
     if (fSide) {
-      static const char* const kTitle[kDrops] = {"", "Fader and level", "Stereo picture in the pan", "Picture over the effects", "Level speed", "Strip width", "Listen", "Tools", "Channel presets"};
+      static const char* const kTitle[kDrops] = {"", "Fader and level", "Stereo picture in pan", "Picture over effects", "Level speed", "Strip width", "Listen", "Tools", "Channel presets"};
       lookHead(p, kTitle[k]);
     }
     p->setHidden(shown() != k);
@@ -284,7 +284,7 @@ class MixerMenu : public View {
     View* ph = to->add<View>();
     ph->row().alignItems(1).gap(5);
     for (int k : {0, 1}) {
-      fWho[k] = ph->add<Button>(k ? "On the Master" : "On the channels", [this, k] { fMaster = k; sync(); });
+      fWho[k] = ph->add<Button>(k ? "On Master" : "On channels", [this, k] { fMaster = k; sync(); });
       fWho[k]->glows = false;
     }
     addPictureTiles(to, fB, "pic", tileW(5));

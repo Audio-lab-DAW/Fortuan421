@@ -186,14 +186,14 @@ void testSchema(const std::string& out) {
   // sample rows of every tab from the parity list (tab, label)
   const char* want[][2] = {
       {"general", "Notifications"}, {"general", "Interface size"}, {"general", "Fewer animations"}, {"audio", "Output device"},
-      {"midi", "Count-in length"}, {"midi", "Click during the count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place it"},
+      {"midi", "Count-in length"}, {"midi", "Click during count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place it"},
       {"mixer", "Loudness and peak"}, {"mixer", "Picture"}, {"mixer", "New sends are"},
       {"arrange", "Zoom speed"}, {"arrange", "Sideways"}, {"arrange", "Trackpad pinch zooms"},
       {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
       {"export", "Preset"}, {"export", "True-peak ceiling"}, {"export", "Tail (reverb and delay ring-out)"}, {"export", "Dither"},
       {"performance", "Lightest look"}, {"performance", "Frame limit"},
-      {"keys", "Shortcuts like"}, {"keys", "Keyboard"}, {"general", "What is new"}, {"layout", "Customise the buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
-      {"performance", "Processing threads"}, {"look", "Grid after the song end"}};
+      {"keys", "Shortcuts like"}, {"keys", "Keyboard"}, {"general", "What is new"}, {"layout", "Customise buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
+      {"performance", "Processing threads"}, {"look", "Grid after song end"}};
   int found = 0;
   for (auto& w : want) {
     if (byLabel(w[0], w[1])) ++found;
@@ -571,7 +571,7 @@ void testTabs(const std::string& out) {
     r.closeAll();
     r.fr().cmds.run("project.checkFile");
     bool fine = false;
-    std::function<void(View*)> look = [&](View* v) { fine |= v->describe().rfind("The file is fine: all ", 0) == 0; for (auto& k : v->children()) look(k.get()); };
+    std::function<void(View*)> look = [&](View* v) { fine |= v->describe().rfind("File is fine: all ", 0) == 0; for (auto& k : v->children()) look(k.get()); };
     for (View* l : r.win().layers()) look(l);
     check(fine && !r.findAny("OK"), "Check file reads it and says so in the corner, with nothing to click away");
     r.shot("check-file");
@@ -1533,7 +1533,7 @@ void testVersionsInFile(const std::string& out) {
     e.key = Key::Left;
     r.win().key(e);
     r.settle(0.3);
-    check(r.findAny("In the song file") != nullptr, "Versions: the window shows where it is kept");
+    check(r.findAny("In song file") != nullptr, "Versions: the window shows where it is kept");
     e.key = Key::Enter;
     r.win().key(e);
     r.settle(0.3);
@@ -1784,9 +1784,9 @@ void testWindows(const std::string& out) {
     };
     tap("Level speed: Slow");
     check(P.text("mixer.meterBallistics") == "slow" && ui::MeterView::fall == 0.7f, "Mixer page: the speed of the levels is the first line on it");
-    for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Level meters view", "mixer.levelWells", "true"}, {"Keep the Master in view", "mixer.pinMaster", "false"},
+    for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Level meters view", "mixer.levelWells", "true"}, {"Keep Master in view", "mixer.pinMaster", "false"},
                             {"Flash a channel red when it clips", "mixer.clipFlash", "false"}, {"Group colour band", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
-                            {"New sends are: Pre-fader", "mixer.sendMode", "\"pre\""}, {"Show sends when the Mixer opens", "mixer.sendsOnOpen", "true"}, {"Compact", "mixer.compact", "true"}}) {
+                            {"New sends are: Pre-fader", "mixer.sendMode", "\"pre\""}, {"Show sends when Mixer opens", "mixer.sendsOnOpen", "true"}, {"Compact", "mixer.compact", "true"}}) {
       tap(t);
       check(P.get(id).dump() == v, std::string("Mixer page: ") + t);
     }
@@ -1822,7 +1822,7 @@ void testWindows(const std::string& out) {
       press();
       check(k >= 0 && off == "0" && P.text("mixer.picture") == "12", "Mixer page: the picture is switched in the channel, and comes back as it was");
     }
-    tap("Names: At the bottom");
+    tap("Names: At bottom");
     check(P.text("mixer.names") == "bottom", "Mixer page: the names at the bottom");
     {
       View* row = r.findAny("Effect tiles");
@@ -1854,7 +1854,7 @@ void testWindows(const std::string& out) {
     r.shot("settings-mixer-end");
     for (const char* t : {"Strip width", "Master strip width", "Fader height"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
     std::vector<std::string> ids;
-    for (const char* t : {"Parts of a channel", "Parts of the Master"})
+    for (const char* t : {"Parts of a channel", "Parts of Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
     for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.scaleNumbers", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
@@ -1876,7 +1876,7 @@ void testWindows(const std::string& out) {
     if (std::string(t) == "Chord sets") {  // task VMN: the sets are on the page, a click loads one, the star keeps it
       View* tile = r.findAny("Chord set Pop four");
       check(tile != nullptr, "Settings > Chord sets: the sets are listed");
-      check(r.findAny("Hold Note on the Push shows") != nullptr, "Settings > Chord sets: its rows are there");
+      check(r.findAny("Hold Note on Push shows") != nullptr, "Settings > Chord sets: its rows are there");
       if (tile) {
         const SkRect b = tile->winRect();
         r.app->pointer({PointerEvent::Move, b.right() - 12, b.centerY()});
@@ -1994,7 +1994,7 @@ void testTools(const std::string& out) {
     auto* field = static_cast<ui::TextField*>(row->children()[2].get());
     field->setValue("25");
     field->onEnter("25");
-    check(P.number("midi.sync.offsetMs") == 25, "Enter takes the new value");
+    check(P.number("midi.sync.offsetMs") == 25, "Enter takes new value");
     field->onEnter("\"text\"");
     check(P.number("midi.sync.offsetMs") == 25 && field->value() == "25", "A value of the wrong kind is not taken");
     static_cast<ui::Button*>(row->children()[1].get())->onClick();
@@ -2017,10 +2017,10 @@ void testTools(const std::string& out) {
   r.settle(0.3);
   r.shot("settings-reset-page");
   check(click(r.findAny("Reset this page (2)")) && P.isDefault("general.tooltips") && P.isDefault("general.splash") && P.flag("mixer.compact"), "Reset this page: only this page");
-  check(click(r.findAny("Undo the reset")) && !P.flag("general.tooltips") && !P.flag("general.splash"), "Undo the reset");
+  check(click(r.findAny("Undo reset")) && !P.flag("general.tooltips") && !P.flag("general.splash"), "Undo reset");
   click(r.findAny("Reset this page (2)"));
   r.settle(11);
-  check(!r.findAny("Undo the reset") && P.isDefault("general.tooltips"), "The undo goes after 10 seconds");
+  check(!r.findAny("Undo reset") && P.isDefault("general.tooltips"), "The undo goes after 10 seconds");
   r.closeAll();
   r.fr().shutdown();
 }
@@ -2080,7 +2080,7 @@ void testLastPage(const std::string& out) {
   check(back, "Settings opens again on the page last looked at");
 }
 
-// "As fast as the screen" says how fast that is (Ilja, 25 Dec 2026: "In my case, it's 240 frames a second"), in the closed
+// "As fast as screen" says how fast that is (Ilja, 25 Dec 2026: "In my case, it's 240 frames a second"), in the closed
 // button, in the open list and in the CPU menu, and follows the window to another screen
 void testScreenRate(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "screenrate").string();
@@ -2091,25 +2091,25 @@ void testScreenRate(const std::string& out) {
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
-  check(closed("Frame limit", "As fast as the screen (240 a second)") && closed("Mixer levels and pictures", "As fast as the screen (240 a second)"),
+  check(closed("Frame limit", "As fast as screen (240 a second)") && closed("Mixer levels and pictures", "As fast as screen (240 a second)"),
         "Frame limit and Mixer levels: the closed button says the screen's rate");
-  if (View* row = r.findAny("Frame limit")) if (View* drop = r.find(row, "As fast as the screen (240 a second)  ▾")) r.click(drop);
+  if (View* row = r.findAny("Frame limit")) if (View* drop = r.find(row, "As fast as screen (240 a second)  ▾")) r.click(drop);
   r.settle(0.3);
   r.shot("settings-screen-rate");
-  check(r.findAny("As fast as the screen (240 a second)") && r.findAny("120 a second"), "Frame limit: the open list says it too");
+  check(r.findAny("As fast as screen (240 a second)") && r.findAny("120 a second"), "Frame limit: the open list says it too");
   r.closeAll();
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   r.host.hz = 59.94;  // the window went to another screen
   r.settle(1.2);
-  check(closed("Frame limit", "As fast as the screen (60 a second)"), "Frame limit: another screen, another rate, while the page is open");
+  check(closed("Frame limit", "As fast as screen (60 a second)"), "Frame limit: another screen, another rate, while the page is open");
   r.host.hz = 0;
   r.settle(1.2);
-  check(closed("Frame limit", "As fast as the screen"), "Frame limit: no number where the rate is not known");
+  check(closed("Frame limit", "As fast as screen"), "Frame limit: no number where the rate is not known");
   r.closeAll();
   r.host.hz = 144;
   const ui::MenuItem m = r.app->arrangement()->prefItem("performance.frameLimit", "Frame limit");
-  check(m.value == "As fast as the screen (144 a second)" && !m.kids.empty() && m.kids[0].label == m.value, "The CPU menu says it too");
+  check(m.value == "As fast as screen (144 a second)" && !m.kids.empty() && m.kids[0].label == m.value, "The CPU menu says it too");
   r.fr().shutdown();
 }
 
@@ -2332,7 +2332,7 @@ void testPages(const std::string& out) {
     check(r.fr().prefs.flag("general.fullScreen"), "A click on the line turns the switch");
     r.click(tile, 1);
     r.settle(0.3);
-    View* back = r.findAny("Put back to the default");
+    View* back = r.findAny("Put back to default");
     check(back != nullptr, "A right-click offers the default");
     if (back) r.click(back);
     r.settle(0.3);

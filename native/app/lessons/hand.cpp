@@ -21,7 +21,7 @@ Place Runner::place() {
   while (v && v != P) v = v->parent();
   if (!v) return p;
   Place q;
-  auto shut = [](ui::View* k) { return k->tip.rfind("Close the note editor", 0) == 0; };
+  auto shut = [](ui::View* k) { return k->tip.rfind("Close note editor", 0) == 0; };
   q.r = viewRect(*this, findView(app.ui().root(), shut));
   if (q.r.isEmpty()) for (ui::View* l : app.ui().layers()) if (q.r.isEmpty()) q.r = viewRect(*this, findView(l, shut));
   q.first = "First close the note editor: it lies over the place";

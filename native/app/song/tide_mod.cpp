@@ -15,7 +15,7 @@ namespace tm = al::tidemod;
 const TmValue kTmValues[tm::VALUES] = {
     {"h", "Height", "How high the float is. The middle is zero, so the control moves both ways"},
     {"r", "Rise", "How fast the float goes up or down: ahead of the height by a quarter of a wave"},
-    {"o", "Over the line", "Only what stands over the middle. Pushes one way, and rests in the troughs"}};
+    {"o", "Over line", "Only what stands over the middle. Pushes one way, and rests in the troughs"}};
 
 namespace {
 struct Preset { const char *id, *name; char dir, by; std::vector<std::pair<const char*, double>> v; };
@@ -29,7 +29,7 @@ const std::vector<Preset>& presets() {
       {"locks", "Locks, step by step", 'r', 'n', {{"sync", 4}, {"q", 5}, {"wa", .75}, {"ri", .4}}},
       {"chop", "Choppy eighths", 'r', 'n', {{"sync", .5}, {"wa", .5}, {"ri", .6}}},
       {"pond", "A stone for every note", 'r', 'n', {{"sync", 32}, {"wa", .5}, {"ri", 0}, {"lv", -.6}, {"st", .8}, {"wh", 0}, {"amt", .9}}},
-      {"rain", "Rain from the drums", 'r', 's', {{"sync", 16}, {"wa", 1.5}, {"lv", -.4}, {"st", .7}, {"sp", 1.6}, {"ca", .6}}},
+      {"rain", "Rain from drums", 'r', 's', {{"sync", 16}, {"wa", 1.5}, {"lv", -.4}, {"st", .7}, {"sp", 1.6}, {"ca", .6}}},
       {"harbour", "Harbour, rings come back", 'r', 's', {{"sync", 32}, {"wa", .5}, {"ri", 0}, {"re", .9}, {"lv", -.5}, {"st", .9}, {"sp", .5}, {"ca", 4}}}};
   return P;
 }

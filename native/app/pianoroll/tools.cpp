@@ -47,7 +47,7 @@ void PianoRoll::setSnap(double v) {
 
 std::vector<MenuItem> PianoRoll::snapItems() {
   std::vector<MenuItem> it;
-  it.push_back(tickItem("Smart (follows the zoom and the notes)", smart, [this] { setSmart(true); }));
+  it.push_back(tickItem("Smart (follows zoom and notes)", smart, [this] { setSmart(true); }));
   for (auto [l, v] : snaps()) it.push_back(tickItem(l, !smart && same(snap, v), [this, v = v] { setSnap(v); }));
   it.push_back({"-"});
   it.push_back(hitsItem());
@@ -128,8 +128,8 @@ std::vector<MenuItem> PianoRoll::nudgeItems() {
       act("Earlier (one grid step)", [this] { nudgeNotes(N::Move, -1, false); }, "←"),
       act("Later, fine", [this] { nudgeFine(1); }, "=note.rightFine|⌥→"),
       act("Earlier, fine", [this] { nudgeFine(-1); }, "=note.leftFine|⌥←"),
-      act("To the next grid line", [this] { nudgeToGrid(1); }, "=note.right|⌘→"),
-      act("To the previous grid line", [this] { nudgeToGrid(-1); }, "=note.left|⌘←"),
+      act("To next grid line", [this] { nudgeToGrid(1); }, "=note.right|⌘→"),
+      act("To previous grid line", [this] { nudgeToGrid(-1); }, "=note.left|⌘←"),
       act("Longer", [this] { lengthStep(1); }, "=note.longer|⇧→"),
       act("Shorter", [this] { lengthStep(-1); }, "=note.shorter|⇧←"),
   };
@@ -214,7 +214,7 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
   }
   items.push_back({"-"});
   items.push_back(group("Timing", {
-      act("Quantize 50% (halfway to the grid)", [this] { noteFx(pr::Fx::Half50); }), act("Humanize", [this] { noteFx(pr::Fx::Humanize); }),
+      act("Quantize 50% (halfway to grid)", [this] { noteFx(pr::Fx::Half50); }), act("Humanize", [this] { noteFx(pr::Fx::Humanize); }),
       act("Humanize more", [this] { noteFx(pr::Fx::HumanizeMore); })}));
   {
     std::vector<MenuItem> k = {act("Strum", [this] { noteFx(pr::Fx::Strum); }), act("Flip upside down", [this] { noteFx(pr::Fx::Flip); }), act("Reverse", [this] { noteFx(pr::Fx::Reverse); }), {"-"}};
@@ -225,21 +225,21 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     std::vector<MenuItem> k;
     for (auto [l, d] : std::vector<std::pair<const char*, double>>{{"Slide up a semitone", 1}, {"Slide up a whole tone", 2}, {"Slide down a semitone", -1}, {"Slide down a whole tone", -2}})
       k.push_back(act(l, [this, d = d] { setSlide(selected(), d); commit("Note slide"); }));
-    for (auto [l, a, z] : std::vector<std::tuple<const char*, double, double>>{{"Pad slide that rises", .5, 1}, {"Pad slide that falls", .5, 0}, {"Pad slide back to the middle", .5, .5}})
+    for (auto [l, a, z] : std::vector<std::tuple<const char*, double, double>>{{"Pad slide that rises", .5, 1}, {"Pad slide that falls", .5, 0}, {"Pad slide back to middle", .5, .5}})
       k.push_back(act(l, [this, a = a, z = z] { for (int i : selected()) pr::setPad(notes[(size_t)i], {{0, a}, {1, z}}); commit("Pad slide"); }));
     k.push_back(act("Clear slide and pressure", [this] { clearExpr(selected()); commit("Clear slide and pressure"); }));
-    k.push_back(act("Join the notes with slides", [this] { if (!joinSel() && window()) window()->notify("Select notes of different pitches, one after the other.", 0); }, "", ns < 2));
+    k.push_back(act("Join notes with slides", [this] { if (!joinSel() && window()) window()->notify("Select notes of different pitches, one after the other.", 0); }, "", ns < 2));
     k.push_back(head("Double-click a note to add a point to its slide"));
     k.push_back(head("Shift-drag a note with the Velocity tool to draw its slide"));
     items.push_back(group("Slide and pressure", k, !ns));
   }
-  items.push_back(act("Fit to the chord lane", [this] { fitToLane(); }, "", lane.empty()));
+  items.push_back(act("Fit to chord lane", [this] { fitToLane(); }, "", lane.empty()));
   items.push_back(act("Copy", [this] { copySel(false); }, "=edit.copy", !ns));
   items.push_back(act("Cut", [this] { copySel(true); }, "=edit.cut", !ns));
   items.push_back(act("Paste", [this] { paste(); }, "=edit.paste", fClip.empty()));
   items.push_back({"-"});
   items.push_back(act("Export this clip as a MIDI file", [this] { exportMidi(false); }));
-  items.push_back(act("Export the song as a MIDI file", [this] { exportMidi(true); }, "=project.exportMidi"));
+  items.push_back(act("Export song as a MIDI file", [this] { exportMidi(true); }, "=project.exportMidi"));
   for (MenuItem& m : items)  // these lists start with their name, as before
     if (!m.chips && !m.icons && !m.kids.empty()) m.kids.insert(m.kids.begin(), head(m.label));
   openMenu(*window(), items, at);
@@ -256,8 +256,8 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
   auto flip = [&](const std::string& l, bool& field) { items.push_back(tickItem(l, field, [this, f = &field] { *f = !*f; settingsChanged(); })); };
   auto fits = [&] {
     items.push_back({"-"});
-    items.push_back(act("Show the whole clip", [this] { fCanvas->fitNotes(false); }));
-    items.push_back(act("Show the selected notes", [this] { fCanvas->fitNotes(true); }, "", !selCount()));
+    items.push_back(act("Show whole clip", [this] { fCanvas->fitNotes(false); }));
+    items.push_back(act("Show selected notes", [this] { fCanvas->fitNotes(true); }, "", !selCount()));
   };
   switch (t) {
     case Tool::Slice: {
@@ -272,7 +272,7 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       items.push_back({"-"});
       items.push_back(head("After cutting, select"));
       pick(items, "Nothing new", o.sliceSel, 0);
-      pick(items, "The right-hand pieces", o.sliceSel, 1);
+      pick(items, "Right-hand pieces", o.sliceSel, 1);
       pick(items, "Both pieces", o.sliceSel, 2);
       items.push_back(head("Alt while cutting switches Precise and grid for that cut"));
       break;
@@ -302,8 +302,8 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       pick(items, "Grid step (Snap)", o.paintStep, 0.0);
       for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1/32", 0.125}, {"1/16", 0.25}, {"1/8", 0.5}, {"1/4", 1}, {"1/8 T", 1 / 3.0}}) pick(items, l, o.paintStep, v);
       items.push_back({"-"});
-      flip("Follow the mouse up and down", o.paintFollow);
-      flip("Replace what is under the brush", o.paintReplace);
+      flip("Follow mouse up and down", o.paintFollow);
+      flip("Replace what is under brush", o.paintReplace);
       break;
     case Tool::Erase:
       items.push_back(head("Erase"));
@@ -312,7 +312,7 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       pick(items, "Only selected notes", o.erase, 2);
       pick(items, "Only muted notes", o.erase, 3);
       items.push_back({"-"});
-      items.push_back(act("Delete the selected notes", [this] { deleteSel(); }, "⌫", !selCount()));
+      items.push_back(act("Delete selected notes", [this] { deleteSel(); }, "⌫", !selCount()));
       break;
     case Tool::Mute:
       items.push_back(head("Mute"));
@@ -321,12 +321,12 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       pick(items, "Unmute only", o.mute, 2);
       items.push_back({"-"});
       flip("Whole chord", o.muteChord);
-      items.push_back(act("Mute / unmute the selection", [this] { muteSel(); }, "=note.mute", !selCount()));
+      items.push_back(act("Mute / unmute selection", [this] { muteSel(); }, "=note.mute", !selCount()));
       break;
     case Tool::Select:
       items.push_back(head("Select"));
-      pick(items, "Notes the box touches", o.selectInside, false);
-      pick(items, "Only notes fully inside the box", o.selectInside, true);
+      pick(items, "Notes box touches", o.selectInside, false);
+      pick(items, "Only notes fully inside box", o.selectInside, true);
       items.push_back({"-"});
       flip("Whole height (every pitch in the box's time)", o.selectTall);
       items.push_back(act("Select all", [this] { selectAll(); }, "=edit.selectAll"));
@@ -353,21 +353,21 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       break;
     case Tool::Listen:
       items.push_back(head("Listen: hear"));
-      pick(items, "Every note under the pointer", o.listen, 0);
-      pick(items, "Only the row under the pointer", o.listen, 1);
+      pick(items, "Every note under pointer", o.listen, 0);
+      pick(items, "Only row under pointer", o.listen, 1);
       pick(items, "Only selected notes", o.listen, 2);
       items.push_back({"-"});
-      flip("At the notes' own velocity", o.listenVel);
+      flip("At notes' own velocity", o.listenVel);
       break;
     case Tool::Slide:
       items.push_back(head("Slide"));
       pick(items, "Eases in and out", o.slideSoft, true);
       pick(items, "Straight line", o.slideSoft, false);
-      items.push_back(head("Two notes that join: the slide takes"));
+      items.push_back(head("Two notes that join: slide takes"));
       pick(items, "By the grid, at most half the first note", o.slideLen, 0.0);
       for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1/32", 0.125}, {"1/16", 0.25}, {"1/8", 0.5}, {"1/4", 1}}) pick(items, l, o.slideLen, v);
       items.push_back({"-"});
-      items.push_back(act("Join the selected notes with slides", [this] { joinSel(); }, "", selCount() < 2));
+      items.push_back(act("Join selected notes with slides", [this] { joinSel(); }, "", selCount() < 2));
       break;
     case Tool::Velocity:
       for (auto [l, v] : std::vector<std::pair<const char*, pr::Vel>>{{"Even out", pr::Vel::Even}, {"Fade in", pr::Vel::FadeIn}, {"Fade out", pr::Vel::FadeOut}})

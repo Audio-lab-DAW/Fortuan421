@@ -250,11 +250,11 @@ std::string applyClips(Screen* A, song::Song* S, const Did& d, const std::string
       const int to = t + d.rows;
       if (to < 0 || to >= (int)S->tracks.size()) return "There is no track there";
       const song::Track &from = S->tracks[t], &dest = S->tracks[to];
-      if (d.rows && (dest.group || dest.bus || dest.frozen || (dest.kind == "audio") != (from.kind == "audio"))) return "The track there is of another kind";
+      if (d.rows && (dest.group || dest.bus || dest.frozen || (dest.kind == "audio") != (from.kind == "audio"))) return "Track there is of another kind";
       least = std::min(least, S->tracks[t].clips[c].start + d.start);
       m.push_back({id, S->tracks[t].clips[c].start + d.start, to});
     }
-    if (least < -kEps) return "It would begin before the song";
+    if (least < -kEps) return "It would begin before song";
     return S->moveClips(m, false, false) ? "" : "Nothing changed";
   }
   for (const std::string& id : ids) {
@@ -346,7 +346,7 @@ void again(AppCore* ap, const std::shared_ptr<State>& st) {
   const auto& steps = S->history().undoSteps();
   if (steps.empty()) { tell(ap, "Do that again: nothing was changed yet"); return; }
   const fm::Step top = steps.back();
-  const std::string label = top.label.empty() ? "The last change" : top.label;
+  const std::string label = top.label.empty() ? "Last change" : top.label;
   const Made* m = nullptr;
   for (const Made& x : st->made) if (x.root.sameNode(top.after)) { m = &x; break; }
   const bool waited = !m && st->waits && st->waits->root.sameNode(top.before);

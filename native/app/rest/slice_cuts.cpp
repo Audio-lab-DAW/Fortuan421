@@ -138,7 +138,7 @@ std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
     } else {  // each slice its own sound on one key
       const clipfx::Buf a = partOf(*buf, L[i]);
       const std::string b = S->addAudio(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err);
-      if (b.empty()) return "Could not add the slices: " + err;
+      if (b.empty()) return "Could not add slices: " + err;
       o.set(fm::key("f"), Value::str(b));
       for (const char* k : {"lo", "hi", "root"}) o.set(fm::key(k), num(key0 + (double)i));
       o.set(fm::key("vlo"), num(0));
@@ -176,7 +176,7 @@ std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
     }
     return true;
   });
-  S->squashSince(steps, pads ? "Slice to pads" : "Slice to the Sampler");
+  S->squashSince(steps, pads ? "Slice to pads" : "Slice to Sampler");
   if (!pads) ensureZoneFiles(*S);
   app.arrangement()->edited(true);
   app.arrangement()->selectTrack(t);

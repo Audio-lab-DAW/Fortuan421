@@ -13,7 +13,7 @@ namespace fn::ui {
 namespace {
 struct Stop { float at; SkColor c; };
 struct Info { const char *id, *name; };
-constexpr Info kInfo[] = {{"", "As the theme has it"}, {"heat", "Temperature heat map"}, {"tri", "Three bands: bass red, mids green, treble blue"},
+constexpr Info kInfo[] = {{"", "As theme has it"}, {"heat", "Temperature heat map"}, {"tri", "Three bands: bass red, mids green, treble blue"},
                           {"bass", "Bass heat"}, {"fire", "Fire"}, {"ice", "Ice"}, {"spectral", "Purple spectral"}, {"white", "Mono white"},
                           {"track", "Track colour"}, {"zones", "Green / yellow / red zones"}, {"rainbow", "Rainbow by frequency"}, {"logo", "Fortuan colours"}};
 constexpr Stop kHeat[] = {{0, 0xff1b2a6b}, {.22f, 0xff2f6bff}, {.45f, 0xff25d0c8}, {.65f, 0xffffd23f}, {.85f, 0xffff8a1f}, {1, 0xffff5f46}};

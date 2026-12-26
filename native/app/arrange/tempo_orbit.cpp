@@ -141,7 +141,7 @@ bool TempoOrbit::pointer(const PointerEvent& e, SkPoint p) {
     }
     MenuItem line, hide;
     line.label = "-";
-    hide.label = "Hide the tempo orbit";
+    hide.label = "Hide tempo orbit";
     hide.run = [this] { if (onHide) onHide(); };
     o.push_back(std::move(line));
     o.push_back(std::move(hide));

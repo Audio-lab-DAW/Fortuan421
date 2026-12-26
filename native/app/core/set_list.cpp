@@ -425,7 +425,7 @@ void SetList::play(int i, const std::string& part) {
     else { L.setOn(true, 0); if (!fA.fArr->playing()) fA.fArr->play(0); }
     return;
   }
-  if (recording()) { fA.fUi.notify("Stop the recording first (F9)", 2); return; }
+  if (recording()) { fA.fUi.notify("Stop recording first (F9)", 2); return; }
   if (!L.on() || !fA.fArr->playing()) { breakTo(i, from); return; }
   if (fGo && fWant == i && nextPart() == from) {  // the same click again
     fGo = fAsked = false;
@@ -447,7 +447,7 @@ void SetList::play(int i, const std::string& part) {
 
 void SetList::step(int dir) {
   const int n = (int)songs().size();
-  if (!n) { fA.fUi.notify("The set list is empty", 0); return; }
+  if (!n) { fA.fUi.notify("Set list is empty", 0); return; }
   if (fGo) { play(next(), nextPart()); return; }  // a song waits: it does not any more
   const int to = fNow < 0 ? 0 : dir > 0 ? next() : fNow + dir;
   if (to < 0 || to >= n) { fA.fUi.notify(dir > 0 ? "That was the last song of the set" : "That is the first song of the set", 0); return; }

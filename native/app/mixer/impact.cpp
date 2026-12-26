@@ -125,7 +125,7 @@ std::vector<MenuItem> MixerPanel::heaviestItems(int most) {
     m.value = Impact::text(pct);
     m.bar = (float)(pct / std::max(10.0, v[0].first));
     m.barCol = Impact::colour(Impact::heat(pct));
-    m.tip = "Shows this channel in the Mixer";
+    m.tip = "Shows this channel in Mixer";
     m.run = [this, id = S->tracks[(size_t)i].id] {
       const int t = song() ? song()->trackIndex(id) : -1;
       if (t >= 0) screen()->showInMixer(t);
@@ -151,7 +151,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
     if (impact.lately()) {
       MenuItem g;
       g.label = std::to_string(impact.lately()) + (impact.lately() == 1 ? " gap" : " gaps") + " in the sound just now";
-      g.sub = "Freeze a heavy track, or choose a larger buffer";
+      g.sub = "Freeze a track or raise buffer";
       g.disabled = true;
       items.push_back(std::move(g));
     }
@@ -164,7 +164,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
   std::vector<Row> v;
   const std::vector<int> all = impactOf(track);
   if (all.size() > 1) {  // a folded group: the channels in it
-    for (int i : all) if (const Impact::Load* q = impact.of(S->tracks[(size_t)i].id)) v.push_back({q->pct, i == track ? "The group itself" : S->tracks[(size_t)i].name, "", i});
+    for (int i : all) if (const Impact::Load* q = impact.of(S->tracks[(size_t)i].id)) v.push_back({q->pct, i == track ? "Group itself" : S->tracks[(size_t)i].name, "", i});
   } else if (l) {
     const std::vector<song::Fx>& fx = ms ? S->masterFx : S->tracks[(size_t)track].fx;
     if (!ms && l->inst > 0) {
@@ -175,7 +175,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
       for (const song::Fx& q : fx) if (q.id == f && q.on) v.push_back({p, longName(q.type, false), f, track});
   }
   std::stable_sort(v.begin(), v.end(), [](const Row& a, const Row& b) { return a.pct > b.pct; });
-  if (ms && !v.empty()) items.push_back(headed("Effects on the Master"));
+  if (ms && !v.empty()) items.push_back(headed("Effects on Master"));
   if (v.size() > 14) v.resize(14);
   const double top = v.empty() ? 1 : std::max(1.0, v[0].pct);
   for (Row& r : v) {
@@ -184,7 +184,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
     m.value = Impact::text(r.pct);
     m.bar = (float)(r.pct / top);
     m.barCol = Impact::colour(Impact::heat(r.pct));
-    m.tip = r.fx.empty() && all.size() > 1 ? "Selects this channel" : "Shows it in the devices";
+    m.tip = r.fx.empty() && all.size() > 1 ? "Selects this channel" : "Shows it in devices";
     m.run = [this, r, many = all.size() > 1] {
       if (many || r.to < 0) selectOnly(r.to);
       else if (goDevice) goDevice(r.to, r.fx);
@@ -202,7 +202,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
   if (!ms && freeze && S->tracks[(size_t)track].kind != "return") {
     const bool on = S->tracks[(size_t)track].frozen;
     MenuItem m;
-    m.label = on ? "Unfreeze this track" : all.size() > 1 || S->tracks[(size_t)track].group ? "Freeze the group's tracks\xE2\x80\xA6" : "Freeze this track\xE2\x80\xA6";
+    m.label = on ? "Unfreeze this track" : all.size() > 1 || S->tracks[(size_t)track].group ? "Freeze group's tracks\xE2\x80\xA6" : "Freeze this track\xE2\x80\xA6";
     m.sub = on ? "It plays live and can be edited again" : "It plays a recording and needs almost nothing";
     m.run = [this, id, on] { if (const int t = song() ? song()->trackIndex(id) : -1; t >= 0) freeze(t, !on); };
     items.push_back(std::move(m));
@@ -214,7 +214,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
     items.push_back(std::move(m));
   }
   MenuItem off;
-  off.label = "Hide the performance impact";
+  off.label = "Hide performance impact";
   off.run = [this] { opts.impact = false; optsChanged(); };
   items.push_back(std::move(off));
   lastLayer = openMenu(*window(), std::move(items), at);
@@ -302,7 +302,7 @@ std::string MixerStrip::impactHint() const {
   if (master()) return "CPU: how busy 421Thalamus is with the whole song; near 100% the sound breaks up \u00B7 Click: the heaviest tracks";
   const Impact::Load* l = fP->impact.of(trk()->id);
   if (!l) return "CPU of this channel \u00B7 Play the song to measure it";
-  if (fP->impactOf(fTrack).size() > 1) return "The channels of this group: " + Impact::text(fP->impactPct(fTrack)) + " of a processor core \u00B7 Click: each of them";
+  if (fP->impactOf(fTrack).size() > 1) return "Channels of this group: " + Impact::text(fP->impactPct(fTrack)) + " of a processor core \u00B7 Click: each of them";
   double fx = 0;
   for (auto& [f, v] : l->fx) fx += v;
   std::string s = Impact::text(l->pct) + " of a processor core";

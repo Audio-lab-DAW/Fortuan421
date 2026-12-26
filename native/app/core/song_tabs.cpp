@@ -77,7 +77,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   settlePlugs();
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
+  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   const bool reuse = !cur || fNoSong || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
     fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
@@ -143,7 +143,7 @@ bool AppCore::loadTab(const SongTab& t, std::string& err) {
 bool AppCore::switchTab(int i) {
   if (i == fTab) return true;
   if (i < 0 || i >= (int)fTabs.size()) return false;
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
+  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
   if (fArr->playing()) fArr->stop();
@@ -245,7 +245,7 @@ bool AppCore::closeTab(int i, Close how) {
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
-  if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
+  if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   if (dirty && how == Close::Ask && asksToSave()) {
     const int uid = fTabs[i].uid;
     askSave({uid}, [this, uid](bool) { closeTab(tabAt(uid), Close::Keep); });
@@ -326,7 +326,7 @@ bool AppCore::duplicateTab(int i) {
   std::error_code ec;
   const fs::path tmp = u8(fHost.settingsDir()) / "duplicate.421";
   std::string err;
-  if (!s->saveCopy(str(tmp), err)) { fUi.notify("The copy could not be made: " + err, 3); return false; }
+  if (!s->saveCopy(str(tmp), err)) { fUi.notify("Copy could not be made: " + err, 3); return false; }
   const bool ok = openCopy(str(tmp), s->name + " copy");
   fs::remove(tmp, ec);
   return ok;
@@ -342,7 +342,7 @@ void AppCore::saveACopy() {
     std::string err;
     if (p == s->path) { fUi.notify("That is the song itself: choose another name", 2); return; }
     if (s->saveCopy(p, err)) fUi.notify("Saved a copy as “" + str(u8(p).filename()) + "”. You keep working on “" + s->name + "”", 1);
-    else fUi.notify("The copy could not be saved: " + err, 3);
+    else fUi.notify("Copy could not be saved: " + err, 3);
   });
 }
 
@@ -379,7 +379,7 @@ void AppCore::checkFile() {
   if (!s) return;
   if (s->path.empty()) { fUi.notify("Save the song as a .421 first: Check file reads the song file", 0); return; }
   std::string bytes, err;
-  if (!frame::readFile(s->path, &bytes)) { fUi.notify("The song file could not be read", 3); return; }
+  if (!frame::readFile(s->path, &bytes)) { fUi.notify("Song file could not be read", 3); return; }
   fm::zip::Reader z;
   size_t parts = 0, total = 0;
   std::vector<std::string> bad;
@@ -394,13 +394,13 @@ void AppCore::checkFile() {
   if (bad.empty()) {
     char mb[32];
     std::snprintf(mb, sizeof mb, "%.1f MB", (double)total / 1e6);
-    fUi.notify("The file is fine: all " + std::to_string(parts) + " parts were read and match (" + mb + ")", 1);
+    fUi.notify("File is fine: all " + std::to_string(parts) + " parts were read and match (" + mb + ")", 1);
     return;
   }
   std::string t;
   for (size_t i = 0; i < bad.size() && i < 8; ++i) t += "• " + bad[i] + "\n";
   if (bad.size() > 8) t += "• and " + std::to_string(bad.size() - 8) + " more\n";
-  ui::openDialog(fUi, "Some parts are damaged", t + "The song you have open is not affected until you save. Saving writes a new file.", {"OK", "Look in the backups"},
+  ui::openDialog(fUi, "Some parts are damaged", t + "The song you have open is not affected until you save. Saving writes a new file.", {"OK", "Look in backups"},
                  [this](int i) { if (i == 1) openBackupMenu(); });
 }
 
@@ -463,7 +463,7 @@ void AppCore::foundSounds(const std::vector<std::string>& paths) {
     }
   if (n) fArr->edited(true);
   const size_t left = missingSounds().size();
-  if (!n) fUi.notify(err.empty() ? "None of these files has the name of a missing sample" : "The file could not be read: " + err, 2);
+  if (!n) fUi.notify(err.empty() ? "None of these files has the name of a missing sample" : "File could not be read: " + err, 2);
   else fUi.notify(left ? std::to_string(n) + " found, " + std::to_string(left) + " still missing" : "Every sample is found", left ? 2 : 1);
 }
 
@@ -535,9 +535,9 @@ void AppCore::wireTabs() {
   C("project.songInfo", "Song info…", "title artist album key tags notes", [this] { openSongInfo(); });
   C("project.collectSamples", "Collect all samples", "embed inside file send", [this] { collectSamples(); });
   C("project.missingSamples", "Find missing samples…", "locate lost audio", [this] { findMissing(); });
-  C("project.duplicate", "Duplicate the song in a new tab", "copy", [this] { duplicateTab(fTab); });
-  C("project.rename", "Rename the song…", "name tab", [this] { renameTab(fTab); });
-  C("project.close", "Close the song tab", "", [this] { closeTab(fTab); });
+  C("project.duplicate", "Duplicate song in a new tab", "copy", [this] { duplicateTab(fTab); });
+  C("project.rename", "Rename song…", "name tab", [this] { renameTab(fTab); });
+  C("project.close", "Close song tab", "", [this] { closeTab(fTab); });
   C("project.nextTab", "Next song tab", "switch song", [this] { if (fTabs.size() > 1) switchTab((fTab + 1) % (int)fTabs.size()); });
   if (fArr->song()) noteTab();
   showTabs();

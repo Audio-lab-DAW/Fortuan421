@@ -132,7 +132,7 @@ std::unordered_map<std::string, std::vector<Pt>> lanesOf(const Value& PA) {
 
 bool Song::setAutoStays(bool on) {
   if (on == fAutoStays) return false;
-  fm::Tx t = fStore.begin(on ? "Lock automation to the song" : "Automation follows the clips");
+  fm::Tx t = fStore.begin(on ? "Lock automation to song" : "Automation follows clips");
   t.set(root("autoStay"), Value::boolean(on));
   return t.commit();
 }

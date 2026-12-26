@@ -119,7 +119,7 @@ class TapPad : public View {
   }
 
  private:
-  inline static const std::string kName = "Tap tempo", kIdle = "Click here in time with the music", kAgain = "Tap again";
+  inline static const std::string kName = "Tap tempo", kIdle = "Click in time", kAgain = "Tap again";
   ArrangeScreen* fS;
   std::string fRead;
   Glide fFlash;
@@ -224,9 +224,9 @@ class MetroPop : public Box {
     Col E(easy);
     const float en = std::max({Slider::nameRoom("Volume"), Slider::nameRoom("Sound"), Slider::nameRoom("Count-in bars")}) + 2;
     fOn = E.add<TickRow>(20, "Metronome", flag("midi.metronome"), [this](bool v) { setFlag("midi.metronome", v); }, 600);
-    fOn->tip = "The click plays with the song";
+    fOn->tip = "Click plays with song";
     fOn->cmd = "transport.metronome";
-    amount(E, kEasy, en, "Volume", "midi.clickVolume", 0, 100, "%", 1, "How loud the click is");
+    amount(E, kEasy, en, "Volume", "midi.clickVolume", 0, 100, "%", 1, "How loud click is");
     choice(E, kEasy, en, "Sound", "midi.clickSound", {{"click", "Click"}, {"wood", "Wood"}, {"beep", "Beep"}, {"sticks", "Sticks"}, {"bell", "Bell"}}, 1,
            "What the click sounds like. Each one is heard when it is chosen");
     {  // the count-in: off, or its length in bars. Two settings behind one row
@@ -234,7 +234,7 @@ class MetroPop : public Box {
       k->setLook(Slider::Blocks, "Count-in bars");
       k->nameWidth = en;
       k->options = {"Off", "1", "2", "3", "4"};
-      k->tip = "Bars of clicks before the song starts";
+      k->tip = "Bars of clicks before song starts";
       k->onChange = [this](float v) {
         const int i = (int)std::lround(v * 4);
         if (i > 0 && fS->setPref) fS->setPref("midi.countBars", std::to_string(i));
@@ -284,7 +284,7 @@ class MetroPop : public Box {
     choice(M, kCol, mn, "Before", "midi.countWhen", {{"both", "Play and record"}, {"rec", "Record only"}}, 0, "What is counted in: every start, or only a recording");
     head(M, "Beat");
     choice(M, kCol, mn, "Between", "midi.clickRhythm", {{"beat", "None"}, {"8", "1/8"}, {"8t", "Triplets"}, {"16", "1/16"}}, 4,
-           "Softer clicks between the beats");
+           "Softer clicks between beats");
     fBeats = M.add<BeatRow>(22, s, mn);
     head(M, "Tap tempo");
     {
@@ -309,7 +309,7 @@ class MetroPop : public Box {
       r->row().alignItems(2).justify(3);
       Button* reset = r->add<Button>("Reset", [this] { resetAll(); });
       reset->tip = "Every setting of the metronome back to how it came";
-      fBarBtn = r->add<Button>("Button on the bar", [this] {  // hide it, move it, customise it: what its right-click held before
+      fBarBtn = r->add<Button>("Button on bar", [this] {  // hide it, move it, customise it: what its right-click held before
         std::vector<MenuItem> m;
         fS->addControlItems(m, "transport.metronome");
         const SkRect at = fBarBtn->winRect();

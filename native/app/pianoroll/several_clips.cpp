@@ -80,7 +80,7 @@ std::vector<std::string> PianoRoll::joinable(const std::vector<std::string>& ids
     if ((int)r.size() >= kMostParts) { more = true; break; }
     r.push_back(id);
   }
-  if (more && say && fS->window()) fS->window()->notify("The note editor opens up to " + std::to_string(kMostParts) + " clips together. The first ones are open.", 0);
+  if (more && say && fS->window()) fS->window()->notify("Note editor opens up to " + std::to_string(kMostParts) + " clips together. The first ones are open.", 0);
   return r;
 }
 

@@ -21,7 +21,7 @@ void ArrangeScreen::mixFollows() {
     const std::string id = fSong->shownMix();
     if (!id.empty() && id != fMixTold && window()) {  // once per visit
       fMixTold = id;
-      window()->notify("This changes the mix \"" + fSong->mixName(id) + "\", not the rest of the song", 0);
+      window()->notify("This changes mix \"" + fSong->mixName(id) + "\", not the rest of the song", 0);
     }
   }
   // what is in the hand stays: only the playhead itself may be dragged from one mix into the next
@@ -134,7 +134,7 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   const std::string now = fSong->sectionMix(i);
   MenuItem a;
   const bool shared = !now.empty() && now == fSong->shownMix();
-  a.label = now.empty() ? "Use this mix here" : shared ? "Give it a copy of its own" : "Use the mix that shows now instead";
+  a.label = now.empty() ? "Use this mix here" : shared ? "Give it a copy of its own" : "Use mix that shows now instead";
   a.sub = shared ? "Other sections play with this mix too" : "Volume, pan, sends, Mute and effects as they are now, only in this section";
   a.shortcut = "=arr.secMix";
   a.icon = fadersIcon;
@@ -146,7 +146,7 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   m.icon = fadersIcon;
   {
     MenuItem k;
-    k.label = "The song's own";
+    k.label = "Song's own";
     k.check = true;
     k.checked = now.empty();
     k.run = [this, i] { tieMix(i, ""); };

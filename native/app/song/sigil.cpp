@@ -32,7 +32,7 @@ const std::vector<Preset>& presets() {
       {"snake", "Fast serpent", "serpent", "", 'f', {{"sync", 1}, {"size", .8}}},
       {"tide", "Two ways to infinity", "infinity", "circle", 'p', {{"sync", 8}, {"mo", .25}, {"ro", .5}}},
       {"dust", "Restless diamond", "diamond", "", 'b', {{"sync", 8}, {"sk", .5}, {"turn", -2}}},
-      {"drum", "Kicked by the drums", "cartouche", "", 'f', {{"sync", 32}, {"pu", .6}}}};
+      {"drum", "Kicked by drums", "cartouche", "", 'f', {{"sync", 32}, {"pu", .6}}}};
   return P;
 }
 const std::pair<const char*, double> kDials[] = {{"sync", 4}, {"hz", .5}, {"turn", 0}, {"ang", 0}, {"size", 1}, {"str", 0}, {"ro", 0},

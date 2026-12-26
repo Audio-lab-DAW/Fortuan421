@@ -186,13 +186,13 @@ class PicturesCard : public frame::Card {
  public:
   PicturesCard() {
     padding(9, 10).gap(7);
-    lookHead(this, "Pictures in the browser", {}, true);
+    lookHead(this, "Pictures in browser", {}, true);
     View* r = add<View>();
     r->row().alignItems(1).gap(8);
     fText = r->add<Label>("", 1, Label::Mut);
     fText->lines(2);
     fText->grow(1).shrink(1);
-    fGo = r->add<Button>("Take the missing pictures", [] {
+    fGo = r->add<Button>("Take missing pictures", [] {
       if (auto* k = PicKeeper::current()) { if (k->taking()) k->stopTaking(); else k->takeAll(); }
     });
     fGo->tip = "Opens each plug-in without a picture for a few seconds, out of sight and in a process of its own, and pictures its window. "
@@ -217,7 +217,7 @@ class PicturesCard : public frame::Card {
       if (miss) t += " The others get one the first time you open their window";
     }
     fText->setText(t);
-    fGo->setText(k && k->taking() ? "Stop" : "Take the missing pictures");
+    fGo->setText(k && k->taking() ? "Stop" : "Take missing pictures");
     fGo->setHidden(!k || !k->canTakeAll());
     fGo->setEnabled(k && (k->taking() || miss));
     const int logos = k ? k->makerLogos() : 0;

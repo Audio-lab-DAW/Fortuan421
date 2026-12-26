@@ -71,7 +71,7 @@ struct ModulatorsView::Side {
     if (v->fIn) return;
     top->add<Button>("Remove", [v = v] { v->removeSelected(); })->tip = "Remove this modulator";
     top->add<View>()->grow(1);
-    top->add<Button>("\xE2\x9C\x95", [v = v] { if (v->onClose) v->onClose(); })->tip = "Close the modulators";
+    top->add<Button>("\xE2\x9C\x95", [v = v] { if (v->onClose) v->onClose(); })->tip = "Close modulators";
   }
   void dials(std::initializer_list<DialTip> keys) {
     DialRow* dr = box->add<DialRow>();
@@ -204,7 +204,7 @@ void ModulatorsView::buildWeather() {
   box->gap(5).grow(1).shrink(1);
   Side s{this, m, P, "weather", colorOf(m), box};
   s.head(song::wtPresets(), song::wtWith, "Ready-made weather. Your outputs stay as they are", tab,
-         {{"o", "Outputs", "The knobs it moves"}, {"w", "Weather", "How stormy it is and how fast it passes"}, {"p", "Place and drops", "Where it is listened to, and the single drops"}});
+         {{"o", "Outputs", "Knobs it moves"}, {"w", "Weather", "How stormy it is and how fast it passes"}, {"p", "Place and drops", "Where it is listened to, and the single drops"}});
   const bool syn = num(P, "syn", 1) != 0;
   if (tab == "w") {
     s.dials({{syn ? "sync" : "hz", "Pace", "how long one low takes to pass"},
@@ -220,16 +220,16 @@ void ModulatorsView::buildWeather() {
     t->tip = "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz";
     const int sky = song::wtSky(P);
     auto go = [this](int k) { return [this, k] { setP("sky", Value::num(k)); later(); }; };
-    r->add<Button>("\xE2\x80\xB9", go((sky + al::weather::SKIES - 2) % al::weather::SKIES + 1))->tip = "The sky before";
+    r->add<Button>("\xE2\x80\xB9", go((sky + al::weather::SKIES - 2) % al::weather::SKIES + 1))->tip = "Sky before";
     s.list(r, "Sky No. " + std::to_string(sky), "The number of the sky. Every number is another weather, and always the same one", [sky, go] {
       std::vector<Choice> o;
       for (int k = 1; k <= al::weather::SKIES; ++k) o.push_back({"Sky No. " + std::to_string(k), "", go(k), k == sky});
       return o;
     });
-    r->add<Button>("\xE2\x80\xBA", go(sky % al::weather::SKIES + 1))->tip = "The next sky";
-    static const char* kStart[] = {"With the song", "On every note", "Free"};
+    r->add<Button>("\xE2\x80\xBA", go(sky % al::weather::SKIES + 1))->tip = "Next sky";
+    static const char* kStart[] = {"With song", "On every note", "Free"};
     const int rt = std::clamp((int)num(P, "rt", 0), 0, 2);
-    s.list(r, kStart[rt], "Where the weather starts over", [set = &s, this, rt] {
+    s.list(r, kStart[rt], "Where weather starts over", [set = &s, this, rt] {
       std::vector<Choice> o;
       for (int i = 0; i < 3; ++i) o.push_back({kStart[i], "", [this, i] { setP("rt", Value::num(i)); later(); }, i == rt});
       return o;
@@ -243,7 +243,7 @@ void ModulatorsView::buildWeather() {
     const double dg = num(P, "dg", .25);
     std::string g = "1/16";
     for (const Grid& q : kGrids) if (std::fabs(q.beats - dg) < 1e-6) g = q.name;
-    s.list(r, "Drops on " + g, "The grid that single drops fall on", [this, dg] {
+    s.list(r, "Drops on " + g, "Grid that single drops fall on", [this, dg] {
       std::vector<Choice> o;
       for (const Grid& q : kGrids) o.push_back({q.name, "", [this, b = q.beats] { setP("dg", Value::num(b)); later(); }, std::fabs(q.beats - dg) < 1e-6});
       return o;
@@ -299,7 +299,7 @@ void ModulatorsView::buildWeb() {
   box->gap(5).grow(1).shrink(1);
   Side s{this, m, P, "web", colorOf(m), box};
   s.head(song::wbPresets(), song::wbWith, "Ready-made webs. Your outputs stay as they are", tab,
-         {{"o", "Outputs", "The knobs it moves"}, {"w", "Net", "The net, and how it swings"}, {"p", "Plucks", "Who plucks it"}});
+         {{"o", "Outputs", "Knobs it moves"}, {"w", "Net", "Net, and how it swings"}, {"p", "Plucks", "Who plucks it"}});
   const bool syn = num(P, "syn", 1) != 0;
   const std::string by(P.get("by").str());
   if (tab == "w") {
@@ -314,12 +314,12 @@ void ModulatorsView::buildWeb() {
     t->setOn(syn);
     t->tip = "In time: a swing is a note length, and every bar of the song always moves the same. Free: a speed in Hz";
     const int kind = song::wbKind(P);
-    s.list(r, song::kWbNets[kind].name, "What the net is tied like", [this, kind] {
+    s.list(r, song::kWbNets[kind].name, "What net is tied like", [this, kind] {
       std::vector<Choice> o;
       for (int k = 0; k < al::web::KINDS; ++k) o.push_back({song::kWbNets[k].name, song::kWbNets[k].tip, [this, k] { setP("net", Value::str(song::kWbNets[k].id)); later(); }, k == kind});
       return o;
     });
-    s.list(r, std::to_string(n) + " knots", "How many knots the net has", [this, n] {
+    s.list(r, std::to_string(n) + " knots", "How many knots net has", [this, n] {
       std::vector<Choice> o;
       for (int k = 3; k <= al::web::MOST; ++k) o.push_back({std::to_string(k) + " knots", "", [this, k] { setP("num", Value::num(k)); later(); }, k == n});
       return o;
@@ -331,7 +331,7 @@ void ModulatorsView::buildWeb() {
     r->wrap();
     const double pg = num(P, "pg", 0);
     static const std::pair<const char*, double> kPlucks[] = {{"Every 8 bars", 32}, {"Every 4 bars", 16}, {"Every 2 bars", 8}, {"Every bar", 4}, {"Every 1/2", 2}, {"Every 1/4", 1}, {"Every 1/8", .5}};
-    std::string word = by == "n" ? "Notes pluck" : by == "s" ? "A sound plucks" : "Only the hand";
+    std::string word = by == "n" ? "Notes pluck" : by == "s" ? "A sound plucks" : "Only hand";
     if (by == "g") for (auto& [name, b] : kPlucks) if (std::fabs(b - pg) < 1e-6) word = name;
     auto with = [this](const char* who, double grid) {
       return [this, who, grid] {
@@ -340,8 +340,8 @@ void ModulatorsView::buildWeb() {
         later();
       };
     };
-    s.list(r, word, "Who plucks the net besides your hand", [with, by, pg] {
-      std::vector<Choice> o{{"Only the hand", "", with("g", 0), by == "g" && pg <= 0}};
+    s.list(r, word, "Who plucks net besides your hand", [with, by, pg] {
+      std::vector<Choice> o{{"Only hand", "", with("g", 0), by == "g" && pg <= 0}};
       for (auto& [name, b] : kPlucks) o.push_back({name, "", with("g", b), by == "g" && std::fabs(b - pg) < 1e-6});
       o.push_back({"Notes pluck", "Every note on this track", with("n", 0), by == "n"});
       o.push_back({"A sound plucks", "Every hit of a track, a kick for example", with("s", 0), by == "s"});
@@ -357,14 +357,14 @@ void ModulatorsView::buildWeb() {
       std::string src = "this track";
       if (tracks) { const Value T = tracks(); for (size_t i = 0; i < T.size(); ++i) if (!P.get("src").str().empty() && T.at(i).get("id").str() == P.get("src").str()) src = std::string(T.at(i).get("name").str()); }
       auto* sb = r->add<Button>("Plucked by: " + src + kArrow);
-      sb->tip = "The track whose hits pluck the net";
+      sb->tip = "Track whose hits pluck net";
       sb->onClick = [this, sb] { const SkRect q = sb->winRect(); if (window()) openMenu(*window(), sources(), {q.left(), q.bottom() + 2}); };
     }
   } else {
     s.outputs("No outputs yet. Add one, then click any knob in the devices. That knob then hangs on a knot.", song::kWbOutputs, false, [&](View* row, size_t i) {
       const song::WbOut out = song::wbOut(m, i);
       const int kn = std::min(out.kn, n - 1);
-      s.list(row, "Knot " + std::to_string(kn + 1), "The knot this knob hangs on", [this, i, n, kn] {
+      s.list(row, "Knot " + std::to_string(kn + 1), "Knot this knob hangs on", [this, i, n, kn] {
         std::vector<Choice> o;
         for (int k = 0; k < n; ++k) o.push_back({"Knot " + std::to_string(k + 1), "", [this, i, k] { setRoute(i, "kn", Value::num(k)); later(); }, k == kn});
         return o;
@@ -406,7 +406,7 @@ void ModulatorsView::buildMorph() {
   auto rename = [this](int dot) {
     if (!askName) return;
     const std::string now(fMods.at((size_t)fSel).get("p").get("dots").at((size_t)dot).get("name").str());
-    askName("Name of the dot", now, [this, dot](const std::string& to) {
+    askName("Name of dot", now, [this, dot](const std::string& to) {
       if (to.empty() || fSel >= count()) return;
       const Value one = fMods.at((size_t)fSel);
       if (!song::isMp(one)) return;
@@ -444,10 +444,10 @@ void ModulatorsView::buildMorph() {
   box->gap(5).grow(1).shrink(1);
   Side s{this, m, P, "morph", colorOf(m), box};
   View* top = s.row();
-  s.list(top, "Fill the pad", "Five dots at once: from the device's own presets, or variations of the sound as it is now", [this, id] {
+  s.list(top, "Fill pad", "Five dots at once: from the device's own presets, or variations of the sound as it is now", [this, id] {
     std::vector<Choice> o;
     for (auto& [key, name, tip] : song::mpFills())
-      o.push_back({name, tip, [this, id, key = key] { if (editTrack) editTrack("Fill the Morph pad", [=](const Value& T, int t) { return song::mpFill(T, t, id, key); }); }, false});
+      o.push_back({name, tip, [this, id, key = key] { if (editTrack) editTrack("Fill Morph pad", [=](const Value& T, int t) { return song::mpFill(T, t, id, key); }); }, false});
     return o;
   });
   auto* k = top->add<Button>("Keep this sound", [this, keep] {
@@ -465,7 +465,7 @@ void ModulatorsView::buildMorph() {
   if (!fIn) {
     top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
     top->add<View>()->grow(1);
-    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close modulators";
   }
   s.dials({{"px", "Across", "the finger from left to right. A lane or another modulator can move it"},
            {"py", "Up", "the finger from the bottom to the top. A lane or another modulator can move it"},

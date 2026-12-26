@@ -371,7 +371,7 @@ int main(int argc, char** argv) {
   }
   A->selectTrack(ht);
   if (rest::Sheet* w = win("ni.levelJourney", "niJour", "old-journey")) {
-    ui::Button* f = btn(w, "Follow the selection");
+    ui::Button* f = btn(w, "Follow selection");
     check(f && f->on() && says(w, S->tracks[ht].name), "the journey shows the selected track and follows it");
     const int other = S->trackIndex(own[3]);
     A->selectTrack(other);
@@ -405,7 +405,7 @@ int main(int argc, char** argv) {
   for (auto& t : S->tracks) if (t.id != own[0] && t.id != own[1]) for (auto* w : {"ick", "ass", "ub", "808"}) if (t.name.find(w) != std::string::npos) { rename(t.id, "Other"); break; }
   A->edited(true);
   if (rest::Sheet* w = win("ni.kickBass", "niKB", "old-kick")) {
-    check(btn(w, "At the playhead") && btn(w, "‹") && btn(w, "›") && btn(w, "Play this bar"), "kick and bass lab: the bar buttons and Play this bar");
+    check(btn(w, "At playhead") && btn(w, "‹") && btn(w, "›") && btn(w, "Play this bar"), "kick and bass lab: the bar buttons and Play this bar");
     check(says(w, "Kick note") && says(w, "Clash") && says(w, "Gap") && says(w, "Key"), "its four read-outs");
     w->close();
   }
@@ -448,7 +448,7 @@ int main(int argc, char** argv) {
   if (rest::Sheet* w = win("ni.clipExplain", "niClip", "old-clip")) {
     waitFor([&] { return says(w, "Share") || says(w, "Inter-sample"); }, 5);
     shot("old-clip");
-    check(says(w, "Inter-sample") && btn(w, "Play the moment") && btn(w, "Clear"), "why is this clipping: what adds up at the peak, and its buttons");
+    check(says(w, "Inter-sample") && btn(w, "Play moment") && btn(w, "Clear"), "why is this clipping: what adds up at the peak, and its buttons");
     w->close();
   }
   R.run("mix.mfit");

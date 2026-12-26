@@ -60,7 +60,7 @@ const Known& known(Cache& C, const std::string& file, Kind kind) {
   it.group = kFolder[kind];
   const places::SongPeek P = places::peekSong(file);
   k.ok = P.ok && !P.tracks.empty();
-  if (!k.ok) it.sub = "This file could not be read";
+  if (!k.ok) it.sub = "Can’t read file";
   else if (P.tracks.size() > 1) it.sub = std::to_string(P.tracks.size()) + " tracks";
   if (k.ok) {
     const places::PeekTrack& t = P.tracks[0];

@@ -1423,17 +1423,17 @@ int main(int argc, char** argv) {
     check(M->opts.stripW == 120, "Mixer menu: strip width");
     tap("Narrow");
     check(M->opts.stripW == 64, "Mixer menu: narrow strips");
-    tap("Picture over the effects drop-down");
+    tap("Picture over effects drop-down");
     tap("Spectrum");
     check(M->opts.picture && M->opts.pic == 5, "Mixer menu: a picture for the channels");
     tap("None");
     check(!M->opts.picture, "Mixer menu: no picture");
-    tap("On the Master");
+    tap("On Master");
     tap("Tone");
     check(S->masterMxv == "tone" && !M->opts.picture, "Mixer menu: a picture on the Master only");
     tap("None");
     check(S->masterMxv.empty(), "Mixer menu: none on the Master");
-    tap("On the channels");
+    tap("On channels");
     tap("Fader and level drop-down");
     tap("Number cap");
     check(M->opts.fader == ui::kNumberCap, "Mixer menu: a fader design");
@@ -1454,7 +1454,7 @@ int main(int argc, char** argv) {
       auto& P = app.frame().prefs;
       ui::MixerStrip* s = M->strips()[1];
       const SkRect up = s->nameRect(), fader = s->faderRect();
-      tap("At the bottom");
+      tap("At bottom");
       s = M->strips()[1];
       const SkRect low = s->nameRect();
       check(M->opts.nameLow && P.text("mixer.names") == "bottom" && up.top() < 1 && low.bottom() > s->frame().height() - 8 && low.top() > s->faderRect().bottom() && std::fabs(low.width() - up.width()) < 0.5f,
@@ -1482,14 +1482,14 @@ int main(int argc, char** argv) {
     M->opts.pic = 0;
     M->opts.picture = true;
     M->optsChanged();
-    tap("Picture over the effects drop-down");
+    tap("Picture over effects drop-down");
     tap("Colours and look  ▾");
     check(app.ui().topLayer() != menu && app.ui().hasLayer(menu), "Mixer menu: colours and look open beside it");
     shot("mixer-menu-colours");
     if (ui::View* reset = in(app.ui().topLayer(), "Look")) { const SkRect q = reset->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     if (ui::View* grid = in(app.ui().topLayer(), "More lines")) { const SkRect q = grid->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     check(M->opts.stGrid && app.ui().topLayer() == menu, "Mixer menu: a look chosen there, and the menu is still open");
-    tap("Stereo picture in the pan drop-down");
+    tap("Stereo picture in pan drop-down");
     tap("By pitch");
     check(M->opts.scope == ui::PicView::Pitch && app.frame().prefs.text("mixer.stereoPicture") == "pitch", "Mixer menu: a stereo picture");
     tap("Tools drop-down");
@@ -1542,10 +1542,10 @@ int main(int argc, char** argv) {
       tap("Fader and level drop-down");
       check(in(menu, "Number cap") && in(menu, "Two arrows") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
       shot("mixer-menu-faders");
-      tap("Stereo picture in the pan drop-down");
+      tap("Stereo picture in pan drop-down");
       check(!in(menu, "Number cap") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
       shot("mixer-menu-scopes");
-      tap("Picture over the effects drop-down");
+      tap("Picture over effects drop-down");
       shot("mixer-menu-pictures");
       tap("Tools drop-down");
       shot("mixer-menu-tools-open");

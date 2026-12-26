@@ -435,7 +435,7 @@ class DragBar : public View {  // the title row moves the window
 };
 class Corner : public View {  // the bottom right corner sizes it
  public:
-  explicit Corner(TmWindow* w) : fT(w) { width(16).height(14); tip = "Drag: size of the window"; }
+  explicit Corner(TmWindow* w) : fT(w) { width(16).height(14); tip = "Drag: size of window"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     for (float d : {4.f, 8.f, 12.f}) c->drawLine(bounds().right() - d, bounds().bottom() - 2, bounds().right() - 2, bounds().bottom() - d, line(x.th.mut, 1));
   }
@@ -510,7 +510,7 @@ class TmWindow : public Box {
     s->add<Button>("◀", [this] { step(-1); })->tip = "Older version (←)";
     fSlider = s->add<Slider>(200.f);
     fSlider->grow().shrink(1);
-    fSlider->tip = "Slide through the versions";
+    fSlider->tip = "Slide through versions";
     fSlider->onChange = [this](float v) {
       if (order.empty()) return;
       pick(order[std::clamp((int)std::lround(v * (order.size() - 1)), 0, (int)order.size() - 1)], false);
@@ -680,7 +680,7 @@ class TmWindow : public Box {
     std::string d;
     const Snapshot* s = tree.find(sel);
     sketchOk = s && fTm.read(s->id, &d) && sketchSong(d, sketch);
-    if (!s) fPicText->setText("Pick a moment on the timeline.");
+    if (!s) fPicText->setText("Pick a moment on timeline.");
     else if (!sketchOk) fPicText->setText("This version could not be read");
     else
       fPicText->setText(std::to_string(sketch.tracks.size()) + " tracks · " + std::to_string((int)std::lround(sketch.bpm)) + " BPM · " +
@@ -729,7 +729,7 @@ class TmWindow : public Box {
       fact("Contains", std::to_string(s.tracks) + " tracks, " + std::to_string(s.clips) + " clips" + (s.notes ? ", " + std::to_string(s.notes) + " notes" : ""));
       fact("Tempo", std::to_string((int)std::lround(s.bpm)) + " BPM");
     }
-    fact("Size", s.away ? "In the song file" : s.bytes > 1024 ? std::to_string((int)std::lround(s.bytes / 1024)) + " KB" : std::to_string((int)s.bytes) + " B");
+    fact("Size", s.away ? "In song file" : s.bytes > 1024 ? std::to_string((int)std::lround(s.bytes / 1024)) + " KB" : std::to_string((int)s.bytes) + " B");
     if (kids > 1) fact("Branches", std::to_string(kids) + " continue from here");
     if (tips > 1) fact("Branch ends", std::to_string(tips) + " in this song");
     if (s.head) c->add<Label>("This is the version you are working on.", 1, Label::Mut)->lines(2);
@@ -750,7 +750,7 @@ class TmWindow : public Box {
         wakeAt(now());
       };
       t->onEnter = done;
-      c->add<Button>("Keep the name", [done, t] { done(t->value()); });
+      c->add<Button>("Keep name", [done, t] { done(t->value()); });
       t->focus();
     } else c->add<Button>(s.kind == "manual" && !s.label.empty() ? "Rename…" : "Name this version…", act([this] { fNaming = true; later(); }));
     if (!s.head) {

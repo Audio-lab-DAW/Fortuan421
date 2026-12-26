@@ -198,7 +198,7 @@ std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& 
       if ((w.empty() || !fs::exists(fs::u8path(w), ec)) && gone.insert(c.buf).second) ++lost;
     }
   }
-  if (!inside) o.push_back(es.range == "song" ? "The song has no clips yet" : es.range == "loop" ? "There is nothing inside the loop" : "There is nothing after the playhead");
+  if (!inside) o.push_back(es.range == "song" ? "Song has no clips yet" : es.range == "loop" ? "There is nothing inside loop" : "There is nothing after playhead");
   if (solos) o.push_back(solos == 1 ? "“" + solo + "” is on solo: only what it lets through is exported" : n(solos, "track is", "tracks are") + " on solo: only those are exported");
   if (muted) o.push_back(n(muted, "track with clips is", "tracks with clips are") + " muted and will not be heard");
   if (lost) o.push_back(n(lost, "sample is", "samples are") + " missing and will be silent");
@@ -789,12 +789,12 @@ void FileServices::registerCommands() {
       int n = 0;
       std::string err;
       for (auto& p : paths) if (placeAudioAt(p, track, beat, err)) ++n;
-      if (!n && !paths.empty()) fWin.notify("Could not place the audio: " + err, 3);
+      if (!n && !paths.empty()) fWin.notify("Could not place audio: " + err, 3);
     });
   };
   C("file.exportStemsOnly", "Export stems (one file per track)…", "File", [this] { openExport(true, true); }, Key::Unknown, 0, "bounce render tracks only");
-  C("file.exportAgain", "Export again (the next version)", "File", [this] { exportAgain(); }, Key::E, kPrimary | kAlt, "bounce render repeat version last");
-  C("export.savePreset", "Save the export choices as a preset…", "File", [this] {
+  C("file.exportAgain", "Export again (next version)", "File", [this] { exportAgain(); }, Key::E, kPrimary | kAlt, "bounce render repeat version last");
+  C("export.savePreset", "Save export choices as a preset…", "File", [this] {
     ui::askText(fWin, "Name this export preset", "My export", [this](const std::string& n) {
       if (n.empty()) return;
       saveExportPreset(fFrame.prefs, n);
@@ -814,11 +814,11 @@ void FileServices::registerCommands() {
     const long long n = s ? s->exportSeed() : -1;
     return n < 0 ? std::string("Fixed seed is off: every export draws new random numbers") : "Now " + std::to_string(n) + ", saved in the song. The same song with the same seed gives the same file";
   };
-  C("export.deletePreset", "Delete the picked export preset", "File", [this] {
+  C("export.deletePreset", "Delete picked export preset", "File", [this] {
     if (deleteExportPreset(fFrame.prefs)) fWin.notify("Preset deleted", 1);
     else fWin.notify("Pick one of your own presets to delete it. The built-in ones stay", 0);
   }, Key::Unknown, 0, "mixdown settings");
-  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff ogg m4a aac");
+  C("arr.placeAudio", "Place an audio file at playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff ogg m4a aac");
   C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone notes midi overdub");
   if (auto* r = fFrame.cmds.find("transport.record")) {
     frame::CommandDef d = *r;
@@ -928,9 +928,9 @@ void FileServices::quickExport(bool stems) {
     Exporter* ex = fExp.get();
     ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
     std::string err;
-    if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start the export: " + err, 3); return; }
+    if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start export: " + err, 3); return; }
     rememberExport(out, false);
-    fWin.notify(es.stems ? "Exporting the stems…" : "Exporting the song…", 0);
+    fWin.notify(es.stems ? "Exporting stems…" : "Exporting song…", 0);
   });
 }
 
@@ -989,7 +989,7 @@ void FileServices::importAudio() {
     std::string err;
     for (auto& p : paths) if (placeAudio(p, err)) ++n;
     if (n) fWin.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s") + " at the playhead", 1);
-    else if (!paths.empty()) fWin.notify("Could not place the audio: " + err, 3);
+    else if (!paths.empty()) fWin.notify("Could not place audio: " + err, 3);
   });
 }
 
@@ -1011,7 +1011,7 @@ std::string recordProblem(const std::string& answer) {
   if (has("the input has ")) return "This input has fewer channels than the track asks for. Choose another input channel for the track.";
   if (has("exporting")) return "An export is running. Record again when it is finished.";
   if (has("already recording")) return "The last recording is still being finished. Press Record again in a moment.";
-  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + utf8::cut(e, 160) + "). Check it in Settings > Audio.";
+  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "Input could not be opened (" + utf8::cut(e, 160) + "). Check it in Settings > Audio.";
 }
 
 void FileServices::importSample(std::function<void(const std::string&)> done, const std::string& path) {
@@ -1049,7 +1049,7 @@ int FileServices::importFromElectron(const std::string& dir, std::string& msg) {
   const char* h = std::getenv("HOME");
   if (h && *h) home = h;
   else if (const char* u = std::getenv("USERPROFILE")) home = u;
-  fs::path to = home / "Music" / "Fortuan" / "From the old app";
+  fs::path to = home / "Music" / "Fortuan" / "From old app";
   fs::create_directories(to, ec);
   int n = 0;
   for (auto& e : fs::directory_iterator(fs::path(dir) / "projects", ec)) {
@@ -1063,7 +1063,7 @@ int FileServices::importFromElectron(const std::string& dir, std::string& msg) {
   frame::readFile(dir + "/READY", &ready);
   frame::writeFileAtomic(fHost.settingsDir() + "/migrated-from-electron.txt", ready);
   msg = n ? "Brought over " + std::to_string(n) + " project" + (n == 1 ? "" : "s") + " from the old Fortuan app into " + to.string()
-          : "The old app's hand-over had no projects";
+          : "Old app's hand-over had no projects";
   return n;
 }
 
@@ -1080,14 +1080,14 @@ sk_sp<SkImage> decodePicture(const std::string& bytes) {
 
 bool prepCover(std::string& bytes, std::string& err) {
   constexpr size_t kMax = 8u << 20;
-  if (bytes.size() > kMax) { err = "The picture is bigger than 8 MB"; return false; }
+  if (bytes.size() > kMax) { err = "Picture is bigger than 8 MB"; return false; }
   sk_sp<SkImage> im = decodePicture(bytes);
   if (!im) { err = "Pick a JPEG or PNG picture, 8192 pixels at most"; return false; }
   const int big = std::max(im->width(), im->height());
   if (big > 2048) {
     const float k = 2048.f / (float)big;
     sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(std::max(1, (int)std::lround(im->width() * k)), std::max(1, (int)std::lround(im->height() * k))));
-    if (!surf) { err = "Not enough memory for the picture"; return false; }
+    if (!surf) { err = "Not enough memory for picture"; return false; }
     surf->getCanvas()->drawImageRect(im, SkRect::MakeWH((float)surf->width(), (float)surf->height()), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
     SkPixmap pm;
     SkDynamicMemoryWStream out;
@@ -1097,7 +1097,7 @@ bool prepCover(std::string& bytes, std::string& err) {
     if (!surf->peekPixels(&pm) || !(isPng ? SkPngEncoder::Encode(&out, pm, {}) : SkJpegEncoder::Encode(&out, pm, jo))) { err = "That picture could not be used"; return false; }
     sk_sp<SkData> d = out.detachAsData();
     bytes.assign((const char*)d->data(), d->size());
-    if (bytes.size() > kMax) { err = "The picture is bigger than 8 MB"; return false; }
+    if (bytes.size() > kMax) { err = "Picture is bigger than 8 MB"; return false; }
   }
   return true;
 }

@@ -264,7 +264,7 @@ void installA(AppCore& app, Reg& C) {
   tog("xlt.toggle", "Extra light on or off", "View", "lightest light old computer performance", "performance.lightest", false,
       "Extra light is on: no glass, shadows, lights or animations", "Extra light is off");
   tog("bma.half", "Lightest: half resolution on or off", "View", "retina half resolution pixels", "performance.halfRes", false,
-      "Half resolution is on from the next start", "Full resolution from the next start");
+      "Half resolution is on from the next start", "Full resolution from next start");
   tog("midi.pressure", "Pad and key pressure on or off", "Edit", "aftertouch pressure pad key", "midi.pressure", true,
       "Pad and key pressure is on: press harder on a held pad or key", "Pad and key pressure is off");
   tog("midi.mpe", "MPE input on or off", "Edit", "mpe polyphonic expression", "midi.mpe", false,
@@ -281,7 +281,7 @@ void installA(AppCore& app, Reg& C) {
   A->setAutoZoom(P.flag("arrange.autozoom"));
   // task RST-A: the tempo lane and the clock's format
   tog("view.tempoLane", "Tempo and time signature lane", "View", "tempo changes map bpm meter signature", "arrange.tempoLane", false,
-      "Tempo lane: double-click to add a tempo change, drag the dots, right-click for time signatures.", "The tempo lane is hidden", [A](bool on) { A->setTempoLane(on); });
+      "Tempo lane: double-click to add a tempo change, drag the dots, right-click for time signatures.", "Tempo lane is hidden", [A](bool on) { A->setTempoLane(on); });
   A->setTempoLane(P.flag("arrange.tempoLane"));
   A->onTempoLane = [A, pp, ap](bool on) { if (pp->flag("arrange.tempoLane") != on) ap->frame().cmds.run("view.tempoLane"); else A->setTempoLane(on); };
   A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };
@@ -298,7 +298,7 @@ void installA(AppCore& app, Reg& C) {
     pp->set("arrange.masterBeats", Json(A->master.beats));
     pp->set("arrange.masterScale", Json((double)A->masterScale()));
   };
-  C("arrange.addTempo", "Add a tempo change at the playhead", "Edit", "tempo bpm change", [ap] {
+  C("arrange.addTempo", "Add a tempo change at playhead", "Edit", "tempo bpm change", [ap] {
       if (!songOf(*ap)) return needSong(*ap);
       ap->arrangement()->addTempoChange(ap->arrangement()->snapBeat(ap->arrangement()->beatNow(), false));
     });
@@ -320,7 +320,7 @@ void installA(AppCore& app, Reg& C) {
   tog("hdr.pan", "Show header pan", "View", "controls track header", "arrange.hdr.pan", true, "Track pans are shown", "Track pans are hidden",
       [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrPan, on); });
   tog("hdr.buttons", "Show header button row", "View", "controls track header automation lanes read", "arrange.hdr.buttons", true,
-      "The track buttons are shown", "The track buttons are hidden (shorter tracks)", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrButtons, on); });
+      "Track buttons are shown", "Track buttons are hidden (shorter tracks)", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrButtons, on); });
   // task RST-A: the Track controls window's layouts; the four switches above follow the normal one
   P.define("arrange.hdr.layout", Json());
   {
@@ -342,7 +342,7 @@ void installA(AppCore& app, Reg& C) {
     }
     A->toggleHdrWindow();
   });
-  C("hdr.reset", "Track controls: back to the default layout", "View", "header layout reset standard", [A, ap] {
+  C("hdr.reset", "Track controls: back to default layout", "View", "header layout reset standard", [A, ap] {
     A->hdrReset();
     ap->ui().notify("Track controls are back to the default layout", 1);
   });
@@ -394,7 +394,7 @@ void installA(AppCore& app, Reg& C) {
   };
   C("lt.nudgeEarly", "Nudge selected channel earlier (1 ms)", "Mixer", "nudge early timing delay", [nudge] { nudge(-1, false); });
   C("lt.nudgeLate", "Nudge selected channel later (1 ms)", "Mixer", "nudge late timing delay", [nudge] { nudge(1, false); });
-  C("lt.nudgeReset", "Nudge reset for the selected channel", "Mixer", "nudge reset timing", [nudge] { nudge(0, true); });
+  C("lt.nudgeReset", "Nudge reset for selected channel", "Mixer", "nudge reset timing", [nudge] { nudge(0, true); });
 
   // ---- device A/B (Proxima Centauri, Quasar: the instrument; Black Hole: the effect) and the Abduction pull
   auto ab = [ap](const std::string& preset, const std::string& fxType, const std::string& name, bool setB) {
@@ -417,7 +417,7 @@ void installA(AppCore& app, Reg& C) {
   };
   C("inst.acen.setB", "Proxima Centauri: store the knobs as state B", "Devices", "a b morph state", [ab] { ab("acen", "", "Proxima Centauri", true); });
   C("inst.acen.ab", "Proxima Centauri: jump between A and B", "Devices", "a b morph state", [ab] { ab("acen", "", "Proxima Centauri", false); });
-  C("inst.quasar.setB", "Quasar: store the knobs as state B", "Devices", "a b morph state", [ab] { ab("quasar", "", "Quasar", true); });
+  C("inst.quasar.setB", "Quasar: store knobs as state B", "Devices", "a b morph state", [ab] { ab("quasar", "", "Quasar", true); });
   C("inst.quasar.ab", "Quasar: jump between A and B", "Devices", "a b morph state", [ab] { ab("quasar", "", "Quasar", false); });
   C("fx.blackHole.setB", "Black Hole: store the knobs as state B", "Devices", "a b morph state", [ab] { ab("", "bhole", "Black Hole", true); });
   C("fx.blackHole.ab", "Black Hole: jump between A and B", "Devices", "a b morph state", [ab] { ab("", "bhole", "Black Hole", false); });
@@ -429,7 +429,7 @@ void installA(AppCore& app, Reg& C) {
     bool on = false;
     editKnobs(S, t, -1, "Abduction", [&](Value& k) { on = !(k.get("abd").isNum() && k.get("abd").num() != 0); k = fm::objWith(k, fm::key("abd"), Value::num(on ? 1 : 0)); return true; });
     ap->arrangement()->edited(true);
-    ap->ui().notify(on ? "Proxima Centauri: the Abduction pull is on" : "Proxima Centauri: the Abduction pull let go", 0);
+    ap->ui().notify(on ? "Proxima Centauri: Abduction pull is on" : "Proxima Centauri: Abduction pull let go", 0);
   });
   C("inst.acen.loadSample", "Proxima Centauri: load a sample as the isotope", "Devices", "sample isotope file", [ap] {
     song::Song* S = songOf(*ap);

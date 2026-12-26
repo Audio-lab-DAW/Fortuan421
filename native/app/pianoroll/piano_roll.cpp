@@ -35,7 +35,7 @@ const char* PianoRoll::toolTip(Tool t) {
     "Erase: click or drag over notes to remove them",
     "Slice: drag a line across notes to cut them where it crosses (Alt = to the grid)",
     "Mute: click or drag over notes to mute or unmute them",
-    "Hand: drag to move the view",
+    "Hand: drag to move view",
     "Zoom: click to zoom in (Alt = out), drag a box to zoom to it",
     "Listen: drag over the notes to hear them",
     "Slide: draw into a note for a scoop, out of it for a fall, or on to the next note (Shift = between the rows)"};
@@ -570,17 +570,17 @@ void PianoRoll::captureMenu(SkPoint at) {
   MenuItem g; g.label = "A phrase ends after a silence of";
   for (double s : {4.0, 10.0, 30.0}) { MenuItem m; m.label = std::to_string((int)s) + " seconds"; m.check = true; m.checked = capGap == s; m.run = [this, s] { capGap = s; }; g.kids.push_back(m); }
   items.push_back(g);
-  MenuItem q; q.label = "Quantize the capture";
+  MenuItem q; q.label = "Quantize capture";
   for (auto [l, v] : std::vector<std::pair<const char*, int>>{{"Off: keep my timing", 0}, {"1/16 notes", 16}, {"1/8 notes", 8}, {"1/4 notes", 4}}) {
     MenuItem m; m.label = l; m.check = true; m.checked = capQuant == v; m.run = [this, v = v] { capQuant = v; }; q.kids.push_back(m);
   }
   items.push_back(q);
   MenuItem pl; pl.label = "Place it";
   { MenuItem m; m.label = "Where I played it (when the song was running)"; m.check = true; m.checked = capWherePlayed; m.run = [this] { capWherePlayed = true; }; pl.kids.push_back(m); }
-  { MenuItem m; m.label = "At the playhead"; m.check = true; m.checked = !capWherePlayed; m.run = [this] { capWherePlayed = false; }; pl.kids.push_back(m); }
+  { MenuItem m; m.label = "At playhead"; m.check = true; m.checked = !capWherePlayed; m.run = [this] { capWherePlayed = false; }; pl.kids.push_back(m); }
   items.push_back(pl);
   items.push_back({"-"});
-  items.push_back({"Forget the notes played so far", [this] { played.clear(); refreshBar(); }});
+  items.push_back({"Forget notes played so far", [this] { played.clear(); refreshBar(); }});
   openMenu(*window(), items, at);
 }
 
@@ -707,12 +707,12 @@ std::vector<MenuItem> PianoRoll::keyItems() {
     items.push_back(m);
   }
   items.push_back({"-"});
-  items.push_back({"Fit the selected notes into the key", [this] {
+  items.push_back({"Fit selected notes into key", [this] {
     if (scale <= 0) return;
     std::vector<int> s = selected();
     if (s.empty()) for (size_t i = 0; i < notes.size(); ++i) s.push_back((int)i);
     for (int i : s) notes[i].p = pr::snapToScale(notes[i].p, root, pr::scales()[scale].mask);
-    commit("Fit notes into the key");
+    commit("Fit notes into key");
   }});
   return items;
 }
@@ -771,7 +771,7 @@ int PianoRoll::chordsFromClip() {
 int PianoRoll::fitToLane() {
   if (lane.empty()) return 0;
   int n = pr::fitToChords(notes, selected(), lane, songOff());
-  if (n) commit("Fit notes to the chord lane");
+  if (n) commit("Fit notes to chord lane");
   return n;
 }
 

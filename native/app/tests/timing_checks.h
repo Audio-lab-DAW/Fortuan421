@@ -102,7 +102,7 @@ void testFollow(Rig& R) {
     files::Pcm a;
     if (gEngine && !before) a = heardFrom(R, "t1", "g1");
     const size_t steps = S->history().undoSteps().size();
-    R.run("g1", "Make the tempo follow this clip…");
+    R.run("g1", "Make tempo follow this clip…");
     rest::Sheet* w = rest::findSheet("tempoFollow");
     check(w != nullptr, "the window opens from the clip's menu");
     if (!w) return;
@@ -158,7 +158,7 @@ void testFollow(Rig& R) {
   }
   // half and double speed, beat 1 somewhere else, bars only
   song(false);
-  R.run("g1", "Make the tempo follow this clip…");
+  R.run("g1", "Make tempo follow this clip…");
   rest::Sheet* w = rest::findSheet("tempoFollow");
   R.until([&] { return !Rig::find(w, "Listening…"); });
   R.click("Half speed");
@@ -176,7 +176,7 @@ void testFollow(Rig& R) {
     song::Song* S = R.S;
     auto secs = [&] { std::vector<double> o; const song::Clip* c = R.clip("m1"); for (auto& n : S->clipNotes("m1")) { o.push_back(S->tempo.secOf(c->start - c->off + n.s)); o.push_back(S->tempo.secOf(c->start - c->off + n.s + n.l)); } return o; };
     const auto a = secs();
-    R.run("m1", "Make the tempo follow this clip…");
+    R.run("m1", "Make tempo follow this clip…");
     R.shot("follow_notes");
     R.click("Keep");
     R.settle();
@@ -218,7 +218,7 @@ void testLineUp(Rig& R) {
     const Value lead = S->clipValue("a1"), was = S->clipValue("d1");
     const double before = apart();
     const size_t steps = S->history().undoSteps().size();
-    R.run("d1", "Line up with the lead…");
+    R.run("d1", "Line up with lead…");
     rest::Sheet* w = rest::findSheet("lineUp");
     check(w != nullptr, "the window opens from the clip's menu");
     if (!w) return;

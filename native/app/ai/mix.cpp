@@ -113,7 +113,7 @@ std::vector<Finding> findings(const std::vector<TrackStats>& tr, const TrackStat
       }
   if (master && !master->silent) {
     if (master->peakDb > -0.3)
-      out.push_back({"headroom", "The mix peaks at " + f1(master->peakDb) + " dBFS: no headroom left for the master chain.", {}, master->peakDb});
+      out.push_back({"headroom", "Mix peaks at " + f1(master->peakDb) + " dBFS: no headroom left for the master chain.", {}, master->peakDb});
     if (master->bands[0] > -2)
       out.push_back({"balance", "The sub band is the mix's loudest: the low end may be heavy (" + f1(master->bands[1]) + " dB bass).", {}, master->bands[0]});
   }

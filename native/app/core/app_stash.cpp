@@ -104,7 +104,7 @@ bool AppCore::carryToStash(const std::vector<std::string>& ids, int phase, SkPoi
     fStash->overSince = -1;
     stashMark(false);
     const int n = stashClips(ids, copy);
-    if (n && !(open && B->tab() == dev::BrowserDrawer::Stash)) fUi.notify(n == 1 ? "The clip is in the Browser's Stash" : std::to_string(n) + " clips are in the Browser's Stash", 1);
+    if (n && !(open && B->tab() == dev::BrowserDrawer::Stash)) fUi.notify(n == 1 ? "Clip is in Browser's Stash" : std::to_string(n) + " clips are in the Browser's Stash", 1);
     return n > 0;
   }
   if (tab && B->tab() != dev::BrowserDrawer::Stash) B->showTab(dev::BrowserDrawer::Stash);

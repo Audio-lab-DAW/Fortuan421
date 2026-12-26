@@ -297,7 +297,7 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
   fInst = ownPic(d.type, d.inst);
   if (d.type == "arp") tip = "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)";
   if (fInst) return;  // the grab points say what they do themselves
-  tip = fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
+  tip = fPair.x ? "Drag picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::setClock(const PicClock& at) {
@@ -687,8 +687,8 @@ bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
 // ------------------------------------------------------------------------------------------------- TwinButton
 TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params) : fStacked(stacked) {
   if (!stacked) row();
-  fVis = add<IconButton>(IconButton::Picture, std::move(visual), "Show / hide the visual part");
-  fPar = add<IconButton>(IconButton::Sliders, std::move(params), "Show / hide the parameters");
+  fVis = add<IconButton>(IconButton::Picture, std::move(visual), "Show / hide visual part");
+  fPar = add<IconButton>(IconButton::Sliders, std::move(params), "Show / hide parameters");
   for (IconButton* b : {fVis, fPar}) { b->width(stacked ? kRailH : kHalf).height(stacked ? kRailH : kH); b->lit = 0xffeef0f5; }
 }
 
@@ -724,7 +724,7 @@ class PlugDoor : public View {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, 0);
     cursor = Cursor::Point;
-    tip = "Open or close the window of " + fName;
+    tip = "Open or close window of " + fName;
   }
   std::string describe() const override { return "Open its window"; }
   bool pointer(const PointerEvent& e, SkPoint) override {
@@ -1898,7 +1898,7 @@ void DevicePanel::build() {
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
     fKeyBtn->shrink(0);
-    fKeyBtn->tip = "Sidechain: the track this device listens to";
+    fKeyBtn->tip = "Sidechain: track this device listens to";
   }
   if (fD.type == "duck" && fHost && fHost->openDuck) {
     auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
@@ -2701,21 +2701,21 @@ std::vector<ui::MenuItem> DevicePanel::pictureMenu() {
   ui::MenuItem head{fD.name};
   head.head = true;
   items.push_back(head);
-  ui::MenuItem open{fShowPar ? "Hide the parameters" : "Show the parameters", [this] { showParams(!fShowPar); }};
+  ui::MenuItem open{fShowPar ? "Hide parameters" : "Show parameters", [this] { showParams(!fShowPar); }};
   open.sub = "Same as a click on the right half";
   items.push_back(open);
   items.push_back({"-"});
-  ui::MenuItem when{"When the parameters are hidden"};
+  ui::MenuItem when{"When parameters are hidden"};
   when.head = true;
   items.push_back(when);
   const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
   const bool ready = PicControls::ready(*this), onPic = kept.empty() ? fD.type == "eq" : kept == "picture";
   ui::MenuItem hover{"Hover reveal", [this] { setPicMode("hover"); }};
-  hover.sub = "A clean picture; the controls appear while the mouse is over the device";
+  hover.sub = "Controls show on hover";
   hover.check = true;
   hover.checked = !onPic;
   items.push_back(hover);
-  ui::MenuItem pic{"On the picture", [this] { setPicMode("picture"); }};
+  ui::MenuItem pic{"On picture", [this] { setPicMode("picture"); }};
   pic.sub = ready ? "Each control sits at the part of the picture it changes" : "Not ready on this device yet: it shows hover reveal until then";
   pic.check = true;
   pic.checked = onPic;
@@ -3421,7 +3421,7 @@ ChainHead::ChainHead(ChainGroup g, DeviceHost* host) : fG(std::move(g)), fHost(h
     b->width(22).height(22);
     return b;
   };
-  fPower = button(IconButton::Power, &DeviceHost::switchGroup, "The whole group on / off");
+  fPower = button(IconButton::Power, &DeviceHost::switchGroup, "Whole group on / off");
   fPower->on = fG.on;
   fPower->lit = 0xffe6e8ee;  // colour: the rail's writing, a group has no colour of its own
   fPower->disc = true;
@@ -3792,7 +3792,7 @@ bool AddSlot::pointer(const PointerEvent& e, SkPoint p) {
 PinnedCard::PinnedCard(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fId(s.id), fHost(host) {
   row().alignItems(3).width(150).height(kPanelH);
   card = 10;
-  tip = "Bring its window to the front";
+  tip = "Bring its window to front";
   auto* rail = add<DeviceRail>(d.name, d.color, nullptr);
   rail->width(28).alignItems(1).padding(5, 0).gap(4);
   auto* pin = rail->add<IconButton>(IconButton::Pin, [this] { fHost->unfloat(fId); }, "Unpin: put this device back here");
@@ -3838,7 +3838,7 @@ FloatWindow::FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, st
   un->on = true;
   un->lit = d.color;
   addWinTab(this, head, d.name, [host, id] { host->unfloat(id); },
-            [host, id] { return std::vector<ui::MenuItem>{{"Put it back in the device panel", [host, id] { host->unfloat(id); }}}; });
+            [host, id] { return std::vector<ui::MenuItem>{{"Put it back in device panel", [host, id] { host->unfloat(id); }}}; });
   setGlass(d.family == Family::Plugin ? "plugin" : "device");
   fPanel = add<DevicePanel>(d, std::move(s), host);
 }
@@ -4108,7 +4108,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
       auto* says = card->add<Label>(!f ? s.inst ? "Plug-in instrument" : "Plug-in effect" : f->why.empty() ? "Loading\xE2\x80\xA6" : f->why, 1, Label::Lab);
       if (f) says->tip = f->why;
       DeviceState st = s;
-      card->add<Button>("Plug-in window", [this, st] { if (fHost && fHost->openPluginWindow) fHost->openPluginWindow(st); })->tip = "Open the window of " + nm;
+      card->add<Button>("Plug-in window", [this, st] { if (fHost && fHost->openPluginWindow) fHost->openPluginWindow(st); })->tip = "Open window of " + nm;
       card->add<Button>("Parameters", [this, st] { if (fHost && fHost->openPlugin) fHost->openPlugin(st); })->tip = "Parameters, presets and Remote Controls of " + nm;
       card->add<Button>("Change", [this, id = s.id] { if (fHost && fHost->change) fHost->change(id); })->tip = "Try another plug-in or device in this place";
       if (!s.inst) card->add<Button>("Remove", [this, id = s.id] { if (fHost && fHost->remove) fHost->remove(id); });

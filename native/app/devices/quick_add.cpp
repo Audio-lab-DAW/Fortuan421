@@ -43,7 +43,7 @@ QuickAdd::QuickAdd(const std::string& hint, Find find, std::function<uint64_t()>
   fNone->setHidden(true);
   View* foot = add<View>();
   foot->row().alignItems(1).gap(6).height(22);
-  Button* whole = foot->add<Button>("Open the whole Browser", [this] {
+  Button* whole = foot->add<Button>("Open whole Browser", [this] {
     auto go = std::move(onWhole);
     const std::string words = fSearch->value();
     close();

@@ -312,14 +312,14 @@ void RangeBox::limit(RangeShape& s, bool left) const {
 }
 
 const char* RangeBox::label() const {
-  if (fShape.fill) return "Fill the marquee";
+  if (fShape.fill) return "Fill marquee";
   const bool cmd = fDiamond || (fMods & kPrimary);
   switch (fPart) {
     case Left: case Right: return fShape.slant != fShape0.slant ? "Slant" : curvesOnly() ? "Stretch automation" : "Stretch range";
-    case Top: case Bottom: return fShape.leanT != fShape0.leanT || fShape.leanB != fShape0.leanB ? "Slant sideways" : curvesOnly() ? "Scale automation" : "Change the strength";
+    case Top: case Bottom: return fShape.leanT != fShape0.leanT || fShape.leanB != fShape0.leanB ? "Slant sideways" : curvesOnly() ? "Scale automation" : "Change strength";
     case Mid: return fShape.mid != fShape0.mid ? "Rubber time" : "Bend";
-    case Inside: return "Move the curve";
-    case Number: return fShape.t0 != fShape0.t0 || fShape.b0 != fShape0.b0 ? (curvesOnly() ? "Scale automation" : "Change the strength") : curvesOnly() ? "Stretch automation" : "Stretch range";
+    case Inside: return "Move curve";
+    case Number: return fShape.t0 != fShape0.t0 || fShape.b0 != fShape0.b0 ? (curvesOnly() ? "Scale automation" : "Change strength") : curvesOnly() ? "Stretch automation" : "Stretch range";
     default: return cmd ? "Squeeze one end" : curvesOnly() ? "Tilt automation" : "Tilt";
   }
 }
@@ -617,7 +617,7 @@ void strengthOf(RangeShape& s, double k) {
   }
 }
 }  // namespace
-bool RangeBox::setStrength(double k) { return change("Change the strength", [k](RangeShape& s) { strengthOf(s, k); }); }
+bool RangeBox::setStrength(double k) { return change("Change strength", [k](RangeShape& s) { strengthOf(s, k); }); }
 
 bool RangeBox::numberDown() {
   Rest R;
@@ -667,7 +667,7 @@ bool RangeBox::doOp(const std::string& op) {
   if (op == "stronger" || op == "weaker") {
     if (R.lane && song::flatPiece(R.lo, R.hi)) return say("This piece is flat: there is nothing to make stronger or weaker.");
     const double d = op == "stronger" ? 0.1 : -0.1;
-    return change(curve ? "Scale automation" : "Change the strength", [d](RangeShape& s) { s.t0 += d; s.t1 += d; s.b0 -= d; s.b1y -= d; });
+    return change(curve ? "Scale automation" : "Change strength", [d](RangeShape& s) { s.t0 += d; s.t1 += d; s.b0 -= d; s.b1y -= d; });
   }
   if (op == "tiltUp" || op == "tiltDown") {
     const double d = (op == "tiltUp" ? 0.05 : -0.05) / (R.lane && !song::flatPiece(R.lo, R.hi) ? R.hi - R.lo : 0.5);
@@ -733,7 +733,7 @@ bool RangeBox::dropPicked() {
     song::RangeHold h;
     h.pick = fPick;
     const bool notes = !fPick.notes.empty();
-    S->dropPick(h, "Delete what the lasso took");
+    S->dropPick(h, "Delete what lasso took");
     fPick = {};
     fHold.reset();
     fS->setRange({});

@@ -180,7 +180,7 @@ bool Song::setTrim(int track, const std::string& pid, const AutoTrim& t, const c
 bool Song::keepTrim(const std::string& pid) {  // the line stays as it is heard, the trim is back at 0
   const Value PT = value().get("pautoT");
   if (!PT.isObj() || !PT.find(pid)) return false;
-  fm::Tx x = tx("Keep the trim", false);
+  fm::Tx x = tx("Keep trim", false);
   x.set({fm::Seg::key(fm::key("pautoT"))}, fm::objWithout(PT, fm::key(pid)));
   return done(x, false);
 }

@@ -105,7 +105,7 @@ void FileServices::setMonitoring(int ti, const std::string& m) {
   });
   fArr->edited(false);
   if (m.empty()) return;
-  if (fArr->engine().microphone(true) < 0) { fWin.notify("You can't hear the input. " + recordProblem("\"error\":\"microphone refused\""), 3); return; }
+  if (fArr->engine().microphone(true) < 0) { fWin.notify("You can't hear input. " + recordProblem("\"error\":\"microphone refused\""), 3); return; }
   fWin.notify("You hear the input through this track. With speakers near the microphone it can howl: use headphones.", 2);
 }
 
@@ -143,7 +143,7 @@ void FileServices::syncMonitor(bool force) {
     if (some && ok && o && o->boolean() && fVoice) fVoice->opened(j.getNum("inMs"));
     if (!some || !ok || !o || o->boolean() || !fArr->engine().hasSound()) return;
     if (fVoice && fVoice->any()) fVoice->failed(j.get("error"));
-    else fWin.notify("You can't hear the input. " + recordProblem("\"error\":" + Json(j.get("error")).dump()), 3);
+    else fWin.notify("You can't hear input. " + recordProblem("\"error\":" + Json(j.get("error")).dump()), 3);
   });
 }
 
@@ -188,13 +188,13 @@ void FileServices::armMenu(int ti, SkPoint at) {
     items.push_back(in);
   }
   if (!voice.empty() && fVoice)
-    items.push_back(tick(voice == "cortex" ? "Microphone: sing or hum to play it" : "Listen: play it with the microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
+    items.push_back(tick(voice == "cortex" ? "Microphone: sing or hum to play it" : "Listen: play it with microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
   if (audio) {
     MenuItem k;
-    k.label = "Keep what was just played or sung"; k.disabled = !fArr->armed(id) || !earlySeconds(); k.run = [this] { keepPlayed(); };
+    k.label = "Capture audio"; k.disabled = !fArr->armed(id) || !earlySeconds(); k.run = [this] { keepPlayed(); };
     items.push_back(k);
     MenuItem mon;
-    mon.label = "Hear the input (monitoring)";
+    mon.label = "Hear input (monitoring)";
     const std::string m = monitoring(ti);
     mon.kids = {tick("Off", m.empty(), [this, ti] { setMonitoring(ti, ""); }),
                 tick("Auto: while this track is armed or records", m == "auto", [this, ti] { setMonitoring(ti, "auto"); }),
@@ -240,7 +240,7 @@ void FileServices::monitorMenu(int ti, SkPoint at) {
   };
   add("Off", "Not heard (use direct monitoring)", 0, "");
   add("Auto", "Heard when armed and stopped or recording, the take on playback", 1, "auto");
-  add("In", "Always heard through the track", 2, "in");
+  add("In", "Always heard through track", 2, "in");
   ui::openMenu(fWin, v, at);
 }
 
@@ -310,9 +310,9 @@ void FileServices::installRecord() {
       const std::vector<int> several = fArr->severalTracks(fArr->selTrack);
       fArr->pressFlag(ui::ArrangeScreen::Flag::Arm, several.empty() ? std::vector<int>{fArr->selTrack} : several, other);
     };
-  C("rec.arm", "Arm the selected track for recording", "record arm track input", [arm] { arm(false); }, [this, sel] { return fArr->armed(sel()); });
+  C("rec.arm", "Arm selected track for recording", "record arm track input", [arm] { arm(false); }, [this, sel] { return fArr->armed(sel()); });
   C("rec.armOther", "Arm the selected track: add it, or only it", "record arm together several more exclusive opposite", [arm] { arm(true); });
-  C("rec.discard", "Stop recording and throw the take away", "record cancel discard abort take delete stop", [this] {
+  C("rec.discard", "Stop recording and throw take away", "record cancel discard abort take delete stop", [this] {
       if (fLive->on()) { fLive->discard(); return; }
       if (fRec != RecOn) { if (fArr->playing()) fArr->stop(); return; }
       fDiscard = true;
@@ -351,12 +351,12 @@ void FileServices::installRecord() {
         const std::string to = fFrame.prefs.text("live.recordTo");
         tick("Layers when a track is armed, else a new song", to.empty() || to == "auto", "live.recordTo.auto");
         tick("Always a new song, with the armed tracks in it", to == "song", "live.recordTo.song");
-        tick("Always layers into the part that plays", to == "part", "live.recordTo.part");
+        tick("Always layers into part that plays", to == "part", "live.recordTo.part");
         { MenuItem m; m.label = "Make a song of what was just played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
         items.push_back({"-"});
       }
       MenuItem k;
-      k.label = "Keep what was just played or sung"; k.sub = "The last seconds of the armed audio tracks become clips"; k.disabled = armedInputs().empty() || !earlySeconds(); k.run = [this] { keepPlayed(); };
+      k.label = "Capture audio"; k.sub = "Last seconds of armed tracks"; k.disabled = armedInputs().empty() || !earlySeconds(); k.run = [this] { keepPlayed(); };
       items.push_back(k);
       MenuItem d;
       d.label = "Disarm all tracks"; d.disabled = fArr->armedTracks().empty(); d.run = [this] { fArr->disarmAll(); };
@@ -527,7 +527,7 @@ void FileServices::toggleRecord() {
     startNotes();
     if (!fArr->playing()) fArr->play(fArr->cursor());
     const std::string key = fFrame.cmds.keyText("transport.record");
-    fWin.notify(std::string(fPiece ? "Recording only the marquee…" : "Recording…") + (key.empty() ? "" : " press " + key + " again to stop"), 2);
+    fWin.notify(std::string(fPiece ? "Recording only marquee…" : "Recording…") + (key.empty() ? "" : " press " + key + " again to stop"), 2);
     fWin.wakeAt(fTick.get(), fWin.now() + 0.05);
   };
   if (fRecAudio.empty()) {
@@ -645,7 +645,7 @@ void FileServices::endRecord(int takes, int first, const std::string& err) {
   const std::string what = (takes ? count(takes, "take") : "") + (takes && notes ? " and " : "") + (notes ? count(notes, "note") : "");
   if (!err.empty() && !takes) fWin.notify((notes ? "Recorded " + what + ". " : "") + "Recording stopped. " + err, 3);
   else if (takes && !fSound) fWin.notify("Recorded " + what + ", but the input was silent. Check it in Settings > Audio, and the microphone's own switch.", 2);
-  else if (made > 1) fWin.notify("Recorded. The track has " + std::to_string(made) + " takes: drag across a take lane to use that part, click a lane to use all of it", 1);
+  else if (made > 1) fWin.notify("Recorded. Track has " + std::to_string(made) + " takes: drag across a take lane to use that part, click a lane to use all of it", 1);
   else fWin.notify(what.empty() ? "Nothing was recorded" : "Recorded " + what + (fEarly > 0 ? ". The " + std::to_string((int)std::lround(std::max(1.0, fEarly))) + " s before you pressed Record are there too: pull the clip's left edge" : ""), what.empty() ? 2 : 1);
 }
 

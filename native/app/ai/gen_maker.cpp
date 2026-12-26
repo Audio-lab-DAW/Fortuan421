@@ -861,10 +861,10 @@ std::string keyText(const Found& f) {
 
 // ---------------------------------------------------------------- the Change tab
 const std::vector<ChangeKind>& changes() {
-  static const std::vector<ChangeKind> C = {{"rev", "Reverse", "Play the notes backwards in time"}, {"dbl", "Double time", "Twice as fast"}, {"half", "Half time", "Half as fast"},
-      {"left", "Earlier", "One snap step earlier, around the clip"}, {"right", "Later", "One snap step later, around the clip"},
-      {"swing", "Swing", "Delay every second sixteenth by the amount beside it"}, {"thin", "Thin out", "Remove every second note"}, {"inv", "Invert", "Mirror the pitches around their middle"},
-      {"legato", "Legato", "Each note lasts until the next one"}, {"stac", "Staccato", "Shorter notes"}, {"hum", "Humanize", "Small random shifts in timing and loudness"},
+  static const std::vector<ChangeKind> C = {{"rev", "Reverse", "Play notes backwards in time"}, {"dbl", "Double time", "Twice as fast"}, {"half", "Half time", "Half as fast"},
+      {"left", "Earlier", "One snap step earlier, around clip"}, {"right", "Later", "One snap step later, around clip"},
+      {"swing", "Swing", "Delay every second sixteenth by the amount beside it"}, {"thin", "Thin out", "Remove every second note"}, {"inv", "Invert", "Mirror pitches around their middle"},
+      {"legato", "Legato", "Each note lasts until next one"}, {"stac", "Staccato", "Shorter notes"}, {"hum", "Humanize", "Small random shifts in timing and loudness"},
       {"ramp", "Velocity ramp", "From soft to loud"}, {"fit", "Fit to scale", "Move every note to the nearest one of the key"}, {"up", "Octave up", "Twelve semitones higher"}, {"down", "Octave down", "Twelve semitones lower"}};
   return C;
 }

@@ -815,7 +815,7 @@ int main(int argc, char** argv) {
     set(hill);
     click(X(8), Y(0.4));
     click(X(16), Y(0.4), 0, kShift);
-    check(hand.boxSelected() && about(A->range.a, 8, 0.001) && about(A->range.b, 16, 0.001) && !hand.boxRect().isEmpty(), "Box around the selected dots");
+    check(hand.boxSelected() && about(A->range.a, 8, 0.001) && about(A->range.b, 16, 0.001) && !hand.boxRect().isEmpty(), "Box around selected dots");
     A->setRange({});
     shut();
   }

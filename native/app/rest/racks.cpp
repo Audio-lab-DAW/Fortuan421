@@ -232,7 +232,7 @@ void fillRack(AppCore& app, Sheet* sh) {
     sh->body->add<ui::Label>("This track has no Rack.", 2, ui::Label::Mut);
     View* r = sh->body->add<View>();
     r->row().gap(6);
-    r->add<ui::Button>("Put the effects in a rack", [ap] { ap->frame().cmds.run("fx.rack"); refill(*ap); });
+    r->add<ui::Button>("Put effects in a rack", [ap] { ap->frame().cmds.run("fx.rack"); refill(*ap); });
     return;
   }
   Value p = fx.at((size_t)k).get("p");
@@ -262,7 +262,7 @@ void fillRack(AppCore& app, Sheet* sh) {
       std::vector<Value> L{o.build()};
       for (const Value& x : listOf(presets(P))) if (S_(x.get("n")) != name && L.size() < 60) L.push_back(x);
       P.set("rack.presets", Json(fm::json::toText(fm::makeArr(std::move(L)))));
-      ap->ui().notify("Saved the rack \u201c" + name + "\u201d", 1);
+      ap->ui().notify("Saved rack \u201c" + name + "\u201d", 1);
     });
   });
   top->add<View>()->grow();
@@ -381,7 +381,7 @@ void fillRack(AppCore& app, Sheet* sh) {
         song::Song* S = songOf(*ap);
         const int t = ap->arrangement()->selTrack;
         if (!S) return;
-        S->editTrack(t, "Move a device out of the rack", [&](Value& tr) {
+        S->editTrack(t, "Move a device out of rack", [&](Value& tr) {
           std::vector<Value> L = listOf(tr.get("fx"));
           const int k = rackIndex(tr.get("fx"));
           if (k < 0) return false;
@@ -434,7 +434,7 @@ bool rackAddPreset(AppCore& app, int track, const Value& preset) {
 bool rackWrapTrack(AppCore& app, int track, int* moved) {
   song::Song* S = songOf(app);
   if (!S || track < 0 || track >= (int)S->tracks.size()) return false;
-  const bool ok = S->editTrack(track, "Put the effects in a rack", [&](Value& tr) {
+  const bool ok = S->editTrack(track, "Put effects in a rack", [&](Value& tr) {
     tr = with(tr, "fx", rackWrap(tr.get("fx"), "fx" + fm::edits::newId(), moved));
     return true;
   });
@@ -464,7 +464,7 @@ void installRacks(AppCore& app, Reg& C) {
       Value o = L.at(i);
       const size_t n = o.get("p").get("ch").size();
       items.push_back({S_(o.get("n")) + "  (" + std::to_string(n) + (n == 1 ? " chain)" : " chains)"), [ap, o] {
-        if (rackAddPreset(*ap, ap->arrangement()->selTrack, o)) { ap->ui().notify("Added the rack \u201c" + S_(o.get("n")) + "\u201d", 1); refill(*ap); }
+        if (rackAddPreset(*ap, ap->arrangement()->selTrack, o)) { ap->ui().notify("Added rack \u201c" + S_(o.get("n")) + "\u201d", 1); refill(*ap); }
       }});
     }
     ui::openMenu(ap->ui(), items, {240, 80});

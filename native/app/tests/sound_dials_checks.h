@@ -109,5 +109,5 @@ void padSlideChecks(C&& check) {
   check(!o.get("nodes").at(0).get("slide").isObj(), "pad slide: a track nobody slides on is written as before");
   check(o.get("nodes").at(1).get("slide").get("k").str() == "res" && o.get("nodes").at(1).get("slide").get("hi").num() > 0 && o.get("nodes").at(2).get("slide").get("k").str() == "fc", "pad slide: drawn or played, the engine hears which dial");
   ui::MenuItem m = song::padSlideItem(T.at(0), [](const fm::Value&) {});
-  check(m.label == "Slide on the pads" && m.value == "Cutoff" && m.kids.size() > 4 && song::padSlideItem(T.at(1), [](const fm::Value&) {}).label.empty(), "pad slide: its menu");
+  check(m.label == "Slide on pads" && m.value == "Cutoff" && m.kids.size() > 4 && song::padSlideItem(T.at(1), [](const fm::Value&) {}).label.empty(), "pad slide: its menu");
 }

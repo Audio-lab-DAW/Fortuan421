@@ -231,7 +231,7 @@ int Song::copyBeside(int i, const std::string& name) {
   const double to = sidePlace(value());
   fPartsRest = true;
   std::string id;
-  if (relayTime(blockSegs(s.start, s.start + s.len, to, true), "Copy a part beside the song")) {
+  if (relayTime(blockSegs(s.start, s.start + s.len, to, true), "Copy a part beside song")) {
     fm::Tx t = fStore.amend();
     std::vector<Value> L;
     for (const Value& v : items(t.root().get("sections"))) {
@@ -252,7 +252,7 @@ bool Song::sideIntoSong(int i, double at) {
   const Section s = sections[(size_t)i];
   at = std::clamp(at, 0.0, sigs.barEnd(endOf(value(), sideFrom)));
   fPartsRest = true;
-  const bool ok = relayTime(blockSegs(s.start, s.start + s.len, at, false), "Part into the song");
+  const bool ok = relayTime(blockSegs(s.start, s.start + s.len, at, false), "Part into song");
   if (ok) {
     fm::Tx t = fStore.amend();
     std::vector<Value> L = items(t.root().get("sections"));

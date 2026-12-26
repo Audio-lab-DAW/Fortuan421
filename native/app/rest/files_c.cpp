@@ -74,7 +74,7 @@ void exportDaw(AppCore& app) {
     std::vector<std::string> left;
     if (!exportDawproject(*S, path, err, &left)) { ap->ui().notify("DAWproject export failed: " + err, 3); return; }
     ap->ui().notify("Exported " + fs::path(path).filename().string(), 1);
-    showLeftOut(*ap, "Not in the DAWproject", left);
+    showLeftOut(*ap, "Not in DAWproject", left);
   });
 }
 }  // namespace
@@ -124,7 +124,7 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
   s->setUnsaved();  // no .421 holds it yet
   ui::ArrangeScreen* A = app.arrangement();
   if (!A || !app.openInNewTab(std::move(s))) { err = "cannot open the song"; return false; }
-  showLeftOut(app, "Not taken over from the DAWproject", left);
+  showLeftOut(app, "Not taken over from DAWproject", left);
   return true;
 }
 
@@ -177,13 +177,13 @@ void fillBundle(AppCore& app, Sheet* sh) {
       fillBundle(*ap, sh);
     });
   }
-  sh->body->add<ui::Button>("Save the bundle…", [ap] {
+  sh->body->add<ui::Button>("Save bundle…", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return;
     if (S->path.empty() || S->dirty()) { ap->ui().notify("Save the song first: the bundle takes the saved file.", 2); return; }
     ap->host().saveFileDialog(fs::path(S->path).stem().string() + " bundle.zip", [ap](std::string out) {
       std::string err;
-      if (!out.empty() && !saveBundle(*ap, out, err)) ap->ui().notify("The bundle failed: " + err, 3);
+      if (!out.empty() && !saveBundle(*ap, out, err)) ap->ui().notify("Bundle failed: " + err, 3);
       else if (!out.empty()) ap->ui().notify("Bundle saved: " + fs::path(out).filename().string(), 1);
     });
   });
@@ -583,7 +583,7 @@ void installC(AppCore& app, Reg& C) {
         if (paths.empty()) return;
         std::string err;
         if (importDawprojectFile(*ap, paths[0], err)) ap->ui().notify("Opened " + fs::path(paths[0]).filename().string() + " as a new song", 1);
-        else ap->ui().notify("Can't open the DAWproject: " + err, 3);
+        else ap->ui().notify("Can't open DAWproject: " + err, 3);
       });
     });
   C("file.bundle", "Send bundle and notes per bar", "File", "bundle send share notes bar collaborate", [ap] {
@@ -613,7 +613,7 @@ void installC(AppCore& app, Reg& C) {
       if (paths.empty()) return;
       std::string err;
       if (importDevice(*ap, paths[0], err)) ap->ui().notify("Added from " + fs::path(paths[0]).filename().string(), 1);
-      else ap->ui().notify("Can't add the device: " + err, 3);
+      else ap->ui().notify("Can't add device: " + err, 3);
     });
   });
   // a song opened with zones: their samples next to the scene, then the engine loads again

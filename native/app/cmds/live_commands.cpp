@@ -43,7 +43,7 @@ void installLiveCommands(AppCore& app) {
   for (int n = 1; n <= 9; ++n)
     C("live.part." + std::to_string(n), "Live: play part " + std::to_string(n), "launch switch", [n, ap](A* a, song::Song* s, L& l) {
       const std::vector<int> o = s->partOrder();
-      if (n > (int)o.size()) { ap->ui().notify("The song has " + std::to_string(o.size()) + (o.size() == 1 ? " part" : " parts"), 0); return; }
+      if (n > (int)o.size()) { ap->ui().notify("Song has " + std::to_string(o.size()) + (o.size() == 1 ? " part" : " parts"), 0); return; }
       s->nameParts();
       l.launch(s->sections[(size_t)o[(size_t)n - 1]].id, a->beatNow());
     });
@@ -53,8 +53,8 @@ void installLiveCommands(AppCore& app) {
       else if (s->liveFill().empty()) ap->ui().notify("Put knobs on the Fill first, in the Stage window", 0);
       else a->setFill(!a->fillOn());
     });
-  C("live.next", "Live: the next part", "launch forward", [none](A* a, song::Song*, L& l) { if (!l.step(1, a->beatNow())) none(); });
-  C("live.prev", "Live: the part before", "launch back", [none](A* a, song::Song*, L& l) { if (!l.step(-1, a->beatNow())) none(); });
+  C("live.next", "Live: next part", "launch forward", [none](A* a, song::Song*, L& l) { if (!l.step(1, a->beatNow())) none(); });
+  C("live.prev", "Live: part before", "launch back", [none](A* a, song::Song*, L& l) { if (!l.step(-1, a->beatNow())) none(); });
   C("live.cancel", "Live: stay in this part", "waiting cancel", [](A*, song::Song*, L& l) { l.cancel(); });
   C("live.hold", "Live: hold the selected track in its part", "track keep", [ap](A* a, song::Song* s, L& l) {
       if (!l.on()) { ap->ui().notify("Switch Live on first", 0); return; }
@@ -73,7 +73,7 @@ void installLiveCommands(AppCore& app) {
       while (taken()) ++n;
       if (s->addSidePart("New " + std::to_string(n), bars * s->sigs.pos(s->allEnd).len) >= 0) a->edited(false);
     });
-  C("live.copy", "Live: copy this part beside the song", "duplicate variation", [here, none](A* a, song::Song* s, L& l) {
+  C("live.copy", "Live: copy this part beside song", "duplicate variation", [here, none](A* a, song::Song* s, L& l) {
       const int i = here(a, s, l);
       if (i < 0) return none();
       if (s->copyBeside(i) >= 0) a->edited(true);
@@ -96,8 +96,8 @@ void installLiveCommands(AppCore& app) {
     R.add(std::move(d));
   };
   S("set.list", "Live: the set list, several songs in a row for a show", "window open", [ap](SetList&) { openSetList(*ap); });
-  S("set.next", "Live: the next song of the set", "forward", [](SetList& s) { s.step(1); });
-  S("set.prev", "Live: the song before in the set", "back", [](SetList& s) { s.step(-1); });
+  S("set.next", "Live: next song of set", "forward", [](SetList& s) { s.step(1); });
+  S("set.prev", "Live: song before in set", "back", [](SetList& s) { s.step(-1); });
   S("set.addSong", "Live: add this song to the set list", "put", [](SetList& s) { s.addShown(); });
   C("live.thenStop", "Live: stop after this part instead of the next one", "rule end", [here, none](A* a, song::Song* s, L& l) {
       const int i = here(a, s, l);
@@ -106,13 +106,13 @@ void installLiveCommands(AppCore& app) {
       if (s->setPartRule(i, std::max(1, x.times), !x.thenStop)) a->edited(false);
     });
   // the part's own mix (docs/native-ui/live-part-mix.md)
-  C("live.mix.store", "Live: store the mix in this part", "snapshot levels pans sends mutes scene recall", [here, none](A* a, song::Song* s, L& l) {
+  C("live.mix.store", "Live: store mix in this part", "snapshot levels pans sends mutes scene recall", [here, none](A* a, song::Song* s, L& l) {
       const int i = here(a, s, l);
       if (i < 0) return none();
       s->nameParts();
       a->storePartMix(i);
     });
-  C("live.mix.choose", "Live: choose the knobs this part holds", "snapshot scene map own mix", [here, none](A* a, song::Song* s, L& l) {
+  C("live.mix.choose", "Live: choose knobs this part holds", "snapshot scene map own mix", [here, none](A* a, song::Song* s, L& l) {
       const int i = here(a, s, l);
       if (i < 0) return none();
       s->nameParts();

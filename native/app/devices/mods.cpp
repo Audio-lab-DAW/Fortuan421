@@ -46,7 +46,7 @@ constexpr int kSyncN = 13, kSyncBar = 8;
 const char* kShapes[] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "Random", "Smooth random"};
 constexpr int kShapeN = 7;
 const char* kLoops[] = {"Once", "Loop", "Loop, no sustain"};
-const char* kRestart[] = {"With the song", "On every note", "Free", "With the part"};
+const char* kRestart[] = {"With song", "On every note", "Free", "With part"};
 constexpr int kRestartN = 4, kWithPart = 3;
 const char* kRestartTip = "Where it starts over. With the part: at the start of each part of the song, and in Live each time the part comes round";
 // Ramp: a saw that rises once over the part and falls back at its start; not a shape of its own in the song
@@ -609,7 +609,7 @@ void ModulatorsView::rebuild() {
     if (fSel >= count()) return;
     const Value m = fMods.at((size_t)fSel);
     const bool off = song::modOff(m);
-    fTabs->add<Button>("\xE2\x80\xB9", [this] { if (onClose) onClose(); })->tip = "Close the controls";
+    fTabs->add<Button>("\xE2\x80\xB9", [this] { if (onClose) onClose(); })->tip = "Close controls";
     auto* name = fTabs->add<Label>(modName(fMods, fSel), 1, Label::Ink, 600);
     name->colorFn = [c = colorOf(m)](const Theme&) { return c; };
     name->refresh();
@@ -654,7 +654,7 @@ void ModulatorsView::rebuild() {
     View* row = fBody->add<View>();
     row->row().gap(8).alignItems(1);
     row->add<Label>("No modulators on this track yet. Add one on the left, or right-click a dial.", 2, Label::Lab);
-    row->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+    row->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close modulators";
     relayout();
     return;
   }
@@ -714,7 +714,7 @@ void ModulatorsView::rebuild() {
   // a button that opens its choices
   auto pick = [&](const char* k, const char* const* names, int n, int def, const char* tip) {
     const int cur = std::clamp((int)num(P, k, def), 0, n - 1);
-    auto* b = top->add<Button>(std::string(std::string_view(k) == "sh" && isRamp(P) ? "Ramp over the part" : names[cur]) + "  \xE2\x96\xBE");
+    auto* b = top->add<Button>(std::string(std::string_view(k) == "sh" && isRamp(P) ? "Ramp over part" : names[cur]) + "  \xE2\x96\xBE");
     b->tip = tip;
     b->onClick = [this, b, k, names, n, cur] {
       std::vector<ui::MenuItem> items;
@@ -733,7 +733,7 @@ void ModulatorsView::rebuild() {
       if (std::string_view(k) == "sh") {
         const bool ramp = isRamp(fMods.at((size_t)fSel).get("p"));
         if (ramp) for (ui::MenuItem& q : items) q.checked = false;
-        ui::MenuItem m{"Ramp over the part", [this] {
+        ui::MenuItem m{"Ramp over part", [this] {
           Value v = fMods.at((size_t)fSel), q = v.get("p");
           const std::pair<const char*, Value> set[] = {{"sh", Value::num(2)}, {"rt", Value::num(kWithPart)}, {"sync", Value::num(0)}, {"syn", Value::boolean(true)}, {"uni", Value::boolean(true)}, {"ph", Value::num(0)}};
           for (auto& [k2, x] : set) q = fm::objWith(q, fm::key(k2), x);
@@ -781,7 +781,7 @@ void ModulatorsView::rebuild() {
       const char* k = i ? "f2" : "f1";
       auto* b = top->add<Button>(S.f[i] == al::shop::NONE ? std::string(i ? "2nd tool" : "Tool") + "  \xE2\x96\xBE" : std::string(al::shop::tools()[S.f[i]].name) + "  \xE2\x96\xBE");
       b->setOn(S.f[i] != al::shop::NONE);
-      b->tip = i ? "A second tool, after the first one" : "Changes the wave before it moves the knobs. The faint line is the wave without it";
+      b->tip = i ? "A second tool, after first one" : "Changes the wave before it moves the knobs. The faint line is the wave without it";
       menuOf(b, [this, ticked, k, cur = S.f[i]] {
         std::vector<ui::MenuItem> o;
         for (int t = 0; t < al::shop::TOOLS; ++t) {
@@ -794,7 +794,7 @@ void ModulatorsView::rebuild() {
   };
   auto keyButton = [&] {
     if (!toPitch()) return;
-    static const char* names[] = {"Off", "The song's key", "The chords"};
+    static const char* names[] = {"Off", "Song's key", "Chords"};
     const int cur = song::modKeyed(m);
     auto* b = top->add<Button>((cur == 2 ? "In key: chords" : "In key") + std::string("  \xE2\x96\xBE"));
     b->setOn(cur != 0);
@@ -945,7 +945,7 @@ void ModulatorsView::rebuild() {
     std::string src = "This track";
     if (tracks) { const Value T2 = tracks(); for (size_t i = 0; i < T2.size(); ++i) if (!P.get("src").str().empty() && T2.at(i).get("id").str() == P.get("src").str()) src = std::string(T2.at(i).get("name").str()); }
     auto* sb = top->add<Button>("Listens to: " + src + "  \xE2\x96\xBE");
-    sb->tip = "The track whose level moves the knobs";
+    sb->tip = "Track whose level moves knobs";
     sb->onClick = [this, sb] {
       SkRect r = sb->winRect();
       if (window()) openMenu(*window(), sources(), {r.left(), r.bottom() + 2});
@@ -962,7 +962,7 @@ void ModulatorsView::rebuild() {
   rm->tip = "Remove this modulator";
   View* gap = top->add<View>();
   gap->grow(1);
-  top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+  top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close modulators";
   }
 
   // routes: which knobs it moves, with a depth each
@@ -1057,16 +1057,16 @@ void ModulatorsView::buildVector() {
     b->setOn(on);
     b->tip = tip;
   };
-  seg("tab", "o", "Outputs", !particles, "The knobs it moves");
+  seg("tab", "o", "Outputs", !particles, "Knobs it moves");
   seg("tab", "p", "Particles", particles, "The knobs for the movement of the particles");
   if (particles) {
     seg("mot", "f", "Forces", !flow, "The particles pull and push each other and are pulled to the middle");
-    seg("mot", "w", "Flow", flow, "A slowly changing stream carries the particles");
+    seg("mot", "w", "Flow", flow, "A slowly changing stream carries particles");
   }
   if (!fIn) {
     top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
     top->add<View>()->grow(1);
-    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close modulators";
   }
   if (particles) {
     std::vector<const char*> keys = {"num", "spd", "sc", "mass", "rm"};
@@ -1294,8 +1294,8 @@ void ModulatorsView::buildSigil() {
       }, id == pre});
     return o;
   });
-  for (auto [v, name, tip] : {std::tuple<const char*, const char*, const char*>{"o", "Outputs", "The knobs it moves"},
-                              {"m", "Movement", "How the dot travels"}, {"s", "Shape", "The shape, and drawing your own"}}) {
+  for (auto [v, name, tip] : {std::tuple<const char*, const char*, const char*>{"o", "Outputs", "Knobs it moves"},
+                              {"m", "Movement", "How dot travels"}, {"s", "Shape", "Shape, and drawing your own"}}) {
     auto* b = top->add<Button>(name, set("tab", Value::str(v)));
     b->setOn(tab == v);
     b->tip = tip;
@@ -1303,7 +1303,7 @@ void ModulatorsView::buildSigil() {
   if (!fIn) {
     top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
     top->add<View>()->grow(1);
-    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close modulators";
   }
   // the dials, from the same list as the knobs (song/mod_dials.h)
   const bool syn = flag(P, "syn", true);
@@ -1351,7 +1351,7 @@ void ModulatorsView::buildSigil() {
     s->setOn(syn);
     s->tip = "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz";
     const std::string dir(P.get("dir").str());
-    list(r, dir == "b" ? "Backward" : dir == "p" ? "Back and forth" : "Forward", "Which way the dot travels", [set, dir] {
+    list(r, dir == "b" ? "Backward" : dir == "p" ? "Back and forth" : "Forward", "Which way dot travels", [set, dir] {
       return std::vector<Item>{{"Forward", "", set("dir", Value::str("f")), dir != "b" && dir != "p"}, {"Backward", "", set("dir", Value::str("b")), dir == "b"}, {"Back and forth", "", set("dir", Value::str("p")), dir == "p"}};
     });
     const int rt = std::clamp((int)num(P, "rt", 0), 0, 2);
@@ -1376,7 +1376,7 @@ void ModulatorsView::buildSigil() {
     for (char w : {'a', 'b'}) {
       const char* k = w == 'b' ? "sb" : "sa";
       const std::string cur(P.get(k).str()), name = song::sgShapeName(P, w);
-      list(r, w == 'b' ? "Second: " + (name.empty() ? std::string("none") : name) : name, w == 'b' ? "The shape that Morph goes to" : "The shape the dot travels on", [this, set, cur, k, w] {
+      list(r, w == 'b' ? "Second: " + (name.empty() ? std::string("none") : name) : name, w == 'b' ? "Shape that Morph goes to" : "Shape dot travels on", [this, set, cur, k, w] {
         std::vector<Item> o;
         if (w == 'b') o.push_back({"None", "", set(k, Value::str("")), cur.empty()});
         for (auto& q : song::kSgShapes) o.push_back({q.name, "", set(k, Value::str(q.id)), cur == q.id});

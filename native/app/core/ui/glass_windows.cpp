@@ -30,7 +30,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"zones", "Sampler zones", "Sampler zones", false},
           {"wavetable", "Wavetable editor", "Wavetable editor", false},
           {"cast", "Ballistic cast editor", "Edit |Blend two", false},
-          {"serpent", "Inside the Serpent", "Inside the Serpent", false},
+          {"serpent", "Inside Serpent", "Inside Serpent", false},
           {"rack", "Rack", "Rack", false}}},
       {"Mixing and measuring", {
           {"mixer", "Mixer", "", true},
@@ -72,7 +72,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"chordmatch", "Chord Match", "Chord Match", false},
           {"chordpresets", "Chord Match presets", "Chord Match presets", false},
           {"chordtrack", "Chord track", "Chord track", false},
-          {"chordfollow", "Follow the chord lane", "Follow the chord lane", false},
+          {"chordfollow", "Follow chord lane", "Follow chord lane", false},
           {"groove", "Groove", "Groove", false},
           {"notetools", "Shape, Feel, Chance, Slide", "Note chance|Note slide", false},
           {"sing", "Sing to notes", "Sing to notes", false},
@@ -85,8 +85,8 @@ const std::vector<GlassGroup>& glassGroups() {
           {"slice", "Slice audio", "Slice audio", false},
           {"splittracks", "Split into tracks", "Split into tracks", false},
           {"silence", "Remove silence", "Remove silence", false},
-          {"tempofollow", "Make the tempo follow this clip", "Make the tempo follow this clip", false},
-          {"lineup", "Line up with the lead", "Line up with the lead", false},
+          {"tempofollow", "Make tempo follow this clip", "Make tempo follow this clip", false},
+          {"lineup", "Line up with lead", "Line up with lead", false},
           {"shapes", "Save and load a shape", "Save shape|Load shape", false}}},
       {"Playing and controllers", {
           {"keys", "Keyboard piano", "", true},
@@ -96,7 +96,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"setlist", "Set list", "Set list", false},
           {"clock", "MIDI clock and time code", "MIDI clock and time code", false},
           {"osc", "OSC remote control", "OSC remote control", false}}},
-      {"The app itself", {
+      {"App itself", {
           {"settings", "Settings", "Settings", false},
           {"mixersettings", "Mixer settings", "Mixer settings", false},
           {"trackcontrols", "Track controls", "Track controls", false},

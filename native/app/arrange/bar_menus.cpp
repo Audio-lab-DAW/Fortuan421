@@ -219,7 +219,7 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   } else {
     items.push_back(line());
   }
-  if (!barPictures(id).empty()) items.push_back(entry("Change the picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
+  if (!barPictures(id).empty()) items.push_back(entry("Change picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
@@ -279,7 +279,7 @@ void ArrangeScreen::cpuMenu() {
     v.back().checked = cmdOn && cmdOn(id);
   };
   const auto setting = [&](const char* label, const char* id) { if (prefItem) v.push_back(prefItem(id, label)); };
-  ticked("Performance impact in the Mixer", "mixer.impact");
+  ticked("Performance impact in Mixer", "mixer.impact");
   v.push_back(line());
   setting("Buffer", "audio.buffer");
   setting("Processing threads", "audio.threads");
@@ -287,7 +287,7 @@ void ArrangeScreen::cpuMenu() {
   l.kids = latencyItems();
   for (const MenuItem& k : l.kids) if (k.checked) l.value = k.label;
   v.push_back(std::move(l));
-  setting("Freeze heavy tracks in the background", "performance.freeze");
+  setting("Freeze heavy tracks in background", "performance.freeze");
   v.push_back(line());
   setting("Frame limit", "performance.frameLimit");
   setting("Mixer levels and pictures", "performance.mixerRate");
@@ -314,7 +314,7 @@ std::vector<MenuItem> ArrangeScreen::latencyMenu() {
     v.push_back(std::move(sizes));
   }
   MenuItem low = prefItem("audio.lowMonitor", "Reduced latency when monitoring");
-  low.sub = "the track you play or sing on answers at once";
+  low.sub = "Armed track answers at once";
   low.onOff = low.keep = true;
   v.push_back(line());
   v.push_back(std::move(low));
@@ -366,7 +366,7 @@ void ArrangeScreen::logoMenu(View* at) {
   state("Performance mode", "xlt.toggle");
   {  // Low latency mode lives here; the pill shows a blue dot while it is on (Ilja, 23 Dec 2026)
     MenuItem l = entry(latency == 0 ? "Low latency mode: off" : latency == 1 ? "Low latency mode: auto" : "Low latency mode: on", [this] { setLatency(latency == 0 ? 2 : 0); });
-    l.sub = "for playing live: the arrangement is drawn simply";
+    l.sub = "Simpler drawing while playing";
     l.check = true;
     l.checked = latency != 0;
     v.push_back(l);
@@ -383,7 +383,7 @@ void ArrangeScreen::logoMenu(View* at) {
   for (auto& k : fBarControls)
     if (!k.gone && controlHidden(k)) back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
   if (!back.kids.empty()) v.push_back(back);
-  addCmd(v, "Customise the buttons…", "view.controls");
+  addCmd(v, "Customise buttons…", "view.controls");
   openBarMenu(at, std::move(v));
 }
 

@@ -551,7 +551,7 @@ class PictureList : public View {
   std::string helpAt(SkPoint p, SkRect* area) const override {
     const int i = at(p);
     if (area) *area = i < 0 ? bounds() : cell(i);
-    return i < 0 ? "The pictures this button can have" : fPics[(size_t)i].name;
+    return i < 0 ? "Pictures this button can have" : fPics[(size_t)i].name;
   }
   SkRect cell(int i) const { return SkRect::MakeXYWH(kPad + (i % kCols) * (kW + kGap), kHead + (i / kCols) * (kH + kGap), kW, kH); }
   int at(SkPoint p) const {

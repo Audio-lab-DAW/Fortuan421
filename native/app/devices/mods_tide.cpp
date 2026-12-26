@@ -87,7 +87,7 @@ void ModulatorsView::buildTide() {
     return o;
   });
   for (auto [v, name, tip] : {std::tuple<const char*, const char*, const char*>{"o", "Outputs", "The knobs it moves, a float for each"},
-                              {"w", "Water", "How the waves run"}, {"s", "Stones", "Notes or a sound throw stones in, and their rings move the knobs"}}) {
+                              {"w", "Water", "How waves run"}, {"s", "Stones", "Notes or a sound throw stones in, and their rings move the knobs"}}) {
     auto* b = top->add<Button>(name, set("tab", Value::str(v)));
     b->setOn(tab == v);
     b->tip = tip;
@@ -95,7 +95,7 @@ void ModulatorsView::buildTide() {
   if (!fIn) {
     top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
     top->add<View>()->grow(1);
-    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close modulators";
   }
 
   // the dials, from the same list as the knobs (song/mod_dials.h)
@@ -136,14 +136,14 @@ void ModulatorsView::buildTide() {
   };
   auto thrower = [&](View* r) {
     const bool sound = P.get("by").str() == "s";
-    list(r, sound ? "Thrown by: a sound" : "Thrown by: notes", "What throws the stones", [set, sound] {
+    list(r, sound ? "Thrown by: a sound" : "Thrown by: notes", "What throws stones", [set, sound] {
       return std::vector<Item>{{"Every note on this track", "", set("by", Value::str("n")), !sound}, {"Every hit in a sound", "", set("by", Value::str("s")), sound}};
     });
     if (!sound) return;
     std::string src = "this track";
     if (tracks) { const Value T = tracks(); for (size_t i = 0; i < T.size(); ++i) if (!P.get("src").str().empty() && T.at(i).get("id").str() == P.get("src").str()) src = std::string(T.at(i).get("name").str()); }
     auto* sb = r->add<Button>(src + " \xE2\x96\xBE");
-    sb->tip = "The track whose hits throw the stones";
+    sb->tip = "Track whose hits throw stones";
     sb->onClick = [this, sb] { const SkRect q = sb->winRect(); if (window()) openMenu(*window(), sources(), {q.left(), q.bottom() + 2}); };
   };
   if (tab == "w") {
@@ -162,10 +162,10 @@ void ModulatorsView::buildTide() {
     s->setOn(syn);
     s->tip = "In time: a wave is a note length, and every bar of the song always has the same water. Free: a speed in Hz";
     const bool left = P.get("dir").str() == "l";
-    list(r, left ? "To the left" : "To the right", "Which way the waves run", [set, left] {
-      return std::vector<Item>{{"To the right", "", set("dir", Value::str("r")), !left}, {"To the left", "", set("dir", Value::str("l")), left}};
+    list(r, left ? "To left" : "To right", "Which way waves run", [set, left] {
+      return std::vector<Item>{{"To right", "", set("dir", Value::str("r")), !left}, {"To left", "", set("dir", Value::str("l")), left}};
     });
-    static const char* const over[] = {"With the song", "On every note", "Free"};
+    static const char* const over[] = {"With song", "On every note", "Free"};
     const int rt = std::clamp((int)num(P, "rt", 0), 0, 2);
     list(r, over[rt], "Where it starts over", [set, rt] {
       std::vector<Item> o;

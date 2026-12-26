@@ -31,7 +31,7 @@ struct MacroOsc {
     static const Item& item(int e) {
         static const Item I[kEngines] = {
             {"Shape", "Sine to square", "Second voice, octave below", "One wave from round to hard"},
-            {"Swarm", "Wander", "From detuned to notes of the key", "Seven saws, close together or spread over the key"},
+            {"Swarm", "Wander", "From detuned to notes of key", "Seven saws, close together or spread over the key"},
             {"Twin sync", "First pull", "Second pull", "Two square waves torn back to the note"},
             {"Bend", "How much it bends", "Which overtones", "A sine that bends a sine, folded at the top"},
             {"Rubber", "How rough", "Feedback", "A sine that chews on itself"},
@@ -40,9 +40,9 @@ struct MacroOsc {
             {"Skin", "How long", "Drum skin to metal", "Something that is hit"},
             {"Kick storm", "Where it lands", "How far it falls", "Every cycle of the note is a small kick drum"},
             {"Dust loop", "Dull to bright", "How fast it changes", "A tiny loop of noise that slowly becomes another"},
-            {"Modem", "Speed of the bits", "Which row of bits", "Ones and zeros in a loop"},
+            {"Modem", "Speed of bits", "Which row of bits", "Ones and zeros in a loop"},
             {"Rain", "How dense", "Crackle, drops, bubbles", "Drops that fall on notes of the key"},
-            {"Breath", "Height", "From wind to whistle", "Noise that sings the note"},
+            {"Breath", "Height", "From wind to whistle", "Noise that sings note"},
             {"Chord key", "Sine to square", "Which note is on top", "Four notes of the song's key from one"},
             {"Reed", "Mouth", "How long each puff rings", "Puffs of air through a small pipe"},
             {"Papel picado", "How many holes", "Turning", "A wave cut like the paper flags of a feast"}};

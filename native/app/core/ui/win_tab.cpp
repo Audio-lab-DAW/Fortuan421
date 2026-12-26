@@ -310,7 +310,7 @@ void WinTab::onlyX() {
   gear->setHidden(true);
   fNameRoom->setHidden(true);
   if (View::alive(lead)) lead->setHidden(true);
-  tip = "Right-click for the window's menu";
+  tip = "Right-click for window's menu";
   YGNodeStyleSetPadding(fBtnSeg->node(), YGEdgeLeft, kNameR);  // the place for that
   if (View::alive(rowRoom)) rowRoom->relayout();
 }

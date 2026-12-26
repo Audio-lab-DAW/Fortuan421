@@ -249,7 +249,7 @@ void AppCore::openVersion(const frame::Snapshot& v, const std::string& data) {
   const std::string stem = safeName(v.name.empty() ? s->name : v.name) + b;
   fs::path to = dir / u8(stem + ".421");
   for (int n = 2; fs::exists(to, ec); ++n) to = dir / u8(stem + " " + std::to_string(n) + ".421");
-  if (!s->saveCopyOf(w, str(to), err)) { fUi.notify("The version could not be written: " + err, 3); return; }
+  if (!s->saveCopyOf(w, str(to), err)) { fUi.notify("Version could not be written: " + err, 3); return; }
   if (openSong(str(to))) {
     fFrame->session.project = str(to);
     fUi.notify("Opened that version as a song of its own: " + str(to.filename()), 1);

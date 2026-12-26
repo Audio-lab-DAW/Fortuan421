@@ -185,7 +185,7 @@ bool AppCore::openKept(const std::string& file) {
   fSessionLive = true;
   std::string err;
   if (inNewTab([&] { return loadTab(t, err); })) { stampKept(t.kept, false); return true; }
-  if (!err.empty()) fUi.notify("The kept song " + err, 3);
+  if (!err.empty()) fUi.notify("Kept song " + err, 3);
   return false;
 }
 
@@ -393,7 +393,7 @@ void AppCore::songTick(bool leaving) {
   if (fFileSaveT < 0) fFileSaveT = t;
   if (p.flag("project.saveFile") && !s->path.empty() && t - fFileSaveT >= 600) {
     std::string err;
-    if (!s->save("", err)) fUi.notify("The song file could not be saved: " + err, ui::kMustSee);
+    if (!s->save("", err)) fUi.notify("Song file could not be saved: " + err, ui::kMustSee);
     fFileSaveT = t;
     showTabs();
   }
@@ -420,7 +420,7 @@ bool AppCore::mayQuit(bool system) {
   if (fFrame->down()) return true;
   if (fFiles2 && fFiles2->recording() && !fQuitWaits) {  // the take becomes a clip first; a second Quit does not wait
     fQuitWaits = true;
-    fUi.notify("Keeping the recording, then closing…", 0);
+    fUi.notify("Keeping recording, then closing…", 0);
     fFiles2->onRecorded = [this, prev = std::move(fFiles2->onRecorded)](int t) {
       if (prev) prev(t);
       if (mayQuit()) { fFrame->shutdown(); fHost.quit(); }

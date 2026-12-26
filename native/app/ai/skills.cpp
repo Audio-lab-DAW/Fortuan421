@@ -76,7 +76,7 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
   {
     Skill s;
     s.id = "song";
-    s.title = "The song";
+    s.title = "Song";
     ToolDef get{"get_song", "The open song: tempo, length, sections, every track (index, id, name, kind, what it is in the mix, volume dB, pan, mute, solo, clips, group, output, effects, sends, sidechain) and the versions being compared.",
                 schema({}), [B, A = &ai](const Json&) {
                   song::Song* so = B->song ? B->song() : nullptr;
@@ -148,7 +148,7 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
                     did += B->setNum && B->setNum(t, "pan", std::clamp(v->num(), -1.0, 1.0)) ? "pan " + f1(v->num()) + "; " : "pan can't be set from here yet; ";
                   return name + ": " + (did.empty() ? "nothing to change" : did);
                 }};
-    ToolDef tempo{"set_tempo", "Set the song tempo in BPM (20..999).", schema({{"bpm", "number", "tempo"}}, {"bpm"}), [B](const Json& in) {
+    ToolDef tempo{"set_tempo", "Set song tempo in BPM (20..999).", schema({{"bpm", "number", "tempo"}}, {"bpm"}), [B](const Json& in) {
                     const double v = std::clamp(in.getNum("bpm", 120), 20.0, 999.0);
                     if (!B->setBpm) return std::string("No song is open.");
                     B->setBpm(v);
@@ -267,7 +267,7 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
                  }};
     ToolDef run{"run_command", "Run one app command by id (see list_commands).", schema({{"id", "string", ""}}, {"id"}), [R](const Json& in) {
                   const std::string id = in.get("id");
-                  if (id == "help.assistant") return std::string("The assistant is already open.");
+                  if (id == "help.assistant") return std::string("Assistant is already open.");
                   return R->run(id) ? "Ran " + id + "." : "Could not run " + id + " (unknown or not possible now).";
                 }};
     s.tools = {find, run};

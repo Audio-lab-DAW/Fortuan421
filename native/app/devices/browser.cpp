@@ -264,7 +264,7 @@ BrowserDrawer::BrowserDrawer() {
   fBClose->setHidden(true);
   fPill = addWinTab(this, bar, "Browser", [this] { if (onClose) onClose(); }, [this] { return ownItems(); });
   TabTool side;
-  side.name = "Beside the song";
+  side.name = "Beside song";
   side.icon = sideIcon;
   side.run = [this] { if (onWide) onWide(false); };
   side.tip = "Make the Browser a tall panel at the left, beside the song";
@@ -429,8 +429,8 @@ BrowserDrawer::BrowserDrawer() {
     if (window()) openMenu(*window(), ownItems(), {r.left(), r.bottom() + 2});
   }, 0, "Browser menu");
   fBGear->tip = "A window of its own, pictures, one list without groups";
-  fBShut = fSideBtns->add<FaceButton>(FaceButton::Tab, "cross", "", [this] { if (onClose) onClose(); }, 0, "Close the Browser");
-  fBShut->tip = "Close the Browser";
+  fBShut = fSideBtns->add<FaceButton>(FaceButton::Tab, "cross", "", [this] { if (onClose) onClose(); }, 0, "Close Browser");
+  fBShut->tip = "Close Browser";
   for (FaceButton* b : {fBWide, fBGear, fBShut}) b->width(24);
   lightLook();
   setMode(false);
@@ -446,8 +446,8 @@ std::vector<ui::MenuItem> BrowserDrawer::ownItems() {  // the pill's gear, the p
     m.push_back(std::move(i));
   };
   if (canSide && canSide() && onWide) {
-    tick("Beside the song", fSlim, [this] { onWide(false); });
-    tick("Wide, over the devices", !fSlim && !fFloating, [this] { onWide(true); });
+    tick("Beside song", fSlim, [this] { onWide(false); });
+    tick("Wide, over devices", !fSlim && !fFloating, [this] { onWide(true); });
   }
   if (onFloat) tick("A window of its own", fFloating, [this] { onFloat(!fFloating); });
   if (!m.empty()) m.push_back({"-"});
@@ -742,7 +742,7 @@ void BrowserDrawer::setFloating(bool on) {
   if (on == fFloating) return;
   fFloating = on;
   fPull = 0;
-  fBFloat->tip = on ? "Put the Browser back above the devices" : "Make the Browser a window of its own (or drag it up by its pill)";
+  fBFloat->tip = on ? "Put Browser back above devices" : "Make the Browser a window of its own (or drag it up by its pill)";
   fBFloat->setOn(on);
   later();
 }
@@ -1120,7 +1120,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
 void BrowserDrawer::addSelected() {
   if (!cardsMode()) {
     if (const BrowseItem* it = current()) { const BrowseItem k = *it; useItem(k, true); }
-    else if (window()) window()->notify("Click something in the list first", 0);
+    else if (window()) window()->notify("Click something in list first", 0);
     return;
   }
   if (fSel && onAdd) { const DeviceDef& d = *fSel; used(d); onAdd(d); }
@@ -1210,7 +1210,7 @@ void BrowserDrawer::otherKind(View* to, bool found) {
     fGoOther = fRebuild = true;  // after this click: the button itself is about to go
     wakeAt(now());
   });
-  b->tip = fInst ? "Open the effects with this search" : "Open the instruments with this search";
+  b->tip = fInst ? "Open effects with this search" : "Open instruments with this search";
 }
 
 void BrowserDrawer::nothing(View* to) {
@@ -1865,7 +1865,7 @@ void BrowserDrawer::rebuildList() {
     for (auto* s : every ? std::vector<BrowseList::Section*>{&inst, &fx, &lib, &ip, &fp, &snd} : std::vector<BrowseList::Section*>{&lib, &inst, &ip, &fx, &fp, &snd}) if (!s->items.empty()) S.push_back(std::move(*s));
     none = !fQuery.empty() ? "Nothing in here with that name"
            : favs ? "No favourites yet. Click the star at the right end of a device, a preset or a sample"
-                  : "Nothing has the tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, a preset or a sample";
+                  : "Nothing has tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, a preset or a sample";
   }
   if (!fGroups && !S.empty() && !(deviceMode() && (!fGroup.empty() || fOnly == Recents))) {
     BrowseList::Section one{deviceMode() ? (fOnly == Plugins ? "All plug-ins" : fInst ? "All instruments" : "All effects") : fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
@@ -1882,7 +1882,7 @@ void BrowserDrawer::rebuildList() {
   }
   if (fSlim && fTab == Presets && !fDevOn.empty()) {  // the panel has no filters beside the list: the way back to all of them
     auto* b = fHint->add<FaceButton>(FaceButton::Drop, "back", "All presets", [this] { fDevOn.clear(); fGroupOn.clear(); later(); });
-    b->tip = "The presets of every device again";
+    b->tip = "Presets of every device again";
     b->alignSelf(0);
   }
   fEmpty->setText(S.empty() ? none : "");
@@ -2043,7 +2043,7 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
   const bool also = !fAskOn && !changing() && it.def && it.kind != BrowseItem::Sound && it.kind != BrowseItem::Saved;
-  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it, also] {
+  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on selected track" : it.group == "Tracks" ? "Add to song" : "Add to selected track", [this, it, also] {
     if (!also || !onAlso) { useItem(it, true); return; }
     used(*it.def);  // one more beside what was tried, the Browser stays
     onAlso(*it.def, it.kind == BrowseItem::Preset ? it.preset : "");

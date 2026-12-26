@@ -70,6 +70,6 @@ class SongSink : public NoteSink {
 
 // ---- the chord lane (the page's S.chords) in the song value: read, and write as one undo step
 std::vector<LaneChord> readChordLane(const song::Song& s);
-bool writeChordLane(song::Song& s, const std::vector<LaneChord>& lane, const char* label = "Edit the chord lane");
+bool writeChordLane(song::Song& s, const std::vector<LaneChord>& lane, const char* label = "Edit chord lane");
 
 }  // namespace fn::midiwin

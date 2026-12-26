@@ -91,12 +91,12 @@ std::string settingName(const std::string& id) {
   if (id == "workshop.commands") return "Workshop › Your shortcuts, macros and toolbar";
   if (id.rfind("ui.hide.", 0) == 0) return "Hidden control: " + id.substr(8);
   if (id.rfind("ui.name.", 0) == 0) return "Renamed control: " + id.substr(8);
-  if (id == "ui.extras") return "Extra parts of the transport bar";
+  if (id == "ui.extras") return "Extra parts of transport bar";
   if (id == "ui.bars") return "Your saved bars";
-  if (id.rfind("ui.space.", 0) == 0) return "Width of a space on the bars: " + id.substr(9);
+  if (id.rfind("ui.space.", 0) == 0) return "Width of a space on bars: " + id.substr(9);
   if (id.rfind("ui.picture.", 0) == 0) return "Picture of a button: " + id.substr(11);
   if (id == "auto.shapes") return "Your automation shapes";
-  if (id.rfind("ui.order.", 0) == 0) return "Order of the buttons: " + id.substr(9);
+  if (id.rfind("ui.order.", 0) == 0) return "Order of buttons: " + id.substr(9);
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
   return id;
 }
@@ -277,7 +277,7 @@ class RowView : public View {
     if (auto note = settingNotes().find(r.id); note != settingNotes().end()) { fNote = note->second; h = fNote(); }
     if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 8 : 3); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
-    fReset->tip = "Put back to the default";
+    fReset->tip = "Put back to default";
     View* ctl = add<View>();
     ctl->row().alignItems(1).gap(8);
     switch (r.kind) {
@@ -446,7 +446,7 @@ class RowView : public View {
   }
   void backMenu(SkPoint at) {
     ui::MenuItem m;
-    m.label = "Put back to the default";
+    m.label = "Put back to default";
     m.disabled = !hasValue(fRow) || fPrefs.isDefault(fRow.id);
     m.run = [this] { fPrefs.reset(fRow.id); };
     openMenu(*window(), {m}, at);
@@ -895,7 +895,7 @@ class SettingsView : public Box {
     for (auto& r : sch[fTab].rows) here += onPage(r) && hasValue(r) && !fPrefs.isDefault(r.id);
     if (!fSearch->value().empty()) { fPage->setHidden(true); return; }
     const bool undo = fUndoTab == fTab && fUndoSub == fSub && !fUndo.empty();
-    const std::string t = undo ? "Undo the reset" : here ? "Reset this page (" + std::to_string(here) + ")" : "Reset this page";
+    const std::string t = undo ? "Undo reset" : here ? "Reset this page (" + std::to_string(here) + ")" : "Reset this page";
     if (fPage->label()->text() != t) fPage->setText(t);
     fPage->setHidden(!here && !undo);
   }

@@ -81,7 +81,7 @@ SelectBar::SelectBar(PianoRoll* r) : fR(r) {
   auto fx = [&](Ic ic, const char* name, const char* t, pr::Fx how) { return key(ic, name, t, [r, how] { r->noteFx(how, false); }); };
   mirror = fx(Ic::Mirror, "Mirror", "Mirror: upside down", pr::Fx::Flip);
   reverse = fx(Ic::Reverse, "Reverse", "Reverse: back to front", pr::Fx::Reverse);
-  legato = fx(Ic::Legato, "Legato", "Legato: each note reaches the next one", pr::Fx::Legato);
+  legato = fx(Ic::Legato, "Legato", "Legato: each note reaches next one", pr::Fx::Legato);
   longer = fx(Ic::Longer, "Twice as long", "Twice as long", pr::Fx::Double);
   shorter = fx(Ic::Shorter, "Half as long", "Half as long", pr::Fx::Half);
   dots = key(Ic::Dots, "More", "Pick notes: keep only some of these selected, by a rule", nullptr);

@@ -123,16 +123,16 @@ bool AppCore::placeSound(const std::string& path, int track, double beat) {
   if (!S) return false;
   std::string err, name = stemOf(path);
   files::Pcm p;
-  if (!fFiles2->readForSong(path, p, err) || p.L.empty()) { fUi.notify("The sound could not be read" + (err.empty() ? std::string() : ": " + err), 3); return false; }
+  if (!fFiles2->readForSong(path, p, err) || p.L.empty()) { fUi.notify("Sound could not be read" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const std::string buf = S->addAudio(p.L, p.R, p.sr, err);
-  if (buf.empty()) { fUi.notify("The sound could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
+  if (buf.empty()) { fUi.notify("Sound could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const int n = (int)S->tracks.size();
   const size_t steps = S->history().undoSteps().size();
   const bool own = track >= 0 && track < n && S->tracks[(size_t)track].kind == "audio";
   int t = -1;
   const std::string id = own || track < 0 || track >= n ? S->addAudioClip(own ? track : -1, buf, beat, name, &t)
                                                         : S->addAudioTrack(track, name, buf, beat, name, "Add audio", &t);
-  if (id.empty()) { fUi.notify("The clip could not be added", 3); return false; }
+  if (id.empty()) { fUi.notify("Clip could not be added", 3); return false; }
   if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
@@ -144,7 +144,7 @@ bool AppCore::placeTracks(const std::string& song, const std::vector<std::string
   std::string err;
   const std::string from = stemOf(song);
   const int n = trackpresets::addFromSong(*this, song, ids, at, err);
-  if (!n) { fUi.notify("The tracks of " + from + " could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
+  if (!n) { fUi.notify("Tracks of " + from + " could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const song::Song* S = fArr->song();
   const int sel = fArr->selTrack;
   const std::string first = sel >= 0 && sel < (int)S->tracks.size() ? S->tracks[(size_t)sel].name : std::string("A track");

@@ -51,7 +51,7 @@ std::vector<MenuItem> PianoRoll::viewItems() {
         }); !m.label.empty()) out.push_back(std::move(m));
     else out.push_back(headline("This instrument has no slide on the pads"));
   }
-  for (MenuItem& m : std::vector<MenuItem>{headline("The lane shows"), row({{4, "Flags"}, {5, "Ribbon"}, {6, "Dots"}, {0, "Bars"}, {1, "Lines"}, {2, "Stems"}, {3, "Heat"}}, &velView),
+  for (MenuItem& m : std::vector<MenuItem>{headline("Lane shows"), row({{4, "Flags"}, {5, "Ribbon"}, {6, "Dots"}, {0, "Bars"}, {1, "Lines"}, {2, "Stems"}, {3, "Heat"}}, &velView),
           headline("Notes show velocity"), row({{0, "Plain"}, {1, "Brightness"}, {2, "Level line"}, {3, "Heat colour"}}, &noteView)}) out.push_back(std::move(m));
   return out;
 }
@@ -59,8 +59,8 @@ std::vector<MenuItem> PianoRoll::viewItems() {
 void PianoRoll::viewMenu(SkPoint at) { openMenu(*window(), viewItems(), at); }
 
 std::vector<MenuItem> PianoRoll::waveItems() {
-  std::vector<MenuItem> it = {headline("Wave ghost: see how the clip sounds")};
-  const char* n[] = {"Off", "Behind the notes", "Behind each note", "Inside the notes"};
+  std::vector<MenuItem> it = {headline("Wave ghost: see how clip sounds")};
+  const char* n[] = {"Off", "Behind notes", "Behind each note", "Inside notes"};
   for (int i = 0; i < 4; ++i) {
     MenuItem m;
     m.label = n[i];

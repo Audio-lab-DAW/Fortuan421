@@ -26,7 +26,7 @@ constexpr float kW = 720, kWave = 118, kTop = 20, kCurve = 74;  // the picture: 
 
 class Follow : public rest::Sheet {
  public:
-  Follow(ui::ArrangeScreen* a, const std::string& id, Hooks h) : Sheet("Make the tempo follow this clip", kW + 28), fScreen(a), fHooks(std::move(h)), fId(id) {
+  Follow(ui::ArrangeScreen* a, const std::string& id, Hooks h) : Sheet("Make tempo follow this clip", kW + 28), fScreen(a), fHooks(std::move(h)), fId(id) {
     View* top = body->add<View>();
     top->row().alignItems(1).gap(6);
     fHead = top->add<Label>("Listening…", 2, Label::Ink);
@@ -64,7 +64,7 @@ class Follow : public rest::Sheet {
     ready(false);
   }
   ~Follow() override { if (fPlay > 0 && ui::View::alive(fScreen)) fScreen->engine().previewStop(); }
-  std::string describe() const override { return "Make the tempo follow this clip"; }
+  std::string describe() const override { return "Make tempo follow this clip"; }
 
   bool load() {
     song::Song* S = songIn(fScreen);

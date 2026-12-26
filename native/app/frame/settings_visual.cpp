@@ -198,7 +198,7 @@ class ThemeDrop : public View {
     if (e.kind == PointerEvent::Up && std::exchange(fDown, false) && bounds().contains(p.x(), p.y())) {
       if (e.button == 1) {
         ui::MenuItem m;
-        m.label = "Put back to the default";
+        m.label = "Put back to default";
         m.disabled = fP.isDefault("look.theme");
         m.run = [&q = fP] { q.reset("look.theme"); };
         const SkRect r = winRect();
@@ -277,13 +277,13 @@ const std::vector<SubDef>& subDefs() {
       {"look", "Clips and grid", {"Clips", "Note editor", "Arrangement grid", "Waveforms and drawings"}},
       {"look", "On screen", {"Measuring", "Preset picker"}},
       {"look", "Night and focus", {"Night", "OLED care", "Focus"}},
-      {"layout", "", {"", "Map", "Visualizer", "Over the tracks", "Top bar and transport bar", "Track controls", "Floating extras"}},
+      {"layout", "", {"", "Map", "Visualizer", "Over tracks", "Top bar and transport bar", "Track controls", "Floating extras"}},
       {"keys", "Keys", {"Your keyboard"}, true},
       {"keys", "Mouse tools", {"Mouse tools"}, true},
       {"keys", "Macro devices", {"Macro devices"}, true},
       {"arrange", "Arrangement", {"Grid", "Loop", "Live", "Zoom and scroll", "Time clock"}},
       {"arrange", "Playing and clips", {"Stop, solo and record", "New clips"}},
-      {"arrange", "Playhead", {"Following the playhead", "Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
+      {"arrange", "Playhead", {"Following playhead", "Playhead marker", "Playhead line", "Playhead shows", "Playhead and mouse"}, true},
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
       {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone"}},
@@ -614,7 +614,7 @@ class VisualPage : public View {
     if (t.id == "layout" && sub == 0) {  // the window itself: its blocks are dragged in the picture
       View* card = add<View>();
       card->gap(7);
-      lookHead(card, "Arrange the window", [&p] { return layoutPresetName(p); }, true);
+      lookHead(card, "Arrange window", [&p] { return layoutPresetName(p); }, true);
       addLayoutPreview(card, p);
     }
     const std::vector<Sec> secs = sectionsOf(t, sub);

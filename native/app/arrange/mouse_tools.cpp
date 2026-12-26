@@ -507,12 +507,12 @@ std::vector<MenuItem> ArrangeScreen::moreItems(int i) {
   }
   v.push_back({"-"});
   MenuItem notes;
-  notes.label = "In the note editor";
+  notes.label = "In note editor";
   notes.kids = noteToolItems(m, [change](const std::string& id) { change([id](std::vector<MouseTool>& a, size_t k) { a[k].note = id; }); });
   v.push_back(std::move(notes));
   MenuItem set;
   set.label = "Mouse tools…";
-  set.sub = "Add one, or change what you press for it";
+  set.sub = "Add or reassign";
   set.run = [this] { if (runCmd) runCmd("tool.more"); };
   v.push_back(std::move(set));
   MenuItem gone;

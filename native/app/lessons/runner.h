@@ -377,9 +377,9 @@ class Runner {
       return "Cutoff " + fmt("%.0f", p.v) + " Hz · moved " + fmt("%.1f", s0.cut > 0 ? std::fabs(std::log2(p.v / s0.cut)) : 0.0) + " oct · aim for 300 to 2000 Hz";
     }
     if (c == "pumpOn") return pump(b, P) ? std::string(P.on ? "Pump on ✓" : "Pump off") : "No pump on the Bass yet: Do it for me adds a Sidechain device.";
-    if (c == "depth") return pump(b, P) ? "Depth " + fmt("%.0f", P.depth) + " % · target 50 to 80" : "Turn the pump on first.";
+    if (c == "depth") return pump(b, P) ? "Depth " + fmt("%.0f", P.depth) + " % · target 50 to 80" : "Turn pump on first.";
     if (c == "release") {
-      if (!pump(b, P)) return "Turn the pump on first.";
+      if (!pump(b, P)) return "Turn pump on first.";
       double r = P.rel / six();
       return "Release " + fmt("%.0f", P.rel) + " ms · 1/16 = " + fmt("%.0f", six()) + " ms · ratio " + fmt("%.2f", r) + (r >= .6 && r <= 1.5 ? " ✓" : "");
     }
@@ -410,7 +410,7 @@ class Runner {
     A()->edited(true);
   }
   void setFx(int t, int slot, std::initializer_list<std::pair<const char*, double>> kv) {
-    S()->editTrack(t, "Tutorial: set the pump", [&](Value& T) {
+    S()->editTrack(t, "Tutorial: set pump", [&](Value& T) {
       Value F = T.get("fx");
       std::vector<Value> xs;
       for (size_t i = 0; i < F.size(); ++i) {

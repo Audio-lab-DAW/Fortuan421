@@ -168,9 +168,9 @@ class SongModel : public SpectralModel {
     const std::string name = clipName(id) + " (extract)";
     std::string err;
     std::string b = s->addAudio(buf[0], buf.size() > 1 ? buf[1] : std::vector<float>(), sr, err);
-    if (b.empty()) { fWin->notify("Could not add the extracted audio: " + err, 3); return; }
+    if (b.empty()) { fWin->notify("Could not add extracted audio: " + err, 3); return; }
     int t = -1;
-    if (s->addAudioClip(-1, b, beat, name, &t).empty()) { fWin->notify("Could not add the extracted clip", 3); return; }
+    if (s->addAudioClip(-1, b, beat, name, &t).empty()) { fWin->notify("Could not add extracted clip", 3); return; }
     if (fArr) fArr->edited(true);
   }
   void previewStop() override { fArr->engine().previewStop(); }

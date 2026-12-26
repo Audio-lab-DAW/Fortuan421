@@ -338,7 +338,7 @@ void Mackie::button(const std::string& k, bool on, int i) {
   } else if (k == "pan" || k == "plug") {
     fHub.desk.plug = k == "plug";
     const std::string dev = f.device().name();
-    if (fHub.say) fHub.say(fHub.desk.plug ? "Knobs: the selected device (" + (dev.empty() ? "none" : dev) + ")." : "Knobs: pan.");
+    if (fHub.say) fHub.say(fHub.desk.plug ? "Knobs: selected device (" + (dev.empty() ? "none" : dev) + ")." : "Knobs: pan.");
   } else if (k == "bankL" || k == "bankR") {
     moveBank(k == "bankR" ? bank : -bank);
   } else if (k == "chL" || k == "chR") {

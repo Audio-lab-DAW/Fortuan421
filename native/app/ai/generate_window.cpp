@@ -85,7 +85,7 @@ class GenerateWindow : public ui::Box {
       return d;
     };
     fKindD = drop("Make", "Drums, bass, a melody or chords; Follow listens to another clip; Edit changes the notes that are there", [this] { kindMenu(); });
-    fGenre = drop("Style", "The style: it sets everything below", [this] { genreMenu(); });
+    fGenre = drop("Style", "Style: it sets everything below", [this] { genreMenu(); });
     fRole = drop("Sound", "What it is for, and your own presets", [this] { roleMenu(); });
     fKey = drop("Key", "The key: the note editor's, until you pick one here", [this] { keyMenu(); });
 
@@ -96,11 +96,11 @@ class GenerateWindow : public ui::Box {
     fTakeRow = left->add<View>();
     fTakeRow->row().gap(6).alignItems(1);
     fPrev = fTakeRow->add<Button>("◀", [this] { go(-1); });
-    fPrev->tip = "The take before";
+    fPrev->tip = "Take before";
     fTake = fTakeRow->add<Label>("", 1, Label::Lab);
     fTake->oneLine().center().width(84);
     fNext = fTakeRow->add<Button>("▶", [this] { go(1); });
-    fNext->tip = "The next take";
+    fNext->tip = "Next take";
     fTakeRow->add<Button>("New take", [this] { newTake(); })->tip = "Another one with the same settings. The takes before it are kept, and so are drums you set by hand";
     fTakeRow->add<View>()->grow();
     fBarsLab = fTakeRow->add<Label>("Bars", 2, Label::Lab);
@@ -157,7 +157,7 @@ class GenerateWindow : public ui::Box {
     View* ab = foot->add<View>();
     ab->row().gap(1);
     fBeforeB = ab->add<Button>("Before", [this] { compare(true); });
-    fBeforeB->tip = "Hear the clip as it was";
+    fBeforeB->tip = "Hear clip as it was";
     fAfterB = ab->add<Button>("After", [this] { compare(false); });
     fAfterB->tip = "Hear it with what is made here";
     fAdd = foot->add<parts::Tick>("Keep my notes", [this](bool on) { S.add = on; changed(); });
@@ -239,7 +239,7 @@ class GenerateWindow : public ui::Box {
     return whole(g, name, tip, v, [lo] { return lo; }, [hi] { return hi; }, text);
   }
   // the far right end is as long as it can be: until the next note
-  View* length(View* g, std::function<double&()> v, std::function<double()> res, std::function<bool*()> tie, const char* longest = "Until the next") {
+  View* length(View* g, std::function<double&()> v, std::function<double()> res, std::function<bool*()> tie, const char* longest = "Until next") {
     constexpr double kEnd = .95;
     auto at = [=] { bool* t = tie(); const double f = gen::lenTo(v(), res()); return (t && *t) || (!t && f > .999) ? 1.0 : std::min(f, 1.0) * kEnd; };
     return slider(g, "Note length", "From a twentieth of a step; at the right end each note lasts until the next one", at,
@@ -301,12 +301,12 @@ class GenerateWindow : public ui::Box {
   template <class F> void every(F f) { for (auto& e : S.kit) f(e); }
   void rows(View* g, std::function<gen::Eu&()> E) {  // the settings a drum and a bass share
     slider(g, "Steps", "How many steps one round has", [E] { return (E().steps - 2) / 30.0; }, [E](double f) { gen::setSteps(E(), 2 + (int)std::lround(f * 30)); }, [E] { return std::to_string(E().steps); });
-    slider(g, "Turn", "Moves the pattern along the steps", [E] { return E().steps > 1 ? (double)E().rot / (E().steps - 1) : 0.0; }, [E](double f) { gen::setTurn(E(), (int)std::lround(f * (E().steps - 1))); }, [E] { return std::to_string(E().rot); });
+    slider(g, "Turn", "Moves pattern along steps", [E] { return E().steps > 1 ? (double)E().rot / (E().steps - 1) : 0.0; }, [E](double f) { gen::setTurn(E(), (int)std::lround(f * (E().steps - 1))); }, [E] { return std::to_string(E().rot); });
     number(g, "Step size", "How long one step is", stepSizes(), [E]() -> double& { return E().res; });
     choice(g, "Loudness", "Which hits are loud", {{"first", "First hit louder"}, {"beat", "Beats louder"}, {"ramp", "Rising"}, {"rand", "Random"}, {"flat", "All the same"}}, [E]() -> std::string& { return E().vel; });
     whole(g, "Chance", "How often a hit really plays", [E]() -> int& { return E().prob; }, 0, 100, pct);
     whole(g, "Rolls", "How often a hit becomes a quick roll", [E]() -> int& { return E().rat; }, 0, 100, pct);
-    whole(g, "Note", "The key it plays", [E]() -> int& { return E().pitch; }, 12, 96, [](int v) { return pr::noteName(v); });
+    whole(g, "Note", "Key it plays", [E]() -> int& { return E().pitch; }, 12, 96, [](int v) { return pr::noteName(v); });
   }
   void hits(View* g, std::function<gen::Eu&()> E, float width, std::function<void()> first = {}) {
     View* r = slider(g, "Hits", "How many of the steps sound, spread as evenly as they can be", [E] { return E().steps > 0 ? (double)E().hits / E().steps : 0.0; },
@@ -318,7 +318,7 @@ class GenerateWindow : public ui::Box {
     for (int i = 0; i < 5; ++i) {
       auto pickIt = [this, i] { S.layer = i; };
       fLayer[i] = fLeft[gen::Drums]->add<parts::LayerRow>([this, pickIt] { pickIt(); repaint(); });
-      fLayer[i]->tip = "Click: its own settings at the right";
+      fLayer[i]->tip = "Click: its own settings at right";
       auto* on = fLayer[i]->add<ui::Toggle>(true);
       on->tip = std::string(gen::layerName(i)) + " on or off";
       on->onChange = [this, pickIt, i](bool v) { pickIt(); S.kit[(size_t)i].on = v; S.mine.clear(); changed(); };
@@ -361,13 +361,13 @@ class GenerateWindow : public ui::Box {
     View* m = grid(fMain[gen::Bass]);
     hits(m, E, kCell);
     length(m, [E]() -> double& { return E().len; }, [E] { return E().res; }, [E] { return &E().tie; });
-    choice(m, "Movement", "Where the bass jumps to", {{"root", "Stays on the root"}, {"oct", "Octave jumps"}, {"fifth", "Root and fifth"}}, [E]() -> std::string& { return E().bmove; });
+    choice(m, "Movement", "Where bass jumps to", {{"root", "Stays on root"}, {"oct", "Octave jumps"}, {"fifth", "Root and fifth"}}, [E]() -> std::string& { return E().bmove; });
     whole(m, "Swing", "Delays every second step; 50% is straight", [E]() -> int& { return E().swing; }, 50, 75, pct);
     View* r = grid(fRest[gen::Bass]);
     looseSlider(r);
-    whole(r, "Accent", "How much louder the loud hits are", [E]() -> int& { return E().acc; }, 0, 100, pct);
+    whole(r, "Accent", "How much louder loud hits are", [E]() -> int& { return E().acc; }, 0, 100, pct);
     rows(r, E);
-    onOff(r, "Follow the chords", "Plays the root of the chord at that moment", [E]() -> bool& { return E().fol; });
+    onOff(r, "Follow chords", "Plays the root of the chord at that moment", [E]() -> bool& { return E().fol; });
   }
   void pageMelody() {
     auto M = [this]() -> gen::Me& { return S.me; };
@@ -384,7 +384,7 @@ class GenerateWindow : public ui::Box {
     });
     e->step = 1.f / span;
     e->width(kCell);
-    e->tip = "The lowest and the highest note";
+    e->tip = "Lowest and highest note";
     fSync.push_back([M, e] { e->show((float)(M().lo - lo) / span, (float)(M().hi - lo) / span, pr::noteName(M().lo) + " to " + pr::noteName(M().hi)); });
     choice(m, "Form", "Which bars repeat", {{"AABA", "A A B A"}, {"ABAB", "A B A B"}, {"AAAA", "One bar repeats"}, {"free", "Free, no repeats"}}, [M]() -> std::string& { return M().form; });
     length(m, [M]() -> double& { return M().len; }, [M] { return M().res; }, [] { return (bool*)nullptr; });
@@ -393,37 +393,37 @@ class GenerateWindow : public ui::Box {
     number(r, "Step size", "How long one step is", stepSizes(), [M]() -> double& { return M().res; });
     whole(r, "Swing", "Delays every second step; 50% is straight", [M]() -> int& { return M().swing; }, 50, 75, pct);
     looseSlider(r);
-    onOff(r, "Follow the chords", "Notes on the beat belong to the chord at that moment", [M]() -> bool& { return M().fol; });
+    onOff(r, "Follow chords", "Notes on the beat belong to the chord at that moment", [M]() -> bool& { return M().fol; });
   }
   void pageChords() {
     auto C = [this]() -> gen::Ch& { return S.ch; };
     View* g = grid(fMain[gen::Harmony]);
-    choice(g, "Progression", "The chords and their order", [this] {
+    choice(g, "Progression", "Chords and their order", [this] {
       Options o = {{"g0", S.genre + " 1"}, {"g1", S.genre + " 2"}};
       for (auto& c : gen::classics()) o.push_back({std::string("c:") + c.id, c.name});
-      if (!fT.lane.empty()) o.push_back({"track", "The song's chord lane"});
-      if (!fT.set.empty()) o.push_back({"set", "The Chord Match set"});
+      if (!fT.lane.empty()) o.push_back({"track", "Song's chord lane"});
+      if (!fT.set.empty()) o.push_back({"set", "Chord Match set"});
       return o;
     }, [C] { return C().prog; }, [C](const std::string& id) { C().prog = id; });
-    choice(g, "Rhythm", "How the chords are played", {{"whole", "Held"}, {"push", "Held, a bit early"}, {"stab", "Off-beat stabs"}, {"strum", "Strummed"}, {"arp", "Arpeggio"}, {"euclid", "On the bass's steps"}}, [C]() -> std::string& { return C().rh; });
-    choice(g, "Colour", "Notes added to the plain chords", {{"tri", "Plain"}, {"7", "Sevenths"}, {"9", "Ninths"}, {"sus2", "Sus 2"}, {"sus4", "Sus 4"}}, [C]() -> std::string& { return C().ext; });
-    whole(g, "Height", "Around which note the chords sit", [C]() -> int& { return C().oct; }, 36, 84, [](int v) { return pr::noteName(v); });
+    choice(g, "Rhythm", "How chords are played", {{"whole", "Held"}, {"push", "Held, a bit early"}, {"stab", "Off-beat stabs"}, {"strum", "Strummed"}, {"arp", "Arpeggio"}, {"euclid", "On bass's steps"}}, [C]() -> std::string& { return C().rh; });
+    choice(g, "Colour", "Notes added to plain chords", {{"tri", "Plain"}, {"7", "Sevenths"}, {"9", "Ninths"}, {"sus2", "Sus 2"}, {"sus4", "Sus 4"}}, [C]() -> std::string& { return C().ext; });
+    whole(g, "Height", "Around which note chords sit", [C]() -> int& { return C().oct; }, 36, 84, [](int v) { return pr::noteName(v); });
     g = grid(fRest[gen::Harmony]);
     choice(g, "Voicing", "How the notes of a chord are laid out", {{"lead", "Smooth changes"}, {"close", "Close"}, {"drop2", "Open (drop 2)"}, {"spread", "Wide"}}, [C]() -> std::string& { return C().voi; });
     number(g, "Each chord", "How long each chord lasts", chordBars(), [C]() -> double& { return C().bars; });
     looseSlider(g);
-    onOff(g, "Write the song's chords", "Apply also writes the chords onto the song's chord lane, so other tracks can follow them", [C]() -> bool& { return C().song; });
-    fChordLen = length(g, [C]() -> double& { return C().len; }, [] { return .25; }, [] { return (bool*)nullptr; }, "As the chord");
+    onOff(g, "Write song's chords", "Apply also writes the chords onto the song's chord lane, so other tracks can follow them", [C]() -> bool& { return C().song; });
+    fChordLen = length(g, [C]() -> double& { return C().len; }, [] { return .25; }, [] { return (bool*)nullptr; }, "As chord");
   }
   void pageFollow() {
     auto M = [this]() -> gen::Ma& { return S.ma; };
     View* g = grid(fMain[gen::Follow]);
     choice(g, "Listen to", "The clip to follow: vocals, a sample or notes", [this] { return sources(); }, [M] { return M().src; }, [M](const std::string& id) { M().src = id; });
-    number(g, "Each chord", "How often the chord may change", chordBars(), [M]() -> double& { return M().bars; });
+    number(g, "Each chord", "How often chord may change", chordBars(), [M]() -> double& { return M().bars; });
     g = grid(fRest[gen::Follow]);
     onOff(g, "Sevenths", "Also look for seventh chords", [M]() -> bool& { return M().q7; });
     looseSlider(g);
-    onOff(g, "Write the song's chords", "Apply also writes the found chords onto the song's chord lane", [M]() -> bool& { return M().song; });
+    onOff(g, "Write song's chords", "Apply also writes the found chords onto the song's chord lane", [M]() -> bool& { return M().song; });
   }
   void pageEdit() {
     auto group = [&](View* to, const char* name, std::initializer_list<const char*> ids) {
@@ -437,9 +437,9 @@ class GenerateWindow : public ui::Box {
     auto move = [&](View* r, const char* name, const char* tip, const char* id) { r->add<Button>(name, [this, id] { fAi.frame.cmds.run(id); })->tip = tip; };  // these have a window of their own
     View* t = group(fLeft[gen::Edit], "Time", {"rev", "dbl", "half", "left", "right", "legato", "stac"});
     move(t, "Arpeggiate...", "Selected chords become notes one after the other", "note.arpeggiate");
-    move(t, "Speed up / slow down...", "A curve over the selected notes", "note.speed");
-    move(t, "Flam...", "Small notes just before the selected ones", "note.flam");
-    move(group(fMain[gen::Edit], "Pitch", {"up", "down", "inv", "fit"}), "Shuffle...", "The selected notes swap their pitches", "note.shufflePitch");
+    move(t, "Speed up / slow down...", "A curve over selected notes", "note.speed");
+    move(t, "Flam...", "Small notes just before selected ones", "note.flam");
+    move(group(fMain[gen::Edit], "Pitch", {"up", "down", "inv", "fit"}), "Shuffle...", "Selected notes swap their pitches", "note.shufflePitch");
     group(fMain[gen::Edit], "Feel", {"swing", "hum", "ramp", "thin"});
     whole(grid(fMain[gen::Edit]), "Swing amount", "How far the Swing button moves every second sixteenth", [this]() -> int& { return fSwing; }, 50, 75, pct);
   }
@@ -455,7 +455,7 @@ class GenerateWindow : public ui::Box {
     return m;
   }
   void kindMenu() {
-    static const char* T[] = {"A kit of five drums, each with its own steps", "A bass that follows the chords", "Melodies, plucks, arpeggios and bass lines", "Chord progressions",
+    static const char* T[] = {"A kit of five drums, each with its own steps", "A bass that follows chords", "Melodies, plucks, arpeggios and bass lines", "Chord progressions",
                               "Listens to another clip and makes something that follows its key and chords", "Changes notes that are there: the selected ones, or the whole clip"};
     std::vector<ui::MenuItem> items;
     for (int k = 0; k < gen::kKinds; ++k) {
@@ -600,7 +600,7 @@ class GenerateWindow : public ui::Box {
     std::string n = fName->value();
     while (!n.empty() && n.back() == ' ') n.pop_back();
     while (!n.empty() && n.front() == ' ') n.erase(0, 1);
-    if (n.empty()) { window()->notify("Give the preset a name first.", 2); return; }
+    if (n.empty()) { window()->notify("Give preset a name first.", 2); return; }
     Json one, all = Json::array();
     one.set("name", n).set("state", gen::toJson(S));
     bool put = false;
@@ -718,7 +718,7 @@ class GenerateWindow : public ui::Box {
   const gen::Heard* hear() {
     double shift = 0;
     const song::Clip* c = source(&shift);
-    if (!c) { fNote = "Pick the clip to listen to."; return nullptr; }
+    if (!c) { fNote = "Pick clip to listen to."; return nullptr; }
     song::Song* s = song();
     if (c->midi) {
       fNotesHeard = gen::hearNotes(s->clipNotes(c->id), c->start + shift, c->off, c->len);
@@ -1080,7 +1080,7 @@ class GenerateWindow : public ui::Box {
     if (fDirty) push();
     if (fBefore) compare(false);
     if (S.tab == gen::Change && !fLive) { closeMe(); return; }
-    if (fAwait && S.tab == gen::Match) { window()->notify(fNote.empty() ? "Still listening to the clip." : fNote, 2); return; }
+    if (fAwait && S.tab == gen::Match) { window()->notify(fNote.empty() ? "Still listening to clip." : fNote, 2); return; }
     song::Song* s = song();
     if (!fLive) {
       repaint();

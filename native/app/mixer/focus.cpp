@@ -969,9 +969,9 @@ std::string FocusPane::hintAt(SkPoint p) const {
   const Hit h = hit(p);
   switch (h.what) {
     case Pic: return "Picture \xC2\xB7 Right-click: a picture of its own, colours and look";
-    case Pick: return h.i == 1 ? "Picture \xC2\xB7 Click: choose another \xC2\xB7 Right-click: a picture of its own" : h.i ? "The next picture" : "The picture before";
+    case Pick: return h.i == 1 ? "Picture \xC2\xB7 Click: choose another \xC2\xB7 Right-click: a picture of its own" : h.i ? "Next picture" : "Picture before";
     case Place: return "Stereo \xC2\xB7 Sideways: pan \xC2\xB7 Up and down: width \xC2\xB7 Double-click: middle";
-    case Out: return "Output \xC2\xB7 Click: where the sound goes";
+    case Out: return "Output \xC2\xB7 Click: where sound goes";
     case FxDot: return "Effect \xC2\xB7 Click: on or off";
     case FxHead: return "Effect \xC2\xB7 Click: its dials \xC2\xB7 Double-click: open it \xC2\xB7 Drag: move it \xC2\xB7 Right-click: menu";
     case Note: return "Note \xC2\xB7 Click: write one";
@@ -1074,8 +1074,8 @@ void MixerPanel::sendMenu(int track, const std::string& ret, SkPoint at) {
   x.danger = true;
   x.disabled = sendLevel(S->tracks[(size_t)track], ret) <= 0;
   x.run = [this, track, ret] { song()->removeSend(track, ret); commit(true); };
-  lastLayer = openMenu(*window(), {item("Before the fader (pre)", pre, [this, track, ret] { song()->setSendPre(track, ret, true); commit(true); }),
-                                   item("After the fader (post)", !pre, [this, track, ret] { song()->setSendPre(track, ret, false); commit(true); }), {"-"}, x}, at);
+  lastLayer = openMenu(*window(), {item("Before fader (pre)", pre, [this, track, ret] { song()->setSendPre(track, ret, true); commit(true); }),
+                                   item("After fader (post)", !pre, [this, track, ret] { song()->setSendPre(track, ret, false); commit(true); }), {"-"}, x}, at);
 }
 
 }  // namespace fn::ui

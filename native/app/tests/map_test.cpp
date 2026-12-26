@@ -687,7 +687,7 @@ int main(int argc, char** argv) {
       settle(0.4);
     };
     auto menuOf = [&](ui::ArrMapPanel* m, char id) { const SkRect r = m->pane(id)->winRect(); click({r.centerX(), r.bottom() - 12}, 1); settle(0.3); };
-    auto moveBy = [&](ui::ArrMapPanel* m, char id, const std::string& to) { menuOf(m, id); entry("Move the Map"); entry(to); away(); settle(0.4); };
+    auto moveBy = [&](ui::ArrMapPanel* m, char id, const std::string& to) { menuOf(m, id); entry("Move Map"); entry(to); away(); settle(0.4); };
     const SkRect tracks0 = A->timeline()->winRect(), foot = M->winRect();
     play(true);
     settle(1);
@@ -806,7 +806,7 @@ int main(int argc, char** argv) {
 
     // several at once: only where it is asked for
     menuOf(M, 'W');
-    entry("Move the Map");
+    entry("Move Map");
     window("menu-move");
     entry("Several Maps at once");
     away();

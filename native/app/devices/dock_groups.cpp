@@ -250,14 +250,14 @@ bool DevicesDock::ungroupPicked() {
 void DevicesDock::renameGroup(const std::string& id) {
   const ChainGroup* g = groupOf(id);
   if (!g || !askName) return;
-  askName("Name of the group", g->name, [this, ids = g->ids, tid = trackId()](const std::string& typed) {
+  askName("Name of group", g->name, [this, ids = g->ids, tid = trackId()](const std::string& typed) {
     const std::string name = OwnPresets::clean(typed);
     const int t = trackIndex(tid);
     if (name.empty() || t < 0) return;
     Scope at(this, t);
     editFx([&](std::vector<fm::Value>& xs) {
       for (auto& f : xs) if (in(ids, idOf(f))) if (song::FxTag k = song::fxTag(f); !k.id.empty()) { k.name = name; f = song::fxTagged(f, k); }
-    }, "Rename the group");
+    }, "Rename group");
   });
 }
 
@@ -401,7 +401,7 @@ std::vector<ui::MenuItem> DevicesDock::groupMenu(const std::string& id) {
   v.push_back(std::move(paste));
   v.push_back({"Duplicate", [this, ids] { duplicateDevices(ids); }, "=clip.duplicate"});
   v.push_back({"-"});
-  ui::MenuItem del{"Delete the group and its devices", [this, ids] { deleteDevices(ids); }, "=edit.delete"};
+  ui::MenuItem del{"Delete group and its devices", [this, ids] { deleteDevices(ids); }, "=edit.delete"};
   del.danger = true;
   v.push_back(std::move(del));
   return v;
@@ -428,7 +428,7 @@ std::vector<ui::MenuItem> DevicesDock::withGroup(std::vector<ui::MenuItem> v, co
         xs[(size_t)at] = f;
         if (!before && !t.inst) return;  // the first one: it already stands in front of them
         if (last > at) { xs.erase(xs.begin() + at); xs.insert(xs.begin() + last, f); }
-      }, "Take out of the group");
+      }, "Take out of group");
     }});
     more.push_back({"Ungroup", [this, k = g->id] { ungroup(k); }, "=track.ungroup"});
   }
@@ -475,7 +475,7 @@ void DevicesDock::dragSome(const std::vector<std::string>& ids, const std::strin
   if (mine.empty() && !inst) { dragEnd(); return; }
   const bool note = !mine.empty() && std::all_of(mine.begin(), mine.end(), [](const fm::Value& f) { return song::fxIsNote(f); });
   const DeviceDef* d = mine.empty() ? Catalog::get().inst(deviceType(trackValue().get("inst"))) : Catalog::get().fx(std::string(mine[0].get("type").str()));
-  const std::string name = !what.empty() ? what : mine.empty() ? (d ? d->name : "The instrument") : fxTitle(mine[0]);
+  const std::string name = !what.empty() ? what : mine.empty() ? (d ? d->name : "Instrument") : fxTitle(mine[0]);
   const SkColor col = ids.size() == 1 && d ? d->color : 0xff4cc9f0;  // colour: as a device without one of its own is drawn while dragged
   // the place that keeps it: over the devices for as long as something is in the hand
   if (saveChain) {
@@ -513,7 +513,7 @@ void DevicesDock::dragSome(const std::vector<std::string>& ids, const std::strin
     if (trackAt) to = trackAt(win, mark);
     if (to == -1) to = master;
     if (to == from && !copy) { to = -2; mark = SkRect::MakeEmpty(); }
-    if (inst && to == master) { to = -2; mark = SkRect::MakeEmpty(); text = "The Master takes effects only"; }
+    if (inst && to == master) { to = -2; mark = SkRect::MakeEmpty(); text = "Master takes effects only"; }
   }
   if (phase == 2) {
     dragEnd();
@@ -595,7 +595,7 @@ void DevicesDock::dragChain(const ChainInfo& k, int phase, SkPoint win) {
       if (!onMaster()) to = fTrack;
       for (auto& s : fChain->spots()) if (s.inst && mark.isEmpty() && to >= 0) mark = s.v->winRect();
       if (!mark.intersect(fChain->winRect())) mark = SkRect::MakeEmpty();
-      text = to < 0 ? "The Master takes effects only" : (mark.isEmpty() ? "Use " : "Change to ") + k.name;
+      text = to < 0 ? "Master takes effects only" : (mark.isEmpty() ? "Use " : "Change to ") + k.name;
     } else {
       g = landing(win, k.note);
       if (g < 0) {  // where it can't stand (an effect before the instrument): the closest place that takes it

@@ -159,11 +159,11 @@ View* NoteMarks::edit(bool track, const std::string& id, SkPoint at) {
         if (const int ch = S->tracks[t].clips[ci].chain; ch >= 0) { ids.clear(); for (const song::Clip& c : S->tracks[t].clips) if (c.chain == ch) ids.push_back(c.id); }
         const size_t steps = S->history().undoSteps().size();
         for (const std::string& k : ids)
-          S->editClip(k, v.empty() ? "Remove the note" : "Note on clip", [&](fm::Value& c) {
+          S->editClip(k, v.empty() ? "Remove note" : "Note on clip", [&](fm::Value& c) {
             c = v.empty() ? fm::objWithout(c, fm::key("note")) : fm::objWith(c, fm::key("note"), fm::Value::str(v));
             return true;
           });
-        if (ids.size() > 1) S->squashSince(steps, v.empty() ? "Remove the note" : "Note on clip");
+        if (ids.size() > 1) S->squashSince(steps, v.empty() ? "Remove note" : "Note on clip");
         a->edited(false);
       }
     }

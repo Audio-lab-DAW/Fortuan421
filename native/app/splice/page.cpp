@@ -487,7 +487,7 @@ void SplicePage::one(const Sound& s, bool goes) {
 }
 
 void SplicePage::web(const Sound& s) {
-  if (!s.link.empty() && !(fHost.openUrl && fHost.openUrl(s.link)) && window()) window()->notify("The page could not be opened: " + s.link, 2);
+  if (!s.link.empty() && !(fHost.openUrl && fHost.openUrl(s.link)) && window()) window()->notify("Page could not be opened: " + s.link, 2);
 }
 
 // a double-click or Enter. It never buys
@@ -532,7 +532,7 @@ void SplicePage::menu(int row, SkPoint at) {
   std::vector<ui::MenuItem> m;
   if (!path.empty()) {
     m.push_back({"Listen", [this, path] { hear(path); }});
-    m.push_back({"Add it to the selected track", [this, path] { if (fHost.addAudio) fHost.addAudio(path); }});
+    m.push_back({"Add it to selected track", [this, path] { if (fHost.addAudio) fHost.addAudio(path); }});
   } else {
     m.push_back({"Get it (1 credit)", [this, s, at] { buy(s, at, {}); }});
   }

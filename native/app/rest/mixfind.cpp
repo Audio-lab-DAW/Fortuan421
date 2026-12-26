@@ -242,7 +242,7 @@ std::vector<Finding> findAll(const MixSnap& m, const std::vector<TrackInfo>& tra
     }
     Finding f;
     f.kind = "headroom";
-    f.title = "The mix peaks at " + f1(pk) + " dBFS";
+    f.title = "Mix peaks at " + f1(pk) + " dBFS";
     f.weight = pk > 0 ? 100 : 70;
     f.beat = m.beatAt(top[0] * al::mm::kPeakSec);
     std::string names, bars;
@@ -264,13 +264,13 @@ std::vector<Finding> findAll(const MixSnap& m, const std::vector<TrackInfo>& tra
 
   // ---- what went over 0 dBFS while the song played
   for (auto& c : clipped) {
-    std::string n = c.track == "@master" ? "The master" : "";
+    std::string n = c.track == "@master" ? "Master" : "";
     for (auto& t : tracks) if (t.id == c.track) n = t.name;
     if (n.empty() || !c.hits) continue;
     Finding f;
     f.kind = "clipped";
     f.title = n + " went over 0 dBFS " + (c.hits == 1 ? "once" : f0(c.hits) + " times");
-    f.detail = "While the song played, up to +" + f1(db20(c.peak)) + " dB.";
+    f.detail = "While song played, up to +" + f1(db20(c.peak)) + " dB.";
     f.tracks = {c.track == "@master" ? "" : c.track};
     f.weight = c.track == "@master" ? 90 : 45;
     f.beat = c.beat;

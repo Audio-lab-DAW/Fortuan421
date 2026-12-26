@@ -114,19 +114,19 @@ class FeelWindow : public NoteWindow {
         b->width(136);
         if (k < (int)fPool.size()) { b->setOn(k == f.groove); fTiles.push_back(b); }
       }
-      show(slider(fBody, "Timing", 0, 100, 1, "%", "How much of the groove's timing", [change](double v) { feelState().t = v; change(); }, done), f.t);
-      show(slider(fBody, "Accents", 0, 100, 1, "%", "How much of the groove's accents", [change](double v) { feelState().v = v; change(); }, done), f.v);
+      show(slider(fBody, "Timing", 0, 100, 1, "%", "How much of groove's timing", [change](double v) { feelState().t = v; change(); }, done), f.t);
+      show(slider(fBody, "Accents", 0, 100, 1, "%", "How much of groove's accents", [change](double v) { feelState().v = v; change(); }, done), f.v);
       show(slider(fBody, "Random", 0, 30, 1, " ms", "A little chance in every start", [change](double v) { feelState().r = v; change(); }, done), f.r);
     } else if (i == 1) {
       fViz = fBody->add<HumanView>(&f.h, fR);
       show(slider(fBody, "Timing spread", 0, 40, 1, " ms", "How far notes wander from their place", [change](double v) { feelState().h.t = v; change(); }, done), f.h.t);
-      show(slider(fBody, "Velocity spread", 0, 50, 1, "%", "How uneven the loudness gets", [change](double v) { feelState().h.v = v; change(); }, done), f.h.v);
-      show(slider(fBody, "Length spread", 0, 40, 1, "%", "How uneven the lengths get", [change](double v) { feelState().h.l = v; change(); }, done), f.h.l);
+      show(slider(fBody, "Velocity spread", 0, 50, 1, "%", "How uneven loudness gets", [change](double v) { feelState().h.v = v; change(); }, done), f.h.v);
+      show(slider(fBody, "Length spread", 0, 40, 1, "%", "How uneven lengths get", [change](double v) { feelState().h.l = v; change(); }, done), f.h.l);
       show(slider(fBody, "Push / drag", -20, 20, 1, " ms", "Everything earlier (left) or later (right)", [change](double v) { feelState().h.b = v; change(); }, done), f.h.b);
       View* row = fBody->add<View>();
       row->row().gap(6);
       row->add<Button>("New variation", [this] { ++feelState().h.seed; apply(true); })->tip = "The same spread, other notes";
-      TickLine* k = row->add<TickLine>("Keep notes on the beat tight");
+      TickLine* k = row->add<TickLine>("Keep notes on beat tight");
       k->setOn(f.h.tight);
       k->onClick = [this, k] { bool& t = feelState().h.tight; t = !t; k->setOn(t); apply(true); };
     } else {
@@ -173,7 +173,7 @@ class FeelWindow : public NoteWindow {
     fR->notes = fOpen;
     fR->sel.assign(fOpen.size(), 0);
     fBase.clear();
-    fR->commit("Revert the feel");
+    fR->commit("Revert feel");
   }
   void extract() {
     song::Song* S = fR->screen()->song();
@@ -273,7 +273,7 @@ class ChanceWindow : public NoteWindow {
     rt->add<Label>("Ratchet", 1, Label::Lab)->width(66);
     for (int n : {1, 2, 3, 4, 6, 8}) {
       Button* b = rt->add<Button>(n == 1 ? "Off" : std::to_string(n) + "x", [this, n] { each([n](pr::Note& x) { pr::setRatchet(x, n); }, "Note ratchet", true); });
-      b->tip = n == 1 ? "One hit, as drawn" : "The note plays " + std::to_string(n) + " quick hits";
+      b->tip = n == 1 ? "One hit, as drawn" : "Note plays " + std::to_string(n) + " quick hits";
       fRt.push_back({n, b});
     }
     View* cd = fBody->add<View>();

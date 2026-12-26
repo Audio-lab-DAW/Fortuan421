@@ -30,8 +30,8 @@ struct VoiceFilt {
             {"crunch", "Crunch", "Its inside bends when it gets loud", "How much it bends"},
             {"switched", "Switched", "Mirrors what is above its clock, like the first digital filters", "A slower clock: more mirror"},
             {"inkey", "In key", "Strings that ring only on notes of the song's key", "From a wide chord to notes side by side"},
-            {"phaser", "Phaser", "Notches that move with Cutoff", "How far apart the notches are"},
-            {"comb", "Comb", "A short echo that sings at the cutoff's pitch", "How long the high tones stay"},
+            {"phaser", "Phaser", "Notches that move with Cutoff", "How far apart notches are"},
+            {"comb", "Comb", "A short echo that sings at the cutoff's pitch", "How long high tones stay"},
             {"vowel", "Vowel", "Sings A, E, I, O, U", "Which vowel"},
             {"crush", "Crush", "Fewer samples and fewer steps", "Fewer steps"}};
         return I;

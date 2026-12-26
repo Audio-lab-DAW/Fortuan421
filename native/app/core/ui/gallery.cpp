@@ -102,7 +102,7 @@ Gallery buildGallery(Window& w, int shapes) {
   hdr->add<Label>("UI toolkit · stage 4", 2, Label::Mut);
   hdr->add<View>()->grow();
   g.themeBtn = hdr->add<Button>("Theme: " + w.theme().name);
-  g.themeBtn->tip = "The saved themes";
+  g.themeBtn->tip = "Saved themes";
   hdr->add<Label>("Interface size", 1, Label::Lab);
   g.size = hdr->add<Slider>(110.f);
   g.size->setValue((1 - 0.5f) / 1.5f);
@@ -220,7 +220,7 @@ Gallery buildGallery(Window& w, int shapes) {
   {
     struct Face { const char* name; Dial::Style st; };
     const Face faces[] = {{"Cap and pointer", Dial::Cap}, {"Notch and ring", Dial::Lead}, {"Cap and scale", Dial::Scale},
-                          {"Number in the cap", Dial::Count}, {"Cap with its bar", Dial::Moved}, {"Needle", Dial::Needle}};
+                          {"Number in cap", Dial::Count}, {"Cap with its bar", Dial::Moved}, {"Needle", Dial::Needle}};
     View* grid = s->add<View>();
     grid->row().wrap().gap(14);
     int n = 0;

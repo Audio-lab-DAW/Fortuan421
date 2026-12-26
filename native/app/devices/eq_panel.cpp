@@ -441,7 +441,7 @@ void DevicePanel::eqBands() {
     d->defaultValue = (float)q->toNorm(q->def);
     d->bipolar = q->lo < 0 && q->hi > 0;
     d->format = [q](float t) { return q->format(q->fromNorm(t)); };
-    d->tip = k == "band.dr" ? "How far the band moves when its own part of the sound gets loud" : k == "band.th" ? "The level it starts to react at" : q->label;
+    d->tip = k == "band.dr" ? "How far the band moves when its own part of the sound gets loud" : k == "band.th" ? "Level it starts to react at" : q->label;
     d->onChange = [this, q](float t) {
       if (fSyncing || fBand < 0) return;
       Band& b = fS.bands[fBand];
@@ -488,7 +488,7 @@ void DevicePanel::eqBands() {
     dyn->tip = "The gain reacts to the level in this band: Range is how far, Thresh from which level";
   }
   View* place = group(more);
-  static const char* const kPlace[3][3] = {{"st", "Stereo", "This band works on both sides"}, {"m", "Mid", "Only on the middle"}, {"s", "Side", "Only on the sides"}};
+  static const char* const kPlace[3][3] = {{"st", "Stereo", "This band works on both sides"}, {"m", "Mid", "Only on middle"}, {"s", "Side", "Only on sides"}};
   for (auto& q : kPlace) {
     auto* b = place->add<Button>(q[1], [this, k = std::string(q[0])] { eqEdit([&](Band& x) { x.pl = k; }); });
     b->setOn(B.pl == q[0]);
@@ -574,8 +574,8 @@ std::vector<ui::MenuItem> DevicePanel::eqDisplayItems() {
   chips("Tilt, dB an octave", {{"0", "0"}, {"3", "3"}, {"4.5", "4.5"}, {"6", "6"}}, d.tilt == 4.5 ? "4.5" : std::to_string((int)d.tilt), view("tilt"));
   chips("Range", {{"60", "60 dB"}, {"90", "90 dB"}, {"120", "120 dB"}}, std::to_string(d.range), view("rng"));
   chips("Peak line", {{"off", "Off"}, {"hold", "Hold"}, {"freeze", "Freeze"}}, d.peak, view("pk"));
-  chips("Gain range of the graph", {{"6", "6 dB"}, {"12", "12 dB"}, {"24", "24 dB"}, {"30", "30 dB"}}, std::to_string(d.gain), view("gr"));
-  items.push_back({"Reset the peak line", [this] { fPic->eq()->resetPeak(); fPic->invalidate(); }});
+  chips("Gain range of graph", {{"6", "6 dB"}, {"12", "12 dB"}, {"24", "24 dB"}, {"30", "30 dB"}}, std::to_string(d.gain), view("gr"));
+  items.push_back({"Reset peak line", [this] { fPic->eq()->resetPeak(); fPic->invalidate(); }});
   return items;
 }
 

@@ -11,31 +11,31 @@ const std::vector<LessonDef>& all() {
   static const std::vector<LessonDef> L = [] {
     std::vector<LessonDef> v = {
       {"lm.rollingBass", "A rolling bass", 3, "Sound", {
-        {"tempo", "Set the tempo to 145", "Drag the big digits, or double-click and type 145."},
+        {"tempo", "Set tempo to 145", "Drag the big digits, or double-click and type 145."},
         {"playing", "Press Play and keep it playing", "Space does it, too. Every step is heard at once."},
-        {"roll", "Fill the three 16ths after each kick", "Double-click each green place. The kick plays on the beat, the bass between."},
+        {"roll", "Fill three 16ths after each kick", "Double-click each green place. The kick plays on the beat, the bass between."},
         {"decay", "Make each note shorter than a 16th", "Turn Decay down. Longer notes run into each other."},
-        {"cutoff", "Shape the tone with Cutoff", "Lower is rounder, higher brings out the bite.", true, true}}},
+        {"cutoff", "Shape tone with Cutoff", "Lower is rounder, higher brings out the bite.", true, true}}},
       {"lm.sidechain", "Sidechain kick and bass", 2, "Sound", {
         {"playing", "Press Play", "Kick and bass share the low end. Listen to both."},
-        {"pumpOn", "Turn the pump on", "Switch on Sidechain on the Bass track: each kick lowers the bass."},
-        {"depth", "Duck the bass under the kick", "Turn Depth to 50 to 80 %. It is the room the kick gets."},
+        {"pumpOn", "Turn pump on", "Switch on Sidechain on the Bass track: each kick lowers the bass."},
+        {"depth", "Duck bass under kick", "Turn Depth to 50 to 80 %. It is the room the kick gets."},
         {"release", "Let it come back in time", "Turn Shape until the bass is back after one 16th."},
         {"compare", "Compare: off, then on", "Switch Sidechain off and on again.", true, true}}},
       {"lm.filterBuild", "A build with a filter sweep", 3, "Automation", {
-        {"loopBuild", "Loop the Build", "Click the Build section above the tracks."},
+        {"loopBuild", "Loop Build", "Click Build section above tracks."},
         {"dark", "Start dark", "Turn Cutoff of the Bass under 200 Hz."},
         {"writeOn", "Turn on Automation write", "Every knob you move while the song plays is written now."},
         {"playing", "Press Play", "It writes from the moment you move a knob."},
-        {"sweep", "Sweep Cutoff up across the Build", "Turn it slowly from low to high while the Build plays."},
+        {"sweep", "Sweep Cutoff up across Build", "Turn it slowly from low to high while the Build plays."},
         {"writeOff", "Turn write off and listen", "Click Automation again. Cutoff now moves by itself."}}},
       {"lm.mixDrop", "Mixing a drop", 4, "Mixing", {
-        {"loopDrop", "Loop the Drop and play it", "Click the Drop section above the tracks, then press Play."},
-        {"soloKick", "Solo the kick", "Everything else is set against it."},
+        {"loopDrop", "Loop Drop and play it", "Click the Drop section above the tracks, then press Play."},
+        {"soloKick", "Solo kick", "Everything else is set against it."},
         {"kickLevel", "Kick peaks near -6 dBFS", "Drag its level until Master peaks between -8 and -4."},
-        {"unsolo", "Unsolo the kick", "Click Solo again: the whole drop is back."},
-        {"bassFit", "Fit the bass under the kick", "Pull the bass 2 dB or more under the kick."},
-        {"pumpCheck", "Check the pump", "Sidechain on, Depth at 30 % or more."}}},
+        {"unsolo", "Unsolo kick", "Click Solo again: the whole drop is back."},
+        {"bassFit", "Fit bass under kick", "Pull the bass 2 dB or more under the kick."},
+        {"pumpCheck", "Check pump", "Sidechain on, Depth at 30 % or more."}}},
     };
     addMoreLessons(v);
     return v;

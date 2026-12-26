@@ -1310,7 +1310,7 @@ void testKeyWindow(Rig& r) {
   if (!line()) return;
   click(line());
   r.shot("shortcuts-press");
-  check(r.app->ui().keyCapture && r.inLayers("Press the new keys for " + title), "Shortcuts: a click on it asks for the new keys");
+  check(r.app->ui().keyCapture && r.inLayers("Press new keys for " + title), "Shortcuts: a click on it asks for the new keys");
   const std::string was = R.keysText("loop.selection");
   r.key(Key::Escape, 0);
   r.settle();

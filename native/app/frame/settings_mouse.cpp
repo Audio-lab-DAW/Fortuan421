@@ -137,7 +137,7 @@ View* openKeyboardList(Window& w, Prefs& p, SkPoint at, View* from) {
   std::vector<PickRow> v;
   for (auto& [id, name] : keyboardLayouts()) {
     PickRow r;
-    r.label = id.empty() ? "What the computer says" : name;
+    r.label = id.empty() ? "What computer says" : name;
     r.head = id.empty() ? "" : "All keyboards";
     r.checked = p.text("keys.layout") == id;
     r.run = [&p, id = id] { p.set("keys.layout", Json(id)); };
@@ -262,7 +262,7 @@ class MousePage : public View {
     });
   }
   ~MousePage() override { fP.unobserve(fObs); }
-  std::string describe() const override { return "Mouse tools…: the page"; }
+  std::string describe() const override { return "Mouse tools…: page"; }
   void wake(double now) override {
     if (fAgain) { fAgain = false; build(); }
     else if (auto m = window()->host().mice(); m != fSeen) build();
@@ -484,7 +484,7 @@ class MousePage : public View {
       return;
     }
     if (on == MouseTrigger{0, 1}) {
-      if (t == Tool::Pointer || t == Tool::Listen) { say("The right button can't have the " + std::string(toolInfo(t).name) + ". Every other tool fits"); return; }
+      if (t == Tool::Pointer || t == Tool::Listen) { say("Right button can't have the " + std::string(toolInfo(t).name) + ". Every other tool fits"); return; }
       fMine = true;
       if (A) A->setToolRight(t);
       else fP.set("arrange.toolRight", Json(std::string(t == Tool::Menu ? "" : toolInfo(t).id)));
@@ -692,7 +692,7 @@ class MousePage : public View {
     const auto it = std::find_if(fTools.begin(), fTools.end(), [&](auto& m) { return m.on == on; });
     if (it == fTools.end()) return;
     Item n;
-    n.label = "In the note editor";
+    n.label = "In note editor";
     n.value = noteToolName(*it);
     n.kids = noteToolItems(*it, [this, on](const std::string& id) {
       std::vector<MouseTool> all = fTools;
@@ -700,7 +700,7 @@ class MousePage : public View {
       write(all);
     });
     v.push_back(std::move(n));
-    v.push_back({"Take the tool away", [this, on] { remove(on); }});
+    v.push_back({"Take tool away", [this, on] { remove(on); }});
   }
 
   std::vector<Item> itemsFor(const MouseTrigger& on, int b, bool fresh) {
@@ -720,7 +720,7 @@ class MousePage : public View {
     if (has || b > 1) v.push_back({"-", {}});
     if (has) ownItems(v, on);
     if (b > 1)
-      v.push_back({fresh ? "It is another one in the picture…" : "This is another button of my mouse…", [this, c = on.button] {
+      v.push_back({fresh ? "It is another one in picture…" : "This is another button of my mouse…", [this, c = on.button] {
         fAsk = c;
         say("Click the button in the picture that you pressed");
         redraw();
@@ -1288,7 +1288,7 @@ void MouseView::paint(SkCanvas* c, const Ctx& x) {
     const SkScalar dash[] = {5, 4};
     edge.setPathEffect(SkDashPathEffect::Make(dash, 0));
     c->drawRRect(face, edge);
-    const char* say[] = {"Rest the pointer here", "and press any button"};
+    const char* say[] = {"Rest pointer here", "and press any button"};
     const float fs = std::min(12.f, 12 * (fPad.width() - 14) / std::max(1.f, textW(x, say[0], 12)));
     for (int i = 0; i < 2; ++i) textAt(c, x, say[i], std::round(fPad.centerX() - textW(x, say[i], fs) / 2), fPad.centerY() - 4 + 17.f * (float)i, fs, fResting ? th.ink : th.mut);
   }

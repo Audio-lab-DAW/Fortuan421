@@ -55,7 +55,7 @@ const Range& rangeOf(What w) {
       {"Skip pauses under", .02, 2, .01, 2.4, msText, "Shorter pauses are left alone"},
       {"Fade at cuts", 0, .1, .001, 1.6, msText, "So a cut never clicks"},
       {"Pause to leave", 0, 1.5, .05, 1.4, msText, "This much of each gap stays"},
-      {"Quieter by", 3, 36, 1, 1, dbText, "How far the pauses go down"},
+      {"Quieter by", 3, 36, 1, 1, dbText, "How far pauses go down"},
   };
   return R[w];
 }
@@ -399,7 +399,7 @@ SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src)
 
   View* right = mid->add<View>();
   right->width(196).gap(6);
-  right->add<Label>("What happens to the silence", 2, Label::Ink, 600);
+  right->add<Label>("What happens to silence", 2, Label::Ink, 600);
   for (int r = 0; r < 2; ++r) {
     View* row = right->add<View>();
     row->row().gap(5);
@@ -634,7 +634,7 @@ void SilenceWin::sync() {
     for (const Span& q : s.raw) sound = sound || q.keep;
   }
   char t[96];
-  if (!sound) std::snprintf(t, sizeof t, "Nothing is louder than the threshold");
+  if (!sound) std::snprintf(t, sizeof t, "Nothing is louder than threshold");
   else if (gone <= 0) std::snprintf(t, sizeof t, "No silence at this threshold");
   else if (mode() == Silence::Quiet) std::snprintf(t, sizeof t, "%.1f s gets quieter", gone);
   else std::snprintf(t, sizeof t, "%d %s, %.1f s %s", stay, stay == 1 ? "part stays" : "parts stay", gone, mode() == Silence::Split ? "is quiet" : "goes");
@@ -1037,7 +1037,7 @@ void Stage::paint(SkCanvas* c, const Ctx& x) {
     flatShape(c, P.left(), P.right(), P.top(), P.height(), [&](int i) { return dbAt(s.loud, i * per, (i + 1) * per); }, [&](int) { return s.plan.now.empty() ? 2 : 1; }, col);
     bool sound = false;
     for (const Span& q : s.raw) sound = sound || q.keep;
-    const std::string t = sound ? "No pause at this threshold" : "Nothing is louder than the threshold";
+    const std::string t = sound ? "No pause at this threshold" : "Nothing is louder than threshold";
     textAt(c, x, t, std::round(P.centerX() - textW(x, t, 12) / 2), P.top() + 20, 12, th.ink);
   } else {
     bool keeps = false;  // what happens to this pause

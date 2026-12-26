@@ -216,7 +216,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     const int i = sectionHit(p, nullptr);
     setHot(i);
     if (playMark(i).contains(p.x(), p.y())) tip = "Live from this part: it goes round until you choose another";
-    else tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with the mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
+    else tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
   }
   if (e.kind == PointerEvent::Down) {
     fMoved = false;
@@ -401,7 +401,7 @@ void ArrangeScreen::loopSection(int i) {
     fEngine->setLoop(false, s.start, s.start + s.len);
     fLoopBtn->setOn(false);
     edited(false);
-    if (window()) window()->notify("The loop is off again", 0);
+    if (window()) window()->notify("Loop is off again", 0);
     return;
   }
   loopRange(s.start, s.start + s.len);
@@ -500,7 +500,7 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
     for (MenuItem& m : sectionMixItems(i)) items.push_back(std::move(m));
     items.push_back({"-"});
     // its time, on every track: clips, automation, chords, markers and the section itself
-    add("Cut time", [this, a, z] { timeOfSection(a, z, "time.cut"); }, "The gap closes").shortcut = "=time.cut";
+    add("Cut time", [this, a, z] { timeOfSection(a, z, "time.cut"); }, "Gap closes").shortcut = "=time.cut";
     add("Copy time", [this, a, z] { timeOfSection(a, z, "time.copy"); }).shortcut = "=time.copy";
     add("Paste time after it", [this, z] { locate(z); if (runCmd) runCmd("time.paste"); }, "The rest moves later").disabled = rangeClipLen() <= 0;
     items.back().shortcut = "=time.paste";
@@ -509,12 +509,12 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
     items.push_back({"-"});
     add("Insert silence before…", [this, a] { askInsertBars(a); });
     add("Insert silence after…", [this, z] { askInsertBars(z); });
-    add("Build up to this section…", [this, a] { locate(a); if (runCmd) runCmd("arr.build"); }, "Writes the riser and roll before it");
+    add("Build up to this section…", [this, a] { locate(a); if (runCmd) runCmd("arr.build"); }, "Writes riser and roll before it");
     items.push_back({"-"});
-    add("Remove the marker only", [this, i] { if (fSong->removeSection(i)) edited(false); }, "The music stays where it is");
+    add("Remove marker only", [this, i] { if (fSong->removeSection(i)) edited(false); }, "Music stays where it is");
   } else {
     add("Add 8-bar section here", [this, beat] { addSectionAt(beat); });
-    add("Loop the whole song", [this] {
+    add("Loop whole song", [this] {
       fSong->setLoop(false, 0, 0);
       fEngine->setLoop(false, 0, 0);
       edited(false);
@@ -524,7 +524,7 @@ void ArrangeScreen::sectionMenu(int i, double beat, SkPoint at) {
     add("Build up to this bar…", [this, beat] { locate(barNear(beat)); if (runCmd) runCmd("arr.build"); });
     items.push_back({"-"});
     const bool arc = cmdOn && cmdOn("ni.energyArc");
-    add(arc ? "Hide the energy arc" : "Show the energy arc", cmd("ni.energyArc"), "Loudness, tracks playing and brightness over the song");
+    add(arc ? "Hide energy arc" : "Show energy arc", cmd("ni.energyArc"), "Loudness, tracks playing and brightness over the song");
   }
   items.push_back({"-"});
   add("Add a marker here", [this, beat] { addMarkerAt(snapBeat(beat, false)); });

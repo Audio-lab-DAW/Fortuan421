@@ -229,7 +229,7 @@ bool probeUpdate(const std::string& payload, const std::string& version, int bui
   }
   fs::remove(out, ec);
   if (c != 0 || v.empty()) { if (err) *err = "The new version does not start on this computer, so it was not used."; return false; }
-  if (v != version || b != build) { if (err) *err = "The download holds version " + v + ", not " + version + ", so it was not used."; return false; }
+  if (v != version || b != build) { if (err) *err = "Download holds version " + v + ", not " + version + ", so it was not used."; return false; }
   return true;
 }
 
@@ -245,7 +245,7 @@ bool swapFiles(const std::vector<SwapPair>& list, std::string* err, double retry
   auto side = [](const std::string& to, const char* ext) { return P(to + ext); };
   auto dropNew = [&] { std::error_code e; for (auto& s : list) fs::remove_all(side(s.to, ".update-new"), e); };
   std::error_code ec;
-  if (list.empty()) { if (err) *err = "The update is empty."; return false; }
+  if (list.empty()) { if (err) *err = "Update is empty."; return false; }
   // the slow part first, beside the old files, which stay untouched
   for (auto& s : list) {
     fs::remove_all(side(s.to, ".update-new"), ec);
@@ -283,7 +283,7 @@ bool swapFiles(const std::vector<SwapPair>& list, std::string* err, double retry
 
 bool startFinish(const std::string& payload, const std::string& app, const std::string& resultFile, const std::string& label) {
   if (run({programIn(payload), "--update-finish", std::to_string(ownPid()), payload, app, resultFile, label}, 0, U(P(payload).parent_path())) == 0) return true;
-  writeResult(resultFile, false, label, "The new version could not be started.");
+  writeResult(resultFile, false, label, "New version could not be started.");
   return false;
 }
 

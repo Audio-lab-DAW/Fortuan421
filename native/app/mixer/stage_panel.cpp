@@ -132,7 +132,7 @@ void StagePanel::sync() {
   // what cannot be put into the room says why
   fCan = false;
   fSay.clear();
-  if (!fSpace) fSay = {"The stage is a picture of", "pan and level. Nothing is", "added to the sound."};
+  if (!fSpace) fSay = {"Stage is a picture of", "pan and level. Nothing is", "added to the sound."};
   else if (!t) fSay = {"Pick a sound to move it."};
   else if (t->kind == "return") fSay = {"A return has no place:", "it comes from everywhere."};
   else {
@@ -323,7 +323,7 @@ void StagePanel::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   if (fMoveY > 0) {
-    drawTxt(c, x, "Move through the song", L, fMoveY + 11, kFs, mut);
+    drawTxt(c, x, "Move through song", L, fMoveY + 11, kFs, mut);
     button(DrawB, "Draw a path", fS->drawing());
     button(RecB, "Record", fS->recording(), true);
     const int n = fS->pathBars();
@@ -406,7 +406,7 @@ std::string StagePanel::helpAt(SkPoint p, SkRect* area) const {
   const What w = hit(p);
   if (w != Nothing) *area = fR[w];
   switch (w) {
-    case SpaceOn: return "Space|Puts the song into a room.";
+    case SpaceOn: return "Space|Puts song into a room.";
     case In: return "In the room|On, the sound is heard from its place in the room. Off, it stays dry, with its pan. Kick and bass are often better dry.";
     case Follow: return "Fader moves it|On, a quieter sound stands further away and a louder one nearer, and dragging it nearer makes it louder: 6 dB for half the distance.";
     case DrawB: return "Draw a path|Draw a line on the floor and the sound walks along it with the song. It becomes automation in the arrangement.";

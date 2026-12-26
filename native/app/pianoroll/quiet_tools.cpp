@@ -62,10 +62,10 @@ double PianoRoll::nearestHit(double b) const {
 
 MenuItem PianoRoll::hitsItem() {
   MenuItem m;
-  m.label = "Snap to the hits of";
+  m.label = "Snap to hits of";
   m.tip = "Notes lock to where another track's notes start, instead of the grid";
   const std::string now = snapTrack();
-  m.kids.push_back(choice("No track: the grid", now.empty(), [this] { setSnapTrack({}); }));
+  m.kids.push_back(choice("No track: grid", now.empty(), [this] { setSnapTrack({}); }));
   m.kids.push_back({"-"});
   for (const auto& [id, name] : hitTracks()) m.kids.push_back(choice(name, id == now, [this, id = id] { setSnapTrack(id); }));
   if (m.kids.size() == 2) {

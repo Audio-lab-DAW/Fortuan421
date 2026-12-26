@@ -126,7 +126,7 @@ void addFirstWorks(std::map<std::string, Work>& W) {
           p.r.outset(6, 3);
           p.first = "First take away the notes on the kick: right-drag over them, then press Delete";
           Runner* r = &R;
-          p.go = [r, id = c->id, keep] { r->S()->setClipNotes(id, keep, false, "Tutorial: clear the kick"); r->A()->edited(true); };
+          p.go = [r, id = c->id, keep] { r->S()->setClipNotes(id, keep, false, "Tutorial: clear kick"); r->A()->edited(true); };
           if (all) { p.act = Place::Keys; p.keys = {"edit.delete"}; } else p.act = Place::Sweep;
           return p;
         }

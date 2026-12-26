@@ -213,8 +213,8 @@ class Page : public View {
         })->tip = "Fortuan no longer looks in this folder. Nothing is deleted";
     }
     if (std::any_of(L.plugins.begin(), L.plugins.end(), [](const Found& p) { return formatOf(p.path) == "au"; }))
-      line(c, "Audio Units", "listed by macOS", "The system knows where they are");
-    if (all.empty()) c->add<Label>("The usual plug-in folders of this computer", 1, Label::Mut);
+      line(c, "Audio Units", "listed by macOS", "System knows where they are");
+    if (all.empty()) c->add<Label>("Usual plug-in folders of this computer", 1, Label::Mut);
     if (fH && fH->pickFolder)
       c->add<Button>("Add a folder\xE2\x80\xA6", [this] {
         fH->pickFolder([h = fH](const std::string& d) {
@@ -240,7 +240,7 @@ class Page : public View {
     if (busy) {
       const auto& g = fH->progress();
       head = "Looking for plug-ins";
-      sub = g.all ? std::to_string(g.done) + " of " + std::to_string(g.all) + "  \xC2\xB7  " + g.name : "Reading the folders";
+      sub = g.all ? std::to_string(g.done) + " of " + std::to_string(g.all) + "  \xC2\xB7  " + g.name : "Reading folders";
       fBar->set(g.all ? (float)g.done / g.all : 0);
       fRadar->work(ui::Sign::Radar);
     } else {

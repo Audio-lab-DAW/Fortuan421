@@ -417,7 +417,7 @@ class RefWin : public Sheet {
     ui::View* top = rowOf(body);
     top->add<ui::Label>("Match loudness to", 1, ui::Label::Mut);
     static const char* tk[] = {"mix", "a", "b"};
-    static const char* tn[] = {"The mix (measured)", "-14 LUFS (streaming)", "-9 LUFS (loud master)"};
+    static const char* tn[] = {"Mix (measured)", "-14 LUFS (streaming)", "-9 LUFS (loud master)"};
     const int ti = T.kind == "a" ? 1 : T.kind == "b" ? 2 : 0;
     ui::Button* tb = nullptr;
     tb = top->add<ui::Button>(std::string(tn[ti]) + "  \xE2\x96\xBE", [this, ap, ti] {
@@ -529,13 +529,13 @@ class RefWin : public Sheet {
     for (int k = 0; k < 2; ++k) {
       auto* b = key->add<ui::Button>(k ? "the target of my references" : "the reference", [this, k] { run().target = k; fHasR = false; averages(); fill(); });
       b->setOn(r.target == (k == 1));
-      b->tip = k ? "The average of all your references: your own target" : "The reference you listen to";
+      b->tip = k ? "The average of all your references: your own target" : "Reference you listen to";
     }
     ui::View* foot = rowOf(body);
     foot->add<ui::Label>("Up to eight. Shift+X flips between the mix and the last reference, at the same place in the song.", 1, ui::Label::Mut)->lines(2).grow().shrink(1);
     foot->add<ui::Button>("Add reference\xE2\x80\xA6", [ap] { add(*ap); })->tip = "Choose one or more audio files (WAV, FLAC or MP3)";
     ui::View* line = rowOf(body);
-    line->add<ui::Toggle>(fApp.arrangement()->mapPanel()->refLine, [ap](bool) { ap->frame().cmds.run("ref.line"); })->tip = "Off: the Map shows your mix alone";
+    line->add<ui::Toggle>(fApp.arrangement()->mapPanel()->refLine, [ap](bool) { ap->frame().cmds.run("ref.line"); })->tip = "Off: Map shows your mix alone";
     line->add<ui::Label>("Reference as a thin line in the Map's spectrum", 1, ui::Label::Mut);
     note->setText("");
     if (r.target) averages();
@@ -642,7 +642,7 @@ class RefWin : public Sheet {
       c->drawPath(q, lineP(x.th.ink, 1.5f));
     } else {
       const bool none = refList(*songOf(fApp)).empty();
-      drawText(c, x, none ? "Add a reference to compare" : !fApp.arrangement()->playing() ? "Press play to see the spectra" : run().target ? "Measuring the references\xE2\x80\xA6" : "The reference is silent here", 14, 20, 11, x.th.mut);
+      drawText(c, x, none ? "Add a reference to compare" : !fApp.arrangement()->playing() ? "Press play to see spectra" : run().target ? "Measuring references\xE2\x80\xA6" : "Reference is silent here", 14, 20, 11, x.th.mut);
     }
     const auto L = bandLights(fHasM && fHasR ? fM : Thirds{}, fR);
     const SkColor st[] = {x.th.mut, x.th.ok, x.th.warn, x.th.over};
@@ -741,14 +741,14 @@ void loopLoud(AppCore& app) {
   const bool lo = S->loopOn;
   const double la = S->loopA, lb = S->loopB;
   S->loopOn = false;
-  run().msg = "Finding the loudest 8 bars\xE2\x80\xA6";
+  run().msg = "Finding loudest 8 bars\xE2\x80\xA6";
   refresh();
   renderMix(app, [ap, lo, la, lb](const ai::Audio* m, double from) {
     run().msg.clear();
     song::Song* S = songOf(*ap);
     if (!S) return;
     S->loopOn = lo; S->loopA = la; S->loopB = lb;
-    if (!m) { refresh(); ap->ui().notify("The mix render failed.", 3); return; }
+    if (!m) { refresh(); ap->ui().notify("Mix render failed.", 3); return; }
     const double win = 32 * 60.0 / std::max(1.0, S->tempo.bpmAt(from));
     double beat = S->tempo.beatOf(S->tempo.secOf(from) + loudestStart(*m, win));
     beat = S->sigs.nearestBar(beat);
@@ -765,7 +765,7 @@ void loopLoud(AppCore& app) {
       }
     if (!refs.empty()) setRefs(*ap, std::move(refs));
     refresh();
-    ap->ui().notify("Looping the loudest 8 bars (from bar " + S->sigs.bar(beat) + "); the references start at their loudest part.", 0);
+    ap->ui().notify("Looping loudest 8 bars (from bar " + S->sigs.bar(beat) + "); the references start at their loudest part.", 0);
   });
 }
 }  // namespace
@@ -838,7 +838,7 @@ void refFlip(AppCore& app) {
   if (!S) return needSong(app);
   Run& r = run();
   if (r.song != S) { r.song = S; r.act = r.last = -1; r.live = -99; }
-  if (r.act >= 0) { select(app, -1, false); app.ui().notify("The mix", 0); return; }
+  if (r.act >= 0) { select(app, -1, false); app.ui().notify("Mix", 0); return; }
   const auto refs = refList(*S);
   if (refs.empty()) {
     app.frame().cmds.run("ref.panel");
@@ -878,7 +878,7 @@ void installRefs(AppCore& app, Reg& C) {
   });
   C("ref.loopLoud", "Loop the loudest 8 bars (and cue each reference at its loudest part)", "Transport", "loudest loop reference chorus drop", [ap] { loopLoud(*ap); });
   C("ref.add", "Load a reference song\xE2\x80\xA6", "View", "reference add load wav flac", [ap] { if (!songOf(*ap)) return needSong(*ap); RefWin::add(*ap); });
-  C("ref.remove", "Remove the reference", "View", "reference remove delete", [ap] {
+  C("ref.remove", "Remove reference", "View", "reference remove delete", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
     const auto refs = refList(*S);

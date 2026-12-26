@@ -173,8 +173,8 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     const std::string first = swap.firstName(t);
     add("Next similar sound", [this, t] { swap.step({t}, 1); }, "Swap this pad for the next sound that is like its first sound");
     add("Previous similar sound", [this, t] { swap.step({t}, -1); }, "One step back towards the pad's first sound");
-    add(first.empty() ? "Back to the first sound" : "Back to the first sound: " + first, [this, t] { swap.first({t}); }, "The sound this pad had before the swaps", first.empty());
-    add("Keep this as the first sound", [this, t] { swap.keep({t}); }, "Similar sounds are counted from the sound the pad has now");
+    add(first.empty() ? "Back to first sound" : "Back to first sound: " + first, [this, t] { swap.first({t}); }, "The sound this pad had before the swaps", first.empty());
+    add("Keep this as first sound", [this, t] { swap.keep({t}); }, "Similar sounds are counted from the sound the pad has now");
     ui::MenuItem lock{"Lock this pad", [this, pad] { swap.lock(pad, !swap.locked(pad)); }};
     lock.check = true;
     lock.checked = swap.locked(pad);
@@ -200,16 +200,16 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     add("Swap all pads for similar sounds", [this] { swap.step(swap.pads(), 1); }, "Every pad that is not locked gets the next sound like its first sound: a new kit of the same kind");
     add("All pads one step back", [this] { swap.step(swap.pads(), -1); }, "Every pad that is not locked goes one step back towards its first sound");
     add("All pads back to their first sounds", [this] { swap.first(swap.pads()); }, "The kit as it was before the swaps (locked pads stay)");
-    if (pad < 0) add("Keep this kit as the first sounds", [this] { swap.keep(swap.pads()); }, "Similar sounds are counted from the sounds the pads have now");
+    if (pad < 0) add("Keep this kit as first sounds", [this] { swap.keep(swap.pads()); }, "Similar sounds are counted from the sounds the pads have now");
     return items;
   }
   const Target t0 = ts[0];
   const std::string first = many ? std::string() : swap.firstName(t0);
   add("Next similar sound", [this, ts] { swap.step(ts, 1); }, "Swap for the next sound that is like the first sound");
-  add("Previous similar sound", [this, ts] { swap.step(ts, -1); }, "One step back towards the first sound");
-  add(first.empty() ? "Back to the first sound" : "Back to the first sound: " + first, [this, ts] { swap.first(ts); }, "The sound from before the swaps",
+  add("Previous similar sound", [this, ts] { swap.step(ts, -1); }, "One step back towards first sound");
+  add(first.empty() ? "Back to first sound" : "Back to first sound: " + first, [this, ts] { swap.first(ts); }, "Sound from before swaps",
       !many && first.empty());
-  add("Keep this as the first sound", [this, ts] { swap.keep(ts); }, "Similar sounds are counted from the sound of now");
+  add("Keep this as first sound", [this, ts] { swap.keep(ts); }, "Similar sounds are counted from the sound of now");
   if (!many) {
     bool pending = false;
     const std::vector<Shown> rows = swap.list(t0, kListRows, &pending);
@@ -285,10 +285,10 @@ SimilarFeature* installSimilar(AppCore& app, frame::AppFrame& f, ui::Window& w) 
     f.cmds.add(std::move(d));
   };
   const char* kw = "similar sound swap alike replace sample preset drum pad kit";
-  C("similar.next", "Swap for the Next Similar Sound", [s] { s->run(1); }, kw);
-  C("similar.prev", "Swap Back to the Previous Similar Sound", [s] { s->run(-1); }, kw);
-  C("similar.first", "Back to the First Sound", [s] { s->runFirst(); }, "similar sound swap reference original return");
-  C("similar.keep", "Keep This as the First Sound", [s] { s->runKeep(); }, "similar sound swap reference save");
+  C("similar.next", "Swap for Next Similar Sound", [s] { s->run(1); }, kw);
+  C("similar.prev", "Swap Back to Previous Similar Sound", [s] { s->run(-1); }, kw);
+  C("similar.first", "Back to First Sound", [s] { s->runFirst(); }, "similar sound swap reference original return");
+  C("similar.keep", "Keep This as First Sound", [s] { s->runKeep(); }, "similar sound swap reference save");
   C("similar.pad.next", "Drum Kit: Swap the Selected Pad for a Similar Sound", [s] { s->runPad(1); }, kw);
   C("similar.pad.prev", "Drum Kit: Selected Pad One Similar Sound Back", [s] { s->runPad(-1); }, kw);
   C("similar.pad.first", "Drum Kit: Selected Pad Back to Its First Sound", [s] { s->runPad(0); }, kw);

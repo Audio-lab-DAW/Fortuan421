@@ -576,7 +576,7 @@ class NoteShelf : public Shelf {
     head((chosen.size() > 1 && mine ? std::to_string(chosen.size()) + " phrases · " : "") + noteCount(take.size()));
     item("Listen", [hp, take] { hp->sound.stopHear(); hp->listen(take); });
     item("Keep where I played it", [hp, win, take, track] { win->notify(hp->place(take, false, track), 1); });
-    item("Keep at the playhead", [hp, win, take, track] { win->notify(hp->place(take, true, track), 1); });
+    item("Keep at playhead", [hp, win, take, track] { win->notify(hp->place(take, true, track), 1); });
     // task CPT: played with the song stopped and a beat was found: which tempo it counts as
     if (const Hub::Tempo T = fH.tempoOf(take); T.free && T.found) {
       const double found = T.pick == Hub::Beat::Half ? T.bpm * 2 : T.pick == Hub::Beat::Double ? T.bpm / 2 : T.bpm;
@@ -594,13 +594,13 @@ class NoteShelf : public Shelf {
       tempo(Hub::Beat::Auto, "About " + whole(found) + " bpm");
       if (T.blank && found / 2 >= 30) tempo(Hub::Beat::Half, "Half: " + whole(found / 2) + " bpm");
       if (T.blank && found * 2 <= 300) tempo(Hub::Beat::Double, "Twice: " + whole(found * 2) + " bpm");
-      tempo(Hub::Beat::AsPlayed, "Not used: as played, at the song's " + whole(T.song) + " bpm");
+      tempo(Hub::Beat::AsPlayed, "Not used: as played, at song's " + whole(T.song) + " bpm");
     }
     m.push_back({"-"});
     bool before = false, canCut = false;  // a phrase of this track lies before it; a note of it starts after the pointer
     for (const Phrase& P : fPh) if (P.track == track && P.c0 < k.a) before = true;
     for (uint64_t id : notesOf({k.id}, NAN, NAN)) if (const PlayedNote* n = fH.ring.note(id)) canCut = canCut || (n->c0 >= clock && id != k.id);
-    item("Join with the phrase before", [hp, id = k.id] { if (hp->ring.joinBefore(id)) hp->changed(); }, !before);
+    item("Join with phrase before", [hp, id = k.id] { if (hp->ring.joinBefore(id)) hp->changed(); }, !before);
     item("Split here", [hp, track, clock] { if (hp->ring.cutAt(track, clock)) hp->changed(); }, !canCut);
     m.push_back({"-"});
     ui::MenuItem fg;
@@ -779,7 +779,7 @@ class SoundShelf : public Shelf {
     };
     item("Listen", [hp, a, b] { hp->stopListen(); hp->sound.hear(a, b); });
     item("Keep " + clockText(b - a) + " as a clip", [hp, a, b] { hp->sound.keep(a, b); });
-    item("Keep all the sound, " + clockText(fH.sound.now() - fH.sound.oldest()), [hp] { hp->sound.keep(hp->sound.oldest(), hp->sound.now()); });
+    item("Keep all sound, " + clockText(fH.sound.now() - fH.sound.oldest()), [hp] { hp->sound.keep(hp->sound.oldest(), hp->sound.now()); });
     openMenu(*window(), std::move(m), at);
   }
 
@@ -822,10 +822,10 @@ View* openCapture(Window& w, Hub& h) {
     src.push_back({k.first, mid->add<Button>(k.second)});
     src.back().second->onClick = [hp, s = k.first] { hp->sound.listen(s); };
   }
-  src[1].second->tip = "Remembers what comes out of the song";
+  src[1].second->tip = "Remembers what comes out of song";
   src[2].second->tip = "Remembers what comes into your sound card";
   mid->add<View>()->grow();
-  Button* lenB = mid->add<Button>("The last " + lenText(clampLength(h.ring.set.lengthSec)) + " ▾");
+  Button* lenB = mid->add<Button>("Last " + lenText(clampLength(h.ring.set.lengthSec)) + " ▾");
   lenB->onClick = [hp, lenB] {
     std::vector<ui::MenuItem> m;
     for (double s : {30.0, 60.0, 120.0, 180.0, 300.0}) {
@@ -836,7 +836,7 @@ View* openCapture(Window& w, Hub& h) {
       it.run = [hp, s, lenB] {
         hp->ring.set.lengthSec = s;
         if (hp->prefs) hp->prefs->set("midi.capLength", frame::Json(s));
-        if (View::alive(lenB)) lenB->setText("The last " + lenText(s) + " ▾");
+        if (View::alive(lenB)) lenB->setText("Last " + lenText(s) + " ▾");
       };
       m.push_back(it);
     }
@@ -849,11 +849,11 @@ View* openCapture(Window& w, Hub& h) {
   // what is under the pointer or chosen, in one line; with nothing of either, how it works
   Label* info = foot->add<Label>("", 1, Label::Mut);
   info->oneLine().grow();
-  Button* keep = foot->add<Button>("Keep the latest");
+  Button* keep = foot->add<Button>("Keep latest");
   keep->tip = "Makes a clip of it in the song";
 
   // one choice in the window: choosing on one shelf lets go of the other. Keep means it, or else the newest phrase
-  struct State { std::string say, keep = "Keep the latest"; bool in = false; };
+  struct State { std::string say, keep = "Keep latest"; bool in = false; };
   auto st = std::make_shared<State>();
   auto refresh = [hp, notes, snd, info, keep, src, lenB, st](int from) {
     if (st->in) return;
@@ -869,7 +869,7 @@ View* openCapture(Window& w, Hub& h) {
     const bool can = !notes->chosen.empty() ? !notes->ids().empty() : !snd->chosen.empty() || !notes->latest().empty() || (notes->cards().empty() && snd->latest(a, c));
     keep->setEnabled(can);
     const size_t n = notes->chosen.size();
-    const std::string k = !own ? "Keep the latest" : n > 1 ? "Keep these " + std::to_string(n) : notes->part() || snd->part() ? "Keep this part" : "Keep this";
+    const std::string k = !own ? "Keep latest" : n > 1 ? "Keep these " + std::to_string(n) : notes->part() || snd->part() ? "Keep this part" : "Keep this";
     std::string s = notes->hot() || snd->chosen.empty() ? notes->say() : std::string();
     if (snd->hot() || s.empty()) if (const std::string q = snd->say(); !q.empty()) s = q;
     if (s.empty()) s = notes->cards().empty() && snd->cards().empty() ? "" : "Drag a clip onto a track.";

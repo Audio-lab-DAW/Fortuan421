@@ -236,7 +236,7 @@ void ArrangeScreen::mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m) {
   if (!d) return;
   const bool shown = dockShown(*d);
   MenuItem to;
-  to.label = "Move the Map";
+  to.label = "Move Map";
   for (MapSide s : kMapSides) {
     MenuItem k = sideItem(s, [this, m, s] { moveMap(m, s); });
     k.check = true;
@@ -260,7 +260,7 @@ void ArrangeScreen::mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m) {
   }
   v.push_back(std::move(to));
   MenuItem hide;
-  hide.label = shown ? "Hide the Map" : "Show the Map";
+  hide.label = shown ? "Hide Map" : "Show Map";
   if (m == fMap) hide.shortcut = "=view.map";
   hide.run = [this, m] { toggleMap(m, true); };
   v.push_back(std::move(hide));

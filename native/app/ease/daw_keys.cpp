@@ -552,8 +552,8 @@ void installDawCommands(AppCore& app) {
       if (a->timeRange(lo, hi) || !a->sel.empty()) R.run("time.loop");
       else a->toggleLoop();
     }));
-  C("loop.select", "Select what is in the loop", "Transport", "select loop contents range brace", S([ap](Screen* a, song::Song* s) {
-      if (s->loopB <= s->loopA || s->tracks.empty()) { say(ap, "Set the loop first"); return; }
+  C("loop.select", "Select what is in loop", "Transport", "select loop contents range brace", S([ap](Screen* a, song::Song* s) {
+      if (s->loopB <= s->loopA || s->tracks.empty()) { say(ap, "Set loop first"); return; }
       const int t = std::clamp(a->selTrack, 0, (int)s->tracks.size() - 1);
       a->select({}, false);
       a->setRange({s->loopA, s->loopB, rowKey(*s, t), rowKey(*s, t)});
@@ -570,8 +570,8 @@ void installDawCommands(AppCore& app) {
       if (s->addReturn(fm::Value(), -1).empty()) { say(ap, "No return track could be added"); return; }
       a->edited(true);
     }));
-  C("track.selPrev", "Select the track above", "Edit", "track up previous select arrow", [ap] { trackStep(ap, -1); });
-  C("track.selNext", "Select the track below", "Edit", "track down next select arrow", [ap] { trackStep(ap, 1); });
+  C("track.selPrev", "Select track above", "Edit", "track up previous select arrow", [ap] { trackStep(ap, -1); });
+  C("track.selNext", "Select track below", "Edit", "track down next select arrow", [ap] { trackStep(ap, 1); });
   C("track.fold", "Fold or unfold the selected track (a group: its tracks, a track: its automation lanes)", "Edit", "fold unfold collapse expand group lanes", S([](Screen* a, song::Song* s) {
       const int t = a->selTrack;
       if (t < 0 || t >= (int)s->tracks.size()) return;
@@ -605,7 +605,7 @@ void installDawCommands(AppCore& app) {
   for (int n : {2, 3, 4, 6, 8, 16})
     C(("clip.chop" + std::to_string(n)).c_str(), ("Chop into " + std::to_string(n) + " equal pieces (the clips, or the notes selected in the note editor)").c_str(), "Edit",
       "chop slice divide split equal pieces parts clip notes", S([ap, n](Screen*, song::Song*) { chopInto(ap, n); }));
-  C("clip.crop", "Crop the clips to the time range", "Edit", "crop trim clip range selection", S([ap](Screen* a, song::Song* s) {
+  C("clip.crop", "Crop clips to time range", "Edit", "crop trim clip range selection", S([ap](Screen* a, song::Song* s) {
       double lo, hi;
       if (!a->timeRange(lo, hi)) { say(ap, "Crop: draw a time range over the part to keep first"); return; }
       std::vector<std::string> ids;
@@ -615,7 +615,7 @@ void installDawCommands(AppCore& app) {
     }));
   C("clip.fade", "Create fade or crossfade (the range, or the selected audio clips)", "Edit", "fade crossfade create in out ableton", S([ap](Screen*, song::Song*) { fadeCmd(ap); }));
   C("clip.fadesOff", "Delete the fades (the range, or the selected audio clips)", "Edit", "fade delete remove reset", S([ap](Screen*, song::Song*) { fadesOffCmd(ap); }));
-  C("clip.reverse", "Reverse the selected audio clips", "Edit", "reverse backwards audio clip", S([ap](Screen* a, song::Song* s) {
+  C("clip.reverse", "Reverse selected audio clips", "Edit", "reverse backwards audio clip", S([ap](Screen* a, song::Song* s) {
       std::vector<std::string> ids;
       for (const std::string& id : a->selected()) { int t, c; if (s->findClip(id, t, c) && !s->tracks[t].clips[c].midi) ids.push_back(id); }
       if (ids.empty()) { say(ap, "Reverse: select an audio clip first"); return; }
@@ -635,7 +635,7 @@ void installDawCommands(AppCore& app) {
   C("clip.trackUp", "Move the selected clips to the track above", "Edit", "move track up clips", [ap] { clipsToTrack(ap, -1); });
   C("clip.trackDown", "Move the selected clips to the track below", "Edit", "move track down clips", [ap] { clipsToTrack(ap, 1); });
   C("time.cut", "Cut time (the range on every track, closing the gap)", "Edit", "cut time range all tracks", S([ap](Screen*, song::Song*) { timeCopy(ap, true); }));
-  C("time.copy", "Copy time (the range on every track)", "Edit", "copy time range all tracks", S([ap](Screen*, song::Song*) { timeCopy(ap, false); }));
+  C("time.copy", "Copy time (range on every track)", "Edit", "copy time range all tracks", S([ap](Screen*, song::Song*) { timeCopy(ap, false); }));
   C("time.paste", "Paste time (at the playhead, moving the rest later)", "Edit", "paste time insert range all tracks", S([ap](Screen*, song::Song*) { timePaste(ap); }));
 
   // ---- tools
@@ -648,7 +648,7 @@ void installDawCommands(AppCore& app) {
   C("tool.fade", "Fade tool on / off", "Edit", "tool fade handles", tool(T::Fade), toolOn(T::Fade));
 
   // ---- view
-  C("view.zoomSel", "Zoom to the selection", "View", "zoom selection range clips fit", S([ap, st](Screen*, song::Song*) { zoomSelection(ap, *st); }));
+  C("view.zoomSel", "Zoom to selection", "View", "zoom selection range clips fit", S([ap, st](Screen*, song::Song*) { zoomSelection(ap, *st); }));
   C("view.zoomBack", "Zoom back (the view before Zoom to the selection)", "View", "zoom back previous view", S([ap, st](Screen*, song::Song*) { zoomBack(ap, *st); }));
   C("view.zoomToggle", "Zoom to the selection and back (nothing selected: the whole song)", "View", "zoom toggle selection fit back z", S([ap, st](Screen* a, song::Song*) {
       double lo, hi;
@@ -661,16 +661,16 @@ void installDawCommands(AppCore& app) {
       ap->ui().pointerShape();
       say(ap, "Drag a box over the tracks. X zooms back.");
     }));
-  C("view.zoomLoop", "Zoom to the loop", "View", "zoom loop cycle locators fit", S([ap, st](Screen* a, song::Song* s) {
-      if (s->loopB <= s->loopA) { say(ap, "Set the loop first"); return; }
+  C("view.zoomLoop", "Zoom to loop", "View", "zoom loop cycle locators fit", S([ap, st](Screen* a, song::Song* s) {
+      if (s->loopB <= s->loopA) { say(ap, "Set loop first"); return; }
       zoomSpan(a, *st, s->loopA, s->loopB);
     }));
   C("view.zoomAll", "The whole song in view: its width and all tracks", "View", "zoom fit everything whole song tracks", S([ap, st](Screen*, song::Song*) { fitWidth(ap, *st); fitHeight(ap); }));
-  C("view.fitWidth", "Fit the song's width in the view", "View", "zoom fit whole song width", S([ap, st](Screen*, song::Song*) { fitWidth(ap, *st); }));
-  C("view.fitHeight", "Fit all tracks in the view's height", "View", "zoom fit tracks height", S([ap](Screen*, song::Song*) { fitHeight(ap); }));
+  C("view.fitWidth", "Fit song's width in view", "View", "zoom fit whole song width", S([ap, st](Screen*, song::Song*) { fitWidth(ap, *st); }));
+  C("view.fitHeight", "Fit all tracks in view's height", "View", "zoom fit tracks height", S([ap](Screen*, song::Song*) { fitHeight(ap); }));
   C("view.zoomTimeIn", "Zoom in on time", "View", "zoom in time wider plus", S([ap](Screen*, song::Song*) { zoomTime(ap, 1.3); }));
   C("view.zoomTimeOut", "Zoom out on time", "View", "zoom out time narrower minus", S([ap](Screen*, song::Song*) { zoomTime(ap, 1 / 1.3); }));
-  C("browser.search", "Search in the browser", "View", "search find browser instruments effects presets samples", [ap, &R] {
+  C("browser.search", "Search in browser", "View", "search find browser instruments effects presets samples", [ap, &R] {
       if (!ap->arrangement()->song()) return;
       dev::DevicesDock* d = ap->devicesDock();
       if (!d->browserShows()) R.run("view.browser");
@@ -690,7 +690,7 @@ void installDawCommands(AppCore& app) {
     return [ap, f] {
       ui::PianoRoll* p = ap->arrangement()->pianoRoll();
       if (p->isOpen()) f(p);
-      else say(ap, "Open the note editor first");
+      else say(ap, "Open note editor first");
     };
   };
   using NT = ui::PianoRoll::Tool;
@@ -702,33 +702,33 @@ void installDawCommands(AppCore& app) {
   };
   C("note.drawMode", "Draw mode on / off (the note editor's Draw tool)", "Notes", "draw mode pencil pen tool", N([](ui::PianoRoll* p) { p->setTool(p->tool == NT::Draw ? NT::Select : NT::Draw); }),
     [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->tool == NT::Draw; });
-  C("note.invert", "Invert the note selection", "Notes", "invert selection select others", N([](ui::PianoRoll* p) {
+  C("note.invert", "Invert note selection", "Notes", "invert selection select others", N([](ui::PianoRoll* p) {
       std::vector<int> ix;
       for (int i = 0; i < (int)p->notes.size(); ++i) if (!(i < (int)p->sel.size() && p->sel[i])) ix.push_back(i);
       p->selectIdx(ix, false);
     }));
-  C("note.selPrev", "Select the previous note", "Notes", "select previous note left", N([](ui::PianoRoll* p) { noteStep(p, -1, 0); }));
-  C("note.selNext", "Select the next note", "Notes", "select next note right", N([](ui::PianoRoll* p) { noteStep(p, 1, 0); }));
-  C("note.selPrevAdd", "Add the previous note to the selection", "Notes", "select previous note extend left", N([](ui::PianoRoll* p) { noteStep(p, -1, 0, true); }));
-  C("note.selNextAdd", "Add the next note to the selection", "Notes", "select next note extend right", N([](ui::PianoRoll* p) { noteStep(p, 1, 0, true); }));
-  C("note.selUp", "Select the nearest higher note", "Notes", "select note above up higher", N([](ui::PianoRoll* p) { noteStep(p, 0, 1); }));
-  C("note.selDown", "Select the nearest lower note", "Notes", "select note below down lower", N([](ui::PianoRoll* p) { noteStep(p, 0, -1); }));
+  C("note.selPrev", "Select previous note", "Notes", "select previous note left", N([](ui::PianoRoll* p) { noteStep(p, -1, 0); }));
+  C("note.selNext", "Select next note", "Notes", "select next note right", N([](ui::PianoRoll* p) { noteStep(p, 1, 0); }));
+  C("note.selPrevAdd", "Add previous note to selection", "Notes", "select previous note extend left", N([](ui::PianoRoll* p) { noteStep(p, -1, 0, true); }));
+  C("note.selNextAdd", "Add next note to selection", "Notes", "select next note extend right", N([](ui::PianoRoll* p) { noteStep(p, 1, 0, true); }));
+  C("note.selUp", "Select nearest higher note", "Notes", "select note above up higher", N([](ui::PianoRoll* p) { noteStep(p, 0, 1); }));
+  C("note.selDown", "Select nearest lower note", "Notes", "select note below down lower", N([](ui::PianoRoll* p) { noteStep(p, 0, -1); }));
   C("note.velUp", "Selected notes louder (velocity up)", "Notes", "velocity louder up", N([](ui::PianoRoll* p) { if (p->selCount()) p->velocity(pr::Vel::Louder); }));
   C("note.velDown", "Selected notes softer (velocity down)", "Notes", "velocity softer down quieter", N([](ui::PianoRoll* p) { if (p->selCount()) p->velocity(pr::Vel::Softer); }));
   // in a clip the notes follow the arrangement's zoom: its own commands answer
-  C("note.fitWidth", "Note editor: the whole clip in view", "Notes", "zoom fit width clip", N([&R, keepNotes](ui::PianoRoll* p) {
+  C("note.fitWidth", "Note editor: whole clip in view", "Notes", "zoom fit width clip", N([&R, keepNotes](ui::PianoRoll* p) {
       if (p->inClip) { R.run("view.fitWidth"); return; }
       keepNotes(p);
       p->canvas()->fit();
       p->canvas()->invalidate();
     }));
-  C("note.fitHeight", "Note editor: the notes fill the height", "Notes", "zoom fit height rows notes", N([&R, keepNotes](ui::PianoRoll* p) {
+  C("note.fitHeight", "Note editor: notes fill height", "Notes", "zoom fit height rows notes", N([&R, keepNotes](ui::PianoRoll* p) {
       if (p->inClip) { R.run("view.fitHeight"); return; }
       keepNotes(p);
       p->canvas()->fitRows();
       p->canvas()->invalidate();
     }));
-  C("note.zoomSel", "Note editor: zoom to the selected notes", "Notes", "zoom selection notes", N([&R, keepNotes](ui::PianoRoll* p) {
+  C("note.zoomSel", "Note editor: zoom to selected notes", "Notes", "zoom selection notes", N([&R, keepNotes](ui::PianoRoll* p) {
       if (p->inClip) { R.run("view.zoomSel"); return; }
       keepNotes(p);
       p->canvas()->fitNotes(true);

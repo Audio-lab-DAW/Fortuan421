@@ -519,7 +519,7 @@ void testPage(Rig& R) {
   R.hit(k.x(), k.y());
   R.settle(.1);
   R.shot("page-key-menu");
-  check(R.click("Take the tool away") && text().find("hold.K") == std::string::npos, "Page: and it can be taken away there: " + text());
+  check(R.click("Take tool away") && text().find("hold.K") == std::string::npos, "Page: and it can be taken away there: " + text());
   pull(chip(T::Eraser), middle(keys(), keys()->capOf(Key::Z)));
   R.shot("page-all");
 
@@ -628,7 +628,7 @@ void testPage(Rig& R) {
   p.set("look.theme", frame::Json(std::string("light")));
   R.settle(2.5);
   R.shot("page-light");
-  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: page")) { R.app->ui().closeLayer(l); break; }
   R.settle();
 }
 

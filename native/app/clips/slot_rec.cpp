@@ -216,7 +216,7 @@ void SlotRec::take(SlotSound&& t) {
   const song::TempoMap& T = S->tempo;
   const double lead = wraps > 0 ? T.span(t.beat, S->loopB) + (wraps - 1) * T.span(S->loopA, S->loopB) + T.span(S->loopA, fAt) : T.span(t.beat, fAt);
   const long from = std::lround(lead * t.sr), n = std::lround(T.span(fAt, fAt + len) * t.sr), have = (long)t.L.size();
-  if (from >= have) { lost("The input stopped before the clip began."); return; }
+  if (from >= have) { lost("Input stopped before clip began."); return; }
   auto cut = [&](const std::vector<float>& in) {
     std::vector<float> o((size_t)std::max(1L, std::min(n, have - from)), 0.f);
     for (long i = 0; i < (long)o.size(); ++i)

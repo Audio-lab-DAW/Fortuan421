@@ -100,7 +100,7 @@ class KeyLine : public View {
     fChanged = changedKey(l.reg(), c.id);
     if (clashes(l.reg(), c, &fWith)) fPlace = "also on “" + fWith + "”";
   }
-  std::string describe() const override { return fL.waits() == fId ? "Press the new keys for " + fTitle : fTitle + ": " + (fText.empty() ? "no key" : fText); }
+  std::string describe() const override { return fL.waits() == fId ? "Press new keys for " + fTitle : fTitle + ": " + (fText.empty() ? "no key" : fText); }
   bool canFocus() const override { return true; }
   void hoverChanged() override { invalidate(); tell(hovered()); }
   void keysChanged(SkPoint, uint32_t m) override {
@@ -118,7 +118,7 @@ class KeyLine : public View {
     lookText(c, x, fTitle, kNameX, base, kTextSize, fKeys.empty() ? t.lab : t.ink, kKeysX - kNameX - 12, false, false);
     float at = kKeysX;
     if (waiting()) {
-      std::string say = "Press the new keys. Esc: leave it";
+      std::string say = "Press new keys. Esc: leave it";
       if (fDown) { say.clear(); for (auto& s : keyCaps(Key::Unknown, fDown)) say += s + " "; say += "…"; }
       const float w = textW(x.text, say) + 18;
       const SkRRect r = SkRRect::MakeRectXY(SkRect::MakeXYWH(at, mid - 10, w, 20), ctlCorner(4), ctlCorner(4));
@@ -203,7 +203,7 @@ class KeyLine : public View {
       m.run = [this, q] { act(q); };
       return m;
     };
-    openMenu(*window(), {item(fKeys.empty() ? "Give it a key…" : "Change the key…", Change, false), item("Take the key away", Off, fKeys.empty()), item("Put back to the default", Back, !fChanged)}, at);
+    openMenu(*window(), {item(fKeys.empty() ? "Give it a key…" : "Change key…", Change, false), item("Take key away", Off, fKeys.empty()), item("Put back to default", Back, !fChanged)}, at);
   }
   void tell(bool in) {
     if (!fL.say()) return;
@@ -600,17 +600,17 @@ class KeysPage : public View {
     q.text = onKeycap(v[0]->title);
     q.color = tabColor(chapterOf(*v[0]).tab, window()->theme());
     q.tip = Registry::shortcutText(k, m) + ": " + v[0]->title;
-    for (size_t i = 1; i < v.size(); ++i) q.tip += ". " + std::string(v[i]->where == "notes" ? "In the note editor: " : "In the arrangement: ") + v[i]->title;
+    for (size_t i = 1; i < v.size(); ++i) q.tip += ". " + std::string(v[i]->where == "notes" ? "In note editor: " : "In arrangement: ") + v[i]->title;
     return q;
   }
   void menu(Key k, uint32_t m, SkRect cap) {
     std::vector<ui::MenuItem> items;
     for (const CommandDef* c : on(k, m)) {
       ui::MenuItem a, b;
-      a.label = "Change the key of “" + c->title + "”…";
+      a.label = "Change key of “" + c->title + "”…";
       a.disabled = b.disabled = !fReg.ownKey;
       a.run = [this, id = c->id, k] { fList->later([this, id, k] { fList->findKey(k, 0, true); fList->waitFor(id); }); };
-      b.label = "Take the key away from “" + c->title + "”";
+      b.label = "Take key away from “" + c->title + "”";
       b.run = [this, id = c->id] { fList->later([this, id] { fReg.ownKey(id, Key::Unknown, 0); fList->again(); }); };
       items.push_back(std::move(a));
       items.push_back(std::move(b));

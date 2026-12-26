@@ -267,7 +267,7 @@ std::string bassLock(Studio& st, const BassAsk& q) {
       b = b2;
     }
   const int bars = (int)std::lround((b - a) / 4);
-  if (bars > 128) return "The bass clips under that range are " + std::to_string(bars) + " bars long. Set the loop over the part to lock, or split the clip, and ask again.";
+  if (bars > 128) return "Bass clips under that range are " + std::to_string(bars) + " bars long. Set the loop over the part to lock, or split the clip, and ask again.";
   const std::vector<double> hits = kickHits(base, a, b);
   if (hits.size() < 2) return "I need a kick pattern to lock to: there are no kick hits in bars " + std::to_string(barOf(a)) + " to " + std::to_string(barOf(b) - 1) + ". Write drums first, for example “write house drums”.";
   std::vector<SongNote> old;
@@ -291,9 +291,9 @@ std::string bassLock(Studio& st, const BassAsk& q) {
     return pc < 4 ? 36 + pc : 24 + pc;
   };
   struct Kind { const char *id, *name, *why; };
-  static const Kind kinds[] = {{"gap", "Between the kicks", "the bass sits in the gaps, the kick owns each hit"},
-                               {"hit", "On the kick, tight", "every note starts with a kick and stays short"},
-                               {"push", "Pushing into the kick", "notes land a 16th before each kick"}};
+  static const Kind kinds[] = {{"gap", "Between kicks", "the bass sits in the gaps, the kick owns each hit"},
+                               {"hit", "On kick, tight", "every note starts with a kick and stays short"},
+                               {"push", "Pushing into kick", "notes land a 16th before each kick"}};
   auto lineOf = [&](const std::string& kind) {
     std::vector<GNote> out;
     for (int i = 0; i < bars; ++i) {
@@ -332,7 +332,7 @@ std::string bassLock(Studio& st, const BassAsk& q) {
   const bool made = t < 0;
   VariantSet set;
   set.kind = "bass";
-  set.title = "Bass locked to the kick";
+  set.title = "Bass locked to kick";
   set.off = s->value();
   for (auto& k : kinds) {
     if (!q.kinds.empty() && !std::count(q.kinds.begin(), q.kinds.end(), k.id)) continue;
@@ -833,8 +833,8 @@ void addArrangeSkills(Studio& st) {
             {"Arrange", "Variations", "Make a B version, octave and fewer notes"}, {"Arrange", "Whole song", "Arrange my loop"}, {"Arrange", "Whole song", "Arrange it as a club track"},
             {"Arrange", "Whole song", "Arrange it as an EDM track"}, {"Arrange", "Whole song", "Arrange it as a drum and bass track"}, {"Arrange", "Whole song", "Arrange it as a trance track"},
             {"Arrange", "Whole song", "Arrange it as a pop song form"}, {"Arrange", "Whole song", "Arrange it as a lo-fi track"},
-            {"Write", "Bass", "Lock the bass to the kick"}, {"Write", "Bass", "Lock the bass to the kick, between the kicks"}, {"Write", "Bass", "Lock the bass to the kick, tight"},
-            {"Mix", "Spaces", "Set up shared spaces"}, {"Mix", "Spaces", "Set up two shared spaces"}, {"Mix", "Spaces", "Replace the reverbs with shared spaces"}};
+            {"Write", "Bass", "Lock bass to kick"}, {"Write", "Bass", "Lock the bass to the kick, between the kicks"}, {"Write", "Bass", "Lock bass to kick, tight"},
+            {"Mix", "Spaces", "Set up shared spaces"}, {"Mix", "Spaces", "Set up two shared spaces"}, {"Mix", "Spaces", "Replace reverbs with shared spaces"}};
   s.local = [S](const std::string& t) { return rule(*S, t); };
   s.sys = [] {
     return std::string("Arranging: transitions, bass_lock, variation and spaces each build up to three versions to compare (A is on, switch with compare); arrange_song turns the loop into a full structure. "

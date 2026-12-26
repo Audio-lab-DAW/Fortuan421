@@ -312,8 +312,8 @@ class ArcLane : public View {
     cmp("typ", "Typical psytrance arc", false);
     cmp("ref", name.empty() ? "A reference track" : "Reference: " + name, name.empty());
     add("-", false, false, false, nullptr);
-    add("Always show the three ingredients", true, P->flag("view.energyArcParts"), false, [ap, P] { P->set("view.energyArcParts", Json(!P->flag("view.energyArcParts"))); redraw(*ap); });
-    add("Hide the energy arc", false, false, false, [ap] { showArc(*ap, false); });
+    add("Always show three ingredients", true, P->flag("view.energyArcParts"), false, [ap, P] { P->set("view.energyArcParts", Json(!P->flag("view.energyArcParts"))); redraw(*ap); });
+    add("Hide energy arc", false, false, false, [ap] { showArc(*ap, false); });
     ui::openMenu(fApp.ui(), v, at);
   }
 
@@ -647,7 +647,7 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis) {
   if (d > 6) d -= 12;
   // in tune: the same note (any octave), a fifth or a fourth away, within 30 cents
   for (double ok : {0.0, 7.0, -5.0, 5.0, -7.0})
-    if (std::fabs(d - ok) < 0.3) return "In tune: the kick's " + kn + " sits with the bass's " + bn + ".";
+    if (std::fabs(d - ok) < 0.3) return "In tune: kick's " + kn + " sits with the bass's " + bn + ".";
   if (fixSemis) *fixSemis = -d;
   char b[160];
   std::snprintf(b, sizeof b, "Out of tune: the kick is %s, the bass %s. Tune the kick %+.2f semitones to land on the bass's note.", kn.c_str(), bn.c_str(), -d);

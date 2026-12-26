@@ -154,12 +154,12 @@ bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, do
     files::Pcm pcm;
     std::string err;
     bouncePending(*ap, -1);
-    if (!ok || !S || !files::readAudio(out, pcm, err)) { ap->ui().notify("The bounce failed: " + (ok ? err : res), 3); return; }
+    if (!ok || !S || !files::readAudio(out, pcm, err)) { ap->ui().notify("Bounce failed: " + (ok ? err : res), 3); return; }
     std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
     int tr = -1;
     if (buf.empty() || S->addAudioClip(dstId.empty() ? -1 : S->trackIndex(dstId), buf, place, name, &tr).empty()) { ap->ui().notify(err, 3); return; }
     A->edited(true);
-    ap->ui().notify("The MIDI clip is audio now: " + name, 1);
+    ap->ui().notify("MIDI clip is audio now: " + name, 1);
   });
   return true;
 }
@@ -276,7 +276,7 @@ void openCpuPer(AppCore& app) {
 namespace {
 const char* kCd[][2] = {{"", "Always"},          {"1:2", "1st of every 2"}, {"2:2", "2nd of every 2"}, {"1:3", "1st of every 3"},
                         {"2:3", "2nd of every 3"}, {"3:3", "3rd of every 3"}, {"1:4", "1st of every 4"}, {"2:4", "2nd of every 4"},
-                        {"3:4", "3rd of every 4"}, {"4:4", "4th of every 4"}, {"first", "Only the first pass"}, {"!first", "Every pass but the first"}};
+                        {"3:4", "3rd of every 4"}, {"4:4", "4th of every 4"}, {"first", "Only first pass"}, {"!first", "Every pass but first"}};
 
 // the open piano roll's selected notes, edited in their raw values (one undo step)
 int editSelNotes(AppCore& app, const char* label, const std::function<Value(Value)>& f) {
@@ -285,7 +285,7 @@ int editSelNotes(AppCore& app, const char* label, const std::function<Value(Valu
   ui::PianoRoll* pr = A ? A->pianoRoll() : nullptr;
   if (!S || !pr || !pr->isOpen()) { app.ui().notify("Open a MIDI clip in the piano roll and select notes first", 2); return 0; }
   std::vector<int> ix = pr->selected();
-  if (ix.empty()) { app.ui().notify("Select notes in the piano roll first", 2); return 0; }
+  if (ix.empty()) { app.ui().notify("Select notes in piano roll first", 2); return 0; }
   std::vector<song::Song::ENote> ns = S->clipNotes(pr->clipId);
   int n = 0;
   for (int i : ix) {
@@ -349,21 +349,21 @@ void openChance(AppCore& app) {
   auto s = std::make_unique<Sheet>("Note chance, ratchet and condition", 400);
   AppCore* ap = &app;
   View* b = s->body;
-  b->add<ui::Label>("Chance (the selected notes play this often)", 1, ui::Label::Lab);
+  b->add<ui::Label>("Chance (selected notes play this often)", 1, ui::Label::Lab);
   View* r1 = b->add<View>();
   r1->row().gap(6).wrap();
   for (int v : {100, 90, 75, 50, 25, 10}) r1->add<ui::Button>(std::to_string(v) + " %", [ap, v] { setNoteChance(*ap, v / 100.0, 1, "", 1); });
-  b->add<ui::Label>("Ratchet (quick hits in the note's length)", 1, ui::Label::Lab);
+  b->add<ui::Label>("Ratchet (quick hits in note's length)", 1, ui::Label::Lab);
   View* r2 = b->add<View>();
   r2->row().gap(6).wrap();
   for (int v : {1, 2, 3, 4, 6, 8}) r2->add<ui::Button>(v == 1 ? std::string("Off") : "×" + std::to_string(v), [ap, v] { setNoteChance(*ap, 1, v, "", 2); });
-  b->add<ui::Label>("Condition (which passes of the loop)", 1, ui::Label::Lab);
+  b->add<ui::Label>("Condition (which passes of loop)", 1, ui::Label::Lab);
   View* r3 = b->add<View>();
   r3->row().gap(6).wrap();
   for (auto& c : kCd) { std::string id = c[0]; r3->add<ui::Button>(c[1], [ap, id] { setNoteChance(*ap, 1, 1, id, 4); }); }
   View* r4 = b->add<View>();
   r4->row().gap(6);
-  r4->add<ui::Button>("Re-roll the song's chance", [ap] {
+  r4->add<ui::Button>("Re-roll song's chance", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return;
     S->setSongKey("chSeed", Value::num(1 + (double)(std::hash<std::string>()(fm::edits::newId()) % 2147483000u)));
@@ -378,12 +378,12 @@ void openExpr(AppCore& app) {
   AppCore* ap = &app;
   auto st = std::make_shared<std::pair<std::string, std::string>>("", "");
   View* b = s->body;
-  b->add<ui::Label>("Slide (pitch over the note, 2 semitones)", 1, ui::Label::Lab);
+  b->add<ui::Label>("Slide (pitch over note, 2 semitones)", 1, ui::Label::Lab);
   View* r1 = b->add<View>();
   r1->row().gap(6).wrap();
   const char* sk[][2] = {{"", "No slide"}, {"up", "Up"}, {"down", "Down"}, {"scoop", "Scoop"}, {"drop", "Drop"}, {"fall", "Fall off"}, {"lift", "Lift"}};
   for (auto& k : sk) { std::string id = k[0]; r1->add<ui::Button>(k[1], [ap, st, id] { st->first = id; setNoteExpr(*ap, st->first, 2, st->second, 0.7); }); }
-  b->add<ui::Label>("Pressure (loudness over the note)", 1, ui::Label::Lab);
+  b->add<ui::Label>("Pressure (loudness over note)", 1, ui::Label::Lab);
   View* r2 = b->add<View>();
   r2->row().gap(6).wrap();
   const char* pk[][2] = {{"", "Flat"}, {"in", "Swell in"}, {"out", "Swell out"}, {"hump", "Hump"}, {"dip", "Dip"}};
@@ -432,7 +432,7 @@ bool autoRange(AppCore& app, const std::string& shape) {
   for (auto& p : P) if (p.b < a - 1e-9 || p.b > b + 1e-9) out.push_back(p);
   for (auto& r : rangeShape(shape, a, b, from, to)) { song::Pt q; q.b = r.b; q.v = std::clamp(r.v, 0.0, 1.0); out.push_back(q); }
   std::sort(out.begin(), out.end(), [](const song::Pt& x, const song::Pt& y) { return x.b < y.b; });
-  if (!S->setPoints(t, key, "", out, false, "Automation over the range")) return false;
+  if (!S->setPoints(t, key, "", out, false, "Automation over range")) return false;
   A->autoChanged();
   return true;
 }
@@ -533,7 +533,7 @@ class LaunchWatch : public ui::View {
     }
     fR->segs.clear();
     if (made) {
-      S->squashSince(before, "Record the launcher to the arrangement");
+      S->squashSince(before, "Record launcher to arrangement");
       fApp.arrangement()->edited(true);
       fApp.ui().notify("What the launcher played is in the arrangement now", 1);
     }
@@ -558,10 +558,10 @@ void installClips(AppCore& app, Reg& C) {
     if (s.empty()) ap->ui().notify("Select a clip first.", 2);
     return s;
   };
-  C("groove.extract", "Extract groove from the selected clip", "Edit", "groove swing feel template pool shuffle", [ap, picked] { if (const auto s = picked(); !s.empty()) extractGroove(*ap, s[0]); });
+  C("groove.extract", "Extract groove from selected clip", "Edit", "groove swing feel template pool shuffle", [ap, picked] { if (const auto s = picked(); !s.empty()) extractGroove(*ap, s[0]); });
   C("groove.window", "Groove window", "Edit", "groove pool swing feel apply shuffle", [ap] { openGroove(*ap); });
-  C("groove.onOff", "Groove on or off (selected clips)", "Edit", "groove bypass before after compare", [ap, picked] { if (const auto s = picked(); !s.empty() && !grooveOnOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
-  C("groove.remove", "Take the groove off the selected clips", "Edit", "groove remove undo straight", [ap, picked] { if (const auto s = picked(); !s.empty() && !takeGrooveOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
+  C("groove.onOff", "Groove on or off (selected clips)", "Edit", "groove bypass before after compare", [ap, picked] { if (const auto s = picked(); !s.empty() && !grooveOnOff(*ap, s)) ap->ui().notify("Selected clip has no groove", 0); });
+  C("groove.remove", "Take groove off selected clips", "Edit", "groove remove undo straight", [ap, picked] { if (const auto s = picked(); !s.empty() && !takeGrooveOff(*ap, s)) ap->ui().notify("Selected clip has no groove", 0); });
 
   // linked clips
   C("clip.linkedDup", "Duplicate as linked copy", "Edit", "linked duplicate alias ghost copy", [ap] {
@@ -579,7 +579,7 @@ void installClips(AppCore& app, Reg& C) {
     a->select(nids, false);
     ap->ui().notify(nids.size() == 1 ? "Linked copy: editing the notes, gain, warp or envelopes of one changes all " + std::to_string(linkedClips(*S, nids[0]).size()) + "." : std::to_string(nids.size()) + " linked copies", 0);
   });
-  C("clip.unique", "Make unique (break the link)", "Edit", "unlink unique linked", [ap] {
+  C("clip.unique", "Make unique (break link)", "Edit", "unlink unique linked", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
     int n = S->unlinkClips(ap->arrangement()->selected());
@@ -595,9 +595,9 @@ void installClips(AppCore& app, Reg& C) {
     int t, k;
     return S && !sel.empty() && S->findClip(sel[0], t, k) && f(S->tracks[(size_t)t].clips[(size_t)k]);
   };
-  C("clip.tie", "Tie the selected clips together (again: untie)", "Edit", "tie untie group clips together link bind", [ap] { ap->arrangement()->tieSelection(); },
+  C("clip.tie", "Tie selected clips together (again: untie)", "Edit", "tie untie group clips together link bind", [ap] { ap->arrangement()->tieSelection(); },
     [one] { return one([](const song::Clip& c) { return c.tied; }); });
-  C("clip.lock", "Lock the selected clips (again: unlock)", "Edit", "lock unlock clip protect freeze position", [ap] { ap->arrangement()->lockSelection(); },
+  C("clip.lock", "Lock selected clips (again: unlock)", "Edit", "lock unlock clip protect freeze position", [ap] { ap->arrangement()->lockSelection(); },
     [one] { return one([](const song::Clip& c) { return c.held; }); });
   C("clip.rotateLater", "Rotate what is in the clip later by a step", "Edit", "rotate shift content wrap around loop notes audio right", [ap] { ap->arrangement()->rotateSelection(1); });
   C("clip.rotateEarlier", "Rotate what is in the clip earlier by a step", "Edit", "rotate shift content wrap around loop notes audio left", [ap] { ap->arrangement()->rotateSelection(-1); });
@@ -638,8 +638,8 @@ void installClips(AppCore& app, Reg& C) {
   });
   C("auto.piece", "Repeat, stretch, cut or copy the automation piece of the range", "Edit", "automation piece repeat stretch copy", [ap] {
     std::vector<ui::MenuItem> items;
-    const char* sh[][2] = {{"repeat", "Repeat after the range"}, {"stretch", "Stretch to twice as long"}, {"cut", "Cut (flat over the range)"},
-                           {"copy", "Copy"}, {"paste", "Paste at the playhead"}};
+    const char* sh[][2] = {{"repeat", "Repeat after range"}, {"stretch", "Stretch to twice as long"}, {"cut", "Cut (flat over range)"},
+                           {"copy", "Copy"}, {"paste", "Paste at playhead"}};
     for (auto& s : sh) { ui::MenuItem m; m.label = s[1]; std::string k = s[0]; m.run = [ap, k] { autoPiece(*ap, k); }; items.push_back(m); }
     ui::openMenu(ap->ui(), items, {240, 80});
   });
@@ -651,7 +651,7 @@ void installClips(AppCore& app, Reg& C) {
   C("auto.box", "Put a box around the selected automation dots", "Edit", "automation box dots scale tilt stretch range", [ap] {
     if (ui::ArrangeScreen* a = ap->arrangement()) a->timeline()->hand().boxSelected();
   });
-  C("auto.random", "Random range of the selected automation dots", "Edit", "automation random range dot chance variation every pass", [ap] {
+  C("auto.random", "Random range of selected automation dots", "Edit", "automation random range dot chance variation every pass", [ap] {
     if (ui::ArrangeScreen* a = ap->arrangement()) ui::openMenu(ap->ui(), a->timeline()->hand().randomItems(), {240, 80});
   });
 

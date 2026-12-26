@@ -306,7 +306,7 @@ std::string shortWord(const std::string& w) {
   auto it = m.find(w);
   return it == m.end() ? w : it->second;
 }
-const char* kHelp = "How the Grid works";
+const char* kHelp = "How Grid works";
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------- GridView
@@ -327,7 +327,7 @@ GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(hos
   put(this->add<IconWord>(kIn, "", "Zoom in", [this] { zoomStep(1); }), -1, -1, 32, 30);
   put(this->add<IconWord>(kOut, "", "Zoom out", [this] { zoomStep(-1); }), -1, -1, 32, 8);
   auto* q = this->add<ui::Button>("?");
-  q->tip = "How the Grid works";
+  q->tip = "How Grid works";
   q->onClick = [this, q] { help({q->winRect().left(), q->winRect().top()}); };
   put(q, 8, -1, -1, 8);
 }

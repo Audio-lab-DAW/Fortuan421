@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
     ArrCorner* corner = A->corner();
     check(corner->button(0).left() == 0 && A->archiveButton()->winRect().left() - corner->winRect().left() < 100, "no Controls button over the tracks: the small buttons start at the left");
     const ArrangeScreen::TrackMenu m = A->trackMenuFill(ti, 0, false, {300, 300});
-    const std::string l = "Customise track controls…";
+    const std::string l = "Track controls…";
     check(m.end.size() > 2 && m.end[0].label == l && m.end[1].label == "-" && std::none_of(m.top.begin(), m.top.end(), [&](const auto& i) { return i.label == l; }), "the track menu has " + l + " low down, over Archive and Delete");
     if (!m.end.empty() && m.end[0].run) { auto f = m.end[0].run; f(); }
     settle();
@@ -378,7 +378,7 @@ int main(int argc, char** argv) {
     if (s1.second) click(mid(s1.second->winRect()));
     check(A->hdrWindow() != nullptr, "with the window open already it stays open");
     if (View* v = A->hdrWindow()) { app->ui().focus(v); key(Key::Escape); }
-    s1 = settings("Put the track controls back", "Reset");
+    s1 = settings("Put track controls back", "Reset");
     if (s1.second) click(mid(s1.second->winRect()));
     check(A->hdr.norm.classic() && !A->hdr.hasCompact && !A->hdrGrid(other) && A->hdrGrid(ti), "Reset: the layout they came with; a track's own moves stay");
     app->ui().closeLayer(s1.first);

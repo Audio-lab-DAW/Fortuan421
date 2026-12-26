@@ -37,7 +37,7 @@ double round5(double v) { return std::round(v * 1e5) / 1e5; }
 }  // namespace
 
 const std::vector<const char*>& singChords() {
-  static const std::vector<const char*> n = {"Auto (in the key)", "Major", "Minor", "Seventh", "Minor seventh", "Major seventh", "Sus2", "Sus4", "Power", "Diminished"};
+  static const std::vector<const char*> n = {"Auto (in key)", "Major", "Minor", "Seventh", "Minor seventh", "Major seventh", "Sus2", "Sus4", "Power", "Diminished"};
   return n;
 }
 static const std::vector<int>& chordSteps(int i) {

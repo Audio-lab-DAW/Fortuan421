@@ -87,7 +87,7 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
   int t = -1;
   const size_t steps = S->history().undoSteps().size();
   const std::string id = S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t);
-  if (id.empty()) { if (why) *why = "The clip could not be added"; return false; }
+  if (id.empty()) { if (why) *why = "Clip could not be added"; return false; }
   if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
@@ -260,7 +260,7 @@ SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
     }, "samples library import");
   C("smp.rescan", "Look for new samples", "File", [s] { s->lib.rescan(); }, "samples rescan folders");
   C("mix.whereClipped", "Where it clipped…", "View", [s] { s->openClips(); }, "clipping overs clip log red over 0 dB");
-  C("mix.clearClips", "Clear the clip log", "Edit", [s] { s->clipLog.clear(); }, "clipping overs where it clipped");
+  C("mix.clearClips", "Clear clip log", "Edit", [s] { s->clipLog.clear(); }, "clipping overs where it clipped");
   return s;
 }
 
