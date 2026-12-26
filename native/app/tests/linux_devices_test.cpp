@@ -79,7 +79,8 @@ void midi() {
     int right = 0;
     for (auto& p : pushes()) if (fn::ctl::isPush1(p.name) && p.name.rfind("MIDIOUT", 0) != 0) { ++right; (p.input ? inId : outId) = p.id; }
     check(pushes().size() == 4 && right == 2, "Push: two ports, the right one is taken" + when);
-    check(m->open(inId) && m->open(outId), "Push: opens" + when);
+    check(m->open(inId), "Push: its input opens" + when);
+    check(m->open(outId), "Push: its output opens" + when);
     snd_seq_event_t e;
     snd_seq_ev_clear(&e);
     snd_seq_ev_set_noteon(&e, 0, 36, 100);
@@ -113,35 +114,74 @@ void tone(void*, float** out, int ch, int n) {
     for (int c = 0; c < ch; ++c) out[c][i] = 0.5f * (float)std::sin(phase);
   }
 }
-// how loud each output of the card is, heard at the other end of the loop
-std::vector<double> heard(int ch) {
-  snd_pcm_t* p = nullptr;
-  std::vector<double> sum((size_t)ch);
-  if (snd_pcm_open(&p, "plughw:Loopback,1", SND_PCM_STREAM_CAPTURE, 0) < 0) return sum;
-  if (snd_pcm_set_params(p, SND_PCM_FORMAT_S32_LE, SND_PCM_ACCESS_RW_INTERLEAVED, (unsigned)ch, 48000, 0, 200000) >= 0) {
-    std::vector<int32_t> b(4800 * (size_t)ch);
-    for (int k = 0; k < 6; ++k) {
-      const snd_pcm_sframes_t n = snd_pcm_readi(p, b.data(), 4800);
-      if (n < 0) { snd_pcm_recover(p, (int)n, 1); continue; }
-      if (k < 2) continue;  // the start
-      for (size_t i = 0; i < (size_t)(n * ch); ++i) { const double v = b[i] / 2147483648.0; sum[i % (size_t)ch] += v * v; }
-    }
+// The other end of the loop. The loop takes the shape of whoever opens it first: four channels, as a small USB card has them
+struct Ear {
+  snd_pcm_t* h = nullptr;
+  bool open() {
+    int e = -ENOENT;
+    until([&] { return (e = snd_pcm_open(&h, "hw:Loopback,1,0", SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK)) >= 0; });
+    if (e >= 0) snd_pcm_nonblock(h, 0);
+    if (e >= 0) e = snd_pcm_set_params(h, SND_PCM_FORMAT_S32_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 4, 48000, 0, 200000);
+    if (e < 0) std::printf("     the other end: %s\n", snd_strerror(e));
+    return e >= 0;
   }
-  snd_pcm_close(p);
-  return sum;
-}
+  void close() { if (h) snd_pcm_close(h); h = nullptr; }
+  std::vector<double> loud() {  // each output, over 0.3 seconds
+    std::vector<double> sum(4);
+    std::vector<int32_t> b(2400 * 4);
+    snd_pcm_drop(h);
+    snd_pcm_prepare(h);
+    snd_pcm_start(h);
+    for (int k = 0; k < 9; ++k) {
+      const snd_pcm_sframes_t n = snd_pcm_readi(h, b.data(), 2400);
+      if (n < 0) { std::printf("     the other end: %s\n", snd_strerror((int)n)); snd_pcm_recover(h, (int)n, 1); continue; }
+      if (k < 3) continue;  // the start
+      for (size_t i = 0; i < (size_t)n * 4; ++i) { const double v = b[i] / 2147483648.0; sum[i % 4] += v * v; }
+    }
+    return sum;
+  }
+};
 uint32_t card() {
   for (const al::DeviceInfo& i : al::listDevices())
-    if (i.uid.find("Loopback") != std::string::npos && i.outChannels >= 4) return i.id;
+    if (i.uid == "hw:CARD=Loopback,DEV=0") return i.id;
   return 0;
 }
 void bind(const char* what) { std::ofstream(std::string("/sys/bus/platform/drivers/snd_aloop/") + what) << "snd_aloop.0" << std::flush; }
 
-void sound() {
-  uint32_t d = card();
-  check(d != 0, "card: found, with four outputs or more");
+// "System sound" where no sound server runs: it is the card, so it goes and comes with it
+void systemSound() {
+  const uint32_t d = al::deviceByUid("default");
+  check(d != 0, "system sound: there");
   if (!d) return;
-  const int ch = al::deviceInfo(d).outChannels;
+  al::outPair() = 0;
+  al::Watcher watcher;
+  watcher.start([](void*, const char*, uint32_t) {}, nullptr);
+  watcher.watchDevice(d);
+  for (int round = 0; round < 2; ++round) {
+    al::OutputStream s;
+    std::string err;
+    const bool on = s.start(d, tone, nullptr, err);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    check(on && s.callbacks > 4, std::string("system sound: plays") + (round ? " (plugged in again) " : " ") + err);
+    if (round) { s.stop(); break; }
+    bind("unbind");
+    check(until([&] { return !al::deviceThere(d); }), "system sound: gone with the card");
+    s.stop();
+    bind("bind");
+    check(until([&] { return al::deviceThere(d); }, 5), "system sound: back with the card");
+  }
+  watcher.stop();
+}
+
+void sound() {
+  Ear ear;
+  if (!ear.open()) { check(false, "card: the loop is there"); return; }
+  uint32_t d = card();
+  check(d && al::deviceInfo(d).outChannels == 4, "card: found, with its four outputs");
+  if (!d) return;
+  al::Watcher watcher;  // the app has it running, too
+  watcher.start([](void*, const char*, uint32_t) {}, nullptr);
+  watcher.watchDevice(d);
   const std::string uid = al::deviceInfo(d).uid;
   for (int round = 0; round < 2; ++round) {
     const std::string when = round ? " (plugged in again)" : "";
@@ -151,25 +191,28 @@ void sound() {
       std::string err;
       const bool on = s->start(d, tone, nullptr, err);
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
-      const auto h = heard(ch);
+      const auto h = ear.loud();
       std::string text;
       double others = 0;
       for (size_t c = 0; c < h.size(); ++c) if ((int)c / 2 != pair) others = std::max(others, h[c]);
       for (double v : h) text += " " + std::to_string((int)v);
-      check(on && h[(size_t)pair * 2] > 100 && h[(size_t)pair * 2 + 1] > 100 && others < 1e-6, "card: plays on outputs " + std::string(pair ? "3 + 4" : "1 + 2") + when + ":" + text + " " + err);
+      check(on && h[(size_t)pair * 2] > 100 && h[(size_t)pair * 2 + 1] > 100 && others < 1e-6, "card: plays on outputs " + std::string(pair ? "3 + 4" : "1 + 2") + when + ":" + text + " " + err + " (" + s->formatText + ", " + std::to_string(s->callbacks.load()) + " blocks, " + std::to_string(s->overloads.load()) + " dropouts)");
       if (round == 0 && pair == 1) {  // the cable comes out while it plays
+        ear.close();
         bind("unbind");
         check(until([&] { return !al::deviceThere(d); }), "card: gone when the cable is out");
         s->stop();
         s.reset();
         bind("bind");
-        check(until([&] { d = card(); return d && al::deviceThere(d); }), "card: there again");
-        check(d && al::deviceInfo(d).uid == uid, "card: the same one for the app");
+        ear.open();
+        check(until([&] { d = al::deviceByUid(uid); return d != 0; }), "card: there again, the same one for the app");
         continue;
       }
       s->stop();
     }
   }
+  watcher.stop();
+  ear.close();
 }
 }  // namespace
 
@@ -177,8 +220,12 @@ void fn::platform::onMain(std::function<void()> f) { std::lock_guard g(callsM); 
 
 int main() {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
+  const char* conf = "/tmp/fortuan-asound.conf";
+  std::ofstream(conf) << "</usr/share/alsa/alsa.conf>\npcm.!default { type plug slave.pcm \"hw:Loopback,0\" }\n";
+  setenv("ALSA_CONFIG_PATH", conf, 1);
   midi();
   sound();
+  systemSound();
   std::printf("%d failed\n", bad);
   return bad != 0;
 }

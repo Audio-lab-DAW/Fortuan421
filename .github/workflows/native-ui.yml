@@ -510,10 +510,9 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Sound cards and controllers that come and go (the kernel's stand-ins for a card with several outputs and for a Push)
         run: |
-          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" libasound2-plugins > /dev/null
-          sudo modprobe snd-seq && sudo modprobe snd-aloop && cat /proc/asound/cards
-          sudo timeout 120 dist/fortuan_linux_devices_test | tee devices.txt
+          bad=0; tools/native-app/linux/devices-check.sh dist/fortuan_linux_devices_test devices.txt || bad=1
           { echo "### Linux sound cards and controllers"; echo; echo '```'; cat devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $bad
       - name: Flatpak
         if: ${{ !cancelled() }}
         run: tools/native-app/linux/flatpak.sh dist/tree dist/Fortuan-Native-linux-x64.flatpak
@@ -531,6 +530,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           D="$PWD/dist"; mkdir -p out ~/fnout; bad=""
+          chmod +x "$D/Fortuan-Native-linux-x64.AppImage"   # a download is never allowed to start by itself
           try() { local n=$1; shift; mkdir -p ~/fnout/$n; xvfb-run -a -s "-screen 0 1600x1000x24" timeout 120 "$@" --selftest-window ~/fnout/$n || true
                   echo "$n: $(cat ~/fnout/$n/window.json 2>/dev/null || echo 'did not start')" | tee -a out/packages.txt
                   grep -q '"fps"' ~/fnout/$n/window.json 2>/dev/null || bad="$bad $n"; }

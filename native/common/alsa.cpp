@@ -63,6 +63,7 @@ struct Dev {   // what is known of one device
 std::mutex gLock;
 std::vector<Dev> gDevs;   // index + 1 = the engine's number; never taken away, so a number stays what it was
 bool gScanned = false;
+std::atomic<int> gAgain{0};       // the system's sound broke off (its server starts again): looks that are left, one a second
 std::atomic<uint32_t> gGone{0};   // counts what went away (workgroupCancelled looks at it without a system call)
 
 void sayNothing(const char*, int, const char*, int, const char*, ...) {}
@@ -352,8 +353,10 @@ void post(const char* what, uint32_t dev) {
 }
 void watchLoop() {
     const int ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    auto follow = [&] { return ino >= 0 && inotify_add_watch(ino, "/dev/snd", IN_CREATE | IN_DELETE | IN_ATTRIB) >= 0; };
-    if (!follow() && ino >= 0) inotify_add_watch(ino, "/dev", IN_CREATE);   // no card yet: the folder comes with the first one
+    auto follow = [&] {
+        if (ino >= 0 && inotify_add_watch(ino, "/dev/snd", IN_CREATE | IN_DELETE | IN_ATTRIB) < 0) inotify_add_watch(ino, "/dev", IN_CREATE);   // no card now: the folder comes with the first one
+    };
+    follow();
     std::unique_ptr<Mix> mix; uint32_t mixDev = 0; double vol = -1; bool mute = false; bool changed = false;
     for (;;) {
         uint32_t wd;
@@ -364,11 +367,13 @@ void watchLoop() {
         }
         std::vector<pollfd> f = {{gEv.wake, POLLIN, 0}, {ino, POLLIN, 0}};
         if (mix) { const int n = snd_mixer_poll_descriptors_count(mix->m); if (n > 0) { f.resize(2 + (size_t)n); snd_mixer_poll_descriptors(mix->m, f.data() + 2, (unsigned)n); } }
-        const int r = poll(f.data(), f.size(), changed ? 400 : -1);   // a card brings several files: look once they are all there
-        if (r == 0 && changed) {
+        const bool again = gAgain.load() > 0;
+        const int r = poll(f.data(), f.size(), changed ? 400 : again ? 1000 : -1);   // a card brings several files: look once they are all there
+        if (r == 0 && (changed || again)) {
             changed = false; follow();
+            if (again) gAgain--;
             const uint32_t gone = gGone.load();
-            { std::lock_guard<std::mutex> g(gLock); scan(true); }
+            { std::lock_guard<std::mutex> g(gLock); scan(true); if (gDevs.front().there) gAgain = 0; }
             if (gone != gGone.load() && wd && !deviceThere(wd)) post("alive", wd);
             mixDev = 0; mix.reset(); post("devices", 0);
         }
@@ -558,7 +563,7 @@ bool openPcm(uint32_t dev, bool capture, Pcm& p, std::string& err) {
 }
 bool gone(int e) { return e == -ENODEV || e == -EBADFD || e == -ENOTTY || e == -EIO; }
 void lost(uint32_t dev) {   // unplugged: this thread ends, as the Mac's does; the watcher's thread looks what is left
-    { std::lock_guard<std::mutex> g(gLock); if (Dev* d = find(dev); d && !d->shared()) { d->there = d->known = false; gGone++; } }
+    { std::lock_guard<std::mutex> g(gLock); if (Dev* d = find(dev)) { d->there = d->known = false; gGone++; if (d->shared()) gAgain = 10; } }
     post("alive", dev); post("devices", 0);
 }
 // starts the thread and waits until its device runs; the body calls ready("") or ready(what is wrong)

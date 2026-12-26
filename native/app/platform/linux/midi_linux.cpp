@@ -168,14 +168,15 @@ class AlsaMidi : public MidiSystem {
   struct Msg { At from; std::vector<uint8_t> b; int64_t at = 0; };
 
   bool own(int client) const { return client == snd_seq_client_id(fIn.h) || client == snd_seq_client_id(fOut.h) || client == snd_seq_client_id(fList.h); }
-  // the input connection is the thread's: the list's one links and unlinks its port
+  // asked by the input connection itself: the system lets nobody else link a port that is not shown to other programs
+  // (one call to the system, so it may happen while the thread waits for messages)
   int link(int client, int port, bool on) {
     snd_seq_port_subscribe_t* s;
     snd_seq_port_subscribe_malloc(&s);
     const snd_seq_addr_t from{(unsigned char)client, (unsigned char)port}, to{(unsigned char)snd_seq_client_id(fIn.h), (unsigned char)fIn.port};
     snd_seq_port_subscribe_set_sender(s, &from);
     snd_seq_port_subscribe_set_dest(s, &to);
-    const int e = on ? snd_seq_subscribe_port(fList.h, s) : snd_seq_unsubscribe_port(fList.h, s);
+    const int e = on ? snd_seq_subscribe_port(fIn.h, s) : snd_seq_unsubscribe_port(fIn.h, s);
     snd_seq_port_subscribe_free(s);
     return e;
   }
