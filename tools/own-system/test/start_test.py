@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,forgotten,install]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
@@ -9,7 +9,7 @@ Without /dev/kvm the machine is slow, so times are not judged there."""
 import argparse, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 ap = argparse.ArgumentParser()
-ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,forgotten,install')
+ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install')
 ap.add_argument('--drivers', action='store_true', help="the MacBook's drivers are in the image")
 ap.add_argument('--deb', action='store_true', help="Fortuan itself is in the image, not the stand-in")
 a = ap.parse_args()
@@ -170,6 +170,15 @@ if 'repair' in do:
         r = m.wait('the start', lambda r: r.get('up', 0) > 0 and r['session'] != 'activating', 60); seen['repair'] = r
         time.sleep(5 * slow); m.picture('3-repair')
         check(r.get('session') == 'inactive' and r.get('xorg') is False, 'Repair starts a terminal and not the program', r.get('session'))
+    finally:
+        m.end()
+if 'simple' in do:
+    m = Machine('simple', 'fortuan-simple')   # the entry for a screen that stays dark: no graphics driver, the picture the firmware set up
+    try:
+        ok = lambda r: r.get('session') == 'active' and r.get('xorg') and ((a.deb and r.get('program_up', -1) >= 8 * slow) or (r.get('standin') or {}).get('frames', 0) > 20)
+        r = m.wait('the program with the simple picture', ok, 90); seen['simple'] = r
+        check(bool(r) and ok(r), '"Simple picture" in the start menu brings the program up without a graphics driver', r.get('graphics'))
+        time.sleep(3 * slow); m.picture('6-simple-picture')
     finally:
         m.end()
 if 'forgotten' in do and not a.deb:

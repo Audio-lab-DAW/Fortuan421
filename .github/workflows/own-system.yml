@@ -80,7 +80,7 @@ jobs:
         id: pack   # also when a check failed: the summary says which, and the image is still what is tried on the MacBook
         if: ${{ !cancelled() && matrix.program == 'Fortuan' && steps.build.outcome == 'success' }}
         run: |
-          sudo mv out/fortuan-system.img Fortuan-OS-MacBook.img; sudo chown "$USER" Fortuan-OS-MacBook.img
+          sudo mv out/fortuan-system.img Fortuan-OS-MacBook.img; sudo chown "$(id -u):$(id -g)" Fortuan-OS-MacBook.img
           xz -T0 -2 Fortuan-OS-MacBook.img
           sha256sum Fortuan-OS-MacBook.img.xz | tee Fortuan-OS-MacBook.img.xz.sha256; ls -la Fortuan-OS-MacBook.img.xz
           cat app.txt

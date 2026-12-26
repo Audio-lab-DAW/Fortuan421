@@ -87,6 +87,8 @@ entry() {  # <file> <name> <more>
   printf 'title %s\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 efi_pstore.pstore_disable=1 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
 }
 entry fortuan-a "Fortuan" "quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0"
+entry fortuan-text "Fortuan, showing what happens while it starts" "loglevel=6 systemd.show_status=1 vt.global_cursor_default=0"
+entry fortuan-simple "Fortuan, simple picture (if the screen stays dark)" "nomodeset loglevel=6 systemd.show_status=1 vt.global_cursor_default=0"
 entry fortuan-repair "Repair (a terminal)" "systemd.mask=fortuan-session.service systemd.wants=fortuan-repair.service"
 
 echo "== the image"
@@ -95,7 +97,7 @@ efi=384; part=$(( $(du -sm "$D" | cut -f1) * 11 / 10 + 512 ))
 truncate -s $(( efi + part + 2 ))M "$IMG"
 sgdisk -n "1:1M:+${efi}M" -t 1:ef00 -c 1:FORTUAN-START -n 2:0:0 -t 2:8300 -c 2:Fortuan -u "2:$ID" "$IMG" > /dev/null
 truncate -s ${efi}M "$W/efi.img"; mkfs.vfat -F32 -n FORTUAN "$W/efi.img" > /dev/null
-mcopy -s -i "$W/efi.img" "$E"/* ::
+mcopy -s -i "$W/efi.img" "$E"/* ::; mcopy -i "$W/efi.img" "$E/.VolumeIcon.icns" ::   # the star leaves out names with a dot in front
 dd if="$W/efi.img" of="$IMG" bs=1M seek=1 conv=notrunc,sparse status=none
 read -r from size < <(sgdisk -i 2 "$IMG" | awk '/First sector/{f=$3} /Partition size/{s=$3} END{print f, s}')
 mkfs.ext4 -q -L Fortuan -m 0 -d "$D" -E "offset=$((from * 512)),root_owner=0:0" "$IMG" "$((size / 2))k"

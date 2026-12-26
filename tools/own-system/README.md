@@ -44,7 +44,7 @@ To take Fortuan away again: in macOS's Disk Utility remove its two parts with th
 | Part | What |
 |---|---|
 | Base | Ubuntu 26.04 packages as they were at one fixed moment (`versions.env`), Ubuntu's own real-time kernel |
-| Start | systemd-boot, the cartouche on a dark ground, then X with one window. Hold the space bar while starting: "Repair", a terminal |
+| Start | systemd-boot, the cartouche on a dark ground, then X with one window. Hold the space bar while starting for the start menu: Fortuan with the text of what happens while it starts, Fortuan with a simple picture (no graphics driver, for a screen that stays dark), and "Repair", a terminal |
 | Disk | a start part (FAT) and one more part: `system/a.squashfs` (locked, never changed while running; `b` is the place for the next version) and `data/` (songs, settings, Wi-Fi, logs). Everything else a program writes is gone after switching off |
 | Sound | the USB card is the default while it is plugged in, otherwise the computer's own; again whenever a card comes or goes (`sound`). USB and sound interrupts at real-time priority 80, Fortuan's sound thread at 60 |
 | No sleep | every way to sleep is masked, `nohibernate`, lid and power key do nothing by themselves |
