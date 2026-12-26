@@ -105,7 +105,7 @@ struct App {
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserWide(true);  // the drawer; the panel beside the song has its test in browser_test
+    app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);  // the panel beside the song has its test in browser_test
     settle(0.4);
   }
   void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("classic"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow

@@ -74,7 +74,7 @@ struct App {
     app->frame().session.addRecent(file);
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserWide(true);  // the wide drawer, where the views are; beside the song: browser_test
+    app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);  // the panel beside the song: panel(), browser_test
     settle(0.4);
   }
   void frame() {
@@ -84,6 +84,16 @@ struct App {
     app->frameDone({2.0, -1, 1000 / 60.0});
   }
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  // the Browser's window is moved under the tracks by its title, so that sounds can be let go on them
+  void windowDown() {
+    const SkRect w = B()->winRect();
+    const SkPoint p{w.left() + 24, w.top() + 14};
+    app->pointer({PointerEvent::Move, p.x(), p.y()});
+    app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    for (int i = 1; i <= 4; ++i) app->pointer({PointerEvent::Move, p.x(), p.y() + 85 * i});
+    app->pointer({PointerEvent::Up, p.x(), p.y() + 340, 0, 1, 0});
+    settle();
+  }
   // what the reader in the background found is in the page
   void read() { for (int i = 0; i < 4; ++i) { app->placesScanner()->finish(); settle(0.1); } }
   void png(const std::string& n) {
@@ -235,6 +245,8 @@ void whole(const std::string& out) {
   if (!P) return;
   a.app->devicesDock()->openBrowser(true);
   a.settle();
+  a.windowDown();
+  check(a.B()->winRect().top() > a.spot(4, 0, 0).y(), "the window stands under the tracks");
   check(a.press("Files") && a.B()->tab() == dev::BrowserDrawer::Files && !P->hidden(), "the Browser has a Files tab");
   a.read();
   check(P->place() == "recent" && a.row("here", FilesPage::Song) >= 0, "it opens on the recent songs: " + std::to_string(P->rows().size()) + " row(s)");
@@ -538,6 +550,46 @@ void views(App& a) {
   a.read();
 }
 
+// Files in the panel beside the song: every view in 312 points
+void panel(App& a) {
+  using dev::BrowseView;
+  a.app->devicesDock()->setBrowserAt(dev::BrowserAt::Left);
+  a.settle();
+  auto* P = a.page();
+  auto* B = a.B();
+  a.press("Files");
+  auto show = [&](const char* folder) { P->showPlace((fs::path(a.out) / "disk" / folder).string()); a.read(); a.settle(); };
+  auto fits = [&](ui::View* v) { const SkRect p = B->winRect(), r = v->winRect(); return !v->hidden() && r.left() >= p.left() - 1 && r.right() <= p.right() + 1 && r.height() > 100; };
+  B->setView(BrowseView::List);
+  show("Drums");
+  check(B->slim() && P->head()->columns().slots(P->head()->bounds().width()).size() < 4 && a.row("kick") >= 0, "panel, List: fewer columns");
+  a.png("30-panel-list.png");
+  B->setView(BrowseView::Columns);
+  show("");
+  auto* C = P->columns();
+  check(fits(C) && C->openPath({"Songs"}), "panel, Columns: into a folder");
+  a.read();
+  a.settle();
+  a.png("31-panel-columns.png");
+  C->goBack();
+  a.settle();
+  check(fits(C) && C->levels() >= 1, "and back");
+  B->setView(BrowseView::Pictures);
+  show("Drums");
+  check(fits(P->cards()) && P->cards()->sections().size() == 2, "panel, Pictures: folders and sounds");
+  a.png("32-panel-pictures.png");
+  B->setView(BrowseView::Gallery);
+  show("Songs");
+  a.read();
+  a.settle();
+  check(P->pane()->shown().has && !P->pane()->hidden() && P->pane()->winRect().right() <= B->winRect().right() + 1, "panel, Gallery: the first one large");
+  a.png("33-panel-gallery.png");
+  B->setView(BrowseView::Overview);
+  a.app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);
+  a.settle();
+  show("Drums");  // where the next start finds it
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "places-out";
@@ -553,6 +605,7 @@ int main(int argc, char** argv) {
     v.app->devicesDock()->openBrowser(true);
     v.settle();
     views(v);
+    panel(v);
   }
   {  // the next start: the place and the pin are there again
     App b(out, out + "/here.421");

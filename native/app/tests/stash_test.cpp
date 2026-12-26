@@ -67,7 +67,7 @@ struct App {
     check(app->newSong(""), "a new song");
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserWide(true);  // the wide drawer, where the views are; beside the song: browser_test
+    app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);  // the panel beside the song: browser_test
     settle(0.4);
   }
   void frame() {

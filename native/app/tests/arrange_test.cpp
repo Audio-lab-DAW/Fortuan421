@@ -458,12 +458,13 @@ int main(int argc, char** argv) {
       app.key({true, false, Key::Escape, 0});
       settle(0.3);
       D->setFolded(true);
-      D->setBrowserWide(true);  // the drawer over the devices (the panel beside the song: browser_test)
       D->openBrowser(false);
       settle(0.3);
-      check(D->shows() && D->browserOpen(), "devices: opening the browser unfolds the panel");
+      check(D->folded() && D->browserOpen(), "devices: opening the browser leaves them folded");
+      D->setFolded(false);
       press(B, {20, 10}, 0);
-      check(D->folded() && !D->browserOpen(), "devices: folding closes the browser too");
+      check(D->folded() && D->browserOpen(), "devices: folding them leaves the browser open");
+      D->closeBrowser();
       A->onEditTrack(A->selTrack);
       settle(0.3);
       check(D->shows() && !D->browserOpen(), "devices: a track's e button unfolds the panel");
@@ -1014,27 +1015,25 @@ int main(int argc, char** argv) {
       A->onCommand = cmd0;
       const size_t n0 = S->tracks.size();
       const uint64_t v0 = S->version;
-      D->setBrowserWide(true);
+      D->setBrowserAt(dev::BrowserAt::Window);
       app.showDevices(false);
       A->onCommand("track.newInstrument");
       settle(0.2);
-      check(D->choosing() && D->browserOpen() && !D->hidden() && S->tracks.size() == n0, "+ Instrument: the browser asks, no track yet");
+      check(D->choosing() && D->browserOpen() && D->hidden() && S->tracks.size() == n0, "+ Instrument: the browser asks, no track yet");
       shot("arrange-choose-instrument");
       app.key({true, false, Key::Escape, 0});
       settle(0.2);
       check(!D->choosing() && !D->browserOpen() && D->hidden() && S->tracks.size() == n0 && S->version == v0,
-            "+ Instrument: Escape adds nothing and hides the devices again");
+            "+ Instrument: Escape adds nothing, the devices stay away");
       app.showDevices(true);
-      // the overview shows every device without scrolling and leaves the ruler free; Cards = bigger pictures, taller
+      // the window shows its pictures beside the devices and the Map; nothing steps aside for them
       D->openBrowser(false);
       settle(0.2);
       auto all = D->browser()->visibleCards();
-      bool seen = all.size() >= 60;
-      for (auto* k : all) seen &= k->winRect().bottom() <= D->browser()->winRect().bottom() - 20;
       const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
-      check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
+      check(all.size() >= 60 && D->chain()->parent()->winRect().height() > 100, "browser: " + std::to_string(all.size()) + " effects in its window, the devices stay");
       shot("browser-effects");
-      {  // a longer list: about a hundred effects still fit, with rows as high as today's, once the Map steps aside
+      {  // a longer list: about a hundred effects still fit, with rows as high as today's, with the Map's place
         std::vector<int> sizes;
         for (auto& g : dev::Catalog::get().groups(false)) if (!g.items.empty() && !g.items[0]->plug()) sizes.push_back((int)g.items.size());
         int n = 0;
@@ -1047,25 +1046,17 @@ int main(int argc, char** argv) {
         const float need = *std::max_element(col.begin(), col.end());
         check(n >= 100 && need <= p.height + 0.5f && p.height <= room + (p.more ? mapH : 0) + 0.5f && p.row >= 26,
               "browser: " + std::to_string(n) + " effects would fit: " + std::to_string(p.cols) + " columns, rows " + std::to_string((int)p.row) + (p.more ? ", without the Map" : ""));
-        const bool aside = D->mapIsAside();
-        D->browser()->onMapRoom(true);
-        settle(0.2);
-        check(!A->mapShown() && app.frame().prefs.flag("layout.map"), "browser: the Map steps aside, the user's setting stays");
-        D->closeBrowser();
-        settle(0.2);
-        check(A->mapShown() && !D->mapIsAside(), "browser: closing it brings the Map back");
-        D->openBrowser(false);
-        settle(0.2);
-        check(D->mapIsAside() == aside, "browser: opened again the Map stands as before");
+        check(A->mapShown(), "browser: the Map stays");
       }
       D->browser()->setCards(true);
       settle(0.2);
       all = D->browser()->visibleCards();
-      check(!all.empty() && all[0]->bounds().height() > w0 * 2 && D->browser()->bounds().height() > h0 && D->chain()->parent()->hidden(),
-            "browser: Cards shows big pictures over the whole height");
+      check(!all.empty() && all[0]->bounds().height() > w0 * 2 && D->browser()->bounds().height() == h0 && !D->chain()->parent()->hidden(),
+            "browser: big pictures, in the same window, over nothing else");
       D->browser()->setCards(false);
       settle(0.2);
-      check(D->browser()->bounds().height() == h0 && !D->chain()->parent()->hidden(), "browser: Cards off brings the overview and the devices back");
+      check(D->browser()->bounds().height() == h0 && !D->chain()->parent()->hidden(), "browser: and the overview again");
+      D->setBrowserAt(dev::BrowserAt::Left);
       D->closeBrowser();
       A->onCommand("track.newInstrument");
       settle(0.2);
