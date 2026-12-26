@@ -911,7 +911,7 @@ int main(int argc, char** argv) {
   }
   gGpu.openShaders(w.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   w.core = std::make_unique<fn::AppCore>(w);  // the window check (--selftest-window) measures the app as it opens
-  w.core->frame().relaunch = fn::frame::relaunchApp;
+  if (envText("FLATPAK_ID").empty()) w.core->frame().relaunch = fn::frame::relaunchApp;  // a Flatpak's programs all end with the app
   if (!bench.empty()) w.core->bench().start(bench, benchTrace, benchQuit);
   SDL_SetWindowHitTest(w.win, LinuxWindow::hitTest, &w);
   const bool wantFull = installed && (w.place.full || w.core->frame().prefs.flag("general.fullScreen"));  // before showing: that writes the place

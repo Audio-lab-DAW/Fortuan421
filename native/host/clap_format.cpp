@@ -704,7 +704,8 @@ public:
         if (const char* d = getenv("CommonProgramFiles")) v.push_back(std::string(d) + "\\CLAP");
 #else
         if (const char* home = getenv("HOME")) v.push_back(std::string(home) + "/.clap");
-        v.push_back("/usr/lib/clap"); v.push_back("/usr/local/lib/clap");
+        v.push_back("/usr/lib/clap"); v.push_back("/usr/lib64/clap"); v.push_back("/usr/local/lib/clap");
+        if (getenv("FLATPAK_ID")) v.push_back("/app/extensions/Plugins/clap");   // the plug-ins Flathub has
 #endif
         return v;
     }

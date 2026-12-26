@@ -764,7 +764,8 @@ public:
         if (const char* d = getenv("CommonProgramFiles")) v.push_back(std::string(d) + "\\VST3");
 #else
         if (home) v.push_back(std::string(home) + "/.vst3");
-        v.push_back("/usr/lib/vst3"); v.push_back("/usr/local/lib/vst3");
+        v.push_back("/usr/lib/vst3"); v.push_back("/usr/lib64/vst3"); v.push_back("/usr/local/lib/vst3");
+        if (getenv("FLATPAK_ID")) v.push_back("/app/extensions/Plugins/vst3");   // the plug-ins Flathub has
 #endif
         return v;
     }
