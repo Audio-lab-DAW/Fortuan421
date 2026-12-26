@@ -1739,14 +1739,22 @@ void testGenerate(Rig& R) {
   };
   auto press = [&](const char* w) { auto* b = static_cast<ui::Button*>(button(g, w)); check(b != nullptr, std::string("Generate has ") + w); if (b) b->onClick(); R.settle(.3); };
   const size_t steps = S->history().undoSteps().size();
-  press("Match");
+  const SkRect gr = g->winRect(), nr = R.app->ai()->bridge.notesRect();
+  check(!nr.isEmpty() && gr.width() > 990 && gr.bottom() <= R.app->ui().size().height() && gr.top() > nr.centerY(), "the wide window stands under the notes (" + std::to_string((int)gr.top()) + " .. " + std::to_string((int)gr.bottom()) + ", notes to " + std::to_string((int)nr.bottom()) + ")");
+  R.shot("generate-drums");
+  auto kind = [&](const char* w) {
+    press("Make: Drums");
+    check(R.click(std::string(w)), std::string("the Make menu has ") + w);
+    R.settle(.3);
+  };
+  kind("Follow");
   check(R.find(g, "Tune: Pads") != nullptr, "Match picks the clip that plays at the same time");
   if (gEngine) {
     R.until([&] { return !R.app->ai()->generated.empty(); }, 20);
     check(R.find(g, "Bars 4–5: A minor") || R.find(g, "Bars 4–5: F major") || R.find(g, "Bars 4–5: C major"), "Match says the key of the recording");
     check(!R.app->ai()->generated.empty(), "and makes notes for it");
     check(R.find(g, std::to_string(R.app->ai()->generated.size()) + " notes   Am  F") != nullptr, "for its chords, Am and F");
-  } else press("Melody");
+  } else press("Make: Follow");
   R.shot("generate-match");
   R.until([&] { return R.A->playing(); }, 3);  // nobody pressed Play
   check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "what was made is in the clip and plays in a loop at once");

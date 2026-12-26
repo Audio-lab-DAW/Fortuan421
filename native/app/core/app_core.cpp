@@ -1097,6 +1097,7 @@ ai::SongBridge AppCore::songBridge() {
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
   b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
   b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
+  b.notesRect = [this] { auto* r = fArr->pianoRoll(); return !r || !r->isOpen() ? SkRect::MakeEmpty() : r->inClip && r->canvas() ? r->canvas()->winRect() : r->winRect(); };
   b.play = [this](double beat) { fArr->play(beat); };
   b.stop = [this] { fArr->stop(); };
   b.chordSet = [this] { std::string n; auto* r = fArr->pianoRoll(); return r && r->chordSetNow ? r->chordSetNow(n) : std::vector<song::Song::LaneChord>(); };
