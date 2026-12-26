@@ -1748,17 +1748,16 @@ void testGenerate(Rig& R) {
     check(R.find(g, std::to_string(R.app->ai()->generated.size()) + " notes   Am  F") != nullptr, "for its chords, Am and F");
   } else press("Melody");
   R.shot("generate-match");
-  press("▶ Play");
-  R.until([&] { return R.A->playing(); }, 3);
-  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "Play plays the clip in a loop");
+  R.until([&] { return R.A->playing(); }, 3);  // nobody pressed Play
+  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "what was made is in the clip and plays in a loop at once");
   check(R.A->pianoRoll()->notes.size() == S->clipNotes(id).size(), "the note editor shows the notes");
   R.until([] { return false; }, 1);
   check(R.find(g, "■ Stop") != nullptr, "and goes on playing");
   press("■ Stop");
   R.until([&] { return !R.A->playing(); }, 3);
-  check(!R.A->playing() && S->clipNotes(id).empty() && S->history().undoSteps().size() == steps, "Stop puts the clip back");
-  press("Generate");
-  check(!S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Generate writes them, one undo step");
+  check(!R.A->playing() && !S->clipNotes(id).empty(), "Stop ends the sound, the notes stay");
+  press("Apply");
+  check(!R.app->ai()->win.hasLayer(R.app->ai()->generateView) && !S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Apply keeps them and closes the window, one undo step");
   R.closeAll();
 }
 
