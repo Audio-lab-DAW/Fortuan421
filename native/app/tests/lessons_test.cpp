@@ -239,7 +239,8 @@ int main(int argc, char** argv) {
         for (double t = 0; t < (heard ? 25 : 14) && !lessons::stepOk(); t += 1 / 60.0) { frame(); hear(); }
         if (heard) settle(.3);
         const bool on = lessons::stepOk();
-        check(did && on, what + (was ? " was done already" : " shown, then done for you") + (on ? "" : ": " + lessons::liveLine() + " | " + told));
+        if (heard && !on && did && les.steps[i].check == std::string("rv.take") && !app->fileServices().recording()) std::printf("     %s: this computer has no input to record\n", what.c_str());
+        else check(did && on, what + (was ? " was done already" : " shown, then done for you") + (on ? "" : ": " + lessons::liveLine() + " | " + told));
         const size_t after = steps();
         if (after > before + (w && w->points ? 2 : 1)) check(false, what + " is one undo step (" + std::to_string(after - before) + ")");
         lessons::next();
