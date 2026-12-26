@@ -237,6 +237,8 @@ void testChordKeys(const std::string& out) {
   App a(out, out + "/chord0.421", 2400);
   a.app->arrangement()->selectTrack(0);
   a.settle();
+  a.dock()->chain()->panel("inst")->showParams(false);  // room for the effect
+  a.settle(.6);
   auto click = [&](dev::PictureView* G, float x, float y) {
     const SkRect w = G->winRect();
     const SkPoint p{w.left() + x * w.width() / G->bounds().width(), w.top() + y * w.height() / G->bounds().height()};
@@ -328,6 +330,8 @@ void testVolumeShaper(const std::string& out) {
   App a(out, out + "/volshape.421", 1500);
   a.app->arrangement()->selectTrack(0);
   a.settle();
+  a.dock()->chain()->panel("inst")->showParams(false);  // room for the effect
+  a.settle(.6);
   auto sent = [&](const char* k) { return fm::scene::build(a.song()->value()).get("nodes").at(0).get("fx").at(0).get("p").get(k); };
   auto beats = [&] { std::string o; const Value t = sent("tb"); for (size_t i = 0; i < t.size(); ++i) { char b[24]; std::snprintf(b, sizeof b, "%g;", t.at(i).num()); o += b; } return o; };
   auto panel = [&] { return a.dock()->chain()->panel("vs"); };
@@ -438,6 +442,8 @@ void testPicTools(const std::string& out) {
   App a(out, out + "/tools0.421", 3400);  // wide enough for all four
   a.app->arrangement()->selectTrack(0);
   a.settle();
+  a.dock()->chain()->panel("inst")->showParams(false);  // room for the effect
+  a.settle(.6);
   auto tool = [&](const char* dev, const std::string& name) {  // a click on the sign whose hint starts with this name
     ui::View* at = nullptr;
     std::function<void(ui::View*)> go = [&](ui::View* v) { if (!v->hidden() && v->describe() == "picture tools") at = v; for (auto& k : v->children()) go(k.get()); };
@@ -1480,6 +1486,79 @@ void testFloating(const std::string& out) {
 }
 
 // the row of devices never opens scrolled into the middle of a device
+// folding devices to their side strips: double-click, Alt, the menus; the song keeps it (Ilja, 26 Dec 2026)
+void testFold(const std::string& out) {
+  auto track = [](const std::string& id) {
+    std::string fx;
+    for (int i = 0; i < 4; ++i) fx += std::string(i ? "," : "") + R"({"id":")" + id + std::to_string(i) + R"(","type":"comp","on":true,"p":{}})";
+    return R"({"id":")" + id + R"(","name":")" + id + R"(","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)" + fx + "]}";
+  };
+  seed(R"({"bpm":120,"master":0,"tracks":[)" + track("a") + "," + track("b") + "]}", out + "/fold.421");
+  App a(out, out + "/fold.421", 1200);
+  auto* A = a.app->arrangement();
+  auto* C = a.dock()->chain();
+  auto twice = [&](const std::string& id, uint32_t mods = 0) {  // on the name in the side strip
+    const SkRect r = C->panel(id)->winRect();
+    const SkPoint p{r.left() + 8, r.centerY()};
+    a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+    for (int n = 1; n <= 2; ++n) {
+      a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, n, mods});
+      a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, n, mods});
+    }
+    a.settle(0.6);
+  };
+  auto folded = [&] { std::string s; for (auto* p : C->panels()) s += p->folded() ? "f" : "o"; return s; };
+  auto wide = [&](const std::string& id) { return C->panel(id)->winRect().width(); };
+  A->selectTrack(0);
+  a.settle();
+  const float w = wide("inst"), ground = wide("a0");
+  twice("inst");
+  check(folded() == "foooo" && wide("inst") < 40, "fold: a double-click on the side strip leaves only the strip");
+  a.png("fold-one.png");
+  A->selectTrack(1);
+  a.settle();
+  check(folded() == "ooooo", "fold: the instrument of another track stays open");
+  A->selectTrack(0);
+  a.settle();
+  check(folded() == "foooo", "fold: back on the track it is still folded");
+  twice("inst");
+  check(folded() == "ooooo" && std::fabs(wide("inst") - w) < 1, "fold: a second double-click opens it as wide as before");
+  C->panel("a0")->showVisual(false);
+  a.settle(0.6);
+  twice("a0");
+  twice("a0");
+  check(folded() == "ooooo" && C->panel("a0")->picture()->hidden() && wide("a0") < ground, "fold: opened again, a hidden picture is still hidden");
+  C->reveal("");  // the instrument was scrolled away at the left
+  a.settle();
+  twice("inst", kAlt);
+  check(folded() == "fffff", "fold: Alt + double-click folds the whole row");
+  a.png("fold-all.png");
+  twice("a3");
+  const SkRect r = C->panel("a3")->winRect(), c = C->winRect();
+  check(folded() == "ffffo" && r.right() <= c.right() + 1 && r.left() >= c.left() - 1, "fold: a device that opens stands whole in the window");
+  a.deviceMenu("a3");
+  check(a.find("Fold") && a.find("Fold all") && a.find("Unfold all"), "fold: the menu folds this one, folds all and opens all");
+  a.png("fold-menu.png");
+  a.pick("Unfold all");
+  a.settle(0.6);
+  check(folded() == "ooooo", "fold: Unfold all");
+  C->reveal("");
+  a.settle();
+  a.deviceMenu("inst");
+  a.pick("Fold");
+  a.settle(0.6);
+  check(folded() == "foooo", "fold: Fold in the instrument's menu");
+  a.app->frame().cmds.run("view.foldDevices");
+  a.settle(0.6);
+  check(folded() == "fffff", "fold: the command folds the rest");
+  a.app->frame().cmds.run("view.foldDevices");
+  a.settle(0.6);
+  check(folded() == "ooooo", "fold: and opens all");
+  twice("inst");
+  const int bits = (int)a.song()->viewValue("devShown").get("a/inst").num();
+  check(bits > 0 && (bits & 3) == 0, "fold: the song keeps it");
+}
+
 void testChainScroll(const std::string& out) {
   auto fx = [](const std::string& t, int n) {
     std::string s;
@@ -2713,7 +2792,7 @@ int main(int argc, char** argv) {
   }
   if (floating || (gEngine <= 0 && !chain)) testFloating(out);
   if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
-  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); }
+  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); testFold(out); }
   if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;

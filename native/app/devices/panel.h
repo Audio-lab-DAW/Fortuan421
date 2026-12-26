@@ -145,6 +145,11 @@ struct DeviceHost {
   // how the controls show while the parameters are hidden: "hover", "picture" or "" = as the device starts (kept with the song, no undo step)
   std::function<std::string(const std::string& id)> picView;
   std::function<void(const std::string& id, const std::string& mode)> setPicView;
+  // which halves show and how it was before it was folded (kept with the song, no undo step); 0 = nothing was kept, -1 = not known here
+  std::function<int(const std::string& id)> shownView;
+  std::function<void(const std::string& id, int bits)> setShownView;
+  // folds the device to its side strip or opens it; all = the whole chain with it. Without it the panel folds alone
+  std::function<void(const std::string& id, bool fold, bool all)> foldDevice;
   std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
   std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
   std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
@@ -367,8 +372,9 @@ class DevicePanel : public ui::View {
   std::vector<ui::MenuItem> pictureMenu();
   void setPicMode(const std::string& mode);
   void hoverWithin(bool in) override;
-  void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
-  bool folded() const { return fFolded; }
+  void setFolded(bool f);  // both halves hidden: only the side rail with the title shows. Opened again, it shows what it showed before
+  bool folded() const { return !fShowVis && !fShowPar; }
+  bool sliding() const { return fMotion != Still; }  // on its way to another width
   void setPicked(bool on);  // its side rail stands on a tint of the accent
   bool picked() const;
   // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
@@ -537,6 +543,10 @@ class DevicePanel : public ui::View {
   bool tick(double now) override;
   float twinX() const;
   float topPad() const;
+  int fBefore = 3;  // what showed before it was folded: 1 the picture, 2 the parameters
+  void keepShown();
+  void stripButtons();
+  IconButton* fChangeBtn = nullptr;
   enum { Still, Fading, Moving } fMotion = Still;
   ui::Tween fMove;
   bool fComeVis = false, fComePar = false, fGoVis = false, fGoPar = false;
@@ -761,6 +771,7 @@ class DeviceChain : public ui::View {
   DevicePanel* panel(const std::string& id) const;
   void reveal(const std::string& id);  // scrolls until the device is in the middle; "" = the start of the chain
   void showPanel(const std::string& id);  // scrolls until this device is in view, once per device
+  void follow(const std::string& id) { fFollow = id; }  // it is about to open: the row scrolls along, so that it opens as a whole
   void wake(double now) override;
   bool showTrackTabs = false;
   struct Spot { std::string id; bool inst; const View* v; bool note = false; };
@@ -787,7 +798,7 @@ class DeviceChain : public ui::View {
   void keepInRange();  // in every layout: never scrolled past the end of the chain
   void scrollTo(float x);
   std::vector<std::string> fKinds;  // id/type of the devices on show
-  std::string fTrack, fNew, fReveal;  // fNew, fReveal wait for the layout
+  std::string fTrack, fNew, fReveal, fFollow;  // fNew, fReveal wait for the layout; fFollow until that device stands still
   bool fRevealOn = false, fShowOn = false;
   std::vector<DevicePanel*> fPanels;
   std::vector<Spot> fSpots;

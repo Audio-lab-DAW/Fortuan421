@@ -619,6 +619,10 @@ device goes to another track.
   - It is as high as the longest group of the instrument needs, 10 rows at most, and keeps that size while the groups change (`place`); it is 236 to 320 wide, whatever puts the group names on two lines (`layTabs`).
   - Cost (docs/perf/cpu-rules.md): it draws only while a step or its opening runs (`animate()`), nothing of its own at rest, and only its own rectangle. Texts are laid out once and kept (`para`) and drawn in any colour through a `ParagraphPainter` (`Ink`).
   - Test: `fortuan_native_inst_pics_test --part 0/4 --only wheel` runs only the picker (real clicks, keys and wheel over a playing song, the settings, the gear, how a step moves, the cost line), about 45 s. Pictures wheel-*.png. `--wheel-inst TYPE` puts another instrument under it (default acen; "wtab" and "venom" have the long groups).
+- Folding (Ilja, 26 Dec 2026): a double-click on a device's side strip folds it to that strip or opens it, with Alt the whole row;
+  the menus have Fold, Fold all and Unfold all, the commands are `view.foldDevice` (picked devices) and `view.foldDevices`. Folded =
+  picture and parameters both hidden; opened again a device shows what it showed before (`fBefore`). The song's view keeps it
+  per track and device (`devShown`), no undo step. `DeviceChain::follow` scrolls along so that a device opens whole. A pinned window never opens folded.
 - Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)

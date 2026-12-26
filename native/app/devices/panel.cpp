@@ -1639,8 +1639,8 @@ void DevicePanel::build() {
   auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on, fS.pad >= 0 ? "" : fxBrief(fD.type));
   rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
   fRail = rail;
-  if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy. Cmd / Ctrl or Shift + click: pick several, to group them";
-  else if (fHost && fHost->delay) rail->tip = "Right-click: the device's menu";
+  if (!fS.inst && fHost && fHost->drag) rail->tip = "Double-click: fold or open. Alt + double-click: all devices. Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy. Cmd / Ctrl or Shift + click: pick several, to group them";
+  else if (fHost && fHost->delay) rail->tip = "Double-click: fold or open. Alt + double-click: all devices. Right-click: menu";
   rail->tipFirst = [this, rail] {
     const std::string late = fHost && fHost->delay && fS.pad < 0 ? fHost->delay(fS.id) : "";
     return !rail->shortened() ? late : late.empty() ? fD.name : fD.name + " \xC2\xB7 " + late;
@@ -1690,6 +1690,7 @@ void DevicePanel::build() {
                                      std::string("Change: try other ") + (fS.inst ? "instruments on this track" : "effects in this place of the chain") +
                                          ". One click swaps it, a double-click keeps it, Escape brings this one back.");
     ch->width(22).height(20);
+    fChangeBtn = ch;
   }
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
   rm->width(22).height(20);
@@ -1975,8 +1976,14 @@ void DevicePanel::build() {
   }
   selectTab(0);
   sync();
-  auto it = shownMemo().find(fS.id);
-  if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; }
+  int bits = fHost && fHost->shownView && !fS.id.empty() ? fHost->shownView(fS.id) : -1;
+  if (bits < 0) if (auto it = shownMemo().find(fS.id); it != shownMemo().end()) bits = it->second;
+  if (bits > 0) {  // (0 = never folded)
+    fShowVis = bits & 1;
+    fShowPar = bits & 2;
+    if (bits >> 2) fBefore = bits >> 2;
+    if (folded() && fHost && fHost->floating && fHost->floating(fS.id)) { fShowVis = fBefore & 1; fShowPar = fBefore & 2; }  // a window of its own opens open
+  }
   applyShown();
   if (fRcOpen) buildRemotes();
 }
@@ -2668,6 +2675,13 @@ void DevicePanel::sidechainMenu(const SkPoint* at) {
 void DevicePanel::showVisual(bool on) { show(on, fShowPar); }
 void DevicePanel::showParams(bool on) { show(fShowVis, on); }
 
+void DevicePanel::keepShown() {
+  if (fS.id.empty()) return;
+  const int bits = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0) | fBefore << 2;
+  shownMemo()[fS.id] = bits;
+  if (fHost && fHost->setShownView) fHost->setShownView(fS.id, bits);
+}
+
 void DevicePanel::show(bool vis, bool par) {
   if (vis == fShowVis && par == fShowPar) return;
   if (fMotion != Still) endSlide();  // a second click: go on from where it stands
@@ -2678,9 +2692,10 @@ void DevicePanel::show(bool vis, bool par) {
   fGoPar = fShowPar && !par;
   fComeVis = vis && !fShowVis;
   fComePar = par && !fShowPar;
+  if (!folded()) fBefore = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   fShowVis = vis;
   fShowPar = par;
-  if (!fS.id.empty()) shownMemo()[fS.id] = (vis ? 1 : 0) | (par ? 2 : 0);
+  keepShown();
   if (!window() || Tween::instant || fW0 <= 0) { applyShown(); return; }
   fTwin->setShown(vis, par);
   fMotion = Fading;
@@ -2758,6 +2773,14 @@ void DevicePanel::syncMods() {
   fModsBtn->count = n;
   fModsBtn->tip = std::string(fModsOpen ? "Hide" : "Show") + " this device's modulators" + (n ? " (" + std::to_string(n) + ")" : "");
   fModsBtn->invalidate();
+  stripButtons();
+}
+
+// folded, the name needs the room: only the buttons that say or stop something stay
+void DevicePanel::stripButtons() {
+  if (fRcBtn) fRcBtn->setHidden(fFolded);
+  if (fChangeBtn) fChangeBtn->setHidden(fFolded);
+  if (fMods) fModsBtn->setHidden(fFolded && !fModsOpen && !fMods->count());
 }
 
 void DevicePanel::setBeat(double beat) {
@@ -2794,13 +2817,13 @@ void DevicePanel::applyShown() {
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
   if (fRed) fRed->setHidden(!fFolded);
+  stripButtons();
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
   if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - topPad());  // the row keeps one width with and without the picture: the presets button gives the twin button its room
-  if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
 }
@@ -3144,10 +3167,10 @@ void DevicePanel::stepPreset(int d) {
   applyPreset(to);
 }
 
-// fold = both halves hidden: only the rail with the sideways title stays (the chain closes up at once, no motion)
+// fold = both halves hidden: only the rail with the sideways title stays
 void DevicePanel::setFolded(bool f) {
-  if (f == fFolded) return;
-  show(!f, !f);
+  if (f == folded()) return;
+  show(!f && (fBefore & 1), !f && (fBefore & 2));
 }
 
 void DevicePanel::updateLooks(bool moving) {
@@ -3202,6 +3225,12 @@ void DevicePanel::updateLooks(bool moving) {
 }
 
 bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && e.clicks == 2 && p.x() < kRailW && !fBig && !(e.mods & (kPrimary | kShift))) {
+    const bool f = !folded();
+    if (fHost && fHost->foldDevice) fHost->foldDevice(fS.id, f, (e.mods & kAlt) != 0);
+    else setFolded(f);
+    return true;
+  }
   if (fHost && fS.pad < 0 && (fHost->drag || fHost->pick) &&
       fRailGrab.pointer(e, p.x() < kRailW, picked(), [this](uint32_t m) { if (fHost->pick) fHost->pick(fS.id, m); },
                         [this](int phase, SkPoint win, bool copy) { if (fHost->drag) fHost->drag(fS.id, phase, win, copy); })) return true;
@@ -3867,6 +3896,10 @@ void DeviceChain::keepInRange() {
   if (fScroll->bounds().width() <= 0) return;
   float x = fScroll->scrollOff.x();
   if (!fNew.empty()) x = into(std::exchange(fNew, ""), x, false);
+  if (!fFollow.empty()) {
+    x = into(fFollow, x, false);
+    if (const DevicePanel* p = panel(fFollow); !p || !p->sliding()) fFollow.clear();
+  }
   x = std::clamp(x, -std::max(0.f, YGNodeLayoutGetWidth(fRow->parent()->node()) - fScroll->bounds().width()), 0.f);
   if (x == fScroll->scrollOff.x()) return;
   fScroll->scrollOff.fX = x;
