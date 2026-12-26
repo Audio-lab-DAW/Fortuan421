@@ -23,14 +23,14 @@ const std::vector<LessonDef>& all() {
         {"release", "Let it come back in time", "Turn Shape until the bass is back after one 16th."},
         {"compare", "Compare: off, then on", "Switch Sidechain off and on again.", true, true}}},
       {"lm.filterBuild", "A build with a filter sweep", 3, "Automation", {
-        {"loopBuild", "Loop the Build", "Click the Build section above the tracks."},
+        {"loopBuild", "Loop the Build", "Double-click the Build section above the tracks."},
         {"dark", "Start dark", "Turn Cutoff of the Bass under 200 Hz."},
         {"writeOn", "Turn on Automation write", "Every knob you move while the song plays is written now."},
         {"playing", "Press Play", "It writes from the moment you move a knob."},
         {"sweep", "Sweep Cutoff up across the Build", "Turn it slowly from low to high while the Build plays."},
         {"writeOff", "Turn write off and listen", "Click Automation again. Cutoff now moves by itself."}}},
       {"lm.mixDrop", "Mixing a drop", 4, "Mixing", {
-        {"loopDrop", "Loop the Drop and play it", "Click the Drop section above the tracks, then press Play."},
+        {"loopDrop", "Loop the Drop and play it", "Double-click the Drop section above the tracks, then press Play."},
         {"soloKick", "Solo the kick", "Everything else is set against it."},
         {"kickLevel", "Kick peaks near -6 dBFS", "Drag its level until Master peaks between -8 and -4."},
         {"unsolo", "Unsolo the kick", "Click Solo again: the whole drop is back."},

@@ -969,16 +969,34 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     v.place = [](Runner& R) {
       const std::string c = leadClip(R);
       if (c.empty()) return Place{};
-      Place p = notesPlace(R, leadTrk(R), c, {});
+      const Notes all = R.S()->clipNotes(c);
+      Place p = notesPlace(R, leadTrk(R), c, {}, &all);
       if (!p.first.empty()) return p;
-      const ui::PrCanvas* C = R.A()->pianoRoll()->canvas();
-      if (R.A()->pianoRoll()->velLane && C) {
-        const SkRect w = C->winRect();
-        const float k = C->winScale();
-        p.r = SkRect::MakeLTRB(w.left() + C->KEYW * k, w.top() + C->gridBottom() * k, w.right(), w.bottom());
+      ui::PianoRoll* P = R.A()->pianoRoll();
+      const ui::PrCanvas* C = P->canvas();
+      if (!C) return p;
+      const SkRect w = C->winRect();
+      const float k = C->winScale();
+      const std::vector<SkRect> seenNotes = std::move(p.ghost);
+      p.ghost.clear();
+      p.way.clear();
+      p.act = Place::Click;
+      auto win = [&](const SkRect& r) { return SkRect::MakeXYWH(w.left() + r.left() * k, w.top() + r.top() * k, r.width() * k, r.height() * k); };
+      if (const bool shut = !P->velLane; shut || (!P->laneKey.empty() && P->laneKey != "vel")) {
+        p.r = win(shut ? C->velBtn() : C->laneNameRect("vel"));
+        p.first = "First show the velocities: click Velocity";
+        p.go = [P] { if (!P->velLane) P->velLane = true; if (!P->laneKey.empty()) P->setLane("vel"); P->drawAll(); };
+        return p;
       }
+      p.r = SkRect::MakeLTRB(w.left() + C->KEYW * k, w.top() + C->gridBottom() * k, w.right(), w.bottom());
       p.act = Place::Drag;
       p.by = {p.r.width() * .3f, p.r.height() * .25f};
+      if (!seenNotes.empty()) {  // from the first mark, high, to the last one, low
+        float a = 1e9f, z = -1e9f;
+        for (auto& g : seenNotes) { a = std::min(a, g.left()); z = std::max(z, g.left()); }
+        p.hold = {a + 2, p.r.top() + p.r.height() * .25f};
+        p.by = {std::max(4.f, z - a), p.r.height() * .5f};
+      }
       return p;
     };
     v.fix = [spread](Runner& R) {
