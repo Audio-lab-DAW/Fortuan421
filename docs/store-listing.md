@@ -87,7 +87,7 @@ Search terms (7 at most): `music maker`, `beat maker`, `recording studio`, `DAW`
 Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Audio-lab-DAW/Fortuan421/blob/main/LICENSE
 
 ## Pictures
-The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10; `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art".
+The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10; `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art". `social-preview.jpg` (1280 x 640) is for GitHub: repository Settings > General > Social preview.
 Microsoft's guide asks for no added logos or marketing messages in screenshots: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images
 
 ## Notes for certification
