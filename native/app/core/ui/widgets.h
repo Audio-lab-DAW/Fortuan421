@@ -426,7 +426,7 @@ struct MenuItem {
   std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)
   std::function<void(bool on)> hover;  // the pointer or the arrow keys came onto this row (true) or left it (false, also when the menu closes)
   // task W1-C: what the web app's menus had
-  bool head = false;               // a heading: the label only
+  bool head = false;               // a heading: the label, and its `sub` in small lines under it
   std::string sub;                 // a small second line
   bool keep = false;               // the menu stays open; a check mark turns over
   bool chips = false;              // the kids are small buttons in this row (checked = lit)
@@ -441,6 +441,10 @@ struct MenuItem {
   std::string value;               // a read-out at the right end ("12%"), plain text
   float bar = -1;                  // 0..1: a thin bar under the words, to compare the rows of a list (-1 = none)
   SkColor barCol = 0;
+  // what is drawn at the right end before the shortcut (small chips), so wide; lit = the row is the blue one
+  float sideW = 0;
+  std::function<void(SkCanvas* c, const Ctx& x, const SkRect& r, bool lit)> side;
+  bool main = false;               // the one that counts among the checked ones: its row is tinted and its words are bold
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);

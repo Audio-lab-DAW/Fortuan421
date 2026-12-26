@@ -482,6 +482,7 @@ void installKeys(AppCore& app) {
 
   // the hint line, the keys in tooltips, the areas of the window
   ui::Window& W = app.ui();
+  R.covered = [A](Key k, uint32_t mods) { return !mods && A->holdOn(k); };
   W.keyOf = [&R](const std::string& id) { return R.keyText(id); };
   W.menuKey = [ap, &R](const std::string& spec) {
     const size_t bar = spec.find('|');

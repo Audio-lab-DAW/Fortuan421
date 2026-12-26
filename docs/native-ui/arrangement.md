@@ -928,25 +928,73 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
 are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command `tool.more`, also in the tool buttons' menus).
 
-- **What has a tool.** A held key with the left or right button, or another button of the mouse, with or without a key. The setting
-  `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser` (after the `/`: the note editor's
-  tool, `-` = none there; without it the one that does the same). Code: `arrange/mouse_tools.{h,cpp}`.
+- **What has a tool.** Shift, Alt, Cmd or Ctrl with the left or right button; another button of the mouse, with or without such a key; or a
+  **hold key**: a letter, digit, sign or F key that lends the tool to the left button for as long as it is down (Ilja, 26 Dec 2026). The
+  setting `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser;hold.Z=eraser` (after the
+  `/`: the note editor's tool, `-` = none there; without it the one that does the same). `key.X` is a button of the mouse that sends that
+  key, `hold.X` a key of the keyboard; a key is one of the two, never both. Code: `arrange/mouse_tools.{h,cpp}`.
+- **A hold key is a modifier, with no timing anywhere.** It goes down: the tool is in the hand at once, wherever the pointer is, its button
+  in the bar lights, the pointer's shape changes. It comes up: the main tool is back at once, also after a tap, which does nothing. The
+  key's own command does not run while a tool is on it, and no menu or tooltip promises that key (`Registry::covered`). It counts alone,
+  without Shift, Alt, Cmd or Ctrl (those keep their shortcuts: Cmd+Z stays Undo); pressed after it they do what they do with the
+  tool. It counts while the arrangement, the note editor or the transport bar is worked on, not in a text field, a menu, a question or
+  another window, and 1 to 9 play the parts while Live is on. Space, Enter, Escape, Tab, Delete, the arrows and the like can't be one
+  (`canHold`). With the keyboard piano on, a letter's press is a note and never reaches the tool; its release does no harm.
+  A command that is given the key later takes it from the tool, and the settings say so.
+- **Never stuck.** What spring-loaded tools get wrong elsewhere is a tool that stays in the hand. The rules:
+  - One place knows the tool in the hand: `ArrangeScreen::moreLit()` (the press in the hand, else the last hold key, else the modifiers).
+    The tool of a press is fixed when the mouse goes down (`moreDown`) and stays until it comes up (`moreUp`), whatever the keys do.
+  - `ease/holds.cpp` sees every key first and knows it by its place on the keyboard too, so a release that arrives as another
+    sign (Shift went down in between) still counts. Repeats do nothing. Down twice without a release is a fresh press after the end
+    of the old one. Of several hold keys the last one counts, its release falls back to the one still held.
+  - `AppCore::keysLost()`: the keyboard went to another window or program. The press in the hand ends where the mouse was, then the hold
+    keys, the lent tools, the zoom key, a mouse button that sends a key, and the modifiers. Sent by the Mac (`windowDidResignKey`,
+    `applicationDidResignActive`), Windows (`WM_KILLFOCUS`, `WM_ACTIVATEAPP`) and the web (`blur`, `visibilitychange`). A new platform
+    must send it.
+  - `Window::keysTaken`: a menu, a question or a text field in the window takes the keyboard. It ends the holds too; a key that is still
+    down after that does nothing until it comes up.
+  - Command going down or up ends a hold: a Mac does not send the release of a letter while Command is held.
+  - A press of the mouse says which buttons are down (`PointerEvent::held`). One that should have come up and did not is ended by the next
+    press (`Window::endPress`), never by a move: a program that turns one button into another sends plain moves during a press.
+    A second button pressed beside the first leaves the first one's press alone.
 - **One press.** `ArrTimeline::pointer` and `PrCanvas::pointer` take the tool's keys and button off the event until it is let go, so the tool
   works as on the left button. `ArrangeScreen::tool` stays the left tool; ask `toolNow()` for what the press in the hand does and
   `toolShown()` for what a press would do. A new tool or move has to ask one of these two, never `tool`.
-- **Where.** On clips and on empty ground of the tracks, in the note editor on the notes. On automation lines, in the ruler, in a selected time
-  range and in an open editor on a clip the keys keep their job (`moreAt`).
+- **Where** (`moreAt`). With a **modifier** (Cmd + click): on clips and on empty ground of the tracks, in the note editor on the notes. On
+  automation lanes, in a selected time range and in an open editor on a clip these keys keep the job they have there. A **hold key** and
+  a **button of its own** mean nothing but their tool, so they reach further:
+  - in a selected time range (the range goes, as with a press beside it) and on a clip with an editor open in it;
+  - on automation lanes: Marquee, Lasso, Listen and the Pointer. The other tools have nothing to do there: a button drags the view, a hold
+    key leaves the press to the lane, as the left button's tool does;
+  - while the zoom key is down. That key hanging was one of the ways in which the middle button lost its Lasso.
+  - A button drags the view where its tool has nothing to do: Eraser, Mute, Glue and Fade beside the clips, the Pencil below the tracks,
+    everything before bar 1. The ruler and the strip along the top keep their job for all.
+  - In the note editor Marquee and Lasso are the Select tool's box. On a button or hold key of their own the box begins on a note and on a
+    handle too (`PrCanvas::boxShown`), else half of the presses would move a note. Glue and Fade have no like there.
+- **Fade** is for audio clips. On a clip with notes it says so in a small notice; it did nothing at all before.
+- **From before.** Until 26 Dec 2026 a tool put on a letter gave the tool's command that shortcut: a tap switched the left tool for good.
+  Once (`arrange.holdKeys`, `ease::toolKeysToHolds`) the keys the user gave to the tools' commands become hold keys and leave the
+  command, which gets its first key back. A key with Shift, Alt, Cmd or Ctrl stays a shortcut, and so do the keys the app or the shortcuts
+  of another DAW give to tools (F, B, Y ...): those still switch on a tap and lend while held ("Quick moves").
 - **The bar.** Two buttons, a third with one added tool, a fourth with two. With more, the fourth shows the added tool in use, else the one
   used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
+  A hold key is drawn as a small key cap with its letter (`drawKeyCap`).
+- **Every list of tools says where each tool sits** (`ArrangeScreen::placeChips`): the menus of the left and right button, of the added
+  tools, of the settings page and of a macro pad. At the right end of a row stand small chips: a mouse with that button filled and its words
+  ("middle", "⇧ + middle"), "hold" and a key cap, then the command's own shortcut. The main tool of that menu, the one the left (or right)
+  button has all the time, has a tinted row, semibold words and a chip "Left button" in the accent. `MenuItem::side` and
+  `MenuItem::main` can do that in any menu; a heading can have small lines under it (`MenuItem::sub`), which say what the press did before.
 - **Side buttons.** A view that wants them says `sideButtons()`; every other view gets them as the middle button. Many mice send keys of the
   keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
   press where the pointer's view says `keyIsButton`, unless a window or menu over that view is open. Everywhere else it stays a key.
 - **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, a row of tools,
   their keyboard. The pictures are pads: with the pointer over one, any button of the real mouse or any key opens its tools right there.
-  A tool can also be dragged from the row onto a button, a letter (the command's ordinary shortcut) or a modifier (that key and a click);
+  A tool can also be dragged from the row onto a button, a letter (a hold key) or a modifier (that key and a click);
   dragged from one button to another it moves, dropped beside everything it is gone. A key held, or clicked in the picture, shows the mouse
   with that key. A press that no button of the picture sends takes the next free one (`mouse.map.<model or number>`), and its menu can say
   that it was another one.
+  Beside every mouse Left button, Wheel pressed and Right button stand together and first, on the side away from the thumb's buttons
+  (Ilja, 26 Dec 2026); the others follow in the order they lie on the mouse (`MouseView::place`).
 - **Which mouse** (`mouseNow`). `Host::mice()` says what is plugged in; `mice::modelOf` finds the drawing by USB or Bluetooth number, then by
   name; a trackpad comes last. A Logitech receiver is asked which mouse is its own (`platform/logi_receiver.{h,cpp}`, HID++, only questions,
   on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain

@@ -107,6 +107,8 @@ class Registry {
   // the shortcut of a command as shown ("" = none); a second name of a command shows the key of the first
   std::string keyText(const std::string& id) const;
   std::string keysText(const std::string& id) const;  // all its keys: "Ctrl+E / Shift+S"
+  // true: this key does something else first (a mouse tool is held with it), so no menu and no tooltip promises it
+  std::function<bool(Key key, uint32_t mods)> covered;
   // Two commands with the same shortcut: returned as "idA / idB" pairs (a test keeps this empty).
   std::vector<std::string> conflicts() const;
 

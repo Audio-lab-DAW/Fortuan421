@@ -28,6 +28,7 @@
 
 #include "bench/b1.h"
 #include "ease/ease.h"
+#include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
@@ -1067,6 +1068,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   ease::installKeys(*this);          // task EASE: the key table, the palette's finders
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
+  ease::toolKeysToHolds(*this);
 }
 
 // stage 15: what analysis and AI may do to the song. Song changes other stages own are used when they exist
@@ -2055,7 +2057,16 @@ void AppCore::key(const KeyEvent& e) {
   if (e.key == Key::Q && !keyUsed(Key::Q, e.mods & (kShift | kAlt | kCtrl | kCmd))) command(Command::Quit);  // FL Studio's Ctrl+Q quantizes
 }
 
-void AppCore::text(const TextEvent& e) { fUi.text(e); }
+void AppCore::keysLost() {
+  fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
+  if (heldLost) heldLost();
+  if (std::exchange(fFillKey, false) && fArr) fArr->setFill(false);
+}
+
+void AppCore::text(const TextEvent& e) {
+  if (heldText && heldText()) return;  // the letter of a key that is held for its tool
+  fUi.text(e);
+}
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;

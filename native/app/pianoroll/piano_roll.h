@@ -731,6 +731,8 @@ class PrCanvas : public View {
   bool pressAll(const PointerEvent& e, SkPoint p);
   std::string plainHint(SkPoint p) const;
   uint32_t fMoreMods = 0;
+  bool fBoxHand = false;            // the Marquee or the Lasso came by a key or a button: the press draws the box, also from on a note
+  bool boxShown() const;            // and it would do so now
   bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
   SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed
   SkPoint curveDot() const;

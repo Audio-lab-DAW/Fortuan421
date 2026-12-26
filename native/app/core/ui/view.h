@@ -343,6 +343,12 @@ class Window {
   void focus(View* v);
   View* focused() const { return fFocus; }
   View* hovered() const { return fHover; }
+  // ---- never stuck: what is held ends when its release can no longer come
+  void keysLost();   // another window or program has the keyboard: the key that is a button, the press in the hand and the modifiers are let go
+  void endPress();   // the press that is held ends where the pointer was last, as if the button was let go
+  void askAgain();   // what a press means changed without a move of the pointer (a tool's key went down): the view under it, the pointer's shape, the hint
+  bool keysElsewhere() const;       // a menu, a pop-up or a question is open, text is typed, or a new shortcut is waited for
+  std::function<void()> keysTaken;  // one of them took the keyboard just now
   bool keyButton(const KeyEvent& e);  // before key(): a key that is a button of the mouse where the pointer is becomes a press there
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
@@ -572,6 +578,10 @@ class Window {
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   std::vector<View*> fWithin;  // the hovered view and what it is in
   Key fKeyHand = Key::Unknown;  // the key that is held as a button of the mouse
+  uint8_t fKeyPos = 0;          // and its place: with Shift down in between it can come up under another name
+  bool fKeyOver = false;        // its press is over already: its release is only swallowed
+  int fCapBtn = -1;             // the button that fCapture belongs to
+  uint32_t fPassed = 0;         // buttons that went down while another one was held: nobody heard of them, nor hears of their release
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;

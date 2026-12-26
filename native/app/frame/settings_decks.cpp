@@ -137,7 +137,9 @@ class DeckPage : public View {
   int page() const { return fSlotPage; }
   std::string at(int control, bool press = false) const {
     if (!padTypes()) return decks::decksOf() ? layout().at(fSlotPage, control, press) : "";
-    const CommandDef* c = control < (int)fKeys.size() ? commandOn(fKeys[(size_t)control]) : nullptr;
+    if (control >= (int)fKeys.size()) return "";
+    if (const MouseTool* t = heldOn(fKeys[(size_t)control])) return std::string("tool:") + toolInfo(t->tool).id;
+    const CommandDef* c = commandOn(fKeys[(size_t)control]);
     return c ? "cmd:" + c->id : "";
   }
   Face face(int control) const {
@@ -218,6 +220,12 @@ class DeckPage : public View {
     if (Decks* d = decks::decksOf()) for (auto& k : d->devices()) s += k->model->id + std::to_string((int)k->state) + ";";
     return s;
   }
+  // the mouse tool that is held with this key: it comes before the key's command
+  static const MouseTool* heldOn(const std::pair<Key, uint32_t>& k) {
+    ArrangeScreen* A = k.second ? nullptr : mouseToolsOf();
+    const int i = A ? A->holdAt(k.first) : -1;
+    return i < 0 ? nullptr : &A->moreTools()[(size_t)i];
+  }
   static const CommandDef* commandOn(const std::pair<Key, uint32_t>& k) {
     Registry* r = mouseKeysOf();
     if (!r) return nullptr;
@@ -239,7 +247,11 @@ class DeckPage : public View {
       d->put(*fModel, {fSlotPage, control, press}, id);
     } else if (Registry* r = mouseKeysOf(); r && r->ownKey && control < (int)fKeys.size()) {
       const CommandDef* was = commandOn(fKeys[(size_t)control]);
-      if (id.empty()) { if (was) say(r->ownKey(was->id, Key::Unknown, 0)); }
+      if (id.empty() && heldOn(fKeys[(size_t)control])) {  // the tool goes, the key's own command is back
+        std::vector<MouseTool> tools = mouseToolsOf()->moreTools();
+        std::erase_if(tools, [&](const MouseTool& m) { return m.on == holdOf(fKeys[(size_t)control].first); });
+        mouseToolsOf()->setMoreTools(std::move(tools));
+      } else if (id.empty()) { if (was) say(r->ownKey(was->id, Key::Unknown, 0)); }
       else {
         std::string cmd = id.substr(id.find(':') + 1);
         if (starts(id, "tool:")) cmd = cmd == "marquee" ? "tool.range" : "tool." + cmd;

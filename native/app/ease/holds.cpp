@@ -7,12 +7,15 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "arrange/mouse_tools.h"
 #include "core/app_core.h"
+#include "core/parts_live.h"
 #include "ease/daw_util.h"
 #include "ease/ease.h"
 #include "ease/key_sets.h"
 #include "pianoroll/note_ops.h"
 #include "pianoroll/piano_roll.h"
+#include "workshop/workshop.h"
 
 namespace fn::ease {
 
@@ -38,20 +41,13 @@ class Holds {
  public:
   explicit Holds(AppCore& app) : fApp(&app), A(app.arrangement()) {}
 
-  // every key first: the release of the one that is held, its repeats, and the arrows of a chop
+  // every key first: the hold keys of the mouse tools, the release of the one that is held, its repeats, and the arrows of a chop
   bool key(const KeyEvent& e) {
-    fNow = e;
-    if (fKind == Kind::None) return false;
-    if (e.key == fKey) {
-      if (e.down && e.repeat) return true;
-      if (!e.down) { release(); return true; }
-      finish();  // pressed again without a release in between (another window took it)
-      return false;
-    }
-    if (e.down && fKind == Kind::Split && (e.key == Key::Up || e.key == Key::Down)) { chop(e.key == Key::Up ? 1 : -1); return true; }
-    if (e.down && (fKind == Kind::Split || fKind == Kind::Zoom) && !e.repeat) finish();  // another command: this one is over
-    return false;
+    const bool mine = take(e);
+    fAte = mine && e.down;
+    return mine;
   }
+  bool ate() const { return fAte; }  // the last key that went down is used here: the letter it types is not text
 
   // a key ran into a command: true = it is done here
   bool command(const frame::CommandDef& c) {
@@ -59,7 +55,7 @@ class Holds {
     if (fNow.repeat) return false;
     const std::string id = c.id;
     const bool notes = id.rfind("note.tool", 0) == 0 || id == "note.drawMode";
-    if (notes || (id.rfind("tool.", 0) == 0 && id != "tool.next" && id != "tool.prev") || id == "wz.tool" || id == "cpt.tool") {
+    if (notes || (id.rfind("tool.", 0) == 0 && id != "tool.next" && id != "tool.prev" && id != "tool.more") || id == "wz.tool" || id == "cpt.tool") {
       if (notes && !A->pianoRoll()->isOpen()) return false;
       if (fKind != Kind::None) finish();
       begin(Kind::Tool);
@@ -67,7 +63,9 @@ class Holds {
       fTool = A->tool;
       fNoteTool = A->pianoRoll()->tool;
       fWarp = A->warpClip;
+      fBusy = true;
       fApp->frame().cmds.run(id);
+      fBusy = false;
       if (fNotes ? A->pianoRoll()->tool == fNoteTool : A->tool == fTool) fKind = Kind::None;  // the tool it already was
       return true;
     }
@@ -105,23 +103,125 @@ class Holds {
 
   void pointer(const PointerEvent& e, bool after) {
     if (fKind == Kind::None) return;
-    if (!after && e.kind == PointerEvent::Down) { fUsed = fDown = true; }
+    if (!after && e.kind == PointerEvent::Down) {
+      if (fLetGo) { fDown = false; finish(); return; }  // the key is up, and the mouse went up without a word
+      fUsed = fDown = true;
+    }
     if (after && e.kind == PointerEvent::Up) {
       fDown = false;
       if (fLetGo) finish();  // the key went up before the mouse did
     }
   }
 
-  void mods(uint32_t m) {  // on a Mac the release of a letter does not arrive while Command is held: letting go of Command ends it too
+  // On a Mac the release of a letter may not arrive while Command is held, and never does when Command goes on to another
+  // program: when Command goes down or up, what a key held is over
+  void mods(uint32_t m) {
+    const bool cmd = (m ^ fModsWas) & kCmd;
+    fModsWas = m;
     if (fKind == Kind::Split && (fMods & kPrimary) && !(m & kPrimary)) release();
+    if (!cmd) return;
+    holdsOver();
+    if (fKind == Kind::Tool) release();
+    if (fKind == Kind::Zoom) finish(true);
+  }
+
+  // a menu, a question or a text field has the keyboard now
+  void taken() {
+    if (fBusy) return;  // it was opened by the key's own command
+    holdsOver();
+    if (fKind == Kind::Tool) { fUsed = true; release(); }
+    else if (fKind != Kind::None) finish(true);
+  }
+
+  // another window or program has it: no release comes from here on
+  void lost() {
+    holdsOver();
+    fSpent.clear();
+    fAte = false;
+    fModsWas = 0;
+    fDown = false;
+    if (fKind == Kind::Tool) fUsed = true;  // nobody let go of it, so it was not a tap: the tool from before is back
+    if (fKind != Kind::None) finish(true);
   }
 
  private:
   enum class Kind { None, Tool, Zoom, Split };
 
+  // a key that is down, known by its place too: with Shift pressed in between it can come up as another sign
+  struct Down {
+    Key key;
+    uint8_t pos;
+    bool is(const KeyEvent& e) const { return e.key == key || (e.pos && e.pos == pos); }
+  };
+  static bool cut(std::vector<Down>& v, const KeyEvent& e, Key* was = nullptr) {
+    for (size_t i = 0; i < v.size(); ++i)
+      if (v[i].is(e)) { if (was) *was = v[i].key; v.erase(v.begin() + (long)i); return true; }
+    return false;
+  }
+
+  bool take(const KeyEvent& e) {
+    fNow = e;
+    Key was = Key::Unknown;
+    if (!e.down) {
+      if (cut(fHeld, e, &was)) { A->holdUp(was); fApp->ui().askAgain(); return true; }
+      if (cut(fSpent, e)) return true;
+    } else if (e.repeat) {
+      for (const std::vector<Down>* v : {&fHeld, &fSpent}) for (const Down& d : *v) if (d.is(e)) return true;
+      if (holdKey(e) != Key::Unknown) return true;  // it went down in a menu that is closed now: neither its tool nor its command
+    } else {
+      if (cut(fHeld, e, &was)) A->holdUp(was);  // down again: the release never came, this is a fresh press
+      cut(fSpent, e);
+      if (const Key k = holdKey(e); k != Key::Unknown) {
+        if (fKind != Kind::None) finish(fKind == Kind::Zoom);
+        A->holdDown(k);
+        fHeld.push_back({k, e.pos});
+        fApp->ui().askAgain();
+        return true;
+      }
+    }
+    if (fKind == Kind::None) return false;
+    if (e.key == fKey || (e.pos && e.pos == fPos)) {
+      if (e.down && e.repeat) return true;
+      if (!e.down) { release(); return true; }
+      fDown = false;
+      finish();  // pressed again without a release in between (another window took it)
+      return false;
+    }
+    if (e.down && fKind == Kind::Split && (e.key == Key::Up || e.key == Key::Down)) { chop(e.key == Key::Up ? 1 : -1); return true; }
+    if (e.down && (fKind == Kind::Split || fKind == Kind::Zoom) && !e.repeat) finish();  // another command: this one is over
+    return false;
+  }
+
+  // the key a tool sits on, when this press is for it: alone, while the arrangement or the note editor is worked on
+  Key holdKey(const KeyEvent& e) const {
+    if (e.mods & (kShift | kAlt | kCtrl | kCmd)) return Key::Unknown;
+    const Key k = A->holdOn(e.pad) ? e.pad : e.key;
+    if (!A->holdOn(k) || !A->song() || A->hidden() || fApp->ui().keysElsewhere()) return Key::Unknown;
+    if (partsLive && A->livePlay().on() && k >= Key::Num0 && k <= Key::Num9) return Key::Unknown;  // 1 to 9 play the parts
+    const std::vector<ui::View*> areas = fApp->ui().areas ? fApp->ui().areas() : std::vector<ui::View*>{};
+    auto works = [&](const ui::View* v) { return v == A || v == A->pianoRoll() || v == fApp->bottomBar(); };
+    for (const ui::View* v = fApp->ui().hovered(); v; v = v->parent())
+      if (std::find(areas.begin(), areas.end(), v) != areas.end()) { if (works(v)) return k; break; }
+    const ui::View* root = fApp->ui().focused();
+    while (root && root->parent()) root = root->parent();
+    if (root && root != fApp->ui().root()) return Key::Unknown;  // the keyboard is with a floating window
+    const ui::View* a = fApp->ui().activeArea();
+    return !a || works(a) ? k : Key::Unknown;
+  }
+
+  // the tools of the hold keys are out of the hand; the keys may still be down, so what they send is nobody's until they are up
+  void holdsOver() {
+    if (fHeld.empty()) return;
+    fSpent.insert(fSpent.end(), fHeld.begin(), fHeld.end());
+    fHeld.clear();
+    A->holdsEnd();
+    fApp->ui().askAgain();
+  }
+
   void begin(Kind k) {
     fKind = k;
     fKey = fNow.key;
+    fPos = fNow.pos;
     fT = holdClock();
     fUsed = fDown = fLetGo = false;
     fCut = false;
@@ -130,13 +230,13 @@ class Holds {
     if (fDown) { fLetGo = true; return; }  // the mouse is still at it
     finish();
   }
-  void finish() {
+  void finish(bool cancel = false) {  // cancel: nobody let go of the key, so it was not a tap either
     const Kind k = fKind;
     fKind = Kind::None;
     if (k == Kind::Tool && (fUsed || holdClock() - fT >= kHeld)) back();
     if (k == Kind::Zoom) {
       A->zoomKey = false;
-      if (!fUsed) {
+      if (!fUsed && !cancel) {
         if (A->boxShown()) A->zoomBoxBack();
         else fApp->frame().cmds.run(fRun);
       }
@@ -237,7 +337,10 @@ class Holds {
   KeyEvent fNow;
   Kind fKind = Kind::None;
   Key fKey = Key::Unknown;
-  uint32_t fMods = 0;
+  uint8_t fPos = 0;
+  uint32_t fMods = 0, fModsWas = 0;
+  std::vector<Down> fHeld, fSpent;  // the hold keys that are down: with their tool, and without it since something ended the hold
+  bool fAte = false, fBusy = false;
   double fT = 0;
   bool fUsed = false, fDown = false, fLetGo = false;  // the mouse was used, is down; the key is up already
   bool fNotes = false, fCut = false;
@@ -270,11 +373,32 @@ void chopInto(AppCore* ap, int n) {
   A->edited(true);
 }
 
+void toolKeysToHolds(AppCore& app) {
+  frame::Prefs& p = app.frame().prefs;
+  const char* const kDone = "arrange.holdKeys";
+  if (p.flag(kDone)) return;
+  p.set(kDone, frame::Json(true));
+  std::vector<ui::MouseTool> all = ui::readMouseTools(p.text("arrange.mouseTools"));
+  const size_t had = all.size();
+  for (auto t : ui::moreToolChoices()) {
+    const std::string id = ui::toolCommand(t);
+    Key k;
+    uint32_t m;
+    if (!workshop::parseKey(workshop::ownKey(id), k, m) || m || !ui::canHold(k)) continue;  // no own key, "none", or one with Shift or Cmd: it stays a shortcut
+    if (std::none_of(all.begin(), all.end(), [&](const ui::MouseTool& o) { return o.on == ui::holdOf(k); })) all.push_back({ui::holdOf(k), t, ""});
+    workshop::resetKeys(id);
+  }
+  if (all.size() != had) p.set("arrange.mouseTools", frame::Json(ui::writeMouseTools(all)));
+}
+
 void installHolds(AppCore& app) {
   auto h = std::make_shared<Holds>(app);
   app.heldKey = [h](const KeyEvent& e) { return h->key(e); };
   app.heldPointer = [h](const PointerEvent& e, bool after) { h->pointer(e, after); };
   app.heldMods = [h](uint32_t m) { h->mods(m); };
+  app.heldLost = [h] { h->lost(); };
+  app.heldText = [h] { return h->ate(); };
+  app.ui().keysTaken = [h] { h->taken(); };
   app.frame().cmds.onKey = [h](const frame::CommandDef& c) { return h->command(c); };
 }
 

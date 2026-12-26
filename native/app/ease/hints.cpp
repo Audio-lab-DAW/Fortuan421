@@ -159,6 +159,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
       return "Drag: stronger or weaker · Mod: slant it sideways · Alt: both edges · Shift: fine";
     }
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && fS->toolShown() == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
+  if (h.zone == ArrHit::Lane && fS->toolShown() == T::Marquee) return "Drag: a marquee over the tracks and their automation · Space held: move it · Alt: off the grid";
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
     if (const std::string t = fHand->trimHint(h.track, h.lane, p); !t.empty()) return t;

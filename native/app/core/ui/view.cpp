@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -1699,6 +1700,17 @@ void Window::route(const PointerEvent& in) {
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};
+  auto bit = [](int button) { return button >= 0 && button < 31 ? 1u << button : 0u; };
+  if (fPassed && e.kind == PointerEvent::Up && (fPassed & bit(e.button))) { fPassed &= ~bit(e.button); return; }
+  if (fCapture && fCapBtn >= 0) {
+    const uint32_t mine = bit(fCapBtn);
+    const bool down = e.held >= 0 && mine && ((uint32_t)e.held & mine);  // the platform says so
+    if (e.kind == PointerEvent::Down && down && e.button != fCapBtn) { fPassed |= bit(e.button); return; }  // a second button leaves the press in the hand alone
+    // the release never came. Only a press says so, never a move: a program that makes a button press another one can send
+    // plain moves while that button is held
+    if (e.kind == PointerEvent::Down) endPress();
+  }
+  if (e.kind == PointerEvent::Down) fPassed = 0;
   fPtr = p;
   if (!fWatch.empty()) {  // the pills that come out when the pointer is near
     const std::vector<View*> w = fWatch;
@@ -1724,6 +1736,7 @@ void Window::route(const PointerEvent& in) {
     c->pointer(eventFor(c, e), c->toLocal(p));
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
+      fCapBtn = -1;
       View* layer = nullptr;
       setHover(hitTest(p, &layer));
     }
@@ -1781,6 +1794,7 @@ void Window::route(const PointerEvent& in) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       if (v->fEnabled && v->pointer(eventFor(v, e), v->toLocal(p))) {
         fCapture = View::alive(v) ? v : nullptr;
+        fCapBtn = fCapture ? e.button : -1;
         if (fCapture && e.button == 0 && holds && holds(v)) {
           fHoldOn = v;
           fHoldPt = p;
@@ -1833,6 +1847,7 @@ void Window::focus(View* v) {
   fFocus = v;
   if (old) { old->fFocus = false; old->focusChanged(); }
   if (v) { v->fFocus = true; v->focusChanged(); }
+  if (keysTaken && v && View::alive(v) && v->typing()) keysTaken();
   if (v && areas) {  // the innermost area that holds the focus
     const std::vector<View*> all = areas();
     for (View* p = v; p; p = p->fParent)
@@ -1892,23 +1907,23 @@ static bool typesText(const KeyEvent& e) {
 }
 
 bool Window::keyButton(const KeyEvent& e) {
-  auto press = [&](PointerEvent::Kind kind) {
+  auto press = [&](PointerEvent::Kind kind, Key k) {
     PointerEvent p;
     p.kind = kind;
     p.x = fPtr.x() * fTheme.zoom;
     p.y = fPtr.y() * fTheme.zoom;
-    p.button = kKeyButton + (int)e.key;
+    p.button = kKeyButton + (int)k;
     p.mods = e.mods;
     pointer(p);
   };
-  if (fKeyHand != Key::Unknown) {
-    if (e.key != fKeyHand) return false;
-    if (!e.down) {
-      press(PointerEvent::Up);
-      fKeyHand = Key::Unknown;
+  if (fKeyHand != Key::Unknown && (e.key == fKeyHand || (e.pos && e.pos == fKeyPos))) {
+    const bool fresh = e.down && !e.repeat;  // down again: its release never came
+    if (!e.down || fresh) {
+      const Key was = std::exchange(fKeyHand, Key::Unknown);
+      if (!std::exchange(fKeyOver, false)) press(PointerEvent::Up, was);
     }
-    return true;  // the key repeats while it is held
-  }
+    if (!fresh) return true;  // the key repeats while it is held
+  } else if (fKeyHand != Key::Unknown) return false;
   if (!e.down || e.repeat || e.key == Key::Unknown || keyCapture || fCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return false;
   if (!fHover || !View::alive(fHover)) return false;
   if (View* top = keyLayer()) {  // under an open menu or window the keys are not for what the pointer rests on
@@ -1917,9 +1932,56 @@ bool Window::keyButton(const KeyEvent& e) {
     if (!v) return false;
   }
   if (!fHover->keyIsButton(e.key, e.mods, fHover->toLocal(fPtr))) return false;
-  press(PointerEvent::Down);
-  fKeyHand = e.key;
+  fKeyHand = e.key;  // first: what the press opens may take the keyboard away
+  fKeyPos = e.pos;
+  fKeyOver = false;
+  press(PointerEvent::Down, e.key);
   return true;
+}
+
+void Window::endPress() {
+  if (fMove) {
+    PointerEvent u;
+    u.kind = PointerEvent::Up;
+    u.x = fPtr.x(), u.y = fPtr.y();
+    moveLayer(u);
+  }
+  fPressUsed = false;
+  fHoldOn = nullptr;
+  View* c = std::exchange(fCapture, nullptr);
+  const int b = std::exchange(fCapBtn, -1);
+  if (b >= kKeyButton) fKeyOver = true;
+  if (!c) return;
+  if (View::alive(c)) {
+    PointerEvent u;
+    u.kind = PointerEvent::Up;
+    u.x = fPtr.x(), u.y = fPtr.y();
+    u.button = std::max(b, 0);
+    u.mods = fMods;
+    fCapture = c;  // as with a real release: it still has the mouse while it hears of it
+    c->pointer(eventFor(c, u), c->toLocal(fPtr));
+    fCapture = nullptr;
+  }
+  setHover(hitTest(fPtr));
+}
+
+void Window::keysLost() {
+  endPress();
+  fKeyHand = Key::Unknown;
+  fKeyOver = false;
+  fPassed = 0;
+  modifiers(0);
+}
+
+void Window::askAgain() {
+  if (View* v = fCapture ? fCapture : fHover; v && View::alive(v)) v->keysChanged(v->toLocal(fPtr), fMods);
+  updateCursor();
+  updateHint();
+}
+
+bool Window::keysElsewhere() const {
+  if (keyCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return true;
+  return std::any_of(fLayers.begin(), fLayers.end(), [](const Layer& l) { return !l.behind && (l.modal || l.closeOutside || l.menu); });
 }
 
 bool Window::key(const KeyEvent& e) {
@@ -1994,6 +2056,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
   fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved, View::alive(fFocus) ? fFocus : nullptr});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
+  if (keysTaken && (modal || closeOutside)) keysTaken();
   return p;
 }
 
