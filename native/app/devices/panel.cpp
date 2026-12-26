@@ -35,6 +35,7 @@
 #include "core/text.h"
 #include "devices/track_pick.h"
 #include "devices/design.h"
+#include "devices/pic_switch.h"
 #include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
 #include "mixer/mixer.h"
@@ -2579,84 +2580,8 @@ void DevicePanel::padsChanged(const std::string& key) {
   emit(key);
 }
 
-// The buttons that change what a drag on the picture does stand on the picture itself, at its top left, as small signs
-// (Ilja, 26 Dec 2026; rules MT1 to MT3 in docs/native-ui/design-language.md): the pencil is a step away from the curve it
-// draws, not across the device in the parameters' top row. A sign where one is known (pencil, round arrow), a word where
-// none is (Pitch, Amp). Lit = on.
-namespace {
-class PicSwitch : public View {
- public:
-  enum Sign { Word, Pencil, Undo };
-  static constexpr float kH = 20;
-  PicSwitch(Sign sign, std::string name, std::string t) : fSign(sign), fName(std::move(name)) {
-    tip = std::move(t);
-    cursor = Cursor::Point;
-    height(kH).shrink(0);
-    width(wide());
-  }
-  float wide() const { return fSign == Word ? 12 + 5.6f * (float)fName.size() : 24; }
-  bool on = false;
-  std::function<void()> onClick;
-  std::string describe() const override { return fName; }
-  bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.button != 0) return e.kind == PointerEvent::Down;  // a right click here is not one on the picture
-    if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
-    if (e.kind == PointerEvent::Up) {
-      const bool was = std::exchange(fDown, false);
-      invalidate();
-      if (was && hovered() && onClick) onClick();
-      return true;
-    }
-    return fDown;
-  }
-  void hoverChanged() override { invalidate(); }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const SkRect b = bounds().makeInset(1, 1);
-    SkPaint bg;
-    bg.setAntiAlias(true);
-    bg.setColor(on ? x.th.accentFill : withAlpha(SK_ColorBLACK, fDown ? 0.6f : 0.42f));  // a dark seat: the sign reads over any picture
-    c->drawRRect(cornered(b, 4), bg);
-    if (!on && (hovered() || fDown)) c->drawRRect(cornered(b, 4), line(withAlpha(SK_ColorWHITE, 0.28f), 1));
-    const SkColor ink = on ? x.th.onAccent : withAlpha(SK_ColorWHITE, hovered() ? 0.95f : 0.72f);
-    if (fSign == Word) {
-      const SkFont f = x.text.inter(600, 10);
-      SkPaint t;
-      t.setAntiAlias(true);
-      t.setColor(ink);
-      utf8::draw(c, fName, b.centerX() - utf8::width(f, fName) / 2, b.centerY() + 3.5f, f, t);
-      return;
-    }
-    const float ox = b.centerX() - 5.5f, oy = b.centerY() - 5.5f;  // an 11 pt box
-    const SkPaint p = line(ink, 1.3f);
-    if (fSign == Pencil) {
-      SkPathBuilder q;
-      q.moveTo(ox + 1.2f, oy + 9.8f).lineTo(ox + 2.1f, oy + 6.7f).lineTo(ox + 7.7f, oy + 1.1f).lineTo(ox + 9.9f, oy + 3.3f).lineTo(ox + 4.3f, oy + 8.9f).close();
-      c->drawPath(q.detach(), p);
-      c->drawLine(ox + 6.3f, oy + 2.5f, ox + 8.5f, oy + 4.7f, p);
-    } else {  // a round arrow that turns back
-      const SkRect r = SkRect::MakeXYWH(ox + 1, oy + 1, 9, 9);
-      SkPathBuilder q;
-      q.addArc(r, -50, -280);
-      c->drawPath(q.detach(), p);
-      const float a = -50 * 3.14159265f / 180, ex = r.centerX() + 4.5f * std::cos(a), ey = r.centerY() + 4.5f * std::sin(a);
-      c->drawLine(ex, ey, ex - 3.4f, ey - 0.4f, p);
-      c->drawLine(ex, ey, ex + 0.4f, ey - 3.4f, p);
-    }
-  }
-
- private:
-  Sign fSign;
-  std::string fName;
-  bool fDown = false;
-};
-}  // namespace
-
 void DevicePanel::buildPen() {
-  View* row = fPic->add<View>();
-  YGNodeStyleSetPositionType(row->node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(row->node(), YGEdgeLeft, 3);
-  YGNodeStyleSetPosition(row->node(), YGEdgeTop, 2);
-  row->row().gap(2);
+  View* row = picSwitchRow(fPic);
   float w = 3;
   auto add = [&](PicSwitch::Sign sign, const char* name, std::string tip) {
     auto* b = row->add<PicSwitch>(sign, name, std::move(tip));
