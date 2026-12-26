@@ -1,7 +1,7 @@
 #!/bin/bash
 # "default" is the sound card plugged in over USB; without one, the computer's own. Runs again whenever a card comes or goes.
 set -u
-best= ; bestn=-1
+best= ; bestn=-1; mic= ; micn=-1   # mic: where recording comes from, a card with inputs (the USB one first)
 for c in /proc/asound/card[0-9]*; do
   [ -d "$c" ] || continue
   out= ; for p in "$c"/pcm*p; do [ -d "$p" ] && ! grep -qiE '^(id|name):.*(hdmi|displayport)' "$p/info" && { out=${p##*/pcm}; out=${out%p}; break; }; done
@@ -12,12 +12,15 @@ for c in /proc/asound/card[0-9]*; do
     for m in Master PCM Speaker Headphone; do amixer -q -c "$id" sset "$m" 50% unmute 2>/dev/null; done
     touch "/run/fortuan/seen-$id"
   fi
-  if [ $n -gt $bestn ]; then bestn=$n; best=$id; bestout=$out; bestin=$([ -d "$c/pcm${out}c" ] && echo yes); fi
+  if [ $n -gt $bestn ]; then bestn=$n; best=$id; bestout=$out; fi
+  for p in "$c"/pcm*c; do [ -d "$p" ] && [ $n -gt $micn ] && { micn=$n; in=${p##*/pcm}; mic="plughw:CARD=$id,DEV=${in%c}"; break; }; done
 done
 T=$(mktemp /run/fortuan/asound.XXXX)
 if [ -n "$best" ]; then
   { echo "# made by fortuan-system/sound"
-    echo "pcm.!default { type asym playback.pcm \"plughw:CARD=$best,DEV=$bestout\"$([ -n "$bestin" ] && echo " capture.pcm \"plughw:CARD=$best,DEV=$bestout\"") }"
+    # Both sides always: a default without a recording side cannot be opened for recording at all, and Fortuan then takes
+    # the system's sound for broken and goes to the first card it finds. No card with inputs: silence.
+    echo "pcm.!default { type asym playback.pcm \"plughw:CARD=$best,DEV=$bestout\" capture.pcm \"${mic:-null}\" }"
     echo "ctl.!default { type hw card \"$best\" }"; } > "$T"
 fi
 chmod 644 "$T"; mv "$T" /run/fortuan/asound.conf   # a new file: ALSA sees that it changed
