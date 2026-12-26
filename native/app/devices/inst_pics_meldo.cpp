@@ -172,7 +172,7 @@ void meldHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
       s.v[ky] = clampd(std::round(y - q.y() / r * 50), 0, 100);
     }));
   }
-  o.push_back(handle("into", z.width() / 2 + (float)(into - 100) * .9f, G.base - 9, kClay, "A into B " + pct(into), {"into"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["into"] = clampd(std::round(into + q.x() / .9), 0, 100); }));
+  o.push_back(handle("into", z.width() / 2 + (float)(into - 50) * .9f, G.base - 9, kClay, "A into B " + pct(into), {"into"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["into"] = clampd(std::round(into + q.x() / .9), 0, 100); }));
 }
 // a die rolls one half: another sound, its dials and its filter; the other half, its level and pitch stay
 bool meldTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
