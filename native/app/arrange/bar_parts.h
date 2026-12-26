@@ -47,6 +47,7 @@ class BottomBar : public View {
   // Settings > Look > Bar as three islands. Off (the standard, Ilja 24 Dec 2026): one bar from edge to edge; its
   // left, centre and right part stand as on the islands, with free room between them.
   bool islands = false;
+  void glassPanes(std::vector<SkRRect>& out) const override;
   std::vector<SkRect> isles() const;      // the glass panes, own points: the three islands, or the one bar
   int wanted() const;                     // how many folds the bar needs at its width
   int folded() const { int n = 0; for (auto& f : folds) n += f.on; return n; }

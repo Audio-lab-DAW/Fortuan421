@@ -26,6 +26,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
+#include "core/ui/glass_windows.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "core/ui/label_text.h"
@@ -1362,6 +1363,7 @@ void ArrangeScreen::buildFloats() {
   fTools->justify(2).gap(5).padding(6, 8);
   fModeTools = fLeftV->parent()->parent()->add<FloatTools>();
   fModeTools->padding(kModesY, kModesX);
+  for (View* v : {fHeadTools, fTools, fModeTools}) v->overGlass = true;
   auto group = [](View* in, float w) {
     auto* g = in->add<WebGroup>(true);
     g->width(w);
@@ -1503,6 +1505,7 @@ void ArrangeScreen::buildFloats() {
 void ArrangeScreen::buildBottom() {
   auto holder = std::make_unique<FloatHolder>();  // transport bar + Map, under the devices dock
   FloatHolder* h = fFoot = holder.get();
+  h->overGlass = true;
   analysers.bottom = h->add<View>();  // a docked analyser above the transport bar
   h->floats(analysers.bottom, [v = analysers.bottom](auto& panels, auto&) { panels.push_back({v->bounds(), 0, pageC(0xff121417), 1}); });
   // the transport bar
@@ -1518,10 +1521,13 @@ void ArrangeScreen::buildBottom() {
   h->floats(outer, [bar](auto& panels, auto&) {
     const SkRect f = bar->frame();
     const float s = bar->fitScale();
+    const bool own = glassPart("bar");  // Settings > Look > Theme > Glass windows: the bar's own glass
     for (const SkRect& r : bar->isles())
-      panels.push_back({SkRect::MakeXYWH(f.left() + r.left() * s, f.top() + r.top() * s, r.width() * s, r.height() * s), BottomBar::kRadius * s, pageC(0xff07080a), 0.42f, true, true});
+      panels.push_back({SkRect::MakeXYWH(f.left() + r.left() * s, f.top() + r.top() * s, r.width() * s, r.height() * s), BottomBar::kRadius * s, own ? 0 : pageC(0xff07080a), own ? 1 : 0.42f, !own, true});
   });
   h->keeps(bar);
+  bar->setGlass("bar", true);
+  bar->glassKeeps = true;
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
