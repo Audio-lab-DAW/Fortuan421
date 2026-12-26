@@ -1,6 +1,6 @@
 v1.862 Pressing Shift while the pointer was over the edge of a clip could close the app. That is fixed.
 v1.862 The app has a new icon: the cartouche with its gold end line over faint hieroglyphs.
-v1.862 The Mixer button is live: its three sliders stand where your faders stand, and the Mixer flows out of the button and back into it.
+v1.862 The Mixer button is live: its three sliders stand where your faders stand, three small faders come up over it under the pointer, and the Mixer flows out of the button and back into it in a blink.
 v1.862 The Generate window is new. It sits under the notes, you hear every change at once, and it has drum steps you can click, a pad for busy and loose, takes you can go back to, and Before / After. Apply keeps it; closing without Apply puts the clip back.
 v1.862 The input monitor of a track is three tabs, Off, Auto and In, and lights up whenever you are hearing the input.
 v1.862 Right-click an empty place on the transport bar to customise it.
