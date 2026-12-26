@@ -5,6 +5,7 @@
 #include <vector>
 #include <unordered_map>
 
+#include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/utils/SkParsePath.h"
 
@@ -86,6 +87,57 @@ const Pic kPics[] = {
     {"wand", Family::Add, "M3 13L10 6M11.5 2.5V4.5M10.5 3.5H12.5M13 7V8.6M12.2 7.8H13.8M7 2.8V4M6.4 3.4H7.6"},
 };
 
+// Splice's own mark as it stands at the top of splice.com (26 Dec 2026), 192 x 192. Used only as the sign of the Splice tab;
+// its shape stays as it is.
+constexpr const char* kSplice =
+    "M76.1782 119.33C76.9912 119.246 77.6312 118.56 77.6312 117.726C77.6312 117.281 77.4504 116.878 77.1574 116.586L75.1818 114.614C70.453 109.894 70.453 102.241 75.1818 97.5213L119.515 53.2699C123.899 48.8952 126.612 42.8508 126.612 36.1739C126.612 22.823 115.769 12 102.393 12C95.7055 12 89.6509 14.7056 85.2681 19.0804L46.64 57.6369C40.066 64.1982 36 73.2635 36 83.2766C36 103.303 52.2644 119.537 72.3278 119.537C73.6291 119.537 74.9132 119.466 76.1782 119.33ZM119.518 68.2862C118.217 68.2867 116.929 68.3661 115.665 68.5019C114.851 68.5854 114.215 69.2636 114.215 70.0969C114.215 70.5423 114.396 70.9457 114.689 71.2376L116.664 73.209C121.393 77.9291 121.393 85.5824 116.664 90.3025L68.1434 138.733C63.7605 143.108 61.0499 149.151 61.0499 155.827C61.0499 169.177 71.8925 180 85.268 180C91.9558 180 98.0104 177.294 102.393 172.92L145.197 130.194C151.776 123.632 155.846 114.564 155.846 104.546C155.846 84.5205 139.582 68.2867 119.518 68.2862Z";
+
+// The Browser's tabs (Ilja's picks of 26 Dec 2026, 16 x 16): a shape filled softly under its lines; the open folder of
+// Files alone is filled solid. Drawn only there, so menus keep their line pictures.
+struct TabPic { const char *name, *body; float fill; const char *lines, *solid; };
+const TabPic kTabPics[] = {
+    {"tab.all",
+     "M8 2L14 5.3L8 8.6L2 5.3Z",
+     0.32f,
+     "M2 8.2L8 11.5L14 8.2M2 11L8 14.3L14 11",
+     ""},
+    {"tab.instruments",
+     "M2.4 2.8h11.2a1.2 1.2 0 0 1 1.2 1.2v8a1.2 1.2 0 0 1 -1.2 1.2h-11.2a1.2 1.2 0 0 1 -1.2 -1.2v-8a1.2 1.2 0 0 1 1.2 -1.2Z",
+     0.32f,
+     "M5.73 9.4V13M10.27 9.4V13",
+     "M4.4 2.8h2.7v6.2h-2.7ZM8.9 2.8h2.7v6.2h-2.7Z"},
+    {"tab.effects",
+     "",
+     0.32f,
+     "M7.6 3.2C5.4 2.5 4.7 3.6 4.4 5.4L3.2 12.2C2.9 13.5 2.3 13.9 1.3 13.6M2 6.6H6.6M8.6 6.9L13.9 13M14.3 6.9L8 13",
+     ""},
+    {"tab.presets",
+     "M4.6 1.8H11.4a1.2 1.2 0 0 1 1.2 1.2V14L8 10.8L3.4 14V3a1.2 1.2 0 0 1 1.2 -1.2Z",
+     0.32f,
+     "",
+     ""},
+    {"tab.library",
+     "M2.3 2h1.9a0.7 0.7 0 0 1 0.7 0.7v10.6a0.7 0.7 0 0 1 -0.7 0.7h-1.9a0.7 0.7 0 0 1 -0.7 -0.7v-10.6a0.7 0.7 0 0 1 0.7 -0.7ZM6.6 2h1.9a0.7 0.7 0 0 1 0.7 0.7v10.6a0.7 0.7 0 0 1 -0.7 0.7h-1.9a0.7 0.7 0 0 1 -0.7 -0.7v-10.6a0.7 0.7 0 0 1 0.7 -0.7ZM10.3 3.4L12.5 2.8a.6 .6 0 0 1 .7 .4L15 12.4a.6 .6 0 0 1 -.4 .7L12.6 13.6a.6 .6 0 0 1 -.7 -.4Z",
+     0.32f,
+     "",
+     ""},
+    {"tab.samples",
+     "",
+     0.32f,
+     "",
+     "M2.2 6.5h0a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1ZM5 4.3h0a1 1 0 0 1 1 1v5.4a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-5.4a1 1 0 0 1 1 -1ZM7.8 1.7h0a1 1 0 0 1 1 1v10.6a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-10.6a1 1 0 0 1 1 -1ZM10.6 5h0a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1ZM13.4 3.2h0a1 1 0 0 1 1 1v7.6a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-7.6a1 1 0 0 1 1 -1Z"},
+    {"tab.files",
+     "M3.6 7H15L13 13.4H1.7Z",
+     1.f,
+     "M1.7 13.2V4a1.2 1.2 0 0 1 1.2 -1.2H5.8L7.4 4.6H11.9a1.2 1.2 0 0 1 1.2 1.2V6.8",
+     ""},
+    {"tab.stash",
+     "M1.6 9.4H4.9L6.1 11.4H9.9L11.1 9.4H14.4V12.9a1.2 1.2 0 0 1 -1.2 1.2H2.8A1.2 1.2 0 0 1 1.6 12.9Z",
+     0.32f,
+     "M8 1.6V7.4M5.4 5L8 7.6L10.6 5",
+     ""},
+};
+
 // the first word of an entry (lower case) -> a picture. Two words where the first alone would be wrong.
 const std::pair<const char*, const char*> kWords[] = {
     {"cut", "scissors"}, {"copy", "copy"}, {"paste", "paste"}, {"delete", "bin"}, {"remove", "minus"}, {"clear", "cross"},
@@ -119,10 +171,23 @@ struct Table {
   std::unordered_map<std::string, Glyph> byName, byWord;
   std::vector<SkPath> paths;
   Table() {
-    paths.reserve(std::size(kPics));
+    paths.reserve(std::size(kPics) + 1 + 3 * std::size(kTabPics));
     for (auto& p : kPics) {
       paths.push_back(SkParsePath::FromSVGString(p.d).value_or(SkPath()));
-      byName[p.name] = Glyph{&paths.back(), p.family};
+      byName[p.name] = Glyph{&paths.back(), p.family, false};
+    }
+    const float k = 14.6f / 168;  // the mark is 168 high in its box
+    paths.push_back(SkParsePath::FromSVGString(kSplice).value_or(SkPath()).makeTransform(SkMatrix::Translate(8, 8).preScale(k, k).preTranslate(-96, -96)));
+    byName["splice"] = Glyph{&paths.back(), Family::Sound, true};
+    auto parsed = [this](const char* d) -> const SkPath* {
+      paths.push_back(SkParsePath::FromSVGString(d).value_or(SkPath()));
+      return &paths.back();
+    };
+    for (auto& p : kTabPics) {
+      Glyph g{parsed(p.lines), Family::Plain, false};
+      if (*p.body) g.body = parsed(p.body), g.bodyFill = p.fill;
+      if (*p.solid) g.parts = parsed(p.solid);
+      byName[p.name] = g;
     }
     for (auto& w : kWords)
       if (auto it = byName.find(w.second); it != byName.end()) byWord[w.first] = it->second;
@@ -174,14 +239,24 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
   SkPaint s;
   s.setAntiAlias(true);
   s.setColor(col);
-  s.setStyle(SkPaint::kStroke_Style);
+  if (!g.solid) s.setStyle(SkPaint::kStroke_Style);
   s.setStrokeWidth(1.4f * 16 / size);
   s.setStrokeCap(SkPaint::kRound_Cap);
   s.setStrokeJoin(SkPaint::kRound_Join);
   c->save();
   c->translate(centre.x() - size / 2, centre.y() - size / 2);
   c->scale(size / 16, size / 16);
+  SkPaint f;
+  f.setAntiAlias(true);
+  f.setColor(col);
+  if (g.body) {
+    f.setAlphaf(f.getAlphaf() * g.bodyFill);
+    c->drawPath(*g.body, f);
+    f.setColor(col);
+    c->drawPath(*g.body, s);
+  }
   c->drawPath(*g.path, s);
+  if (g.parts) c->drawPath(*g.parts, f);
   c->restore();
 }
 

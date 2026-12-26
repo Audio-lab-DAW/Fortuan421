@@ -156,6 +156,7 @@ class FileServices {
   std::string monitoring(int track) const;
   void setMonitoring(int track, const std::string& mode);
   int monitorButton(int track) const;                      // the header's button: -1 none, 0 off, 1 auto, 2 in
+  bool monitorHeard(int track) const;                      // In, or Auto while armed and not playing back (as the engine has it)
   void pickMonitor(int track, const std::string& mode);    // from that button and its menu
   void monitorMenu(int track, SkPoint at);
   void armMenu(int track, SkPoint at);

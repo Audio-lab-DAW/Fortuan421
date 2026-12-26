@@ -2,7 +2,7 @@
 // picture grows with the song up to its limit, the switches inside the pictures, every look in colour and in black and
 // white, the pictures' order and widths by hand, a part by a click, the places last worked on, what comes next, the
 // reference song's line, and that everything comes back after a start.
-//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|song]      (exit 0 = every check passed)
+//   fortuan_native_map_test --out DIR [--song FILE] [--sound FILE] [--scale 2] [--only looks|hands|box|song]      (exit 0 = every check passed)
 // --sound: a recording of the song; the pictures then show it in place of the made-up tone.
 #include <algorithm>
 #include <chrono>
@@ -391,6 +391,230 @@ int main(int argc, char** argv) {
     check(A->analysers.isOpen(), "a double-click on the spectrum opens the large one");
     A->toggleSpectrum();
     settle(0.4);
+  }
+
+  if (part("box")) {  // the view box: its look, and what a press takes where two things lie over each other
+    const bool follow = A->follow;
+    A->setFollow(false);
+    away();
+    play(false);
+    settle(0.5);
+    const double full = A->song()->allEnd + 4;
+    auto box = [&] { return O->viewBox().makeOffset(O->winRect().left(), O->winRect().top()); };
+    // the view shows these beats, from this far down the tracks
+    auto see = [&](double a, double b, float y0) {
+      A->setTrackScale(0.4f);  // so the box is tall enough to have a middle
+      A->view().ppb = A->timelineWidth() / (b - a);
+      A->view().x0 = a;
+      A->view().y0 = y0;
+      A->viewChanged();
+      settle(0.1);
+    };
+    auto beatX = [&](double b) { return O->winRect().left() + ui::ArrOverview::kFootPad + float(b / full) * (O->bounds().width() - 2 * ui::ArrOverview::kFootPad); };
+    auto put = [&](double beat) { A->locate(beat); settle(0.1); };
+    auto to = [&](SkPoint p, uint32_t mods = 0) { app.pointer({PointerEvent::Move, p.x(), p.y(), 0, 1, mods}); frame(); };
+    auto press = [&](SkPoint a, float dx, uint32_t mods = 0) {  // a drag sideways; what was lit before it is in `was`
+      to(a, mods);
+      app.pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, mods});
+      for (int i = 1; i <= 6; ++i) to({a.x() + dx * (float)i / 6, a.y()}, mods);
+      app.pointer({PointerEvent::Up, a.x() + dx, a.y(), 0, 1, mods});
+      app.pointer({PointerEvent::Move, a.x() + dx, a.y(), 0, 1, 0});
+      settle(0.1);
+    };
+    ui::View* line = M->pane('O')->split;
+    auto cursor = [&] { return app.ui().cursorNow(); };
+    std::string hint;
+    const auto keep = app.ui().onHint;
+    app.ui().onHint = [&](const std::string& h, uint32_t) { hint = h; };
+    auto pixel = [&](float x, float y) {
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      return pm.getColor(int(x * K), int(y * K));
+    };
+    auto low = [](SkColor c) { return (int)std::min({SkColorGetR(c), SkColorGetG(c), SkColorGetB(c)}); };
+
+    put(4);
+    see(full * 0.35, full * 0.6, 200);
+    shot("box-middle");
+    see(full * 0.35, full * 0.6, 1e5f);
+    shot("box-foot");
+    see(full * 0.35, full * 0.6, 200);
+    {
+      const SkRect b = box();
+      // how many pixel rows (or columns) at a side are the line: light over nearly all of its length
+      auto thick = [&](bool rows, float from, float a, float z) {
+        int n = 0;
+        for (int i = int(from * K); i < int((from + 6) * K); ++i) {
+          int hit = 0, all = 0;
+          for (int j = int(a * K) + 4; j < int(z * K) - 4; ++j, ++all) hit += low(rows ? pixel(((float)j + 0.5f) / K, ((float)i + 0.5f) / K) : pixel(((float)i + 0.5f) / K, ((float)j + 0.5f) / K)) > 130;
+          n += hit > all * 0.85;
+        }
+        return n;
+      };
+      const int t = thick(true, b.top() - 2, b.left(), b.right()), f = thick(true, b.bottom() - 5, b.left(), b.right()), l = thick(false, b.left() - 2, b.top(), b.bottom()), r = thick(false, b.right() - 4, b.top(), b.bottom());
+      check(t == (int)K && f == t && l == t && r == t, "the box's foot is as thin as its other sides (top " + std::to_string(t) + " foot " + std::to_string(f) + " left " + std::to_string(l) + " right " + std::to_string(r) + " pixels)");
+      see(full * 0.35, full * 0.6, 1e5f);
+      check(O->viewBox().bottom() <= O->geo().end - 1, "it stays clear of the picture's lowest line");
+      see(0, full * 3, 0);
+      check(O->viewBox().right() <= O->bounds().width() - ui::ArrOverview::kFootPad + 0.01f, "and of its right end");
+    }
+    {  // the playhead against the box
+      see(full * 0.3, full * 0.6, 200);
+      put(full * 0.45);
+      const SkRect b = box();
+      const float x = std::round(beatX(full * 0.45) * K) / K + 0.25f / K;
+      const int in = low(pixel(x, b.centerY())), gap = low(pixel(x, b.top() - 1)), gap2 = low(pixel(x, b.top() + 2)), out1 = low(pixel(x, b.top() - 5));
+      check(in > 240 && out1 > 240 && gap < 200 && gap2 < 200, "the playhead leaves the box's line whole (" + std::to_string(in) + " " + std::to_string(out1) + " " + std::to_string(gap) + " " + std::to_string(gap2) + ")");
+      put(full * 0.3);
+      shot("box-playhead-side");
+      const float sx = std::round(beatX(full * 0.3) * K) / K + 0.25f / K;
+      const SkColor s1 = pixel(sx, b.top() + 8), s2 = pixel(sx, b.top() - 6);
+      check(SkColorGetB(s1) > SkColorGetR(s1) + 60 && low(s2) > 240, "on a side it takes the accent colour, over the box's height only");
+      see(full * 0.4, full * 0.7, 200);
+      const SkColor s3 = pixel(sx, b.top() + 8);
+      check(low(s3) > 240, "and is white again once the box has moved");
+    }
+
+    // the box at the right end: its side lies under the line that sizes the pictures
+    put(4);
+    auto atEnd = [&] { see(full * 0.6, full, 200); };
+    atEnd();
+    const float o0 = M->pane('O')->winRect().width();
+    const double p0 = A->view().ppb;
+    {
+      const SkRect b = box();
+      const SkPoint on{b.right() - 0.5f, b.centerY()};
+      check(line->winRect().contains(on.x(), on.y()), "the box's right side lies in the pictures' line");
+      to(on);
+      settle(0.2);
+      shot("box-end-side");
+      check(O->lit() == 'r' && !line->hovered() && cursor() == Cursor::SizeH && hint.find("Drag: zoom") != std::string::npos && hint.find("Alt: the line between") != std::string::npos, "pointing at it lights the box's side, and the hint says so (" + hint + ")");
+      press(on, -30);
+      check(A->view().ppb > p0 * 1.05 && std::fabs(M->pane('O')->winRect().width() - o0) < 0.5f, "a press on it resizes the box, not the pictures");
+      away();
+      atEnd();
+      const SkPoint up{on.x(), b.top() - 10};
+      to(up);
+      check(line->hovered() && O->lit() == 0 && hint.find("size the two pictures") != std::string::npos && hint.find("Alt") == std::string::npos, "10 points above the box the line between the pictures is lit");
+      press(up, -30);
+      check(std::fabs(M->pane('O')->winRect().width() - o0 + 30) < 3 && std::fabs(A->view().ppb - p0) < 1e-6, "and a press there sizes the pictures");
+      M->applyState(usual);
+      settle(0.3);
+      atEnd();
+      // from above straight down onto the side
+      to(up);
+      to(on);
+      check(O->lit() == 'r' && !line->hovered(), "from above down onto the side: the side");
+      away();
+      to({b.right() + 3, on.y()});
+      check(line->hovered() && O->lit() == 0 && hint.find("Alt: the view box's side") != std::string::npos, "right of the box's side the line has its outer points (" + hint + ")");
+    }
+    {  // Alt takes the other one
+      away();
+      const SkRect b = box();
+      const SkPoint on{b.right() - 0.5f, b.centerY()};
+      to(on);
+      app.ui().modifiers(kAlt);
+      check(line->hovered() && O->lit() == 0, "Alt held over the side: the line lights up at once");
+      app.ui().modifiers(0);
+      check(!line->hovered() && O->lit() == 'r', "let go: the side again");
+      press(on, -30, kAlt);
+      check(std::fabs(M->pane('O')->winRect().width() - o0 + 30) < 3 && std::fabs(A->view().ppb - p0) < 1e-6, "Alt and a press on the side size the pictures");
+      M->applyState(usual);
+      settle(0.3);
+      atEnd();
+      away();
+      press({b.right() + 3, b.centerY()}, -30, kAlt);
+      check(A->view().ppb > p0 * 1.05 && std::fabs(M->pane('O')->winRect().width() - o0) < 0.5f, "Alt and a press on the line resize the box");
+      atEnd();
+    }
+    {  // no flicker between the two
+      away();
+      const SkRect b = box();
+      const float y = b.centerY(), edge = b.right() + 1;  // the border
+      to({edge - 3, y});
+      std::string seen;
+      for (float x : {edge - 0.5f, edge + 1, edge + 1.8f, edge + 2.5f, edge + 0.5f, edge - 1, edge - 1.8f, edge - 2.5f}) {
+        to({x, y});
+        check(line->hovered() != (O->lit() == 'r'), "one of the two is lit");
+        seen += line->hovered() ? "L" : "S";
+      }
+      check(seen == "SSSLLLLS", "what is lit stays lit for 2 points past the border (" + seen + ")");
+      away();
+      to({edge + 0.5f, y});
+      check(line->hovered(), "coming from elsewhere the border itself counts");
+    }
+    {  // the playhead and the box's side
+      see(full * 0.3, full * 0.6, 200);
+      const SkRect b = box();
+      const float side = b.left() + 0.5f, y = b.centerY();
+      auto phAt = [&](float x) { put((x - O->winRect().left() - ui::ArrOverview::kFootPad) / (O->bounds().width() - 2 * ui::ArrOverview::kFootPad) * full); };
+      away();
+      phAt(side + 5);
+      to({side + 1, y});
+      check(O->lit() == 'l' && cursor() == Cursor::SizeH, "nearer to the box's side: the side");
+      shot("box-side-near-playhead");
+      to({side + 4, y});
+      check(O->lit() == 'l', "it holds on a little");
+      to({side + 5, y});
+      check(O->lit() == 'p' && hint.find("Alt: the box's side") != std::string::npos, "at the playhead: the playhead (" + hint + ")");
+      app.ui().modifiers(kAlt);
+      check(O->lit() == 'l', "with Alt the side");
+      app.ui().modifiers(0);
+      to({side, b.top() - 3});
+      check(O->lit() == 'p', "above the box the playhead has all of its 6 points");
+      away();
+      const double cur = A->cursor(), q0 = A->view().ppb;
+      press({side, y}, 20);
+      check(A->view().ppb > q0 * 1.02 && A->cursor() == cur, "a press on the side beside the playhead resizes the box");
+      see(full * 0.3, full * 0.6, 200);
+      away();
+      press({side + 5, y}, 40);
+      check(std::fabs(A->view().ppb - q0) < 1e-6 && A->cursor() > cur + 1, "a press on the playhead moves it");
+      phAt(side);
+      away();
+      to({side, y});
+      check(O->lit() == 'l', "one on the other: the box's side");
+      phAt(side + 5);
+      click({side + 5, y}, 0, 2);
+      settle(0.1);
+      check(A->playing(), "a double-click on the playhead plays from it");
+      play(false);
+    }
+    {  // a song with automation: under the box is its strip
+      const std::string f = out + "/strip.421";
+      song::Song made;
+      fm::Value v;
+      fm::json::read(songOf(64, true), v, err);
+      made.openValue(v, "strip");
+      check(made.save(f, err) && app.openSong(f), "a song with automation opens " + err);
+      settle(0.6);
+      const double all = A->song()->allEnd + 4;
+      see(all * 0.6, all, 0);
+      put(all * 0.6);
+      away();
+      const SkRect b = box();
+      const float foot = O->winRect().bottom() - 4;
+      check(O->geo().end < O->bounds().height() && b.bottom() < foot - 4, "the box ends above the automation's strip");
+      to({b.right() - 0.5f, foot});
+      check(line->hovered(), "under the box the line between the pictures has all of its zone");
+      to({b.right() - 0.5f, b.centerY()});
+      check(O->lit() == 'r', "and beside it the side again");
+      to({b.left() + 0.5f, foot});
+      check(O->lit() == 'p', "under the box the playhead has its 6 points too");
+      shot("box-strip");
+    }
+    app.ui().onHint = keep;
+    A->setFollow(follow);
+    away();
+    settle(8);
+    int n = 0;
+    for (int i = 0; i < 30; ++i) n += frame();
+    check(n <= 1, "and nothing is drawn at rest (" + std::to_string(n) + ")");
+    check(app.openSong(song), "and the first song again");
+    settle(0.6);
+    M->applyState(usual);
+    settle(0.3);
   }
 
   if (part("song")) {  // the reference song's line

@@ -599,8 +599,9 @@ int main(int argc, char** argv) {
     shot("materials-meters@2x");
     samePicture("meters");
     m.feed->stop();
-    settle(0.3);
+    settle(2.2);  // the peak lines stand for a moment, come down by themselves, and then nothing asks for a frame
     check(!app.needsFrame(now + 0.1), "meters stopped: idle");
+    check(std::all_of(m.meters.begin(), m.meters.end(), [](const auto* v) { return v->peak(0) == 0 && v->peak(1) == 0; }), "meters stopped: no peak line is left");
 
     // glass: drag it over the meters and dials; partial frames still equal a full redraw
     SkPoint gp = centre(m.glass);
