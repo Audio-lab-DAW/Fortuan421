@@ -749,6 +749,20 @@ void attachWindows() {
     plugUiAttach();
 #endif
 }
+#ifdef AL_ALSA
+void windowHost(unsigned long window, std::function<double()> scale, std::function<void()> wake) {
+#ifdef AL_WITH_VST3
+    plugUiHost(window, std::move(scale), std::move(wake));
+#else
+    (void)window; (void)scale; (void)wake;
+#endif
+}
+void runWindows() {
+#ifdef AL_WITH_VST3
+    plugUiRun();
+#endif
+}
+#endif
 void pumpWindows(int ms) {
 #ifdef AL_WITH_VST3
     plugUiPump(ms);
@@ -779,6 +793,8 @@ std::string devicesLine() {
     const char* backend = "coreaudio";
 #elif defined(AL_WASAPI)
     const char* backend = "wasapi";
+#elif defined(AL_ALSA)
+    const char* backend = "alsa";
 #else
     const char* backend = "null";
 #endif

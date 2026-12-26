@@ -302,9 +302,19 @@ if(EMSCRIPTEN)
 else()
   option(FN_ENGINE "Link 421Thalamus into the window app" ON)
 endif()
+# the window app on Linux needs the headers of ALSA, X11, OpenGL and curl (platform/linux/README.md); the checks need none of them
+if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+  option(FN_LINUX_APP "Build the Linux window app" OFF)
+endif()
 if(FN_ENGINE)
   if(NOT APPLE AND NOT WIN32)
     add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=0)   # thalamus.h passes std::string: the same ABI as Skia's Linux build
+  endif()
+  if(FN_LINUX_APP)
+    set(AL_WITH_ALSA ON)
+    set(_thal thalamus_alsa)
+  else()
+    set(_thal thalamus)
   endif()
   add_subdirectory(.. engine-lab EXCLUDE_FROM_ALL)
   add_library(fn_engine STATIC song/thal_engine.cpp)
@@ -312,7 +322,7 @@ if(FN_ENGINE)
   target_include_directories(fn_engine PRIVATE ../engine/thalamus)
   target_compile_definitions(fn_engine PUBLIC FN_ENGINE=1)
   # whole archive: the instruments register themselves from static objects (al_link_thalamus in the lab)
-  target_link_libraries(fn_engine PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,thalamus>")
+  target_link_libraries(fn_engine PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,${_thal}>")
   # the checks: Linux has the null device anyway; on Windows they link the engine with it, because GitHub's Windows
   # machine has no sound card and nothing would ever play (the app itself keeps WASAPI)
   if(WIN32)
@@ -321,6 +331,12 @@ if(FN_ENGINE)
     target_include_directories(fn_engine_check PRIVATE ../engine/thalamus)
     target_compile_definitions(fn_engine_check PUBLIC FN_ENGINE=1)
     target_link_libraries(fn_engine_check PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,thalamus_null>" ole32 avrt)
+  elseif(FN_LINUX_APP)  # the app plays through ALSA, the checks on the null device
+    add_library(fn_engine_check STATIC song/thal_engine.cpp)
+    target_link_libraries(fn_engine_check PUBLIC fn_core)
+    target_include_directories(fn_engine_check PRIVATE ../engine/thalamus)
+    target_compile_definitions(fn_engine_check PUBLIC FN_ENGINE=1)
+    target_link_libraries(fn_engine_check PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,thalamus>")
   else()
     add_library(fn_engine_check ALIAS fn_engine)
   endif()
@@ -851,6 +867,34 @@ elseif(WIN32)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SKIA_LIB_DIR}/icudtl.dat" "$<TARGET_FILE_DIR:fortuan_native>/icudtl.dat")
   add_custom_command(TARGET fortuan_native_headless POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SKIA_LIB_DIR}/icudtl.dat" "$<TARGET_FILE_DIR:fortuan_native_headless>/icudtl.dat")
+  if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fontdir}/Inter-OFL.txt" "${_fontdir}/JetBrainsMono-OFL.txt"
+              "$<TARGET_FILE_DIR:fortuan_native>/")
+  endif()
+elseif(FN_LINUX_APP)
+  # SDL3 (zlib licence), pinned by commit, linked in: the window, input, clipboard and dialogs of every Linux desktop
+  set(FN_SDL_DIR "" CACHE PATH "An SDL3 checkout to use instead of fetching (offline builds)")
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  foreach(_part AUDIO CAMERA GPU HAPTIC HIDAPI JOYSTICK POWER RENDER SENSOR)
+    set(SDL_${_part} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  if(FN_SDL_DIR)
+    add_subdirectory("${FN_SDL_DIR}" sdl3 EXCLUDE_FROM_ALL)
+  else()
+    FetchContent_Declare(sdl3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+      GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf)   # release-3.4.22
+    FetchContent_MakeAvailable(sdl3)
+  endif()
+  find_package(ALSA REQUIRED)
+  find_package(CURL REQUIRED)
+  add_executable(fortuan_native platform/linux/main_linux.cpp platform/linux/midi_linux.cpp platform/linux/net_linux.cpp
+    platform/linux/input_devices_linux.cpp platform/linux/x11.cpp platform/gpu_selftest.cpp)
+  set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "fortuan")
+  target_include_directories(fortuan_native PRIVATE ${CURL_INCLUDE_DIRS})   # libcurl itself is opened when it is needed
+  target_link_libraries(fortuan_native PRIVATE fn_core SDL3::SDL3-static ALSA::ALSA X11 dl pthread)
   if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
     add_custom_command(TARGET fortuan_native POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_fontdir}/Inter-OFL.txt" "${_fontdir}/JetBrainsMono-OFL.txt"

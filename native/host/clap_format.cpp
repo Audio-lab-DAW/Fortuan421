@@ -29,6 +29,11 @@
 #else
 #include <dlfcn.h>
 #endif
+#ifdef __linux__
+#include <clap/ext/posix-fd-support.h>
+#include <poll.h>
+#include "run_loop.h"
+#endif
 
 namespace al {
 namespace {
@@ -175,6 +180,10 @@ public:
         Pulse::get().remove(this);
         for (size_t i = 0; i < timers_.size(); i++) Pulse::get().steady(-1);
         timers_.clear();
+#ifdef __linux__
+        for (auto& f : fds_) RunLoop::remove(f.second);
+        fds_.clear();
+#endif
         if (plug) { deactivate(); plug->destroy(plug); }
     }
 
@@ -591,6 +600,20 @@ private:
                 for (size_t i = 0; i < s->timers_.size(); i++) if (s->timers_[i].id == id) { s->timers_.erase(s->timers_.begin() + (std::ptrdiff_t)i); Pulse::get().steady(-1); return true; }
                 return false;
             }};
+#ifdef __linux__
+        static const clap_host_posix_fd_support_t fds = {
+            [](const clap_host_t* h, int fd, clap_posix_fd_flags_t f) {
+                Instance* s = self(h);
+                const auto* ext = (const clap_plugin_posix_fd_support_t*)s->plug->get_extension(s->plug, CLAP_EXT_POSIX_FD_SUPPORT);
+                if (!ext || !ext->on_fd || s->fds_.count(fd)) return false;
+                s->fds_[fd] = RunLoop::addFd(fd, pollOf(f), [s, ext, fd](short r) {
+                    ext->on_fd(s->plug, fd, (clap_posix_fd_flags_t)((r & POLLIN ? CLAP_POSIX_FD_READ : 0) | (r & POLLOUT ? CLAP_POSIX_FD_WRITE : 0) | (r & (POLLERR | POLLHUP) ? CLAP_POSIX_FD_ERROR : 0)));
+                });
+                return true;
+            },
+            [](const clap_host_t* h, int fd, clap_posix_fd_flags_t f) { Instance* s = self(h); auto it = s->fds_.find(fd); return it != s->fds_.end() && RunLoop::setEvents(it->second, pollOf(f)); },
+            [](const clap_host_t* h, int fd) { Instance* s = self(h); auto it = s->fds_.find(fd); if (it == s->fds_.end()) return false; RunLoop::remove(it->second); s->fds_.erase(it); return true; }};
+#endif
         static const clap_host_gui_t gui = {
             [](const clap_host_t*) {},
             [](const clap_host_t* h, uint32_t w, uint32_t hh) { Instance* s = self(h); postMainFor(s, [s, w, hh] { if (s->open_ && s->resized_) s->resized_((int)w, (int)hh); }); return true; },
@@ -598,7 +621,11 @@ private:
             [](const clap_host_t*, bool) {}};
         static const struct { const char* id; const void* p; } all[] = {
             {CLAP_EXT_LOG, &log}, {CLAP_EXT_THREAD_CHECK, &thread}, {CLAP_EXT_LATENCY, &latency}, {CLAP_EXT_TAIL, &tail}, {CLAP_EXT_STATE, &state}, {CLAP_EXT_PARAMS, &params},
-            {CLAP_EXT_AUDIO_PORTS, &ports}, {CLAP_EXT_NOTE_PORTS, &notePorts}, {CLAP_EXT_TIMER_SUPPORT, &timers}, {CLAP_EXT_GUI, &gui}};
+            {CLAP_EXT_AUDIO_PORTS, &ports}, {CLAP_EXT_NOTE_PORTS, &notePorts}, {CLAP_EXT_TIMER_SUPPORT, &timers}, {CLAP_EXT_GUI, &gui},
+#ifdef __linux__
+            {CLAP_EXT_POSIX_FD_SUPPORT, &fds},
+#endif
+        };
         for (auto& e : all) if (!strcmp(id, e.id)) return e.p;
         return nullptr;
     }
@@ -635,6 +662,10 @@ private:
     int block_ = 0;
     bool notesIn_ = false, clapNotes_ = false, midi_ = false, open_ = false, steadyGui_ = false, wasOffline_ = false;
     std::vector<Timer> timers_;
+#ifdef __linux__
+    static short pollOf(clap_posix_fd_flags_t f) { return (short)((f & CLAP_POSIX_FD_READ ? POLLIN : 0) | (f & CLAP_POSIX_FD_WRITE ? POLLOUT : 0)); }
+    std::map<int, int> fds_;   // the plug-in's descriptors, their numbers in the loop
+#endif
     clap_id nextTimer_ = 1;
     std::string why_;
     std::function<void(uint32_t, uint32_t)> sink_;
@@ -713,7 +744,12 @@ public:
 };
 }  // namespace
 
-void setPluginMainPost(std::function<void(std::function<void()>)> post) { std::lock_guard<std::mutex> g(gPostM); gPost = std::move(post); }
+void setPluginMainPost(std::function<void(std::function<void()>)> post) {
+#ifdef __linux__
+    RunLoop::setPost(post);
+#endif
+    std::lock_guard<std::mutex> g(gPostM); gPost = std::move(post);
+}
 PluginFormat* clapFormat() { static ClapFormat f; return &f; }
 
 }  // namespace al

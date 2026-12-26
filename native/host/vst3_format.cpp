@@ -29,6 +29,10 @@ DEF_CLASS_IID(ARA::IMainFactory)
 DEF_CLASS_IID(ARA::IPlugInEntryPoint)
 DEF_CLASS_IID(ARA::IPlugInEntryPoint2)
 
+#ifdef __linux__
+#include <poll.h>
+#include "run_loop.h"
+#endif
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -94,8 +98,38 @@ struct Handler : public IComponentHandler, public IComponentHandler2 {
     uint32 PLUGIN_API release() override { return 1000; }
 };
 
+#ifdef __linux__
+// Linux: the plug-in's own connection to the window system and its timers (run_loop.h)
+struct FrameLoop : public Steinberg::Linux::IRunLoop {
+    std::vector<std::pair<void*, int>> on;   // the plug-in's handler, its number in the loop
+    ~FrameLoop() { for (auto& o : on) RunLoop::remove(o.second); }
+    void drop(void* h) { for (size_t i = on.size(); i-- > 0;) if (on[i].first == h) { RunLoop::remove(on[i].second); on.erase(on.begin() + (std::ptrdiff_t)i); } }
+    tresult PLUGIN_API registerEventHandler(Steinberg::Linux::IEventHandler* h, Steinberg::Linux::FileDescriptor fd) override {
+        if (!h || fd < 0) return kInvalidArgument;
+        IPtr<Steinberg::Linux::IEventHandler> keep(h);
+        on.push_back({h, RunLoop::addFd(fd, POLLIN, [keep, fd](short) { keep->onFDIsSet(fd); })}); return kResultTrue;
+    }
+    tresult PLUGIN_API unregisterEventHandler(Steinberg::Linux::IEventHandler* h) override { drop(h); return kResultTrue; }
+    tresult PLUGIN_API registerTimer(Steinberg::Linux::ITimerHandler* h, Steinberg::Linux::TimerInterval ms) override {
+        if (!h) return kInvalidArgument;
+        IPtr<Steinberg::Linux::ITimerHandler> keep(h);
+        on.push_back({h, RunLoop::addTimer(ms, [keep] { keep->onTimer(); })}); return kResultTrue;
+    }
+    tresult PLUGIN_API unregisterTimer(Steinberg::Linux::ITimerHandler* h) override { drop(h); return kResultTrue; }
+    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(iid, Steinberg::Linux::IRunLoop::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) { *obj = static_cast<Steinberg::Linux::IRunLoop*>(this); return kResultOk; }
+        *obj = nullptr; return kNoInterface;
+    }
+    uint32 PLUGIN_API addRef() override { return 1000; }
+    uint32 PLUGIN_API release() override { return 1000; }
+};
+#endif
+
 // The plug-in's window asks to be resized through this.
 struct Frame : public IPlugFrame {
+#ifdef __linux__
+    FrameLoop loop;
+#endif
     std::function<void(int, int)> onResize;
     tresult PLUGIN_API resizeView(IPlugView* view, ViewRect* r) override {
         if (!view || !r) return kInvalidArgument;
@@ -105,6 +139,9 @@ struct Frame : public IPlugFrame {
     }
     tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
         if (FUnknownPrivate::iidEqual(iid, IPlugFrame::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) { *obj = static_cast<IPlugFrame*>(this); return kResultOk; }
+#ifdef __linux__
+        if (FUnknownPrivate::iidEqual(iid, Steinberg::Linux::IRunLoop::iid)) return loop.queryInterface(iid, obj);
+#endif
         *obj = nullptr; return kNoInterface;
     }
     uint32 PLUGIN_API addRef() override { return 1000; }

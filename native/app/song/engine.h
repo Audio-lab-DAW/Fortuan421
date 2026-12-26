@@ -530,5 +530,9 @@ std::unique_ptr<Engine> makeEngine();
 void useThalamus(const char* argv0 = nullptr);  // argv0: this program (the VST3 scanner runs it as a child)
 // First thing in main() of FN_ENGINE builds: true when this process is a VST3 scanner child; then return code.
 bool pluginScannerChild(int argc, char** argv, int& code);
+#ifdef AL_ALSA
+void pluginWindowHost(unsigned long window, std::function<double()> scale, std::function<void()> wake);  // Linux, see thal::windowHost
+void runPluginWindows();
+#endif
 
 }  // namespace fn::song
