@@ -164,8 +164,15 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   - Shapes (`arrange/auto_shapes.{h,cpp}`): the button shows the shape and opens the list of pictures (`shapes_window`); one's own are
     saved there too (at most 12, setting `auto.shapes`). `AutoShape::params` says which controls a shape has (Width, Peak, Bounces,
     Curve ...); how many there are in the range, per bar or per second. Add a shape to `autoShapes()` and `autoGenerate()`.
-  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a picture of what it does. At rest it is grey and says off. Dragged from
-    where it is, fine near its rest and faster further out, holds at round values, Shift = finer, double-click = off, right-click = values.
+  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a small picture of what it does and, under it, a control that shows how
+    it is moved (Ilja's pick of 26 Dec 2026, `AutoTile::Look`): Slide a track with a handle, Timing, Size, Level and Tilt a small
+    dial (a control whose rest lies between its ends), Simplify a bar that fills with the name and value inside (a control that
+    starts at one end). Tilt's dial is `turned`: to the right the line goes down at the end. At rest it is grey and says off.
+    Dragged from where it is (a dial also up and down), fine near its rest and faster further out, holds at round values,
+    Shift = finer, double-click = off, right-click = values. The controls stand in named groups: Time, Value, Clean up;
+    their tiles are lower (`setLow`), so that the names cost no height.
+  - Flip and Reverse are buttons in the first row, beside the two that halve and double the length, and stay lit while on.
+    A tile that does one thing at a click (New) is drawn as a button.
   - Bend (`arrange/auto_bend.{h,cpp}`): a band under the lane on the same time, worked like an equalizer. Press = a dot, up or down =
     how much, wheel or its marks = how wide, right-click = Hill, Spike, All before, All after, Swing. At most 8.
   - One pipeline (`run`): the shape, then `autoWork` (Slide, Timing, Size, Level, Tilt and Bend, Flip, Reverse, Simplify), from the dots as they
