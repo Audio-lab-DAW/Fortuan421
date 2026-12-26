@@ -29,6 +29,10 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
 - **What is published:** `native-ui.yml` (job publish) adds `fortuan-native-manifest.json` to each release, made by `tools/native-app/make_manifest.py`:
   version, build, notes, and url, size and SHA-256 per platform. The app always reads it from `releases/latest/download/`. Keep stable: the two zip
   names, the `Fortuan Native` folder in the Windows zip, `--latest`, the bundle's program name.
+- **The download page:** `.github/workflows/downloads.yml` runs after every published build and calls `tools/native-app/release_page.py`: the
+  Linux files get short names (`Fortuan-Linux.AppImage`, `.deb`, `.rpm`), the title is `Fortuan <version>`, and the text is a table of
+  the files that are there with this version's changes. It never touches the manifest or the two zips. A file added to a release by hand
+  (`gh release upload`): run the script again and it gets its line. `docs/install.md` tells users how to answer Windows and macOS once.
 - **When it looks:** after the start (once the splash is gone) and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
   benchmark; no timer. Settings > General > Look for new versions by itself turns that off. By hand: Help > Check for Updates, or Settings. A copy
   without a build number (built by hand) never looks by itself; self-tests, benchmark runs and tests have no `Host::appPath()` and no updater at all.

@@ -76,7 +76,7 @@ The AI assistant is optional. It answers questions and changes your song when yo
 ![Your tools on real buttons](docs/store/10-stream-deck-and-loupedeck.jpg)
 
 ## Download
-It is free.
+It is free. The Windows and Mac downloads on GitHub are not signed yet, so the computer asks once before the first start: [how to answer it](docs/install.md).
 - **Windows 10 or 11 (64-bit):** get [Fortuan from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB). Microsoft signs that copy, so Windows opens it without a warning, and the Store keeps it up to date.
   - Without the Store: unzip `Fortuan-Native-windows-x64.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and run `Fortuan Native.exe`. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
 - **Mac (Apple Silicon and Intel):** unzip `Fortuan-Native-mac-universal.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and move `Fortuan Native.app` to Applications. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
