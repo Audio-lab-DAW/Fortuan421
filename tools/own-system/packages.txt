@@ -14,7 +14,7 @@ procps
 iproute2
 netbase
 less
-nano
+nano sudo
 # Starting
 systemd
 systemd-sysv
@@ -30,6 +30,7 @@ plymouth-themes
 zstd
 e2fsprogs
 fdisk
+dosfstools
 # The screen: a bare X server and a window manager without any desktop
 xserver-xorg-core
 xserver-xorg-input-libinput

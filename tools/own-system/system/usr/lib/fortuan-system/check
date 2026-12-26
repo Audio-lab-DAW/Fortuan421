@@ -3,12 +3,41 @@
 # serial port, and a computer that somebody forgot, at 6 seconds instead of 30 minutes.
 L=/usr/lib/fortuan-system
 out() { echo "$1" > /dev/ttyS0; }   # opened anew each time: the login prompt there hangs up on everybody else
-say() { out "CHECK $1 $2"; }
+say() { out "CHECK $1 $2"; echo "CHECK $1 $2" >> /run/fortuan/check.said; }
+# the login prompt on the serial port hangs up on everybody else whenever it starts again: lines got lost. It is not needed here
+systemctl stop serial-getty@ttyS0.service 2>/dev/null; systemctl mask --runtime -q serial-getty@ttyS0.service 2>/dev/null
 # do the MacBook's drivers fit this kernel? Loading one shows it, also on a computer without that part.
 for m in /usr/lib/modules/$(uname -r)/updates/*.ko; do
   [ -e "$m" ] || continue
   n=$(basename "$m" .ko); modprobe "$n" && say "driver-$n" "$(modinfo -n "$n" | grep -q /updates/ && echo fits)"
 done
+own=$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)
+if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
+  # Started from a stick, with four inside disks named by their serial numbers: "mac" is a Mac's disk with an empty part
+  # FORTUAN; "files" has files in that part, "two" has two such parts, "none" has none. Only "mac" may be installed to.
+  x() { runuser -u fortuan -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+  until pgrep -x fortuan-awake > /dev/null; do sleep 1; done; sleep 3
+  mkdir -p /home/fortuan/Songs; echo song > /home/fortuan/Songs/check.421; chown -R fortuan:fortuan /home/fortuan/Songs
+  mkdir -p /run/fortuan/install; chmod 700 /run/fortuan/install
+  disk() { lsblk -dnpo NAME,SERIAL | awk -v s="$1" '$2 == s { print $1 }'; }
+  for t in files two none; do
+    disk $t > /run/fortuan/install/only; r=$($L/install look); c=$?; say "refuse-$t" "$c"; out "LOG $t: $(echo "$r" | sed -n 's/^WHY=//p')"
+    r=$($L/install go 0000); say "refuse-go-$t" "$?"
+  done
+  disk mac > /run/fortuan/install/only
+  r=$($L/install look); say look "$?"; echo "$r" | while IFS= read -r l; do out "LOG look: $l"; done
+  plan=$(echo "$r" | sed -n 's/^PLAN=//p')
+  x $L/install-ask show & sleep 1
+  for _ in $(seq 60); do pgrep -x zenity > /dev/null && break; sleep 1; done; say dialog "$(pgrep -x zenity > /dev/null && echo shown)"
+  for _ in $(seq 240); do pgrep -x zenity > /dev/null || break; sleep 1; done; pkill -x zenity   # the check takes its picture and presses Escape
+  r=$($L/install go wrong); say wrong-plan "$?"
+  r=$($L/install go "$plan"); say go "$?"; echo "$r" | grep -v '^[0-9]*$' | while IFS= read -r l; do out "LOG go: $l"; done
+  r=$($L/install look); say look-again "$(echo "$r" | sed -n 's/^MODE=//p')"; plan=$(echo "$r" | sed -n 's/^PLAN=//p')
+  r=$($L/install update "$plan"); say update "$?"; echo "$r" | grep -E '^(WHY|DONE)' | while IFS= read -r l; do out "LOG update: $l"; done
+  while IFS= read -r l; do out "LOG log: $l"; done < /run/fortuan/disk/data/install-log.txt
+  while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said   # once more, should a line have been lost
+  say finished yes; sleep 2; systemctl poweroff; exit
+fi
 if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   x() { runuser -u fortuan -- env DISPLAY=:0 "$@"; }
   screen() { x xset q | sed -n 's/.*Monitor is \(.*\)/\1/p'; }
@@ -24,6 +53,8 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   battery 3 discharging; sleep 40; say still-running "$(screen)"              # must not come this far
   exit
 fi
+[ -e /home/fortuan/Songs/check.421 ] && say song-kept yes
+say started-from "${own:-unknown}"
 while :; do
   out "REPORT $($L/report now)"
   journalctl -q -u fortuan-session -o cat --cursor-file=/run/fortuan/check.cursor 2>/dev/null | while IFS= read -r l; do out "LOG $l"; done
