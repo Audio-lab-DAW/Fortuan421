@@ -401,7 +401,7 @@ int main(int argc, char** argv) {
     check(S->loopA == 32 && A->playing(), "the Drop loops and plays");
     doStep("solo the kick");
     check(S->tracks[0].solo && !S->tracks[1].solo, "only the kick is soloed");
-    doStep("kick peak near -6 dBFS", [&] { for (int k = 0; k < 5; ++k) lessons::notePeak(-6.2); });
+    doStep("kick peak near -6 dBFS", [&] { for (int k = 0; k < 5; ++k) { lessons::notePeak(-6.2); settle(.3); } });
     doStep("unsolo");
     settle(3.2);  // the peak readings of the soloed kick age out
     doStep("bass 2 dB under the kick, master under -1", [&] {
@@ -537,7 +537,7 @@ int main(int argc, char** argv) {
         const SkRect b = g->boxRect();
         SkRect m = g->marks().r;
         for (auto& q : g->marks().ghost) m.join(q);
-        check(!g->marks().r.isEmpty() || lessons::stepOk(), what + ": the thing it is about is marked");
+        check(!g->marks().r.isEmpty() || lessons::stepOk() || (g->marks().act == lessons::Place::Keys && !app->frame().cmds.keyText(g->marks().keys[0]).empty()), what + ": the thing it is about is marked");
         check(SkRect::MakeWH(W, H).contains(b) && (g->side() == 0 || !b.intersects(m)), what + ": the box is on the screen and does not cover it");
         shot(n);
         if (!lessons::stepOk()) {

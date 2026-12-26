@@ -873,7 +873,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     Work w;
     w.check = chordRowOn;
     w.live = [](Runner& R) { return std::string(chordRowOn(R) ? "The chord lane is shown ✓" : "The chord lane is hidden"); };
-    w.place = [](Runner& R) { return chordRowOn(R) ? lanePlace(R, R.here().a, R.here().a + 16, 1) : keysPlace(R, SkRect::MakeEmpty(), {"view.chordLane"}); };
+    w.place = [](Runner& R) { return chordRowOn(R) ? lanePlace(R, R.here().a, R.here().a + 16, 1) : helpPlace(R, "view.chordLane", "chord lane"); };
     w.fix = [](Runner& R) { if (!chordRowOn(R)) R.A()->pianoRoll()->showChordRow(true); return chordRowOn(R); };
     W["ch.row"] = w;
     auto row = w.fix;
@@ -921,7 +921,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     t.place = [](Runner& R) { const int k = chordTrk(R); if (k >= 0) return headPlace(R, k, -1);
       double end = 0;  // beside the chords the lane has its own menu
       for (auto& c : R.S()->chords()) end = std::max(end, c.b + c.l);
-      return chordRowOn(R) ? menuPlace(R, lanePlace(R, end + .5, end + 8, 1), {"Chord lane", "New track that follows", "Chords"}) : keysPlace(R, SkRect::MakeEmpty(), {"view.chordLane"}); };
+      return chordRowOn(R) ? menuPlace(R, lanePlace(R, end + .5, end + 8, 1), {"Chord lane", "New track that follows", "Chords"}) : helpPlace(R, "view.chordLane", "chord lane"); };
     t.fix = [](Runner& R) {
       if (chordTrk(R) >= 0) return true;
       const int k = R.newTrack("chords", "keys", "Chords", "#c39bff", .6, {}, 0);

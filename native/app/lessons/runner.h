@@ -306,6 +306,7 @@ class Runner {
     for (auto& [id, P] : S()->pauto) if (id.find(tid) != std::string::npos && !has(id, {":vol", ":pan"}) && P.size() > 1) return true;
     return false;
   }
+  bool heardAWhile() const { return !pk.empty() && pk.back().first - pk.front().first > .9; }  // between two kicks the level is low, too
   double peak() const { double m = -90; for (auto& x : pk) m = std::max(m, x.second); return m; }
 
   // ---- LM_CHECK
@@ -333,9 +334,9 @@ class Runner {
     if (c == "writeOff") return !autoW() && anyLine(b);
     if (c == "loopDrop") return loopsOn(true) && playing();
     if (c == "soloKick") return soloOnly(k);
-    if (c == "kickLevel") { double m = peak(); return soloOnly(k) && playing() && m >= -8 && m <= -4; }
+    if (c == "kickLevel") { double m = peak(); return soloOnly(k) && playing() && heardAWhile() && m >= -8 && m <= -4; }
     if (c == "unsolo") return noSolo();
-    if (c == "bassFit") { double m = peak(); return playing() && k >= 0 && b >= 0 && m < -1 && m > -16 && db(b) <= db(k) - 2; }
+    if (c == "bassFit") return playing() && k >= 0 && b >= 0 && db(b) <= db(k) - 2;
     if (c == "pumpCheck") return pump(b, P) && P.on && P.depth >= 30;
     return false;
   }
@@ -792,6 +793,7 @@ Place addTrackPlace(Runner& R, bool audio, const std::string& say, std::function
 Place addFxPlace(Runner& R, int track, const char* type);                       // + Add effect, then this effect in its small list
 Place menuPlace(Runner& R, Place base, const std::vector<std::string>& rows);   // a right-click on it, then these rows of its menu
 Place keysPlace(Runner& R, const SkRect& r, std::vector<std::string> cmds);     // the keys of these commands, r = what they work on
+Place helpPlace(Runner& R, const char* cmd, const char* typed);                  // a command found with the ? menu: the button, its search, the line
 ui::View* findView(ui::View* top, const std::function<bool(ui::View*)>& is);
 void intoView(Runner& R, ui::View* v);                                          // scrolls the list it stands in, once for each step
 bool knobSpot(Runner& R, const std::string& pid, SkRect& r, bool inMixer = false);

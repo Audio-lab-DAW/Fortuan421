@@ -137,6 +137,7 @@ void Runner::handBack() {
   if (!S()) return;
   // only what it did itself: a change the user made meanwhile stays, and so does what is under it
   if (hand.after > hand.base && S()->history().undoSteps().size() == hand.after) A()->undo();
+  pk.clear();  // measured while the hand held it
   lookBack(hand.was);
   s0 = hand.s0;
   tog = hand.tog;

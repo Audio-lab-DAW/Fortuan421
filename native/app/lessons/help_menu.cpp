@@ -153,6 +153,7 @@ class HelpMenu : public Box {
     }
   }
   void open() { window()->focus(fField); }
+  TextField* searchField() const { return fField; }
   std::string describe() const override { return "Help"; }
   bool key(const KeyEvent& e) override {
     const int n = (int)fLines.size();
@@ -180,18 +181,22 @@ class HelpMenu : public Box {
     fHits->clearChildren();
     auto line = [&](const std::string& n, const std::string& right, std::function<void()> go) { fLines.push_back(fHits->add<HelpLine>(n, right, std::move(go))); };
     AppCore* a = &app;
-    int k = 0;
     std::set<std::string> seen;
-    for (int pass = 0; pass < 2; ++pass)  // by name, then by what its steps teach
+    auto lessonsBy = [&](bool steps) {  // by name, or by what its steps teach
       for (const LessonDef* l : ordered()) {
         std::string in = l->title;
-        if (pass) { in += std::string(" ") + l->goal; for (auto& s : l->steps) in += std::string(" ") + s.title; }
-        if (k < 3 && !seen.count(l->id) && allIn(in, words)) { ++k; seen.insert(l->id); line(l->title, "Tutorial · " + std::to_string(l->minutes) + " min", [this, id = std::string(l->id)] { run(id); }); }
+        if (steps) { in += std::string(" ") + l->goal; for (auto& s : l->steps) in += std::string(" ") + s.title; }
+        if (seen.size() < 3 && !seen.count(l->id) && allIn(in, words)) { seen.insert(l->id); line(l->title, "Tutorial · " + std::to_string(l->minutes) + " min", [this, id = std::string(l->id)] { run(id); }); }
       }
-    k = 0;
-    for (auto& t : tips::all())
-      if (k < 3 && allIn(std::string(t.title) + " " + t.text, words)) { ++k; line(t.title, "Short film", [this, a, id = std::string(t.id)] { later([a, id] { tips::open(a->ui(), id); }); }); }
-    k = 0;
+    };
+    std::set<std::string> films;
+    auto filmsBy = [&](bool all) {
+      for (auto& t : tips::all())
+        if (films.size() < 3 && !films.count(t.id) && allIn(std::string(t.title) + (all ? std::string(" ") + t.text : ""), words)) { films.insert(t.id); line(t.title, "Short film", [this, a, id = std::string(t.id)] { later([a, id] { tips::open(a->ui(), id); }); }); }
+    };
+    lessonsBy(false);
+    filmsBy(false);
+    int k = 0;
     if (!words.empty())
       for (auto& m : app.frame().cmds.search(typed, 60)) {
         if (k >= 4) break;
@@ -200,6 +205,8 @@ class HelpMenu : public Box {
         ++k;
         line(m.cmd->title, app.frame().cmds.keyText(id), [this, id] { run(id); });
       }
+    lessonsBy(true);
+    filmsBy(true);
     if (!words.empty() && fLines.empty()) fHits->add<Label>("Nothing found", 2, Label::Mut)->padding(5, 8);
     fHits->setHidden(words.empty());
     fDoors->setHidden(!words.empty());
@@ -272,6 +279,18 @@ View* layerCalled(AppCore& app, const char* id) {
   return nullptr;
 }
 }  // namespace
+
+Place helpPlace(Runner& R, const char* cmd, const char* typed) {
+  Place p;
+  if (View* v = layerCalled(R.app, "help.menu")) {
+    HelpMenu* m = static_cast<HelpMenu*>(v);
+    const frame::CommandDef* d = R.app.frame().cmds.find(cmd);
+    p.r = viewRect(R, findView(m, [&](View* q) { return q != m && d && q->describe() == d->title; }));
+    if (p.r.isEmpty()) { p.r = viewRect(R, m->searchField()); p.type = typed; }
+    p.around = m->winRect();
+  } else if (R.A()->helpButton()) p.r = viewRect(R, R.A()->helpButton());
+  return p;
+}
 
 void openHelpMenu(AppCore& app) {
   Window& W = app.ui();
