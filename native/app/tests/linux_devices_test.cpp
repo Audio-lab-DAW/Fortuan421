@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -149,6 +150,14 @@ uint32_t card() {
 }
 void bind(const char* what) { std::ofstream(std::string("/sys/bus/platform/drivers/snd_aloop/") + what) << "snd_aloop.0" << std::flush; }
 
+// the system's sound is one card, opened directly, and it has no input
+const char* kConf = "/tmp/fortuan-asound.conf";
+void systemIs(const char* cardId) {
+  const std::string t = std::string(kConf) + ".new";
+  std::ofstream(t) << "</usr/share/alsa/alsa.conf>\npcm.!default { type asym playback.pcm { type plug slave.pcm \"hw:" << cardId << ",0,0\" } }\n";
+  std::rename(t.c_str(), kConf);
+}
+
 // "System sound" where no sound server runs: it is the card, so it goes and comes with it
 void systemSound() {
   const uint32_t d = al::deviceByUid("default");
@@ -156,7 +165,8 @@ void systemSound() {
   if (!d) return;
   al::outPair() = 0;
   al::Watcher watcher;
-  watcher.start([](void*, const char*, uint32_t) {}, nullptr);
+  std::atomic<int> moved{0};
+  watcher.start([](void* n, const char* what, uint32_t) { if (std::string(what) == "default-output") ++*(std::atomic<int>*)n; }, &moved);
   watcher.watchDevice(d);
   for (int round = 0; round < 2; ++round) {
     al::OutputStream s;
@@ -164,18 +174,34 @@ void systemSound() {
     const bool on = s.start(d, tone, nullptr, err);
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     check(on && s.callbacks > 4, std::string("system sound: plays") + (round ? " (plugged in again) " : " ") + err);
-    if (round) { s.stop(); break; }
+    if (round) {  // the system gives its sound to another card, a second after that one came
+      moved = 0;
+      chmod("/dev/snd/timer", 0660);
+      std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+      systemIs("Second");
+      check(until([&] { return moved > 0; }, 5), "system sound: the app hears that it goes to another card");
+      const bool on2 = s.start(d, tone, nullptr, err);
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      std::string line;
+      std::getline(std::ifstream("/proc/asound/Second/pcm0p/sub0/status") >> std::ws, line);
+      check(on2 && line == "state: RUNNING", "system sound: and plays there when it is opened again: " + line + " " + err);
+      s.stop();
+      break;
+    }
     // another device comes (a controller, or the rights on the files are set): the sound stays where it is, though the card is in use
     chmod("/dev/snd/timer", 0660);
     std::this_thread::sleep_for(std::chrono::milliseconds(1200));
     const auto before = s.callbacks.load();
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     check(al::deviceThere(d) && al::deviceInfo(d).outChannels == 2 && s.callbacks > before, "system sound: stays while it plays and something else is plugged in");
+    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+    check(moved == 0, "system sound: and it isn't opened again for that");
     bind("unbind");
     check(until([&] { return !al::deviceThere(d); }), "system sound: gone with the card");
     s.stop();
     bind("bind");
     check(until([&] { return al::deviceThere(d); }, 5), "system sound: back with the card");
+    check(until([&] { return moved > 0; }, 5), "system sound: the app hears that it is back");
   }
   watcher.stop();
 }
@@ -227,10 +253,8 @@ void fn::platform::onMain(std::function<void()> f) { std::lock_guard g(callsM); 
 
 int main() {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
-  // the system's sound is one card, and it has no input
-  const char* conf = "/tmp/fortuan-asound.conf";
-  std::ofstream(conf) << "</usr/share/alsa/alsa.conf>\npcm.!default { type asym playback.pcm { type plug slave.pcm \"hw:Loopback,0,0\" } }\n";
-  setenv("ALSA_CONFIG_PATH", conf, 1);
+  systemIs("Loopback");
+  setenv("ALSA_CONFIG_PATH", kConf, 1);
   midi();
   sound();
   systemSound();
