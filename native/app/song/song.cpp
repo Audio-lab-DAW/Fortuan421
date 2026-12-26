@@ -395,7 +395,7 @@ void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
 
 void Song::setViewValue(const char* key, Value v, bool unsaved) {
   fFile.view = fm::objWith(fFile.view.isObj() ? fFile.view : fm::emptyObj(), fm::key(key), std::move(v));
-  if (unsaved) fViewDirty = true;
+  if (unsaved) fViewDirty = true, ++otherEdits;
 }
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }

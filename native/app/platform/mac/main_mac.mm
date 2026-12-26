@@ -474,7 +474,14 @@ class MacWindow : public fn::Host {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ if (placeWaits) keepPlace(); });
   }
   void minimize() override { [window miniaturize:nil]; }
-  void quit() override { [NSApp terminate:nil]; }
+  // at the next turn of the event loop: a save panel that has just been answered is still on the window
+  void quit() override { [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0]; }
+  void toFront() override {
+    if (window.miniaturized) [window deminiaturize:nil];
+    [NSApp unhide:nil];
+    [window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+  }
   NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
   void setTextInputRect(float x, float y, float w, float h) override { imeRect = NSMakeRect(x, y, w, h); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
@@ -890,6 +897,7 @@ std::string MacWindow::checkTop() {
 // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
 void MacWindow::selftestStep(double now) {
   if (selftestDir.empty()) return;
+  core->askToSave = false;
   if (selftestStart < 0) selftestStart = now;
   if (now - selftestStart < 2) core->ui().presentNext();
   if (now - selftestStart > 3 && topCheck.empty()) topCheck = checkTop();
@@ -1017,7 +1025,10 @@ static SEL editInSheet(fn::Command c) {
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a {
-  return !_main || !_main->core || _main->core->closeAsked() ? NSTerminateNow : NSTerminateCancel;
+  // log out, restart and shut down say so in the event that asks the app to end: nothing may hold them up
+  const OSType why = [[NSAppleEventManager.sharedAppleEventManager.currentAppleEvent attributeDescriptorForKeyword:kAEQuitReason] typeCodeValue];
+  const bool system = why != 0 && why != kAEQuitAll;
+  return !_main || !_main->core || _main->core->closeAsked(system) ? NSTerminateNow : NSTerminateCancel;
 }
 - (BOOL)windowShouldClose:(NSWindow*)w { return !_main || !_main->core || _main->core->closeAsked(); }
 // settings, session, crash guard; then the app's core goes while everything it uses still exists. Left to exit(), it went

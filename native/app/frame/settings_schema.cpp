@@ -313,6 +313,8 @@ std::vector<SettingTab> build() {
     A("project.missingSamples", "Find missing samples…", "Samples that were moved or are on another computer", "Find"),
     H("Autosave and backups"),
     T("project.autosave", "Save a copy by itself", true, "Never while the song plays. Closing or changing songs keeps unsaved work in any case", "autosave recover"),
+    T("project.askSave", "Ask to save when closing", true, "Off: songs close at once and come back at the next start", "close quit question save popup"),
+    A("project.openAutosave", "Unsaved songs…", "Songs closed without saving stay 30 days", "Show", "bring back recover lost restore"),
     N("project.autosaveMin", "Every", 2, 1, 30, 1, " min"),
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "The files earlier saves wrote, in a “song backups” folder beside the song"),
     T("project.saveFile", "Also save the song file itself every 10 minutes", false, "Off: autosave keeps your changes aside, and the song file changes only when you save"),

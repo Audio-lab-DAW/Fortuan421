@@ -552,7 +552,21 @@ class WinWindow : public fn::Host {
     fn::writePlace(settingsDir(), fn::placeText(place, d));
   }
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
+  bool moveToTrash(const std::string& path) override {
+    std::wstring w = toWide(path);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    w.push_back(0);  // the list ends in two zeros
+    SHFILEOPSTRUCTW op = {};
+    op.wFunc = FO_DELETE;
+    op.pFrom = w.c_str();
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+    return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
+  }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+  void toFront() override {
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
+  }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
   bool installed = false;  // the app as the user opened it (not a self-test): updates may replace its folder
   std::string updatesBy() override {
@@ -724,6 +738,7 @@ class WinWindow : public fn::Host {
         << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
         << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
         << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+    core->askToSave = false;
     quit();
   }
 

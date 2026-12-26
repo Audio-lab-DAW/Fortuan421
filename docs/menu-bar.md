@@ -10,7 +10,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Start Screen… (Ctrl+N) `file.start`
 - Open… (Ctrl+O) `file.open`
 - Open a Backup… `project.openBackup`
-- Bring Back an Unsaved Song… `project.openAutosave`
+- Unsaved Songs… `project.openAutosave`
 - Close Song (Ctrl+W) `project.close`
 
 - Save (Ctrl+S) `project.save`

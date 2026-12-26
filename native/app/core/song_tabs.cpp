@@ -1,7 +1,7 @@
 // Fortuan Native: several songs open at once, one tab each, as in the web app (its #ptl, tabMenu, switchProject). The song
 // on screen belongs to the arrangement; the others wait here as they are, with their undo steps, place and zoom, and use no
 // CPU. After a start the waiting tabs are only names: each one is read from its file when you click it.
-// Closing a tab never asks and never loses work (song_keep.cpp).
+// Closing a tab with unsaved work asks (save_ask.cpp) and never loses it (song_keep.cpp).
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -129,8 +129,8 @@ void AppCore::tabRead(const SongTab& t, bool kept, song::Song& s) const {
   s.path = t.path;
   if (!kept) return;
   s.keepId = t.kept;
-  s.keepSeq = s.keepMark();
   s.setUnsaved();
+  s.keepSeq = s.keepMark();
 }
 
 bool AppCore::loadTab(const SongTab& t, std::string& err) {
@@ -238,7 +238,7 @@ bool AppCore::openSetSong(const std::string& path, std::unique_ptr<song::Song> o
   return true;
 }
 
-bool AppCore::closeTab(int i) {
+bool AppCore::closeTab(int i, Close how) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
@@ -246,10 +246,16 @@ bool AppCore::closeTab(int i) {
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
   if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
+  if (dirty && how == Close::Ask && asksToSave()) {
+    const int uid = fTabs[i].uid;
+    askSave({uid}, [this, uid](bool) { closeTab(tabAt(uid), Close::Keep); });
+    return false;
+  }
   if (i == fTab && fArr->playing()) fArr->stop();
   writeLiveTakes();
   if (i == fTab) versionLeave();
-  if (s && dirty && !keepSong(*s)) return false;
+  if (s && dirty && !keepSong(*s) && !fLetGo) return false;
+  if (dirty) stampKept(s ? s->keepId : fTabs[i].kept);
   if (fTabs.size() == 1) {  // the last one: nothing is open, so nothing is shown but the start screen
     if (!showNoSong()) return false;
     fFrame->cmds.run("file.start");
@@ -260,8 +266,21 @@ bool AppCore::closeTab(int i) {
     showTabs();
     noteSession();
   }
-  if (dirty) fUi.notify("“" + name + "” is kept with its unsaved changes: " + (fNoSong ? "File" : "＋") + " > Bring back an unsaved song", 1);
+  if (dirty && how == Close::Ask) fUi.notify("“" + name + "” is kept: File > Unsaved songs", 1);
   return true;
+}
+
+void AppCore::closeOthers(int i) {
+  if (!switchTab(i)) return;
+  const int stays = fTabs[(size_t)i].uid;
+  auto close = [this, stays](Close how) {
+    if (!switchTab(tabAt(stays))) return;
+    for (int k = (int)fTabs.size() - 1; k >= 0; --k) if (k != fTab) closeTab(k, how);
+  };
+  std::vector<int> ask = unsavedTabs();
+  ask.erase(std::remove(ask.begin(), ask.end(), stays), ask.end());
+  if (ask.empty() || !asksToSave()) return close(Close::Ask);
+  askSave(std::move(ask), [close](bool) { close(Close::Keep); });
 }
 
 void AppCore::moveTab(int from, int to) {
@@ -453,10 +472,7 @@ void AppCore::tabMenu(int i, float x, float y) {
   auto on = [this, i](std::function<void()> f) { return [this, i, f = std::move(f)] { if (switchTab(i)) f(); }; };
   auto run = [this, on](const char* id) { return on([this, id] { fFrame->cmds.run(id); }); };
   ui::MenuItem save{"Save", run("project.save"), "=project.save"}, as{"Save as…", run("project.saveAs"), "=file.saveAs"}, open{"Open project…", run("file.open"), "=file.open"};
-  ui::MenuItem others{"Close other tabs", [this, i] {
-    if (!switchTab(i)) return;
-    for (int k = (int)fTabs.size() - 1; k >= 0; --k) if (k != fTab) closeTab(k);
-  }};
+  ui::MenuItem others{"Close other tabs", [this, i] { closeOthers(i); }};
   others.disabled = fTabs.size() < 2;
   std::vector<ui::MenuItem> m = {save, as,
                                  {"Save a copy as…", on([this] { saveACopy(); })},
