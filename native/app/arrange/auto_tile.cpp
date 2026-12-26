@@ -50,9 +50,30 @@ void AutoTile::set(double v) {
 }
 void AutoTile::refresh() { fDrawn = false; invalidate(); }
 
+SkRect AutoTile::control() const {
+  const float w = bounds().width();
+  switch (shown()) {
+    case Handle: return SkRect::MakeLTRB(0, 29 - fUp, w, 43 - fUp);
+    case Turn: return SkRect::MakeLTRB(0, 35 - fUp, 24, 59 - fUp);
+    default: return SkRect::MakeLTRB(0, 34 - fUp, w, 60 - fUp - (fUp > 0 ? 1 : 0));
+  }
+}
+SkRect AutoTile::number() const {
+  const float w = bounds().width();
+  switch (shown()) {
+    case Handle: return SkRect::MakeLTRB(w - 40, 46 - fUp, w, bounds().height());
+    case Turn: return SkRect::MakeLTRB(28, 48 - fUp, w, bounds().height());
+    default: return SkRect::MakeLTRB(w * 0.55f, control().top(), w, control().bottom());
+  }
+}
+float AutoTile::where() const {
+  const double p = place(*fV);
+  return float(two() ? (p + 1) / 2 : std::fabs(p));
+}
+
 std::string AutoTile::hintAt(SkPoint) const {
   if (fClick) return tip;
-  return tip + (low ? " \xC2\xB7 Drag its top, its bottom or the middle" : " \xC2\xB7 Drag sideways \xC2\xB7 Shift: finer \xC2\xB7 Click the value: type") + " \xC2\xB7 Double-click: off";
+  return tip + (low ? " \xC2\xB7 Drag its top, its bottom or the middle" : shown() == Turn ? " \xC2\xB7 Drag up or sideways \xC2\xB7 Shift: finer \xC2\xB7 Click the value: type" : " \xC2\xB7 Drag sideways \xC2\xB7 Shift: finer \xC2\xB7 Click the value: type") + " \xC2\xB7 Double-click: off";
 }
 Cursor AutoTile::cursorAt(SkPoint, uint32_t) const { return fClick ? Cursor::Point : low ? Cursor::SizeV : Cursor::SizeH; }
 
@@ -129,10 +150,12 @@ bool AutoTile::pointer(const PointerEvent& e, SkPoint p) {
       if (onChange) onChange();
       return true;
     }
-    if (std::fabs(p.x() - fAt.x()) < (fOnNumber && !fMoved ? 3.f : 0.01f)) return true;
+    // a dial is turned by going up as well as by going right; a turned dial goes the other way
+    const float by = (shown() == Turn ? (p.x() - fAt.x()) - (p.y() - fAt.y()) : p.x() - fAt.x()) * (turned ? -1.f : 1.f);
+    if (std::fabs(by) < (fOnNumber && !fMoved ? 3.f : 0.01f)) return true;
     fMoved = true;
     const double way = fWay.steps.empty() ? 120 : std::max(100.0, 9.0 * (double)fWay.steps.size());
-    drag((p.x() - fAt.x()) / way * k);
+    drag(by / way * k);
     fAt = p;
     return true;
   }
@@ -160,7 +183,7 @@ void AutoTile::type() {
 bool AutoTile::key(const KeyEvent& e) {
   if (e.mods & (kPrimary | kAlt)) return false;
   if (fClick) { if (e.key != Key::Enter) return false; const auto f = fClick; f(); return true; }
-  const int d = e.key == Key::Up || e.key == Key::Right ? 1 : e.key == Key::Down || e.key == Key::Left ? -1 : 0;
+  const int d = (e.key == Key::Up || e.key == Key::Right ? 1 : e.key == Key::Down || e.key == Key::Left ? -1 : 0) * (turned ? -1 : 1);
   if (low || (!d && e.key != Key::Delete && e.key != Key::Backspace)) return false;
   if (!d) { set(fWay.rest); done(); return true; }
   fP = place(*fV);
@@ -214,29 +237,87 @@ void AutoTile::paint(SkCanvas* c, const Ctx& x) {
     if (dots) for (size_t i = 0; i < fNow.size(); ++i) if (fNow[i] >= 0) c->drawCircle(r.left() + r.width() * (float)i / (float)(fNow.size() - 1), Y(fNow[i]), 1.8f, fillP(rest ? th.lab : on));
   }
   c->restore();
-  if (hot || focused()) {
+  if ((hot && (low || fClick)) || focused()) {
     SkPaint e = lineP(hot ? th.lab : on);
     e.setAntiAlias(true);
     c->drawRRect(SkRRect::MakeRectXY(w.makeInset(0.5f, 0.5f), rad, rad), e);
   }
-  // where it stands: a thin line that grows out of its rest
-  const float y = w.bottom() + 3;
-  if (!fClick && !low) {
-    const bool two = fWay.steps.empty() && fWay.rest > fWay.lo && fWay.rest < fWay.hi;
-    const double p = place(*fV);
-    const float zero = two ? w.centerX() : w.left(), to = two ? w.centerX() + float(p) * w.width() / 2 : w.left() + float(std::fabs(p)) * w.width();
-    c->drawRect(SkRect::MakeLTRB(w.left(), y, w.right(), y + 2), fillP(mix(th.mut, th.line, 0.25f)));
-    if (two) c->drawRect(SkRect::MakeLTRB(zero - 0.5f, y - 2, zero + 0.5f, y + 2), fillP(th.mut));
-    if (!rest && std::fabs(to - zero) > 0.5f) c->drawRect(SkRect::MakeLTRB(std::min(zero, to), y, std::max(zero, to), y + 2), fillP(on));
-    if (hot) c->drawRect(SkRect::MakeLTRB(to - 1, y - 2, to + 1, y + 3), fillP(th.ink));
+  const float W = bounds().width();
+  const SkColor track = mix(th.mut, th.line, 0.25f), face0 = mix(th.btnTop, th.btnBot, 0.5f);
+  const SkColor face = hot ? mix(face0, th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.93f) : face0;
+  const std::string v = fClick ? "" : rest && !tells ? "off" : say ? say(*fV) : "";
+  auto fitted = [&](const std::string& s, float room, float size) { while (size > 8 && textW(x, s, size) > room) size -= 0.5f; return size; };
+  if (fClick) {  // a button: a raised face with its name, lit while it is on
+    const SkRect b = SkRect::MakeLTRB(0, w.bottom() + 6, W, bounds().height() - 2);
+    const SkColor body = fHeld ? mix(face0, SK_ColorBLACK, 0.85f) : rest ? face : mix(th.accentFill, face0, 0.6f);
+    c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(body));
+    SkPaint e = lineP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.09f));
+    e.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), e);
+    const float size = fitted(fName, W - 8, 10.5f);
+    textAt(c, x, fName, b.centerX() - textW(x, fName, size) / 2, b.centerY() + 3.5f, size, th.ink);
+    return;
   }
-  const float ty = w.bottom() + 18;
-  std::string v = fClick ? "" : rest && !tells ? "off" : say ? say(*fV) : "";
-  const float vw = textW(x, v, 9.5f), room = w.width() - (v.empty() ? 0 : vw + 4);
-  float size = 10.5f;
-  while (size > 8 && textW(x, fName, size) > room) size -= 0.5f;
-  if (textW(x, fName, size) <= room) textAt(c, x, fName, fClick ? w.centerX() - textW(x, fName, size) / 2 : 0, ty, size, rest ? th.lab : th.ink);
-  if (!v.empty()) textAt(c, x, v, w.right() - vw, ty, 9.5f, rest ? th.mut : on);
+  if (low) {  // a span is moved in its picture: the name and the two values under it
+    const float ty = w.bottom() + 18, vw = textW(x, v, 9.5f), room = W - (v.empty() ? 0 : vw + 4), size = fitted(fName, room, 10.5f);
+    if (textW(x, fName, size) <= room) textAt(c, x, fName, 0, ty, size, rest ? th.lab : th.ink);
+    if (!v.empty()) textAt(c, x, v, W - vw, ty, 9.5f, rest ? th.mut : on);
+    return;
+  }
+  const SkRect k = control();
+  const float at = where(), zero = two() ? 0.5f : 0;
+  switch (shown()) {
+    case Handle: {  // a track and a handle
+      const float l = k.left() + 6, r = k.right() - 6, y = k.centerY(), hx = l + at * (r - l), zx = l + zero * (r - l);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l - 2, y - 2, r + 2, y + 2), 2, 2), fillP(track));
+      if (two()) c->drawRect(SkRect::MakeLTRB(zx - 0.5f, y - 6, zx + 0.5f, y + 6), fillP(th.mut));
+      if (!rest) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(std::min(zx, hx), y - 2, std::max(zx, hx), y + 2), 2, 2), fillP(on));
+      c->drawCircle(hx, y, hot ? 6.5f : 6, fillP(hot ? th.ink : mix(th.ink, th.mut, 0.75f)));
+      SkPaint e = lineP(withAlpha(SK_ColorBLACK, 0.45f));
+      e.setAntiAlias(true);
+      c->drawCircle(hx, y, hot ? 6.5f : 6, e);
+      const float ty = fUp > 0 ? 58 - fUp - 1 : 58, vw = textW(x, v, 9.5f), room = W - vw - 4, size = fitted(fName, room, 10.5f);
+      if (textW(x, fName, size) <= room) textAt(c, x, fName, 0, ty, size, rest ? th.lab : th.ink);
+      textAt(c, x, v, W - vw, ty, 9.5f, rest ? th.mut : on);
+      break;
+    }
+    case Turn: {  // the small dial of the devices: a ring that fills from its rest, a cap and a pointer
+      const float cx = k.centerX(), cy = k.centerY(), s = k.width() / 30, shownAt = turned ? 1 - at : at;
+      const float av = 135 + 270 * shownAt, from = 135 + 270 * (two() ? 0.5f : turned ? 1.f : 0.f);
+      SkPaint ring = lineP(track, 1.4f), lit = lineP(on, 1.4f), hand = lineP(rest ? th.lab : th.ink, 1.6f);
+      for (SkPaint* q : {&ring, &lit, &hand}) { q->setAntiAlias(true); q->setStrokeCap(SkPaint::kRound_Cap); }
+      const SkRect o = SkRect::MakeLTRB(cx - 12.6f * s, cy - 12.6f * s, cx + 12.6f * s, cy + 12.6f * s);
+      c->drawArc(o, 135, 270, false, ring);
+      if (!rest && std::fabs(av - from) > 0.5f) c->drawArc(o, std::min(from, av), std::fabs(av - from), false, lit);
+      c->drawCircle(cx, cy, 9.4f * s, fillP(face));
+      SkPaint edge = lineP(track);
+      edge.setAntiAlias(true);
+      c->drawCircle(cx, cy, 9.4f * s, edge);
+      const float a = av * 3.14159265f / 180;
+      c->drawLine(cx + std::cos(a) * 3.6f * s, cy + std::sin(a) * 3.6f * s, cx + std::cos(a) * 8.2f * s, cy + std::sin(a) * 8.2f * s, hand);
+      const float tx = k.right() + 5, room = W - tx, size = fitted(fName, room, 10.5f);
+      textAt(c, x, fName, tx, 45 - fUp, size, rest ? th.lab : th.ink);
+      textAt(c, x, v, tx, 58 - fUp - (fUp > 0 ? 0.5f : 0), fitted(v, room, 9.5f), rest ? th.mut : on);
+      break;
+    }
+    default: {  // a bar that fills, the name and the value inside
+      const float edge = k.left() + 1 + at * (k.width() - 2), zx = k.left() + zero * k.width();
+      c->drawRRect(SkRRect::MakeRectXY(k, rad, rad), fillP(face));
+      c->save();
+      c->clipRRect(SkRRect::MakeRectXY(k, rad, rad), true);
+      if (!rest) c->drawRect(SkRect::MakeLTRB(std::min(zx, edge), k.top(), std::max(zx, edge), k.bottom()), fillP(mix(on, face0, 0.4f)));
+      if (two()) c->drawRect(SkRect::MakeLTRB(zx - 0.5f, k.bottom() - 5, zx + 0.5f, k.bottom()), fillP(th.mut));
+      c->drawRect(SkRect::MakeLTRB(edge - 1, k.top(), edge + 1, k.bottom()), fillP(rest ? th.mut : on));
+      c->restore();
+      SkPaint e = lineP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, hot ? 0.22f : 0.09f));
+      e.setAntiAlias(true);
+      c->drawRRect(SkRRect::MakeRectXY(k.makeInset(0.5f, 0.5f), rad, rad), e);
+      const float ty = k.centerY() + 3.5f, vw = textW(x, v, 9.5f), room = k.width() - 12 - vw - 4, size = fitted(fName, room, 10.5f);
+      if (textW(x, fName, size) <= room) textAt(c, x, fName, k.left() + 6, ty, size, rest ? th.lab : th.ink);
+      textAt(c, x, v, k.right() - 6 - vw, ty, 9.5f, rest ? th.lab : th.ink);
+      break;
+    }
+  }
 }
 
 }  // namespace fn::ui

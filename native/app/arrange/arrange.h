@@ -25,6 +25,7 @@
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
+#include "arrange/kept_loops.h"
 #include "arrange/loop_hand.h"
 #include "arrange/song_edge.h"
 #include "arrange/analyser.h"
@@ -77,6 +78,7 @@ class ArrTempoRow;
 class ArrTempoHead;
 class WarpBar;
 class ArrSectionRow;
+struct Place;
 class ArrCorner;
 class AudioBar;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
@@ -836,6 +838,7 @@ class ArrangeScreen : public View, public ClipsHost {
 
   // view
   ArrView& view() { return fV; }
+  const ArrView& view() const { return fV; }
   void scrollBy(double beats, float dy);
   void zoomAt(double factor, float xInTimeline);  // time alone
   // Settings > Arrange > Zoom style: like a picture (time, tracks and lanes together) or wider only, around that point
@@ -1237,17 +1240,27 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeDelete();
   bool rangeDuplicate();
   void rangeMenu(SkPoint at);
-  // task W1-C: the sections and markers row (arrange/sections.h), under the ruler; off = only the ruler's coloured lines
+  // task W1-C: the sections and markers (arrange/sections.h), under the ruler: a row of their own, or a slim strip while it is closed
   ArrSectionRow* sectionRow = nullptr;
-  bool sectionRowOn = false;
+  bool sectionRowOn = false;                     // the row is open
   void setSectionRow(bool on);
+  int selectedSection() const;                   // -1 = none
+  void selectSection(int i);                     // a click on it; Enter renames it
+  void goToSection(int dir);                     // the start of the next (1) or the last one (-1), and selects it
   float rowsAbove() const;                       // the height of the rows between the ruler and the tracks
-  void addSectionAt(double beat);                // asks its name; whole bars; inside a section it cuts that one in two
+  void addSectionAt(double beat, bool open = true);  // asks its name (open: a closed row opens); whole bars; inside a section it cuts that one in two
   void renameSection(int i, bool isNew = false);
   void sectionMenu(int i, double beat, SkPoint at);  // i < 0 = an empty place
   void addMarkerAt(double beat);
   void renameMarker(const std::string& id);
   void markerMenu(const std::string& id, SkPoint at);
+  // loops kept by name (arrange/kept_loops.cpp) and the list of every named place (arrange/places.cpp)
+  void nameLoop();                               // keeps the loop: a field at its start; kept already: renames it
+  void renameKept(const std::string& id);
+  void loopKept(const std::string& id);          // it is the loop now, looping on
+  void keptMenu(const std::string& id, SkPoint at);
+  void goPlace(const Place& p);                  // the playhead there, a kept loop goes round too
+  void openPlaces();
   void askInsertBars(double beat);               // the Insert silence window at the bar line closest to the beat
   void askSilence();                             // ... at the range, else at the playhead (arrange/silence.cpp)
   void askSilence(double beat, const std::string& place);
@@ -1256,7 +1269,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void loopSection(int i);  // loops it, or ends that loop
   bool sectionLooped(int i) const;
   void layOutScenes(double bars);                // every scene of the Clips view as a song, then shows it
-  double dropBeat = -1, dropA = -1, dropB = -1;  // a section block in the hand: where it would go, the beats it takes along
+  double dropBeat = -1;                          // a section block in the hand: where it would go
   bool dropCopy = false;
   ArrCorner* corner() const { return fCorner; }
   PianoRoll* pianoRoll() const { return fPiano; }
@@ -1574,6 +1587,8 @@ class ArrangeScreen : public View, public ClipsHost {
   int fSnapRow = -1;
   double fSnapHit = -1;
   void needSectionRow();
+  std::string fSelSection;                       // its id
+  void nameKept(const std::string& id, double a, double b);  // the field at the loop's start; no id = a new one is kept
   View* fNameField = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
@@ -1889,6 +1904,7 @@ class ArrTimeline : public View {
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB; arrange/playhead_live.cpp)
+  SkRect sectionLine(int end) const;  // the line at the start (1) or end (2) of the section under the pointer or in the hand; empty = none
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void heldTo();                  // Live: the held tracks' playheads moved
@@ -2376,14 +2392,14 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(86); height(24); }
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(114); height(24); }
   bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
   void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
+  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections, 3 list of places
 
  private:
   ArrangeScreen* fS;
@@ -2391,11 +2407,13 @@ class ArrCorner : public View {
 
 class ArrRuler : public View {
  public:
-  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
+  // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row); the sections' strip or row comes right under it
   static constexpr float kH = 35, kRowA = 16, kRowB = 30;
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
+  static SkColor lowGround(const Theme& th) { return th.flat ? th.lkRuler : th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow)); }  // the lower half, and the sections' strip under it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   const LoopGlow& loopGlow() const { return fGlow; }
+  const std::string& keptHot() const { return fKept.hot; }  // the kept loop whose name shows
   bool drawingLoop() const { return fHand.d == LoopHand::D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -2409,7 +2427,6 @@ class ArrRuler : public View {
   bool tick(double now) override;   // the playhead's small motions: only while one runs
   void wake(double now) override;   // the pointer rested on the marker: the quick actions come out
   static constexpr ph::Rows kRows{kRowA, kRowB, kH};
-  SkRect partTag(int section) const;  // in Live or not: a part's name with a play arrow, while the pointer is on its line
   SkRect actionsRect() const;       // the quick actions' pill, local
   bool offscreen(bool* left = nullptr, std::string* text = nullptr) const;  // the playhead is out of sight: which side, how far
   SkRect offRect() const { return fOffR; }
@@ -2428,13 +2445,8 @@ class ArrRuler : public View {
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
   bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
+  KeptHand fKept;        // the loops kept by name (kept_loops.h)
   bool fZoom = false;
-  int fPart = -1;  // the part whose name shows, with an arrow that plays it in Live
-  void setPart(int i);
-  void partAt(SkPoint p, int line);  // the pointer moved: on that part's line, or off the lines (-1)
-  bool partArrow(SkPoint p) const { const SkRect q = partTag(fPart); return q.contains(p.x(), p.y()) && p.x() < q.left() + 22; }
-  int fPartNext = -1;       // the part whose line the pointer rests on, before its name shows
-  double fPartT = 0;
   LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
   void glowAt(int at);
   double fPpb0 = 0;

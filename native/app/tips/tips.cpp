@@ -14,6 +14,7 @@
 #include "arrange/live_stage.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
+#include "arrange/places.h"
 #include "arrange/sections.h"
 #include "arrange/takes.h"
 #include "devices/catalog.h"
@@ -863,6 +864,35 @@ const std::vector<Tip>& all() {
        {{P}, {0, Key::L}}, kMid, {},
        [](Act& a) { a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.3).key(Key::L, P, [](Screen& A) { const song::Clip& c = clipOf(A, kGuitar, 0); A.loopRange(c.start, c.start + c.len); }); },
        [](Screen& A) { const song::Song* s = A.song(); return s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "loop.selection"},
+      {"section.go", "Time", "Go to a section, or loop it", "Click a section under the ruler: the playhead goes to its start. Double-click: it goes round. Enter renames it.",
+       {{0, Key::Unknown, "click a section"}, {0, Key::Unknown, "double-click it"}}, kMid,
+       [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Chorus", 8, 8); A.locate(2); A.edited(false); },
+       [](Act& a) {
+         a.click(section(1)).wait(0.2).run([](Screen& A) { gHeard = is(A.cursor(), 8) && !A.song()->loopOn; }).wait(0.8);
+         a.down(1).up().down(2).up().wait(1);
+       },
+       [](Screen& A) { const song::Song* s = A.song(); return std::exchange(gHeard, false) && s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "arr.secRenameSel"},
+      {"time.keepLoop", "Time", "Keep a loop by name", "Hold {Mod} and click the loop, then type a name. A thin bracket stays along the ruler: click it and that loop is back.",
+       {{P}, {0, Key::Unknown, "click the loop"}}, kMid, [](Screen& A) { A.loopRange(4, 8); },
+       [](Act& a) {
+         a.to(onRuler(6.5)).hold(P).down().up().hold(0).wait(0.5).run([](Screen& A) { TextEvent t; t.utf8 = "Hook"; A.window()->text(t); }).wait(0.8).key(Key::Enter, 0, enter).wait(0.4);
+         a.to(onRuler(12)).drag(onRuler(16), 1).wait(0.3).click(onRuler(5.5, 3));
+       },
+       [](Screen& A) { const song::Song* s = A.song(); return s->loops.size() == 1 && s->loops[0].name == "Hook" && s->loopOn && is(s->loopA, 4) && is(s->loopB, 8); }, "loop.keep"},
+      {"time.places", "Time", "Go to a named place", "The list button over the track headers shows every section, marker and kept loop. Click a row: the playhead goes there.",
+       {{0, Key::Unknown, "click the list button"}}, kMid,
+       [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Drop", 8, 8); A.song()->addLoop("Hook", 12, 16); A.edited(false); },
+       [](Act& a) {
+         a.click([](Screen& A) { const SkRect r = A.corner()->button(3); return inWin(A.corner(), r.centerX(), r.centerY()); }).wait(0.6);
+         a.click([](Screen& A) {  // the kept loop, the last row
+           const auto& L = A.window()->layers();
+           if (L.empty() || L.back()->describe() != "Places") return A.window()->pointerPos();
+           auto* l = static_cast<ui::PlacesList*>(L.back());
+           const SkRect r = l->rowRect((int)l->rows().size() - 1);
+           return SkPoint{r.centerX(), r.centerY()};
+         }).wait(0.4);
+       },
+       [](Screen& A) { return is(A.cursor(), 12) && A.song()->loopOn && is(A.song()->loopB, 16); }, "arr.places"},
       {"live.parts", "Live", "Play the parts of your song", "Live lets a part go round until you choose the next one. The number keys play the parts, each from the next bar on.",
        {{kShift}, {0, Key::L}, {0, Key::Unknown, "then a number key"}}, kWide, twoParts,
        [](Act& a) {

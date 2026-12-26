@@ -30,6 +30,25 @@ one() {
 "standin":${s:-null}}
 J
 }
+about() {
+  local b t n=0 hot=0 own
+  own=$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)
+  echo "Fortuan system $(cat /etc/fortuan-system/version 2>/dev/null)"
+  echo "Fortuan $(dpkg-query -W -f='${Version}' fortuan 2>/dev/null || echo 'is not in this build (a stand-in runs)')"
+  echo "Kernel $(uname -r)$([ "$(cat /sys/kernel/realtime 2>/dev/null)" = 1 ] && echo ', real-time')"
+  echo "Started from $([ "$own" = usb ] && echo 'the USB stick' || echo 'the inside disk')"
+  echo "Sound goes to: $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)   (cards: $(cat /proc/asound/card*/id 2>/dev/null | paste -sd' ' -))"
+  echo "Controllers: $(sed -n 's/^Client *[0-9]* : "\(.*\)" \[Kernel.*/\1/p' /proc/asound/seq/clients 2>/dev/null | grep -vE '^(System|Midi Through)$' | paste -sd, - | sed 's/^$/none/')"
+  for b in /sys/class/power_supply/*; do
+    [ "$(cat "$b/type" 2>/dev/null)" = Battery ] || continue
+    echo "Battery: $(cat "$b/capacity" 2>/dev/null) %, $(cat "$b/status" 2>/dev/null | tr 'A-Z' 'a-z')$(awk 'NR == FNR { f = $1; next } $1 > 0 { printf ", holds %d %% of what it held when new", f * 100 / $1 }' "$b/charge_full" "$b/charge_full_design" 2>/dev/null)"
+  done
+  for t in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp*_input; do [ -r "$t" ] && { n=$(cat "$t" 2>/dev/null || echo 0); [ "$n" -gt "$hot" ] && [ "$n" -lt 150000 ] && hot=$n; }; done
+  [ "$hot" -gt 0 ] && echo "Hottest part: $((hot / 1000)) °C; slowed down by heat $(cat /sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count 2>/dev/null | sort -n | tail -1 | sed 's/^$/0/') times since the start"
+  echo "Wi-Fi: $(nmcli radio wifi 2>/dev/null | sed 's/enabled/on/; s/disabled/off/')"
+  echo "On for $(($(cut -d. -f1 /proc/uptime) / 60)) minutes"
+}
+[ "${1:-}" = about ] && { about; exit; }
 [ "${1:-}" = now ] && { one | tr -d '\n'; echo; exit; }
 sleep 20
 one > $D/report.new && mv $D/report.new $D/report.json

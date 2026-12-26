@@ -2,6 +2,7 @@
 // as a card with four outputs, two sequencer ports as an Ableton Push). Needs root and the kernel modules, so it is no ctest:
 //   modprobe snd-seq && modprobe snd-aloop && fortuan_linux_devices_test
 #include <alsa/asoundlib.h>
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <chrono>
@@ -164,6 +165,12 @@ void systemSound() {
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     check(on && s.callbacks > 4, std::string("system sound: plays") + (round ? " (plugged in again) " : " ") + err);
     if (round) { s.stop(); break; }
+    // another device comes (a controller, or the rights on the files are set): the sound stays where it is, though the card is in use
+    chmod("/dev/snd/timer", 0660);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    const auto before = s.callbacks.load();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    check(al::deviceThere(d) && al::deviceInfo(d).outChannels == 2 && s.callbacks > before, "system sound: stays while it plays and something else is plugged in");
     bind("unbind");
     check(until([&] { return !al::deviceThere(d); }), "system sound: gone with the card");
     s.stop();
@@ -221,7 +228,7 @@ void fn::platform::onMain(std::function<void()> f) { std::lock_guard g(callsM); 
 int main() {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   const char* conf = "/tmp/fortuan-asound.conf";
-  std::ofstream(conf) << "</usr/share/alsa/alsa.conf>\npcm.!default { type plug slave.pcm \"hw:Loopback,0\" }\n";
+  std::ofstream(conf) << "</usr/share/alsa/alsa.conf>\npcm.!default { type plug slave.pcm \"hw:Loopback,0,0\" }\n";
   setenv("ALSA_CONFIG_PATH", conf, 1);
   midi();
   sound();

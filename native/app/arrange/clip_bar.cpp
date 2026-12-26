@@ -48,7 +48,7 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
     items.push_back(off);
     SkRect r = fMode->winRect();
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   fMode->tip = "Warp mode, and Warp off";
   fMute = add<Button>("Mute", [this] { if (song::Song* S = fS->song(); S && S->muteClips({fId})) fS->edited(); });
   add<Button>("Split at hits", [this] {

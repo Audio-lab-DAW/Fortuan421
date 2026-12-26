@@ -53,7 +53,7 @@ TrainBox::TrainBox(Host h) : fHost(std::move(h)) {
   left->add<Label>("Recordings of one sound", 1, Label::Mut, 600);
   fList = left->add<ui::ScrollView>();
   fList->height(98).alignSelf(3);
-  fAdd = left->add<Button>("Add recordings\xE2\x80\xA6", [this] { addMenu(); });
+  fAdd = left->add<Button>("Add recordings\xE2\x80\xA6", [this] { addMenu(); })->drop();
   fAdd->tip = "Choose audio files or recordings of this song. You can also drop files here. One instrument or voice, one note at a time, 5 to 15 minutes in all";
 
   View* right = add<View>();
@@ -74,7 +74,7 @@ TrainBox::TrainBox(Host h) : fHost(std::move(h)) {
     }
     const SkRect r = menuAt(fMinutes);
     openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   fMinutes->tip = "How long it trains. Longer sounds closer to the recordings. The time the song plays does not count";
   fMinutes->shrink(0);
   fLike = right->add<Button>("Most like: A voice", [this] {
@@ -88,7 +88,7 @@ TrainBox::TrainBox(Host h) : fHost(std::move(h)) {
     }
     const SkRect r = menuAt(fLike);
     openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   fLike->tip = "The starter sound closest to your recordings: the training starts from it";
   View* buttons = right->add<View>();
   buttons->row().gap(4);

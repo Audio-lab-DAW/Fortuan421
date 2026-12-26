@@ -3,37 +3,10 @@
 #include <algorithm>
 
 #include "arrange/arrange.h"
+#include "arrange/name_field.h"
 #include "arrange/swatches.h"
 
 namespace fn::ui {
-
-namespace {
-class NameField : public TextField {
- public:
-  NameField(const std::string& t, float w, std::function<void(bool)> end) : TextField(t, "Track name", w), fEnd(std::move(end)) {
-    onEnter = [this](const std::string&) { finish(true); };
-  }
-  bool key(const KeyEvent& e) override {
-    if (e.down && e.key == Key::Escape) { finish(false); return true; }
-    return TextField::key(e);
-  }
-  void focusChanged() override {
-    TextField::focusChanged();
-    if (focused()) fHad = true;
-    else if (fHad) finish(true);
-  }
-
- private:
-  void finish(bool keep) {
-    if (fDone) return;
-    fDone = true;
-    auto f = fEnd;
-    f(keep);
-  }
-  std::function<void(bool)> fEnd;
-  bool fHad = false, fDone = false;
-};
-}  // namespace
 
 const std::vector<SkColor>& trackColors() {
   static const std::vector<SkColor> c = {0xffff6b6b, 0xffff9a3c, 0xfff5c84c, 0xff3ecf8e, 0xff4cc9f0, 0xff4c8dff,
@@ -51,7 +24,7 @@ void ArrangeScreen::renameTrack(int ti) {
   if (y < fV.y0 || y + std::min(h, 40.f) > fV.y0 + H) { fV.y0 = std::max(0.f, y - H / 3); viewChanged(); }
   const SkRect w = fHeaders->winRect(), n = fHeaders->nameRect(ti);
   const std::string id = fSong->tracks[ti].id;
-  auto field = std::make_unique<NameField>(fSong->tracks[ti].name, std::max(90.f, n.width()), [this, id](bool keep) {
+  auto field = std::make_unique<NameField>(fSong->tracks[ti].name, "Track name", std::max(90.f, n.width()), [this, id](bool keep) {
     NameField* f = static_cast<NameField*>(fNameField);
     fNameField = nullptr;
     if (!f) return;

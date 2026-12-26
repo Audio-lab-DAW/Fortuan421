@@ -292,13 +292,12 @@ void LiveRow::dragTo(SkPoint p, bool drop) {
   if (to != fTo) {
     fTo = to;
     fS->dropBeat = to;
-    fS->timeline()->invalidate();
-    if (fS->sectionRow) fS->sectionRow->invalidate();
+    fS->sectionRow->linesMoved();
   }
   if (!drop) return;
   fTo = -1;
   fS->dropBeat = -1;
-  fS->timeline()->invalidate();
+  fS->sectionRow->linesMoved();
   const int i = S && in && fPress >= 0 && fPress < count() ? S->partById(fIds[(size_t)fPress]) : -1;
   if (i < 0) return;
   const std::string name = S->sections[(size_t)i].name;

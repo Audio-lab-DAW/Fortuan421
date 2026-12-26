@@ -1,0 +1,34 @@
+#!/bin/bash
+# "Stage check" in the power button's menu: measures for two minutes (or the seconds given) how steady this computer is
+# while Fortuan goes on, says it in plain words and keeps it in ~/stage-check.txt. Best while a song plays.
+L=/usr/lib/fortuan-system; export GSK_RENDERER=cairo
+secs=120; [ "${1:-}" = ask ] || secs=${1:-120}
+if [ "${1:-}" = ask ]; then
+  zenity --question --no-markup --width=640 --title="Stage check" --ok-label="Start" --cancel-label="Not now" --text="For two minutes this measures how steady the computer is: whether anything keeps the sound waiting, how hot it gets, and whether heat slows it down.
+
+It tells most while a song plays, with the Zoom and the Push plugged in. Start a song first, then come back here. Fortuan goes on meanwhile." || exit 0
+fi
+out=$(mktemp)
+if [ -n "${DISPLAY:-}" ] && [ "${2:-}" != quiet ]; then
+  $L/fortuan-stagecheck "$secs" bar | tee "$out" | grep --line-buffered -E '^[0-9]+$' | zenity --progress --no-cancel --auto-close --width=640 --title="Stage check" --text="Measuring. Let the song play."
+else
+  $L/fortuan-stagecheck "$secs" > "$out"
+fi
+j=$(grep '^{' "$out"); rm -f "$out"
+n() { echo "$j" | sed -n "s/.*\"$1\":\([-0-9a-z]*\).*/\1/p"; }
+worst=$(n worst_us); over=$(n over_500us); far=$(n over_2ms); hot=$(n hottest); slowed=$(n slowed_by_heat); rt=$(n realtime)
+if [ "$rt" != true ]; then verdict="Not measured properly: the check did not get real-time rights."
+elif [ "$far" -gt 0 ]; then verdict="NOT STEADY. $far times something kept the sound waiting for more than 2 thousandths of a second. That can be heard as a click."
+elif [ "$over" -gt 0 ]; then verdict="Steady enough for a buffer of 128 or more. $over wakings were more than half a thousandth late; with a buffer of 64 that is close."
+else verdict="Steady. Nothing kept the sound waiting."; fi
+heat="Hottest part: $hot °C."; [ "$hot" -gt 0 ] 2>/dev/null || heat="No heat sensor was found."
+[ "$hot" -ge 90 ] 2>/dev/null && heat="$heat That is hot: an old MacBook slows itself down near 100 °C."
+[ "$slowed" -gt 0 ] 2>/dev/null && heat="$heat HEAT SLOWED THE PROCESSOR DOWN $slowed TIMES. Raise the back of the MacBook, keep it out of the sun and off soft ground."
+text="$verdict
+Latest waking: $worst millionths of a second late (the sound thread wants to wake every thousandth).
+$heat
+Cards: $(cat /proc/asound/card*/id 2>/dev/null | paste -sd' ' -). Battery: $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -1) %."
+{ echo "== $(date '+%F %T'), $secs s, system $(cat /etc/fortuan-system/version 2>/dev/null)"; echo "$text"; echo "$j"; } >> "$HOME/stage-check.txt"
+if [ -n "${DISPLAY:-}" ] && [ "${2:-}" != quiet ]; then zenity --info --no-markup --width=640 --title="Stage check" --text="$text
+
+Kept in stage-check.txt in your home folder."; else echo "$text"; fi
