@@ -72,14 +72,14 @@ class Machine:
         print(f'      gave up waiting: {what}; last report: {json.dumps(r)}')
         return r or {}
     def picture(self, name, middle=False):
-        """A picture of the screen. middle: how much of its middle is neither black nor the program behind (its blue and its yellow)."""
+        """A picture of the screen. middle: how much of its middle is as light as the menu."""
         ppm = f'{out}/{name}.ppm'
         self.say(f'screendump {ppm}'); time.sleep(1.5)
         subprocess.run(['convert', ppm, f'{out}/{name}.png'], check=True); os.remove(ppm)
         if not middle: return f'{out}/{name}.png'
         b = subprocess.run(['convert', f'{out}/{name}.png', '-gravity', 'center', '-crop', '200x100+0+0', '+repage', '-depth', '8', 'rgb:-'], check=True, capture_output=True).stdout
         px = [b[i:i + 3] for i in range(0, len(b), 3)]
-        return sum(max(p) > 24 and not (p[2] > p[0] + 24) and not (p[0] > p[2] + 60) for p in px) / len(px)
+        return sum(min(p) > 200 for p in px) / len(px)
     def end(self):
         if self.p.poll() is None: self.p.kill()
         self.p.wait(); os.remove(self.disk); os.remove(f'{out}/{self.name}.vars')
@@ -95,7 +95,7 @@ do = a.only.split(',')
 if {'start', 'unplug', 'power'} & set(do):
     m = Machine('start')
     try:
-        app = lambda r: r.get('session') == 'active' and r.get('xorg') and (a.deb or ((r.get('standin') or {}).get('frames', 0) > 60 and r['standin']['sound_open']))
+        app = lambda r: r.get('session') == 'active' and r.get('xorg') and ((a.deb and r.get('program_up', -1) >= 8 * slow) or ((r.get('standin') or {}).get('frames', 0) > 60 and r['standin']['sound_open']))
         r = m.wait('the program on the screen with sound', app, 60)
         took = time.time() - m.t0; seen['start'] = r; s = r.get('standin') or {}
         check(bool(r) and app(r), 'it starts straight into the program, with sound', f'{took:.0f} s' + ('' if kvm else ' without KVM'))
@@ -117,7 +117,11 @@ if {'start', 'unplug', 'power'} & set(do):
             check(len(fits) == 3 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)
         p = m.picture('1-started')
         colours = int(subprocess.run(['identify', '-format', '%k', p], capture_output=True, text=True).stdout or 0)
-        check(colours > 2, 'there is a picture on the screen', f'{colours} colours')
+        check(colours > (200 if a.deb else 2), 'there is a picture on the screen', f'{colours} colours')
+        if a.deb:
+            m.say('sendkey esc'); time.sleep(slow); m.say('sendkey spc')   # Play
+            r = m.wait('Play', lambda r: r.get('playing_on') not in ('', None), 15)
+            check(usb and r.get('playing_on') == usb[0], 'Space plays, through the USB sound card', r.get('playing_on')); time.sleep(slow); m.picture('1-playing')
         if 'unplug' in do and usb:
             m.say('device_del zoom')
             r = m.wait('the inside sound', lambda r: not any(c['usb'] for c in r['cards']) and app(r) and r['default_card'] not in ('', usb[0]), 20)
@@ -138,6 +142,11 @@ if {'start', 'unplug', 'power'} & set(do):
             check(share >= 0.5, 'its menu stands in the middle of the screen, drawn', f'{share:.0%}')
             check(m.p.poll() is None and m.report().get('session') == 'active', 'and does not switch off by itself')
             m.say('sendkey esc'); time.sleep(3)
+        if a.deb:
+            log = re.findall(r'LOG (.*)', open(m.serial, errors='replace').read())
+            ended = [l for l in log if l.startswith('Fortuan ended')]
+            check(not ended and r.get('program', '') != '', f"Fortuan {r.get('program')} ran all the time", '; '.join(ended))
+            print('      what the program said:'); [print('        ' + l.strip()[:200]) for l in log[-40:]]
     finally:
         m.end()
     if not a.deb: check(loud(m.wav['usb']) > 300, 'the tone came out of the USB sound card', loud(m.wav['usb']))

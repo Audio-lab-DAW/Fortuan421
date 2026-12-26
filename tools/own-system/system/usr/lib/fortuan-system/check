@@ -24,4 +24,8 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   battery 3 discharging; sleep 40; say still-running "$(screen)"              # must not come this far
   exit
 fi
-while :; do out "REPORT $($L/report now)"; sleep 2; done
+while :; do
+  out "REPORT $($L/report now)"
+  journalctl -q -u fortuan-session -o cat --cursor-file=/run/fortuan/check.cursor 2>/dev/null | while IFS= read -r l; do out "LOG $l"; done
+  sleep 2
+done

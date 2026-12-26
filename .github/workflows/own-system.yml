@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # the newest Linux package of Fortuan
 
 concurrency:
   group: own-system-${{ github.ref }}
@@ -20,6 +21,12 @@ jobs:
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [stand-in, Fortuan]
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
@@ -28,20 +35,26 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs \
             librsvg2-bin libx11-dev libxext-dev libxss-dev libasound2-dev qemu-system-x86 qemu-utils ovmf imagemagick > /dev/null
           sudo chmod a+rw /dev/kvm
+      - name: The newest Linux package of Fortuan
+        if: matrix.program == 'Fortuan'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fortuan-native-linux-app&per_page=1" --jq '.artifacts[0]|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' | tee app.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cut -d' ' -f1 app.txt)/zip" > app.zip
+          mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
       - name: Build the image
         run: |
-          sudo tools/own-system/build.sh out > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          sudo tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
           tail -8 build.txt
       - name: Start it
         run: |
           set -o pipefail   # a failed check must fail the run, also through tee
-          code=0; python3 tools/own-system/test/start_test.py out/fortuan-system.img shots | tee check.txt || code=$?
+          code=0; python3 tools/own-system/test/start_test.py out/fortuan-system.img shots ${DEB:+--deb} | tee check.txt || code=$?
           { echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
-          name: own-system-pictures
+          name: own-system-pictures-${{ matrix.program }}
           path: |
             shots/*.png
             shots/*.txt
