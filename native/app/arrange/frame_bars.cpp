@@ -1236,7 +1236,7 @@ void ArrangeScreen::buildTopBar() {
   plus->onClick = [this, plus] {
     SkRect r = plus->winRect();
     openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }},
-                                   {"Bring back an unsaved song…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
+                                   {"Unsaved songs…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
                                    {"New song", [this] { if (runCmd) runCmd("project.newDefault"); }},
                                    {"Save as template…", [this] { if (runCmd) runCmd("project.saveTemplate"); }},
                                    {"Start me a loop", [this] { if (runCmd) runCmd("project.startLoop"); }}}),
