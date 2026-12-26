@@ -229,7 +229,7 @@ bool freezeAsk(AppCore& app, const std::vector<int>& in) {
   for (int t : ts) ids.push_back(S->tracks[t].id);
   AppCore* ap = &app;
   ui::openDialog(app.ui(), one ? "Freeze " + S->tracks[ts[0]].name : "Freeze " + std::to_string(ts.size()) + " tracks",
-                 std::string(one ? "The track is" : "Each track is") + " recorded once and plays the recording, so it needs almost no computer power. The clips are locked until you unfreeze.\n\n"
+                 std::string(one ? "Track is" : "Each track is") + " recorded once and plays the recording, so it needs almost no computer power. The clips are locked until you unfreeze.\n\n"
                  "With effects: lowest load, the effects are in the recording and locked too.\n\nWithout effects: the effects stay live, so you can keep turning their knobs.",
                  {"Cancel", "Without effects", "With effects"}, [ap, ids](int b) {
                    Song* S = songOf(*ap);
@@ -275,7 +275,7 @@ bool bounceTrack(AppCore& app, int ti) {
     if (ti < 0) return;
     std::string err = why, made;
     const std::string buf = t.pcm ? S->addAudio(t.pcm->L, t.pcm->R, t.pcm->sr, err, std::move(t.flac)) : "";
-    if (buf.empty() || !S->placeBounce(ti, buf, t.gainDb, &made)) { ap->ui().notify("The bounce did not work (" + err + "). Nothing was changed.", 3); return; }
+    if (buf.empty() || !S->placeBounce(ti, buf, t.gainDb, &made)) { ap->ui().notify("Bounce did not work (" + err + "). Nothing was changed.", 3); return; }
     ap->arrangement()->edited(true);
     ap->arrangement()->selectTrack(S->trackIndex(made));
     ap->ui().notify("Bounced " + name + " to a new audio track. The original is muted, not deleted.", 1);
@@ -373,7 +373,7 @@ struct Menu {
         ++n;
       }
       if (n) m.ap->ui().notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1);
-      else if (!paths.empty()) m.ap->ui().notify("Could not place the audio: " + err, 3);
+      else if (!paths.empty()) m.ap->ui().notify("Could not place audio: " + err, 3);
     });
   }
   // the devices of this track with the instrument browser open
@@ -493,7 +493,7 @@ struct Menu {
 
   // the way to the Track controls window (Ilja, 24 Dec 2026: no button over the tracks), low in the menu, over Archive and Delete
   void customise(std::vector<MenuItem>& v) const {
-    v.push_back(item("Customise track controls…", [m = *this] {
+    v.push_back(item("Track controls…", [m = *this] {
       m.A()->hdrPerTrack = false;
       if (!m.A()->hdrWindow()) m.A()->toggleHdrWindow();
     }, "All tracks at once; the switch at the top of the window is for one track only"));
@@ -529,13 +529,13 @@ struct Menu {
                              : item("Freeze " + n + "…", all([m = *this](const std::vector<int>& v) { freezeAsk(*m.ap, v); }), "Record them once and play the recordings: saves computer power"));
     r.top.push_back({"-"});
     r.top.push_back(item("Group the " + std::to_string(ts.size()) + " selected tracks", [m = *this] { m.ap->frame().cmds.run("track.group"); }, "", "=track.group"));
-    r.top.push_back(item("Only " + t.name + "…", on(t.id, [m = *this, where, beat](int t) { m.A()->trackMenu(t, where, beat, true); }), "The menu for this track alone"));
-    r.top.push_back(item("Clear the selection", [m = *this] { m.A()->setTrackSel({}); }));
+    r.top.push_back(item("Only " + t.name + "…", on(t.id, [m = *this, where, beat](int t) { m.A()->trackMenu(t, where, beat, true); }), "Menu for this track alone"));
+    r.top.push_back(item("Clear selection", [m = *this] { m.A()->setTrackSel({}); }));
     customise(r.end);
     r.end.push_back(item("Archive " + n, [m = *this, ids] {
       const int k = m.each(ids, "Archive tracks", [&](int t) { return m.S()->archiveTrack(t); });
       if (k) m.ap->ui().notify("The tracks are archived. Bring them back with the Archive button at the top.", 1);
-    }, "Out of the song and silent; bring them back with the Archive button at the top"));
+    }, "Silent, back from Archive at top"));
     MenuItem del = item("Delete " + n + "…", [m = *this, ids] { m.A()->deleteTracksAsk(ids); });
     del.danger = true;
     r.end.push_back(del);
@@ -551,7 +551,7 @@ struct Menu {
     std::vector<MenuItem>& v = r.top;
     v.push_back(head(t.name + (t.group ? " · group" : ret ? " · return track" : inst ? " · instrument track" : " · audio track")));
     v.push_back(item("Rename…", on(id, [m = *this](int t) { m.rename(t); })));
-    v.push_back(item(t.note.empty() ? "Add a note…" : "Edit the note…", [m = *this, id, where] { m.A()->noteMarks->edit(true, id, where); }, "", "=track.note"));
+    v.push_back(item(t.note.empty() ? "Add a note…" : "Edit note…", [m = *this, id, where] { m.A()->noteMarks->edit(true, id, where); }, "", "=track.note"));
     MenuItem sw;
     sw.label = "Colour";
     sw.swatches = palette();
@@ -561,7 +561,7 @@ struct Menu {
     if (t.group) v.push_back(item("Colour with all its tracks…", on(id, [m = *this, where = where](int t) { m.A()->trackColor(t, where, true); })));
     if (inst) {
       v.push_back(item("Change instrument…", on(id, [m = *this](int t) { m.changeInstrument(t); })));
-      MenuItem mc = item("Add MIDI clip here", on(id, [m = *this, beat](int t) {
+      MenuItem mc = item("Add MIDI clip", on(id, [m = *this, beat](int t) {
         const std::string c = m.S()->addMidiClip(t, m.S()->sigs.pos(std::max(0.0, beat)).start, 16);
         if (c.empty()) return;
         m.A()->edited(true);
@@ -570,9 +570,9 @@ struct Menu {
       std::vector<MenuItem> more;
       if (A()->pianoRoll()) A()->pianoRoll()->trackMenuMore(ti, more, beat);
       std::vector<MenuItem> own = {mc};
-      for (MenuItem& m : more) if (m.label.rfind("Add step", 0) == 0 || m.label.rfind("Follow the chord", 0) == 0) own.push_back(std::move(m));
+      for (MenuItem& m : more) if (m.label.rfind("Add step", 0) == 0 || m.label.rfind("Follow chord", 0) == 0) own.push_back(std::move(m));
       for (MenuItem& m : own) {
-        if (t.frozen) { m.disabled = true; m.sub = "Unfreeze the track first"; m.kids.clear(); }
+        if (t.frozen) { m.disabled = true; m.sub = "Unfreeze first"; m.kids.clear(); }
         v.push_back(std::move(m));
       }
     } else {
@@ -591,8 +591,8 @@ struct Menu {
     bool anyFrozen = false;
     for (int b : leaves(*S(), {ti})) anyFrozen |= S()->tracks[b].frozen;
     v.push_back(anyFrozen ? item(t.group ? "Unfreeze its tracks" : "Unfreeze track", on(id, [m = *this](int t) { unfreezeTracks(*m.ap, {t}); }), "Play live and edit again")
-                          : item("Freeze track…", on(id, [m = *this](int t) { freezeAsk(*m.ap, {t}); }), "Record it once and play the recording: saves computer power"));
-    MenuItem bo = item("Bounce to new audio track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "Render with effects; the original is muted");
+                          : item("Freeze track…", on(id, [m = *this](int t) { freezeAsk(*m.ap, {t}); }), "Plays a recording, saves CPU"));
+    MenuItem bo = item("Bounce to audio track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "With effects, mutes original");
     bo.disabled = t.frozen;
     v.push_back(bo);
     v.push_back({"-"});
@@ -629,7 +629,7 @@ struct Menu {
       if (!m.S()->archiveTrack(t)) return;
       m.A()->edited(true);
       m.ap->ui().notify("Archived. Bring it back with the Archive button at the top.", 1);
-    }), "Out of the song and silent; bring it back with the Archive button at the top"));
+    }), "Silent, back from Archive at top"));
     MenuItem del = item(t.group ? "Delete group (with its tracks)…" : "Delete track…", on(id, [m = *this](int t) { m.A()->deleteTracksAsk({m.S()->tracks[t].id}); }));
     del.danger = true;
     r.end.push_back(del);
@@ -644,7 +644,7 @@ struct Menu {
               if (t >= 0) m.changeInstrument(t);
             }),
             {"-"},
-            item("Song overview", [m = *this] { m.ap->frame().cmds.run("view.overview"); }, "The whole song at a glance", "=view.overview")};
+            item("Song overview", [m = *this] { m.ap->frame().cmds.run("view.overview"); }, "Whole song at a glance", "=view.overview")};
   }
 };
 }  // namespace
@@ -673,14 +673,14 @@ void installTrackMenu(AppCore& app) {
   };
   // on the selected tracks (several headers) or the selected one
   auto sel = [m](int t) { std::vector<int> v = m.A()->severalTracks(t); return v.empty() ? std::vector<int>{t} : v; };
-  C("track.duplicate", "Duplicate the selected track", "Edit", "copy track", [m, sel](int t) { m.duplicate(sel(t)); });
-  C("track.freeze", "Freeze or unfreeze the selected track", "Edit", "freeze unfreeze cpu record", [m, sel](int t) {
+  C("track.duplicate", "Duplicate selected track", "Edit", "copy track", [m, sel](int t) { m.duplicate(sel(t)); });
+  C("track.freeze", "Freeze or unfreeze selected track", "Edit", "freeze unfreeze cpu record", [m, sel](int t) {
     if (!unfreezeTracks(*m.ap, sel(t))) freezeAsk(*m.ap, sel(t));
   });
   C("track.bounce", "Bounce the selected track to a new audio track", "Edit", "bounce render track audio", [m](int t) { bounceTrack(*m.ap, t); });
   C("track.exportMidi", "Export the selected track as a MIDI file", "File", "midi export track", [m](int t) { exportTrackMidi(*m.ap, t); });
-  C("view.spectrumOverlay", "Spectrum overlay of the selected track", "View", "spectrum analyser see-through compare", [m](int t) { rest::openSpectrum(*m.ap, m.S()->tracks[t].id); });
-  C("track.note", "Note on the selected track", "Edit", "note comment remark reminder memo text sticky", [m](int t) {
+  C("view.spectrumOverlay", "Spectrum overlay of selected track", "View", "spectrum analyser see-through compare", [m](int t) { rest::openSpectrum(*m.ap, m.S()->tracks[t].id); });
+  C("track.note", "Note on selected track", "Edit", "note comment remark reminder memo text sticky", [m](int t) {
     const SkRect h = m.A()->headers()->winRect();
     m.A()->noteMarks->edit(true, m.S()->tracks[t].id, {h.right() + 8, h.top() + 40});
   });

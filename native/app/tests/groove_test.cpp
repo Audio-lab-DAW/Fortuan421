@@ -448,7 +448,7 @@ void windowAndMenu(Rig& R) {
   R.settle(.1);
   check(R.menu("keys", "Groove > Ready-made > Laid back snare") && R.clip("hats")->groove && R.clip("keys")->groove, "from the menu on both selected clips");
   R.shot("7-arrangement");
-  check(R.menu("keys", "Groove > Take the groove off") && !R.clip("keys")->groove, "and off again from the menu");
+  check(R.menu("keys", "Groove > Take groove off") && !R.clip("keys")->groove, "and off again from the menu");
   // the song keeps it
   const std::string file = R.dir + "/g.421";
   std::string err;

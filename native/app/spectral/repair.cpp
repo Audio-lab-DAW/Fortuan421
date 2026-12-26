@@ -18,7 +18,7 @@ const std::vector<ModuleDef>& repairModules() {
        {{"f", "Hum (0 = find it)", 0, 60, 0, "Hz"}, {"h", "Harmonics", 1, 12, 4, ""}, {"d", "Depth", 0, 60, 30, "dB"}, {"w", "Width", 2, 40, 12, ""}}},
       {"noise", "De-noise", "Spectral gate against a learned or found noise print",
        {{"r", "Reduction", 0, 40, 12, "dB"}, {"s", "Strength", 0, 100, 60, "%"}, {"sm", "Smoothing", 0, 100, 30, "%"}}},
-      {"verb", "De-reverb", "Pulls down the room tail",
+      {"verb", "De-reverb", "Pulls down room tail",
        {{"a", "Amount", 0, 100, 50, "%"}, {"t", "Room decay", 0.1, 5, 1.2, "s"}, {"r", "Max cut", 0, 30, 12, "dB"}}},
       {"ess", "De-ess", "Turns sharp S sounds down",
        {{"f", "From", 2000, 12000, 6000, "Hz"}, {"th", "Threshold", -60, 0, -30, "dB"}, {"r", "Max cut", 0, 24, 8, "dB"}}},

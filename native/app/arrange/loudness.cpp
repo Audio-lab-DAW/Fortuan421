@@ -287,7 +287,7 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
       std::vector<MenuItem> m = fM.targetMenu();
       m.push_back({"-"});
       m.push_back({"Pin: stays open, as see-through glass", [this] { pin(true); }});
-      m.push_back({"Start the integrated measurement again", [this] { fM.reset(); }});
+      m.push_back({"Start integrated measurement again", [this] { fM.reset(); }});
       return m;
     });
   if (pinned) return;
@@ -306,7 +306,7 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
   tb->chevron = true;
   tb->ink = 0xffdcdee6;
   tb->textWeight = 500;
-  tb->tip = "What the song is compared with";
+  tb->tip = "What song is compared with";
   fTarget->grow();
   fTarget->height(24);
   fHead = add<Label>("", 1, Label::Ink, 600);
@@ -315,7 +315,7 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
   low->row().gap(8).alignItems(2);
   fText = low->add<Label>("", 1, Label::Lab);
   fText->lines(3).grow().shrink(1);
-  auto* rs = low->add<HeadButton>("Reset", nullptr, "Start the integrated measurement again", [this] { fM.reset(); });
+  auto* rs = low->add<HeadButton>("Reset", nullptr, "Start integrated measurement again", [this] { fM.reset(); });
   (void)rs;
   numbers();
 }
@@ -343,7 +343,7 @@ void LoudWindow::numbers() {
     t = "Play the song to measure. Integrated loudness is the number streaming services compare with their target.";
   } else if (std::fabs(d) <= 1) {
     h = "On target.";
-    t = "The whole song so far measures " + fixed1(fM.I) + " LUFS, within 1 dB of " + trimmed(T.lufs) + ".";
+    t = "Whole song so far measures " + fixed1(fM.I) + " LUFS, within 1 dB of " + trimmed(T.lufs) + ".";
   } else if (d > 0) {
     h = fixed1(d) + " dB louder than " + trimmed(T.lufs) + " LUFS.";
     t = std::string(T.name) + " will turn it down by about that much, so extra limiting buys nothing there.";

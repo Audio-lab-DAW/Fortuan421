@@ -33,11 +33,11 @@ const Icon kClose{16, {{"M4 4l8 8M12 4l-8 8", 1.6f}}};
 
 const std::vector<std::pair<const char*, const char*>> kColours = {
     {"track", "Source colour (track colour, white for the master)"}, {"heat", "Temperature heat map"},
-    {"tri", "Three bands: bass red, mids green, treble blue"},       {"bass", "Bass heat: only the bass glows hot"},
+    {"tri", "Three bands: bass red, mids green, treble blue"},       {"bass", "Bass heat: only bass glows hot"},
     {"fire", "Fire"}, {"ice", "Ice"}, {"spectral", "Purple spectral"}, {"white", "Mono white"}, {"rainbow", "Rainbow by frequency"},
     {"logo", "Fortuan blue and teal"}};
-const std::vector<std::pair<const char*, const char*>> kDocks = {{"float", "Window that floats over everything"}, {"bottom", "Strip at the bottom"},
-    {"top", "Strip at the top"}, {"left", "Strip on the left"}, {"right", "Strip on the right"}};
+const std::vector<std::pair<const char*, const char*>> kDocks = {{"float", "Window that floats over everything"}, {"bottom", "Strip at bottom"},
+    {"top", "Strip at top"}, {"left", "Strip on left"}, {"right", "Strip on right"}};
 const std::vector<std::pair<const char*, const char*>> kRanges = {{"60", "Steady scale, 60 dB tall"}, {"72", "Steady scale, 72 dB tall"},
     {"96", "Steady scale, 96 dB tall"}, {"auto", "Slow automatic: follows the song over several seconds"}};
 
@@ -213,7 +213,7 @@ const std::vector<AnaModule>& anaModules() {
       {"spec", "Spectrum", "How loud each pitch is right now, bass on the left", {20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.6f}}}},
       {"sgram", "Spectrogram", "Pitch over time: bass at the bottom, the newest sound at the right", {20, {{"M3 16V4M7 16V7M11 16V5M15 16V9M3 16h14", 1.6f}}}},
       {"stereo", "Stereo field", "Left against right: a vertical line is mono, a wide cloud is wide", {20, {{"M10 3l7 7-7 7-7-7zM10 3v14", 1.6f}}}},
-      {"wave", "Waveform", "The scrolling waveform with bar lines", {20, {{"M2 10h2l2-5 3 10 3-8 2 6 2-3h2", 1.6f}}}},
+      {"wave", "Waveform", "Scrolling waveform with bar lines", {20, {{"M2 10h2l2-5 3 10 3-8 2 6 2-3h2", 1.6f}}}},
       {"loud", "Loudness", "Momentary, short-term and integrated loudness of the master", {20, {{"M5 17V7M9 17V3M13 17V9M17 17V12", 1.6f}}}},
       {"corr", "Correlation", "+1 is mono, 0 is wide, below 0 cancels in mono", {20, {{"M3 10h14M10 6v8M3 7v6M17 7v6", 1.6f}}}}};
   return m;
@@ -592,8 +592,8 @@ void AnalyserView::build() {
     auto at = std::make_shared<HeadBtn*>(nullptr);
     *at = btn("", ic, 24, t, [this, at, menuAt, items] { menuAt(at.get(), (this->*items)()); });
   };
-  menuBtn(&kAdd, "Compare: add another source to the spectrum", &AnalyserView::addMenu);
-  btn("Peak", nullptr, 36, "Peak line on the spectrum", [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); })->setOn(fS.hold);
+  menuBtn(&kAdd, "Compare: add another source to spectrum", &AnalyserView::addMenu);
+  btn("Peak", nullptr, 36, "Peak line on spectrum", [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); })->setOn(fS.hold);
   menuBtn(&kView, "Colours and spectrum height", &AnalyserView::viewMenu);
   menuBtn(&kDock, "Where the analyser sits: a floating window, or a strip at the bottom, top, left or right of the main window", &AnalyserView::dockMenu);
   if (!floating()) { btn("", &kClose, 24, "Close", closeIt); return; }
@@ -712,7 +712,7 @@ std::vector<MenuItem> AnalyserView::viewMenu() {
   return o;
 }
 std::vector<MenuItem> AnalyserView::dockMenu() {
-  std::vector<MenuItem> o{title("Where the analyser sits")};
+  std::vector<MenuItem> o{title("Where analyser sits")};
   for (auto& [k, l] : kDocks) o.push_back(choice(l, fS.dock == k, [this, k = std::string(k)] { fA.setDock(fS, k); }));
   return o;
 }
@@ -735,12 +735,12 @@ std::vector<MenuItem> AnalyserView::menu() {
   for (auto& [k, on] : fS.mods) o.push_back(choice(moduleOf(k).name, on, [this, k = k] { toggleModule(k); }));
   o.push_back(line());
   MenuItem v; v.label = "Colours and spectrum height"; v.kids = viewMenu();
-  MenuItem d; d.label = "Where the analyser sits"; d.kids = dockMenu();
+  MenuItem d; d.label = "Where analyser sits"; d.kids = dockMenu();
   o.push_back(std::move(v));
   o.push_back(std::move(d));
-  o.push_back(choice("Peak line on the spectrum", fS.hold, [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); }));
-  MenuItem r; r.label = "Start the loudness measurement again"; r.run = [this] { fA.loud.reset(); };
-  MenuItem x; x.label = "Close the analyser"; x.run = [this] { fA.close(fId); };
+  o.push_back(choice("Peak line on spectrum", fS.hold, [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); }));
+  MenuItem r; r.label = "Start loudness measurement again"; r.run = [this] { fA.loud.reset(); };
+  MenuItem x; x.label = "Close analyser"; x.run = [this] { fA.close(fId); };
   o.push_back(std::move(r));
   o.push_back(line());
   o.push_back(std::move(x));

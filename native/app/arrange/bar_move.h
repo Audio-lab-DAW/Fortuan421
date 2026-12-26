@@ -22,7 +22,7 @@ class BarMover : public View {
  public:
   explicit BarMover(ArrangeScreen* s);
   void fitTo(SkSize s) override;
-  std::string describe() const override { return "Move the buttons"; }
+  std::string describe() const override { return "Move buttons"; }
   void grabNow(const std::string& id, SkPoint p);  // the press that opened it goes on as a drag
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent&, SkPoint) override { return true; }

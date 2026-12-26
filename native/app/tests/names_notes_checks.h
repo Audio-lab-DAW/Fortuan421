@@ -117,7 +117,7 @@ void testNoteMarks(Rig& R) {
   R.A->select({"c2"}, false);
   const std::vector<std::string> copy = R.S->duplicateClips({"c2"});
   check(copy.size() == 1 && R.clip(copy[0]) && R.clip(copy[0])->note == "too loud here?", "a copy of the clip has the note");
-  R.run("c2", "Edit the note…");
+  R.run("c2", "Edit note…");
   R.click("Remove");
   R.settle(.1);
   check(R.clip("c2")->note.empty() && R.S->clipValue("c2").get("note").isNull(), "Remove takes it away");

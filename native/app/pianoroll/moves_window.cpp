@@ -120,7 +120,7 @@ void MoveEdit::putBack() {
   fMine = true;
   fR->notes = fBase;
   fR->sel = fBaseSel;
-  fR->commit("Put the notes back");
+  fR->commit("Put notes back");
   fMine = false;
   fLive = false;
 }
@@ -197,7 +197,7 @@ class MovesWindow : public NoteWindow {
 
  private:
   void arp() {
-    keys({{"Up", "From the lowest note to the highest"}, {"Down", "From the highest note to the lowest"}, {"Up + down", "Up, then down again"}, {"As played", "In the order the notes start"}}, fOrder,
+    keys({{"Up", "From lowest note to highest"}, {"Down", "From highest note to lowest"}, {"Up + down", "Up, then down again"}, {"As played", "In order notes start"}}, fOrder,
          [this](int i) { fE.arp.order = i; use(true); });
     keys({{"1/4", ""}, {"1/8", ""}, {"1/8T", ""}, {"1/16", ""}, {"1/16T", ""}, {"1/32", ""}}, fStep, [this](int i) { fE.arp.step = kStep[i]; use(true); });
     for (Button* b : fStep) b->tip = "How long from one note to the next";
@@ -205,7 +205,7 @@ class MovesWindow : public NoteWindow {
   }
   void shuffle() {
     std::vector<Button*> b;
-    keys({{"Pitches", "The notes keep their places and swap their pitches"}, {"Velocities", "The notes swap how hard they play"}, {"Lengths", "The notes swap how long they are"}}, b,
+    keys({{"Pitches", "The notes keep their places and swap their pitches"}, {"Velocities", "Notes swap how hard they play"}, {"Lengths", "Notes swap how long they are"}}, b,
          [this](int i) { fE.again((MoveEdit::What)i); refresh(); });
     fMix = b;
   }
@@ -213,7 +213,7 @@ class MovesWindow : public NoteWindow {
     fAmount = slider(fBody, "Slower / faster", -100, 100, 1, "%", "Left: slower towards the end. Right: faster towards the end. Or drag the dot of the curve over the notes",
                      [this](double v) { fE.curve.amount(v / 100); use(false); }, [this] { use(true); });
     std::vector<Button*> b;
-    keys({{"Slow down", "The notes get slower towards the end"}, {"Even", "As they were"}, {"Speed up", "The notes get faster towards the end"}}, b, [this](int i) { fE.curve.amount((i - 1) * 0.5); use(true); });
+    keys({{"Slow down", "Notes get slower towards end"}, {"Even", "As they were"}, {"Speed up", "Notes get faster towards end"}}, b, [this](int i) { fE.curve.amount((i - 1) * 0.5); use(true); });
     fTick = fBody->add<TickLine>("Lengths too");
     fTick->onClick = [this] { fE.curve.lengths = !fE.curve.lengths; use(true); };
   }

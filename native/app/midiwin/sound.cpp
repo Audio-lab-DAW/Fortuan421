@@ -73,7 +73,7 @@ void SoundBuffer::apply(bool quiet) {
     if (good(j) || fSrc == Off) return;
     fSrc = Off;
     if (onChange) onChange();
-    if (!quiet && notify) notify("The sound buffer did not start: " + j.get("error", "the sound engine gave no answer") + ".", 3);
+    if (!quiet && notify) notify("Sound buffer did not start: " + j.get("error", "the sound engine gave no answer") + ".", 3);
   });
 }
 
@@ -146,7 +146,7 @@ bool SoundBuffer::write(double& a, double& b, std::function<void(const std::stri
   if (a > b) std::swap(a, b);
   a = std::max(a, oldest());
   b = std::min(b, now());
-  if (now() <= 0) return no("The sound buffer is still empty.");
+  if (now() <= 0) return no("Sound buffer is still empty.");
   if (b - a < 0.05) return no("That part is too short.");
   static int count = 0;
   const std::string path = (folder ? folder() : std::string(".")) + "/capture-" + std::to_string(++count) + ".wav";
@@ -166,7 +166,7 @@ void SoundBuffer::keep(double a, double b, int track, double at) {
     auto say = [this](const std::string& s, int k) { if (notify) notify(s, k); };
     const Json j = Json::parse(ans);
     const double rate = std::max(1.0, j.getNum("fileRate", 48000)), frames = j.getNum("frames");
-    if (!good(j) || frames < 1) { say(good(j) ? "Nothing was left of that part." : "The sound could not be kept: " + j.get("error") + ".", 3); return; }
+    if (!good(j) || frames < 1) { say(good(j) ? "Nothing was left of that part." : "Sound could not be kept: " + j.get("error") + ".", 3); return; }
     Part p;
     p.path = path;
     p.seconds = frames / rate;

@@ -46,7 +46,7 @@ Control dial(const std::string& name, SkRect r, int code, bool presses = true) {
 Control read(SkRect r, int code, int px, int py, int of) {
   Control c;
   c.part = Part::Read;
-  c.name = of < 0 ? "The page" : "What the dial does";
+  c.name = of < 0 ? "Page" : "What dial does";
   c.r = r;
   c.code = code;
   c.px = px;

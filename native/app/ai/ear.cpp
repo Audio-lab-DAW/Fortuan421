@@ -142,7 +142,7 @@ std::shared_ptr<const MixHeard> Ear::mix(int bars) {
       h.role = h.cent < 200 ? "bass" : h.cent > 5500 ? "hats" : h.crest > 15 && h.cent < 1500 ? "drums" : h.role == "audio" ? "other" : "synth";
     m->tracks.push_back(std::move(h));
   }
-  say("Listening to the whole mix…");
+  say("Listening to whole mix…");
   m->bus = bus(song, w);
   bool fx = false;
   for (auto& f : listOf(song.get("mfx"))) fx = fx || f.get("on").isNull() || fm::scene::truthy(f.get("on"));

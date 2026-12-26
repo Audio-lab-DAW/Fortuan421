@@ -37,7 +37,7 @@ const std::vector<Mode>& modes() {
 }
 using Names = std::vector<std::pair<const char*, const char*>>;
 const Names kMaps = {{"viridis", "Viridis"}, {"magma", "Magma"}, {"inferno", "Inferno"}, {"today", "Today\u2019s heat"}};
-const Names kDocks = {{"top", "At the top"}, {"bottom", "At the bottom"}, {"left", "On the left"}, {"right", "On the right"}, {"float", "In its own window"}};
+const Names kDocks = {{"top", "At top"}, {"bottom", "At bottom"}, {"left", "On left"}, {"right", "On right"}, {"float", "In its own window"}};
 const Names kSpeeds = {{"slow", "Slow"}, {"normal", "Normal"}, {"fast", "Fast"}};
 std::string nameOf(const Names& l, const std::string& k) { for (auto& [a, b] : l) if (k == a) return b; return l[0].second; }
 std::string known(const Names& l, const std::string& k, const char* otherwise) { for (auto& e : l) if (k == e.first) return k; return otherwise; }
@@ -318,7 +318,7 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
   auto* where = fHead->add<Button>(at.at(s.dock) + " \u25be");
   where->height(22);
   where->shrink(0);
-  where->tip = "Where the visualizer sits";
+  where->tip = "Where visualizer sits";
   where->onClick = [this, where] {
     std::vector<MenuItem> o;
     for (auto& [k, l] : at) o.push_back(choice(l, fV.fS.dock == k, [this, k = k] { fV.setDock(k); }));
@@ -332,7 +332,7 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
   auto* x = fHead->add<Button>("\u2715", [this] { fV.show(false); });
   x->height(22);
   x->shrink(0);
-  x->tip = "Hide the visualizer";
+  x->tip = "Hide visualizer";
 }
 VizPanel::~VizPanel() { if (!fGone && fV.fPanel == this) fV.fPanel = nullptr; }
 

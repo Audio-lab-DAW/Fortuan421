@@ -106,7 +106,7 @@ bool ArrangeScreen::turnClips(const song::Song::Turn& t, double d, size_t steps)
     sr = p.sr;
     return true;
   }, err) || any;
-  if (!err.empty() && window()) window()->notify("Could not rotate the audio: " + err, 3);
+  if (!err.empty() && window()) window()->notify("Could not rotate audio: " + err, 3);
   if (any) fSong->squashSince(steps, "Rotate clips");
   edited(true);
   return any;

@@ -83,7 +83,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
            Maps& m = fHub->maps();
            m.learnMode(!m.learnOn());
          }});
-  R.add({"clip.double", "Double the clip", "Edit", "loop twice as long repeat push", Key::Unknown, 0, [this] {
+  R.add({"clip.double", "Double clip", "Edit", "loop twice as long repeat push", Key::Unknown, 0, [this] {
            Model& m = fHub->model();
            const int t = m.selectedTrack();
            fWin.notify(t < 0 ? "Select a track or a clip first" : m.doubleClip(t), 0);
@@ -97,7 +97,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
          }});
   R.add({"ctl.mappings", "Controllers and MIDI mappings", "Help", "midi devices push keyboard", Key::Unknown, 0, [this] { openWindow(); }});
   R.add({"view.push", "Push window", "View", "ableton push 1 pads screen", Key::Unknown, 0, [this] { openPush(); }});
-  R.add({"push.learn", "Learn the Push, step by step", "Help", "ableton push 1 tutorial lessons teach how", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Learn); }});
+  R.add({"push.learn", "Learn Push, step by step", "Help", "ableton push 1 tutorial lessons teach how", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Learn); }});
   R.add({"push.liveSetup", "Live setup: your songs, parts and dials for the Push", "View", "ableton push 1 live set macros prepare build", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Live); }});
   R.add({"push.lightCheck", "Push: light check", "View", "ableton push 1 pads brightness steps", Key::Unknown, 0, [this] { openPush()->learn("light"); }});
   R.add({"ctl.pushEditor", "Push editor (what the buttons do and how they light)", "View", "ableton push 1 buttons colours lights remap", Key::Unknown, 0, [this] { openPushEditor(); }});
@@ -105,7 +105,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
            if (Push1* p = fHub->push()) {
              const bool on = p->mode() != Push1::Mode::Chord;
              p->setChordMatch(on);
-             fWin.notify(on ? "Chord Match on the Push" : "Push back to Note mode");
+             fWin.notify(on ? "Chord Match on Push" : "Push back to Note mode");
            } else {
              fWin.notify("No Push 1 is on");
            }

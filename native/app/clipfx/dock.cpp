@@ -264,7 +264,7 @@ const std::vector<FxPre>& fxPresets() {
   return P;
 }
 
-const char* const kGain[] = {"Flat", "Swell in", "Fade away", "Dip in the middle", "Pump every beat", "Gate 1/8"};
+const char* const kGain[] = {"Flat", "Swell in", "Fade away", "Dip in middle", "Pump every beat", "Gate 1/8"};
 std::vector<GainPt> gainPreset(int i, double off, double len, double start) {
   std::vector<GainPt> g;
   auto at = [&](double u, double v, double c = 0) { g.push_back({off + u * len, v, c}); };
@@ -301,7 +301,7 @@ struct Rng {
     return (t ^ (t >> 14)) / 4294967296.0;
   }
 };
-const char* const kSlice[] = {"Original", "Backwards order", "Every 2nd reversed", "Stutter fills", "Octave jumps", "Half the pads muted"};
+const char* const kSlice[] = {"Original", "Backwards order", "Every 2nd reversed", "Stutter fills", "Octave jumps", "Half pads muted"};
 std::vector<SlicePad> slicePreset(int k, int n) {
   std::vector<SlicePad> p((size_t)n);
   for (int i = 0; i < n; ++i) {
@@ -533,9 +533,9 @@ class Builder {
     s->add<Label>("Direction and channels", 1, Label::Lab, 600);
     View* b = line(s);
     toggle(b, "◀ Reverse", "rev", "Play the clip backwards (switch it off any time)", "Reverse");
-    toggle(b, "Ø Polarity", "pol", "Flip the polarity (phase) of the clip", "Polarity");
-    toggle(b, "Mono", "mono", "Sum the clip to mono", "Mono");
-    toggle(b, "L⇄R Swap", "swap", "Swap the left and right channels", "Swap channels");
+    toggle(b, "Ø Polarity", "pol", "Flip polarity (phase) of clip", "Polarity");
+    toggle(b, "Mono", "mono", "Sum clip to mono", "Mono");
+    toggle(b, "L⇄R Swap", "swap", "Swap left and right channels", "Swap channels");
     button(b, "Normalize", "Set the gain so the loudest peak is at −1 dBFS", [d] { if (d->hooks().normalize) d->hooks().normalize({d->clipId()}); });
   }
 
@@ -587,11 +587,11 @@ class Builder {
       l->setText((d->sound() ? std::to_string(d->sound()->hits.size()) : "\u2026") + " hits   " + many(m, "marker"));
     });
     button(q, "Warp tool", "Warp tool: widen the clip in place and drag its hits", [d] { if (d->hooks().warpTool) d->hooks().warpTool(d->clipId()); })->cmd = "wz.tool";
-    menuButton(q, "Pull the hits onto the grid", [] { return std::string("Quantize"); }, [d] {
+    menuButton(q, "Pull hits onto grid", [] { return std::string("Quantize"); }, [d] {
       std::vector<ui::MenuItem> M;
       auto head = [&](const char* t) { ui::MenuItem m{t}; m.head = true; M.push_back(m); };
       auto it = [&](const char* n, double g, double a) { M.push_back({n, [d, g, a] { if (d->hooks().quantize) d->hooks().quantize(d->clipId(), g, a); }}); };
-      head("Quantize: pull the hits onto the grid");
+      head("Quantize: pull hits onto grid");
       it("1/4", 1, 1); it("1/8", .5, 1); it("1/16", .25, 1); it("1/32", .125, 1);
       M.push_back({"-"});
       head("Halfway (keeps some feel)");
@@ -685,7 +685,7 @@ class Builder {
     auto b = d->sound()->used;
     const std::string id = d->clipId();
     const double t0 = d->job().offSec();
-    d->M().notify("Finding the notes\u2026", 0);
+    d->M().notify("Finding notes\u2026", 0);
     d->hooks().work([d, b, id, t0, alive = d->fAlive]() -> std::function<void()> {
       std::vector<float> m(b->frames(), 0.f);
       for (auto& c : b->ch) for (size_t i = 0; i < m.size(); ++i) m[i] += c[i] / (float)b->ch.size();
@@ -697,7 +697,7 @@ class Builder {
         if (!v.isObj()) return;
         if (n.empty()) { d->M().notify("No sung or played notes found in this clip (the Pitch Editor works on one voice or instrument at a time)", 1); return; }
         d->notes.clear();
-        d->M().setClip(id, {{"cd", rest::peWithFound(v, n).get("cd")}}, "Find the notes");
+        d->M().setClip(id, {{"cd", rest::peWithFound(v, n).get("cd")}}, "Find notes");
       };
     });
   }
@@ -729,7 +729,7 @@ class Builder {
       Card* c = card("Pitch Editor");
       c->width(300);
       note(c, "Shows the notes of a voice or a solo instrument as blobs you can drag to retune, with drift, vibrato, formant and gain per note.")->lines(4);
-      button(c, "Find the notes", "", [d] { find(d); });
+      button(c, "Find notes", "", [d] { find(d); });
       return;
     }
     Label* st;
@@ -741,7 +741,7 @@ class Builder {
       st->setText(many((int)n.size(), "note") + (e ? " · " + std::to_string(e) + " changed" : "") + (d->rendering() ? " · rendering\u2026" : ""));
     });
     head->add<View>()->grow(1);
-    button(head, "On the clip", "Edit the notes right on the clip in the arrangement (Pitch tool)", [d] { if (d->hooks().pitchTool) d->hooks().pitchTool(d->clipId()); })->height(20);
+    button(head, "On clip", "Edit the notes right on the clip in the arrangement (Pitch tool)", [d] { if (d->hooks().pitchTool) d->hooks().pitchTool(d->clipId()); })->height(20);
     button(head, "\u2922", "Open the Pitch Editor in a large window", [d] { d->pitchWindow(!d->pitchWindowOpen()); })->height(20);
     View* s = body(c, pitchPicture(D), 440, 400);
     View* top = line(s, 8);
@@ -777,17 +777,17 @@ class Builder {
       Value pe = objOf(d->val().get("cd").get("pe"));
       if (!pe.get("key").isNum()) pe = with(pe, "key", N(now.root));
       if (!pe.get("sc").isStr()) pe = with(pe, "sc", T(now.scale));
-      d->cd({{"pe", with(pe, k, v)}}, "Key of the pitch snap");
+      d->cd({{"pe", with(pe, k, v)}}, "Key of pitch snap");
     };
     r->add<Label>("Key", 1, Label::Lab);
-    menuButton(r, "The key notes snap to", [d] { return std::string(kNotes[keyOf(d).root]); }, [d, setPe] {
+    menuButton(r, "Key notes snap to", [d] { return std::string(kNotes[keyOf(d).root]); }, [d, setPe] {
       std::vector<ui::MenuItem> M;
       const Key k = keyOf(d);
       for (int i = 0; i < 12; ++i) M.push_back(choice(kNotes[i], i == k.root, [setPe, i, k] { setPe("key", N(i), k); }));
       return M;
     });
     r->add<Label>("Scale", 1, Label::Lab);
-    menuButton(r, "The scale notes snap to", [d] { return keyOf(d).scale; }, [d, setPe] {
+    menuButton(r, "Scale notes snap to", [d] { return keyOf(d).scale; }, [d, setPe] {
       std::vector<ui::MenuItem> M;
       const Key k = keyOf(d);
       for (auto& q : pr::scales()) { const std::string n = lower(q.name); M.push_back(choice(n, n == k.scale, [setPe, n, k] { setPe("sc", T(n), k); })); }
@@ -799,7 +799,7 @@ class Builder {
     dial(a, "Amount", 0, 1, .01, 1, unit("%.2f", ""), [d] { return d->fKept.getNum("peAmt", 1); }, [d](double v) { d->fKept.set("peAmt", v); }, false);
     View* b = a->add<View>();
     b->row().gap(6).wrap().width(300);
-    button(b, "Snap to scale", "Moves each note to the nearest note of the key, by the Amount", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Snap to the key", false, [d, q](auto& n) { toScale(d, n, q); }); });
+    button(b, "Snap to scale", "Moves each note to the nearest note of the key, by the Amount", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Snap to key", false, [d, q](auto& n) { toScale(d, n, q); }); });
     button(b, "Flatten drift", "Takes out the slow wandering of the pitch inside each note, by the Amount (vibrato stays)", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Flatten drift", false, [q](auto& n) { n.dr = q; }); });
     button(b, "Join", "Joins the selected notes that follow each other", [d] { join(d); });
     button(b, "Reset", "The picked notes, or every note, as they were sung", [d] { eachNote(d, "Reset notes", false, [](auto& n) { rest::PeNote q; q.s = n.s; q.e = n.e; q.p = n.p; n = q; }); });
@@ -820,8 +820,8 @@ class Builder {
   void beforeAfter(View* p, const std::string& what, std::function<bool()> before, std::function<void(bool)> put) {
     View* r = p->add<View>();
     r->row().gap(2);
-    Button* a = button(r, "Before", "Hear the clip without " + what, [put] { put(true); });
-    Button* b = button(r, "After", "Hear the clip with " + what, [put] { put(false); });
+    Button* a = button(r, "Before", "Hear clip without " + what, [put] { put(true); });
+    Button* b = button(r, "After", "Hear clip with " + what, [put] { put(false); });
     sync([a, b, before] { a->setOn(before()); b->setOn(!before()); });
   }
   void repair(const RepDev& R) {
@@ -868,7 +868,7 @@ class Builder {
       sync([d, l] { l->setText("Clicks fixed  " + (d->clicks() ? std::to_string(d->clicks()->size()) : std::string("\u2026"))); });
     } else if (k == "hum") {
       for (auto& [f, name] : std::vector<std::pair<int, const char*>>{{0, "Auto"}, {50, "50 Hz"}, {60, "60 Hz"}}) {
-        Button* x = button(b, name, "The mains frequency", [d, k, f = f] { setPar(d, k, "f", N(f), "Hum frequency"); });
+        Button* x = button(b, name, "Mains frequency", [d, k, f = f] { setPar(d, k, "f", N(f), "Hum frequency"); });
         sync([d, k, x, f = f] { x->setOn((int)par(d, k, "f", 0) == f); });
       }
       Label* l = b->add<Label>("", 1, Label::Mut);
@@ -878,10 +878,10 @@ class Builder {
       button(b, "Learn noise", "Learn the noise from your selection in the Spectrum window, or from the quietest part of the clip", [d] { learn(d); })->setOn(has);
       if (has) button(b, "Auto", "Forget the learned print and find the noise by itself", [d, k] {
         const Value q = rep(d, k);
-        setRep(d, k, with(q, "p", with(with(q.get("p"), "np", Value()), "nps", Value())), "Forget the noise print");
+        setRep(d, k, with(q, "p", with(with(q.get("p"), "np", Value()), "nps", Value())), "Forget noise print");
       });
-      Button* x = button(b, "Hear the noise only", "Hear only what De-noise takes away (switch off again to hear the clip)", [d, k] {
-        setPar(d, k, "dl", par(d, k, "dl", 0) != 0 ? Value() : N(1), "Hear the noise only");
+      Button* x = button(b, "Hear noise only", "Hear only what De-noise takes away (switch off again to hear the clip)", [d, k] {
+        setPar(d, k, "dl", par(d, k, "dl", 0) != 0 ? Value() : N(1), "Hear noise only");
       });
       sync([d, k, x] { x->setOn(par(d, k, "dl", 0) != 0); });
       note(s, has ? "Noise print learned from " + (rep(d, k).get("p").get("nps").isStr() ? str(rep(d, k).get("p").get("nps")) : std::string("the clip")) + "."
@@ -928,7 +928,7 @@ class Builder {
     beforeAfter(line(s), "the spectral edits", [sp] { return on(sp().get("eab")); }, [d, sp](bool b) { d->cd({{"sp", with(sp(), "eab", b ? B(true) : Value())}}, "Before / after"); });
     View* r = line(s);
     button(r, "Open spectral editor", "See the clip’s frequencies and paint sounds out", [d] { if (d->hooks().spectral) d->hooks().spectral(d->clipId()); })->setOn(true);
-    button(r, "Clear edits", "", [d, sp] { d->cd({{"sp", with(sp(), "edits", Value())}}, "Clear the spectral edits"); });
+    button(r, "Clear edits", "", [d, sp] { d->cd({{"sp", with(sp(), "edits", Value())}}, "Clear spectral edits"); });
     note(s, "Paint out a cough, a chair squeak or a phone ring: select it in the picture of the frequencies, then Heal, Attenuate or Erase. Every edit stays a shape you can switch off, move or delete.");
   }
   void repairTile() {
@@ -992,8 +992,8 @@ class Builder {
       sync([d, pw, i] { if (i < d->job().fx.size()) { pw->on = d->job().fx[i].on; pw->lit = litPower(); pw->invalidate(); } });
       r->add<Label>(fxName(J.fx[i].type), 1, Label::Ink)->grow(1);
       auto small = [&](const char* t, const char* tip, std::function<void()> run) { Button* b = r->add<Button>(t, std::move(run)); b->height(20); b->tip = tip; return b; };
-      small("↑", "Earlier in the chain", edit("Move Clip FX", [i](auto& x) { if (i) std::swap(x[i], x[i - 1]); }))->setEnabled(i > 0);
-      small("↓", "Later in the chain", edit("Move Clip FX", [i](auto& x) { if (i + 1 < x.size()) std::swap(x[i], x[i + 1]); }))->setEnabled(i + 1 < J.fx.size());
+      small("↑", "Earlier in chain", edit("Move Clip FX", [i](auto& x) { if (i) std::swap(x[i], x[i - 1]); }))->setEnabled(i > 0);
+      small("↓", "Later in chain", edit("Move Clip FX", [i](auto& x) { if (i + 1 < x.size()) std::swap(x[i], x[i + 1]); }))->setEnabled(i + 1 < J.fx.size());
       small("✕", "Remove", edit("Remove Clip FX", [i](auto& x) { x.erase(x.begin() + (long)i); }));
     }
     addButton(L);
@@ -1107,7 +1107,7 @@ class Builder {
           const Value v = d->M().clip(id);
           std::vector<GainPt> g = d->job().gl;
           for (auto& p : g) p.x = v.get("off").num() + (p.x - d->job().off) / d->job().len * v.get("len").num();
-          setCd(d->M(), id, {{"gl", gainLineValue(g)}}, "Copy the gain line", true);
+          setCd(d->M(), id, {{"gl", gainLineValue(g)}}, "Copy gain line", true);
           ++n;
         }
         d->end();
@@ -1118,7 +1118,7 @@ class Builder {
       return;
     }
     const bool fix = D.fKept.getNum("phFix", 0) != 0;
-    button(r, "Match the loudest", "", [d] { d->fKept.set("phFix", 0); d->pickTab("gain", "phr"); })->setOn(!fix);
+    button(r, "Match loudest", "", [d] { d->fKept.set("phFix", 0); d->pickTab("gain", "phr"); })->setOn(!fix);
     button(r, "Target level", "", [d] { d->fKept.set("phFix", 1); d->pickTab("gain", "phr"); })->setOn(fix);
     View* k = line(s, 14);
     auto own = [&](const char* name, const char* key, double lo, double hi, double step, double def, const char* f, const char* u) {
@@ -1225,8 +1225,8 @@ class Builder {
       auto by = [&](const char* k, const char* text, const char* tip) {
         button(r, text, tip, [d, k = std::string(k)] { setSl(d, "Slice by", false, [k](SliceSet& s) { if (k == "equal" && s.by != "equal") s.n = 8; if (k != s.by) s.by = k; }); })->setOn(J.sl.by == k);
       };
-      by("hits", "Hits", "At the clip’s hits");
-      by("grid", "Grid", "On the beat grid");
+      by("hits", "Hits", "At clip’s hits");
+      by("grid", "Grid", "On beat grid");
       by("equal", "Equal parts", "In equal parts");
       by("bars", "Bars", "Every few bars");
       if (J.sl.by == "grid") {
@@ -1270,7 +1270,7 @@ class Builder {
       Button* rv = button(b, "Reverse", "Play this slice backwards", [edit] { edit("Reverse a slice", false, [](SlicePad& p) { p.r = !p.r; }); });
       sync([rv, pad] { rv->setOn(pad().r); });
       for (int n : {1, 2, 4}) {
-        Button* x = button(b, "x" + std::to_string(n), n == 1 ? "Play once" : n == 2 ? "Stutter: the first half twice" : "Stutter: the first quarter four times", [edit, n] { edit("Stutter", false, [n](SlicePad& p) { p.x = n; }); });
+        Button* x = button(b, "x" + std::to_string(n), n == 1 ? "Play once" : n == 2 ? "Stutter: first half twice" : "Stutter: first quarter four times", [edit, n] { edit("Stutter", false, [n](SlicePad& p) { p.x = n; }); });
         sync([x, n, pad] { x->setOn(std::max(1, pad().x) == n); });
       }
       Button* m = button(b, "Mute", "Silence this pad", [edit] { edit("Mute a slice", false, [](SlicePad& p) { p.m = !p.m; }); });
@@ -1320,7 +1320,7 @@ class Builder {
     const bool done = D.val().get("cdu").isObj();
     Button* co = button(a, done ? "Uncommit" : "Commit", done ? "Back to the original audio with all clip devices" : "Bake every clip device into new audio. Everything is kept, so Uncommit can bring it back.", [d, done] {
       if (done) uncommit(d->M(), d->clipId());
-      else if (commit(d->M(), d->clipId(), d->fx().dir())) d->M().notify("Committed. Uncommit brings the original back.", 1);
+      else if (commit(d->M(), d->clipId(), d->fx().dir())) d->M().notify("Committed. Uncommit brings original back.", 1);
       else d->M().notify("Nothing to commit on this clip.", 1);
     });
     co->setOn(done);
@@ -1352,7 +1352,7 @@ class Builder {
       to->setText("To " + std::to_string(n) + " sel.");
       to->setEnabled(n > 0 && !d->job().fx.empty());
     });
-    Button* t = button(c, "", "Go on to the track’s devices", [d] { if (d->hooks().track) d->hooks().track(); });
+    Button* t = button(c, "", "Go on to track’s devices", [d] { if (d->hooks().track) d->hooks().track(); });
     t->height(22);
     sync([d, t] { t->setText("→ Track devices · " + std::to_string(d->hooks().trackFx ? d->hooks().trackFx(d->clipId()) : 0)); });
   }

@@ -225,7 +225,7 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   }
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
   if (tool == T::Warp && !c.midi) return "Drag: move the warp marker under the pointer, or set a new one there · Right-drag: pick several, they slide together · Shift: slide the piece between two markers · Double-click: new marker · Alt: off the grid";
-  if (tool == T::Pitch && !c.midi) return "Drag: change the clip's pitch";
+  if (tool == T::Pitch && !c.midi) return "Drag: change clip's pitch";
   return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Alt+Mod: rotate it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
          (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");
 }
@@ -255,7 +255,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
   if (noteAt(p) >= 0) return "Your note · Click: change it";
-  if (edgeAt(p)) return "Drag: make the row taller or shorter";
+  if (edgeAt(p)) return "Drag: make row taller or shorter";
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return "Right-click: add a track";
@@ -270,7 +270,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   }
   static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "", "", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
-                                      "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
+                                      "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear input"};
   if (const int v = versionAt(t, p); v >= 0) {
     const song::Track& T = S->tracks[(size_t)t];
     if (versionRects(t).one) return ArrangeScreen::versionName(T, T.version) + " of " + std::to_string(T.versions.size()) + " · Click: the list of this track's versions";
@@ -281,7 +281,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   else if (b == 2)
     return "Record arm · Armed tracks record what comes in or what you play · Mod: " + std::string(fS->armOne ? "keep the others armed" : "only this track") + " · Drag over other tracks: switch them too";
   else if (b >= 0) return kWhat[b];
-  if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
+  if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold group";
   const std::string of = fS->severalTracks(t).empty() ? "" : " of the " + std::to_string(fS->severalTracks(t).size()) + " selected tracks · Mod: only this one";
   if (in(volRect(t))) return "Volume" + of + " · Drag sideways · Shift: fine · Double-click: 0 dB";
   if (in(panRect(t)))
@@ -289,7 +289,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
                                             : " · Drag · Double-click: centre · Right-click: split stereo pan");
   if (fS->hdrGrid(t)) {
     static const std::pair<int, const char*> kGrid[] = {{HpFreeze, "Freeze"}, {HpByp, "Effects on or off"}, {HpOut, "Output"}, {HpSends, "Sends"},
-                                                        {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
+                                                        {HpColor, "Track colour"}, {HpPhase, "Turn phase around"}, {HpMono, "Mono"}};
     for (auto [k, w] : kGrid) if (in(gridRect(t, k))) return w;
   }
   return "Click: select · Mod: one more · Shift: up to here · Drag: move the track, or into a group · Double-click: its devices · Right-click: menu";
@@ -299,7 +299,7 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
-  if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
+  if (in(button(2).makeOutset(2, 2))) return "Show song's sections";
   return {};
 }
 
@@ -348,7 +348,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
 
 std::string PrCanvas::plainHint(SkPoint p) const {
   const bool keys = p.x() < KEYW;
-  if (foldCorner().contains(p.x(), p.y())) return "Fold: only the rows that hold notes";
+  if (foldCorner().contains(p.x(), p.y())) return "Fold: only rows that hold notes";
   if (waveBtn().contains(p.x(), p.y())) return "See how the clip sounds, behind or inside its notes";
   if (velBtn().contains(p.x(), p.y())) return "Click: show the lane · Right-click: how it is shown";
   for (const LaneName& n : laneNames())
@@ -359,7 +359,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
   if (p.y() < RUL && !keys) {
     for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
     if (p.y() < RUL0 && part >= 0) return "Click: move the playhead · Shift-click: not this clip any more";
-    if (p.y() < RUL0) return "Click: move the playhead";
+    if (p.y() < RUL0) return "Click: move playhead";
     if (!fR->slotClip && p.y() < LOOPB) {
       if (loopHotAt(p)) return "Drag: move this end of the loop · Alt: off the grid";
       if (LoopHand::inBand(loopSpanHere(), p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
@@ -369,9 +369,9 @@ std::string PrCanvas::plainHint(SkPoint p) const {
   if (keys && fR->drums() && p.y() < gridBottom()) return padHint(p);
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";
   if (fR->velLane && p.y() >= gridBottom()) {
-    if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";
+    if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend line" : "Drag: this end of line";
     if (!fR->noteLane()) return "Drag: draw · Shift: a straight line · Alt: erase";
-    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
+    return std::string(fR->laneKey == "ch" ? "Drag: how often notes play" : fR->laneKey == "ps" ? "Drag: how far notes slide" : fR->laneKey == "pp" ? "Drag: notes' pressure" : "Drag: how hard notes play") +
            " · Shift: a line across them · Double-click: back to normal";
   }
   if (onCurveDot(p)) return "Drag: the notes get faster or slower · Double-click: as they were";
@@ -391,7 +391,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
     case T::Slice: return "Drag a line over notes: cut them there · Alt: at the grid";
     case T::Velocity: return "Drag up or down: how hard the note plays · Shift: slide · Alt: draw its pressure";
     case T::Zoom: return "Click: zoom in · Drag: zoom to a box · Alt: zoom out";
-    case T::Listen: return "Drag over the notes: hear them";
+    case T::Listen: return "Drag over notes: hear them";
     default: break;
   }
   if (hit >= 0) {

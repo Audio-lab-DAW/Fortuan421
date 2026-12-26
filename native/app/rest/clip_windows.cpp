@@ -142,7 +142,7 @@ class MidiBounce : public Sheet {
     View* kp = r->add<View>();
     kp->row().alignItems(1).gap(6);
     fKeep = kp->add<ui::Toggle>(false);
-    kp->add<Label>("Keep the original clip playing", 1, Label::Lab)->lines(1).shrink(0);
+    kp->add<Label>("Keep original clip playing", 1, Label::Lab)->lines(1).shrink(0);
     View* b = body->add<View>();
     b->row().gap(6);
     fNew = b->add<ui::Button>("New track below", [this] { place(""); });
@@ -186,7 +186,7 @@ class MidiBounce : public Sheet {
       note->setText(s);
       ready(true);
       fWave->invalidate();
-    }, [this, live] { if (live()) { fBusy = false; sign->rest(); note->setText("The bounce failed"); } });
+    }, [this, live] { if (live()) { fBusy = false; sign->rest(); note->setText("Bounce failed"); } });
     fWave->animate();
   }
 
@@ -283,7 +283,7 @@ class AudioToMidi : public Sheet {
       for (auto& t : songOf(*ap)->tracks) if (t.kind == "inst") o.push_back({t.id, t.name});
       return o;
     }, there ? gA2mDest : "new", [](const std::string& k) { gA2mDest = k; });
-    fDest->tip = "Where the MIDI goes";
+    fDest->tip = "Where MIDI goes";
     f->add<ui::Button>("Create MIDI clip", [this] { create(); })->setOn(true);
     sliders();
   }
@@ -346,7 +346,7 @@ class AudioToMidi : public Sheet {
     if (P.mode == "melody") {
       slider("Pitch confidence", P.conf, 5, 80, 1, " %", "Higher accepts more uncertain pitches (noisy, breathy)");
       slider("Onset split", P.onset, 5, 100, 1, " %", "How easily a new attack starts a new note");
-      slider("Pitch smoothing", P.smooth, 0, 8, 1, "", "Median smoothing of the pitch curve");
+      slider("Pitch smoothing", P.smooth, 0, 8, 1, "", "Median smoothing of pitch curve");
     } else if (P.mode == "chords") {
       slider("Max notes", P.poly, 1, 8, 1, "", "Notes per chord");
       slider("Note threshold", P.peak, 5, 90, 1, " %", "How strong a pitch must be compared to the loudest");
@@ -456,7 +456,7 @@ class AudioToMidi : public Sheet {
     j.out = work + "/a2m.wav";
     j.to = fH.len;
     j.tail = 1;
-    note->setText("Rendering the notes…");
+    note->setText("Rendering notes…");
     bouncePending(fApp, 1);
     AppCore* ap = &fApp;
     e.bounce(j, work, [this, ap, life = std::weak_ptr<int>(fLife), gen, both = k == "both", out = j.out](bool ok, std::string res) {
@@ -464,7 +464,7 @@ class AudioToMidi : public Sheet {
       if (life.expired() || gen != fGen) return;
       files::Pcm a;
       std::string err;
-      if (!ok || !files::readAudio(out, a, err)) { note->setText("Could not play the notes: " + (ok ? err : res)); return; }
+      if (!ok || !files::readAudio(out, a, err)) { note->setText("Could not play notes: " + (ok ? err : res)); return; }
       note->setText("");
       if (a.R.empty()) a.R = a.L;
       if (both) for (size_t i = 0; i < a.L.size(); ++i) {
@@ -539,7 +539,7 @@ class Slicer : public Sheet {
     fK.take(app, id, std::move(b));
     View* r = body->add<View>();
     r->row().alignItems(1).gap(12);
-    r->add<Pick>("Cut at", [] { return Pick::Items{{"hits", "Hits"}, {"grid", "The beat grid"}, {"equal", "Equal parts"}}; }, "hits", [this](const std::string& k) { fK.mode = k; find(); });
+    r->add<Pick>("Cut at", [] { return Pick::Items{{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}}; }, "hits", [this](const std::string& k) { fK.mode = k; find(); });
     fGridV = r->add<Pick>("Every", [] { return Pick::Items{{"0.25", "1/16"}, {"0.5", "1/8"}, {"1", "1/4"}, {"2", "1/2"}, {"4", "1 bar"}}; }, "0.5", [this](const std::string& k) { fK.grid = std::atof(k.c_str()); find(); });
     fPartsV = r->add<View>();
     fPartsV->row().alignItems(1).gap(6);
@@ -571,7 +571,7 @@ class Slicer : public Sheet {
     b2->add<View>()->grow();
     b2->add<ui::Button>("To pads", [this] { make(true); })->tip = "A new Drum kit, one pad per slice (first 16)";
     ui::Button* sm = b2->add<ui::Button>("To Sampler", [this] { make(false); });
-    sm->tip = "A new Sampler: the keys from " + noteName(36) + " up play slice 1, 2, 3...";
+    sm->tip = "A new Sampler: keys from " + noteName(36) + " up play slice 1, 2, 3...";
     sm->setOn(true);
     find();
   }

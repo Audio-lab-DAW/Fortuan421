@@ -27,7 +27,7 @@ const std::vector<Lesson>& lessons() {
   using namespace pic;
   static const std::vector<Lesson> L = {
       // ---- First steps
-      {"play", "Play the pads", Note, 0, Note, {
+      {"play", "Play pads", Note, 0, Note, {
           {S::Pads, {}, "Play five different pads", "Every lit pad fits the key of your song, so you can't play a wrong note. The coloured ones are its root note.", kAll, 5},
           {S::Press, {"octup"}, "Press Octave Up", "The pads play higher. The number that rolls in is the octave you are in."},
           {S::Press, {"octdn"}, "Press Octave Down", "And back."}}},
@@ -39,20 +39,20 @@ const std::vector<Lesson>& lessons() {
           {S::Hold, {"vol"}, "Hold Volume, look around, then let go", "Hold a page's button and you only visit it. Let go and you are back where you were."},
           {S::Hold, {"pan"}, "Now the same with Pan & Send", "It works with every page. A tap goes there and stays."}}},
       {"transport", "Start, stop and move", Play, 0, None, {
-          {S::Press, {"play"}, "Press Play", "The song runs."},
+          {S::Press, {"play"}, "Press Play", "Song runs."},
           {S::Press, {"play"}, "Press Play again: it stops", "Two quick presses go back to where you started."},
           {S::Turn, {"encT"}, "Turn the left dial, the one that clicks", "One beat a click through the song. The pads show the whole song meanwhile.", 0, 4},
-          {S::HoldTurn, {"shift", "encT"}, "Hold Shift and turn the same dial", "With Shift it sets the tempo."}}},
+          {S::HoldTurn, {"shift", "encT"}, "Hold Shift and turn the same dial", "With Shift it sets tempo."}}},
       {"ask", "Ask any button", User, 0, None, {
           {S::HoldAny, {"user"}, "Hold User and press any other button", "It only explains itself on the display. Nothing else happens, so you can try them all."}}},
       {"mem0", "From memory: first steps", Lock, 0, Note, {
           {S::Press, {"octup"}, "Play one octave higher", "No lights this time. They come after a moment if you need them."},
-          {S::Hold, {"select"}, "Look at the map of all pages", "You did this in Find your way."},
-          {S::Hold, {"vol"}, "Look at the levels without staying there", "Hold, look, let go."},
+          {S::Hold, {"select"}, "Look at map of all pages", "You did this in Find your way."},
+          {S::Hold, {"vol"}, "Look at levels without staying there", "Hold, look, let go."},
           {S::Press, {"octdn"}, "And back down an octave", "Done: you can find everything now."}}, true},
       // ---- Sound
       {"dials", "Turn a sound", pic::Device, 1, pic::Device, {
-          {S::Turn, {"enc0"}, "Turn the first dial over the display", "The pads draw its curve while you turn. The display shows eight dials at a time.", 0, 6},
+          {S::Turn, {"enc0"}, "Turn first dial over display", "The pads draw its curve while you turn. The display shows eight dials at a time.", 0, 6},
           {S::HoldTurn, {"shift", "enc0"}, "Hold Shift and turn it again", "Ten times finer."},
           {S::Press, {"undo"}, "Press Undo: the sound is as it was", "One turn is one step back."}}},
       {"browse", "Try other sounds", Browse, 1, pic::Device, {
@@ -60,87 +60,87 @@ const std::vector<Lesson>& lessons() {
           {S::Press, {"browse"}, "Press Browse again: back", "Select would keep the one you hear."}}},
       {"mixer", "Levels with a finger", Vol, 1, Vol, {
           {S::Pads, {}, "Press a height in one of the columns", "A column is a track. Its level glides to where you press.", kHeights, 1},
-          {S::Press, {"undo"}, "Press Undo: the level is back", "Undo works for everything you do on the Push."},
-          {S::Press, {"vol"}, "Press Volume: close the Mixer", ""}}},
+          {S::Press, {"undo"}, "Press Undo: level is back", "Undo works for everything you do on the Push."},
+          {S::Press, {"vol"}, "Press Volume: close Mixer", ""}}},
       {"mute", "Mute and Solo", Mute, 1, None, {
           {S::Press, {"mute"}, "Press Mute", "Now the upper row of buttons mutes tracks."},
-          {S::Press, {"up0"}, "Press the first button above the pads", "The first track is silent. Its picture runs over the pads."},
-          {S::Press, {"up0"}, "Press it again: the track is back", ""},
-          {S::Press, {"mute"}, "Press Mute: the row arms tracks again", "Solo works the same way."}}},
+          {S::Press, {"up0"}, "Press first button above pads", "The first track is silent. Its picture runs over the pads."},
+          {S::Press, {"up0"}, "Press it again: track is back", ""},
+          {S::Press, {"mute"}, "Press Mute: row arms tracks again", "Solo works the same way."}}},
       {"key", "Key and scale", Scales, 1, None, {
           {S::Press, {"scales"}, "Press Scales", "The first two dials choose the key and the scale. The pads change with them."},
           {S::Press, {"scales"}, "Press Scales again: back", ""},
           {S::Hold, {"scales"}, "Or hold it, look, and let go", "Good for a quick change while you play."}}},
       // ---- Rhythm
-      {"click", "The click", Metro, 2, None, {
-          {S::Press, {"metro"}, "Press Metronome", "It clicks when the song runs."},
-          {S::HoldTurn, {"metro", "encT"}, "Hold it and turn the left dial", "How loud it clicks. The left dial does another job with many buttons held."},
+      {"click", "Click", Metro, 2, None, {
+          {S::Press, {"metro"}, "Press Metronome", "It clicks when song runs."},
+          {S::HoldTurn, {"metro", "encT"}, "Hold it and turn left dial", "How loud it clicks. The left dial does another job with many buttons held."},
           {S::Press, {"metro"}, "Press Metronome: off", ""}}},
       {"repeat", "Repeat", Repeat, 2, Note, {
           {S::Press, {"repeat"}, "Press Repeat", "The arpeggiator is on, and its dials are on the display."},
           {S::PadHold, {}, "Hold a pad, or a few together", "Each note lights as it is played.", kAll},
-          {S::Press, {"sc41"}, "Press 1/8 in the right column", "The right column is the speed."},
+          {S::Press, {"sc41"}, "Press 1/8 in right column", "Right column is speed."},
           {S::Press, {"repeat"}, "Press Repeat: off", "Hold it instead of a tap to only change its settings."}}},
       {"accent", "Accent", Accent, 2, None, {
           {S::Press, {"accent"}, "Press Accent", "Every pad you hit plays at full strength now."},
           {S::Press, {"accent"}, "Press Accent: off", ""}}},
       {"drums", "Drums and steps", Drum, 2, Drum, {
           {S::Pads, {}, "Play the drums in the lower left corner", "Each sound has its colour. The last one you hit is the chosen one.", kKit, 2},
-          {S::Pads, {}, "Press pads in the lower right corner", "The chosen drum in sixteen strengths, soft to loud.", kStrengths, 3},
+          {S::Pads, {}, "Press pads in lower right corner", "The chosen drum in sixteen strengths, soft to loud.", kStrengths, 3},
           {S::Pads, {}, "Press a step in the four upper rows", "One pad is a sixteenth note. Press it again and it is gone.", kTop4, 1},
           {S::PadTurn, {"enc0"}, "Hold a step and turn the first dial", "How strong this one step is. Dial 2: how long, dial 3: earlier or later.", kTop4}}},
       {"record", "Record", Rec, 2, None, {
           {S::Press, {"rec"}, "Press Record", "4 3 2 1 runs over the pads when the count-in is on. Then play something."},
           {S::Press, {"play"}, "Press Play: stop", ""},
-          {S::Press, {"undo"}, "Press Undo: the take is gone", "Or keep it, then skip this step."}}},
+          {S::Press, {"undo"}, "Press Undo: take is gone", "Or keep it, then skip this step."}}},
       {"mem2", "From memory: rhythm", Lock, 2, Note, {
-          {S::Press, {"repeat"}, "Switch the arpeggiator on", "No lights this time."},
+          {S::Press, {"repeat"}, "Switch arpeggiator on", "No lights this time."},
           {S::Press, {"repeat"}, "And off", ""},
-          {S::HoldTurn, {"metro", "encT"}, "Make the click louder or softer", "Hold something, turn the left dial."}}, true},
+          {S::HoldTurn, {"metro", "encT"}, "Make click louder or softer", "Hold something, turn left dial."}}, true},
       // ---- Fix and shape
       {"undo", "Go back in time", Undo, 3, None, {
-          {S::Hold, {"undo"}, "Hold Undo and look at the pads", "Your history: one pad is one step."},
+          {S::Hold, {"undo"}, "Hold Undo and look at pads", "Your history: one pad is one step."},
           {S::HoldTurn, {"undo", "encT"}, "Hold Undo and turn the left dial left, then right", "You walk back and forward through all you did."}}},
       {"delete", "Delete", Delete, 3, None, {
           {S::Hold, {"delete"}, "Hold Delete, look, and let go", "What can go turns red. A press on something red deletes it. If you only let go, nothing happens."}}},
       {"copy", "How many copies", Dup, 3, None, {
           {S::HoldTurn, {"dup", "encT"}, "Hold Duplicate and turn the left dial, then let go", "The number on the pads is how many copies you get."},
-          {S::Press, {"undo"}, "Press Undo: the copies are gone", ""}}},
+          {S::Press, {"undo"}, "Press Undo: copies are gone", ""}}},
       {"loop", "Loop a few bars", Loop, 3, None, {
           {S::HoldPad, {"shift", "play"}, "Hold Shift and Play, press the first bar", "One pad is one bar of the song. Hold the first bar and press the last one for a longer loop.", kAll}}},
       {"second", "Second jobs", Lock, 3, None, {
-          {S::Hold, {"shift"}, "Hold Shift and look at the buttons", "Only the ones with a second job stay lit."},
+          {S::Hold, {"shift"}, "Hold Shift and look at buttons", "Only the ones with a second job stay lit."},
           {S::Hold, {"clip"}, "Hold Clip", "The notes of your clip run over the pads."}}},
       // ---- Chords and melody
       {"chords", "Chord Match", Chord, 4, Note, {
           {S::Press, {"shift", "note"}, "Hold Shift and press Note", "Chords in the two upper rows, a melody below."},
           {S::Pads, {}, "Play three chords in the two upper rows", "The ones that breathe go well after the chord you played.", kTop2, 3},
-          {S::Pads, {}, "Play the melody below", "The bright columns always fit the chord. The ones between are steps on the way.", kLow5, 5}}},
+          {S::Pads, {}, "Play melody below", "The bright columns always fit the chord. The ones between are steps on the way.", kLow5, 5}}},
       {"colour", "Colour a chord", Chord, 4, Chord, {
           {S::Pads, {}, "Play a chord, then press pads of the white row", "Bass, 7, 9, Sus, two inversions, Strum. The chord you hold changes at once.", kTools, 2},
-          {S::Turn, {"enc0"}, "Turn the first dial: Spice", "From plain to rich. Dial 2: how wide, 3: strum, 4: bass.", 0, 8}}},
+          {S::Turn, {"enc0"}, "Turn first dial: Spice", "From plain to rich. Dial 2: how wide, 3: strum, 4: bass.", 0, 8}}},
       {"hands", "Hands free", Lock, 4, Chord, {
-          {S::Pads, {}, "Press the yellow pad: Hold", "The next chord goes on when you let go, so both hands play the melody.", kHoldPad, 1},
+          {S::Pads, {}, "Press yellow pad: Hold", "The next chord goes on when you let go, so both hands play the melody.", kHoldPad, 1},
           {S::Pads, {}, "Play a chord and let go", "", kTop2, 1},
-          {S::Strip, {"strip"}, "Slide a finger over the touch strip", "You strum the chord like a guitar."},
-          {S::Pads, {}, "Press the yellow pad: it stops", "", kHoldPad, 1}}},
+          {S::Strip, {"strip"}, "Slide a finger over touch strip", "You strum chord like a guitar."},
+          {S::Pads, {}, "Press yellow pad: it stops", "", kHoldPad, 1}}},
       {"prog", "Chords that play themselves", Session, 4, Chord, {
           {S::PadPads, {}, "Hold the yellow pad, tap four chords, let go", "They play one after the other, a bar each. The next one blinks before it comes.", kTop2, 4, 47},
-          {S::Pads, {}, "Play a melody over them", "The bright columns move with every chord.", kLow5, 5},
-          {S::Pads, {}, "Press the yellow pad: they stop", "Hold it a moment without a chord and Fortuan picks four for you.", kHoldPad, 1}}},
+          {S::Pads, {}, "Play a melody over them", "Bright columns move with every chord.", kLow5, 5},
+          {S::Pads, {}, "Press yellow pad: they stop", "Hold it a moment without a chord and Fortuan picks four for you.", kHoldPad, 1}}},
       // ---- Live
       {"parts", "Play your parts", Session, 5, None, {
           {S::Press, {"session"}, "Press Session: Live", "Every row is a track, every column a part of your song."},
-          {S::Press, {"up1"}, "Press the second button above the pads", "That part waits for the bar, then it takes over."},
-          {S::Hold, {"session"}, "Hold Session: the song as a map", "Press a part there to go to it."}}},
+          {S::Press, {"up1"}, "Press second button above pads", "That part waits for the bar, then it takes over."},
+          {S::Hold, {"session"}, "Hold Session: song as a map", "Press a part there to go to it."}}},
       {"keep", "Keep a track going", Lock, 5, Session, {
           {S::Press, {"sc43"}, "Press the first button of the right column", "This track stays in its part while the others go on."},
           {S::Press, {"sc43"}, "Press it again: it goes with the others", ""}}},
       {"livedials", "Your dials in Live", pic::Device, 5, Session, {
-          {S::Turn, {"enc0"}, "Turn the first dial", "It moves what you chose for this part. You choose it in this window under Live setup.", 0, 4}}},
+          {S::Turn, {"enc0"}, "Turn first dial", "It moves what you chose for this part. You choose it in this window under Live setup.", 0, 4}}},
       // ---- Make it yours
       {"light", "Light check", Accent, 6, None, {
-          {S::Light, {}, "Two pads light: press the brighter one", "About a minute. Then Fortuan knows how many steps of brightness you can see on your Push."}}}};
+          {S::Light, {}, "Two pads light: press brighter one", "About a minute. Then Fortuan knows how many steps of brightness you can see on your Push."}}}};
   return L;
 }
 
@@ -261,7 +261,7 @@ std::vector<std::string> PushLearn::marks() const {
 void PushLearn::hint() {
   if (!fP) return;
   const LearnStep* s = now();
-  if (!s) { fP->setHint({}, 0); fP->teach(finished() ? "Lesson done. More in the Push window" : ""); return; }
+  if (!s) { fP->setHint({}, 0); fP->teach(finished() ? "Lesson done. More in Push window" : ""); return; }
   fP->teach(std::to_string(fStep + 1) + "/" + std::to_string(fL->steps.size()) + "  " + s->say);
   std::vector<int> b;
   uint64_t pads = 0;

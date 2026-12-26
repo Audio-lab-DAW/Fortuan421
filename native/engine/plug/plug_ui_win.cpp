@@ -330,7 +330,7 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
     std::wstring t = wide(title.empty() ? std::string("Plug-in") : title);
     HWND win = CreateWindowExW(inApp ? kPanelEx : kFloatEx, inApp ? kPanelClass : kFloatClass, t.c_str(), inApp ? kPanelStyle : kFloatStyle,
                                CW_USEDEFAULT, CW_USEDEFAULT, 600, 400, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (!win) { err = "Windows did not make the plug-in's window"; return false; }
+    if (!win) { err = "Windows did not make plug-in's window"; return false; }
     OpenWin o; o.win = win; o.p = p; o.onClosed = std::move(onClosed); o.panel = inApp;
     gOpen[key] = o;   // before the plug-in attaches: its first resize finds the window
     int pw = 0, ph = 0;

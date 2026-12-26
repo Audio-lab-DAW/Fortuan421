@@ -56,7 +56,7 @@ void AppCore::wireTraining() {
       return;
     }
     fDevices->flush();
-    if (s->setCortexModel(t, "ma", m.id, modelValue(m), final ? "Train a Cortex model" : "Listen to the training")) fArr->edited(true);
+    if (s->setCortexModel(t, "ma", m.id, modelValue(m), final ? "Train a Cortex model" : "Listen to training")) fArr->edited(true);
     fDevices->modelsChanged();
     if (final) fUi.notify("Cortex: " + m.name + " is ready and plays on " + s->tracks[(size_t)t].name + ".", 1);
   };

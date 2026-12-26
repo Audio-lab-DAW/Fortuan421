@@ -437,7 +437,7 @@ inline void mixerCompareChecks(MixRig& R) {
       std::string all;
       std::function<void(const ui::View*)> walk = [&](const ui::View* v) { all += v->describe() + "|"; for (auto& k : v->children()) walk(k.get()); };
       if (app.ui().topLayer()) walk(app.ui().topLayer());
-      check(all.find("Reference songs") != std::string::npos && all.find("Thin line in the Map") != std::string::npos, "a right-click on Ref has the reference songs and the thin line in the Map");
+      check(all.find("Reference songs") != std::string::npos && all.find("Reference line in Map") != std::string::npos, "a right-click on Ref has the reference songs and the thin line in the Map");
     }
     closeAll();
     tapView(M->refButton());

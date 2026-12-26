@@ -107,7 +107,7 @@ void testDock(Rig& R) {
   press("Audio Clip", "Clip");
 
   // Pitch Editor
-  press("Pitch Editor", "Find the notes");
+  press("Pitch Editor", "Find notes");
   R.until([&] { return rest::peNotes(R.val("c2")).size() >= 4; }, 10);
   R.settle(.2);
   const auto N0 = rest::peNotes(R.val("c2"));

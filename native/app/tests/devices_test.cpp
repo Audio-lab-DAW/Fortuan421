@@ -2561,7 +2561,7 @@ int main(int argc, char** argv) {
     std::function<void(View*)> walk = [&](View* v) {
       for (auto& k : v->children()) {
         std::string d = k->describe();
-        if (d == "On / off" || d.rfind("Map: ", 0) == 0 || d == "Show / hide the visual part" || d == "Show / hide the parameters" || d == "Remove this device")
+        if (d == "On / off" || d.rfind("Map: ", 0) == 0 || d == "Show / hide visual part" || d == "Show / hide parameters" || d == "Remove this device")
           ib[d.rfind("Map: ", 0) == 0 ? "Map" : d] = static_cast<IconButton*>(k.get());
         walk(k.get());
       }
@@ -2569,7 +2569,7 @@ int main(int argc, char** argv) {
     walk(p->children()[1].get());  // the body first; the rail's own twin button shows only while folded
     { auto body = ib; walk(p->children()[0].get()); for (auto& [k, v] : body) ib[k] = v; }
     std::vector<IconButton*> icons;
-    for (const char* n : {"On / off", "Map", "Show / hide the visual part", "Remove this device", "Show / hide the parameters"})
+    for (const char* n : {"On / off", "Map", "Show / hide visual part", "Remove this device", "Show / hide parameters"})
       if (ib.count(n)) icons.push_back(ib[n]);
     check(icons.size() == 5, "comp: rail has power and remove, the twin button has show/hide visual and parameters; Map on the card");
     if (icons.size() == 5) {

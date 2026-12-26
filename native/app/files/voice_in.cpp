@@ -126,7 +126,7 @@ void VoiceIn::listen(const std::string& track, bool on) {
     v.sung.clear();
     v.hits.clear();
     v.tone = VoiceLive::Plain;
-    v.line = k == "cortex" ? "The microphone is off. Notes play Cortex." : "";
+    v.line = k == "cortex" ? "Microphone is off. Notes play Cortex." : "";
     if (k == "cortex" && ti >= 0 && kind(*s, ti) == k && textOf(instOf(*s, ti), "src", "MIDI") == "Audio") playsFrom("MIDI");
     fF.syncMonitor();
     if (onChange) onChange(track);
@@ -169,7 +169,7 @@ bool VoiceIn::mayListen(const std::string& track, const std::string& k) {
   }
   const std::string why = problem("microphone refused");
   if (k == "cortex") { fKeepOff.insert(track); state(track, VoiceLive::Bad, why); }
-  fWin.notify("The microphone could not be opened. " + why, 3);
+  fWin.notify("Microphone could not be opened. " + why, 3);
   return false;
 }
 
@@ -192,7 +192,7 @@ void VoiceIn::begin(const std::string& track, const std::string& k) {
 
 void VoiceIn::failed(const std::string& error) {
   const std::string why = problem(error);
-  fWin.notify("The microphone could not be opened. " + why, 3);
+  fWin.notify("Microphone could not be opened. " + why, 3);
   std::vector<std::string> ids;
   for (auto& o : fOn) ids.push_back(o.first);
   fAllow = false;
@@ -541,7 +541,7 @@ const VoiceLive* VoiceIn::live(const std::string& track) {
       fShowSoon = track;  // it shows: the microphone goes on in a moment, not in the middle of drawing
       wakeSoon();
     }
-    if (v.line.empty()) v.line = v.on ? kSing : "The microphone is off. Notes play Cortex.";
+    if (v.line.empty()) v.line = v.on ? kSing : "Microphone is off. Notes play Cortex.";
   }
   return &v;
 }
@@ -655,7 +655,7 @@ void VoiceIn::test(const std::string& track, bool on) {
   fAskAt = 0;
   fLive[track].testing = true;
   fLive[track].level = -120;
-  state(track, VoiceLive::Plain, fTestOpen ? "No signal yet: sing, speak or play into it" : "Opening the input\xE2\x80\xA6");
+  state(track, VoiceLive::Plain, fTestOpen ? "No signal yet: sing, speak or play into it" : "Opening input\xE2\x80\xA6");
   wakeSoon();
   if (fTestOpen) return;
   const std::string uid = fFrame.prefs.text("audio.input");
@@ -705,7 +705,7 @@ void VoiceIn::level(const std::string& track) {
     if (testing) {
       if (fTest != track) return;
       v.level = std::max(db, v.level - 6);
-      if (db > -50 && !fHeard) { fHeard = true; state(track, VoiceLive::Good, "Working: the input hears you"); }
+      if (db > -50 && !fHeard) { fHeard = true; state(track, VoiceLive::Good, "Working: input hears you"); }
       return;
     }
     if (!listens(track) || fTest == track) return;

@@ -206,7 +206,7 @@ void fillSync(AppCore& app, Sheet* sh) {
   {
     View* r = sh->body->add<View>();
     r->row().alignItems(1).gap(6);
-    r->add<ui::Label>("Send this much later (the output's delay)", 2, ui::Label::Ink)->grow();
+    r->add<ui::Label>("Send this much later (output's delay)", 2, ui::Label::Ink)->grow();
     auto* f = r->add<ui::NumberField>(P.number("midi.sync.offsetMs"), -50, 200, "ms", 1);
     f->width(80);
     f->onChange = [ap](double v) { ap->frame().prefs.set("midi.sync.offsetMs", Json(v)); apply(*ap); };

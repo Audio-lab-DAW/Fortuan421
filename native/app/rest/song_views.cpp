@@ -312,8 +312,8 @@ class ArcLane : public View {
     cmp("typ", "Typical psytrance arc", false);
     cmp("ref", name.empty() ? "A reference track" : "Reference: " + name, name.empty());
     add("-", false, false, false, nullptr);
-    add("Always show the three ingredients", true, P->flag("view.energyArcParts"), false, [ap, P] { P->set("view.energyArcParts", Json(!P->flag("view.energyArcParts"))); redraw(*ap); });
-    add("Hide the energy arc", false, false, false, [ap] { showArc(*ap, false); });
+    add("Always show three ingredients", true, P->flag("view.energyArcParts"), false, [ap, P] { P->set("view.energyArcParts", Json(!P->flag("view.energyArcParts"))); redraw(*ap); });
+    add("Hide energy arc", false, false, false, [ap] { showArc(*ap, false); });
     ui::openMenu(fApp.ui(), v, at);
   }
 
@@ -647,7 +647,7 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis) {
   if (d > 6) d -= 12;
   // in tune: the same note (any octave), a fifth or a fourth away, within 30 cents
   for (double ok : {0.0, 7.0, -5.0, 5.0, -7.0})
-    if (std::fabs(d - ok) < 0.3) return "In tune: the kick's " + kn + " sits with the bass's " + bn + ".";
+    if (std::fabs(d - ok) < 0.3) return "In tune: kick's " + kn + " sits with the bass's " + bn + ".";
   if (fixSemis) *fixSemis = -d;
   char b[160];
   std::snprintf(b, sizeof b, "Out of tune: the kick is %s, the bass %s. Tune the kick %+.2f semitones to land on the bass's note.", kn.c_str(), bn.c_str(), -d);
@@ -658,12 +658,12 @@ namespace {
 // ---------------------------------------------------------------- guided tour
 struct TourStep { const char* title; const char* body; const char* cmd; };
 const TourStep kTour[] = {
-    {"Play and the clock", "Space plays and stops. The clock and the tempo are at the top; click the tempo to type a new one, or tap it.", "transport.play"},
+    {"Play and clock", "Space plays and stops. The clock and the tempo are at the top; click the tempo to type a new one, or tap it.", "transport.play"},
     {"Tracks and clips", "Each row is a track. Double-click an empty part of a track to make a clip; drag clips to move them, Shift-drag to copy.", nullptr},
-    {"The piano roll", "Double-click a MIDI clip (or use this button) to edit its notes: draw, slice, quantize, chance.", "view.pianoRoll"},
+    {"Piano roll", "Double-click a MIDI clip (or use this button) to edit its notes: draw, slice, quantize, chance.", "view.pianoRoll"},
     {"Devices", "Instruments and effects of the selected track sit in the devices dock at the bottom.", "view.devices"},
-    {"The browser", "Instruments, effects and samples come from the Browser. Its button is in the top left corner: drag something onto a track, or double-click it.", "view.instrumentBrowser"},
-    {"The Mixer", "Levels, pan, sends and routing for every track.", "view.mixer"},
+    {"Browser", "Instruments, effects and samples come from the Browser. Its button is in the top left corner: drag something onto a track, or double-click it.", "view.instrumentBrowser"},
+    {"Mixer", "Levels, pan, sends and routing for every track.", "view.mixer"},
     {"Every command", "The command palette finds every command by name, with its key.", "help.palette"},
     {"Lessons", "Short lessons that check your song while you work. Have fun!", "help.lessons"},
 };

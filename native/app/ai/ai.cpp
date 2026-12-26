@@ -147,8 +147,8 @@ void AiServices::registerCommands() {
     if (!bridge.addDevice || !bridge.addDevice(newTrack ? -2 : t, type))
       win.notify("Adding devices from here comes with the device chain on tracks (stage 9 part 2).", 2);
   };
-  add("inst.cortex.add", "Add a Cortex track (the physical instrument)", "Insert", "cortex instrument", [addDev] { addDev("cortex", true); });
-  add("fx.snps.add", "Add Synapse to the selected track", "Insert", "synapse neural", [addDev] { addDev("snps", false); });
+  add("inst.cortex.add", "Add a Cortex track (physical instrument)", "Insert", "cortex instrument", [addDev] { addDev("cortex", true); });
+  add("fx.snps.add", "Add Synapse to selected track", "Insert", "synapse neural", [addDev] { addDev("snps", false); });
   r.install(win);
 }
 

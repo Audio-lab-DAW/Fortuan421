@@ -436,7 +436,7 @@ class GrooveWindow : public GrooveSheet {
     fBefore = box->add<FaceButton>(FaceButton::Choice, "", "Before", [this] { turn(true); });
     fAfter = box->add<FaceButton>(FaceButton::Choice, "", "After", [this] { turn(false); });
     fBefore->tip = "See and hear the clip as it was; the groove stays on it";
-    fAfter->tip = "See and hear it with the groove";
+    fAfter->tip = "See and hear it with groove";
     fOff = r->add<FaceButton>(FaceButton::Key, "", "Take it off", [this] { takeGrooveOff(fApp, targets()); });
     note->setHidden(true);  // what it did is said above the sliders
     fOff->tip = "No groove: every note and hit goes back to its own place";
@@ -718,7 +718,7 @@ int putGroove(const GrooveHost& app, const std::vector<std::string>& ids, const 
 
 bool takeGrooveOff(const GrooveHost& app, const std::vector<std::string>& ids) {
   song::Song* S = songOf(app);
-  if (!S || !S->setGroove(withGroove(*S, ids), nullptr, {}, false, "Take the groove off")) return false;
+  if (!S || !S->setGroove(withGroove(*S, ids), nullptr, {}, false, "Take groove off")) return false;
   heardAndSeen(app);
   return true;
 }
@@ -795,7 +795,7 @@ std::vector<MenuItem> grooveMenu(AppCore* ap, const std::string& id, const std::
     MenuItem& on = add(m, "Groove on", [ap, sel] { grooveOnOff(*ap, sel); }, "Off: as it was before, the groove stays on the clip");
     on.onOff = true;
     on.checked = !c->grooveSet.off;
-    add(m, "Take the groove off", [ap, sel] { takeGrooveOff(*ap, sel); }, "Every note and hit goes back to its own place");
+    add(m, "Take groove off", [ap, sel] { takeGrooveOff(*ap, sel); }, "Every note and hit goes back to its own place");
   }
   return m;
 }

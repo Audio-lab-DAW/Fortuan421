@@ -28,11 +28,11 @@ const std::vector<Preset>& presets() {
       {"storm", "Hurricane", {{"storm", 1}, {"rain", .85}, {"gust", .7}, {"sync", 8}, {"sky", 80}}},
       {"april", "April", {{"storm", .6}, {"rain", .65}, {"gust", .35}, {"sync", 8}, {"sky", 4}}},
       {"drizzle", "Drizzle", {{"storm", .3}, {"rain", .9}, {"gust", .1}, {"dg", .25}, {"dlen", .15}, {"sky", 12}}},
-      {"roof", "Rain on the roof", {{"storm", .55}, {"rain", .8}, {"gust", 0}, {"dg", .125}, {"dlen", .1}, {"lo", 1}, {"sync", 32}, {"sky", 21}}},
+      {"roof", "Rain on roof", {{"storm", .55}, {"rain", .8}, {"gust", 0}, {"dg", .125}, {"dlen", .1}, {"lo", 1}, {"sync", 32}, {"sky", 21}}},
       {"desert", "Desert wind", {{"storm", .75}, {"rain", 0}, {"gust", .9}, {"px", .3}, {"py", .2}, {"sync", 16}, {"sky", 33}}},
       {"monsoon", "Monsoon", {{"storm", .8}, {"rain", 1}, {"gust", .3}, {"dg", .5}, {"dlen", .5}, {"sync", 32}, {"sky", 45}}},
       {"north", "Far north", {{"storm", .7}, {"rain", .4}, {"gust", .4}, {"py", .85}, {"sync", 16}, {"sky", 52}}},
-      {"eye", "Eye of the storm", {{"storm", .9}, {"rain", .5}, {"gust", .15}, {"py", .56}, {"sync", 8}, {"sky", 71}}},
+      {"eye", "Eye of storm", {{"storm", .9}, {"rain", .5}, {"gust", .15}, {"py", .56}, {"sync", 8}, {"sky", 71}}},
       {"flicker", "Restless hour", {{"storm", .65}, {"rain", .6}, {"gust", .5}, {"sync", 2}, {"dg", .25}, {"dlen", .2}, {"sky", 88}}},
       {"season", "Slow season", {{"storm", .8}, {"rain", .5}, {"gust", .05}, {"sync", 128}, {"dg", 1}, {"dlen", 1}, {"sky", 95}}}};
   return P;

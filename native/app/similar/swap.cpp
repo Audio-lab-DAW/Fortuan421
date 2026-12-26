@@ -552,21 +552,21 @@ void Swapper::go(std::vector<Target> ts, int dir, const std::string& key, bool w
     else if (next >= (int)p.order.size()) ++stayEnd;
     else m.to = next;
   }
-  const bool any = commit(ms, key == "first" ? "Back to the first sound" : ts.size() > 1 ? "Similar sounds" : "Similar sound");
+  const bool any = commit(ms, key == "first" ? "Back to first sound" : ts.size() > 1 ? "Similar sounds" : "Similar sound");
   if (!say) return;
   int moved = 0;
   const Move* one = nullptr;
   for (auto& m : ms) if (m.to > -2) { ++moved; one = &m; }
   if (!any || !moved) {
     if (!why.empty() && ms.size() <= 1) say(why, 2);
-    else if (stayFirst) say(ts.size() > 1 ? "These are the first sounds already" : "This is the first sound", 0);
+    else if (stayFirst) say(ts.size() > 1 ? "These are first sounds already" : "This is first sound", 0);
     else if (stayEnd) say("That was the last similar sound in the list. Previous goes back", 0);
     else if (!why.empty()) say(why, 2);
     return;
   }
   if (moved == 1 && ts.size() == 1) {
     const Plan& p = one->p;
-    if (one->to == -1) { say("Back to the first sound: " + p.s.n, 1); return; }
+    if (one->to == -1) { say("Back to first sound: " + p.s.n, 1); return; }
     const Choice& c = p.choices[(size_t)p.order[(size_t)one->to].first];
     say(c.name + (c.from.empty() ? "" : " (" + c.from + ")") + ", " + pct(p.order[(size_t)one->to].second) + " like " + p.s.n, 1);
     return;

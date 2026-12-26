@@ -116,7 +116,7 @@ void testNoteLengths(const std::string& out) {
   menu(dial("d1", "time"));
   if (ui::View* n = a.find("Note length")) { const SkRect r = n->winRect(); a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); a.settle(.5); }
   a.png("note-length-held.png");
-  check(a.pick("Follow the tempo"), "the menu's tick can be taken off");
+  check(a.pick("Follow tempo"), "the menu's tick can be taken off");
   a.settle(.8);
   check(!a.fx(0).at(0).get("noteLen").find("time") && is(a.param(0, 0, "time"), .375) && reads("d1", "time") != "1/8D", "the number stays and is shown (" + reads("d1", "time") + ")");
   bpm(140);

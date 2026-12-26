@@ -72,7 +72,7 @@ class RenameBox : public Box {
     fOne->tip = "All get this name, with a number behind it";
     fWord->tip = "One word is replaced in every name that has it";
     fName = add<TextField>(common(), "Name", 290);
-    fNumbers = add<Button>("Numbers behind the name", [this] { fPlan.numbers = !fPlan.numbers; fNumbers->setOn(fPlan.numbers); show(); });
+    fNumbers = add<Button>("Numbers behind name", [this] { fPlan.numbers = !fPlan.numbers; fNumbers->setOn(fPlan.numbers); show(); });
     fNumbers->setOn(true);
     fNumbers->alignSelf(0);
     fNumbers->tip = "Vocal 1, Vocal 2 … A name that ends in a number goes on from there";

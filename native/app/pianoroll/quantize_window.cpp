@@ -259,20 +259,20 @@ const std::vector<Ready>& ready() {
   using O = pr::QOpts;
   using L = pr::QLen;
   static const std::vector<Ready> r = {
-      {"Exactly on the grid", "Every start on the line", [](O&, L&) {}},
+      {"Exactly on grid", "Every start on line", [](O&, L&) {}},
       {"Tight, but alive", "Most of the way, notes that are close stay", [](O& o, L&) { o.str = 80; o.rg = 15; o.kf = 30; }},
-      {"Halfway to the grid", "Half the way for every note", [](O& o, L&) { o.str = 50; }},
-      {"Only the bad ones", "Fixes what is far off, leaves the rest", [](O& o, L&) { o.rg = 45; }},
+      {"Halfway to grid", "Half the way for every note", [](O& o, L&) { o.str = 50; }},
+      {"Only bad ones", "Fixes what is far off, leaves the rest", [](O& o, L&) { o.rg = 45; }},
       {"Keep my pocket", "Takes the wobble out, stays as early or late as you played", [](O& o, L&) { o.str = 90; o.kf = 100; }},
       {"Light swing", "", [](O& o, L&) { o.sw = 56; }},
       {"Heavy swing", "", [](O& o, L&) { o.sw = 64; }},
-      {"Laid back", "A little behind the beat", [](O& o, L&) { o.push = 12; o.hum = 4; }},
-      {"Pushing", "A little ahead of the beat", [](O& o, L&) { o.push = -8; o.hum = 3; }},
+      {"Laid back", "A little behind beat", [](O& o, L&) { o.push = 12; o.hum = 4; }},
+      {"Pushing", "A little ahead of beat", [](O& o, L&) { o.push = -8; o.hum = 3; }},
       {"Humanize", "Small random changes in timing and loudness", [](O& o, L& l) { o.hum = 8; l.loud = 15; }},
       {"Humanize more", "", [](O& o, L& l) { o.hum = 18; l.loud = 25; }},
       {"Legato line", "On the grid, each note reaches the next one", [](O&, L& l) { l.mode = L::Legato; }},
       {"Short and even", "On the grid, every note half a step", [](O&, L& l) { l.mode = L::One; l.scale = 50; }},
-      {"Starts and ends", "Both on the grid", [](O&, L& l) { l.mode = L::Ends; }}};
+      {"Starts and ends", "Both on grid", [](O&, L& l) { l.mode = L::Ends; }}};
   return r;
 }
 
@@ -335,14 +335,14 @@ class QuantizeWindow : public Box {
     g->row().gap(3).alignItems(1);
     for (int v : {0, 4, 8, 16, 32, 64}) {
       Button* b = g->add<Button>(v ? "1/" + std::to_string(v) : "Snap", [this, v] { fR->q.g = v; fE.moved(); });
-      b->tip = v ? "" : "The grid follows the note editor's Snap";
+      b->tip = v ? "" : "Grid follows note editor's Snap";
       b->padding(0, 2).width(v ? 41 : 44);
       fGrid.push_back({v, b});
     }
     g->add<View>()->width(8);
     for (auto [k, l, t] : std::vector<std::tuple<char, const char*, const char*>>{
-             {'s', "Straight", ""}, {'t', "Triplet", "Three in the time of two"}, {'d', "Dotted", "One and a half times as long"}, {'5', "5-let", "Five in the time of four"},
-             {'7', "7-let", "Seven in the time of four"}, {'a', "Auto", "Straight or triplet: every beat takes the one its notes lie closer to"}}) {
+             {'s', "Straight", ""}, {'t', "Triplet", "Three in time of two"}, {'d', "Dotted", "One and a half times as long"}, {'5', "5-let", "Five in time of four"},
+             {'7', "7-let", "Seven in time of four"}, {'a', "Auto", "Straight or triplet: every beat takes the one its notes lie closer to"}}) {
       Button* b = g->add<Button>(l, [this, k = k] { fR->q.mod = k; if (!fR->q.g) fR->q.g = pr::nearestGrid(fR->snapStep()); fE.moved(); });
       b->tip = t;
       b->padding(0, 2).width(k == 's' ? 64 : k == 't' || k == 'd' ? 58 : 46);
@@ -356,7 +356,7 @@ class QuantizeWindow : public Box {
     slider(a, "Swing", 50, 75, " %", &q.sw, 50, true, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle. Or drag the arrows in the picture");
     slider(a, "Earlier / later", -50, 50, " ms", &q.push, 0, true, "Everything a little ahead of the beat, or behind it");
     slider(a, "Leave close notes", 0, 90, " %", &q.rg, 0, true, "Notes this close to the grid stay where they are (the green zones in the picture)");
-    slider(a, "Looser off-beats", 0, 100, " %", &q.ob, 0, true, "Notes between the beats move less");
+    slider(a, "Looser off-beats", 0, 100, " %", &q.ob, 0, true, "Notes between beats move less");
     toggle(a, "Keep strums together", &q.ch, true, "Notes that start almost together move as one and keep their spread");
     fRec = a->add<TickLine>("Quantize while recording", [this] { fR->runCommand("rec.quantize"); refresh(); });
     fRec->tip = "New notes are quantized with these settings as you record them. Back to played undoes it";
@@ -369,7 +369,7 @@ class QuantizeWindow : public Box {
     fDice->tip = "The same amount of random, other notes";
     View* l = column(cols, "Length");
     for (auto row : std::vector<std::vector<std::tuple<int, const char*, const char*>>>{
-             {{pr::QLen::Keep, "Keep", "Lengths stay as they are"}, {pr::QLen::Ends, "To grid", "The ends go to the grid too"}, {pr::QLen::Legato, "Legato", "Each note reaches the next one"}},
+             {{pr::QLen::Keep, "Keep", "Lengths stay as they are"}, {pr::QLen::Ends, "To grid", "Ends go to grid too"}, {pr::QLen::Legato, "Legato", "Each note reaches next one"}},
              {{pr::QLen::Steps, "Whole steps", "Rounded to one, two, three... grid steps"}, {pr::QLen::One, "One step", "Every note one grid step long"}}}) {
       View* rw = l->add<View>();
       rw->row().gap(3);
@@ -380,7 +380,7 @@ class QuantizeWindow : public Box {
         fMode.push_back({m, b});
       }
     }
-    fPull = slider(l, "How far", 0, 100, " %", &fE.len.pull, 100, false, "How far the lengths go there");
+    fPull = slider(l, "How far", 0, 100, " %", &fE.len.pull, 100, false, "How far lengths go there");
     slider(l, "Length", 10, 200, " %", &fE.len.scale, 100, false, "Shorter or longer: 50 % is half, 200 % double");
     fGap = slider(l, "Gap", -50, 100, " ms", &fE.len.gap, 0, false, "Legato: the silence before the next note. Below 0 they overlap");
     View* t = l->add<View>();

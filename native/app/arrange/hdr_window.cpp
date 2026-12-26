@@ -256,7 +256,7 @@ void HdrWindow::run(Act a) {
                  {"Cancel", "Copy layout"}, [s = fS](int b) {
                    if (b != 1) return;
                    s->hdrCopyToCompact();
-                   if (s->window()) s->window()->notify("Compact now has the Normal layout", 1);
+                   if (s->window()) s->window()->notify("Compact now has Normal layout", 1);
                  });
       break;
     case PanStyle: {
@@ -500,7 +500,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   textAt(c, x, "Not shown: drag onto the track, or click", kPad, tr.top() - 6, 11, th.lab);
   c->drawRRect(SkRRect::MakeRectXY(tr, cardCorner(8), cardCorner(8)), fillP(toTray ? SkColor(0x24e5484d) : th.flat ? th.well : SkColor(0x48000000)));
   const auto T = tray();
-  if (T.empty()) textAt(c, x, "Every control is on the track.", tr.left() + 10, tr.top() + 20, 11, th.lab);
+  if (T.empty()) textAt(c, x, "Every control is on track.", tr.left() + 10, tr.top() + 20, 11, th.lab);
   c->save();
   c->clipRect(tr);
   for (auto& [k, r] : T) part(k, k == HpStrip ? SkRect::MakeXYWH(r.centerX() - 3, r.top() + 2, 6, r.height() - 4) : r, dragging && k == fPart ? 0.3f : 1);

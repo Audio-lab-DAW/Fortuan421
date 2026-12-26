@@ -843,7 +843,7 @@ int main(int argc, char** argv) {
     shot("bell", K);
     secs(2);
     check(!K->running(), "Messages: once");
-    W.notify("The song file could not be saved: a test", ui::kMustSee);
+    W.notify("Song file could not be saved: a test", ui::kMustSee);
     secs(9);
     check(!K->running() && r.frames(60) == 0, "Messages: between two rings nothing is drawn");
     A->nowAndThen(2e7, true);
@@ -1389,7 +1389,7 @@ int main(int argc, char** argv) {
     r.press(mid(K), 1);
     r.frames(20);
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t == "Spectrum over everything";
+    for (const std::string& t : menuLabels()) found = found || t == "Spectrum overlay";
     check(found, "its right-click menu has the Spectrum");
     closeMenus();
     r.frames(10);
@@ -1442,7 +1442,7 @@ int main(int argc, char** argv) {
     r.press(mid(C), 1);
     r.frames(20);
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t == "Spectrum over everything";
+    for (const std::string& t : menuLabels()) found = found || t == "Spectrum overlay";
     check(found, "its right-click opens the Map's menu");
     closeMenus();
     if (!was) { A->showMap(false); r.frames(20); }
@@ -1569,7 +1569,7 @@ int main(int argc, char** argv) {
     bool rows = false, rulerRow = false;
     for (const frame::ControlRow& k : frame::controlsApi().rows()) {
       rows = rows || k.id.rfind("view.", 0) == 0 && (k.id == "view.arrange" || k.id == "view.clips" || k.id == "view.live" || k.id == "view.dock");
-      rulerRow = rulerRow || k.bar == "Over the time ruler";
+      rulerRow = rulerRow || k.bar == "Over time ruler";
     }
     check(!rows && !rulerRow, "put away: Customise the buttons does not offer them");
     const SkRect smp = view("top.samples")->winRect();

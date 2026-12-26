@@ -55,8 +55,8 @@ const Recipe kRecipes[] = {
     {"G11", "One gentle bus EQ", "One or two broad moves of 1 to 2 dB on the group; more belongs on the source.", true, false, true},
     {"G12", "Shared stereo picture", "Lows mono, mids tight, highs a little wider, for the whole group.", true, false, false},
     {"G13", "Shared echo", "One ducked echo return fed lightly from every part.", true, false, false},
-    {"G14", "Top-down on the master", "Gentle compression and saturation on the master, switched on early so you mix into it.", true, false, false},
-    {"G15", "Room keyed to the snare", "The room pumps with the backbeat: its return is compressed by the snare.", true, false, false},
+    {"G14", "Top-down on master", "Gentle compression and saturation on the master, switched on early so you mix into it.", true, false, false},
+    {"G15", "Room keyed to snare", "The room pumps with the backbeat: its return is compressed by the snare.", true, false, false},
     {"G16", "Drum Bus", "One kit, one sound: a little drive, firmer hits and a tighter low end on the drum group.", true, false, false}};
 const Recipe* recipe(const std::string& id) {
   for (auto& r : kRecipes) if (id == r.id) return &r;
@@ -320,7 +320,7 @@ std::string ways(bool glue, bool when) {
     out += (first ? "" : when ? "\n" : ", ") + std::string(when && first ? "\n" : "") + r.id + " " + r.name + (when ? ": " + std::string(r.when) : "");
     first = false;
   }
-  return out + (when ? "\n" : ". ") + (glue ? "Say for example “glue the drums”." : "Say for example “sidechain the bass to the kick, 3 ways”.");
+  return out + (when ? "\n" : ". ") + (glue ? "Say for example “glue drums”." : "Say for example “sidechain the bass to the kick, 3 ways”.");
 }
 
 double amountIn(const std::string& s) {
@@ -368,7 +368,7 @@ std::string rule(Studio& st, const std::string& text) {
   }
   if (rx(s, "\\b(?:side.?chain|duck|pump)\\s+(?:the\\s+|my\\s+)?(.+?)\\s+(?:to|under|below|with|from|by)\\s+(?:the\\s+|my\\s+)?(.+?)(?:,|\\.|\\s+(?:in|with|using)\\b.*|\\s+(?:two|three|four|\\d)\\s+ways.*|$)", m)) {
     q.key = st.trigger(e, m[2]);
-    if (q.key.empty()) return "I could not find the trigger “" + m[2] + "”. Which track should it duck under?";
+    if (q.key.empty()) return "I could not find trigger “" + m[2] + "”. Which track should it duck under?";
     for (auto& t : st.find(e, m[1], q.key)) if (e.kind(e.track(t)) != "return") q.targets.push_back(t);
     if (q.targets.empty()) return "I could not find “" + m[1] + "”. Which track should duck?";
     q.recipes = named({{"\\bcompressor\\b", "S1"}, {"\\bducker\\b", "S2"}, {"\\bvolume shaper|drawn curve", "S3"}, {"\\btempo pump|\\blfo", "S4"}, {"\\bghost", "S5"}, {"\\bmultiband", "S6"}, {"\\bdynamic eq", "S7"},
@@ -420,11 +420,11 @@ void addMixSkills(Studio& st) {
   Skill s;
   s.id = "sidechain";
   s.title = "Sidechain and glue";
-  s.menu = {{"Dynamics", "Sidechain", "Sidechain the bass to the kick, 3 ways"}, {"Dynamics", "Sidechain", "Sidechain the pads to the kick"}, {"Dynamics", "Sidechain", "Duck the music under the vocal"},
-            {"Dynamics", "Sidechain", "Duck the reverb under the lead"}, {"Dynamics", "Sidechain", "Sidechain the bass to the kick with a dynamic EQ"}, {"Dynamics", "Sidechain", "Sidechain the bass to the kick with multiband ducking"},
+  s.menu = {{"Dynamics", "Sidechain", "Sidechain the bass to the kick, 3 ways"}, {"Dynamics", "Sidechain", "Sidechain pads to kick"}, {"Dynamics", "Sidechain", "Duck music under vocal"},
+            {"Dynamics", "Sidechain", "Duck reverb under lead"}, {"Dynamics", "Sidechain", "Sidechain the bass to the kick with a dynamic EQ"}, {"Dynamics", "Sidechain", "Sidechain the bass to the kick with multiband ducking"},
             {"Dynamics", "Sidechain", "Sidechain the pads to the kick with a ghost trigger"}, {"Dynamics", "Sidechain", "Ways to sidechain"},
-            {"Dynamics", "Glue", "Glue the drums"}, {"Dynamics", "Glue", "Glue the selected tracks"}, {"Dynamics", "Glue", "Parallel compression on the drums"}, {"Dynamics", "Glue", "Put a drum bus on the drums"},
-            {"Dynamics", "Glue", "Glue the drums with a room"}, {"Dynamics", "Glue", "Glue the drums with saturation"}, {"Dynamics", "Glue", "Ways to glue"}};
+            {"Dynamics", "Glue", "Glue drums"}, {"Dynamics", "Glue", "Glue selected tracks"}, {"Dynamics", "Glue", "Parallel compression on drums"}, {"Dynamics", "Glue", "Put a drum bus on drums"},
+            {"Dynamics", "Glue", "Glue drums with a room"}, {"Dynamics", "Glue", "Glue drums with saturation"}, {"Dynamics", "Glue", "Ways to glue"}};
   s.local = [S](const std::string& t) { return rule(*S, t); };
   s.sys = [] {
     return std::string("Sidechain and glue: list_mix_recipes gives the techniques and when each is right. sidechain and glue build one to four of them as versions to compare "
@@ -475,7 +475,7 @@ void addMixSkills(Studio& st) {
          const int r = e.addReturn(type, in.get("name", d->name), p);
          const std::string id = e.id(r), name = e.name(r);
          S->commit(e.build(), "Add a return");
-         return "Added the return " + name + " (id " + id + ") with " + d->name + ".";
+         return "Added return " + name + " (id " + id + ") with " + d->name + ".";
        }},
       {"set_send", "How much of a track goes to a return, 0..1; pre = before the fader.", toolSchema({{"track", "string", ""}, {"return", "string", ""}, {"level", "number", "0..1"}, {"pre", "boolean", ""}}, {"track", "return", "level"}),
        [S](const Json& in) {

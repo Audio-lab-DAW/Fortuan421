@@ -568,7 +568,7 @@ void LiveRecorder::draw(SkCanvas* c, const SkRect& area) const {
 
 void LiveRecorder::stop() {
   if (!on() || fEnding) return;
-  if (fStarting) { fWin.notify("The input is still starting", 0); return; }
+  if (fStarting) { fWin.notify("Input is still starting", 0); return; }
   fEnding = true;
   fT1 = tickNow();
   for (Note& n : fPlayed) if (n.t1 < 0) n.t1 = std::max(fT1, n.t0 + 1 / 64.0);
@@ -600,7 +600,7 @@ void LiveRecorder::ended() {
     }
   }
   const bool take = fTake && !fDrop, layers = fLayers;
-  if (fDrop) fWin.notify("The new song was thrown away", 0);
+  if (fDrop) fWin.notify("New song was thrown away", 0);
   if (take && fHeard) finishTake(fOwnSound);
   fOwnSound.clear();
   fTake = fLayers = fEnding = fOwn = fBusy = fDrop = false;

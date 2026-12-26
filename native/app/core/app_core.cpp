@@ -249,7 +249,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       const double a = s->loopOn ? s->loopA : bar.start, b = s->loopOn ? s->loopB : bar.start + 4 * bar.len;
       std::string why;
       if (song::wtNotes(*s, t, M.at(i), a, b, &why).empty()) fUi.notify(why, 1);
-      else { fArr->edited(true); fUi.notify("The rain is a clip now", 0); }
+      else { fArr->edited(true); fUi.notify("Rain is a clip now", 0); }
       return;
     }
   };
@@ -334,12 +334,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
     if (s && isMasterAt(t) && std::string(k) == "bmono") {
-      s->setSongKey("bmono", std::move(v), "Bass mono on the Master");
+      s->setSongKey("bmono", std::move(v), "Bass mono on Master");
       fArr->edited(true);
       return;
     }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trimIn" ? "Where the Gain sits" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
+    s->label(std::string(k) == "trimIn" ? "Where Gain sits" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
   };
@@ -581,14 +581,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->keepSounds = [this, soundDir](bool inst, fm::Value& v) {
     std::string err, f;
     if (song::Song* s = fArr->song()) f = presetsounds::keep(soundDir, *s, inst, v, err);
-    if (!err.empty()) fUi.notify("The preset is kept without its sample: " + err, 2);
+    if (!err.empty()) fUi.notify("Preset is kept without its sample: " + err, 2);
     return f;
   };
   fDevices->bringSounds = [this, soundDir](const std::string& f) {
     std::string err;
     song::Song* s = fArr->song();
     if (s && presetsounds::bring(soundDir, f, *s, err)) return true;
-    fUi.notify("The preset's sample could not be read: " + err, 3);
+    fUi.notify("Preset's sample could not be read: " + err, 3);
     return false;
   };
   fDevices->dropSounds = [soundDir](const std::string& f) { presetsounds::drop(soundDir, f); };
@@ -786,7 +786,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     ctl::Maps& maps = fCtl->hub().maps();
     items.push_back({"MIDI learn", [&maps, pid] { maps.learnOne(pid); }});
     if (const ctl::Mapping* m = maps.of(pid))
-      items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
+      items.push_back({"Remove link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
@@ -826,7 +826,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
   {
     frame::CommandDef d;
-    d.id = "view.moveButtons"; d.title = "Move the buttons"; d.group = "View"; d.keywords = "customise transport bar top row rearrange drag gap shelf";
+    d.id = "view.moveButtons"; d.title = "Move buttons"; d.group = "View"; d.keywords = "customise transport bar top row rearrange drag gap shelf";
     d.run = [this] { fArr->moveButtons(); };
     fFrame->cmds.add(std::move(d));
   }
@@ -878,7 +878,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
   {  // the performance impact: switching it on also opens the Mixer, where it is to be seen
     frame::CommandDef d;
-    d.id = "mixer.impact"; d.title = "Performance impact in the Mixer"; d.group = "View"; d.keywords = "cpu load processor heavy tracks devices usage";
+    d.id = "mixer.impact"; d.title = "Performance impact in Mixer"; d.group = "View"; d.keywords = "cpu load processor heavy tracks devices usage";
     d.run = [this, mx] {
       auto turn = [](ui::MixerPanel* m) { m->opts.impact = !m->opts.impact; m->optsChanged(); };
       if (fArr->mixer()->opts.impact) turn(fArr->mixer());
@@ -963,11 +963,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
   if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
-  B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
+  B("help.benchmark", "Run benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
       if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
-  B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
-  B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
-  B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
+  B("help.benchmarkTrace", "Run benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
+  B("help.benchmarkLight", "Run benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
@@ -1198,10 +1198,10 @@ ai::SongBridge AppCore::songBridge() {
       if (first < 0) first = t;
       ++added;
     }
-    if (!added) return err.empty() ? "" : "Could not add the audio: " + err;
+    if (!added) return err.empty() ? "" : "Could not add audio: " + err;
     fArr->selTrack = first;
     fArr->edited(true);
-    return added == 1 ? "Added as the track " + name + " (undo takes it back)."
+    return added == 1 ? "Added as track " + name + " (undo takes it back)."
                       : "Added " + std::to_string(added) + " tracks (" + name + " stems; one undo takes them back).";
   };
   b.addStems = [this](const std::string& clip, const std::vector<ai::StemPart>& v, const std::string& name, std::string& said) {
@@ -1217,7 +1217,7 @@ ai::SongBridge AppCore::songBridge() {
       const std::string buf = s->addAudio(*p.L, *p.R, p.rate, err);
       if (!buf.empty()) stems.push_back({p.name, buf, p.color});
     }
-    if (stems.empty() || !s->addStems(there ? clip : "", stems, &first)) { said = "Could not add the stems" + (err.empty() ? "." : ": " + err); return false; }
+    if (stems.empty() || !s->addStems(there ? clip : "", stems, &first)) { said = "Could not add stems" + (err.empty() ? "." : ": " + err); return false; }
     fArr->selTrack = first;
     fArr->edited(true);
     const std::string n = std::to_string(stems.size()) + (stems.size() == 1 ? " track" : " tracks");
@@ -1707,7 +1707,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
     auto s = std::make_unique<song::Song>();
     return s->openValue(tpl::builtin(key, bpm), "Untitled") && fArr->openSong(std::move(s));
   }, key.empty());
-  if (!err.empty()) fUi.notify("The template " + err, 3);
+  if (!err.empty()) fUi.notify("Template " + err, 3);
   return ok;
 }
 
@@ -1953,7 +1953,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
   auto style = [this](const char* s) { fFrame->prefs.set("performance.hudStyle", frame::Json(std::string(s))); };
   if (e.button == 1) {
     std::vector<ui::MenuItem> m(4);
-    m[0].label = "Only the frame rate"; m[0].check = true; m[0].checked = hudSimple(); m[0].run = [style] { style("simple"); };
+    m[0].label = "Only frame rate"; m[0].check = true; m[0].checked = hudSimple(); m[0].run = [style] { style("simple"); };
     m[1].label = "Everything"; m[1].check = true; m[1].checked = !hudSimple(); m[1].run = [style] { style("full"); };
     m[2].label = "-";
     m[3].label = "Hide"; m[3].run = [this] { fFrame->prefs.set("performance.hud", frame::Json(false)); };

@@ -200,7 +200,7 @@ void VectorField::paint(SkCanvas* c, const Ctx& x) {
     t->paint(c, std::clamp(X(d.x) + 7, sq.left() + 2, sq.right() - 10), std::clamp(Y(d.y) - 6, sq.top(), sq.bottom() - 12));
   }
   const bool plays = fSetAt >= 0 && now() - fSetAt < .25;
-  x.text.paragraph(off ? "Switched off" : follows() && plays ? "Follows the song" : "Runs freely", 8.5f, withAlpha(SK_ColorWHITE, .4f), sq.width())->paint(c, sq.left() + 3, sq.top() + 1);
+  x.text.paragraph(off ? "Switched off" : follows() && plays ? "Follows song" : "Runs freely", 8.5f, withAlpha(SK_ColorWHITE, .4f), sq.width())->paint(c, sq.left() + 3, sq.top() + 1);
 }
 
 void VectorField::range(double* lo, double* hi, char bar) const {

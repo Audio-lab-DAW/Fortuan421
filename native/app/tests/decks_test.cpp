@@ -622,7 +622,7 @@ void testPage(Rig& R) {
   R.click("Remove this page");
   R.settle(.3);
   check(R.app->decks()->layout(plus).pages == 3, "Page: and it goes again");
-  R.click("Back to the starter set");
+  R.click("Back to starter set");
   R.settle(.3);
   check(!R.app->decks()->changed(plus), "Page: back to the starter set");
   d.p->forget();

@@ -310,7 +310,7 @@ bool Song::rippleRange(const RangeSel& r, double at) {
   if (r.b <= r.a || segs.empty()) return false;
   for (int k : r.tracks)  // everything behind it moves up: not with a locked clip there
     for (const Clip& c : tracks[(size_t)k].clips) if (c.held && c.start + c.len > std::min(r.a, at) + 1e-6 && c.start < std::max(r.b, at) - 1e-6) { if (onHeld) onHeld(); return false; }
-  fm::Tx t = tx("Move range and close the gap", false);
+  fm::Tx t = tx("Move range and close gap", false);
   Work w(*this, t.root());
   for (int k : r.tracks) { auto& c = w.clips(k); c = relayClips(c, segs); }
   for (const std::string& p : r.pids) { auto& l = w.lane(p); if (!l.empty()) l = relayPoints(l, segs); }
@@ -332,7 +332,7 @@ bool Song::cutAcross(const std::vector<int>& on, double at) {
 bool Song::splitRange(const RangeSel& r) { return splitRanges({r}); }
 
 bool Song::splitRanges(const std::vector<RangeSel>& rs) {
-  fm::Tx t = tx("Split at the range's edges", false);
+  fm::Tx t = tx("Split at range's edges", false);
   Work w(*this, t.root());
   bool any = false;
   for (const RangeSel& r : rangesApart(rs)) {

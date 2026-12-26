@@ -27,29 +27,29 @@ const std::vector<LessonDef>& all() {
     {"lm.rollingBass", "A rolling bass", 3, "Bass", {
       {"tempo", "Set a psytrance tempo", "Drag the tempo, scroll on it, or click it and use the arrow keys. Psytrance usually sits between 138 and 148 BPM; this lesson uses 143 to 147."},
       {"playing", "Press Play and keep it playing", "Space works too. From here on every step reacts while you listen."},
-      {"roll", "Fill the three 16ths after each kick", "Double-click the Bass clip to open it in the piano roll. The kick plays on every beat; a rolling bass plays the three 16ths in between, and none on the beat."},
+      {"roll", "Fill three 16ths after each kick", "Double-click the Bass clip to open it in the piano roll. The kick plays on every beat; a rolling bass plays the three 16ths in between, and none on the beat."},
       {"decay", "Make each note shorter than a 16th", "Open the Bass synth and turn Decay down while it plays. A note longer than a 16th blurs into the next one and smears the roll."},
-      {"cutoff", "Shape the tone with Cutoff", "Move Cutoff on the Bass synth while it plays. Lower is rounder, higher brings out the bite. Between 300 Hz and 2 kHz suits a rolling bass.", false, true}}},
+      {"cutoff", "Shape tone with Cutoff", "Move Cutoff on the Bass synth while it plays. Lower is rounder, higher brings out the bite. Between 300 Hz and 2 kHz suits a rolling bass.", false, true}}},
     {"lm.sidechain", "Sidechain kick and bass", 2, "Groove", {
       {"playing", "Press Play", "Listen to the kick and the bass sharing the low end."},
-      {"pumpOn", "Turn the pump on", "On the Bass track, switch on its Sidechain device (or add one). The pump lowers the bass each time the kick hits."},
-      {"depth", "Duck the bass under the kick", "Set Depth between 50 and 80 %. The dip in its picture is the room the kick gets."},
+      {"pumpOn", "Turn pump on", "On the Bass track, switch on its Sidechain device (or add one). The pump lowers the bass each time the kick hits."},
+      {"depth", "Duck bass under kick", "Set Depth between 50 and 80 %. The dip in its picture is the room the kick gets."},
       {"release", "Let it come back in time", "The release (Shape on the Sidechain device) sets how fast the bass returns. Near one 16th, the bass breathes with the groove."},
       {"compare", "Compare: off, then on", "Switch the pump off and on again. Hearing it without the pump is the quickest way to judge it.", false, true}}},
     {"lm.filterBuild", "A build with a filter sweep", 3, "Arrangement", {
-      {"loopBuild", "Loop the Build", "Click the Build section above the tracks (or right-click it and loop it). The loop plays it again and again while you work."},
+      {"loopBuild", "Loop Build", "Click the Build section above the tracks (or right-click it and loop it). The loop plays it again and again while you work."},
       {"dark", "Start dark", "Turn the Bass Cutoff all the way down, under 200 Hz. The sweep starts from here."},
       {"writeOn", "Turn on automation write", "Click Read on the transport bar until it says Touch or Latch. While it is on, every knob you move during play is written as a line."},
       {"playing", "Press Play", "Recording starts when you move the knob, not when you press Play."},
-      {"sweep", "Sweep Cutoff up across the Build", "Turn Cutoff slowly from low to high while the Build plays. Fortuan writes the movement as a line on the Bass track.", false},
+      {"sweep", "Sweep Cutoff up across Build", "Turn Cutoff slowly from low to high while the Build plays. Fortuan writes the movement as a line on the Bass track.", false},
       {"writeOff", "Turn write off and listen", "Set the automation button back to Read. Now the line plays the knob for you: watch Cutoff move on its own."}}},
     {"lm.mixDrop", "Mixing a drop", 4, "Mixing", {
-      {"loopDrop", "Loop the Drop and play it", "Click the Drop section above the tracks, then press Play."},
-      {"soloKick", "Solo the kick", "Mix from the kick up: on its own it sets the level everything else fits under."},
+      {"loopDrop", "Loop Drop and play it", "Click the Drop section above the tracks, then press Play."},
+      {"soloKick", "Solo kick", "Mix from the kick up: on its own it sets the level everything else fits under."},
       {"kickLevel", "Kick peaks near -6 dBFS", "Drag the Kick level until the master peak sits between -8 and -4 dBFS. That leaves room for the bass and the master.", false},
-      {"unsolo", "Unsolo the kick", "Bring the whole drop back."},
-      {"bassFit", "Fit the bass under the kick", "Set the Bass level so the master peak stays under -1 dBFS and the bass sits at least 2 dB under the kick. These are starting points that leave room, not rules.", false},
-      {"pumpCheck", "Check the pump", "With the pump on and at least 30 % Depth, the kick cuts through without turning it up."}}},
+      {"unsolo", "Unsolo kick", "Bring whole drop back."},
+      {"bassFit", "Fit bass under kick", "Set the Bass level so the master peak stays under -1 dBFS and the bass sits at least 2 dB under the kick. These are starting points that leave room, not rules.", false},
+      {"pumpCheck", "Check pump", "With the pump on and at least 30 % Depth, the kick cuts through without turning it up."}}},
   };
   return L;
 }
@@ -273,9 +273,9 @@ class Runner {
       return "Cutoff " + fmt("%.0f", p.v) + " Hz · moved " + fmt("%.1f", s0.cut > 0 ? std::fabs(std::log2(p.v / s0.cut)) : 0.0) + " oct · aim for 300 to 2000 Hz";
     }
     if (c == "pumpOn") return pump(b, P) ? std::string(P.on ? "Pump on ✓" : "Pump off") : "No pump on the Bass yet: Do it for me adds a Sidechain device.";
-    if (c == "depth") return pump(b, P) ? "Depth " + fmt("%.0f", P.depth) + " % · target 50 to 80" : "Turn the pump on first.";
+    if (c == "depth") return pump(b, P) ? "Depth " + fmt("%.0f", P.depth) + " % · target 50 to 80" : "Turn pump on first.";
     if (c == "release") {
-      if (!pump(b, P)) return "Turn the pump on first.";
+      if (!pump(b, P)) return "Turn pump on first.";
       double r = P.rel / six();
       return "Release " + fmt("%.0f", P.rel) + " ms · 1/16 = " + fmt("%.0f", six()) + " ms · ratio " + fmt("%.2f", r) + (r >= .6 && r <= 1.5 ? " ✓" : "");
     }
@@ -289,9 +289,9 @@ class Runner {
     if (c == "sweep") return lane(b, build(), L) ? "Written over " + fmt("%.0f", L.cover * 100) + " % of the Build · moves " + fmt("%.0f", L.span * 100) + " % of the knob" : "Nothing written yet";
     if (c == "kickLevel") return "Master peak " + (peak() <= -89 ? std::string("-∞") : fmt("%.1f", peak())) + " dBFS · target -8 to -4";
     if (c == "bassFit") return "Master peak " + (peak() <= -89 ? std::string("-∞") : fmt("%.1f", peak())) + " dBFS · bass " + (k >= 0 && b >= 0 ? fmt("%.1f", db(b) - db(k)) : std::string("?")) + " dB against the kick";
-    if (c == "pumpCheck") return pump(b, P) ? std::string("Pump ") + (P.on ? "on" : "off") + " · Depth " + fmt("%.0f", P.depth) + " %" : "No pump on the Bass.";
+    if (c == "pumpCheck") return pump(b, P) ? std::string("Pump ") + (P.on ? "on" : "off") + " · Depth " + fmt("%.0f", P.depth) + " %" : "No pump on Bass.";
     if (c == "playing") return playing() ? "Playing ✓" : "Stopped";
-    if (c == "soloKick" || c == "unsolo") return k < 0 ? "No Kick track in this song." : soloOnly(k) ? "The kick plays alone" : noSolo() ? "Nothing soloed" : "Another track is soloed";
+    if (c == "soloKick" || c == "unsolo") return k < 0 ? "No Kick track in this song." : soloOnly(k) ? "Kick plays alone" : noSolo() ? "Nothing soloed" : "Another track is soloed";
     return "";
   }
 
@@ -306,7 +306,7 @@ class Runner {
     A()->edited(true);
   }
   void setFx(int t, int slot, std::initializer_list<std::pair<const char*, double>> kv) {
-    S()->editTrack(t, "Lesson: set the pump", [&](Value& T) {
+    S()->editTrack(t, "Lesson: set pump", [&](Value& T) {
       Value F = T.get("fx");
       std::vector<Value> xs;
       for (size_t i = 0; i < F.size(); ++i) {

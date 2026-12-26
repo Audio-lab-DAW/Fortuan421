@@ -323,7 +323,7 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   if (!rangeSel().tracks.empty()) {
     add("Mute what is inside", [this] { rangeMute(); });
     add("Split clips at its edges", [this] { rangeSplit(); });
-    add("Select the clips it touches", [this] {
+    add("Select clips it touches", [this] {
       std::vector<std::string> ids;
       for (const song::RangeSel& r : rangeSels())
         for (int t : r.tracks)
@@ -343,7 +343,7 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
     h.run = [this] { fRangeBox->toggle(); };
     items.push_back(std::move(h));
     MenuItem m;
-    m.label = fRangeBox->curvesOnly() ? "Scale, tilt or stretch the curve" : "Stronger, weaker, tilt";
+    m.label = fRangeBox->curvesOnly() ? "Scale, tilt or stretch curve" : "Stronger, weaker, tilt";
     m.kids = curveItems();
     items.push_back(std::move(m));
     add("Backwards", [this] { fRangeBox->turnTime(); }, "=range.backwards");
@@ -370,7 +370,7 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
       edited(false);
     });
   });
-  kid("Delete this time (closes the gap)", [this, a, b] { if (fSong->editTime(1, a, b)) { setRange({}); edited(true); } }, true);
+  kid("Delete this time (closes gap)", [this, a, b] { if (fSong->editTime(1, a, b)) { setRange({}); edited(true); } }, true);
   items.push_back(std::move(all));
   openMenu(*window(), std::move(items), at);
 }

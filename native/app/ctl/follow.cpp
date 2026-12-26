@@ -12,7 +12,7 @@ const std::pair<const char*, const char*> kCommands[] = {
     {"play", "Play or pause"},       {"stop", "Stop"},          {"rec", "Record"},                {"loop", "Loop on or off"},
     {"click", "Metronome"},          {"undo", "Undo"},          {"redo", "Redo"},                 {"devPrev", "Previous device"},
     {"devNext", "Next device"},      {"bankPrev", "Previous 8 knobs"}, {"bankNext", "Next 8 knobs"}, {"tbPrev", "Faders: 8 tracks back"},
-    {"tbNext", "Faders: next 8 tracks"}, {"trkPrev", "Select the track above"}, {"trkNext", "Select the track below"}};
+    {"tbNext", "Faders: next 8 tracks"}, {"trkPrev", "Select track above"}, {"trkNext", "Select track below"}};
 int number(const std::string& t) {
   const size_t c = t.find(':');
   return c == std::string::npos ? 0 : std::atoi(t.c_str() + c + 1);
@@ -84,7 +84,7 @@ void Follow::command(const std::string& c) {
   const int sel = fM.selectedTrack();
   if (c == "devPrev" || c == "devNext" || c == "bankPrev" || c == "bankNext") {
     Dev d = device();
-    if (d.i < 0) { tell("The selected track shows no devices."); return; }
+    if (d.i < 0) { tell("Selected track shows no devices."); return; }
     const std::string id = ts[sel].id;
     if (c[0] == 'd') fDev[id] = std::clamp(d.i + dir, 0, (int)d.all.size() - 1);
     else fBank[id + ":" + std::to_string(d.i)] = std::clamp(d.bank + dir, 0, std::max(0, d.banks - 1));

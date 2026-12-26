@@ -15,7 +15,7 @@ namespace {
 struct KindName { const char *name, *tip; };
 const KindName kKinds[AutoBend::Kinds] = {
     {"Hill", "Round: strongest at the dot, nothing at its ends"},
-    {"Spike", "Pointed: almost only at the dot"},
+    {"Spike", "Pointed: almost only at dot"},
     {"Everything before it", "From the start of the range up to the dot"},
     {"Everything after it", "From the dot to the end of the range"},
     {"Bigger or smaller moves", "Up: the line swings more there. Down: it calms down"}};

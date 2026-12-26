@@ -92,7 +92,7 @@ void place(AppCore& app, Ask& q, const files::Pcm& a, double tempo) {
 void finish(AppCore& app, const Ask& q) {
   song::Song* S = songOf(app);
   if (!q.placed) {
-    if (!q.err.empty()) app.ui().notify("Could not add the audio: " + q.err, 3);
+    if (!q.err.empty()) app.ui().notify("Could not add audio: " + q.err, 3);
     return;
   }
   std::string say = "Placed " + std::to_string(q.placed) + " audio file" + (q.placed == 1 ? "" : "s");

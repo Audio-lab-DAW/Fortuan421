@@ -109,7 +109,7 @@ std::string Song::doubleClip(const std::string& id) {
     const Value c = slotValue(st, ss);
     if (!c.get("notes").isArr()) return "An audio loop repeats by itself";
     if (num(c.get("len"), 4) > 512) return "This loop is long enough";
-    return putSlot(st, ss, doubled(c, true), "Double the loop") ? "" : "Nothing to double";
+    return putSlot(st, ss, doubled(c, true), "Double loop") ? "" : "Nothing to double";
   }
   int ti, ci;
   if (!findClip(id, ti, ci)) return "No clip here to double";
@@ -123,7 +123,7 @@ std::string Song::doubleClip(const std::string& id) {
     if (!layRepeats(r, r.a, r.b + (r.b - r.a), false)) return "Nothing to double";
     return "";
   }
-  return editClip(id, "Double the clip", [](Value& v) { v = doubled(v, false); return true; }) ? "" : "Nothing to double";
+  return editClip(id, "Double clip", [](Value& v) { v = doubled(v, false); return true; }) ? "" : "Nothing to double";
 }
 
 }  // namespace fn::song

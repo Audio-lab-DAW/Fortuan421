@@ -21,5 +21,8 @@
 - One logo (Ilja, 23 Dec 2026): the cartouche, a solid pill with a wave cut out and an end line on its right (docs/brand/README.md; the app icon in `native/app/res/icon/` is built by tools/native-app/make_icon.py; the Settings button draws it in arrange/settings_mark.cpp). The 4-2-1 rings, the old atom logo and the theme icons are gone; never bring them back or draw a new icon from docs/app-icon-*.md, which is history. The axolotl is the assistant's picture only.
 - Old projects (the user's decision R0): projects saved by earlier versions need not open; a project saved by the current version must reopen with everything.
 
+## On-screen wording (Ilja, 26 Dec 2026)
+- Every text the app shows is short: no needless "the", no long sentences. Rules in docs/design/wording.md; check with tools/native-app/check_wording.py.
+
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.

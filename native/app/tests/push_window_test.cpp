@@ -343,7 +343,7 @@ int pushWindowChecks(const std::string& out) {
   frames(3);
   check(!app->controllers()->hub().push(), "no Push is on");
   shot("window-nopush.png");
-  if (ui::View* s = named(V, "Practise on the picture")) click(s, mid(s));
+  if (ui::View* s = named(V, "Practise on picture")) click(s, mid(s));
   Push1* q = app->controllers()->hub().push();
   check(q && app->controllers()->hub().practising(), "Practise on the picture: a Push without a Push");
   if (q) {

@@ -33,7 +33,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   auto mode = [this](const char* m) {
     return [this, m] { if (song::Song* S = fS->song(); S && !fId.empty() && S->setWarpMode(fId, m)) fS->edited(); };
   };
-  fMode = pill(Ic::None, "Mode: Beats", true, nullptr, "Warp mode: how the clip is stretched");
+  fMode = pill(Ic::None, "Mode: Beats", true, nullptr, "Warp mode: how clip is stretched");
   fMode->onClick = [this, mode] {
     std::vector<MenuItem> items;
     song::Song* S = fS->song();
@@ -67,7 +67,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     };
   };
   fA = pill(Ic::None, "A", false, ab(false), "A: hear the clip as it was recorded");
-  fB = pill(Ic::None, "B", false, ab(true), "B: hear the clip warped");
+  fB = pill(Ic::None, "B", false, ab(true), "B: hear clip warped");
   pill(Ic::None, "A\xE2\x86\x92" "B", false, [this] { if (copyAB() && window()) window()->notify("B is a copy of A now, the clip as it was recorded: no markers moved. Cmd+Z brings them back.", 0); },
        "Copy A into B: B starts again from the clip as it was recorded (undo with Cmd+Z)");
   pill(Ic::None, "Reset", false, [this] { if (!reset() && window()) window()->notify("Nothing to reset: the clip is as it was when you opened the warp view.", 0); },
@@ -88,7 +88,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   fAmount = slide("Amount", kAmountW, fS->wzAmount, "How far Quantize pulls the markers to the grid (100% = onto it). The markers follow while you slide", &WarpBar::setAmount);
   fSens = slide("Sensitivity", kSensW, fS->wzSens, "Higher finds quieter hits too. The hit markers follow while you slide", &WarpBar::setSensitivity);
   add<PicSep>();
-  auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave the warp view (Shift+W)"));
+  auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave warp view (Shift+W)"));
   x->danger = true;
 }
 
@@ -288,7 +288,7 @@ void WarpBar::place() {
 void WarpBar::setPill(WinTab* p) {
   fPill = p;
   p->plain();
-  p->shut->tip = "Leave the warp view (Shift+W)";
+  p->shut->tip = "Leave warp view (Shift+W)";
   p->setHidden(true);
 }
 
@@ -342,7 +342,7 @@ void WarpBar::hitsPress() {
 }
 
 namespace {
-const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (the Grid button)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
+const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (Grid button)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
                                                        {"0.125", "1/32"}, {"t4", "1/4 triplets"}, {"t8", "1/8 triplets"}, {"t16", "1/16 triplets"}, {"hits", "Only hits on other tracks"},
                                                        {"free", "Free (no snap)"}};
 }
@@ -350,7 +350,7 @@ const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (the G
 void WarpBar::syncSnap() {
   std::string l = "Song grid";
   for (auto [v, n] : kSnaps)
-    if (fS->wzSnap == v) { l = n; if (l == "Song grid (the Grid button)") l = "Song grid"; }
+    if (fS->wzSnap == v) { l = n; if (l == "Song grid (Grid button)") l = "Song grid"; }
   if (const size_t t = l.find(" triplets"); fTight && t != std::string::npos) l = l.substr(0, t) + " T";
   fSnap->setText((fTight ? "Snap " : "Snap: ") + (fTight && l == "Song grid" ? "song" : fTight && l.rfind("Only", 0) == 0 ? "hits" : fTight && l.rfind("Free", 0) == 0 ? "off" : l));
   fSnap->setOn(true);
@@ -464,7 +464,7 @@ void WarpBar::linkMenu() {
   if (!S || !window()) return;
   std::vector<MenuItem> items;
   MenuItem h; h.label = "Warped together: a marker moves in all of them"; h.disabled = true; items.push_back(h);
-  MenuItem h2; h2.label = "Take the hits from:"; h2.disabled = true; items.push_back(h2);
+  MenuItem h2; h2.label = "Take hits from:"; h2.disabled = true; items.push_back(h2);
   bool ref = false;
   std::vector<MenuItem> each;
   std::string star;

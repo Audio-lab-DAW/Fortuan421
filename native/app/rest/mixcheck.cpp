@@ -65,7 +65,7 @@ class FindingRow : public ui::Box {
     if (!f.detail.empty()) l->add<ui::Label>(f.detail, 1, ui::Label::Lab)->lines(3);
     if (f.fix != Finding::None) l->add<ui::Label>("Fix: " + f.fixText, 1, ui::Label::Accent)->lines(2);
     if (f.beat >= 0 || (!f.tracks.empty() && !f.tracks[0].empty()))
-      add<ui::Button>("Show me", [ap, f] { showFinding(*ap, f); })->tip = f.beat >= 0 ? "Go to " + barOf(*ap, f.beat) : "Select the track";
+      add<ui::Button>("Show me", [ap, f] { showFinding(*ap, f); })->tip = f.beat >= 0 ? "Go to " + barOf(*ap, f.beat) : "Select track";
     if (f.fix != Finding::None) add<ui::Button>("Fix", [ap, f] { applyFix(*ap, f); })->tip = f.fixText + " (one undo step)";
   }
 };
@@ -293,7 +293,7 @@ void installMix(AppCore& app, Reg& C) {
   C("ni.hpHints", "High-pass hints (tracks with low end they do not need)", "View", "high pass low cut rumble", [ap] { openHighPass(*ap); });
   C("mix.mfit", "Fit to headroom (the song's loudest moments and the tracks that make them)", "Mix", "headroom loudest peak fit limiter", [ap] { openMixCheck(*ap, "headroom"); });
   C("ni.levelJourney", "Level journey of the selected track (level after each device)", "View", "gain staging level device chain journey", [ap] { openJourney(*ap); });
-  C("ni.freqMap", "Frequency map of the whole song", "View", "frequency map masking spectrum tracks", [ap] { openFreqMap(*ap); });
+  C("ni.freqMap", "Frequency map of whole song", "View", "frequency map masking spectrum tracks", [ap] { openFreqMap(*ap); });
   C("ni.kickBass", "Kick and bass lab (is the kick in tune with the bass?)", "View", "kick bass tune pitch low end lab", [ap] { openKickBass(*ap); });
   C("ni.clipExplain", "Why is this clipping? (where it clipped)", "View", "clipping explain overs", [ap] { openClipWhy(*ap); });
   if (app.ai()) app.ai()->mixAnswer = [ap](const std::string& kind) { return mixAnswer(*ap, kind); };

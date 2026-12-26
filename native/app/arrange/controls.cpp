@@ -109,8 +109,8 @@ std::string ArrangeScreen::orderKey(const View* v) const {
 
 std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
   if (!liveParts)  // the row over the ruler holds only the Arrange / Clips / Live switch, which is put away
-    return {{fTopBar, "ui.order.top", "Top bar"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"}, {fTransport, "ui.order.transport", "Transport bar"}};
-  return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Over the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
+    return {{fTopBar, "ui.order.top", "Top bar"}, {fHeadTools, "ui.order.tracks", "Over tracks"}, {fTools, "ui.order.tools", "Over arrangement"}, {fTransport, "ui.order.transport", "Transport bar"}};
+  return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Over time ruler"}, {fHeadTools, "ui.order.tracks", "Over tracks"}, {fTools, "ui.order.tools", "Over arrangement"},
           {fTransport, "ui.order.transport", "Transport bar"}};
 }
 
@@ -291,7 +291,7 @@ void ArrangeScreen::controlsPage() {
         for (auto& v : c->children()) if (const BarControl* k = findControl(orderKey(v.get())); k && !k->gone) in.push_back(k);
         if (in.empty()) continue;
         // the transport bar's groups by what they are; any other by its first and last button
-        static const std::pair<const char*, const char*> known[] = {{"+transport.home", "Transport buttons: start, loop, play, record"}, {"+top.backToAutomation", "Automation buttons"}, {"+transport.metronome", "Tempo box with the metronome"}};
+        static const std::pair<const char*, const char*> known[] = {{"+transport.home", "Transport buttons: start, loop, play, record"}, {"+top.backToAutomation", "Automation buttons"}, {"+transport.metronome", "Tempo box with metronome"}};
         std::string groupName = "Group: " + in[0]->name + " to " + in.back()->name;
         for (auto& [k, n] : known) if (key == k) groupName = n;
         frame::ControlRow g = put(key, bar, in.size() == 1 ? in[0]->name : groupName);

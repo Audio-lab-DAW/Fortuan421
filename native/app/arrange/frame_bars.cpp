@@ -1393,7 +1393,7 @@ void ArrangeScreen::buildFloats() {
     b->textSize = 11;
     b->setOn(i == 0);
   }
-  fModeBtn[0]->tip = "The arrangement";
+  fModeBtn[0]->tip = "Arrangement";
   fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
@@ -1531,7 +1531,7 @@ void ArrangeScreen::buildBottom() {
   auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
   ai->height(30);
-  ai->tip = "Ask Axolotl, the assistant";
+  ai->tip = "Ask Axolotl, assistant";
   ai->moved = [ai] { FloatHolder::moved(ai); };  // the island grows with it: no layout, its neighbours never move
   bar->stretchy = ai;
   bar->stretchW = [ai] { return ai->shown(); };
@@ -1574,7 +1574,7 @@ void ArrangeScreen::buildBottom() {
   auto* kbPlay = half(kb->add<WebButton>("", &kKeys), "keyboard.play", "Play notes with the computer's keyboard: on or off, also while the window is hidden");
   kbPlay->first = true;
   fKeysLit = kb->add<KeysButton>(nullptr);
-  auto* kbWin = half(fKeysLit, "view.keyboard", "Show or hide the keyboard piano window");
+  auto* kbWin = half(fKeysLit, "view.keyboard", "Show or hide keyboard piano window");
   fKeysB = kbWin;
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
@@ -1600,7 +1600,7 @@ void ArrangeScreen::buildBottom() {
   auto* loop = fLoopSign = gt->add<LoopButton>([this] { toggleLoop(); });
   tset(loop, 32, 0xffc9ccd4);
   fLoopBtn = loop;
-  loop->tip = "Cycle: loop the loop range";
+  loop->tip = "Cycle: loop loop range";
   loop->cmd = "transport.loop";
   // stopped: a green triangle. Playing: the square, dark on a green face. Stopped, pressed twice quickly: back to the start
   auto* playB = gt->add<PlayStop>(nullptr);
@@ -1651,7 +1651,7 @@ void ArrangeScreen::buildBottom() {
       // beside it shows what the taps gave. No window of its own. The metronome's menu has the same as a pad.
       MenuItem tap;
       tap.label = "Tap tempo";
-      tap.sub = "Click here in time with the music";
+      tap.sub = "Click in time";
       tap.keep = true;
       tap.shortcut = "=transport.tapTempo";
       tap.run = [this] { if (runCmd) runCmd("transport.tapTempo"); };
@@ -1943,8 +1943,8 @@ void ArrangeScreen::buildBottom() {
   // "let's have the spectrum button in the Map's menu" (Ilja, 23 Dec 2026)
   viz.panelItems = [this](std::vector<MenuItem>& o) {
     MenuItem m;
-    m.label = "Spectrum over everything";
-    m.sub = "see-through, of the master and the selected track";
+    m.label = "Spectrum overlay";
+    m.sub = "Master and selected track";
     m.check = true;
     m.checked = analysers.isOpen();
     m.run = [this] { toggleSpectrum(); };
@@ -1993,7 +1993,7 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
   std::vector<MenuItem> m;
   if (fSong && !fSong->sections.empty()) {
     MenuItem h;
-    h.label = "Loop a part of the song";
+    h.label = "Loop a part of song";
     h.head = true;
     m.push_back(h);
     std::vector<int> order(fSong->sections.size());
@@ -2012,8 +2012,8 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
     }
   }
   MenuItem row;
-  row.label = "Song parts over the tracks";
-  row.sub = "name and colour the intro, the drop, the break";
+  row.label = "Song parts";
+  row.sub = "Name and colour intro, drop, break";
   row.check = true;
   row.checked = cmdOn && cmdOn("view.sections");
   row.run = [this] { if (runCmd) runCmd("view.sections"); };

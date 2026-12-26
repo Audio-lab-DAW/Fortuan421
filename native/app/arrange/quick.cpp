@@ -28,7 +28,7 @@ bool ArrangeScreen::hearClip(const std::string& id, double beat) {
   int t, i;
   if (!fSong || !fSong->findClip(id, t, i)) return false;
   auto no = [&](const char* why) { if (window()) window()->notify(why, 0); return false; };
-  if (recordingAudio || fRec.active) return no("Listen waits until the recording is done");
+  if (recordingAudio || fRec.active) return no("Listen waits until recording is done");
   if (fLaunch.only() || !fSong->playClips.empty() || fSong->liveOn) return no("Listen plays a clip alone while no launched clips play");
   const song::Clip& c = fSong->tracks[(size_t)t].clips[(size_t)i];
   HearOne& h = *fHear;

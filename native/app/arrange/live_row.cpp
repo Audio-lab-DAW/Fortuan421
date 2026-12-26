@@ -366,7 +366,7 @@ void LiveCell::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const float cy = topOf(this) + LiveRow::kButtonH / 2, w = bounds().width();
   textAt(c, x, "Live", 10, cy + 4.5f, 12, quiet(th));
-  const std::string when = fS->livePlay().when(), say = when == "beat" ? "Next beat" : when == "end" ? "End of the part" : when == "now" ? "At once" : "Next bar";
+  const std::string when = fS->livePlay().when(), say = when == "beat" ? "Next beat" : when == "end" ? "End of part" : when == "now" ? "At once" : "Next bar";
   const SkColor ink = hovered() ? th.ink : quiet(th);
   const float tw = textW(x, say, 12), cx = w - 14;
   textAt(c, x, say, cx - 9 - tw, cy + 4.5f, 12, ink);

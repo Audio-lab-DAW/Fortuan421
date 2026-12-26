@@ -218,7 +218,7 @@ ui::MenuItem noteMenu(const ParamDef& q, double held, std::function<void(double)
   more("Triplet", std::move(triplet));
   if (stop && held > 0) {
     out.kids.push_back({"-"});
-    ui::MenuItem f{"Follow the tempo", std::move(stop)};
+    ui::MenuItem f{"Follow tempo", std::move(stop)};
     f.check = f.checked = true;
     f.tip = "The length stays the same when the song's tempo changes. Click to keep the number as it is now";
     out.kids.push_back(std::move(f));

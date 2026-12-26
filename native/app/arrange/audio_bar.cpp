@@ -40,7 +40,7 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
   sep();
   cmd("Split into stems", "Split into stems…", "Drums, bass, vocals, other");
   cmd("Convert to MIDI", "Convert to MIDI…", "Melody, chords or drums");
-  cmd("Slice", "Slice…", "To drum pads or the Sampler");
+  cmd("Slice", "Slice…", "To drum pads or Sampler");
   cmd("Find similar samples", "Find similar samples", "Sounds in your library that sound like this");
   sep();
   PicPill* e = pill("Edit audio", true, "Remove silence, split at hits, crop");
@@ -50,9 +50,9 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
   PicPill* n = pill("Normalize", false, "Peak to −1 dBFS (clip gain); right-click for other levels");
   n->onClick = [this, n] { act("Normalize", n, false, 0); };
   n->onRightClick = [this, n] { act("Normalize", n, true); };
-  cmd("Reverse", "Reverse", "Play the clip backwards");
+  cmd("Reverse", "Reverse", "Play clip backwards");
   sep();
-  pill("Warp", false, "Open the warp view on this clip")->onClick = [this] {
+  pill("Warp", false, "Open warp view on this clip")->onClick = [this] {
     const std::string id = fId;
     close();
     fS->openWarpView(id);

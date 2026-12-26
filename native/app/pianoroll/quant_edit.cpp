@@ -104,7 +104,7 @@ void QuantEdit::revert() {
   fMine = true;
   fR->notes = fOpen;
   fR->sel.assign(fOpen.size(), 0);
-  fR->commitQuant("Revert the quantize", fOpenAmount, true);
+  fR->commitQuant("Revert quantize", fOpenAmount, true);
   fMine = false;
   fStale = true;
   fR->notesChanged();

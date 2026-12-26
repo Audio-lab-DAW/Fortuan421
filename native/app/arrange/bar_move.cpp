@@ -40,7 +40,7 @@ std::string capital(std::string s) {
   return s;
 }
 const char* sample(const std::string& kind) {  // what a tile of the shelf shows
-  static const std::map<std::string, const char*> s = {{"tod", "12:20"}, {"prog", "36 %"}, {"tap", "Tap"}, {"sel", "Loop 16 bars"}, {"work", "1:42h"}, {"sect", "The drop"}, {"midi", "C#3"}, {"clip", "3"}};
+  static const std::map<std::string, const char*> s = {{"tod", "12:20"}, {"prog", "36 %"}, {"tap", "Tap"}, {"sel", "Loop 16 bars"}, {"work", "1:42h"}, {"sect", "Drop"}, {"midi", "C#3"}, {"clip", "3"}};
   auto it = s.find(kind);
   return it == s.end() ? "" : it->second;
 }
@@ -285,7 +285,7 @@ void BarMover::shelf() {
   if (x + wide("Save this bar…", 12) + 22 < rx) press("Save this bar…", x, [this] { saveNow(); });
   y += 34;
   // the parts, group by group
-  std::vector<std::pair<std::string, std::vector<Tile>>> groups{{"Space", {}}, {"Extra parts", {}}, {"Taken off the bars", {}}, {"From the row over the tracks", {}}};
+  std::vector<std::pair<std::string, std::vector<Tile>>> groups{{"Space", {}}, {"Extra parts", {}}, {"Taken off bars", {}}, {"From row over tracks", {}}};
   for (auto& k : extraKinds()) {
     const std::string id = k.id;
     groups[id == "gap" || id == "space" || id == "line" ? 0 : 1].second.push_back({id, k.name, {}, true});
@@ -607,14 +607,14 @@ void BarMover::partMenu(const std::string& id, SkPoint at) {
   h.label = q->name;
   h.head = true;
   m.push_back(h);
-  if (!barPictures(id).empty()) { MenuItem i; i.label = "Change the picture…"; i.run = [this, id] { pictures(id); }; m.push_back(std::move(i)); }
+  if (!barPictures(id).empty()) { MenuItem i; i.label = "Change picture…"; i.run = [this, id] { pictures(id); }; m.push_back(std::move(i)); }
   const BarControl* k = fS->findControl(id);
   if (k && k->rename) { MenuItem i; i.label = "Rename…"; i.run = [this, id] { fS->askControlName(id); fFresh = true; animate(); }; m.push_back(std::move(i)); }
   MenuItem i;
   const std::vector<std::string> ids = in(fSel, id) ? fSel : std::vector<std::string>{id};
-  i.label = ids.size() > 1 ? "Take these " + std::to_string(ids.size()) + " off the bar" : "Take it off the bar";
+  i.label = ids.size() > 1 ? "Take these " + std::to_string(ids.size()) + " off the bar" : "Remove from bar";
   i.disabled = q->keeps && ids.size() < 2;
-  if (i.disabled) i.sub = "this one always stays";
+  if (i.disabled) i.sub = "Always stays";
   i.run = [this, ids] { takeOff(ids); };
   m.push_back(std::move(i));
   openMenu(*window(), std::move(m), at, this);

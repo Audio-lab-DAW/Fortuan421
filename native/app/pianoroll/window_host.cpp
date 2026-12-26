@@ -66,7 +66,7 @@ SkPaint edgeP(SkColor c, float w) {
 
 void PianoRoll::buildWindow() {
   fWinTab = add<WinTab>("Notes", [this] { close(); }, [this] { return winMenu(); }, true);
-  fWinTab->shut->tip = "Close the note editor (Esc)";
+  fWinTab->shut->tip = "Close note editor (Esc)";
   fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes inside the clip in the arrangement, lined up with the other clips"});
   fWinTab->leadIn(this);
   fWinTab->setHidden(true);
@@ -75,8 +75,8 @@ void PianoRoll::buildWindow() {
 
 std::vector<MenuItem> PianoRoll::winMenu() {
   std::vector<MenuItem> m;
-  if (!slotClip) m.push_back({"Edit inside the clip", [this] { setHost(true); }});
-  MenuItem fill{"Fill the arrangement", [this] { fillWindow(!fFilled); }};
+  if (!slotClip) m.push_back({"Edit inside clip", [this] { setHost(true); }});
+  MenuItem fill{"Fill arrangement", [this] { fillWindow(!fFilled); }};
   fill.check = true;
   fill.checked = fFilled;
   m.push_back(std::move(fill));

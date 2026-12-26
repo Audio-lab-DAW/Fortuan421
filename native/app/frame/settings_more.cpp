@@ -95,17 +95,17 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   // "Metronome while recording")
   front(t, "midi", {
     H("Count-in and metronome"),
-    T("midi.metronome", "Metronome on", false, "The click plays with the song", "click tick"),
-    T("midi.countIn", "Count-in", false, "Bars of clicks before the song starts", "pre-roll preroll"),
+    T("midi.metronome", "Metronome on", false, "Click plays with song", "click tick"),
+    T("midi.countIn", "Count-in", false, "Bars of clicks before song starts", "pre-roll preroll"),
     C("midi.countBars", "Count-in length", "1", {"1|1 bar", "2|2 bars", "3|3 bars", "4|4 bars"}, "", "pre-roll"),
     C("midi.countWhen", "Count-in before", "both", {"both|Playing and recording", "rec|Recording only"}, "", "pre-roll preroll"),
-    T("midi.clickPlay", "Click while the song plays", true, "", "metronome"),
+    T("midi.clickPlay", "Click while song plays", true, "", "metronome"),
     T("midi.clickRec", "Click while recording", true, "", "metronome"),
-    T("midi.clickCount", "Click during the count-in", true, "", "metronome"),
+    T("midi.clickCount", "Click during count-in", true, "", "metronome"),
     // the metronome's menu (a right-click on the metronome, arrange/metro_pop.cpp) shows the same settings; cmds/metronome.h reads them
     S("midi.clickVolume", "Metronome volume", 70, 0, 100, 1, " %"),
     C("midi.clickSound", "Metronome sound", "click", {"click|Click", "wood|Wood block", "beep|Beep", "sticks|Sticks", "bell|Cowbell"}, "", "click tick"),
-    C("midi.clickRhythm", "Clicks between beats", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between the beats", "subdivision metronome"),
+    C("midi.clickRhythm", "Clicks between beats", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between beats", "subdivision metronome"),
     S("midi.clickAccent", "Accent level", 100, 0, 100, 1, " %", "How loud the first beat of a bar clicks"),
     S("midi.clickBeat", "Beat level", 80, 0, 100, 1, " %", "How loud the other beats click"),
     S("midi.clickBetween", "Level between beats", 50, 0, 100, 1, " %"),
@@ -141,40 +141,40 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     S("mixer.masterPx", "Master strip width", 108, 96, 240, 2, " px"),
     T("mixer.compact", "Compact", false, "Narrow strips, all the same width"),
     N("mixer.faderPx", "Fader height", 0, 0, 320, 4, " px", "0 = automatic: the faders use the room there is. Else the picture takes the rest"),
-    C("mixer.names", "Names", "top", {"top|On top", "bottom|At the bottom"}, "Where the name of each channel stands", "label key foot"),
+    C("mixer.names", "Names", "top", {"top|On top", "bottom|At bottom"}, "Where name of each channel stands", "label key foot"),
     C("mixer.panControl", "Pan control", "slider", {"slider|Line inside", "under|Slider under", "arc|Arc", "bar|Width bar", "half|Half dial", "full|Full dial", "auto|Automatic"},
       "Sideways: pan. Up and down: how wide the sound is. Automatic: the line, a half dial on thin channels", "width stereo slider dial"),
     C("mixer.panGhost", "Ghost of a moving pan", "flat", {"flat|Flat", "fading|Fading", "colour|Channel colour", "path|Whole path", "off|Off"}, "A faint trace behind the pan while automation or a modulator moves it", "automation lfo trail"),
-    T("mixer.pinMaster", "Keep the Master in view", true, "It lets go by itself in a narrow Mixer", "pin master"),
-    T("mixer.sendsOnOpen", "Show sends when the Mixer opens", false),
+    T("mixer.pinMaster", "Keep Master in view", true, "It lets go by itself in a narrow Mixer", "pin master"),
+    T("mixer.sendsOnOpen", "Show sends when Mixer opens", false),
     T("mixer.clipFlash", "Flash a channel red when it clips", true, "", "over clip peak"),
     H("Each channel shows"),
     T("mixer.notes", "Notes", false, "A line under each channel's name for a note to yourself. Click it in the Mixer to write", "note comment memo"),
     T("mixer.clashMarks", "Clash marks", true, "On every picture: the number of the channel that fights this one for the same part of the sound", "clash mask fight frequency"),
     T("mixer.showFx", "Effect slots", true, "The list of the instrument and effects on each channel"),
-    T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
+    T("mixer.showSends", "Sends", false, "Send amounts to return channels"),
     T("mixer.cables", "Cables", false, "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", "routing patch"),
     T("mixer.showOut", "Output", true, "Where the channel goes: Master or a group"),
     C("mixer.picture", "Picture", "0", {"0|None", "9|Tone", "10|Clash", "11|Punch", "12|Ride", "2|Wave", "6|Spectrum", "4|Spectrogram", "8|EQ curve", "1|Stereoscope"},
       "Over the effects of each channel. Tone, Clash, Punch and Ride tell you something about the sound; the others show it. Right-click a channel's picture to give it its own", "stereoscope spectrum waveform spectrogram tone clash punch ride"),
     C("mixer.stereoPicture", "Stereo picture", "cross", {"dots|Dots", "outline|Outline", "rays|Rays", "cross|Cross", "bar|Bar", "curve|Curve", "time|Over time", "pitch|By pitch"},
       "How the stereoscope draws the sound: small in every pan screen, large as the Stereoscope picture", "stereoscope goniometer vectorscope phase width correlation"),
-    C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in the Mixer", "look cap groove led zones vintage neon"),
+    C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in Mixer", "look cap groove led zones vintage neon"),
     C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14"},
       "Peak: where it clips. Average: how loud it feels. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits", "rms meter level vu ppm k14 loudness"),
-    C("mixer.scaleNumbers", "dB numbers", "faint", {"faint|Faint", "small|Small", "marks|With marks", "three|Only three"}, "The numbers beside each level", "scale"),
-    T("mixer.showPan", "Pan", true, "The pan screen above the fader"),
+    C("mixer.scaleNumbers", "dB numbers", "faint", {"faint|Faint", "small|Small", "marks|With marks", "three|Only three"}, "Numbers beside each level", "scale"),
+    T("mixer.showPan", "Pan", true, "Pan screen above fader"),
     T("mixer.showValue", "Volume number", true, "The fader setting in dB under the fader"),
     T("mixer.groupBand", "Group colour band", false, "A second colour band on channels that belong to a group"),
     T("mixer.effectSigns", "Live effect signs", true, "A small bar on an effect in a channel while it works: orange turns the sound down, blue shapes or adds, yellow is drive, red is a clipper. The Master's level turns red at the top while its clipper cuts",
       "compressor gate sidechain clipper drive delay reverb dynamic eq activity working"),
-    C("mixer.tileLook", "Effect tiles", "tiles", {"tiles|Tiles", "well|Well", "edge|Edge", "picture|Picture", "line|Line"}, "How the effects look in every channel", "slots inserts style"),
+    C("mixer.tileLook", "Effect tiles", "tiles", {"tiles|Tiles", "well|Well", "edge|Edge", "picture|Picture", "line|Line"}, "How effects look in every channel", "slots inserts style"),
     T("mixer.showReduction", "Gain reduction", true, "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", "compressor limiter ducker sidechain meter"),
     T("mixer.showPeak", "Highest peak", true, "A small number over each level. Click it to reset, Shift and click to reset all", "clip over dB"),
     T("mixer.showButtons", "Mute and solo", true, "The buttons at the bottom of each channel"),
     T("mixer.impact", "Performance impact", false, "At the foot of each channel: how much of the processor it needs, which device in it needs the most, and a bar to compare the channels. Click it for the whole list. Also: the arrow beside CPU in the transport bar",
       "cpu load processor heavy performance meter usage freeze"),
-    T("mixer.showScale", "dB scale", true, "The numbers beside the fader"),
+    T("mixer.showScale", "dB scale", true, "Numbers beside fader"),
     H("Master shows"),
     T("mixer.masterLoudness", "Loudness and peak", true, "Short-term loudness in LUFS and the highest true peak", "lufs true peak"),
     T("mixer.masterTruePeak", "True peak", false, "The highest true peak, which is what streaming services check. Click it to reset", "dbtp"),
@@ -189,7 +189,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     H("Zoom and scroll"),
     C("arrange.zoomStyle", "Zoom style", "picture", {"picture|Like a picture", "wide|Wider only"}, "Like a picture: clips and tracks grow together. Wider only: the tracks keep their height", "map height tall proportion normal ableton time"),
     T("arrange.overview", "Zooming all the way out opens the song overview", true, "The whole song with its automation and loudness. Off: only Shift+O opens it", "overview far end whole song"),
-    C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll", "wheel modifier"),
+    C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold key and scroll", "wheel modifier"),
     C("arrange.zoomOtherKey", "Zoom the other way", kOtherKey, kOtherKeys, kOtherSay, "wheel modifier style thinner picture"),
     C("arrange.heightKey", "Only taller", "alt", kModKeys, "Hold the key and scroll or pinch: tracks and automation lanes taller or shorter, not wider", "wheel modifier track height"),
     C("arrange.sideKey", "Sideways", "shift", kModKeys, "Hold the key and scroll left and right", "wheel modifier"),
@@ -200,7 +200,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   // ---- Export (the page's exOpt / ftExp defaults)
   if (R* r = row(t, "export.rate"))
-    r->options = {"project|Same as the engine", "44100|44.1 kHz", "48000|48 kHz", "88200|88.2 kHz", "96000|96 kHz", "176400|176.4 kHz", "192000|192 kHz"};
+    r->options = {"project|Same as engine", "44100|44.1 kHz", "48000|48 kHz", "88200|88.2 kHz", "96000|96 kHz", "176400|176.4 kHz", "192000|192 kHz"};
   if (R* r = row(t, "export.bitDepth")) r->options = {"16|16-bit (CD)", "24|24-bit (studio)", "32|32-bit float (no rounding at all)"};
   if (R* r = row(t, "export.dither")) {
     r->kind = R::Choice; r->label = "Dither"; r->def = std::string("tpdf");
@@ -214,7 +214,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   // ---- Help: the new windows have rows too (so Settings search finds them)
   // each where it is looked for (Ilja, 24 Dec 2026; they were the last rows of the Developer tab): the update notes with the updates, the CPU box with the other things that measure
   {
-    R b; b.kind = R::Action; b.id = "help.whatsNew"; b.label = "What is new"; b.hint = "The update notes"; b.keywords = "update release notes changes";
+    R b; b.kind = R::Action; b.id = "help.whatsNew"; b.label = "What is new"; b.hint = "Update notes"; b.keywords = "update release notes changes";
     R c; c.kind = R::Action; c.id = "view.cpu"; c.label = "CPU and frame box"; c.hint = "Small live read-out of fps, UI ms and dropped frames"; c.keywords = "cpu load performance";
     after(t, "help.checkUpdates", b);
     after(t, "help.benchmark", c);
@@ -237,13 +237,13 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings
   {
     after(t, "arrange.snap", T("arrange.snapDots", "Snap automation points", true, "Off: a point goes exactly where you drop it", "automation dots magnetic"));
-    after(t, "arrange.snap", T("arrange.snapRelative", "Keep a clip's offset from the grid", false, "A moved clip goes by whole steps and stays as early or late as it was. Not with Snap on Smart", "relative snap"));
+    after(t, "arrange.snap", T("arrange.snapRelative", "Keep a clip's offset from grid", false, "A moved clip goes by whole steps and stays as early or late as it was. Not with Snap on Smart", "relative snap"));
     after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
     after(t, "layout.vizDock", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
     after(t, "layout.vizDock", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
-    after(t, "layout.vizDock", H("Over the tracks"));
-    after(t, "arrange.pinch", T("arrange.autozoom", "The selected track opens tall", false, "The others stay low", "auto track zoom height"));
-    after(t, "midi.capTempo", C("capture.sound", "Capture keeps the sound of", "mix", {"mix|The mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
+    after(t, "layout.vizDock", H("Over tracks"));
+    after(t, "arrange.pinch", T("arrange.autozoom", "Selected track opens tall", false, "The others stay low", "auto track zoom height"));
+    after(t, "midi.capTempo", C("capture.sound", "Capture keeps sound of", "mix", {"mix|Mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
     R s; s.kind = R::Action; s.id = "midi.sync"; s.label = "MIDI clock and time code…"; s.hint = "Send the tempo to other gear, or follow it"; s.keywords = "sync external mtc midi clock drum machine synchronise";
     R o; o.kind = R::Action; o.id = "osc.panel"; o.label = "OSC remote control…"; o.hint = "From a phone, a tablet or another program on the same network"; o.keywords = "osc touchosc remote network";
     // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)

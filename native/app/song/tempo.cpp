@@ -400,7 +400,7 @@ bool Song::addSig(double beat, int n, int d) {
 }
 
 bool Song::setSkip(double a, double b) {
-  fm::Tx t = tx(b > a ? "Skip part" : "Play the skipped part", false);
+  fm::Tx t = tx(b > a ? "Skip part" : "Play skipped part", false);
   if (b > a) {
     fm::ObjBuilder o;
     o.set(fm::key("a"), N(r6(std::max(0.0, a))));

@@ -514,8 +514,8 @@ class EditSheet : public CastSheet {
     View* row = line(col);
     row->add<ui::Label>(pitch ? "Pitch curve" : "Level curve", 1, ui::Label::Lab)->width(76);
     Curve& c = pitch ? fCast.pitch : fCast.level;
-    button(row, "Smooth", pitch ? "Even out the pitch curve" : "Even out the level curve", [this, pitch, &c] { smooth(c); commit(pitch ? "Smooth a pitch curve" : "Smooth a level curve"); }, c.size() > 2);
-    button(row, pitch ? "Flat" : "Full level", pitch ? "Stay on the key's pitch all along" : "As loud all along as the loudest cycle", [this, pitch, &c] {
+    button(row, "Smooth", pitch ? "Even out pitch curve" : "Even out level curve", [this, pitch, &c] { smooth(c); commit(pitch ? "Smooth a pitch curve" : "Smooth a level curve"); }, c.size() > 2);
+    button(row, pitch ? "Flat" : "Full level", pitch ? "Stay on key's pitch all along" : "As loud all along as the loudest cycle", [this, pitch, &c] {
       c = {{0, 0}, {1, 0}};
       commit(pitch ? "Flat pitch curve" : "Full level");
     });
@@ -573,16 +573,16 @@ class EditSheet : public CastSheet {
     row = line(body);
     fCount = row->add<ui::Label>(count(), 1, ui::Label::Ink);
     fCount->width(94);
-    fCount->tip = "What the tools change";
+    fCount->tip = "What tools change";
     const int n = (int)which().size();
     button(row, "Normalize", "Every cycle as strong as the others", [this] { tool("Normalize cycles", cast::normalise); });
     button(row, "Line up", "Turn the cycles so that all of them start with the fundamental at zero", [this] { tool("Line up cycles", cast::lineUp); });
-    button(row, "Odd only", "Keep only the odd harmonics", [this] { tool("Odd harmonics only", cast::oddOnly); });
-    button(row, "Even only", "Keep only the even harmonics", [this] { tool("Even harmonics only", cast::evenOnly); });
-    button(row, "No fundamental", "Take out the lowest harmonic", [this] { tool("No fundamental", cast::noFundamental); });
-    button(row, "Halve", "Take out every second cycle", [this] { tool("Halve the cycles", cast::halve); }, n > 1);
+    button(row, "Odd only", "Keep only odd harmonics", [this] { tool("Odd harmonics only", cast::oddOnly); });
+    button(row, "Even only", "Keep only even harmonics", [this] { tool("Even harmonics only", cast::evenOnly); });
+    button(row, "No fundamental", "Take out lowest harmonic", [this] { tool("No fundamental", cast::noFundamental); });
+    button(row, "Halve", "Take out every second cycle", [this] { tool("Halve cycles", cast::halve); }, n > 1);
     button(row, "Spread evenly", "The same distance between all of them", [this] { tool("Spread cycles evenly", cast::spreadEvenly); }, n > 2);
-    button(row, "Reverse", "The last one first", [this] { tool("Reverse cycles", cast::reverse); }, n > 1);
+    button(row, "Reverse", "Last one first", [this] { tool("Reverse cycles", cast::reverse); }, n > 1);
     button(row, "Shuffle", "In any order", [this] { tool("Shuffle cycles", [](Cast& c, const std::vector<int>& w) { cast::shuffle(c, w, (unsigned)c.number); }); }, n > 1);
 
     // how it is listened to: counts at the next "Listen again"
@@ -833,7 +833,7 @@ class BlendSheet : public CastSheet {
       l->setColor(i ? kColB : kColA);
       const Cast& c = fSide[i];
       const bool have = !c.cycles.empty();
-      auto* b = button(head, fListening[i] ? "Listening\xE2\x80\xA6" : (have ? c.name : std::string("Choose")) + " \xE2\x96\xBE", i ? "The second sound" : "The first sound", nullptr, !fListening[i]);
+      auto* b = button(head, fListening[i] ? "Listening\xE2\x80\xA6" : (have ? c.name : std::string("Choose")) + " \xE2\x96\xBE", i ? "Second sound" : "First sound", nullptr, !fListening[i]);
       b->shrink(1);
       b->onClick = [this, i, b] { sounds(i, b); };
       auto* p = col->add<CastPicture>(250.f, &fView, i ? "waves of B" : "waves of A", true);
@@ -916,7 +916,7 @@ class BlendSheet : public CastSheet {
     View* foot = body->add<View>();
     foot->row().gap(8).justify(2);
     button(foot, "Cancel", "Go back to what the oscillator played before", [this] { cancel(); });
-    button(foot, "Done", "Keep the blend", [this] { done(); })->setOn(true);
+    button(foot, "Done", "Keep blend", [this] { done(); })->setOn(true);
     redo();
   }
   void wake(double t) override {

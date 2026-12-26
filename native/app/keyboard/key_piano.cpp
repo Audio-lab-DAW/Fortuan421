@@ -178,7 +178,7 @@ class IconText : public Button {
 
 class Grip : public View {  // the dots in the head: they move the window
  public:
-  Grip() { width(14).height(18); tip = "Drag to move the keyboard anywhere"; }
+  Grip() { width(14).height(18); tip = "Drag to move keyboard anywhere"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     for (int i = 0; i < 2; ++i)
       for (int k = 0; k < 3; ++k) c->drawCircle(4 + i * 5.f, bounds().centerY() - 5 + k * 5.f, 1.2f, fillP(withAlpha(x.th.ink, hovered() ? 0.8f : 0.5f)));
@@ -430,7 +430,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
       };
       fMode[0]->onRightClick = rowsMenu;
       fRows = h->add<Button>("▾", rowsMenu);
-      fRows->tip = "How many rows the piano has";
+      fRows->tip = "How many rows piano has";
     }
   }
   fCompact = h->add<IconText>("Compact", &kCompactIcon, [this] { compact = !compact; changed(); });
@@ -711,7 +711,7 @@ void KeyPiano::refresh() {
   const float words = (mode >= 2 ? 380 : 580) + textW(fCompact) + arrows + names + (push > 0 ? push + 34 + textW(fMode[3]) : 0), icons = (mode >= 2 ? 287 : 431) + arrows + names + (push > 0 ? push + 10 : 0);
   fIconsOnly = b.width() + 2 * pad < words;
   for (Button* w : fMode) static_cast<IconText*>(w)->bare(fIconsOnly);
-  fCompact->tip = compact ? "Full size: back to the big keyboard" : "Compact: smaller keys, without the names of the notes";
+  fCompact->tip = compact ? "Full size: back to big keyboard" : "Compact: smaller keys, without the names of the notes";
   static_cast<IconText*>(fCompact)->bare(fIconsOnly);
   const float need = fIconsOnly ? icons : words;
   const float W = std::max(b.width() + 2 * pad, std::min(need, v.width() - 12));
@@ -834,7 +834,7 @@ std::vector<MenuItem> KeyPiano::scaleMenu() {
   m.push_back(tickd("Scale lock", cfg.lock, [this] { cfg.lock = !cfg.lock; changed(); }));
   m.push_back(tickd("In key: every key plays a note of the scale", cfg.inKey, [this] { cfg.inKey = true; cfg.lock = true; changed(); }));
   m.push_back(tickd("Chromatic: keys stay, notes outside are dimmed", !cfg.inKey, [this] { cfg.inKey = false; cfg.lock = true; changed(); }));
-  m.push_back(tickd("Fixed: the lowest key stays on C", cfg.fixed, [this] { cfg.fixed = !cfg.fixed; changed(); }));
+  m.push_back(tickd("Fixed: lowest key stays on C", cfg.fixed, [this] { cfg.fixed = !cfg.fixed; changed(); }));
   m.push_back(sep());
   MenuItem r = item("Root", nullptr), s = item("Scale", nullptr), k = item(mode == 0 ? "Key rows in Piano" : "Key rows in QWERTY", nullptr);
   static const int fifths[] = {0, 7, 2, 9, 4, 11, 5, 10, 3, 8, 1, 6};

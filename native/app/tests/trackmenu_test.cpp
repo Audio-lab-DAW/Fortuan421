@@ -164,14 +164,14 @@ int main(int argc, char** argv) {
       for (auto& m : v) if (k < want.size() && m.label == want[k]) ++k;
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
-    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip here", "Add step sequencer clip here", "Follow the chord lane", "Mute", "Solo",
-                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Customise track controls…", "Archive track", "Delete track…"}, "instrument track");
+    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Mute", "Solo",
+                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
     order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
-                "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Customise track controls…", "Archive track", "Delete track…"}, "audio track");
-    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
-                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Customise track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
-    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
-                "Add instrument track below…", "Routing", "Add another return", "Customise track controls…", "Archive track", "Delete track…"}, "return");
+                "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "audio track");
+    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
+                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
+    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
+                "Add instrument track below…", "Routing", "Add another return", "Track controls…", "Archive track", "Delete track…"}, "return");
     // on the screen: a right-click on a header, and on an empty part of a row
     {
       const SkRect h = A->headers()->winRect();
@@ -204,8 +204,8 @@ int main(int argc, char** argv) {
 
     // clips
     size_t clips = S->tracks[inst].clips.size();
-    run(inst, "Add MIDI clip here", false, 402.5);
-    check(S->tracks[inst].clips.size() == clips + 1 && std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 400 && c.len == 16; }), "Add MIDI clip here: four bars from the bar of the click");
+    run(inst, "Add MIDI clip", false, 402.5);
+    check(S->tracks[inst].clips.size() == clips + 1 && std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 400 && c.len == 16; }), "Add MIDI clip: four bars from the bar of the click");
     run(inst, "Add step sequencer clip here", false, 433);
     check(std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 432; }), "Add step sequencer clip here");
     A->undo(); A->undo(); A->undo();
@@ -254,7 +254,7 @@ int main(int argc, char** argv) {
     // groups, sends, returns
     const std::string g0 = S->tracks[inst].grp, g0name = S->tracks[T(g0)].name;
     run(T(iid), "Take out of " + g0name);
-    check(S->tracks[T(iid)].grp == S->tracks[T(g0)].grp, "Take out of the group");
+    check(S->tracks[T(iid)].grp == S->tracks[T(g0)].grp, "Take out of group");
     run(T(iid), "Move into " + g0name);
     check(S->tracks[T(iid)].grp == g0 && T(iid) == S->trackBlock(T(g0)).back(), "Move into the group: its last track");
     run(T(aid), "Put in a new group");
@@ -352,7 +352,7 @@ int main(int argc, char** argv) {
       check(A->severalTracks(f + 1) == std::vector<int>({f, f + 1, f + 2, f + 3}), "Shift-click selects up to there");
       shot("several");
       auto v = menu(f + 1);
-      check(v[0].label == "4 tracks selected" && find(v, "Only " + S->tracks[f + 1].name + "…") && find(v, "Clear the selection") && !find(v, "Rename…"), "their menu works on all of them");
+      check(v[0].label == "4 tracks selected" && find(v, "Only " + S->tracks[f + 1].name + "…") && find(v, "Clear selection") && !find(v, "Rename…"), "their menu works on all of them");
       st = steps();
       run(f + 1, "Mute 4 tracks");
       check(S->tracks[f].mute && S->tracks[f + 1].mute && S->tracks[f + 2].mute && S->tracks[f + 3].mute && steps() == st + 1, "Mute 4 tracks, one undo step");
@@ -442,7 +442,7 @@ int main(int argc, char** argv) {
       Song Q;
       check(Q.open(f, err) && Q.tracks[fz].frozen && Q.audio.count(Q.tracks[fz].clips[0].buf), "a frozen track is frozen after opening the file again");
       auto v = menu(fz);
-      check(find(v, "Unfreeze track") && find(v, "Bounce to new audio track")->disabled && find(v, "Add MIDI clip here")->disabled, "its menu: Unfreeze, no notes, no bounce");
+      check(find(v, "Unfreeze track") && find(v, "Bounce to audio track")->disabled && find(v, "Add MIDI clip")->disabled, "its menu: Unfreeze, no notes, no bounce");
     }
     run(fz, "Unfreeze track");
     check(fm::json::toText(S->trackValue(fz)) == wasText, "Unfreeze: exactly the track it was");
@@ -465,7 +465,7 @@ int main(int argc, char** argv) {
 #ifdef FN_WITH_ENGINE
       const files::Pcm all = render(fz, Song::Render::Post);
 #endif
-      check(cmds::freezeUpTo(*app, fz, "up1") && wait([&] { return S->tracks[fz].frozen; }, 60) && S->tracks[fz].fx.size() == 1 && S->tracks[fz].fx[0].type == "util", "Freeze up to here: the effect after it stays live");
+      check(cmds::freezeUpTo(*app, fz, "up1") && wait([&] { return S->tracks[fz].frozen; }, 60) && S->tracks[fz].fx.size() == 1 && S->tracks[fz].fx[0].type == "util", "Freeze to here: the effect after it stays live");
 #ifdef FN_WITH_ENGINE
       { const double d = diffDb(all, render(fz, Song::Render::Post)); check(d < -25, "and the track sounds the same (" + std::to_string(d) + " dB)"); }
 #endif
@@ -484,7 +484,7 @@ int main(int argc, char** argv) {
       settle();
     }
     n = S->tracks.size();
-    run(fz, "Bounce to new audio track");
+    run(fz, "Bounce to audio track");
     check(wait([&] { return S->tracks.size() == n + 1; }, 60), "Bounce makes a track");
     settle();
     check(S->tracks[fz].mute && S->tracks[fz + 1].kind == "audio" && S->tracks[fz + 1].name == "Lead one (bounced)" && S->tracks[fz + 1].vol == S->tracks[fz].vol && S->tracks[fz + 1].grp == S->tracks[fz].grp, "under the original, which is muted, at the same level, in the same group");

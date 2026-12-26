@@ -161,7 +161,7 @@ void AppCore::openNewSong() {
   };
   b->add<Label>("Start from", 1, Label::Mut);
   View* g = grid();
-  card(g, {"", "Empty", "Just the tracks you ask for below.", 0})->on = true;
+  card(g, {"", "Empty", "Just tracks you ask for below.", 0})->on = true;
   for (auto& t : frame::builtinTemplates()) card(g, t);
 
   View* r = b->add<View>();
@@ -245,7 +245,7 @@ bool AppCore::newSongFrom(const tpl::NewSong& n) {
 std::string AppCore::takeCover(const std::string& path) {
   std::string bytes, err;
   song::Song* s = fArr->song();
-  if (!s || !frame::readFile(path, &bytes)) { fUi.notify("The picture could not be read", 2); return ""; }
+  if (!s || !frame::readFile(path, &bytes)) { fUi.notify("Picture could not be read", 2); return ""; }
   if (!files::prepCover(bytes, err)) { fUi.notify(err, 2); return ""; }
   return s->keepCover(std::move(bytes));
 }

@@ -703,8 +703,8 @@ void StagePane::drawRadar(SkCanvas* c, const Ctx& x) const {
 }
 
 std::string StagePane::hintText() const {
-  if (fDraw) return "Draw the path on the floor now.";
-  if (fRecord) return "Recording: drag the sound through the room.";
+  if (fDraw) return "Draw path on floor now.";
+  if (fRecord) return "Recording: drag sound through room.";
   if (!fSpace) return "Space is off. Drag a sound: sideways is its pan, nearer is louder.";
   if (fP->opts.stCam == RoomCam::Inside) return "You stand in the room. Drag to look around, drag a sound to move it.";
   if (fP->opts.stCam == RoomCam::Top) return "Drag a sound to move it.";
@@ -1293,9 +1293,9 @@ std::string StagePane::hintAt(SkPoint p) const {
   const Hit h = hit(p);
   switch (h.what) {
     case Ball: return fBalls[(size_t)h.i].in ? "Sound \xC2\xB7 Drag: move it \xC2\xB7 Alt-drag: higher or lower \xC2\xB7 Right-click: menu" : "Sound \xC2\xB7 Drag: pan and volume \xC2\xB7 Right-click: menu";
-    case Ground: return fDraw ? "Draw the path of the picked sound" : "Room \xC2\xB7 Drag: turn it \xC2\xB7 Wheel: larger or smaller \xC2\xB7 Double-click: as it was";
+    case Ground: return fDraw ? "Draw path of picked sound" : "Room \xC2\xB7 Drag: turn it \xC2\xB7 Wheel: larger or smaller \xC2\xB7 Double-click: as it was";
     case TestBall: return "Test sound \xC2\xB7 Drag: hear it from there";
-    case Lane: return "Click: this lane in the arrangement";
+    case Lane: return "Click: this lane in arrangement";
     default: return {};
   }
 }

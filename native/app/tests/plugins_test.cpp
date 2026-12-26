@@ -616,7 +616,7 @@ int main(int argc, char** argv) {
       check(dev::plugPic(dev::plugType("/V/Zeta Synth.vst3", "U1")) != nullptr, "pictures: and the Browser has it");
       frame::openSettings(r.win(), r.app->frame().prefs, nullptr, "plugins");
       r.settle();
-      View* go = r.findAny("Take the missing pictures");
+      View* go = r.findAny("Take missing pictures");
       check(go != nullptr, "pictures: the button in Settings");
       r.shot("plugins-pictures");
       gHang = true;

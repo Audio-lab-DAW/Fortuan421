@@ -605,7 +605,7 @@ bool SongOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fS->timeline()->stopGlide();
     if (e.button == 1 && window()) {
-      openMenu(*window(), {{"Leave the overview", [this] { leave(); }, "Esc"}, {"Zoom in here", [this, p] { leaveAt(p); }}}, inWin(p));
+      openMenu(*window(), {{"Leave overview", [this] { leave(); }, "Esc"}, {"Zoom in here", [this, p] { leaveAt(p); }}}, inWin(p));
       return true;
     }
     if (e.button != 0) return true;
@@ -1006,7 +1006,7 @@ bool ArrangeScreen::canOverview() const {
 
 void ArrangeScreen::toggleSongOverview() {
   if (fSong && !hidden() && fMode == Mode::Clips && !fSongOv->isOpen()) setMode(Mode::Arrangement);
-  if (!fSongOv->toggle() && fSong) hNotify(fSong->liveOn ? "The song overview shows the arrangement. Leave the Live page first" : "Close the editor in the clip first", 0);
+  if (!fSongOv->toggle() && fSong) hNotify(fSong->liveOn ? "The song overview shows the arrangement. Leave the Live page first" : "Close editor in clip first", 0);
 }
 
 void ArrangeScreen::overviewOpened() { endNameEdit(); wake(); }

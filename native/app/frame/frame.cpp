@@ -360,7 +360,7 @@ void AppFrame::registerCommands() {
         if (openProject) openProject(p[0]);
       });
     }, Key::O, kPrimary);
-  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
+  C("mixer.customise", "Customise Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
   C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
@@ -416,11 +416,11 @@ void AppFrame::registerCommands() {
       }
       openMenu(fWin, std::move(items), {fWin.size().width() / 2 - 100, 80});
     }, Key::Unknown, 0, "colour skin look");
-  C("theme.copyCode", "Copy the theme code", "View", [this] {
+  C("theme.copyCode", "Copy theme code", "View", [this] {
       fHost.setClipboardText(printThemeCode(themeCodeOf(prefs.text("look.theme"))));
       notices.post("Theme code copied", 1, Notices::Loud);
     }, Key::Unknown, 0, "share colour look");
-  C("theme.pasteCode", "Use the theme code on the clipboard", "View", [this] {
+  C("theme.pasteCode", "Use theme code on clipboard", "View", [this] {
       ThemeCode c;
       if (parseThemeCode(fHost.clipboardText(), c)) useThemeCode(c, "Theme " + printThemeCode(c));
       else notices.post("There is no theme code on the clipboard", 2, Notices::Loud);
@@ -454,7 +454,7 @@ void AppFrame::registerCommands() {
       if (!updater.hasIO()) { notices.post("Older versions are not available in this build", 0, Notices::Quiet); return; }
       openUpdates(fWin, updater, true);
     }, Key::Unknown, 0, "downgrade go back previous version old");
-  C("help.benchmark", "Run the benchmark…", "Help", [this] {
+  C("help.benchmark", "Run benchmark…", "Help", [this] {
       if (!benchmarkSteps) { notices.post("No benchmark steps in this build yet", 2, Notices::Loud); return; }
       fBench.run(benchmarkSteps(), [this] {
         auto rep = makeReport(reportHeader(), perf);
@@ -476,7 +476,7 @@ void AppFrame::registerCommands() {
       openDialog(fWin, "Restart in safe mode?", "Fortuan starts as it came: the default look and no plug-ins. Nothing is deleted, and the next normal start brings everything back.",
                  {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
-  C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
+  C("help.showFolder", "Show settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
   C("help.report", "Report a problem or a wrong answer", "Help", [this] {
       fHost.setClipboardText("https://github.com/Fortuan-Audio/Fortuan/issues");
       notices.post("Address copied: github.com/Fortuan-Audio/Fortuan/issues. Open it in your browser and tell us there.", 0, Notices::Loud);

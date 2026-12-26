@@ -378,7 +378,7 @@ int main(int argc, char** argv) {
   app->arrangement()->play(0);
   check(until([&] { return app->arrangement()->playing(); }), "the song plays");
   click(box()->go());
-  const bool waits = until([&] { return has(T.live().line, "Waits until the song stops"); });
+  const bool waits = until([&] { return has(T.live().line, "Waits until song stops"); });
   check(waits, "Train while the song plays: " + T.live().line);
   settle(0.4);
   auto steps = [&] { int n = 0; std::ifstream(out + "/state/cortex-train/steps.txt") >> n; return n; };

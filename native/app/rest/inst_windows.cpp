@@ -261,7 +261,7 @@ class ZonesSheet : public TrackSheet {
     if (const auto* ch = d ? d->choice("buf") : nullptr) for (auto& [v, l] : ch->opts) if (v == id) z.name = l;
     if (id[0] != '@' && fApp.devicesDock()->samples) for (auto& [v, l] : fApp.devicesDock()->samples()) if (v == id) z.name = cutText(l, 28);
     fMsg.clear();
-    edit("Add the current sample", [&](std::vector<Zone>& zs) { zs.push_back(z); fSel = (int)zs.size() - 1; spread(zs); return true; });
+    edit("Add current sample", [&](std::vector<Zone>& zs) { zs.push_back(z); fSel = (int)zs.size() - 1; spread(zs); return true; });
   }
   void fill() override {
     const float at = fScroll ? fScroll->offset() : 0;
@@ -277,7 +277,7 @@ class ZonesSheet : public TrackSheet {
     if (!fMsg.empty()) body->add<ui::Label>(fMsg, 1, ui::Label::Mut)->lines(2);
     if (zs.empty())
       body->add<ui::Label>("No zones yet. Add samples: each plays on its own keys and velocities, and the same range twice takes turns (round robin). "
-                           "Note names follow the piano roll (" + pr::noteName(60) + " is the note 60); in file names C" + std::to_string(kSampleMiddleC) + " is, as most sample packs write it.", 1, ui::Label::Mut)->lines(3);
+                           "Note names follow piano roll (" + pr::noteName(60) + " is the note 60); in file names C" + std::to_string(kSampleMiddleC) + " is, as most sample packs write it.", 1, ui::Label::Mut)->lines(3);
     else rows(zs, at);
     View* foot = body->add<View>();
     foot->row().alignItems(1).gap(8);
@@ -288,11 +288,11 @@ class ZonesSheet : public TrackSheet {
         if (s && s->fTrack == id) s->addFiles(std::move(p));
       });
     });
-    btn("Add current sample", "Add the sample this Sampler plays now", [this] { addCurrent(); });
+    btn("Add current sample", "Add sample this Sampler plays now", [this] { addCurrent(); });
     btn("Spread keys", "Cut the key ranges halfway between the roots", [this] { edit("Spread keys", [](std::vector<Zone>& z) { spread(z); return !z.empty(); }); });
     btn("Clear", "Remove all zones (the Sampler plays its one sample again)", [this] {
       fMsg.clear();
-      edit("Clear the zones", [](std::vector<Zone>& z) { const bool any = !z.empty(); z.clear(); return any; });
+      edit("Clear zones", [](std::vector<Zone>& z) { const bool any = !z.empty(); z.clear(); return any; });
     });
     foot->add<View>()->grow();
     const bool rnd = fSeen.get("zrr").str() == "rand";
@@ -579,7 +579,7 @@ class TablesSheet : public TrackSheet {
     btn("Copy current table", "Make an editable copy of the table this device plays now", [this] { add(wave::copyOf(inst(), wtu()), "Copy a wavetable"); });
     btn(ven ? "Use on A" : "Use on this device", ven ? "Use this table on oscillator A" : "Play this table on this device", [this] { use(0); }, have);
     if (ven) btn("Use on B", "Use this table on oscillator B", [this] { use(1); }, have);
-    btn("Delete", "Delete this table from the project", [this] {
+    btn("Delete", "Delete this table from project", [this] {
       const long long gone = fTable.number;
       const int i = fIndex;
       store(with(i, Value()), "Delete a wavetable", [gone](const Value& I) { return wave::repoint(I, gone, 0); });
@@ -591,7 +591,7 @@ class TablesSheet : public TrackSheet {
       return;
     }
     line();
-    auto* name = row->add<Entry>(fTable.name, "Name of the table", 150);
+    auto* name = row->add<Entry>(fTable.name, "Name of table", 150);
     name->onDone = [this](const std::string& s) {
       const std::string t = cutText(trimmed(s), 28);
       fTable.name = t.empty() ? "My table" : t;
@@ -622,17 +622,17 @@ class TablesSheet : public TrackSheet {
     btn("Remove frame", "Remove this frame", [this] {
       edit("Remove a frame", [this](auto& F) { if (F.size() < 2) return false; F.erase(F.begin() + fFrame); fFrame = std::min(fFrame, (int)F.size() - 1); return true; });
     }, n > 1);
-    btn("Smooth", "Soften the top harmonics of this frame", [this] { edit("Smooth a frame", [this](auto& F) { wave::smooth(F[fFrame]); return true; }); });
+    btn("Smooth", "Soften top harmonics of this frame", [this] { edit("Smooth a frame", [this](auto& F) { wave::smooth(F[fFrame]); return true; }); });
     btn("Normalize", "Scale this frame to the same strength as the others", [this] { edit("Normalize a frame", [this](auto& F) { wave::normalize(F[fFrame]); return true; }); });
-    btn("Flip", "Turn the wave upside down", [this] { edit("Flip a frame", [this](auto& F) { wave::flip(F[fFrame]); return true; }); });
-    btn("Reverse frames", "Play the frames in the opposite order", [this] {
-      edit("Reverse the frames", [this](auto& F) { std::reverse(F.begin(), F.end()); fFrame = (int)F.size() - 1 - fFrame; return true; });
+    btn("Flip", "Turn wave upside down", [this] { edit("Flip a frame", [this](auto& F) { wave::flip(F[fFrame]); return true; }); });
+    btn("Reverse frames", "Play frames in opposite order", [this] {
+      edit("Reverse frames", [this](auto& F) { std::reverse(F.begin(), F.end()); fFrame = (int)F.size() - 1 - fFrame; return true; });
     });
     fWave = body->add<Draw>(this, 0);
     fBars = body->add<Draw>(this, 1);
     const Value I = inst();
     const bool plays = wave::playing(I) == fTable.number || (ven && wave::playing(I, 1) == fTable.number);
-    body->add<ui::Label>(plays ? "This table is playing on the device." : "Play it on the device with the button above.", 1, ui::Label::Mut);
+    body->add<ui::Label>(plays ? "This table is playing on device." : "Play it on the device with the button above.", 1, ui::Label::Mut);
   }
 
   wave::Table fTable;

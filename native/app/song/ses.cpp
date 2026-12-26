@@ -483,7 +483,7 @@ std::string Song::dockClip(const std::string& clipId, const std::string& toTrack
   if (!findClip(clipId, ti, ci)) return "";
   const std::string to = toTrack.empty() ? tracks[ti].id : toTrack;
   if (!fits(trackIndex(to), tracks[ti].clips[ci])) return "";
-  fm::Tx t = tx(move ? "Move clip to the loop dock" : "Park clip in the loop dock", false);
+  fm::Tx t = tx(move ? "Move clip to loop dock" : "Park clip in loop dock", false);
   Value root = t.root(), c = root.get("tracks").at(ti).get("clips").at(ci);
   std::string scene;
   t.set(sesP(), dockIn(sesOf(root), to, c, scene));
@@ -503,7 +503,7 @@ bool Song::dockMove(const std::string& track, const std::string& scene, const st
 
 bool Song::emptyDock() {
   if (!ses.anyDock()) return false;
-  fm::Tx t = tx("Empty the loop dock", false);
+  fm::Tx t = tx("Empty loop dock", false);
   Value s = sesOf(t.root());
   std::vector<Value> keep;
   for (const Value& v : items(s.get("sc"))) {
@@ -519,7 +519,7 @@ bool Song::loopToSong(const std::string& track, const std::string& scene, const 
   const int ti = trackIndex(toTrack);
   if (!k || !fits(ti, *k)) return false;
   Value c = slotValue(track, scene);
-  fm::Tx t = tx("Copy loop into the song", false);
+  fm::Tx t = tx("Copy loop into song", false);
   std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
   cl.push_back(songClip(c, at));
   t.set(clipsP(ti), fm::makeArr(std::move(cl)));
@@ -581,7 +581,7 @@ std::vector<std::string> Song::stashClips(const std::vector<std::string>& clipId
   auto startOf = [this](const std::string& id) { int t, c; return findClip(id, t, c) ? tracks[(size_t)t].clips[(size_t)c].start : 0.0; };
   std::stable_sort(todo.begin(), todo.end(), [&](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : startOf(a.second[0]) < startOf(b.second[0]); });
   const std::string many = std::to_string(todo.size()) + " clips";
-  const std::string label = todo.size() == 1 ? (copy ? "Copy clip to the Stash" : "Stash clip") : copy ? "Copy " + many + " to the Stash" : "Stash " + many;
+  const std::string label = todo.size() == 1 ? (copy ? "Copy clip to Stash" : "Stash clip") : copy ? "Copy " + many + " to the Stash" : "Stash " + many;
   fm::Tx t = tx(label.c_str(), false);
   std::vector<Value> L = items(t.root().get("shelf"));
   for (const auto& [ti, ids] : todo) {
@@ -608,7 +608,7 @@ std::vector<std::string> Song::stashClips(const std::vector<std::string>& clipId
 
 bool Song::removeStashed(const std::string& id) {
   if (shelf.empty()) return false;
-  fm::Tx t = tx(id.empty() ? "Empty the Stash" : "Delete from the Stash", false);
+  fm::Tx t = tx(id.empty() ? "Empty Stash" : "Delete from Stash", false);
   std::vector<Value> L;
   if (!id.empty()) {
     L = items(t.root().get("shelf"));
@@ -635,7 +635,7 @@ std::string Song::unstash(const std::string& id, const std::string& track, doubl
   const std::vector<Value> L = items(value().get("shelf"));
   const int i = stashedIdx(L, id);
   if (i < 0 || ti < 0 || !fits(ti, clipFrom(L[(size_t)i].get("c")))) return "";
-  const char* label = keep ? "Copy stashed clip into the song" : "Take clip out of the Stash";
+  const char* label = keep ? "Copy stashed clip into song" : "Take clip out of Stash";
   const size_t steps = history().undoSteps().size();
   at = std::max(0.0, at);
   const Value k = songClip(L[(size_t)i].get("c"), at), rep = L[(size_t)i].get("rep");
@@ -683,7 +683,7 @@ bool Song::stashHome(const std::string& id, std::string* track, double* at) cons
 }
 
 bool Song::placeScene(const std::string& scene, double at) {
-  fm::Tx t = tx("Place scene in the song", false);
+  fm::Tx t = tx("Place scene in song", false);
   bool any = false;
   for (size_t ti = 0; ti < tracks.size(); ++ti) {
     Value c = slotValue(tracks[ti].id, scene);
@@ -698,7 +698,7 @@ bool Song::placeSlot(const std::string& track, const std::string& scene, double 
   const int ti = trackIndex(track);
   Value c = slotValue(track, scene);
   if (ti < 0 || !c.isObj()) return false;
-  fm::Tx t = tx("Place clip in the song", false);
+  fm::Tx t = tx("Place clip in song", false);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(laid(songClips(track), c, std::max(0.0, at), tempo)));
   return t.commit();
 }
@@ -723,7 +723,7 @@ bool Song::layLoop(const std::string& track, const std::string& scene, double a,
 std::string Song::duplicateSlotNext(const std::string& track, const std::string& scene) {
   Value c = slotValue(track, scene);
   if (!c.isObj()) return "";
-  fm::Tx t = tx("Duplicate into the next scene", false);
+  fm::Tx t = tx("Duplicate into next scene", false);
   Value s = sesOf(t.root());
   std::vector<Value> sc = items(s.get("sc"));
   const int from = sceneIdx(sc, scene);

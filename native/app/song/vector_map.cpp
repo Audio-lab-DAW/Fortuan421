@@ -25,15 +25,15 @@ const std::vector<VmKey>& vmKeys() {
       {"spd", "Speed", 0, 400, 100, '%', "How fast the particles move. At 0 % they stand still and the outputs stop moving."},
       {"sc", "Scale", 0, 200, 100, '%', "Makes the positions of the particles bigger or smaller as seen from the middle. A bigger scale makes the outputs swing further."},
       {"mass", "Mass", .2, 5, 1, 'x', "How heavy the particles are. Heavy ones pull harder and turn more slowly."},
-      {"rm", "Rnd > Mass", 0, 100, 30, '%', "How different the particles' masses are."},
+      {"rm", "Rnd > Mass", 0, 100, 30, '%', "How different particles' masses are."},
       {"grav", "Gravity", -100, 100, 30, '%', "The particles pull each other. Below zero they push each other away."},
       {"mag", "Magnet", 0, 100, 0, '%', "Every second particle is the other pole: unlike poles pull, like poles push."},
-      {"cen", "Center", 0, 100, 40, '%', "How strongly the middle pulls the particles."},
-      {"flow", "Flow", 0, 100, 50, '%', "How strongly the stream carries the particles."},
-      {"det", "Detail", 0, 100, 30, '%', "How many small whirls the stream has."},
-      {"dri", "Drift", 0, 100, 30, '%', "How fast the stream itself changes."},
+      {"cen", "Center", 0, 100, 40, '%', "How strongly middle pulls particles."},
+      {"flow", "Flow", 0, 100, 50, '%', "How strongly stream carries particles."},
+      {"det", "Detail", 0, 100, 30, '%', "How many small whirls stream has."},
+      {"dri", "Drift", 0, 100, 30, '%', "How fast stream itself changes."},
       {"drag", "Drag", 0, 100, 0, '%', "How quickly the particles lose their speed. With Forces and Drag above 0 % the movement dies down after a while, so keep it at 0 % for a movement that lasts the whole song."},
-      {"kick", "Start speed", 0, 100, 50, '%', "How fast the particles start."},
+      {"kick", "Start speed", 0, 100, 50, '%', "How fast particles start."},
       {"seed", "Seed", 1, 99, 1, 'n', "Where the particles start: every number is another movement."}};
   return K;
 }

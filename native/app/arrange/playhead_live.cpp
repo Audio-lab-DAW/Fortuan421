@@ -132,10 +132,10 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
   }
   { MenuItem m; m.label = "New marker here"; m.run = [this] { addMarkerAt(fBeat); }; items.push_back(std::move(m)); }
   items.push_back({"-"});
-  { MenuItem m; m.label = "Go to the song's start"; m.run = [this] { home(); }; items.push_back(std::move(m)); }
-  { MenuItem m; m.label = "Show the playhead"; m.tip = "Moves the view to where the playhead is"; m.run = [this] { jumpToPlayhead(); }; items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "Go to song's start"; m.run = [this] { home(); }; items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "Show playhead"; m.tip = "Moves the view to where the playhead is"; m.run = [this] { jumpToPlayhead(); }; items.push_back(std::move(m)); }
   items.push_back({"-"});
-  { MenuItem m; m.label = "The view follows"; m.kids = followItems(); items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "View follows"; m.kids = followItems(); items.push_back(std::move(m)); }
   if (onPlayheadSet) {
     MenuItem mk;
     mk.label = "Marker";
@@ -151,8 +151,8 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
     items.push_back(std::move(mk));
     if (phLook.head == "flag") {
       MenuItem fl;
-      fl.label = "The flag says";
-      static const std::pair<const char*, const char*> kInfo[] = {{"bar", "Bar and beat"}, {"time", "Time"}, {"both", "Bar and time"}, {"part", "Part of the song"}, {"tempo", "Tempo"}, {"left", "Bars to go"}};
+      fl.label = "Flag says";
+      static const std::pair<const char*, const char*> kInfo[] = {{"bar", "Bar and beat"}, {"time", "Time"}, {"both", "Bar and time"}, {"part", "Part of song"}, {"tempo", "Tempo"}, {"left", "Bars to go"}};
       for (auto& [id, name] : kInfo) {
         MenuItem k;
         k.label = name;

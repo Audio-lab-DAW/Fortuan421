@@ -203,7 +203,7 @@ void ArrangeScreen::stepShelf(double t) {
 
 void ArrangeScreen::mapMenu(SkPoint at) {
   if (!window()) return;
-  std::vector<MenuItem> m = viz.menu();  // the Map, the Visualizer, Spectrum over everything
+  std::vector<MenuItem> m = viz.menu();  // the Map, the Visualizer, Spectrum overlay
   addControlItems(m, "transport.map");
   openMenu(*window(), std::move(m), at);
 }

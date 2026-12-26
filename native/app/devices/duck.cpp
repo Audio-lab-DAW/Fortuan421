@@ -164,7 +164,7 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
   outset = 10;
   width(372).padding(10).gap(8);
   ui::addFloatPill(this, "Sidechain", [this] { if (onClose) onClose(); }, [this] {
-    return std::vector<ui::MenuItem>{{"Swap: the other way round", [this] { if (onSwap) onSwap(); }}, {"Show the track", [this] { if (onShow) onShow(); }}};
+    return std::vector<ui::MenuItem>{{"Swap: the other way round", [this] { if (onSwap) onSwap(); }}, {"Show track", [this] { if (onShow) onShow(); }}};
   });
   // who ducks for whom
   View* head = add<View>();
@@ -219,7 +219,7 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
     const SkRect r = fPreset->winRect();
     openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
   });
-  fPreset->tip = "Ready-made settings for the ducking";
+  fPreset->tip = "Ready-made settings for ducking";
   addDials(this, {"amt", "cv", "th", "gain"});
   section("Timing", "after each hit");
   addDials(this, {"at", "hd", "rl", "la"});
@@ -230,7 +230,7 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
   View* parts = add<View>();
   parts->row().gap(4);
   struct Part { const char *k, *name, *tip; };
-  for (const Part& p : {Part{"all", "All", "Listen to all of the trigger"}, Part{"low", "Lows", "Only its low end (kick, bass). Best for a kick"},
+  for (const Part& p : {Part{"all", "All", "Listen to all of trigger"}, Part{"low", "Lows", "Only its low end (kick, bass). Best for a kick"},
                         Part{"band", "Band", "Only one band around the Focus frequency, for a voice or a snare"}, Part{"high", "Highs", "Only its top (hats, snare)"},
                         Part{"spec", "Spectral", "32 bands: this track goes down only in the frequencies where the trigger plays, so a kick takes the bass out under itself and leaves the rest alone. Adds about 20 ms, which the other tracks wait for"}}) {
     const DeviceDef& D = fD;
@@ -325,7 +325,7 @@ void DuckWindow::sync() {
   fSrc->label()->setColor(src.empty() ? flatPage(0xffcfd3db) : fGraph.src.color);
   fOwn->setText(own);
   fOwn->setColor(fGraph.own.color);
-  fSays->setText(src.empty() ? "Choose the track that makes " + own + " duck" : fS.on ? own + " ducks every time " + src + " plays" : "Paused: " + own + " plays at full level");
+  fSays->setText(src.empty() ? "Choose track that makes " + own + " duck" : fS.on ? own + " ducks every time " + src + " plays" : "Paused: " + own + " plays at full level");
   fListen->setText(src.empty() ? "" : "what part of " + src + " makes it duck");
   for (auto& [k, b] : fParts) b->setOn(k == fo);
   fHear->setOn(isOn(fS, "ls"));

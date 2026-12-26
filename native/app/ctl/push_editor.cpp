@@ -38,12 +38,12 @@ const std::vector<LightName>& lightNames(PushControl::Led led) {
   static const std::vector<LightName> one = {{0, "Dark"}, {1, "Dim"}, {4, "Bright"}};
   static const std::vector<LightName> two = {{0, "Dark"}, {4, "Red"}, {10, "Amber"}, {16, "Yellow"}, {22, "Green"},
                                              {1, "Red, dim"}, {7, "Amber, dim"}, {13, "Yellow, dim"}, {19, "Green, dim"}};
-  static const std::vector<LightName> colour = {{0, "Dark"}, {-1, "The track's colour"}, {3, "White"}, {5, "Red"}, {9, "Orange"}, {13, "Yellow"},
+  static const std::vector<LightName> colour = {{0, "Dark"}, {-1, "Track's colour"}, {3, "White"}, {5, "Red"}, {9, "Orange"}, {13, "Yellow"},
                                                 {17, "Lime"}, {21, "Green"}, {33, "Turquoise"}, {37, "Sky blue"}, {45, "Blue"}, {49, "Violet"},
                                                 {53, "Magenta"}, {57, "Pink"}};
   return led == PushControl::Single ? one : led == PushControl::Two ? two : colour;
 }
-const char* const kMotions[] = {"Steady", "Wave", "Soft wave", "Pulse", "Blink", "Rainbow", "Short dip", "Heartbeat", "Fast blink", "On the beat"};
+const char* const kMotions[] = {"Steady", "Wave", "Soft wave", "Pulse", "Blink", "Rainbow", "Short dip", "Heartbeat", "Fast blink", "On beat"};
 struct SpeedName { int i; const char* name; };
 const SpeedName kSpeeds[] = {{0, "Very slow"}, {1, "Slow"}, {2, "Calm"}, {5, "Medium"}, {3, "Quick"}, {4, "Very quick"}};  // slowest first
 
@@ -314,7 +314,7 @@ void PushEditor::side(View* v) {
   if (c->kind != PushControl::Button || c->id == "shift") {
     v->add<Label>(c->kind == PushControl::Pad    ? "The pads play notes, drums, clips or chords. Hold Note on the Push for the Chord Match pads and their colours."
                   : c->kind == PushControl::Knob ? "The knobs follow what the Push shows on its screen: a device, the volumes or the pans."
-                  : c->kind == PushControl::Strip ? "The touch strip bends the note."
+                  : c->kind == PushControl::Strip ? "Touch strip bends note."
                   : c->kind == PushControl::Screen ? "The screen shows what the knobs and buttons do now."
                                                    : "Shift always is Shift: held, it gives the other buttons their second action.",
                   1, Label::Mut)->lines(5);
@@ -449,7 +449,7 @@ void PushEditor::saveFile() {
   fC.window().host().saveFileDialog("Push 1 buttons.json", [&c = fC](std::string path) {
     if (path.empty()) return;
     const bool ok = frame::writeFileAtomic(path, c.hub().pushMap().text());
-    c.window().notify(ok ? "Push settings saved" : "The file could not be written", ok ? 1 : 3);
+    c.window().notify(ok ? "Push settings saved" : "File could not be written", ok ? 1 : 3);
   });
 }
 

@@ -327,7 +327,7 @@ int main(int argc, char** argv) {
     settle(.1);
     check(find("4/8") || find("5/8"), "the Frame slider goes to another frame");
   }
-  type("Name of the table", 0, "Mine");
+  type("Name of table", 0, "Mine");
   check(wtu().at(0).get("name").str() == "Mine" && find("Mine \xE2\x96\xBE"), "a new name");
   {  // a file of three single cycles of 1024 samples: one frame each
     std::vector<float> x;

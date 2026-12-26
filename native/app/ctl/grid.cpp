@@ -375,7 +375,7 @@ bool Grid::message(const uint8_t* b, size_t len) {
     else if (i == 4 || i == 5 || i == 7) {
       fFaders = i == 4 ? 'v' : i == 5 ? 'p' : 'd';
       fCaught.clear();
-      if (fHub.say) fHub.say(i == 4 ? "Faders: volume." : i == 5 ? "Faders: pan." : "Faders: the selected device.");
+      if (fHub.say) fHub.say(i == 4 ? "Faders: volume." : i == 5 ? "Faders: pan." : "Faders: selected device.");
     }
   } else if (forty) {
     if (n >= 0x30 && n <= 0x33) trackButton("aoms"[n - 0x30], ch);  // arm, solo, mute, select

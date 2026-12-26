@@ -421,7 +421,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
   }
   if (b.height() >= 34) {
     if (!fLive && fSongT.chunks.empty()) {
-      const char* e = b.width() > 170 ? "Play the song to draw its wave" : "Play to draw it";
+      const char* e = b.width() > 170 ? "Play song to draw its wave" : "Play to draw it";
       SkFont g = f;
       g.setSize(11);
       const float ew = utf8::width(g, e);

@@ -103,7 +103,7 @@ SilenceView::SilenceView(ArrangeScreen* s, double beat, const std::string& place
   };
   spot(place, std::max(0.0, beat));
   if (range) spot("Range", a);
-  spot("Start of the song", 0);
+  spot("Start of song", 0);
 
   says = add<Label>("", 2, Label::Lab);
   says->lines(2);

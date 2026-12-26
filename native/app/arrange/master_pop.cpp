@@ -117,8 +117,8 @@ class MasterPop : public Box {
       if (run) run("mix.whereClipped");
     });
     w->tip = "Show where the mix clipped while it played";
-    add<Button>("Reset", [this] { fS->masterPeak = 0; refresh(); })->tip = "Reset the highest level";
-    fBar = add<Button>("Button on the bar", [this] {  // as in the metronome's window: this one took the button's right-click
+    add<Button>("Reset", [this] { fS->masterPeak = 0; refresh(); })->tip = "Reset highest level";
+    fBar = add<Button>("Button on bar", [this] {  // as in the metronome's window: this one took the button's right-click
       std::vector<MenuItem> m;
       fS->addControlItems(m, "transport.mixer");
       const SkRect at = fBar->winRect();
