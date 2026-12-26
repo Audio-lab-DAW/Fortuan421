@@ -16,6 +16,7 @@
 
 #include "cast_sample.h"
 #include "core/text.h"
+#include "core/ui/type_value.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "devices/add_sketch.h"
@@ -1307,6 +1308,29 @@ int main(int argc, char** argv) {
                 ui::Dial::change("\xE2\x88\x92" "6.0 dB", "\xE2\x88\x92" "9.5 dB") == "\xE2\x88\x92" "3.5" && ui::Dial::change("20 %", "65 %") == "+45" &&
                 ui::Dial::change("Off", "Slow").empty() && ui::Dial::change("0 %", "12 %").empty(),
             "dial: the change in short");
+      // the ruler under it: marks at round values, exactly where the dial says them
+      auto exact = [&](ui::Dial* dl, const std::string& what) {
+        bool right = true;
+        int longs = 0;
+        for (const ui::RulerMark& m : dl->ruler()) {
+          const ui::TypedNumber n = ui::readNumber(dl->format(m.t));
+          right = right && n.ok && std::fabs(n.v - m.n) <= std::max(0.051, std::fabs(m.n) * 0.006);
+          longs += m.size == 2;
+        }
+        check(right && longs >= 2 && (int)dl->ruler().size() > longs, what + ": " + std::to_string(dl->ruler().size()) + " marks, " + std::to_string(longs) + " long ones, all at their values");
+      };
+      exact(ratio, "ruler: ratio");
+      exact(thr, "ruler: threshold");
+      auto sizeAt = [](const std::vector<ui::RulerMark>& m, double n) { for (const ui::RulerMark& q : m) if (std::fabs(q.n - n) < 1e-6) return q.size; return -1; };
+      auto pct = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
+      const auto std1 = ui::rulerMarks(pct, 0, 120, false, 400), lead = ui::rulerMarks(pct, 0, 260, true, 400);
+      check(std1.size() == 21 && sizeAt(std1, 50) == 2 && sizeAt(std1, 55) == 1 && sizeAt(std1, 60) == 2 && sizeAt(std1, 53) < 0, "ruler: long at 50 and 60, shorter at 55, none at 53");
+      check(lead.size() == 101 && sizeAt(lead, 50) == 2 && sizeAt(lead, 55) == 1 && sizeAt(lead, 53) == 0, "ruler of a lead: a short one for each percent, too");
+      const auto hz = ui::rulerMarks([](float v) { const double f = 20 * std::pow(1000, v); char b[24]; std::snprintf(b, sizeof b, f >= 1000 ? "%.2f kHz" : "%.0f Hz", f >= 1000 ? f / 1000 : f); return std::string(b); }, 0, 260, true, 400);
+      check(sizeAt(hz, 100) == 2 && sizeAt(hz, 1000) == 2 && sizeAt(hz, 10000) == 2 && sizeAt(hz, 2000) >= 0 && sizeAt(hz, 1500) <= 1, "ruler: a frequency has the marks of a log ruler");
+      const auto msStd = ui::rulerMarks([](float v) { const double f = std::pow(2000, v); char b[24]; std::snprintf(b, sizeof b, f < 9.95 ? "%.1f ms" : "%.0f ms", f); return std::string(b); }, 0, 120, false, 400);
+      check(sizeAt(msStd, 1) == 2 && sizeAt(msStd, 10) == 2 && sizeAt(msStd, 100) == 2 && sizeAt(msStd, 1000) == 2 && sizeAt(msStd, 20) >= 0 && sizeAt(msStd, 50) >= 0, "ruler: and so has a time on a small dial: 1, 2, 5, 10");
+      check(ui::rulerMarks([](float v) { return "C" + std::to_string((int)(v * 8)); }, 0, 120, false, 400).size() == 21, "ruler: names get a mark for each twentieth of the travel");
     }
     double r0 = p->state().get(*d, "ratio");
     double t0v = p->state().get(*d, "threshold");
