@@ -14,7 +14,6 @@ namespace fn::smp {
 using namespace fn::ui;
 
 namespace {
-constexpr SkColor kFolderCol = 0xffe0b25a;  // colour: the folder's own, as in the Files tab
 SkPaint fillP(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 bool isSep(char c) {
 #if defined(_WIN32)
@@ -35,7 +34,7 @@ std::string lastPart(const std::string& dir) {
 }
 }  // namespace
 
-FolderTree::FolderTree(const Library& lib, const HeardSound& heard, bool compact) : fLib(lib), fHeard(heard), fCompact(compact), fH(compact ? 24.f : 26.f) { height(fH); }
+FolderTree::FolderTree(const Library& lib, const HeardSound& heard, bool compact) : fLib(lib), fHeard(heard), fCompact(compact), fH(compact ? dev::kBrowseRow : 26.f) { height(fH); }
 
 // ---- the nodes, from the paths the library knows
 void FolderTree::build() {
@@ -182,7 +181,18 @@ void FolderTree::toggle(int i) {
   flatten();
 }
 
-void FolderTree::select(const std::string& path) { if (path != fSel) { fSel = path; invalidate(); } }
+void FolderTree::select(const std::string& path) {
+  if (path == fSel) return;
+  fSel = path;
+  invalidate();
+  if (onWhere) onWhere();
+}
+
+std::vector<FolderTree::Row> FolderTree::where() const {
+  std::vector<Row> v;
+  for (int n = find(fSel); n >= 0; n = fNodes[(size_t)n].parent) if (fNodes[(size_t)n].folder) v.insert(v.begin(), rowFor(fNodes[(size_t)n]));
+  return v;
+}
 
 void FolderTree::show(const std::string& given) {
   const std::string path = bare(given);
@@ -263,7 +273,7 @@ void FolderTree::paint(SkCanvas* c, const Ctx& x) {
   for (int r = r0; r <= r1; ++r) {
     const Ref& ref = fRows[(size_t)r];
     const Node& n = fNodes[(size_t)ref.node];
-    const SkRect b = SkRect::MakeXYWH(0, (float)r * fH, W, fH - 1);
+    const SkRect b = SkRect::MakeXYWH(0, (float)r * fH, W, fH);
     const int depth = n.depth + (ref.note ? 1 : 0);
     const float x0 = (float)depth * kStep, cy = b.centerY();
     for (int d = 0; d < depth; ++d) c->drawRect(SkRect::MakeXYWH((float)d * kStep + 13.5f, (float)r * fH, 1, fH), fillP(withAlpha(x.th.ink, 0.07f)));
@@ -279,11 +289,11 @@ void FolderTree::paint(SkCanvas* c, const Ctx& x) {
     if (open(n)) { a.moveTo(ax - k, cy - 2); a.lineTo(ax + k, cy - 2); a.lineTo(ax, cy + k - 0.4f); }
     else { a.moveTo(ax - 2, cy - k); a.lineTo(ax + k - 0.4f, cy); a.lineTo(ax - 2, cy + k); }
     a.close();
-    c->drawPath(a.detach(), fillP(withAlpha(x.th.ink, hot || sel ? 0.9f : 0.55f)));
-    drawGlyph(c, glyphNamed("folder"), {x0 + 33, cy}, mix(kFolderCol, x.th.ink, 0.75f), 15);
+    c->drawPath(a.detach(), fillP(withAlpha(dev::browseInk(x.th, sel, x.th.ink), hot || sel ? 0.9f : 0.55f)));
+    drawGlyph(c, glyphNamed("tab.files"), {x0 + 33, cy}, dev::kFolderCol, 15);
     const float tx = x0 + 46, cnt = 46;
-    dev::browseWords(c, x, n.name, tx, cy, W - tx - cnt - 10, x.th.fs2, x.th.ink, sel || !n.depth ? 600 : 400);
-    dev::browseWords(c, x, std::to_string(n.count), W - cnt - 8, cy, cnt, x.th.fs1, x.th.mut, 400, 2);
+    dev::browseWords(c, x, n.name, tx, cy, W - tx - cnt - 10, x.th.fs2, dev::browseInk(x.th, sel, x.th.ink), sel || !n.depth ? 600 : 400);
+    dev::drawCount(c, x, W - 10, cy, n.count, true, sel);
   }
 }
 

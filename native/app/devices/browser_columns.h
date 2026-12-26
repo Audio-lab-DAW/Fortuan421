@@ -2,7 +2,7 @@
 // (a group, its devices, a device's presets; a folder, what is in it). One view draws them all and only the rows that show;
 // every column scrolls by itself, and the row of columns moves sideways when there are more than fit.
 // In the panel beside the song one column shows at a time (two from kTwo on), as wide as the panel: a click goes in, the line
-// over them goes back.
+// over them says where you are and goes back (its last step one column, an earlier one to what is in it).
 #pragma once
 #include <algorithm>
 #include <functional>
@@ -49,6 +49,9 @@ class ColumnsView : public ui::View {
   int first() const { return fSlim ? fFirst : 0; }     // slim: the first column in sight
   bool backTo() const { return fSlim && fFirst > 0; }  // the line that goes back shows
   void goBack();                                       // slim: one column to the left
+  void goTo(int first);                                // slim: this column at the left
+  std::string root;                                    // the first step of that line ("Effects"); "" = it starts with the first choice
+  std::vector<std::string> steps() const;              // what that line says
   SkRect arrow(int level, int i) const;                // slim: what goes in, at the right end of a row
   bool marks = true;                                   // dots and stars on things
   std::function<void(const ColNode&, int clicks)> onPick;
@@ -70,7 +73,7 @@ class ColumnsView : public ui::View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser columns view"; }
-  static constexpr float kRow = 27, kBack = 28, kTwo = 440;
+  static constexpr float kRow = kBrowseRow, kBack = 24, kTwo = 440;
 
  private:
   struct Col { std::vector<ColNode> nodes; int sel = -1; float off = 0; };
@@ -83,14 +86,16 @@ class ColumnsView : public ui::View {
   bool hit(SkPoint p, int& level, int& i) const;
   int edge(float x) const;
   float mostX() const { return std::max(0.f, (float)fCols.size() * fW - bounds().width()); }
-  float mostY(const Col& k) const { return std::max(0.f, (float)k.nodes.size() * kRow + 6 - high()); }
-  SkRect star(const SkRect& r) const { return SkRect::MakeXYWH(r.right() - 22, r.centerY() - 11, 22, 22); }
+  float mostY(const Col& k) const { return std::max(0.f, (float)k.nodes.size() * kRow + 4 - high()); }
+  SkRect star(const SkRect& r) const { return SkRect::MakeXYWH(r.right() - 24, r.centerY() - 10, 22, 20); }
   SkRect dot(const SkRect& r, const ColNode& n) const;
   void fill(int level);                                // asks for the column after this one
   bool slimOpen(int level, int i, bool tell = true);
   void reveal(bool in = true);                         // in: the column after the chosen row too
   bool fSlim = false, fSlid = false, fGoIn = false, fHotBack = false;  // fSlid: the press moved the columns, so its double-click means nothing
-  int fFirst = 0;
+  int fFirst = 0, fHotStep = -1;
+  mutable std::vector<SkRect> fSteps;                  // where they stand, as last drawn
+  int stepAt(SkPoint p) const { for (size_t i = 0; i < fSteps.size(); ++i) if (fSteps[i].contains(p.x(), p.y())) return (int)i; return -1; }
   ItemPics* fPics;
   std::vector<Col> fCols;
   int fLevel = 0, fHotL = -1, fHotI = -1, fPull = -1;

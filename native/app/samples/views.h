@@ -13,6 +13,7 @@
 
 #include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
+#include "devices/browse_part.h"
 #include "devices/browser_columns.h"
 #include "devices/browser_list.h"
 #include "samples/cliplog.h"
@@ -81,6 +82,8 @@ class SampleBrowser : public ui::View {
   dev::ViewSwitch* viewSwitch() const { return fSwitch; }
   dev::BrowseList* cards() const { return fCards; }
   dev::ColumnsView* columns() const { return fColumns; }
+  dev::PartHead* partHead() const { return fPartHead; }
+  dev::PathLine* pathLine() const { return fPath; }
   std::function<void()> onMarks;
   // a sample held and dragged out of the list (onto a track): 1 it moves, 2 let go; window points
   std::function<void(const Sample& s, int phase, SkPoint win)> onDrag;
@@ -111,6 +114,11 @@ class SampleBrowser : public ui::View {
   std::vector<SampleRow*> fRows;
   void otherViews();
   void showViews();
+  void showPath();
+  dev::BrowsePart* fPart = nullptr;  // in the Browser: the one part it has
+  dev::PartHead* fPartHead = nullptr;
+  dev::PathLine* fPath = nullptr;
+  bool fShut = false;                // folded to its heading
   dev::BrowseItem itemOf(const Sample& s) const;
   std::vector<dev::ColNode> folderNodes(const std::string* folder);
   dev::ItemPics fPics;

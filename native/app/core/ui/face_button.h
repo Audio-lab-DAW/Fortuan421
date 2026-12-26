@@ -2,7 +2,7 @@
 // choices, a setting that is on or off, the main action. Every other theme shows them all as the plain ui::Button; the size
 // and the place of the word are the same in both, except for the room of a tick box or an arrow.
 //   Key    = the plain button
-//   Tab    = no face: its word, and a line in the accent under the one that is open
+//   Tab    = no face: its word; the one that is open stands in a box
 //   Choice = one block of a ChoiceBox: solid accent when chosen
 //   Tick   = a tick box and its word (a setting that is on or off)
 //   Drop   = opens a menu: a small arrow at its right end
@@ -16,8 +16,6 @@
 
 namespace fn::ui {
 
-inline constexpr float kTabLine = 3;  // from a row of tabs down to the line it stands on (its owner draws that line)
-
 class FaceButton : public Button {
  public:
   enum Face { Key, Tab, Choice, Tick, Drop, Main };
@@ -25,7 +23,6 @@ class FaceButton : public Button {
   FaceButton(Face f, const std::string& pic, const std::string& text, std::function<void()> click, SkColor col = 0, const std::string& name = "");
   std::string describe() const override { return fSaid.empty() ? Button::describe() : fSaid; }
   void paint(SkCanvas* c, const Ctx& x) override;
-  void paintOver(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { Button::themeChanged(); room(); }
   // where there is little room: its picture alone, `w` points wide; describe() and the tip still say its name
   void setBrief(bool on, float w = 26);

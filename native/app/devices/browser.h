@@ -12,6 +12,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "core/ui/win_tab.h"
 #include "core/ui/widgets.h"
 #include "devices/browser_columns.h"
+#include "devices/browse_part.h"
 #include "devices/browser_list.h"
 #include "devices/browser_preview.h"
 #include "devices/catalog.h"
@@ -164,6 +166,11 @@ class BrowserDrawer : public ui::View {
   ColumnsView* columns() const { return fColumns; }
   PreviewPane* preview() const { return fPane; }
   TableHead* tableHead() const { return fHead; }
+  BrowsePart* listPart() const { return fListPart; }
+  PartHead* partHead() const { return fPartHead->fold(); }  // folds the list to its heading
+  PathLine* pathLine() const { return fPath; }
+  PartHead* facetHead(bool sound) const { return fFacetHead[sound]; }
+  FacetList* facets(bool sound) const { return sound ? fByGroup : fByDev; }
   void setSort(Sort s, bool back = false);
   Sort sort() const { return fSort; }
   void setGroups(bool on);
@@ -315,6 +322,17 @@ class BrowserDrawer : public ui::View {
   struct Joined { ViewSwitch* sw; std::function<void(const BrowseLook&)> look; };
   std::map<int, Joined> fJoined;
   void drive(ViewSwitch* s);
+  BrowsePart* fListPart = nullptr;       // the tab's own list, in whatever view: its heading, where you are, the rows
+  ListHead* fPartHead = nullptr;
+  PathLine* fPath = nullptr;
+  PartHead* fFacetHead[2] = {};
+  bool fShut = false;                    // folded to its heading; another tab or a search opens it
+  std::set<std::string> fShutGroups;     // the overview's groups that are folded
+  std::map<std::string, std::vector<View*>> fGroupRows;  // what stands under each of its headings
+  void foldGroup(const std::string& name, bool all);
+  void edges();
+  std::string title() const;             // the open tab, as its part's heading says it
+  void heading();                        // the part's name, number and path as they are now
   View *fListCol = nullptr, *fUpper = nullptr, *fHint = nullptr;
   TableHead* fHead = nullptr;
   ColumnsView* fColumns = nullptr;
@@ -349,7 +367,7 @@ class BrowserDrawer : public ui::View {
   void slimTabs();
   bool fBriefTabs = false;               // the tabs are pictures, only the open one has its name
   std::vector<ui::MenuItem> ownItems();
-  float chrome() const { return OverviewPlan::kChrome + (fTwoRows ? 32 : 0); }
+  float chrome() const { return OverviewPlan::kChrome + PartHead::kH + (fTwoRows ? 32 : 0); }
 };
 
 }  // namespace fn::dev

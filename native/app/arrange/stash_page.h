@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "devices/browse_part.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "devices/browser_list.h"
@@ -61,6 +62,8 @@ class StashPage : public View {
   Button* fEmpty;
   dev::ViewSwitch* fSwitch;
   dev::TableHead* fHead;
+  dev::ListHead* fPartHead;
+  bool fShut = false;  // folded to its heading
   ScrollView* fScroll;
   StashGrid* fGrid;
 };

@@ -143,7 +143,7 @@
 1 pianoroll/sing_window.cpp
 3 pianoroll/tools.cpp
 1 pianoroll/window_host.cpp
-4 places/files_page.cpp
+3 places/files_page.cpp
 1 places/files_page.h
 6 places/scan.cpp
 1 places/scan.h

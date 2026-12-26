@@ -1046,7 +1046,7 @@ class SamplesView : public Panel {
         fAi.samples.addFolder(dir);
         listen();
       });
-    })->tip = "The folder and the folders inside it join the library";
+    })->tip = "The folder and all sounds in it join your library";
     r->add<Button>("Listen now", [this] { listen(); });
     fFit = r->add<ui::Toggle>(false, [this](bool) { fill(); });
     r->add<Label>("Fits this song", 2, Label::Lab);

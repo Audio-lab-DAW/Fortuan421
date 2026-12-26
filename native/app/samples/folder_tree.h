@@ -11,6 +11,7 @@
 
 #include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
+#include "devices/browse_part.h"
 #include "devices/browser_list.h"
 #include "samples/library.h"
 
@@ -36,7 +37,9 @@ class FolderTree : public ui::View {
   void select(const std::string& path);
   const std::string& selected() const { return fSel; }
   bool folder(const std::string& path) const;
+  std::function<void()> onWhere;             // something else is chosen
   struct Row { std::string name, path; int depth = 0, count = 0; bool folder = false, open = false, note = false; };
+  std::vector<Row> where() const;            // the folders down to what is chosen, itself too when it is one
   int count() const { return (int)fRows.size(); }
   Row row(int i) const;
   int rowOf(const std::string& name) const;  // -1 = not there, or folded away

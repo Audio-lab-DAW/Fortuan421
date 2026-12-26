@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/ui/menu_icons.h"
+#include "devices/browse_part.h"
 #include "devices/fx_cards.h"
 #include "devices/tags.h"
 #include "include/core/SkCanvas.h"
@@ -92,9 +93,18 @@ void ColumnsView::setSlim(bool on) {
   invalidate();
 }
 
-void ColumnsView::goBack() {
-  if (!backTo()) return;
-  --fFirst;
+std::vector<std::string> ColumnsView::steps() const {
+  std::vector<std::string> v;
+  if (!root.empty()) v.push_back(root);
+  for (int l = 0; l < fFirst; ++l) if (const Col& k = fCols[(size_t)l]; k.sel >= 0) v.push_back(k.nodes[(size_t)k.sel].name);
+  return v;
+}
+
+void ColumnsView::goBack() { goTo(fFirst - 1); }
+void ColumnsView::goTo(int first) {
+  if (!backTo() || first < 0 || first >= fFirst) return;
+  fFirst = first;
+  fHotStep = -1;
   fLevel = std::min(fLevel, fFirst);  // the keys go on in the column that came back
   fHotL = fHotI = -1;
   for (Col& k : fCols) k.off = std::clamp(k.off, 0.f, mostY(k));
@@ -113,9 +123,9 @@ void ColumnsView::reveal(bool in) {
   }
   for (auto& k : fCols) {
     if (k.sel >= 0) {
-      const float y = 3 + k.sel * kRow;
-      if (y < k.off) k.off = y - 3;
-      else if (y + kRow > k.off + high()) k.off = y + kRow + 3 - high();
+      const float y = 2 + k.sel * kRow;
+      if (y < k.off) k.off = y - 2;
+      else if (y + kRow > k.off + high()) k.off = y + kRow + 2 - high();
     }
     k.off = std::clamp(k.off, 0.f, mostY(k));
   }
@@ -193,7 +203,7 @@ void ColumnsView::mark(const std::string& key, bool fav, unsigned tags) {
 
 SkRect ColumnsView::row(int level, int i) const {
   if (level < 0 || level >= levels()) return SkRect::MakeEmpty();
-  return SkRect::MakeXYWH((float)level * colW() - offX() + 3, top() + 3 + i * kRow - fCols[(size_t)level].off, colW() - 10, kRow - 1);
+  return SkRect::MakeXYWH((float)level * colW() - offX(), top() + 2 + i * kRow - fCols[(size_t)level].off, colW() - (fSlim && fit() == 1 ? 0 : 2), kRow);
 }
 SkRect ColumnsView::arrow(int level, int i) const {
   const SkRect r = row(level, i);
@@ -208,7 +218,7 @@ bool ColumnsView::hit(SkPoint p, int& level, int& i) const {
   level = column(p.x());
   if (level < 0 || level >= levels() || p.y() < top()) return false;
   const Col& k = fCols[(size_t)level];
-  i = (int)std::floor((p.y() - top() - 3 + k.off) / kRow);
+  i = (int)std::floor((p.y() - top() - 2 + k.off) / kRow);
   return i >= 0 && i < (int)k.nodes.size() && !k.nodes[(size_t)i].note && row(level, i).contains(p.x(), p.y());
 }
 int ColumnsView::edge(float x) const {
@@ -227,19 +237,17 @@ void ColumnsView::paint(SkCanvas* c, const Ctx& x) {
   p.setAntiAlias(true);
   const float H = bounds().height(), W = bounds().width(), cw = colW();
   if (backTo()) {  // where this column belongs, and the way back
-    const SkRect r = SkRect::MakeXYWH(0, 0, W, kBack - 4);
-    c->drawRect(SkRect::MakeXYWH(0, kBack - 3, W, 1), [&] { SkPaint q; q.setColor(x.th.line); return q; }());
-    if (fHotBack) drawBrowseRow(c, x.th, r.makeInset(3, 0), false, true);
     SkPathBuilder b;
-    b.moveTo(14, r.centerY() - 4).lineTo(10, r.centerY()).lineTo(14, r.centerY() + 4);
+    const float cy = kBack / 2;
+    b.moveTo(13, cy - 4).lineTo(9, cy).lineTo(13, cy + 4);
     SkPaint q;
     q.setAntiAlias(true);
     q.setStyle(SkPaint::kStroke_Style);
     q.setStrokeWidth(1.5f);
-    q.setColor(x.th.ink);
+    q.setColor(fHotBack ? x.th.ink : x.th.lab);
     c->drawPath(b.detach(), q);
-    const Col& from = fCols[(size_t)fFirst - 1];
-    if (from.sel >= 0) browseWords(c, x, from.nodes[(size_t)from.sel].name, 24, r.centerY(), W - 34, x.th.fs2, x.th.ink, 600);
+    const auto s = steps();
+    drawPath(c, x, SkRect::MakeLTRB(12, 0, W, kBack), s, fHotStep, fSteps);
   }
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, top(), W, H));
@@ -250,8 +258,8 @@ void ColumnsView::paint(SkCanvas* c, const Ctx& x) {
     p.setColor(x.th.line);
     if (!fSlim || left + cw < W - 1) c->drawRect(SkRect::MakeXYWH(left + cw - 2, 0, 1, H), p);
     c->save();
-    c->clipRect(SkRect::MakeXYWH(left, 0, cw - 2, H));
-    for (int i = std::max(0, (int)((k.off - 3) / kRow)); i < (int)k.nodes.size(); ++i) {
+    c->clipRect(SkRect::MakeXYWH(left, 0, cw - (fSlim && fit() == 1 ? 0 : 2), H));
+    for (int i = std::max(0, (int)((k.off - 2) / kRow)); i < (int)k.nodes.size(); ++i) {
       const SkRect r = row(l, i);
       if (r.top() > H) break;
       const ColNode& n = k.nodes[(size_t)i];
@@ -259,18 +267,19 @@ void ColumnsView::paint(SkCanvas* c, const Ctx& x) {
       if (now) drawBrowseRow(c, x.th, r, true, hot);
       else if (on) {  // the way there: a quiet mark
         p.setColor(withAlpha(x.th.ink, 0.1f));
-        c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(5), ctlCorner(5)), p);
+        c->drawRect(r, p);
       } else drawBrowseRow(c, x.th, r, false, hot);
       const float cy = r.centerY();
+      const SkColor ink = browseInk(x.th, now, x.th.ink), quiet = browseQuiet(x.th, now, x.th.mut);
       if (n.note) { browseWords(c, x, n.name, r.left() + 8, cy, r.width() - 14, x.th.fs1, x.th.mut); continue; }
-      float tx = r.left() + 8, end = r.right() - 6;
+      float tx = r.left() + 10, end = r.right() - 9;
       if (n.item && n.icon.empty()) {
-        const SkRect pic = SkRect::MakeXYWH(r.left() + 3, cy - 11, 38, 22);
+        const SkRect pic = SkRect::MakeXYWH(r.left() + 8, std::round(cy - 8.5f), 30, 17);
         fPics->draw(c, x, n.it, pic, true);
         tx = pic.right() + 8;
-        if (n.it.def && n.it.kind != BrowseItem::Saved && !n.it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(tx - 1, cy - 8, 16, 16), n.it.def->type, n.it.def->color)) tx += 21;
+        if (n.it.def && n.it.kind != BrowseItem::Saved && !n.it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(tx - 1, cy - 7.5f, 15, 15), n.it.def->type, n.it.def->color)) tx += 20;
       } else if (!n.icon.empty()) {
-        drawGlyph(c, glyphNamed(n.icon), {tx + 6, cy}, n.color ? n.color : x.th.lab, 14);
+        drawGlyph(c, glyphNamed(n.icon), {tx + 6, cy}, n.color ? n.color : browseInk(x.th, now, x.th.lab), 14);
         tx += 20;
       } else if (n.color) {
         p.setColor(n.color);
@@ -284,7 +293,7 @@ void ColumnsView::paint(SkCanvas* c, const Ctx& x) {
         q.setAntiAlias(true);
         q.setStyle(SkPaint::kStroke_Style);
         q.setStrokeWidth(1.3f);
-        q.setColor(on ? x.th.ink : x.th.mut);
+        q.setColor(now ? ink : on ? x.th.ink : x.th.mut);
         c->drawPath(b.detach(), q);
         end -= 12;
       }
@@ -293,14 +302,14 @@ void ColumnsView::paint(SkCanvas* c, const Ctx& x) {
         const SkRect at = SkRect::MakeLTRB(r.left(), r.top(), end + 4, r.bottom());
         const SkPoint o{star(at).left() - 10, cy};
         if (n.it.tags) drawTagDots(c, o, 4.5f, n.it.tags);
-        else if (hot) drawTagDot(c, o, 4.5f, withAlpha(x.th.ink, 0.5f), false);
-        if (n.it.fav || hot) drawBrowserStar(c, star(at).center(), 5.5f, n.it.fav ? kStarCol : withAlpha(x.th.ink, 0.6f), n.it.fav);
+        else if (hot) drawTagDot(c, o, 4.5f, withAlpha(ink, 0.5f), false);
+        if (n.it.fav || hot) drawBrowserStar(c, star(at).center(), 5.5f, n.it.fav ? kStarCol : withAlpha(ink, 0.6f), n.it.fav);
         end = n.it.tags || hot ? dot(at, n).left() : star(at).left();
       } else {
-        const std::string w = n.n >= 0 ? std::to_string(n.n) : n.sub;
-        if (!w.empty()) end -= browseWords(c, x, w, end - 80, cy, 80, x.th.fs1, x.th.mut, 400, 2) + 8;
+        if (n.n >= 0) end -= drawCount(c, x, end, cy, n.n, true, now) + 8;
+        else if (!n.sub.empty()) end -= browseWords(c, x, n.sub, end - 80, cy, 80, x.th.fs1, quiet, 400, 2) + 8;
       }
-      browseWords(c, x, n.name, tx, cy, end - tx, x.th.fs2, x.th.ink, now ? 600 : 400);
+      browseWords(c, x, n.name, tx, cy, end - tx, x.th.fs2, ink, now ? 600 : 400);
     }
     if (const float most = mostY(k); most > 0) {
       const float V = high(), h = std::max(24.f, V * V / (V + most));
@@ -338,7 +347,7 @@ bool ColumnsView::pointer(const PointerEvent& e, SkPoint p) {
   if (!in) l = i = -1;
   const bool back = backTo() && p.y() < kBack;
   if (e.kind == PointerEvent::Move) {
-    if (back != fHotBack) { fHotBack = back; invalidate(); }
+    if (const int s = back ? stepAt(p) : -1; back != fHotBack || s != fHotStep) { fHotBack = back; fHotStep = s; invalidate(SkRect::MakeXYWH(0, 0, bounds().width(), kBack)); }
     if (l != fHotL || i != fHotI) {
       fHotL = l;
       fHotI = i;
@@ -350,7 +359,12 @@ bool ColumnsView::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down) return false;
   if (e.clicks > 1 && fSlid) return true;  // what was pressed first is no longer under the pointer
   fSlid = fGoIn = false;
-  if (back && e.button == 0) { goBack(); fSlid = true; return true; }
+  if (back && e.button == 0) {  // a step of the line: what is in it; the last one and the arrow: one column back
+    const int s = stepAt(p), at = s - (root.empty() ? 0 : 1) + 1;  // the column that shows what is in that step
+    goTo(s >= 0 && at < fFirst ? at : fFirst - 1);
+    fSlid = true;
+    return true;
+  }
   if (e.button == 0 && edge(p.x()) >= 0) {
     fPull = edge(p.x());
     fPullX = p.x();
@@ -401,6 +415,7 @@ void ColumnsView::hoverChanged() {
   if (hovered() || (fHotL < 0 && !fHotBack)) return;
   fHotL = fHotI = -1;
   fHotBack = false;
+  fHotStep = -1;
   invalidate();
 }
 
