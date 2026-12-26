@@ -35,6 +35,7 @@ cp -r --no-preserve=ownership "$HERE/system/." "$R/"
 install -m755 "$P"/* "$R/usr/lib/fortuan-system/"
 chmod 0440 "$R/etc/sudoers.d/fortuan-install"; chown 0:0 "$R/etc/sudoers.d/fortuan-install"
 echo "$STAMP" > "$R/etc/fortuan-system/version"
+echo "${APP_FROM:-}" > "$R/etc/fortuan-system/app"   # which build of Fortuan is inside: branch and commit
 rsvg-convert -w 512 -h 512 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/share/plymouth/themes/fortuan/logo.png"
 mkdir -p "$R/usr/lib/dracut/modules.d"; cp -r --no-preserve=ownership "$HERE/dracut/90fortuan" "$R/usr/lib/dracut/modules.d/"
 if [ -n "$DEB" ]; then cp "$DEB" "$R/tmp/fortuan.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/fortuan.deb; rm "$R/tmp/fortuan.deb"; fi

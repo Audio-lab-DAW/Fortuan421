@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       app_branch:
-        description: "Take Fortuan's Linux package from the newest build of this branch (empty: the newest of all)"
+        description: "Take Fortuan's Linux package from the newest build of this branch (empty: main, and linux-app while main has none)"
         default: ''
 
 permissions:
@@ -42,14 +42,26 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs \
             librsvg2-bin libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev qemu-system-x86 qemu-utils ovmf imagemagick > /dev/null
           sudo chmod a+rw /dev/kvm
-      - name: The newest Linux package of Fortuan
+      - name: The Linux package of Fortuan
         if: matrix.program == 'Fortuan'
         env:
           APP_BRANCH: ${{ inputs.app_branch }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fortuan-native-linux-app&per_page=50" --jq '[.artifacts[]|select(.expired|not)|select(env.APP_BRANCH == "" or .workflow_run.head_branch == env.APP_BRANCH)][0]|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' | tee app.txt
+          # Never "the newest of all branches": every thread's trial builds make this package too. The published one (main),
+          # and the Linux app's own branch while main has none.
+          for B in ${APP_BRANCH:-main linux-app}; do
+            export B
+            for page in 1 2 3 4 5; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fortuan-native-linux-app&per_page=100&page=$page" --jq '[.artifacts[]|select(.expired|not)|select(.workflow_run.head_branch == env.B)][0]|select(. != null)|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' > app.txt
+              [ -s app.txt ] && break 2
+            done
+          done
+          [ -s app.txt ] || { echo "No Linux package of Fortuan from ${APP_BRANCH:-main or linux-app}"; exit 1; }
+          cat app.txt
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cut -d' ' -f1 app.txt)/zip" > app.zip
           mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
+          echo "APP_FROM=$(cut -d' ' -f3 app.txt) $(cut -d' ' -f4 app.txt | cut -c1-8)" >> "$GITHUB_ENV"
+          echo "Fortuan's package: branch $(cut -d' ' -f3 app.txt), commit $(cut -d' ' -f4 app.txt | cut -c1-8), built $(cut -d' ' -f2 app.txt)" >> "$GITHUB_STEP_SUMMARY"
       - name: The MacBook's drivers
         run: |
           . tools/own-system/versions.env
@@ -59,7 +71,7 @@ jobs:
       - name: Build the image
         id: build
         run: |
-          sudo DRIVERS=$PWD/drivers.tar.zst tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          sudo DRIVERS=$PWD/drivers.tar.zst APP_FROM="$APP_FROM" tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
           tail -8 build.txt
       - name: Start it
         run: |

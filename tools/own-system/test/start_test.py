@@ -170,7 +170,7 @@ if {'start', 'unplug', 'power'} & set(do):
         if a.deb:
             log = re.findall(r'LOG (.*)', open(m.serial, errors='replace').read())
             ended = [l for l in log if l.startswith('Fortuan ended')]
-            check(not ended and r.get('program', '') != '', f"Fortuan {r.get('program')} ran all the time", '; '.join(ended))
+            check(not ended and r.get('program', '') != '', f"Fortuan {r.get('program')} ({r.get('program_from') or 'from a file'}) ran all the time", '; '.join(ended))
             print('      what the program said:'); [print('        ' + l.strip()[:200]) for l in log[-40:]]
             print('      the sound cards in the first seconds, in tenths (card:state:process):')
             for l in re.findall(r'TRACE (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:230])
