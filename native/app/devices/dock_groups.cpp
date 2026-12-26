@@ -319,6 +319,42 @@ void DevicesDock::deleteDevices(const std::vector<std::string>& ids) {
   pick({});
 }
 
+// ------------------------------------------------------------------------------------------------- folding
+// ids empty: every device of the row. at: the one that was clicked, it stays in view
+void DevicesDock::foldDevices(const std::vector<std::string>& ids, bool fold, const std::string& at) {
+  if (!at.empty()) fChain->follow(at);
+  for (DevicePanel* p : fChain->panels()) if (ids.empty() || in(ids, p->state().id)) p->setFolded(fold);
+}
+
+bool DevicesDock::anyOpen(const std::vector<std::string>& ids) const {
+  const auto ps = fChain->panels();
+  return std::any_of(ps.begin(), ps.end(), [&](DevicePanel* p) { return (ids.empty() || in(ids, p->state().id)) && !p->folded(); });
+}
+
+void DevicesDock::foldPicked() {
+  const auto ids = fPicks;
+  if (!ids.empty()) foldDevices(ids, anyOpen(ids), ids[0]);
+  else if (window()) window()->notify("Click a device's name first");
+}
+
+void DevicesDock::foldAll() { foldDevices({}, anyOpen({})); }
+
+// Fold or Unfold for these, then both for the whole row, where they would change something
+void DevicesDock::foldItems(std::vector<ui::MenuItem>& v, const std::vector<std::string>& ids) {
+  const auto ps = fChain->panels();
+  const size_t n = ps.size(), folded = (size_t)std::count_if(ps.begin(), ps.end(), [](DevicePanel* p) { return p->folded(); });
+  const bool some = std::any_of(ps.begin(), ps.end(), [&](DevicePanel* p) { return in(ids, p->state().id); });
+  if (!n || (!some && n < 2)) return;
+  v.push_back({"-"});
+  if (some) {
+    const bool open = anyOpen(ids);
+    v.push_back({open ? "Fold" : "Unfold", [this, ids, open] { foldDevices(ids, open, ids[0]); }, "=view.foldDevice"});
+  }
+  if (n < 2) return;
+  if (folded < n) v.push_back({"Fold all", [this] { foldDevices({}, true); }, folded ? "" : "=view.foldDevices"});
+  if (folded) v.push_back({"Unfold all", [this] { foldDevices({}, false); }, folded == n ? "=view.foldDevices" : ""});
+}
+
 // ------------------------------------------------------------------------------------------------- menus
 std::vector<ui::MenuItem> DevicesDock::pickedMenu() {
   std::vector<ui::MenuItem> v;
@@ -331,6 +367,7 @@ std::vector<ui::MenuItem> DevicesDock::pickedMenu() {
   for (auto& g : fGroups) for (auto& k : g.ids) some = some || in(ids, k);
   if (some) v.push_back({"Ungroup", [this] { ungroupPicked(); }, "=track.ungroup"});
   if (saveChain) v.push_back({"Save in your library\xE2\x80\xA6", [this, ids] { keepInLibrary(ids); }});
+  foldItems(v, ids);
   v.push_back({"-"});
   const bool on = song::fxAnyOn(list(trackValue().get("fx")), ids);
   v.push_back({on ? "Turn off" : "Turn on", [this, ids, on] { switchDevices(ids, !on); }, "=edit.deactivate"});

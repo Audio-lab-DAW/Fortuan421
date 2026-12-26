@@ -51,7 +51,7 @@ Every setting of AudioLab has one stable id, shown in the Workshop's settings li
 | `layout.layout` | Window layout | `layout` | 0.295 |
 | `layout.map` | Show the map | `map` | 0.295 |
 | `layout.viz` | Show the visualizer | `viz` | 0.295 |
-| `layout.vizDock` | Where the visualizer sits | `vizDock` | 0.295 |
+| `layout.vizDock` | Where the visualizer sits (retired 26 Dec 2026: `layout.mapSide`) | `vizDock` | 0.295 |
 | `layout.trShrink` | Shrink the transport bar on small screens | `trShrink` | 0.295 |
 | `appearance.dawLook` | Theme: the look of another DAW | `dawLook` | 0.295 |
 | `appearance.dawRecol` | Also recolour the tracks | `dawRecol` | 0.295 |

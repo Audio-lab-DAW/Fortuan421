@@ -14,6 +14,7 @@
 #include <cstdio>
 
 #include "devices/catalog.h"
+#include "devices/main_dials.h"
 #include "devices/plug_face.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -177,14 +178,6 @@ std::string fxIdOf(const Value& f, size_t i) { return f.get("id").isStr() ? text
 // the engine's formulas (core/mod_graph.h), for the dot on the dial
 double hsh(double k, double sd) { double x = std::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
 double smo(double c, double sd) { double k = std::floor(c), ph = c - k, a = hsh(k - 1, sd), z = hsh(k, sd); return a + (z - a) * (.5 - .5 * std::cos(ph * kPi)); }
-// a Random without its own seed takes one from its id, so two of them do not move together
-int seedOf(const Value& m) {
-  Value s = m.get("p").get("sd");
-  if (s.isNum()) return (int)s.num();
-  unsigned h = 7;
-  for (char ch : text(m.get("id"))) h = h * 31 + (unsigned char)ch;
-  return (int)(h % 97);
-}
 double depthOf(const Value& r) { return std::clamp(num(r, "d", 0.35), -1.0, 1.0); }
 bool uniOf(const std::string& ty, const Value& p) { return ty == "steps" ? num(p, "bi", 0) == 0 : num(p, "uni", 0) != 0; }
 bool withPart(const Value& p) { return (int)num(p, "rt", 0) == 3; }
@@ -329,7 +322,7 @@ Value knobTracks(const Value& song, const std::string& pid) {
   return pidTrack(pid) == dev::kMasterId ? dev::tracksAndMaster(song) : song.get("tracks");
 }
 
-std::vector<Knob> knobsOf(const Value& T, int ti) {
+std::vector<Knob> knobsOf(const Value& T, int ti, bool mainFirst) {
   std::vector<Knob> o;
   if (ti < 0 || (size_t)ti >= T.size()) return o;
   Value t = T.at((size_t)ti);
@@ -346,6 +339,12 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     for (const char* key : {"sx", "sy", "sz"})
       if (Knob k = stageKnob(T, t, ti, id, key)) o.push_back(std::move(k));
   const dev::Catalog& cat = dev::Catalog::get();
+  auto dials = [&](const dev::DeviceDef& d) {
+    if (mainFirst) return dev::dialOrder(d);
+    std::vector<const dev::ParamDef*> r;
+    for (const dev::ParamDef& q : d.params) r.push_back(&q);
+    return r;
+  };
   auto plugKnobs = [&](const Value& d, bool inst, const std::string& fxId, int fx) {
     if (!dev::songPlug(d).isObj()) return false;
     if (const dev::DeviceDef* def = dev::defOf(d, inst)) {
@@ -356,9 +355,9 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   };
   if (t.get("inst").isObj() && !plugKnobs(t.get("inst"), true, "", -1))
     if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates()) {
-      for (const dev::ParamDef& q : d->params)
-        if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
-          o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+      for (const dev::ParamDef* q : dials(*d))
+        if (q->k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
+          o.push_back(deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")));
       for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")));
     }
   Value F = t.get("fx");
@@ -366,7 +365,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
     else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates()) {
       const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+      for (const dev::ParamDef* q : dials(*d)) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
       for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
     }
   const Value M = t.get("mods");
@@ -381,39 +380,71 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
 
 bool modOff(const Value& m) { return num(m, "off", 0) != 0; }
 
-double modAt(const Value& m, double x) {
+ModTwist modTwist(const Value& m) {
+  const std::string_view how = m.get("p").get("how").str();
+  const std::string ty = text(m.get("type"));
+  ModTwist t;
+  if (how.empty() || !modCopies(ty)) return t;
+  t.up = how == "up";
+  if (how == "fast" && ty != "side" && ty != "prs") t.fast = 2;
+  if (how == "later") { t.later = std::clamp(num(m.get("p"), "by", .25), 0.0, 1.0); t.most = modLater(ty); }
+  return t;
+}
+double keySpan(const Knob& k) { return k.def && k.def->unit != "ct" ? tmSpan(k) : 0; }
+int modKeyed(const Value& m) {
+  const std::string_view t = m.get("type").str();
+  return t == "lfo" || t == "rnd" || t == "steps" || t == "env" ? std::clamp((int)num(m.get("p"), "key", 0), 0, 2) : 0;
+}
+
+ModWave::ModWave(const Value& m, bool plain) {
   const std::string ty = text(m.get("type"));
   const Value p = m.get("p");
-  double v = 0;
-  if (ty == "pass") {  // x: the rounds before this one
-    const int n = std::clamp((int)std::lround(num(p, "n", 4)), 2, 64), k = std::max(0, (int)std::lround(x));
-    return double(num(p, "mode", 0) != 0 ? k % n : std::min(k, n - 1)) / (n - 1);
-  }
-  if (ty == "steps") {
-    const int n = std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
-    const double k = std::floor(x), fr = x - k, gl = num(p, "gl", 0);
-    const int s = (int)((((long long)k % n) + n) % n);
-    Value st = p.get("st");
-    auto at = [&](int q) { return (size_t)q < st.size() && st.at((size_t)q).isNum() ? st.at((size_t)q).num() : 0.0; };
-    v = fr < 1 - gl || gl == 0 ? at(s) : at(s) + (at((s + 1) % n) - at(s)) * ((fr - (1 - gl)) / gl);
-    return uniOf(ty, p) ? v : v * 2 - 1;
-  }
-  if (ty != "lfo" && ty != "rnd") return 0;
-  const double sd = seedOf(m), c = x + (ty == "lfo" ? num(p, "ph", 0) : 0), k = std::floor(c), ph = c - k;
-  if (ty == "lfo") switch ((int)num(p, "sh", 0)) {
-    case 0: v = std::sin(ph * 2 * kPi); break;
-    case 1: v = 1 - 4 * std::fabs(ph - .5); break;
-    case 2: v = ph * 2 - 1; break;
-    case 3: v = 1 - ph * 2; break;
-    case 4: v = ph < .5 ? 1 : -1; break;
-    case 5: v = hsh(k, sd); break;
-    default: v = smo(c, sd);
-  } else {
-    const int mode = (int)num(p, "mode", 1);
-    v = mode == 0 ? hsh(k, sd) : mode == 1 ? smo(c, sd) : std::clamp(.65 * smo(c, sd) + .45 * smo(c * 2.71 + 17.3, sd + 7), -1.0, 1.0);
-  }
-  return uniOf(ty, p) ? v * .5 + .5 : v;
+  fType = ty == "pass" ? Pass : ty == "steps" ? Steps : ty == "lfo" ? Lfo : ty == "rnd" ? Rnd : None;
+  if (fType == None) return;
+  fN = fType == Pass ? std::clamp((int)std::lround(num(p, "n", 4)), 2, 64) : std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
+  fSh = fType == Pass ? num(p, "mode", 0) != 0 : (int)(fType == Lfo ? num(p, "sh", 0) : num(p, "mode", 1));
+  if (fType == Pass) return;
+  fGl = num(p, "gl", 0);
+  fSd = modSeed(m);
+  fPh = fType == Lfo ? num(p, "ph", 0) : 0;
+  fSa = num(p, "sa", al::shop::kShape);
+  fUni = uniOf(ty, p);
+  const Value st = p.get("st");
+  for (size_t i = 0; i < 16 && i < st.size(); ++i) fSt[i] = st.at(i).isNum() ? st.at(i).num() : 0;
+  if (!plain) fPar = modShop(m);
+  const ModTwist t = modTwist(m);
+  fFast = t.fast; fLater = t.later * t.most; fUp = t.up;
 }
+double ModWave::wave(double x) const {
+  if (fType == Steps) {
+    const double k = std::floor(x), fr = x - k;
+    const int s = (int)((((long long)k % fN) + fN) % fN);
+    return (fr < 1 - fGl || fGl == 0 ? fSt[s] : fSt[s] + (fSt[(s + 1) % fN] - fSt[s]) * ((fr - (1 - fGl)) / fGl)) * 2 - 1;
+  }
+  const double c = x + fPh, k = std::floor(c), ph = c - k;
+  if (fType == Rnd) return fSh == 0 ? hsh(k, fSd) : fSh == 1 ? smo(c, fSd) : std::clamp(.65 * smo(c, fSd) + .45 * smo(c * 2.71 + 17.3, fSd + 7), -1.0, 1.0);
+  switch (fSh) {
+    case 0: return std::sin(ph * 2 * kPi);
+    case 1: return 1 - 4 * std::fabs(ph - .5);
+    case 2: return ph * 2 - 1;
+    case 3: return 1 - ph * 2;
+    case 4: return ph < .5 ? 1 : -1;
+    case 5: return hsh(k, fSd);
+    case 6: return smo(c, fSd);
+    default: return al::shop::shape(std::min(fSh - 7, al::shop::SHAPES - 1), ph, (long long)k, fSa, (unsigned)(int)fSd);
+  }
+}
+double ModWave::at(double x) {
+  if (fType == None) return 0;
+  if (fType == Pass) {  // x: the rounds before this one
+    const int k = std::max(0, (int)std::lround(x));
+    return double(fSh ? k % fN : std::min(k, fN - 1)) / (fN - 1);
+  }
+  double v = fShop.at([this](double t) { return wave(t); }, x * fFast - fLater, fPar);
+  if (fUni) v = v * .5 + .5;
+  return fUp ? -v : v;
+}
+double modAt(const Value& m, double x) { return ModWave(m).at(x); }
 
 bool modByPart(const Value& m) { return text(m.get("type")) == "pass" || withPart(m.get("p")); }
 
@@ -465,10 +496,10 @@ bool playsAsKit(const std::string& preset, const std::string& name) {
 
 ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps, const PartAt* part) {
   ModReach o;
-  Value M = track.get("mods");
+  const Value M = modsReal(track.get("mods"));
   bool known = true, drawn = true;
   double rough = 0;                                   // the parts of `now` the app only knows roughly
-  struct Run { Value m; double d, x, perB; };        // an LFO, Random or Steps: its depth, cycles now, beats a cycle
+  struct Run { ModWave w; double d, x, perB; };      // an LFO, Random or Steps: its depth, cycles now, beats a cycle
   std::vector<Run> runs;
   for (size_t i = 0; i < M.size(); ++i) {
     Value m = M.at(i), R = m.get("routes"), p = m.get("p");
@@ -484,6 +515,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         o.now += mpValue(m, pid, num(p, "px", .5), num(p, "py", .5));
         continue;
       }
+      const ModTwist twist = modTwist(m);
       const double d = depthOf(R.at(r)) * num(p, "amt", 1);
       double a = -1, b = 1;
       if (ty == "env" || ty == "prs") a = 0;
@@ -494,6 +526,8 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       else if (ty == "weather") a = al::weather::oneWay(wtOut(m, r).at) ? 0 : -1;
       else if (ty == "web") a = al::web::oneWay(wbOut(m, r).at) ? 0 : -1;
       else if (ty == "pass" || uniOf(ty, p)) a = 0;
+      if (const al::shop::Par S = modShop(m); S.f[0] == al::shop::SPRING || S.f[1] == al::shop::SPRING) { const bool one = a >= 0; a = one ? .5 - al::shop::kMost / 2 : -al::shop::kMost; b = one ? .5 + al::shop::kMost / 2 : al::shop::kMost; }
+      if (twist.up) { std::swap(a, b); a = -a; b = -b; }
       const double c = ty == "sigil" ? sgOut(m, r).c : ty == "tide" ? tmOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
       o.any = true;
       o.lo += std::min(a * d, b * d) + c;
@@ -542,9 +576,11 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       const double hz = std::max(0.001, num(p, "hz", 1));
       if (!exact) known = false;
       if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
-      const double x = per > 0 ? (beat - from) / per : sec * hz, v = modAt(m, x) * d;
+      const double x = per > 0 ? (beat - from) / per : sec * hz;
+      if (modKeyed(m) && keySpan(findKnob(fm::makeArr({track}), pid)) > 0) known = false;  // in steps of the notes: the engine tells, it knows which one was played
+      runs.push_back({ModWave(m), d, x, per > 0 ? per : bps / hz});
+      const double v = runs.back().w.at(x) * d;
       if (exact) o.now += v; else rough += v;
-      runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
   }
   bool moved = false;  // something moves a modulator of this track: only the engine knows
@@ -569,7 +605,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
     for (int i = 0; i < ModReach::kWave; ++i) {
       const double off = (double(i) / (ModReach::kWave - 1) - 0.5) * span;
       double v = 0;
-      for (auto& r : runs) v += modAt(r.m, r.x + off / r.perB) * r.d;
+      for (auto& r : runs) v += r.w.at(r.x + off / r.perB) * r.d;
       o.w[i] = (float)v;
     }
   }
@@ -608,9 +644,9 @@ struct ModText {
   std::string moved(const Value& m, const std::string& pid, bool* depth) {
     if (on.size() > 4) return "";
     std::string o;
-    const std::string type = text(m.get("type")), mid = text(m.get("id"));
+    const std::string type = text(m.get("type")), mid = text(m.get("id")), from = text(m.get("from"));  // from: a copy's dials are the first one's
     auto look = [&](const std::string& key, const ModDial& q) {
-      const std::string p = modPid(id, mid, key), L = lane ? lane(p) : "", by = inner ? list(p, false) : "";
+      const std::string p = modPid(id, key[1] == '@' || key == "by" || from.empty() ? mid : from, key), L = lane ? lane(p) : "", by = inner ? list(p, false) : "";
       if (L.empty() && by.empty()) return;
       if (key[1] == '@' && key[0] == 'd') *depth = true;
       Knob k;
@@ -648,13 +684,17 @@ struct ModText {
       if (per <= 0 && ty == "lfo" && num(p, "syn", 1) == 0) n("hz", std::max(0.001, num(p, "hz", 1)));
       if (ty == "lfo") { n("sh", num(p, "sh", 0)); n("ph", num(p, "ph", 0)); }
       if (ty == "rnd") n("mode", num(p, "mode", 1));
+      if (ty == "lfo" && num(p, "sh", 0) >= 7) n("sa", num(p, "sa", al::shop::kShape));
+      const al::shop::Par S = modShop(m);
+      if (ty == "steps" && S.on()) n("sd", modSeed(m));  // Dice throws by it
+      for (int i = 0; i < 2; ++i) if (S.f[i]) { n(i ? "f2" : "f1", S.f[i]); n(i ? "v2" : "v1", S.a[i]); }
       if (ty == "steps") {
         n("n", std::round(num(p, "n", 16))); n("gl", num(p, "gl", 0)); n("bi", uniOf(ty, p) ? 0 : 1);
         Value st = p.get("st");
         e += ",\"st\":[";
         for (int s = 0; s < 16; ++s) e += (s ? "," : "") + jnum((size_t)s < st.size() && st.at((size_t)s).isNum() ? st.at((size_t)s).num() : 0);
         e += "]";
-      } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", seedOf(m)); }
+      } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", modSeed(m)); }
       n("rt", num(p, "rt", 0));
     } else if (ty == "pass") {
       e += "\"pass\"";
@@ -662,6 +702,7 @@ struct ModText {
     } else if (ty == "env") {
       e += "\"env\"";
       n("a", num(p, "a", 10)); n("dc", num(p, "d", 200)); n("su", num(p, "s", .6)); n("rl", num(p, "r", 300));
+      if (const double lp = num(p, "loop", 0); lp > 0) n("loop", std::min(2.0, lp));
     } else if (ty == "side") {
       e += "\"side\"";
       n("th", num(p, "th", -40)); n("at", num(p, "at", 5)); n("rl", num(p, "rl", 120)); n("inv", num(p, "inv", 1) != 0 ? 1 : 0);
@@ -773,6 +814,12 @@ struct ModText {
     } else return "";
     if (ty == "side" || ty == "sigil" || ty == "tide" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
     n("amt", num(p, "amt", 1));
+    if (const ModTwist t = modTwist(m); p.get("how").isStr()) {
+      if (t.up) n("up", 1);
+      if (t.fast != 1) n("fast", t.fast);
+      if (p.get("how").str() == "later") { n("la", t.later); n("lk", t.most); }
+    }
+    if (top && modKeyed(m) && keySpan(findKnob(T, pid)) > 0) n("key", modKeyed(m));
     if (depth) { n("od", d); d = 1; }
     n("d", d);
     if (!pm.empty()) { n("lb", (std::ceil(std::max(0.0, beats) / 64) + 1) * 64); e += ",\"pm\":[" + pm + "]"; }
@@ -784,7 +831,7 @@ struct ModText {
 std::string modsJson(const Value& T, int ti, const std::string& pid, double secs, double beats, const LaneText& lane) {
   if (ti < 0 || (size_t)ti >= T.size()) return "";
   const Value t = T.at((size_t)ti);
-  ModText w{T, ti, text(t.get("id")), t.get("mods"), secs, beats, lane};
+  ModText w{T, ti, text(t.get("id")), modsReal(t.get("mods")), secs, beats, lane};
   for (size_t i = 0; i < w.M.size(); ++i) {
     const Value R = w.M.at(i).get("routes");
     for (size_t r = 0; r < R.size(); ++r) w.inner = w.inner || R.at(r).get("pid").str().rfind("m:", 0) == 0;

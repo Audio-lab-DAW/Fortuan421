@@ -10,6 +10,7 @@
 #include "ctl/controllers.h"
 #include "ctl/grid.h"
 #include "ctl/push1.h"
+#include "ctl/push_view.h"
 #include "core/ui/win_tab.h"
 #include "frame/store.h"
 
@@ -131,8 +132,11 @@ void CtlPanel::rebuild() {
   Button* learn = bar->add<Button>(maps.learnOn() ? "Stop learning" : "MIDI learn", [&maps] { maps.learnMode(!maps.learnOn()); });
   learn->setOn(maps.learnOn());
   learn->tip = "Click a knob or fader in the app, then move one on your controller";
-  bar->add<Button>("Push window", [this] { fC.openPush(); });
-  bar->add<Button>("Push editor", [this] { fC.openPushEditor(); })->tip = "Choose what each button of the Push 1 does and how it lights";
+  bar->add<Button>("Push window", [this] { if (!window()->again(pushWindow(*window()))) fC.openPush(); });
+  bar->add<Button>("Push editor", [this] {
+      for (View* l : window()->layers()) if (l->describe() == "Push editor" && window()->again(l)) return;
+      fC.openPushEditor();
+    })->tip = "Choose what each button of the Push 1 does and how it lights";
   bar->add<Button>(h.stopped() ? "Start controllers" : "Stop all controllers", [&h] { h.stopAll(!h.stopped()); })->tip =
       "Switch all MIDI controllers off (nothing is read or sent), also after a restart; press again to start them";
 

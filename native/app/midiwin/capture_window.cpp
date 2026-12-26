@@ -416,7 +416,7 @@ class NoteShelf : public Shelf {
   }
   bool tick(double t) override {
     if (!busy()) { look(); invalidate(); wakeAt(t + 0.25); return false; }
-    if (t - fLast >= 1 / 30.0) { fLast = t; look(); if (fH.listening()) invalidate(); }
+    if (t - fLast >= 1 / 30.0 - 0.002) { fLast = t; look(); if (fH.listening()) invalidate(); }
     return true;
   }
   std::string describe() const override {

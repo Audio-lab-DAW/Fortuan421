@@ -754,17 +754,17 @@ int main(int argc, char** argv) {
     check(about(B().left(), X(8), 0.6) && about(B().right(), X(16), 0.6) && B().top() < Y(0.6) && B().bottom() > Y(0.4), "the box holds the curve");
     shot("box");
     size_t n = steps();
-    drag(X(14), B().top(), X(14), B().top() - span * 0.2f);
+    drag(X(13), B().top(), X(13), B().top() - span * 0.2f);
     check(about(at(12), 0.8) && about(at(8.001), 0.4) && about(at(15.999), 0.4), "its top pulled up: the hill is higher, its foot stays " + say(pts()));
     check(about(at(4), 0.45, 0.001) && about(at(20), 0.45, 0.001) && about(at(24), 0.5, 0.001), "nothing outside moves");
     check(steps() == n + 1, "one undo step");
     A->undo();
     check(pts().size() == 5 && about(at(12), 0.6, 0.001), "undo brings the curve back");
     again();
-    drag(X(14), B().bottom(), X(14), B().bottom() + span * 0.2f, 0, kAlt);
+    drag(X(13), B().bottom(), X(13), B().bottom() + span * 0.2f, 0, kAlt);
     check(about(at(12), 0.8) && about(at(8.001), 0.2), "Option on the bottom: both sides, the other way each " + say(pts()));
     again();
-    drag(X(14), B().top(), X(14), B().top() - span * 0.3f, 0, kShift);
+    drag(X(13), B().top(), X(13), B().top() - span * 0.3f, 0, kShift);
     check(about(at(12), 0.63, 0.006), "Shift: ten times finer " + say(pts()));
     // the corners
     again();
@@ -789,19 +789,19 @@ int main(int argc, char** argv) {
     again();
     n = steps();
     click(X(12), B().top());
-    press(X(14), B().top()); move(X(14), B().top() - 20); move(X(14), B().top() + 13);
-    app.pointer({PointerEvent::Up, X(14), B().top(), 0, 1, 0}); frame();
+    press(X(13), B().top()); move(X(13), B().top() - 20); move(X(13), B().top() + 13);
+    app.pointer({PointerEvent::Up, X(13), B().top(), 0, 1, 0}); frame();
     check(pts().size() >= 5, "a click on the box is safe");
     // the inside of the range still moves, away from the box the frame still resizes
     again();
     const SkRect fr = A->rangeRect();
     drag(tw.left() + fr.right() + 1, tw.top() + fr.bottom() - 12, X(18), tw.top() + fr.bottom() - 12);
-    check(about(A->range.b, 18, 0.001) && about(at(12), 0.6, 0.001) && pts().size() == 5, "the frame's own side away from the handle only resizes the range");
+    check(about(A->range.b, 18, 0.001) && about(at(12), 0.6, 0.001) && pts().size() == 5, "the frame's own side away from the handle only resizes the range " + n2(A->range.a) + " " + n2(A->range.b));
     // a shape, a step and a random dot in the piece
     set(hill);
     { std::vector<Pt> p = pts(); p[1].s = "sc"; p[2].r = 0.1; S->setPoints(pad, key, "", p, false, "test"); A->autoChanged(); }
     around(8, 16);
-    drag(X(14), B().top(), X(14), B().top() - span * 0.2f);
+    drag(X(13), B().top(), X(13), B().top() - span * 0.2f);
     { bool sc = false, r = false; for (const Pt& q : pts()) { sc = sc || q.s == "sc"; r = r || about(q.r, 0.2, 0.012); } check(sc && r, "shapes stay, a random range grows along " + say(pts())); }
     // by command
     again();

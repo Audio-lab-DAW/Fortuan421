@@ -100,6 +100,7 @@ class WebGroup : public View {
   WebButton::Ground ground = WebButton::Own;  // the flat look: what its buttons stand on
   bool hitSelf(SkPoint) const override { return false; }
   bool bare = false;  // no face: what is in it stands on the bar itself
+  virtual SkRect face() const { return bounds(); }
 
  private:
   bool fTop;

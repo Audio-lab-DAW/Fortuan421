@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out + "/state");
   for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
   song::setSimMeters(true);
+  ui::Lit::darkKeep = true;
   TestHost host;
   host.dir = out + "/state";
   const int K = 2, W = 1440 * K, H = 900 * K;  // a retina screen
@@ -223,6 +224,26 @@ int main(int argc, char** argv) {
     }
     check(!A->armed(S->tracks[1].id) && !S->tracks[1].mute, "the strip is as it was");
     samePicture("track strip, off again");
+    // "=" beside Dry, A and B (Ilja, 26 Dec 2026: "on, but blue, but not casting any light")
+    int k = -1;
+    for (int i = 0; i < (int)S->tracks.size() && k < 0; ++i) if (!S->tracks[(size_t)i].fx.empty() && !S->tracks[(size_t)i].bus) k = i;
+    A->selectTrack(k);
+    settle(0.4);
+    const SkRect eq = part(dev::TrackStrip::Even);
+    auto isLamp = [&](SkRect r) { return app.ui().materials().light.lampAt({r.centerX(), r.centerY()}); };
+    check(k >= 0 && !eq.isEmpty() && !isLamp(eq) && isLamp(part(dev::TrackStrip::A)), "a track with effects: A is on and a lamp, = is off and none");
+    off = grab(true);
+    click(eq);
+    on = grab(true);
+    const int nb = change(off, on, part(dev::TrackStrip::B));
+    check(S->even.count(S->tracks[(size_t)k].id) > 0 && isLamp(eq) && nb >= 20, "= on is a lamp and lights B beside it (" + std::to_string(nb) + ")");
+    std::printf("     = at %.0f,%.0f - %.0f,%.0f\n", eq.left(), eq.top(), eq.right(), eq.bottom());
+    shot("strip-even");
+    samePicture("track strip, = on");
+    click(eq);
+    check(!isLamp(eq) && change(off, grab(true), part(dev::TrackStrip::B)) <= 2, "= off again: its light is gone");
+    A->selectTrack(1);
+    settle(8);  // the note about = is gone again
   }
 
   // ---- the extra buttons of a grid layout (phase, mono, FX off ...) shine as Mute and Solo do
@@ -299,6 +320,8 @@ int main(int argc, char** argv) {
       click(b);
       const int g = change(off, grab(true), b.makeInset(2, 2));
       check(M->mixAB() == 1 && g >= 20, "B lights up when its mix is on (" + std::to_string(g) + ")");
+      auto& light = app.ui().materials().light;
+      check(light.lampAt({b.centerX(), b.centerY()}) && !light.lampAt({a.centerX(), a.centerY()}), "B is a lamp then, and A is none");
       check(M->mixButton(0)->winRect() == a && M->mixButton(1)->winRect() == b, "A and B keep their size when they light up");
     }
     click(tool(ui::MixerStrip::Mono));
@@ -308,6 +331,37 @@ int main(int argc, char** argv) {
     click(tool(ui::MixerStrip::Mono));
     click(tool(ui::MixerStrip::Dim));
     click(M->mixButton(0)->winRect());
+    {
+      const SkRect a = M->mixButton(0)->winRect();
+      check(app.ui().materials().light.lampAt({a.centerX(), a.centerY()}), "A on is a lamp");
+    }
+    // a send before the fader: the P at the end of its row
+    int ret = -1;
+    for (int i = 0; i < (int)S->tracks.size() && ret < 0; ++i) if (S->tracks[(size_t)i].kind == "return") ret = i;
+    check(ret >= 0, "the song has a return");
+    if (ret >= 0) {
+      const std::string id = S->tracks[(size_t)ret].id;
+      const bool sends0 = M->opts.sends;
+      M->opts.sends = true;
+      M->optsChanged();
+      S->setSend(1, id, 0.5);
+      M->commit(true);
+      settle(0.4);
+      ui::MixerStrip* q = M->strips()[1];
+      const SkRect w = q->winRect(), r = q->sendRect(0).makeOffset(w.x(), w.y()), p = SkRect::MakeLTRB(r.right() - 13, r.top() + 2, r.right() - 1, r.bottom() - 2);
+      auto lamp = [&] { return app.ui().materials().light.lampAt({p.centerX(), p.centerY()}); };
+      const bool was = lamp();
+      click(p);
+      check(!was && lamp(), "a send's P on is a lamp, off it is none");
+      std::printf("     P at %.0f,%.0f - %.0f,%.0f\n", p.left(), p.top(), p.right(), p.bottom());
+      shot("mixer-send-pre");
+      samePicture("Mixer, a send before the fader");
+      click(p);
+      check(!lamp(), "P off again: no lamp");
+      M->opts.sends = sends0;
+      M->optsChanged();
+      settle(0.3);
+    }
   }
   // the lightest look: no light at all
   const float pw = ui::LightEngine::power;
@@ -360,6 +414,11 @@ int main(int argc, char** argv) {
   check(change(off, on, gt->winRect()) == 0, "no light on go to start, loop, stop, play and record");
   shot("closed");
   check(ui::Lit::stale == 0, "Mixer, devices, bars: no button is drawn off while its lamp is on (" + std::to_string(ui::Lit::stale) + ")");
+  {  // and the other way round (Ilja, 26 Dec 2026: "make sure no buttons are missed"): a button drawn on is a lamp
+    std::string who;
+    for (const std::string& d : ui::Lit::darkLog) who += (who.empty() ? "" : "; ") + d;
+    check(ui::Lit::dark == 0, "tracks, Mixer, devices, bars: every button drawn on is a lamp (" + std::to_string(ui::Lit::dark) + (who.empty() ? "" : ": " + who) + ")");
+  }
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all good", gFails);
   return gFails ? 1 : 0;
 }

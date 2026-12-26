@@ -32,6 +32,7 @@
 namespace fn::song {
 namespace {
 std::string gArgv0 = "Fortuan Native";
+[[maybe_unused]] bool gWindows = false;  // Linux: plug-in windows can open (pluginWindowHost)
 
 class ThalEngine : public Engine {
  public:
@@ -617,6 +618,9 @@ class ThalEngine : public Engine {
     }
   }
   WindowPicture windowPicture() const override {
+#if defined(__linux__)
+    return {};  // a window out of sight has no picture on X11
+#endif
     if (!pluginWindows()) return {};
     return [](const std::string& path, const std::string& uid, const std::string& file, int s, const std::function<bool()>& stopped) {
       return thal::plugWindowPicture(path, uid, file, s, stopped);
@@ -631,7 +635,7 @@ class ThalEngine : public Engine {
 #if defined(__APPLE__) || defined(_WIN32)
     return true;
 #else
-    return false;
+    return gWindows;
 #endif
   }
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
@@ -1083,6 +1087,13 @@ void useThalamus(const char* argv0) {
   setEngineFactory(&makeThal);
   clipfx::setFxRenderer(&thal::renderFx);  // Clip FX: the engine's own devices, rendered into the clip
 }
+#ifdef AL_ALSA
+void pluginWindowHost(unsigned long window, std::function<double()> scale, std::function<void()> wake) {
+  gWindows = window != 0;
+  thal::windowHost(window, std::move(scale), std::move(wake));
+}
+void runPluginWindows() { thal::runWindows(); }
+#endif
 bool pluginScannerChild(int argc, char** argv, int& code) { return thal::scannerChild(argc, argv, code); }
 
 }  // namespace fn::song

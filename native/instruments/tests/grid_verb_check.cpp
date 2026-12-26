@@ -291,6 +291,19 @@ int main() {
         const St s96 = play(shared(), ch, 6, b128, 96000), s44 = play(perVoice(), ch, 6, b128, 44100);
         check("the Grid at 96 kHz and 44.1 kHz: finite", finite(s96) && finite(s44), peak(s96));
     }
+    // ---- the Type filter (25 Dec 2026, engine/core/filter_models.h) ----
+    {
+        auto type = [](const char* p) { return patch(std::string(R"({"id":"f","type":"morph","p":)") + p + "}", R"({"a":"v","ao":0,"b":"f","bi":0},{"a":"f","ao":0,"b":"out","bi":0})"); };
+        const std::vector<Note> ch = {{.01, 1, 48}, {.01, 1, 55}, {.01, 1, 64}};
+        const St lo = play(type(R"({"ty":0,"cut":15000,"res":0})"), ch, 2, {128}), hi = play(type(R"({"ty":66.7,"cut":15000,"res":0})"), ch, 2, {128}), full = play(type(R"({"ty":40,"cut":900,"res":100})"), ch, 3, {128});
+        const size_t n = (size_t)SR;
+        const double all = energy(play(dry(), ch, 2, {128}).l, 0, n);
+        check("Type filter: low with the cutoff at 15 kHz is the sound as it was (dB)", std::fabs(db10(energy(lo.l, 0, n) / all)) < .5, db10(energy(lo.l, 0, n) / all));
+        check("Type filter: high at 15 kHz leaves almost nothing (dB)", db10(energy(hi.l, 0, n) / all) < -20, db10(energy(hi.l, 0, n) / all));
+        check("Type filter: full resonance is finite and bounded", finite(full) && peak(full) > .01 && peak(full) < 4, peak(full));
+        const St a = play(type(R"({"ty":50,"cut":900,"res":40})"), ch, 2, {128}), b = play(type(R"({"ty":50,"cut":900,"res":40})"), ch, 2, {1, 300, 33});
+        check("Type filter: blocks of mixed sizes change nothing", differ(a, b) == 0, (double)differ(a, b));
+    }
     printf("%s: %d of %d\n", fails ? "FAIL" : "PASS", total - fails, total);
     return fails ? 1 : 0;
 }

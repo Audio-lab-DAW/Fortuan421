@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include "../engine/core/json_value.h"
+#include "../engine/core/song_notes.h"
 
 namespace al {
 namespace inst {
@@ -27,6 +28,42 @@ struct ParamInfo {
     std::string key, label, unit;
     double min, max, def;
     bool main = true;   // a main knob (this week's knobs, N9); false: a fine one
+};
+
+// Glide in steps of the key (alengine 1.89): with the setting "gkey" a glide lands only on notes of the song's key on its way, a
+// quick run instead of a slide. One place for every instrument with a Glide: the voice keeps gliding as it does (KeyPath is what
+// it glides at, hidden), and what sounds is the nearest allowed note there. Off, no instrument comes here.
+struct KeyPath { double at, said; };   // of one voice, zero at first; said: what go() left the voice's note at (another number there: a new start)
+class KeyGlide {
+public:
+    // the note that sounds at `now` on the way to tgt; the end of the way is always the note played, in the key or not
+    double step(double now, double tgt) const {
+        if (std::fabs(now - tgt) < .5) return tgt;
+        const double q = SongNotes::snap((int)std::lround(now), notes.at(beat));
+        return (now < tgt ? q >= tgt : q <= tgt) ? tgt : q;
+    }
+    double stepHz(double now, double tgt) const { return now == tgt ? tgt : hz(step(st(now), st(tgt)), tgt); }
+    // one step of a glide that a voice keeps in its own number: c is how much of the way it goes, soft how much of the way
+    // to the next note (1: at once; less for what would click, a string's or a bell's tuning)
+    void go(KeyPath& p, double& note, double tgt, double c, double soft = 1) const {
+        if (note != p.said) p.at = note;
+        p.at += (tgt - p.at) * c; if (std::fabs(tgt - p.at) < 1e-4) p.at = tgt;
+        const double want = step(p.at, tgt);
+        note += (want - note) * soft; if (std::fabs(want - note) < 1e-4) note = want;
+        p.said = note;
+    }
+    void goHz(KeyPath& p, double& f, double tgt, double c, double soft) const {
+        if (f != p.said) p.at = st(f);
+        const double t = st(tgt); double n = st(f);
+        p.at += (t - p.at) * c; if (std::fabs(t - p.at) < 1e-4) p.at = t;
+        const double want = step(p.at, t);
+        n += (want - n) * soft; f = std::fabs(want - n) < 1e-3 ? hz(want, want == t ? tgt : 0) : hz(n, 0);
+        p.said = f;
+    }
+    SongNotes notes; double beat = 0; bool on = false;
+private:
+    static double st(double f) { return 69 + 12 * std::log2(f / 440); }
+    static double hz(double q, double same) { const double f = 440 * std::exp2((q - 69) / 12); return same > 0 && std::fabs(f / same - 1) < 1e-9 ? same : f; }
 };
 
 class Instrument {
@@ -43,8 +80,13 @@ public:
         for (const ParamInfo& p : params())
             if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; quiet_ = 0; changed(key); return; }
         if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
+        if (key == "gkey") key_.on = v >= .5;
+        else if (key == "kp") key_.notes.base = (uint16_t)(((int)v & 0xFFF) ? (int)v & 0xFFF : 0xFFF);   // the song's key moved
         quiet_ = 0; setExtra(key, v);
     }
+    // Glide in steps of the key: the notes it may use, from the instrument's settings (scene_load), and the song's beat
+    void keyNotes(const JValue& o) { if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
+    void keyBeat(double beat) { key_.beat = beat; }
     double outDb() const { return outDb_; }
     void setOutDb(double db) { outDb_ = db; }
     // task VE3 (alengine 1.42): a knob's number where it is kept, for the parameter table (engine/core/param_table.h). numRef: the
@@ -183,7 +225,11 @@ private:
     bool outOn_ = false;
     long quiet_ = 0; int nHeld_ = 0; bool held_[128] = {};   // sleep: frames of silence, the keys that are down
 
+    KeyGlide key_;
+
 protected:
+    const KeyGlide* keyGlide() const { return key_.on ? &key_ : nullptr; }   // null: glide as ever
+    double keySoft(double sec) const { return 1 - std::exp(-sec / .003); }     // KeyGlide::go's soft for steps that far apart
     virtual void reset() {}
     // task NB (H20): the knobs that glide jump to their values (a whole project's settings, before it plays)
     virtual void settle() {}

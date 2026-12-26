@@ -135,7 +135,9 @@ check(a_on < a_off * 1.15 + 5, "render time per callback with lines on is close 
 
 # the master's samples equal what the device played: stop, quit, compare with the recorded output
 E.take(); time.sleep(1.0); L3 = E.take()
-E.cmd(cmd="stop"); time.sleep(0.6); E.take(); time.sleep(1.2); Lq = E.take()
+E.cmd(cmd="stop"); time.sleep(0.4); E.take(); time.sleep(1.0); La = E.take()
+check(len(La) >= 45, "the first two seconds after Stop: as many lines as while playing", {"linesIn1.0s": len(La)})
+time.sleep(2.2); E.take(); time.sleep(1.2); Lq = E.take()
 check(len(Lq) <= 8, "silence: a line every 250 ms or so", {"linesIn1.2s": len(Lq)})
 check(all(max(m["m"][:2]) == 0 for m in Lq), "silence reads as silence")
 E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(10)

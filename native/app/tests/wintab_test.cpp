@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
   const auto skip = [](const std::string& id) {
     return id == "app.quit" || id.rfind("song.close", 0) == 0 ||
            id.rfind("file.quick", 0) == 0 ||  // renders the song with the test engine: no window
-           id == "ctl.learn" || id == "help.tutorial" || id.rfind("lm.", 0) == 0;  // modes that take every press: no windows
+           id == "ctl.learn" || id == "help.tutorial" || id == "help.menu" || id == "help.tour" || id.rfind("lm.", 0) == 0;  // modes that take every press: no windows
   };
   // First every command once, to find the ones that open a window. Many commands switch something on that stays (a
   // mode, a notice, a panel), so the windows are then checked in a fresh app that runs nothing else.
@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
   if (all && !scan) {  // the windows known to have the pill (the list of --scan 1)
     only = "view.mixer,album.page,arr.build,arr.phrases,audio.splitStems,audio.voiceAi,browser.chords,capture.history,capture.window,clip.lineUp,clip.tempoFollow,"
            "chord.track,ctl.mappings,ctl.pushEditor,edit.undoHistory,file.bundle,file.export,file.exportStemsOnly,file.start,"
-           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.tour,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
+           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
            "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
            "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
            "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"

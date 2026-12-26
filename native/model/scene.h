@@ -128,10 +128,16 @@ inline bool songNotesFx(std::string_view t) {
         // G3 spectrum
         "tala",
         "chim", "dune",
+        // Meld filters: the Filter's Ring in key
+        "filter2",
         // G4 ringing and feedback
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // the two-part synth
+        "meldo",
+        // the unison of the wavetable synths in steps of the key
+        "venom", "wtab",
     };
     for (auto k : T) if (t == k) return true;
     return false;
@@ -435,6 +441,9 @@ public:
         if (lead) *lead = sh;
         return out;
     }
+
+    // the same notes for a modulator that goes in key (engine/core/mod_graph.h InKey): the song's key, or the chords of the chord lane
+    Value knobNotes(bool chords) const { return songNotes(chords ? objWith(emptyObj(), key("src"), Value::str("chords")) : emptyObj()); }
 
 private:
     const Value* track(const std::string& id) const { auto it = byId_.find(id); return it == byId_.end() ? nullptr : &it->second; }
@@ -880,10 +889,14 @@ private:
         }
         return track.empty() ? p : objWith(p, key("tn"), Value::str(track));
     }
-    Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
+    Value instOf(const Value& I) const {
+        const Value o = instOwn(I);
+        return truthy(I.get("gkey")) && !songNotesFx(I.get("preset").str()) ? songNotes(o) : o;   // its Glide lands on the song's notes (inst::KeyGlide)
+    }
+    Value instOwn(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());
         if (preset == "grid") return gridInst(I);
-        if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
+        if (preset == "wtab" || preset == "venom") return wtuInst(songNotes(I), preset);
         if (preset == "vxsyn") return singInst(I);
         if (preset == "fila" || preset == "rmat" || preset == "latt") return bodyKey(I, preset, false);
         if (songNotesFx(preset)) return songNotes(I);

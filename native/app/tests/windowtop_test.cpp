@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
     check(r.at(t.centerX()) == WindowPart::None, "a tab does not move the window");
     check(r.at(30) == WindowPart::Drag && r.free() > 200, "the empty places do (" + std::to_string(r.free()) + " points)");
     check(r.app->windowPart(t.centerX(), 60) == WindowPart::None, "below the row nothing does");
-    for (const char* b : {"Browser", "Time Machine", "Tutorial mode", "Recent notifications", "New project"}) {
+    for (const char* b : {"Browser", "Time Machine", "Help", "Recent notifications", "New project"}) {
       std::function<ui::View*(ui::View*)> by = [&](ui::View* v) -> ui::View* {
         if (v->hidden()) return nullptr;
         if (v->describe().rfind(b, 0) == 0 || v->tip.rfind(b, 0) == 0) return v;
@@ -212,7 +212,7 @@ int main(int argc, char** argv) {
     check(r.at(30) == WindowPart::Drag, "beside an open window the app's window can still be moved");
     r.shot("mac-settings");
     for (ui::View* l : r.app->ui().layers()) if (r.app->ui().hasLayer(l)) r.app->ui().closeLayer(l);
-    while (r.app->tabCount() > 0 && !r.app->noSong()) if (!r.app->closeTab(0)) break;
+    while (r.app->tabCount() > 0 && !r.app->noSong()) if (!r.app->closeTab(0, AppCore::Close::Keep)) break;
     r.settle();
     check(r.app->noSong() && r.at((float)W / 2) == WindowPart::Drag && r.app->windowPart((float)W / 2, 200) == WindowPart::None, "no song open: the top of the grey window moves it, the rest does not");
     r.shot("mac-no-song", 120);

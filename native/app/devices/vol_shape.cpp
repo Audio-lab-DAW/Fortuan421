@@ -66,10 +66,36 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "x2") return bands(s) < 3;
     return false;
   }
+  if (type == "venom" || type == "wtab") {  // unison in steps of the key, tools without a tool, a rate that waits for its switch
+    const bool v = type == "venom", steps = v ? value(s, "aks", 0) >= .5 || value(s, "bks", 0) >= .5 : value(s, "ust", 0) >= .5 && value(s, "uni", 1) >= 1.5;
+    if (!steps && (key == "src" || key == "root" || key == "scale" || key == "srcT")) return true;
+    auto pick = [&](const std::string& k) { return std::atoi(text(s, k.c_str(), "0").c_str()); };
+    if (!v) {
+      if (key == "spos" || key == "scut" || key == "ust") return value(s, "uni", 1) < 1.5;
+      if (key == "usd") return !steps;
+    } else {
+      if (key == "aks" || key == "bks") return value(s, key == "aks" ? "aun" : "bun", 1) < 1.5;
+      if (key == "akd" || key == "bkd") return value(s, key == "akd" ? "aks" : "bks", 0) < .5 || value(s, key == "akd" ? "aun" : "bun", 1) < 1.5;
+      if (key == "elp") return !pick("e1m") && !pick("e2m") && !pick("e3m") && !pick("e4m");
+      if (key == "fcl") { const int f = pick("ft"); return f != 5 && f != 6 && f != 9 && f != 10; }
+      if (key.size() > 2 && key[0] == 'l' && (key[1] == '1' || key[1] == '2')) {
+        const std::string n = key.substr(0, 2), k = key.substr(2);
+        if (k == "ta" || k == "ua") return pick(n + k[0]) == 0;
+        if (k == "d") return pick(n + "s") < 8;
+        if (k == "q") return !ticked(s, (n + "h").c_str());
+        if (k == "r" || k == "i" || k == "y") { if (ticked(s, (n + "h").c_str())) return true; }
+      }
+    }
+  }
   if (fm::scene::songNotesFx(type)) {  // where its notes come from: only what belongs to it counts
     const std::string src = text(s, "src", "song");
     if (key == "root" || key == "scale") return src != "scale";
     if (key == "srcT") return src != "track";
+  }
+  if (type == "filter2") {  // the models of 25 Dec 2026 (engine/core/filter_models.h) have a Shape and a Vowel of their own, or none
+    const std::string m = text(s, "model", "ladder");
+    if (key == "mode" || key == "vowel") return m == "dial" || m == "crunch" || m == "switched" || m == "ring";
+    if (key == "drive" || key == "os") return m == "ring";  // nothing in it bends the sound
   }
   if (type == "nans") {
     if (key == "srcM") return text(s, "from", "own") != "track";
@@ -276,6 +302,30 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "flys") return value(s, "flya", 0) <= 0;
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
+  }
+  if (type == "meldo") {
+    const std::string src = text(s, "src", "song");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track";
+    if (key == "after") return value(s, "long", 0) == 0;
+    if (key == "how") return value(s, "into", 0) <= 0;
+    if (key == "zkey" || key == "zsoft") return text(s, "zone", "off") != "on";
+    if (key == "det" || key == "stk") return value(s, "uni", 1) < 1.5;
+    if (key == "gst") return value(s, "glide", 0) < .002;
+    for (const char h : {'a', 'b'}) {
+      const std::string q(1, h), f = text(s, (q + "ft").c_str(), "clean");
+      if (key == q + "cut" || key == q + "res" || key == q + "m") return f == "none";
+    }
+    const std::string copy = text(s, "copy", "off");
+    for (const char n : {'1', '2'}) {
+      const std::string q = std::string("l") + n, w = text(s, (q + "w").c_str(), n == '1' ? "sine" : "tri");
+      if (key.rfind(q, 0) == 0 && n == '2' && copy != "off") return true;     // it follows LFO 1
+      if (key == q + "r") return text(s, (q + "s").c_str(), "off") != "off";
+      if (key == q + "a") return w == "sine" || w == "tri" || w == "saw" || w == "square";
+      if (key == q + "p") return text(s, (q + "f").c_str(), "none") == "none";
+      if (key == q + "q") return text(s, (q + "g").c_str(), "none") == "none";
+    }
+    if (key.rfind("ma", 0) == 0 && key.size() > 2 && key[2] >= '0' && key[2] <= '9') return text(s, ("ms" + key.substr(2)).c_str(), "none") == "none" || text(s, ("mt" + key.substr(2)).c_str(), "none") == "none";
   }
   if (type == "carou") {
     const std::string src = text(s, "src", "off");

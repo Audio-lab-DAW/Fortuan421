@@ -19,6 +19,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
   starl.cpp bfly.cpp thrt.cpp canvs.cpp   # 25 Dec 2026, the creative instruments of group G5
   carou.cpp   # and of group G4: Carousel (carou)
+  meldo.cpp   # 25 Dec 2026: the two-part synth (meldo), two sounds that melt into each other
   piano.cpp   # task PNO: Piano (pno), the modelled acoustic piano
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument
   synapse.cpp)   # task RV-E1: Synapse (snps), the RAVE-style neural device
@@ -124,6 +125,10 @@ target_compile_definitions(room_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 add_executable(cast_check tests/cast_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(cast_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(cast_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+# Ballistic and Wavetable, 25 Dec 2026: Spread, looping envelopes, fast LFOs, unison in key, a phaser and a crusher per note
+add_executable(movement_check tests/movement_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(movement_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(movement_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 # the room built into Plant and FX (space.h, the Stage's ring in its light form; docs/space-room.md)
 add_executable(space_check tests/space_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(space_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)

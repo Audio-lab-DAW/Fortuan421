@@ -129,7 +129,10 @@ void PianoRoll::rehome() {
     order.insert(std::find(order.begin(), order.end(), (View*)fS->mixer()), this);
   } else {
     std::vector<View*> top;  // over everything but the keyboard piano; what belongs to the bars stays under it
-    for (View* v : {(View*)fS->shelf(), (View*)fS->mapHandle(), (View*)this}) if (pull(v)) top.push_back(v);
+    std::vector<View*> over = fS->mapTabs();
+    over.insert(over.begin(), (View*)fS->shelf());
+    over.push_back(this);
+    for (View* v : over) if (pull(v)) top.push_back(v);
     order.insert(std::find(order.begin(), order.end(), fS->overNotes), top.begin(), top.end());
   }
   to->orderChildren(order);

@@ -531,6 +531,9 @@ int main(int argc, char** argv) {
     settle(0.5);
     check(!app->closeAsked(), "Quit while recording does not close the app yet");
     check(until([&] { return !FS.recording(); }, 2) && A->song()->tracks.size() == takes + 1, "Quit while recording: the take is kept");
+    check(app->ui().dialogOpen(), "Quit while recording: then the question about saving");
+    app->key({true, false, Key::Escape, 0});
+    check(!app->ui().dialogOpen(), "Escape: the app stays open");
     S = A->song();
   }
 

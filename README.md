@@ -2,14 +2,14 @@
 
 # Fortuan (alpha)
 
-**Fortuan is an open source DAW, now in alpha.** Record, make beats and melodies, mix your song and play it live. Free for Windows and Mac, written in C++: the UI is drawn with Skia, the sound engine is 421Thalamus.
+**Fortuan is an open source DAW, now in alpha.** Record, make beats and melodies, mix your song and play it live. Free for Windows, Mac and Linux, written in C++: the UI is drawn with Skia, the sound engine is 421Thalamus.
 
 ```
 ( /\/\/\~~~ ) |
 F O R T U A N   -   A L P H A
 ```
 
-**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB)** · [Releases for Windows and Mac](https://github.com/Fortuan-Audio/Fortuan/releases/latest) · [Manual](docs/manual/index.md)
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB)** · [Releases for Windows, Mac and Linux](https://github.com/Fortuan-Audio/Fortuan/releases/latest) · [Manual](docs/manual/index.md)
 
 ## Features
 
@@ -76,14 +76,19 @@ The AI assistant is optional. It answers questions and changes your song when yo
 ![Your tools on real buttons](docs/store/10-stream-deck-and-loupedeck.jpg)
 
 ## Download
-It is free.
+It is free. The Windows and Mac downloads on GitHub are not signed yet, so the computer asks once before the first start: [how to answer it](docs/install.md).
 - **Windows 10 or 11 (64-bit):** get [Fortuan from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB). Microsoft signs that copy, so Windows opens it without a warning, and the Store keeps it up to date.
   - Without the Store: unzip `Fortuan-Native-windows-x64.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and run `Fortuan Native.exe`. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
 - **Mac (Apple Silicon and Intel):** unzip `Fortuan-Native-mac-universal.zip` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and move `Fortuan Native.app` to Applications. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
+- **Linux (64-bit PC, 2022 or newer):** get one of these from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest).
+  - `Fortuan-Native-linux-x64.AppImage` runs on every distribution: allow it in its Properties to run as a program, then double-click it.
+  - `.deb` for Ubuntu, Debian and Mint, `.rpm` for Fedora and openSUSE: open it to install.
+  - `.flatpak` and `.snap`: for those who prefer them. They are kept apart from the rest of the computer, so they find fewer plug-ins.
+  - Fortuan does not update itself on Linux yet. Download the new file and open it the same way.
 
 **To remove it,** uninstall it like any Store app, or delete the folder `Fortuan Native` (Windows, without the Store) or the app (Mac).
 Without the Store there is no installer, and settings stay in
-`%APPDATA%\Fortuan Native` on Windows and `~/Library/Application Support/Fortuan Native` on the Mac until you delete that folder too.
+`%APPDATA%\Fortuan Native` on Windows and `~/Library/Application Support/Fortuan Native` on the Mac and `~/.config/Fortuan Native` on Linux until you delete that folder too.
 Your songs are your own files and stay where you saved them.
 
 ## Where things are

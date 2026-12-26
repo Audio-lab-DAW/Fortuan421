@@ -152,13 +152,24 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
   if (fS->range.on())
-    if (const int part = fS->box()->part(p)) {
-      if (part == RangeBox::Mid) return "Drag up or down: bend it · Drag sideways: its middle comes earlier or later, the ends stay · Shift: fine";
-      if (part == RangeBox::Left || part == RangeBox::Right) return "Drag: stretch · Across the other side: backwards · Mod: slant, one side up, the other down · Alt: both sides · Shift: off the grid · Shift+Alt: repeat";
-      if (part & (RangeBox::Left | RangeBox::Right)) return "Drag: tilt · Mod: squeeze this end · Alt: the other end goes the other way · Shift: fine";
-      return "Drag: stronger or weaker · Mod: slant it sideways · Alt: both edges · Shift: fine";
+    if (const int part = fS->box()->under(p)) {
+      switch (part) {
+        case RangeBox::FrameL: case RangeBox::FrameR: return "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides";
+        case RangeBox::SlantL: case RangeBox::SlantR: return "Drag up or down: slant, one side up, the other down · Shift: finer";
+        case RangeBox::SqueezeL: case RangeBox::SqueezeR: return "Drag up or down: squeeze this end · Shift: finer · Alt: both ends";
+        case RangeBox::LeanT: case RangeBox::LeanB: return "Drag sideways: slant, high notes come earlier or later than low ones · Shift: finer · Alt: the other edge the other way";
+        case RangeBox::Number: return "Drag sideways: change it · Shift: finer";
+        case RangeBox::Inside: return "Drag up or down: higher or lower as it is · Shift: finer";
+        default: break;
+      }
+      if (part == RangeBox::Mid) return "Drag up or down: bend it · Drag sideways: its middle comes earlier or later, the ends stay · Shift: finer";
+      if (part == RangeBox::Left || part == RangeBox::Right) return std::string(fS->box()->repeats ? "Drag: repeat what is in it" : "Drag: stretch") + " · Shift: finer, off the grid · Alt: both sides · Mod: slant · Across the other side: backwards";
+      if (part & (RangeBox::Left | RangeBox::Right)) return "Drag: tilt · Shift: finer · Alt: the other end goes the other way · Mod: squeeze this end";
+      return "Drag: stronger or weaker · Shift: finer · Alt: both edges · Mod: slant it sideways";
     }
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && fS->toolShown() == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
+  if (h.zone == ArrHit::Lane && fS->toolShown() == T::Marquee) return "Drag: a marquee over the tracks and their automation · Space held: move it · Alt: off the grid";
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
     if (const std::string t = fHand->trimHint(h.track, h.lane, p); !t.empty()) return t;
@@ -174,8 +185,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   if (fS->range.on() && !fS->rangeNarrow()) {
     const int z = rangeZone(p);
-    if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Right-click: menu";
-    if (z & 6) return "Drag: resize the range · Shift: stretch what is in it · Shift+Mod: stretch it off the grid · Alt: off the grid";
+    if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Double-click: handles · Right-click: menu";
+    if (z & 6) return "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides";
     if (z) return "Drag: more or fewer tracks in the range";
   }
   if (tool == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
@@ -373,7 +384,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
   if (fR->velLane && p.y() >= gridBottom()) {
     if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";
     if (!fR->noteLane()) return "Drag: draw · Shift: a straight line · Alt: erase";
-    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
+    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : fR->laneKey == "pt" ? "Drag: how high on their pad the notes are played" : "Drag: how hard the notes play") +
            " · Shift: a line across them · Double-click: back to normal";
   }
   if (onCurveDot(p)) return "Drag: the notes get faster or slower · Double-click: as they were";

@@ -521,7 +521,7 @@ void SetList::sent() {
   if (!p.audioErr.empty()) fA.fUi.notify("Some audio of “" + s.name + "” could not be read: " + p.audioErr, 2);
   if (p.own) {
     p.own->path = p.path;
-    if (!p.kept.empty()) { p.own->keepId = p.kept; p.own->keepSeq = p.own->keepMark(); p.own->setUnsaved(); }
+    if (!p.kept.empty()) { p.own->keepId = p.kept; p.own->setUnsaved(); p.own->keepSeq = p.own->keepMark(); }
   }
   facts(s, S);
   p.no = fA.fArr->livePlay().songNumber();
@@ -664,7 +664,7 @@ void SetList::breakTo(int i, const std::string& part) {
   std::string err;
   std::unique_ptr<song::Song> own = p ? std::move(p->own) : nullptr;
   if (own) own->path = s.path;
-  if (own && !p->kept.empty()) { own->keepId = p->kept; own->keepSeq = own->keepMark(); own->setUnsaved(); }
+  if (own && !p->kept.empty()) { own->keepId = p->kept; own->setUnsaved(); own->keepSeq = own->keepMark(); }
   if (!fA.openSetSong(s.path, std::move(own), err)) {
     fSets[fSet].songs[(size_t)i].missing = !fs::exists(fs::u8path(s.path));
     if (!err.empty()) fA.fUi.notify("“" + s.name + "” " + err, 3);

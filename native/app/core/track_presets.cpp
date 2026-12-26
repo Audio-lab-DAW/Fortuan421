@@ -14,6 +14,7 @@
 #include "devices/track_pick.h"
 #include "edits.h"
 #include "mixer/mixer.h"
+#include "song/mod_dials.h"
 #include "song/fx_groups.h"
 
 namespace fn::trackpresets {
@@ -261,6 +262,7 @@ Value modsWith(const Value& mods, const std::function<bool(const std::string& pi
     if (r.size() == R.size()) out.push_back(m);
     else if (!r.empty()) out.push_back(with(m, "routes", fm::makeArr(std::move(r))));
   }
+  song::modsAlone(mods, out);
   return fm::makeArr(std::move(out));
 }
 bool toEffect(const std::string& pid) { return pid.rfind("f:", 0) == 0; }
@@ -276,6 +278,7 @@ bool saveChannel(const song::Song& s, int track, const std::string& file, std::s
   std::vector<Value> mods;  // the modulators that move its effects
   const Value M = modsWith(from.get("mods"), toEffect);
   for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("routes").size()) mods.push_back(M.at(i));
+  song::modsAlone(M, mods);
   if (!mods.empty()) t = with(t, "mods", fm::makeArr(std::move(mods)));
   Value names = fm::emptyObj();
   for (auto& k : s.tracks) names = fm::objWith(names, fm::key(k.id), Value::str(k.name));
@@ -340,6 +343,7 @@ bool saveChain(const song::Song& s, int track, const std::vector<std::string>& i
     return pid.rfind(head, 0) == 0 && has(pid.substr(head.size(), pid.find(':', head.size()) - head.size()));
   });
   for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("routes").size()) mods.push_back(M.at(i));
+  song::modsAlone(M, mods);
   if (!mods.empty()) t = with(t, "mods", fm::makeArr(std::move(mods)));
   Value names = fm::emptyObj();
   for (auto& k : s.tracks) names = fm::objWith(names, fm::key(k.id), Value::str(k.name));

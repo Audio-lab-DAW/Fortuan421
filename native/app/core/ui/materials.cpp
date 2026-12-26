@@ -398,7 +398,7 @@ void LightEngine::relightAround(View* v, const Own& o, const SkRect& redrawn) {
   for (const Spec& s : o.s) {
     const SkRect w = s.r.makeOffset(o.at.x(), o.at.y());
     const float R = reachOf(s.r);
-    if (v) {
+    if (v && Lit::kGlow > 0) {  // the glow's room; without a glow only what catches the light changes
       SkRect g = w.makeOutset(Lit::kHalo, Lit::kHalo);
       if (!redrawn.contains(g)) fWin.invalidateFrom(nullptr, g);
     }
@@ -603,16 +603,27 @@ void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
   ++L.bandsDrawn;
 }
 
-void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0, 1); }
+void Lit::edge(const SkRect& r, float radius, bool on) { draw(r, radius, 0, on ? kOnFace : 1); }
 void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1, kScreen); }
 
 int Lit::stale = 0;
+int Lit::dark = 0;
+bool Lit::darkKeep = false;
+std::vector<std::string> Lit::darkLog;
 
 void Lit::button(const SkRect& r, Face f) {
   // a button drawn off must not have been named a lamp: its glow would stay on the panel after it is switched off
   if (!f.on)
     for (const auto& s : fOwn)
       if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
+  if (f.on && !f.dim && LightEngine::power > 0 && !fC->quickReject(r)) {  // and a button drawn on must have been named one: else it is lit and lights nothing beside it
+    bool named = false;
+    for (const auto& s : fOwn) named = named || (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY()));
+    if (!named) {
+      ++dark;
+      if (darkKeep && darkLog.size() < 400) darkLog.push_back(fV->describe() + " @ " + std::to_string((int)r.left()) + "," + std::to_string((int)r.top()));
+    }
+  }
   f.lamp = f.on && LightEngine::power > 0;
   flatFace(fC, fDress ? *fDress : fX.th, r, f);
   if (fDress && f.on) {  // a lit button on a track of nearly its own colour: a thin dark line keeps it apart
@@ -686,6 +697,7 @@ bool MixerRate::due(Window* w, double t, double last) {
 }
 
 double MeterView::rate = 30;
+bool MeterView::settling = false;
 float MeterView::fall = 0;
 int MeterView::maxGhosts = 6;
 bool MeterView::holdPeaks = true;
@@ -757,7 +769,7 @@ void MeterView::take(double t) {
       wakeAt(w->nextBeat());
       return;
     }
-    const double slot = std::floor(t * rate);
+    const double rate = rateNow(), slot = std::floor(t * rate);
     next = (slot + 1) / rate + 1e-6;
     if (slot == fLast) {
       fWaking = true;
@@ -1421,16 +1433,19 @@ bool LitButton::tick(double t) {
 
 void LitButton::paint(SkCanvas* c, const Ctx& x) {
   placeLamp();
+  Lit lit(this, c, x);  // a lamp of the light engine like every button that is on, so the plain buttons beside it catch its light
+  if (fOn && enabled()) lit.lamp(bounds(), fLampColor);
+  lit.ready();
   if (x.th.flat) {  // the flat look: a solid face in the lamp's colour, no shadow, no run of colours, no glow inside
     flatFace(c, x.th, bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled(), fOn, fLampColor});
-    const float q = x.th.radius + 1;
-    if (Window* w = window()) w->materials().light.band(c, this, SkRRect::MakeRectXY(bounds(), q, q), true, 1.4f, fLamp);
+    lit.edge(bounds(), x.th.radius + 1, fOn);
     return;
   }
   const SkRRect rr = SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius);
   // thrown shadow (no blur: a soft offset shape)
   c->drawRRect(rr.makeOffset(0, 1.5f), solid(SkColorSetARGB(70, 0, 0, 0)));
   float g = fGlow.at(x.now);
+  const bool plain = !fOn || fLampColor == x.th.onTop;  // Button draws it, with the light that falls on it
   if (fOn && fLampColor != x.th.onTop) {  // latched: the face takes the lamp's colour (Rec red, Play green...)
     SkPaint f;
     f.setAntiAlias(true);
@@ -1456,9 +1471,7 @@ void LitButton::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(bounds(), p);
     c->restore();
   }
-  // lit by the other lamps (its own lamp sits in its centre and faces no edge)
-  Window* w = window();
-  if (w) w->materials().light.band(c, this, rr, true, 1.4f, fLamp);
+  if (!plain) lit.edge(bounds(), x.th.radius, true);  // lit by the other lamps (its own lights no edge of itself)
 }
 
 void MatPanel::paint(SkCanvas* c, const Ctx& x) {

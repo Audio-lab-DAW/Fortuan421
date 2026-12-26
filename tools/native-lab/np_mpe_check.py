@@ -27,14 +27,15 @@ def check(ok, what, extra=None):
     results.append(bool(ok))
     print(("ok   " if ok else "FAIL ") + what + ("" if extra is None else "  " + json.dumps(extra)[:300]), flush=True)
 
-def scene(lanes, frames=SR * 30):
+def scene(lanes, frames=SR * 30, slide=None):
     n = {"id": "t", "kind": "midi", "inst": {"preset": "analog"}, "clips": [], "vol": .8, "pan": 0, "fx": []}
     if lanes: n["npmpe"] = lanes
+    if slide: n["slide"] = slide
     return {"sr": SR, "quantum": 128, "bpm": 120, "frames": frames, "master": .8, "masterFx": [], "nodes": [n], "inputs": {"@master": [{"from": "t"}]}}
 
-def run(name, lanes, steps):
+def run(name, lanes, steps, slide=None):
     """steps: [(seconds to wait before, message dict)]; returns the recorded left channel (numpy) from the first sound"""
-    sp = os.path.join(out, name + ".json"); json.dump(scene(lanes), open(sp, "w"))
+    sp = os.path.join(out, name + ".json"); json.dump(scene(lanes, slide=slide), open(sp, "w"))
     if os.path.exists(REC): os.remove(REC)
     E = Engine(); time.sleep(0.2)
     ok = E.cmd(cmd="open", rate=SR, buffer=BUF).get("ok") and E.cmd(cmd="project", path=sp).get("ok")
@@ -103,6 +104,15 @@ if x is not None:
     check(-28 < db < -20, "pressure 0.25: about 24 dB quieter (0.25 squared)", {"dB": round(db, 1)})
     body = seg(x, .55, 1.0); dx = np.abs(np.diff(body)); steady = np.abs(np.diff(seg(x, .25, .6)))
     check(float(np.max(dx)) <= float(np.max(steady)) * 1.25 + 1e-6, "no click when the pressure changes", {"maxStep": float(np.max(dx)), "steady": float(np.max(steady))})
+# 3b. the slide on the pad: a dial of its note alone, no click; two fingers, one slides
+S = {"k": "cutoff", "a": 1, "lo": 80, "hi": 18000, "log": True}
+x, _ = run("slide", 4, [(0, M("on", 1, 45, .8)), (0, M("on", 2, 52, .8)), (.7, M("slide", 1, 0, 0)), (.7, M("off", 1, 45)), (0, M("off", 2, 52))], S)
+if x is not None:
+    pre, post = seg(x, .2, .6), seg(x, .95, 1.35)
+    d1, d2 = mag(post, A2 * 8) - mag(pre, A2 * 8), mag(post, E3 * 5) - mag(pre, E3 * 5)
+    check(d1 < -12, "a finger at the foot of its pad: its note gets dark", {"dB": round(d1, 1)})
+    check(abs(d2) < 1.5, "the other finger's note stays as bright", {"dB": round(d2, 1)})
+    body = seg(x, .55, 1.0); check(float(np.max(np.abs(np.diff(body)))) <= float(np.max(np.abs(np.diff(pre)))) * 1.25 + 1e-6, "no click when it slides")
 # 4. no live lanes: the track's own instrument plays it, without bend
 x, _ = run("nolanes", 0, [(0, M("on", 1, 45, .8)), (.7, M("bend", 1, 0, 12)), (.7, M("off", 1, 45))])
 if x is not None:

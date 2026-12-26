@@ -5,9 +5,10 @@
 // Output, and take no control input) run ONCE for the whole instrument instead, fed by every voice: the same sound
 // (they are linear), a tail that rings on after the voice that fed it ends, and far less CPU.
 //
-// The 30 modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
+// The 31 modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
 // Ladder 24, Comb, Formant, Wavefolder, Drive, Bitcrush, Ring mod, Envelope (ADSR), AD env, LFO, Sample & hold, Amp,
-// Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output. Cables that close a loop read the previous sample.
+// Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output, Type filter
+// (one dial from low-pass over band and high-pass to notch: engine/core/filter_models.h). Cables that close a loop read the previous sample.
 // Improvements over the web version (N6): the Comb plays in tune at any pitch (Web Audio's 128-frame minimum delay
 // in a loop made high notes flat), a Morph osc's FM moves both of its shapes, the Supersaw's five saws start at
 // spread phases, the Reverb is a feedback delay network (RT60 about half the Size) in place of a noise convolution.
@@ -31,6 +32,7 @@
 #include <memory>
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_halfband.h"
+#include "../engine/core/filter_models.h"
 #include "grid_verb.h"
 #include "instrument.h"
 
@@ -39,9 +41,9 @@ namespace inst {
 
 namespace {
 enum MT { NOTE, VEL, KEY, OSC, SUB, WT, PULSE, SUPER, NOISE, FILT, LADDER, COMB, FMT, FOLD, DRIVE, CRUSH, RING, ADSR, AD, LFO, SH,
-          VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT, NTYPES };
+          VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT, MORPH, NTYPES };
 struct PDef { const char* k; double lo, hi, def; };
-struct TDef { const char* name; const char* label; int nIn; bool cvIn[2]; PDef p[4]; };
+struct TDef { const char* name; const char* label; int nIn; bool cvIn[2]; PDef p[5]; };
 // the app's GM table: inputs (true: a control input, read as a number; false: a signal input) and number knobs
 const TDef kT[NTYPES] = {
     {"note", "Note in", 0, {0, 0}, {{nullptr, 0, 0, 0}}},
@@ -73,9 +75,10 @@ const TDef kT[NTYPES] = {
     {"chorus", "Chorus", 1, {0, 0}, {{"rate", .05, 5, .6}, {"depth", 0, 100, 40}, {"mix", 0, 100, 50}, {nullptr, 0, 0, 0}}},
     {"pan", "Pan", 2, {0, 1}, {{"pan", -1, 1, 0}, {"mod", 0, 100, 50}, {nullptr, 0, 0, 0}}},
     {"verb", "Reverb", 1, {0, 0}, {{"size", .3, 6, 1.8}, {"mix", 0, 100, 35}, {nullptr, 0, 0, 0}}},
-    {"out", "Output", 1, {0, 0}, {{"lvl", 0, 1, .6}, {nullptr, 0, 0, 0}}}};
+    {"out", "Output", 1, {0, 0}, {{"lvl", 0, 1, .6}, {nullptr, 0, 0, 0}}},
+    {"morph", "Type filter", 2, {0, 1}, {{"ty", 0, 100, 0}, {"cut", 40, 16000, 1200}, {"res", 0, 100, 30}, {"tmod", -100, 100, 50}, {"mod", 0, 100, 0}}}};
 int typeOf(const std::string& s) { for (int t = 0; t < NTYPES; t++) if (s == kT[t].name) return t; return -1; }
-int nParams(int t) { int n = 0; while (n < 4 && kT[t].p[n].k) n++; return n; }
+int nParams(int t) { int n = 0; while (n < 5 && kT[t].p[n].k) n++; return n; }
 const double kVowel[5][3] = {{800, 1150, 2900}, {400, 1600, 2700}, {350, 2300, 3000}, {450, 800, 2830}, {325, 700, 2530}};
 enum Wave { W_SINE, W_TRI, W_SAW, W_SQUARE };
 int waveOf(const std::string& s, int def) { return s == "sine" ? W_SINE : s == "triangle" ? W_TRI : s == "sawtooth" ? W_SAW : s == "square" ? W_SQUARE : def; }
@@ -186,7 +189,7 @@ private:
     static constexpr int kPoly = 16, kSlots = kPoly + 4, kFlush = 1024, kRun = 32;
     struct Mod {
         int t = -1, np = 0;
-        dsp::Smoother sm[4];
+        dsp::Smoother sm[5];
         int wave = W_SAW, ftype = 0, vowel = 0, oct = -1;
         std::vector<int> src[2];          // the voice side's sources of each input
         std::vector<int> sharedSrc;       // shared modules feeding this one's signal input (shared modules and Outputs)
@@ -195,7 +198,7 @@ private:
         int sidx = -1;                    // its state in shared_ (shared modules)
         // the knobs where the glide has them, and what the module makes of them (derive): worked out when one moves, not in
         // every voice at every sample. stale: work it out again at the next sample
-        double pv[4] = {0, 0, 0, 0}, c[6] = {0, 0, 0, 0, 0, 0}; bool stale = true;
+        double pv[5] = {0, 0, 0, 0, 0}, c[6] = {0, 0, 0, 0, 0, 0}; bool stale = true;
     };
     // sound between the song's rate and the voices' (a Noise's way up, a Reverb inside a voice): os samples at a time
     struct Cross {
@@ -215,6 +218,7 @@ private:
         double ph = 0, ph5[5] = {0}, e = 0, hold = 0, seed = 0, sph = 0, x1[2] = {0, 0}, F1[2] = {0, 0}, cy[2] = {0, 0}, lfc = -1, lq = -1, oL = 0, oR = 0;
         int stage = 0;
         dsp::Svf f[6];
+        vfilt::Morph mo[2]; vfilt::Morph::Coef mc;
         dsp::DelayLine dl[2];
         std::unique_ptr<Fdn> verb;
         std::unique_ptr<Cross> cross;     // Noise and Reverb in a voice that runs above the song's rate
@@ -395,7 +399,7 @@ private:
                 const PDef& P = kT[M[j].t].p[k];
                 bool main = live[j];
                 const std::string pk = P.k;
-                if ((pk == "fm" && M[j].src[0].empty()) || (pk == "mod" && M[j].src[1].empty())) main = false;
+                if ((pk == "fm" && M[j].src[0].empty()) || ((pk == "mod" || pk == "tmod") && M[j].src[1].empty())) main = false;
                 if (M[j].t == OUT && pk == "lvl") main = live[j];
                 ParamInfo pi{key(j, P.k), std::string(kT[M[j].t].label) + " " + P.k, "", P.lo, P.hi, P.def};
                 pi.main = main;
@@ -422,6 +426,7 @@ private:
         s.ph = s.e = s.hold = s.seed = s.sph = s.oL = s.oR = 0; s.x1[0] = s.x1[1] = s.F1[0] = s.F1[1] = s.cy[0] = s.cy[1] = 0; s.lfc = s.lq = -1; s.stage = 0;
         for (double& p : s.ph5) p = 0;
         for (dsp::Svf& f : s.f) f.reset();
+        for (vfilt::Morph& f : s.mo) f.reset();
         for (dsp::DelayLine& d : s.dl) if (!d.buf.empty()) d.reset();
         if (s.verb) s.verb->reset();
         if (s.cross) s.cross->reset(s.verb ? 0 : os_);   // a Noise begins with a fresh sample
@@ -493,6 +498,7 @@ private:
             case PULSE: case WT: case SUPER: c[0] = std::exp2(P[1] / 12); if (m.t == SUPER) for (int k = 0; k < 5; k++) c[k + 1] = std::exp2((k - 2) / 2.0 * P[0] / 1200); break;
             // Web Audio's low and high pass take their Q in dB (the resonance peak); band pass, notch and peak a plain Q
             case FILT: case LADDER: c[0] = 1 / dsp::clampd(m.t == LADDER || m.ftype <= 1 ? std::pow(10.0, P[1] / 20) : P[1], .025, 100); c[1] = 1 / std::pow(10.0, .6 / 20); break;
+            case MORPH: c[0] = vfilt::qOf(P[2] / 100); break;
             case FOLD: c[0] = 1 + P[0] / 100 * 6; c[1] = c[0] * dsp::kPi / 2; break;
             case DRIVE: c[0] = 1 + P[0] / 100 * 20; c[1] = std::tanh(c[0]); break;
             case CRUSH: c[0] = std::exp2(P[0]); break;
@@ -573,6 +579,13 @@ private:
                     yl = s.f[0].tickMode(a[0][0], md);
                     yr = m.wide ? s.f[1].tickMode(a[0][1], md) : yl;
                 }
+                return;
+            }
+            case MORPH: {   // the Type and the cutoff both follow the one control input, each by its own amount
+                const double fc = dsp::clampd(P[1] + a[1][0] * P[1] * P[4] / 100 * 6, 10, sr * .45), ty = dsp::clampd((P[0] + a[1][0] * P[3]) / 100, 0, 1);
+                if (fc != s.lfc || c[0] != s.lq) { s.mc.tune(fc, c[0], sr); s.mc.type(ty, c[0]); s.lfc = fc; s.lq = c[0]; s.e = ty; }
+                else if (ty != s.e) { s.mc.type(ty, c[0]); s.e = ty; }
+                yl = s.mo[0].tick(s.mc, a[0][0]); yr = m.wide ? s.mo[1].tick(s.mc, a[0][1]) : yl;
                 return;
             }
             case COMB: {   // Karplus: the loop holds one period (less the damping filter's own delay)

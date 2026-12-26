@@ -1,5 +1,6 @@
 #include "arrange/track_look.h"
 #include "arrange/hdr_window.h"
+#include "core/ui/materials.h"
 #include "core/safe_text.h"
 
 #include <optional>
@@ -15,6 +16,7 @@ namespace fn::ui {
 namespace {
 constexpr float kW = 356, kPad = 14, kTitle = 34, kCell = 22, kGap = 3, kTrayRows = 3;
 constexpr SkColor kPageBlue = 0xff4cc9f0, kRed = 0xffff5a5f;
+constexpr SkColor kChosen = 0xff3b6fd8;  // colour: the layout in use; litColor makes it the accent in the flat look
 struct Preset { HdrWindow::Act a; const char *key, *label; };
 constexpr Preset kPresets[] = {{HdrWindow::Custom, "custom", "Custom"}, {HdrWindow::Minimal, "min", "Minimal"}, {HdrWindow::Standard, "std", "Standard"}, {HdrWindow::Mixing, "mix", "Mixing"}, {HdrWindow::Everything, "all", "Everything"}};
 constexpr const char* kPanName[] = {"Slider", "Half dial", "Round dial"};
@@ -439,6 +441,9 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& page) {
   SkPaint rim = lineP(winEdge(pageC(0xff3a3e46)));
   rim.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), wc, wc), rim);
+  Lit lit(this, c, x);
+  for (auto& q : buttons()) if (q.on && q.a != Normal && q.a != Compact && q.a != Per) lit.lamp(q.r, kChosen);  // the layout in use
+  lit.ready();
   const song::Song* S = fS->song();
   const int ti = fS->selTrack;
   const bool have = S && ti >= 0 && ti < (int)S->tracks.size();
@@ -542,7 +547,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& page) {
     if (tab) {
       c->drawRect(q.r, fillP(q.on ? pageC(0xff0e0f13) : pageC(0xff1d1f24)));
       if (q.on) c->drawRect(SkRect::MakeXYWH(q.r.left(), q.r.top(), q.r.width(), 2), fillP(blue));
-    } else flatFace(c, th, q.r, {.on = q.on, .onColor = 0xff3b6fd8, .radius = 5});
+    } else lit.button(q.r, {.on = q.on, .onColor = kChosen, .radius = 5});
     const bool menu = q.a == PanStyle || q.a == VolSize;
     const float size = 11;
     textAt(c, x, q.label, menu ? q.r.left() + 9 : q.r.centerX() - textW(x, q.label, size) / 2, q.r.centerY() + 4, size, q.on ? pageC(0xffffffff) : pageC(0xffd0d4dc), false, q.on);

@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
 #include "song/knobs.h"
@@ -279,6 +280,12 @@ void StagePanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(pageC(kPaneBg)));
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), rad - .5f, rad - .5f), strokeP(pageC(kSlateLine)));
   song::Song* S = fP->song();
+  const bool phones = S && S->space().get("out").str() == "headphones";
+  Lit lit(this, c, x);
+  if (S && fMoveY > 0 && fS->drawing()) lit.lamp(fR[DrawB], th.onTop);
+  if (S && fMoveY > 0 && fS->recording()) lit.lamp(fR[RecB], th.onTop);
+  if (S) lit.lamp(fR[phones ? Phones : Speakers], th.onTop);
+  lit.ready();
   if (!S) return;
   const SkColor lab = pageC(kLab), mut = pageC(kMut), ink = pageC(kInk);
   const song::Track* t = fTrack >= 0 && fTrack < (int)S->tracks.size() ? &S->tracks[(size_t)fTrack] : nullptr;
@@ -297,7 +304,7 @@ void StagePanel::paint(SkCanvas* c, const Ctx& x) {
   auto button = [&](What w, const std::string& s, bool on, bool dot = false, bool arrow = false) {
     const SkRect r = fR[w];
     if (r.isEmpty()) return;
-    flatFace(c, th, r, {.on = on, .hot = fHotW == w});
+    lit.button(r, {.on = on, .hot = fHotW == w});
     const SkColor in = on ? th.onAccent : th.btnInk;
     if (dot) { c->drawCircle(r.left() + 11, r.centerY(), 3.2f, fillP(on ? SK_ColorWHITE : kRecRed)); drawTxt(c, x, s, r.left() + 20, r.centerY() + 3.9f, kFs, in, r.width() - 22); }
     else if (arrow) { drawTxt(c, x, s, r.left() + 8, r.centerY() + 3.9f, kFs, in, r.width() - 20); tri(c, r.right() - 9, r.centerY(), 3, true, in); }
@@ -333,7 +340,6 @@ void StagePanel::paint(SkCanvas* c, const Ctx& x) {
     drawTxt(c, x, s, L, fRoomY + 9, 12, ink, R - L, false, false, true);
     drawTxt(c, x, fS->roomWords(), L, fRoomY + 25, kFs, mut, R - L);
   }
-  const bool phones = S->space().get("out").str() == "headphones";
   button(Phones, "Headphones", phones);
   button(Speakers, "Speakers", !phones);
 }

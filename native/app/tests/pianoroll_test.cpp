@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/ui/anim.h"
@@ -1001,36 +1002,73 @@ int main(int argc, char** argv) {
     auto& eng = A->engine();
     check(!K->active() && K->hidden(), "the keyboard piano starts off");
     app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); frame();
-    app.frame().cmds.run("view.keyboard");
-    settle(0.7);
-    check(!K->active() && !K->hidden() && K->frame().width() > 600, "the button's right half opens the window, with no clip open, and nothing else");
+    // the button: "Second appears" (Ilja, 26 Dec 2026), with real clicks
     {
-      const int off0 = eng.notesOn;
-      key(Key::J); app.key({false, false, Key::J, 0, 0}); frame();
-      check(eng.notesOn == off0, "playing is off: the keys are shortcuts");
-      const SkRect kr = K->body()->winRect();
-      click(kr.left() + 5, kr.bottom() - 6);
-      check(eng.notesOn == off0 + 1, "the mouse plays them all the same");
-      shot("keys-letters-off");
-      app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(1);
-    }
-    // the button's halves, with real clicks
-    {
-      const SkRect win = A->keysButton();
-      const float px = win.left() - win.width() / 2, y = win.centerY();
-      click(px, y); settle(0.1);
-      check(K->active() && !K->hidden(), "the left half: the keys play");
-      click(win.centerX(), y); settle(1);
-      check(K->active() && K->hidden(), "the right half: the window goes, the keys go on playing");
-      shot2("button-play-only");
-      click(px, y); settle(0.1);
-      check(!K->active() && K->hidden(), "the left half again: off, no window comes");
+      ui::KeysPart* P = A->keysPart();
+      const SkRect main = P->play->winRect(), room = P->winRect();
+      const float px = main.centerX(), y = main.centerY();
+      auto shows = [&] { return !P->win->parent()->hidden() && P->win->winRect().width() > 20; };
+      check(!main.isEmpty() && !shows() && !P->isOpen() && P->face().width() < main.width() + 3, "at rest there is one button");
+      check(A->keysButton() == main, "and it is where the window would go");
       shot2("button-off");
-      click(px, y); click(win.centerX(), y);
-      check(K->active() && !K->hidden() && K->genie()->running(), "both on, the window comes out of its half");
+      click(px, y);
+      check(K->active() && K->hidden(), "a click: the keys play, no window comes");
+      float mid = 0;
+      for (int i = 0; i < 5; ++i) { frame(); if (P->out() > 0 && P->out() < 1) mid = P->out(); if (i == 1) shot2("button-slides"); }
+      check(mid > 0, "the second button slides out");
+      settle(0.3);
+      check(shows() && P->out() == 1 && P->win->winRect().left() >= main.right() - 0.5f && P->win->winRect().width() < main.width() && P->win->winRect().right() <= room.right() + 0.5f,
+            "the smaller second button stands at its right");
+      check(P->play->winRect() == main && P->winRect() == room, "the main button has not moved, nor the room on the bar");
+      check(P->play->onFn() && !P->win->onFn(), "the main one is on, the second one off");
+      app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(6);
+      const uint64_t drawn = app.ui().stats().framesDrawn;
+      settle(1);
+      check(app.ui().stats().framesDrawn - drawn <= 1, "standing there it draws nothing");
+      shot2("button-playing");
+      const SkRect win = A->keysButton(), wb = P->win->winRect();
+      check(approx(win.left(), wb.left(), 1) && approx(win.right(), wb.right(), 1), "the window goes to the second button now");
+      click(win.centerX(), win.centerY());
+      check(K->active() && !K->hidden() && K->genie()->running() && P->win->onFn(), "the second button: the window comes out of it, with no clip open, and the button is on");
+      settle(1);
+      check(K->frame().width() > 600, "the window has its size");
+      app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(0.2);
+      shot2("button-window"); shot("button-window-all");
+      click(win.centerX(), win.centerY()); settle(1);
+      check(K->active() && K->hidden() && shows() && !P->win->onFn(), "again: the window goes, the keys go on playing");
+      click(win.centerX(), win.centerY()); settle(1);
+      // the window's own Hide
+      SkRect hideB = SkRect::MakeEmpty();
+      { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); }
+      for (auto& v : K->head()->children()) if (v->tip.rfind("Hide the window", 0) == 0) hideB = v->winRect();
+      click(hideB.centerX(), hideB.centerY()); settle(1);
+      check(!hideB.isEmpty() && K->active() && K->hidden() && shows() && !P->win->onFn(), "the window's own close: only the window goes, the second button stays");
+      click(win.centerX(), win.centerY()); settle(1);
+      click(px, y);
+      check(!K->active() && K->hidden() && K->genie()->running() && A->keysButton() == main, "the main button off: the window goes too, into it");
+      settle(1);
+      check(!shows() && P->out() == 0 && P->face().width() < main.width() + 3, "and the second button is gone");
+      // the other ways
+      key(Key::M); settle(0.3);
+      check(K->active() && shows(), "M: the keys play, the second button is there");
+      app.frame().cmds.run("view.keyboard"); settle(0.3);
+      check(K->active() && !K->hidden(), "the menu's Keyboard Piano shows the window");
+      key(Key::M, kShift); keyUp(Key::M); settle(1);  // M is a note while the keys play (1.862): with Shift it switches them off
+      check(!K->active() && K->hidden() && !shows(), "Shift+M: all of it off");
+      app.frame().cmds.run("view.keyboard"); settle(0.3);
+      check(K->active() && K->play && !K->hidden() && shows(), "Keyboard Piano while the keys do not play: both on");
+      app.frame().cmds.run("keyboard.play"); settle(1);
+      check(!K->active() && K->hidden() && !shows(), "the command turns both off");
+      ui::Tween::instant = true;
+      app.frame().cmds.run("keyboard.play"); frame(); frame();
+      check(shows() && P->out() == 1, "Fewer animations: the second button is just there");
+      app.frame().cmds.run("keyboard.play"); frame(); frame();
+      check(!shows() && P->out() == 0, "and just gone");
+      ui::Tween::instant = false;
+      app.frame().cmds.run("view.keyboard");
+      check(K->active() && !K->hidden() && K->genie()->running(), "on again, the window comes");
       app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0});
       settle(0.8);
-      shot2("button-both");
     }
     check(K->shown01() == 1, "just opened, its buttons show for a moment");
     shot("keys-piano");
@@ -1115,7 +1153,7 @@ int main(int argc, char** argv) {
     release(b.left() + 125, b.bottom() - 6);
     check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
     // Caps Lock switches it on too
-    app.frame().cmds.run("view.keyboard"); app.frame().cmds.run("keyboard.play"); settle(0.1);
+    app.frame().cmds.run("keyboard.play"); settle(0.1);
     n0 = eng.notesOn;
     key(Key::J); keyUp(Key::J);  // J: a note key that is no shortcut (Z zooms to the selection)
     check(K->hidden() && eng.notesOn == n0, "off: the keys play nothing");
@@ -1125,7 +1163,9 @@ int main(int argc, char** argv) {
     check(eng.notesOn == n0 + 1, "and the keys play");
     app.capsLock(false); settle(0.1);
     check(K->hidden() && K->lit().empty(), "Caps Lock off: away again, no note stays");
-    app.frame().cmds.run("view.keyboard"); app.frame().cmds.run("keyboard.play"); settle(0.2);
+    app.capsLock(true); K->toggleWindow(); K->toggleWindow(); app.capsLock(false); settle(0.1);
+    check(K->hidden() && !K->active(), "also when it was hidden and shown again meanwhile: no window is left that does not play");
+    app.frame().cmds.run("view.keyboard"); settle(0.2);
     // move, scale, modes
     { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); }
     const SkRect w0 = K->winRect();
@@ -1228,11 +1268,13 @@ int main(int argc, char** argv) {
     check(K->active() && !K->hidden(), "the button shows it again");
     K->setPlay(false);
     key(Key::J); keyUp(Key::J);
-    check(eng.notesOn == n0 + 1 && !K->hidden(), "switched off: keys are shortcuts again, the window stays");
-    app.frame().cmds.run("view.keyboard");
-    check(!K->active() && K->hidden(), "the button hides it");
+    check(eng.notesOn == n0 + 1 && K->hidden(), "switched off: keys are shortcuts again, the window goes");
+    K->apply("{\"play\":false,\"window\":true}");
+    check(!K->active() && K->hidden(), "kept as a window that does not play: it comes up as not shown");
+    K->apply("{\"play\":true,\"window\":true}");
+    check(K->active() && !K->hidden(), "kept as both: both");
     K->apply("{\"on\":true,\"power\":true,\"shown\":false,\"pin\":true}");
-    check(K->active() && K->hidden(), "settings from before the two halves: on and hidden = it plays, no window");
+    check(K->active() && K->hidden(), "settings from before 1.837: on and hidden = it plays, no window");
     K->apply("{\"on\":false,\"power\":true,\"shown\":true}");
     check(!K->active() && K->hidden(), "and off = neither");
     settle(0.2);

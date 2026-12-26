@@ -5,8 +5,10 @@
 // the same numbers the engine uses; while notes play, tracer rounds fly along the paths.
 #include <cstdlib>
 #include <cstring>
+#include <set>
 
 #include "../../dsp/cast_place.h"
+#include "../../engine/core/lfo_shop.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
 #include "devices/wave_stack.h"
@@ -30,9 +32,9 @@ std::map<std::string, int>& tabs() {
 const char* const kTables[24] = {"Basic Shapes", "Analog PWM", "Dubstep Growl", "Reese Comb", "Hoover Sync", "FM Digital", "Wavefold", "Metal Bell",
                                  "Vowels AEIOU", "Saw Stack", "Grit Noise", "Screech", "Bite", "Talk Box", "Sub Bass", "Square Pulse",
                                  "Organ Bars", "Hollow Reed", "Spectral Sweep", "Phase Bend", "Octave Stack", "Harmonic Drive", "Pulse Train", "Dispersion"};
-const char* const kFilters[9] = {"Ladder 24", "Low-pass 12", "High-pass 12", "Band-pass", "Notch", "Comb", "Formant", "Low-pass 24", "High-pass 24"};
+const char* const kFilters[11] = {"Ladder 24", "Low-pass 12", "High-pass 12", "Band-pass", "Notch", "Comb", "Formant", "Low-pass 24", "High-pass 24", "Phaser", "Crusher"};
 const char* const kWarps[10] = {"Warp off", "FM from B", "Sync", "Bend +", "Bend \xE2\x88\x92", "PWM", "Asym", "Flip", "Mirror", "Quantize"};
-const char* const kShapes[8] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "S&H", "Pluck", "Abs"};
+const char* const kShapes[13] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "S&H", "Pluck", "Abs", "Ramp", "Wander", "Alternate", "Euclid", "Pulses"};
 const char* const kDivs[12] = {"1 bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4 dot", "1/8 dot", "1/16 dot", "1/4 trip", "1/8 trip", "1/16 trip"};
 const char* const kDists[7] = {"Off", "Soft", "Hard clip", "Fold", "Crush", "Rectify", "Sine"};
 const char* const kSubs[4] = {"Sine", "Triangle", "Saw", "Square"};
@@ -678,39 +680,57 @@ void mixHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<
 // ------------------------------------------------------------------------------------------------- the filter: the target
 struct FilterBox {
   SkRect f;
-  float dx, dy0, dy1;
+  float dx, dy0, dy1, cx0, cx1, cy;  // the drive at the side, the colour at the top
   explicit FilterBox(SkSize z) {
     f = SkRect::MakeLTRB(8, 0, z.width() - 44, z.height());
     dx = z.width() - 20;
     dy0 = 38;
     dy1 = z.height() - 14;
+    cx1 = z.width() - 52;
+    cx0 = cx1 - 70;
+    cy = 12;
   }
+  float cx(double k) const { return cx0 + (float)k * (cx1 - cx0); }
   float x(double hz) const { return f.left() + (float)(std::log(hz / 20) / std::log(1000.)) * f.width(); }
   double hz(float px) const { return 20 * std::pow(1000., (px - f.left()) / f.width()); }
   float y(double r) const { return 22 + (float)(1 - r) * (f.height() - 44); }
   float dy(double d) const { return dy1 - (float)d * (dy1 - dy0); }
 };
-double filterGain(int ft, double x, double fc, double res) {
-  const double r = x / fc, q = std::max(.55, res * 9 + .55), lp = 1 / std::sqrt((1 - r * r) * (1 - r * r) + (r / q) * (r / q));
+bool coloured(int ft) { return ft == 5 || ft == 6 || ft == 9 || ft == 10; }  // the types that Colour does something to
+double filterGain(int ft, double x, double fc, double res, double colour) {
+  double r = x / fc;
+  const double q = std::max(.55, res * 9 + .55), lp = 1 / std::sqrt((1 - r * r) * (1 - r * r) + (r / q) * (r / q));
   switch (ft) {
     case 0: return 1 / std::sqrt(1 + std::pow(r, 8)) * (1 + res * 3.9 * std::exp(-std::pow(std::log(r) / .18, 2))) * .9;
     case 1: return lp;
     case 2: return lp * r * r;
     case 3: return lp * r / q;
     case 4: return std::fabs(1 - r * r) * lp;
-    case 5: return .35 + .9 * std::pow(std::fabs(std::cos(kPi * r)), 1 + res * 3);
+    case 5: return .35 + .9 * std::pow(std::fabs(std::cos(kPi * r)), 1 + res * 3) / (1 + colour * r * .6);
     case 7: return lp / std::sqrt(1 + r * r * r * r);
     case 8: return lp * r * r * r * r / std::sqrt(1 + r * r * r * r);
+    case 9: {  // the engine's six all-passes: their turn against the straight sound, with what Resonance feeds back
+      double turn = 0;
+      for (int i = 0; i < 6; ++i) turn -= 2 * std::atan(x / (fc * std::pow(2., (i - 2.5) * colour * .9)));
+      const double k = res * .92, cs = std::cos(turn), sn = std::sin(turn), re = 1 - k * cs, im = -k * sn, m = re * re + im * im;
+      const double yr = .5 * (1 + (cs * re + sn * im) / m), yi = .5 * (sn * re - cs * im) / m;
+      return std::sqrt(yr * yr + yi * yi);
+    }
+    case 10: {  // how a held value sounds: the holes lie at the times it looks a second
+      const double u = kPi * x / (2 * fc), held = u < 1e-6 ? 1 : std::fabs(std::sin(u) / u);
+      return std::max(.03 + .1 * res, held) * (1 - colour + colour / std::sqrt(1 + r * r * r * r));
+    }
     default: {
+      r *= std::pow(2., -colour * .8);  // Colour: a smaller throat
       const double p = std::exp(-std::pow(std::log(r * 1.3) / .45, 2)), k = std::exp(-std::pow(std::log(r * .55) / .4, 2));
       return .08 + p * (.8 + res) + k * (.6 + res * .6);
     }
   }
 }
-SkPathBuilder filterLine(const FilterBox& G, float h, int ft, double fc, double res, float step) {
+SkPathBuilder filterLine(const FilterBox& G, float h, int ft, double fc, double res, double colour, float step) {
   SkPathBuilder p;
   for (float x = G.f.left(); x <= G.f.right(); x += step) {
-    const double db = clampd(20 * std::log10(std::max(1e-4, filterGain(ft, G.hz(x), fc, res))), -40, 18);
+    const double db = clampd(20 * std::log10(std::max(1e-4, filterGain(ft, G.hz(x), fc, res, colour))), -40, 18);
     const float y = std::clamp(h * .42f - (float)db / 60 * h * .9f, 16.f, h);
     if (x > G.f.left()) p.lineTo(x, y); else p.moveTo(x, y);
   }
@@ -719,8 +739,8 @@ SkPathBuilder filterLine(const FilterBox& G, float h, int ft, double fc, double 
 void filterPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   V v{a.d, a.s};
   FilterBox G(z);
-  const int ft = pick(v, "ft", 0, 0, 8);
-  const double fc = clampd(v("fc", 2000), 20, 20000), res = clampd(v("fr", .2), 0, 1), fe = clampd(v("fe", 0), -1, 1), drive = clampd(v("fd", 0), 0, 1);
+  const int ft = pick(v, "ft", 0, 0, 10);
+  const double fc = clampd(v("fc", 2000), 20, 20000), res = clampd(v("fr", .2), 0, 1), fe = clampd(v("fe", 0), -1, 1), drive = clampd(v("fd", 0), 0, 1), colour = clampd(v("fcl", 0), 0, 1);
   const bool on = flag(v, "fo", true);
   for (double f : {100., 1000., 10000.}) {
     vline(c, G.x(f), 14, z.height(), stroke(white(.06f), 1));
@@ -728,7 +748,7 @@ void filterPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   }
   // range rings around the aim point: a target
   for (float r : {16.f, 32.f, 48.f}) c->drawCircle(G.x(fc), G.y(res), r, stroke(withAlpha(kRed, on ? .1f : .04f), 1));
-  if (!a.under) area(c, filterLine(G, z.height(), ft, fc, res, 2), G.f.left(), G.f.right(), z.height(), down(0, z.height(), withAlpha(kRed, on ? .42f : .1f), withAlpha(kRed, .02f)), stroke(withAlpha(kRed, on ? 1 : .35f), 2));
+  if (!a.under) area(c, filterLine(G, z.height(), ft, fc, res, colour, 2), G.f.left(), G.f.right(), z.height(), down(0, z.height(), withAlpha(kRed, on ? .42f : .1f), withAlpha(kRed, .02f)), stroke(withAlpha(kRed, on ? 1 : .35f), 2));
   // where the matrix and Env 2 carry the cutoff
   const double dep = std::min(2., depth(a.s, 1)) * 5;
   if (dep > 0 && on) c->drawRect(SkRect::MakeLTRB(G.x(clampd(fc * std::pow(2., -dep), 20, 20000)), z.height() - 15, G.x(clampd(fc * std::pow(2., dep), 20, 20000)), z.height() - 12), fill(withAlpha(kAmber, .5f)));
@@ -741,8 +761,13 @@ void filterPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy0, G.dx + 3, G.dy1), fill(wellGround(kWell)));
   c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy(drive), G.dx + 3, G.dy1), fill(withAlpha(kHotA, .6f)));
   text(c, a, "Drive", G.dx, z.height() - 3, white(.35f), 8, 1);
+  if (coloured(ft)) {
+    c->drawRect(SkRect::MakeLTRB(G.cx0, G.cy - 1.5f, G.cx1, G.cy + 1.5f), fill(wellGround(kWell)));
+    c->drawRect(SkRect::MakeLTRB(G.cx0, G.cy - 1.5f, G.cx(colour), G.cy + 1.5f), fill(withAlpha(kGreen, on ? .7f : .3f)));
+    text(c, a, "Colour", G.cx0 - 6, G.cy + 3, white(.35f), 8, 2);
+  }
   text(c, a, std::string(kFilters[ft]) + kDown, 10, 12, withAlpha(kRed, on ? 1 : .5f), 9.5f, 0, true);
-  text(c, a, on ? hzText(fc) + " \xC2\xB7 reso " + pct(res * 100) : std::string("filter off"), 130, 12, white(.45f), 8.5f);
+  text(c, a, on ? (ft == 10 ? "sampled at " + hzText(fc * 2) : hzText(fc)) + " \xC2\xB7 reso " + pct(res * 100) : std::string("filter off"), 130, 12, white(.45f), 8.5f);
 }
 void filterHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& out) {
   V v{d, s};
@@ -757,18 +782,22 @@ void filterHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vect
                        [G, fc](DeviceState& s, SkPoint p, SkPoint) { s.v["fe"] = clampd(std::log2(G.hz(std::clamp(p.x(), G.f.left(), G.f.right())) / fc) / 5, -1, 1); }));
   out.push_back(handle("fd", G.dx, G.dy(drive), kHotA, "Filter drive " + pct(drive * 100), {"fd"},
                        [G](DeviceState& s, SkPoint p, SkPoint) { s.v["fd"] = clampd((G.dy1 - p.y()) / (G.dy1 - G.dy0), 0, 1); }));
+  if (coloured(pick(v, "ft", 0, 0, 10))) {
+    const double colour = clampd(v("fcl", 0), 0, 1);
+    out.push_back(handle("fcl", G.cx(colour), G.cy, kGreen, "Filter colour " + pct(colour * 100), {"fcl"}, [G](DeviceState& s, SkPoint p, SkPoint) { s.v["fcl"] = clampd((p.x() - G.cx0) / (G.cx1 - G.cx0), 0, 1); }));
+  }
 }
 void filterMove(SkCanvas* c, SkSize z, const PicArgs& a) {
   V v{a.d, a.s};
   FilterBox G(z);
-  const int ft = pick(v, "ft", 0, 0, 8);
+  const int ft = pick(v, "ft", 0, 0, 10);
   const double fc = clampd(v("fc", 2000), 20, 20000), res = clampd(v("fr", .2), 0, 1), fe = clampd(v("fe", 0), -1, 1);
   const float l = (float)a.heard->env(v("a1", .003), v("d1", .3), v("s1", .8), v("r1", .15));
   // the cutoff where Env 2 has it now (the newest note's)
   double e2 = 0;
   if (const Heard::Note* n = a.heard->last()) e2 = a.heard->env(*n, v("a2", .003), v("d2", .3), v("s2", 0), v("r2", .2));
   const double now = clampd(fc * std::pow(2., fe * 5 * e2), 20, 20000);
-  area(c, filterLine(G, z.height(), ft, now, res, 3), G.f.left(), G.f.right(), z.height(), down(0, z.height(), withAlpha(kRed, .25f + .3f * l), withAlpha(kRed, .02f)), stroke(withAlpha(kRed, .6f + .4f * l), 2));
+  area(c, filterLine(G, z.height(), ft, now, res, clampd(v("fcl", 0), 0, 1), 3), G.f.left(), G.f.right(), z.height(), down(0, z.height(), withAlpha(kRed, .25f + .3f * l), withAlpha(kRed, .02f)), stroke(withAlpha(kRed, .6f + .4f * l), 2));
   sight(c, G.x(now), G.y(res), 7, SK_ColorWHITE, .5f + .5f * l);
   shock(c, *a.heard, G.x(now), G.y(res), 40, kRed);
 }
@@ -797,10 +826,13 @@ const SkColor kEnvCols[4] = {kAmber, kRed, kSteel, kGreen};
 const char* const kEnvNames[4] = {"Env 1 \xC2\xB7 Level", "Env 2 \xC2\xB7 Filter", "Env 3", "Env 4"};
 const double kEnvSus[4] = {.8, 0, 0, 0}, kEnvRel[4] = {.15, .2, .2, .2};
 inline double fall(double u) { return (std::exp(-3 * u) - std::exp(-3.)) / (1 - std::exp(-3.)); }  // 1 -> 0 as the engine's decays, ended
-struct EnvVals { double a, d, s, r; };
+struct EnvVals { double a, d, s, r; int loop; double lap; };  // loop: 0 once, 1 again and again, 2 down to nothing; lap: seconds from one start to the next
 EnvVals envOf(const V& v, int i) {
   const std::string n = std::to_string(i + 1);
-  return {clampd(v(("a" + n).c_str(), .003), .001, 6), clampd(v(("d" + n).c_str(), .3), .01, 8), clampd(v(("s" + n).c_str(), kEnvSus[i]), 0, 1), clampd(v(("r" + n).c_str(), kEnvRel[i]), .005, 8)};
+  EnvVals e{clampd(v(("a" + n).c_str(), .003), .001, 6), clampd(v(("d" + n).c_str(), .3), .01, 8), clampd(v(("s" + n).c_str(), kEnvSus[i]), 0, 1), clampd(v(("r" + n).c_str(), kEnvRel[i]), .005, 8), pick(v, "e" + n + "m", 0, 0, 2), 0};
+  const int every = pick(v, "elp", 0, 0, 12);
+  e.lap = every ? 60 / (picTempo() * kSyn[every - 1]) : e.a + e.d;
+  return e;
 }
 bool envUsed(const V& v, int i) { return i == 0 || (i == 1 && (v("fe", 0) != 0 || sourceUsed(v.s, 3))) || (i == 2 && sourceUsed(v.s, 11)) || (i == 3 && sourceUsed(v.s, 12)); }
 SkPathBuilder envLine(const EnvBox& G, const EnvBox::Pts& p) {
@@ -816,7 +848,7 @@ void envPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   EnvBox G(z);
   for (int i = 0; i < 4; ++i) {
     const EnvVals e = envOf(v, i);
-    const auto p = G.pts(i, e.a, e.d, e.s, e.r);
+    const auto p = G.pts(i, e.a, e.d, e.loop == 2 ? 0 : e.s, e.r);
     const bool used = envUsed(v, i);
     const SkColor col = withAlpha(kEnvCols[i], used ? 1 : .4f);
     if (i) vline(c, 8 + i * G.pw, 18, z.height() - 6, stroke(white(.06f), 1));
@@ -824,9 +856,16 @@ void envPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
     SkPathBuilder line = envLine(G, p);
     area(c, line, p.x0, p.xr, G.yb, down(G.yt, G.yb, withAlpha(kEnvCols[i], used ? .28f : .1f), withAlpha(kEnvCols[i], .02f)), stroke(col, a.under ? 1 : 1.8f));
     vline(c, p.xa, G.yt - 7, G.yt - 3, stroke(withAlpha(col, .7f), 1));  // the apex
+    if (e.loop) {  // the way back to the launch
+      SkPathBuilder back;
+      back.moveTo(p.xd, G.yb + 4).lineTo(p.xd, G.yb + 9).lineTo(p.x0, G.yb + 9).lineTo(p.x0, G.yb + 4);
+      c->drawPath(back.detach(), stroke(col, 1.2f));
+      c->drawLine(p.x0 - 2.5f, G.yb + 7, p.x0, G.yb + 4, stroke(col, 1.2f));
+      c->drawLine(p.x0 + 2.5f, G.yb + 7, p.x0, G.yb + 4, stroke(col, 1.2f));
+    }
     impact(c, p.xr, G.yb, kEnvCols[i], used ? .8f : .35f);
     text(c, a, kEnvNames[i], p.x0 - 4, 12, col, 9.5f, 0, true);
-    text(c, a, used ? msText(e.a) + " \xC2\xB7 " + msText(e.d) + " \xC2\xB7 " + msText(e.r) : std::string("not linked yet"), p.x0 - 4, 23, white(.38f), 7.5f);
+    text(c, a, used ? e.loop ? "again every " + msText(e.lap) : msText(e.a) + " \xC2\xB7 " + msText(e.d) + " \xC2\xB7 " + msText(e.r) : std::string("not linked yet"), p.x0 - 4, 23, white(.38f), 7.5f);
   }
 }
 void envHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& out) {
@@ -834,7 +873,7 @@ void envHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<
   EnvBox G(z);
   for (int i = 0; i < 4; ++i) {
     const EnvVals e = envOf(v, i);
-    const auto p = G.pts(i, e.a, e.d, e.s, e.r);
+    const auto p = G.pts(i, e.a, e.d, e.loop == 2 ? 0 : e.s, e.r);
     const std::string n = std::to_string(i + 1);
     const float yb = G.yb, yt = G.yt;
     out.push_back(handle("a" + n, p.xa, G.yt, kEnvCols[i], "Apex: attack " + msText(e.a), {"a" + n},
@@ -860,8 +899,9 @@ bool envAt(const EnvBox& G, const EnvBox::Pts& p, const EnvVals& e, const Heard&
     return {p.xd + (p.xs - p.xd) * k, p.ys};
   };
   if (t < 0) return false;
-  if (t <= len) { at = flight(t); return true; }
-  const SkPoint from = flight(len);
+  auto lap = [&](double t) { return e.loop ? std::fmod(t, std::max(.002, e.lap)) : t; };
+  if (t <= len) { at = flight(lap(t)); return true; }
+  const SkPoint from = flight(lap(len));
   const double u = (t - len) / e.r;
   if (u >= 1) { landed = u < 1 + .25 / std::max(.05, e.r); at = {p.xr, G.yb}; return false; }
   const float level = (G.yb - from.y()) * (float)fall(u);
@@ -874,7 +914,7 @@ void envMove(SkCanvas* c, SkSize z, const PicArgs& a) {
   for (int i = 0; i < 4; ++i) {
     if (!envUsed(v, i)) continue;
     const EnvVals e = envOf(v, i);
-    const auto p = G.pts(i, e.a, e.d, e.s, e.r);
+    const auto p = G.pts(i, e.a, e.d, e.loop == 2 ? 0 : e.s, e.r);
     c->drawPath(envLine(G, p).detach(), stroke(kEnvCols[i], 1.8f));
     int shown = 0;
     for (auto it = a.heard->notes.rbegin(); it != a.heard->notes.rend() && shown < 8; ++it, ++shown) {
@@ -904,22 +944,31 @@ struct LfoBox {
   float right(int i) const { return left(i) + pw - 14; }
   float mid() const { return (y0 + y1) / 2; }
 };
-struct LfoVals { int shape; double hz, phase, fade, smooth, window; bool synced, free; int div; };
+struct LfoVals { bool tone; double form; al::shop::Par tools; int shape; double hz, phase, fade, smooth, window; bool synced, free; int div; };
 LfoVals lfoOf(const V& v, int i) {
   const std::string n = "l" + std::to_string(i + 1);
   LfoVals l;
-  l.shape = pick(v, n + "s", 0, 0, 7);
-  l.synced = flag(v, n + "y", false);
+  l.shape = pick(v, n + "s", 0, 0, 12);
+  l.tone = flag(v, n + "h", false);
+  l.form = clampd(v((n + "d").c_str(), .5), 0, 1);
+  for (int k = 0; k < 2; ++k) {
+    const std::string t = n + (k ? "u" : "t");
+    l.tools.f[k] = pick(v, t, 0, 0, al::shop::TOOLS - 1);
+    l.tools.a[k] = clampd(v((t + "a").c_str(), .5), 0, 1);
+  }
+  l.tools.round = l.shape == 5 ? 4 : 1;
+  l.synced = !l.tone && flag(v, n + "y", false);
   l.free = flag(v, n + "m", false);
   l.div = pick(v, n + "i", i ? 2 : 3, 0, 11);
-  l.hz = l.synced ? picTempo() / 60 * kSyn[l.div] : clampd(v((n + "r").c_str(), i ? 4 : 2), .05, 30);
+  l.hz = l.tone ? clampd(v((n + "q").c_str(), i ? 90 : 60), 20, 200) : l.synced ? picTempo() / 60 * kSyn[l.div] : clampd(v((n + "r").c_str(), i ? 4 : 2), .05, 30);
   l.phase = clampd(v((n + "p").c_str(), 0), 0, 360) / 360;
   l.fade = clampd(v((n + "f").c_str(), 0), 0, 4);
   l.smooth = clampd(v((n + "sm").c_str(), 0), 0, 1);
-  l.window = l.synced ? 4 * 60 / picTempo() : l.hz < 1 ? 2 / l.hz : 2;  // a bar, or two seconds (two turns of a slow one)
+  l.window = l.synced ? 4 * 60 / picTempo() : l.tone ? 8 / l.hz : l.hz < 1 ? 2 / l.hz : 2;  // a bar, or two seconds (two turns of a slow one, eight of a tone)
   return l;
 }
-double lfoShape(int sh, double p, double s) {
+double lfoShape(int sh, double p, double s, long long turn, double form) {
+  if (sh > 7) return al::shop::shape(sh - 8, p, turn, form, 1);
   switch (sh) {
     case 1: return p < .5 ? 4 * p - 1 : 3 - 4 * p;
     case 2: return 2 * p - 1;
@@ -931,24 +980,42 @@ double lfoShape(int sh, double p, double s) {
     default: return std::sin(2 * kPi * p);
   }
 }
-// the value over the window, one number a point, as the engine makes it (fade in and smoothing included)
-std::vector<float> lfoCurve(const LfoVals& l, int n) {
+// the value over the window, one number a point, as the engine makes it (tools, smoothing and fade in included); raw: before the tools
+std::vector<float> lfoCurve(const LfoVals& l, int n, bool raw = false) {
   std::vector<float> o((size_t)n);
+  // the engine smooths 48000 times a second: so many small steps lie between two points
   const double k = 1 - l.smooth * .995, perPt = l.window / n * 48000;
   const double alpha = l.smooth > 0 ? 1 - std::pow(1 - k, perPt) : 1;
+  const int fine = l.tools.on() ? 4 : 1;
+  al::shop::Run run;
   double lv = 0;
   for (int i = 0; i < n; ++i) {
-    const double t = l.window * i / n, ph = l.phase + t * l.hz, turn = std::floor(ph);
-    uint32_t s = (uint32_t)turn * 2654435761u + 12345u;
-    s ^= s >> 15;
-    s *= 0x2c1b3c6du;
-    s ^= s >> 12;
-    double x = lfoShape(l.shape, ph - turn, (s >> 8) / 8388608. - 1);
+    double x = 0;
+    const double t = l.window * i / n;
+    for (int f = fine - 1; f >= 0; --f) {
+      const double ph = l.phase + std::max(0., t - l.window / n * f / fine) * l.hz, turn = std::floor(ph);
+      uint32_t s = (uint32_t)turn * 2654435761u + 12345u;
+      s ^= s >> 15;
+      s *= 0x2c1b3c6du;
+      s ^= s >> 12;
+      x = lfoShape(l.shape, ph - turn, (s >> 8) / 8388608. - 1, (long long)turn, l.form);
+      if (l.tools.on() && !raw) x = run.step(x, ph, l.window / n / fine * l.hz, l.tools);
+    }
     if (l.smooth > 0) { lv += (x - lv) * alpha; x = lv; }
     if (l.fade > 0) x *= std::min(1., t / l.fade);
     o[(size_t)i] = (float)x;
   }
   return o;
+}
+std::string toolText(const LfoVals& l) {
+  std::string t;
+  for (int f : l.tools.f) if (f) t += std::string(" \xC2\xB7 ") + al::shop::tools()[f].name;
+  return t;
+}
+// the Spring swings past the edges: then the whole wave is drawn smaller
+float lfoY(const LfoBox& G, const LfoVals& l, float x) {
+  const bool wide = l.tools.f[0] == al::shop::SPRING || l.tools.f[1] == al::shop::SPRING;
+  return G.mid() - x * (G.y1 - G.y0) * (wide ? .46f / (float)al::shop::kMost : .46f);
 }
 void lfoPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   V v{a.d, a.s};
@@ -962,17 +1029,22 @@ void lfoPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
     ground(c, x0, x1, G.y1 + 2, 8);
     hline(c, G.mid(), x0, x1, stroke(white(.08f), 1));
     const int n = (int)w;
-    const std::vector<float> cur = lfoCurve(l, n);
-    SkPathBuilder p;
-    for (int k = 0; k < n; ++k) {
-      const float Y = G.mid() - cur[(size_t)k] * (G.y1 - G.y0) * .46f;
-      if (k) p.lineTo(x0 + k, Y); else p.moveTo(x0 + k, Y);
-    }
+    auto line = [&](bool raw) {
+      const std::vector<float> cur = lfoCurve(l, n, raw);
+      SkPathBuilder p;
+      for (int k = 0; k < n; ++k) {
+        const float Y = lfoY(G, l, cur[(size_t)k]);
+        if (k) p.lineTo(x0 + k, Y); else p.moveTo(x0 + k, Y);
+      }
+      return p;
+    };
+    if (l.tools.on()) c->drawPath(line(true).detach(), stroke(withAlpha(col, .3f), 1));  // the wave before its tools
+    SkPathBuilder p = line(false);
     if (!a.under) glow(c, p.detach(), col, 1.5f); else c->drawPath(p.detach(), stroke(withAlpha(col, .5f), 1));
     if (l.fade > 0) vline(c, x0 + (float)std::min(1., l.fade / l.window) * w, G.y0, G.y1, stroke(white(.2f), 1, true));
     text(c, a, fmt("LFO %d \xC2\xB7 ", i + 1) + kShapes[l.shape] + kDown, x0, 12, col, 9, 0, true);
-    const std::string rate = l.synced ? std::string(kDivs[l.div]) + kDown : fmt(l.hz < 1 ? "%.2f Hz" : "%.1f Hz", l.hz);
-    text(c, a, rate + (l.free ? " \xC2\xB7 runs free" : "") + (used ? "" : " \xC2\xB7 not linked yet"), x0, 23, white(.4f), 7.5f);
+    const std::string rate = l.synced ? std::string(kDivs[l.div]) + kDown : l.tone ? fmt("Tone, %.0f Hz", l.hz) : fmt(l.hz < 1 ? "%.2f Hz" : "%.1f Hz", l.hz);
+    text(c, a, rate + (l.free ? " \xC2\xB7 runs free" : "") + toolText(l) + (used ? "" : " \xC2\xB7 not linked yet"), x0, 23, white(.4f), 7.5f);
     text(c, a, l.synced ? "1 bar" : msText(l.window), x1, z.height() - 3, white(.28f), 7.5f, 2);
   }
 }
@@ -988,8 +1060,10 @@ void lfoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<
       // the end of the first turn: pull it in for faster, out for slower
       const float xt = x0 + (float)std::min(1., 1 / l.hz / l.window) * w;
       const double win = l.window;
-      out.push_back(handle(n + "r", xt, G.mid(), col, fmt("Rate %.2f Hz", l.hz), {n + "r"},
-                           [x0, w, win, n](DeviceState& s, SkPoint p, SkPoint) { s.v[n + "r"] = clampd(1 / (std::max(.004, (double)(p.x() - x0) / w) * win), .05, 30); }));
+      const std::string rate = n + (l.tone ? "q" : "r");
+      const double lo = l.tone ? 20 : .05, hi = l.tone ? 200 : 30;
+      out.push_back(handle(rate, xt, G.mid(), col, fmt(l.tone ? "Tone %.0f Hz" : "Rate %.2f Hz", l.hz), {rate},
+                           [x0, w, win, rate, lo, hi](DeviceState& s, SkPoint p, SkPoint) { s.v[rate] = clampd(1 / (std::max(.004, (double)(p.x() - x0) / w) * win), lo, hi); }));
     }
     const double win = l.window;
     out.push_back(handle(n + "f", x0 + (float)std::min(1., l.fade / l.window) * w, G.y1 + 2, col, "Fade in " + msText(l.fade), {n + "f"},
@@ -1008,9 +1082,9 @@ void lfoMove(SkCanvas* c, SkSize z, const PicArgs& a) {
     const double t = std::fmod(std::max(0., a.heard->age(*n)), l.window);
     const std::vector<float> cur = lfoCurve(l, (int)w);
     const int k = std::clamp((int)(t / l.window * w), 0, (int)w - 1);
-    const SkPoint at{x0 + k, G.mid() - cur[(size_t)k] * (G.y1 - G.y0) * .46f};
+    const SkPoint at{x0 + k, lfoY(G, l, cur[(size_t)k])};
     const int kb = std::max(0, k - 5);
-    tracer(c, at, {x0 + kb, G.mid() - cur[(size_t)kb] * (G.y1 - G.y0) * .46f}, i ? kSteel : kAmber, 1);
+    tracer(c, at, {x0 + kb, lfoY(G, l, cur[(size_t)kb])}, i ? kSteel : kAmber, 1);
     vline(c, at.x(), G.y0, G.y1, stroke(white(.14f), 1));
   }
 }
@@ -1152,10 +1226,10 @@ void planMove(SkCanvas* c, SkSize z, const PicArgs& a) {
 
 // ------------------------------------------------------------------------------------------------- the matrix: fire control
 const char* const kSources[kBallisticSources] = {"\xE2\x80\x94", "LFO 1", "LFO 2", "Env 2", "Velocity", "Key", "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Env 1", "Env 3", "Env 4", "Plan", "Random",
-                                "A pitch curve", "A level curve", "A place", "B pitch curve", "B level curve", "B place"};
+                                "A pitch curve", "A level curve", "A place", "B pitch curve", "B level curve", "B place", "Spread"};
 const char* const kTargets[kBallisticTargets] = {"\xE2\x80\x94", "Cutoff", "Resonance", "Filter drive", "A position", "B position", "A warp", "B warp", "A pitch", "B pitch", "Pitch",
-                                  "A level", "B level", "Detune", "Level", "Pan", "Sub", "Noise", "Stereo", "A FM", "B FM", "A speed", "B speed"};
-SkColor sourceColor(int s) { return s == 1 || s == 13 ? kAmber : s == 2 ? kSteel : s == 3 ? kRed : s == 10 ? kAmber : s == 11 ? kSteel : s == 12 ? kGreen : s >= 6 && s <= 9 ? 0xffff7fc8 : s >= 15 && s <= 17 ? kAmber : s >= 18 ? kSteel : kGrey; }
+                                  "A level", "B level", "Detune", "Level", "Pan", "Sub", "Noise", "Stereo", "A FM", "B FM", "A speed", "B speed", "LFO 1 speed", "LFO 2 speed", "Filter colour"};
+SkColor sourceColor(int s) { return s == 1 || s == 13 ? kAmber : s == 2 ? kSteel : s == 3 ? kRed : s == 10 ? kAmber : s == 11 ? kSteel : s == 12 ? kGreen : s >= 6 && s <= 9 ? 0xffff7fc8 : s >= 15 && s <= 17 ? kAmber : s >= 18 && s <= 20 ? kSteel : s == 21 ? kGreen : kGrey; }
 struct MatrixBox {
   float cw, y0 = 22, rh = 15.5f;
   explicit MatrixBox(SkSize z) : cw((z.width() - 16) / 2) {}
@@ -1175,10 +1249,99 @@ Link linkOf(const DeviceState& s, int k) {
   auto get = [&](const char* p) { auto it = s.v.find(p + std::to_string(k)); return it == s.v.end() ? 0. : it->second; };
   return {std::clamp((int)get("ms"), 0, kBallisticSources - 1), std::clamp((int)get("mt"), 0, kBallisticTargets - 1), clampd(get("ma"), -1, 1)};
 }
-void matrixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
+// ---- the matrix as a table: what moves stands above, what is moved at the side; a drag in a cell says how far. The sixteen links
+// are the storage as before: a cell is the first link with its source and target, an empty one takes a free link.
+std::set<std::string>& lists() { static std::set<std::string> m; return m; }  // the devices whose matrix shows as the list (by id, not in the song)
+const char* const kShort[kBallisticSources] = {"", "L1", "L2", "E2", "Vel", "Key", "M1", "M2", "M3", "M4", "E1", "E3", "E4", "Pln", "Rnd", "Ap", "Al", "A\xC2\xB7", "Bp", "Bl", "B\xC2\xB7", "Spr"};
+struct TableBox {
+  static constexpr int kRows = 13;
+  static constexpr int kSrc[] = {1, 2, 10, 3, 11, 12, 4, 5, 6, 7, 8, 9, 13, 14, 21, 15, 16, 17, 18, 19, 20};  // the last six come with a recorded sound
+  static constexpr int kTgt[2][kRows] = {{1, 2, 3, 25, 14, 15, 18, 13, 16, 17, 23, 24, 0}, {10, 8, 9, 4, 5, 6, 7, 19, 20, 11, 12, 21, 22}};
+  static constexpr float kName = 58;
+  int cols;
+  float bw, cw, y0 = 31, rh;
+  TableBox(SkSize z, const DeviceState& s) {
+    auto cast = [&](const char* k) { auto it = s.s.find(k); return it != s.s.end() && std::atoi(it->second.c_str()) != 0; };
+    bool more = cast("acn") || cast("bcn");
+    for (int i = 15; i <= 20; ++i) more = more || sourceUsed(s, i);
+    cols = more ? 21 : 15;
+    bw = (z.width() - 16) / 2;
+    cw = (bw - kName - 8) / cols;
+    rh = (z.height() - y0 - 5) / kRows;
+  }
+  float left(int b) const { return 8 + b * bw; }
+  SkRect cell(int b, int row, int col) const { return SkRect::MakeXYWH(left(b) + kName + col * cw, y0 + row * rh, cw, rh); }
+  bool at(SkPoint p, int& s, int& t, SkRect& r) const {
+    for (int b = 0; b < 2; ++b) {
+      const float x = p.x() - left(b) - kName, y = p.y() - y0;
+      if (x < 0 || y < 0 || x >= cols * cw || y >= kRows * rh) continue;
+      const int col = std::min(cols - 1, (int)(x / cw)), row = std::min(kRows - 1, (int)(y / rh));
+      if (!kTgt[b][row]) return false;
+      s = kSrc[col];
+      t = kTgt[b][row];
+      r = cell(b, row, col);
+      return true;
+    }
+    return false;
+  }
+};
+SkRect viewCell(SkSize z, int i) { return SkRect::MakeXYWH(z.width() - 32 - 62 + i * 32, 3, 30, 14); }  // Table, List
+// the link of a cell; none: a free one (nothing set, or an amount of 0); -1: all sixteen are taken
+int linkAt(const DeviceState& s, int src, int tgt, bool room) {
+  for (int k = 0; k < 16; ++k) if (const Link l = linkOf(s, k); l.s == src && l.t == tgt) return k;
+  if (!room) return -1;
+  for (int k = 0; k < 16; ++k) if (const Link l = linkOf(s, k); !l.s && !l.t) return k;
+  for (int k = 0; k < 16; ++k) if (const Link l = linkOf(s, k); !l.s || !l.t || l.a == 0) return k;
+  return -1;
+}
+void tablePaint(SkCanvas* c, SkSize z, const PicArgs& a) {
+  TableBox G(z, a.s);
+  int used = 0;
+  double sum[kBallisticSources][kBallisticTargets] = {};
+  for (int k = 0; k < 16; ++k) if (const Link l = linkOf(a.s, k); l.s && l.t && l.a != 0) { sum[l.s][l.t] += l.a; ++used; }
+  text(c, a, "Matrix", 8, 12, kAmber, 10, 0, true);
+  text(c, a, fmt("drag in a cell: up for more, down for the other way round \xC2\xB7 %d of 16 links", used), 56, 12, white(.4f), 8);
+  for (int b = 0; b < 2; ++b) {
+    for (int col = 0; col < G.cols; ++col) {
+      const int src = TableBox::kSrc[col];
+      const SkRect r = G.cell(b, 0, col);
+      if (col % 2 == 0) c->drawRect(SkRect::MakeLTRB(r.left(), G.y0 - 11, r.right(), G.y0 + TableBox::kRows * G.rh), fill(white(.028f)));
+      text(c, a, kShort[src], r.centerX(), G.y0 - 3, withAlpha(sourceColor(src), sourceUsed(a.s, src) ? 1 : .6f), 7, 1, sourceUsed(a.s, src));
+    }
+    for (int row = 0; row < TableBox::kRows; ++row) {
+      const int tgt = TableBox::kTgt[b][row];
+      if (!tgt) continue;
+      const float y = G.y0 + row * G.rh;
+      bool moved = false;
+      for (int s = 1; s < kBallisticSources; ++s) moved = moved || sum[s][tgt] != 0;
+      hline(c, y, G.left(b), G.left(b) + TableBox::kName + G.cols * G.cw, stroke(white(.06f), 1));
+      text(c, a, kTargets[tgt], G.left(b) + 2, y + G.rh / 2 + 2.8f, white(moved ? .95f : .45f), 8, 0, moved);
+      for (int col = 0; col < G.cols; ++col) {
+        const int src = TableBox::kSrc[col];
+        const double v = clampd(sum[src][tgt], -1, 1);
+        if (v == 0) continue;
+        const SkRect r = G.cell(b, row, col).makeInset(1, .8f);
+        const SkColor hue = sourceColor(src);
+        c->drawRect(r, fill(withAlpha(hue, .1f + .35f * (float)std::fabs(v))));
+        const float mid = r.centerY(), to = mid - (float)v * r.height() / 2;
+        c->drawRect(SkRect::MakeLTRB(r.left(), std::min(mid, to) - .5f, r.right(), std::max(mid, to) + .5f), fill(hue));
+      }
+    }
+  }
+}
+void matrixViews(SkCanvas* c, SkSize z, const PicArgs& a) {
+  const bool list = lists().count(a.s.id) > 0;
+  for (int i = 0; i < 2; ++i) {
+    const SkRect r = viewCell(z, i);
+    const bool on = (i == 1) == list;
+    c->drawRect(r, fill(on ? withAlpha(kAmber, .3f) : white(.06f)));
+    text(c, a, i ? "List" : "Table", r.centerX(), r.centerY() + 3, on ? white(.95f) : white(.45f), 8, 1, on);
+  }
+}
+void listPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
   MatrixBox G(z);
-  text(c, a, "Fire control", 8, 12, kAmber, 10, 0, true);
-  text(c, a, "source \xE2\x96\xB8 target \xC2\xB7 drag a bar for how far \xC2\xB7 right-click clears a link", 96, 12, white(.35f), 7.5f);
+  text(c, a, "Matrix", 8, 12, kAmber, 10, 0, true);
+  text(c, a, "source \xE2\x96\xB8 target \xC2\xB7 drag a bar for how far \xC2\xB7 right-click clears a link", 56, 12, white(.35f), 7.5f);
   for (int k = 0; k < 16; ++k) {
     const Link l = linkOf(a.s, k);
     const bool on = l.s && l.t;
@@ -1200,7 +1363,52 @@ void matrixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     c->drawCircle(x1, b.centerY(), 2.2f, fill(SK_ColorWHITE));
   }
 }
+void matrixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
+  if (lists().count(a.s.id)) listPaint(c, z, a, live); else tablePaint(c, z, a);
+  if (!a.thumb) matrixViews(c, z, a);
+}
+// what a cell says about itself
+std::string cellText(const DeviceState& s, int src, int tgt) {
+  const int k = linkAt(s, src, tgt, false);
+  const std::string name = std::string(kSources[src]) + " \xE2\x96\xB8 " + kTargets[tgt];
+  if (k >= 0) return name + fmt(" %+.0f %%", linkOf(s, k).a * 100) + " \xC2\xB7 Drag up or down \xC2\xB7 Right-click: clear";
+  return name + (linkAt(s, src, tgt, true) < 0 ? " \xC2\xB7 all 16 links are taken: right-click one to clear it" : " \xC2\xB7 Drag up or down");
+}
+bool cellClear(DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  int src, tgt;
+  SkRect r;
+  if (!TableBox(z, s).at(p, src, tgt, r)) return false;
+  for (int k = 0; k < 16; ++k)
+    if (const Link l = linkOf(s, k); l.s == src && l.t == tgt)
+      for (const char* q : {"ms", "mt", "ma"}) {
+        s.v[q + std::to_string(k)] = 0;
+        keys.push_back(q + std::to_string(k));
+      }
+  if (keys.empty()) return false;
+  s.preset.clear();
+  return true;
+}
 bool matrixPress(const DeviceDef&, const DeviceState& s, SkSize z, SkPoint p, PicHandle& held) {
+  if (!lists().count(s.id)) {
+    int src, tgt;
+    SkRect r;
+    if (!TableBox(z, s).at(p, src, tgt, r)) return false;
+    const int k = linkAt(s, src, tgt, true);
+    if (k < 0) return false;
+    const Link l = linkOf(s, k);
+    const double from = l.s == src && l.t == tgt ? l.a : 0;
+    const std::string n = std::to_string(k), ks = "ms" + n, kt = "mt" + n, ka = "ma" + n;
+    held = handle("cell", r.centerX(), r.centerY(), sourceColor(src), std::string(kSources[src]) + " \xE2\x96\xB8 " + kTargets[tgt], {ks, kt, ka}, [=, y0 = p.y()](DeviceState& s, SkPoint q, SkPoint) {
+      double a = clampd(from + (y0 - q.y()) / 90, -1, 1);
+      if (std::fabs(a) < .02) a = 0;
+      a = std::round(a * 100) / 100;
+      s.v[ks] = a == 0 ? 0 : src;  // back at the middle the link is free again
+      s.v[kt] = a == 0 ? 0 : tgt;
+      s.v[ka] = a;
+    });
+    held.now = true;  // from the pointer, not from the cell's middle
+    return true;
+  }
   MatrixBox G(z);
   const int k = G.row(p);
   if (k < 0) return false;
@@ -1218,6 +1426,12 @@ bool matrixPress(const DeviceDef&, const DeviceState& s, SkSize z, SkPoint p, Pi
   return true;
 }
 bool matrixTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  for (int i = 0; i < 2; ++i)
+    if (viewCell(z, i).makeOutset(1, 4).contains(p.x(), p.y())) {
+      if (i) lists().insert(s.id); else lists().erase(s.id);
+      return true;
+    }
+  if (!lists().count(s.id)) return false;
   MatrixBox G(z);
   const int k = G.row(p);
   if (k < 0) return false;
@@ -1228,6 +1442,7 @@ bool matrixTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vecto
   return true;
 }
 bool matrixRight(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  if (!lists().count(s.id)) return cellClear(s, z, p, keys);
   MatrixBox G(z);
   const int k = G.row(p);
   if (k < 0) return false;
@@ -1508,7 +1723,7 @@ bool ballisticTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::
   } else if (tab == kLfo) {
     LfoBox G(z);
     const int i = p.x() >= G.left(1) - 8 ? 1 : 0;
-    const bool synced = flag(v, i ? "l2y" : "l1y", false);
+    const bool synced = flag(v, i ? "l2y" : "l1y", false) && !flag(v, i ? "l2h" : "l1h", false);
     if (p.y() > 14 && synced && p.x() < G.left(i) + 70) return menu(i ? "l2i" : "l1i");
     if (p.y() <= 14 && p.x() < G.left(i) + 120) return menu(i ? "l2s" : "l1s");
   } else if (tab == kPlan) {
@@ -1538,6 +1753,13 @@ Part partAt(const DeviceState& s, SkSize z, SkPoint p, Spot* found = nullptr) {
 }
 const char* ballisticTurns(const DeviceState& s, SkSize z, SkPoint p) { return partAt(s, z, p) == kRoom ? "Drag: turn the waves \xC2\xB7 Shift: fine \xC2\xB7 Double-click: the usual view" : nullptr; }
 const char* ballisticSlides(const DeviceState& s, SkSize z, SkPoint p) {
+  if (tabOf(s, false) == kMatrix) {
+    static std::string said;
+    int src, tgt;
+    SkRect r;
+    if (lists().count(s.id) || !TableBox(z, s).at(p, src, tgt, r)) return nullptr;
+    return (said = cellText(s, src, tgt)).c_str();
+  }
   switch (partAt(s, z, p)) {
     case kRail:
     case kPlace: return "Slide: move through the wavetable \xC2\xB7 Shift: fine \xC2\xB7 Double-click: back to its start value";
@@ -1577,6 +1799,7 @@ bool ballisticTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std
     keys = {k};
     return true;
   }
+  if (tabOf(s, false) == kMatrix) return !lists().count(s.id) && cellClear(s, z, p, keys);
   return tabOf(s, false) == kPlan && planTwice(d, s, z, p, keys);
 }
 }  // namespace

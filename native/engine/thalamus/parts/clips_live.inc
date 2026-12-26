@@ -33,7 +33,7 @@ static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::str
     if (v["clips"].t == JValue::Array) {
         if (!nd.inst) return "the track has no instrument here";
         std::vector<SceneNpX> npX;
-        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c.notes, &npX, &c.cenv, g->sr);   // task NB 1.25
+        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c.notes, &npX, &c.cenv, g->sr, !nd.slide.k.empty() || v["slide"].t == JValue::Object);   // task NB 1.25
         if (!npX.empty()) return "the clips have slides or pressure";
         BusGraph::sortNotes(c.notes); c.hasNotes = true;
     }
@@ -89,7 +89,7 @@ static bool applyAutoStand(BusGraph* g, long long frame);   // task VE7
 static inline Eng::AutoSet* mgTakeNext();
 
 // task NB, live notes: the queued keys and controllers into the playing (or standing) project, on the device's thread
-enum { LV_ON, LV_OFF, LV_CC, LV_BEND, LV_PRESS, LV_PANIC, LV_MON, LV_MOFF, LV_MBEND, LV_MPRESS };   // task NP 23: LV_M*, live MPE
+enum { LV_ON, LV_OFF, LV_CC, LV_BEND, LV_PRESS, LV_PANIC, LV_MON, LV_MOFF, LV_MBEND, LV_MPRESS, LV_MSLIDE };   // task NP 23: LV_M*, live MPE
 static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now);
 static void applyLive(BusGraph* g) {
     uint64_t r = E.lvR.load(std::memory_order_relaxed); const uint64_t w = E.lvW.load(std::memory_order_acquire);
@@ -138,14 +138,15 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now)
         const int p = std::max(0, std::min(127, e.a));   // (task NP 23: the LV_M* kinds read e.a themselves)
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
-            case LV_ON: nd.liveOns++; if (nd.liveHeld[p]) nd.nOff(0, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(0, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
+            case LV_ON: nd.liveOns++; nd.liveLast = (uint8_t)(p & 127); if (nd.liveHeld[p]) nd.nOff(0, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(0, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
             case LV_OFF: if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(0, p, g->quantum); break;
             case LV_CC: I.ctl(1, p, std::max(0.f, std::min(1.f, e.v))); for (auto& x : nd.npLv) x.inst->ctl(1, p, std::max(0.f, std::min(1.f, e.v))); break;   // task NP 23: the live lanes take the mod wheel too
             // task NP 23: live MPE (e.a = pitch | channel << 8)
-            case LV_MON: nd.liveOns++; if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr)) E.liveHeldN++; break;
+            case LV_MON: nd.liveOns++; nd.liveLast = (uint8_t)(e.a & 127); if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr)) E.liveHeldN++; break;
             case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum)) E.liveHeldN--; break;
             case LV_MBEND: nd.npBend(e.a >> 8, e.v); break;
             case LV_MPRESS: nd.npPress(e.a >> 8, e.v); break;
+            case LV_MSLIDE: nd.npSlide(e.a >> 8, e.v); break;
             case LV_BEND: I.ctl(2, 0, std::max(-1.f, std::min(1.f, e.v))); break;
             // a track with a Pressure modulator: the pressure moves what that says and not the vibrato as well (a plug-in keeps hearing it)
             case LV_PRESS: { const float v = std::max(0.f, std::min(1.f, e.v)); nd.livePress = v;
@@ -175,13 +176,13 @@ static std::string queueLive(const Msg& m) {
     E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
     return "\"ok\":true";
 }
-// task NP 23 (alengine 0.77): live MPE, the command thread's side ({"cmd":"mpe","n":"<track id>","t":"on"|"off"|"bend"|"press",
+// task NP 23 (alengine 0.77): live MPE, the command thread's side ({"cmd":"mpe","n":"<track id>","t":"on"|"off"|"bend"|"press"|"slide",
 // "c":channel,"p":pitch,"v":value}); into the live queue as LV_M* (e.a = pitch | channel << 8), answered only with "req"
 static std::string queueMpe(const Msg& m) {
-    static const char* kinds[] = {"on", "off", "bend", "press"};
+    static const char* kinds[] = {"on", "off", "bend", "press", "slide"};
     const std::string t = m.str("t"), id = m.str("n");
-    int k = -1; for (int i = 0; i < 4; i++) if (t == kinds[i]) k = i;
-    if (k < 0) return "\"ok\":false,\"error\":\"t must be on, off, bend or press\"";
+    int k = -1; for (int i = 0; i < 5; i++) if (t == kinds[i]) k = i;
+    if (k < 0) return "\"ok\":false,\"error\":\"t must be on, off, bend, press or slide\"";
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id)) return "\"ok\":false,\"error\":\"n must name a track\"";
     const double c = m.num("c", -1), p = m.num("p", 60), v = m.num("v", k == 0 ? 0.8 : 0);
     if (!std::isfinite(c) || c < 0 || c > 15) return "\"ok\":false,\"error\":\"c is the channel, 0 to 15\"";

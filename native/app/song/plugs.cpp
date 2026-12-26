@@ -103,9 +103,8 @@ bool Song::setPlugState(const std::string& key, const std::string& st, bool byIt
     any = true;
   }
   if (!any) return false;
-  setViewValue("plugs", P);
-  if (stays) fViewDirty = false;
-  else ++plugEdits;
+  setViewValue("plugs", P, !stays);
+  if (!stays) ++plugEdits;
   return true;
 }
 

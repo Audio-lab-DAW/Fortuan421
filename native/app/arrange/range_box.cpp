@@ -14,6 +14,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/effects/SkDashPathEffect.h"
+#include "include/utils/SkParsePath.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -22,6 +23,8 @@ using song::RangeShape;
 namespace {
 constexpr float kKnob = 4.5f;        // half a handle: 9 points
 constexpr float kDash = 6, kGap = 5;  // the walking line
+constexpr float kUnderBand = 20;     // the box stands this far under the marquee's top: its corners stay clear of the band
+constexpr double kFine = 0.1;       // Shift: this much of the way
 constexpr int kSteps = 11;           // its pattern in steps of one point
 constexpr double kStep = 0.1, kWalks = 30;  // seconds: one step, and how long it walks after the last thing one did
 SkPaint dashed(SkColor c, float w, float phase) {
@@ -53,6 +56,34 @@ bool RangeBox::curvesOnly() const {
   return !rows.empty() && std::all_of(rows.begin(), rows.end(), [&](const ArrangeScreen::RowRef& w) { return w.lane >= 0; });
 }
 
+SkRect RangeBox::filled() const {
+  const SkRect all = fS->rangeRect();
+  const song::Song* S = fS->song();
+  if (fPick.on()) return all;
+  const double a = fS->range.a, b = fS->range.b;
+  auto full = [&](const ArrangeScreen::RowRef& w) {
+    const song::Track& t = S->tracks[(size_t)w.track];
+    if (w.lane >= 0) {
+      const auto& L = t.lanes[(size_t)w.lane];
+      if (!L.param) return true;
+      const auto it = S->pauto.find(L.key.substr(2));
+      return it != S->pauto.end() && !it->second.empty();
+    }
+    auto sounds = [&](const song::Track& q) { return std::any_of(q.clips.begin(), q.clips.end(), [&](const song::Clip& c) { return c.start < b - 1e-6 && c.start + c.len > a + 1e-6; }); };
+    if (sounds(t)) return true;
+    if (t.group && t.fold)
+      for (size_t k = (size_t)w.track + 1; k < S->tracks.size() && S->tracks[k].depth > t.depth; ++k) if (sounds(S->tracks[k])) return true;
+    return false;
+  };
+  const auto rows = fS->rangeRows();
+  const auto first = std::find_if(rows.begin(), rows.end(), full);
+  if (first == rows.end()) return all;
+  const auto last = std::find_if(rows.rbegin(), rows.rend(), full);
+  const float y0 = fS->view().y0;
+  auto top = [&](const ArrangeScreen::RowRef& w) { return (w.lane < 0 ? fS->rowTop(w.track) : fS->laneTop(w.track, w.lane)) - y0; };
+  return SkRect::MakeLTRB(all.left(), top(*first), all.right(), top(*last) + (last->lane < 0 ? fS->rowHeight(last->track) : fS->laneHeight(last->track, last->lane)));
+}
+
 bool RangeBox::rest(Rest& R) const {
   if (!fS->song() || !fS->range.on() || !fS->more.empty() || fS->rangeNarrow()) return false;
   const ArrTimeline* T = fS->timeline();
@@ -82,8 +113,9 @@ bool RangeBox::rest(Rest& R) const {
     return true;
   }
   R = Rest();
-  R.r = fS->rangeRect();
+  R.r = filled();
   const SkRect a = T->area();
+  if (const SkRect n = band(fS->rangeRect()); !n.isEmpty() && R.r.bottom() - n.top() >= 44) R.r.fTop = std::max(R.r.top(), n.top() + kUnderBand);
   R.r.fTop = std::max(R.r.top(), a.top() + 5);  // taller than the window: the handles stand at its edges
   R.r.fBottom = std::min(R.r.bottom(), a.bottom() - 5);
   if (R.r.height() < 16) return false;
@@ -125,18 +157,52 @@ SkPoint RangeBox::middle() const {
   return m;
 }
 
+int RangeBox::plain(int part) {
+  switch (part) {
+    case SlantL: return Left;
+    case SlantR: return Right;
+    case SqueezeL: return Bottom | Left;
+    case SqueezeR: return Bottom | Right;
+    case LeanT: return Top;
+    case LeanB: return Bottom;
+    default: return part;
+  }
+}
+
+namespace {
+// the diamonds: on both sides and on the top and the bottom, as far as there is room between the square handles
+struct Spot { int part; float x, y; };  // its place, 0..1 of the box
+constexpr Spot kDiamonds[] = {{RangeBox::SlantL, 0, 0.25f}, {RangeBox::SlantR, 1, 0.25f}, {RangeBox::SqueezeL, 0, 0.75f}, {RangeBox::SqueezeR, 1, 0.75f}, {RangeBox::LeanT, 0.75f, 0}, {RangeBox::LeanB, 0.25f, 1}};
+bool fits(const Spot& s, const SkRect& r) { return s.y == 0 || s.y == 1 ? r.width() >= 60 : r.height() >= 38; }
+}  // namespace
+
 int RangeBox::part(SkPoint p) const {
   Rest R;
   if (fPart || !rest(R) || !(fOn || R.lane) || R.r.width() < 24) return 0;
   const SkRect& r = R.r;
-  if (!r.makeOutset(7, 6).contains(p.x(), p.y())) return 0;
+  const SkRect whole = fS->rangeRect(), n = band(whole);
+  const float ex = std::min(8.f, whole.width() / 4);
+  int end = 0;  // an end of the band
+  if (!n.isEmpty() && p.y() >= n.top() && p.y() < n.bottom()) {
+    if (p.x() >= n.left() - 5 && p.x() <= n.left() + ex) end = FrameL;
+    else if (p.x() <= n.right() + 5 && p.x() >= n.right() - ex) end = FrameR;
+  }
+  if (!r.makeOutset(7, 6).contains(p.x(), p.y())) return end;
   auto isNear = [&](float x, float y) { return std::fabs(p.x() - x) <= 6 && std::fabs(p.y() - y) <= 6; };
   // narrow or low: the corners keep to their own half
   const int v = std::fabs(p.y() - r.top()) <= std::fabs(p.y() - r.bottom()) ? Top : Bottom;
   for (float x : {r.left(), r.right()})
     if (isNear(x, v == Top ? r.top() : r.bottom())) return v | (x == r.left() ? Left : Right);
-  if (isNear(r.left(), r.centerY())) return Left;
-  if (isNear(r.right(), r.centerY())) return Right;
+  if (end) return end;
+  {
+    int best = 0;
+    float d = 7;
+    auto spot = [&](int g, float x, float y) { if (const float q = std::hypot(p.x() - x, p.y() - y); q < d) { d = q; best = g; } };
+    for (const Spot& s : kDiamonds) if (fits(s, r)) spot(s.part, r.left() + r.width() * s.x, r.top() + r.height() * s.y);
+    spot(Left, r.left(), r.centerY());
+    spot(Right, r.right(), r.centerY());
+    if (best) return best;
+  }
   if (r.width() >= 60 && r.height() >= (R.lane ? 24 : 34) && isNear(r.centerX(), r.centerY())) return Mid;
   if (p.x() > r.left() + 6 && p.x() < r.right() - 6 && std::fabs(p.y() - (v == Top ? r.top() : r.bottom())) <= 4) return v;
   if (!R.lane && p.y() > r.top() + 6 && p.y() < r.bottom() - 6) {  // the whole side, not its middle alone
@@ -213,7 +279,7 @@ bool RangeBox::open() {
 // which part of the box each row takes
 void RangeBox::rowsOf() {
   const song::Song* S = fS->song();
-  const SkRect box = fS->rangeRect();
+  const SkRect box = filled();
   auto place = [&](float top, float h) { return std::pair<double, double>{(box.bottom() - top - h) / box.height(), (box.bottom() - top) / box.height()}; };
   for (const ArrangeScreen::RowRef& w : fS->rangeRows()) {
     const song::Track& t = S->tracks[(size_t)w.track];
@@ -247,12 +313,14 @@ void RangeBox::limit(RangeShape& s, bool left) const {
 
 const char* RangeBox::label() const {
   if (fShape.fill) return "Fill the marquee";
+  const bool cmd = fDiamond || (fMods & kPrimary);
   switch (fPart) {
     case Left: case Right: return fShape.slant != fShape0.slant ? "Slant" : curvesOnly() ? "Stretch automation" : "Stretch range";
     case Top: case Bottom: return fShape.leanT != fShape0.leanT || fShape.leanB != fShape0.leanB ? "Slant sideways" : curvesOnly() ? "Scale automation" : "Change the strength";
     case Mid: return fShape.mid != fShape0.mid ? "Rubber time" : "Bend";
     case Inside: return "Move the curve";
-    default: return (fMods & kPrimary) ? "Squeeze one end" : curvesOnly() ? "Tilt automation" : "Tilt";
+    case Number: return fShape.t0 != fShape0.t0 || fShape.b0 != fShape0.b0 ? (curvesOnly() ? "Scale automation" : "Change the strength") : curvesOnly() ? "Stretch automation" : "Stretch range";
+    default: return cmd ? "Squeeze one end" : curvesOnly() ? "Tilt automation" : "Tilt";
   }
 }
 
@@ -337,14 +405,15 @@ void RangeBox::done(const char* label, bool changed) {
 
 bool RangeBox::press(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
-  const int g = part(p);
-  if (!g) return false;
+  const int at = part(p), g = plain(at);
+  if (!g || g == FrameL || g == FrameR) return false;
   Rest R;
   rest(R);
   if (!open()) return true;  // it said why
   fRest = R;
   fShape.heldTop = !(g & Bottom);
   fPart = g;
+  fDiamond = diamond(at) ? at : 0;
   fMods = e.mods;
   fP0 = fPN = p;
   fB0 = fS->view().x0 + p.x() / fS->view().ppb;
@@ -359,6 +428,7 @@ bool RangeBox::grab(const PointerEvent& e, SkPoint p) {
   if (!open()) return true;
   fRest = R;
   fPart = Inside;
+  fDiamond = 0;
   fMods = e.mods;
   fP0 = fPN = p;
   fMoved = false;
@@ -371,6 +441,7 @@ void RangeBox::lift(const PointerEvent& e, SkPoint p0, SkPoint p) {
   if (!rest(R) || !open()) return;
   fRest = R;
   fPart = Inside;
+  fDiamond = 0;
   fP0 = p0;
   fMoved = true;
   fSay.clear();
@@ -386,7 +457,7 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
     const bool changed = fMoved && (s.fill ? s.a1 != o.a1 || s.b1 != o.b1
                                            : s.a1 != o.a1 || s.b1 != o.b1 || s.back != o.back || s.t0 != o.t0 || s.t1 != o.t1 || s.b0 != o.b0 || s.b1y != o.b1y || s.slant != o.slant ||
                                                  s.up != o.up || s.leanT != o.leanT || s.leanB != o.leanB || s.bend != o.bend || s.mid != o.mid);
-    fPart = 0;
+    fPart = fDiamond = 0;
     fSay.clear();
     if ((g & (Top | Bottom)) && changed && !fEnv && fHold && fHold->sound && !fHold->notes && !fHold->curves && fHold->rowOf.size() < 2 && (s.leanT != o.leanT || s.leanB != o.leanB))
       say("A recording has no high and low to slant: with several tracks in the marquee each one starts a little later.");
@@ -398,8 +469,8 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
   fMoved = true;
   fPN = p;
   fMods = e.mods;
-  const bool both = e.mods & kAlt, fine = e.mods & kShift, slant = e.mods & kPrimary;
-  const double ppb = fS->view().ppb, up = (fP0.y() - p.y()) / fRest.unit * (fine ? 0.1 : 1);
+  const bool both = e.mods & kAlt, fine = e.mods & kShift, slant = fDiamond || (e.mods & kPrimary);
+  const double ppb = fS->view().ppb, up = (fP0.y() - p.y()) / fRest.unit * (fine ? kFine : 1);
   RangeShape s = fShape0;
   s.heldTop = fShape.heldTop;
   s.room = makeRoom && !fEnv && !fPick.on();
@@ -407,13 +478,13 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
   const double span = song::flatPiece(fRest.lo, fRest.hi) ? 1 : fRest.hi - fRest.lo;
   if (fPart == Left || fPart == Right) {
     const bool left = fPart == Left;
-    if (slant && !fine) {  // up and down: this side goes there, the other one the other way
+    if (slant) {  // up and down: this side goes there, the other one the other way
       s.slant += (left ? -1 : 1) * up;
       std::snprintf(t, sizeof t, "Slant %+d %%", (int)std::lround(s.slant * 100));
     } else {
-      s.fill = fine && both && !fEnv && !fPick.on();
+      s.fill = repeats && !fEnv && !fPick.on();
       const double edge = left ? fShape0.a1 : fShape0.b1, stay = left ? fShape0.b1 : fShape0.a1;
-      const double at = std::max(0.0, fS->snapBeat(edge + (p.x() - fP0.x()) / ppb, fine && !both));
+      const double at = std::max(0.0, fS->snapBeat(edge + (p.x() - fP0.x()) / ppb * (fine ? kFine : 1), fine));
       if (both && !s.fill) {
         const double d = left ? edge - at : at - edge, m = (s.a1 + s.b1) / 2, h = std::max(1 / 32.0, (s.b1 - s.a1) / 2 + d);
         s.a1 = m - h;
@@ -436,7 +507,7 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
     }
   } else if (fPart == Top || fPart == Bottom) {
     if (slant) {  // sideways: the top goes there, the bottom stays (Alt: the other way)
-      const double d = fine ? (p.x() - fP0.x()) / ppb * 0.1 : fS->snapBeat(fS->range.a + (p.x() - fP0.x()) / ppb, false) - fS->snapBeat(fS->range.a, false);
+      const double d = fine ? (p.x() - fP0.x()) / ppb * kFine : fS->snapBeat(fS->range.a + (p.x() - fP0.x()) / ppb, false) - fS->snapBeat(fS->range.a, false);
       double &l = fPart == Top ? s.leanT : s.leanB, &o = fPart == Top ? s.leanB : s.leanT;
       const double most = s.len1();
       l = std::clamp(l + d, -most, most);
@@ -451,7 +522,7 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
   } else if (fPart == Mid) {  // the first way it goes decides
     const float dx = p.x() - fP0.x(), dy = p.y() - fP0.y();
     if (std::fabs(dx) > std::fabs(dy)) {
-      s.mid = std::clamp(s.mid + dx / std::max(24.f, fRest.r.width()) * (fine ? 0.1 : 1), 0.08, 0.92);
+      s.mid = std::clamp(s.mid + dx / std::max(24.f, fRest.r.width()) * (fine ? kFine : 1), 0.08, 0.92);
       if (std::fabs(s.mid - 0.5) < 0.012) s.mid = 0.5;
       std::snprintf(t, sizeof t, "Middle at %d %%", (int)std::lround(s.mid * 100));
     } else {
@@ -469,14 +540,19 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
     else std::snprintf(t, sizeof t, "%+d %%", (int)std::lround(s.up * 100));
   } else {  // a corner
     const bool left = fPart & Left, top = fPart & Top;
-    double &v = top ? (left ? s.t0 : s.t1) : (left ? s.b0 : s.b1y), &across = top ? (left ? s.t1 : s.t0) : (left ? s.b1y : s.b0), &mate = top ? (left ? s.b0 : s.b1y) : (left ? s.t0 : s.t1);
-    v += up;
-    if (slant) {  // this end gets flatter or wider, the other one stays
-      mate -= up;
-      const double h = left ? s.t0 - s.b0 : s.t1 - s.b1y, was = left ? fShape0.t0 - fShape0.b0 : fShape0.t1 - fShape0.b1y;
-      if (h * was < 0 || std::fabs(h) < 0.02) { const double m = (v + mate) / 2; v = mate = m; }  // not through itself
+    double &v = top ? (left ? s.t0 : s.t1) : (left ? s.b0 : s.b1y), &across = top ? (left ? s.t1 : s.t0) : (left ? s.b1y : s.b0);
+    if (slant) {  // this end gets flatter or wider, the other one stays (Alt: it does the same)
+      const double in = top ? -up : up;
+      auto squeeze = [in](double& t, double& b, double t0, double b0) {
+        t = t0 - in;
+        b = b0 + in;
+        if ((t - b) * (t0 - b0) < 0 || std::fabs(t - b) < 0.02) t = b = (t + b) / 2;  // not through itself
+      };
+      if (left || both) squeeze(s.t0, s.b0, fShape0.t0, fShape0.b0);
+      if (!left || both) squeeze(s.t1, s.b1y, fShape0.t1, fShape0.b1y);
       std::snprintf(t, sizeof t, "This end %d %%", (int)std::lround((left ? s.t0 - s.b0 : s.t1 - s.b1y) * 100));
     } else {
+      v += up;
       if (both) across -= up;
       std::snprintf(t, sizeof t, "Tilt %+d %%", (int)std::lround((v - (top ? 1 : 0)) * 100));
     }
@@ -502,7 +578,7 @@ bool RangeBox::drag(const PointerEvent& e, SkPoint p) {
 
 bool RangeBox::cancel() {
   if (!fPart) return false;
-  fPart = 0;
+  fPart = fDiamond = 0;
   fSay.clear();
   fShape = fShape0;
   done("", false);
@@ -530,16 +606,50 @@ bool RangeBox::setLength(double k) {
   if (!(k > 0)) return false;
   return change("Stretch range", [k](RangeShape& s) { s.b1 = s.a1 + (s.b - s.a) * k; });
 }
-bool RangeBox::setStrength(double k) {
-  return change("Change the strength", [k](RangeShape& s) {
-    const double was = s.strength();
-    if (std::fabs(was) < 1e-3) { s.t0 = s.t1 = 0.5 + k / 2; s.b0 = s.b1y = 0.5 - k / 2; return; }
-    for (auto [t, b] : {std::pair{&s.t0, &s.b0}, {&s.t1, &s.b1y}}) {
-      const double m = (*t + *b) / 2, h = (*t - *b) / 2 * k / was;
-      *t = m + h;
-      *b = m - h;
-    }
-  });
+namespace {
+void strengthOf(RangeShape& s, double k) {
+  const double was = s.strength();
+  if (std::fabs(was) < 1e-3) { s.t0 = s.t1 = 0.5 + k / 2; s.b0 = s.b1y = 0.5 - k / 2; return; }
+  for (auto [t, b] : {std::pair{&s.t0, &s.b0}, {&s.t1, &s.b1y}}) {
+    const double m = (*t + *b) / 2, h = (*t - *b) / 2 * k / was;
+    *t = m + h;
+    *b = m - h;
+  }
+}
+}  // namespace
+bool RangeBox::setStrength(double k) { return change("Change the strength", [k](RangeShape& s) { strengthOf(s, k); }); }
+
+bool RangeBox::numberDown() {
+  Rest R;
+  if (fPart || !rest(R) || !open()) return false;
+  fRest = R;
+  fPart = Number;
+  fDiamond = 0;
+  fMods = 0;
+  fMoved = false;
+  fSay.clear();
+  return true;
+}
+void RangeBox::numberDrag(bool strength, double by) {
+  if (fPart != Number) return;
+  fMoved = true;
+  RangeShape s = fShape0;
+  s.room = makeRoom && !fEnv && !fPick.on();
+  if (strength) strengthOf(s, std::clamp(std::round((s.strength() + by) * 100) / 100, -3.0, 4.0));
+  else {
+    s.b1 = s.a1 + (s.b - s.a) * std::max(0.05, std::round((s.length() + by) * 100) / 100);
+    limit(s, false);
+  }
+  fShape = s;
+  put(label());
+  walk();
+}
+void RangeBox::numberUp() {
+  if (fPart != Number) return;
+  const char* l = label();
+  const bool changed = fMoved && (fShape.b1 != fShape0.b1 || fShape.t0 != fShape0.t0 || fShape.b0 != fShape0.b0);
+  fPart = 0;
+  done(l, changed);
 }
 bool RangeBox::turnTime() { return change("Backwards", [](RangeShape& s) { s.back = !s.back; s.mid = 1 - s.mid; }); }
 bool RangeBox::turnOver() { return change("Upside down", [](RangeShape& s) { std::swap(s.t0, s.b0); std::swap(s.t1, s.b1y); }); }
@@ -653,23 +763,65 @@ bool RangeBox::toggle() {
   setOn(!fOn);
   return true;
 }
+void RangeBox::drawn() { if (fS->range.on() && fS->more.empty() && !fS->rangeNarrow()) setOn(true); }
+
+bool RangeBox::transform() {
+  if (toggle()) return true;
+  const song::Song* S = fS->song();
+  if (!S || S->liveOn || fS->range.on()) return false;
+  ArrangeScreen::Range r;
+  int lo = -1, hi = -1;
+  for (const std::string& id : fS->selected()) {
+    int t, c;
+    if (!S->findClip(id, t, c)) continue;
+    const song::Clip& q = S->tracks[(size_t)t].clips[(size_t)c];
+    r.a = lo < 0 ? q.start : std::min(r.a, q.start);
+    r.b = lo < 0 ? q.start + q.len : std::max(r.b, q.start + q.len);
+    lo = lo < 0 ? t : std::min(lo, t);
+    hi = std::max(hi, t);
+  }
+  if (lo < 0) return false;
+  r.top = S->tracks[(size_t)lo].id + "|";
+  r.bottom = S->tracks[(size_t)hi].id + "|";
+  if (fS->rangeRows(r).empty()) return false;  // in a folded group
+  fS->setRange(r);
+  if (fS->rangeNarrow()) { fS->setRange({}); return false; }
+  fS->select({}, false);  // the marquee has it now
+  setOn(true);
+  return true;
+}
+
+std::vector<MenuItem> RangeBox::sideItems() {
+  std::vector<MenuItem> v;
+  auto add = [&](const char* l, bool on, std::function<void()> f) { MenuItem m; m.label = l; m.check = true; m.checked = on; m.run = std::move(f); v.push_back(std::move(m)); };
+  add("Stretches what is in it", !repeats, [this] { repeats = false; });
+  add("Repeats what is in it", repeats, [this] { repeats = true; });
+  v.push_back({"-"});
+  add("Make room: what comes after moves along", makeRoom, [this] { setRoom(!makeRoom); });
+  return v;
+}
 
 // ================================================================================================ how it looks
 
-void RangeBox::block(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& len, bool active) {
+SkRect RangeBox::band(const SkRect& r) {
+  const float top = std::max(r.top(), 0.f);
+  return r.bottom() - top > 30 && r.width() >= 24 ? SkRect::MakeLTRB(r.left(), top, r.right(), top + 15) : SkRect::MakeEmpty();
+}
+
+void RangeBox::block(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& len, bool active, bool ends) {
   const SkColor a = x.th.accent;
   c->drawRect(r, fillP(withAlpha(a, active ? 0.22f : 0.14f)));
   c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(a, 0.55f)));  // the walking line goes over this one
   for (float ex : {r.left(), r.right() - 2}) c->drawRect(SkRect::MakeXYWH(ex, r.top(), 2, r.height()), fillP(a));  // the posts
   // a band along its top says how long it is
-  const float top = std::max(r.top(), 0.f);
+  const SkRect n = band(r);
+  if (n.isEmpty()) return;
+  const float in = ends ? 11 : 6;
   std::string say = len;
-  if (textW(x, say, 10) + 14 > r.width()) say = say.substr(0, say.find("  "));  // "2 bars" alone
-  const float w = textW(x, say, 10) + 10;
-  if (r.width() > w + 4 && r.bottom() - top > 30) {
-    c->drawRect(SkRect::MakeLTRB(r.left(), top, r.right(), top + 15), fillP(a));
-    textAt(c, x, say, r.left() + 6, top + 11.5f, 10, inkOnBlue());
-  }
+  if (textW(x, say, 10) + 2 * in + 2 > r.width()) say = say.substr(0, say.find("  "));  // "2 bars" alone
+  const bool room = r.width() > textW(x, say, 10) + 2 * in + 2;
+  if (room || ends) c->drawRect(n, fillP(a));
+  if (room) textAt(c, x, say, n.left() + in, n.top() + 11.5f, 10, inkOnBlue());
 }
 
 void RangeBox::pickBox(SkCanvas* c, const Ctx&, const SkRect& r) {
@@ -679,10 +831,29 @@ void RangeBox::lasso(SkCanvas* c, const Ctx&, const std::vector<SkPoint>& p) {
   if (p.size() > 2) c->drawPath(SkPath::Polygon({p.data(), p.size()}, true), fillP(withAlpha(SK_ColorWHITE, 0.05f)));
 }
 
+void RangeBox::ghost(SkCanvas* c) const {
+  if (!fPart || !fMoved) return;
+  const auto x = [&](double b) { return float((b - fS->view().x0) * fS->view().ppb); };
+  const SkRect r = SkRect::MakeLTRB(x(fShape0.a1), fRest.r.top(), x(fShape0.b1), fRest.r.bottom());
+  for (auto [col, w] : {std::pair{withAlpha(SK_ColorBLACK, 0.45f), 2.6f}, {withAlpha(SK_ColorWHITE, 0.7f), 1.2f}}) {  // colour: on any clip
+    SkPaint p = lineP(col, w);
+    p.setAntiAlias(true);
+    const SkScalar on[] = {3, 4};
+    p.setPathEffect(SkDashPathEffect::Make({on, 2}, 0));
+    c->drawPath(rectPath(r), p);
+  }
+}
+
 void RangeBox::draw(SkCanvas* c, const Ctx& x) {
   Rest R;
   if (fPart) R = fRest;
   else if (!rest(R) || !(fOn || R.lane) || R.r.width() < 24) return;
+  if (const SkRect n = band(fS->rangeRect()); !n.isEmpty())  // the ends of the band: grips for the marquee alone
+    for (float gx : {n.left(), n.right() - 7}) {
+      c->drawRect(SkRect::MakeXYWH(gx, n.top(), 7, 15), fillP(mix(x.th.accent, SK_ColorWHITE, 0.25f)));
+      c->drawRect(SkRect::MakeXYWH(gx + 3, n.top() + 4, 1, 7), fillP(mix(x.th.accent, SK_ColorBLACK, 0.45f)));
+    }
+  ghost(c);
   SkPoint q[4];
   corners(q);
   const SkColor dark = 0xff14171c;  // colour: Photoshop's dark handle with a white edge reads on any clip and in any theme
@@ -694,7 +865,7 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
   c->drawPath(box, line);
   auto knob = [&](SkPoint at, int g) {
     const SkRect r = SkRect::MakeLTRB(at.x() - kKnob, at.y() - kKnob, at.x() + kKnob, at.y() + kKnob);
-    c->drawRect(r, fillP(fPart == g ? x.th.accent : dark));
+    c->drawRect(r, fillP(fPart == g && !fDiamond ? x.th.accent : dark));
     SkPaint edge = lineP(SK_ColorWHITE, 1.2f);
     edge.setAntiAlias(true);
     c->drawRect(r.makeInset(0.6f, 0.6f), edge);
@@ -723,6 +894,20 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
   knob(q[0], Top | Left); knob(q[1], Top | Right); knob(q[2], Bottom | Right); knob(q[3], Bottom | Left);
   if (R.r.width() >= 44) { knob(half(q[0], q[1]), Top); knob(half(q[2], q[3]), Bottom); }
   if (R.r.height() >= 34 || R.lane) { knob(half(q[0], q[3]), Left); knob(half(q[1], q[2]), Right); }
+  for (const Spot& s : kDiamonds) {
+    if (!fits(s, R.r)) continue;
+    const SkPoint u = s.y == 0 || s.y == 1 ? q[s.y == 0 ? 0 : 3] : q[s.x == 0 ? 0 : 1], v = s.y == 0 || s.y == 1 ? q[s.y == 0 ? 1 : 2] : q[s.x == 0 ? 3 : 2];
+    const float k = s.y == 0 || s.y == 1 ? s.x : s.y;
+    c->save();
+    c->translate(u.x() + (v.x() - u.x()) * k, u.y() + (v.y() - u.y()) * k);
+    c->rotate(45);
+    SkPaint rim = fillP(withAlpha(SK_ColorBLACK, 0.8f)), face = fillP(fDiamond == s.part ? x.th.accent : s.part == SqueezeL || s.part == SqueezeR ? 0xffffc46b : 0xff9fe3c5);  // colour: Ilja's pick ME3, orange squeezes, green slants
+    rim.setAntiAlias(true);
+    face.setAntiAlias(true);
+    c->drawRect(SkRect::MakeLTRB(-4.2f, -4.2f, 4.2f, 4.2f), rim);
+    c->drawRect(SkRect::MakeLTRB(-3, -3, 3, 3), face);
+    c->restore();
+  }
   if (R.r.width() >= 60 && R.r.height() >= (R.lane ? 24 : 34)) {
     const SkPoint m = middle();
     c->drawCircle(m, 5, fillP(fPart == Mid ? x.th.accent : dark));
@@ -809,12 +994,13 @@ void RangeBox::changed() {
   }
   const bool there = fS->song() && fS->range.on() && !fS->rangeRows().empty() && !fS->rangeNarrow();
   if (!there) fOn = false;
-  const bool up = there && fS->more.empty() && !fPart && !fS->timeline()->drawing() && rest(R);
+  const bool up = there && fS->more.empty() && (!fPart || fPart == Number) && !fS->timeline()->drawing() && rest(R);
   if (fTip->hidden() == up) fTip->setHidden(!up);
   if (up) {
     SkRect box = R.r;
+    box.join(fS->rangeRect());  // under the whole marquee, not over its empty tracks or the lane its curve is in
     fTip->sync(box, fS->timeline()->area());
-  } else if (fTip->open()) fTip->setOpen(false);
+  }
   walk();
 }
 
@@ -825,52 +1011,107 @@ SkRect ArrTimeline::pickArea() const {
   return r;
 }
 
-// ================================================================================================ the tooltip
+// ================================================================================================ the strip under it
 
 namespace {
+std::string pct(double v) { return std::to_string((int)std::lround(v * 100)) + " %"; }
+
+// a number: pulled sideways it changes, a click types into it
 class PctField : public TextField {
  public:
-  PctField() : TextField("", "", 54) { quiet = true; }
-  void hoverChanged() override {
-    TextField::hoverChanged();
-    if (hovered() && !focused()) { focus(); selectAll(); }  // under the pointer one can type at once
+  PctField(RangeTip* t, RangeBox* b, bool strength) : TextField("", "", 54), fT(t), fB(b), fStrength(strength) { quiet = true; }
+  Cursor cursorAt(SkPoint, uint32_t) const override { return focused() ? Cursor::Text : Cursor::SizeH; }
+  std::string describe() const override { return fStrength ? "Strength" : "Length"; }
+  bool canFocus() const override { return focused(); }  // a press does not take the keyboard yet: it may be a pull
+  std::string hintAt(SkPoint) const override { return focused() ? "Enter: take it · Escape: as it was" : "Drag sideways: change it · Shift: finer · Click: type a number"; }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (focused() && !fDown) return TextField::pointer(e, p);
+    if (e.kind == PointerEvent::Down) {
+      if (e.button != 0) return false;
+      fDown = true;
+      fPulled = false;
+      fX = winRect().left() + p.x();
+      return true;
+    }
+    if (!fDown) return false;
+    const float dx = winRect().left() + p.x() - fX;
+    if (e.kind == PointerEvent::Move) {
+      if (!fPulled && std::fabs(dx) < 3) return true;
+      if (!fPulled && !(fPulled = fB->numberDown())) { fDown = false; return true; }
+      fB->numberDrag(fStrength, dx / 100 * (e.mods & kShift ? kFine : 1));
+      return true;
+    }
+    if (e.kind == PointerEvent::Up) {
+      fDown = false;
+      if (fPulled) fB->numberUp();
+      else { focus(); selectAll(); }
+    }
+    return true;
   }
+  void focusChanged() override {
+    TextField::focusChanged();
+    if (!focused()) fT->apply();
+  }
+
+ private:
+  RangeTip* fT;
+  RangeBox* fB;
+  bool fStrength, fDown = false, fPulled = false;
+  float fX = 0;
 };
-std::string pct(double v) { return std::to_string((int)std::lround(v * 100)) + " %"; }
+
+// a button that is a small picture (on a 14 grid) or a sign
+class SignButton : public Button {
+ public:
+  SignButton(const char* name, const char* sign, const char* path, std::function<void()> f) : Button(sign, std::move(f)), fName(name) {
+    padding(3, path ? 0 : 5);
+    minWidth(26);
+    quiet = true;
+    glows = false;
+    if (path) fPath = SkParsePath::FromSVGString(path).value_or(SkPath());
+  }
+  std::string describe() const override { return fName; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Button::paint(c, x);
+    if (fPath.isEmpty()) return;
+    SkPaint p = lineP(on() ? (x.th.flat ? x.th.onAccent : 0xffffffff) : x.th.btnInk, 1.4f);
+    p.setAntiAlias(true);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setStrokeJoin(SkPaint::kRound_Join);
+    c->save();
+    c->translate(bounds().centerX() - 7, bounds().centerY() - 7);
+    c->drawPath(fPath, p);
+    c->restore();
+  }
+
+ private:
+  const char* fName;
+  SkPath fPath;
+};
 }  // namespace
 
 RangeTip::RangeTip(ArrangeScreen* s, RangeBox* b) : Box(Box::Panel2, 4, false), fS(s), fB(b) {
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-  row().alignItems(1).gap(6).padding(2, 7);
-  fText = add<Label>("", 1, Label::Mut);
-  fText->oneLine();
-  fRow = add<View>();
-  fRow->row().alignItems(1).gap(5);
-  fRow->setHidden(true);
-  auto field = [&](const char* name, const char* tip) {
-    fRow->add<Label>(name, 1, Label::Mut)->oneLine();
-    TextField* f = fRow->add<PctField>();
+  row().alignItems(1).gap(5).padding(2, 7);
+  auto field = [&](const char* name, bool strength, const char* tip) {
+    add<Label>(name, 1, Label::Mut)->oneLine();
+    TextField* f = add<PctField>(this, b, strength);
     f->tip = tip;
-    f->onEnter = [this](const std::string&) { apply(); };
+    f->onEnter = [this](const std::string&) { leave(); };
     return f;
   };
-  length = field("Length", "How long it is, in percent: type a number");
-  strength = field("Strength", "How strong it is, in percent: louder, harder, a bigger curve. Below 0 = upside down");
-  auto button = [&](const char* t, const char* tip, std::function<void()> f) {
-    Button* q = fRow->add<Button>(t, std::move(f));
+  length = field("Length", false, "How long it is, in percent: pull it sideways, or click and type");
+  strength = field("Strength", true, "How strong it is, in percent: louder, harder, a bigger curve. Below 0 = upside down");
+  auto button = [&](const char* name, const char* sign, const char* path, const char* tip, std::function<void()> f) {
+    Button* q = add<SignButton>(name, sign, path, std::move(f));
     q->tip = tip;
-    q->quiet = true;
-    q->glows = false;
     return q;
   };
-  half = button("\xC2\xBD", "Half as long", [this] { fB->doOp("shorter"); });
-  twice = button("\xC3\x97" "2", "Twice as long", [this] { fB->doOp("longer"); });
-  back = button("Backwards", "Plays what is in it backwards", [this] { fB->turnTime(); });
-  over = button("Upside down", "Curves and melodies turn over", [this] { fB->turnOver(); });
-  soft = button("Soft edges", "The change fades in and out at both ends", [this] { fB->setSoft(fB->shape().soft > 0 ? 0 : 0.25); });
-  room = button("Make room", "What comes after moves along when the length changes: nothing is covered and no gap is left", [this] { fB->setRoom(!fB->makeRoom); });
-  handles = button("Handles", "Show the handles on this marquee", [this] { fB->toggle(); });
-  handles->cmd = "range.transform";
+  half = button("Half as long", "\xC2\xBD", nullptr, "Half as long", [this] { fB->doOp("shorter"); });
+  twice = button("Twice as long", "\xC3\x97" "2", nullptr, "Twice as long", [this] { fB->doOp("longer"); });
+  back = button("Backwards", "", "M12 4H4l3-3M2 10h8l-3 3", "Backwards", [this] { fB->turnTime(); });
+  over = button("Upside down", "", "M4 12V4L1 7M10 2v8l3-3", "Upside down: curves and melodies turn over", [this] { fB->turnOver(); });
+  soft = button("Soft edges", "", "M1 11C4 11 4 3 7 3s3 8 6 8", "Soft edges: the change fades in and out at both ends", [this] { fB->setSoft(fB->shape().soft > 0 ? 0 : 0.25); });
 }
 
 void RangeTip::sync(const SkRect& box, const SkRect& space) {
@@ -881,23 +1122,20 @@ void RangeTip::sync(const SkRect& box, const SkRect& space) {
   if (strength->value() != t && (!strength->focused() || strength->value() == fT)) strength->setValue(t);
   fL = l;
   fT = t;
-  fText->setText(l + "  \xC2\xB7  " + t);
   back->setOn(s.back);
   over->setOn(s.strength() < 0);
   soft->setOn(s.soft > 0);
-  room->setOn(fB->makeRoom);
-  handles->setOn(fB->on());
-  // under the box, else over it, else inside at its foot
   fBox = box;
   fSpace = space;
-  stand();
+  if (fB->held() != RangeBox::Number) stand();  // while a number is pulled it stays under the pointer
 }
 
-void RangeTip::laidOut() { stand(); }  // open it is wider
+void RangeTip::laidOut() { if (fB->held() != RangeBox::Number) stand(); }
 
+// under the box, else over it, else inside at its foot
 void RangeTip::stand() {
   const SkRect &box = fBox, &space = fSpace;
-  const float w = std::max(frame().width(), 60.f), h = 24;
+  const float w = std::max(frame().width(), 60.f), h = std::max(frame().height(), 28.f);
   float y = box.bottom() + 10;
   if (y + h > space.bottom() - 2) y = box.top() - 10 - h;
   if (y < space.top() + 2) y = std::max(space.top() + 2, std::min(box.bottom(), space.bottom()) - h - 12);
@@ -910,28 +1148,13 @@ void RangeTip::stand() {
   invalidate();
 }
 
-void RangeTip::setOpen(bool on) {
-  if (on == fOpen) return;
-  fOpen = on;
-  fText->setHidden(on);
-  fRow->setHidden(!on);
-  alpha = on ? 1 : 0.75f;
-  relayout();
-  if (on) { length->focus(); length->selectAll(); }
-  else if (length->focused() || strength->focused()) fS->focus();
-  fB->changed();
-}
-
-void RangeTip::hoverWithin(bool in) {
-  if (in) { setOpen(true); return; }
-  apply();
-  setOpen(false);
-}
+void RangeTip::leave() { fS->focus(); }  // the field takes what was typed as it loses the keyboard
 
 void RangeTip::apply() {
+  if (hidden() || !fS->range.on() || fB->held()) return;
   const std::string l = length->value(), t = strength->value();
   if (l != fL) { fL = l; if (const double v = std::atof(l.c_str()); v > 0) fB->setLength(v / 100); }
-  else if (t != fT && !t.empty()) { fT = t; fB->setStrength(std::atof(t.c_str()) / 100); }
+  else if (t != fT) { fT = t; if (!t.empty()) fB->setStrength(std::atof(t.c_str()) / 100); }
   length->setValue(pct(fB->shape().length()));
   strength->setValue(pct(fB->shape().strength()));
   fL = length->value();
@@ -939,8 +1162,13 @@ void RangeTip::apply() {
 }
 
 bool RangeTip::key(const KeyEvent& e) {
-  if (e.down && e.key == Key::Escape && fOpen) { length->setValue(fL); strength->setValue(fT); setOpen(false); return true; }
+  if (e.down && e.key == Key::Escape && (length->focused() || strength->focused())) { length->setValue(fL); strength->setValue(fT); leave(); return true; }
   return Box::key(e);
+}
+
+bool RangeTip::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button == 1 && e.kind == PointerEvent::Down) { fS->rangeMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+  return Box::pointer(e, p) || e.kind == PointerEvent::Down;  // a press between the buttons does not reach the song
 }
 
 }  // namespace fn::ui

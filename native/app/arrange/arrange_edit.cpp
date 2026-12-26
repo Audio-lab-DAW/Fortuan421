@@ -30,6 +30,7 @@
 #include "arrange/lane_list.h"
 #include "arrange/audio_bar.h"
 #include "arrange/warp_bar.h"
+#include "arrange/clip_info.h"
 #include "arrange/draw_util.h"
 #include "arrange/measure.h"
 #include "arrange/quick.h"
@@ -164,7 +165,7 @@ void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
   ++phEpoch;
   syncLive();
-  if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) fOverview->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start);
+  if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) { for (ArrOverview* o : fOverviews) o->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start); }
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
@@ -999,11 +1000,15 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   SkRect whole = r;
   const song::Clip* head = &k;
   double from = k.start, to = k.start + k.len;
+  ClipInfo info;  // the facts at the end of the name strip; a repeated clip is one clip, so all its pieces draw the same line
+  info.open = seld || fHover.clipId == k.id;
   if (chained) {
     for (const song::Clip& q : t.clips) {
       if (q.chain != k.chain) continue;
+      info.open |= fHover.clipId == q.id;
       if (q.repI == 0) { head = &q; from = q.start; }
       if (q.repI + 1 == q.repN) to = q.start + q.len;
+      info.pass(q.repI, q.len / std::max(1e-6, q.rgL));
     }
     whole.fLeft = xOf(from) + 0.5f;
     whole.fRight = xOf(to) - 0.5f;
@@ -1012,7 +1017,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
   // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour (500 weight),
-  // "N notes · B bars" and a small piano mark on the right when there is room, a chain mark on linked copies, a thin darker edge
+  // the clip's facts on the right when there is room (clip_info.h), a chain mark on linked copies, a thin darker edge
   const SkColor base = clipBase(th, t, k);
   const float CR = th.lk ? th.lkRadius : 3;
   SkPath piece;  // a repeat: round at the clip's own ends, half a notch at each seam
@@ -1065,21 +1070,12 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     std::string nm = (k.mute ? "muted · " : "") + fS->shownName(head->id, head->name);
     float end = whole.right() - 13;  // clear of the corner at the other end
     if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;
-    if (chained && whole.width() > 56) {
-      const double n = k.rgL > 0 ? (to - from) / k.rgL : k.repN;
-      char q[24];
-      if (std::fabs(n - std::round(n)) < 0.03) std::snprintf(q, sizeof q, "\xC3\x97%d", (int)std::lround(n));
-      else std::snprintf(q, sizeof q, "\xC3\x97%.1f", n);
-      end -= textW(x, q, 9.5f);
-      textAt(c, x, q, end, ty - 0.5f, 9.5f, nameInk, false, true);
-      end -= 6;
-    }
-    const float NS = nameSize(r), MS = 7.8f;  // the page's 11 px / 9 px under its 0.87 interface zoom
+    const float NS = nameSize(r);  // the page's 11 px under its 0.87 interface zoom
     const float nw = utf8::width(x.text.inter(500, NS), nm);
     c->save();
-    c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), chained ? std::max(end, whole.left() + 3) : whole.right() - 3, top.bottom()));
+    c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), whole.right() - 3, top.bottom()));
     const SkColor ground = th.lk ? mix(base, th.lkLane, clipFill(th, dim, seld)) : mix(base, pageC(0xff1e2023), 0.62f);
-    drawClipName(c, x, r, nm, lx, chained ? end : whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
+    drawClipName(c, x, r, nm, lx, whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
     float after = lx + nw + 6;
     if (k.linked && after + 18 < end && r.height() >= 14) {  // linked copy: a small chain on a dark chip
       SkRect chip = SkRect::MakeXYWH(after, r.top() + 2.5f, 14, 11);
@@ -1094,20 +1090,15 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       after += 20;
     }
     if (k.groove && after + 14 < end && strip > 0.5f) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
-    char meta[64];
-    const double nb = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
-    const int bars = (int)std::lround(nb);
-    if (k.midi && !chained) std::snprintf(meta, sizeof meta, "%zu notes \xC2\xB7 %d bars", k.notes.size(), bars);
-    else std::snprintf(meta, sizeof meta, "%g bars", std::round(nb * 10) / 10);
-    const float mw = textW(x, meta, MS);
-    const float vw = end + 13 - lx;
-    if (vw > std::max(nw * 1.15f, k.groove ? after - lx : 0) + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
-      const SkColor metaInk = withAlpha(seld ? nameInk : SkColor(0xffffffff), (seld ? 0.75f : 0.62f) * strip);
-      textAt(c, x, meta, end - mw, ty - 0.5f, MS, metaInk);
-      if (k.midi) {  // the page's three-key piano mark before it
-        const float ix = end - mw - 13;
-        for (int q = 0; q < 3; ++q) c->drawRect(SkRect::MakeXYWH(ix + q * 3, r.top() + 7.5f - 3 + (q % 2) * 2, 2, 5 - (q % 2) * 3), fillP(metaInk));
-      }
+    if (!fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
+      const bool cut = chained && head->len < head->rgL - 1e-6;  // the first pass is cut short: a whole one begins behind it
+      const double one = info.passes > 1 ? (cut ? head->start + head->len : from) : from, till = info.passes > 1 ? one + k.rgL : to;
+      info.bars = fS->song() ? fS->song()->sigs.barsIn(one, till) : (till - one) / 4;
+      info.times = chained && k.rgL > 0 ? (to - from) / k.rgL : 1;
+      info.midi = head->midi;
+      if (!head->midi) { info.gain = head->gain; info.warp = head->warpOn; info.rev = head->rev; info.pitch = head->pitchEdit; }
+      const bool dark = 0.299f * SkColorGetR(nameInk) + 0.587f * SkColorGetG(nameInk) + 0.114f * SkColorGetB(nameInk) < 110;  // a light strip: selected, or a light colour
+      drawClipInfo(c, x, info, end, r.top() + 5.5f + 3 * tall, end - lx - std::max(nw * 1.15f, after - lx) - 4, withAlpha(seld || dark ? nameInk : SkColor(0xffffffff), (seld ? 0.78f : 0.68f) * strip));
     }
     c->restore();
   };
@@ -1322,7 +1313,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     fS->box()->line(tool && (fG == G::None || fG == G::Range) && !fRangeG && !fS->box()->held() ? p.x() : -1);
     if (fG == G::None && fS->box()->lines()) fS->box()->walk();
   }
-  if (fG == G::None && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
+  if (fG == G::None && !(fOwnHand && e.kind == PointerEvent::Down) && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
     ArrHit h = hitAt(p);
@@ -1371,7 +1362,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (quickDown(e, p)) return true;
-    if (fS->range.on() && fS->box()->press(e, p)) return true;  // the handles of a marquee
+    if (fS->range.on() && !fOwnHand && fS->box()->press(e, p)) return true;  // the handles of a marquee
     fHold = fAllRows = false;
     fHoldP = p;
     const ArrangeScreen::Tool now = fS->toolNow();
@@ -1383,7 +1374,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
-    if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
+    if (e.button == 0 && !fOwnHand && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->toolNow() == ArrangeScreen::Tool::Marquee && e.button == 0) {
       if (e.clicks >= 2 && !e.mods) {  // the whole phrase under the pointer
         int lane = -1;
@@ -1393,6 +1384,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         if (t >= 0 && fS->phraseAt(beatAt(p.x()), t, lane, r.a, r.b)) {
           r.top = r.bottom = S->tracks[(size_t)t].id + "|" + (lane >= 0 ? S->tracks[(size_t)t].lanes[(size_t)lane].key : "");
           fS->setRange(r);
+          fS->box()->drawn();
         } else if (window()) window()->notify("It is silent here: double-click on a sound, a melody or a curve to take the whole phrase.", 0);
         return true;
       }
@@ -1429,7 +1421,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     if (e.clicks <= 1 && e.button == 0) fPickedAll = h.clip >= 0 && fS->sel.size() > 1 && fS->sel.count(h.clipId) && !(e.mods & (kShift | kPrimary)) ? fS->sel : std::set<std::string>{};
     // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
     // in the web app: the song pauses while it is held
-    const bool added = fS->moreLit() >= 0 && fS->toolNow() != ArrangeScreen::Tool::Pointer;  // asked for by its key or button: it comes first
+    const bool added = fS->fMoreDown >= 0 && now != ArrangeScreen::Tool::Pointer;  // asked for by its key or button: it comes first
     if (e.button == 0 && !added && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
       fG = G::Playhead;
       fS->grabPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
@@ -1936,7 +1928,8 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       if (added && (!fMoved || !fS->range.on() || fS->rangeNarrow())) fS->dropRange();  // nothing drawn: the others stay as they were
       else if (!fMoved) fS->setRange({});
       else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line
-      fS->box()->changed();  // it stands: its numbers come
+      fS->box()->drawn();
+      fS->box()->changed();  // it stands: its handles and its numbers come
       return true;
     }
     if (g == G::Hook) {
@@ -2372,6 +2365,7 @@ std::string ArrHeaders::dragNumber(int t, bool volumeShown) const {
 static constexpr float kSelLift = 0.13f;  // Classic: how much lighter the selected track's header is
 
 SkColor ArrHeaders::rowGround(const Theme& th, SkColor tc, bool group) {
+  if (glassCard) return withAlpha(tc, group ? 0.34f : 0.26f);  // a wash of its colour over the glass
   if (th.flat) return tc;  // full colour (Ilja, 26 Dec 2026)
   return group ? mix(tc, shaded(pageC(0xff17191c)), 0.20f) : shaded(pageC(0xff1b1d20));
 }
@@ -2623,15 +2617,16 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   if (MeterView* m = i < (int)fMeters.size() ? fMeters[(size_t)i] : nullptr; m && th.flat) m->setOwn(th.accent);
   else if (m && m->own()) { m->setLook(0, 0, 0, MeterView::Gradient); m->bare = false; m->arrow = true; }  // back to Classic
   if (th.flat) {  // full colour: the ground, the darker number strip, and from the row of small signs down one step darker
-    c->drawRect(row, fillP(th.bg));
+    if (!glassCard) c->drawRect(row, fillP(th.bg));
+    const float see = glassCard ? 0.68f : 1;  // Everything glass: the song shows through the colour, not through the controls
     const SkRect face = faceRect(i);
     const SkVector q{TrackLook::kCorner, TrackLook::kCorner}, none{0, 0}, corners[4] = {q, none, none, q};
     SkRRect rr;
     rr.setRectRadii(face, corners);
     c->clipRRect(rr, true);
-    c->drawRect(face, fillP(th.panel));
+    c->drawRect(SkRect::MakeLTRB(face.left(), face.top(), face.right(), std::min(face.bottom(), bandTop(i))), fillP(withAlpha(th.panel, see)));
     if (!grid) c->drawRect(stripRect(i), fillP(th.plate));
-    if (const float at = bandTop(i); at < face.bottom()) c->drawRect(SkRect::MakeLTRB(face.left(), at, face.right(), face.bottom()), fillP(th.panel2));
+    if (const float at = bandTop(i); at < face.bottom()) c->drawRect(SkRect::MakeLTRB(face.left(), at, face.right(), face.bottom()), fillP(withAlpha(th.panel2, see)));
   } else {
     c->drawRect(row, fillP(rowGround(th, tc, grp)));  // groups tinted with their colour, tracks dark
   }
@@ -2908,6 +2903,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (y > clip.bottom() || yEnd < clip.top()) continue;
     const float ind = t.depth * 14.f;
     c->clipRRect(SkRRect::MakeRectXY(card((int)i).makeOffset(0, -fS->shiftOf((int)i)), cardR(), cardR()), true);
+    if (glassCard && (fS->laneSlide || fS->heldRow >= 0 || fS->shiftOf((int)i) != 0)) window()->glassAgain(this, c, x, SkRect::MakeLTRB(0, y, w, yEnd));  // it slides over other rows: they do not show through it
     paintRow(c, x, (int)i, lit);
     // lanes: name, live value, on/off, ✕
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
@@ -2916,8 +2912,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     for (size_t l = 0; l < lanes.size() && !fS->rowGone((int)i); ++l) {
       const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->laneHeight((int)i, (int)l);
-      if (th.flat) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(th.bg));
-      c->drawRect(SkRect::MakeLTRB(th.flat ? ind : 0, ly, w, ly + lh), fillP(th.flat ? shaded(th.panel) : pageC(0xff15171a)));
+      if (th.flat && !glassCard) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(th.bg));
+      c->drawRect(SkRect::MakeLTRB(th.flat ? ind : 0, ly, w, ly + lh), fillP(glassCard ? SK_ColorTRANSPARENT : th.flat ? shaded(th.panel) : pageC(0xff15171a)));
       if (th.flat) c->drawRect(SkRect::MakeXYWH(ind, ly, 3, lh), fillP(t.mute ? th.dis : tc));  // the track's bar runs on
       else c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(tc, 0.55f)));
       if (L.take < 0) c->drawRect(SkRect::MakeXYWH(ind + 15, ly, 3, lh), fillP(L.off ? th.dis : fS->timeline()->hand().colour(t.id, L.key)));  // the colour of its line
@@ -2960,7 +2956,12 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       c->restore();
       auto sign = [&](SkRect r, const char* s) { textAt(c, x, s, r.centerX() - textW(x, s, 13) / 2, r.centerY() + 4.6f, 13, th.lab, false, true); };  // the flat look: no boxes
       if (l == 0 && th.flat) sign(laneButton((int)i, 0, -1), "+");
-      else if (l == 0) hdrButton(lit, c, x, laneButton((int)i, 0, -1), "+", true, 0xff6b5f33, 0xffffe08a);  // adds a lane
+      else if (l == 0) {  // adds a lane: a brown face of its own, not a button that is on, so no lamp
+        const SkRect r = laneButton((int)i, 0, -1);
+        flatFace(c, th, r, {.on = true, .lamp = LightEngine::power > 0, .onColor = 0xff6b5f33, .radius = 3});
+        lit.edge(r, 3, true);
+        textAt(c, x, "+", r.centerX() - textW(x, "+", 10.5f) / 2, r.centerY() + 3.8f, 10.5f, 0xffffe08a, false, true);
+      }
       for (int b = 0; b < 2 && L.take < 0; ++b) {
         SkRect br = laneButton((int)i, (int)l, b);
         bool laneOn = b == 0 && !L.off;
@@ -3063,7 +3064,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (mr.top() < clip.bottom() && mr.bottom() > clip.top()) {
       SkAutoCanvasRestore card(c, true);
       c->clipRRect(SkRRect::MakeRectXY(mr, masterR(), masterR()), true);
-      c->drawRect(mr, fillP(th.flat ? shaded(th.panel) : pageC(0xff1a1c1f)));
+      if (glassCard && (fS->laneSlide || fS->heldRow >= 0)) window()->glassAgain(this, c, x, mr);
+      c->drawRect(mr, fillP(glassCard ? SK_ColorTRANSPARENT : th.flat ? shaded(th.panel) : pageC(0xff1a1c1f)));
       if (fS->masterSelected()) c->drawRect(mr, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
       lit.halo(SkRect::MakeLTRB(18, mr.top(), w, mr.bottom()));
       if (!th.flat) c->drawRect(SkRect::MakeXYWH(0, mr.top(), 18, mr.height()), fillP(pageC(0xff2a2d32)));
@@ -3893,7 +3895,8 @@ bool ArrangeScreen::takesReference(SkPoint p) const {
     for (const View* q = v; q; q = q->parent()) if (q->hidden()) return false;
     return v->winRect().contains(p.x(), p.y());
   };
-  if (over(fMixer) || over(fMap)) return true;
+  if (over(fMixer)) return true;
+  for (const ArrMapPanel* m : fMaps) if (over(m)) return true;
   for (const View* v : {(const View*)fTimeline, (const View*)fHeaders})
     if (over(v)) return p.y() - v->winRect().top() >= masterTop() - fV.y0 + kAddH && p.y() - v->winRect().top() < masterTop() - fV.y0 + fV.masterH;
   return false;
@@ -3928,7 +3931,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   a.disabled = mapRendering;
   a.run = [this] { drawMapNow(); };
   v.push_back(a);
-  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fOverview->drop(); fOverview->invalidate(); fTimeline->invalidate(); }});
+  v.push_back({"Clear live loudness", [this] { master.clearHeard(); redrawOverviews(); fTimeline->invalidate(); }});
   v.push_back({"Reset height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
   v.push_back({"-"});
   head("Reference song");

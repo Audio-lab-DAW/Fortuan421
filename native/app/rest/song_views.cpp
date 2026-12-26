@@ -654,42 +654,6 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis) {
   return b;
 }
 
-namespace {
-// ---------------------------------------------------------------- guided tour
-struct TourStep { const char* title; const char* body; const char* cmd; };
-const TourStep kTour[] = {
-    {"Play and the clock", "Space plays and stops. The clock and the tempo are at the top; click the tempo to type a new one, or tap it.", "transport.play"},
-    {"Tracks and clips", "Each row is a track. Double-click an empty part of a track to make a clip; drag clips to move them, Shift-drag to copy.", nullptr},
-    {"The piano roll", "Double-click a MIDI clip (or use this button) to edit its notes: draw, slice, quantize, chance.", "view.pianoRoll"},
-    {"Devices", "Instruments and effects of the selected track sit in the devices dock at the bottom.", "view.devices"},
-    {"The browser", "Instruments, effects and samples come from the Browser. Its button is in the top left corner: drag something onto a track, or double-click it.", "view.instrumentBrowser"},
-    {"The Mixer", "Levels, pan, sends and routing for every track.", "view.mixer"},
-    {"Every command", "The command palette finds every command by name, with its key.", "help.palette"},
-    {"Lessons", "Short lessons that check your song while you work. Have fun!", "help.lessons"},
-};
-constexpr int kTourN = (int)(sizeof kTour / sizeof kTour[0]);
-int& tourAt() { static int i = 0; return i; }
-
-void fillTour(AppCore& app, Sheet* sh) {
-  AppCore* ap = &app;
-  sh->body->clearChildren();
-  const int i = std::clamp(tourAt(), 0, kTourN - 1);
-  const TourStep& s = kTour[i];
-  sh->body->add<ui::Label>(std::to_string(i + 1) + " of " + std::to_string(kTourN) + " · " + s.title, 3, ui::Label::Ink, 600);
-  sh->body->add<ui::Label>(s.body, 2, ui::Label::Lab)->lines(4);
-  View* r = sh->body->add<View>();
-  r->row().gap(6);
-  if (i > 0) r->add<ui::Button>("Back", [ap, sh] { --tourAt(); fillTour(*ap, sh); });
-  if (s.cmd) {
-    std::string c = s.cmd;
-    r->add<ui::Button>("Show me", [ap, c] { ap->frame().cmds.run(c); });
-  }
-  r->add<View>()->grow();
-  if (i + 1 < kTourN) r->add<ui::Button>("Next", [ap, sh] { ++tourAt(); fillTour(*ap, sh); });
-  else r->add<ui::Button>("Done", [sh] { sh->close(); });
-}
-}  // namespace
-
 void installViews(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   ui::ArrangeScreen* A = app.arrangement();
@@ -730,10 +694,6 @@ void installViews(AppCore& app, Reg& C) {
     spectral::noteRuler() = v;
     ap->ui().notify(v ? "Harmonic ruler on: note names along the Spectrum view" : "Harmonic ruler off", 0);
   }, [pp] { return pp->flag("view.harmonicRuler"); });
-  C("help.tour", "Guided tour", "Help", "tour tutorial start help welcome", [ap] {
-    tourAt() = 0;
-    fillTour(*ap, openSheet(*ap, "tour", std::make_unique<Sheet>("Tour", 420)));
-  });
 }
 
 }  // namespace fn::rest
