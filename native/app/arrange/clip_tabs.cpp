@@ -22,6 +22,7 @@ constexpr float kReach = 2;   // a corner is grabbed from this far outside the c
 
 // the share of the clip's colour in its body, in a theme with an arrangement of its own (Settings > Look > Clip transparency)
 float ArrTimeline::clipFill(const Theme& th, bool dim, bool seld) {
+  if (clipFull && th.flat) return std::min(1.f, (dim ? 0.8f : 1.f) * clipTint);
   return std::min(1.f, (dim ? 0.8f : std::min(1.f, th.lkClipA + (seld ? 0.15f : 0))) * clipTint);
 }
 
@@ -34,8 +35,8 @@ SkColor ArrTimeline::clipHead(const Theme& th, const song::Track& t, const song:
   const bool dim = (t.mute && !mixHidden()) || k.mute;
   const SkColor base = clipBase(th, t, k);
   if (th.lk) {
-    const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : th.lkHead > 8 ? mix(base, th.lkLane, clipFill(th, dim, seld)) : shade(base, th.lkHead);
-    const bool bright = 0.299f * SkColorGetR(head) + 0.587f * SkColorGetG(head) + 0.114f * SkColorGetB(head) > 118;
+    const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : th.lkHead > 8 ? mix(base, th.lkLane, clipFill(th, dim, seld))  : shade(base, clipFull && th.flat ? -0.2f : th.lkHead);
+    const bool bright = th.flat && !seld ? false : 0.299f * SkColorGetR(head) + 0.587f * SkColorGetG(head) + 0.114f * SkColorGetB(head) > 118;
     *ink = withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f);
     return head;
   }

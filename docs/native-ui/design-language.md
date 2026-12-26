@@ -222,9 +222,16 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 
 As in the drawing Ilja picked from. Everything below is `Theme::flat` only; every other theme is drawn as before.
 
-- **A track's header** is one surface: the panel grey with 28 % of the track's colour (`ArrHeaders::rowGround`), groups and
-  tracks alike. The rows stand edge to edge with a thin dark line between them. The 18 wide colour block is a 3 wide bar;
-  the number, the kind and a group's count and fold arrow stand beside it in the label grey.
+- **A track's header** has its track's full colour (Ilja, 26 Dec 2026; `arrange/track_look.h`): one lightness and strength for every
+  hue (`Theme::tone`, OKLCH), so white writing reads on all of them. The number strip and the controls are one darker step of it,
+  the row of small signs a smaller step. A row is painted with a theme of its own (`trackTheme`): a new part uses `panel`, `strip`,
+  `ink`, `lab`, `dis` and `accent` as anywhere else and fits. Tracks stand 3 points apart; a group shows by the indent alone.
+  Mute, Solo and record are together as wide as the pan box and line up with it. A muted track is nearly grey and darker.
+- **Selected tracks:** a thin white frame, one for neighbours, a white number strip, a slightly lighter colour, a light band behind
+  their clips, and from two tracks on how many there are. A change lights them up once for 0.22 s; nothing moves after that. Under the
+  pointer a header has a faint line.
+- **A track's level** has the track's colour, yellow from -9 dB and red from -3 dB; one white line at the peak, its number above.
+- **A click on the number strip** opens the track's colours; the arrow at the right end of the small signs says where the track goes.
 - **What has a box:** the picture, M, S and record (the raised grey, corner 2, no rim), volume and pan (the well grey, no rim).
   **What has none:** e, R, the lanes button, and in a layout of its own Output, Sends, Mono and Track colour. On, such a sign
   takes a colour (R green, the others the accent). `hdrBare()` decides, for the face and for the lamp. Writing automation, a
@@ -243,7 +250,7 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
   are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
 - **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light
   of `Lit`. The old blues (`#3b6fd8`, `#4c6fd8`, `#4c7fe0`) looked violet on the Mac's screen.
-- **Clips:** a body of 36 % colour, a darker header of the same colour, and a line of the ground's grey just inside the edge
+- **Clips:** a body of 36 % colour, a header in exactly the track's colour (Settings > Look > Clip colour: all of the clip in it), and a line of the ground's grey just inside the edge
   (`ArrTimeline::clipEdge`). A selected clip has its light header and no frame. A group's row in the song has 10 % of its
   colour, and the bars in it are solid.
 

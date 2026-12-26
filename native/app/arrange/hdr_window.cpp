@@ -1,6 +1,8 @@
+#include "arrange/track_look.h"
 #include "arrange/hdr_window.h"
 #include "core/safe_text.h"
 
+#include <optional>
 #include <algorithm>
 #include <cmath>
 
@@ -427,7 +429,8 @@ bool HdrWindow::key(const KeyEvent& e) {
   return true;
 }
 
-void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
+void HdrWindow::paint(SkCanvas* c, const Ctx& page) {
+  const Ctx& x = page;
   const Theme& th = x.th;
   const SkRect b = bounds();
   const SkColor blue = th.flat ? th.accent : kPageBlue;
@@ -458,15 +461,20 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   };
   for (int y = 0; y < HdrLayout::kRows; ++y) for (int q = 0; q < HdrLayout::kCols; ++q) squareAt(g.cell(q, y, 1, 1));
   const bool dragging = fD == D::Part;
+  const Theme& own = have ? trackTheme(page.th, S->tracks[(size_t)ti].color, false) : page.th;
   auto part = [&](int k, SkRect r, float alpha) {
+    std::optional<ScreenColours> white;
+    if (own.onTrack && page.th.light) white.emplace();
     HdrState s = fS->hdrState(ti, k);
     s.na = s.gone = false;  // the window shows every part as it is on a track that has it
     if (!have) s.name = "Track";
+    else if (k == HpIcon) dressIcon(s, S->tracks[(size_t)ti], own);
     const bool layer = alpha < 1;
     if (layer) c->saveLayerAlphaf(nullptr, alpha);
     s.right = L.side == 'R';
-    const bool thinBar = x.th.flat && (L.side == 'L' || L.side == 'R');  // the flat look's bar and number (drawHdrPart) stand on grey
-    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(thinBar ? x.th.strip : s.color));
+    const Ctx x{own, page.text, page.now};  // as in the track's header
+    const Theme& th = own;
+    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(x.th.onTrack ? x.th.strip : s.color));
     else if (hdrBare(x.th, k, s.on)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(x.th.strip));  // a sign without a box still shows here what can be taken hold of
     if (k == HpStrip && r.width() > 10 && r.height() > 20 && have) drawHdrPart(c, x, k, r, s, L.pan, false);
     if (k != HpStrip) {
@@ -476,7 +484,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     if (k == HpLevel) {  // two still bars
       const SkRect m = r.makeInset(std::max(2.f, (r.width() - 14) / 2), 2);
       const float w = (m.width() - 1) / 2;
-      for (int ch = 0; ch < 2; ++ch) c->drawRect(SkRect::MakeLTRB(m.left() + ch * (w + 1), m.bottom() - m.height() * (ch ? 0.52f : 0.64f), m.left() + ch * (w + 1) + w, m.bottom()), fillP(pageC(0xff2fd06a)));
+      for (int ch = 0; ch < 2; ++ch) c->drawRect(SkRect::MakeLTRB(m.left() + ch * (w + 1), m.bottom() - m.height() * (ch ? 0.52f : 0.64f), m.left() + ch * (w + 1) + w, m.bottom()), fillP(th.onTrack ? th.accent : pageC(0xff2fd06a)));
     }
     if (layer) c->restore();
   };

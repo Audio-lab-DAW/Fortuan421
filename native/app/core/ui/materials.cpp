@@ -614,7 +614,12 @@ void Lit::button(const SkRect& r, Face f) {
     for (const auto& s : fOwn)
       if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
   f.lamp = f.on && LightEngine::power > 0;
-  flatFace(fC, fX.th, r, f);
+  flatFace(fC, fDress ? *fDress : fX.th, r, f);
+  if (fDress && f.on) {  // a lit button on a track of nearly its own colour: a thin dark line keeps it apart
+    SkPaint e = solid(SkColorSetARGB(77, 0, 0, 0));
+    e.setStyle(SkPaint::kStroke_Style);
+    fC->drawRect(r.makeInset(0.5f, 0.5f), e);
+  }
   draw(r, f.radius < 0 ? fX.th.radius + 1 : f.radius, 0, f.on ? kOnFace : 1);
 }
 
@@ -846,6 +851,15 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
   if (Window* w = window()) w->materials().meters.submit(this, c);
 }
 
+void MeterView::setOwn(SkColor colour) {
+  if (fTint == Own && fColumn == colour) return;
+  fTint = Own;
+  fColumn = colour;
+  arrow = false;
+  bare = true;
+  invalidate();
+}
+
 void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
   if (bar == fBar && segOn == fSegOn && segGap == fSegGap && tint == fTint) return;
   fBar = bar;
@@ -975,10 +989,11 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     float x0 = b.left() + ch * (bw + gap), x1 = x0 + bw;
     float lv = fShown[ch], H = b.height();
     auto yAt = [&](float v) { return b.bottom() - v * H; };
-    struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, .7f, g0, g1}, {.7f, .9f, g1, y1}, {.9f, 1, y1, r1}};
+    const float s1 = fTint == Own ? 45.f / 54 : .7f, s2 = fTint == Own ? 51.f / 54 : .9f;  // the headers' scale is 54 dB high
+    struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, s1, g0, g1}, {s1, s2, g1, y1}, {s2, 1, y1, r1}};
     if (fSegOn > 0 || fTint != Gradient) {  // a fader design of its own: segments or stepped / whole-bar colours
       auto colAt = [&](float v) {
-        if (fTint == Steps) return v > .9f ? r1 : v > .7f ? y1 : g1;
+        if (fTint == Steps || fTint == Own) return v > s2 ? r1 : v > s1 ? y1 : fTint == Own ? fColumn : g1;
         for (auto& s : segs) if (v <= s.z) return mix(s.cz, s.ca, (v - s.a) / (s.z - s.a));
         return r1;
       };
@@ -1006,7 +1021,15 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       top.push_back(cz);
       bot.push_back(s.ca);
     }
-    if (holdPeaks && !arrow && fPeak[ch] > 0.01f) {
+    if (fTint == Own) {
+      const float pk = std::max(fPeak[0], fPeak[1]);
+      if (ch == 1 && holdPeaks && pk > 0.01f) {  // one line over both
+        if (lines) lines->push_back(rs.size());
+        rs.push_back(SkRect::MakeLTRB(b.left(), yAt(pk), b.right(), std::min(b.bottom(), yAt(pk) + 1.25f)));
+        top.push_back(withAlpha(SK_ColorWHITE, 0.9f));
+        bot.push_back(top.back());
+      }
+    } else if (holdPeaks && !arrow && fPeak[ch] > 0.01f) {
       float y = yAt(fPeak[ch]);
       if (lines) lines->push_back(rs.size());
       SkColor pc = fPeak[ch] > 0.98f ? r1 : withAlpha(th.ink, 0.85f);

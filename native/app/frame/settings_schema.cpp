@@ -92,6 +92,7 @@ std::vector<SettingTab> build() {
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
     H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
+    C("look.clipFill", "Clip colour", "head", {"head|Strong header", "full|Full colour"}, "A clip's name strip has the full colour of its track, or all of the clip", "clips strong header solid fill track"),
     S("look.clipAlpha", "Clip transparency", 60, 10, 100, 1, " %", "How strong a clip's own colour is. Lower is more see-through", "clips opacity"),
     H("Note editor"),
     C("look.noteContrast", "Note contrast", "soft", {"soft|Soft", "medium|Medium", "strong|Strong"}, "How far notes, names and lines stand out from the ground", "piano roll eyes calm brightness readable"),

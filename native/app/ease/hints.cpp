@@ -292,6 +292,8 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
     for (auto [k, w] : kGrid) if (in(gridRect(t, k))) return w;
   }
+  if (in(outRect(t))) return "Output · Where this track goes · Click: change it";
+  if (in(stripRect(t))) return "Click: track colour · Drag: move the track · Mod: select one more · Shift: up to here";
   return "Click: select · Mod: one more · Shift: up to here · Drag: move the track, or into a group · Double-click: its devices · Right-click: menu";
 }
 

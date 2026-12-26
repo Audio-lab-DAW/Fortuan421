@@ -125,7 +125,7 @@ ArrHeaders::Versions ArrHeaders::versionRects(int ti) const {
     return v;
   }
   const bool buttons = fS->hdrShow[ArrangeScreen::HdrButtons];
-  const float y = fS->fRowY[(size_t)ti] - fS->fV.y0 + 47, l = buttons ? buttonRect(ti, 6).right() + 6 : contentX(ti) + 1;
+  const float y = fS->fRowY[(size_t)ti] - fS->fV.y0 + signsTop(ti), l = buttons ? buttonRect(ti, 6).right() + 6 : contentX(ti) + 1;
   const SkRect mon = buttonRect(ti, 7);
   const float r = mon.left() > 0 ? mon.left() - 4 : bounds().width() - 22;
   constexpr float w = 15, gap = 2;
