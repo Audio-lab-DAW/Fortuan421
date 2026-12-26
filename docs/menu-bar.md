@@ -530,11 +530,11 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Help
 
+- Tutorials… `help.lessons`
+- Look Around `help.tour`
+- Point at Things (F1) `help.tutorial`
 - Tips… `help.tips`
-- Lessons… `help.lessons`
 - Learn the Push… `push.learn`
-- Guided Tour `help.tour`
-- Tutorial Mode (F1) `help.tutorial`
 - Assistant `help.assistant`
 
 - Key Sheet (Every Shortcut at a Glance) (Shift+/) `help.keySheet`
