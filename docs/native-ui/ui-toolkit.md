@@ -92,6 +92,32 @@ One design language for every window (Ilja, 22 Dec 2026); flat, without pills, s
   (`fortuan_native_wintab_test --scan 1` finds windows without one).
 - CPU: it animates only while it or the gear fades (`animate()`), wakes once to hide, and has no timer of its own.
 
+## Press again to close (Ilja, 26 Dec 2026)
+
+Ilja: "When you press the assistant button and the assistant shows up, you should be able to press it again and hide the
+assistant again. And let's have that with a lot of other function where it makes sense." One rule for the whole app: **the
+button, the key or the menu entry that opened something closes it the second time.** Other software does the same: in Bitwig
+the panel icons "toggle the visibility of each panel" and are orange while it is open, in Ableton Live every view has one
+Hide/Show key.
+
+- Nothing to do for a new window that a command opens. `frame::Registry::tap(id)` is what buttons (`runCmd`), keys and menus
+  call: it closes the window this command opened, by the window's own way out (its X). `Registry::run(id)` never closes
+  anything: that is for the palette, the assistant, tests and code that needs the window there.
+- Behind the Mixer, the first press brings the window to the front, the next one closes it.
+- Another clip, track or device selected meanwhile (commands `clip.` `audio.` `track.` `fx.` `inst.` `auto.`): the window
+  opens for that one instead.
+- A yes or no question ("Delete this track?") stays and does not open twice; a dialog that asks for a text does close.
+  A held key does not flicker. A name that is being written
+  in its place is left alone.
+- A dialog dims the bar, its button still closes it: the window knows the small button that was pressed for it
+  (`Window::againModal`).
+- Something that is no window (the Browser, the note editor): `CommandDef::shut`. A command that does its work every time
+  and only sometimes shows a window (the flip to the reference): `CommandDef::acts`. A command with a tick (`checked`)
+  switches by itself.
+- A button that opens a window without a command: `Window::again(window)` first, then open.
+- While its window is open, a button that reads `cmdOn(id)` is lit, and the menu entry has a tick (`Registry::isOpen`).
+- Test: `tests/again_test.cpp` presses the main buttons by hand, then runs every command twice.
+
 ## Glass windows (Ilja, 25 Dec 2026)
 
 Ilja: every window can be glass, each switched on by itself, all off as standard. Settings > Look > Theme, at the foot of
@@ -108,6 +134,23 @@ All off), a line that says glass costs speed, then a tick for each group of wind
   the whole screen. Nothing on: no picture, no cost. A glass window over another one shows the song, not that window.
 - The note editor has its own glass (`Window::Sheet`, pianoroll.md): its frame always, all of it with `glass.notes`.
 - Test: `tests/glass_test.cpp`. A new window: one line in the list.
+
+### The main window as glass (Ilja, 26 Dec 2026)
+
+Ilja: with Everything glass on "everything should be glass": the devices, the channel strip before them, the transport bar, the
+tracks, the Browser. The group "Main window" of the same list has a tick for each (`glass.tracks`, `glass.devices`, `glass.bar`);
+the Browser keeps the one it had. Who had every window as glass before gets these too, once (`look.glassParts`).
+
+- A part says `setGlass("id", true)` and names its panes in `glassPanes()` (the tracks: every header; the devices: every card).
+  While it is painted `glassCard` is true: `cardBody()` leaves the ground of a card out. Buttons, read-outs and pictures stay solid.
+  In a track's header the track's colour is a wash over the glass.
+- The parts share a picture of their own: the arrangement alone (`View::overGlass` = floats over it, never in the picture), painted
+  only where the panes stand, at half size on a Retina screen. It follows a scroll in every frame, small changes 20 times a second.
+- `glassKeeps` (the devices, the bar): a finished picture of all that stands on the glass, so a scroll behind it paints no control.
+- A glass window over the main view shows these parts as they look (its picture is taken with them in it).
+- The Browser as glass stands in `SideOver` (app_core.cpp), over the tracks and the devices, down to the transport bar, and slides in.
+  Nothing moves aside for it but the Mixer, which would hide it. Solid it stands beside the song as before.
+- Lightest look: none of it, all solid (`ui::glassPart()` asks for that too).
 
 ## Menus with pictures (task VMN, 22 Dec 2026)
 
@@ -282,3 +325,20 @@ Latch with the glide and the simplifying (Record and MIDI > Recording), what sou
 and MIDI > Capture and controllers), play a clicked sample (Audio > Listening) and the Assistant (General). The menus and
 windows write the same settings; `AppCore::wireSettings` passes a change of a row on.
 MPE input, Pad and key pressure and MIDI In / Out lights came after them, once they did something (controllers.md).
+
+## The look of every menu (Ilja's picks, 26 Dec 2026)
+
+Ilja picked the look of the drop-down and right-click menus on a page of drawings (WD3 EX1 ES3 MW4 VA2 CS2 TG3 IC1 HL2 GR1
+RH2 KY3 PN3 DD2). What `MenuView` / `MenuRow` (core/ui/widgets.cpp) do since then, for every `ui::openMenu`:
+
+- The panel is the controls' grey with a soft shadow and no line around it. The row in use has a grey highlight that
+  glides; the accent stays for what is switched on. A row keeps its own colours on the highlight.
+- On or off (`check`, `onOff`) is a tick box at the right end, also in a list of choices. No tick at the left: the words
+  start in line with the headings, or after the pictures.
+- The grey line (`sub`) is two points under the smallest size (`Label` size -1). It never makes a menu wider than 220
+  points (`MenuView::kWidest`): the menu is as wide as its longest name, the grey lines may widen it up to 220 and then
+  wrap (`MenuView::fitWidth`, before the first frame). A grey line is never cut; keep it to five words.
+- What a submenu has chosen goes into `value` (at the right end, before the arrow), not into `sub`.
+- A shortcut stands with every key on a cap of its own ("Ctrl+Shift+D" and "⌘⇧D" both give three caps).
+- A heading right after a line draws no line of its own.
+- The words themselves (shortest names, Every Word With a Capital in menus) follow docs/design/wording.md.

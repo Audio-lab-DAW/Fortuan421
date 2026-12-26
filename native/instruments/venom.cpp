@@ -418,7 +418,7 @@ protected:
     struct V {
         bool on = false; int note = 60; double vel = 1; long age = 0;
         bool rel = false, fast = false; int es1 = 0, es2 = 0, es3 = 0, es4 = 0; double e1 = 0, e2 = 0, e3 = 0, e4 = 0;
-        int mgi = 0; double ac = 0, fmA = 0, fmB = 0, fq = 60; unsigned cn = 0;
+        int mgi = 0; double ac = 0, fmA = 0, fmB = 0, fq = 60; KeyPath kp{}; unsigned cn = 0;
         double pa[16], pb[16], ps = 0, ia[16], ib[16], gaT[32], gbT[32], ga[32], gb[32]; bool first = true;
         Os os[2]; double s[8]; float cbL[2048], cbR[2048]; int cw = 0;
         double lp1 = 0, lp2 = 0, sh1 = 0, sh2 = 0, lv1 = 0, lv2 = 0;
@@ -700,7 +700,7 @@ private:
         // every 8 samples: pitch, unison spread, levels, filter coefficients (as the app)
         if ((v.cn++ & 7) == 0) {
             const double gcf = P(gl) > 0 ? 1 - std::exp(-3 / (P(gl) * sr)) : 1;
-            v.fq += (v.note - v.fq) * gcf;
+            if (const KeyGlide* kg = keyGlide()) kg->go(v.kp, v.fq, v.note, gcf); else v.fq += (v.note - v.fq) * gcf;
             const double base = v.fq, pAll = mo[10] * 24; double pA = mo[8] * 24 + pAll, pB = mo[9] * 24 + pAll;
             if (cA) { cast(v, 0, *cA, mo[4], mo[21], base + Pi(aoc) * 12 + Pi(ase) + P(afi) / 100 + pA - cA->root); pA += v.cv[0].st * P(acp); } else if (v.cv[0].of) v.cv[0] = CV();
             if (cB) { cast(v, 1, *cB, mo[5], mo[22], base + Pi(boc) * 12 + Pi(bse) + P(bfi) / 100 + pB - cB->root); pB += v.cv[1].st * P(bcp); } else if (v.cv[1].of) v.cv[1] = CV();

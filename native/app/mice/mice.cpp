@@ -213,6 +213,12 @@ void Picture::light(SkCanvas* c, const SkRect& box, int button, SkColor col, flo
   c->restore();
 }
 
+SkRect Picture::area(const SkRect& box, int button) const {
+  SkRect r = SkRect::MakeEmpty();
+  for (const Part& q : fParts) if (q.button == button && q.role != 'L') r.join(q.path.getBounds().makeOutset(8, 8));
+  return r.isEmpty() ? r : fit(box).mapRect(r);
+}
+
 int Picture::at(const SkRect& box, SkPoint p) const {
   const SkMatrix t = fit(box);
   const SkPoint q = t.invert().value_or(SkMatrix::I()).mapPoint(p);

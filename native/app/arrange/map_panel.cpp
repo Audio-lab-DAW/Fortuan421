@@ -121,7 +121,7 @@ class MapGrip : public View {
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button == 1) return false;
-    fPane->hold(e, winRect().left() + p.x() * winScale());
+    fPane->hold(e, {winRect().left() + p.x() * winScale(), winRect().top() + p.y() * winScale()});
     return true;
   }
   std::string describe() const override { return std::string("move ") + fPane->name(); }
@@ -130,7 +130,7 @@ class MapGrip : public View {
   MapPane* fPane;
 };
 
-// the line between two pictures: drag it to size them, a double-click brings the normal widths back
+// the line between two pictures: drag it to size them, a double-click brings the normal sizes back
 class MapSplit : public View {
  public:
   // song: the song's picture when the line lies over its end. The view box's right side can be under the line there; the
@@ -138,35 +138,42 @@ class MapSplit : public View {
   MapSplit(ArrMapPanel* m, MapPane* p, ArrOverview* song) : fM(m), fPane(p), fSong(song) {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(node(), YGEdgeRight, 0);
-    YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
     YGNodeStyleSetPosition(node(), YGEdgeBottom, 0);
-    width(kW + (fSong ? ArrOverview::kAltReach : 0));  // the inner points are the picture's, unless Alt is held
-    cursor = Cursor::SizeH;
+    turn(false);
     outset = 0;
     coversMeters = false;
   }
   static constexpr float kW = ArrOverview::kLineZone;
-  bool hitSelf(SkPoint p) const override { return !fSong || fDrag || !window() || fSong->splitTakes(inSong(p), window()->mods()); }
+  void turn(bool column) {  // right of its picture, or under it
+    fCol = column;
+    YGNodeStyleSetPosition(node(), YGEdgeTop, column ? YGUndefined : 0);
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, column ? 0 : YGUndefined);
+    // beside the song the inner points are the picture's, unless Alt is held
+    if (column) { YGNodeStyleSetWidthAuto(node()); height(kW); } else { YGNodeStyleSetHeightAuto(node()); width(kW + (fSong ? ArrOverview::kAltReach : 0)); }
+    cursor = column ? Cursor::SizeV : Cursor::SizeH;
+  }
+  bool hitSelf(SkPoint p) const override { return !meets() || fDrag || !window() || fSong->splitTakes(inSong(p), window()->mods()); }
   void covers(std::vector<SkRRect>&) const override {}  // see-through: the song's playhead goes on under it
   void hoverChanged() override {
     if (fSong && !hovered() && window() && window()->hovered() != fSong) fSong->holdNone();
     invalidate();
   }
-  void keysChanged(SkPoint, uint32_t) override { if (fSong && !fDrag) window()->hoverAgain(); }  // Alt: the other one
+  void keysChanged(SkPoint, uint32_t) override { if (meets() && !fDrag) window()->hoverAgain(); }  // Alt: the other one
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (hovered() || fDrag) c->drawRect(SkRect::MakeXYWH(bounds().width() - 2, 0, 2, bounds().height()), fillP(x.th.accent));
+    const SkRect b = bounds();
+    if (hovered() || fDrag) c->drawRect(fCol ? SkRect::MakeXYWH(0, b.height() - 2, b.width(), 2) : SkRect::MakeXYWH(b.width() - 2, 0, 2, b.height()), fillP(x.th.accent));
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
-    const float wx = winRect().left() + p.x() * winScale();
+    const float at = fCol ? winRect().top() + p.y() * winScale() : winRect().left() + p.x() * winScale();
     if (e.kind == PointerEvent::Down) {
       if (e.button != 0) return false;
       if (e.clicks >= 2) { fM->normalSizes(); return true; }
       fDrag = true;
-      fX0 = wx;
+      fAt0 = at;
       fM->splitFrom(fPane);
     } else if (e.kind == PointerEvent::Move) {
-      if (!fDrag) { if (fSong) fSong->holdAt(inSong(p)); return true; }
-      fM->splitBy((wx - fX0) / winScale());
+      if (!fDrag) { if (meets()) fSong->holdAt(inSong(p)); return true; }
+      fM->splitBy((at - fAt0) / winScale());
     } else if (e.kind == PointerEvent::Up && fDrag) {
       fDrag = false;
       fM->splitDone();
@@ -176,8 +183,8 @@ class MapSplit : public View {
   }
   std::string hintAt(SkPoint p) const override {
     bool shared = false;
-    if (fSong && window()) fSong->splitTakes(inSong(p), window()->mods(), &shared);
-    return std::string("Drag: size the two pictures") + (!shared ? "" : window()->mods() & kAlt ? " \u00b7 Alt: this line" : " \u00b7 Alt: the view box's side") + " \u00b7 Double-click: normal widths";
+    if (meets() && window()) fSong->splitTakes(inSong(p), window()->mods(), &shared);
+    return std::string("Drag: size the two pictures") + (!shared ? "" : window()->mods() & kAlt ? " \u00b7 Alt: this line" : " \u00b7 Alt: the view box's side") + " \u00b7 Double-click: normal sizes";
   }
   std::string describe() const override { return std::string("line after ") + fPane->name(); }
 
@@ -185,9 +192,10 @@ class MapSplit : public View {
   SkPoint inSong(SkPoint p) const { return {p.x() + frame().left() - fSong->frame().left(), p.y() + frame().top() - fSong->frame().top()}; }
   ArrMapPanel* fM;
   MapPane* fPane;
+  bool meets() const { return fSong && !fCol; }  // the view box's right side can lie under this line; under the song it cannot
   ArrOverview* fSong;
-  bool fDrag = false;
-  float fX0 = 0;
+  bool fDrag = false, fCol = false;
+  float fAt0 = 0;
 };
 
 MenuItem mapSwitch(const char* label, bool on, std::function<void()> flip, const char* sub = "") {
@@ -270,7 +278,7 @@ void MapPane::paint(SkCanvas* c, const Ctx& x) { c->drawRect(bounds(), fillP(map
 void MapPane::paintOver(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   if (onOver) onOver(c, x, b);
-  if (split && !split->hidden() && !split->hovered()) c->drawRect(SkRect::MakeLTRB(b.right() - 1, 0, b.right(), b.height()), fillP(mapLine(x.th)));
+  if (split && !split->hidden() && !split->hovered()) c->drawRect(fM->column() ? SkRect::MakeLTRB(0, b.bottom() - 1, b.width(), b.bottom()) : SkRect::MakeLTRB(b.right() - 1, 0, b.right(), b.height()), fillP(mapLine(x.th)));
   if (fLift) {
     const SkPaint p = fillP(x.th.accent);
     c->drawRect(SkRect::MakeWH(b.width(), 2), p);
@@ -280,11 +288,11 @@ void MapPane::paintOver(SkCanvas* c, const Ctx& x) {
   }
 }
 
-void MapPane::hold(const PointerEvent& e, float winX) {
-  if (e.kind == PointerEvent::Down) { fDown = true; fX0 = winX; return; }
+void MapPane::hold(const PointerEvent& e, SkPoint win) {
+  if (e.kind == PointerEvent::Down) { fDown = true; fAt0 = win; return; }
   if (e.kind == PointerEvent::Move && fDown) {
-    if (!fLift && std::fabs(winX - fX0) > 5) lift(true);
-    if (fLift) fM->moveTo(this, winX);
+    if (!fLift && std::fabs(fM->column() ? win.y() - fAt0.y() : win.x() - fAt0.x()) > 5) lift(true);
+    if (fLift) fM->moveTo(this, win);
     return;
   }
   if (e.kind != PointerEvent::Up) return;
@@ -303,7 +311,7 @@ bool MapPane::pointer(const PointerEvent& e, SkPoint p) {
   } else if (!fDown) {
     return false;
   }
-  hold(e, winRect().left() + p.x() * winScale());
+  hold(e, {winRect().left() + p.x() * winScale(), winRect().top() + p.y() * winScale()});
   return true;
 }
 
@@ -318,7 +326,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   row();
   fit(1);
   height(panelHeight);
-  YGNodeStyleSetPadding(node(), YGEdgeTop, kEdge);  // its edge: drag to make the Map taller or lower
+  YGNodeStyleSetPadding(node(), YGEdgeTop, kEdge);  // its edge: drag it to size the Map
   clips = true;
   outset = 0;
   for (const char* k = kOrder; *k; ++k) {
@@ -326,12 +334,13 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     fChips.push_back(fPanes.back()->chips);
   }
   auto inv = [this] { sync(true); };
-  auto fill = [](View* v) {  // the picture lies under its row of switches
+  auto fill = [this](View* v) {  // the picture lies under its row of switches
     YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(v->node(), YGEdgeLeft, 0);
     YGNodeStyleSetPosition(v->node(), YGEdgeRight, 1);
     YGNodeStyleSetPosition(v->node(), YGEdgeTop, 0);
     YGNodeStyleSetPosition(v->node(), YGEdgeBottom, 0);
+    fPics.push_back(v);
   };
   auto choice = [this](MapChips* to, std::function<std::string()> word, std::function<std::vector<MenuItem>()> items, const char* t) {
     fPicks.push_back(to->add<MapChoice>(std::move(word), std::move(items), t));
@@ -341,7 +350,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     MapPane* p = pane('O');
     fSong = p->add<ArrOverview>(fS);
     fill(fSong);
-    fS->fOverview = fSong;
+    fSong->map = this;
     // one of the two always stays
     auto both = [this](bool* other) { return [this, other] { if (!fSong->clipsOn && !fSong->soundOn) *other = true; sync(true); }; };
     p->chips->add<MapToggle>("Clips", &fSong->clipsOn, both(&fSong->soundOn), "The clips of every track");
@@ -396,7 +405,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     };
     fCorner = p->add<MapCorner>(&kSpectrumIcon, [this] { fS->toggleSpectrum(); });
     fCorner->onFn = [this] { return fS->analysers.isOpen(); };
-    fCorner->onRightClick = [this] { const SkRect r = fCorner->winRect(); fS->mapMenu({r.left(), r.top() - 4}); };
+    fCorner->onRightClick = [this] { const SkRect r = fCorner->winRect(); fS->mapMenu({r.left(), r.top() - 4}, this); };
   }
   {
     MapPane* p = pane('S');
@@ -463,27 +472,54 @@ void ArrMapPanel::place() {
 void ArrMapPanel::widths(float song) {
   fSongW = song;
   const bool flex = !fOff[1] || !fOff[2];  // the wave and the spectrum take what the others leave
+  const float* size = sizes();
+  if (column()) {  // one under the other: the song keeps its height however long it is, and nothing has a limit but its room
+    for (int i = 0; i < 5; ++i) {
+      YGNodeRef n = fPanes[(size_t)i]->node();
+      const bool fixed = i == 0 || i > 2;
+      YGNodeStyleSetFlexBasis(n, fixed ? std::round(stacked(i) * size[i]) : 0);
+      YGNodeStyleSetFlexGrow(n, fixed ? (flex ? 0 : 1) : size[i]);
+      YGNodeStyleSetFlexShrink(n, 1);
+      YGNodeStyleSetMinWidth(n, YGUndefined);
+      YGNodeStyleSetMaxWidth(n, YGUndefined);
+      YGNodeStyleSetMinHeight(n, least(i));
+    }
+    relayout();
+    return;
+  }
   const float small = bounds().width() > 0 ? std::min(1.f, bounds().width() / 560) : 1;  // a very narrow window: everything a little narrower
-  const float most = bounds().width() * (fSize[0] > 1 ? 0.75f : 0.46f);  // its basis too: only then the others shrink as they should
-  if (flex && most > 0) song = std::min(song, most / std::max(0.05f, fSize[0]));
+  const float most = bounds().width() * (size[0] > 1 ? 0.75f : 0.46f);  // its basis too: only then the others shrink as they should
+  if (flex && most > 0) song = std::min(song, most / std::max(0.05f, size[0]));
   for (int i = 0; i < 5; ++i) {
     YGNodeRef n = fPanes[(size_t)i]->node();
     const bool fixed = i == 0 || i > 2;
     const float base = i == 0 ? song : i == 3 ? 104.f : i == 4 ? 132.f : 0.f;
-    YGNodeStyleSetFlexBasis(n, fixed ? std::round(base * fSize[i]) : 0);
-    YGNodeStyleSetFlexGrow(n, fixed ? (flex ? 0 : i == 0 ? 1000 : fOff[0] ? 1 : 0) : fSize[i]);
+    YGNodeStyleSetFlexBasis(n, fixed ? std::round(base * size[i]) : 0);
+    YGNodeStyleSetFlexGrow(n, fixed ? (flex ? 0 : i == 0 ? 1000 : fOff[0] ? 1 : 0) : size[i]);
     YGNodeStyleSetFlexShrink(n, 1);
-    YGNodeStyleSetMinWidth(n, small * (i == 0 ? 170 : i == 1 ? 120 : i == 2 ? 90 : i == 3 ? 70 : 100));
+    YGNodeStyleSetMinHeight(n, YGUndefined);
+    YGNodeStyleSetMinWidth(n, small * least(i));
     // the limit: the other pictures keep room; made wider by hand it may take more
-    if (i == 0) YGNodeStyleSetMaxWidthPercent(n, !flex ? 100 : fSize[0] > 1 ? 75 : 46);
+    if (i == 0) YGNodeStyleSetMaxWidthPercent(n, !flex ? 100 : size[0] > 1 ? 75 : 46);
   }
   relayout();
+}
+
+// the height of the song, the stereo picture and the levels in a column: in a low one they leave the other two their part
+float ArrMapPanel::stacked(int i) const {
+  return (i == 0 ? 96.f : i == 3 ? 110.f : 104.f) * (bounds().height() > 0 ? std::clamp(bounds().height() / 600, 0.5f, 1.f) : 1);
+}
+
+float ArrMapPanel::least(int i) const {
+  static constexpr float wide[5] = {170, 120, 90, 70, 100}, tall[5] = {64, 52, 60, 64, 60};
+  if (!column()) return wide[i];
+  return tall[i] * (bounds().height() > 0 ? std::min(1.f, bounds().height() / 320) : 1);  // a low column: everything a little lower
 }
 
 void ArrMapPanel::songEdited() {
   const float w = songWidth();
   if (w == fGrow.to) return;
-  if (!window() || hidden()) { fGrow.w.jump(w); fGrow.to = w; widths(w); return; }
+  if (!window() || hidden() || column()) { fGrow.w.jump(w); fGrow.to = w; widths(w); return; }
   fGrow.aim(w, 0.25);
   animate();
 }
@@ -495,8 +531,8 @@ bool ArrMapPanel::tick(double t) {
 }
 
 void ArrMapPanel::normalSizes() {
-  const float n[5] = {1, 1, 0.8f, 1, 1};
-  std::copy(n, n + 5, fSize);
+  static constexpr float n[2][5] = {{1, 1, 0.8f, 1, 1}, {1, 1, 1, 1, 1}};
+  std::copy(n[column()], n[column()] + 5, sizes());
   place();
   keep();
 }
@@ -508,15 +544,16 @@ void ArrMapPanel::setOrder(const std::string& o) {
   place();
 }
 
-void ArrMapPanel::moveTo(MapPane* p, float winX) {
+void ArrMapPanel::moveTo(MapPane* p, SkPoint win) {
   std::string seen;
   for (char k : fOrder) if (shows(k)) seen += k;
   const size_t i = seen.find(p->id);
   if (i == std::string::npos) return;
-  auto mid = [&](size_t q) { return pane(seen[q])->winRect().centerX(); };
+  const float at = column() ? win.y() : win.x();
+  auto mid = [&](size_t q) { const SkRect r = pane(seen[q])->winRect(); return column() ? r.centerY() : r.centerX(); };
   char with = 0;
-  if (i > 0 && winX < mid(i - 1)) with = seen[i - 1];
-  else if (i + 1 < seen.size() && winX > mid(i + 1)) with = seen[i + 1];
+  if (i > 0 && at < mid(i - 1)) with = seen[i - 1];
+  else if (i + 1 < seen.size() && at > mid(i + 1)) with = seen[i + 1];
   if (!with || (window() && window()->layoutPending())) return;  // they still stand where they were
   std::string o = fOrder;
   std::swap(o[o.find(p->id)], o[o.find(with)]);
@@ -537,24 +574,23 @@ void ArrMapPanel::splitFrom(MapPane* left) {
   fSplitR = nullptr;
   for (size_t i = fOrder.find(left->id) + 1; i < fOrder.size() && !fSplitR; ++i) if (shows(fOrder[i])) fSplitR = pane(fOrder[i]);
   if (!fSplitR) { fSplitL = nullptr; return; }
-  // from here on everything counts from the widths on screen, so only the two beside the line change
-  for (int i = 0; i < 5; ++i) fFrom[i] = fPanes[(size_t)i]->frame().width();
+  // from here on everything counts from the sizes on screen, so only the two beside the line change
+  for (int i = 0; i < 5; ++i) { const SkRect f = fPanes[(size_t)i]->frame(); fFrom[i] = column() ? f.height() : f.width(); }
 }
 
-void ArrMapPanel::splitBy(float dx) {
+void ArrMapPanel::splitBy(float d) {
   if (!fSplitL) return;
-  auto least = [](char k) { return k == 'O' ? 170.f : k == 'W' ? 120.f : k == 'F' ? 90.f : k == 'S' ? 70.f : 100.f; };
   const int a = at(fSplitL->id), b = at(fSplitR->id);
-  const float lo = least(fSplitL->id) - fFrom[a], hi = fFrom[b] - least(fSplitR->id);
+  const float lo = least(a) - fFrom[a], hi = fFrom[b] - least(b);
   if (lo > hi) return;
-  dx = std::clamp(dx, lo, hi);
+  d = std::clamp(d, lo, hi);
   float w[5];
-  for (int i = 0; i < 5; ++i) w[i] = std::max(1.f, fFrom[i] + (i == a ? dx : i == b ? -dx : 0));
-  const float base[5] = {fGrow.to, 0, 0, 104, 132};
+  for (int i = 0; i < 5; ++i) w[i] = std::max(1.f, fFrom[i] + (i == a ? d : i == b ? -d : 0));
+  const float base[5] = {column() ? stacked(0) : fGrow.to, 0, 0, column() ? stacked(3) : 104, column() ? stacked(4) : 132};
   for (int i = 0; i < 5; ++i) {
     if (fOff[i]) continue;
-    if (i == 1 || i == 2) fSize[i] = std::max(0.06f, (w[i] - least(kOrder[i])) / 100);  // their shares of what the smallest widths leave
-    else if (i == a || i == b) fSize[i] = w[i] / base[i];
+    if (i == 1 || i == 2) sizes()[i] = std::max(0.06f, (w[i] - least(i)) / 100);  // their shares of what the smallest sizes leave
+    else if (i == a || i == b) sizes()[i] = w[i] / base[i];
   }
   widths(fGrow.to);
 }
@@ -565,8 +601,9 @@ void ArrMapPanel::splitDone() {
 }
 
 void ArrMapPanel::laidOut() {
-  if (bounds().width() != fForW) {
-    fForW = bounds().width();
+  const float along = column() ? bounds().height() : bounds().width();
+  if (along != fForW) {
+    fForW = along;
     widths(fSongW);
   }
   rowsClearOfTab();
@@ -579,9 +616,11 @@ void ArrMapPanel::clearOfTab(float under) {
   relayout();
 }
 
-// The Map's tab stands in the middle and hangs a little into the Map: only the row it would cover stands lower.
+// The Map's tab stands in the middle and hangs a little into the Map: only the row it would cover stands lower. In a column
+// it comes in from the side, half way down: a row beside it begins after it.
 void ArrMapPanel::rowsClearOfTab() {
-  const float w = bounds().width(), a = w / 2 - MapHandle::kW / 2 - 4, z = w / 2 + MapHandle::kW / 2 + 4, low = fUnderTab > 0 ? std::max(2.f, fUnderTab - kEdge + 2) : 2;
+  const bool col = column();
+  const float w = col ? bounds().height() : bounds().width(), a = w / 2 - MapHandle::kW / 2 - 4, z = w / 2 + MapHandle::kW / 2 + 4, low = fUnderTab > 0 ? std::max(2.f, fUnderTab - kEdge + 2) : 2;
   bool other = false;
   for (MapPane* p : fPanes) {
     if (p->hidden()) continue;
@@ -596,10 +635,12 @@ void ArrMapPanel::rowsClearOfTab() {
     }
     // a row that would lie under the tab begins right of it, or stands lower where that leaves too little room
     const float x0 = YGNodeLayoutGetLeft(p->node()), W = YGNodeLayoutGetWidth(p->node()), rowW = YGNodeLayoutGetWidth(p->chips->node());
-    const bool under = fUnderTab > 0 && x0 + 3 + rowW > a && x0 < z, beside = under && z - x0 + rowW + 6 < W;
-    const float left = beside ? std::max(3.f, z - x0) : 3, y = under && !beside ? low : 2;
+    const float y0 = YGNodeLayoutGetTop(p->node()), H = col ? YGNodeLayoutGetHeight(p->node()) : panelHeight - kEdge;
+    const bool under = fUnderTab > 0 && (col ? fSide == MapSide::Right && y0 + 18 > a && y0 < z : x0 + 3 + rowW > a && x0 < z);
+    const bool beside = under && !col && z - x0 + rowW + 6 < W;
+    const float left = beside ? std::max(3.f, z - x0) : under && col ? std::max(3.f, fUnderTab - kEdge + 3) : 3, y = under && !col && !beside ? low : 2;
     if (p->id == 'O' && fSong->rowRight != left + rowW) { fSong->rowRight = left + rowW; fSong->invalidate(); }
-    const float room = panelHeight - kEdge >= 74 ? y + 16 : 0;  // the wave stands under its row
+    const float room = H >= 74 ? y + 16 : 0;  // the wave stands under its row
     auto put = [&other](View* v, YGEdge e, float to) {
       const YGValue was = YGNodeStyleGetPosition(v->node(), e);
       if (was.unit == YGUnitPoint && was.value == to) return;
@@ -625,7 +666,7 @@ void ArrMapPanel::look() {
 // the views take the switches; `keep`: changed by hand, so the settings remember it
 void ArrMapPanel::sync(bool byHand) {
   look();
-  if (!trackSpec) { fSpecV->sources({}); fS->engine().watch({}); }
+  if (!trackSpec) { fSpecV->sources({}); fWatch.clear(); }
   fWaveV->changed();
   fWaveV->playheadMoved();
   fStereo->changed();
@@ -674,6 +715,8 @@ MenuItem ArrMapPanel::pick(const char* label, int now, int n, std::function<cons
 
 void ArrMapPanel::common(std::vector<MenuItem>& v, char id) {
   v.push_back({"-"});
+  fS->mapPlaceItems(v, this);
+  v.push_back({"-"});
   v.push_back(mapSwitch("Black and white", grey(id), [this, id] { setGrey(id, !grey(id)); }));
   MenuItem p;
   p.label = "The Map's pictures";
@@ -686,8 +729,8 @@ void ArrMapPanel::common(std::vector<MenuItem>& v, char id) {
   bool all = true;
   for (const char* k = kOrder; *k; ++k) all = all && grey(*k);
   p.kids.push_back(mapSwitch("All in black and white", all, [this, all] { for (const char* k = kOrder; *k; ++k) setGrey(*k, !all); }));
-  p.kids.push_back({"Normal widths", [this] { normalSizes(); }});
-  p.kids.push_back({"Normal order", [this] { setOrder(kOrder); keep(); }});
+  p.kids.push_back({"Normal sizes", [this] { normalSizes(); }});
+  p.kids.push_back({"Normal order", [this] { setOrder(kNormal); keep(); }});
   v.push_back(std::move(p));
 }
 
@@ -714,7 +757,7 @@ void ArrMapPanel::songMenu(SkPoint at) {
   v.push_back({"Where it clipped\u2026", [this] { if (fS->runCmd) fS->runCmd("mix.whereClipped"); }});
   common(v, 'O');
   v.push_back({"-"});
-  for (MenuItem& m : fS->viz.menu()) v.push_back(std::move(m));  // the Map, the Visualizer, Spectrum over everything
+  for (MenuItem& m : fS->viz.menu()) v.push_back(std::move(m));  // the Visualizer, Spectrum over everything
   openMenu(*window(), std::move(v), at);
 }
 
@@ -751,7 +794,7 @@ void ArrMapPanel::specMenu(SkPoint at) {
   v.push_back(mapSwitch("Highest level of the last moment", fSpecV->hold, flip(&MapSpectrum::hold), "a dotted line; not in the Range look"));
   v.push_back(mapSwitch("Piano and note names", fSpecV->keys, flip(&MapSpectrum::keys)));
   v.push_back(mapSwitch("Selected tracks in their colours", trackSpec, [this] { trackSpec = !trackSpec; sync(true); }));
-  v.push_back(mapSwitch("Reference song as a thin line", refLine, [this] { if (fS->runCmd) fS->runCmd("ref.line"); }));
+  v.push_back(mapSwitch("Reference song as a thin line", refLine, [this] { if (this == fS->mapPanel() && fS->runCmd) fS->runCmd("ref.line"); else setRefLine(!refLine); }));
   v.push_back({"-"});
   if (fS->viz.panelItems) fS->viz.panelItems(v);  // the big see-through spectrum, which had a button on the bar
   common(v, 'F');
@@ -793,8 +836,9 @@ std::string ArrMapPanel::state() const {
   std::string off, bw;
   for (const char* k = kOrder; *k; ++k) { if (!shows(*k)) off += *k; if (grey(*k)) bw += *k; }
   char z[96];
-  std::snprintf(z, sizeof z, "%.3f,%.3f,%.3f,%.3f,%.3f", fSize[0], fSize[1], fSize[2], fSize[3], fSize[4]);
-  o << "2 order:" << fOrder << " off:" << off << " bw:" << bw << " size:" << z << " song:"
+  auto five = [&z](const float* s) { std::snprintf(z, sizeof z, "%.3f,%.3f,%.3f,%.3f,%.3f", s[0], s[1], s[2], s[3], s[4]); return z; };
+  o << "2 order:" << fOrder << " off:" << off << " bw:" << bw << " size:" << five(fSize[0]) << " tall:";
+  o << five(fSize[1]) << " song:"
     << bits({a.clipsOn, a.soundOn, a.autoOn, a.partsOn, a.nextOn, a.loopOn, a.loudOn, a.selOn, a.minutesOn, a.recentOn}) << " wave:" << (int)w.style << ',' << (int)w.place << ','
     << bits({w.barLines, w.beatLines, w.clipMarks, w.follow});
   std::snprintf(z, sizeof z, " zoom:%.4f", w.zoom);
@@ -823,6 +867,8 @@ void ArrMapPanel::applyState(const std::string& s) {
     return;
   }
   if (s.rfind("2 ", 0) != 0) return;
+  // the order that was the normal one until 26 Dec 2026, kept before a Map could stand beside the tracks: the new normal one
+  const bool before = s.find(" tall:") == std::string::npos;
   std::istringstream in(s.substr(2));
   for (std::string t; in >> t;) {
     const size_t c = t.find(':');
@@ -835,13 +881,13 @@ void ArrMapPanel::applyState(const std::string& s) {
     };
     auto whole = [&](size_t i, int n) { return std::clamp(std::atoi(num(i).c_str()), 0, n - 1); };
     auto bits = [](const std::string& b, std::initializer_list<bool*> to) { size_t i = 0; for (bool* q : to) { if (i < b.size()) *q = b[i] == '1'; ++i; } };
-    if (k == "order") setOrder(v);
+    if (k == "order") setOrder(before && v == "OWFSL" ? kNormal : v);
     else if (k == "off") { if (v.size() < 5) for (const char* q = kOrder; *q; ++q) fOff[at(*q)] = v.find(*q) != std::string::npos; }
     else if (k == "bw") {
       auto has = [&v](char q) { return v.find(q) != std::string::npos; };
       fSong->mono = has('O'); w.mono = has('W'); f.mono = has('F'); fStereo->mono = has('S'); fLevels->mono = has('L');
-    } else if (k == "size") {
-      for (size_t i = 0; i < 5; ++i) if (const double z = std::atof(num(i).c_str()); z > 0.05 && z < 100) fSize[i] = (float)z;
+    } else if (k == "size" || k == "tall") {
+      for (size_t i = 0; i < 5; ++i) if (const double z = std::atof(num(i).c_str()); z > 0.05 && z < 100) fSize[k == "tall"][i] = (float)z;
     } else if (k == "song") {
       ArrOverview& a = *fSong;
       bits(v, {&a.clipsOn, &a.soundOn, &a.autoOn, &a.partsOn, &a.nextOn, &a.loopOn, &a.loudOn, &a.selOn, &a.minutesOn, &a.recentOn});
@@ -863,6 +909,7 @@ void ArrMapPanel::applyState(const std::string& s) {
 // ---- the sound
 
 void ArrMapPanel::master(const song::Meter& m) {
+  fWatch.clear();
   if (hidden()) return;
   // task MWV: the wave, the spectrum and the stereo picture are drawn from the master's own samples
   const double t = window() ? now() : 0;
@@ -886,11 +933,9 @@ void ArrMapPanel::master(const song::Meter& m) {
         };
         if (fS->selTrack >= 0 && fS->selTrack < (int)s->tracks.size()) addTrack(s->tracks[(size_t)fS->selTrack]);
         for (auto& id : fS->sel) { int a, b; if (s->findClip(id, a, b)) addTrack(s->tracks[(size_t)a]); }
-        std::vector<std::string> ids;
-        for (auto& o : src) ids.push_back(o.id);
+        for (auto& o : src) fWatch.push_back(o.id);
         fSpecV->sources(src);
-        fS->engine().watch(ids);
-        for (auto& [id, v] : m.watched) fSpecV->feed(id, v, 1, m.rate, t);
+        for (auto& [id, v] : m.watched) if (std::find(fWatch.begin(), fWatch.end(), id) != fWatch.end()) fSpecV->feed(id, v, 1, m.rate, t);
       }
     }
   }
@@ -917,9 +962,7 @@ void ArrMapPanel::songChanged() {
 void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
   constexpr float kNear = 24;  // points around the row
   {  // the edge that sizes the Map lights up under the pointer: not through its tab, a window or a menu over it
-    const SkRect r = winRect();
-    const float z = kEdge * winScale();
-    bool hot = inside && !hidden() && p.x() >= r.left() && p.x() <= r.right() && (fAtTop ? p.y() <= r.bottom() && p.y() > r.bottom() - z : p.y() >= r.top() && p.y() < r.top() + z);
+    bool hot = inside && !hidden() && edgeStrip(winRect(), kEdge * winScale()).contains(p.x(), p.y());
     if (hot) hot = window()->viewAt(p) == this;
     if (hot != fEdgeHot) { fEdgeHot = hot; invalidate(); }
   }
@@ -929,7 +972,7 @@ void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
     bool on = inside && !q->hidden() && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
     if (on) {  // not through a window, a menu or the Mixer that lies over the Map
       const View* v = window()->viewAt(p);
-      if (v == (const View*)fS->mapHandle()) v = this;  // its tab lies on it
+      if (fS->tabOf(this) && v == (const View*)fS->tabOf(this)) v = this;  // its tab lies on it
       while (v && v != this) v = v->parent();
       on = v != nullptr;
     }
@@ -939,57 +982,98 @@ void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
 
 void ArrMapPanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(area(), fillP(mapGround(x.th)));  // while it slides in, area() is the part that is out of its edge
-  const float w = bounds().width();
-  const float top = fAtTop ? bounds().height() - 3 : area().top();
-  c->drawRect(SkRect::MakeXYWH(0, top, w, 3), fillP(x.th.flat ? x.th.panel : pageC(0xff15171a)));
+  c->drawRect(edgeStrip(area(), 3), fillP(x.th.flat ? x.th.panel : pageC(0xff15171a)));
   // the edge that sizes it: a line along all of it while the pointer is there or drags it; red when letting go hides the Map
-  if (edgeLit()) c->drawRect(SkRect::MakeXYWH(0, fAtTop ? bounds().height() - 2 : area().top(), w, 2), fillP(fWillHide ? x.th.rec : x.th.accent));
+  if (edgeLit()) c->drawRect(edgeStrip(area(), 2), fillP(fWillHide ? x.th.rec : x.th.accent));
 }
 
-void ArrMapPanel::setAtTop(bool on) {
-  if (on == fAtTop) return;
-  fAtTop = on;
-  YGNodeStyleSetPadding(node(), YGEdgeTop, on ? 0 : kEdge);
-  YGNodeStyleSetPadding(node(), YGEdgeBottom, on ? kEdge : 0);
-  relayout();
+SkRect ArrMapPanel::edgeStrip(const SkRect& r, float w) const {
+  switch (fSide) {
+    case MapSide::Top: return SkRect::MakeLTRB(r.left(), r.bottom() - w, r.right(), r.bottom());
+    case MapSide::Left: return SkRect::MakeLTRB(r.right() - w, r.top(), r.right(), r.bottom());
+    case MapSide::Right: return SkRect::MakeLTRB(r.left(), r.top(), r.left() + w, r.bottom());
+    default: return SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + w);
+  }
+}
+
+std::string ArrMapPanel::hintAt(SkPoint p) const {
+  if (fWillHide) return "Let go: hide the Map";
+  if (!onEdge(p) && !fResize) return "";
+  return std::string("Drag: make the Map ") + (column() ? "wider or narrower" : "taller or lower") + " \u00b7 Far past the smallest: hide it \u00b7 Double-click: normal " + (column() ? "width" : "height");
+}
+
+// Another side of the tracks: the edge to drag is the one towards them, and a column stacks its pictures.
+void ArrMapPanel::setSide(MapSide s) {
+  if (s == fSide) return;
+  const bool col = upright(s);
+  fSide = s;
+  YGNodeRef n = node();
+  YGNodeStyleSetPadding(n, YGEdgeTop, s == MapSide::Bottom ? kEdge : 0);
+  YGNodeStyleSetPadding(n, YGEdgeBottom, s == MapSide::Top ? kEdge : 0);
+  YGNodeStyleSetPadding(n, YGEdgeLeft, s == MapSide::Right ? kEdge : 0);
+  YGNodeStyleSetPadding(n, YGEdgeRight, s == MapSide::Left ? kEdge : 0);
+  YGNodeStyleSetFlexDirection(n, col ? YGFlexDirectionColumn : YGFlexDirectionRow);
+  YGNodeStyleSetFlexGrow(n, col ? 1 : 0);
+  if (col) YGNodeStyleSetFlexBasis(n, 0); else YGNodeStyleSetFlexBasisAuto(n);
+  if (col) { YGNodeStyleSetHeightAuto(n); width(panelWidth); } else { YGNodeStyleSetWidthAuto(n); height(panelHeight); }
+  for (View* v : fPics) {  // a point is left for the line after the picture
+    YGNodeStyleSetPosition(v->node(), YGEdgeRight, col ? 0 : 1);
+    YGNodeStyleSetPosition(v->node(), YGEdgeBottom, col ? 1 : 0);
+  }
+  for (MapPane* p : fPanes) static_cast<MapSplit*>(p->split)->turn(col);
+  fForW = 0;
+  if (col) { fGrow.w.jump(fGrow.to); fGrow.pend = false; }
+  widths(fGrow.to);
+  invalidate();
 }
 
 void ArrMapPanel::setPanelHeight(float h) {
   h = std::clamp(h, kMinH, kMaxH);
   if (h == panelHeight) return;
   panelHeight = h;
-  height(h);
+  if (!column()) height(h);
+}
+
+void ArrMapPanel::setPanelWidth(float w) {
+  w = std::clamp(w, kMinW, kMaxW);
+  if (w == panelWidth) return;
+  panelWidth = w;
+  if (column()) width(w);
 }
 
 bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
-  const bool grip = onEdge(p);  // the edge towards the tracks
+  const bool grip = onEdge(p), col = column();  // the edge towards the tracks
+  const float at = col ? winRect().left() + p.x() * winScale() : winRect().top() + p.y() * winScale();
+  if (e.kind == PointerEvent::Down && e.button == 1) {  // on its edge: where it sits
+    std::vector<MenuItem> v;
+    fS->mapPlaceItems(v, this);
+    openMenu(*window(), std::move(v), {winRect().left() + p.x() * winScale(), winRect().top() + p.y() * winScale()});
+    return true;
+  }
   if (e.kind == PointerEvent::Down && e.button != 0) return false;
-  if (e.kind == PointerEvent::Down && e.clicks == 2 && grip) { setPanelHeight(kNormalH); if (onHeight) onHeight(panelHeight); return true; }
+  if (e.kind == PointerEvent::Down && e.clicks == 2 && grip) { setPanelSize(col ? kNormalW : kNormalH); if (onSize) onSize(); return true; }
   if (e.kind == PointerEvent::Down && grip) {
     fResize = true;
     fWillHide = false;
-    fY0 = winRect().top() + p.y() * winScale();
-    fH0 = panelHeight;
+    fGrab0 = at;
+    fSize0 = col && bounds().width() > 0 ? std::min(panelWidth, bounds().width()) : panelHeight;  // a small window shows less of a wide one
     invalidate();
     return true;
   }
   if (e.kind == PointerEvent::Move && fResize) {
-    const float wy = winRect().top() + p.y() * winScale();
-    const float want = fH0 - (fAtTop ? fY0 - wy : wy - fY0);
-    const bool hide = want < kMinH - kLetGo;
+    const float want = fSize0 + (leading(fSide) ? at - fGrab0 : fGrab0 - at);
+    const bool hide = want < (col ? kMinW : kMinH) - kLetGo;
     if (hide != fWillHide) { fWillHide = hide; invalidate(); }
-    setPanelHeight(want);
+    setPanelSize(want);
     return true;
   }
   if (e.kind == PointerEvent::Up && fResize) {
     const bool hide = fWillHide;
     fResize = fWillHide = false;
     invalidate();
-    if (hide) {  // it goes, and comes back as tall as it was
-      setPanelHeight(fH0);
-      if (onHeight) onHeight(panelHeight);
-      if (onHideDrag) onHideDrag();
-    } else if (onHeight) onHeight(panelHeight);
+    if (hide) setPanelSize(fSize0);  // it goes, and comes back as large as it was
+    if (onSize) onSize();
+    if (hide && onHideDrag) onHideDrag();
     return true;
   }
   return false;

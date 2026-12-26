@@ -41,8 +41,16 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
 - The engine makes loudness of a finger's pressure (squared, down to silence), so a light finger is sent as 0.45, not 0.
 - A recording keeps it: `NoteRec::expr`, written as the note's own slide and pressure (`nex`), with few points.
 - With MPE off, a controller that introduces itself as MPE gets one line that names the switch.
-- Not done: slide (CC 74) has no place in the engine for one note, plug-in instruments play the notes without the bend, and
-  more than eight held fingers share the track's own voice without the bend.
+- Not done: plug-in instruments play the notes without the bend and the slide, and more than eight held fingers share the
+  track's own voice without either.
+- **Slide on the pads** (CC 74 of a finger's channel, 25 Dec 2026): how high on its pad the finger is, 0..1, the middle (64)
+  exactly 0.5. It moves one dial of the track's instrument for that note alone: `song/pad_slide.*` says which and how far.
+  Each instrument names its dial (`devices/main_dials.inc`); the track keeps another choice in its key `slide`
+  (`k` the dial, "-" = none, `a` -1..1, how much of its way it goes from the middle to the edge). Menus: a right-click on the
+  instrument, on the dial itself, and on the note editor's lane. No dial for kits and plug-ins.
+  `withPadSlides` writes the scene node's `slide` only for a track that is played this way or has notes that slide, so any
+  other song's scene is as before. In the engine (`BusNode::Slide`, bus_graph.h) every voice lane has its own instrument,
+  whose dial goes there over 8 ms. A recording writes `nex.pt`, the note editor shows it as the lane "Pad slide".
 - **Pad and Key Pressure** (`midi.pressure`, on): off = pressure of a Push, a keyboard or an MPE finger is not passed on.
 - **MIDI In / Out Display** (`view.midiio`, on): `MidiLights` (arrange/frame_bars) in the transport bar, there only while a MIDI
   device is on or the MIDI clock goes out. `Hub::onMidi` lights them; what a Push or a Launchpad is sent (its lights, its

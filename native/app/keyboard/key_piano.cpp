@@ -397,7 +397,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fHead = h;
   h->row().alignItems(1).gap(5);
   fPower = h->add<Toggle>(true, [this](bool v) { setPlay(v); });
-  fPower->tip = "Keyboard piano: on = your keys play notes, off = they are shortcuts again. The window stays open";
+  fPower->tip = "Keyboard piano: on = your keys play notes, off = they are shortcuts again and the window hides";
   fGrip = h->add<Grip>();
   fScale = h->add<Button>("Scale", [this] { cfg.lock = !cfg.lock; changed(); });
   fScale->tip = "Scale lock on / off: every key plays a note of the scale. The arrow and a right-click open its settings";
@@ -437,7 +437,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   }
   fCompact = h->add<IconText>("Compact", &kCompactIcon, [this] { compact = !compact; changed(); });
   fHide = h->add<IconText>("Hide", &kHideIcon, [this] { hide(); });
-  fHide->tip = "Hide the window. Your keys keep playing; the keyboard button in the transport brings it back";
+  fHide->tip = "Hide the window. Your keys keep playing; the window button beside the keyboard button brings it back";
   for (Button* b : {fScaleMore, fChordMore, fDown, fUp, fRows}) b->padding(0, 6);
   for (Button* b : {fScale, fScaleMore, fChord, fChordMore, fDown, fUp, fMode[0], fMode[1], fMode[2], fMode[3], fRows, fCompact, fHide}) {
     YGNodeStyleSetMinHeight(b->node(), kBtnH);
@@ -591,29 +591,38 @@ void KeyPiano::flow(const std::function<void()>& change) {
 }
 
 void KeyPiano::toggleWindow() {
-  flow([this] {
+  const bool starts = !visible() && !active();
+  flow([this, starts] {
     shown = !visible();
     if (!shown) fCapsWin = false;
+    if (starts) play = true;  // no window without the keys playing
   });
+  if (starts) sayOn();
 }
 
 void KeyPiano::hide() {
   if (!visible()) return;
   toggleWindow();
-  if (active() && window()) window()->notify("Your keys still play. The keyboard button in the transport shows the window again.", 0);
+  if (active() && window()) window()->notify("Your keys still play. The window button in the transport bar shows the window again.", 0);
 }
 
 void KeyPiano::togglePlay() { setPlay(!active()); }
 
 void KeyPiano::setPlay(bool v) {
-  play = v;
-  fTold = false;
-  if (!v) fCapsPlay = false;
-  changed();
+  // the one place where playing goes off (the button, the key, the menu, the switch in the window): the window goes with it
+  flow([this, v] {
+    play = v;
+    fTold = false;
+    if (!v) fCapsPlay = fCapsWin = shown = false;
+  });
   fBody->invalidate();
-  if (onState) onState();
   if (!window()) return;
   if (!v) { window()->notify("Keyboard piano off: your keys are shortcuts again.", 0); return; }
+  sayOn();
+}
+
+void KeyPiano::sayOn() {
+  if (!window()) return;
   song::Song* S = fA->song();
   const std::vector<std::string> t = targets();
   std::string name;
@@ -635,6 +644,7 @@ void KeyPiano::setAway(bool v) {
 void KeyPiano::capsLock(bool lit) {
   if (lit == fCaps) return;
   fCaps = fCapsPlay = fCapsWin = lit;
+  if (!play) shown = false;  // brought back by hand while Caps Lock held the keys: it goes with them
   if (!active()) releaseAll();
   refresh();  // not saved: the key itself holds this state
   if (onState) onState();
@@ -912,6 +922,7 @@ void KeyPiano::apply(const std::string& text) {
     auto n = [&](const char* k, int d, int lo, int hi) { return std::clamp((int)j.getNum(k, d), lo, hi); };
     if (j.find("window")) { play = b("play", play); shown = b("window", shown); }
     else { play = b("on", false) && b("power", true); shown = b("on", false) && b("shown", true); }  // before 1.837: one button for both
+    if (!play) shown = false;  // 1.837 to 1.861 had a window that did not play
     compact = b("compact", compact); fPadsPick = b("pads", fPadsPick);
     mode = n("mode", mode, 0, 2); rows = n("rows", rows, 1, 5); octave = n("octave", octave, 0, 7);
     px = (float)j.getNum("x", px); py = (float)j.getNum("y", py);

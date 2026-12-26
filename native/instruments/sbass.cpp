@@ -153,7 +153,7 @@ protected:
             double oL = 0, oR = 0;
             for (V& v : v_) {
                 if (!v.on) continue;
-                if (v.gs) { v.lf += v.ls; if (v.ls > 0 ? v.lf >= v.lt : v.lf <= v.lt) { v.lf = v.lt; v.gs = false; } v.fb = std::exp2(v.lf); }
+                if (v.gs) { v.lf += v.ls; if (v.ls > 0 ? v.lf >= v.lt : v.lf <= v.lt) { v.lf = v.lt; v.gs = false; } const KeyGlide* kg = keyGlide(); v.fb = kg ? kg->stepHz(std::exp2(v.lf), std::exp2(v.lt)) : std::exp2(v.lf); }
                 double inc = v.fb * isr * pm;
                 if (v.pe != 0) { inc *= std::exp2(v.pe / 12); v.pe *= v.pk; if (std::fabs(v.pe) < 1e-4) v.pe = 0; }
                 double lv;

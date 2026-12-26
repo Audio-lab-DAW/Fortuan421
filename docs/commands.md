@@ -60,7 +60,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the song… |  | `project.rename` |
 | Close the song tab | Cmd/Ctrl+W | `project.close` |
 | Next song tab |  | `project.nextTab` |
-| Bring back an unsaved song… |  | `project.openAutosave` |
+| Unsaved songs… |  | `project.openAutosave` |
 
 ## View
 
@@ -122,6 +122,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Show the automation of the last knob touched | Shift+A | `auto.lastKnob` |
 | Show automation lanes |  | `view.automation` |
 | Show / hide devices | Shift+Tab / F12 / Cmd/Ctrl+Alt+4 / D / Shift+D / Shift+Tab (arrangement) | `view.devices` |
+| Fold / unfold device |  | `view.foldDevice` |
+| Fold / unfold all devices |  | `view.foldDevices` |
 | Effects browser (selected track) |  | `view.effectsBrowser` |
 | Instrument browser |  | `view.instrumentBrowser` |
 | Open the selected clip in the piano roll |  | `view.pianoRoll` |
@@ -531,6 +533,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
 | Add a Starlings track (a flock of tones) |  | `inst.starl.add` |
 | Add a Butterfly track (a synth that runs on chaos) |  | `inst.bfly.add` |
+| Add a Rosetta track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
 | Add a Throat track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint the sound) |  | `inst.canvs.add` |
@@ -879,4 +882,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-795 commands.
+797 commands.

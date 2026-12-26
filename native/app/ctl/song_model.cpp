@@ -212,7 +212,7 @@ std::vector<CDevice> SongModel::devices(int track) {
   std::vector<CDevice> r;
   r.push_back(CDevice{"Track", true, {}});
   std::string last;  // the device part of the id: two of the same effect stay two devices
-  for (const song::Knob& k : song::knobsOf(s->shown().get("tracks"), track)) {
+  for (const song::Knob& k : song::knobsOf(s->shown().get("tracks"), track, true)) {
     if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx || k.kind == song::Knob::Mod) {
       const std::string dev = k.pid.substr(0, k.pid.size() - k.key.size());
       if (dev != last) { r.push_back(CDevice{k.device, false, {}}); last = dev; }
@@ -281,7 +281,7 @@ void SongModel::mpe(int track, const char* kind, int channel, int pitch, float v
   fArr.engine().mpe(id, kind, channel, pitch, v);
   if (k == "on") fArr.midiSeen(pitch);
   if (k == "on" || k == "off") fArr.played(id, pitch, v, k == "on", midiEventAge());
-  else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, pitch, k == "bend", v, midiEventAge());
+  else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, pitch, k[0], v, midiEventAge());
 }
 // The voices for the fingers cost memory and a new scene, so a track gets them when it is first played this way and keeps
 // them: going back and forth between tracks loads nothing again.
@@ -920,7 +920,7 @@ std::vector<std::string> SongModel::masterParams() {
   auto* s = fArr.song();
   if (!s) return r;
   const fm::Value T = dev::tracksAndMaster(s->shown());
-  for (const song::Knob& k : song::knobsOf(T, (int)T.size() - 1))
+  for (const song::Knob& k : song::knobsOf(T, (int)T.size() - 1, true))
     if (k.kind == song::Knob::Fx) r.push_back(k.pid);
   return r;
 }

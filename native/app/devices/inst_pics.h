@@ -121,6 +121,7 @@ bool sheetStroke(DeviceState& s, SkSize z, SkPoint p, int phase, bool wipe, std:
 bool sheetHeld();  // a stroke is under way: the song gets it as one step, however long the hand rests in it
 sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 40 Hz to 16 kHz bottom to top (Emit's; inst_pics3.cpp); null: no such sound
 void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
+void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);

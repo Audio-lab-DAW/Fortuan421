@@ -188,7 +188,7 @@ struct P {
 using Pic = void (*)(const P&);
 struct Entry { const char* name; Pic draw; };
 
-// the frame around a tiny window with a strip on one side (where the Visualizer sits)
+// the frame around a tiny window with a strip on one side (where the Map sits)
 void dock(const P& p, int side) {
   p.win();
   p.rows(-17, -6, 34, 3, 4, 2);
@@ -196,7 +196,6 @@ void dock(const P& p, int side) {
   if (side == 1) p.box(-20, -8.5f, 40, 7, p.acc, 2);
   if (side == 2) p.box(-20, -8.5f, 9, 21.5f, p.acc, 2);
   if (side == 3) p.box(11, -8.5f, 9, 21.5f, p.acc, 2);
-  if (side == 4) { p.box(2, -2, 22, 15, p.t.bg, 3); p.box(3, -1, 20, 13, p.acc, 2.5f); }
 }
 // how the view follows the playhead: where it stands in the view, and what moves
 void follow(const P& p, float at, int kind) {
@@ -440,12 +439,12 @@ const std::map<std::string, Entry>& table() {
       // ------------------------------------------------------------------------------------------------ Layout
       {"layout.map", {"Map", [](const P& p) { p.win(); p.box(-18, 5, 36, 6.5f, p.dsp, 1.5f); for (int i = 0; i < 3; ++i) p.box(-16 + i * 3, 6 + i * 1.6f, 22 - i * 5, 1.2f, i == 0 ? p.trk : i == 1 ? p.org : p.ok, 0.6f); p.frame(-12, 5.5f, 11, 5.5f, p.hi, 1, 1); }}},
       {"layout.mapHover", {"Comes up at edge", [](const P& p) { p.win(); p.box(-18, 5, 36, 6.5f, p.dim(p.acc, 0.8f), 1.5f); p.arrow(0, 3, 0, -5, p.hi, 3, 1.5f); p.pointer(6, 3, p.hi); }}},
+      {"layout.mapSeveral", {"Several Maps at once", [](const P& p) { dock(p, 3); p.box(-20, 8, 30, 5, p.acc, 2); }}},
       {"layout.viz", {"Visualizer", [](const P& p) { for (int i = 0; i < 10; ++i) { const float h = 4 + 16 * std::fabs(std::sin(i * 0.55f + 0.5f)) * (1 - i * 0.05f); p.box(-18 + i * 3.8f, 10 - h, 2.6f, h, i > 7 ? p.org : p.ok, 1); } }}},
-      {"layout.vizDock=bottom", {"Bottom", [](const P& p) { dock(p, 0); }}},
-      {"layout.vizDock=top", {"Top", [](const P& p) { dock(p, 1); }}},
-      {"layout.vizDock=left", {"Left", [](const P& p) { dock(p, 2); }}},
-      {"layout.vizDock=right", {"Right", [](const P& p) { dock(p, 3); }}},
-      {"layout.vizDock=float", {"Own window", [](const P& p) { dock(p, 4); }}},
+      {"layout.mapSide=bottom", {"Bottom", [](const P& p) { dock(p, 0); }}},
+      {"layout.mapSide=top", {"Top", [](const P& p) { dock(p, 1); }}},
+      {"layout.mapSide=left", {"Left", [](const P& p) { dock(p, 2); }}},
+      {"layout.mapSide=right", {"Right", [](const P& p) { dock(p, 3); }}},
       {"look.tempoOrbit", {"Tempo orbit", [](const P& p) { p.ring(0, 0, 11, p.lo, 1.1f); p.ring(0, 0, 5.5f, p.lo, 1.1f); p.dot(0, 0, 1.6f, p.hi); p.dot(3.9f, -3.9f, 2, p.acc); p.dot(-9.5f, 5.5f, 2.4f, p.unit); }}},
       // ------------------------------------------------------------------------------------------------ Audio
       {"audio.inputChannels=1+2", {"Stereo 1 + 2", [](const P& p) { for (int i = 0; i < 2; ++i) { p.dot(-8 + i * 16, 0, 7, p.acc); p.text(i ? "2" : "1", -8 + i * 16, 3.5f, 9.5f, p.t.onAccent, true); } }}},
@@ -544,6 +543,7 @@ const std::map<std::string, Entry>& table() {
       {"arrange.tempoLane", {"Tempo lane", [](const P& p) { p.poly({{-16, 0}, {-4, 0}, {4, -7}, {16, -7}}, p.unit, 1.6f); p.dot(-4, 0, 2.2f, p.unit); p.dot(4, -7, 2.2f, p.unit); p.box(-16, 5, 32, 4, p.dim(p.trk, 0.6f), 1.5f); }}},
       {"arrange.sections", {"Sections and markers", [](const P& p) { p.box(-17, -8, 10, 6, p.acc, 1.5f); p.box(-6, -8, 13, 6, p.org, 1.5f); p.box(8, -8, 9, 6, p.ok, 1.5f); p.box(-17, 1, 34, 3.4f, p.dim(p.lo, 0.7f), 1); p.box(-17, 6, 34, 3.4f, p.dim(p.lo, 0.7f), 1); }}},
       {"browser.listen", {"Play clicked samples", [](const P& p) { p.wave(-17, 3, 0, 6, 3, p.trk, 1.6f); p.poly({{8, -6}, {17, 0}, {8, 6}}, p.ok, 1, true); }}},
+      {"samples.soundSearch", {"Search samples by sound", [](const P& p) { p.wave(-17, 0, 0, 6, 3, p.trk, 1.6f); p.ring(9, -2, 5.5f, p.hi, 1.7f); p.line(13, 2, 17, 7, p.hi, 2); }}},
       {"midi.mpe", {"MPE input", [](const P& p) { for (int i = 0; i < 3; ++i) { const float x = -11 + i * 11.f, y = i == 1 ? -4.f : i ? 3.f : 5.f; p.line(x, 11, x, y, p.lo, 1.4f); p.dot(x, y, 3.2f, i == 1 ? p.acc : p.hi); } p.arc(0, -4, 8, -150, 120, p.acc, 1.4f); }}},
       {"midi.pressure", {"Pressure", [](const P& p) { p.box(-13, 4, 26, 6, p.face, 2); p.arrow(0, -11, 0, 1, p.acc, 3.2f); }}},
       {"view.midiio", {"MIDI lights", [](const P& p) { p.line(-12, -5, 2, -5, p.hi, 1.8f); p.line(-12, 5, 2, 5, p.lo, 1.8f); p.dot(10, -5, 3.4f, p.ok); p.dot(10, 5, 3.4f, p.dim(p.lo, 0.6f)); }}},
@@ -628,6 +628,8 @@ const std::map<std::string, Entry>& table() {
       {"project.collectSamples", {"Collect samples", [](const P& p) { p.box(-9, -2, 18, 12, p.face, 2); p.bars(-6, 4, 4, 3.4f, 2, p.trk, 6, 1); p.arrow(-17, -10, -9, -4, p.acc, 2.6f); p.arrow(17, -10, 9, -4, p.acc, 2.6f); p.arrow(0, -12, 0, -5, p.acc, 2.6f); }}},
       {"project.missingSamples", {"Find missing…", [](const P& p) { p.magnifier(-3, -2, 7.5f, p.hi); p.text("?", -3, 1.8f, 10, p.org, true); }}},
       {"project.autosave", {"Autosave", [](const P& p) { p.sheet(-14, -10); p.turn(9, 1, 7, p.ok); }}},
+      {"project.askSave", {"Ask to save", [](const P& p) { p.sheet(-14, -10); p.text("?", 9, 6, 15, p.acc, true); }}},
+      {"project.openAutosave", {"Unsaved songs…", [](const P& p) { p.sheet(-14, -10, 14, 18, p.dim(p.lo, 0.7f)); p.turn(9, 1, 7, p.acc); }}},
       {"project.saveFile", {"The song file too", [](const P& p) { p.sheet(-14, -10, 15, 20, p.acc); p.clock(9, 1, 7, p.hi); p.text("10", 9, 14, 7, p.lo); }}},
       {"project.backupsInApp", {"Backups in the app", [](const P& p) { p.folder(-13, -8, 26, 18); p.box(-6, 0, 12, 6, p.acc, 3); }}},
       {"project.undoInFile", {"Undo in the file", [](const P& p) { p.sheet(-14, -10); p.arc(9, 2, 6, 180, 250, p.unit, 1.6f); p.poly({{0, -2}, {3, 2.6f}, {6.6f, -1}}, p.unit, 1.6f); }}},
@@ -808,6 +810,7 @@ const std::map<std::string, Entry>& table() {
 // stands in the foot of the window while the pointer is on the row, and the search finds both.
 const std::map<std::string, std::string>& briefs() {
   static const std::map<std::string, std::string> m = {
+      {"layout.mapSide", "Place of the Map"},
       {"look.dayTheme", "By day"},
       {"look.nightTheme", "By night"},
       {"theme.fromPicture", "From a picture"},
@@ -830,6 +833,7 @@ const std::map<std::string, std::string>& briefs() {
       {"file.exportStemsOnly", "Export stems"},
       {"mixer.sendsOnOpen", "Sends open with Mixer"},
       {"mixer.clipFlash", "Flash red on clipping"},
+      {"glass.devices", "Glass: Devices"},
       {"glass.cpu", "Glass: CPU per track"},
       {"glass.clock", "Glass: MIDI clock"},
       {"glass.bundle", "Glass: Bundle and notes"},

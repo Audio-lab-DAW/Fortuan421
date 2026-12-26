@@ -62,6 +62,12 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   `hoverBox`. The fade dots stand under the name strip, 20 points in (`kFadeDot`), clear of the corners.
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
+- The right end of the name strip (Ilja, 26 Dec 2026: TX3 RC2 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
+  parts. A small mark says notes or sound. A repeated clip has one small block per pass; a pass that is cut short is an outline,
+  filled as far as it plays; more than 8.5 passes are a number (×12). These two always show. On the selected clip and the one under
+  the pointer also: what was changed on a sound clip (gain, warped, backwards, pitch edit) and the length of one pass in bars.
+  The name is never cut for it. When room is short the length goes first, then the changes, the mark, the blocks. Low clips and
+  clips with their notes open have only the name.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
 - Low clips (Ilja, 25 Dec 2026, `clip_name.cpp`): from 54 points of height down to 30 the name strip goes (`headShare`), gradually.
   Below that the wave, the notes and the folded automation have the whole clip (`clipBody`, `noteBox`), and the name floats over
@@ -724,7 +730,8 @@ Every pointer event costs one comparison, and nothing runs while the pointer is 
 
 ## The Map: Song first (Ilja's picks, 25 Dec 2026)
 
-Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo, levels (`ArrMapPanel::kOrder` "OWFSL").
+Five pictures (`MapPane`) in one strip, as standard song, spectrum, wave, stereo, levels (`ArrMapPanel::kNormal` "OFWSL", Ilja, 26 Dec 2026).
+On which side of the tracks it stands: "The Map on any side".
 
 - **Widths.** The song's picture asks for 150 points and 12 more for every 4 bars (`songWidth`), at least 170 and at most 46 % of the
   Map; made wider by hand it may take 75 %. It glides (0.25 s) when the song gets longer or shorter and jumps for another song.
@@ -901,7 +908,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   the Map and is a button that keeps the Map at once (`MapHandle::keeps`). This replaces the earlier rule that the tab
   stands at the far edge of a Map that is up. With no bar beside the Map (the Map above the tracks, or another row
   between them) it stands on the Map's own edge as before. Click: show or hide. It only clicks: the Map's height is the
-  Map's edge (below). Right-click: the panels' menu, which has "Spectrum over everything" (SP3; also in the menu of the
+  Map's edge (below). Right-click: where the Map sits, and the panels' menu, which has "Spectrum over everything" (SP3; also in the menu of the
   Map's spectrum). Easy to click: on the tab and 30 points to each side of it the edge brings the hidden Map up no more
   (`nearMapTab`), so nothing moves under a click. Shown out of hiding by hand (the tab, the commands) the Map slides in
   during a sixth of a second (`slideMap`, `stepMapSlide`): it stands in its own row at once, at its full height, with a
@@ -930,6 +937,22 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.
+
+## The Map on any side (Ilja, 26 Dec 2026)
+
+- One Map, with the same pictures, switches and menus on every side: bottom, top, left or right of the tracks (`MapSide`, `arrange/map_side.h`,
+  `map_docks.cpp`; `layout.mapSide`). Moved, it leaves its old side: nothing stays there and nothing peeks up. The docked
+  Visualizer and its title bar are gone; the Visualizer is a window only (an older setting with it docked puts the Map there).
+- Left and right it is a column (`ArrMapPanel::column`): the pictures one under the other in the same order, 300 points wide (180 to 640, `layout.mapWidth`,
+  at most 60 % of the window). Song 96, stereo 110, levels 104, less in a low window (`stacked`); wave and spectrum share the rest. Heights and widths are kept apart (`tall:` and `size:` in `map.state`).
+  The columns stand in `fMapSlot`: right of the Browser and left of the track headers, or outermost on the right.
+- It hides the same way everywhere: the tab (half way down the Map's edge, upright), the edge dragged past the smallest size, a rest at the window's edge brings it up (`map_peek.cpp` works on one `MapDock` at a time).
+- "Move the Map" is in every right-click menu of the Map, of its tab and its edge (`mapPlaceItems`): the four sides, and "Several Maps at once".
+- Several at once (`layout.mapSeveral`, off): at most one on a side, each with its own pictures, sizes and hidden state (`map.others`).
+  A Map moved onto another one changes places with it. `mapPanel()` is the first one, which `layout.map` and `view.map` mean; `maps()` are all. The engine is
+  asked once for the tracks all their spectra draw (at most three).
+- Settings > Layout: "Place of the Map"; in the small window the Map's block can be dragged to the ends of the tracks. `layout.order` and `layout.mapSide` say the same for top and bottom (`AppCore::mapSideAndOrder`).
+- Test: `fortuan_native_map_test --only sides`.
 
 ## Versions of a track (24 Dec 2026, number 15 of Ilja's picks)
 
@@ -965,25 +988,89 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
 are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command `tool.more`, also in the tool buttons' menus).
 
-- **What has a tool.** A held key with the left or right button, or another button of the mouse, with or without a key. The setting
-  `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser` (after the `/`: the note editor's
-  tool, `-` = none there; without it the one that does the same). Code: `arrange/mouse_tools.{h,cpp}`.
+- **What has a tool.** Shift, Alt, Cmd or Ctrl with the left or right button; another button of the mouse, with or without such a key; or a
+  **hold key**: a letter, digit, sign or F key that lends the tool to the left button for as long as it is down (Ilja, 26 Dec 2026). The
+  setting `arrange.mouseTools` holds them as text: `mod+left=marquee;middle=scissors/slice;b4=mute;key.F13=eraser;hold.Z=eraser` (after the
+  `/`: the note editor's tool, `-` = none there; without it the one that does the same). `key.X` is a button of the mouse that sends that
+  key, `hold.X` a key of the keyboard; a key is one of the two, never both. Code: `arrange/mouse_tools.{h,cpp}`.
+- **A hold key is a modifier, with no timing anywhere.** It goes down: the tool is in the hand at once, wherever the pointer is, its button
+  in the bar lights, the pointer's shape changes. It comes up: the main tool is back at once, also after a tap, which does nothing. The
+  key's own command does not run while a tool is on it, and no menu or tooltip promises that key (`Registry::covered`). It counts alone,
+  without Shift, Alt, Cmd or Ctrl (those keep their shortcuts: Cmd+Z stays Undo); pressed after it they do what they do with the
+  tool. It counts while the arrangement, the note editor or the transport bar is worked on, not in a text field, a menu, a question or
+  another window, and 1 to 9 play the parts while Live is on. Space, Enter, Escape, Tab, Delete, the arrows and the like can't be one
+  (`canHold`). With the keyboard piano on, a letter's press is a note and never reaches the tool; its release does no harm.
+  A command that is given the key later takes it from the tool, and the settings say so.
+- **Never stuck.** What spring-loaded tools get wrong elsewhere is a tool that stays in the hand. The rules:
+  - One place knows the tool in the hand: `ArrangeScreen::moreLit()` (the press in the hand, else the last hold key, else the modifiers).
+    The tool of a press is fixed when the mouse goes down (`moreDown`) and stays until it comes up (`moreUp`), whatever the keys do.
+  - `ease/holds.cpp` sees every key first and knows it by its place on the keyboard too, so a release that arrives as another
+    sign (Shift went down in between) still counts. Repeats do nothing. Down twice without a release is a fresh press after the end
+    of the old one. Of several hold keys the last one counts, its release falls back to the one still held.
+  - `AppCore::keysLost()`: the keyboard went to another window or program. The press in the hand ends where the mouse was, then the hold
+    keys, the lent tools, the zoom key, a mouse button that sends a key, and the modifiers. Sent by the Mac (`windowDidResignKey`,
+    `applicationDidResignActive`), Windows (`WM_KILLFOCUS`, `WM_ACTIVATEAPP`) and the web (`blur`, `visibilitychange`). A new platform
+    must send it.
+  - `Window::keysTaken`: a menu, a question or a text field in the window takes the keyboard. It ends the holds too; a key that is still
+    down after that does nothing until it comes up.
+  - Command going down or up ends a hold: a Mac does not send the release of a letter while Command is held.
+  - A press of the mouse says which buttons are down (`PointerEvent::held`). One that should have come up and did not is ended by the next
+    press (`Window::endPress`), never by a move: a program that turns one button into another sends plain moves during a press.
+    A second button pressed beside the first leaves the first one's press alone.
 - **One press.** `ArrTimeline::pointer` and `PrCanvas::pointer` take the tool's keys and button off the event until it is let go, so the tool
   works as on the left button. `ArrangeScreen::tool` stays the left tool; ask `toolNow()` for what the press in the hand does and
   `toolShown()` for what a press would do. A new tool or move has to ask one of these two, never `tool`.
-- **Where.** On clips and on empty ground of the tracks, in the note editor on the notes. On automation lines, in the ruler, in a selected time
-  range and in an open editor on a clip the keys keep their job (`moreAt`).
+- **Where** (`moreAt`). With a **modifier** (Cmd + click): on clips and on empty ground of the tracks, in the note editor on the notes. On
+  automation lanes, in a selected time range and in an open editor on a clip these keys keep the job they have there. A **hold key** and
+  a **button of its own** mean nothing but their tool, so they reach further:
+  - in a selected time range (the range goes, as with a press beside it) and on a clip with an editor open in it;
+  - on automation lanes: Marquee, Lasso, Listen and the Pointer. The other tools have nothing to do there: a button drags the view, a hold
+    key leaves the press to the lane, as the left button's tool does;
+  - while the zoom key is down. That key hanging was one of the ways in which the middle button lost its Lasso.
+  - A button drags the view where its tool has nothing to do: Eraser, Mute, Glue and Fade beside the clips, the Pencil below the tracks,
+    everything before bar 1. The ruler and the strip along the top keep their job for all.
+  - In the note editor Marquee and Lasso are the Select tool's box. On a button or hold key of their own the box begins on a note and on a
+    handle too (`PrCanvas::boxShown`), else half of the presses would move a note. Glue and Fade have no like there.
+- **Fade** is for audio clips. On a clip with notes it says so in a small notice; it did nothing at all before.
+- **From before.** Until 26 Dec 2026 a tool put on a letter gave the tool's command that shortcut: a tap switched the left tool for good.
+  Once (`arrange.holdKeys`, `ease::toolKeysToHolds`) the keys the user gave to the tools' commands become hold keys and leave the
+  command, which gets its first key back. A key with Shift, Alt, Cmd or Ctrl stays a shortcut, and so do the keys the app or the shortcuts
+  of another DAW give to tools (F, B, Y ...): those still switch on a tap and lend while held ("Quick moves").
 - **The bar.** Two buttons, a third with one added tool, a fourth with two. With more, the fourth shows the added tool in use, else the one
   used last, with one small line under the icon for each tool that shares it (Ilja's pick 1). The bar never changes its width while they change.
+  A hold key is drawn as a small key cap with its letter (`drawKeyCap`).
+- **Every list of tools says where each tool sits** (`ArrangeScreen::placeChips`): the menus of the left and right button, of the added
+  tools, of the settings page and of a macro pad; the picture of the keyboard under Shortcuts > Keys shows a held tool on its key too. At the right end of a row stand small chips: a mouse with that button filled and its words
+  ("middle", "⇧ + middle"), "hold" and a key cap, then the command's own shortcut. The main tool of that menu, the one the left (or right)
+  button has all the time, has a tinted row, semibold words and a chip "Left button" in the accent. `MenuItem::side` and
+  `MenuItem::main` can do that in any menu; a heading can have small lines under it (`MenuItem::sub`), which say what the press did before.
 - **Side buttons.** A view that wants them says `sideButtons()`; every other view gets them as the middle button. Many mice send keys of the
   keyboard from their side buttons: a key the user taught as a button is `kKeyButton + Key`, and `Window::keyButton` turns it into a
   press where the pointer's view says `keyIsButton`, unless a window or menu over that view is open. Everywhere else it stays a key.
 - **The page** (`frame/settings_mouse.{h,cpp}`, Ilja's pick C). The user's mouse with a line from every button to its tool, a row of tools,
-  their keyboard. The pictures are pads: with the pointer over one, any button of the real mouse or any key opens its tools right there.
-  A tool can also be dragged from the row onto a button, a letter (the command's ordinary shortcut) or a modifier (that key and a click);
+  their keyboard. The pictures are pads: with the pointer over the keyboard any key opens its tools right there; the mouse first says which
+  button it is (next point). A tool can also be dragged from the row onto a button, a letter (a hold key) or a modifier (that key and a click);
   dragged from one button to another it moves, dropped beside everything it is gone. A key held, or clicked in the picture, shows the mouse
   with that key. A press that no button of the picture sends takes the next free one (`mouse.map.<model or number>`), and its menu can say
   that it was another one.
+  Beside every mouse Left button, Wheel pressed and Right button stand together and first, on the side away from the thumb's buttons
+  (Ilja, 26 Dec 2026); the others follow in the order they lie on the mouse (`MouseView::place`).
+- **Which button is this** (Ilja, 26 Dec 2026, his picks FD3 RD2 AF3 UN2 NM1 LS2 on a working drawing). With the pointer over the mouse **or**
+  over the square beside it ("Rest the pointer here / and press any button"), a press lights the button, its line and its row in the
+  accent, and a pill with its name (and ": tool") stands at the button, as long as it is held and 1.4 s longer; then one fade of 0.2 s.
+  - The first press only shows. The same button with the same keys held, pressed again within 4 s of being let go, opens its tools; another
+    one in between begins anew. A click on a row opens its tools at once, as before.
+  - Every way a press arrives counts: buttons, keys that the mouse sends, with Shift, Alt, Cmd or Ctrl held too. A left click anywhere on the
+    picture is the left button, also over another button of the drawing: the page says what was pressed, not what the pointer is on. It
+    counts when it comes up, so a tool can still be pulled off the button under it, and that is no press.
+  - A row whose button was never heard is fainter and says "press it once". A press that no button of the picture sends takes the next of
+    these (the menu at its second press can say that it is another one).
+  - One line under the mouse holds the last five presses, the newest first, each with the tool it had then (`PressLine`). It is never saved.
+  - The square stands under the rows on the right; with more than five there, on the side with fewer rows. `place` keeps room for it, so
+    every drawing has it without being higher (checked for all of them in the test). The row of tools is a little tighter since then and
+    fits one line at the usual size, so the keyboard stands where it stood.
+  - While the finder of an unknown mouse asks, the presses show too, without tools. The keyboard's picture is as before: its keys have
+    their letters on them, nobody has to find them.
 - **Which mouse** (`mouseNow`). `Host::mice()` says what is plugged in; `mice::modelOf` finds the drawing by USB or Bluetooth number, then by
   name; a trackpad comes last. A Logitech receiver is asked which mouse is its own (`platform/logi_receiver.{h,cpp}`, HID++, only questions,
   on a thread of its own). A mouse nobody knows starts the **finder**: each button is pressed once and `mice::modelFor` picks the plain

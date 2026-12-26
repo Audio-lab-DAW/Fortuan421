@@ -230,9 +230,9 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
-    "inst.carou.add",
+    "inst.carou.add", "inst.meldo.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
-    "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
+    "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
     "customise.save", "customise.open", "theme.saveFile", "theme.openFile", "view.settings", "help.palette",
@@ -674,6 +674,7 @@ void installMoreCommands(AppCore& app) {
   // group G5, the creative instruments
   C("inst.starl.add", "Add a Starlings track (a flock of tones)", "Insert", "starlings flock birds murmuration", instAdd("starl"));
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
+  C("inst.meldo.add", "Add a Rosetta track (two sounds in one note that melt into each other)", "Insert", "rosetta two-part synth melt morph meld nahual two sounds halves", instAdd("meldo"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint the sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
@@ -714,14 +715,38 @@ void installMoreCommands(AppCore& app) {
       if (D->hidden()) ap->showDevices(true); else D->setFolded(!D->folded());
     },
     [ap] { return ap->devicesDock()->shows(); });
+  C("view.foldDevice", "Fold / unfold device", "View", "fold collapse device strip picked", [ap] { ap->devicesDock()->foldPicked(); });
+  C("view.foldDevices", "Fold / unfold all devices", "View", "fold collapse devices chain all", [ap] { ap->devicesDock()->foldAll(); });
   C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(false); });
   C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->browserRoom(); ap->devicesDock()->openBrowser(true); });
+  for (const bool inst : {false, true})  // a second time closes the Browser again
+    if (const frame::CommandDef* c = ap->frame().cmds.find(inst ? "view.instrumentBrowser" : "view.effectsBrowser")) {
+      frame::CommandDef d = *c;
+      d.shut = [ap, inst] {
+        dev::DevicesDock* D = ap->devicesDock();
+        if (!D || !D->browserOpen() || D->browser()->instMode() != inst) return false;
+        D->closeBrowser();
+        return true;
+      };
+      ap->frame().cmds.add(std::move(d));
+    }
 
   // ---- piano roll, chords (stage 10)
   C("view.pianoRoll", "Open the selected clip in the piano roll", "View", "piano roll notes editor", S([](ui::ArrangeScreen* a, song::Song*) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a MIDI clip", 0);
     }));
+  if (const frame::CommandDef* c = ap->frame().cmds.find("view.pianoRoll")) {
+    frame::CommandDef d = *c;
+    d.shut = [ap] {  // a second time closes the editor, unless another clip is selected: then it shows that one
+      ui::ArrangeScreen* a = ap->arrangement();
+      ui::PianoRoll* p = a->pianoRoll();
+      if (!p || !p->isOpen() || (!a->sel.empty() && !a->sel.count(p->clipId))) return false;
+      p->close();
+      return true;
+    };
+    ap->frame().cmds.add(std::move(d));
+  }
   C("view.keyboard", "Keyboard piano window (show / hide)", "View", "keyboard piano window qwerty keys pads", [ap] { ap->keyPiano()->toggleWindow(); }, [ap] { return ap->keyPiano()->visible(); });
   C("keyboard.play", "Play notes with the computer keyboard (on / off)", "View", "keyboard piano qwerty keys play musical typing", [ap] { ap->keyPiano()->togglePlay(); }, [ap] { return ap->keyPiano()->active(); });
   C("view.chordLane", "Chord lane on the timeline (show / hide)", "View", "chord lane", [A] { A->pianoRoll()->showChordRow(A->chordRow->hidden()); }, [A] { return !A->chordRow->hidden(); });

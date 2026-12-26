@@ -90,6 +90,8 @@ jobs:
         run: |
           build/fortuan_native_wintab_test --out nui-out/wintab | tee wintab.txt
           { echo "### Linux window tabs"; echo; echo '```'; tail -3 wintab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Press again to close - the button, key or menu entry that opened a window closes it
+        run: build/fortuan_native_again_test --out nui-out/again
       - name: Glass windows - their switches in Settings, the song shows through, nothing is painted while nothing changes
         run: |
           build/fortuan_native_glass_test --out nui-out/glass | tee glass.txt
@@ -391,6 +393,10 @@ jobs:
           build/fortuan_native_similar_test --out nui-out/similar | tee similar.txt
           { echo "### Linux similar sounds"; echo; echo '```'; grep -v '^ok' similar.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q "prints are old" similar.txt && echo "::warning title=similar/prints.json is old::make it again: fortuan_native_similar_test --out DIR --prints native/app/similar/prints.json" || true
+      - name: Typed search by sound (mel levels, word pieces, side file, ranking, the search with a stand-in model)
+        run: |
+          build/fortuan_native_sound_search_test --out nui-out/sound-search | tee sound-search.txt
+          { echo "### Linux typed search by sound"; echo; echo '```'; grep -v '^ok' sound-search.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
           set -o pipefail
@@ -583,6 +589,7 @@ jobs:
           bad=""   # every test runs, so that one run shows all that fails; any of them fails the job
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
           build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab || bad="$bad wintab"
+          build/Release/fortuan_native_again_test.exe --out nui-out/again || bad="$bad again"
           build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
@@ -638,6 +645,7 @@ jobs:
           build/Release/fortuan_native_live_mix_test.exe --out nui-out/live-mix || bad="$bad live-mix"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
+          build/Release/fortuan_native_sound_search_test.exe --out nui-out/sound-search || bad="$bad sound-search"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           build/Release/fortuan_native_autoed_test.exe --out nui-out/autoed || bad="$bad autoed"

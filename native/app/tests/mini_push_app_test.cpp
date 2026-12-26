@@ -86,8 +86,7 @@ int miniPushAppChecks(const std::string& out) {
   song::Song* S = A->song();
   ui::KeyPiano* K = app->keyPiano();
   Hub& hub = app->controllers()->hub();
-  app->frame().cmds.run("view.keyboard");
-  app->frame().cmds.run("keyboard.play");
+  app->frame().cmds.run("view.keyboard");  // the window, and the keys play with it
   frames(60);
   check(K->mode == 0 && K->pads() && K->pads()->hidden(), "no controller: the piano, and no Push button");
 

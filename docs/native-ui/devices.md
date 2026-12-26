@@ -19,6 +19,20 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
 - `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
 
+## Two main dials, the glide in key, the dice (25 Dec 2026)
+
+- `main_dials.inc` names the two dials of every device that change its sound the most, and the one a finger's slide on a pad
+  moves (controllers.md). They are first on a Push and in Remote Controls' first page (`dialOrder`, `song::knobsOf(…, true)`),
+  and their tips say so. A new device needs a line there; devices_test says which is missing. To find them:
+  `tools/native-lab/main_dials.py BUILD_DIR inst:type` measures how far each dial moves the sound.
+- Glide in steps of the key: a check in the right-click menu of the Glide dial (instrument setting `gkey`), for every
+  instrument that has one (`glideDial`). The engine's one place is `inst::KeyGlide` (native/instruments/instrument.h); the notes
+  come from `core/song_notes.h`. Starlings are left out: their glide is the flight of the birds.
+- The dice (`dice.*`, `dice_window.*`): right-click an instrument, Dice…. How far, a lock for each group of dials (the
+  sections of the panel), Roll. `rolls()` holds back levels, tuning, mixes, and what decides whether it sounds at all. The locks are
+  kept per kind of instrument while the app runs. One roll is one undo step.
+- Checks: `tests/sound_dials_checks.h`, `tools/native-lab/np_padslide_check.py`.
+
 ## The flat theme (24 Dec 2026)
 
 - A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the
@@ -197,6 +211,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   by its text. The brush itself (`hand()`) is no part of the song. A sound that was dropped in lies under it (`buf` in the song, `sfile` in the scene,
   `canvas_sound.h`); a photo becomes a sheet in `canvasPhoto` (`canvas_paper.h`). `drRead`: 8 places of lines, 48 loudnesses from low to high, voices,
   whether the sound is ready.
+- `inst_pics_meldo.cpp`: the **two-part synth** (`meldo`, 25 Dec 2026, Ilja's picks on the page "Two sounds in one"; shown name Rosetta, his choice "for now": to change it,
+  `NAME` in `tools/native-lab/creative_meldo.py`, then the menu, the command, `fx_table.inc` and `make_emblems.py`). `native/instruments/meldo.cpp` is the voice, and three
+  headers in `native/engine/core/` are for every device: `macro_osc.h` (sixteen engines, each with two dials; `MacroOsc::render` writes a piece of up to 64 samples at
+  twice the rate, another sound may bend it or start it anew), `voice_filt.h` (nine filters for one note, one of them with strings on the song's notes) and
+  `edge_tables.h` (band-limited jumps and corners, from Starlings). `lfo_shop.h` is the workshop of the modulators. The table is sixteen rows of
+  `ms0` / `mt0` (choices) and `ma0` (dial). The picture draws each half's wave with the engine's own code; a die in each half rolls that half alone.
+  Dials, tips, presets and the manual's page come from `creative_meldo.py`; `tools/native-lab/meldo_render.cpp` plays the presets to files.
 - `inst_pics9.cpp`: **Carousel** (`carou`, group G4, 25 Dec 2026, Ilja's pick I1; `native/instruments/carou.cpp`, its things `carou_ring.h`). Dials, choices,
   tips and presets stand in `tools/native-lab/creative_carousel.py` (after a merge conflict: take the other side's files, run creative_g5.py, then this).
   How one key fills the ring and who stands where is `native/engine/core/carou_tune.h`, shared by the sound and the picture. Every thing is a bank of
@@ -307,6 +328,8 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
   while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
 - The Browser opens under it as a panel left of the song, down to the transport bar. The tracks, the devices and the Mixer move over
   by its width; nothing is covered. It stands on its own: the devices may be hidden.
+  As glass (`glass.browser`) it goes over the tracks and the devices instead, which stay where they are (Ilja, 26 Dec 2026;
+  ui-toolkit.md, "The main window as glass").
   - `DevicesDock` owns the one `BrowserDrawer` and moves it (`placeBrowser`): the panel (`Place::Side`), the wide drawer over the
     devices (`Place::Drawer`) or a window (`Place::Window`). `wanted()` says which; `sideHost` null = only the drawer (a dock alone).
   - Room: `ArrangeScreen::sideRoom()`; `AppCore::placeSide()` runs after each layout and gives the devices their left margin, the
@@ -396,6 +419,13 @@ DAWs ... and also like a real like the Apple Finder." Which views, their names a
   (`Scanner::sound`, on its thread) and a song's tracks. Samples: List, Columns (by folder), Pictures. Stash: tiles, larger tiles,
   List. Splice keeps its own list.
 - Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
+
+### The Samples tab: names, then sounds (26 Dec 2026)
+
+`smp::SampleBrowser` (`samples/views.*`). Typed words find samples by name and, once the user has got its model with the button Search
+by sound at the foot, also by how they sound: they stand under the line `Sounds like "car"` with a small wave before the name. The
+foot says how far the download or the listening is. In sound-search.md: what stands there in each state. In the narrow panel the picked
+sample's buttons take two lines; until this change they stood on the foot.
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
@@ -625,6 +655,19 @@ device goes to another track.
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
+- **Movement** (25 Dec 2026, after a look at Ableton's Meld; names, code and drawings are ours). `native/engine/core/lfo_shop.h` holds
+  five more LFO shapes (Ramp, Wander, Alternate, Euclid, Pulses: `p.sh` 7 to 11, their one amount `p.sa`) and ten tools (Fold, Steps,
+  Smooth, Push, On or off, Hold, Ripple, Spring, Dice, Mirror). LFO, Random and Steps have two slots for them: `p.f1`, `p.f2` = the
+  tool's id, `p.a1`, `p.a2` = its amount 0..1. Everything is counted in turns of the wave, so the result is a function of the place:
+  the same bar moves the same way wherever Play starts, in a dial's picture and in an export. The synths use the same file.
+  The picture draws the wave before the tools as a faint line (`ModPicture::waves`, `song::ModWave`).
+- Envelope: `p.loop` 0 once, 1 attack, decay and release round and round while the note is held, 2 attack and decay down to nothing.
+- In key: `p.key` 0 off, 1 the song's key, 2 the chords of the chord lane. The button shows when the modulator moves a pitch
+  (`song::keySpan`: a frequency in Hz or a transpose in semitones). A frequency lands on the notes themselves, a transpose on the note
+  that puts the last played one into the key (`al::ModGraph::InKey`, the notes come from `core/song_notes.h`). Tide's own In key is
+  another one: steps of the scale counted from where the knob stands.
+- Copies ("Copy to..."): `{of: <id>, p: {how: later | up | fast, by}}` has no settings of its own; whoever reads a modulator's settings
+  asks `song::modReal` / `modsReal` (`song/mod_dials.h`). `song::modsWithout` removes one, its copies then keep what they have.
 - Preset picker (`preset_wheel.h`, the class is still `PresetWheel`): a click on the preset name opens it. "K List", Ilja's pick of 25 Dec 2026 ("clean, compact, smaller", "still see most of the device", "come out of the preset box to indicate that they're one"): a plain list above the device that grows out of the preset's box; list, neck and box are one shape with one outline (`joined`). The device stays uncovered and nothing goes dark; no room above it = it hangs under the device. On top stand the names of all groups, on as many lines as they need, the picked one on a light face, a small blue dot on the one that holds the preset that plays. Under them the presets of the group, the picked one on a blue bar; a long group scrolls (10 rows, a thin mark at the right shows where). A name that repeats its group ("Keys · FM Piano") is shown without it. The foot: Save as my preset (and ... for an own one), which one of how many, the gear, the X. The rules are as before: Up / Down load presets at once, Left / Right go to the next group and load its first preset at once (Ilja, 26 Dec 2026), the mouse wheel and a click on a group's name only browse, a click on a preset loads it, on the picked one it also closes, Enter keeps, Esc puts the old sound back, a click beside it keeps what plays, a click between its parts does nothing. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list as a menu. The box is 132 wide whatever the preset is called.
   - Steps: the blue bar, or the list under it, glides one row in 0.07 s, straight to its place; another group is there at once. The version of 23 Dec threw columns 248 points sideways and let them bounce, which read as a jitter. A glide starts with the first frame that shows it (`ui::Glide`): at rest the window's clock is old.
   - The gear in the foot (`ui::gearSign`, the same shape as in a window's title) is very faint, comes out when the pointer is near and is plain under it (Ilja, 26 Dec 2026; `aimGear`).
@@ -632,6 +675,10 @@ device goes to another track.
   - It is as high as the longest group of the instrument needs, 10 rows at most, and keeps that size while the groups change (`place`); it is 236 to 320 wide, whatever puts the group names on two lines (`layTabs`).
   - Cost (docs/perf/cpu-rules.md): it draws only while a step or its opening runs (`animate()`), nothing of its own at rest, and only its own rectangle. Texts are laid out once and kept (`para`) and drawn in any colour through a `ParagraphPainter` (`Ink`).
   - Test: `fortuan_native_inst_pics_test --part 0/4 --only wheel` runs only the picker (real clicks, keys and wheel over a playing song, the settings, the gear, how a step moves, the cost line), about 45 s. Pictures wheel-*.png. `--wheel-inst TYPE` puts another instrument under it (default acen; "wtab" and "venom" have the long groups).
+- Folding (Ilja, 26 Dec 2026): a double-click on a device's side strip folds it to that strip or opens it, with Alt the whole row;
+  the menus have Fold, Fold all and Unfold all, the commands are `view.foldDevice` (picked devices) and `view.foldDevices`. Folded =
+  picture and parameters both hidden; opened again a device shows what it showed before (`fBefore`). The song's view keeps it
+  per track and device (`devShown`), no undo step. `DeviceChain::follow` scrolls along so that a device opens whole. A pinned window never opens folded.
 - Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)

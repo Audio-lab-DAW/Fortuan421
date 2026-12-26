@@ -31,7 +31,7 @@ constexpr int CMAX = 128, NV = 8, VOICES = 6, CHOIR = 5, RING = 512;
 
 enum K { FRONT, OPEN, LIPS, TIP, NOSE, SQZ, SIZE, WALLS, SLIDE, KEYF, PRESS, VOICE, BREATH, RASP, HUMAN, VIB, VRATE, VDEL, SINGERS, SPREAD, WIDTH, TALK, TRATE, CUT, SUB, ATT, DEC, SUS, REL, GLIDE, SCOOP, SPACE, VSENS, SEED, TUNE, FINE, GAIN, kN };
 struct Glide { double v = 0, t = 0; void go(double c) { v = t + (v - t) * c; if (std::fabs(v - t) < 1e-9) v = t; } };
-struct Now { double v[kN]; int ct = 32; int word = 0; bool once = false; double pmSt = 0, sr = 48000, wordSec = 1; };
+struct Now { double v[kN]; int ct = 32; int word = 0; bool once = false; double pmSt = 0, sr = 48000, wordSec = 1; const KeyGlide* kg = nullptr; };
 
 struct Rand { uint32_t s = 1; uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; } float uni() { return (float)(int32_t)next() * 4.656612873e-10f; } };
 
@@ -43,7 +43,7 @@ struct Singer {
 
 struct Voice {
     bool on = false, rel = false, kill = false; int key = 60; double vel = .8; unsigned long born = 0;
-    double t = 0, L = 1, killG = 1, note = 60, noteT = 60, size = 17, press = .4, breath = 0, rasp = 0, amp = 0, hiss = 0; bool fresh = true;
+    KeyPath kp{}; double t = 0, L = 1, killG = 1, note = 60, noteT = 60, size = 17, press = .4, breath = 0, rasp = 0, amp = 0, hiss = 0; bool fresh = true;
     int nSing = 1, sect = tract::NS; bool light = false; tract::Limbs limbs; Singer s[CHOIR]; uint32_t seed = 1;
     double f1[2][2] = {}, g = 0, subPh = 0, subInc = 0, subG = 0, out = 0; int pos = CMAX; float oL[CMAX] = {}, oR[CMAX] = {};
 
@@ -101,7 +101,8 @@ struct Voice {
 
     void tick(const Now& N) {
         const int CT = N.ct; pos = CMAX - CT; const double dt = CT / N.sr;
-        note += (noteT - note) * (1 - std::exp(-dt * 5 / std::max(.0005, std::max(N.v[GLIDE], N.v[SCOOP] != 0 && t < .4 ? .09 : 0.)))); if (std::fabs(noteT - note) < 1e-4) note = noteT;
+        if (N.kg && t >= .4) N.kg->go(kp, note, noteT, 1 - std::exp(-dt * 5 / std::max(.0005, N.v[GLIDE])));   // (Scoop stays a scoop)
+        else note += (noteT - note) * (1 - std::exp(-dt * 5 / std::max(.0005, std::max(N.v[GLIDE], N.v[SCOOP] != 0 && t < .4 ? .09 : 0.)))); if (std::fabs(noteT - note) < 1e-4) note = noteT;
         const double sz = sizeNow(N); size += (sz - size) * (1 - std::exp(-dt / .02));
         // where the mouth wants to be: the dials, and as much of the word as Talk says
         tract::Mouth to; to.front = N.v[FRONT] / 100; to.open = N.v[OPEN] / 100; to.lips = N.v[LIPS] / 100; to.tip = N.v[TIP] / 100; to.nose = N.v[NOSE] / 100; to.squeeze = N.v[SQZ] / 100; double vo = 1;
@@ -237,6 +238,7 @@ private:
     void look() { const double c = std::exp(-now_.ct / (.012 * sr_)); kc_ = 1 - std::exp(-1 / (.01 * sr_)); for (Glide& g : g_) g.go(c); }
     void fill() {
         for (int i = 0; i < kN; i++) now_.v[i] = g_[i].v;
+        now_.kg = keyGlide();
         now_.v[SINGERS] = g_[SINGERS].t; now_.v[SEED] = g_[SEED].t; now_.word = word_; now_.once = once_; now_.wordSec = wordB_ > 0 ? wordB_ * 60 / bpm_ : g_[TRATE].v; now_.pmSt = pmSt_; now_.sr = sr_;
     }
     // for the picture: the newest voice's loudness, the mouth as it stands, the size, the folds' pitch

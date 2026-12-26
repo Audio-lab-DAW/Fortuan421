@@ -34,7 +34,7 @@ class FloatHolder : public View {
   // The flat look (a theme with `flat`, docs/native-ui/design-language.md; Ilja, 24 Dec 2026: panels float, drawn flat, glass
   // on windows only) makes every pane solid by itself: the theme's panel grey with one thin line, no frost, no rim and no
   // soft shadow, corners from the theme. A part names its panes as before.
-  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; float rim = 0; SkColor line = 0; };  // shade = a soft shadow around it
+  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; float rim = 0; SkColor line = 0; };  // color 0 also: the part is glass (ui::glassPart) and brings its own  // shade = a soft shadow around it
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
   FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);

@@ -294,7 +294,7 @@ LiveSetup::LiveSetup(AppCore& a) : fA(a), fArr(a.arrangement()) {
   f->row().gap(6).padding(8, 0).alignItems(1);
   fLive = f->add<Button>("Live", [this] { fA.frame().cmds.run("live.on"); });
   fLive->tip = "The part you are in goes round until you choose another, here or on the Push";
-  f->add<Button>("Stage window", [this] { ui::openStage(fA.arrangement()); })->tip = "Large part buttons, the countdown, XY pad and Fill";
+  f->add<Button>("Stage window", [this] { ui::toggleStage(fA.arrangement()); })->tip = "Large part buttons, the countdown, XY pad and Fill";
   f->add<View>()->grow();
   f->add<Button>("Live on the Push", [this] { if (ctl::Controllers* c = fA.controllers(); c && c->hub().push()) c->hub().push()->goPage(ctl::pic::Session); })->tip = "Shows the parts on the Push";
 

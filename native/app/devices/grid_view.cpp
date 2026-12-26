@@ -1,5 +1,6 @@
 // Fortuan Native: the Grid's patch you can touch, see grid_view.h.
 #include "devices/grid_view.h"
+#include "core/ui/materials.h"
 
 #include <yoga/Yoga.h>
 
@@ -61,7 +62,11 @@ class IconWord : public ui::Button {
     f.onColor = tint;
     f.hot = hovered();
     f.down = fPressed;
-    ui::flatFace(c, x.th, bounds(), f);
+    ui::Lit lit(this, c, x);
+    if (on() && !tint) lit.lamp(bounds(), x.th.onTop);  // the tinted one (Add) is always green: an action, not a state
+    lit.ready();
+    if (tint) { ui::flatFace(c, x.th, bounds(), f); lit.edge(bounds(), x.th.radius + 1, true); }
+    else lit.button(bounds(), f);
     const SkColor ink = tint ? flatPage(0xff07130c) : x.th.ink;
     const float s = fWord.empty() ? 12 : 13;
     ui::drawIcon(c, fIcon, SkRect::MakeXYWH(bounds().centerX() - s / 2, fWord.empty() ? bounds().centerY() - s / 2 : 4, s, s), ink);
