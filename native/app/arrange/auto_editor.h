@@ -45,7 +45,11 @@ class AutoEditor : public View, public AutoControls {
 
   static constexpr float kStrip = 20, kRow = 36;  // the strip over the lane, the first row of controls
   std::vector<std::pair<float, const char*>> names() const;  // what stands beside its rows, under the lane's header: from its top
-  float panel(float width) const;                 // how high the part under the lane is
+  float boxW(float width) const;                  // the box with the controls: as wide as they are, at most the timeline's width
+  float boxH(float width) const;
+  static constexpr float kUnder = 6;              // the air between the band under the lane and the box
+  void fit(float width, float space, float least);  // `space` for the lane and the box: the pictures as high as leaves the lane `least`
+  float lift = 0, fitted = 0, space = 0;          // how far the box goes up over the lane in a low window; the height it was given, and what is left for the lane
   void place();                                   // the lane or the room moved
   double r0 = 0, r1 = 16;   // the range, in song beats
   void apply() { show(); run("", true); }  // runs the pipeline and writes the lane (tests set the fields above, then call this)
@@ -87,6 +91,11 @@ class AutoEditor : public View, public AutoControls {
   void settle();                                   // a drag ended
   std::vector<song::Pt> preview(double* n = nullptr) const;  // the shape as it is set, over 0..1 (n: how many cycles of it)
   AutoTile* tile(const std::string& name) const;   // by the name under it (tests)
+  Button* flipButton() const { return fFlipBtn; }  // Flip and Reverse, in the first row (tests)
+  Button* reverseButton() const { return fRevBtn; }
+  Button* applyButton() const { return fApplyBtn; }
+  Button* resetButton() const { return fResetBtn; }
+  View* box() const { return fBox; }
   BendBand* band() const { return fBend; }
 
   bool hitSelf(SkPoint p) const override;
@@ -143,14 +152,20 @@ class AutoEditor : public View, public AutoControls {
   double fCount = 0, fLevel = 0.5, fHalf = 0;    // what the tiles of a count and of a flat line hold; how far Slide goes
   float fTop = -1, fGapH = -1;
   bool fTwo = false;
+  SkRect fBoxAt = SkRect::MakeEmpty();
+  float fPic = 44;                                // how high the tiles' pictures are
+  std::string fPicsOf = "-";                      // the shape whose tiles have that height
+  void setPics();
+  bool flat() const { return fPic + 34 < 60; }
   std::string fBuilt = "?";                      // the shape the tiles were made for
   int fBuiltUnit = -1;
   RangeStrip* fStrip = nullptr;
-  View *fGap = nullptr, *fRow = nullptr, *fTiles = nullptr, *fShapeBox = nullptr, *fSep = nullptr, *fMoveBox = nullptr;
+  View *fGap = nullptr, *fBox = nullptr, *fEnd = nullptr, *fCountBox = nullptr, *fRow = nullptr, *fTiles = nullptr, *fShapeBox = nullptr, *fSep = nullptr, *fMoveBox = nullptr;
   BendBand* fBend = nullptr;
   ShapeButton* fShape = nullptr;
+  Button *fFlipBtn = nullptr, *fRevBtn = nullptr;  // in the first row, lit while on
   std::vector<AutoTile*> fOwn, fMoves;           // the shape's tiles, and the ones that change the line
-  Button *fRangeBtn = nullptr, *fBackBtn = nullptr, *fResetBtn = nullptr, *fUnit = nullptr;
+  Button *fRangeBtn = nullptr, *fBackBtn = nullptr, *fResetBtn = nullptr, *fApplyBtn = nullptr, *fUnit = nullptr;
   NumberField *fStart = nullptr, *fLen = nullptr, *fCycles = nullptr, *fRate = nullptr;
   Label* fInfo = nullptr;
   View* fLib = nullptr;                          // the list of shapes

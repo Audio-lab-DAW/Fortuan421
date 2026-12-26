@@ -149,17 +149,28 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Automation editor (`arrange/auto_editor.{h,cpp}`, from the lane, shape and clip menus). Ilja, 25 Dec 2026: no window with a
   picture of its own, but zoomed in on the lane like the note editor on a clip, the controls attached, "as much as one thing".
   - Room (`arrange/auto_room.cpp`): `autoFollow` zooms the arrangement so that the range fills 84 % of the width and the lane grows;
-    the lane's slot (`laneSlot`) holds the range strip over it and the controls under it. `laneHeight(t, l)`, never `fV.laneH`, is
-    the height of one lane. Closing (Done, Escape, another editor) goes back to the view from before. `PicMove` does the way.
+    the lane's slot (`laneSlot`) holds the range strip over it and the Bend band under it. `laneHeight(t, l)`, never `fV.laneH`, is
+    the height of one lane. Closing (Apply, Escape, another editor) goes back to the view from before. `PicMove` does the way.
     The editor is one absolute child over the timeline that scrolls with `scrollOff`, so scrolling needs no layout.
+  - The controls stand in a box under the lane (Ilja, 26 Dec 2026: only as wide as they are, `boxW` / `boxH`). It lies over the tracks
+    there, which stay in sight and in reach beside it. With a shape, the shape's own controls have a row of their own. Reset
+    and Apply (closes, keeps everything) stand at the bottom right. In a low window the tiles' pictures get lower, then go
+    (`fit`), and last the box goes up over the Bend band (`lift`). Below about
+    700 points of window height with the devices open the arrangement has to be scrolled to reach Apply; Escape closes as well.
   - Range: the strip over the lane is dragged, pulled at its ends, or drawn anew beside itself; its ends can be pulled on the lane as well.
     Alt = off the grid. The playhead holds it: then it is "From the playhead" and goes along when the playhead is placed, not
     while the song plays. Start and Length in bars, half and twice as long; the button lists clip, loop, whole lane, selected dots.
   - Shapes (`arrange/auto_shapes.{h,cpp}`): the button shows the shape and opens the list of pictures (`shapes_window`); one's own are
     saved there too (at most 12, setting `auto.shapes`). `AutoShape::params` says which controls a shape has (Width, Peak, Bounces,
     Curve ...); how many there are in the range, per bar or per second. Add a shape to `autoShapes()` and `autoGenerate()`.
-  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a picture of what it does. At rest it is grey and says off. Dragged from
-    where it is, fine near its rest and faster further out, holds at round values, Shift = finer, double-click = off, right-click = values.
+  - Tiles (`arrange/auto_tile.{h,cpp}`): each control is a small picture of what it does and, under it, a control that shows how
+    it is moved (Ilja's pick of 26 Dec 2026, `AutoTile::Look`): Slide a track with a handle, Timing, Size, Level and Tilt a small
+    dial (a control whose rest lies between its ends), Simplify a bar that fills with the name and value inside (a control that
+    starts at one end). Tilt's dial is `turned`: to the right the line goes down at the end. At rest it is grey and says off.
+    Dragged from where it is (a dial also up and down), fine near its rest and faster further out, holds at round values,
+    Shift = finer, double-click = off, right-click = values. The controls stand in named groups: Shape, Time, Value, Clean up.
+  - Flip and Reverse are buttons with their sign in the first row, beside the two that halve and double the length, and stay lit while on.
+    A tile that does one thing at a click (New) is drawn as a button.
   - Bend (`arrange/auto_bend.{h,cpp}`): a band under the lane on the same time, worked like an equalizer. Press = a dot, up or down =
     how much, wheel or its marks = how wide, right-click = Hill, Spike, All before, All after, Swing. At most 8.
   - One pipeline (`run`): the shape, then `autoWork` (Slide, Timing, Size, Level, Tilt and Bend, Flip, Reverse, Simplify), from the dots as they

@@ -10,6 +10,7 @@
 #include "arrange/auto_bend.h"
 #include "arrange/auto_tile.h"
 #include "arrange/draw_util.h"
+#include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
 #include "arrange/shapes_window.h"
 #include "include/core/SkPath.h"
@@ -137,11 +138,11 @@ class RangeStrip : public View {
 
 // ============================================================================================ the shape: a picture of it that opens the list
 
-class ShapeButton : public View {
+class ShapeButton : public View {  // built like the tiles beside it: the picture, and under it a button with its name
  public:
-  static constexpr float kW = 132;
+  static constexpr float kW = 96;
   explicit ShapeButton(AutoEditor* e) : fE(e) {
-    width(kW).height(AutoTile::kH);
+    width(kW).height(AutoTile::kPic + AutoTile::kFoot);
     shrink(0);
     cursor = Cursor::Point;
     tip = "Fill the range with a shape: a picture list of all of them, your own too";
@@ -149,39 +150,60 @@ class ShapeButton : public View {
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
   std::string describe() const override { return "Shape"; }
+  void setPic(float h) { fPic = h; height(h + AutoTile::kFoot); refresh(); }
   void refresh() { fDrawn = false; invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
-    const SkRect w = SkRect::MakeWH(bounds().width(), 46);
+    const SkRect w = SkRect::MakeWH(bounds().width(), fPic), b = SkRect::MakeLTRB(0, fPic + 8, bounds().width(), fPic + 34);
     const bool on = !fE->gen.empty(), hot = hovered() || fHeld;
     const float rad = ctlCorner(5);
-    c->drawRRect(SkRRect::MakeRectXY(w, rad, rad), fillP(wellBody(th.chrome)));
-    SkPaint e = lineP(hot ? th.lab : on ? th.accent : th.line);
-    e.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(w.makeInset(0.5f, 0.5f), rad, rad), e);
+    if (fPic > 0) c->drawRRect(SkRRect::MakeRectXY(w, rad, rad), fillP(wellBody(th.chrome)));
+    if (focused()) {
+      SkPaint e = lineP(th.accent);
+      e.setAntiAlias(true);
+      c->drawRRect(SkRRect::MakeRectXY((fPic > 0 ? w : b).makeInset(0.5f, 0.5f), rad, rad), e);
+    }
     if (!fDrawn) { fDrawn = true; fY = on ? drawn(fE->preview(), 0, 1, 160) : std::vector<float>(); }
-    const SkRect r = w.makeInset(7, 7);
-    SkPath p;
-    for (size_t i = 0; i < fY.size(); ++i) {
-      const float X = r.left() + (r.width() - 12) * (float)i / (float)(fY.size() - 1), Y = r.top() + (1 - fY[i]) * r.height();
-      if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
-    }
-    if (on) {
-      SkPaint q = lineP(th.accent, 1.7f);
+    const SkRect r = w.makeInset(6, 6);
+    auto line = [&](const SkPath& p, SkColor k, float width) {
+      SkPaint q = lineP(k, width);
       q.setAntiAlias(true);
+      q.setStrokeJoin(SkPaint::kRound_Join);
       c->drawPath(p, q);
-    } else {
-      const char* s = "Pick a shape";
-      textAt(c, x, s, r.left() + (r.width() - 12 - textW(x, s, 11.5f)) / 2, r.centerY() + 4, 11.5f, hot ? th.ink : th.lab);
+    };
+    SkPath p;
+    if (fPic <= 0) {
+    } else if (on) {
+      for (size_t i = 0; i < fY.size(); ++i) {
+        const float X = r.left() + r.width() * (float)i / (float)(fY.size() - 1), Y = r.top() + (1 - fY[i]) * r.height();
+        if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
+      }
+      line(p, th.accent, 1.6f);
+    } else {  // none yet: a wave, a step and a ramp, to say what is in the list
+      const float k = (r.width() - 16) / 3, t = r.top() + 4, h = r.height() - 8;
+      for (int i = 0; i <= 24; ++i) {
+        const float X = r.left() + k * (float)i / 24, Y = t + h / 2 - std::sin((float)i / 24 * 6.2831853f) * h / 2;
+        if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
+      }
+      const float a = r.left() + k + 8, d = a + k + 8;
+      p.moveTo(a, t + h); p.lineTo(a, t); p.lineTo(a + k / 2, t); p.lineTo(a + k / 2, t + h); p.lineTo(a + k, t + h);
+      p.moveTo(d, t + h); p.lineTo(d + k, t); p.lineTo(d + k, t + h);
+      line(p, hot ? th.lab : th.mut, 1.2f);
     }
-    SkPath v;
-    const float vx = w.right() - 11, vy = w.centerY();
-    v.moveTo(vx - 4, vy - 2); v.lineTo(vx, vy + 2); v.lineTo(vx + 4, vy - 2);
-    SkPaint q = lineP(hot ? th.ink : th.lab, 1.5f);
-    q.setAntiAlias(true);
-    c->drawPath(v, q);
+    const SkColor face = mix(th.btnTop, th.btnBot, 0.5f);
+    c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(fHeld ? mix(face, SK_ColorBLACK, 0.85f) : hot ? mix(face, th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.93f) : face));
+    SkPaint e = lineP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.09f));
+    e.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), e);
     const AutoShape* sh = autoShape(fE->gen);
-    textAt(c, x, sh ? sh->name : "No shape", 0, 61, 10.5f, on ? th.ink : th.lab);
+    const std::string n = sh ? sh->name : "Pick a shape";
+    float size = 10.5f;
+    while (size > 8 && textW(x, n, size) > b.width() - 26) size -= 0.5f;
+    textAt(c, x, n, b.left() + 7, b.centerY() + 3.5f, size, th.ink);
+    SkPath v;
+    const float vx = b.right() - 11, vy = b.centerY();
+    v.moveTo(vx - 3.5f, vy - 1.75f); v.lineTo(vx, vy + 1.75f); v.lineTo(vx + 3.5f, vy - 1.75f);
+    line(v, hot ? th.ink : th.lab, 1.4f);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) { fHeld = true; invalidate(); return true; }
@@ -192,6 +214,7 @@ class ShapeButton : public View {
 
  private:
   AutoEditor* fE;
+  float fPic = AutoTile::kPic;
   std::vector<float> fY;
   bool fDrawn = false, fHeld = false;
 };
@@ -199,9 +222,10 @@ class ShapeButton : public View {
 // ============================================================================================ the controls
 
 namespace {
+constexpr float kGroupH = 13, kGroupGap = 17;  // the name over a group of controls; between two groups (a line stands in it)
 class Rule : public View {  // between the shape and what changes the line
  public:
-  Rule() { width(1).height(AutoTile::kH - 8); shrink(0); YGNodeStyleSetMargin(node(), YGEdgeHorizontal, 8); }
+  Rule() { width(1).height(AutoTile::kPic + AutoTile::kFoot); shrink(0); YGNodeStyleSetMargin(node(), YGEdgeTop, kGroupH); }
   void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(x.th.line)); }
   bool hitSelf(SkPoint) const override { return false; }
 };
@@ -210,8 +234,55 @@ class Air : public View {  // the lane shows through
   bool hitSelf(SkPoint) const override { return false; }
 };
 constexpr float kRateW = 78;
-constexpr float kMovesW = 6 * (AutoTile::kW + kGapT) + 2 * AutoTile::kSmall + kGapT;
-constexpr float kShapesW = ShapeButton::kW + kGapT + (AutoTile::kW + kGapT) + kRateW + kGapT + 4 * (AutoTile::kW + kGapT);  // the widest a shape needs
+constexpr float kMovesW = 6 * AutoTile::kW + 3 * kGapT + 2 * kGroupGap;
+class Group : public View {  // controls that belong together, their name over them and a line before all but the first
+ public:
+  Group(const char* name, bool first) : fName(name), fFirst(first) {
+    row().gap(kGapT).shrink(0);
+    YGNodeStyleSetPadding(node(), YGEdgeTop, kGroupH);
+    if (!first) YGNodeStyleSetMargin(node(), YGEdgeLeft, kGroupGap);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    textAt(c, x, fName, 0, 9, 9.5f, x.th.mut);
+    if (!fFirst) c->drawRect(SkRect::MakeLTRB(-kGroupGap / 2 - 0.5f, kGroupH, -kGroupGap / 2 + 0.5f, bounds().height()), fillP(x.th.line));
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+
+ private:
+  std::string fName;
+  bool fFirst;
+};
+constexpr float kRowH = kGroupH + AutoTile::kFoot, kEndW = 72;  // one row of tiles with its names, without the pictures; Reset and Apply
+// the box: as wide as what stands in it. With a shape, its controls have a row of their own
+constexpr float kBoxOne = 2 * kPad + ShapeButton::kW + kGroupGap + kMovesW + kGroupGap + kEndW, kBoxTwo = 2 * kPad + kMovesW + kGroupGap + kEndW, kBoxBack = 850;
+class ToolBox : public View {  // it hangs under the lane, over the tracks there; what is beside it stays the arrangement
+ public:
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float rad = cardCorner(8);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), rad, rad), fillP(winBody(x.th.panel2)));
+  }
+  void paintOver(SkCanvas* c, const Ctx& x) override {
+    const float rad = cardCorner(8);
+    SkPaint l = lineP(winEdge(x.th.line));
+    l.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), l);
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
+};
+// Flip and Reverse: their sign before the word (Ilja, 26 Dec 2026)
+const Icon kFlipIcon{16, {{"M1.5 8h13", 1.3f}, {"M4 5.7 8 2.2l4 3.5zM4 10.3l4 3.5 4-3.5z", 1.3f}}};
+const Icon kReverseIcon{16, {{"M8 1.5v13", 1.3f}, {"M5.7 4 2.2 8l3.5 4zM10.3 4l3.5 4-3.5 4z", 1.3f}}};
+class SignButton : public Button {
+ public:
+  SignButton(std::string name, const Icon* icon, std::function<void()> f) : Button(std::move(name), std::move(f)), fIcon(icon) { YGNodeStyleSetPadding(node(), YGEdgeLeft, 27); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Button::paint(c, x);
+    drawIcon(c, *fIcon, SkRect::MakeXYWH(8, bounds().centerY() - 7, 14, 14), fOn ? (x.th.flat ? x.th.onAccent : SK_ColorWHITE) : x.th.btnInk);
+  }
+
+ private:
+  const Icon* fIcon;
+};
 }  // namespace
 
 AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string& clipId) : fS(s), fClip(clipId) {
@@ -229,7 +300,9 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fGap = add<Air>();
   fBend = add<BendBand>(this);
 
-  fRow = add<View>();
+  fBox = add<ToolBox>();
+  YGNodeStyleSetPositionType(fBox->node(), YGPositionTypeAbsolute);
+  fRow = fBox->add<View>();
   fRow->row().alignItems(1).gap(8).height(kRow).padding(0, kPad).shrink(0);
   fRow->fit(1);
   fRangeBtn = fRow->add<Button>("", [this] { const SkRect w = fRangeBtn->winRect(); rangeMenu({w.left(), w.bottom() + 2}); });
@@ -251,31 +324,31 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fLen->onChange = [this](double v) { setBars(v); };
   fRow->add<Button>("\xC3\xB7" "2", [this] { setBars(bars() / 2); })->tip = "Half as long";
   fRow->add<Button>("\xC3\x97" "2", [this] { setBars(bars() * 2); })->tip = "Twice as long";
+  // Flip and Reverse are buttons, so they stand with the buttons and stay lit while they are on (Ilja, 26 Dec 2026)
+  auto flips = [&](const char* name, const Icon* sign, const char* tp, bool AutoControls::*f) {
+    Button* b = fRow->add<SignButton>(name, sign, [this, f] { this->*f = !(this->*f); show(); run("", true); });
+    b->tip = tp;
+    return b;
+  };
+  fFlipBtn = flips("Flip", &kFlipIcon, "Upside down", &AutoControls::flip);
+  fRevBtn = flips("Reverse", &kReverseIcon, "Back to front", &AutoControls::reverse);
   fBackBtn = fRow->add<Button>("", [this] { goBack(); });
   fBackBtn->tip = "Back to the clip you left, with the changes you made there";
-  fRow->add<View>()->grow();
-  fInfo = fRow->add<Label>("", 1, Label::Mut);
-  fInfo->oneLine();
-  fResetBtn = fRow->add<Button>("Reset", [this] { reset(); });
-  fResetBtn->tip = "The lane as it was when the editor opened, every control back";
-  Button* done = fRow->add<Button>("Done", [this] { finish(true); });
-  done->tip = "Closes the editor and zooms back out. Everything you did stays, as one undo step";
-  done->setOn(true);
-
-  fTiles = add<View>();
+  fTiles = fBox->add<View>();
   fTiles->row().wrap().gap(8);
   YGNodeStyleSetPadding(fTiles->node(), YGEdgeHorizontal, kPad);
   fTiles->fit(1);
-  fShapeBox = fTiles->add<View>();
-  fShapeBox->row().gap(kGapT);
+  fShapeBox = fTiles->add<Group>("Shape", true);
   fShape = fShapeBox->add<ShapeButton>(this);
   fSep = fTiles->add<Rule>();
   fMoveBox = fTiles->add<View>();
-  fMoveBox->row().gap(kGapT);
+  fMoveBox->row();
+  View* group = nullptr;
+  auto groupOf = [&](const char* name) { group = fMoveBox->add<Group>(name, group == nullptr); };
 
   // what changes the line: each picture is the example line, sent through this one control
   auto move = [&](const char* name, const char* tp, AutoTile::Way way, double AutoControls::*f, const char* tag, std::function<std::string(double)> say) {
-    AutoTile* t = fMoveBox->add<AutoTile>(name, tp, std::move(way), &(this->*f));
+    AutoTile* t = group->add<AutoTile>(name, tp, std::move(way), &(this->*f));
     t->say = std::move(say);
     t->onChange = [this, tag] { run(tag, false); };
     t->onDone = [this] { settle(); };
@@ -289,16 +362,20 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
     fMoves.push_back(t);
     return t;
   };
+  groupOf("Time");
   move("Slide", "Slides the line along in time. What leaves the range comes back in on its other side", {-1, 1, 0, 2}, &AutoControls::slide, "slide", [this](double v) {
     const double bar = std::max(0.25, fS->song()->sigs.pos(r0).len);
     return std::fabs(v) >= bar - 1e-9 ? signedNum(v / bar) + " bar" : signedNum(v) + " beat";
-  });
+  })->look = AutoTile::Handle;
   move("Timing", "Everything in the range comes earlier or later. Its two ends stay", {-1, 1, 0, 1.4, {-0.5, -0.25, 0.25, 0.5}}, &AutoControls::shift, "shift",
        [](double v) { return num(std::fabs(v) * 100, 0) + (v < 0 ? "% early" : "% late"); });
+  groupOf("Value");
   move("Size", "Bigger or smaller moves, around their middle", {-1, 3, 0, 1.5, {-0.75, -0.5, -0.25, 0.25, 0.5, 1, 2}}, &AutoControls::scale, "scale",
        [](double v) { return "\xC3\x97" + num(1 + v); });
   move("Level", "All of it up or down", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::offset, "offset", pct);
-  move("Tilt", "Up at the end, or up at the start", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::ramp, "ramp", pct);
+  // its dial is the other way round: turned to the right, the line goes down to the right
+  move("Tilt", "To the right: down at the end. To the left: up at the end", {-1, 1, 0, 1.6, {-0.5, -0.25, -0.1, 0.1, 0.25, 0.5}}, &AutoControls::ramp, "ramp", pct)->turned = true;
+  groupOf("Clean up");
   AutoTile* few = move("Simplify", "Fewer dots for the same line", {0, 1, 0, 1, {0.25, 0.5, 0.75}}, &AutoControls::simplify, "simplify", [](double v) { return num(v * 100, 0) + " %"; });
   few->dots = true;
   few->picture = [this](std::vector<float>&, std::vector<float>& now) {  // a wobbly line and the dots that are left of it
@@ -309,18 +386,18 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
     for (int i = 0; i <= 28; ++i)
       if (std::any_of(p.begin(), p.end(), [i](const Pt& q) { return std::lround(q.b) == i; })) now.push_back((float)song::ptsAt(p, i, 0.5));
   };
-  auto flips = [&](const char* name, const char* tp, bool AutoControls::*f) {
-    AutoTile* t = fMoveBox->add<AutoTile>(name, tp, [this, f] { return this->*f; }, [this, f] { this->*f = !(this->*f); show(); run("", true); });
-    t->picture = [f](std::vector<float>& was, std::vector<float>& now) {
-      AutoControls c;
-      c.*f = true;
-      was = drawn(example(), 0, 16);
-      now = drawn(autoWork(c, example(), 0, 16), 0, 16);
-    };
-    fMoves.push_back(t);
-  };
-  flips("Flip", "Upside down", &AutoControls::flip);
-  flips("Reverse", "Back to front", &AutoControls::reverse);
+
+  // at the bottom right: back, or keep it
+  View* end = fEnd = fTiles->add<View>();
+  end->width(kEndW).height(kGroupH + AutoTile::kPic + 34).gap(6).justify(2).shrink(0);
+  YGNodeStyleSetMarginAuto(end->node(), YGEdgeLeft);
+  fInfo = end->add<Label>("", 1, Label::Mut);
+  fInfo->oneLine().center();
+  fResetBtn = end->add<Button>("Reset", [this] { reset(); });
+  fResetBtn->tip = "The lane as it was when the editor opened, every control back";
+  fApplyBtn = end->add<Button>("Apply", [this] { finish(true); });
+  fApplyBtn->tip = "Closes the editor and zooms back out. Everything you did stays, as one undo step";
+  fApplyBtn->setOn(true);
 
   // where to start: what is selected, else the clip, else the whole lane
   const LaneHand& h = s->timeline()->hand();
@@ -366,6 +443,8 @@ void AutoEditor::buildShape() {
   while (fShapeBox->children().size() > 1) fShapeBox->removeChild(fShapeBox->children().back().get());
   fOwn.clear();
   fUnit = nullptr;
+  fCountBox = nullptr;
+  fPicsOf = "-";
   fCycles = fRate = nullptr;
   fShapeBox->relayout();
   const AutoShape* sh = autoShape(gen);
@@ -401,7 +480,8 @@ void AutoEditor::buildShape() {
     const auto change = t->onChange;
     t->onChange = [this, change] { change(); showRange(); };
     View* col = fShapeBox->add<View>();
-    col->width(kRateW).gap(4).shrink(0);
+    fCountBox = col;
+    col->width(kRateW).height(AutoTile::kPic + 34).justify(3).shrink(0);  // on the same foot as the tiles
     auto field = [&](double mn, double mx, int dec, double step) {
       NumberField* f = col->add<NumberField>(cycles, mn, mx, "", dec);
       f->width(kRateW);
@@ -496,33 +576,66 @@ void AutoEditor::buildShape() {
 
 // ============================================================================================ where it stands
 
-bool AutoEditor::twoRows(float w) const { return w < kPad * 2 + kShapesW + 8 + 17 + 8 + kMovesW; }
-float AutoEditor::panel(float w) const { return BendBand::kH + kRow + (twoRows(w) ? 2 * AutoTile::kH + 8 : AutoTile::kH) + 8; }
+bool AutoEditor::twoRows(float w) const { return !gen.empty() || w - 16 < kBoxOne; }
+float AutoEditor::boxW(float w) const { return std::min(w - 16, (!fStash.empty() ? kBoxBack : twoRows(w) ? kBoxTwo : kBoxOne) + (flat() ? kEndW + 6 : 0)); }
+float AutoEditor::boxH(float w) const { return kRow + (twoRows(w) ? 2 * (kRowH + fPic) + 8 : kRowH + fPic) + 10; }
+
+void AutoEditor::fit(float width, float space, float least) {
+  const float rows = twoRows(width) ? 2 : 1;
+  fPic = 0;
+  fPic = std::floor(std::min((space - least - boxH(width)) / rows, AutoTile::kPic));
+  if (fPic < 18) fPic = 0;  // too low to read: then the controls only
+  this->space = space - boxH(width);
+  fitted = boxH(width);
+}
+void AutoEditor::setPics() {
+  for (const auto* v : {&fOwn, &fMoves}) for (AutoTile* t : *v) t->setPic(fPic);
+  fShape->setPic(fPic);
+  fSep->height(fPic + AutoTile::kFoot);
+  // too low for one over the other: Reset beside Apply, the number beside its unit
+  const bool flat = this->flat();
+  YGNodeStyleSetFlexDirection(fEnd->node(), flat ? YGFlexDirectionRow : YGFlexDirectionColumn);
+  YGNodeStyleSetAlignItems(fEnd->node(), flat ? YGAlignFlexEnd : YGAlignStretch);
+  fEnd->width(flat ? 2 * kEndW + 6 : kEndW).height(kGroupH + fPic + 34);
+  fResetBtn->width(kEndW);
+  fApplyBtn->width(kEndW);
+  fInfo->setHidden(flat);
+  if (!fCountBox) return;
+  YGNodeStyleSetFlexDirection(fCountBox->node(), flat ? YGFlexDirectionRow : YGFlexDirectionColumn);
+  YGNodeStyleSetAlignItems(fCountBox->node(), flat ? YGAlignFlexEnd : YGAlignStretch);
+  fCountBox->width(flat ? 2 * kRateW + 6 : kRateW).height(fPic + 34);
+}
 float AutoEditor::laneX(double beat) const { return float((beat - fS->view().x0) * fS->view().ppb); }
 double AutoEditor::laneBeat(float x) const { return fS->view().x0 + x / fS->view().ppb; }
 float AutoEditor::curveH() const { return fS->laneHeight(track(), lane()); }
 
 std::vector<std::pair<float, const char*>> AutoEditor::names() const {
-  const float y = kStrip + curveH(), t = y + BendBand::kH + kRow;
-  std::vector<std::pair<float, const char*>> n{{kStrip / 2, "Range"}, {y + BendBand::kH / 2, "Bend"}, {t + 23, "Shape"}};
-  if (twoRows(fS->timelineWidth())) n.push_back({t + AutoTile::kH + 8 + 20, "Change"});
-  return n;
+  return {{kStrip / 2, "Range"}, {kStrip + curveH() + BendBand::kH / 2, "Bend"}};
 }
 
 void AutoEditor::place() {
   const int t = track(), l = lane();
   if (t < 0 || l < 0) return;
   const float top = fS->laneTop(t, l) - kStrip, h = curveH(), W = fS->timelineWidth();
+  const float bw = boxW(W), bh = boxH(W), y = kStrip + h + BendBand::kH + kUnder - lift;
+  const SkRect b = SkRect::MakeXYWH(std::clamp(std::round(W * 0.08f), 8.f, std::max(8.f, W - 8 - bw)), y, bw, bh);  // it starts where the range does when the editor opens
   const bool two = twoRows(W);
-  if (top != fTop || h != fGapH || two != fTwo) {
+  if (top != fTop || h != fGapH || two != fTwo || b != fBoxAt || fBuilt != fPicsOf) {
+    fPicsOf = fBuilt;
+    setPics();
     fTop = top;
     fGapH = h;
     fTwo = two;
+    fBoxAt = b;
     YGNodeStyleSetPosition(node(), YGEdgeTop, top);
     fGap->height(h);
     fSep->setHidden(two);
-    if (two) fShapeBox->widthPct(100); else YGNodeStyleSetWidthAuto(fShapeBox->node());
-    height(kStrip + h + panel(W));
+    // a row of its own; where its tiles need more than the box has, all of the rows are drawn smaller (fit)
+    YGNodeStyleSetMinWidth(fShapeBox->node(), two ? bw - 2 * kPad : 0);
+    YGNodeStyleSetPosition(fBox->node(), YGEdgeLeft, b.left());
+    YGNodeStyleSetPosition(fBox->node(), YGEdgeTop, b.top());
+    fBox->width(bw).height(bh);
+    height(std::max(kStrip + h + BendBand::kH, b.bottom()));
     relayout();
   }
   invalidate();
@@ -544,13 +657,12 @@ int AutoEditor::edgeAt(SkPoint p) const {
   if (h.track < 0 || h.lane < 0 || fS->timeline()->hand().onDot({p.x(), p.y() - kStrip + fS->laneTop(h.track, h.lane) - fS->view().y0}, h)) return 0;
   return a <= b ? 1 : 2;
 }
-bool AutoEditor::hitSelf(SkPoint p) const { return p.y() < kStrip || p.y() >= kStrip + curveH() || edgeAt(p); }
+bool AutoEditor::hitSelf(SkPoint p) const { return p.y() < kStrip || edgeAt(p); }  // beside the box it is the arrangement
 Cursor AutoEditor::cursorAt(SkPoint p, uint32_t) const { return fHand.part || edgeAt(p) ? Cursor::SizeH : Cursor::None; }
 std::string AutoEditor::hintAt(SkPoint p) const { return edgeAt(p) ? "Range \xC2\xB7 Drag: longer or shorter \xC2\xB7 Alt: off the grid" : ""; }
 void AutoEditor::covers(std::vector<SkRRect>& out) const {  // the playhead goes on over the strip, the lane and the band under it
-  SkRect r = winRect();
-  r.fTop += (kStrip + curveH() + BendBand::kH) * winScale();
-  if (r.height() > 0) out.push_back(SkRRect::MakeRect(r));
+  const float rad = cardCorner(8) * winScale();
+  if (const SkRect r = fBox->winRect(); r.height() > 0) out.push_back(SkRRect::MakeRectXY(r, rad, rad));
 }
 bool AutoEditor::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
@@ -570,7 +682,6 @@ void AutoEditor::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const SkRect r = bounds();
   const float y0 = kStrip, y1 = kStrip + curveH(), a = laneX(r0), b = laneX(r1);
-  c->drawRect(SkRect::MakeLTRB(r.left(), y1, r.right(), r.bottom()), fillP(winBody(th.panel2)));
   const SkPaint veil = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.16f : 0.38f));
   if (a > r.left()) c->drawRect(SkRect::MakeLTRB(r.left(), y0, std::min(a, r.right()), y1), veil);
   if (b < r.right()) c->drawRect(SkRect::MakeLTRB(std::max(b, r.left()), y0, r.right(), y1), veil);
@@ -580,8 +691,9 @@ void AutoEditor::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(X - 2.5f, (y0 + y1) / 2 - 11, 5, 22), 1.5f, 1.5f), fillP(th.accent));
   }
 }
-void AutoEditor::paintOver(SkCanvas* c, const Ctx& x) {  // one line around all of it
-  const SkRect r = bounds();
+void AutoEditor::paintOver(SkCanvas* c, const Ctx& x) {  // a line over and under the lane with its strip and its band
+  if (lift > 0) return;  // the box lies over that line
+  const SkRect r = SkRect::MakeWH(bounds().width(), kStrip + curveH() + BendBand::kH);
   const SkPaint l = fillP(winEdge(x.th.line));
   c->drawRect(SkRect::MakeXYWH(r.left(), 0, r.width(), 1), l);
   c->drawRect(SkRect::MakeXYWH(r.left(), r.bottom() - 1, r.width(), 1), l);
@@ -859,7 +971,7 @@ void AutoEditor::openShapes() {
   auto v = std::make_unique<ShapesWindow>(fS, this);
   const float h = v->tall(), w = ShapesWindow::kW, W = window()->size().width(), H = window()->size().height();
   // under the button, else over it, else beside it
-  float x = r.left(), y = r.top() + 48;
+  float x = r.left(), y = r.bottom() + 2;
   if (y + h > H - 8) y = r.top() - 4 - h;
   if (y < 8) { x = r.right() + 8; y = std::max(8.f, H - 8 - h); }
   fLib = window()->openLayer(std::move(v), {std::clamp(x, 4.f, std::max(4.f, W - w - 4)), y}, false, true);
@@ -1156,16 +1268,19 @@ void AutoEditor::show() {
   }
   buildShape();
   fShape->refresh();
+  fFlipBtn->setOn(flip);
+  fRevBtn->setOn(reverse);
   for (const auto* v : {&fOwn, &fMoves}) for (AutoTile* t : *v) t->refresh();
   fBend->invalidate();
   fBackBtn->setHidden(fStash.empty());
   if (!fStash.empty()) {
     int a, b;
     std::string n = S->findClip(fStash.front().clip, a, b) ? S->tracks[a].clips[b].name : std::string();
-    if (n.size() > 24) n = utf8::cut(n, 23) + "\xE2\x80\xA6";
+    if (n.size() > 14) n = utf8::cut(n, 13) + "\xE2\x80\xA6";
     fBackBtn->setText("Back to " + (n.empty() ? std::string("the clip before") : n));
   }
   showRange();
+  if (fS->autoEd == this) { fS->autoPlace(); place(); }  // a shape came or went: the box has another height
 }
 
 bool AutoEditor::key(const KeyEvent& e) {
