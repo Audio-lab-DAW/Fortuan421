@@ -9,6 +9,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 mkdir -p "${1:?where to}"; OUT=$(realpath "$1"); DEB=${2:+$(realpath "$2")}; DRIVERS=${DRIVERS:+$(realpath "$DRIVERS")}
 . "$HERE/versions.env"
+STAMP="$(date -u +%Y-%m-%d) $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo -)"
 [ "$(id -u)" = 0 ] || { echo "needs root, to make the system's files belong to root"; exit 1; }
 W=$(mktemp -d "$OUT/work.XXXX"); trap 'rm -rf "$W"' EXIT
 R=$W/root
@@ -16,6 +17,7 @@ R=$W/root
 echo "== our own programs"
 P=$W/programs; mkdir -p "$P"
 gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -lX11 -lXext -lasound
+gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
 strip "$P"/*
 
@@ -31,6 +33,8 @@ set -euo pipefail
 R=$1
 cp -r --no-preserve=ownership "$HERE/system/." "$R/"
 install -m755 "$P"/* "$R/usr/lib/fortuan-system/"
+chmod 0440 "$R/etc/sudoers.d/fortuan-install"; chown 0:0 "$R/etc/sudoers.d/fortuan-install"
+echo "$STAMP" > "$R/etc/fortuan-system/version"
 rsvg-convert -w 512 -h 512 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/share/plymouth/themes/fortuan/logo.png"
 mkdir -p "$R/usr/lib/dracut/modules.d"; cp -r --no-preserve=ownership "$HERE/dracut/90fortuan" "$R/usr/lib/dracut/modules.d/"
 if [ -n "$DEB" ]; then cp "$DEB" "$R/tmp/fortuan.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/fortuan.deb; rm "$R/tmp/fortuan.deb"; fi
@@ -51,7 +55,7 @@ echo LANG=C.UTF-8 > "$R/etc/default/locale"
 chroot "$R" systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target \
   systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service \
   apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer man-db.timer motd-news.timer e2scrub_all.timer fstrim.timer \
-  getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
+  systemd-boot-random-seed.service systemd-pstore.service getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
 chroot "$R" systemctl enable -q fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
 chroot "$R" systemctl set-default -q multi-user.target
 chroot "$R" dracut --quiet --force --no-hostonly --no-hostonly-cmdline --kver "$KVER" --zstd --add "fortuan plymouth" ${early:+--force-drivers "$early"} \
@@ -59,7 +63,7 @@ chroot "$R" dracut --quiet --force --no-hostonly --no-hostonly-cmdline --kver "$
   /boot/initrd.fortuan
 F
 chmod +x "$W/finish"
-export HERE REPO P DEB DRIVERS KVER INITRD=No
+export HERE REPO P DEB DRIVERS KVER STAMP INITRD=No
 mmdebstrap --mode=root --variant=apt --aptopt='APT::Install-Recommends "false"' \
   --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
   --dpkgopt='path-exclude=/usr/share/locale/*' --include="$LIST" --customize-hook="$W/finish" "$SUITE" "$R" "$W/sources.list"
@@ -70,6 +74,9 @@ cp "$R/boot/vmlinuz-$KVER" "$E/fortuan/a/linux"; mv "$R/boot/initrd.fortuan" "$E
 cp "$R/usr/lib/systemd/boot/efi/systemd-bootx64.efi" "$E/EFI/BOOT/BOOTX64.EFI"
 mksquashfs "$R" "$D/system/a.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 12 -b 256K \
   -wildcards -e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/cache/apt/*' 'var/lib/apt/lists/*'
+# the stick's picture where a Mac asks what to start from (the Option key), and the Wi-Fi helper for macOS
+cp "$REPO/native/app/res/icon/icon.icns" "$E/.VolumeIcon.icns"
+sed -e "s|@URL@|$WIFI_URL|" -e "s|@SHA@|$WIFI_SHA|" "$HERE/stick/wifi.command" > "$E/Get the Wi-Fi file.command"
 touch "$D/data/grow"   # a stick of any size: the last part grows once, at the first start
 
 echo "== the start menu"
@@ -77,7 +84,7 @@ ID=$(cat /proc/sys/kernel/random/uuid)
 # hidden; the space bar held while starting shows it
 printf 'default fortuan-a.conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
 entry() {  # <file> <name> <more>
-  printf 'title %s\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
+  printf 'title %s\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 efi_pstore.pstore_disable=1 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
 }
 entry fortuan-a "Fortuan" "quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0"
 entry fortuan-repair "Repair (a terminal)" "systemd.mask=fortuan-session.service systemd.wants=fortuan-repair.service"
