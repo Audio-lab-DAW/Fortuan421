@@ -2114,7 +2114,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fUi.notify(s, 1);
 }
 
-void AppCore::command(Command c) {
+void AppCore::command(Command c, bool byKey) {
   if (!menuEnabled(c)) return;
   if (fUi.keyCapture)  // the shortcuts window waits for a key: the menu bar's key goes there, it runs nothing
     for (const MenuItem& it : menuItems(menusNow()))
@@ -2135,7 +2135,11 @@ void AppCore::command(Command c) {
     return fUi.key({true, false, k, kPrimary | mods});
   };
   if (c >= Command::FirstById) {
-    if (const char* id = menuCommand(c)) fFrame->cmds.run(id);
+    if (const char* id = menuCommand(c)) {
+      const frame::Registry& R = fFrame->cmds;
+      const frame::CommandDef* d = byKey ? R.find(id) : nullptr;
+      if (!d || !R.keyMeans || !R.keyMeans(*d)) fFrame->cmds.run(id);
+    }
     return;
   }
   switch (c) {

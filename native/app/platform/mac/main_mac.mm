@@ -995,7 +995,7 @@ static SEL editInSheet(fn::Command c) {
     _main->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
     return;
   }
-  if (_main && _main->core) _main->core->command((fn::Command)item.tag);
+  if (_main && _main->core) _main->core->command((fn::Command)item.tag, e.type == NSEventTypeKeyDown);  // a key can mean something else (Cmd+T with a marquee)
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
