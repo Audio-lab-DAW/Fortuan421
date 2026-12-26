@@ -60,7 +60,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the song… |  | `project.rename` |
 | Close the song tab | Cmd/Ctrl+W | `project.close` |
 | Next song tab |  | `project.nextTab` |
-| Bring back an unsaved song… |  | `project.openAutosave` |
+| Unsaved songs… |  | `project.openAutosave` |
 
 ## View
 

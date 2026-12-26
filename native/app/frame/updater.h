@@ -60,6 +60,7 @@ class Updater {
   void check(bool quiet = false);
   void download();     // Available -> Downloading -> Preparing -> Ready
   void installNow();   // Ready -> closes the app; the swap starts once it really closes (closing)
+  bool armed() const { return fArmed; }  // the app was asked to close for an update
   void disarm();  // the user did not want to close after all
   void closing();      // the app is closing for good
   // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest

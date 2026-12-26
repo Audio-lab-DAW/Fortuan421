@@ -628,6 +628,8 @@ const std::map<std::string, Entry>& table() {
       {"project.collectSamples", {"Collect samples", [](const P& p) { p.box(-9, -2, 18, 12, p.face, 2); p.bars(-6, 4, 4, 3.4f, 2, p.trk, 6, 1); p.arrow(-17, -10, -9, -4, p.acc, 2.6f); p.arrow(17, -10, 9, -4, p.acc, 2.6f); p.arrow(0, -12, 0, -5, p.acc, 2.6f); }}},
       {"project.missingSamples", {"Find missing…", [](const P& p) { p.magnifier(-3, -2, 7.5f, p.hi); p.text("?", -3, 1.8f, 10, p.org, true); }}},
       {"project.autosave", {"Autosave", [](const P& p) { p.sheet(-14, -10); p.turn(9, 1, 7, p.ok); }}},
+      {"project.askSave", {"Ask to save", [](const P& p) { p.sheet(-14, -10); p.text("?", 9, 6, 15, p.acc, true); }}},
+      {"project.openAutosave", {"Unsaved songs…", [](const P& p) { p.sheet(-14, -10, 14, 18, p.dim(p.lo, 0.7f)); p.turn(9, 1, 7, p.acc); }}},
       {"project.saveFile", {"The song file too", [](const P& p) { p.sheet(-14, -10, 15, 20, p.acc); p.clock(9, 1, 7, p.hi); p.text("10", 9, 14, 7, p.lo); }}},
       {"project.backupsInApp", {"Backups in the app", [](const P& p) { p.folder(-13, -8, 26, 18); p.box(-6, 0, 12, 6, p.acc, 3); }}},
       {"project.undoInFile", {"Undo in the file", [](const P& p) { p.sheet(-14, -10); p.arc(9, 2, 6, 180, 250, p.unit, 1.6f); p.poly({{0, -2}, {3, 2.6f}, {6.6f, -1}}, p.unit, 1.6f); }}},

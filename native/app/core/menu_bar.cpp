@@ -41,7 +41,7 @@ const BarLine kBar[] = {
     fixed("Start Screen…", Command::StartScreen, Key::N),
     fixed("Open…", Command::OpenFile, Key::O),
     item("Open a Backup…", "project.openBackup"),
-    fixed("Bring Back an Unsaved Song…", Command::BringBack),
+    fixed("Unsaved Songs…", Command::BringBack),
     item("Close Song", "project.close"),
     line(),
     fixed("Save", Command::Save, Key::S),
