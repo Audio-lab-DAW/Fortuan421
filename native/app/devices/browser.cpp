@@ -186,6 +186,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
 
 bool DeviceCard::pointer(const PointerEvent& e, SkPoint q) {
   if (const int phase = fGrab.step(e)) { if (onDrag) onDrag(this, phase, {e.x, e.y}); return true; }
+  if (std::exchange(fGrab.let, false) && onLet) onLet();
   if (e.kind != PointerEvent::Down) return false;
   const SkRect w = winRect();
   const float k = winScale();
@@ -388,6 +389,7 @@ BrowserDrawer::BrowserDrawer() {
       if (!fHeld && fRebuild) later();
     } else if (it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
   };
+  fList->onLet = [this] { letGo(); };
   fList->onDrag = away;
   fList->onStar = [this](int i) { const BrowseItem it = *fList->at(i); favItem(it, !it.fav); };
   fList->onDot = [this](int i, SkPoint at) { tagAt(*fList->at(i), at); };
@@ -401,6 +403,7 @@ BrowserDrawer::BrowserDrawer() {
     info();
     if (n.item) useItem(BrowseItem(n.it), clicks > 1);
   };
+  fColumns->onLet = [this] { letGo(); };
   fColumns->onDrag = [away](const ColNode& n, int phase, SkPoint win) { away(n.it, phase, win); };
   fColumns->onStar = [this](const ColNode& n) { favItem(n.it, !n.it.fav); };
   fColumns->onDot = [this](const ColNode& n, SkPoint at) { tagAt(n.it, at); };
@@ -986,7 +989,7 @@ void BrowserDrawer::setChanging(const std::string& was) {
   slimTabs();
   fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
-    c->was = !was.empty() && c->def().type == was;
+    c->was = wasThere(c->def());
     c->invalidate();
     if (c->was) select(c);
   }
@@ -1032,6 +1035,7 @@ void BrowserDrawer::step(int dx, int dy) {
   const float top = r.top() - fScroll->content()->winRect().top();
   if (r.top() < s.top() || r.bottom() > s.bottom()) fScroll->scrollTo(std::max(0.f, top - 8));
   if (changing() && onPick) onPick(best->def());
+  else tryIt(best->def(), "", false);
 }
 
 void BrowserDrawer::setQuery(const std::string& q) {
@@ -1141,6 +1145,7 @@ const BrowseItem* BrowserDrawer::current() const {
   return nullptr;
 }
 
+static constexpr const char* kTryIt = "Click tries it on the track, double-click keeps it";
 void BrowserDrawer::info() {
   if (!cardsMode()) {
     const BrowseItem* it = pageMode() ? nullptr : current();
@@ -1150,8 +1155,8 @@ void BrowserDrawer::info() {
                 (it->raw.empty() ? "" : "its own name: " + it->raw + kSay);
     if (changing()) t += "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.";
     else if (fAskOn) t += "Double-click to add a track with it. Esc closes this without adding one.";
+    else if (!it || it->def) t += kTryIt;
     else if (!fSlim) t += "Double-click to use it on the selected track. Right-click for favourite and colour tags.";
-    else if (!it) t = "Double-click to add it, or drag it onto a track";
     if (fSlim && it && t.size() > 4 && t.compare(t.size() - 4, 4, kSay) == 0) t.resize(t.size() - 4);
     fInfo->setText(t);
     return;
@@ -1164,8 +1169,7 @@ void BrowserDrawer::info() {
   }
   fInfo->setText(fSel ? fSel->name + " \xC2\xB7 " + fSel->group + (fSel->desc.empty() ? "" : " \xC2\xB7 " + fSel->desc)
                  : fAskOn ? "Double-click an instrument to add its track. Esc closes this without adding one."
-                 : fSlim  ? "Double-click to add it, or drag it onto a track"
-                          : "Double-click to add to the selected track");
+                          : kTryIt);
 }
 
 std::vector<DeviceCard*> BrowserDrawer::visibleCards() const {
@@ -1289,16 +1293,18 @@ void BrowserDrawer::rebuild() {
       card->onClick = [this](DeviceCard* c, int clicks) {
         select(c);
         const DeviceDef& d = c->def();
-        if (clicks >= 2) { used(d); if (onAdd) onAdd(d); }
+        if (clicks >= 2) { fTry = nullptr; used(d); if (onAdd) onAdd(d); }
         else if (changing() && onPick) { focus(); onPick(d); }
+        else if (!fAskOn) { focus(); tryIt(d, "", true); }
       };
+      card->onLet = [this] { letGo(); };
       card->onDrag = [this](DeviceCard* c, int phase, SkPoint win) { drag(c->def(), "", phase, win); };
       card->fav = favourite(card->def());
       card->tags = fTags.of(markOf(card->def()));
       card->onStar = [this](DeviceCard* c) { setFavourite(c->def(), !favourite(c->def())); };
       card->onDot = [this](DeviceCard* c, SkPoint at) { tagAt(itemOf(c->def()), at); };
       card->onMenu = [this](DeviceCard* c, SkPoint at) { select(c); itemMenu(itemOf(c->def()), at); };
-      card->was = !fWas.empty() && card->def().type == fWas;
+      card->was = wasThere(card->def());
       fCardsV.push_back(card);
     }
   };
@@ -1367,6 +1373,7 @@ void BrowserDrawer::rebuild() {
 
 void BrowserDrawer::drag(const DeviceDef& d, const std::string& preset, int phase, SkPoint win) {
   if (fAskOn || changing() || !onDrag) return;
+  fTry = nullptr;
   if (phase == 1 && !fHeld && onHush) onHush();
   fHeld = phase == 1;
   onDrag(d, preset, phase, win);
@@ -1402,7 +1409,7 @@ bool BrowserDrawer::key(const KeyEvent& e) {
     for (int v = 0; v < 5; ++v) if ((int)e.key == (int)Key::Num1 + v) { setView(kBrowseViews[v]); return true; }
   }
   if (e.key == Key::Enter && (cardsMode() ? fSel != nullptr : current() != nullptr)) { addSelected(); return true; }
-  if (e.key == Key::Escape) { if (onClose) onClose(); return true; }
+  if (e.key == Key::Escape) { if (onEscape) onEscape(); else if (onClose) onClose(); return true; }
   if (e.key == Key::Left) { step(-1, 0); return true; }
   if (e.key == Key::Right) { step(1, 0); return true; }
   if (e.key == Key::Up) { step(0, -1); return true; }
@@ -1945,6 +1952,7 @@ void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   }
   const DeviceDef& d = *it.def;
   if (sure) {
+    fTry = nullptr;
     if (onHush) onHush();
     used(d);
     if (it.kind == BrowseItem::Preset) { if (onAddPreset) onAddPreset(d, it.preset); }
@@ -1952,7 +1960,25 @@ void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   } else if (changing()) {
     if (it.kind == BrowseItem::Preset) { if (onPickPreset) onPickPreset(d, it.preset); }
     else if (onPick) onPick(d);
-  } else if (fListen) hearItem(it);
+  } else {
+    if (fListen) hearItem(it);
+    if (!fAskOn) tryIt(d, it.kind == BrowseItem::Preset ? it.preset : "", fList->pressed() || fColumns->pressed());
+  }
+}
+
+void BrowserDrawer::tryIt(const DeviceDef& d, const std::string& preset, bool pressed) {
+  if (!onTry) return;
+  fTry = [this, &d, preset] { onTry(d, preset); };
+  if (!pressed) letGo();
+}
+
+bool BrowserDrawer::wasThere(const DeviceDef& d) const { return changing() ? d.type == fWas : !fBefore.empty() && fBefore == (d.inst ? "inst:" : "fx:") + d.type; }
+
+void BrowserDrawer::setBefore(const std::string& mark) {
+  if (mark == fBefore) return;
+  fBefore = mark;
+  for (auto* c : fCardsV)
+    if (const bool w = wasThere(c->def()); w != c->was) { c->was = w; c->invalidate(); }
 }
 
 void BrowserDrawer::hearItem(const BrowseItem& it) {
@@ -2016,7 +2042,12 @@ void BrowserDrawer::tagAt(const BrowseItem& it, SkPoint at) {
 void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
-  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it] { useItem(it, true); }});
+  const bool also = !fAskOn && !changing() && it.def && it.kind != BrowseItem::Sound && it.kind != BrowseItem::Saved;
+  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it, also] {
+    if (!also || !onAlso) { useItem(it, true); return; }
+    used(*it.def);  // one more beside what was tried, the Browser stays
+    onAlso(*it.def, it.kind == BrowseItem::Preset ? it.preset : "");
+  }});
   if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.kind != BrowseItem::Saved && it.def->inst && onHear && (!it.def->plug() || !it.preset.empty()))
     items.push_back({"Listen", [this, it] { if (it.kind == BrowseItem::Sound) sounds.hear(it.path); else onHear(*it.def, it.preset); }});
   items.push_back({"-"});
