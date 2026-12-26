@@ -619,7 +619,8 @@ void SoundPage::event(const std::string& l) {
     });
   } else if (ev == "default-output") {
     findDevices(false, [this] {
-      if (!fFrame.prefs.text("audio.output").empty() || outputNow() == fOn) return;
+      // Linux without a sound server: "default" keeps its name when it goes to another card, and has to be opened again
+      if (!fFrame.prefs.text("audio.output").empty() || (outputNow() == fOn && fOn != "default")) return;
       fOpen(false);  // "System default" follows the computer
       if (!fQuiet) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);
       checkOutput();
