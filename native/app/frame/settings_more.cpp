@@ -197,6 +197,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("arrange.zoomAround", "Zoom around", "mouse", {"mouse|Mouse", "playhead|Playhead"}, "What stays in place while you zoom", "anchor pointer"),
     T("arrange.zoomInvert", "Invert direction", false, "Scrolling up zooms out", "wheel"),
     T("arrange.pinch", "Trackpad pinch zooms", true, "Switch it off if you zoom by accident"),
+    T("arrange.pinchFlip", "Reverse the pinch", false, "Off: spread two fingers to zoom in, as on a touch screen. On: the other way round, everywhere in the app", "trackpad touchpad multi-touch gesture invert direction backwards fingers zoom"),
   });
   // ---- Export (the page's exOpt / ftExp defaults)
   if (R* r = row(t, "export.rate"))

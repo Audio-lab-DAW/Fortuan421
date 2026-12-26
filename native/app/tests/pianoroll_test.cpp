@@ -2460,7 +2460,7 @@ int main(int argc, char** argv) {
       const float at = rowAt();
       app.scroll(e); settle(0.4);
       check(C->rowH > 13 && same() && std::fabs(rowAt() - at) < 0.05f, "over the keys the wheel with the zoom key makes only the rows taller, the key under the mouse stays (" + std::to_string(C->rowH) + ")");
-      e.mods = 0; e.pinch = true; e.dy = 20; app.scroll(e); settle(0.4);
+      e.mods = 0; e.pinch = true; e.dy = -20; app.scroll(e); settle(0.4);
       check(C->rowH < 13 && same() && std::fabs(rowAt() - at) < 0.05f, "a pinch too, and back (" + std::to_string(C->rowH) + ")");
       const float r1 = C->rowH;
       int prev = R->stats.previews;

@@ -575,7 +575,7 @@ bool GridView::scroll(const ScrollEvent& e, SkPoint p) {
   if (fLook.z <= 0) return false;
   const float unit = e.precise ? 1 : 40;
   if (e.pinch || (e.mods & kPrimary)) {
-    zoom(std::exp(std::clamp(e.dy * unit * .005f, -.5f, .5f)), p);
+    zoom(e.pinch ? (float)e.pinchZoom() : std::exp(std::clamp(e.dy * unit * .005f, -.5f, .5f)), p);
     return true;
   }
   float dx = e.dx * unit, dy = e.dy * unit;

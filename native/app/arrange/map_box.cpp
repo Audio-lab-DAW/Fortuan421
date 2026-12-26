@@ -389,7 +389,7 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   const auto z = fS->zoomBy(e);
   const float d = e.dy == 0 && z != ArrangeScreen::ZoomBy::None ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
   if (z == ArrangeScreen::ZoomBy::Height) {
-    fS->tallerAt(e.pinch ? std::exp(-d * 0.01 * w.speed) : fS->wheelZoom(d), contentY(p.y()));
+    fS->tallerAt(e.pinch ? e.pinchZoom(w.speed) : fS->wheelZoom(d), contentY(p.y()));
     return true;
   }
   if (e.dx != 0 && z == ArrangeScreen::ZoomBy::None && std::fabs(e.dx) > std::fabs(e.dy)) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
@@ -398,7 +398,7 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   // the wheel alone zooms around the pointer; the amount runs out over a few frames, so it glides
   fZoomBeat = beatAt(p.x());
   fZoomRow = fS->rowAt(contentY(p.y()));
-  fZoomLeft += e.pinch ? -d * 0.01 * w.speed : std::log(fS->wheelZoom(d));
+  fZoomLeft += e.pinch ? d * 0.01 * w.speed : std::log(fS->wheelZoom(d));
   fZoomT = now();
   if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), fZoomTall); fZoomLeft = 0; }
   else animate();

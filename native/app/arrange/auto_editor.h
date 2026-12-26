@@ -105,6 +105,7 @@ class AutoEditor : public View, public AutoControls {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
 
  private:

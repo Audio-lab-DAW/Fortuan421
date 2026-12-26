@@ -431,6 +431,7 @@ void AppCore::wireSettings() {
     w.speed = p.number("arrange.zoomSpeed") / 100;
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
+    w.pinchFlip = p.flag("arrange.pinchFlip");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;

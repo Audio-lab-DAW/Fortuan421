@@ -589,7 +589,7 @@ bool SongOverview::scroll(const ScrollEvent& e, SkPoint p) {
     float x = q.x();
     if (fS->wheel.atPlayhead)
       if (const float ph = xOf(fS->beatNow()); ph >= plotL() && ph <= plotR()) x = ph + me.left() - tl.left();
-    fS->timeline()->wheelZoomBy(e.pinch ? std::exp(-e.dy * 0.01 * fS->wheel.speed) : fS->wheelZoom(e.dy != 0 ? e.dy : e.dx), x, q.y());
+    fS->timeline()->wheelZoomBy(e.pinch ? e.pinchZoom(fS->wheel.speed) : fS->wheelZoom(e.dy != 0 ? e.dy : e.dx), x, q.y());
     return true;
   }
   const bool turn = side && e.dx == 0;

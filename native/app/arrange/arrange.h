@@ -843,7 +843,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void tallerAt(double factor, float yContent);  // tracks and lanes alone, the time stays; that place stays where it is
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
   struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool otherControl = false;  // other = the Mac's Control key alone, which then no longer stands for Cmd
-    bool invert = false, pinch = true, atPlayhead = false, picture = true; };
+    bool invert = false, pinch = true, pinchFlip = false, atPlayhead = false, picture = true; };
   WheelKeys wheel;
   // what the held keys make of a wheel turn or a pinch: the chosen style, the other style, the height alone, or no zoom
   enum class ZoomBy : uint8_t { None, Style, Other, Height };
@@ -1892,6 +1892,7 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
   void groupBars(SkCanvas* c, const Theme& th, int track, float y, float h, double b0, double b1);        // a group's row: the clips of its tracks as thin bars
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
@@ -2393,6 +2394,7 @@ class ArrRuler : public View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
   void hoverChanged() override { View::hoverChanged(); if (!hovered()) phLeave(); }  // the pointer went on to another view
@@ -2434,6 +2436,7 @@ class ArrOverview : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the view box and the mouse: map_box.cpp
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void hoverChanged() override;

@@ -23,6 +23,7 @@ class ArrSectionRow : public View {
   explicit ArrSectionRow(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 1; outset = 0; height(kSecH); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   std::string hintAt(SkPoint p) const override;  // ease/hints.cpp
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;

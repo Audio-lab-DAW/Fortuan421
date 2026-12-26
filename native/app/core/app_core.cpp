@@ -2077,7 +2077,8 @@ void AppCore::pinch(const PinchEvent& e) {
   ScrollEvent s;
   s.x = e.x;
   s.y = e.y;
-  s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
+  // like a touch screen: fingers apart = closer. The one place that says so; Settings > Arrange > Reverse the pinch turns it round
+  s.dy = std::log(std::max(0.01f, e.scale)) / 0.01f * (fArr && fArr->wheel.pinchFlip ? -1 : 1);
   s.mods = kCtrl | (e.mods & (kShift | kAlt)) | (e.mods & kCtrl ? kCmd : 0);  // kCmd here = Control is held (ArrangeScreen::zoomBy)
   s.pinch = true;
   s.precise = true;

@@ -2431,7 +2431,7 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   float dx = e.dx, dy = e.dy;
   if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
   if (const auto z = fS->zoomBy(e); z != ArrangeScreen::ZoomBy::None) {
-    const double f = e.pinch ? std::exp(-dy * 0.01 * w.speed) : fS->wheelZoom(dy);
+    const double f = e.pinch ? e.pinchZoom(w.speed) : fS->wheelZoom(dy);
     if (z == ArrangeScreen::ZoomBy::Height) wheelHeightBy(f, p.y());  // the track under the pointer stays there
     else wheelZoomBy(f, fS->zoomX(p.x()), p.y(), fS->zoomTall(z));
     return true;
@@ -2889,7 +2889,7 @@ bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
   if (d == 0 && z != ArrangeScreen::ZoomBy::None && (e.mods & kShift)) d = e.dx;  // the Mac turns the wheel sideways with Shift
   if (d == 0) { fS->fTimeline->wheelPan(e.dx, 0, e.precise); return true; }
   if (e.pinch && !fS->wheel.pinch) return true;
-  const double f = e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d);
+  const double f = e.pinch ? e.pinchZoom(fS->wheel.speed) : fS->wheelZoom(d);
   if (z == ArrangeScreen::ZoomBy::Height) fS->fTimeline->wheelHeightBy(f, 0);
   else fS->fTimeline->wheelZoomBy(f, fS->zoomX(p.x()), 0, fS->zoomTall(z));  // the topmost track stays
   return true;

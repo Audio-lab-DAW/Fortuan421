@@ -473,6 +473,7 @@ class PitchPic : public Pic {
   }
   // the wheel: up and down in pitch; Shift or sideways in time; Ctrl / Cmd zooms the time at the pointer. A dock picture that
   // shows the whole clip leaves a sideways swipe to the row
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override {
     ClipDock::PitchView& V = D.pitchView;
     const Geo g = geo(rest::peNotes(D.val()));

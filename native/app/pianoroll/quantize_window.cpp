@@ -93,9 +93,10 @@ class QuantView : public View {
     }
     return false;
   }
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override {
     if (std::fabs(e.dx) > std::fabs(e.dy)) { show(x0 - e.dx / (bounds().width() - 16) * span, span); return true; }
-    const double at = beatAt(p.x()), s = span * std::exp(-e.dy * 0.004), f = (at - x0) / span;
+    const double at = beatAt(p.x()), s = span * (e.pinch ? 1 / e.pinchZoom() : std::exp(-e.dy * 0.004)), f = (at - x0) / span;
     show(at - f * std::clamp(s, 0.5, std::max(1.0, fR->clipLen)), s);
     return true;
   }
