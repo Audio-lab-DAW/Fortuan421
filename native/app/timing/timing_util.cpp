@@ -124,7 +124,7 @@ Pick::Pick(const std::string& name, std::function<Items()> items, std::string no
     for (auto& [k, l] : fItems()) { ui::MenuItem i; i.label = l; i.check = true; i.checked = k == fNow; i.run = [this, k = k] { set(k); fF(k); }; m.push_back(i); }
     const SkRect r = fB->winRect();
     ui::openMenu(*window(), m, {r.left(), r.bottom() + 4});
-  });
+  })->drop();
   set(fNow);
 }
 void Pick::set(const std::string& k) {

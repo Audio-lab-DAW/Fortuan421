@@ -232,7 +232,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fRow = add<View>();
   fRow->row().alignItems(1).gap(8).height(kRow).padding(0, kPad).shrink(0);
   fRow->fit(1);
-  fRangeBtn = fRow->add<Button>("", [this] { const SkRect w = fRangeBtn->winRect(); rangeMenu({w.left(), w.bottom() + 2}); });
+  fRangeBtn = fRow->add<Button>("", [this] { const SkRect w = fRangeBtn->winRect(); rangeMenu({w.left(), w.bottom() + 2}); })->drop();
   fRangeBtn->tip = "What is worked on: from the playhead, the clip, the loop, the whole lane, or where you put it on the lane";
   fRow->add<Label>("Start", 2, Label::Lab)->oneLine();
   fStart = fRow->add<NumberField>(1, 1, 9999, "bar", 2);

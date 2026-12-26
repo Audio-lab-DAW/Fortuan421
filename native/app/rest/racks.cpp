@@ -348,7 +348,7 @@ void fillRack(AppCore& app, Sheet* sh) {
       });
       b->toggles().setOn(on);
     }
-    r->add<ui::Button>("+ Device", [ap, ci] { addDeviceMenu(*ap, ci); });
+    r->add<ui::Button>("+ Device", [ap, ci] { addDeviceMenu(*ap, ci); })->drop();
     r->add<ui::Button>("Remove", [ap, ci] {
       editRack(*ap, "Remove a rack chain", [&](Value& p) {
         std::vector<Value> L = listOf(p.get("ch"));
@@ -376,7 +376,7 @@ void fillRack(AppCore& app, Sheet* sh) {
         });
         refill(*ap);
       });
-      dr->add<ui::Button>("Map to macro…", [ap, did, type] { mapMenu(*ap, did, type); });
+      dr->add<ui::Button>("Map to macro…", [ap, did, type] { mapMenu(*ap, did, type); })->drop();
       dr->add<ui::Button>("Move out", [ap, ci, di] {
         song::Song* S = songOf(*ap);
         const int t = ap->arrangement()->selTrack;

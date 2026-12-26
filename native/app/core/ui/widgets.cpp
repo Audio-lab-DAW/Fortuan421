@@ -212,9 +212,46 @@ Button::Button(std::string text, std::function<void()> click) : onClick(std::mov
   cursor = Cursor::Point;
   row().alignItems(1).justify(1).padding(3, 9);
   YGNodeStyleSetMinHeight(node(), 26);  // the page's min-height:26px
-  fLabel = add<Label>(std::move(text), 2, Label::Custom, 500);
+  fLabel = add<Label>(std::string(), 2, Label::Custom, 500);
   fLabel->oneLine().center();
   fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? (t.flat ? t.onAccent : 0xffffffff) : t.btnInk; };
+  setText(text);
+}
+
+// the words without a list arrow typed at their end; `had` says there was one
+static std::string withoutArrow(const std::string& t, bool& had) {
+  static const std::string kSign = "\xE2\x96\xBE";
+  had = t.size() >= kSign.size() && t.compare(t.size() - kSign.size(), kSign.size(), kSign) == 0;
+  if (!had) return t;
+  size_t n = t.size() - kSign.size();
+  while (n > 0 && t[n - 1] == ' ') --n;
+  return t.substr(0, n);
+}
+
+void Button::setText(const std::string& t) {
+  bool had = false;
+  const std::string words = withoutArrow(t, had);
+  fSaid = had ? t : std::string();
+  fLabel->setText(words);
+  if (had) drop();
+  if (fArrow) YGNodeStyleSetMargin(fArrow->node(), YGEdgeLeft, words.empty() ? 0.f : 5.f);
+}
+
+Button* Button::drop() {
+  if (fArrow) return this;
+  fArrow = add<View>();
+  fArrow->width(8).height(8).shrink(0);
+  YGNodeStyleSetMargin(fArrow->node(), YGEdgeLeft, fLabel->text().empty() ? 0.f : 5.f);
+  return this;
+}
+
+void drawListArrow(SkCanvas* c, SkPoint p, SkColor ink) {
+  SkPathBuilder b;
+  b.moveTo(p.x() - 3, p.y() - 1.5f).lineTo(p.x(), p.y() + 1.5f).lineTo(p.x() + 3, p.y() - 1.5f);
+  SkPaint q = stroke(ink, 1.4f);
+  q.setStrokeCap(SkPaint::kRound_Cap);
+  q.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(b.detach(), q);
 }
 
 SkColor quietFace(const Theme& t, bool hot) { return withAlpha(t.ink, hot ? 0.11f : 0.055f); }
@@ -245,6 +282,11 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void Button::paintOver(SkCanvas* c, const Ctx& x) {
+  if (fArrow) {
+    const SkRect a = fArrow->frame();
+    const SkColor ink = fLabel->colorFn(x.th);
+    drawListArrow(c, {a.centerX(), a.centerY() + 0.5f}, fOn || !enabled() ? ink : withAlpha(ink, 0.72f));
+  }
   if (!onRightClick || !menuMark) return;
   const SkRect r = bounds();
   SkPathBuilder b;

@@ -105,7 +105,9 @@ void controls(const std::string& out) {
         ++texts;
         const SkRect a = l->winRect(), p = l->parent()->winRect();
         const bool inside = a.left() >= p.left() - edge && a.right() <= p.right() + edge && a.top() >= p.top() - edge && a.bottom() <= p.bottom() + edge;
-        const bool mid = !l->parent()->canFocus() || std::fabs(a.centerX() - p.centerX()) <= px;
+        SkRect group = a;  // a button with a list arrow: its words and the arrow stand in the middle together
+        for (auto& k : l->parent()->children()) if (!k->hidden() && k->winRect().width() > 0) group.join(k->winRect());
+        const bool mid = !l->parent()->canFocus() || std::fabs(group.centerX() - p.centerX()) <= px;
         if (l->lineCount() == 1 && !l->cut() && inside && mid) return;
         if (++bad <= 20) std::printf("     %d %% on %gx: \"%s\" %s\n", pct, scale, l->text().c_str(), l->lineCount() != 1 ? "breaks" : l->cut() ? "is cut" : !inside ? "leaves its control" : "is off centre");
       };

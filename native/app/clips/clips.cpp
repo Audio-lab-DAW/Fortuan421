@@ -649,15 +649,15 @@ ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) 
     }
     SkRect r = quant->winRect();
     openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   quant->tip = "This clip's own launch quantise";
-  then = add<Button>("Then: Keep looping", [this] { actionMenu(false); });
+  then = add<Button>("Then: Keep looping", [this] { actionMenu(false); })->drop();
   then->tip = "What happens after the clip has played";
   chance = add<NumberField>(100, 0, 100, "%", 0);
   chance->step = 5;
   chance->tip = "Chance of the first action; otherwise the second one happens";
   chance->onChange = [this](double v) { setFollow(nullptr, nullptr, v, -1); };
-  orThen = add<Button>("Else: Keep looping", [this] { actionMenu(true); });
+  orThen = add<Button>("Else: Keep looping", [this] { actionMenu(true); })->drop();
   orThen->tip = "The second action, by chance";
   loops = add<NumberField>(1, 1, 64, "loops", 0);
   loops->step = 1;
@@ -725,7 +725,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     }
     SkRect r = fQ->winRect();
     openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   fQ->tip = "When a launched clip starts";
   bar->add<Button>("+ Scene", [this] { if (fH->hSong() && !fH->hSong()->addScene("").empty()) fH->hEdited(false); })->tip = "Add a scene row";
   bar->add<Button>("Scenes from sections", [this] {
@@ -763,7 +763,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     }
     SkRect r = fLen->winRect();
     openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
-  });
+  })->drop();
   fLen->tip = "How long a clip you record into an empty slot gets. Arm the track (its round record button), then click a red dot";
   fDub = bar->add<Button>("Overdub", [this] {
     SlotRec& r = fH->hSlotRec();
@@ -823,7 +823,7 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   fNext->width(96);  // the buttons beside it stay where they are
   bar->add<View>()->width(14);
   bar->add<Button>("◀", [this] { movePage(-1); })->tip = "Previous page";
-  fPage = bar->add<Button>("A", [this] { pageMenu(); });
+  fPage = bar->add<Button>("A", [this] { pageMenu(); })->drop();
   fPage->onRightClick = [this] { pageMenu(); };
   fPage->tip = "The Live page: choose, add, rename or remove pages";
   bar->add<Button>("▶", [this] { movePage(1); })->tip = "Next page; after the last one a new page";
