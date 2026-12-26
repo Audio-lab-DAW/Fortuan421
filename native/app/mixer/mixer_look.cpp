@@ -443,7 +443,18 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
     box(c, cx - 0.4f, cy - 4, 0.8f, 8, k.lo, 0);
     box(c, cx + ww * 0.14f - 1.3f, cy - 4, 2.6f, 8, k.hi, 1);
   } else if (n == "pan.half") dial(c, k, cx, r.bottom() - 5, 13, 180, 180);
-  else if (n == "pan.full") dial(c, k, cx, cy + 1, 10, 135, 270);
+  else if (n == "pan.under" || n == "pan.bar" || n == "pan.arc") {
+    if (n == "pan.arc") {
+      const SkRect a = SkRect::MakeXYWH(cx - 13, r.bottom() - 18, 26, 26);
+      c->drawArc(a, 200, 140, false, pen(k.lo, 1.5f));
+      c->drawArc(a, 262, 45, false, pen(k.unit, 3));
+    } else {
+      const float ww = std::min(w, 60.f);
+      box(c, cx - ww / 2, cy - 5, ww, n == "pan.bar" ? 10 : 7, t.display, 2);
+      if (n == "pan.bar") box(c, cx - ww * 0.12f, cy - 4, ww * 0.5f, 8, withAlpha(k.unit, 0.6f), 1);
+      box(c, cx + ww * 0.14f - 1.3f, n == "pan.bar" ? cy - 6 : cy + 1, 2.6f, n == "pan.bar" ? 12 : 7, k.hi, 1);
+    }
+  } else if (n == "pan.full") dial(c, k, cx, cy + 1, 10, 135, 270);
   else if (n == "pan.auto") {
     box(c, cx - 23, cy - 4, 24, 8, t.display, 2);
     box(c, cx - 9, cy - 3, 2.4f, 6, k.hi, 1);
@@ -993,10 +1004,12 @@ void addScopeTiles(View* to, const MixBind& b, float w) {
     addChoice(r, b, "mixer.stereoPicture", PicView::scopeId(k), "scope." + std::to_string(k), PicView::scopeName(k), PicView::scopeTip(k), w);
 }
 
-void addFaderTiles(View* to, const MixBind& b, float w, bool named) {
+// first: only the flat ones a channel starts with; the others are in Settings > Mixer and under a right-click on a fader
+void addFaderTiles(View* to, const MixBind& b, float w, bool named, bool first) {
   View* r = tileRow(to);
   r->gap(4);
-  for (int i = 1; i <= kFaderLooks; ++i) {
+  for (int k = 0; k < (first ? (int)std::size(kFirstLooks) : kFaderLooks); ++k) {
+    const int i = faderAt(k);
     LookTile* q = addChoice(r, b, "mixer.fader", std::to_string(i), "fader." + std::to_string(i), faderLook(i).name, faderLook(i).name, w);
     q->named = named;
     q->height(named ? 58 : 46);

@@ -20,7 +20,7 @@
 namespace fn::frame {
 using namespace ui;
 
-static const char* const kDownloadPage = "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest";
+static const char* const kDownloadPage = "https://github.com/Fortuan-Audio/Fortuan/releases/latest";
 
 int compareVersions(const std::string& a, const std::string& b) {
   auto parts = [](const std::string& s) {
@@ -176,7 +176,7 @@ void Updater::tryFeed(size_t i) {
     Json j = ok ? Json::parse(body, &parsed) : Json();
     if (!ok || !parsed) { tryFeed(i + 1); return; }  // the next of the repo's names
     fMan = Manifest::parse(j, fPlat);
-    if (!fMan.valid || fMan.url.rfind(fOrigin, 0) != 0) { fError = "The new version is still being published"; set(UpToDate); return; }
+    if (!fMan.valid || !fromOrigin(fMan.url)) { fError = "The new version is still being published"; set(UpToDate); return; }
     fTop = fMan;
     lastCheck = (double)std::time(nullptr);
     if (onChecked) onChecked();
@@ -216,7 +216,7 @@ void Updater::findOlder() {
     if (fOlderState == Listed)
       for (auto& e : v->a) {
         Manifest m = Manifest::parse(e, fPlat);
-        if (m.valid && m.url.rfind(fOrigin, 0) == 0 && compareVersions(m.version, fCur) < 0) fOlder.push_back(std::move(m));
+        if (m.valid && fromOrigin(m.url) && compareVersions(m.version, fCur) < 0) fOlder.push_back(std::move(m));
       }
     std::stable_sort(fOlder.begin(), fOlder.end(), [](const Manifest& a, const Manifest& b) { return compareVersions(a.version, b.version) > 0; });
     if (onChange) onChange();

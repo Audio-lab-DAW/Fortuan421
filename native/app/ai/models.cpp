@@ -210,8 +210,8 @@ ModelFile ModelStore::onnxRuntime(const std::string& plat) {
 std::string CortexStore::dir() const { return U8(P(fS.root()) / "cortex"); }
 
 std::vector<std::string> CortexStore::releaseUrls() const {
-  return {"https://api.github.com/repos/Audio-lab-DAW/Fortuan421/releases/tags/cortex-models",
-          "https://api.github.com/repos/Audio-lab-DAW/Audio-Lab-Pro-Alpha/releases/tags/cortex-models"};
+  return {"https://api.github.com/repos/Fortuan-Audio/Fortuan/releases/tags/cortex-models",
+          "https://api.github.com/repos/Audio-lab-DAW/Fortuan421/releases/tags/cortex-models"};
 }
 
 bool CortexStore::readManifest(const frame::Json& m) {

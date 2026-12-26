@@ -1,6 +1,7 @@
-// Fortuan Native: the Mixer's Focus view (Mixer redesign part 6; docs/native-ui/mixer.md, "The Focus view"). The channels
-// stay as slim columns at the left; this panel shows the one that is selected: its name and where it goes, a large picture
-// with a picker for the nine pictures, its effects with their dials, its sends, pan and width, and its note.
+// Fortuan Native: the Mixer's Focus view (docs/native-ui/mixer.md, "The Focus view"). Every channel is one row
+// (mixer/row.cpp), and this panel under them shows the one that is selected (Ilja's picks, 25 Dec 2026): its name, where it
+// goes and its note, a picture with one button to choose it, its effects, the dials of the effect that was clicked, its
+// stereo picture with pan and width, and its sends as bars.
 //
 // The panel paints itself; its dials are the app's own (ui::Dial), turned through ArrangeScreen::turnKnob, so a lane, a
 // modulator or a recording has its say as everywhere. The picture and the live effect signs move with the Mixer's levels
@@ -42,9 +43,21 @@ class SplitPanBox : public View {
   SplitPan::Sides fSeen;
 };
 
+// a send in the panel: a bar that fills sideways, with everything else a dial does (lanes, modulators, recording)
+class SendBar : public Dial {
+ public:
+  explicit SendBar(std::string name);
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  SkRect numberRect() const override { return SkRect::MakeEmpty(); }  // (Cmd-click types it)
+
+ private:
+  std::string fLabel;
+};
+
 class FocusPane : public View {
  public:
-  static constexpr float kLeast = 580;  // its width while the window has room for it
+  static constexpr float kLeast = 900;  // its width while the window has room for it
   explicit FocusPane(MixerPanel* p);
   std::string describe() const override { return "Focus"; }
   void place(float w, float h);         // its size; then sync()
@@ -54,7 +67,10 @@ class FocusPane : public View {
   void stopped();                       // the song stands: the dials show the lanes where it stopped
   int track() const { return fTrack; }  // -1 = the Master, -2 = nothing to show
   int picture() const;                  // MixerOpts::Pic
-  void pick(int pic);                   // one of the picker's nine
+  void pick(int pic);
+  void step(int by);                    // the next or the last of the nine pictures
+  void openFx(int i);                   // this effect shows its dials
+  int openedFx() const;                 // which one does, -1 = none
   void setRival(const PicView::Rival& r, int fights);  // Clash: who sits in the same place, and the channel that fights this one (-1)
   int rival() const { return fRival; }
 
@@ -72,7 +88,9 @@ class FocusPane : public View {
 
   // tests (local rectangles, empty = not shown)
   SkRect picRect() const { return fPic; }
-  SkRect pickRect(int i) const { return i >= 0 && i < (int)fPick.size() ? fPick[(size_t)i] : SkRect::MakeEmpty(); }
+  SkRect stereoRect() const { return fPlace; }
+  SkRect pickRect(int i) const {  // the picture's button: back, its name, on
+    return i >= 0 && i < (int)fPick.size() ? fPick[(size_t)i] : SkRect::MakeEmpty(); }
   SkRect headRect(int fx) const { return fx >= 0 && fx < (int)fFx.size() ? fFx[(size_t)fx].head : SkRect::MakeEmpty(); }
   SkRect outRect() const { return fOutR; }
   SkRect noteRect() const { return fNote; }
@@ -88,7 +106,7 @@ class FocusPane : public View {
 
  private:
   static constexpr int kMost = 6;  // dials an effect shows at most
-  enum What { Nothing, Pic, Pick, Out, FxDot, FxHead, AddFx, Note, AddReturn };
+  enum What { Nothing, Pic, Pick, Out, FxDot, FxHead, AddFx, Note, AddReturn, Place };
   struct Hit { What what = Nothing; int i = -1; bool operator==(const Hit& o) const { return what == o.what && i == o.i; } };
   struct Knob { Dial* d = nullptr; song::Knob k; float w = 48; };
   struct Fx {
@@ -107,6 +125,8 @@ class FocusPane : public View {
   void values();
   void looks(bool all);
   Dial* wire(const song::Knob& k, SkColor col, const std::string& name);
+  void paintPlace(SkCanvas* c, const Ctx& x);
+  class MixerStrip* strip() const;  // the shown channel's row
   bool held() const;
   Hit hit(SkPoint p) const;
   SkRect rectOf(const Hit& h) const;
@@ -120,7 +140,10 @@ class FocusPane : public View {
   // the parts
   SkRect fPic = SkRect::MakeEmpty(), fAdd = SkRect::MakeEmpty(), fNote = SkRect::MakeEmpty(), fAddRet = SkRect::MakeEmpty(), fOutR = SkRect::MakeEmpty();
   std::vector<SkRect> fPick;
-  SkPoint fFxAt{0, 0}, fSendAt{0, 0}, fPlaceAt{0, 0}, fNoteAt{0, 0};  // the headings; x 0 = that part is not shown
+  SkRect fPlace = SkRect::MakeEmpty();  // the stereo picture: drag it sideways for the pan, up and down for the width
+  SkPoint fPlaceDown{0, 0};
+  bool fPlacing = false;
+  SkPoint fFxAt{0, 0}, fSendAt{0, 0}, fPlaceAt{0, 0}, fDialAt{0, 0};  // the headings; x 0 = that part is not shown
   float fFxW = 0, fSideW = 0;
   int fFxShown = 0, fSendShown = 0;
   std::vector<Fx> fFx;
@@ -131,6 +154,7 @@ class FocusPane : public View {
   bool fSyncing = false, fLate = false;
   // the picture
   PicView* fPicView = nullptr;
+  PicView* fScope = nullptr;        // the small stereo picture over Pan and Width
   HistoryView* fHist = nullptr;
   bool fEqOn = false;
   sk_sp<SkPicture> fEqPic;

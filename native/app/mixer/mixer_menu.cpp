@@ -170,7 +170,12 @@ class MixerMenu : public View {
     LookDrop* f = drop(section(a, "Fader and level"), Fader, "Fader and level");
     f->look = [this] { return "fader." + get("mixer.fader"); };
     f->name = [this] { return std::string(faderLook(fP->opts.fader).name); };
-    if (View* p = panel(Fader, a)) addFaderTiles(p, fB, tileW(shape == Tall ? 5 : 6, 4), true);
+    if (View* p = panel(Fader, a)) {
+      addFaderTiles(p, fB, tileW(shape == Tall ? 5 : 6, 4), true, true);
+      addSegments(section(p, "Levels show"), fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}, {"k14", "K-14"}},
+                  "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits");
+      addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "The numbers beside each level");
+    }
     View* two = a;
     if (!low) { two = a->add<View>(); two->row().gap(10); }
     auto half = [&](const char* title) { View* v = section(two, title); if (!low) v->grow(1).shrink(1).width(0); return v; };
@@ -183,7 +188,12 @@ class MixerMenu : public View {
     pd->look = [shows] { return "pic." + shows(); };
     pd->name = [shows] { return pictureName(shows()); };
     pd->tip = "The picture over each channel's effects. A right-click on one in the Mixer gives that channel its own";
-    if (View* p = panel(Scope, a)) addScopeTiles(p, fB, tileW(4));
+    if (View* p = panel(Scope, a)) {
+      addScopeTiles(p, fB, tileW(4));
+      addSegments(section(p, "Pan"), fB, "mixer.panControl", {{"slider", "Line"}, {"under", "Slider"}, {"arc", "Arc"}, {"bar", "Bar"}, {"half", "Half dial"}, {"full", "Dial"}}, "Sideways: pan. Up and down: how wide the sound is");
+      addSegments(section(p, "Ghost of a moving pan"), fB, "mixer.panGhost", {{"flat", "Flat"}, {"fading", "Fading"}, {"colour", "Colour"}, {"path", "Path"}, {"off", "Off"}},
+                  "A faint trace behind the pan while automation or a modulator moves it");
+    }
     if (View* p = panel(Pics, a)) pictures(p);
 
     // ---- words
@@ -262,7 +272,7 @@ class MixerMenu : public View {
   void widths(View* to) {
     View* r = tileRow(to);
     const float w = tileW(5);
-    for (auto [v, name] : std::vector<std::pair<const char*, const char*>>{{"64", "Narrow"}, {"84", "Normal"}, {"120", "Wide"}})
+    for (auto [v, name] : std::vector<std::pair<const char*, const char*>>{{"64", "Narrow"}, {"88", "Normal"}, {"120", "Wide"}})
       addChoice(r, fB, "mixer.stripPx", v, std::string("width.") + v, name, "How wide each channel is", w);
     addSwitch(r, fB, "mixer.compact", "width.compact", "Compact", "Narrow strips, all the same width", w);
     LookTile* even = r->add<LookTile>("width.reset", "Reset widths", w);
@@ -429,6 +439,10 @@ class MixerMenu : public View {
     if (auto f = flagOf(id)) return o.*f ? "1" : "0";
     if (id == "mixer.stripPx") return std::to_string((int)std::lround(o.stripW));
     if (id == "mixer.fader") return std::to_string(o.fader);
+    if (id == "mixer.levelShows") return MixerOpts::showsId(o.shows);
+    if (id == "mixer.scaleNumbers") return MixerOpts::numbersId(o.numbers);
+    if (id == "mixer.panControl") return MixerOpts::panId(o.panKind);
+    if (id == "mixer.panGhost") return MixerOpts::ghostId(o.ghost);
     if (id == "mixer.meterBallistics") return kFall[std::clamp(o.fall, 0, 2)];
     if (id == "mixer.names") return o.nameLow ? "bottom" : "top";
     if (id == "mixer.tileLook") return kTileLookIds[std::clamp(o.tileLook, 0, 4)];
@@ -447,6 +461,10 @@ class MixerMenu : public View {
     if (auto f = flagOf(id)) o.*f = v == "1";
     else if (id == "mixer.stripPx") { o.stripW = (float)std::atof(v.c_str()); o.compact = false; }  // (Compact would hide the choice)
     else if (id == "mixer.fader") o.fader = std::atoi(v.c_str());
+    else if (id == "mixer.levelShows") o.shows = MixerOpts::showsOf(v);
+    else if (id == "mixer.scaleNumbers") o.numbers = MixerOpts::numbersOf(v);
+    else if (id == "mixer.panControl") o.panKind = MixerOpts::panOf(v);
+    else if (id == "mixer.panGhost") o.ghost = MixerOpts::ghostOf(v);
     else if (id == "mixer.meterBallistics") { for (int i = 0; i < 3; ++i) if (v == kFall[i]) o.fall = i; }
     else if (id == "mixer.names") o.nameLow = v == "bottom";
     else if (id == "mixer.tileLook") o.tileLook = tileLookOf(v);

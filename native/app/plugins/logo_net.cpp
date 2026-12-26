@@ -22,7 +22,7 @@ namespace fn::plug {
 namespace fs = std::filesystem;
 using frame::Json;
 
-const char* const kPlugListUrl = "https://raw.githubusercontent.com/Audio-lab-DAW/Fortuan421/main/native/app/plugins/plug_catalog.txt";
+const char* const kPlugListUrl = "https://raw.githubusercontent.com/Fortuan-Audio/Fortuan/main/native/app/plugins/plug_catalog.txt";
 
 namespace {
 constexpr int64_t kDay = 24 * 3600;
