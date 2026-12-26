@@ -597,6 +597,7 @@ const std::vector<Tip>& all() {
          if (const dev::DeviceDef* d = dev::Catalog::get().fx("drive")) A.song()->addFx(kDrums, dev::newFx(*d, "tips-fx"));
          A.edited(false);
          openDevices(A, kDrums);
+         if (dev::DevicesDock* D = devicesOf(A)) if (dev::DevicePanel* p = D->chain()->panel("tips-fx")) p->setFolded(false);  // the time before left it folded
        },
        [](Act& a) {
          auto strip = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p ? inWin(p, 14, 130) : A.window()->pointerPos(); };
