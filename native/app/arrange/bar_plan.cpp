@@ -122,6 +122,7 @@ void ArrangeScreen::placeSolos() {
       b->first = true;
     } else {
       box->bare = true;
+      if (id == "transport.keyboard") box->card = 0;  // it does not fill its room (KeysPart)
     }
     YGNodeStyleSetMargin(k->view->node(), YGEdgeTop, 0);
     heightOf(k->view, 0);

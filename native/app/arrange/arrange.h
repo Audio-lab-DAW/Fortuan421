@@ -129,6 +129,7 @@ class HistoryButton;
 class BellButton;
 class MagnetButton;
 class KeysButton;
+class KeysPart;
 class CurveButton;
 class BoltButton;
 class AskButton;
@@ -1216,10 +1217,10 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
   WarpBar* warpBar() const { return fWarpBar; }
-  SkRect keysButton() const {  // the half of the keyboard piano's button that shows its window, in window points; empty = not shown
-    for (const View* v = fKeysB; v; v = v->parent()) if (v->hidden()) return SkRect::MakeEmpty();
-    return fKeysB ? fKeysB->winRect() : SkRect::MakeEmpty();
-  }
+  // where the keyboard piano's window goes when it hides, in window points: its button, else (the keys do not play) the main
+  // one; empty = not shown
+  SkRect keysButton() const;
+  KeysPart* keysPart() const { return fKeysPart; }
   SkPoint recordMenuAt() const { const SkRect r = fRecordB ? fRecordB->winRect() : SkRect::MakeEmpty(); return {r.left(), r.top() - 4}; }
   AudioBar* audioBar() const { return fAudioBar; }  // an audio clip opened in place (double-click)
   bool editingAudio() const;
@@ -1767,7 +1768,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void paintMore(SkCanvas* c, const Ctx& x, const SkRect& r, int k) const;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;
-  Button* fKeysB = nullptr;
+  KeysPart* fKeysPart = nullptr;
   TempoOrbit* fOrbit = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;

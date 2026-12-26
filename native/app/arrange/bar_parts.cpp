@@ -201,6 +201,63 @@ bool BottomBar::hitSelf(SkPoint p) const {
   return false;  // between the islands the arrangement takes the pointer
 }
 
+// ============================================================================================ the keyboard piano
+
+KeysPart::KeysPart(const Icon* window) : WebGroup(false) {
+  padding(0);
+  play = add<KeysButton>(nullptr);
+  play->first = true;
+  play->width(kMain);
+  fRoom = add<View>();
+  fRoom->row();
+  fRoom->width(kSecond + 1);
+  YGNodeRef n = fRoom->node();
+  YGNodeStyleSetPositionType(n, YGPositionTypeAbsolute);  // a point more than the button on the three sides its face reaches over
+  YGNodeStyleSetPosition(n, YGEdgeLeft, kMain);
+  YGNodeStyleSetPosition(n, YGEdgeTop, -1);
+  YGNodeStyleSetPosition(n, YGEdgeBottom, -1);
+  YGNodeStyleSetPadding(n, YGEdgeVertical, 1);
+  win = fRoom->add<WebButton>("", window);
+  win->width(kSecond);
+  win->outset = 1;
+  slideTo(0);
+}
+
+SkRect KeysPart::face() const { return SkRect::MakeLTRB(-1, -1, kMain + (kSecond + 1) * fE, bounds().height() + 1); }
+
+SkRect KeysPart::windowPlace() const {
+  const SkRect r = play->winRect();
+  return plays() ? SkRect::MakeXYWH(r.right(), r.top(), r.width() * kSecond / kMain, r.height()) : r;
+}
+
+void KeysPart::slideTo(float e) {
+  fE = e;
+  fRoom->setHidden(e <= 0);
+  fRoom->clips = e < 1;
+  fRoom->alpha = e;
+  fRoom->scrollOff = {(e - 1) * kSecond, 0};
+  invalidate();
+}
+
+void KeysPart::paint(SkCanvas* c, const Ctx& x) {
+  if (plays() != isOpen()) animate();  // told by nobody: every change of the state paints the bar
+  else fDrawn = true;
+  WebGroup::paint(c, x);
+}
+
+bool KeysPart::tick(double now) {
+  fOut.aim(plays() ? 1.f : 0.f, fDrawn ? kSlide : 0);
+  fDrawn = true;
+  const bool run = fOut.step(now);
+  slideTo(fOut.at(now));
+  return run;
+}
+
+void KeysPart::stilled() {
+  fOut.end();
+  slideTo(fOut.to);
+}
+
 // ============================================================================================ Play and Stop in one
 
 void TransportButton::paint(SkCanvas* c, const Ctx& x) {

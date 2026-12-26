@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "arrange/frame_bars.h"
+#include "arrange/live_icons.h"
 #include "core/ui/anim.h"
 
 namespace fn::ui {
@@ -137,6 +138,34 @@ class LoopButton : public TransportButton {
  private:
   void over(SkCanvas* c, const Ctx& x, bool on) override;
   float fFill = 0, fTurn = 0;
+};
+
+// The keyboard piano (Ilja's pick "Second appears", 26 Dec 2026): one button, on = the computer's keys play notes. Only while
+// they do, a smaller one for the window with the keys slides out at its right. The part keeps the room of both, so nothing on
+// the bar moves and the main button stays under the pointer; only its face grows.
+class KeysPart : public WebGroup {
+ public:
+  explicit KeysPart(const Icon* window);
+  static constexpr float kMain = 32, kSecond = 24;
+  static constexpr double kSlide = 0.16;
+  KeysButton* play;
+  WebButton* win;
+  bool isOpen() const { return fOut.to > 0; }
+  float out() const { return fE; }     // 0..1 of the way
+  SkRect windowPlace() const;          // the window button's place, or the main one's while the keys do not play; window points
+  SkRect face() const override;
+  bool hitSelf(SkPoint) const override { return false; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  void stilled() override;
+
+ private:
+  bool plays() const { return play->onFn && play->onFn(); }
+  void slideTo(float e);
+  Glide fOut;
+  float fE = 0;
+  bool fDrawn = false;                 // the first picture shows the state, without a way there
+  View* fRoom;                         // cuts the second button off while it slides
 };
 
 // the metronome at the left end of the tempo box (Ilja's pick BP5): its arm swings in time while it is on and the song plays

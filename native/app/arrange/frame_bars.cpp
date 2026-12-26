@@ -72,8 +72,7 @@ const Icon kHome{16, {{"M3.5 3v10M12.5 3.5 6 8l6.5 4.5z", 1.6f}}};
 const Icon kStop{16, {{"M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", 1.8f}}};
 const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
-const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
-                      {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
+const Icon kWindow{16, {{"M3.2 3h9.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H3.2a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 3.2 3zM1.7 6.2h12.6", 1.4f}}};  // a window: its outline and the line under its title
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
 const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
@@ -571,7 +570,7 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
 
 void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   if (bare && !(x.th.flat && ground == WebButton::Well)) return;
-  SkRect b = bounds();
+  SkRect b = face();
   SkPaint p;
   p.setAntiAlias(true);
   if (x.th.flat) {
@@ -1557,25 +1556,24 @@ void ArrangeScreen::buildBottom() {
     addControlItems(m, "transport.capture");
     openBarMenu(cap, std::move(m));
   };
-  // two halves (Ilja, 23 Dec 2026): the computer's keys play notes, and the window with the keys shows
+  // Ilja's pick "Second appears" (26 Dec 2026): one button, the computer's keys play notes; only while they do a smaller one
+  // slides out beside it, for the window with the keys
   WebGroup* gk = group(58);
-  auto* kb = gk->add<View>();
-  kb->row().alignItems(3).grow();
+  gk->bare = true;  // the part draws its face, as wide as the buttons it shows
+  gk->card = 0;     // so the bar's glass shows in the rest of its room
+  auto* kb = fKeysPart = gk->add<KeysPart>(&kWindow);
+  kb->grow();
   kb->tip = "Computer keyboard piano";
-  auto half = [&](WebButton* b, const char* command, const char* tip) {
+  auto runs = [this](WebButton* b, const char* command, const char* tip) {
     b->onClick = [this, command] { if (runCmd) runCmd(command); frameStateChanged(); };
-    b->grow();
     b->onInk = 0xff4cc9f0;
     b->onFn = [this, command] { return cmdOn && cmdOn(command); };
     b->tip = tip;
     b->cmd = command;
-    return b;
   };
-  auto* kbPlay = half(kb->add<WebButton>("", &kKeys), "keyboard.play", "Play notes with the computer's keyboard: on or off, also while the window is hidden");
-  kbPlay->first = true;
-  fKeysLit = kb->add<KeysButton>(nullptr);
-  auto* kbWin = half(fKeysLit, "view.keyboard", "Show or hide the keyboard piano window");
-  fKeysB = kbWin;
+  fKeysLit = kb->play;
+  runs(kb->play, "keyboard.play", "Keys play notes: on / off");
+  runs(kb->win, "view.keyboard", "Keyboard piano window");
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
   fLocL->tip = "Loop start, and the part of the song it is in. Drag up or down: whole bars. Right-click: loop a part of the song";
@@ -1899,7 +1897,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.record", "Record button", recB, 32, true, recB, true);
   barControl("transport.capture", "Capture button", cap, 74, false, cap, true);
   barControl("transport.keyboard", "Keyboard piano button", kb, 56, false, nullptr, true);
-  for (auto* b : {kbPlay, kbWin}) {
+  for (WebButton* b : {(WebButton*)kb->play, kb->win}) {
     b->menuMark = false;
     b->onRightClick = [this, b] {
       std::vector<MenuItem> items;
@@ -1986,6 +1984,11 @@ void ArrangeScreen::captureChanged() {
   uint32_t keys = 0;
   if (heldNotes) for (int p : heldNotes()) keys |= KeysButton::keyOf(p);
   fKeysLit->hold(keys);
+}
+
+SkRect ArrangeScreen::keysButton() const {
+  for (const View* v = fKeysPart; v; v = v->parent()) if (v->hidden()) return SkRect::MakeEmpty();
+  return fKeysPart ? fKeysPart->windowPlace() : SkRect::MakeEmpty();
 }
 
 // right-click on the loop's start or end: every part of the song, the looped one ticked

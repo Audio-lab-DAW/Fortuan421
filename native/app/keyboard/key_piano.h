@@ -46,8 +46,8 @@ int padOfPos(int pos);         // 0..15 (Z X C V at the bottom), -1
 class KeyPiano : public View {
  public:
   explicit KeyPiano(ArrangeScreen* a);
-  // two things on their own (Ilja, 23 Dec 2026): the computer's keys play notes, and the window shows. The transport's
-  // keyboard button has a half for each.
+  // the computer's keys play notes, and the window shows. The window only shows while they play (Ilja, 26 Dec 2026): it goes
+  // when they stop, and showing it switches them on. It can be hidden while they go on playing.
   bool play = false, shown = false;
   int mode = 0;            // 0 piano, 1 QWERTY, 2 pads, 3 the small Push (only while a pad controller is on)
   int rows = 1, octave = 3;
@@ -56,15 +56,15 @@ class KeyPiano : public View {
   float unit[8] = {38, 720, 330, 24, 340, 256, 550, 340};  // the size per mode, per mode while compact, then both of the small Push
   float px = -1, py = -1;  // place in the window; -1 = not placed yet
 
-  void togglePlay();       // the left half of the transport's button: the keys play notes / are shortcuts
+  void togglePlay();       // the transport's button: the keys play notes / are shortcuts, and no window
   void setPlay(bool v);
-  void toggleWindow();     // the right half: shows or hides the window, with its animation
+  void toggleWindow();     // the small one beside it: shows or hides the window, with its animation
   void setAway(bool v);    // no song is open: neither, until the next song
   void capsLock(bool on);  // Caps Lock switches both on too, for as long as it is lit
   bool active() const { return !fAway && (play || fCapsPlay); }      // the keys play
   bool visible() const { return !fAway && (shown || fCapsWin); }     // the window shows
   void hide();
-  std::function<SkRect()> buttonRect;  // the half of the transport's keyboard button for the window, in window points; empty = it is not shown
+  std::function<SkRect()> buttonRect;  // where the window hides to: its button in the transport bar, in window points; empty = it is not shown
   Genie* genie() const { return fGenie; }
   bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
   void releaseAll();
@@ -113,6 +113,7 @@ class KeyPiano : public View {
   bool inUse() const;                // something in it is being dragged or held
   void open(bool out);               // brings the row out or puts it away
   void setShow(float s);
+  void sayOn();                      // what the keys play now
   void flow(const std::function<void()>& change);  // shows or hides it through its button
   std::vector<MenuItem> scaleMenu(), chordMenu();
   ArrangeScreen* fA;
