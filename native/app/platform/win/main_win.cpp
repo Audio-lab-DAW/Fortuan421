@@ -852,6 +852,10 @@ static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
   return bar;
 }
 
+static int heldOf(WPARAM wp) {  // PointerEvent::held
+  return (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0) | (wp & MK_XBUTTON1 ? 8 : 0) | (wp & MK_XBUTTON2 ? 16 : 0);
+}
+
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
@@ -948,7 +952,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
       else if (wp == SPI_SETCLIENTAREAANIMATION && w->core) w->core->systemLookChanged();
       break;
+    case WM_KILLFOCUS:  // no key-up comes from here on
+      if (w->core) w->core->keysLost();
+      break;
     case WM_ACTIVATEAPP:
+      if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
@@ -986,7 +994,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (GetKeyState(VK_MENU) < 0) w->altUsed = true;
       int b = (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) ? 0 : (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK) ? 1 : 2;
       bool dbl = msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK || msg == WM_MBUTTONDBLCLK;
-      w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, b, dbl ? 2 : 1));
+      fn::PointerEvent e = w->ptr(fn::PointerEvent::Down, lp, b, dbl ? 2 : 1);
+      e.held = heldOf(wp);
+      w->core->pointer(e);
       return 0;
     }
     case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: {
@@ -996,11 +1006,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     // the side buttons: Windows wants TRUE for them, and nothing is passed on (it would send Back or Forward)
-    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK:
+    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK: {
       SetCapture(h);
       if (GetKeyState(VK_MENU) < 0) w->altUsed = true;
-      w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3, msg == WM_XBUTTONDBLCLK ? 2 : 1));
+      fn::PointerEvent e = w->ptr(fn::PointerEvent::Down, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3, msg == WM_XBUTTONDBLCLK ? 2 : 1);
+      e.held = heldOf(LOWORD(wp));
+      w->core->pointer(e);
       return TRUE;
+    }
     case WM_XBUTTONUP:
       ReleaseCapture();
       w->core->pointer(w->ptr(fn::PointerEvent::Up, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3));

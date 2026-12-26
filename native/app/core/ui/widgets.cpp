@@ -1690,6 +1690,13 @@ class MenuRow : public View {
     fQuiet.push_back(l);
     l->colorFn = [this](const Theme& t) { return active && !fIt.disabled ? t.lab : t.mut; };
   }
+  // the room of what the entry draws itself, before its shortcut
+  void sideRoom() {
+    if (!fIt.side || fIt.sideW <= 0) return;
+    fSide = add<View>();
+    fSide->width(fIt.sideW).height(18).shrink(0);
+  }
+  View* fSide = nullptr;
   void keys(const std::string& shortcut);  // its shortcut: every key on a cap of its own
   std::vector<Label*> fQuiet;
   View* fKeyRow = nullptr;
@@ -1944,9 +1951,18 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     return;
   }
   if (fIt.head) {
-    row().alignItems(1).height(index ? 26 : 22).padding(0, 11);
-    if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 4);
-    add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).grow().shrink(0);
+    if (fIt.sub.empty()) {
+      row().alignItems(1).height(index ? 26 : 22).padding(0, 11);
+      if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 4);
+      add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).grow().shrink(0);
+      return;
+    }
+    padding(3, 11).gap(1);  // with a line or two under it that say what it is about
+    if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 7);
+    add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).shrink(0);
+    Label* s = add<Label>(fIt.sub, 0, Label::Mut);
+    s->lines(4).shrink(0);
+    YGNodeStyleSetMaxWidth(s->node(), 300);
     return;
   }
   if (cells()) {  // drawn in paint(); the row is as wide as its cells
@@ -1963,7 +1979,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     two->shrink(0);
     subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
+    auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled) l->setEnabled(false);
     l->lines(1).shrink(0);
@@ -1971,13 +1987,14 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     // short words; where they are longer than the menu is wide they go on over as many lines as they need (never cut)
     quiet(s);
     subLabel = s;
+    sideRoom();
     if (!fIt.shortcut.empty()) keys(fIt.shortcut);
     if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
     if (!fIt.kids.empty()) add<View>()->width(8);  // the arrow, drawn
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
+  auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
@@ -1985,6 +2002,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   YGNodeStyleSetFlexShrink(l->node(), 1);
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, lead);  // room for the check mark or the picture
   if (fIt.disabled) l->setEnabled(false);
+  sideRoom();
   if (!fIt.shortcut.empty()) keys(fIt.shortcut);
   if (!fIt.value.empty()) { Label* v = add<Label>(fIt.value, 2, Label::Lab); v->oneLine(); quiet(v); }
   if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
@@ -2088,6 +2106,11 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
   // (the highlight itself is the menu's: it glides, and it is grey, so the row keeps its own colours on it)
   const float cy = bounds().centerY(), px = fMenu->lead > 14 ? 19.f : 13.5f;
   const bool ticked = fIt.check && fIt.checked;
+  if (fIt.main && !active) {
+    const float in = t.flat ? 4.f : 5.f, q = ctlCorner(5);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(in, 0, bounds().width() - in, bounds().height()), q, q), fill(withAlpha(t.accent, 0.15f)));
+  }
+  if (fSide) fIt.side(c, x, fSide->frame(), false);  // the highlight is grey: its own colours stay
   if (fIt.icon) fIt.icon(c, {px, cy}, fIt.disabled ? t.dis : fIt.danger ? 0xffff6b6b : t.accent);
   else if (fGlyph)
     drawGlyph(c, fGlyph, {px, cy}, fIt.disabled ? t.dis : fIt.danger ? 0xffff6b6b : familyColor(t, fGlyph.family));

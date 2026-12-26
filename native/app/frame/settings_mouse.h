@@ -43,6 +43,7 @@ struct MouseNow {
 MouseNow mouseNow(Host& host, const Prefs& p);
 
 SkRect toolPlate(ui::View* row, ui::ArrangeScreen::Tool t);  // where a tool stands in the row "Tools to drag" (for tests)
+SkRect mouseRow(ui::View* picture, int button);  // the words of a button beside the mouse, in its view; empty = none (for the tests)
 // every keyboard to choose from, with a search; it sets "keys.layout"
 ui::View* openKeyboardList(ui::Window& w, Prefs& p, SkPoint at, ui::View* from);
 

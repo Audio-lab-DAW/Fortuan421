@@ -735,6 +735,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   pe.button = b;
   pe.clicks = (k == fn::PointerEvent::Down || k == fn::PointerEvent::Up) ? (int)e.clickCount : 0;
   pe.mods = modsOf(e.modifierFlags);
+  if (k == fn::PointerEvent::Down) pe.held = (int)NSEvent.pressedMouseButtons;
   _host->core->pointer(pe);
 }
 // only the empty places of the song tabs' row move the window, never a tab or a button there (that is asked in mouseDown)
@@ -1055,8 +1056,16 @@ static SEL editInSheet(fn::Command c) {
   _main->placeButtons();
   _main->placeMoved();
 }
-- (void)windowDidBecomeKey:(NSNotification*)n { if (_main) _main->placeButtons(); }
-- (void)windowDidResignKey:(NSNotification*)n { if (_main) _main->placeButtons(); }
+- (void)windowDidBecomeKey:(NSNotification*)n {
+  if (!_main) return;
+  _main->placeButtons();
+  if (_main->core) _main->core->modifiers(modsOf(NSEvent.modifierFlags));  // the ones that are held now
+}
+- (void)windowDidResignKey:(NSNotification*)n {
+  if (!_main) return;
+  _main->placeButtons();
+  if (_main->core) _main->core->keysLost();  // no key-up comes from here on (another window, another app, Cmd+Tab)
+}
 - (void)windowWillEnterFullScreen:(NSNotification*)n { if (_main) { if (_main->placeWaits) _main->keepPlace(); _main->setFull(true); } }
 - (void)windowDidEnterFullScreen:(NSNotification*)n { if (_main) { _main->fullLater = false; _main->keepPlace(); } }
 - (void)windowDidFailToEnterFullScreen:(NSWindow*)w { if (_main) _main->setFull(false); }
@@ -1068,6 +1077,7 @@ static SEL editInSheet(fn::Command c) {
 - (void)applicationDidResignActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
+  _main->core->keysLost();
   _main->core->appShown(false);
 }
 - (void)applicationDidBecomeActive:(NSNotification*)n {

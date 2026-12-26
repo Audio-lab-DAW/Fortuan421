@@ -1292,7 +1292,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     fS->box()->line(tool && (fG == G::None || fG == G::Range) && !fRangeG && !fS->box()->held() ? p.x() : -1);
     if (fG == G::None && fS->box()->lines()) fS->box()->walk();
   }
-  if (fG == G::None && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
+  if (fG == G::None && !(fOwnHand && e.kind == PointerEvent::Down) && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
     ArrHit h = hitAt(p);
@@ -1341,7 +1341,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (quickDown(e, p)) return true;
-    if (fS->range.on() && fS->box()->press(e, p)) return true;  // the handles of a marquee
+    if (fS->range.on() && !fOwnHand && fS->box()->press(e, p)) return true;  // the handles of a marquee
     fHold = fAllRows = false;
     fHoldP = p;
     const ArrangeScreen::Tool now = fS->toolNow();
@@ -1353,7 +1353,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
-    if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
+    if (e.button == 0 && !fOwnHand && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->toolNow() == ArrangeScreen::Tool::Marquee && e.button == 0) {
       if (e.clicks >= 2 && !e.mods) {  // the whole phrase under the pointer
         int lane = -1;
@@ -1399,7 +1399,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     if (e.clicks <= 1 && e.button == 0) fPickedAll = h.clip >= 0 && fS->sel.size() > 1 && fS->sel.count(h.clipId) && !(e.mods & (kShift | kPrimary)) ? fS->sel : std::set<std::string>{};
     // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
     // in the web app: the song pauses while it is held
-    const bool added = fS->moreLit() >= 0 && fS->toolNow() != ArrangeScreen::Tool::Pointer;  // asked for by its key or button: it comes first
+    const bool added = fS->fMoreDown >= 0 && now != ArrangeScreen::Tool::Pointer;  // asked for by its key or button: it comes first
     if (e.button == 0 && !added && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
       fG = G::Playhead;
       fS->grabPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));

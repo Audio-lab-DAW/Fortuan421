@@ -496,9 +496,21 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::vector<MouseTool>& moreTools() const { return fMore; }
   void setMoreTools(std::vector<MouseTool> t);        // and into the settings
   int moreFor(uint32_t mods, int button) const;       // the one on this press, -1 = none
-  void moreDown(int i);                               // it is in the hand: a press with it began (-1: it is over)
-  void moreHeld(int i);                               // its keys are held over the tracks or the notes
-  int moreLit() const { return fMoreDown >= 0 ? fMoreDown : fMoreHeld; }  // the one in use now
+  // Which tool is in the hand is said here and nowhere else. A press keeps the tool it began with until the button is let go;
+  // without a press it is the one whose key is held (the key pressed last), else the one whose modifiers are held
+  void moreDown(int i);                               // a press began: with this one, or (-1) with the button's own tool
+  void moreUp();                                      // that press is over
+  void moreHeld(int i);                               // its modifiers are held over the tracks or the notes
+  bool holdDown(Key k);                               // a key went down: true = a tool is on it, and in the hand until holdUp
+  bool holdUp(Key k);
+  void holdsEnd();
+  int holdAt(Key k) const;                            // the tool on this key, -1 = none
+  bool holdOn(Key k) const { return holdAt(k) >= 0; }  // there is a tool on this key
+  int holding() const;                                // the one whose key is held, -1 = none
+  int moreLit() const { const int h = fMorePress ? -1 : holding(); return fMorePress ? fMoreDown : h >= 0 ? h : fMoreHeld; }  // the one in use now
+  bool ownHand() const;                               // the one in use has a key or a button of its own: nothing else is meant by it
+  std::vector<MouseTrigger> placesOf(Tool t) const;   // everything this tool is on, the left and the right button too
+  void placeChips(MenuItem& m, Tool t, int main = 0) const;  // the same as small chips at the right end of a menu's row; main = the button whose tool is the main one of that menu
   int moreShown() const;                              // the one the fourth button shows: in use now, else used last
   Tool toolNow() const { return fMoreDown >= 0 ? fMore[(size_t)fMoreDown].tool : tool; }   // what the press in the hand does
   Tool toolShown() const { return moreLit() >= 0 ? fMore[(size_t)moreLit()].tool : tool; }  // what a press would do now
@@ -1778,7 +1790,9 @@ class ArrangeScreen : public View, public ClipsHost {
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
   std::vector<MouseTool> fMore;        // the added mouse tools (mouse_tools.cpp)
-  int fMoreDown = -1, fMoreHeld = -1;  // in the hand; its keys are held
+  int fMoreDown = -1, fMoreHeld = -1;  // in the hand; its modifiers are held
+  bool fMorePress = false;             // a press is on: with fMoreDown, or with the button's own tool
+  std::vector<Key> fHolds;             // the held keys that have a tool, the last one pressed at the end
   int fMoreLast = -1;                  // the one used last: the fourth button stays on it
   Button* fMoreBtn[2] = {nullptr, nullptr};
   void moreButtons();                  // the third and the fourth button: there or not, how wide
@@ -1916,7 +1930,7 @@ class ArrTimeline : public View {
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
   bool sideButtons() const override { return true; }
-  bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { return fG == G::None && moreAt(p, mods, kKeyButton + (int)k) >= 0; }
+  bool keyIsButton(Key k, uint32_t mods, SkPoint) const override { return fG == G::None && fS->song() && fS->moreFor(mods, kKeyButton + (int)k) >= 0; }
   bool press(const PointerEvent& e, SkPoint p);      // pointer() with an added tool's keys and button taken off it
   int moreAt(SkPoint p, uint32_t mods, int button) const;  // the added tool a press here has, -1 = none
   void moreHover(SkPoint p, uint32_t mods);
@@ -1925,6 +1939,7 @@ class ArrTimeline : public View {
   void moreChanged();                                // another tool is shown: the hands on the clip under the pointer come or go
  private:
   uint32_t fMoreMods = 0;                            // the keys that called the tool in the hand
+  bool fOwnHand = false;                             // it came by a key or a button of its own: it works on lanes and in a range too
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
   float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
   void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);

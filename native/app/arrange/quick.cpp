@@ -298,12 +298,12 @@ void drawCount(SkCanvas* c, const Ctx& x, int n, float cx, float cy) {
 
 bool ArrTimeline::quickDown(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
-  if (fS->chopDrag) {  // Cmd/Ctrl+E is held: up = more pieces
+  if (!fOwnHand && fS->chopDrag) {  // Cmd/Ctrl+E is held: up = more pieces
     fG = G::Chop;
     fQuickN = 0;
     return true;
   }
-  if (fS->zoomKey || fS->zoomOnce) {
+  if (!fOwnHand && (fS->zoomKey || fS->zoomOnce)) {
     fG = G::ZoomBox;
     fBox = SkRect::MakeEmpty();
     return true;

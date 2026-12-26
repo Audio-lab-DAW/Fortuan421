@@ -91,6 +91,11 @@ class AppCore {
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
   std::function<void(uint32_t)> heldMods;
+  std::function<void()> heldLost;    // the keyboard went to another window or program: their releases will not come
+  std::function<bool()> heldText;    // true: the text that comes now is of a key they took
+  // The platform tells it when the window loses the keyboard or the app goes to the back (Mac: windowDidResignKey, Windows:
+  // WM_KILLFOCUS, web: blur). Everything that lasts as long as a key or a button is held ends here
+  void keysLost();
   void modifiers(uint32_t mods) { if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);

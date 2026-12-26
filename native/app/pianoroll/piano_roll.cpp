@@ -1279,6 +1279,15 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (R->velLane && p.y() >= gridBottom()) { laneDown(e, p); return true; }
+    if (fBoxHand) {
+      fG = G::Box;
+      fBox = SkRect::MakeEmpty();
+      fBoxSel = true;
+      fWasPlaced = fPlaced = fToggled = fWasSel = fCopy = false;
+      if (!(e.mods & (kShift | kPrimary | kCtrl))) R->selectIdx({}, false);  // with Shift the ones it finds come to the picked ones
+      fSel0 = S;
+      return true;
+    }
     if (e.button == 0 && onCurveDot(p)) {
       if (e.clicks >= 2) R->moves().straight(); else fG = G::Speed;
       return true;

@@ -280,7 +280,10 @@ bool Registry::setKey(const std::string& id, Key key, uint32_t mods, const std::
 
 std::string Registry::keyText(const std::string& id) const {
   const CommandDef* c = find(id);
-  return c ? shortcutText(c->key, c->mods) : "";
+  if (!c) return "";
+  if (c->key == Key::Unknown || !covered || !covered(c->key, c->mods)) return shortcutText(c->key, c->mods);
+  for (auto& s : second) if (s.id == id && free(s) && !covered(s.key, s.mods)) return shortcutText(s.key, s.mods);
+  return "";
 }
 
 bool Registry::free(const SecondKey& s) const {
@@ -292,7 +295,10 @@ bool Registry::free(const SecondKey& s) const {
 
 std::string Registry::keysText(const std::string& id) const {
   std::string t = keyText(id);
-  for (auto& s : second) if (s.id == id && free(s)) t += (t.empty() ? "" : " / ") + shortcutText(s.key, s.mods);
+  for (auto& s : second) {
+    if (s.id != id || !free(s) || (covered && covered(s.key, s.mods))) continue;
+    if (const std::string k = shortcutText(s.key, s.mods); k != t) t += (t.empty() ? "" : " / ") + k;
+  }
   return t;
 }
 
