@@ -55,8 +55,21 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
 fi
 [ -e /home/fortuan/Songs/check.421 ] && say song-kept yes
 say started-from "${own:-unknown}"
+# The first 25 seconds in tenths of a second: which card is the default and which program holds which card. The report
+# every two seconds is too coarse to see what happened first.
+(last=; for _ in $(seq 250); do
+  held=; for f in /proc/asound/card*/pcm*p/sub0/status; do
+    grep -q '^state:' "$f" 2>/dev/null && held="$held$(cat "${f%/pcm*}/id"):$(sed -n 's/^state: //p' "$f"):$(sed -n 's/^owner_pid *: //p' "$f") "
+  done
+  now="default $(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null); cards $(cat /proc/asound/card*/id 2>/dev/null | paste -sd, -); held ${held:-by nobody}; fortuan $(pgrep -x fortuan | paste -sd, -)"
+  [ "$now" = "$last" ] || echo "$(cut -d' ' -f1 /proc/uptime) s: $now" >> /run/fortuan/check.trace; last=$now; sleep 0.1
+done) &
+traced=0
 while :; do
   out "REPORT $($L/report now)"
-  journalctl -q -u fortuan-session -o cat --cursor-file=/run/fortuan/check.cursor 2>/dev/null | while IFS= read -r l; do out "LOG $l"; done
+  # everything the session and Fortuan said (their lines carry the user, not the service: logind moves the session)
+  journalctl -q -o cat --cursor-file=/run/fortuan/check.cursor _UID=1000 + UNIT=fortuan-session.service 2>/dev/null | while IFS= read -r l; do out "LOG $l"; done
+  n=$(wc -l < /run/fortuan/check.trace 2>/dev/null || echo 0)
+  [ "$n" -gt "$traced" ] && { sed -n "$((traced + 1)),${n}p" /run/fortuan/check.trace | while IFS= read -r l; do out "TRACE $l"; done; traced=$n; }
   sleep 2
 done

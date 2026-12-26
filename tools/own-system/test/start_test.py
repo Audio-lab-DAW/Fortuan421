@@ -147,6 +147,9 @@ if {'start', 'unplug', 'power'} & set(do):
             m.say(f'device_add usb-audio,id=zoom,audiodev=usb,bus=x.0')
             r = m.wait('the USB card again', lambda r: any(c['usb'] for c in r['cards']) and app(r) and r['default_card'] == usb[0], 20)
             check(r.get('default_card') == usb[0], 'plugged in again: it is the default again')
+            if a.deb:   # told, not counted yet: whether Fortuan itself comes back to the card
+                r2 = m.wait('Fortuan back on the USB card', lambda r: r.get('playing_on') == usb[0], 12)
+                print(f"seen  plugged in again: Fortuan plays through {(r2 or {}).get('playing_on') or 'nothing'} (wanted: {usb[0]})", flush=True)
             seen['unplug'] = r; time.sleep(5 * slow)
         if 'power' in do:
             m.say('system_powerdown')
@@ -162,6 +165,8 @@ if {'start', 'unplug', 'power'} & set(do):
             ended = [l for l in log if l.startswith('Fortuan ended')]
             check(not ended and r.get('program', '') != '', f"Fortuan {r.get('program')} ran all the time", '; '.join(ended))
             print('      what the program said:'); [print('        ' + l.strip()[:200]) for l in log[-40:]]
+            print('      the sound cards in the first seconds, in tenths (card:state:process):')
+            for l in re.findall(r'TRACE (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:230])
             print('      who held which sound card, report by report (card:state:process; Fortuan is process ' + str(r.get('program_pid')) + '):')
             last = None
             for l in open(m.serial, errors='replace').read().split('\n'):
