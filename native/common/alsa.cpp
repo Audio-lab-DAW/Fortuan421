@@ -110,7 +110,7 @@ void learn(Dev& d, bool out, bool in) {
     if (out) ok = look(d, SND_PCM_STREAM_PLAYBACK, held) && ok;
     if (in) ok = look(d, SND_PCM_STREAM_CAPTURE, held) && ok;
     if (held && was.there && was.known) { d = was; return; }   // "default" can be one card, opened directly: while it plays it is still there
-    d.known = ok && !d.rates.empty();
+    d.known = (ok || (d.shared() && (d.outCh || !held))) && !d.rates.empty();   // "default" is whatever its settings say: an output alone is enough
     if (!d.known) {   // in use by somebody: it is shown, with what every card can do, and asked again next time
         if (out && !d.outCh) d.outCh = 2;
         if (in && !d.inCh) d.inCh = 2;
