@@ -59,7 +59,7 @@ struct ArrView {
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
   float scale = 1;    // every track's height times this (part of the view: an editor inside a clip puts it back with the rest)
-  float masterH = 98;  // the add-track row (kAddH = 34) and the Master row (64) under the tracks
+  float masterH = 110;  // the add-track row (kAddH = 46) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -862,7 +862,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   static constexpr float kBand = 32;  // a row of floating buttons over the first track
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
-  static constexpr float kAddH = 34;  // the row between the tracks and the Master: + Audio, + Instrument, Write, Lanes
+  static constexpr float kAddH = 46;  // the row between the tracks and the Master: + Add track in its faint box, Write, Lanes; room above and below (Ilja, 26 Dec 2026)
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
   bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
@@ -2159,7 +2159,8 @@ class ArrHeaders : public View {
   bool signInPicture(int t) const;  // a track that records or is being made shows its sign in the picture box; without one, before the name
   void signChanged(const std::string& id);   // draws the sign's place again
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
-  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
+  SkRect addZone() const;                          // where the pointer opens "+ Add track": the row and a little of what is above and below it
+  SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map, (10 the faint box of + Add track)
                                                    // 5 the add-track row, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }

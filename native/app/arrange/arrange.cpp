@@ -2534,15 +2534,21 @@ SkRect ArrHeaders::iconRect(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
+SkRect ArrHeaders::addZone() const {
+  const SkRect r = masterRect(5);
+  return SkRect::MakeLTRB(0, r.top() - 14, masterRect(8).left() - 4, r.bottom() + 12);
+}
 SkRect ArrHeaders::masterRect(int which) const {
   float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), kA = ArrangeScreen::kAddH, y = y0 + kA, h = fS->fV.masterH - kA;
   switch (which) {
     case 0: return SkRect::MakeXYWH(0, y, w, h);
     case 5: return SkRect::MakeXYWH(0, y0, w, kA);
-    case 6: return SkRect::MakeXYWH(20, y0 + 5, 55, 24);
-    case 7: return SkRect::MakeXYWH(76, y0 + 5, 84, 24);
-    case 8: return SkRect::MakeXYWH(w - 54, y0 + 5, 26, 24);
-    case 9: return SkRect::MakeXYWH(w - 28, y0 + 5, 26, 24);
+    // "+ Add track" is one faint box (10); 6 and 7 are its halves, Audio and Instrument, which share an edge
+    case 10: return SkRect::MakeLTRB(18, y0 + 8, w - 58, y0 + 36);
+    case 6: { const SkRect b = masterRect(10); return SkRect::MakeLTRB(b.left(), b.top(), b.left() + std::round(b.width() * 0.4f), b.bottom()); }
+    case 7: { const SkRect b = masterRect(10); return SkRect::MakeLTRB(b.left() + std::round(b.width() * 0.4f), b.top(), b.right(), b.bottom()); }
+    case 8: return SkRect::MakeXYWH(w - 54, y0 + 10, 26, 24);
+    case 9: return SkRect::MakeXYWH(w - 28, y0 + 10, 26, 24);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }
