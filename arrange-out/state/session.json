@@ -1,0 +1,29 @@
+{
+  "project": "/home/user/fortuan/native/app/../../tools/test-songs/Fractals_remake.audiolab",
+  "recent": [],
+  "view": "",
+  "scroll": 0,
+  "zoom": 3.90625,
+  "playhead": 0,
+  "extra": {
+    "scrollY": 0,
+    "track": 2,
+    "kept": "Fractals_remake ~1a2b29adac9",
+    "tabs": [
+      {
+        "name": "Fractals_remake",
+        "path": "/home/user/fortuan/native/app/../../tools/test-songs/Fractals_remake.audiolab",
+        "kept": "Fractals_remake ~1a2b29adac9",
+        "look": true,
+        "x0": 0,
+        "ppb": 3.90625,
+        "y0": 0,
+        "at": 0,
+        "track": 2
+      }
+    ],
+    "tab": 0,
+    "noSong": false,
+    "recentCommands": []
+  }
+}
