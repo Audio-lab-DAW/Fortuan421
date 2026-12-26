@@ -896,12 +896,15 @@ void testHold(Rig& R) {
 
   start("hold.Z=eraser");
   const std::string was = R.song();
+  const Cursor shape = R.app->ui().cursorNow();
   R.down(Key::Z);
   lit("the key goes down: its button lights at once, the left tool stays the Pointer");
   check(A->toolShown() == T::Eraser, "Hold: and a press would erase");
   R.shot("bar-hold");
+  check(R.app->ui().cursorNow() != shape, "Hold: and so does the pointer's shape, without a move of the mouse");
   R.up(Key::Z);
   dark("the key comes up: the Pointer is back at once");
+  check(R.app->ui().cursorNow() == shape, "Hold: and its shape");
   R.settle(1);
   check(ran.empty() && R.song() == was, "Hold: a tap does nothing, whatever the key was for");
   for (double wait : {0.0, 0.2, 0.7, 3.0}) {  // no timing: however long it is held

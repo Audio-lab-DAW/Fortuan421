@@ -292,6 +292,8 @@ class DeckPage : public View {
     if (f.icon) m.icon = [i = f.icon](SkCanvas* c, SkPoint p, SkColor col) { i(c, SkRect::MakeXYWH(p.x() - 7.5f, p.y() - 7.5f, 15, 15), col); };
     m.check = true;
     m.checked = at(control, press) == id || (padTypes() && starts(id, "tool:") && at(control) == "cmd:" + std::string(id == "tool:marquee" ? "tool.range" : "tool." + id.substr(5)));
+    if (ArrangeScreen* A = mouseToolsOf())
+      for (auto t : moreToolChoices()) if (id == std::string("tool:") + toolInfo(t).id) A->placeChips(m, t);
     m.run = [this, control, press, id] { give(control, press, id); };
     return m;
   }
