@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "value.h"
+#include "../engine/core/lfo_shop.h"
 
 namespace fn::dev { struct ParamDef; }
 
@@ -72,6 +73,26 @@ struct ModReach {
 };
 // one LFO, Random or Steps: its value (-1..1, one-sided 0..1, without its amount) after x cycles, as 421Thalamus runs it
 double modAt(const fm::Value& mod, double x);
+// the same for a picture that asks for many places: read from the song once. plain: before its two tools
+struct ModWave {
+  explicit ModWave(const fm::Value& mod, bool plain = false);
+  double at(double x);
+
+ private:
+  enum { None, Lfo, Rnd, Steps, Pass } fType = None;
+  int fSh = 0, fN = 16;
+  double fSd = 0, fPh = 0, fGl = 0, fSa = 0, fFast = 1, fLater = 0;
+  bool fUni = false, fUp = false;
+  double fSt[16] = {};
+  al::shop::Par fPar;
+  al::shop::Shop fShop;
+  double wave(double x) const;
+};
+// what a copy of a modulator does differently (song/mod_dials.h), as the engine is told
+struct ModTwist { double fast = 1, later = 0, most = 1; bool up = false; };  // later: 0..1 of most
+ModTwist modTwist(const fm::Value& mod);
+double keySpan(const Knob& k);                        // a knob that moves a pitch: its range in semitones, else 0 (a fine tuning in cents never gets to the next note)
+int modKeyed(const fm::Value& mod);                   // In key: 0 off, 1 the song's key, 2 the chords of the chord lane
 // where a round of the part that is heard begins, how long it is, which round it is; len 0 = there is none (docs/native-ui/live-part-mix.md)
 struct PartAt { double a = 0, len = 0; int round = 1; };
 double modCycles(const fm::Value& mod, double beat, const PartAt* part = nullptr);  // the cycles at a beat; -1 = only the engine knows (Hz, notes, sound)
