@@ -895,6 +895,7 @@ std::string MacWindow::checkTop() {
 // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
 void MacWindow::selftestStep(double now) {
   if (selftestDir.empty()) return;
+  core->askToSave = false;
   if (selftestStart < 0) selftestStart = now;
   if (now - selftestStart < 2) core->ui().presentNext();
   if (now - selftestStart > 3 && topCheck.empty()) topCheck = checkTop();
@@ -904,7 +905,6 @@ void MacWindow::selftestStep(double now) {
       << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
       << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
       << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"top\":" << topCheck << "}\n";
-  core->askToSave = false;
   [NSApp terminate:nil];
 }
 
