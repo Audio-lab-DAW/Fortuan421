@@ -85,14 +85,7 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
 }
 
 void ArrangeSampleHost::pickFolder(std::function<void(const std::string&)> done) {
-  fHost.openFileDialog([done](std::vector<std::string> p) {
-    if (p.empty()) return done("");
-    std::error_code ec;
-    std::filesystem::path path(std::u8string(p[0].begin(), p[0].end()));
-    if (!std::filesystem::is_directory(path, ec)) path = path.parent_path();  // a file picked: its folder
-    auto u = path.u8string();
-    done(std::string(u.begin(), u.end()));
-  });
+  fHost.openFolderDialog([done = std::move(done)](std::string dir) { done(dir); });
 }
 
 // ---- the song as Where it clipped sees it
@@ -230,7 +223,8 @@ SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
       s->sampleHost.pickFolder([s](const std::string& d) {
         if (d.empty()) return;
         int n = s->lib.addFolder(d);
-        s->window()->notify("Sample folder added: " + std::to_string(n) + " sounds", 1);
+        s->window()->notify(n ? "Sample folder added: " + std::to_string(n) + (n == 1 ? " sound" : " sounds") : "There is no sound in this folder", n ? 1 : 0);
+        if (s->onFolder) s->onFolder(d, true);
       });
     }, "samples library import");
   C("smp.rescan", "Look for new samples", "File", [s] { s->lib.rescan(); }, "samples rescan folders");

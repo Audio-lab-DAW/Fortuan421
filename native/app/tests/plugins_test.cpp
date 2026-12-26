@@ -207,6 +207,7 @@ struct TestHost : Host {
   std::string clipboardText() override { return ""; }
   std::vector<std::string> picked;
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(picked); }
+  void openFolderDialog(std::function<void(std::string)> done) override { done(picked.empty() ? std::string() : picked[0]); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -688,7 +689,7 @@ int main(int argc, char** argv) {
       auto* dock = r.app->devicesDock();
       auto* B = dock->browser();
       r.app->showDevices(true);
-      dock->setBrowserWide(true);  // the wide drawer: beside the song the presets come folded by device
+      dock->setBrowserAt(dev::BrowserAt::Window);  // the panel has the presets folded by device
       dock->openBrowser(true);
       B->showTab(dev::BrowserDrawer::Presets);
       r.settle(30);
@@ -749,7 +750,7 @@ int main(int argc, char** argv) {
       frame::openSettings(r.win(), r.app->frame().prefs, nullptr, "plugins");
       r.settle();
       r.shot("plugins-presets-card");
-      for (View* l : r.win().layers()) r.win().closeLayer(l);
+      for (View* l : r.win().layers()) if (l != dock->browserWindow()) r.win().closeLayer(l);
       {  // very many
         std::vector<dev::PlugPreset> many;
         const char* g[] = {"Bass", "Leads", "Pads", "Other"};

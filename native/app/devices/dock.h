@@ -78,20 +78,22 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string&)> saveBrowserFloat;
   void browserHome();  // the app's shutdown: back into the dock before the windows go
   ui::View* browserWindow() const;
-  // The Browser's usual place since 25 Dec 2026 (Ilja's pick BR2): a tall panel at the left, under its button. The song and the
-  // devices move over for it (AppCore::placeSide), nothing is covered. The panel's arrows make it the wide drawer over the
-  // devices, and back. Without sideHost (the devices alone, as in the tests of them) there is only the drawer.
+  // The Browser's three places (Ilja, 26 Dec 2026): a tall panel left or right of the song, or a window of its own. The song and
+  // the devices move over for the panel (AppCore::placeSide), nothing is covered. Without sideHost (the devices alone, as in
+  // the tests of them) it opens as a drawer above the devices.
   static constexpr float kSideW = 312, kSideMost = 760;
   std::function<ui::View*()> sideHost;       // where the panel stands
   std::function<void()> onSide;              // it came, went or has another width
   bool browserAside() const { return fBrowserSide != nullptr; }
-  bool browserStandsAside() const { return wanted() == Place::Side; }  // also while it is closed
+  bool browserStandsAside() const { return wanted() != Place::Drawer; }  // it takes nothing from the devices, also while it is closed
   bool browserShows() const;                 // it is open and on the screen, wherever it stands
   float sideWidth() const { return fBrowserSide && browserOpen() ? fSideW : 0; }
   void setSideHeight(float h);
-  void setBrowserWide(bool wide);            // the drawer over the devices, or the panel
-  bool browserWide() const { return !fSide; }
-  void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "side 312"
+  void setBrowserAt(BrowserAt at);           // moves it there, open or closed, and keeps that
+  BrowserAt browserAt() const { return fFloat ? BrowserAt::Window : fRight ? BrowserAt::Right : BrowserAt::Left; }
+  bool browserRight() const { return fRight; }  // the panel's side, also while it is a window
+  void browserMoved(ui::View* layer, SkPoint at, bool done);  // a window follows the hand (Window::onLayerMove): at an edge the Browser docks
+  void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "left 312", "right 312"
   std::function<void(const std::string&)> saveBrowserPlace;
   // The quick add window (his pick BR7; devices/quick_add.h): a small search at the pointer. note, before, plug: as insertAt
   // the drawing of "+ Add effect": the window to choose one (sketch_picker.h), the hidden ones as the settings keep them
@@ -104,11 +106,6 @@ class DevicesDock : public ui::View {
   // an instrument for this track, or for a new one (`made` as in chooseInstrument)
   void quickInstrument(SkPoint at, std::function<void(const DeviceDef&, const fm::Value& inst)> made);
   QuickAdd* quickWindow() const;
-  // a long list in the browser needs the Map's place: the Map steps aside until the browser closes
-  std::function<float()> mapRoom;      // the height the Map would give (0 = it is hidden, or not under the devices)
-  std::function<void()> onMapAside;    // mapIsAside() has changed
-  bool mapIsAside() const { return fMapAside; }
-  void mapBack() { mapAside(false); }  // the user wants to see it
   // stage 9b: drawers of their own beside the device browser (Ilja 17 Dec, task BTS: Chord sets is no
   // browser tab; Samples is one again since 23 Dec 2026). The app gives each page; a button in the dock's bar opens it. One drawer shows at a time.
   void addDrawer(const std::string& name, std::unique_ptr<ui::View> page, const std::string& tip = "");
@@ -446,9 +443,6 @@ class DevicesDock : public ui::View {
   void pickTrack();
   bool fFolded = false;
   void browserHeight(float h);
-  void mapAside(bool on);
-  bool fMapAside = false;
-  float fAsideH = 0;  // the height it gave
   float browserRoom(bool withDevices) const;
   // the browser in a window of its own: the same view, moved over; closed, it is back in the dock (hidden)
   BrowserWindow* fBrowserWin = nullptr;
@@ -458,10 +452,13 @@ class DevicesDock : public ui::View {
   void floatBrowser(bool on);
   enum class Place { Drawer, Side, Window };
   Place place() const { return fBrowserWin ? Place::Window : fBrowserSide ? Place::Side : Place::Drawer; }
-  Place wanted() const { return fFloat ? Place::Window : fSide && sideHost && sideHost() ? Place::Side : Place::Drawer; }
+  Place wanted() const { return fFloat ? Place::Window : sideHost && sideHost() ? Place::Side : Place::Drawer; }
   void placeBrowser(Place to);
   BrowserSide* fBrowserSide = nullptr;
-  bool fSide = true;
+  bool fRight = false;
+  int edgeAt(SkPoint win) const;           // a window let go there becomes the panel: -1 left, 1 right, 0 no
+  void showEdge(int edge);                 // the place it would take, while it is in the hand
+  DragMark* fEdge = nullptr;
   float fSideW = kSideW, fSideH = 600;
   void sideSaved();
   ui::View* fQuick = nullptr;

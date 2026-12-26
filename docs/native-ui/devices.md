@@ -305,21 +305,36 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
 
 - The button (bar control `top.samples`, `ArrangeScreen::buildTopBar`) stands left of the song tabs, a picture without its name, blue
   while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
-- The Browser opens under it as a panel left of the song, down to the transport bar. The tracks, the devices and the Mixer move over
-  by its width; nothing is covered. It stands on its own: the devices may be hidden.
-  - `DevicesDock` owns the one `BrowserDrawer` and moves it (`placeBrowser`): the panel (`Place::Side`), the wide drawer over the
-    devices (`Place::Drawer`) or a window (`Place::Window`). `wanted()` says which; `sideHost` null = only the drawer (a dock alone).
-  - Room: `ArrangeScreen::sideRoom()`; `AppCore::placeSide()` runs after each layout and gives the devices their left margin, the
-    Mixer's frame its left edge and the panel its height. `AppCore::browserRoom()` before something opens the Browser.
-  - Pref `browser.place`: `side 312` or `wide 312`. The right edge drags the width (312 to 760, at most half the window), a
-    double-click on it gives the usual width.
-  - The arrows make it wide (the views, the preview, the facets), "Beside the song" in the pill brings it back.
-- The narrow form (`BrowserDrawer::setSlim`): tabs are pictures and the open one has its name. With more width Instruments and
-  Effects get their names, then every tab (`slimTabs`, `setSlimWidth`; Ilja, 26 Dec 2026). Overview or Pictures only; Presets is
-  a folded list of devices; what the user chose for the wide form is kept aside (`fWide`) and comes back. A page of the app's
-  joins with `onSlim(tab, f)`; `slimBar` (browse_look.h) wraps its row of buttons.
+- The Browser has three places (Ilja, 26 Dec: "only be in the docked mode on the left or the right, or as a window"): a panel left of
+  the song, the same panel right of it, or a window of its own. The panel goes down to the transport bar. The tracks, the devices
+  and the Mixer move over by its width; nothing is covered. It stands on its own: the devices may be hidden, and nothing of the song
+  or the devices steps aside for a view, in the panel or in the window.
+  - `DevicesDock` owns the one `BrowserDrawer` and moves it (`placeBrowser`): the panel (`Place::Side`, `fRight` = its side) or a
+    window (`Place::Window`). `setBrowserAt(BrowserAt)` is what the user chooses: Left, Right, Own window in the gear's menu, the two
+    pictures beside the window's name. `Place::Drawer`, above the devices, is left for a dock without `sideHost` (the tests of the
+    devices alone), and is where the closed view waits; the app never shows it.
+  - By hand: an empty place in the panel's two rows of tabs pulls it out as a window; a window let go with the pointer within 28
+    points of the app's left or right edge docks there (`browserMoved`, from `Window::onLayerMove`), its place is lit while it is held.
+  - Room: `ArrangeScreen::sideRoom()` and `setSideRoom(width, right)`; `AppCore::placeSide()` runs after each layout and gives the
+    devices their margin, the Mixer's frame its edge and the panel its height. `AppCore::browserRoom()` before something opens the Browser.
+  - Pref `browser.place`: `left 312` or `right 312` (`side N` and `wide N` of versions before read as left). The edge at the song drags
+    the width (312 to 760, at most half the window), a double-click on it gives the usual width.
+- The panel's form (`BrowserDrawer::setSlim`): tabs are pictures and the open one has its name. With more width Instruments
+  and Effects get their names, then every tab (`slimTabs`, `setSlimWidth`; Ilja, 26 Dec 2026). Presets is a folded list of devices.
+  A page of the app's joins with `onSlim(tab, f)`; `slimBar` (browse_look.h) wraps its row of buttons.
+  - One button beside its gear changes the view (`viewButton`, a brief `ViewSwitch`): a menu with the views the open tab has, three
+    sizes for Pictures, the preview. A page's own switch is hidden there; `offerViews` asks it which views it has.
+  - The panel keeps a view of its own, apart from the window's (`fNarrow`, `fWide`; both in pref `browser.look`, the panel's after a `|`).
+  - All five views fit. List drops its last columns. Columns shows one column (two from 440 points on, `ColumnsView::setSlim`): a click
+    goes in, the line on top says where you are and goes back; a click on a device tries it as everywhere, and its arrow goes in.
+    The Gallery has its words under the picture. The preview stands under the list (`PreviewPane::Under`), put away at first.
+  - A window narrower than 720 points has the same: one button for the views, no filters, the preview under the list (`tight()`).
 - The tabs' pictures are their own (`tab.*` in `core/ui/menu_icons.cpp`, Ilja's picks of 26 Dec 2026): a shape filled softly
-  under its lines, the open folder of Files alone filled solid, and Splice's own mark, whose shape stays as it is.
+  under its lines, the open folder of Files with a solid front, and Splice's own mark, whose shape stays as it is.
+- The look of its parts (bands, bold headings that fold, badges, path, solid chosen row, 21-point rows, outline under the pointer):
+  design-language.md, "The Browser", and `devices/browse_part.*`. On the device tabs one part holds the list in every view
+  (`listPart`, `partHead`, `pathLine`); a group or a device chosen alone shows as `Effects > Space`, a click on the first step
+  shows all. In the overview a group's arrow folds it, its name shows it alone. Folded parts open with another tab or a search.
 - Out of the Browser onto a track of the song or a channel of the Mixer (`dragNew`, `trackAt`): an effect goes to the end of that
   track, a note effect after the last note effect, an instrument takes the place of the track's. The track shows afterwards.
 - Quick add (`quick_add.h`): a small search at the pointer. From "+ Add effect", a "+" between devices, a double-click on the free
@@ -337,8 +352,8 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
   the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
 - Look (pref `browser.look`): the view (next section), `Sort`, and No groups = one single list. An effect's preset card shows
   its own curve.
-- The window pill (`addWinTab`): X, gear, and "Own window": `DevicesDock::placeBrowser` moves the same view into a `BrowserWindow`
-  layer and back (pref `browser.float`); dragging the pill or an empty place pulls it out. Closed, the view is always in the dock.
+- The window pill (`addWinTab`): X, gear, Left and Right: `DevicesDock::placeBrowser` moves the same view into a `BrowserWindow`
+  layer and back (pref `browser.float`). Closed, the view is always in the dock.
 - Pictures of plug-ins: every view draws through `drawPicture` with `thumb`; `BrowserDrawer::setPicsVersion` gets a number that
   grows when a picture changed, then the list draws its kept ones again.
 - One click tries (Ilja, 26 Dec 2026: switch devices without the Browser closing, a double-click is the commitment, going back
@@ -361,9 +376,8 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
 - Marks (`tags.h`): a star = favourite, dots = any of eight colours, each colour a tag with a name; tags are bits (`tagBit`). Devices: `devices.favourites` as
   before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
   (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
-- How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list first gets
-  columns of 166, then the Map's place (`DevicesDock::onMapAside`: the Map steps aside until the browser closes, the user's setting
-  stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
+- How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list gets
+  columns of 166, then it scrolls. The Map never steps aside for it any more (26 Dec 2026).
 - In the flat theme (docs/native-ui/design-language.md, step 4): the drawer is the panel grey in one line. The tabs have no face,
   the open one stands on a line of the accent (`FaceButton::Tab`, core/ui/face_button.h); favourites and tags are boxes with one
   line in their own colour, filled with it while open. All devices / Of instruments / Of effects and the three views are choices
@@ -379,31 +393,49 @@ Ilja, 25 Dec: "I have a few different ways to look at everything in the browser.
 DAWs ... and also like a real like the Apple Finder." Which views, their names and what is on by default is our choice.
 
 - One choice for the whole Browser (`BrowseLook`), as in the Finder: the view stays while one goes from tab to tab. The switch
-  (`ViewSwitch`) stands at the right end of the search row, in the gear's menu, and on Cmd/Ctrl+1 to 5 while the Browser has the keys.
+  (`ViewSwitch`) stands at the right end of the search row (in the panel one button beside the gear), in the gear's menu, and on
+  Cmd/Ctrl+1 to 5 while the Browser has the keys.
   - Overview: everything at once, small rows in as many columns as fit (what the Browser had before; still the default).
   - List: one line for each thing. `TableHead` over it: a click sorts by a column, again turns it round, the line between two is
     dragged, a right-click hides columns, the star puts favourites first. Too narrow for all: the last columns go first (`TableColumns::slots`).
   - Columns (`browser_columns.*`): a group, its devices, a device's presets (more than twelve: by their sound first), side by side.
-  - Pictures: cards, 80 to 224 points wide (the slider). From 112 on they take the devices' place; that is decided when the slider is let go.
-  - Gallery: one thing large, the others in a strip that runs sideways. It takes the devices' place.
-- The preview (`browser_preview.*`): a large picture, what it is, maker, how many presets, tags, star, Listen and Add. On in List and
+  - Pictures: cards, 80 to 224 points wide (the slider; in the panel's menu Small, Medium, Large).
+  - Gallery: one thing large, the others in a strip that runs sideways.
+- The preview (`browser_preview.*`): under a heading that folds it, a large picture, what it is, maker, how many presets, tags, star, Listen and Add. On in List and
   Columns until it is put away; every view remembers its own (`BrowseLook::panes`). In the Gallery it is the large part.
 - Headings fold on a click, Alt+click folds or opens all of them (Overview of the lists, List, Pictures).
 - Instruments and Effects draw a `DeviceCard` each only in Overview and Pictures (`cardsMode`); every other view, and every other
   tab, is a `BrowseList` or the `ColumnsView`: one view that paints the rows in sight. Pictures come from one `ItemPics`.
 - A page of the app's joins with `BrowserDrawer::join(tab, switch, look)` and shows the closest view it has (`BrowseLook::in`).
   Files: List (the tree, with Kind, Size, Changed), Columns, Pictures, Gallery; the preview shows a sound's wave, length and format
-  (`Scanner::sound`, on its thread) and a song's tracks. Samples: List, Columns (by folder), Pictures. Stash: tiles, larger tiles,
+  (`Scanner::sound`, on its thread) and a song's tracks. Samples: List (the tree of its folders, below), Columns (the same
+  folders side by side), Pictures. Stash: tiles, larger tiles,
   List. Splice keeps its own list.
 - Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
+
+### The Samples tab: the folders as a tree (`samples/folder_tree.*`, 26 Dec 2026)
+Ilja: "it should be actually a folder picker where you pick the folder and then the whole map tree will appear on the browser."
+
+- Choosing a folder is `Host::openFolderDialog` everywhere (+ Folder, `smp.addFolder`, the Files tab's Add a folder, the Splice
+  folder, the plug-ins' folders, Listen): the Mac's and Windows' own window in which only a folder can be picked. "" = cancelled;
+  the browser build and a test host without one choose nothing. `openFileDialog` is for files.
+- `FolderTree` shows the library: every folder the user added is a row at the top (by name), in it the folders with sounds, then the
+  sounds. It reads nothing from the disk: `Library::files()` gives the paths, `filesVersion()` says when to make the tree again.
+  One view, only the rows in sight are painted, and only for those the library is asked what the sound is (`drawSampleLine`, the
+  line of the flat list too).
+- After + Folder the filters are off, the new folder stands open at the top of the view (`SampleBrowser::showFolder`; also for
+  `smp.addFolder`, which opens the tab, and for "Add it to my samples" of the Files tab, `SamplesFeature::onFolder`). When there is only one folder it stands open.
+- A search, a filter, a kind or Find similar shows the flat list of what fits, as before; without one the tree is back as it was.
+- In the Browser it is one part: the heading Samples with how many there are, the path of what is chosen (`FolderTree::where`), the tree.
+- The Sample browser window (`smp.panel`) has the same tree in place of its column of folder names.
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
 drag them into the song that is open.
 
 - Tab `Files` (number 7 of `BrowserDrawer::Tab`, after `Everything`: the tabs are kept by number). Its page is the app's,
-  given with `setFilesView` like the Samples page. It asks for height -1 (`onHeight`): the devices step aside and the
-  tracks keep about 300 points above the Browser, because things are dragged out of it onto them.
+  given with `setFilesView` like the Samples page. (The height a page asks for with `onHeight` counts only in the drawer of
+  a dock alone.)
 - `places/scan.*`: `Scanner` has one thread that starts with the first job. It lists a folder (folders, sounds, `.421`
   songs; nothing hidden, at most 4,000 entries), searches a place by name (breadth first, at most 2,000 finds), reads a
   song's track list and fetches its picture. `peekSong` never opens the song: it reads the zip's list of contents and the
@@ -413,6 +445,13 @@ drag them into the song that is open.
   computer, pinned folders, the sample library's folders), the tree at the right. Folders and songs fold open with the
   arrow or a double-click; a song's rows are its tracks, a group's tracks under the group. The tree paints only the rows
   in view; song pictures are asked for when a song row is first drawn.
+- Two parts (Ilja, 26 Dec 2026: "You should be able to collapse the part below where it says name or resize it"): the places, and
+  what is in the open one. The line between them (`SplitGrip`) is dragged, a double-click gives the usual back; also in the
+  window, where the places stand at the left. Each part has a heading with an arrow (`PartHead`): Places, and Name in front
+  of the column names; under Name the path (`PathLine`), each folder a way back. The groups of the places fold too. A folder's badge
+  says how much is in it once it was read. A folded part is only its heading, the other one gets the room; folding one opens the other. Choosing a
+  place, a search and a new folder open the list again. When the panel gets low the places give way first (78 points at least), the
+  size the user made is kept.
 - One click on a sound plays it (the Browser's Listen on click, pref `browser.listen`; 421Thalamus's preview voice, at
   most 60 s). A double-click adds it at the playhead on the selected track. A double-click on a track adds it under the
   selected track. Right-click: pin a folder, add it to the samples (`Library::addFolder`, the one place that analyses
@@ -428,7 +467,8 @@ drag them into the song that is open.
   (`Song::writeAudio(dir, err, want)`), sends go to the return of the same name here, a sidechain to the track of the same
   name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
   when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
-- Kept: pref `browser.files` (the pinned folders and the place last shown).
+- Kept: pref `browser.files` (the pinned folders, the place last shown, the places' height `tall` and width `wide`, `fold`: 1 the
+  places, 2 the list, and `shut`: a bit for each folded group of places).
 - Search in the browser (Cmd/Ctrl+F) types into the search box in view: `BrowserDrawer::searchField()` asks the Files or
   the Samples page for its own (`filesSearch`, `samplesSearch`), the Browser's box is hidden there. A songs folder that
   is written in two ways (a link, `/tmp` and `/private/tmp` on a Mac) stands once in the places (`weakly_canonical`).
@@ -441,7 +481,7 @@ drag them into the song that is open.
 Ilja, 25 Dec: "let's remove the loop.doc button and let's have it inside of the browser like you suggested, and maybe give it a
 better name than parked." The name Stash and everything below is our choice.
 
-- Tab `Stash` (number 10), given with `setStashView` like the Files page, height -1 too. The data is the song's own:
+- Tab `Stash` (number 10), given with `setStashView` like the Files page. The data is the song's own:
   `Song::shelf` (key `shelf`; an entry: `id`, `c` = the clip, `tk` = its track, `at` = the beat it stood at, `rep` = its repeats).
   Clips parked by older versions have no `at`: they show, and "Put back where it was" is grey for them.
 - In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button in
@@ -460,7 +500,7 @@ Ilja, 24 Dec: "Let's build a splice integration in the same way that Ableton has
 in samples." Ableton's panel was made by Splice with Ableton, and there is no public way to get it. The tab uses the
 connection Splice does offer to every program: its MCP server, `https://mcp.splice.com/mcp` (beta, made for AI tools).
 
-- Tab `Splice` (number 8), given with `setSpliceView` like the Files page, height -1 too. Not in the browser build.
+- Tab `Splice` (number 8), given with `setSpliceView` like the Files page. Not in the browser build.
 - `splice/client.*`: `Client` has two worker threads (`ai::Jobs`); every answer comes in `pump()` on the UI thread
   (`AppCore::engineReady`). Sign-in: OAuth with PKCE in the user's web browser (`Host::openUrl`, `splice.com` addresses only),
   the way back is a port of this computer (`splice/loopback.*`, 127.0.0.1, five minutes). Fortuan registers itself at each

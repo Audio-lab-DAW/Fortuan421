@@ -8,7 +8,7 @@ namespace fn::dev {
 
 struct OverviewPlan {
   static constexpr float kColWide = 178, kColSlim = 166;  // a column is at least this wide; the slim one only when the list needs it
-  static constexpr float kRowMin = 26, kRowMax = 36, kHeadH = 22, kGap = 10;
+  static constexpr float kRowMin = 21, kRowMax = 27, kHeadH = 22, kGap = 10;
   static constexpr float kChrome = 104;                   // tabs + search + info line
   int cols = 1;
   float row = kRowMax;    // a row's height

@@ -1041,13 +1041,12 @@ class SamplesView : public Panel {
     View* r = add<View>();
     r->row().gap(6).alignItems(1);
     r->add<Button>("Add folder…", [this] {
-      window()->host().openFileDialog([this](std::vector<std::string> p) {
-        if (p.empty()) return;
-        std::error_code ec;
-        fAi.samples.addFolder(fs::is_directory(fs::u8path(p[0]), ec) ? p[0] : U8(fs::u8path(p[0]).parent_path()));
+      window()->host().openFolderDialog([this](std::string dir) {
+        if (dir.empty()) return;
+        fAi.samples.addFolder(dir);
         listen();
       });
-    })->tip = "Pick a sample: its whole folder (and the folders inside) joins the library";
+    })->tip = "The folder and all sounds in it join your library";
     r->add<Button>("Listen now", [this] { listen(); });
     fFit = r->add<ui::Toggle>(false, [this](bool) { fill(); });
     r->add<Label>("Fits this song", 2, Label::Lab);

@@ -356,6 +356,7 @@ class AppCore {
   ui::View *fTopMenu = nullptr, *fTopButtons = nullptr;
   void placeSide();
   float fSideW = 0, fSideIn = 0;   // the Browser beside the song: its width, and how far the devices stand in for it
+  bool fSideRight = false;
   ui::View* fOver = nullptr;       // the Mixer's place over the whole frame, the window's last view
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;

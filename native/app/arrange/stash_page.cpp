@@ -15,7 +15,7 @@
 
 namespace fn::ui {
 namespace {
-constexpr float kTextH = 17, kGap = 10, kLine = 28;
+constexpr float kTextH = 17, kGap = 10, kLine = dev::kBrowseRow;
 
 std::string lower(std::string s) {
   for (char& c : s) if (c >= 'A' && c <= 'Z') c = char(c + 32);
@@ -100,14 +100,14 @@ class StashGrid : public View {
   int columns(float w) const { return fList ? 1 : std::max(1, (int)std::floor((w + kGap) / (fTileW + kGap))); }
   int cols() const { return columns(bounds().width()); }
   SkRect tile(int i) const {  // the clip and the words under it
-    if (fList) return SkRect::MakeXYWH(0, i * kLine, bounds().width() - 8, kLine - 1);
+    if (fList) return SkRect::MakeXYWH(0, i * kLine, bounds().width(), kLine);
     const int n = cols();
     const float w = std::min(fTileW * 1.6f, (bounds().width() - (n - 1) * kGap) / n);
     return SkRect::MakeXYWH((i % n) * (w + kGap), (i / n) * pitch(), w, fClipH + kTextH);
   }
   SkRect clipBox(int i) const {
     const SkRect t = tile(i);
-    return fList ? SkRect::MakeXYWH(t.left() + 3, t.top() + 3, 92, t.height() - 6) : SkRect::MakeXYWH(t.left() + 2, t.top() + 2, t.width() - 4, fClipH - 4);
+    return fList ? SkRect::MakeXYWH(t.left() + 8, t.top() + 2, 87, t.height() - 4) : SkRect::MakeXYWH(t.left() + 2, t.top() + 2, t.width() - 4, fClipH - 4);
   }
   int at(SkPoint p) const {
     for (int i = 0; i < (int)fShown.size(); ++i) if (tile(i).contains(p.x(), p.y())) return i;
@@ -168,7 +168,7 @@ class StashGrid : public View {
         for (const auto& k : table.slots(bounds().width())) {
           const float left = k.col ? k.x : r.right() + 9;
           dev::browseWords(c, x, k.col ? cell(p, k.col) : p.clip.name.empty() ? (p.clip.midi ? "MIDI clip" : "Audio clip") : p.clip.name, left, t.centerY(), k.x + k.w - left, k.col ? x.th.fs1 : x.th.fs2,
-                           k.col ? x.th.lab : x.th.ink, !k.col && on ? 600 : 400);
+                           k.col ? dev::browseQuiet(x.th, on, x.th.lab) : dev::browseInk(x.th, on, x.th.ink), !k.col && on ? 600 : 400);
         }
         continue;
       }
@@ -383,6 +383,10 @@ StashPage::StashPage(ArrangeScreen* s) : fS(s) {
   using dev::BrowseView;
   constexpr auto bit = dev::BrowseLook::bit;
   fSwitch = bar->add<dev::ViewSwitch>(bit(BrowseView::Overview) | bit(BrowseView::List) | bit(BrowseView::Pictures), false);
+  YGNodeStyleSetMargin(bar->node(), YGEdgeHorizontal, dev::kPagePad);
+  dev::BrowsePart* part = add<dev::BrowsePart>();
+  part->grow(1);
+  YGNodeStyleSetFlexBasis(part->node(), 0);
   auto scroll = std::make_unique<ScrollView>();
   fScroll = scroll.get();
   fScroll->grow(1);
@@ -390,9 +394,9 @@ StashPage::StashPage(ArrangeScreen* s) : fS(s) {
   fGrid = fScroll->content()->add<StashGrid>(s, this);
   fGrid->table.marks = false;
   fGrid->table.all = {{"Name"}, {"Length", 120}, {"Track", 170}, {"Stood at", 90}};
-  fHead = add<dev::TableHead>(&fGrid->table);
-  fHead->setHidden(true);
-  addChild(std::move(scroll));
+  fPartHead = part->add<dev::ListHead>(&fGrid->table, [this] { fShut = !fShut; setLook(fLook); });
+  fHead = fPartHead->table();
+  part->addChild(std::move(scroll));
   fHead->onSort = [this](int col) {
     const bool back = fHead->sorted() == col && !fHead->back();
     fHead->setSort(col, back);
@@ -419,7 +423,10 @@ void StashPage::setLook(const dev::BrowseLook& look) {
   fLook = look;
   const dev::BrowseLook l = fSwitch->shown(look);
   const bool list = l.view == dev::BrowseView::List;
-  fHead->setHidden(!list);
+  fPartHead->set(list ? "Name" : "Stash", fGrid->shown().empty() ? -1 : (int)fGrid->shown().size(), !fShut, list);
+  fScroll->setHidden(fShut);
+  // the tiles keep off the edges, the lines run from one to the other
+  for (YGEdge e : {YGEdgeHorizontal, YGEdgeTop}) YGNodeStyleSetMargin(fGrid->node(), e, list ? 0 : dev::kPagePad);
   fGrid->setLook(list, l.view == dev::BrowseView::Pictures ? std::max(112.f, l.size * 1.6f) : fSlim ? 134 : 176);
   relayout();
 }
@@ -436,6 +443,7 @@ void StashPage::songChanged() {
 
 void StashPage::setQuery(const std::string& q) {
   if (fSearch->value() != q) fSearch->setValue(q);
+  if (fShut && !q.empty()) { fShut = false; setLook(fLook); }
   fGrid->setQuery(q);
   fScroll->scrollTo(0);
   status();
@@ -446,6 +454,8 @@ void StashPage::status() {
   const size_t all = S ? S->shelf.size() : 0, n = fGrid->shown().size();
   fStatus->setText(!all ? "" : n < all ? std::to_string(n) + " of " + count(all) : count(all) + ". Drag one onto a track to use it");
   fEmpty->setHidden(!all);
+  const bool list = fPartHead->fold()->name() == "Name";
+  fPartHead->set(list ? "Name" : "Stash", n ? (int)n : -1, !fShut, list);
 }
 
 void StashPage::listen(const std::string& id) {

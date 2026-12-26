@@ -2131,7 +2131,16 @@ void ArrangeScreen::placeFloats() {
   placeBarParts();
 }
 
-void ArrangeScreen::setSideRoom(float w) {
+void ArrangeScreen::setSideRoom(float w, bool right) {
+  View* body = fSideV->parent();  // its children stand from right to left
+  if (w > 0 && right != (body->children().front().get() == fSideV)) {
+    std::vector<View*> o;
+    if (right) o.push_back(fSideV);
+    for (auto& k : body->children()) if (k.get() != fSideV) o.push_back(k.get());
+    if (!right) o.push_back(fSideV);
+    body->orderChildren(o);
+    relayout();
+  }
   if ((w > 0) == !fSideV->hidden() && (w <= 0 || w == fSideV->frame().width())) return;
   fSideV->width(w).setHidden(w <= 0);
   relayout();

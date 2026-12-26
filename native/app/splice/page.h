@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "devices/browse_part.h"
 #include "core/ui/widgets.h"
 #include "places/files_page.h"
 #include "splice/client.h"
@@ -84,6 +85,10 @@ class SplicePage : public ui::View {
   double fDue = 0;                           // the search starts then, unless more is typed
   SoundList* fList = nullptr;
   ui::ScrollView* fScroll = nullptr;
+  dev::BrowsePart* fPart = nullptr;
+  dev::PartHead* fPartHead = nullptr;
+  bool fShut = false;  // folded to its heading
+  void heading();
   ui::TextField* fSearch = nullptr;
   ui::Button *fBShop = nullptr, *fBHere = nullptr, *fBAny = nullptr, *fBLoop = nullptr, *fBShot = nullptr, *fBTempo = nullptr, *fBListen = nullptr, *fBMenu = nullptr;
   ui::View *fGate = nullptr, *fBar = nullptr;

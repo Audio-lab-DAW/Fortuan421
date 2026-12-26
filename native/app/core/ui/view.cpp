@@ -1667,6 +1667,7 @@ void Window::moveLayer(const PointerEvent& e) {
     }
     l->at = {fMoveAt.x() + dx, fMoveAt.y() + dy};
     layoutDirty();
+    if (onLayerMove) onLayerMove(fMove, {e.x, e.y}, false);
   } else if (e.kind == PointerEvent::Up) {
     View* v = fMove;
     fMove = nullptr;
@@ -1677,8 +1678,9 @@ void Window::moveLayer(const PointerEvent& e) {
         if (onPlaced) onPlaced();
       }
     }
-    fMoving = false;
+    const bool moved = std::exchange(fMoving, false);
     setHover(hitTest({e.x, e.y}));
+    if (moved && onLayerMove && layerOf(v)) onLayerMove(v, {e.x, e.y}, true);
   }
 }
 

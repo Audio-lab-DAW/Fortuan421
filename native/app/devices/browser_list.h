@@ -57,12 +57,16 @@ class ItemPics {
 // one line of text, an ellipsis when it does not fit; returns its width. align: 0 left, 1 middle, 2 right
 float browseWords(SkCanvas* c, const ui::Ctx& x, const std::string& s, float px, float cy, float w, float size, SkColor col, int weight = 400, int align = 0);
 
-// The corners and the picked row of everything in the Browser (its Files and Samples pages too). The flat design language
-// (docs/native-ui/design-language.md) has corners of 1 on marks and pictures, 2 on rows and cards; what is picked stands on a
-// tint of the accent inside one line of it, a place that is open (a filter, a folder at the left) is solid. The other themes
-// keep the corners each part always had.
-void drawBrowseRow(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool picked, bool hot, float own = 5);
-void drawBrowsePlace(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool on, bool hot, float own = 5);
+// The picked row of everything in the Browser (its Files and Samples pages too), as Ilja chose it on 26 Dec 2026
+// (docs/native-ui/design-language.md "The Browser"): solid in the accent, with writing that reads on it (browseInk, and
+// browseQuiet for what is less important). A row that runs from edge to edge has no corners (own = 0). A card (Pictures,
+// Gallery) stands on a tint of the accent inside one line of it, so its picture stays the first thing seen.
+inline constexpr float kBrowseRow = 21;  // a row of a list, a tree, the places, a column, a filter
+void drawBrowseRow(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool picked, bool hot, float own = 0);
+void drawBrowsePlace(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool on, bool hot, float own = 0);
+void drawBrowseCard(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool picked, bool hot, float own = 5);
+inline SkColor browseInk(const ui::Theme& t, bool picked, SkColor off) { return picked && t.flat ? t.onAccent : off; }
+inline SkColor browseQuiet(const ui::Theme& t, bool picked, SkColor off) { return picked && t.flat ? ui::withAlpha(t.onAccent, 0.8f) : off; }
 inline SkColor browsePlaceInk(const ui::Theme& t, bool on, SkColor off) { return on ? (t.flat ? t.onAccent : t.ink) : off; }
 
 // something that is clicked but can also be dragged away: 1 it moves (after 6 points), 2 let go, 0 neither
@@ -130,7 +134,7 @@ class BrowseList : public ui::View {
   std::string help;                                       // what a click does, for the tutorial line
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser list"; }
-  static constexpr float kRow = 34, kLine = 27, kHead = 26, kCol = 270, kGap = 10;  // a row holds a picture of 52 x 30, a line of the List one of 38 x 22
+  static constexpr float kRow = 27, kLine = kBrowseRow, kHead = 26, kCol = 270, kGap = 10;  // a row holds a picture of 42 x 24, a line of the List one of 30 x 17
   static bool tall(float size) { return size >= BrowseLook::kBig; }
   static SkSize card(float size) { return {size, 4 + std::round((size - 8) * 0.577f) + (tall(size) ? 36 : 25)}; }
   static SkSize stripCard() { return card(100); }
@@ -148,6 +152,7 @@ class BrowseList : public ui::View {
   SkSize cardNow() const { return fView == BrowseView::Gallery ? stripCard() : card(fSize); }
   int shown(size_t s) const { return fView != BrowseView::Gallery && folded(fS[s].name) ? 0 : (int)fS[s].items.size(); }
   float cellW() const;
+  bool flush() const { return rows() && fCols == 1; }  // one column: its rows run from edge to edge
   float most() const;              // Gallery: the furthest it runs
   ItemPics* fPics;
   std::set<std::string> fFold;     // the sections that are folded, by name
@@ -183,15 +188,24 @@ class TableHead : public ui::View {
   void hoverChanged() override { fHot = -1; invalidate(); }
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser columns"; }
-  static constexpr float kH = 22;
+  static constexpr float kH = 26;
+  float lead = 0;                  // room in front of the first name (the arrow that folds the list stands there)
+  void setCount(int n) { if (n != fN) { fN = n; invalidate(); } }  // how many rows there are, in a badge beside the first name; -1 = not said
+  int count() const { return fN; }
 
  private:
   int edge(SkPoint p) const;       // the column whose right edge is there, -1
   int at(SkPoint p) const;
   const TableColumns* fT;
-  int fCol = -1, fHot = -1, fPull = -1;
+  int fCol = -1, fHot = -1, fPull = -1, fN = -1;
   bool fBack = false;
   float fPullX = 0, fPullW = 0;
+};
+
+// a scroll view that never stands past its content's end, also after the content got shorter or the view higher
+class ListScroll : public ui::ScrollView {
+ public:
+  void laidOut() override;
 };
 
 // a narrow list to narrow the big one: names with how many there are, one of them (or "All") on
@@ -207,7 +221,7 @@ class FacetList : public ui::View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
   std::string describe() const override { return "browser filter"; }
-  static constexpr float kRow = 22;
+  static constexpr float kRow = kBrowseRow;
 
  private:
   std::vector<Row> fR;

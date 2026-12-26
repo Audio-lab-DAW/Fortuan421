@@ -1,6 +1,7 @@
 // Fortuan Native: the Browser's long lists (see browser_list.h).
 #include "devices/browser_list.h"
 
+#include "devices/browse_part.h"
 #include "devices/fx_cards.h"
 
 #include <algorithm>
@@ -19,7 +20,7 @@ namespace fn::dev {
 using namespace fn::ui;
 
 namespace {
-constexpr float kPicW = 52, kPicH = 30;  // every row's picture: an instrument's emblem as large as an effect's picture (Ilja, 24 Dec 2026)
+constexpr float kPicW = 42, kPicH = 24;  // every row's picture: an instrument's emblem as large as an effect's picture (Ilja, 24 Dec 2026)
 SkPaint fillP(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 }  // namespace
 
@@ -36,7 +37,17 @@ float browseWords(SkCanvas* c, const Ctx& x, const std::string& s, float px, flo
   return p->getLongestLine();
 }
 
-void drawBrowseRow(SkCanvas* c, const Theme& t, const SkRect& r, bool picked, bool hot, float own) {
+namespace {
+void face(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, float own) {
+  if (!on && !hot) return;
+  const float rad = own > 0 ? ctlCorner(own) : 0;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(on ? (t.flat ? t.accentFill : withAlpha(t.accent, 0.26f)) : withAlpha(t.ink, t.flat ? 0.04f : 0.07f)));
+}
+}  // namespace
+void drawBrowseRow(SkCanvas* c, const Theme& t, const SkRect& r, bool picked, bool hot, float own) { face(c, t, r, picked, hot, own); }
+void drawBrowsePlace(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, float own) { face(c, t, r, on, hot, own); }
+
+void drawBrowseCard(SkCanvas* c, const Theme& t, const SkRect& r, bool picked, bool hot, float own) {
   if (!picked && !hot) return;
   const float rad = ctlCorner(own);
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(picked ? withAlpha(t.accent, 0.24f) : withAlpha(t.ink, t.flat ? 0.06f : 0.07f)));
@@ -45,12 +56,6 @@ void drawBrowseRow(SkCanvas* c, const Theme& t, const SkRect& r, bool picked, bo
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(1);
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), p);
-}
-
-void drawBrowsePlace(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, float own) {
-  if (!on && !hot) return;
-  const float rad = ctlCorner(own);
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(on ? (t.flat ? t.accentFill : withAlpha(t.accent, 0.26f)) : withAlpha(t.ink, t.flat ? 0.06f : 0.07f)));
 }
 
 void drawBrowserStar(SkCanvas* c, SkPoint o, float r, SkColor col, bool full) {
@@ -221,7 +226,7 @@ void BrowseList::wake(double) {
 }
 
 float BrowseList::cellW() const {
-  if (fView == BrowseView::List) return fW - 8;
+  if (flush()) return fW;
   if (fView == BrowseView::Pictures) return cardNow().width();  // cards keep the size that was asked for
   return (fW - 8 - (fCols - 1) * colGap()) / fCols;
 }
@@ -259,11 +264,12 @@ SkRect BrowseList::row(int i) const {
   const Place& p = fFlat[(size_t)i];
   const float g = colGap(), w = cellW();
   if (fView == BrowseView::Gallery) return SkRect::MakeXYWH(fTop[(size_t)p.s] + p.col * (cardNow().width() + g) - fOff, kHead, cardNow().width(), cardNow().height());
-  return SkRect::MakeXYWH(p.col * (w + g), fTop[(size_t)p.s] + kHead + p.line * line(), w, line() - (fView == BrowseView::List ? 0 : fView == BrowseView::Overview ? 2 : 6));
+  return SkRect::MakeXYWH(p.col * (w + g), fTop[(size_t)p.s] + kHead + p.line * line(), w, line() - (rows() ? 0 : 6));
 }
 SkRect BrowseList::star(int i) const {
   if (!cols.marks) return SkRect::MakeEmpty();
   const SkRect r = row(i);
+  if (flush()) return SkRect::MakeXYWH(r.right() - 30, r.centerY() - 10, 22, 20);  // (the scroll bar runs beside it)
   return rows() ? SkRect::MakeXYWH(r.right() - 22, r.centerY() - 11, 22, 22) : SkRect::MakeXYWH(r.right() - 24, r.top() + 4, 20, 20);
 }
 SkRect BrowseList::dot(int i) const {
@@ -295,7 +301,7 @@ int BrowseList::hit(SkPoint p) const {
 }
 
 int BrowseList::head(SkPoint p) const {
-  if (fView == BrowseView::Gallery || p.x() < 0 || p.x() > fW - 8) return -1;
+  if (fView == BrowseView::Gallery || p.x() < 0 || p.x() > fW) return -1;
   for (size_t s = 0; s < fS.size(); ++s) if (p.y() >= fTop[s] && p.y() < fTop[s] + kHead) return (int)s;
   return -1;
 }
@@ -362,27 +368,14 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
       if (clip.top() < kHead) {  // its name stays in sight as long as something of it is
         const float hx = std::min(std::max(l, 0.f), std::max(l, r - 90));
         c->drawCircle(hx + 8, 13, 3.5f, fillP(S.color));
-        browseWords(c, x, S.name + "  " + std::to_string(S.items.size()), hx + 17, 13, r - hx - 24, x.th.fs1, x.th.lab, 600);
+        const float w = browseWords(c, x, S.name, hx + 17, 13, r - hx - 50, x.th.fs2, x.th.ink, 600);
+        drawCount(c, x, hx + 24 + w, 13, (int)S.items.size());
       }
     } else {
       const float bottom = s + 1 < fS.size() ? fTop[s + 1] : bounds().height();
       if (bottom < clip.top() || fTop[s] > clip.bottom()) continue;
       if (fTop[s] + kHead > clip.top()) {
-        const float cy = fTop[s] + 13;
-        const bool hot = (int)s == fHotHead;
-        c->drawCircle(8, cy, 3.5f, fillP(S.color));
-        const float w = browseWords(c, x, S.name, 17, cy, fW - 90, x.th.fs1, hot ? x.th.ink : x.th.lab, 600);
-        const float nw = browseWords(c, x, std::to_string(S.items.size()), 17 + w + 7, cy, 50, x.th.fs1, x.th.mut);
-        if (hot || !n) {  // folded: the arrow points at it; open: down
-          SkPathBuilder b;
-          const float ax = 17 + w + 7 + nw + 12;
-          if (n) b.moveTo(ax - 3.5f, cy - 2).lineTo(ax, cy + 2).lineTo(ax + 3.5f, cy - 2);
-          else b.moveTo(ax - 2, cy - 3.5f).lineTo(ax + 2, cy).lineTo(ax - 2, cy + 3.5f);
-          SkPaint p = fillP(hot ? x.th.ink : x.th.mut);
-          p.setStyle(SkPaint::kStroke_Style);
-          p.setStrokeWidth(1.4f);
-          c->drawPath(b.detach(), p);
-        }
+        drawGroupHead(c, x, SkRect::MakeXYWH(0, fTop[s] + 2, fW, kHead - 4), S.name, (int)S.items.size(), !folded(S.name), (int)s == fHotHead, S.color);
       }
       from = std::max(0, (int)std::floor((clip.top() - fTop[s] - kHead) / line())) * fCols;
       end = std::min(n, ((int)std::floor((clip.bottom() - fTop[s] - kHead) / line()) + 1) * fCols);
@@ -394,10 +387,11 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
       const BrowseItem& it = S.items[(size_t)i];
       const bool sel = f == fSel, hot = f == fHot;
       const bool list = rows();
-      if (fView == BrowseView::List && i % 2) c->drawRect(r, fillP(withAlpha(x.th.ink, 0.025f)));  // every other line, so the eye keeps it over a wide list
+      const SkColor ink = browseInk(x.th, sel, x.th.ink);
       if (x.th.flat) {
         if (!list) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(5), ctlCorner(5)), fillP(x.th.strip));  // a card
-        drawBrowseRow(c, x.th, r, sel, hot);
+        if (list) drawBrowseRow(c, x.th, r, sel, hot, flush() ? 0 : 5);
+        else drawBrowseCard(c, x.th, r, sel, hot);
       } else if (sel || hot || !list) {
         c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillP(sel ? withAlpha(x.th.accent, 0.24f) : withAlpha(x.th.ink, hot ? 0.09f : 0.035f)));
       }
@@ -405,8 +399,8 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
         if (!cols.marks) return;
         const SkPoint o{star(f).left() - 10, star(f).centerY()};
         if (it.tags) drawTagDots(c, o, 4.5f, it.tags);
-        else if (hot) drawTagDot(c, o, 4.5f, withAlpha(x.th.ink, 0.5f), false);
-        if (it.fav || hot) drawBrowserStar(c, star(f).center(), 5.5f, it.fav ? kStarCol : withAlpha(x.th.ink, 0.6f), it.fav);
+        else if (hot) drawTagDot(c, o, 4.5f, withAlpha(list ? ink : x.th.ink, 0.6f), false);
+        if (it.fav || hot) drawBrowserStar(c, star(f).center(), 5.5f, it.fav ? kStarCol : withAlpha(list ? ink : x.th.ink, 0.6f), it.fav);
       };
       auto logo = [&](const SkRect& at) { return it.def && it.kind != BrowseItem::Saved && !it.def->inst && drawFxLogo(c, at, it.def->type, it.def->color); };
       if (!list) {  // a card: the picture, under it the name and where it comes from
@@ -432,20 +426,20 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
         continue;
       }
       const bool line1 = fView == BrowseView::List;
-      const float pw = line1 ? 38 : kPicW, ph = line1 ? 22 : kPicH, ls = line1 ? 16 : 18;
-      const SkRect pic = SkRect::MakeXYWH(r.left() + 3, r.centerY() - ph / 2, pw, ph);
+      const float pw = line1 ? 30 : kPicW, ph = line1 ? 17 : kPicH, ls = line1 ? 15 : 17;
+      const SkRect pic = SkRect::MakeXYWH(r.left() + (flush() ? 8 : 3), std::round(r.centerY() - ph / 2), pw, ph);
       fPics->draw(c, x, it, pic, true);
       const float lg = logo(SkRect::MakeXYWH(pic.right() + 7, r.centerY() - ls / 2, ls, ls)) ? ls + 6 : 0;
       const float tx = pic.right() + 8 + lg;
       if (line1) {
         for (const TableColumns::Slot& k : slot) {
-          if (!k.col) { browseWords(c, x, it.name, tx, r.centerY(), k.w - tx, x.th.fs2, x.th.ink, sel ? 600 : 400); continue; }
-          if (cell) browseWords(c, x, cell(it, k.col), k.x, r.centerY(), k.w, x.th.fs1, x.th.lab, 400, cols.all[(size_t)k.col].right ? 2 : 0);
+          if (!k.col) { browseWords(c, x, it.name, tx, r.centerY(), k.w - tx, x.th.fs2, ink, sel ? 600 : 400); continue; }
+          if (cell) browseWords(c, x, cell(it, k.col), k.x, r.centerY(), k.w, x.th.fs1, browseQuiet(x.th, sel, x.th.lab), 400, cols.all[(size_t)k.col].right ? 2 : 0);
         }
       } else {
-        const float room = r.right() - 46 - tagDotsWidth(it.tags) - tx;
-        const float w = browseWords(c, x, it.name, tx, r.centerY(), room, x.th.fs2, x.th.ink, sel ? 600 : 400);
-        if (room - w > 34) browseWords(c, x, it.sub, tx + w + 10, r.centerY(), room - w - 10, x.th.fs1, x.th.mut, 400, 2);
+        const float room = (cols.marks ? dot(f).left() + 2 : r.right() - 8) - tx;
+        const float w = browseWords(c, x, it.name, tx, r.centerY(), room, x.th.fs2, ink, sel ? 600 : 400);
+        if (room - w > 34) browseWords(c, x, it.sub, tx + w + 10, r.centerY(), room - w - 10, x.th.fs1, browseQuiet(x.th, sel, x.th.mut), 400, 2);
       }
       drawMarks();
     }
@@ -532,8 +526,7 @@ Cursor TableHead::cursorAt(SkPoint p, uint32_t) const {
 }
 
 void TableHead::paint(SkCanvas* c, const Ctx& x) {
-  const float w = bounds().width(), cy = bounds().height() / 2 - 1;
-  c->drawRect(SkRect::MakeXYWH(0, bounds().height() - 1, w - 8, 1), fillP(x.th.line));
+  const float w = bounds().width(), cy = bounds().height() / 2;  // (the band under it is its owner's: ListHead)
   auto arrow = [&](float ax) {
     SkPathBuilder b;
     const float d = fBack ? -1.8f : 1.8f;  // down: A to Z, the most first
@@ -548,10 +541,12 @@ void TableHead::paint(SkCanvas* c, const Ctx& x) {
     const auto& s = S[i];
     const auto& col = fT->all[(size_t)s.col];
     const bool on = s.col == fCol, hot = s.col == fHot && col.sorts;
-    const float room = s.w - (on ? 14 : 0), px = s.x + (s.col ? 0 : 5);
-    const float tw = browseWords(c, x, col.name, px, cy, room, x.th.fs1, on || hot ? x.th.ink : x.th.mut, on ? 600 : 500, col.right ? 2 : 0);
+    const float in = s.col ? 0 : lead + 5, room = s.w - (on ? 14 : 0) - (s.col ? 0 : lead), px = s.x + in;
+    const bool first = !s.col;  // the part's own heading
+    const float tw = browseWords(c, x, col.name, px, cy, room, first ? x.th.fs2 : x.th.fs1, first || on || hot ? x.th.ink : x.th.mut, first || on ? 600 : 500, col.right ? 2 : 0);
     if (on) arrow(col.right ? s.x + s.w - 6 : px + tw + 9);
-    if (i + 1 < S.size() || s.w < w - 80) c->drawRect(SkRect::MakeXYWH(s.x + s.w + 5.5f, 4, 1, bounds().height() - 10), fillP(x.th.line));
+    if (const float nx = px + tw + (on ? 19 : 8); first && fN >= 0 && nx + 30 < s.x + s.w) drawCount(c, x, nx, cy, fN);
+    if (i + 1 < S.size() || s.w < w - 80) c->drawRect(SkRect::MakeXYWH(s.x + s.w + 5.5f, 6, 1, bounds().height() - 12), fillP(withAlpha(x.th.ink, 0.1f)));
   }
   if (fT->marks) drawBrowserStar(c, {name(kStar).centerX(), cy}, 5, fCol == kStar ? x.th.accent : fHot == kStar ? x.th.ink : x.th.mut, fCol == kStar);
 }
@@ -591,6 +586,11 @@ std::string TableHead::helpAt(SkPoint p, SkRect* area) const {
   return k == kStar ? "Click: your favourites first" : "Click sorts by this column, once more the other way round. Right-click: which columns there are";
 }
 
+void ListScroll::laidOut() {  // the content's new height is in Yoga, its frame comes after this
+  const float most = std::max(0.f, YGNodeLayoutGetHeight(content()->node()) - bounds().height());
+  if (-scrollOff.y() > most) scrollOff.fY = -most;
+}
+
 // ------------------------------------------------------------------------------------------------- FacetList
 void FacetList::set(std::vector<Row> rows, const std::string& on) {
   fR = std::move(rows);
@@ -606,13 +606,13 @@ void FacetList::paint(SkCanvas* c, const Ctx& x) {
   c->getLocalClipBounds(&clip);
   for (int i = std::max(0, (int)(clip.top() / kRow)); i < (int)fR.size() && i * kRow < clip.bottom(); ++i) {
     const Row& r = fR[(size_t)i];
-    const SkRect b = SkRect::MakeXYWH(0, i * kRow, bounds().width() - 8, kRow - 1);
+    const SkRect b = SkRect::MakeXYWH(0, i * kRow, bounds().width(), kRow);
     const bool on = r.id == fOn;
-    drawBrowsePlace(c, x.th, b, on, i == fHot, 4);
-    if (r.color) c->drawCircle(9, b.centerY(), 3, fillP(r.color));
-    const float tx = r.color ? 18 : 8;
-    browseWords(c, x, r.name, tx, b.centerY(), b.width() - tx - 34, x.th.fs1, browsePlaceInk(x.th, on, x.th.lab), on ? 600 : 400);
-    browseWords(c, x, std::to_string(r.n), b.right() - 34, b.centerY(), 30, x.th.fs1, on && x.th.flat ? withAlpha(x.th.onAccent, 0.8f) : x.th.mut, 400, 2);
+    drawBrowsePlace(c, x.th, b, on, i == fHot);
+    if (r.color) c->drawCircle(14, b.centerY(), 3, fillP(r.color));
+    const float tx = r.color ? 23 : 11;
+    browseWords(c, x, r.name, tx, b.centerY(), b.width() - tx - 50, x.th.fs2, browsePlaceInk(x.th, on, x.th.lab), on ? 600 : 400);
+    drawCount(c, x, b.right() - 10, b.centerY(), r.n, true, on);
   }
 }
 

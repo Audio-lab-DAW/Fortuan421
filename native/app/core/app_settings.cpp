@@ -147,7 +147,7 @@ void AppCore::applyRates() {
 }
 
 void AppCore::placeMap() {
-  if (fArrBottom) fArr->showMap(fFrame->prefs.flag("layout.map") && !(fDevices->mapIsAside() && !fDevices->hidden()));
+  if (fArrBottom) fArr->showMap(fFrame->prefs.flag("layout.map"));
 }
 
 void AppCore::applyLayout() {
@@ -181,12 +181,7 @@ void AppCore::wireSettings() {
   auto& p = fFrame->prefs;
   p.define("layout.mapHeight", frame::Json(110.0));  // set by dragging the Map's edge
   applyLayout();
-  fDevices->mapRoom = [this] { return fArr->mapShown() && fArr->mapPanel()->parent() != fArr->topSlot() ? fArr->mapPanel()->frame().height() : 0.f; };
-  fDevices->onMapAside = [this] { placeMap(); };
-  fArr->onMapShown = [this](bool on) {
-    if (on) fDevices->mapBack();
-    fFrame->prefs.set("layout.map", frame::Json(on));
-  };
+  fArr->onMapShown = [this](bool on) { fFrame->prefs.set("layout.map", frame::Json(on)); };
   fArr->mapPanel()->onHeight = [this](float h) { fFrame->prefs.set("layout.mapHeight", frame::Json((double)h)); };
   p.observe([this](const std::string& id) { if (id.rfind("layout.", 0) == 0) applyLayout(); });
   ui::MixerPanel* mx = fArr->mixer();

@@ -66,7 +66,7 @@ struct App {
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserWide(true);  // every card in view at once; beside the song: browser_test
+    app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);  // the panel beside the song: browser_test
     settle(0.4);
   }
   void frame() {
@@ -468,6 +468,7 @@ void marks(const std::string& out) {
   {
     App a(out, out + "/merge.421");
     if (!a.song()) return;
+    a.dock()->setBrowserFloat("1 1400 760");  // every card in view at once
     a.dock()->openBrowser(false);
     a.settle(.6);
     const size_t all = a.dock()->browser()->visibleCards().size();

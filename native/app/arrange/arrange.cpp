@@ -156,7 +156,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fHeaders = layered(left)->add<ArrHeaders>(this);
   fHeaders->grow();
   analysers.left = docked->add<View>();
-  fSideV = docked->add<SideRoom>();  // the Browser, left of all of it (sideRoom)
+  fSideV = docked->add<SideRoom>();  // the Browser, left or right of all of it (setSideRoom)
   fSideV->shrink(0).width(0).setHidden(true);
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open

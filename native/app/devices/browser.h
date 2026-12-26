@@ -1,4 +1,4 @@
-// Fortuan Native (task NUI stage 9): the Browser, a drawer that slides up from behind the devices.
+// Fortuan Native (task NUI stage 9): the Browser, a panel left or right of the song or a window of its own (devices/dock.h).
 // Its plain tabs are Instruments, Effects, Presets (every preset of every device in one list) and Samples (Ilja, 23 Dec
 // 2026; before that samples had a drawer of their own). Beside them, as round pills in their own colours, the tabs of what the
 // user marked: Favourites, and one for each of the eight colour tags (tags.h). Those hold devices, presets and samples together,
@@ -12,6 +12,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "core/ui/win_tab.h"
 #include "core/ui/widgets.h"
 #include "devices/browser_columns.h"
+#include "devices/browse_part.h"
 #include "devices/browser_list.h"
 #include "devices/browser_preview.h"
 #include "devices/catalog.h"
@@ -72,6 +74,8 @@ struct BrowserLibrary {
   std::function<void(const BrowseItem&, int phase, SkPoint win)> drag;
   std::function<std::vector<ui::MenuItem>(const BrowseItem&)> menu;  // rename, delete ...
 };
+
+enum class BrowserAt { Left, Right, Window };  // where the Browser stands (devices/dock.h)
 
 class BrowserDrawer : public ui::View {
  public:
@@ -150,7 +154,7 @@ class BrowserDrawer : public ui::View {
   }
   std::function<ui::TextField*()> filesSearch, samplesSearch, spliceSearch, stashSearch;  // Search in the browser (Cmd/Ctrl+F) types here
   void setGroup(const std::string& g);  // "" = all
-  // ---- how it looks (browse_look.h; large pictures and the Gallery take the devices' place too); the order; with or without groups
+  // ---- how it looks (browse_look.h); the order; with or without groups
   enum Sort { Usual, Name, Recently, Starred, Colour, Kind, Maker, Count };
   void setView(BrowseView v);
   BrowseView view() const { return fLook.view; }
@@ -162,6 +166,11 @@ class BrowserDrawer : public ui::View {
   ColumnsView* columns() const { return fColumns; }
   PreviewPane* preview() const { return fPane; }
   TableHead* tableHead() const { return fHead; }
+  BrowsePart* listPart() const { return fListPart; }
+  PartHead* partHead() const { return fPartHead->fold(); }  // folds the list to its heading
+  PathLine* pathLine() const { return fPath; }
+  PartHead* facetHead(bool sound) const { return fFacetHead[sound]; }
+  FacetList* facets(bool sound) const { return sound ? fByGroup : fByDev; }
   void setSort(Sort s, bool back = false);
   Sort sort() const { return fSort; }
   void setGroups(bool on);
@@ -172,16 +181,17 @@ class BrowserDrawer : public ui::View {
   // ---- in the dock, or a window of its own (devices/dock.h)
   void setFloating(bool on);
   bool floating() const { return fFloating; }
-  // the panel at the left of the song (devices/dock.h): one column. The tabs are their pictures with the open one named, the
-  // user's tabs their star and dots; always the plain list, without a preview (the other places keep the view the user picked)
+  // the panel beside the song (devices/dock.h): one column. The tabs are their pictures with the open one named, the user's
+  // tabs their star and dots. It has a view of its own, apart from the window's; one button changes it
   void setSlim(bool on);
   bool slim() const { return fSlim; }
+  std::function<void(BrowserAt)> onPlace;          // Left, Right or Own window was chosen
+  std::function<BrowserAt()> place;                // where it stands
   void setSlimWidth(float w);                      // how wide that panel is: as it grows, Instruments and Effects get their names, then every tab
   static constexpr float kSlimPad = 6;             // left and right of it
-  std::function<void(bool wide)> onWide;           // the arrows: the wide drawer over the devices, or the panel
   std::function<bool()> canSide;                   // there is such a panel here
   void onSlim(Tab t, std::function<void(bool)> f) { f(fSlim); fSlimPages[t] = std::move(f); }  // a page of the app's arranges itself too
-  ui::Button* wideButton() const { return fBWide; }
+  ViewSwitch* viewButton() const { return fSideView; }  // the panel's
   ui::Button* sideCloseButton() const { return fBShut; }
   std::function<void(bool on)> onFloat;            // the pill's button, its menu
   std::function<void(SkPoint win, SkPoint grab, bool done)> onPull;  // dragged out of the dock: the pointer, where it holds the window
@@ -203,9 +213,8 @@ class BrowserDrawer : public ui::View {
   // one click or an arrow key: tried on the selected track, the Browser stays; and "Add to the selected track" in the menu
   std::function<void(const DeviceDef&, const std::string& preset)> onTry, onAlso;
   void setBefore(const std::string& mark);  // "inst:saw": what stood there before anything was tried, its card says so; "" = nothing
-  std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures; -1 = the tracks keep room: Files, Splice, Stash)
+  std::function<void(float h)> onHeight;           // in the drawer of a dock alone: the height the overview wants (0 = all there is: large pictures; -1 = the tracks keep room: Files, Splice, Stash)
   std::function<float()> onRoom;                   // the most the overview can get
-  std::function<float(bool take)> onMapRoom;       // what the Map's place would add; take = the Map steps aside until the browser closes
   std::function<void()> onClose, onEscape;         // Escape: closes too, and takes back what was only tried
   std::function<void()> onScan;                    // looks for plug-ins (nothing found yet)
   std::function<std::string()> scanText;           // what the running look is at; empty = none runs
@@ -313,6 +322,17 @@ class BrowserDrawer : public ui::View {
   struct Joined { ViewSwitch* sw; std::function<void(const BrowseLook&)> look; };
   std::map<int, Joined> fJoined;
   void drive(ViewSwitch* s);
+  BrowsePart* fListPart = nullptr;       // the tab's own list, in whatever view: its heading, where you are, the rows
+  ListHead* fPartHead = nullptr;
+  PathLine* fPath = nullptr;
+  PartHead* fFacetHead[2] = {};
+  bool fShut = false;                    // folded to its heading; another tab or a search opens it
+  std::set<std::string> fShutGroups;     // the overview's groups that are folded
+  std::map<std::string, std::vector<View*>> fGroupRows;  // what stands under each of its headings
+  void foldGroup(const std::string& name, bool all);
+  void edges();
+  std::string title() const;             // the open tab, as its part's heading says it
+  void heading();                        // the part's name, number and path as they are now
   View *fListCol = nullptr, *fUpper = nullptr, *fHint = nullptr;
   TableHead* fHead = nullptr;
   ColumnsView* fColumns = nullptr;
@@ -335,13 +355,19 @@ class BrowserDrawer : public ui::View {
   void placeTags();
   bool fSlim = false;
   float fSlimW = 0;
-  BrowseLook fWide;                      // while slim: the look of the other places
-  View *fSideBtns = nullptr, *fFoot = nullptr, *fGap = nullptr, *fToolGap = nullptr, *fBSide = nullptr;
-  ui::FaceButton *fBWide = nullptr, *fBGear = nullptr, *fBShut = nullptr;
+  BrowseLook fWide, fNarrow = panelLook();  // the look of the window while it is the panel, and the other way round
+  static BrowseLook panelLook() { BrowseLook l; l.panes = 0; l.size = 136; return l; }  // the list has the whole panel until the preview is asked for
+  bool tight() const { return fSlim || space().width() < 720; }  // no room beside the list: no filters, the preview under it
+  bool paneUnder() const { return tight() && fLook.pane(); }
+  void offerViews();
+  View *fSideBtns = nullptr, *fFoot = nullptr, *fGap = nullptr, *fToolGap = nullptr, *fBLeft = nullptr, *fBRight = nullptr;
+  ViewSwitch* fSideView = nullptr;
+  ui::FaceButton *fBGear = nullptr, *fBShut = nullptr;
   std::map<int, std::function<void(bool)>> fSlimPages;
   void slimTabs();
+  bool fBriefTabs = false;               // the tabs are pictures, only the open one has its name
   std::vector<ui::MenuItem> ownItems();
-  float chrome() const { return OverviewPlan::kChrome + (fTwoRows ? 32 : 0); }
+  float chrome() const { return OverviewPlan::kChrome + PartHead::kH + (fTwoRows ? 32 : 0); }
 };
 
 }  // namespace fn::dev

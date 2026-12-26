@@ -196,6 +196,9 @@ class Host {
   virtual bool openUrl(const std::string& url) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
+  // The platform's window to choose one folder: files cannot be picked in it. The callback gets the folder ("" = cancelled).
+  // Where there is none (tests that do not ask for one, the browser build) nothing is chosen.
+  virtual void openFolderDialog(std::function<void(std::string)> done) { done({}); }
   // stage 16: the platform's save dialog, starting with `suggested` (a file name, or a full path); the callback gets the
   // chosen path ("" = cancelled). Without one (tests, headless): the suggested name in the settings folder.
   virtual void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) {

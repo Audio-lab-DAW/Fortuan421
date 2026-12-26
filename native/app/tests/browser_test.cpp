@@ -12,9 +12,11 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/menu_icons.h"
 #include "core/ui/widgets.h"
 #include "devices/dock.h"
 #include "devices/quick_add.h"
@@ -70,7 +72,7 @@ struct App {
   std::string out;
   double now = 0;
   const int W, H = 940;
-  App(const std::string& o, const std::string& file, int width = 1500, bool wide = true) : out(o), W(width) {
+  App(const std::string& o, const std::string& file, int width = 1500, bool own = true) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
     if (!gTheme.empty()) app->frame().prefs.set("look.theme", frame::Json(gTheme));
@@ -79,7 +81,7 @@ struct App {
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserWide(wide);  // the drawer over the devices; side() and quick() try the panel
+    if (own) { app->devicesDock()->setBrowserFloat("1 1300 560"); }  // a window of its own; side(), room(), slim() and quick() try the panel
     settle(0.4);
   }
   void frame() {
@@ -170,6 +172,15 @@ std::string songFile(const std::string& out) {
   const std::string p = out + "/browser.421";
   check(s.save(p, err), "and saves " + err);
   return p;
+}
+
+void key(App& a, Key k, uint32_t mods = 0) {
+  KeyEvent e;
+  e.key = k;
+  e.down = true;
+  e.mods = mods;
+  a.app->key(e);
+  a.settle(.3);
 }
 
 // List, Columns, Gallery, the preview, the keys
@@ -271,7 +282,7 @@ void views(App& a) {
   a.press("Gallery");
   a.settle();
   check(L->selected() == 0 && B->preview()->shown().has && !B->preview()->hidden() && B->preview()->bounds().width() > 700, "Gallery: one large");
-  check(a.dock()->chain()->parent()->hidden(), "it takes the devices' place");
+  check(!a.dock()->chain()->parent()->hidden(), "the devices stay in view");
   hit(Key::Right, 0);
   a.settle();
   check(L->selected() == 1, "the arrows go along the strip");
@@ -334,7 +345,7 @@ void looks(App& a) {
   a.png("21-effects-small.png");
   a.press("No groups");
   size(124);
-  check(B->visibleCards()[0]->bounds().height() > 90 && a.dock()->chain()->parent()->hidden(), "large pictures take the devices' place");
+  check(B->visibleCards()[0]->bounds().height() > 90 && !a.dock()->chain()->parent()->hidden(), "large pictures, the devices still there");
   a.png("22-effects-large.png");
   a.press("Presets");
   a.settle();
@@ -376,12 +387,12 @@ void looks(App& a) {
   check(pill && pill->shut && pill->gear, "the Browser has the pill of every window");
   if (!pill) return;
   a.click({pill->gear->winRect().centerX(), pill->gear->winRect().centerY()});
-  check(a.find("A window of its own") != nullptr, "its gear: a window of its own, the views");
+  check(a.find("Left") && a.find("Right") && a.find("Own window") && a.find("Columns"), "its gear: left, right or own window, and the views");
+  check(!a.find("Wide, over the devices"), "nothing in it makes the Browser wide over the devices");
   a.png("28-pill-menu.png");
-  a.pick("A window of its own");
-  a.settle();
+  key(a, Key::Escape);
   ui::View* w = a.dock()->browserWindow();
-  check(w && a.dock()->browserOpen() && a.dock()->browserFloats() && a.app->ui().hasLayer(w) && !a.dock()->chain()->parent()->hidden(), "now it is a window over the app, the devices stay");
+  check(w && a.dock()->browserOpen() && a.dock()->browserFloats() && a.app->ui().hasLayer(w) && !a.dock()->chain()->parent()->hidden(), "it is a window over the app, the devices stay");
   a.png("29-own-window.png");
   const SkRect r0 = w->winRect();
   check(std::fabs(B->winRect().width() - r0.width()) < 1 && std::fabs(B->winRect().height() - r0.height()) < 1, "the Browser fills it");
@@ -411,15 +422,32 @@ void looks(App& a) {
   check(!a.dock()->browserOpen(), "Escape closes it");
   a.dock()->toggleBrowser();
   a.settle();
-  a.press("Own window");
+  a.press("Right");
   a.settle();
-  check(a.dock()->browserOpen() && !a.dock()->browserFloats() && B->parent() == a.dock(), "its button puts it back above the devices");
-  const float top = B->winRect().top();
-  drag(grip(), {-200, -200});
-  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().top() < top - 100, "dragged by its name it comes out of the dock");
-  a.png("31-pulled-out.png");
-  a.press("Own window");
+  check(a.dock()->browserAside() && a.dock()->browserAt() == dev::BrowserAt::Right && B->winRect().right() > a.W - 2, "its button docks it at the right");
+  a.dock()->setBrowserAt(dev::BrowserAt::Window);
   a.settle();
+  {  // narrow: no filters, one button for the views, the preview under the list
+    const std::string was = a.app->frame().prefs.text("browser.float");
+    a.dock()->closeBrowser();
+    a.dock()->setBrowserFloat("1 640 620");
+    a.dock()->toggleBrowser();
+    B->showTab(BrowserDrawer::Presets);
+    B->setView(dev::BrowseView::List);
+    a.settle();
+    check(B->viewSwitch()->brief() && !B->viewSwitch()->hidden() && !a.in(B, "browser filter"), "a narrow window has one button for the views and no filters");
+    check(B->preview()->shape() == dev::PreviewPane::Under && B->list()->bounds().width() > 580, "its preview stands under the list");
+    check(std::fabs(B->preview()->bounds().height() - dev::PreviewPane::kUnder) < 1, "as high as it should be");
+    ui::View* lastTab = a.in(B, "Stash");
+    check(lastTab && lastTab->winRect().right() < ui::winTabOf(B)->shut->winRect().left() - 40 && B->viewSwitch()->winRect().right() < B->winRect().right(), "its tabs and its buttons all fit");
+    a.png("31-narrow-window.png");
+    a.press("List");
+    check(a.pick("Overview") && B->view() == dev::BrowseView::Overview, "the button's menu changes the view");
+    a.dock()->closeBrowser();
+    a.dock()->setBrowserFloat(was);
+    a.dock()->toggleBrowser();
+    a.settle();
+  }
 }
 
 void whole(const std::string& out) {
@@ -671,14 +699,6 @@ void pure() {
   check(u.favs().empty() && !u.count(1), "a damaged text means nothing is marked");
 }
 
-void key(App& a, Key k, uint32_t mods = 0) {
-  KeyEvent e;
-  e.key = k;
-  e.down = true;
-  e.mods = mods;
-  a.app->key(e);
-  a.settle(.3);
-}
 void type(App& a, const std::string& s) {
   TextEvent e;
   e.utf8 = s;
@@ -780,10 +800,10 @@ void side(const std::string& out) {
     at(640);
     check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash" && inside, "wide enough, every tab has its name: " + names() + ", " + std::to_string((int)B->winRect().width()) + " wide");
     a.png("42-side-names-all.png");
-    a.press("Wide");
+    D->setBrowserAt(dev::BrowserAt::Window);
     a.settle();
-    check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash", "so has the wide drawer: " + names());
-    a.press("Beside the song");
+    check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash", "so has the window: " + names());
+    D->setBrowserAt(dev::BrowserAt::Left);
     a.settle();
     at(p.width() + 80);
     B->showTab(BrowserDrawer::Effects);
@@ -804,16 +824,9 @@ void side(const std::string& out) {
   A->undo();
   a.settle();
   check(types(a, 1) == was1, "one undo takes it off again");
-  // ---- wide, and back
   B->setQuery("");
   a.settle();
-  a.press("Wide");
-  a.settle();
-  check(D->browserShows() && !D->browserAside() && B->winRect().width() > 1200 && std::fabs(head().left() - head0.left()) < 1, "its arrows make it as wide as the window, over the devices");
-  a.png("44-wide.png");
-  a.press("Beside the song");
-  a.settle();
-  check(D->browserAside() && std::fabs(B->winRect().width() - p.width() - 80) < 3, "and back beside the song, at its width");
+  check(!a.in(B, "Wide"), "there is no button that makes it wide over the devices");
   // ---- the Mixer and the devices
   a.app->frame().cmds.run("view.mixer");
   a.settle(.6);
@@ -837,6 +850,291 @@ void side(const std::string& out) {
   const long f0 = a.frames;
   a.settle(2);
   check(a.frames - f0 <= 1, "closed or open it asks for no frames: " + std::to_string(a.frames - f0));
+}
+
+// docked at the right, the choice of the place, what is kept, a window let go at an edge (Ilja, 26 Dec 2026)
+void right(const std::string& out) {
+  App a(out, songFile(out), 1280, false);
+  ui::ArrangeScreen* A = a.app->arrangement();
+  dev::DevicesDock* D = a.dock();
+  BrowserDrawer* B = a.B();
+  auto pref = [&] { return a.app->frame().prefs.text("browser.place"); };
+  auto drag = [&](SkPoint from, SkPoint to, const std::string& shot = "") {
+    a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+    a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+    for (int i = 1; i <= 8; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 8, from.y() + (to.y() - from.y()) * i / 8, 0, 1, 0}); a.settle(.05); }
+    if (!shot.empty()) { a.settle(.3); a.png(shot); }
+    a.app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, 0});
+    a.settle(.4);
+  };
+  const SkRect head0 = A->headers()->winRect(), time0 = A->timeline()->winRect(), dev0 = D->winRect(), bar0 = A->transportRow()->winRect();
+  a.app->showBrowserTab(BrowserDrawer::Effects);
+  a.settle();
+  check(D->browserAt() == dev::BrowserAt::Left && B->winRect().left() < 2, "it opens at the left when nothing was chosen");
+  a.press("Browser menu");
+  a.png("70-place-menu.png");
+  check(a.pick("Right"), "its menu has Right");
+  a.settle();
+  const SkRect p = B->winRect();
+  check(D->browserAside() && std::fabs(p.right() - 1280) < 2 && std::fabs(p.width() - 312) < 2, "now it stands at the right edge: " + std::to_string((int)p.left()) + " to " + std::to_string((int)p.right()));
+  check(std::fabs(p.bottom() - A->transportRow()->winRect().top()) < 8, "down to the transport bar, as at the left");
+  check(std::fabs(A->headers()->winRect().left() - head0.left()) < 1 && std::fabs(A->timeline()->winRect().right() - time0.right() + p.width()) < 2, "the tracks end where it begins, their headers did not move");
+  check(D->winRect().right() <= p.left() + 1 && D->winRect().left() <= dev0.left() + 1, "so do the devices");
+  check(std::fabs(A->transportRow()->winRect().width() - bar0.width()) < 1, "the transport bar keeps the whole width");
+  check(A->findControl("top.samples")->view->winRect().left() < 100, "its button stays at the top left");
+  check(pref() == "right 312", "the side is kept: " + pref());
+  a.png("71-right.png");
+  // ---- the grip is on its left edge
+  drag({p.left() + 1, p.centerY()}, {p.left() - 99, p.centerY()});
+  check(std::fabs(B->winRect().width() - 412) < 3 && std::fabs(B->winRect().right() - 1280) < 2 && std::fabs(D->winRect().right() - B->winRect().left()) < 2, "its left edge makes it wider: " + std::to_string((int)B->winRect().width()));
+  check(pref() == "right " + std::to_string((int)B->winRect().width()), "and the width is kept: " + pref());
+  drag({B->winRect().left() + 1, p.centerY()}, {200, p.centerY()});
+  check(B->winRect().width() <= 640.5f && B->winRect().width() > 620, "at most 760 points or half the window: " + std::to_string((int)B->winRect().width()));
+  a.png("72-right-widest.png");
+  a.click({B->winRect().left() + 1, p.centerY()}, 0, 2);
+  check(std::fabs(B->winRect().width() - 312) < 2, "a double-click on it: as wide as it was");
+  // ---- an effect onto a track
+  D->setTrack(0);
+  B->setQuery("limiter");
+  a.settle();
+  SkRect lim = SkRect::MakeEmpty();
+  for (auto* c : B->visibleCards()) if (c->def().type == "limit") lim = c->winRect();
+  const std::string was1 = types(a, 1);
+  drag(mid(lim), {A->timeline()->winRect().left() + 200, A->headers()->winRect().top() + A->rowTop(1) - A->view().y0 + 20}, "73-right-drag.png");
+  check(types(a, 1) == was1 + (was1.empty() ? "" : " ") + "limit", "an effect let go on track 2 is there: " + types(a, 1));
+  A->undo();
+  B->setQuery("");
+  a.settle();
+  // ---- what opens over it
+  a.app->frame().cmds.run("view.mixer");
+  a.settle(.6);
+  check(A->mixer()->winRect().right() <= B->winRect().left() + 1 && A->mixer()->winRect().left() < 12, "the Mixer ends where it begins");
+  a.png("74-right-mixer.png");
+  a.app->frame().cmds.run("view.mixer");
+  a.settle(.6);
+  D->quickAdd({D->winRect().right() - 20, D->winRect().top() + 60});
+  a.settle();
+  check(D->quickWindow() && D->quickWindow()->winRect().right() <= 1281, "quick add is whole on the screen");
+  key(a, Key::Escape);
+  a.click(mid(A->findControl("top.samples")->view->winRect()));
+  check(!D->browserShows() && std::fabs(A->timeline()->winRect().right() - time0.right()) < 1 && std::fabs(D->winRect().right() - dev0.right()) < 1, "closed, the song has the whole width again");
+  a.click(mid(A->findControl("top.samples")->view->winRect()));
+  check(D->browserAside() && B->winRect().right() > 1278, "it opens at the right again");
+  a.press("Browser menu");
+  a.pick("Left");
+  a.settle();
+  check(B->winRect().left() < 2 && std::fabs(A->timeline()->winRect().right() - time0.right()) < 1 && pref() == "left 312", "and back at the left");
+  // ---- its own window, and docked again by hand
+  a.press("Browser menu");
+  a.pick("Own window");
+  a.settle();
+  check(D->browserFloats() && D->sideWidth() == 0 && std::fabs(A->headers()->winRect().left() - head0.left()) < 1, "a window of its own takes no room from the song");
+  a.png("75-window.png");
+  auto name = [&] { return mid(ui::winTabOf(B)->lead->winRect()); };
+  drag(name(), {1270, 300}, "76-dock-at-right.png");
+  check(D->browserAt() == dev::BrowserAt::Right && D->browserAside() && B->winRect().right() > 1278, "let go at the right edge it docks there");
+  a.press("Browser menu");
+  a.pick("Own window");
+  a.settle();
+  check(D->browserWindow() && D->browserWindow()->winRect().right() <= 1281, "the window opens in sight again");
+  drag(name(), {6, 300});
+  check(D->browserAt() == dev::BrowserAt::Left && B->winRect().left() < 2, "at the left edge it docks at the left");
+  D->setBrowserAt(dev::BrowserAt::Window);
+  a.settle();
+  drag(name(), {600, 300});
+  check(D->browserFloats(), "anywhere else it stays a window");
+  // ---- the settings of before
+  D->closeBrowser();
+  a.settle();
+  D->setBrowserFloat("0 0 0");
+  for (const auto& [text, at, w] : {std::tuple<const char*, dev::BrowserAt, int>{"wide 400", dev::BrowserAt::Left, 400}, {"side 350", dev::BrowserAt::Left, 350}, {"right 500", dev::BrowserAt::Right, 500}, {"left 330", dev::BrowserAt::Left, 330}}) {
+    D->setBrowserPlace(text);
+    D->toggleBrowser();
+    a.settle();
+    check(D->browserAside() && D->browserAt() == at && std::fabs(B->winRect().width() - w) < 2, std::string("the setting \"") + text + "\" opens it " + (at == dev::BrowserAt::Left ? "left, " : "right, ") + std::to_string(w) + " wide");
+    D->closeBrowser();
+    a.settle();
+  }
+  // ---- the last song closes while the Browser is a window: the window goes, the Browser is there again after it
+  D->setBrowserAt(dev::BrowserAt::Window);
+  D->openBrowser(false);
+  a.settle();
+  while (a.app->tabCount() > 0 && !a.app->noSong()) if (!a.app->closeTab(0)) break;
+  a.settle();
+  check(a.app->noSong() && !D->browserWindow(), "the last song goes and the window with it");
+  a.app->newSong("");
+  a.settle();
+  D->openBrowser(false);
+  a.settle();
+  check(D->browserWindow() && D->browser()->visibleCards().size() > 20, "with the next song it opens again: " + std::to_string(D->browserWindow() != nullptr) + ", " + std::to_string(D->browser()->visibleCards().size()) + " devices");
+  a.png("77-next-song.png");
+}
+
+// every view in the panel, narrow and at its widest, and the one button that changes them
+void slim(const std::string& out) {
+  using dev::BrowseView;
+  App a(out, songFile(out), 1280, false);
+  dev::DevicesDock* D = a.dock();
+  BrowserDrawer* B = a.B();
+  {  // some samples and a folder of them
+    const std::string wavs = out + "/samples";
+    fs::create_directories(wavs);
+    std::vector<float> L(24000);
+    for (size_t i = 0; i < L.size(); ++i) L[i] = 0.5f * std::sin((float)i * 0.05f) * std::exp(-(float)i / 6000);
+    for (const char* n : {"Clap one", "Kick deep", "Rim"}) smp::writeWav(wavs + "/" + n + ".wav", L, L, 48000);
+    a.app->samples()->lib.addFolder(wavs);
+    a.app->samples()->lib.listenNow();
+  }
+  const char* names[5] = {"Overview", "List", "Columns", "Pictures", "Gallery"};
+  for (int wide : {312, 620}) {
+    D->setBrowserPlace("left " + std::to_string(wide));
+    a.app->showBrowserTab(BrowserDrawer::Effects);
+    a.settle();
+    const std::string n = std::to_string(wide);
+    check(std::fabs(B->winRect().width() - wide) < 2, "the panel is " + n + " wide");
+    for (int v = 0; v < 5; ++v) {
+      a.click(mid(B->viewButton()->winRect()));
+      if (!v) a.png("80-view-menu-" + n + ".png");
+      check(a.pick(names[v]) && B->view() == dev::kBrowseViews[v], std::string("the view button: ") + names[v]);
+      a.settle();
+      for (auto t : {BrowserDrawer::Effects, BrowserDrawer::Instruments, BrowserDrawer::Presets, BrowserDrawer::Everything, BrowserDrawer::Samples, BrowserDrawer::Files, BrowserDrawer::Stash}) {
+        B->showTab(t);
+        a.settle();
+        bool in = true;
+        std::function<void(ui::View*)> go = [&](ui::View* x) {
+          if (x->hidden()) return;
+          if (x->winRect().right() > B->winRect().right() + 1 && !x->winRect().isEmpty()) { in = false; std::printf("     sticks out: %s %g\n", x->describe().c_str(), x->winRect().right()); }
+          for (auto& k : x->children()) go(k.get());
+        };
+        go(B);
+        if (!in || t == BrowserDrawer::Effects) check(in, std::string(names[v]) + ", " + n + " wide, tab " + std::to_string((int)t) + ": nothing is cut off");
+        a.png("81-" + n + "-" + names[v] + "-" + std::to_string((int)t) + ".png");
+      }
+      B->showTab(BrowserDrawer::Effects);
+      a.settle();
+    }
+    // ---- List: the columns that fit
+    B->setView(BrowseView::List);
+    a.settle();
+    const int cols = (int)B->list()->cols.slots(B->list()->bounds().width()).size();
+    check(!B->tableHead()->hidden() && B->list()->count() > 60 && (wide == 312 ? cols <= 2 : cols >= 3), "List, " + n + " wide: " + std::to_string(cols) + " columns");
+    // ---- the preview under it
+    check(B->preview()->hidden(), "without the preview at first");
+    a.click(mid(B->viewButton()->winRect()));
+    a.pick("Preview");
+    a.click(a.at(B->list()->row(2)));
+    const SkRect pv = B->preview()->winRect(), ls = B->list()->parent()->parent()->winRect();
+    check(!B->preview()->hidden() && B->preview()->shape() == dev::PreviewPane::Under && pv.top() >= ls.bottom() - 1 && pv.width() > wide - 30 && std::fabs(pv.height() - dev::PreviewPane::kUnder) < 1 && pv.bottom() < B->winRect().bottom() - 30 && B->preview()->shown().it.name == B->list()->at(2)->name, "Preview stands under the list: " + B->preview()->shown().it.name);
+    a.png("82-" + n + "-preview.png");
+    const SkRect x = B->preview()->cross();
+    a.click({pv.left() + x.centerX(), pv.top() + x.centerY()});
+    check(B->preview()->hidden(), "its cross puts it away");
+    // ---- Columns: in, and back
+    B->showTab(BrowserDrawer::Instruments);
+    B->setView(BrowseView::Columns);
+    a.settle();
+    dev::ColumnsView* C = B->columns();
+    auto at = [&](const SkRect& r) { const SkRect w = C->winRect(); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+    check(C->slim() && C->first() == 0 && !C->backTo() && C->levels() == 1, "Columns begins with the groups");
+    a.click(at(C->row(0, 1)));
+    const std::string group = C->nodes(0)[1].name;
+    if (wide == 312) {
+      check(C->first() == 1 && C->backTo() && C->levels() == 2 && C->nodes(1)[0].item, "one column: a click on " + group + " shows what is in it");
+      const size_t had = a.song()->tracks.size();
+      auto plays = [&] { return std::string(dev::deviceType(a.track(0).get("inst"))); };
+      auto again = [&] {  // the Browser closed: open once more, in the same group
+        a.app->showBrowserTab(BrowserDrawer::Instruments);
+        a.settle();
+        if (C->first() == 0) a.click(at(C->row(0, 1)));
+      };
+      const std::string inst = plays(), first = C->nodes(1)[0].it.def->type, name = C->nodes(1)[0].name;
+      a.click(at(C->row(1, 0)));
+      a.settle(.4);
+      check(C->first() == 1 && C->picked(1) == 0 && plays() == first && D->browserOpen(), "a click on " + name + " tries it, the column and the Browser stay: " + plays());
+      key(a, Key::Escape);
+      a.settle(.4);
+      check(plays() == inst && !D->browserOpen(), "Escape brings back what was there");
+      again();
+      a.click(at(C->row(1, 0)), 0, 2);
+      a.settle(.4);
+      check(plays() == first && a.song()->tracks.size() == had && !D->browserOpen(), "a double-click keeps it on the track and closes the Browser: " + name);
+      a.app->arrangement()->undo();
+      a.settle(.4);
+      check(plays() == inst, "undone");
+      again();
+      a.click(at(C->arrow(1, 0)));
+      a.settle(.4);
+      check(C->first() == 2 && !C->nodes(2).empty() && plays() == inst, "its arrow shows its presets and tries nothing");
+      a.png("83-" + n + "-columns-presets.png");
+      a.click(at(SkRect::MakeXYWH(8, 4, 6, 16)));
+      check(C->first() == 1 && C->picked(1) == 0, "the line on top goes back");
+      a.click(at(SkRect::MakeXYWH(8, 4, 6, 16)), 0, 2);
+      check(C->first() == 0 && !C->backTo(), "and back to the groups; a double-click goes one back, not two");
+      a.click(at(C->row(0, 1)));
+      a.click(at(C->arrow(1, 0)));
+      check(C->first() == 2, "in again, two steps");
+      a.click(at(SkRect::MakeXYWH(24, 4, 20, 16)));
+      check(C->first() == 0 && !C->backTo(), "a click on the first name of the line goes there at once");
+      const std::string before = std::string(dev::deviceType(a.track(0).get("inst")));
+      a.click(at(C->row(0, 1)), 0, 2);
+      a.settle(.4);
+      check(C->first() == 1 && dev::deviceType(a.track(0).get("inst")) == before, "a double-click on a group adds nothing that comes under the pointer");
+      key(a, Key::Down);
+      check(C->level() == 1 && C->picked(1) >= 0 && C->first() == 1, "the arrow keys go on in the column that shows");
+      key(a, Key::Right);
+      check(C->first() == 2 && C->level() == 2, "right goes in");
+      key(a, Key::Left);
+      check(C->first() == 1 && C->level() == 1, "left goes back");
+    } else {
+      check(C->first() == 0 && C->levels() == 2 && C->row(1, 0).left() > 290 && C->row(1, 0).right() < 620, "two columns side by side");
+      a.click(at(C->arrow(1, 0)));
+      check(C->first() == 1 && C->backTo() && C->levels() == 3, "the third one moves them on");
+      a.png("83-" + n + "-columns-presets.png");
+      a.click(at(SkRect::MakeXYWH(10, 4, 40, 16)));
+      check(C->first() == 0, "the line on top goes back");
+    }
+    // ---- the keys
+    int k = 0;
+    B->focus();
+    for (BrowseView v : dev::kBrowseViews) {
+      KeyEvent e;
+      e.key = (Key)((int)Key::Num1 + k++);
+      e.mods = kPrimary;
+      e.down = true;
+      a.app->key(e);
+      a.settle(.2);
+      check(B->view() == v, "Cmd/Ctrl+" + std::to_string(k) + ": " + dev::browseViewName(v));
+    }
+    B->setView(BrowseView::Overview);
+    D->closeBrowser();
+    a.settle();
+  }
+  // ---- the pages of the app's offer their own views; the panel keeps its view apart from the window's
+  a.app->showBrowserTab(BrowserDrawer::Samples);
+  a.settle();
+  check(B->viewButton()->views() == (dev::BrowseLook::bit(BrowseView::List) | dev::BrowseLook::bit(BrowseView::Columns) | dev::BrowseLook::bit(BrowseView::Pictures)), "Samples offers its three views");
+  B->showTab(BrowserDrawer::Files);
+  check(B->viewButton()->hasPane() && (B->viewButton()->views() & dev::BrowseLook::bit(BrowseView::Gallery)), "Files its four, and the preview");
+  B->showTab(BrowserDrawer::Effects);
+  B->setView(BrowseView::Columns);
+  D->setBrowserAt(dev::BrowserAt::Window);
+  a.settle();
+  B->setView(BrowseView::List);
+  a.settle();
+  const std::string kept = a.app->frame().prefs.text("browser.look");
+  D->setBrowserAt(dev::BrowserAt::Left);
+  a.settle();
+  check(B->view() == BrowseView::Columns, "the panel has its own view again");
+  D->setBrowserAt(dev::BrowserAt::Window);
+  a.settle();
+  check(B->view() == BrowseView::List, "and the window its own");
+  B->setLook("0 0 0 1 100 24 0 210");
+  B->setLook(kept);
+  a.settle();
+  check(B->view() == BrowseView::List, "both are kept: the window's");
+  D->setBrowserAt(dev::BrowserAt::Left);
+  a.settle();
+  check(B->view() == BrowseView::Columns, "and the panel's");
 }
 
 // the panel together with everything else that takes room beside or under the song
@@ -1195,6 +1493,212 @@ void live(const std::string& out) {
   check(text(last()) == comp && !D->changing(), "closing the Browser keeps it");
 }
 
+// the look Ilja picked on 26 Dec 2026 (docs/native-ui/design-language.md, "The Browser"), by its colours and places
+void look(const std::string& out) {
+  using dev::BrowseView;
+  const std::string pics = gTheme.empty() ? "" : gTheme + "-";
+  App a(out, songFile(out), 1280, false);
+  dev::DevicesDock* D = a.dock();
+  BrowserDrawer* B = a.B();
+  D->setBrowserPlace("left 340");
+  a.app->showBrowserTab(BrowserDrawer::Effects);
+  a.settle();
+  const ui::Theme t = ui::pageTheme();
+  auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)(x * 2), (int)(y * 2)); };
+  auto like = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)) < 8; };
+  auto shot = [&](const std::string& n) {  // the Browser and a little of the song beside it
+    a.settle();
+    const SkRect r = B->winRect().makeOutset(D->browserFloats() ? 10 : 0, D->browserFloats() ? 10 : 0);
+    SkPixmap pm, part;
+    const float more = D->browserFloats() ? 0 : 60;
+    SkIRect i = SkIRect::MakeLTRB((int)(r.left() - more) * 2, (int)r.top() * 2, (int)(r.right() + more) * 2, (int)r.bottom() * 2);
+    if (!i.intersect(SkIRect::MakeWH(a.W * 2, a.H * 2)) || !a.surf->peekPixels(&pm) || !pm.extractSubset(&part, i)) return;
+    SkFILEWStream f((out + "/look-" + pics + n + ".png").c_str());
+    SkPngEncoder::Encode(&f, part, {});
+  };
+  auto away = [&] { a.app->pointer({PointerEvent::Move, 900, 200}); a.settle(); };
+  auto* L = B->list();
+  B->setView(BrowseView::List);
+  away();
+  const SkRect panel = B->winRect(), head = B->partHead()->parent()->winRect();
+  // ---- a band under the heading of a part
+  check(std::fabs(head.width() - panel.width()) < 3 && std::fabs(head.height() - dev::PartHead::kH) < 0.5f, "a part's heading runs from edge to edge: " + std::to_string((int)head.width()));
+  check(like(px(head.centerX(), head.top() + 2), t.strip) && !like(t.strip, t.panel), "it stands on its own tint");
+  check(like(px(panel.left() + 3, B->searchField()->winRect().centerY()), t.panel), "the row of the search on the panel's ground");
+  int all = 0;
+  for (auto& s : L->sections()) all += (int)s.items.size();
+  check(B->partHead()->count() == all && all > 60 && B->tableHead()->count() == all && B->partHead()->name() == "Effects", "its badge says how many: " + std::to_string(all));
+  // ---- rows
+  check(std::fabs(L->row(2).top() - L->row(1).top() - 21) < 0.01f && std::fabs(L->row(2).height() - 21) < 0.01f, "a row is 21 high");
+  check(std::fabs(L->row(2).width() - panel.width()) < 3, "and as wide as the panel");
+  a.click(a.at(L->row(2)));
+  away();
+  const SkPoint r2 = a.at(L->row(2));
+  check(like(px(panel.left() + 4, r2.y()), t.accentFill) && like(px(panel.right() - 1.5f, r2.y()), t.accentFill) && like(px(panel.right() - 12, r2.y()), t.accentFill), "the chosen row is solid from edge to edge");
+  const SkPoint r3 = a.at(L->row(3));
+  check(like(px(panel.left() + 4, r3.y()), t.panel), "the next one plain");
+  { const SkRect g = L->winRect();  // the first group's heading: its arrow and its badge are there without the pointer
+    bool ink = false, badge = false;
+    for (float x = 5; x < 17; x += 0.5f) for (float y = 6; y < 20; y += 0.5f) ink = ink || !like(px(g.left() + x, g.top() + y), t.panel);
+    for (float x = 60; x < 330; x += 0.5f) badge = badge || !like(px(g.left() + x, g.top() + 8), t.panel);
+    check(ink && badge, "a group's heading has its arrow and its number, without the pointer"); }
+  // ---- the open tab in a box
+  auto* fx = a.in(B, "Effects");
+  check(fx != nullptr, "the tab is there");
+  if (fx) {
+    const SkRect b = fx->winRect();
+    check(like(px(b.centerX(), b.top() + 3), t.strip), "the open tab stands in a box");
+    bool line = false;
+    for (float y = b.bottom() + 1; y < b.bottom() + 6; y += 0.5f) line = line || like(px(b.centerX(), y), t.accent);
+    check(!line, "without a line under it");
+  }
+  shot("left-effects-list");
+  // ---- under the pointer: an outline round the part, and only there
+  const SkRect part = B->listPart()->winRect();
+  check(!B->listPart()->lit(), "no outline without the pointer");
+  const SkColor off = px(part.left() + 0.5f, part.bottom() - 40);
+  a.app->pointer({PointerEvent::Move, part.centerX(), part.bottom() - 60});
+  a.settle();
+  check(B->listPart()->lit() && !like(px(part.left() + 0.5f, part.bottom() - 40), off), "the part under the pointer has a faint outline");
+  a.settle(0.5);
+  check(!a.app->needsFrame(a.now + 0.001), "and nothing moves for it");
+  shot("under-the-pointer");
+  a.app->pointer({PointerEvent::Move, B->searchField()->winRect().centerX(), B->searchField()->winRect().centerY()});
+  a.settle();
+  check(!B->listPart()->lit() && like(px(part.left() + 0.5f, part.bottom() - 40), off), "it goes when the pointer leaves the part");
+  // ---- a heading folds its part
+  a.click(mid(B->partHead()->winRect()));
+  check(!B->partHead()->open() && L->winRect().isEmpty() == false && L->parent()->parent()->hidden() + L->parent()->parent()->parent()->hidden() > 0, "a click on the heading folds the list");
+  shot("folded");
+  a.click(mid(B->partHead()->winRect()));
+  check(B->partHead()->open() && !L->parent()->parent()->parent()->hidden(), "a click again opens it");
+  a.click(mid(B->partHead()->winRect()));
+  B->setQuery("reverb");
+  a.settle();
+  check(B->partHead()->open(), "a search opens it too");
+  B->setQuery("");
+  // ---- where you are
+  check(B->pathLine()->hidden(), "the whole tab needs no path");
+  const std::string group = L->sections()[1].name;
+  B->setGroup(group);
+  a.settle();
+  check(!B->pathLine()->hidden() && B->pathLine()->steps().size() == 2 && B->pathLine()->steps()[1].name == group, "a group alone: Effects, " + group);
+  shot("path");
+  { const SkRect w = B->pathLine()->winRect(), s = B->pathLine()->box(0); a.click({w.left() + s.centerX(), w.top() + s.centerY()}); }
+  check(B->pathLine()->hidden() && L->sections().size() > 3, "a click on its first step shows all again");
+  // ---- the overview: the arrow folds a group, the name shows it alone
+  B->setView(BrowseView::Overview);
+  a.settle();
+  const std::string first = B->visibleCards().at(0)->def().group;
+  const size_t cards = B->visibleCards().size();
+  check(std::fabs(B->visibleCards()[0]->winRect().width() - panel.width()) < 3 && B->visibleCards()[0]->winRect().height() <= 27.5f, "Overview: its rows run from edge to edge, " + std::to_string((int)B->visibleCards()[0]->winRect().height()) + " high");
+  if (ui::View* g = a.in(B, "group " + first)) {
+    a.click({g->winRect().left() + 10, g->winRect().centerY()});
+    check(B->visibleCards().size() < cards && B->visibleCards().size() > 0, "its arrow folds " + first);
+    shot("overview-folded");
+    a.click({a.in(B, "group " + first)->winRect().left() + 10, a.in(B, "group " + first)->winRect().centerY()});
+    check(B->visibleCards().size() == cards, "and opens it");
+    a.click({a.in(B, "group " + first)->winRect().left() + 60, a.in(B, "group " + first)->winRect().centerY()});
+    check(!B->pathLine()->hidden() && B->pathLine()->steps().back().name == first, "its name shows it alone, and the path says so");
+    B->setGroup("");
+  } else check(false, "the first group has a heading");
+  a.settle();
+  a.click(mid(B->visibleCards()[1]->winRect()));
+  away();
+  { const SkRect k = B->visibleCards()[1]->winRect(); check(like(px(k.left() + 3, k.centerY()), t.accentFill), "a chosen device there is solid too"); }
+  shot("left-effects-overview");
+  // ---- Columns: the line over them
+  B->showTab(BrowserDrawer::Instruments);
+  B->setView(BrowseView::Columns);
+  a.settle();
+  auto* C = B->columns();
+  const std::string g0 = C->nodes(0)[1].name;
+  C->open(0, 1);
+  C->goTo(0);
+  a.settle();
+  auto row = [&](int l, int i) { const SkRect w = C->winRect(), r = C->row(l, i); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+  shot("left-instruments-columns-groups");
+  a.click(row(0, 1));
+  check(C->backTo() && C->steps().size() == 2 && C->steps()[0] == "Instruments" && C->steps()[1] == g0, "Columns: the line says Instruments, " + g0);
+  a.click(row(1, 0));
+  away();
+  { const SkPoint k = row(1, 0); check(like(px(panel.left() + 4, k.y()), t.accentFill) && std::fabs(C->row(1, 1).top() - C->row(1, 0).top() - 21) < 0.01f, "the chosen row is solid, a row 21 high"); }
+  shot("left-instruments-columns");
+  B->setView(BrowseView::List);
+  a.settle();
+  shot("left-instruments-list");
+  // ---- Presets, and the preview under them
+  B->showTab(BrowserDrawer::Presets);
+  a.settle();
+  shot("left-presets-list");
+  { dev::BrowseLook l = B->look(); l.panes |= dev::BrowseLook::bit(l.view); B->change(l); }
+  B->setQuery("warm");
+  a.settle();
+  if (L->count() > 2) a.click(a.at(L->row(1)));
+  away();
+  { const SkRect pv = B->preview()->winRect();
+    check(!B->preview()->hidden() && std::fabs(pv.width() - panel.width()) < 3 && like(px(pv.centerX(), pv.top() + 2), t.strip) && like(px(pv.left() + 3, pv.bottom() - 4), t.panel), "the preview has its heading on a band and stands on the panel's ground"); 
+    shot("left-presets-preview");
+    a.click({pv.left() + 40, pv.top() + 13});
+    check(B->preview()->folded() && B->preview()->winRect().height() < 30, "its heading folds it");
+    a.click({B->preview()->winRect().left() + 40, B->preview()->winRect().top() + 13});
+    check(!B->preview()->folded() && std::fabs(B->preview()->winRect().height() - pv.height()) < 1, "and opens it"); }
+  B->setQuery("");
+  { dev::BrowseLook l = B->look(); l.panes &= ~dev::BrowseLook::bit(l.view); B->change(l); }
+  B->setView(BrowseView::Columns);
+  shot("left-presets-columns");
+  B->setView(BrowseView::Pictures);
+  shot("left-presets-pictures");
+  // ---- at the right, and as a window
+  D->setBrowserAt(dev::BrowserAt::Right);
+  B->showTab(BrowserDrawer::Effects);
+  B->setView(BrowseView::List);
+  a.settle();
+  a.click(a.at(L->row(4)));
+  away();
+  shot("right-effects-list");
+  B->showTab(BrowserDrawer::Instruments);
+  B->setView(BrowseView::Columns);
+  shot("right-instruments-columns");
+  D->setBrowserFloat("1 1200 600");
+  a.settle();
+  if (!D->browserFloats()) { D->setBrowserAt(dev::BrowserAt::Window); a.settle(); }
+  B->showTab(BrowserDrawer::Presets);
+  B->setView(BrowseView::List);
+  a.settle();
+  auto* F = B->facets(false);
+  check(F->rows().size() > 5 && B->facetHead(false)->count() == (int)F->rows().size() - 1 && !B->facetHead(false)->winRect().isEmpty(), "the window: Device has its heading and number");
+  { const SkRect w = F->winRect(), r = F->row(2); a.click({w.left() + r.centerX(), w.top() + r.centerY()}); }
+  a.app->pointer({PointerEvent::Move, 5, 500});
+  a.settle();
+  { const SkRect w = F->winRect(), r = F->row(2);
+    check(F->on() == F->rows()[2].id && like(px(w.left() + 4, w.top() + r.centerY()), t.accentFill) && std::fabs(r.height() - 21) < 0.01f, "its chosen row is solid and 21 high");
+    check(!B->pathLine()->hidden() && B->pathLine()->steps().back().name == F->rows()[2].name, "and the path says " + F->rows()[2].name); }
+  shot("window-presets-list");
+  a.click(mid(B->facetHead(false)->winRect()));
+  check(!B->facetHead(false)->open() && F->parent()->parent()->hidden(), "its heading folds it");
+  a.click(mid(B->facetHead(false)->winRect()));
+  check(B->facetHead(false)->open() && !F->parent()->parent()->hidden(), "and opens it");
+  for (auto [tab, name] : {std::pair{BrowserDrawer::Effects, "effects"}, {BrowserDrawer::Instruments, "instruments"}})
+    for (auto [v, how] : {std::pair{BrowseView::Overview, "overview"}, {BrowseView::List, "list"}, {BrowseView::Columns, "columns"}}) {
+      B->showTab(tab);
+      B->setView(v);
+      a.settle();
+      shot(std::string("window-") + name + "-" + how);
+    }
+  // ---- only the folder's front is solid
+  for (const char* n : {"tab.all", "tab.instruments", "tab.effects", "tab.presets", "tab.library", "tab.stash"}) { const auto g = ui::glyphNamed(n); check(g.path && (!g.body || g.bodyFill < 0.5f), std::string(n) + " is not solid"); }
+  auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(320, 320));
+  s->getCanvas()->clear(SK_ColorTRANSPARENT);
+  s->getCanvas()->scale(20, 20);
+  ui::drawGlyph(s->getCanvas(), ui::glyphNamed("tab.files"), {8, 8}, SK_ColorWHITE, 16);
+  SkPixmap pm;
+  s->peekPixels(&pm);
+  auto alpha = [&](float x, float y) { return SkColorGetA(pm.getColor((int)(x * 20), (int)(y * 20))); };
+  check(alpha(8, 10) == 255 && alpha(4, 12) == 255, "the folder's front is filled");
+  check(alpha(4.6f, 5) == 0 && alpha(9, 5.8f) == 0 && alpha(1.7f, 5) == 255, "the flap behind it is only drawn round");
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "browser-out";
@@ -1204,7 +1708,7 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--theme" && i + 1 < argc) gTheme = argv[++i];
     else if (std::string(argv[i]) == "--engine") engine = true;
-    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side, room, quick or live
+    else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = true, part = argv[++i];  // whole, side, right, slim, room, quick, live or look
   }
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -1217,11 +1721,20 @@ int main(int argc, char** argv) {
 #endif
   }
   else {
+    auto fresh = [&](const char* p) {  // each part begins without the settings of the one before
+      if (only && part != p) return false;
+      fs::remove_all(out + "/state");
+      fs::create_directories(out + "/state");
+      return true;
+    };
     if (!only || part == "whole") { pure(); whole(out); }
-    if (!only || part == "side") side(out);
-    if (!only || part == "room") room(out);
-    if (!only || part == "quick") quick(out);
-    if (!only || part == "live") live(out);
+    if (fresh("side")) side(out);
+    if (fresh("right")) right(out);
+    if (fresh("slim")) slim(out);
+    if (fresh("room")) room(out);
+    if (fresh("quick")) quick(out);
+    if (fresh("live")) live(out);
+    if (fresh("look")) look(out);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

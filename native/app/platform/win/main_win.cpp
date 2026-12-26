@@ -435,6 +435,26 @@ class WinWindow : public fn::Host {
     }
     done(out);
   }
+  void openFolderDialog(std::function<void(std::string)> done) override {
+    std::string out;
+    IFileOpenDialog* dlg = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) {
+      FILEOPENDIALOGOPTIONS opts = 0;
+      // FORCEFILESYSTEM: only folders with a path, not "This PC" or a phone
+      if (SUCCEEDED(dlg->GetOptions(&opts))) dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+      IShellItem* item = nullptr;
+      if (SUCCEEDED(dlg->Show(hwnd)) && SUCCEEDED(dlg->GetResult(&item))) {
+        PWSTR path = nullptr;
+        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+          out = toUtf8(path);
+          CoTaskMemFree(path);
+        }
+        item->Release();
+      }
+      dlg->Release();
+    }
+    done(out);
+  }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     std::vector<wchar_t> buf(32768, 0);
     std::wstring w = toWide(suggested);

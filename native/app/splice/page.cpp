@@ -19,7 +19,7 @@ namespace fn::splice {
 using namespace fn::ui;
 
 namespace {
-constexpr float kRow = 24;
+constexpr float kRow = dev::kBrowseRow;
 constexpr double kPause = 0.7;  // s after the last letter
 constexpr SkColor kSoundCol = 0xff46a758;  // colour: a sound is green in every tab of the Browser and in every theme
 const std::string kDot = " \xC2\xB7 ";
@@ -127,32 +127,34 @@ class SoundList : public View {
     const bool wide = W > 620, tiny = W < 420;
     const float xWeb = W - 26, xBadge = xWeb - (tiny ? 52 : 118), xSecs = xBadge - 56, xKey = xSecs - 76, xBpm = xKey - 72, xFit = xBpm - 104;
     for (int r = r0; r <= r1; ++r) {
-      const SkRect b = SkRect::MakeXYWH(0, r * kRow, W, kRow - 1);
+      const SkRect b = SkRect::MakeXYWH(0, r * kRow, W, kRow);
       const float cy = b.centerY();
       if (r == (int)fS.size()) {
-        if (fMore) dev::drawBrowseRow(c, x.th, SkRect::MakeLTRB(2, b.top(), W - 4, b.bottom()), false, r == fHot);
+        if (fMore) dev::drawBrowseRow(c, x.th, b, false, r == fHot);
         words(c, x, fTail, 31, cy, W - 40, fMore ? x.th.fs2 : x.th.fs1, fMore ? x.th.ink : x.th.mut);
         continue;
       }
       const Sound& s = fS[(size_t)r];
       const bool sel = r == fSel, hot = r == fHot, have = fHere[(size_t)r];
-      dev::drawBrowseRow(c, x.th, SkRect::MakeLTRB(2, b.top(), W - 4, b.bottom()), sel, hot);
+      dev::drawBrowseRow(c, x.th, b, sel, hot);
+      const SkColor ink = dev::browseInk(x.th, sel, x.th.ink), quiet = dev::browseQuiet(x.th, sel, x.th.mut);
+      const bool lit = sel && x.th.flat;
       if (have && fHeard.any() && fHeard.on(fC.pathOf(s))) {
         fSignBox = SkRect::MakeXYWH(7, cy - 7, ui::signWidth(ui::Sign::Cassette, 14), 14);
-        ui::drawSign(c, ui::Sign::Cassette, {fSignBox.left(), fSignBox.top()}, 14, x.th.ink, fHeard.turned());
-      } else drawGlyph(c, glyphNamed(s.type == "loop" ? "loop" : "wave"), {16, cy}, have ? mix(kSoundCol, x.th.ink, 0.8f) : withAlpha(x.th.ink, 0.45f), 15);
+        ui::drawSign(c, ui::Sign::Cassette, {fSignBox.left(), fSignBox.top()}, 14, ink, fHeard.turned());
+      } else drawGlyph(c, glyphNamed(s.type == "loop" ? "loop" : "wave"), {16, cy}, lit ? ink : have ? mix(kSoundCol, x.th.ink, 0.8f) : withAlpha(x.th.ink, 0.45f), 15);
       const float right = wide ? (s.fits.empty() ? xBpm : xFit) : xBadge, tx = 31;
-      const float w = words(c, x, plain(s.name), tx, cy, right - tx - 10, x.th.fs2, x.th.ink, sel ? 600 : 400);
+      const float w = words(c, x, plain(s.name), tx, cy, right - tx - 10, x.th.fs2, ink, sel ? 600 : 400);
       if (wide) {
         const std::string more = s.pack + (s.pack.empty() || s.tags.empty() ? "" : kDot) + s.tags;
-        if (const float px = std::max(tx + w + 14, tx + (right - tx) * 0.42f); right - px > 60) words(c, x, more, px, cy, right - px - 12, x.th.fs1, x.th.mut);
-        if (!s.fits.empty()) words(c, x, s.fits, xFit, cy, 96, x.th.fs1, x.th.accent);
-        words(c, x, number(s.bpm, " BPM"), xBpm, cy, 66, x.th.fs1, x.th.mut);
-        words(c, x, s.key, xKey, cy, 70, x.th.fs1, x.th.mut);
-        words(c, x, number(s.secs, " s"), xSecs, cy, 50, x.th.fs1, x.th.mut);
+        if (const float px = std::max(tx + w + 14, tx + (right - tx) * 0.42f); right - px > 60) words(c, x, more, px, cy, right - px - 12, x.th.fs1, quiet);
+        if (!s.fits.empty()) words(c, x, s.fits, xFit, cy, 96, x.th.fs1, lit ? ink : x.th.accent);
+        words(c, x, number(s.bpm, " BPM"), xBpm, cy, 66, x.th.fs1, quiet);
+        words(c, x, s.key, xKey, cy, 70, x.th.fs1, quiet);
+        words(c, x, number(s.secs, " s"), xSecs, cy, 50, x.th.fs1, quiet);
       }
-      words(c, x, have ? (tiny ? "Here" : "On this computer") : "1 credit", xBadge, cy, xWeb - xBadge - 6, x.th.fs1, have ? mix(kSoundCol, x.th.ink, 0.7f) : x.th.mut);
-      if (!s.link.empty()) drawGlyph(c, glyphNamed("phones"), {xWeb + 9, cy}, withAlpha(x.th.ink, hot && fHotWeb ? 1.f : 0.5f), 14);
+      words(c, x, have ? (tiny ? "Here" : "On this computer") : "1 credit", xBadge, cy, xWeb - xBadge - 6, x.th.fs1, lit ? quiet : have ? mix(kSoundCol, x.th.ink, 0.7f) : x.th.mut);
+      if (!s.link.empty()) drawGlyph(c, glyphNamed("phones"), {xWeb + 9, cy}, withAlpha(ink, hot && fHotWeb ? 1.f : 0.5f), 14);
     }
   }
 
@@ -268,7 +270,12 @@ SplicePage::SplicePage(Client& c, PageHost host) : fC(c), fHost(std::move(host))
     light();
   });
 
-  fScroll = add<ScrollView>();
+  for (View* v : {fBar}) YGNodeStyleSetMargin(v->node(), YGEdgeHorizontal, dev::kPagePad);
+  fPart = add<dev::BrowsePart>();
+  fPart->grow(1);
+  YGNodeStyleSetFlexBasis(fPart->node(), 0);
+  fPartHead = fPart->add<dev::PartHead>([this] { fShut = !fShut; light(); });
+  fScroll = fPart->add<ScrollView>();
   fScroll->grow(1);
   YGNodeStyleSetFlexBasis(fScroll->node(), 0);
   fList = fScroll->content()->add<SoundList>(fC);
@@ -301,6 +308,7 @@ SplicePage::SplicePage(Client& c, PageHost host) : fC(c), fHost(std::move(host))
   };
   fStatus = add<Label>("", 1, Label::Lab);
   fStatus->lines(1);
+  YGNodeStyleSetMargin(fStatus->node(), YGEdgeHorizontal, dev::kPagePad);
   light();
 }
 
@@ -370,7 +378,9 @@ void SplicePage::light() {
   fBAny->parent()->setHidden(gate);
   fBTempo->setHidden(gate);
   fGate->setHidden(!gate);
-  fScroll->setHidden(gate);
+  fPart->setHidden(gate);
+  fScroll->setHidden(fShut);
+  heading();
   fStatus->setHidden(gate);
   fBSign->setHidden(!fC.available());
   fBSign->setText(fC.signingIn() ? "Cancel" : "Sign in to Splice");
@@ -397,8 +407,11 @@ void SplicePage::refill() {
   std::string tail;
   if (v.empty()) tail = !fScanned ? "Reading\xE2\x80\xA6" : none ? "No Splice sounds found on this computer. Under Options you can choose the folder the Splice app saves to" : "Nothing like that among your Splice sounds";
   fList->set(std::move(v), tail, false, true);
+  heading();
   picked();
 }
+
+void SplicePage::heading() { fPartHead->set(fWhere == Here ? "On this computer" : fHead.empty() ? "Splice" : fHead, fList->sounds().empty() ? -1 : (int)fList->sounds().size(), !fShut); }
 
 void SplicePage::wake(double t) {
   if (fDue > 0 && t >= fDue - 0.01) searchNow();
@@ -460,6 +473,7 @@ void SplicePage::took(Found f, bool more) {
                            : !fFound.empty() ? ""
                            : fHead.empty() && fSearch->value().empty() ? "Describe the sound you look for: \xE2\x80\x9Cwarm analog pad\xE2\x80\x9D, \xE2\x80\x9Cpunchy techno kick\xE2\x80\x9D" : "Splice found nothing for this";
   fList->set(fFound, tail, !fSearching && (fMore || !fErr.empty()), true);
+  heading();
   picked();
 }
 

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/ui/widgets.h"
+#include "devices/browse_part.h"
 #include "devices/browser_columns.h"
 #include "devices/browser_list.h"
 #include "devices/browser_preview.h"
@@ -57,7 +58,7 @@ struct FilesHost {
 
 class FileTree;
 class PlaceList;
-class Crumbs;
+class SplitGrip;
 
 class FilesPage : public ui::View {
  public:
@@ -70,6 +71,16 @@ class FilesPage : public ui::View {
   void setQuery(const std::string& q);
   void setLook(const dev::BrowseLook& l);   // the Browser's view; the closest one there is here
   void setSlim(bool on);                    // the Browser is the narrow panel beside the song
+  // the two parts: the places, and what is in the one that is open. Each folds to its heading
+  enum Fold { Both = 0, NoPlaces = 1, NoList = 2 };
+  void setFold(Fold f);
+  Fold folded() const { return fFold; }
+  float placesSize() const;                 // the places' height (narrow) or width as it stands
+  ui::View* splitGrip() const;              // the line between them (tests)
+  ui::View* foldHead(bool places) const;    // the headings (tests)
+  ui::ScrollView* placesScroll() const { return fPlaceScroll; }
+  dev::PathLine* pathLine() const { return fPath; }
+  dev::BrowsePart* part(bool places) const { return places ? fPlacesPart : fListPart; }
   dev::ViewSwitch* viewSwitch() const { return fSwitch; }
   dev::BrowseList* cards() const { return fCards; }        // Pictures, Gallery (tests)
   dev::ColumnsView* columns() const { return fColumns; }
@@ -88,13 +99,13 @@ class FilesPage : public ui::View {
   double heardTurned() const;
   int rowOf(const std::string& name, int kind = -1) const;  // -1 = not in sight
   SkRect rowRect(int row) const;            // window points
+  SkRect placeRect(const std::string& line) const;  // a line of the places by its words, window points; empty = not there
   SkPoint foldAt(int row) const;            // its arrow, window points
   void toggle(int row);
   void select(int row);
   int selected() const;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
-  void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "files"; }
 
  private:
@@ -112,8 +123,21 @@ class FilesPage : public ui::View {
   dev::BrowseList* fCards = nullptr;
   dev::ColumnsView* fColumns = nullptr;
   dev::PreviewPane* fPane = nullptr;
-  ui::View *fMid = nullptr, *fUpper = nullptr, *fBar = nullptr, *fBody = nullptr;
+  ui::View *fMid = nullptr, *fUpper = nullptr, *fBar = nullptr, *fBody = nullptr, *fRoom = nullptr;
   bool fSlim = false;
+  SplitGrip* fGrip = nullptr;
+  dev::BrowsePart *fPlacesPart = nullptr, *fListPart = nullptr;
+  dev::PartHead* fPlacesHead = nullptr;
+  dev::ListHead* fListHead = nullptr;       // the List's column names stand in it
+  Fold fFold = Both;
+  float fTall = 0, fWide = 0;               // what the user made of the places' height and width, 0 = the usual
+  void split();                             // puts the two parts where they belong
+  float splitRoom(float want) const;
+  int howMany() const;                      // how many things the place holds, -1 = none (yet)
+  float fPullFrom = 0;
+  bool fShowPlace = false;
+  void addFolder();
+  void openList() { if (fFold == NoList) setFold(Both); }
   ui::ScrollView* fCardScroll = nullptr;
   std::string fCardsOf;                     // what the cards show
   int fSortBy = 0, fToRead = -1;
@@ -132,7 +156,7 @@ class FilesPage : public ui::View {
   std::string fPlace;
   PlaceList* fList = nullptr;
   FileTree* fTree = nullptr;
-  Crumbs* fCrumbs = nullptr;
+  dev::PathLine* fPath = nullptr;           // where it is, over the list
   ui::ScrollView *fPlaceScroll = nullptr, *fTreeScroll = nullptr;
   ui::TextField* fSearch = nullptr;
   ui::Button *fUp = nullptr, *fListen = nullptr;

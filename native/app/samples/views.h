@@ -1,6 +1,6 @@
 // Fortuan Native (task NGP samples): the screens of the sample library and the clip log.
 //   SampleBrowser  - one view for both the Sample browser window (command smp.panel) and the browser drawer's Samples tab
-//                    (compact): search, folders, favourites, colours, tags, kinds, Fits this song, Find similar, preview,
+//                    (compact): the folders as a tree (folder_tree.h), or what a search or a filter found; search, favourites, colours, tags, kinds, Fits this song, Find similar, preview,
 //                    To a track. It reads the Library and asks the app through SampleHost.
 //   Where it clipped - a window over the ClipLog: one row per track with its clips and red dots where it clipped (bigger
 //                    = more hits), the master's waveform (1 byte per beat) with its own dots, the list below; a click
@@ -13,6 +13,7 @@
 
 #include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
+#include "devices/browse_part.h"
 #include "devices/browser_columns.h"
 #include "devices/browser_list.h"
 #include "samples/cliplog.h"
@@ -37,6 +38,7 @@ class SampleHost {
 };
 
 class SampleRow;
+class FolderTree;
 
 class SampleBrowser : public ui::View {
  public:
@@ -51,6 +53,10 @@ class SampleBrowser : public ui::View {
   void showSimilarTo(const Info& a, const std::string& name);  // to a sound of the song (a clip)
   void clearSimilar();
   void select(const std::string& path);
+  void addFolder();                          // + Folder: the system's window to choose one
+  void showFolder(const std::string& dir);   // a folder of the library, opened and in sight; no filter stands in its way
+  bool treeMode() const;                     // nothing is searched or filtered: the folders as a tree
+  FolderTree* tree() const { return fTree; }
   const std::string& selection() const { return fSel; }
   std::vector<std::string> shownPaths() const;
   bool similarMode() const { return !fSimTo.empty() || fSimSong; }
@@ -76,6 +82,8 @@ class SampleBrowser : public ui::View {
   dev::ViewSwitch* viewSwitch() const { return fSwitch; }
   dev::BrowseList* cards() const { return fCards; }
   dev::ColumnsView* columns() const { return fColumns; }
+  dev::PartHead* partHead() const { return fPartHead; }
+  dev::PathLine* pathLine() const { return fPath; }
   std::function<void()> onMarks;
   // a sample held and dragged out of the list (onto a track): 1 it moves, 2 let go; window points
   std::function<void(const Sample& s, int phase, SkPoint win)> onDrag;
@@ -99,10 +107,18 @@ class SampleBrowser : public ui::View {
   ui::Button *fBFav, *fBFits, *fBTempo;
   std::vector<std::pair<std::string, ui::Button*>> fKinds;
   ui::ScrollView* fScroll;
-  ui::View *fList, *fDetail, *fFolders = nullptr, *fBar = nullptr, *fRoom = nullptr;
+  ui::ScrollView* fTreeScroll = nullptr;
+  FolderTree* fTree = nullptr;
+  ui::View *fList, *fDetail, *fBar = nullptr, *fRoom = nullptr;
   ui::Label *fStatus, *fInfo;
   std::vector<SampleRow*> fRows;
   void otherViews();
+  void showViews();
+  void showPath();
+  dev::BrowsePart* fPart = nullptr;  // in the Browser: the one part it has
+  dev::PartHead* fPartHead = nullptr;
+  dev::PathLine* fPath = nullptr;
+  bool fShut = false;                // folded to its heading
   dev::BrowseItem itemOf(const Sample& s) const;
   std::vector<dev::ColNode> folderNodes(const std::string* folder);
   dev::ItemPics fPics;

@@ -69,6 +69,10 @@ void AppCore::wireNoSong() {
 bool AppCore::showNoSong() {
   auto none = std::make_unique<song::Song>();
   if (!none->openValue(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("bpm"), fm::Value::num(120)), fm::key("tracks"), fm::emptyArr()), "Untitled")) return false;
+  if (fDevices->browserWindow()) {  // the Browser itself stays: only its window goes
+    fDevices->closeBrowser();
+    fDevices->browserHome();
+  }
   for (ui::View* l : fUi.layers()) if (!fUi.isNotice(l)) fUi.closeLayer(l);  // windows about the song that goes
   if (fKeys) {
     fKeys->capsLock(false);
