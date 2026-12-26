@@ -28,6 +28,7 @@
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
+#include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -1677,6 +1678,29 @@ void testWindows(const std::string& out) {
     P.reset("look.zoom");
     r.closeAll();
   }
+
+  // Shortcuts > Mouse tools: which button is this, at every size (the page's own checks are in mouse_test)
+  for (double z : {0.5, 1.0, 2.0}) {
+    r.fr().prefs.set("look.zoom", Json(z));
+    openMouseSettings(r.win(), r.fr().prefs);
+    r.settle(0.3);
+    const std::string at = "Mouse tools at " + std::to_string((int)std::lround(z * 100)) + " %: ";
+    View* m = r.findAny("Mouse: With two side buttons");  // what stands there while the computer names no mouse
+    const SkRect sq = mouseSquare(m);
+    check(m && !sq.isEmpty() && r.findAny("Last presses show here.") != nullptr, at + "the mouse, the square and the empty line of presses");
+    if (m) {
+      const float k = m->winScale(), px = (m->winRect().left() + sq.centerX() * k) * r.win().zoom(), py = (m->winRect().top() + sq.centerY() * k) * r.win().zoom();
+      const int open = r.layers();
+      auto hit = [&](int b) { for (auto e : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) r.app->pointer({e, px, py, e == PointerEvent::Move ? 0 : b, 1, 0}); r.settle(0.1); };
+      hit(2);
+      check(mousePill(m).rfind("Wheel, pressed", 0) == 0 && r.layers() == open && r.findAny("Last presses: Wheel, pressed") != nullptr, at + "the first press of the wheel shows it: " + mousePill(m));
+      hit(2);
+      check(r.layers() == open + 1, at + "the second opens its tools");
+    }
+    r.closeAll();
+  }
+  r.fr().prefs.reset("look.zoom");
+  r.settle(0.3);
 
   r.fr().cmds.run("help.shortcuts");
   check(r.layers() == 1 && r.findAny("List of shortcuts") != nullptr && r.findAny("Shortcuts page") != nullptr, "Keys: Settings opens on Shortcuts");

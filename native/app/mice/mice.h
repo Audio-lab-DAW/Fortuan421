@@ -58,6 +58,7 @@ class Picture {
   void draw(SkCanvas* c, const SkRect& box, bool lightPage) const;
   // over the picture: one button lit
   void light(SkCanvas* c, const SkRect& box, int button, SkColor col, float alpha) const;
+  SkRect area(const SkRect& box, int button) const;  // what light() covers of that button
   int at(const SkRect& box, SkPoint p) const;       // the button there, -1 = none
   SkPoint spot(const SkRect& box, int button) const;  // a point in the middle of a button: where its line starts
 
