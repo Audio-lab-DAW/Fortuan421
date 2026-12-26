@@ -272,8 +272,9 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       if (r.right() < b.left() || r.left() > b.right()) continue;
       r.fRight -= 1;
       const bool held = blockHeld && (int)i == fIdx;
-      const SkColor flat = mix(S->sections[i].color, th.flat ? th.panel : pageC(ArrRuler::kBarLow), 0.44f);
-      c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? brighter(flat, 1.45f) : (int)i == fHot ? brighter(flat, 1.22f) : flat));
+      const SkColor panel = th.flat ? th.panel : pageC(ArrRuler::kBarLow);
+      auto face = [&](float share, float k) { return th.light ? mix(S->sections[i].color, panel, share) : brighter(mix(S->sections[i].color, panel, 0.44f), k); };  // on paper more colour stands out, not more light
+      c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? face(0.75f, 1.45f) : (int)i == fHot ? face(0.6f, 1.22f) : face(0.44f, 1)));
       if ((int)i == sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), lineP(withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f)));
       if (r.width() < 14) continue;
       c->save();

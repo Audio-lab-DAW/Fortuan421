@@ -20,7 +20,7 @@ class ArrSectionRow : public View {
  public:
   static constexpr float kSecH = 20, kMarkH = 15;       // open
   static constexpr float kSlimH = 13, kMarkSlim = 18;   // closed: the strip, and what the markers and their names use of the ruler
-  explicit ArrSectionRow(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; height(kSecH); }
+  explicit ArrSectionRow(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 1; outset = 0; height(kSecH); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
